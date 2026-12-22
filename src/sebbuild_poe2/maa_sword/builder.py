@@ -3030,9 +3030,15 @@ def _append_extra_spirit_and_knight_skills(
                 "<green>{雙持雙劍專用（消耗 1 狂怒球）：}單次施放同時進入鮮血與沙塵雙姿態。",
             )
         )
-    if (rot_f_ex.get("use_ws3_greentusk") or ((end_result.get("gear_spec") or {}).get("use_ws3_greentusk"))) and (
-        "Engage" not in existing
-    ):
+    _gs_bar = end_result.get("gear_spec") or {}
+    _use_ws3_gt_bar = (
+        bool(_gs_bar["use_ws3_greentusk"])
+        if "use_ws3_greentusk" in _gs_bar
+        else bool(rot_f_ex.get("use_ws3_greentusk"))
+    )
+    if str(end_result.get("warband_choice") or "none").strip().lower() not in ("", "none"):
+        _use_ws3_gt_bar = False
+    if _use_ws3_gt_bar and ("Engage" not in existing):
         bar.append(
             (
                 "Engage",
@@ -4794,7 +4800,14 @@ def _build_endgame_blueprint_from_raw(
         ),
         use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
         use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
-        use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
+        use_ws3_greentusk=bool(
+            (
+                bool(gs_d["use_ws3_greentusk"])
+                if "use_ws3_greentusk" in gs_d
+                else bool(rot_f.get("use_ws3_greentusk", False))
+            )
+            and str(raw_t.get("warband_choice") or "none").strip().lower() in ("", "none")
+        ),
         use_rending_dash=bool(rot_f.get("use_rending_dash", True)),
         chariot_supports=tuple(ss.get("Liberator's Chariot") or raw_t.get("chariot_supports") or ()) or None,
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
@@ -5193,10 +5206,17 @@ def _make_pob_stage_spec(
                     items_by_slot["Weapon 2 Swap"] = pob_txt
             else:
                 items_by_slot[_SLOT_MAP_POB[it["slot"]]] = pob_txt
-    if snum >= 9 and (
-        bool(((end_result or {}).get("gear_spec") or {}).get("use_ws3_greentusk"))
-        or bool((((end_result or {}).get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk"))
-    ):
+    _gs_pob_gt = (end_result or {}).get("gear_spec") or {}
+    _use_ws3_gt_pob = (
+        bool(_gs_pob_gt["use_ws3_greentusk"])
+        if "use_ws3_greentusk" in _gs_pob_gt
+        else bool(
+            (((end_result or {}).get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk")
+        )
+    )
+    if str((end_result or {}).get("warband_choice") or "none").strip().lower() not in ("", "none"):
+        _use_ws3_gt_pob = False
+    if snum >= 9 and _use_ws3_gt_pob:
         _gt_pob_txt = (
             "Rarity: UNIQUE\nGreentusk\nSanctuary Sword\nItem Level: 82\nImplicits: 2\n"
             "Grants Skill: Parry\nParried Debuff lasts for an additional +1 second\n"
@@ -5699,12 +5719,21 @@ def _build_stage_guide_zh(
             str((end_r or {}).get("clear_skill_mode") or "cyclone").strip().lower() if snum >= 7 else "cyclone"
         )
         if _clr_mode_g == "eviscerate" and "Eviscerate" in exported:
-            ev_gen = "風切突刺＋鮮血狂怒補球" if "Blood Rage" in exported else "風切突刺斬殺補球"
+            if "Engage" in exported and "Blood Rage" in exported and "Rending Dash" not in exported:
+                ev_gen = "交鋒＋鮮血狂怒補球"
+            elif "Engage" in exported and "Rending Dash" in exported:
+                ev_gen = "交鋒／風切突刺補球"
+            elif "Engage" in exported:
+                ev_gen = "交鋒補球"
+            elif "Blood Rage" in exported:
+                ev_gen = "風切突刺＋鮮血狂怒補球"
+            else:
+                ev_gen = "風切突刺斬殺補球"
             lines.append(
                 _fit_line(
                     f"{_CLR_WS1}{{套裝 I 清怪：}}",
                     f"{ev_gen}→剔骨",
-                    "突刺補球 → 剔骨瞬移連斬",
+                    "補球 → 剔骨瞬移連斬",
                 )
             )
         elif _clr_mode_g == "infernal_step" and "Infernal Step" in exported:

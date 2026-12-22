@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="2268532" />
-    <PlayerStat stat="CombinedDPS" value="2268532" />
-    <PlayerStat stat="FullDPS" value="2268532" />
+    <PlayerStat stat="TotalDPS" value="2230290" />
+    <PlayerStat stat="CombinedDPS" value="2230290" />
+    <PlayerStat stat="FullDPS" value="2230290" />
     <PlayerStat stat="Life" value="3068" />
     <PlayerStat stat="EnergyShield" value="172" />
     <PlayerStat stat="Evasion" value="6376" />
@@ -20,408 +20,408 @@
   </Build>
   <Skills activeSkillSet="10">
     <SkillSet id="1" title="萬兵之主雙手劍 第 1 章 (Lv16, 19 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="true" set2="true" set3="false">
         <Gem nameSpec="Perforate" gemId="Metadata/Items/Gems/SkillGemPerforate" level="5" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality I" gemId="Metadata/Items/Gems/SupportGemBrutality" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Charged Slash" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Charged Slash" set1="true" set2="true" set3="false">
         <Gem nameSpec="Charged Slash" gemId="Metadata/Items/Gems/SkillGemChargedSlash" level="5" quality="0" enabled="true" />
         <Gem nameSpec="Lightning Attunement" gemId="Metadata/Items/Gems/SupportGemLightningInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sword Slash" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sword Slash" set1="true" set2="true" set3="false">
         <Gem nameSpec="Sword Slash" gemId="Metadata/Items/Gem/SkillGemPlayerDefault2HSword" level="5" quality="0" enabled="true" />
         <Gem nameSpec="Brutality I" gemId="Metadata/Items/Gems/SupportGemBrutality" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="true" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="5" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="5" quality="0" enabled="true" />
         <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true" set3="false">
         <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="5" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="2" title="萬兵之主雙手劍 第 2 章 (Lv28, 36 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true" set3="false">
         <Gem nameSpec="Perforate" gemId="Metadata/Items/Gems/SkillGemPerforate" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Execute I" gemId="Metadata/Items/Gems/SupportGemExecute" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Charged Slash" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Charged Slash" set1="true" set2="true" set3="false">
         <Gem nameSpec="Charged Slash" gemId="Metadata/Items/Gems/SkillGemChargedSlash" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Lightning Attunement" gemId="Metadata/Items/Gems/SupportGemLightningInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area I" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffect" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Stomping Ground" gemId="Metadata/Items/Gem/SupportGemStompingGround" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="7" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blood Rage" gemId="Metadata/Items/Gems/SkillGemBloodRage" level="8" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true" set3="false">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration I" gemId="Metadata/Items/Gems/SupportGemPersistence" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area I" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffect" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="3" title="萬兵之主雙手劍 第 3 章 (Lv44, 56 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true" set3="false">
         <Gem nameSpec="Perforate" gemId="Metadata/Items/Gems/SkillGemPerforate" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Stomping Ground" gemId="Metadata/Items/Gem/SupportGemStompingGround" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery I" gemId="Metadata/Items/Gems/SupportGemIngenuity" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blade Conduit" gemId="Metadata/Items/Gems/SkillGemBladeConduit" level="9" quality="0" enabled="true" />
         <Gem nameSpec="Lightning Attunement" gemId="Metadata/Items/Gems/SupportGemLightningInfusion" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery I" gemId="Metadata/Items/Gems/SupportGemIngenuity" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true" set3="false">
         <Gem nameSpec="Combat Frenzy" gemId="Metadata/Items/Gem/SkillGemCombatFrenzy" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true" set3="false">
         <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="11" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="4" title="萬兵之主雙手劍 第 4 章 (Lv54, 70 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Perforate" set1="false" set2="true" set3="false">
         <Gem nameSpec="Perforate" gemId="Metadata/Items/Gems/SkillGemPerforate" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Stomping Ground" gemId="Metadata/Items/Gem/SupportGemStompingGround" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blood Rage" gemId="Metadata/Items/Gems/SkillGemBloodRage" level="13" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sandblast" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sandblast" gemId="Metadata/Items/Gems/SkillGemSandblast" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true" set3="false">
         <Gem nameSpec="Combat Frenzy" gemId="Metadata/Items/Gem/SkillGemCombatFrenzy" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true" set3="false">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="5" title="萬兵之主雙手劍 第 5 章 (Lv60, 80 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rageforged I" gemId="Metadata/Items/Gem/SupportGemRageforged" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Stomping Ground" gemId="Metadata/Items/Gem/SupportGemStompingGround" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blade Conduit" gemId="Metadata/Items/Gems/SkillGemBladeConduit" level="9" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true" set3="false">
         <Gem nameSpec="Combat Frenzy" gemId="Metadata/Items/Gem/SkillGemCombatFrenzy" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true" set3="false">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="6" title="萬兵之主雙手劍 第 6 章 (Lv65, 89 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Pin" gemId="Metadata/Items/Gems/SupportGemPin" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Stomping Ground" gemId="Metadata/Items/Gem/SupportGemStompingGround" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blade Conduit" gemId="Metadata/Items/Gems/SkillGemBladeConduit" level="9" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Combat Frenzy" set1="true" set2="true" set3="false">
         <Gem nameSpec="Combat Frenzy" gemId="Metadata/Items/Gem/SkillGemCombatFrenzy" level="8" quality="0" enabled="true" />
         <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true" set3="false">
         <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="15" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="7" title="萬兵之主雙手劍 終局前期 (Lv75, 99 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Bloodied Blade" set1="true" set2="true" set3="false">
         <Gem nameSpec="Bloodied Blade" gemId="Metadata/Items/Gems/SkillGemBloodiedBlade" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Open Wound" gemId="Metadata/Items/Gems/SupportGemOpenWound" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true" set3="false">
+        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="17" quality="20" enabled="true" />
+        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Blazing Critical" gemId="Metadata/Items/Gems/SupportGemBlazingCritical" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
-        <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="17" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Tireless" gemId="Metadata/Items/Gem/SupportGemTireless" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true" set3="false">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="17" quality="20" enabled="true" />
         <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="8" title="萬兵之主雙手劍 終局中期 (Lv85, 109 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="true" set2="true" set3="false">
         <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Blazing Critical" gemId="Metadata/Items/Gems/SupportGemBlazingCritical" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="19" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="19" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Conduit" set1="true" set2="true" set3="false">
         <Gem nameSpec="Blade Conduit" gemId="Metadata/Items/Gems/SkillGemBladeConduit" level="9" quality="0" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Prolonged Duration II" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Eternal Mark" gemId="Metadata/Items/Gems/SupportGemEternalMark" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true" set3="false">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="1" quality="0" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="9" title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
@@ -429,66 +429,65 @@
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
-        <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="19" quality="20" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
-      </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Vitality II" gemId="Metadata/Items/Gems/SupportGemVitalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Eviscerate" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Eviscerate" set1="true" set2="false" set3="false">
         <Gem nameSpec="Eviscerate" gemId="Metadata/Items/Gems/SkillGemEviscerate" level="19" quality="20" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Engage" set1="false" set2="false" set3="true">
+        <Gem nameSpec="Engage" gemId="Metadata/Items/Gems/SkillGemEngage" level="19" quality="20" enabled="true" />
+        <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="false" set3="false">
         <Gem nameSpec="Blood Rage" gemId="Metadata/Items/Gems/SkillGemBloodRage" level="19" quality="20" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true" set3="false">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="19" quality="20" enabled="true" />
       </Skill>
     </SkillSet>
     <SkillSet id="10" title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)">
-      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Worldcutter" set1="false" set2="true" set3="false">
         <Gem nameSpec="Worldcutter" gemId="Metadata/Items/Gems/SkillGemWorldcutter" level="21" quality="20" enabled="true" />
-        <Gem nameSpec="Combo Finisher II" gemId="Metadata/Items/Gems/SupportGemComboFinisherTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Meginord's Pride" gemId="Metadata/Items/Gem/SupportGemMeginordsPride" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rakiata's Flow" gemId="Metadata/Items/Gem/SupportGemRakiatasFlow" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Cyclone" set1="true" set2="true" set3="false">
         <Gem nameSpec="Cyclone" gemId="Metadata/Items/Gem/SkillGemCyclone" level="21" quality="20" enabled="true" />
         <Gem nameSpec="Blazing Critical" gemId="Metadata/Items/Gems/SupportGemBlazingCritical" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
@@ -496,14 +495,14 @@
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sand Scour" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sand Scour" gemId="Metadata/Items/Gems/SkillGemSandScour" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Rending Dash" set1="true" set2="false" set3="false">
         <Gem nameSpec="Rending Dash" gemId="Metadata/Items/Gems/SkillGemRendingDash" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" quality="0" enabled="true" />
@@ -511,7 +510,7 @@
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Infernal Cry" set1="false" set2="true" set3="false">
         <Gem nameSpec="Infernal Cry" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Raging Cry" gemId="Metadata/Items/Gem/SupportGemRagingCry" level="1" quality="0" enabled="true" />
@@ -519,13 +518,13 @@
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Sniper's Mark" set1="false" set2="true" set3="false">
         <Gem nameSpec="Sniper's Mark" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="12" quality="20" enabled="true" />
         <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Eternal Mark" gemId="Metadata/Items/Gems/SupportGemEternalMark" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Mobility" gemId="Metadata/Items/Gems/SupportGemMobility" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Blood" set1="true" set2="true" set3="false">
         <Gem nameSpec="Herald of Blood" gemId="Metadata/Items/Gem/SkillGemHeraldOfBlood" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
@@ -533,18 +532,19 @@
         <Gem nameSpec="Maim" gemId="Metadata/Items/Gems/SupportGemMaim" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Vitality II" gemId="Metadata/Items/Gems/SupportGemVitalityTwo" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Eviscerate" set1="true" set2="false">
+      <Skill enabled="true" mainActiveSkill="1" label="Eviscerate" set1="true" set2="false" set3="false">
         <Gem nameSpec="Eviscerate" gemId="Metadata/Items/Gems/SkillGemEviscerate" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Heightened Charges" gemId="Metadata/Items/Gem/SupportGemTwofold" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rageforged II" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Perpetual Charge" gemId="Metadata/Items/Gems/SupportGemPerpetualCharge" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Blood Rage" set1="true" set2="false">
-        <Gem nameSpec="Blood Rage" gemId="Metadata/Items/Gems/SkillGemBloodRage" level="20" quality="20" enabled="true" />
+      <Skill enabled="true" mainActiveSkill="1" label="Engage" set1="false" set2="false" set3="true">
+        <Gem nameSpec="Engage" gemId="Metadata/Items/Gems/SkillGemEngage" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Charge Profusion I" gemId="Metadata/Items/Gems/SupportGemProfusion" level="1" quality="0" enabled="true" />
       </Skill>
-      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true">
+      <Skill enabled="true" mainActiveSkill="1" label="Berserk" set1="true" set2="true" set3="false">
         <Gem nameSpec="Berserk" gemId="Metadata/Items/Gem/SkillGemBerserk" level="20" quality="20" enabled="true" />
         <Gem nameSpec="Uhtred's Exodus" gemId="Metadata/Items/Gem/SupportGemUhtredsExodus" level="1" quality="0" enabled="true" />
       </Skill>
@@ -1758,11 +1758,13 @@ Implicits: 0
       <Slot name="Ring 1" itemId="109" />
       <Slot name="Ring 2" itemId="110" />
       <Slot name="Belt" itemId="111" />
-      <Slot name="Flask 1" itemId="112" />
-      <Slot name="Flask 2" itemId="113" />
-      <Slot name="Jewel 11753" itemId="114" />
-      <Slot name="Jewel 19598" itemId="115" />
-      <Slot name="Jewel 42961" itemId="116" />
+      <Slot name="Weapon 1 Set 3" itemId="112" />
+      <Slot name="Weapon 2 Set 3" itemId="113" />
+      <Slot name="Flask 1" itemId="114" />
+      <Slot name="Flask 2" itemId="115" />
+      <Slot name="Jewel 11753" itemId="116" />
+      <Slot name="Jewel 19598" itemId="117" />
+      <Slot name="Jewel 42961" itemId="118" />
     </ItemSet>
     <Item id="102">
 Rarity: RARE
@@ -1900,6 +1902,30 @@ Has 1 Charm Slot
 +25% to Chaos Resistance
 </Item>
     <Item id="112">
+Rarity: UNIQUE
+Greentusk
+Sanctuary Sword
+Item Level: 82
+Implicits: 2
+Grants Skill: Parry
+Parried Debuff lasts for an additional +1 second
+Engage applies Parried on Hit while in Off-hand
+Hits do not remove the Parried Debuff while in your Main Hand
+All Hits count as Consuming the Parried Debuff while in your Main Hand
+</Item>
+    <Item id="113">
+Rarity: UNIQUE
+Greentusk
+Sanctuary Sword
+Item Level: 82
+Implicits: 2
+Grants Skill: Parry
+Parried Debuff lasts for an additional +1 second
+Engage applies Parried on Hit while in Off-hand
+Hits do not remove the Parried Debuff while in your Main Hand
+All Hits count as Consuming the Parried Debuff while in your Main Hand
+</Item>
+    <Item id="114">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -1908,7 +1934,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="113">
+    <Item id="115">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -1916,7 +1942,7 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="114">
+    <Item id="116">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
@@ -1928,7 +1954,7 @@ Gain 13% of Damage as Extra Fire Damage
 8% chance to inflict Bleeding
 Limited to: 1
 </Item>
-    <Item id="115">
+    <Item id="117">
 Rarity: RARE
 Rare Emerald
 Emerald
@@ -1937,7 +1963,7 @@ Implicits: 0
 3% increased Attack Speed
 16% increased Critical Damage Bonus
 </Item>
-    <Item id="116">
+    <Item id="118">
 Rarity: RARE
 Rare Emerald
 Emerald
@@ -1947,23 +1973,25 @@ Implicits: 0
 16% increased Critical Damage Bonus
 </Item>
     <ItemSet id="10" title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" useSecondWeaponSet="true">
-      <Slot name="Weapon 1" itemId="117" />
-      <Slot name="Weapon 1 Swap" itemId="117" />
-      <Slot name="Helmet" itemId="119" />
-      <Slot name="Body Armour" itemId="120" />
-      <Slot name="Gloves" itemId="121" />
-      <Slot name="Boots" itemId="122" />
-      <Slot name="Amulet" itemId="123" />
-      <Slot name="Ring 1" itemId="124" />
-      <Slot name="Ring 2" itemId="125" />
-      <Slot name="Belt" itemId="126" />
-      <Slot name="Flask 1" itemId="127" />
-      <Slot name="Flask 2" itemId="128" />
-      <Slot name="Jewel 11753" itemId="129" />
-      <Slot name="Jewel 19598" itemId="130" />
-      <Slot name="Jewel 42961" itemId="131" />
+      <Slot name="Weapon 1" itemId="119" />
+      <Slot name="Weapon 1 Swap" itemId="119" />
+      <Slot name="Helmet" itemId="121" />
+      <Slot name="Body Armour" itemId="122" />
+      <Slot name="Gloves" itemId="123" />
+      <Slot name="Boots" itemId="124" />
+      <Slot name="Amulet" itemId="125" />
+      <Slot name="Ring 1" itemId="126" />
+      <Slot name="Ring 2" itemId="127" />
+      <Slot name="Belt" itemId="128" />
+      <Slot name="Weapon 1 Set 3" itemId="129" />
+      <Slot name="Weapon 2 Set 3" itemId="130" />
+      <Slot name="Flask 1" itemId="131" />
+      <Slot name="Flask 2" itemId="132" />
+      <Slot name="Jewel 11753" itemId="133" />
+      <Slot name="Jewel 19598" itemId="134" />
+      <Slot name="Jewel 42961" itemId="135" />
     </ItemSet>
-    <Item id="117">
+    <Item id="119">
 Rarity: RARE
 Cataclysm Greatsword
 Greatsword
@@ -1982,7 +2010,7 @@ Adds 47 to 79 Physical Damage
 {crafted}Gain 5% of Damage as Extra Damage of all Elements
 {crafted}20% increased Physical Damage
 </Item>
-    <Item id="119">
+    <Item id="121">
 Rarity: UNIQUE
 Blood Price
 Fierce Greathelm
@@ -1997,7 +2025,7 @@ Enemies in your Presence have at least 10% of Life Reserved
 Blood Magic
 {crafted}+13% to Chaos Resistance
 </Item>
-    <Item id="120">
+    <Item id="122">
 Rarity: UNIQUE
 Cloak of Flame
 Silk Robe
@@ -2013,7 +2041,7 @@ Implicits: 0
 {crafted}+90 to maximum Life
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="121">
+    <Item id="123">
 Rarity: RARE
 Bloodreaver Mitts
 Massive Mitts
@@ -2029,7 +2057,7 @@ Adds 15 to 25 Physical Damage to Attacks
 13% increased Attack Speed
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="122">
+    <Item id="124">
 Rarity: RARE
 Juggernaut Greaves
 Tasalian Greaves
@@ -2045,14 +2073,14 @@ Implicits: 0
 +18% to Chaos Resistance
 {crafted}+90 to maximum Life
 </Item>
-    <Item id="123">
+    <Item id="125">
 Rarity: UNIQUE
 Hinekora's Sight
 Stellar Amulet
 Item Level: 82
 Implicits: 2
 +6 to all Attributes
-Allocates Battle Trance
+Allocates Heavy Weaponry
 +900 to Accuracy Rating
 +900 to Evasion Rating
 Cannot be Blinded
@@ -2060,7 +2088,7 @@ Inevitable Attack Critical Hits
 Leech 3% of Physical Attack Damage as Life
 Corrupted
 </Item>
-    <Item id="124">
+    <Item id="126">
 Rarity: RARE
 Sanguine Loop
 Amethyst Ring
@@ -2073,7 +2101,7 @@ Leech 7.8% of Physical Attack Damage as Life
 +14% to all Elemental Resistances
 +25% to Chaos Resistance
 </Item>
-    <Item id="125">
+    <Item id="127">
 Rarity: RARE
 Empyrean Band
 Unset Ring
@@ -2086,7 +2114,7 @@ Adds 15 to 25 Physical Damage to Attacks
 +43% to Lightning Resistance
 +25% to Chaos Resistance
 </Item>
-    <Item id="126">
+    <Item id="128">
 Rarity: UNIQUE
 Mageblood
 Utility Belt
@@ -2099,7 +2127,31 @@ All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you ha
 +2800 to Evasion Rating
 +63% to all Elemental Resistances
 </Item>
-    <Item id="127">
+    <Item id="129">
+Rarity: UNIQUE
+Greentusk
+Sanctuary Sword
+Item Level: 82
+Implicits: 2
+Grants Skill: Parry
+Parried Debuff lasts for an additional +1 second
+Engage applies Parried on Hit while in Off-hand
+Hits do not remove the Parried Debuff while in your Main Hand
+All Hits count as Consuming the Parried Debuff while in your Main Hand
+</Item>
+    <Item id="130">
+Rarity: UNIQUE
+Greentusk
+Sanctuary Sword
+Item Level: 82
+Implicits: 2
+Grants Skill: Parry
+Parried Debuff lasts for an additional +1 second
+Engage applies Parried on Hit while in Off-hand
+Hits do not remove the Parried Debuff while in your Main Hand
+All Hits count as Consuming the Parried Debuff while in your Main Hand
+</Item>
+    <Item id="131">
 Rarity: MAGIC
 Seething Ultimate Life Flask
 Ultimate Life Flask
@@ -2108,7 +2160,7 @@ Item Level: 75
 Implicits: 0
 Instant Recovery on Low Life
 </Item>
-    <Item id="128">
+    <Item id="132">
 Rarity: NORMAL
 Unused Mana Flask (Blood Magic)
 Ultimate Mana Flask
@@ -2116,7 +2168,7 @@ Quality: 0
 Item Level: 75
 Implicits: 0
 </Item>
-    <Item id="129">
+    <Item id="133">
 Rarity: RARE
 Time-Lost Emerald
 Time-Lost Emerald
@@ -2128,7 +2180,7 @@ Small Passive Skills in Radius also grant 2% increased Impale Magnitude
 Small Passive Skills in Radius also grant 2% increased Attack Damage
 Notable Passive Skills in Radius also grant 8% increased Critical Damage Bonus
 </Item>
-    <Item id="130">
+    <Item id="134">
 Rarity: UNIQUE
 Heart of the Well
 Diamond
@@ -2140,7 +2192,7 @@ Gain 13% of Damage as Extra Fire Damage
 2% increased Attack Speed
 Limited to: 1
 </Item>
-    <Item id="131">
+    <Item id="135">
 Rarity: UNIQUE
 Prism of Belief
 Diamond
@@ -2236,9 +2288,9 @@ Corrupted
     </Spec>
     <Spec title="萬兵之主雙手劍 終局後期 (Lv95, 119 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,244,511,1170,1276,2847,2864,3027,3660,3936,3999,5642,5710,6015,6529,7542,7628,7668,7721,8092,8478,9020,9164,9918,10048,11410,11753,13081,13279,14091,14205,14254,14654,14997,15913,16168,16626,17340,18742,19011,19223,19598,20008,20645,21017,21755,21982,22616,23307,23702,23993,24880,25374,25513,25619,25753,25990,27108,27144,27726,28370,28510,29997,30636,30726,31903,32416,32561,32599,32805,33556,34061,34463,34566,35265,35426,35739,36522,36737,37084,37258,37612,37665,37767,38323,38345,38501,38707,41126,41210,41646,41665,42354,42961,42981,43164,43461,43562,43578,44605,45363,45394,45969,46325,47263,47363,47371,47796,47856,48006,48631,48635,48670,49734,49874,50042,50562,51299,51825,52442,53089,53443,53589,53785,54099,54228,54232,54818,55231,55473,55478,55789,55802,56910,57008,57196,57292,57405,58295,58528,58814,58815,59028,59480,59767,59915,59945,60064,60068,61362,61487,62051,62386,62640,62732,63526,63679,63731,64240,64443,64807" masteryEffects="{2847,26297},{2864,26297},{6015,14927},{7628,14927},{13279,26297},{14654,14927},{16168,14927},{21755,14927},{22616,14927},{23307,14927},{25374,14927},{28370,26297},{28510,14927},{31903,26297},{35265,26297},{35426,14927},{37258,14927},{37612,26297},{38323,14927},{38707,26297},{41646,26297},{45969,26297},{47263,57022},{48631,14927},{48635,57022},{48670,26297},{49734,26297},{51299,26297},{53589,57022},{54099,26297},{54232,14927},{54818,57022},{55802,26297},{58295,14927},{58814,26297},{59945,57022},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="114" />
-        <Socket nodeId="19598" itemId="115" />
-        <Socket nodeId="42961" itemId="116" />
+        <Socket nodeId="11753" itemId="116" />
+        <Socket nodeId="19598" itemId="117" />
+        <Socket nodeId="42961" itemId="118" />
       </Sockets>
       <WeaponSet1 nodes="511,3936,7542,8092,13081,14254,15913,17340,19011,19223,20645,32599,32805,33556,36737,38707,41210,43164,43578,44605,46325,47796,49734,53089,53443,55473,59028,59767,60068,61362,62051" />
       <WeaponSet2 nodes="244,2847,3660,7668,8478,9020,9164,10048,14997,23702,25513,25619,29997,30636,32561,36522,37084,37258,37767,42354,43562,47363,47856,51825,54099,55802,57196,57292,58814,58815,63731" />
@@ -2248,11 +2300,11 @@ Corrupted
         <AttributeOverride strNodes="2847,2864,13279,28370,31903,35265,37612,38707,41646,45969,48670,49734,51299,54099,55802,58814,63526" dexNodes="6015,7628,14654,16168,21755,22616,23307,25374,28510,35426,37258,38323,48631,54232,58295" intNodes="47263,48635,53589,54818,59945" />
       </Overrides>
     </Spec>
-    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,151,1170,1276,2455,2864,3027,3436,3999,4577,5710,6015,6529,6898,7628,7668,7720,7721,8092,8406,8478,9164,9918,10048,11410,11753,13081,13279,14091,14205,14254,14654,14997,16168,16861,17340,18465,19598,19802,20008,20397,21017,21755,21982,22616,23993,24753,24880,25374,25482,25513,25753,25990,26969,27108,27144,27303,27726,28370,28510,29372,29997,30636,30704,30726,31903,32416,32561,32562,32805,34061,34463,34566,34747,35265,35426,35739,36389,36602,37084,37258,37612,37665,38323,38345,38501,39540,40097,41126,41210,41646,41665,42961,42981,43461,43578,44605,45363,45394,45969,47263,47371,47796,47856,48006,48305,48588,48631,48635,48670,49874,50042,50562,51299,51825,52442,52574,52684,53443,53589,53989,54228,54232,54254,54818,55478,55789,56910,57008,57292,58295,58528,58815,59028,59480,59915,60064,60068,61472,61487,62051,62386,62640,63209,63526,63679,64240,64443" masteryEffects="{2864,26297},{6015,14927},{7628,14927},{8406,26297},{13279,26297},{14654,14927},{16168,14927},{21755,14927},{22616,14927},{25374,14927},{28370,26297},{28510,14927},{31903,26297},{35265,26297},{35426,14927},{37258,14927},{37612,26297},{38323,14927},{41646,26297},{45969,26297},{47263,57022},{48305,26297},{48631,14927},{48635,57022},{48670,26297},{51299,26297},{53589,57022},{54232,14927},{54818,57022},{58295,14927},{63526,26297},{30726,49529},{57008,25284}">
+    <Spec title="萬兵之主雙手劍 頂配 (Lv98, 122 pts)" treeVersion="1_0" classId="3" ascendClassId="1" nodes="97,151,934,1170,1276,2455,2864,3027,3436,3999,4577,5710,6015,6529,6898,7628,7668,7720,7721,8092,8406,8478,9164,9825,10048,11410,11753,13081,13279,14091,14205,14254,14654,14997,16168,16861,17340,18465,19598,19802,20008,20397,21017,21755,21982,22616,23993,24753,24880,25374,25513,25753,25990,26969,27108,27144,27303,27726,28370,28510,29372,29997,30636,30704,30726,31903,32416,32561,32562,32805,34061,34463,34566,34747,35265,35426,35739,36389,36602,37084,37258,37612,37665,38323,38345,38501,39540,40097,41126,41210,41646,41665,42961,42981,43461,43578,44605,45363,45394,45969,47263,47363,47371,47796,47856,48006,48305,48588,48631,48635,48670,49874,50042,50562,51299,51825,52442,52684,53443,53589,53989,54228,54232,54254,54818,55478,55789,56910,57008,57292,58295,58528,58815,59028,59480,59915,60064,60068,61472,61487,62051,62386,62640,63209,63526,63679,64240,64443" masteryEffects="{2864,26297},{6015,14927},{7628,14927},{8406,26297},{13279,26297},{14654,14927},{16168,14927},{21755,14927},{22616,14927},{25374,14927},{28370,26297},{28510,14927},{31903,26297},{35265,26297},{35426,14927},{37258,14927},{37612,26297},{38323,14927},{41646,26297},{45969,26297},{47263,57022},{48305,26297},{48631,14927},{48635,57022},{48670,26297},{51299,26297},{53589,57022},{54232,14927},{54818,57022},{58295,14927},{63526,26297},{30726,49529},{57008,25284}">
       <Sockets>
-        <Socket nodeId="11753" itemId="129" />
-        <Socket nodeId="19598" itemId="130" />
-        <Socket nodeId="42961" itemId="131" />
+        <Socket nodeId="11753" itemId="133" />
+        <Socket nodeId="19598" itemId="134" />
+        <Socket nodeId="42961" itemId="135" />
       </Sockets>
       <WeaponSet1 nodes="2455,8092,13081,17340,32805,38345,41210,43578,44605,48588,52684,53443,59028,60068,62051" />
       <WeaponSet2 nodes="151,4577,6898,8406,8478,14254,18465,20397,24753,30704,34747,36602,39540,48305,63209" />
@@ -2284,9 +2336,9 @@ Corrupted
 - 萬兵之主雙手劍 終局中期：清怪=旋風斬｜塗油=宏偉巨劍｜精魂 70/100｜傳奇=烈炎之袍、悉妮蔻拉之眼
   技能組（9 格）：滅世天切、旋風斬、沙塵斬、風切突刺、煉獄戰吼、雷刃聚導、狙擊者印記、鮮血之捷、狂戰
 - 萬兵之主雙手劍 終局後期：清怪=剔骨｜塗油=連續攻擊｜精魂 100/100｜傳奇=血之代價、烈炎之袍、悉妮蔻拉之眼｜血之代價（祭血術）
-  技能組（10 格）：滅世天切、旋風斬、沙塵斬、風切突刺、煉獄戰吼、狙擊者印記、鮮血之捷、剔骨、鮮血狂怒、狂戰
-- 萬兵之主雙手劍 頂配：清怪=剔骨｜塗油=戰鬥恍惚｜精魂 100/100｜傳奇=血之代價、烈炎之袍、悉妮蔻拉之眼、魔血｜血之代價（祭血術）｜主力寶石 21 等 20% 品質（瓦爾腐化）
-  技能組（10 格）：滅世天切、旋風斬、沙塵斬、風切突刺、煉獄戰吼、狙擊者印記、鮮血之捷、剔骨、鮮血狂怒、狂戰
+  技能組（10 格）：滅世天切、旋風斬、沙塵斬、煉獄戰吼、狙擊者印記、鮮血之捷、剔骨、交鋒、鮮血狂怒、狂戰
+- 萬兵之主雙手劍 頂配：清怪=剔骨｜塗油=重型武器｜精魂 100/100｜傳奇=血之代價、烈炎之袍、悉妮蔻拉之眼、魔血｜血之代價（祭血術）｜主力寶石 21 等 20% 品質（瓦爾腐化）
+  技能組（10 格）：滅世天切、旋風斬、沙塵斬、風切突刺、煉獄戰吼、狙擊者印記、鮮血之捷、剔骨、交鋒、狂戰
 
 【重要機制提醒】
 - 狙擊者印記請停在 12 等以控制敏捷需求。

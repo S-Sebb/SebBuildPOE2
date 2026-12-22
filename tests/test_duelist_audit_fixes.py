@@ -199,9 +199,14 @@ def test_m1_shock_and_awe_bursty_weave_glory_and_cast_time_cost(saved_maa_result
     p_base.pop("travel_allocs", None)
     p_base["clear_skill_mode"] = "cyclone"
     p_base["spirit_preset"] = "hob_berserk_vit2"
-    p_base["gear_spec"] = {**p_base["gear_spec"], "ring2_mode": "bereks_grip", "belt_mode": "rare_heavy"}
+    p_base["gear_spec"] = {
+        **p_base["gear_spec"],
+        "ring2_mode": "bereks_grip",
+        "belt_mode": "rare_heavy",
+        "use_ws3_greentusk": False,
+    }
     p_base.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_shock_and_awe": False, "use_blade_conduit": True}
+        {"use_shock_and_awe": False, "use_blade_conduit": True, "use_ws3_greentusk": False, "use_blood_rage": False}
     )
     p_base["use_shock_and_awe"] = False
     r_off, *_ = opt._replay_tier("late", p_base, stress=False)

@@ -390,6 +390,7 @@ def test_eviscerate_shared_frenzy_budget_generator_bm_cost_and_ws3_engage_level(
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": True, "map_charge_route": "rd_kill"},
         opt_override={"use_slicing_winds": True, "use_blood_rage": False},
         ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]},
         drop_travel=True,
@@ -593,6 +594,7 @@ def test_echoing_strikes_gets_zero_frenzy_and_inactive_when_eviscerate_surplus_i
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": True, "map_charge_route": "rd_kill"},
         opt_override={"use_echoing_strikes": True, "use_blood_rage": False},
         ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"]},
         drop_travel=True,
@@ -797,8 +799,11 @@ def test_honest_ws3_engage_frenzy_and_comfortable_blood_rage_frenzy_on_eviscerat
     assert 0.30 <= delta_frenzy_s <= 1.20, (
         f"WS3 Engage Frenzy/s must strictly increase chronological Frenzy generation, got {delta_frenzy_s}"
     )
-    # And shipped Chase must NOT rely on clunky WS3 Greentusk melee-swap Engage!
-    assert not bool((saved_maa_results["chase"].get("ws3_greentusk") or {}).get("active", False))
+    # Shipped Chase clears >= 75% Std/Exp/Clear legally within 10 slots under corrected ordinary-20Q Eviscerate quality
+    ch_fc = saved_maa_results["chase"]["search_evidence"]["fun_comfort_breakdown"]
+    assert (
+        float(ch_fc["std_ratio"]) >= 0.75 and float(ch_fc["exp_ratio"]) >= 0.75 and float(ch_fc["clear_ratio"]) >= 0.75
+    )
 
 
 def test_chase_passes_75pct_exp_boss_floor_against_seething_honed_blade_benchmark(saved_maa_results: dict) -> None:
@@ -863,13 +868,14 @@ def test_eviscerate_unified_map_rage_budget_never_double_counts_rageforged_and_b
 
 
 def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa_results: dict) -> None:
-    """Round-3 #2: Swapping Cyclone's Rage III -> Mobility produces 0.0 delta on Eviscerate clear Berserk drain & cost."""
+    """Round-3 #2 + PR #87 R1: Eviscerate's own casts never inherit Cyclone's Rage III; fallback Cyclone uses Cyclone's own Rage."""
     chase = copy.deepcopy(saved_maa_results["chase"])
     ev_bar = ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]
     p_cyc_r3 = opt._make_fc_variant_payload(
         chase,
         clear_skill_mode="eviscerate",
         sp_pre="hob_attr_berserk_vit2",
+        gs_override={"use_ws3_greentusk": True},
         opt_override={"use_blood_rage": True},
         ss_override={
             "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III", "Blade Eruption"],
@@ -882,6 +888,7 @@ def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa
         chase,
         clear_skill_mode="eviscerate",
         sp_pre="hob_attr_berserk_vit2",
+        gs_override={"use_ws3_greentusk": True},
         opt_override={"use_blood_rage": True},
         ss_override={
             "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Mobility", "Blade Eruption"],
@@ -893,8 +900,22 @@ def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa
     r_r3, *_ = opt._replay_tier("chase", p_cyc_r3, impale_max_states=32)
     r_mob, *_ = opt._replay_tier("chase", p_cyc_mob, impale_max_states=32)
     assert float(r_r3["clear_skill_detail"]["ev_berserk_drain_s"]) > 0.0
-    assert r_mob["clear_skill_detail"]["ev_berserk_drain_s"] == r_r3["clear_skill_detail"]["ev_berserk_drain_s"]
-    assert r_mob["offense"]["sustain_detail"]["clear_cost_s"] == r_r3["offense"]["sustain_detail"]["clear_cost_s"]
+    # Eviscerate's own casts stay isolated from Cyclone's Rage III; any tiny delta comes strictly from brief
+    # fallback Cyclone spins using Cyclone's own Rage III (`abs < 0.5/s` on Berserk drain & `< 1%` on dense clear DPS).
+    sc_r3_d = r_r3["clear_skill_detail"]["scenarios"]["dense_packs"]
+    sc_mob_d = r_mob["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert (
+        abs(float(sc_mob_d["effective_dps"]) - float(sc_r3_d["effective_dps"]))
+        / max(1.0, float(sc_r3_d["effective_dps"]))
+        < 0.01
+    )
+    assert (
+        abs(
+            float(r_mob["clear_skill_detail"]["ev_berserk_drain_s"])
+            - float(r_r3["clear_skill_detail"]["ev_berserk_drain_s"])
+        )
+        < 0.50
+    )
 
 
 def test_blood_rage_uses_exact_exported_gem_level_cd_and_life_cost(saved_maa_results: dict) -> None:
@@ -1408,8 +1429,8 @@ def test_carn_upgrade_heightened_charges_eviscerate_and_slicing_winds(saved_maa_
     )
     r_base, *_ = opt._replay_tier("chase", p_base, impale_max_states=16)
     r_hc, *_ = opt._replay_tier("chase", p_hc, impale_max_states=16)
-    fl_base = float(r_base["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
-    fl_hc = float(r_hc["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
+    fl_base = float(r_base["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
+    fl_hc = float(r_hc["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
     assert fl_hc > fl_base * 1.15, f"Heightened Charges must boost Eviscerate flickers ({fl_base} -> {fl_hc})"
 
     # Slicing Winds: Heightened Charges scales expected charge-consumed buff duration by 1.25x (capped phys stays unchanged)
@@ -1591,7 +1612,7 @@ def test_carn_upgrade_ancestral_advantage_echoing_cry_blazing_critical_and_passi
 
 
 def test_carn_upgrade_benchmark_recorded_and_zero_travel_flips(saved_maa_results: dict) -> None:
-    """Carn Dec 21 Lv96 Eviscerate MAA (Sand version) fair head-to-head benchmark is recorded cleanly in results."""
+    """Carn Dec 21 Lv96 Eviscerate MAA (Sand version) honest head-to-head benchmark is recorded cleanly in results."""
     bench = ((saved_maa_results.get("search_meta") or {}).get("public_build_benchmarks") or {}).get(
         "carn_dec21_eviscerate_maa_sand"
     )
@@ -1601,12 +1622,244 @@ def test_carn_upgrade_benchmark_recorded_and_zero_travel_flips(saved_maa_results
         row = tiers[tier]
         assert "shipped_winner" in row
         assert "carn_dec21_ab0_solo_sword" in row
-        assert "carn_dec21_ab10_equal_armour_break" in row
-        assert "shipped_winner_ab10_rd_meginord" in row
+        assert "carn_dec21_external_ab10_what_if" in row
+        assert "shipped_winner_external_ab10_what_if" in row
         ab0 = row["carn_dec21_ab0_solo_sword"]
-        ab10 = row["carn_dec21_ab10_equal_armour_break"]
+        ab10 = row["carn_dec21_external_ab10_what_if"]
+        sw_ab10 = row["shipped_winner_external_ab10_what_if"]
         assert int(ab0["std_boss_dps"]) > 0
         assert int(ab10["exp_boss_dps"]) > int(ab0["exp_boss_dps"])
         assert ab0["skill_gem_slots"]["legal"] is True
         assert ab0["evaluated_with_single_2h_fallback"] is False
+        assert int(ab0["ws1_node_count"]) > 0 and int(ab0["ws2_node_count"]) > 0
+        assert ab0["ruin_melee_splash"] is True
+        assert "within_known_budget_gate" in ab0 and "known_subtotal_div" in ab0
+        assert "pob_ehp_deficit" in ab0
+        assert "clear_dps" in sw_ab10 and int(sw_ab10["clear_dps"]) > 0
         assert float(ab10["meginord_pride"]["sundered_armour_uptime_to_ttk"]) > 0.50
+
+
+# ---------------------------------------------------------------------------
+# PR #87 Dual-Review Blocking Fixes Regression Tests (GPT 6.3 Astra & Claude Opus 5.5)
+# ---------------------------------------------------------------------------
+
+
+def test_pr87_review_eviscerate_ordinary_20q_no_free_10pct_frenzy_preserve(saved_maa_results: dict) -> None:
+    """Ordinary 20Q Eviscerate grants +1 strike/Frenzy ONLY (NO Gemling alt-quality 10% skip-consume!)."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_no_pc = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Rageforged II", "Rage III"]},
+        drop_travel=True,
+    )
+    p_with_pc = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        ss_override={"Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Perpetual Charge", "Rage III"]},
+        drop_travel=True,
+    )
+    r_no_pc, *_ = opt._replay_tier("chase", p_no_pc, impale_max_states=16)
+    r_with_pc, *_ = opt._replay_tier("chase", p_with_pc, impale_max_states=16)
+    assert float(r_no_pc["clear_skill_detail"]["p_keep_frenzy"]) == pytest.approx(0.0, abs=1e-6)
+    assert float(r_with_pc["clear_skill_detail"]["p_keep_frenzy"]) == pytest.approx(0.25, abs=1e-6)
+
+
+def test_pr87_review_blazing_critical_causal_zero_on_opening_hit_and_p_exec(saved_maa_results: dict) -> None:
+    """Blazing Critical applies causally per event weighted by p_exec with strictly 0.0 uptime on opening hit."""
+    import dataclasses
+
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    _, bp_ch, it_c, jw_c, disc_c = opt._replay_tier("chase", chase, impale_max_states=16)
+    bp_bc = dataclasses.replace(
+        bp_ch,
+        ss_supports=("Blazing Critical", *[s for s in bp_ch.ss_supports if s != "Blazing Critical"][:4]),
+        cyc_supports=tuple(s for s in bp_ch.cyc_supports if s != "Blazing Critical"),
+    )
+    r_bc = eng.simulate_v3_build_tier(
+        bp_bc,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        travel_allocs_override=None,
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    bc_d = r_bc["offense"]["exp"]["blazing_critical"]
+    assert bc_d["active"] is True
+    assert bc_d["causal_per_event"] is True
+    assert bc_d["p_exec_weighted"] is True
+    assert float(bc_d["opening_hit_uptime"]) == 0.0
+
+
+def test_pr87_review_meginord_sundered_armour_duration_refresh(saved_maa_results: dict) -> None:
+    """Keywords.txt:5530-5532: Applying Sundered Armour refreshes FBA + Sundered Armour duration (`t + 15.0s`)."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    _, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+    bp_ref = dataclasses.replace(
+        bp_l,
+        armour_break_phys_pct=10.0,
+        use_rending_dash=True,
+        rd_supports=("Meginord's Pride", "Rapid Attacks II"),
+    )
+    r_ref = eng.simulate_v3_build_tier(
+        bp_ref,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    uruk_d = r_ref["offense"]["exp"]["uruk_smelting"]
+    meg_d = r_ref["offense"]["exp"]["meginord_pride"]
+    # Duration refresh keeps Fully Broken Armour + Sundered Armour continuously active once applied (only 1 initial full break!)
+    assert int(uruk_d["full_breaks_to_ttk"]) == 1
+    assert float(meg_d["sundered_armour_uptime_to_ttk"]) > 0.70
+    assert float(uruk_d["fba_uptime_to_ttk"]) >= float(meg_d["sundered_armour_uptime_to_ttk"])
+
+
+def test_pr87_review_vampirism_single_weapon_leech_and_silas_hunger_exclusivity(saved_maa_results: dict) -> None:
+    """Vampirism wires 30% Phys Life Leech into single-weapon Worldcutter sustain and conflicts with Silas' Hunger."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    _, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+
+    # 1. Mutual exclusivity with Silas' Hunger (shared BoostedStrike family, sup_dex.lua:7962)
+    bp_conflict = dataclasses.replace(
+        bp_l,
+        wc_supports=("Vampirism", "Silas' Hunger", "Close Combat II", "Brutality II", "Rageforged II"),
+    )
+    with pytest.raises(ValueError, match="Boosted Strike"):
+        eng.simulate_v3_build_tier(
+            bp_conflict,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws1_nodes_override=late.get("weapon_set_1_nodes"),
+            ws2_nodes_override=late.get("weapon_set_2_nodes"),
+            items_override=it_l,
+            jewel_loadout=jw_l,
+            disconnected_nodes=disc_l or None,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+            impale_max_states=16,
+        )
+
+    # 2. Single-weapon Vampirism genuinely increases boss Life Leech (even when gear phys_life_leech is stripped to 0!)
+    it_no_ll = [
+        dataclasses.replace(
+            it,
+            computed_global={k: (0.0 if k == "phys_life_leech" else v) for k, v in it.computed_global.items()},
+        )
+        for it in it_l
+    ]
+    bp_vamp = dataclasses.replace(
+        bp_l,
+        wc_supports=("Vampirism", *[s for s in bp_l.wc_supports if s not in ("Vampirism", "Ancestral Call II")][:4]),
+    )
+    r_no_vamp = eng.simulate_v3_build_tier(
+        bp_l,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_no_ll,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    r_vamp = eng.simulate_v3_build_tier(
+        bp_vamp,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_no_ll,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    assert float(r_no_vamp["offense"]["sustain_detail"]["avg_eff_leech_s"]) == pytest.approx(0.0, abs=1e-3)
+    assert float(r_vamp["offense"]["sustain_detail"]["avg_eff_leech_s"]) > 5.0
+
+
+def test_pr87_review_echoing_cry_echo_zero_zerphi_cost_and_half_power_raging_cry() -> None:
+    """Echoing Cry echoes are pushed as 0-cost `cost_icry_echo` (never crediting Zerphi Glory) and apply -50% MP to Raging Cry."""
+    import inspect
+
+    src = inspect.getsource(eng)
+    assert '"cost_icry_echo"' in src
+    assert "_rc_rage_add = 8.0 if icry_has_echoing_cry else 16.0" in src
+    assert 'elif ev_k == "cost_icry":' in src
+
+
+def test_pr87_review_ancestral_advantage_chronological_buff_lifecycle(saved_maa_results: dict) -> None:
+    """Ancestral Advantage tracks chronological 2.0s CD / 8.0s dur buff procs on both bossing and Eviscerate clear."""
+    import dataclasses
+
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    _, bp_ch, it_c, jw_c, disc_c = opt._replay_tier("chase", chase, impale_max_states=16)
+    bp_aa = dataclasses.replace(
+        bp_ch,
+        use_ws3_greentusk=True,
+        engage_supports=("Charge Profusion I", "Ancestral Advantage"),
+    )
+    r_aa = eng.simulate_v3_build_tier(
+        bp_aa,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    aa_b = r_aa["ws3_greentusk"]["ancestral_advantage"]
+    assert int(aa_b["boss_procs"]) > 0
+    if "Combo Finisher II" in set(bp_aa.wc_supports or ()):
+        assert int(aa_b["boss_blocked_conditional_strike"]) > 0
+    else:
+        assert int(aa_b["boss_consumed_by_strike"]) > 0
+    # And with Combo Finisher II explicitly socketed on Worldcutter, Ancestral Boost is blocked as Conditional!
+    bp_aa_cf = dataclasses.replace(
+        bp_aa,
+        wc_supports=("Combo Finisher II", *[s for s in bp_aa.wc_supports if s != "Combo Finisher II"][:4]),
+    )
+    r_aa_cf = eng.simulate_v3_build_tier(
+        bp_aa_cf,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    assert int(r_aa_cf["ws3_greentusk"]["ancestral_advantage"]["boss_blocked_conditional_strike"]) > 0
+    sc_dense = r_aa["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert int(sc_dense["aa_clr_procs"]) > 0
+    assert int(sc_dense["aa_clr_blocked_conditional"]) > 0

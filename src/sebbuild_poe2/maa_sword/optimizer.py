@@ -949,6 +949,8 @@ def search_maa_supports(
             ("Rapid Attacks II", "Efficiency II"),
             ("Rapid Attacks II", "Perpetual Charge", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Brutality II", "Efficiency II"),
+            ("Rapid Attacks II", "Open Wound", "Heft", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Fire Attunement"),
             ("Rapid Attacks II", "Open Wound", "Blazing Critical", "Efficiency II"),
@@ -2740,10 +2742,14 @@ def build_maa_whole_build_cost_ledger(
     # 6. Flasks, WS1 Unique Swap & Charms (price Lavianga's Spirits, Cradle of Blood, & WS1 Oro's Sacrifice when enabled!)
     _use_lav = bool(res.get("use_laviangas") or (res.get("gear_spec") or {}).get("use_laviangas", False))
     _use_cradle = bool(res.get("use_cradle_of_blood") or (res.get("gear_spec") or {}).get("use_cradle_of_blood", False))
-    _use_ws3_gt = bool(
-        (res.get("gear_spec") or {}).get("use_ws3_greentusk", False)
-        or ((res.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk", False)
+    _gs_ledger = res.get("gear_spec") or {}
+    _use_ws3_gt = (
+        bool(_gs_ledger["use_ws3_greentusk"])
+        if "use_ws3_greentusk" in _gs_ledger
+        else bool(((res.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk", False))
     )
+    if str(res.get("warband_choice") or "none").strip().lower() not in ("", "none"):
+        _use_ws3_gt = False
     _ws1_sw_nm = str(res.get("ws1_sword_base") or (res.get("gear_spec") or {}).get("ws1_sword_base") or "")
     _sustain_m = str((res.get("gear_spec") or {}).get("sustain_mode") or "")
     _has_bp_helm = any(it.name == "Blood Price" for it in items)
@@ -11765,7 +11771,24 @@ def _replay_tier(
         ),
         use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
         use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
-        use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
+        use_ws3_greentusk=bool(
+            (
+                bool(gs_d["use_ws3_greentusk"])
+                if "use_ws3_greentusk" in gs_d
+                else bool(rot_f.get("use_ws3_greentusk", False))
+            )
+            and str(
+                payload.get("warband_choice")
+                or (
+                    _MAA_ASC_PRESETS[_rep_ap_key].get("warband_choice", "none")
+                    if _rep_ap_key in _MAA_ASC_PRESETS
+                    else "none"
+                )
+            )
+            .strip()
+            .lower()
+            in ("", "none")
+        ),
         engage_supports=tuple(ss.get("Engage") or payload.get("engage_supports") or ()) or None,
         use_rending_dash=bool(rot_f.get("use_rending_dash", True)),
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
@@ -17059,9 +17082,80 @@ def _expand_and_select_late_chase_fun_comfort(
                             "ws3_greentusk_eviscerate",
                             {
                                 "clear_skill_mode": "eviscerate",
-                                "gs_override": {"use_ws3_greentusk": True},
-                                "rot_override": _rot_variants[1][1],
-                                "ss_override": {"Engage": ["Charge Profusion I", "Ancestral Advantage"]},
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                "rot_override": {
+                                    "use_icry": True,
+                                    "use_smark": True,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "opt_override": {"use_blood_rage": False},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heightened Charges",
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                    ],
+                                    "Engage": ["Charge Profusion I"],
+                                },
+                                "anoint_override": "Stylebender" if t == "chase" else None,
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "ws3_greentusk_eviscerate_honed",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                "rot_override": {
+                                    "use_icry": True,
+                                    "use_smark": True,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "opt_override": {"use_blood_rage": False},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heightened Charges",
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                    ],
+                                    "Engage": ["Charge Profusion I"],
+                                },
+                                "anoint_override": "Honed Blade",
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "ws3_greentusk_eviscerate_r3",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                "rot_override": {
+                                    "use_icry": True,
+                                    "use_smark": True,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "opt_override": {"use_blood_rage": False},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                        "Rage III",
+                                    ],
+                                    "Engage": ["Charge Profusion I", "Ancestral Advantage"],
+                                },
+                                "anoint_override": "Stylebender" if t == "chase" else None,
                                 "drop_travel": True,
                             },
                         ),
@@ -18392,6 +18486,10 @@ def _expand_and_select_late_chase_fun_comfort(
                 ["Heavy Swing", "Close Combat II", "Perpetual Charge", "Heightened Charges", "Rage III"],
             ),
             (
+                "hs_cc2_rf2_br2_hc",
+                ["Heightened Charges", "Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II"],
+            ),
+            (
                 "hs_cc2_br2_vamp_r3",
                 ["Heavy Swing", "Close Combat II", "Brutality II", "Vampirism", "Rage III"],
             ),
@@ -18530,8 +18628,12 @@ def _expand_and_select_late_chase_fun_comfort(
                 if not cur_pt or _pt_gem in cur_pt:
                     continue
                 for idx_pt in range(len(cur_pt)):
-                    if _pt_gem == "Vampirism" and cur_pt[idx_pt] in ("Ancestral Call I", "Ancestral Call II"):
-                        pass
+                    if _pt_gem == "Vampirism" and any(
+                        x in ("Ancestral Call I", "Ancestral Call II", "Silas' Hunger")
+                        for i_x, x in enumerate(cur_pt)
+                        if i_x != idx_pt
+                    ):
+                        continue
                     new_pt = list(cur_pt)
                     new_pt[idx_pt] = _pt_gem
                     _enqueue(
@@ -18738,20 +18840,19 @@ def _expand_and_select_late_chase_fun_comfort(
 
 
 def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -> dict[str, object]:
-    """Fair head-to-head benchmark of Carn's Dec 21 Lv96 `Eviscerate Master at Arms` (`Sand version`)
-    against our shipped Late (Lv95 / 25D) and Chase (Lv98 / Uncapped) winners on equal simulator rules.
+    """Honest head-to-head benchmark of Carn's Dec 21 Lv96 `Eviscerate Master at Arms` (`Sand version`)
+    against our shipped Late (Lv95 / 25D target) and Chase (Lv98 / Uncapped) winners under identical simulator rules.
 
-    Carn's concrete Dec 21 architecture:
-      - `Giant's Blood` (`32349`) Dual 2H Swords (`crit_dw_2h`, `offhand_mode="same_2h"`)
-      - `Eviscerate`: `Heightened Charges`, `Atalui's Bloodletting`, `Vampirism`, `Momentum`, `Rageforged II`
-        (plus an honest Late-budget-legal variant swapping `Atalui's Bloodletting` 36.52D -> `Close Combat II`)
-      - `Greentusk` WS3 `Engage` with `Charge Profusion I` + `Ancestral Advantage`
-      - `Sandblast`: `Uruk's Smelting`, `Zerphi's Infamy`, `Close Combat II`, `Hourglass`
-      - `Rending Dash`: `Meginord's Pride`, `Rapid Attacks II`
-      - `Blood of the Arena` (`formative_years="pit_fighter"`) + `Abundance` Life Overflow (`defensive_style="abundance"`)
-      - `Fervour` anoint (`+1 Max Frenzy Charges`, `21537`, `9.0421 Div`)
-    Evaluated under BOTH `armour_break_phys_pct=0.0` (strict solo Sword baseline — zero free Armour Break!)
-    and `armour_break_phys_pct=10.0` (equal Armour Break sensitivity on both Carn & our shipped winners).
+    Methodology & transparency:
+      - Grafts Carn's signature mechanics onto our tier-appropriate gear/jewel skeleton so weapon-set passives
+        (`ws1_nodes` / `ws2_nodes`), Melee Splash (`Weapon Mastery: Ruin`), and proper Rage generation (`Rage III`
+        on Cyclone + jewel melee Rage on hit) are preserved instead of artificially crippled.
+      - Runs the production `build_maa_whole_build_cost_ledger` on Carn's loadout so Late explicitly reports its
+        exact verified Div subtotal (exceeding Late's 25 Div whole-build target when `Fervour` 9.04D + `Zerphi's
+        Infamy` 9.80D + `Meginord's Pride` 0.57D + `Uruk's Smelting` 0.17D are equipped) and exact EHP deficit.
+      - Evaluates BOTH strict PoE2 1.0 solo-Sword `AB=0%` (`Version_1.0.0.txt:808 & 1130` removed Passive Tree AB
+        and Armour Break I–III) AND an **external-AB=10% what-if** sensitivity (noting Carn's live Dec 21 Sand
+        version uses `Eroding Sands` on Sandblast for Armour Break, whereas our 10-slot shipped bar has no Sandblast).
     """
     out_bench: dict[str, object] = {
         "source": "Carn Dec 21 Lv96 Eviscerate Master at Arms (Sand version) & Zizaran Dec 19 Eviscerate Knight",
@@ -18769,7 +18870,16 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             "armour_break_gate": (
                 "Version_1.0.0.txt:808 & 1130 removed Passive Tree Armour Break and Armour Break I/II/III; without "
                 "an external/active Armour Break source (AB=0%), Uruk's Smelting and Meginord's Pride Sundered "
-                "Armour honestly trigger 0 times (tested separately under equal AB=10% sensitivity)."
+                "Armour honestly trigger 0 times. The AB=10% rows are explicitly labeled external-AB what-ifs "
+                "(Carn's live build uses Sandblast + Eroding Sands for Armour Break; our shipped 10-slot bar has "
+                "no Sandblast + Eroding Sands)."
+            ),
+            "skeleton_graft_scope": (
+                "Carn's Giant's Blood Dual-2H Flamberge + Vaal Artefacts + Ruin Splash + Blood of the Arena + "
+                "Abundance + Greentusk Engage (Ancestral Advantage) + Sandblast (Uruk's Smelting + Zerphi's Infamy) "
+                "+ Rending Dash (Meginord's Pride) + Fervour anoint + Eviscerate bar are grafted onto our tier "
+                "rare-gear/jewel/weapon-set skeleton with full production cost-ledger accounting (not a separate "
+                "hand-crafted PoB import)."
             ),
             "lineage_limit_1_distinct": (
                 "Keywords.txt:1924 & core.gem_meta: Limit: 1 applies per distinct Lineage Support name, so "
@@ -18792,8 +18902,8 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
         win_tm = dict(win.get("travel_allocs") or {})
         win_anoint = str(win.get("anoint_name") or "")
 
-        # Build Carn's Giant's Blood Dual 2H Sword loadout on equal tier budget (using MAA Vaal Artefacts `1718`
-        # -50% weapon attr reqs + Flamberge/Greatsword + Unset Ring so Dual 2H Giant's Blood + 10/10 slots are 100% legal!)
+        # Build Carn's Giant's Blood Dual 2H Sword loadout on our tier skeleton (using MAA Vaal Artefacts `1718`
+        # -50% weapon attr reqs + Weapon Mastery: Ruin `32805` for Melee Splash + Flamberge Dual 2H + Unset Ring!).
         gs_win = dict(win.get("gear_spec") or {})
         gs_carn = {
             **gs_win,
@@ -18808,16 +18918,19 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
         gs_carn_spec = v4s.MaaGearSpec.from_dict(gs_carn)
         it_carn = v4s.build_maa_architecture_items(t, gs_carn_spec, anoint_name="Fervour")
 
-        # Ensure Giant's Blood (32349) + Blood Magic (51749) are connected into Carn's passive tree cleanly
+        # Preserve weapon-set passives cleanly (`ws1_carn` / `ws2_carn`) while connecting Giant's Blood (32349)
+        # + Blood Magic (51749) into the shared skeleton so Carn is NEVER crippled by zeroed weapon-set points!
         win_root = str(win.get("root_node") or "50986")
-        asc_carn = list(_MAA_ASC_PRESETS["malice_pinpoint_vaal_bs"]["nodes"])
+        asc_carn = list(_MAA_ASC_PRESETS["malice_ruin_vaal_bs"]["nodes"])
         tg_carn = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=asc_carn, roots=[win_root])
-        alloc_carn_set = {str(n) for n in win_alloc} - {str(n) for n in disc_win}
+        ws1_set_w = {str(n) for n in win_ws1}
+        ws2_set_w = {str(n) for n in win_ws2}
+        shared_carn = ({str(n) for n in win_alloc} - {str(n) for n in disc_win}) - ws2_set_w
         req_ks_carn = [v4.GIANTS_BLOOD_NODE, "51749"]
         for _target_ks in req_ks_carn:
-            if _target_ks not in alloc_carn_set and _target_ks in tg_carn.adj:
-                q_gb: deque[str] = deque(sorted(alloc_carn_set, key=int))
-                parent_gb: dict[str, str | None] = {n: None for n in alloc_carn_set}
+            if _target_ks not in shared_carn and _target_ks in tg_carn.adj:
+                q_gb: deque[str] = deque(sorted(shared_carn, key=int))
+                parent_gb: dict[str, str | None] = {n: None for n in shared_carn}
                 found_gb = False
                 while q_gb:
                     u = q_gb.popleft()
@@ -18825,35 +18938,44 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
                         found_gb = True
                         break
                     for v in tg_carn.adj.get(u, ()):
-                        if v not in parent_gb:
+                        if v not in parent_gb and v not in ws1_set_w and v not in ws2_set_w:
                             parent_gb[v] = u
                             q_gb.append(v)
                 if found_gb:
                     cur_n: str | None = _target_ks
-                    while cur_n is not None and cur_n not in alloc_carn_set:
-                        alloc_carn_set.add(cur_n)
+                    while cur_n is not None and cur_n not in shared_carn:
+                        shared_carn.add(cur_n)
                         cur_n = parent_gb[cur_n]
         protected_gb = {win_root, v4.GIANTS_BLOOD_NODE, "51749"} | {
-            str(n) for n in alloc_carn_set if tg_carn.eff_nodes.get(str(n), {}).get("isJewelSocket")
+            str(n) for n in shared_carn if tg_carn.eff_nodes.get(str(n), {}).get("isJewelSocket")
         }
-        target_pt_n = len({str(n) for n in win_alloc} - {str(n) for n in disc_win})
-        while len(alloc_carn_set) > target_pt_n:
+        target_shared_n = len(({str(n) for n in win_alloc} - {str(n) for n in disc_win}) - ws2_set_w)
+        while len(shared_carn) > target_shared_n:
             leaves = [
                 n
-                for n in sorted(alloc_carn_set - protected_gb, key=int)
-                if sum(1 for nb in tg_carn.adj.get(n, ()) if nb in alloc_carn_set) == 1
-                and verify_connected(alloc_carn_set - {n}, win_root, tg_carn.adj)
+                for n in sorted(shared_carn - protected_gb, key=int)
+                if verify_connected((shared_carn - {n}) | ws1_set_w, win_root, tg_carn.adj)
+                and verify_connected((shared_carn - {n}) | ws2_set_w, win_root, tg_carn.adj)
             ]
             if not leaves:
                 break
             leaves.sort(key=lambda n: _score_maa_passive_node(n, tg_carn.eff_nodes, has_blood_magic=True))
-            alloc_carn_set.remove(leaves[0])
-        alloc_carn = sorted(alloc_carn_set, key=int)
+            shared_carn.remove(leaves[0])
+        ws1_carn = sorted(ws1_set_w - shared_carn, key=int)
+        ws2_carn = sorted(ws2_set_w - shared_carn, key=int)
+        alloc_carn = sorted(shared_carn | set(ws2_carn), key=int)
 
+        # Give Carn proper Rage generation (`Rage III` on Cyclone + jewel `gain_x_rage_on_melee_hit` preserved in `jw_win`)
+        # and honest Eviscerate bars: both Carn's exact Dec 21 bar (w/ Momentum) and an optimized Rage III variant!
         ev_carn_sups = (
             ("Heightened Charges", "Atalui's Bloodletting", "Vampirism", "Momentum", "Rageforged II")
             if t == "chase"
             else ("Heightened Charges", "Close Combat II", "Vampirism", "Momentum", "Rageforged II")
+        )
+        cyc_carn_sups = tuple(
+            bp_win.cyc_supports
+            if ("Rage III" in (bp_win.cyc_supports or ()))
+            else ("Rage III", *[s for s in (bp_win.cyc_supports or ()) if s != "Rage III"][:4])
         )
         # Legal 10/10 Skill Gem Slots (Unset Ring): WS3 Greentusk Engage replaces Blood Rage & Sniper's Mark!
         bp_carn = dataclasses.replace(
@@ -18873,6 +18995,7 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             use_smark=False,
             use_blood_rage=False,
             clear_skill_mode="eviscerate",
+            cyc_supports=cyc_carn_sups,
             eviscerate_supports=ev_carn_sups,
             engage_supports=("Charge Profusion I", "Ancestral Advantage"),
             sb_supports=("Uruk's Smelting", "Zerphi's Infamy", "Close Combat II", "Hourglass"),
@@ -18883,10 +19006,15 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
 
         def _eval_carn(
             ab_pct: float,
+            *,
+            ev_sups_override: tuple[str, ...] | None = None,
             _bp_carn: v4.V3Blueprint = bp_carn,
             _t: str = t,
             _alloc_carn: list[str] = alloc_carn,
+            _ws1_carn: list[str] = ws1_carn,
+            _ws2_carn: list[str] = ws2_carn,
             _it_carn: list = it_carn,
+            _gs_carn: dict = gs_carn,
             _jw_win: list = jw_win,
             _disc_win: list = disc_win,
             _win_alloc: list[str] = win_alloc,
@@ -18894,18 +19022,21 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             _win_ws2: list[str] = win_ws2,
             _it_win: list = it_win,
         ) -> dict[str, object]:
-            bp_try = dataclasses.replace(_bp_carn, armour_break_phys_pct=ab_pct)
-            # Let `simulate_v3_build_tier` auto-allocate optimal Str/Dex/Int travel nodes for Giant's Blood 3x reqs;
-            # if Giant's Blood 3x Str/Dex still exceeds the rare-gear budget, fall back cleanly to 1x 2H Sword
-            # while recording the exact Giant's Blood attribute gate note!
+            bp_try = dataclasses.replace(
+                _bp_carn,
+                armour_break_phys_pct=ab_pct,
+                eviscerate_supports=ev_sups_override or _bp_carn.eviscerate_supports,
+            )
+            fallback_used = False
+            attr_gate_note = ""
             try:
                 r_c = v4.simulate_v3_build_tier(
                     bp_try,
                     _t,
                     fixed_alloc_nodes=_alloc_carn,
                     travel_allocs_override=None,
-                    ws1_nodes_override=[],
-                    ws2_nodes_override=[],
+                    ws1_nodes_override=_ws1_carn,
+                    ws2_nodes_override=_ws2_carn,
                     items_override=_it_carn,
                     jewel_loadout=_jw_win,
                     disconnected_nodes=_disc_win,
@@ -18914,6 +19045,8 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
                     enforce_price_cap=False,
                 )
             except (AssertionError, ValueError) as exc:
+                fallback_used = True
+                attr_gate_note = str(exc)
                 bp_fallback = dataclasses.replace(bp_try, weapon_mode="crit_2h", giants_blood=False)
                 r_c = v4.simulate_v3_build_tier(
                     bp_fallback,
@@ -18929,35 +19062,44 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
                     impale_max_states=16,
                     enforce_price_cap=False,
                 )
-                return {
-                    "giants_blood_attr_gate_note": str(exc),
-                    "evaluated_with_single_2h_fallback": True,
-                    "std_boss_dps": int(r_c["offense"]["std"]["eff_dps_32m"]),
-                    "exp_boss_dps": int(r_c["offense"]["exp"]["eff_dps_32m"]),
-                    "clear_dps": int(r_c["clearing"]["clear_dps"]),
-                    "pack_clear_dps": int(r_c["clearing"]["pack_clear_dps"]),
-                    "pob_ehp_est": round(float(r_c["defenses"].get("pob_total_ehp_est", 0.0)), 1),
-                    "sustain_ok": bool(r_c["offense"]["sustain_detail"].get("sustain_ok", False)),
-                    "skill_gem_slots": r_c.get("skill_gem_slots"),
-                    "meginord_pride": r_c["offense"]["exp"].get("meginord_pride"),
-                    "uruk_smelting": r_c["offense"]["exp"].get("uruk_smelting"),
-                    "ws3_greentusk": r_c.get("ws3_greentusk"),
-                }
-            return {
-                "evaluated_with_single_2h_fallback": False,
+            # Run production whole-build budget ledger so Late transparently reports exact verified Div subtotal & cap!
+            led_c = build_maa_whole_build_cost_ledger(
+                _t,
+                {**r_c, "gear_spec": _gs_carn},
+                _it_win if fallback_used else _it_carn,
+                _gs_carn.get("special_variants", ()),
+                anoint_name="Fervour",
+            )
+            ehp_fl = float(MAA_POB_EHP_FLOORS.get(_t, 0.0))
+            ehp_est = round(float(r_c["defenses"].get("pob_total_ehp_est", 0.0)), 1)
+            res_dict: dict[str, object] = {
+                "evaluated_with_single_2h_fallback": fallback_used,
+                "ws1_node_count": len(_win_ws1 if fallback_used else _ws1_carn),
+                "ws2_node_count": len(_win_ws2 if fallback_used else _ws2_carn),
+                "ruin_melee_splash": bool((r_c.get("clear_skill_detail") or {}).get("melee_splash", False)),
                 "std_boss_dps": int(r_c["offense"]["std"]["eff_dps_32m"]),
                 "exp_boss_dps": int(r_c["offense"]["exp"]["eff_dps_32m"]),
                 "clear_dps": int(r_c["clearing"]["clear_dps"]),
                 "pack_clear_dps": int(r_c["clearing"]["pack_clear_dps"]),
-                "pob_ehp_est": round(float(r_c["defenses"].get("pob_total_ehp_est", 0.0)), 1),
+                "pob_ehp_est": ehp_est,
+                "pob_ehp_floor": ehp_fl,
+                "pob_ehp_deficit": round(max(0.0, ehp_fl - ehp_est), 1),
+                "within_known_budget_gate": bool(led_c.get("within_known_budget_gate", False)),
+                "known_subtotal_div": round(float(led_c.get("combined_known_subtotal_div", 0.0)), 2),
+                "known_subtotal_cap_div": led_c.get("known_subtotal_cap_div"),
                 "sustain_ok": bool(r_c["offense"]["sustain_detail"].get("sustain_ok", False)),
+                "clear_sustain_ok": bool(r_c["clearing"].get("clear_sustain_ok", False)),
                 "skill_gem_slots": r_c.get("skill_gem_slots"),
                 "meginord_pride": r_c["offense"]["exp"].get("meginord_pride"),
                 "uruk_smelting": r_c["offense"]["exp"].get("uruk_smelting"),
                 "ws3_greentusk": r_c.get("ws3_greentusk"),
             }
+            if attr_gate_note:
+                res_dict["giants_blood_attr_gate_note"] = attr_gate_note
+            return res_dict
 
-        # Also evaluate our shipped winner under equal AB=10% + RD Meginord's Pride for apples-to-apples comparison!
+        # External-AB=10% what-if on our shipped winner (explicitly labeled as external-AB what-if, reporting
+        # the variant's true Clear DPS rather than copying shipped Clear DPS!).
         r_win_ab10 = v4.simulate_v3_build_tier(
             dataclasses.replace(
                 bp_win,
@@ -18977,6 +19119,12 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             enforce_price_cap=False,
         )
 
+        ev_carn_rage3 = (
+            ("Heightened Charges", "Atalui's Bloodletting", "Vampirism", "Rage III", "Rageforged II")
+            if t == "chase"
+            else ("Heightened Charges", "Close Combat II", "Vampirism", "Rage III", "Rageforged II")
+        )
+
         out_bench["tiers"][t] = {  # type: ignore[index]
             "shipped_winner": {
                 "std_boss_dps": int(r_win["offense"]["std"]["eff_dps_32m"]),
@@ -18988,15 +19136,23 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
                 "clear_skill_mode": str(r_win.get("clear_skill_mode") or "cyclone"),
                 "skill_gem_slots": r_win.get("skill_gem_slots"),
             },
-            "shipped_winner_ab10_rd_meginord": {
+            "shipped_winner_external_ab10_what_if": {
+                "what_if_note": (
+                    "External-AB=10% sensitivity what-if only (PoE2 1.0 removed passive-tree Armour Break and "
+                    "our shipped 10-slot bar has no Sandblast + Eroding Sands)."
+                ),
                 "std_boss_dps": int(r_win_ab10["offense"]["std"]["eff_dps_32m"]),
                 "exp_boss_dps": int(r_win_ab10["offense"]["exp"]["eff_dps_32m"]),
+                "clear_dps": int(r_win_ab10["clearing"]["clear_dps"]),
+                "pack_clear_dps": int(r_win_ab10["clearing"]["pack_clear_dps"]),
                 "sundered_armour_uptime_to_ttk": float(
                     (r_win_ab10["offense"]["exp"].get("meginord_pride") or {}).get("sundered_armour_uptime_to_ttk", 0.0)
                 ),
             },
             "carn_dec21_ab0_solo_sword": _eval_carn(0.0),
-            "carn_dec21_ab10_equal_armour_break": _eval_carn(10.0),
+            "carn_dec21_ab0_rage3_on_eviscerate": _eval_carn(0.0, ev_sups_override=ev_carn_rage3),
+            "carn_dec21_external_ab10_what_if": _eval_carn(10.0),
+            "carn_dec21_external_ab10_rage3_what_if": _eval_carn(10.0, ev_sups_override=ev_carn_rage3),
         }
     return out_bench
 

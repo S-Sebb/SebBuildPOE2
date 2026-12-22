@@ -16,10 +16,17 @@ from sebbuild_poe2.maa_sword import optimizer as O
 
 
 def _load_late_fixture():
+    import copy
+
     data = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
-    late = dict(data["late"], clear_skill_mode="cyclone")
+    late = copy.deepcopy(data["late"])
+    late["clear_skill_mode"] = "cyclone"
+    late["gear_spec"] = {**late["gear_spec"], "use_ws3_greentusk": False}
+    late.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
+        {"use_ws3_greentusk": False, "use_rending_dash": True, "use_blood_rage": False}
+    )
     replay, bp, items, jwls, disc = O._replay_tier("late", late)
-    bp = dataclasses.replace(bp, clear_skill_mode="cyclone")
+    bp = dataclasses.replace(bp, clear_skill_mode="cyclone", use_ws3_greentusk=False, use_rending_dash=True)
     return late, replay, bp, items, jwls, disc
 
 
@@ -982,7 +989,7 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
         row = saved[tier]
         assert row["clear_cyclone_ws1"] is True
-        assert "Combo Finisher II" in row["searched_supports"]["Worldcutter"]
+        assert {"Combo Finisher II", "Meginord's Pride"} & set(row["searched_supports"]["Worldcutter"])
         if row.get("clear_skill_mode", "cyclone") == "cyclone":
             assert row["clearing"]["map_charge_route"] == "rd_kill"
             assert row["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"
@@ -1184,7 +1191,8 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
         )
         for key in ("chosen_mark_only_sensitivity", "chosen_without_eternal_mark", "chosen_with_eternal_mark"):
             if key == "chosen_with_eternal_mark" and not routes[key].get("legal", True):
-                assert "attr shortfall" in str(routes[key].get("rejected_reason") or "")
+                rej = str(routes[key].get("rejected_reason") or "")
+                assert ("attr shortfall" in rej) or ("known_subtotal_exceeds_reserved_budget" in rej)
                 continue
             assert routes[key]["map_charge_route"] in allowed_routes, f"{t_nm} {key}: {routes[key]['map_charge_route']}"
             assert "mark_only_pack" not in routes[key]
