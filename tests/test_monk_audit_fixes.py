@@ -352,6 +352,7 @@ def test_ee_rakiata_profile_applies_resistance_inversion(monkeypatch: pytest.Mon
         "use_wind_dancer": False,
         "use_ghost_dance": False,
         "use_mana_remnants": False,
+        "utility_supports": {**dict(rec.get("utility_supports") or {}), "whispers_cast_mode": "on_cooldown"},
     }
     nodes, kw_base = inv_opt._canonical_endgame_eval_kwargs(
         base_kw_rec,

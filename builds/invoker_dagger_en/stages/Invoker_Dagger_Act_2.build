@@ -2,7 +2,7 @@
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Quest:} Kabala Relic (+1 Charm) / 2 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 30/30 (Herald of Ice)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Ele Weakness -> Shroud -> Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Quest:} Kabala (+1 Charm) / 2 Asc | 2x Leech\n<rgb(255, 210, 100)>{Spirit:} 30/30 (Herald of Ice)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares: SA\n<orange>{Boss:} Freezing Mark -> Shroud -> Shadow Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -40,7 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -55,7 +55,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence4",
@@ -63,10 +63,17 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -78,7 +85,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity5",
@@ -86,7 +93,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed30",
@@ -104,13 +111,6 @@
     },
     {
       "id": "cold39__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_damage3",
       "level_interval": [
         1,
         100
@@ -171,17 +171,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack13_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -236,7 +229,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "area_attacks52",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity6",
@@ -244,7 +244,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -259,7 +259,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "AscendancyMonk2Start",
@@ -290,7 +290,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants).",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
@@ -321,7 +321,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL:} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
+      "additional_text": "<orange>{BOSS SKILL & RARE FINISHER:} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemColdInfusion",
@@ -352,7 +352,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth.",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 \u2014 STOP LEVELING FOR MANA (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth (if on CD, keep attacking). Stealth pauses cooldowns \u2014 don't idle in Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -378,12 +378,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+      "id": "Metadata/Items/Gem/SkillGemFreezingMark",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s.",
+      "additional_text": "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage. Omit on Act 2 if missing a physical mana-leech ring.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspiration",
@@ -505,7 +505,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Resistances, Life, flat attack damage."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Physical Attack Mana Leech (pair with Ring 2 leech), flat attack damage, Life, resistances."
     },
     {
       "inventory_id": "Ring2",
@@ -515,7 +515,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Leech."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Physical Attack Mana Leech (2nd leech ring \u2014 omit boss Mark/Ele Weakness if missing a leech ring), flat damage, Life."
     },
     {
       "inventory_id": "Belt1",
@@ -555,7 +555,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding or Shock."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding/Shock (optional Stone Charm for Stuns)."
     }
   ]
 }

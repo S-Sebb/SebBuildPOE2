@@ -863,14 +863,19 @@ def audit_campaign_attribute_bloat(
     return permanent_dead, sorted(cycle_attr, key=int), permanent_zero
 
 
+MIN_ENDGAME_CLEAR_MANA_PCT: float = 50.0
+
+
 def passes_hard_acceptance(res: dict | None, tier: str) -> bool:
-    """Single source of truth for hard Invoker build acceptance: 0 OOM + sustain_ok + <=9 Skill Gem Slots + defense pool & EHP floors."""
+    """Single source of truth for hard Invoker build acceptance: 0 OOM + sustain_ok + >=50% clear mana + <=9 Skill Gem Slots + defense pool & EHP floors."""
     if res is None:
         return False
     if int(res.get("skill_gem_slots_used", 0)) > gm.BASE_SKILL_GEM_SLOTS:
         return False
     sust = res.get("sustain", {})
     if not sust.get("sustain_ok", False) or int(sust.get("oom_events", 1)) != 0:
+        return False
+    if "clear_min_mana_pct" in sust and float(sust["clear_min_mana_pct"]) < MIN_ENDGAME_CLEAR_MANA_PCT:
         return False
     if (
         res.get("herald_mode") == "ice"
@@ -2074,7 +2079,7 @@ def _generate_socket_jewel_candidates(
 # Whole-build budget jewel sub-caps superseding separate tier jewel allowances for published Mid (6 Div) & Late (25 Div)
 WHOLE_BUILD_JEWEL_SUBBUDGET_DIV: dict[str, float | None] = {
     "early": None,
-    "mid": 1.25,
+    "mid": 1.60,
     "late": 6.50,
     "chase": None,
 }
@@ -2637,7 +2642,7 @@ def _cfg_eval_kwargs(
         "sa_supports_override": list(sa_override) if sa_override is not None else None,
         "use_lavianga": cfg.get("use_lavianga"),
         "utility_gem_lv_cap": cfg.get("utility_gem_lv_cap"),
-        "shroud_gem_lv_cap": cfg.get("shroud_gem_lv_cap"),
+        "shroud_gem_lv_cap": cfg.get("shroud_gem_lv_cap", 1),
         "use_volatile_shades": cfg.get("use_volatile_shades"),
         "clear_skill_mode": cfg.get("clear_skill_mode", "shadow_assault"),
         "bon_supports_override": list(cfg["bon_supports_override"])
@@ -3151,6 +3156,33 @@ def _optimize_utility_supports_by_usage(
                 "whispers_tireless": False,
                 "whispers_cast_mode": "eclipse_only",
                 "shroud_cdr": False,
+            },
+        ),
+        (
+            "no_util_eff_blazing_never",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+                "whispers_tireless": False,
+                "whispers_cast_mode": "never",
+                "shroud_cdr": True,
+            },
+        ),
+        (
+            "no_util_eff_blazing_sw3_never",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "shroud_second_wind3": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+                "whispers_tireless": False,
+                "whispers_cast_mode": "never",
+                "shroud_cdr": True,
             },
         ),
         (
@@ -5386,7 +5418,8 @@ def optimize_campaign_stages(
         """Legal campaign Spirit & active-skill presets per Act (filtered by exact Spirit budget inside eval)."""
         cands: list[dict] = []
         wh_opts = (False, True)
-        ec_opts = (False, True) if s_i >= 4 else (False,)
+        # Skip 2-level Lv52-54 Act 4 Eclipse detour (dropped in Acts 5-6) so Eclipse unlocks cleanly once in Early Endgame.
+        ec_opts = (False, True) if s_i >= 5 else (False,)
         sw2_opts = (False, True) if s_i >= 4 else (False,)
         cl_opts = (0, 1) if s_i <= 3 else (0, 1, 2)
         h_modes: list[str] = ["ice", "thunder", "ash", "none"]
@@ -6142,12 +6175,24 @@ def optimize_campaign_stages(
                     if ef_on
                     else 0
                 )
+                # Act 6 Ghost Dance continuity: when Act 5 already runs Ghost Dance, avoid swapping
+                # Ghost Dance -> Wind Dancer for 1 act on a near-tie before Early brings Ghost Dance back.
+                _a5_gd_cont = s_i == 6 and bool((camp_meta.get("5") or {}).get("use_ghost_dance"))
+                _gd_cont_new = (
+                    0.25 if (_a5_gd_cont and sp_opt["use_ghost_dance"] and not sp_opt["use_wind_dancer"]) else 0.0
+                )
+                _gd_cont_old = (
+                    0.25
+                    if (_a5_gd_cont and best_gcfg.get("use_ghost_dance") and not best_gcfg.get("use_wind_dancer"))
+                    else 0.0
+                )
                 rk_new = (
                     1 if r_c.get("steady_no_flask_sustain_ok") else 0,
                     1 if passes_campaign_kept_herald_gate(r_c) else 0,
                     round(
                         float(r_c["score"])
-                        + (0.5 if passes_campaign_flashy_herald_gate(r_c, require_herald=True) else 0.0),
+                        + (0.5 if passes_campaign_flashy_herald_gate(r_c, require_herald=True) else 0.0)
+                        + _gd_cont_new,
                         6,
                     ),
                     cur_her_pref,
@@ -6158,7 +6203,8 @@ def optimize_campaign_stages(
                         1 if passes_campaign_kept_herald_gate(best_eval) else 0,
                         round(
                             float(best_eval["score"])
-                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0),
+                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0)
+                            + _gd_cont_old,
                             6,
                         ),
                         best_her_pref,
@@ -6305,7 +6351,7 @@ def optimize_campaign_stages(
                                 cur_sups,
                             )
                         )
-                        if s_i >= 4:
+                        if s_i >= 5:
                             _meta_extra_cands.append(
                                 (
                                     {
@@ -6325,6 +6371,8 @@ def optimize_campaign_stages(
                 if s_i >= 5:
                     for _ec_f, _cod_f, _gb_f, _wd_56, _gd_56 in (
                         (True, False, False, False, False),
+                        (True, False, False, False, True),
+                        (True, False, False, True, False),
                         (False, True, False, False, False),
                         (False, False, True, False, False),
                         (False, False, True, True, False),
@@ -6351,16 +6399,28 @@ def optimize_campaign_stages(
                         for gc_x, sups_x in _meta_extra_cands
                     ]
                 )
+                _a5_gd_cont_x = s_i == 6 and bool((camp_meta.get("5") or {}).get("use_ghost_dance"))
                 for gc_x, sups_x in _meta_extra_cands:
                     r_x = _eval_camp(gc_x, sups_x, best_jmod, settled_nodes, cur_asc, cur_bon_sups)
                     if r_x is None or r_x.get("_zero_flip_fail") or not r_x["sustain_ok"]:
                         continue
+                    _gd_cx_new = (
+                        0.25
+                        if (_a5_gd_cont_x and gc_x.get("use_ghost_dance") and not gc_x.get("use_wind_dancer"))
+                        else 0.0
+                    )
+                    _gd_cx_old = (
+                        0.25
+                        if (_a5_gd_cont_x and best_gcfg.get("use_ghost_dance") and not best_gcfg.get("use_wind_dancer"))
+                        else 0.0
+                    )
                     rk_x = (
                         1 if r_x.get("steady_no_flask_sustain_ok") else 0,
                         1 if passes_campaign_kept_herald_gate(r_x) else 0,
                         round(
                             float(r_x["score"])
-                            + (0.5 if passes_campaign_flashy_herald_gate(r_x, require_herald=True) else 0.0),
+                            + (0.5 if passes_campaign_flashy_herald_gate(r_x, require_herald=True) else 0.0)
+                            + _gd_cx_new,
                             6,
                         ),
                         0,
@@ -6370,7 +6430,8 @@ def optimize_campaign_stages(
                         1 if passes_campaign_kept_herald_gate(best_eval) else 0,
                         round(
                             float(best_eval["score"])
-                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0),
+                            + (0.5 if passes_campaign_flashy_herald_gate(best_eval, require_herald=True) else 0.0)
+                            + _gd_cx_old,
                             6,
                         ),
                         0,
@@ -9801,10 +9862,10 @@ def polish_stage_utility_and_herald_links(
     if not (cur_rec.get("utility_supports") or {}).get("eclipse_reprieve"):
         _try_upgrade("eclipse_reprieve_5link", "Eclipse", {"eclipse_reprieve": True}, prefer_on_tie=True)
 
-    # 3. Shroud: Blazing Critical (+15% Extra Fire for 5s on Crit, 0% cost mult!), independent Shroud raw level cap
-    #    (cuts Shroud mana cost dramatically even with Volatile Shades 1.20x!), drop unneeded Efficiency, Rapid Attacks II,
+    # 3. Shroud: Blazing Critical (+15% Extra Fire for 5s on Crit, 0% cost mult!), keep Shroud Lv1 (or Lv3 fallback)
+    #    for monotonic 10-stage progression & fast-pack ordinary-map mana margin, drop unneeded Efficiency, Rapid Attacks II,
     #    CDR II, Second Wind III, Deatheater, Mag Area II
-    for _sh_cap_c in (None, 14, 10, 7, 4, 1):
+    for _sh_cap_c in (1,):
         if cur_rec.get("shroud_gem_lv_cap") != _sh_cap_c:
             _try_upgrade(
                 f"shroud_cap_{_sh_cap_c or 'full'}",
@@ -9842,28 +9903,34 @@ def polish_stage_utility_and_herald_links(
     if not (cur_rec.get("utility_supports") or {}).get("shroud_mag_area"):
         _try_upgrade("shroud_mag_area2", "Shroud", {"shroud_mag_area": True}, prefer_on_tie=False)
 
-    # 4. Whispers of the Damned: compete eclipse_only vs on_cooldown, drop unneeded Efficiency, Chaos Mastery (+1 Lv), Tireless, Mobility, Prolonged Duration II
-    for _wcm_pol in ("eclipse_only", "on_cooldown"):
+    # 4. Whispers of the Damned: compete never vs eclipse_only vs on_cooldown; only upgrade links if kept on bar
+    for _wcm_pol in ("never", "eclipse_only", "on_cooldown"):
         if str((cur_rec.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")) != _wcm_pol:
             _try_upgrade(
                 f"whispers_cast_mode_{_wcm_pol}",
                 "Whispers of the Damned",
                 {"whispers_cast_mode": _wcm_pol},
-                prefer_on_tie=False,
+                prefer_on_tie=(_wcm_pol == "never"),
                 allow_same_links=True,
             )
-    if (cur_rec.get("utility_supports") or {}).get("whispers_eff", "eff2") != "none":
-        _try_upgrade("whispers_drop_eff", "Whispers of the Damned", {"whispers_eff": "none"}, prefer_on_tie=True)
-    _try_upgrade(
-        "whispers_chaos_mastery", "Whispers of the Damned", {"whispers_chaos_mastery": True}, prefer_on_tie=True
-    )
-    _try_upgrade("whispers_mobility", "Whispers of the Damned", {"whispers_mobility": True}, prefer_on_tie=True)
-    if not (cur_rec.get("utility_supports") or {}).get("whispers_tireless"):
-        _try_upgrade("whispers_tireless", "Whispers of the Damned", {"whispers_tireless": True}, prefer_on_tie=False)
-    if not (cur_rec.get("utility_supports") or {}).get("whispers_prolonged_dur"):
+    if str((cur_rec.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")) != "never":
+        if (cur_rec.get("utility_supports") or {}).get("whispers_eff", "eff2") != "none":
+            _try_upgrade("whispers_drop_eff", "Whispers of the Damned", {"whispers_eff": "none"}, prefer_on_tie=True)
         _try_upgrade(
-            "whispers_prolonged_dur2", "Whispers of the Damned", {"whispers_prolonged_dur": True}, prefer_on_tie=False
+            "whispers_chaos_mastery", "Whispers of the Damned", {"whispers_chaos_mastery": True}, prefer_on_tie=True
         )
+        _try_upgrade("whispers_mobility", "Whispers of the Damned", {"whispers_mobility": True}, prefer_on_tie=True)
+        if not (cur_rec.get("utility_supports") or {}).get("whispers_tireless"):
+            _try_upgrade(
+                "whispers_tireless", "Whispers of the Damned", {"whispers_tireless": True}, prefer_on_tie=False
+            )
+        if not (cur_rec.get("utility_supports") or {}).get("whispers_prolonged_dur"):
+            _try_upgrade(
+                "whispers_prolonged_dur2",
+                "Whispers of the Damned",
+                {"whispers_prolonged_dur": True},
+                prefer_on_tie=False,
+            )
 
     # 5. Elemental Conflux: Cold Mastery (+1 Lv, 0 Spirit) + Chase Uhtred's Augury/Omen (+2 Lv, 0 Spirit)
     if cur_res.get("extra_spirit_buff") == "elemental_conflux":
@@ -10148,8 +10215,10 @@ def polish_stage_utility_and_herald_links(
                             bon_sets_p9.append(ns_bon)
                         except ValueError:
                             continue
-            # First test utility-no-eff + best SA swap, then BoN swap, then EE no-eff swap (including independent Shroud raw level cap!)
-            _sh_caps_p9 = tuple(dict.fromkeys([cur_rec.get("shroud_gem_lv_cap"), 4, 1]))
+            # First test utility-no-eff + best SA swap, then BoN swap, then EE no-eff swap (keeping Shroud Lv1 monotonic!)
+            _sh_caps_p9 = (
+                (1,) if cur_rec.get("shroud_gem_lv_cap") in (1, None) else (1, cur_rec.get("shroud_gem_lv_cap"))
+            )
             for sa_try in sa_sets_p9[:8]:
                 for bon_try in bon_sets_p9[:4]:
                     for _shc_p9 in _sh_caps_p9:
@@ -10407,6 +10476,7 @@ _CLEAR_ARCH_BON_SETS: tuple[tuple[str, ...], ...] = (
     ("Magnified Area II", "Elemental Focus", "Embitter", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Elemental Focus", "Efficiency II"),
     ("Magnified Area II", "Elemental Armament II", "Elemental Focus", "Efficiency II"),
+    ("Magnified Area II", "Rapid Attacks II", "Elemental Armament II", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Momentum", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Efficiency II"),
     ("Magnified Area II", "Close Combat II", "Rapid Attacks II", "Momentum"),
@@ -11826,10 +11896,21 @@ def _refine_mid_for_whole_build_budget(
     cand_base = copy.deepcopy(mid_rec)
     # Free fifth-socket Perfect Jeweller's Orb budget (Shroud 5L / Whispers Tireless 5L) on Mid's 6D cap
     # so Mid prioritizes a real 4-link Blade of Night clear setup instead of starving it down to a 2-link.
+    # Keep Shroud Lv1 + Whispers off-bar for monotonic 10-stage Shroud & >=50% clear mana margin!
     us_mid_base = dict(cand_base.get("utility_supports") or {})
     us_mid_base["shroud_resilient"] = False
     us_mid_base["whispers_tireless"] = False
+    us_mid_base["whispers_cast_mode"] = "never"
     cand_base["utility_supports"] = us_mid_base
+    cand_base["shroud_gem_lv_cap"] = 1
+    if cand_base.get("clear_skill_mode") == "blade_of_night":
+        _mb_cur = list(cand_base.get("bon_supports") or ())
+        if _mb_cur and "Efficiency II" not in _mb_cur:
+            _mb_eff = ["Efficiency II" if s == "Elemental Focus" else s for s in _mb_cur]
+            if "Efficiency II" not in _mb_eff:
+                _mb_eff[-1] = "Efficiency II"
+            cand_base["bon_supports"] = _mb_eff
+            cand_base["bon_supports_override"] = list(_mb_eff)
     base_nodes = sorted(cand_base.get("jewel_base_nodes", cand_base["nodes"]), key=int)
     vk = str(cand_base.get("variant") or "v8_ele_honed")
     vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
@@ -12534,48 +12615,72 @@ def _refine_early_for_whole_build_budget(
         rep_sups_e: list[list[str]] = list(sup_combos_stage1[:8])
         if best_rec.get("supports_list") and list(best_rec["supports_list"]) not in rep_sups_e:
             rep_sups_e.insert(0, list(best_rec["supports_list"]))
-        top_arch_e: list[tuple[float, str, dict, list[str] | None, str | None, str, str, str]] = []
+        top_arch_e: list[tuple[float, str, dict, list[str] | None, str | None, str, str, str, bool, bool]] = []
         for ak_e, aov_e, an_e, ac_e in early_asc_cands:
             _e_uses_grace = ("8143" in {str(x) for x in (an_e or ())}) if an_e else bool((aov_e or {}).get("use_grace"))
             for am_e in ("amber",) if _e_uses_grace else ("amber", "solar"):
                 for buff_e in ("none", "attrition", "elemental_conflux"):
-                    for hm_e in _herald_modes_for_asc(an_e, aov_e):
-                        arch_best_sc = -1e9
-                        for sups_e in rep_sups_e:
-                            trial = copy.deepcopy(best_rec)
-                            apply_ascendancy_to_record(trial, ak_e, aov_e, asc_nodes=an_e, ascendancy=ac_e)
-                            trial["amulet_mode"] = am_e
-                            trial["use_solar_amulet"] = am_e == "solar"
-                            trial["extra_spirit_buff"] = buff_e
-                            trial["herald_mode"] = hm_e
-                            trial["ee_quality"] = 0
-                            trial["sa_supports_override"] = sups_e
-                            trial["supports_list"] = sups_e
-                            trial["supports"] = v7sim.canonical_sa_support_key(sups_e, tier="early")
-                            r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
-                            if r_try is None or not passes_endgame_acceptance(r_try, "early"):
-                                continue
-                            sc = _endgame_rank_key(r_try, "early")[2]
-                            arch_best_sc = max(arch_best_sc, sc)
-                            if sc <= best_score:
-                                continue
-                            aud_try = _inv_b.audit_stage_budget_from_record("early", trial, res_stage=r_try)
-                            if not aud_try["passes_whole_build_budget_gate"]:
-                                continue
-                            best_score = sc
-                            best_rec, best_res, best_aud = trial, r_try, aud_try
-                        if arch_best_sc > -1e8:
-                            top_arch_e.append((arch_best_sc, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e))
+                    _def_pairs_e = (
+                        ((True, True), (False, True), (True, False))
+                        if buff_e == "elemental_conflux"
+                        else (
+                            (bool(best_rec.get("use_wind_dancer", True)), bool(best_rec.get("use_ghost_dance", True))),
+                        )
+                    )
+                    for wd_e, gd_e in _def_pairs_e:
+                        for hm_e in _herald_modes_for_asc(an_e, aov_e):
+                            arch_best_sc = -1e9
+                            for sups_e in rep_sups_e:
+                                trial = copy.deepcopy(best_rec)
+                                apply_ascendancy_to_record(trial, ak_e, aov_e, asc_nodes=an_e, ascendancy=ac_e)
+                                trial["amulet_mode"] = am_e
+                                trial["use_solar_amulet"] = am_e == "solar"
+                                trial["extra_spirit_buff"] = buff_e
+                                trial["use_wind_dancer"] = wd_e
+                                trial["use_ghost_dance"] = gd_e
+                                trial["herald_mode"] = hm_e
+                                trial["ee_quality"] = 0
+                                trial["shroud_gem_lv_cap"] = 1
+                                trial["utility_supports"] = {
+                                    **dict(trial.get("utility_supports") or {}),
+                                    "whispers_cast_mode": "never",
+                                }
+                                trial["sa_supports_override"] = sups_e
+                                trial["supports_list"] = sups_e
+                                trial["supports"] = v7sim.canonical_sa_support_key(sups_e, tier="early")
+                                r_try = _eval_endgame_record_on_tmap(trial, "early", detailed=False)
+                                if r_try is None or not passes_endgame_acceptance(r_try, "early"):
+                                    continue
+                                sc = _endgame_rank_key(r_try, "early")[2]
+                                arch_best_sc = max(arch_best_sc, sc)
+                                if sc <= best_score:
+                                    continue
+                                aud_try = _inv_b.audit_stage_budget_from_record("early", trial, res_stage=r_try)
+                                if not aud_try["passes_whole_build_budget_gate"]:
+                                    continue
+                                best_score = sc
+                                best_rec, best_res, best_aud = trial, r_try, aud_try
+                            if arch_best_sc > -1e8:
+                                top_arch_e.append(
+                                    (arch_best_sc, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e, wd_e, gd_e)
+                                )
         top_arch_e.sort(key=lambda x: -x[0])
-        for _, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e in top_arch_e[:4]:
+        for _, ak_e, aov_e, an_e, ac_e, am_e, buff_e, hm_e, wd_e, gd_e in top_arch_e[:4]:
             for sups_e in sup_combos:
                 trial = copy.deepcopy(best_rec)
                 apply_ascendancy_to_record(trial, ak_e, aov_e, asc_nodes=an_e, ascendancy=ac_e)
                 trial["amulet_mode"] = am_e
                 trial["use_solar_amulet"] = am_e == "solar"
                 trial["extra_spirit_buff"] = buff_e
+                trial["use_wind_dancer"] = wd_e
+                trial["use_ghost_dance"] = gd_e
                 trial["herald_mode"] = hm_e
                 trial["ee_quality"] = 0
+                trial["shroud_gem_lv_cap"] = 1
+                trial["utility_supports"] = {
+                    **dict(trial.get("utility_supports") or {}),
+                    "whispers_cast_mode": "never",
+                }
                 trial["sa_supports_override"] = sups_e
                 trial["supports_list"] = sups_e
                 trial["supports"] = v7sim.canonical_sa_support_key(sups_e, tier="early")
@@ -12705,6 +12810,11 @@ def _refine_late_for_whole_build_budget(
     cand_base["bon_supports_override"] = None
     cand_base["bon_supports"] = []
     cand_base["bon_quality"] = 0
+    cand_base["shroud_gem_lv_cap"] = 1
+    cand_base["utility_supports"] = {
+        **dict(cand_base.get("utility_supports") or {}),
+        "whispers_cast_mode": "never",
+    }
     base_nodes = sorted(cand_base.get("jewel_base_nodes", cand_base["nodes"]), key=int)
     vk = str(cand_base.get("variant") or "v8_ele_honed")
     vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
@@ -13817,6 +13927,25 @@ def refine_pack_for_whole_build_budgets(
         if inc_mid_exact is not None:
             inc_m_rec, inc_m_res, _ = inc_mid_exact
             mid_refined_cands.append((float(inc_m_res["score"]), inc_m_rec, []))
+        else:
+            _inc_m_rep = copy.deepcopy(incumbent_nested["mid"])
+            _inc_m_rep["shroud_gem_lv_cap"] = 1
+            _inc_m_rep["utility_supports"] = {
+                **dict(_inc_m_rep.get("utility_supports") or {}),
+                "whispers_cast_mode": "never",
+            }
+            if _inc_m_rep.get("clear_skill_mode") == "blade_of_night":
+                _ib = list(_inc_m_rep.get("bon_supports") or ())
+                if _ib and "Efficiency II" not in _ib:
+                    _ib2 = ["Efficiency II" if s == "Elemental Focus" else s for s in _ib]
+                    if "Efficiency II" not in _ib2:
+                        _ib2[-1] = "Efficiency II"
+                    _inc_m_rep["bon_supports"] = _ib2
+                    _inc_m_rep["bon_supports_override"] = list(_ib2)
+            inc_mid_rep = _replay_exact_incumbent_record(_inc_m_rep, "mid", geom=g)
+            if inc_mid_rep is not None:
+                inc_m_rec, inc_m_res, _ = inc_mid_rep
+                mid_refined_cands.append((float(inc_m_res["score"]), inc_m_rec, []))
     if not mid_refined_cands:
         m_ref, m_prem = _refine_mid_for_whole_build_budget(
             out["mid"],
@@ -14271,7 +14400,7 @@ def refine_pack_for_whole_build_budgets(
                     if _cur_bon_rs[_bi] not in ("Magnified Area II", "Magnified Area I"):
                         _bon_cands_rs.append([*_cur_bon_rs[:_bi], "Efficiency II", *_cur_bon_rs[_bi + 1 :]])
             for _nb in _bon_cands_rs:
-                for _shc_rs in (cur_rec.get("shroud_gem_lv_cap"), 14, 10, 7, 4, 1):
+                for _shc_rs in (1, 3, cur_rec.get("shroud_gem_lv_cap")):
                     _try_rs = copy.deepcopy(cur_rec)
                     _try_rs["shroud_gem_lv_cap"] = _shc_rs
                     if _nb:
@@ -14763,6 +14892,17 @@ def refine_pack_for_whole_build_budgets(
                     "whispers_tireless": False,
                     "whispers_cast_mode": "eclipse_only",
                     "shroud_cdr": False,
+                },
+            ),
+            (
+                "no_util_eff_blazing_never",
+                {
+                    **_u_final_shipped,
+                    "shroud_eff": "none",
+                    "shroud_blazing_crit": True,
+                    "eclipse_eff": "none",
+                    "whispers_eff": "none",
+                    "whispers_cast_mode": "never",
                 },
             ),
             (
@@ -16124,7 +16264,7 @@ def optimize_full_v10_pack(
                         if hm_s is None:
                             continue
                         for ucap_s in (rec_cur.get("utility_gem_lv_cap"), 18, 17):
-                            for shcap_s in (rec_cur.get("shroud_gem_lv_cap"), 14, 10, 7, 4, 1):
+                            for shcap_s in (1, 3, rec_cur.get("shroud_gem_lv_cap")):
                                 for gp_s in gp_opts_s:
                                     for ee_s in ee_opts_s:
                                         for an_s in an_opts_s:

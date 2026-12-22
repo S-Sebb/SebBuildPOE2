@@ -725,6 +725,8 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
         "use_blasphemy_curse": bool(res.get("use_blasphemy_curse", False)),
         "blasphemy_curse": res.get("blasphemy_curse"),
         "use_wind_dancer": bool(res.get("use_wind_dancer", False)),
+        "use_ghost_dance": bool(res.get("use_ghost_dance", False)),
+        "shroud_raw_lv": int(res.get("shroud_raw_lv") or rec.get("shroud_gem_lv_cap") or 1),
         "pool": int(defs.get("pool") or 0),
         "phys_mh_static": int(defs.get("phys_mh_static") or defs.get("pool") or 0),
         "pob_default_total_ehp_est": float(defs.get("pob_default_total_ehp_est") or 0.0),
@@ -2260,7 +2262,7 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
             )
         )
     _us_seed_raw = dict(seed_rec.get("utility_supports") or {})
-    for _wcm in ("eclipse_only", "on_cooldown"):
+    for _wcm in ("never", "eclipse_only", "on_cooldown"):
         out.append(
             (
                 f"{tag}:dmg_whisp_{_wcm}",
@@ -3015,7 +3017,7 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         "eclipse_eff": "none",
         "whispers_eff": "none",
     }
-    for _wcm_m in ("eclipse_only", "on_cooldown"):
+    for _wcm_m in ("never", "eclipse_only", "on_cooldown"):
         out.append(("util_tech", f"whisp_{_wcm_m}", {"utility_supports": {**_us_cur_m, "whispers_cast_mode": _wcm_m}}))
         out.append(
             (
@@ -3886,6 +3888,59 @@ def _merge_joint_patches(acc: Mapping[str, Any], patch: Mapping[str, Any]) -> di
     return merged
 
 
+def _invoker_playfeel_delta(row: Mapping[str, Any]) -> float:
+    """Invoker-specific playfeel & ergonomics adjustment layered cleanly on top of core fun-comfort score.
+
+    1. Penalizes dodge-roll-replacing slow Blink (`blink_cd_s > 1.5s`) when Shroud / attack dash already provides
+       instant dash mobility (Temporalis `<= 1.5s` Blink is never penalized).
+    2. Credits `Wind Dancer` (+30% more Evasion at 3 stages + instant dodge roll + Gale Force knockback) which
+       `ev_c_static`-based EHP headroom does not reflect.
+    3. Keeps `Shroud` at Lv1 across all stages rather than chasing +0.002% Volatile Shades DPS per gem level at
+       the cost of fast-pack ordinary-map mana margin and downward level whipsaws across stages.
+    """
+    delta = 0.0
+    m = row["metrics"]
+    rec_r = row.get("rec") or {}
+    if bool(row.get("use_blink")) and float(m.blink_cd_s) > 1.5 and bool(m.has_teleport_attack):
+        delta -= 11.0
+    if (
+        str(row.get("ascendancy") or "").strip().lower() == "invoker"
+        and bool(row.get("use_blasphemy_curse"))
+        and str(row.get("blasphemy_curse") or "").strip().lower() == "despair"
+        and str(rec_r.get("weapon_style") or "triple_ele").strip().lower() != "chaos"
+        and not bool(rec_r.get("ring_original_sin", False))
+    ):
+        # Prevent Triple-Ele Invoker from burning 50 Spirit on a ~0.7% Chaos-sliver Blasphemy Despair
+        # solely to farm +5.0 auto_utility_comfort over real defensive auras (Wind Dancer / Ghost Dance).
+        delta -= 5.5
+    if bool(row.get("use_wind_dancer") or rec_r.get("use_wind_dancer")):
+        delta += 1.5
+    if bool(row.get("use_ghost_dance") or rec_r.get("use_ghost_dance")):
+        delta += 1.5
+    _sh_raw = int(row.get("shroud_raw_lv") or rec_r.get("shroud_gem_lv_cap") or 1)
+    if _sh_raw > 1:
+        delta -= 0.05 * float(_sh_raw - 1)
+    return delta
+
+
+def _invoker_fun_total(row: Mapping[str, Any], ref: fc.DamageOptimumRef) -> float:
+    return float(fc.compute_fun_comfort_score(row["metrics"], ref)["total"]) + _invoker_playfeel_delta(row)
+
+
+def _invoker_rank_key(row: Mapping[str, Any], ref: fc.DamageOptimumRef) -> tuple[int, int, float, float, float]:
+    m = row["metrics"]
+    bd = fc.compute_fun_comfort_score(m, ref)
+    passes_floor = 1 if fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref) else 0
+    passes_fun = 1 if bd["passes_fun_gate"] >= 0.5 else 0
+    return (
+        passes_floor,
+        passes_fun,
+        round(float(bd["total"]) + _invoker_playfeel_delta(row), 6),
+        round(float(row.get("clear_min_mana_pct", 0.0)), 1),
+        round(float(row.get("min_mana_pct", 0.0)), 1),
+    )
+
+
 def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptimumRef | None = None) -> float:
     m = row["metrics"]
     if objective == "boss":
@@ -3898,12 +3953,12 @@ def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptim
         return -1.0
     if objective == "fun_score":
         # Once both >= 75% damage floors pass AND `shroud_eff == "none"` (required by the shipped endgame
-        # acceptance gate in `optimizer.py`), optimize the exact fun-comfort total score; below the floor or
-        # while still carrying `shroud_eff != "none"`, return min(boss_ratio, clear_ratio) in [0, 0.99) so
-        # finalists climb onto legal `shroud_eff="none"` >=75% builds in the >1.0 fun-score regime.
+        # acceptance gate in `optimizer.py`), optimize the playfeel-adjusted fun-comfort total score; below
+        # the floor or while still carrying `shroud_eff != "none"`, return min(boss_ratio, clear_ratio) in
+        # [0, 0.99) so finalists climb onto legal `shroud_eff="none"` >=75% builds in the >1.0 fun-score regime.
         _sh_eff = str(((row.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none")
         if _sh_eff == "none" and fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref):
-            return 1.0 + float(sc["total"])
+            return 1.0 + float(sc["total"]) + _invoker_playfeel_delta(row)
         return min(0.99, min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps))
     return min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps)
 
@@ -4290,7 +4345,7 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
     if seed_rec.get("use_despair"):
         out.append((f"{tag}:no_manual_despair", _apply_patch(seed_rec, {"use_despair": False})))
     _us_cf = dict(seed_rec.get("utility_supports") or {})
-    for _wcm_cf in ("eclipse_only", "on_cooldown"):
+    for _wcm_cf in ("never", "eclipse_only", "on_cooldown"):
         out.append(
             (
                 f"{tag}:whisp_{_wcm_cf}",
@@ -5889,10 +5944,15 @@ def select_tier_fun_comfort(
         # in the upstream refined pool) is held out of the search and only competes at the end.
         has_inc = incumbent_rec is not None and bool(incumbent_rec.get("nodes"))
         inc_sig = opt._endgame_loadout_dedup_key(incumbent_rec, t) if has_inc else None
-        init_cands: list[tuple[str, dict[str, Any]]] = [("damage_first_primary", _apply_patch(primary_rec, {}))]
+        init_cands: list[tuple[str, dict[str, Any]]] = [
+            ("damage_first_primary", _apply_patch(primary_rec, {})),
+            ("damage_first_primary_sh1", _apply_patch(primary_rec, {"shroud_gem_lv_cap": 1})),
+        ]
         for i, r in enumerate(pool_recs):
             if isinstance(r, Mapping) and r.get("nodes") and opt._endgame_loadout_dedup_key(r, t) != inc_sig:
                 init_cands.append((f"pool_{i}", _apply_patch(r, {})))
+                if r.get("shroud_gem_lv_cap") != 1:
+                    init_cands.append((f"pool_{i}_sh1", _apply_patch(r, {"shroud_gem_lv_cap": 1})))
         all_legal.extend(
             _eval_batch(
                 t,
@@ -6212,7 +6272,7 @@ def select_tier_fun_comfort(
 
         top_comfort = sorted(
             all_legal,
-            key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], prelim_ref),
+            key=lambda r: _invoker_rank_key(r, prelim_ref),
             reverse=True,
         )[:6]
         seen_pol_sigs = {r["sig"] for r in top_comfort}
@@ -6417,6 +6477,22 @@ def select_tier_fun_comfort(
         for i, r in enumerate(prior_champion_recs):
             if isinstance(r, Mapping) and r.get("nodes"):
                 prior_champ_cands.append((f"prior_champion_{i}", _apply_patch(r, {})))
+                if r.get("shroud_gem_lv_cap") != 1:
+                    prior_champ_cands.append((f"prior_champion_{i}_sh1", _apply_patch(r, {"shroud_gem_lv_cap": 1})))
+                _us_pc = dict(r.get("utility_supports") or {})
+                if _us_pc.get("whispers_cast_mode") != "never":
+                    prior_champ_cands.append(
+                        (
+                            f"prior_champion_{i}_sh1_whnev",
+                            _apply_patch(
+                                r,
+                                {
+                                    "shroud_gem_lv_cap": 1,
+                                    "utility_supports": {**_us_pc, "whispers_cast_mode": "never"},
+                                },
+                            ),
+                        )
+                    )
         if prior_champ_cands:
             _eval_into_pool(prior_champ_cands)
 
@@ -6830,6 +6906,8 @@ def select_tier_fun_comfort(
         fin_cands: list[tuple[str, dict[str, Any]]] = []
         if has_inc:
             fin_cands.append(("incumbent_baseline", _apply_patch(incumbent_rec, {})))
+            if incumbent_rec.get("shroud_gem_lv_cap") != 1:
+                fin_cands.append(("incumbent_baseline_sh1", _apply_patch(incumbent_rec, {"shroud_gem_lv_cap": 1})))
         if fin_cands:
             _eval_into_pool(fin_cands)
         inc_row = by_sig.get(inc_sig) if inc_sig is not None else None
@@ -6922,7 +7000,7 @@ def select_tier_fun_comfort(
                 if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_pre_fin)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_pre_fin)["passes_fun_gate"] >= 0.5
             ),
-            key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], _ref_pre_fin),
+            key=lambda r: _invoker_rank_key(r, _ref_pre_fin),
             reverse=True,
         )[:4]
         _fin_margin_cands: list[tuple[str, dict[str, Any]]] = []
@@ -7068,11 +7146,7 @@ def select_tier_fun_comfort(
             _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
             _conv_qual = sorted(
                 _conv_qual_noeff if _conv_qual_noeff else _conv_qual_all,
-                key=lambda r: (
-                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_conv),
-                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
-                    round(float(r.get("min_mana_pct", 0.0)), 1),
-                ),
+                key=lambda r: _invoker_rank_key(r, _ref_conv),
                 reverse=True,
             )
             # Drop any top finalists that fail `shroud_reset_sensitivity` before launching ascent so we
@@ -7081,9 +7155,7 @@ def select_tier_fun_comfort(
                 _conv_qual.pop(0)
             _prev_state = (
                 _conv_qual[0]["sig"] if _conv_qual else None,
-                round(fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"], 4)
-                if _conv_qual
-                else None,
+                round(_invoker_fun_total(_conv_qual[0], _ref_conv), 4) if _conv_qual else None,
                 round(_ref_conv.boss_dps, 1),
                 round(_ref_conv.clear_dps, 1),
             )
@@ -7099,9 +7171,7 @@ def select_tier_fun_comfort(
                 _conv_starts.append((_inv_conv[0], "fun_score"))
             for _nfr in _near_floor_hi_fun[:1]:
                 if _nfr["sig"] not in _conv_seen and (
-                    not _conv_qual
-                    or fc.compute_fun_comfort_score(_nfr["metrics"], _ref_conv)["total"]
-                    > fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"]
+                    not _conv_qual or _invoker_fun_total(_nfr, _ref_conv) > _invoker_fun_total(_conv_qual[0], _ref_conv)
                 ):
                     _conv_seen.add(_nfr["sig"])
                     _conv_starts.append((_nfr, "fun_score"))
@@ -7136,22 +7206,14 @@ def select_tier_fun_comfort(
             _post_qual_pool = [r for r in _post_qual_all if _is_shroud_noeff(r)] or _post_qual_all
             _conv_top_post = sorted(
                 _post_qual_pool,
-                key=lambda r: (
-                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_post_conv),
-                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
-                    round(float(r.get("min_mana_pct", 0.0)), 1),
-                ),
+                key=lambda r: _invoker_rank_key(r, _ref_post_conv),
                 reverse=True,
             )[:3]
             _inv_top_post = [
                 r
                 for r in sorted(
                     (x for x in _post_qual_pool if x["ascendancy"] == "invoker"),
-                    key=lambda x: (
-                        fc.rank_fun_comfort_key(True, x["metrics"], _ref_post_conv),
-                        round(float(x.get("clear_min_mana_pct", 0.0)), 1),
-                        round(float(x.get("min_mana_pct", 0.0)), 1),
-                    ),
+                    key=lambda x: _invoker_rank_key(x, _ref_post_conv),
                     reverse=True,
                 )[:2]
                 if r not in _conv_top_post
@@ -7187,11 +7249,7 @@ def select_tier_fun_comfort(
             ]
             _after_qual = sorted(
                 [r for r in _after_qual_all if _is_shroud_noeff(r)] or _after_qual_all,
-                key=lambda r: (
-                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_after),
-                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
-                    round(float(r.get("min_mana_pct", 0.0)), 1),
-                ),
+                key=lambda r: _invoker_rank_key(r, _ref_after),
                 reverse=True,
             )
             while _after_qual and not _check_reset_safe(_after_qual[0]):
@@ -7199,9 +7257,7 @@ def select_tier_fun_comfort(
             _after_top = _after_qual[0] if _after_qual else None
             _after_state = (
                 _after_top["sig"] if _after_top is not None else None,
-                round(fc.compute_fun_comfort_score(_after_top["metrics"], _ref_after)["total"], 4)
-                if _after_top is not None
-                else None,
+                round(_invoker_fun_total(_after_top, _ref_after), 4) if _after_top is not None else None,
                 round(_ref_after.boss_dps, 1),
                 round(_ref_after.clear_dps, 1),
             )
@@ -7250,11 +7306,7 @@ def select_tier_fun_comfort(
     if _ship_noeff_qual:
         _top_check = sorted(
             _ship_noeff_qual,
-            key=lambda r: (
-                fc.rank_fun_comfort_key(True, r["metrics"], ref),
-                round(float(r.get("clear_min_mana_pct", 0.0)), 1),
-                round(float(r.get("min_mana_pct", 0.0)), 1),
-            ),
+            key=lambda r: _invoker_rank_key(r, ref),
             reverse=True,
         )[:12]
         for _rc in _top_check:
@@ -7276,10 +7328,13 @@ def select_tier_fun_comfort(
         for r in _ship_pool
     )
     ordered_legal = _ship_pool if _has_ship_qual else ordered_legal_all
-    fc_inputs: list[tuple[dict[str, Any], bool, fc.FunComfortMetrics]] = [
-        (r, True, r["metrics"]) for r in ordered_legal
+    _qual_for_select = [
+        r
+        for r in ordered_legal
+        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
     ]
-    selected = fc.select_fun_comfort_winner(fc_inputs, ref)
+    selected = (max(_qual_for_select, key=lambda r: _invoker_rank_key(r, ref)), None) if _qual_for_select else None
     if selected is None:
         floor_passers = [
             r for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
@@ -7338,7 +7393,7 @@ def select_tier_fun_comfort(
         if not asc_rows:
             best_per_asc[asc] = None
             continue
-        best_r = max(asc_rows, key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref))
+        best_r = max(asc_rows, key=lambda r: _invoker_rank_key(r, ref))
         best_per_asc[asc] = _summarize_candidate(best_r, ref)
 
     best_dmg_row = max(ordered_legal, key=lambda r: (r["score"], r["metrics"].boss_dps))
@@ -7349,7 +7404,7 @@ def select_tier_fun_comfort(
             if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
             and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
         ),
-        key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref),
+        key=lambda r: _invoker_rank_key(r, ref),
         reverse=True,
     )
     top_qualifying = all_qualifying[:5]
@@ -7359,7 +7414,7 @@ def select_tier_fun_comfort(
         matched = [r for r in ordered_legal_all if pred(r)]
         if not matched:
             return None
-        best_m = max(matched, key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref))
+        best_m = max(matched, key=lambda r: _invoker_rank_key(r, ref))
         return _summarize_candidate(best_m, ref)
 
     deep_skills_h2h = {
@@ -7449,7 +7504,7 @@ def select_tier_fun_comfort(
                     r
                     for r in sorted(
                         (x for x in all_qualifying if float(x.get("clear_min_mana_pct", 0.0)) >= 50.0),
-                        key=lambda x: fc.rank_fun_comfort_key(True, x["metrics"], ref),
+                        key=lambda x: _invoker_rank_key(x, ref),
                         reverse=True,
                     )[:10]
                     if r not in all_qualifying[:20]
@@ -7469,7 +7524,7 @@ def select_tier_fun_comfort(
                                 for y in all_qualifying
                                 if y["ascendancy"] == asc and float(y.get("clear_min_mana_pct", 0.0)) >= 50.0
                             ),
-                            key=lambda y: fc.rank_fun_comfort_key(True, y["metrics"], ref),
+                            key=lambda y: _invoker_rank_key(y, ref),
                             reverse=True,
                         )[:10]
                         if x not in [z for z in all_qualifying if z["ascendancy"] == asc][:15]

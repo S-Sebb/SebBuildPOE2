@@ -2,9 +2,16 @@
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Quest:} 6 Asc pts (100 Quest Spirit)\n<rgb(255, 210, 100)>{Spirit:} 90/100 (Wind Dancer, Ele Conflux)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Ele Weakness -> Shroud -> Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Quest:} 6 Asc pts (100 Quest Spirit)\n<rgb(255, 210, 100)>{Spirit:} 90/100 (Wind Dancer, Ele Conflux)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares: SA\n<orange>{Boss:} Ele Weakness -> Shroud -> SA\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "energy_shield11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -72,6 +79,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "energy_shield37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -84,7 +98,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence84",
@@ -108,17 +122,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental46",
       "level_interval": [
         1,
         100
@@ -130,7 +137,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -146,7 +153,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra2_",
@@ -161,7 +168,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra3",
@@ -197,7 +204,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental41_",
@@ -212,7 +219,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity44",
@@ -279,7 +286,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "cold39__",
@@ -295,13 +302,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack_speed37",
@@ -365,7 +365,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n10% increased Attack Damage"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "elemental44",
@@ -387,6 +387,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "intelligence17",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes26",
@@ -432,7 +440,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack18",
@@ -450,13 +458,6 @@
     },
     {
       "id": "attack13_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -576,7 +577,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental22",
@@ -598,7 +599,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -621,7 +622,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals28",
@@ -708,7 +709,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants).",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -746,10 +747,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL:} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
+      "additional_text": "<orange>{BOSS SKILL & RARE FINISHER:} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -763,14 +764,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -784,7 +785,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth.",
+      "additional_text": "<rgb(110, 195, 255)>{KEEP AT LV1 \u2014 STOP LEVELING FOR MANA (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth (if on CD, keep attacking). Stealth pauses cooldowns \u2014 don't idle in Stealth.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -848,7 +849,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPin",
@@ -883,7 +884,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Elemental Parrying Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Elemental Charged Dirk \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -893,7 +894,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Elemental Parrying Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Elemental Charged Dirk \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -943,7 +944,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Stellar Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",
@@ -953,7 +954,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Resistances, Life, flat attack damage."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring \u2014 Life, Flat Attack dmg, Mana Regen, Dex."
     },
     {
       "inventory_id": "Ring2",
@@ -1003,7 +1004,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding or Shock."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Freeze protection first, then Bleeding/Shock (optional Stone Charm for Stuns)."
     }
   ]
 }

@@ -101,9 +101,13 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 assert "Blade of Night" in guide["description"], path
             assert actual["Metadata/Items/Gem/SkillGemShadowAssault"], path
             if suffix == "Chase":
-                whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
-                tireless = bool((c_rec.get("utility_supports") or {}).get("whispers_tireless"))
-                assert ("Metadata/Items/Gem/SupportGemTireless" in whispers) == tireless, path
+                wh_mode = str((c_rec.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")).lower()
+                if wh_mode == "never":
+                    assert "Metadata/Items/Gems/SkillGemWhispersOfTheDamned" not in actual, path
+                else:
+                    whispers = actual["Metadata/Items/Gems/SkillGemWhispersOfTheDamned"]
+                    tireless = bool((c_rec.get("utility_supports") or {}).get("whispers_tireless"))
+                    assert ("Metadata/Items/Gem/SupportGemTireless" in whispers) == tireless, path
         elif suffix != "Act_1":
             has_cyc = "Metadata/Items/Gem/SkillGemCyclone" in actual
             has_cs = (

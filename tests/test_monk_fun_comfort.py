@@ -677,3 +677,68 @@ def test_mana_remnants_public_tech_efficiency_elimination_and_public_benchmark()
         assert "Cyclone Invoker" in sources
         assert "ZiggyD" in sources
         assert "poe.ninja" in sources
+
+
+def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
+    """Verify monotonic Shroud Lv1->Lv3, Lv68/75/79/82 0-OOM >=50% clear mana, Whispers off-bar, Late no-Blink, Act 4 no-Eclipse, and <=48-col guides."""
+    import copy
+
+    from sebbuild_poe2.core import mechanics as mech
+    from sebbuild_poe2.invoker import builder as inv_b
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+    tmaps = v8["settled_endgame_travel_maps"]
+
+    # 1. Act 4 removes 2-level Lv52-54 Eclipse detour
+    assert v8["campaign_stage_meta"]["4"].get("has_eclipse") is False
+
+    # 2. Monotonic non-decreasing Shroud levels across all 10 stages (Lv1 Act 1..Late, <=Lv3 Chase)
+    shroud_lvs = [1] * 6
+    for tk in ("early", "mid", "late", "chase"):
+        rec = v8[tk]
+        raw_lv = int(rec.get("shroud_raw_lv") or rec.get("shroud_gem_lv_cap") or 20)
+        assert raw_lv <= 3, f"{tk} Shroud raw level {raw_lv} exceeds monotonic playfeel cap <=3"
+        shroud_lvs.append(raw_lv)
+        # Whispers omitted on all 4 endgame stages for higher boss DPS & fewer buttons
+        assert (rec.get("utility_supports") or {}).get("whispers_cast_mode") == "never"
+        assert int(rec.get("skill_gem_slots_used", 0)) <= 9
+    assert shroud_lvs == sorted(shroud_lvs), f"Non-monotonic Shroud progression: {shroud_lvs}"
+
+    # 3. Late restores instant dodge roll (no slow dodge-roll-replacing Blink)
+    assert v8["late"].get("use_blink") is False
+
+    # 4. Mid restores Efficiency II on Blade of Night with >=60% clear mana
+    assert "Efficiency II" in (v8["mid"].get("bon_supports") or ())
+    assert float(v8["mid"]["sustain"]["clear_min_mana_pct"]) >= 60.0
+
+    # 5. Lv68/Lv75/Lv79/Lv82 0-OOM & >=50% clear mana across all 4 endgame stages
+    orig_tbl = mech.MONSTER_LIFE_TABLE
+    try:
+        for tk in ("early", "mid", "late", "chase"):
+            for mlv in (68, 75, 79, 82):
+                tmp = list(orig_tbl)
+                tmp[81] = orig_tbl[mlv - 1]
+                mech.MONSTER_LIFE_TABLE = tuple(tmp)
+                r = inv_opt._eval_endgame_record_on_tmap(
+                    copy.deepcopy(v8[tk]), tk, travel_map=tmaps[tk], detailed=True, skip_diagnostics=True
+                )
+                assert r is not None
+                assert r["sustain"]["clear_oom_events"] == 0, f"{tk} Lv{mlv} had clear OOM"
+                assert float(r["sustain"]["clear_min_mana_pct"]) >= 50.0, (
+                    f"{tk} Lv{mlv} clear_min_mana_pct={r['sustain']['clear_min_mana_pct']} < 50%"
+                )
+    finally:
+        mech.MONSTER_LIFE_TABLE = orig_tbl
+
+    # 6. All 10 stage .build descriptions strictly 5-6 lines and <=48 visible chars with Keep Shroud & rares: SA
+    for p in sorted(P.INVOKER_STAGES_DIR.glob("Invoker_Dagger_*.build")):
+        b = json.loads(p.read_text(encoding="utf-8"))
+        lines = b["description"].splitlines()
+        assert 5 <= len(lines) <= 6, f"{p.name} has {len(lines)} lines"
+        for ln in lines:
+            vis = inv_b._strip_poe2_color_tags(ln)
+            assert len(vis) <= 48, f"{p.name} line >48 cols ({len(vis)}): {vis!r}"
+        assert "Keep Shroud Lv" in b["description"], f"{p.name} missing Keep Shroud Lv warning"
+        assert "SA" in next(ln for ln in lines if "{Clear:}" in ln), f"{p.name} missing rare-finishing SA cue"
