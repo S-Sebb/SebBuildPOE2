@@ -1201,88 +1201,96 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "id": "a1_perforate_charged_wb",
                 "main_boss": ("Perforate", ("Efficiency I", "Rapid Attacks I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_brut_charged_wb",
                 "main_boss": ("Perforate", ("Brutality I", "Rapid Attacks I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_fire_att_wb",
                 "main_boss": ("Perforate", ("Fire Attunement", "Efficiency I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_charged_main_hob",
                 "main_boss": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("Herald of Blood", ("Magnified Area I",)),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_heft_charged_wb",
                 "main_boss": ("Perforate", ("Heft", "Rapid Attacks I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_eff_icry_wb",
                 "main_boss": ("Perforate", ("Efficiency I", "Rage I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Rage I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Efficiency I",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_eff_icry_tireless_wb",
                 "main_boss": ("Perforate", ("Efficiency I", "Rage I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_perforate_hoa",
                 "main_boss": ("Perforate", ("Efficiency I", "Rapid Attacks I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Efficiency I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless",)),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("Herald of Ash", ()),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
@@ -1290,11 +1298,12 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "ready_stance_chain": True,
                 "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
@@ -1302,11 +1311,12 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "ready_stance_chain": True,
                 "main_boss": ("Perforate", ("Concentrated Area", "Rage I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("Attrition", ()),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
@@ -1314,21 +1324,23 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "ready_stance_chain": True,
                 "main_boss": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
                 "id": "a1_charged_boss_conc_attr",
                 "main_boss": ("Charged Slash", ("Concentrated Area", "Lightning Attunement")),
                 "main_clear": ("Charged Slash", ("Concentrated Area", "Lightning Attunement")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Attrition", ()),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
             {
@@ -1336,11 +1348,12 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 "ready_stance_chain": True,
                 "main_boss": ("Blade Plunge", ("Concentrated Area", "Rage I")),
                 "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I")),
-                "dash": ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Rapid Attacks I")),
                 "buffs": [
                     ("Infernal Cry", ("Tireless", "Efficiency I")),
                     ("Bloodied Blade", ("Rage I", "Rapid Attacks I")),
                     ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                    ("Sword Slash", ("Brutality I", "Rapid Attacks I")),
                 ],
             },
         ]
@@ -5180,12 +5193,18 @@ def evaluate_campaign_act(
     w_ms_pos = float(spec.get("w_ms_pos", 0.0055))
     w_ms_neg = float(spec.get("w_ms_neg", 0.0040))
     w_def = float(spec.get("w_def", 0.04))
+    # Penalize sub-`-20%` clear MS sluggishness trough (e.g., Act 5 `-25.3%` without Mobility) and credit
+    # sustained pack-to-pack Cyclone clear Rage carry-over (entering rares/bosses at ~27-30 Rage instead of 0).
+    ms_sluggish_pen = 0.0060 * max(0.0, -eff_ms - 20.0)
+    clear_rage_carry_bonus = 0.00025 * min(30.0, max(0.0, avg_rage_clr)) if clr_sk == "Cyclone" else 0.0
     obj = (
         w_boss * math.log(max(1.0, boss_dps))
         + w_clear * math.log(max(1.0, clear_dps_raw))
         + w_area * math.log(max(0.1, eff_clear_reach))
         + w_ms_pos * eff_ms
         - w_ms_neg * max(0.0, -eff_ms)
+        - ms_sluggish_pen
+        + clear_rage_carry_bonus
         + w_def * def_score
     )
     return {

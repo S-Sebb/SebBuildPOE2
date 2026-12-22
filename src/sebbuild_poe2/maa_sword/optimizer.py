@@ -14135,12 +14135,19 @@ def extract_maa_fun_comfort_metrics(res: Mapping[str, object], tier: str) -> fc.
 
     # Separate Cyclone spin MS% (`attack_movement_speed_pct`) from walking/map MS% (`sustained_map_ms_pct`)!
     # When `clr_mode == "cyclone"`, the player spends ~70%+ of map time spinning in Cyclone, NOT walking;
-    # teleporting skills (`eviscerate`, `infernal_step`) keep full walking `map_ms_pct`.
+    # teleporting skills (`eviscerate`, `infernal_step`) keep full walking `map_ms_pct` ONLY when backed by
+    # a real mobility skill (`Rending Dash` or `Blink`) — without a travel skill, charge-gated `Eviscerate`
+    # suffers real pack-to-pack walk/melee-swap downtime (`min(map_ms_pct, atk_ms_pct)`).
     atk_ms_pct = float(clr.get("clear_cyc_ms_pct", mob.get("clear_cyclone_ms_pct", mob.get("cyclone_ms_pct", 0.0))))
     map_ms_pct = float(mob.get("clear_walk_ms_pct", mob.get("walk_ms_pct", atk_ms_pct)))
-    sustained_map_ms = (0.70 * atk_ms_pct + 0.30 * map_ms_pct) if clr_mode == "cyclone" else map_ms_pct
     move_inputs = {str(x) for x in (ma_map.get("movement_inputs") or ())}  # type: ignore[union-attr]
     has_rd_move = bool(rot_f.get("use_rending_dash", True) and ("Rending Dash" in move_inputs))
+    if clr_mode == "cyclone":
+        sustained_map_ms = 0.70 * atk_ms_pct + 0.30 * map_ms_pct
+    elif clr_mode == "eviscerate" and (not has_rd_move) and (not has_blink):
+        sustained_map_ms = min(map_ms_pct, atk_ms_pct)
+    else:
+        sustained_map_ms = map_ms_pct
     ts = res.get("travel_skill") or {}
     rd_cd_s = float(ts.get("rd_cd_s", mob.get("rd_cd_s", 4.0)))
     rd_dist_m = float(ts.get("rd_distance_m", mob.get("rd_distance_m", 9.0)))
@@ -14914,7 +14921,7 @@ def _make_fc_variant_payload(
     if ss_override:
         ss_d = dict(p.get("searched_supports") or {})
         for sk_k, sup_v in ss_override.items():
-            ss_d[sk_k] = list(sup_v)
+            ss_d[sk_k] = None if sup_v is None else list(sup_v)
         p["searched_supports"] = ss_d
     gs_d = dict(p.get("gear_spec") or {})
     if gs_override:
@@ -15310,7 +15317,6 @@ _MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
     "Rending Dash": (
         "Rapid Attacks II",
         "Cooldown Recovery II",
-        "Cooldown Recovery I",
         "Rage III",
         "Momentum",
         "Mobility",
@@ -21388,10 +21394,10 @@ def main() -> None:
                     pack[_rep_t],
                     tg,
                     modes=("shared", "ws2"),
-                    max_iters=4,
-                    max_hops=8,
-                    dp_limit=12,
-                    dp_frontier_cap=16,
+                    max_iters=8,
+                    max_hops=10,
+                    dp_limit=16,
+                    dp_frontier_cap=20,
                     workers=max_workers,
                     impale_max_states=32,
                 )
@@ -21404,9 +21410,10 @@ def main() -> None:
                 )
             except ValueError as _rep_exc:
                 print(f"  [{_rep_t.upper():5s}] Post-sync legality repair failed: {_rep_exc}", flush=True)
-                # Fallback: try legal defensive/Life/Max-Res anoints when monotonic travel sync shifted Str -> Dex/Int.
-                _best_an_rep: tuple[float, dict] | None = None
-                for _an_try in ("Beef", "Barbaric Strength", "Chakra of Life", "Prism Guard", "Hale Heart", "Behemoth"):
+                # Fallback: try legal defensive/Life/Max-Res anoints when monotonic travel sync shifted Str -> Dex/Int,
+                # strictly preferring candidates that preserve the >= 75% fun_comfort damage floor!
+                _best_an_rep: tuple[bool, float, dict] | None = None
+                for _an_try in ("Prism Guard", "Barbaric Strength", "Beef", "Chakra of Life", "Hale Heart", "Behemoth"):
                     if _an_try == pack[_rep_t].get("anoint_name"):
                         continue
                     _cand_an = copy.deepcopy(pack[_rep_t])
@@ -21419,8 +21426,8 @@ def main() -> None:
                                 _cand_an,
                                 tg,
                                 modes=("shared", "ws2"),
-                                max_iters=3,
-                                max_hops=8,
+                                max_iters=5,
+                                max_hops=10,
                                 dp_limit=12,
                                 dp_frontier_cap=16,
                                 workers=max_workers,
@@ -21443,15 +21450,20 @@ def main() -> None:
                             anoint_name=_an_try,
                         )
                         if _led_an.get("within_known_budget_gate", False):
+                            _merged_an = {**_cand_an, **_rep_an_r, "anoint_name": _an_try}
+                            _fc_ok_an = _passes_fc_polish_gate(_rep_t, _merged_an)
                             _sc_an = float(_ev_an["rank_score"])
-                            if _best_an_rep is None or _sc_an > _best_an_rep[0]:
-                                _best_an_rep = (_sc_an, {**_cand_an, **_rep_an_r, "anoint_name": _an_try})
-                            break
+                            _key_an = (_fc_ok_an, _sc_an)
+                            if _best_an_rep is None or _key_an > (_best_an_rep[0], _best_an_rep[1]):
+                                _best_an_rep = (_fc_ok_an, _sc_an, _merged_an)
+                            if _fc_ok_an:
+                                break
                 if _best_an_rep is not None:
-                    pack[_rep_t] = _best_an_rep[1]
+                    pack[_rep_t] = _best_an_rep[2]
                     _repaired_sync = True
                     print(
-                        f"  [{_rep_t.upper():5s}] Post-sync anoint repair succeeded -> {pack[_rep_t]['anoint_name']!r}",
+                        f"  [{_rep_t.upper():5s}] Post-sync anoint repair succeeded -> {pack[_rep_t]['anoint_name']!r} "
+                        f"(fc_gate={_best_an_rep[0]})",
                         flush=True,
                     )
         if not _passes_fc_polish_gate(_rep_t, pack[_rep_t]):
@@ -21611,10 +21623,10 @@ def main() -> None:
         for _tier_a, _key_a in zip(passive_search.TIERS, "EMLC", strict=True):
             pack[_tier_a] = synced[_key_a]
         pack["campaign_stages"] = camp_res
-        # Guard against post-anoint monotonic travel sync pushing a tier below its survivability/legality floor!
+        # Guard against post-anoint monotonic travel sync pushing a tier below its survivability/legality OR fun_comfort floor!
         for _chk_t in ("late", "chase"):
             _ev_pa = _eval_endgame_passive_candidate(pack[_chk_t], tier=_chk_t)
-            if _ev_pa and _ev_pa["legal"]:
+            if _ev_pa and _ev_pa["legal"] and _passes_fc_polish_gate(_chk_t, pack[_chk_t]):
                 continue
             if pack[_chk_t].get("anoint_name") != _anoints_before[_chk_t]:
                 pack[_chk_t]["anoint_name"] = _anoints_before[_chk_t]
@@ -21631,11 +21643,11 @@ def main() -> None:
                     pack[_tier_a] = synced[_key_a]
                 pack["campaign_stages"] = camp_res
                 _ev_pa = _eval_endgame_passive_candidate(pack[_chk_t], tier=_chk_t)
-            if not _ev_pa or not _ev_pa["legal"]:
+            if not (_ev_pa and _ev_pa["legal"] and _passes_fc_polish_gate(_chk_t, pack[_chk_t])):
                 for _tr_r in passive_search.TIERS:
                     pack[_tr_r] = copy.deepcopy(_pack_before_anoint[_tr_r])
                 print(
-                    f"  [TIMING] post-anoint sync broke {_chk_t} legality; reverted refine_anoints cleanly",
+                    f"  [TIMING] post-anoint sync broke {_chk_t} legality/floor; reverted refine_anoints cleanly",
                     flush=True,
                 )
                 break

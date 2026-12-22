@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 97/162：}戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}稜鏡守護｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒／I 突刺補球→I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}沙塵30／沙暴150榮耀(他技耗血集澤佛伊)",
+  "description": "<rgb(255, 220, 110)>{精魂 100/162：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}稜鏡守護｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}有球剔骨／突刺補球；精英III 綠牙交鋒\n<rgb(105, 220, 135)>{套裝 II 打王：}III交鋒命中→切II旋風滿8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→喝血搖籃→滅世天切(勿切武)\n<orange>{榮耀：}沙塵30／沙暴150榮耀各自集",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -65,6 +65,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks17",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "marauder_brute_notable1",
@@ -147,15 +156,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "area_attacks9",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "duelist52",
@@ -241,7 +241,16 @@
       ]
     },
     {
-      "id": "movement_speed11",
+      "id": "criticals25_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
+      "id": "melee56",
       "level_interval": [
         1,
         100
@@ -250,13 +259,13 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
-      "id": "criticals25_",
+      "id": "attack23_",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "jewel_slot1993_",
@@ -280,6 +289,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks30",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "criticals68",
@@ -672,15 +690,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "armour_and_evasion20_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
-    },
-    {
       "id": "strength54",
       "level_interval": [
         1,
@@ -799,15 +808,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "area_attacks24",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "attributes64",
@@ -942,6 +942,15 @@
       ]
     },
     {
+      "id": "rage22",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+    },
+    {
       "id": "strength107",
       "level_interval": [
         1,
@@ -961,15 +970,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "movement_speed8_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "attack_speed28",
@@ -1126,14 +1126,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemAtaluiBloodletting",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gem/SupportGemRakiatasFlow",
           "level_interval": [
             1,
             100
@@ -1161,10 +1161,10 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(105, 220, 135)>{王戰輸出／拔穿刺：}鎖套裝 II 轉 1 秒疊滿 8 連擊並拔出穿刺（清怪缺球時可補轉集盛怒）。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{王戰專屬（僅套裝 II）：}III 交鋒命中後切套裝 II 旋風，看連擊數滿 8 再放滅世天切並拔出穿刺（疊連擊勿切武）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -1206,7 +1206,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤，20% 品質 +30% 暈眩）：}滅世天切前施放；延長沙暴衝擊。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤，20% 品質 +30% 暈眩）：}滅世天切前施放；串梅吉諾德需滿 30 榮耀方可施放；延長沙暴衝擊。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1251,24 +1251,24 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移清怪＋回球：}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。",
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移趕路＋日常補球：}普通怪群優先用突刺斬殺補球接剔骨；精英與頭目再切套裝 III 雙綠牙交鋒命中補球。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemRageThree",
           "level_interval": [
             1,
             100
@@ -1282,7 +1282,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1296,7 +1296,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王賦能：}冷卻好即施放，賦能滅世天切並附額外火焰傷，串狂怒戰吼補盛怒。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王賦能：}滅世天切前戰吼，冷卻好即放，賦能滅世天切並附額外火焰傷，串狂怒戰吼補盛怒。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1327,7 +1327,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{150 榮耀（沙暴 100＋澤佛伊的惡名 50，20% 品質 13 秒）：}攻擊與其他技能耗血同步累積榮耀，滿額召環繞沙盤爆發並拔穿刺（運作期間不累積榮耀）。<orange>{注意：}澤佛伊的惡名 50 榮耀僅計其他技能耗血（不含自身與狂戰）。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{150 榮耀（沙暴 100＋澤佛伊 50）：}攻擊與他技耗血同步集滿榮耀，召環繞沙盤爆發並拔穿刺（運作中不集榮耀；澤佛伊不計自身與狂戰）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
@@ -1367,29 +1367,29 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{67 精魂（20% 品質）（含活力 II 40 精魂，每秒回 2% 生命）：}串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
+      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、提流血幅度並每秒回復 2% 最大生命。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemDaressosPassion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistence",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
@@ -1455,7 +1455,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{【套裝 III】}<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球。",
+      "additional_text": "<rgb(255, 220, 110)>{【套裝 III】}<rgb(255, 220, 110)>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}必須命中敵人，命中即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球（空揮不觸發）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1500,7 +1500,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（風切突刺＋剔骨）：}與套裝 II 共用同一把雙手劍，吃「毀滅」近戰濺射與套裝 I 清怪天賦。（套裝 III 另裝雙持綠牙施放「交鋒」，勿與此雙手劍混用）"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（風切突刺＋剔骨）：}與套裝 II 共用同一把雙手劍，吃「毀滅」近戰濺射與套裝 I 清怪天賦。\n<rgb(255, 220, 110)>{【套裝 III 雙持綠牙】}器藝大師第 3 套武器主副手各裝備 1 把「綠牙（庇護長劍）」，施放「交鋒」必須命中敵人才能觸發招架與 3 顆狂怒球。"
     },
     {
       "inventory_id": "Weapon2",
@@ -1510,7 +1510,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：完美鍛鐵符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%"
+      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：完美鍛鐵符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%\n<rgb(255, 220, 110)>{【套裝 III 雙持綠牙】}第 3 套武器主副手各裝 1 把「綠牙（庇護長劍）」專放「交鋒」（必須命中才給招架與 3 球）。"
     },
     {
       "inventory_id": "Helm1",
@@ -1613,7 +1613,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{血源藥劑：}鮮血搖籃（貧血藥劑，20% 品質；祭血術施放前扣生命累積充能，飲用消耗全部充能獲得鮮血之井額外物理傷害 10 秒）。",
+      "additional_text": "<orange>{手動爆發血瓶：}鮮血搖籃（貧血藥劑，20% 品質；祭血術施放前扣生命集充能，滅世天切爆發前手動飲用，消耗全部充能獲得鮮血之井額外物理傷害 10 秒）。",
       "unique_name": "Cradle of Blood"
     },
     {

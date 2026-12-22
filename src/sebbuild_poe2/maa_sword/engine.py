@@ -14091,11 +14091,7 @@ def simulate_v3_build_tier(
     manual_actions_out = {
         "mapping": {
             "core_inputs": ["Cyclone"],
-            "movement_inputs": (
-                ["Rending Dash"]
-                if getattr(bp, "use_rending_dash", True)
-                else (["Engage"] if bp.use_ws3_greentusk else ["Dodge Roll"])
-            ),
+            "movement_inputs": (["Rending Dash"] if getattr(bp, "use_rending_dash", True) else ["Dodge Roll"]),
             "recurring_setup_inputs": map_recurring_setups,
             "optional_setup_inputs": map_optional_setups,
             "passive_spirit_auras": list(active_spirit_gems),
@@ -14115,9 +14111,17 @@ def simulate_v3_build_tier(
             "wc_casts_48cyc": int(mc_exp.get("wc_casts", 0)),
             "cyc_weaves_48cyc": int(mc_exp.get("cyc_weaves", 48)),
             "flask_burden": (
-                "Mageblood auto-utility (0 utility presses; emergency Life Flask only)"
+                (
+                    "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
+                    if (bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0))
+                    else "Mageblood auto-utility (0 utility presses; emergency Life Flask only)"
+                )
                 if any(it.name == "Mageblood" for it in items)
-                else "Zero-flask verified Mana/Life sustain (emergency Life Flask only)"
+                else (
+                    "Manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
+                    if (bp.use_cradle_of_blood and (has_blood_magic or mana_to_life_split_frac > 0.0))
+                    else "Zero-flask verified Mana/Life sustain (emergency Life Flask only)"
+                )
             ),
         },
         "rotation_flags": {
@@ -15412,7 +15416,15 @@ def simulate_v3_build_tier(
         if _ws3_greentusk_active:
             _ev_frenzy_sources.append("ws3_greentusk_engage")
             if not any("Engage" in s for s in map_recurring_setups + map_optional_setups):
-                map_recurring_setups.append("Engage (Set III Dual Greentusk -> melee swap Frenzy)")
+                # When Rending Dash is equipped, ordinary packs map Dash-first (`Rending Dash -> Eviscerate`, 2 buttons)
+                # and WS3 Dual Greentusk Engage serves as elite/rare/empty-charge fallback (matching `smark_rd`!).
+                # Without Rending Dash, the player must weapon-swap into melee Engage on ordinary packs.
+                if _ev_uses_rd_frenzy:
+                    map_optional_setups.append(
+                        "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+                    )
+                else:
+                    map_recurring_setups.append("Engage (Set III Dual Greentusk -> melee swap Frenzy)")
 
         _ev_flicker_rate = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as * 1.40 * 5.80)
         _ev_flicker_rate_below_max = min(20.0, float(agg["weapon_aps"]) * _ev_eff_as_below_max * 1.40 * 5.80)
@@ -18241,8 +18253,12 @@ def simulate_v3_build_tier(
             _sw_wave_dps = 0.0
 
         # 2. Mapping Slicing Winds uptime strictly from MAPPING Frenzy surplus AFTER Eviscerate or Bloodied Blade / Sand Scour!
+        # Priority-1 `Slicing_Winds.txt:48`: Slicing Winds consumes ALL Frenzy Charges on use (not 1 surplus charge!).
+        # When mapping with charge-gated Eviscerate (which also consumes ALL Frenzy Charges), Slicing Winds directly
+        # conflicts with Eviscerate unless mapping overflows a full `_max_frenzy_opt` stack over the 24s map window.
         _sw_map_elapsed = max(1.0, float(sc_multi["elapsed_s"]))
-        if _clear_skill_mode == "eviscerate" and _eviscerate_active:
+        _sw_ev_conflict = bool(_clear_skill_mode == "eviscerate" and _eviscerate_active)
+        if _sw_ev_conflict:
             _map_frenzy_rem_s = float(_ev_frenzy_surplus_s)
             _map_frenzy_surplus_24s = _map_frenzy_rem_s * _sw_map_elapsed
         elif eff_map_stance in ("blood", "sand") and float(sc_multi["enhanced_spin_uptime_frac"]) > 0.0:
@@ -18252,8 +18268,13 @@ def simulate_v3_build_tier(
             _map_frenzy_surplus_24s = float(sc_multi["charges_earned"]) + float(bs_frenzy_per_s) * _sw_map_elapsed
             _map_frenzy_rem_s = _map_frenzy_surplus_24s / _sw_map_elapsed
 
-        if _map_frenzy_surplus_24s >= 1.0 - 1e-9 and _map_frenzy_rem_s > 1e-6:
-            _sw_map_charges = max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
+        _sw_map_min_surplus = float(max(1, _max_frenzy_opt)) if _sw_ev_conflict else 1.0
+        if _map_frenzy_surplus_24s >= _sw_map_min_surplus - 1e-9 and _map_frenzy_rem_s > 1e-6:
+            _sw_map_charges = (
+                max(1, _max_frenzy_opt)
+                if _sw_ev_conflict
+                else max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
+            )
             _sw_map_dur_s = 6.0 * _sw_map_charges * _sw_hc_m * 1.20 * _sw_dur_m
             _sw_map_eff_ch = float(_sw_map_charges) * _sw_perp_m
             _sw_map_ramp_s = _sw_map_eff_ch / _map_frenzy_rem_s

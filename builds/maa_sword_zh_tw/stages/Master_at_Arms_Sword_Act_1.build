@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 30/30：}耗損\n<rgb(255, 105, 105)>{清怪：}浴血之刃準備 → 充能斬連鎖\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 裂地刺穿\n<rgb(170, 205, 235)>{武器：}雙手劍優先高物理秒傷與攻速\n<rgb(170, 205, 235)>{節奏：}充能斬清圖，頭目先戰吼再刺穿",
+  "description": "<rgb(255, 220, 110)>{精魂 30/30：}耗損\n<rgb(255, 105, 105)>{清怪：}小怪直放充能斬；大群按住浴血→充能斬\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 裂地刺穿\n<rgb(170, 205, 235)>{位移：}14等風切突刺趕路，缺魔按普攻補刀\n<rgb(170, 205, 235)>{武器：}雙手劍優先高物理秒傷與攻速",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -179,7 +179,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 105, 105)>{清怪主力：}按住浴血之刃進準備姿態後施放，射出 5 道連鎖投射物。",
+      "additional_text": "<rgb(255, 105, 105)>{清怪主力：}小怪群可直接放充能斬；大群按住浴血之刃進準備姿態再放，射出 5 道連鎖投射物。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -198,15 +198,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemPlayerDefault2HSword",
+      "id": "Metadata/Items/Gems/SkillGemRendingDash",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{0 魔力普攻：}空檔或低魔時補刀。",
+      "additional_text": "<rgb(255, 105, 105)>{14 等解鎖位移：}14 等起裝備風切突刺趕路與穿怪銜接，不必刻意搶尾刀。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -277,6 +277,30 @@
       ],
       "additional_text": "<rgb(255, 220, 110)>{30 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
       "support_skills": []
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemPlayerDefault2HSword",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{0 魔力普攻：}缺魔或空檔時按住普攻補刀。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
