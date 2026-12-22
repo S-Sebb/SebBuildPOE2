@@ -2014,17 +2014,19 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
         assert any("Echoing Cry" in e and "not compatible" in e for e in errs_ec)
 
     # 8. Round-1 review regressions:
-    # 8a. Mana Remnants has exact GGPK supported_by: accepts Remnant/Persistent/Buff supports, rejects Rapid Attacks II / Close Combat II
+    # 8a. Mana Remnants has exact GGPK supported_by: 100% of entries resolve cleanly via get_gem_meta
+    # and pass validate_skill_bar_legality, while incompatible supports are rejected.
     assert len(mr.supported_by) == 42
-    assert (
-        gm.validate_skill_bar_legality(
-            [gm.SkillBarEntry("Mana Remnants", ("Clarity I", "Vitality I", "Magnetic Remnants"), level=20)],
+    for sup_key in sorted(mr.supported_by):
+        sup_meta = gm.get_gem_meta(sup_key)
+        assert sup_meta.is_support is True, f"Expected Support Gem for Mana Remnants supported_by {sup_key!r}"
+        errs_mr_ok = gm.validate_skill_bar_legality(
+            [gm.SkillBarEntry("Mana Remnants", (sup_meta.name,), level=20)],
             char_lv=95,
-            attrs=(60, 60, 180),
-            total_spirit=60,
+            attrs=(120, 120, 180),
+            total_spirit=30 + sup_meta.additional_reservation_spirit,
         )
-        == []
-    )
+        assert errs_mr_ok == [], f"Expected Mana Remnants + {sup_meta.name!r} legal, got {errs_mr_ok}"
     for bad_mr_sup in ("Rapid Attacks II", "Close Combat II", "Blazing Critical", "Breachlord's Rift"):
         errs_mr_bad = gm.validate_skill_bar_legality(
             [gm.SkillBarEntry("Mana Remnants", (bad_mr_sup,), level=20)],
