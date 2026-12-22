@@ -79,6 +79,22 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
         assert weapon == expected_set
 
 
+def test_cli_compare_accepts_eviscerate(monkeypatch, capsys):
+    from pathlib import Path
+
+    from sebbuild_poe2 import cli, pob_compare
+
+    seen: list[tuple[str, str, list[Path]]] = []
+    monkeypatch.setattr(
+        pob_compare,
+        "compare",
+        lambda skill, tier, xmls: seen.append((skill, tier, list(xmls))) or {"ok": True},
+    )
+    assert cli.main(["compare", "Eviscerate", "late", "dummy.xml"]) == 0
+    assert seen == [("Eviscerate", "late", [Path("dummy.xml")])]
+    assert json.loads(capsys.readouterr().out) == {"ok": True}
+
+
 def test_public_dagger_export_opens_on_disabled_utility_set():
     import xml.etree.ElementTree as ET
 

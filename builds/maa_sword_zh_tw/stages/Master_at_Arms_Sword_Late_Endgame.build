@@ -105,6 +105,13 @@
       ]
     },
     {
+      "id": "area_attacks17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "slam_area5",
       "level_interval": [
         1,
@@ -290,15 +297,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "minion_attack2",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "area_attacks27",
       "level_interval": [
         1,
@@ -310,7 +308,9 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "stun_threshold7",
@@ -347,6 +347,13 @@
     },
     {
       "id": "ranged25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks30",
       "level_interval": [
         1,
         100
@@ -765,15 +772,6 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
-      "id": "attacks_and_spells5_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "melee55",
       "level_interval": [
         1,
@@ -909,6 +907,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks21",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks24",
@@ -1135,13 +1142,6 @@
     },
     {
       "id": "attack_speed28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "stun_threshold11",
       "level_interval": [
         1,
         100
@@ -1425,7 +1425,7 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移趕路＋日常補球：}普通怪群優先用突刺斬殺補球接剔骨；精英與頭目再切套裝 III 雙綠牙交鋒命中補球。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
@@ -1439,7 +1439,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemRageThree",
           "level_interval": [
             1,
             100
@@ -1591,7 +1591,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gem/SupportGemTwofold",
           "level_interval": [
             1,
             100
@@ -1616,13 +1616,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100

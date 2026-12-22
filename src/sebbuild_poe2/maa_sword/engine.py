@@ -5366,8 +5366,14 @@ def simulate_v3_build_tier(
             if is_boss
             else clear_killed_dmg_add
         )
+        inc_clear_ws1 = inc_common_ws1 - tst_ws1["boss_only_dmg"]
+        inc_clear_ws2 = inc_common - tst["boss_only_dmg"]
         base_inc_src = (
-            ((inc_common_ws1 if use_ws1_eff else inc_common) if is_boss else inc_clear_common)
+            (
+                (inc_common_ws1 if use_ws1_eff else inc_common)
+                if is_boss
+                else (inc_clear_ws1 if use_ws1_eff else inc_clear_ws2)
+            )
             + (st_ref["inc_channel_dmg"] if is_channelling else 0.0)
             + emp_add
             + cond_add
@@ -15534,10 +15540,13 @@ def simulate_v3_build_tier(
 
         # Fallback Set II Cyclone spin DPS/cost when Eviscerate has 0 Frenzy Charges:
         # On Eviscerate-clear stages, Cyclone is bound exclusively to Weapon Set II (`set1="false" set2="true"`) to
-        # prevent Combo wipes (`Keywords.txt:2594`), so fallback Cyclone uses its actual Set II stats (`use_ws1=False`)
-        # and pays an honest 0.25s WS1<->WS2 swap overhead whenever entered from Set I!
+        # prevent Combo wipes (`Keywords.txt:2594`), so fallback Cyclone uses its actual Set II stats (`use_ws1=False`,
+        # Set II increased damage, and Set II on-kill bonuses — zero Set I leak!) and tracks `active_ws` so 0.25s
+        # swap overhead is charged only on actual weapon-set transitions!
         # Strictly isolated from Cyclone's boss/clear support gems (never leaks Sevira's Devotion / Haemocrystals /
         # Fan The Flames / Tear / Rapid Attacks II into Eviscerate clear DPS or Life cost!).
+        _ws2_killed_dmg_add = tst["killed_recently_dmg"] * killed_recently_clear_uptime
+        _ws2_killed_as_add = tst["killed_recently_as"] * killed_recently_clear_uptime
         _ev_fb_hit_post, _ev_fb_hit_phys = eval_damage_hit(
             float(CYC_FULL[cyc_lv]["cyc_pct"]),
             1.0,
@@ -15548,10 +15557,10 @@ def simulate_v3_build_tier(
             is_boss=False,
             use_ws1=False,
             return_split=True,
-            clear_killed_dmg_add=clr_killed_dmg_add,
+            clear_killed_dmg_add=_ws2_killed_dmg_add,
             hit_chance_override=hit_chance,
         )
-        _ev_fb_eff_as = max(0.5, 1.0 + (tot_inc_as_clear + tst["inc_channel_skill_speed"] + clr_killed_as_add) / 100.0)
+        _ev_fb_eff_as = max(0.5, 1.0 + (tot_inc_as_clear + tst["inc_channel_skill_speed"] + _ws2_killed_as_add) / 100.0)
         # Cyclone.txt:78-84: "While Dual Wielding, 35% less attack speed and both weapons Hit separately"
         _ev_fb_hits_s = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * _ev_fb_eff_as
         _ev_fb_spin_dps_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_post
@@ -15774,10 +15783,32 @@ def simulate_v3_build_tier(
                 return True
 
             step_guard = 0
+            active_ws = (
+                1  # Track active weapon set: 1=Set I (Eviscerate/Dash), 2=Set II (Cyclone/Mark), 3=Set III (Engage)
+            )
             at_pack = True  # Start engaged with pack 1 (cold: 0 Frenzy, 0 Rage)
             pack_fresh = True
             pack_rem_mobs = 1 if continuous_combat else max(1, n_mobs)
             rare_rem_hp = mob_hp_sc if (rarity == "rare" and n_mobs == 1 and not continuous_combat) else 1e18
+
+            def _ensure_ws(target_ws: int, *, in_combat_sw: bool = True) -> None:
+                nonlocal active_ws, t_s, tot_rage_area, tot_setup_s, tot_dist_m
+                if active_ws == target_ws:
+                    return
+                # WS3 Engage pre-pays both entry and exit swaps (`2 * _ws3_swap_s` in `_ev_eng_ovh_s`),
+                # so transitioning out of `active_ws == 3` does not pay a third swap.
+                if _ev_fb_swap_s > 0.0 and active_ws != 3:
+                    rem_sw = total_dur_s - t_s
+                    dt_sw = min(rem_sw, _ev_fb_swap_s)
+                    if dt_sw > 1e-9:
+                        t_sw0 = t_s
+                        tot_rage_area += rage_m * dt_sw
+                        t_s += dt_sw
+                        tot_setup_s += dt_sw
+                        tot_dist_m += dt_sw * _ev_walk_mps
+                        _tick_non_ev_passives(t_sw0, dt_sw, in_combat=in_combat_sw)
+                active_ws = target_ws
+
             while t_s < total_dur_s - 1e-6 and step_guard < 96:
                 step_guard += 1
                 rem_t = total_dur_s - t_s
@@ -15823,7 +15854,11 @@ def simulate_v3_build_tier(
                                 pack_fresh = True
                                 pack_rem_mobs = max(1, n_mobs)
                                 continue
-                        # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash!
+                        # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash (Set I)!
+                        _ensure_ws(1, in_combat_sw=False)
+                        rem_t = total_dur_s - t_s
+                        if rem_t <= 1e-6:
+                            break
                         _rd_atk_t_now = (
                             clr_rd_atk_t_below_max
                             if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6)
@@ -15884,6 +15919,10 @@ def simulate_v3_build_tier(
                 zerphi_ready = (not _ev_has_zerphi) or (zerphi_glory >= 50.0 - 1e-9)
                 meg_ready_ev = (not _ev_has_meginord) or (ev_meg_glory >= 30.0 - 1e-9)
                 if frenzy >= 1.0 - 1e-9 and zerphi_ready and meg_ready_ev:
+                    _ensure_ws(1, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= 1e-6:
+                        break
                     consumed_n = max(1, min(_max_frenzy_ev, math.floor(frenzy + 1e-9)))
                     # Rageforged II consumes 10 Rage (7.0 expected with 30% skip) on cast start
                     rf2_m_cast = 1.0
@@ -16118,6 +16157,7 @@ def simulate_v3_build_tier(
                         aa_clr_cd_until = t_eng0 + 2.0
                         aa_clr_buff_exp = t_eng0 + 8.0
                     tot_eng_casts += 1
+                    active_ws = 3
                     next_eng_t = t_s + max(2.8, _eng_ovh_now + 1.8)
                     _tick_non_ev_passives(t_eng0, _eng_ovh_now, in_combat=True)
                     continue
@@ -16146,6 +16186,10 @@ def simulate_v3_build_tier(
                     clr_rd_atk_t_below_max if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6) else clr_rd_atk_t
                 )
                 if rd_p_kill > 0.20 and rem_t > _rd_atk_t_combat:
+                    _ensure_ws(1, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= _rd_atk_t_combat:
+                        continue
                     t_rd0 = t_s
                     avg_r_rd = _add_rage_window(t_s, _rd_atk_t_combat, _ev_rd_rage_gain_per_icd)
                     tot_rage_area += avg_r_rd * _rd_atk_t_combat
@@ -16177,6 +16221,10 @@ def simulate_v3_build_tier(
                     continue
 
                 if _ev_uses_map_smark and t_s >= next_smark_t - 1e-9 and rem_t > SMARK_CAST_T + 0.15:
+                    _ensure_ws(2, in_combat_sw=True)
+                    rem_t = total_dur_s - t_s
+                    if rem_t <= SMARK_CAST_T + 0.15:
+                        continue
                     t_sm0 = t_s
                     tot_rage_area += rage_m * SMARK_CAST_T
                     t_s += SMARK_CAST_T
@@ -16226,7 +16274,7 @@ def simulate_v3_build_tier(
                     continue
 
                 # Fallback Set II Cyclone spinning while waiting for Frenzy / CDs (builds Rage & damages pack!)
-                # Pays honest 0.25s WS1<->WS2 swap overhead when entering Set II Cyclone from Set I!
+                # Charges 0.25s WS1<->WS2 swap overhead ONLY on actual weapon-set transitions (`active_ws != 2`).
                 next_wake = total_dur_s
                 if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
                     next_wake = min(next_wake, max(t_s + 0.40, next_rd_t))
@@ -16240,14 +16288,10 @@ def simulate_v3_build_tier(
                     next_wake = min(next_wake, max(t_s + 0.50, next_cf_t))
                 if eff_bait_and_switch:
                     next_wake = min(next_wake, max(t_s + 0.50, next_bs_t))
-                if _ev_fb_swap_s > 0.0 and rem_t > _ev_fb_swap_s + 1e-6:
-                    t_sw0 = t_s
-                    tot_rage_area += rage_m * _ev_fb_swap_s
-                    t_s += _ev_fb_swap_s
-                    tot_setup_s += _ev_fb_swap_s
-                    tot_dist_m += _ev_fb_swap_s * _ev_walk_mps
-                    _tick_non_ev_passives(t_sw0, _ev_fb_swap_s, in_combat=True)
-                    rem_t = total_dur_s - t_s
+                _ensure_ws(2, in_combat_sw=True)
+                rem_t = total_dur_s - t_s
+                if rem_t <= 1e-6:
+                    break
                 t_fb0 = t_s
                 dt_fb = min(rem_t, max(0.35, min(1.0, next_wake - t_s)))
                 avg_r_fb2 = _add_rage_window(t_s, dt_fb, _ev_fb_cyc_rage_gain_per_icd)

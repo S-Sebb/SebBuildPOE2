@@ -150,11 +150,13 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
     ev_bars = ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Rage III"]
 
     # 1. With FREE WS1 Weapon Mastery: Ruin (32805) -> splash=True (0.85x) & uncapped flickers (>10 with 3 Frenzy + kills!)
+    #    Disable Rending Dash here so WS3 Engage supplies 3 Frenzy charges on dense_packs (Dash-first reserves Engage for rares).
     p_ruin = opt._make_fc_variant_payload(
         base_chase,
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_rending_dash": False},
         ss_override={"Eviscerate": ev_bars},
         drop_travel=True,
     )
@@ -174,6 +176,7 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         asc_preset_override="malice_pinpoint_karui_bs",
         anoint_override="Honed Blade",
         gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_rending_dash": False},
         ss_override={"Eviscerate": ev_bars},
         drop_travel=True,
     )
@@ -189,6 +192,7 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         asc_preset_override="malice_pinpoint_karui_bs",
         anoint_override="Tribal Fury",
         gs_override={"use_ws3_greentusk": True},
+        opt_override={"use_rending_dash": False},
         ss_override={"Eviscerate": ev_bars},
         drop_travel=True,
     )
@@ -1457,9 +1461,21 @@ def test_carn_upgrade_heightened_charges_eviscerate_and_slicing_winds(saved_maa_
     fl_base = float(r_base["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
     fl_hc = float(r_hc["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
     assert fl_hc > fl_base, f"Heightened Charges must boost Eviscerate flickers ({fl_base} -> {fl_hc})"
-    fl_m_base = float(r_base["clear_skill_detail"]["scenarios"]["multi_pack_chain"]["avg_flickers_per_cast"])
-    fl_m_hc = float(r_hc["clear_skill_detail"]["scenarios"]["multi_pack_chain"]["avg_flickers_per_cast"])
-    assert fl_m_hc > fl_m_base, f"Heightened Charges must boost multi-pack flickers ({fl_m_base} -> {fl_m_hc})"
+    fl_d_base = float(r_base["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
+    fl_d_hc = float(r_hc["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
+    assert fl_d_hc > fl_d_base, f"Heightened Charges must boost dense-pack flickers ({fl_d_base} -> {fl_d_hc})"
+    sc_m_base = r_base["clear_skill_detail"]["scenarios"]["multi_pack_chain"]
+    sc_m_hc = r_hc["clear_skill_detail"]["scenarios"]["multi_pack_chain"]
+    # On finite 10-mob packs, faster clears can fit an extra 1-charge cast (slightly lowering flickers/cast),
+    # so check total flickers & effective clear DPS across the 24s multi-pack chain.
+    tot_fl_m_base = float(sc_m_base["ev_casts"]) * float(sc_m_base["avg_flickers_per_cast"])
+    tot_fl_m_hc = float(sc_m_hc["ev_casts"]) * float(sc_m_hc["avg_flickers_per_cast"])
+    assert tot_fl_m_hc > tot_fl_m_base, (
+        f"Heightened Charges must boost multi-pack total flickers ({tot_fl_m_base:.1f} -> {tot_fl_m_hc:.1f})"
+    )
+    assert int(sc_m_hc["effective_dps"]) > int(sc_m_base["effective_dps"]), (
+        f"Heightened Charges must boost multi-pack DPS ({sc_m_base['effective_dps']} -> {sc_m_hc['effective_dps']})"
+    )
 
     # Slicing Winds: Heightened Charges scales expected charge-consumed buff duration by 1.25x (capped phys stays unchanged)
     p_sw_plain = opt._make_fc_variant_payload(
@@ -2391,18 +2407,34 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     assert float(r_bc_cdr1["offense"]["exp"]["cost_per_s"]) > float(r_bc_none["offense"]["exp"]["cost_per_s"])
 
     r_sm_none = _sim_late(dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=()))
+    r_sm_none_eff = _sim_late(
+        dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Efficiency II",))
+    )
     r_sm_cdr1 = _sim_late(
         dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Cooldown Recovery I",))
+    )
+    r_sm_cdr1_eff = _sim_late(
+        dataclasses.replace(
+            bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Cooldown Recovery I", "Efficiency II")
+        )
     )
     r_sm_cdr2 = _sim_late(
         dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Cooldown Recovery II",))
     )
-    assert (
-        int(r_sm_none["offense"]["sustain_detail"]["smark_casts_48cyc"])
-        < int(r_sm_cdr1["offense"]["sustain_detail"]["smark_casts_48cyc"])
-        < int(r_sm_cdr2["offense"]["sustain_detail"]["smark_casts_48cyc"])
+    casts_sm_none = int(r_sm_none["offense"]["sustain_detail"]["smark_casts_48cyc"])
+    casts_sm_cdr1 = int(r_sm_cdr1["offense"]["sustain_detail"]["smark_casts_48cyc"])
+    casts_sm_cdr2 = int(r_sm_cdr2["offense"]["sustain_detail"]["smark_casts_48cyc"])
+    assert casts_sm_none < casts_sm_cdr1 < casts_sm_cdr2
+    # Verify Cooldown Recovery I's 130% cost multiplier raises Sniper's Mark's per-cast Life spend
+    # (comparing Efficiency II savings per cast isolates Mark cost from whole-build cost/s dilution).
+    sm_save_none = float(r_sm_none["offense"]["exp"]["cost_per_s"]) - float(
+        r_sm_none_eff["offense"]["exp"]["cost_per_s"]
     )
-    assert float(r_sm_cdr1["offense"]["exp"]["cost_per_s"]) > float(r_sm_none["offense"]["exp"]["cost_per_s"])
+    sm_save_cdr1 = float(r_sm_cdr1["offense"]["exp"]["cost_per_s"]) - float(
+        r_sm_cdr1_eff["offense"]["exp"]["cost_per_s"]
+    )
+    assert sm_save_cdr1 > sm_save_none > 0.0
+    assert (sm_save_cdr1 / casts_sm_cdr1) > (sm_save_none / casts_sm_none)
 
     # (b3) Dynamic War Banner Glory threshold in top-left zh-TW guide (`滿50榮耀放戰旗` with Daresso's Passion!)
     from sebbuild_poe2.maa_sword import builder as B
