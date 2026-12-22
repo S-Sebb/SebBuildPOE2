@@ -1672,7 +1672,9 @@ def test_deep_audit_p0_p1_p2_mechanics_and_search_space():
     assert tr_def.poise_threshold == pytest.approx(236905.0)
 
     # P2: The Soul Meridian (52971) applies +10% global Spirit Reservation Efficiency; Elemental Conflux & Hexed Blade wired
-    assert v8["chase"]["clearing"]["herald_thunder_hit"] == 0.0
+    assert (v8["chase"]["clearing"]["herald_thunder_hit"] > 0.0) == (
+        v8["chase"].get("herald_mode") in ("thunder", "ice_thunder")
+    )
     assert v8["chase"]["weapon_base"] in opt.CANDIDATE_WEAPON_BASES
 
 

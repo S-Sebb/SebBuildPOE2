@@ -1713,7 +1713,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "SA_SUPPORT_CATALOG",
         {k: v for k, v in v7sim.SA_SUPPORT_CATALOG.items() if k in keep_gems},
     )
-    monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen"))
+    monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen", "helm_ruin"))
     baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     mid_rec = baseline["mid"]
     sv_ev = opt.evaluate_stage_special_variants_evidence("mid", mid_rec)
@@ -1764,6 +1764,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "use_lavianga": ext["use_lavianga"],
         "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
         "shroud_gem_lv_cap": ext.get("shroud_gem_lv_cap"),
+        "use_volatile_shades": ext.get("use_volatile_shades"),
         "clear_skill_mode": ext["clear_skill_mode"],
         "bon_supports_override": mid_rec.get("bon_supports"),
         "use_mana_remnants": bool(ext.get("use_mana_remnants", False)),
@@ -1779,7 +1780,13 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         ],
     }
     best_cfg, best_res, reopt_ev = opt._reoptimize_finalist_sa_supports_and_suffixes(
-        "mid", nodes, subopt_cfg, jewel_loadout=jws, disconnected_nodes=disc, allow_concentrated_area=False
+        "mid",
+        nodes,
+        subopt_cfg,
+        jewel_loadout=jws,
+        disconnected_nodes=disc,
+        travel_map=mid_rec.get("travel_map"),
+        allow_concentrated_area=False,
     )
     assert best_res is not None and opt.passes_hard_acceptance(best_res, "mid")
     assert reopt_ev["candidates_screened"] >= 20
@@ -1794,7 +1801,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "gear_suffix_profile": best_cfg["gear_suffix_profile"],
         "utility_supports": dict(best_res.get("utility_supports") or best_cfg.get("utility_supports") or {}),
     }
-    bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after)
+    bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after, travel_map=mid_rec.get("travel_map"))
     assert bench_after["winner_effective_area_mult"] >= 1.0
     assert any(b.get("uses_concentrated_area") for b in bench_after["candidates"])
     for brow in bench_after["candidates"]:

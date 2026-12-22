@@ -6,20 +6,6 @@
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks44",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence9",
       "level_interval": [
         1,
@@ -35,7 +21,7 @@
       ]
     },
     {
-      "id": "attributes28",
+      "id": "intelligence4",
       "level_interval": [
         1,
         100
@@ -43,7 +29,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence7",
+      "id": "attack16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity11",
       "level_interval": [
         1,
         100
@@ -51,7 +44,7 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "intelligence4",
+      "id": "dexterity5",
       "level_interval": [
         1,
         100
@@ -73,13 +66,6 @@
       ]
     },
     {
-      "id": "area_attacks48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -94,7 +80,15 @@
       ]
     },
     {
-      "id": "area_attacks47",
+      "id": "dexterity10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack13_",
       "level_interval": [
         1,
         100
@@ -102,6 +96,13 @@
     },
     {
       "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack14",
       "level_interval": [
         1,
         100
@@ -128,7 +129,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity6",
@@ -136,7 +137,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -144,7 +145,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     }
   ],
   "skills": [

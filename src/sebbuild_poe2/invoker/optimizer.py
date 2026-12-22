@@ -2638,6 +2638,7 @@ def _cfg_eval_kwargs(
         "use_lavianga": cfg.get("use_lavianga"),
         "utility_gem_lv_cap": cfg.get("utility_gem_lv_cap"),
         "shroud_gem_lv_cap": cfg.get("shroud_gem_lv_cap"),
+        "use_volatile_shades": cfg.get("use_volatile_shades"),
         "clear_skill_mode": cfg.get("clear_skill_mode", "shadow_assault"),
         "bon_supports_override": list(cfg["bon_supports_override"])
         if cfg.get("bon_supports_override") is not None

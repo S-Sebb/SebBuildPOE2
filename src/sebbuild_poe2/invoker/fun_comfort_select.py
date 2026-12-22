@@ -6344,53 +6344,65 @@ def select_tier_fun_comfort(
         verified_ref_vals: dict[str, float] = {"boss": 0.0, "clear": 0.0}
 
         def _ascent_verify_reference_champions(tag_prefix: str) -> bool:
-            _, cur_boss_ch, cur_clear_ch = _build_ref(all_legal)
-            ref_starts: list[tuple[dict[str, Any], str]] = []
-            for ch_row, ch_obj, _ch_val in (
-                (cur_boss_ch, "boss", float(cur_boss_ch["metrics"].boss_dps)),
-                (cur_clear_ch, "clear", float(cur_clear_ch["metrics"].clear_dps)),
-            ):
-                if (ch_row["sig"], ch_obj) not in verified_ref_sigs:
-                    ref_starts.append((ch_row, ch_obj))
-            if not ref_starts:
+            _, init_boss_ch, init_clear_ch = _build_ref(all_legal)
+            prev_boss = float(init_boss_ch["metrics"].boss_dps)
+            prev_clear = float(init_clear_ch["metrics"].clear_dps)
+            any_ran = False
+            for _ref_it in range(6):
+                _, cur_boss_ch, cur_clear_ch = _build_ref(all_legal)
+                ref_starts: list[tuple[dict[str, Any], str]] = []
+                for ch_row, ch_obj in ((cur_boss_ch, "boss"), (cur_clear_ch, "clear")):
+                    if (ch_row["sig"], ch_obj) not in verified_ref_sigs:
+                        ref_starts.append((ch_row, ch_obj))
+                if not ref_starts:
+                    break
+                any_ran = True
+                _joint_coordinate_ascent(
+                    t,
+                    ref_starts,
+                    tag=f"{tag_prefix}_i{_ref_it}",
+                    rounds=4,
+                    eval_fn=_eval_into_pool,
+                    beam=1,
+                    max_frontier_per_objective=1,
+                    include_cycle_nodes=True,
+                    include_pair_extensions=True,
+                )
+                # Mark ONLY champions whose own full 1-move neighbourhood was actually expanded above.
+                # Any new champion discovered during ascent or the Shroud sweep remains unverified and is
+                # expanded on the next iteration until both Boss & Clear references are strict 1-move optima!
+                for ch_row, ch_obj in ref_starts:
+                    verified_ref_sigs.add((ch_row["sig"], ch_obj))
+                # Exact dense sweep over all legal `shroud_gem_lv_cap` levels (1..20 + None, both with and without
+                # BoN Elemental Focus) on the boss reference champion so the Boss DamageOptimumRef is never undercut
+                # by skipped intermediate Shroud levels or BoN Elemental Focus suppressing Mana Remnants.
+                _, _bc_pre_sh, _ = _build_ref(all_legal)
+                _bc_rec_sh = _bc_pre_sh["rec"]
+                _bc_bon_sh = list(_bc_rec_sh.get("bon_supports") or ())
+                _bc_bon_opts: list[tuple[str, list[str] | None]] = [("cur", None)]
+                if (
+                    str(_bc_rec_sh.get("clear_skill_mode") or "") == "blade_of_night"
+                    and "Elemental Focus" in _bc_bon_sh
+                ):
+                    _bc_bon_opts.append(("noef", [s for s in _bc_bon_sh if s != "Elemental Focus"]))
+                _sh_ref_cands: list[tuple[str, dict[str, Any]]] = []
+                for _blbl_sh, _bval_sh in _bc_bon_opts:
+                    for _shc_ref in (*range(1, 21), None):
+                        _p_sh_ref: dict[str, Any] = {"shroud_gem_lv_cap": _shc_ref}
+                        if _bval_sh is not None:
+                            _p_sh_ref["bon_supports"] = list(_bval_sh)
+                            _p_sh_ref["bon_supports_override"] = list(_bval_sh)
+                        _sh_ref_cands.append(
+                            (
+                                f"{tag_prefix}_i{_ref_it}_shcap_{_blbl_sh}_{_shc_ref}",
+                                _apply_patch(_bc_rec_sh, _p_sh_ref),
+                            )
+                        )
+                if _sh_ref_cands:
+                    _eval_into_pool(_sh_ref_cands)
+            if not any_ran:
                 return False
-            prev_boss = float(cur_boss_ch["metrics"].boss_dps)
-            prev_clear = float(cur_clear_ch["metrics"].clear_dps)
-            _joint_coordinate_ascent(
-                t,
-                ref_starts,
-                tag=tag_prefix,
-                rounds=4,
-                eval_fn=_eval_into_pool,
-                beam=1,
-                max_frontier_per_objective=1,
-                include_cycle_nodes=True,
-                include_pair_extensions=True,
-            )
-            # Exact dense sweep over all legal `shroud_gem_lv_cap` levels (1..20 + None, both with and without
-            # BoN Elemental Focus) on the boss reference champion so the Boss DamageOptimumRef is never undercut
-            # by skipped intermediate Shroud levels or BoN Elemental Focus suppressing Mana Remnants.
-            _, _bc_pre_sh, _ = _build_ref(all_legal)
-            _bc_rec_sh = _bc_pre_sh["rec"]
-            _bc_bon_sh = list(_bc_rec_sh.get("bon_supports") or ())
-            _bc_bon_opts: list[tuple[str, list[str] | None]] = [("cur", None)]
-            if str(_bc_rec_sh.get("clear_skill_mode") or "") == "blade_of_night" and "Elemental Focus" in _bc_bon_sh:
-                _bc_bon_opts.append(("noef", [s for s in _bc_bon_sh if s != "Elemental Focus"]))
-            _sh_ref_cands: list[tuple[str, dict[str, Any]]] = []
-            for _blbl_sh, _bval_sh in _bc_bon_opts:
-                for _shc_ref in (*range(1, 21), None):
-                    _p_sh_ref: dict[str, Any] = {"shroud_gem_lv_cap": _shc_ref}
-                    if _bval_sh is not None:
-                        _p_sh_ref["bon_supports"] = list(_bval_sh)
-                        _p_sh_ref["bon_supports_override"] = list(_bval_sh)
-                    _sh_ref_cands.append(
-                        (f"{tag_prefix}_shcap_{_blbl_sh}_{_shc_ref}", _apply_patch(_bc_rec_sh, _p_sh_ref))
-                    )
-            if _sh_ref_cands:
-                _eval_into_pool(_sh_ref_cands)
             _, new_boss_ch, new_clear_ch = _build_ref(all_legal)
-            verified_ref_sigs.add((new_boss_ch["sig"], "boss"))
-            verified_ref_sigs.add((new_clear_ch["sig"], "clear"))
             verified_ref_vals["boss"] = max(verified_ref_vals["boss"], float(new_boss_ch["metrics"].boss_dps))
             verified_ref_vals["clear"] = max(verified_ref_vals["clear"], float(new_clear_ch["metrics"].clear_dps))
             return float(new_boss_ch["metrics"].boss_dps) > prev_boss * (1.0 + 1e-9) or float(

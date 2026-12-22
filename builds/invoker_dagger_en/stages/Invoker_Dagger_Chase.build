@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 240/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, Blasphemy, Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 242/243 Sp\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, HoT, Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -133,7 +133,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence84",
@@ -156,7 +156,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals43_",
@@ -206,7 +206,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity15",
@@ -230,7 +230,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra2_",
@@ -256,13 +256,6 @@
     },
     {
       "id": "monkchakra3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed7",
       "level_interval": [
         1,
         100
@@ -297,13 +290,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "elemental41_",
       "level_interval": [
         1,
@@ -323,7 +309,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity14",
@@ -459,12 +445,19 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2003",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Critical Damage Bonus"
     },
     {
       "id": "cold39__",
@@ -575,6 +568,13 @@
       ]
     },
     {
+      "id": "cold28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shock21",
       "level_interval": [
         1,
@@ -595,7 +595,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -982,7 +982,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
@@ -1110,7 +1110,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; exiting Stealth refreshes Her Declaration. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1127,6 +1127,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
@@ -1135,13 +1142,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemDeatheater",
           "level_interval": [
             1,
             100
@@ -1193,7 +1193,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{95 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness.",
+      "additional_text": "<rgb(255, 210, 100)>{122 SPIRIT (Lv21 / 20% Quality + Dialla's Desire -> Lv22 / 25Q):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory and boost Darkness.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemDiallasDesire",
@@ -1217,7 +1217,31 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gem/SupportGemHerDeclaration",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality = 5 bolts):} Killing a Shocked enemy calls down Lightning bolts on subsequent attacks.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100
@@ -1280,23 +1304,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemDissipateTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 210, 100)>{55 SPIRIT (META AURA):} Socketed with Elemental Weakness; auto-applies as an aura with 0 cast time and 0 Mana.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
           "level_interval": [
             1,
             100

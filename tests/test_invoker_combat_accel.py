@@ -2502,3 +2502,22 @@ def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_s
         assert bb_skill.attrib.get("source") == (
             f"Item:{belmund_slot.attrib.get('itemId')}:Belmund's Bane, Winged Dagger"
         )
+
+    # 4. Converged Chase Clear reference cannot be beaten by `8975 -> 32545`, and shipped Chase Clear >= 75% of it!
+    ch_ref_d = doc["search_evidence"]["chase"]["damage_optimum_ref"]
+    ch_clear_ref = float(ch_ref_d["clear_dps"])
+    ch_clear_champ = ch_ref_d["champion_recs"][1]
+    assert ch_clear_ref >= 867_695.0, f"Expected converged Chase Clear ref >= 867,695, got {ch_clear_ref}"
+    ch_ship_res = inv_opt._eval_endgame_record_on_tmap(
+        doc["chase"], "chase", travel_map=doc["chase"].get("travel_map"), detailed=True, skip_diagnostics=True
+    )
+    assert ch_ship_res is not None
+    assert float(ch_ship_res["clearing"]["clear_dps"]) >= 0.75 * ch_clear_ref
+    if "8975" in set(ch_clear_champ.get("jewel_base_nodes") or ch_clear_champ.get("nodes") or ()):
+        swapped = fcs._apply_joint_patch(ch_clear_champ, {"_tree_swap": ("8975", "32545")})
+        if swapped is not None and not inv_opt.has_attribute_node_bloat(
+            [str(n) for n in (swapped.get("jewel_base_nodes") or swapped.get("nodes") or ())]
+        ):
+            r_sw = inv_opt._eval_endgame_record_on_tmap(swapped, "chase", travel_map=None, detailed=True)
+            if r_sw is not None and inv_opt.passes_endgame_acceptance(r_sw, "chase"):
+                assert float(r_sw["clearing"]["clear_dps"]) <= ch_clear_ref + 1.0
