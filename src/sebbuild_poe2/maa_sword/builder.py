@@ -3431,6 +3431,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Heavy Frost": "重霜",
     "Heavy Weaponry": "重型武器",
     "Honed Blade": "精磨利刃",
+    "In Your Face": "面部攻擊",
     "Jack of all Trades": "博學多才",
     "Killer Instinct": "殺手本能",
     "Lightning Rod": "避雷針",

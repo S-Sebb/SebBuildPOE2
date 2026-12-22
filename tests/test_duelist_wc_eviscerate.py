@@ -196,7 +196,18 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
     assert r_tf["clear_skill_detail"]["melee_splash"] is True
     assert r_tf["clearing"]["clear_dps"] > r_nosplash["clearing"]["clear_dps"] * 1.8
 
-    # 4. Rage isolation: removing Rage III from Eviscerate (while Cyclone still has Rage III) must lower Eviscerate Rageforged uptime/DPS
+    # 4. Rage isolation: removing Rage III from Eviscerate (while Cyclone still has Rage III and Rending Dash has no Rage)
+    # must lower Eviscerate Rageforged uptime/DPS (zero bleed from Cyclone's Rage III!)
+    rd_nor3 = ["Rapid Attacks II", "Momentum", "Brutality II", "Heft", "Close Combat II"]
+    p_ruin_rd_nor3 = opt._make_fc_variant_payload(
+        base_chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ev_bars, "Rending Dash": rd_nor3},
+        drop_travel=True,
+    )
+    r_ruin_rd_nor3, *_ = opt._replay_tier("chase", p_ruin_rd_nor3, impale_max_states=32)
     p_nor3 = opt._make_fc_variant_payload(
         base_chase,
         clear_skill_mode="eviscerate",
@@ -205,12 +216,13 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         ss_override={
             "Cyclone": ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
             "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+            "Rending Dash": rd_nor3,
         },
         drop_travel=True,
     )
     r_nor3, *_ = opt._replay_tier("chase", p_nor3, impale_max_states=32)
     assert "Rage III" not in r_nor3["clear_skill_detail"]["supports"]
-    assert float(r_nor3["clearing"]["clear_dps"]) < float(r_ruin["clearing"]["clear_dps"])
+    assert float(r_nor3["clearing"]["clear_dps"]) < float(r_ruin_rd_nor3["clearing"]["clear_dps"])
 
 
 def test_infernal_step_ws1_fire_ignite_and_elemental_focus_gating(saved_maa_results: dict) -> None:

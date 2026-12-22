@@ -17191,6 +17191,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                     {
                                         "clear_skill_mode": "eviscerate",
                                         "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_berserk_vit2",
                                         "gs_override": {
                                             "ring2_mode": "unset_ring",
                                             "use_ws3_greentusk": True,
@@ -17214,6 +17215,113 @@ def _expand_and_select_late_chase_fun_comfort(
                                         },
                                         "anoint_override": "Stylebender",
                                         "clear_benchmark": True,
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "ws3_greentusk_unset_ring_eviscerate_clear_ref_heft_r3",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_berserk_vit2",
+                                        "gs_override": {
+                                            "ring2_mode": "unset_ring",
+                                            "use_ws3_greentusk": True,
+                                            "gloves_rune": "Perfect Body Rune",
+                                        },
+                                        "rot_override": {
+                                            "use_icry": False,
+                                            "use_rending_dash": True,
+                                            "map_charge_route": "rd_kill",
+                                        },
+                                        "opt_override": {"use_blood_rage": True},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Rageforged II",
+                                                "Brutality II",
+                                                "Heft",
+                                            ],
+                                            "Rending Dash": [
+                                                "Rapid Attacks II",
+                                                "Momentum",
+                                                "Rage III",
+                                                "Heft",
+                                                "Close Combat II",
+                                            ],
+                                            "Blood Rage": [],
+                                        },
+                                        "anoint_override": "Shatter Palm",
+                                        "clear_benchmark": True,
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "ws3_greentusk_unset_ring_ev_icry_heft_r3",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_berserk_vit2",
+                                        "gs_override": {
+                                            "ring2_mode": "unset_ring",
+                                            "use_ws3_greentusk": True,
+                                        },
+                                        "rot_override": {
+                                            "use_icry": True,
+                                            "use_rending_dash": True,
+                                            "map_charge_route": "rd_kill",
+                                        },
+                                        "opt_override": {"use_blood_rage": False},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Rageforged II",
+                                                "Brutality II",
+                                                "Heft",
+                                            ],
+                                            "Rending Dash": [
+                                                "Rapid Attacks II",
+                                                "Momentum",
+                                                "Rage III",
+                                                "Heft",
+                                                "Close Combat II",
+                                            ],
+                                        },
+                                        "anoint_override": "Shatter Palm",
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "unset_ring_ev_br_pc_heft_rd_r3",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_berserk_vit2",
+                                        "gs_override": {
+                                            "ring2_mode": "unset_ring",
+                                            "use_ws3_greentusk": False,
+                                        },
+                                        "opt_override": {"use_blood_rage": True},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Heft",
+                                                "Brutality II",
+                                                "Perpetual Charge",
+                                            ],
+                                            "Rending Dash": [
+                                                "Rapid Attacks II",
+                                                "Momentum",
+                                                "Rage III",
+                                                "Heft",
+                                                "Close Combat II",
+                                            ],
+                                            "Blood Rage": [],
+                                        },
+                                        "anoint_override": "Shatter Palm",
                                         "drop_travel": True,
                                     },
                                 ),
@@ -17297,7 +17405,8 @@ def _expand_and_select_late_chase_fun_comfort(
                         (
                             "the_taming_ring2",
                             {
-                                "gs_override": {"ring2_mode": "the_taming"},
+                                "gs_override": {"ring2_mode": "the_taming", "use_ws3_greentusk": False},
+                                "fit_skill_slots": True,
                                 "drop_travel": True,
                             },
                         ),
@@ -18294,14 +18403,32 @@ def _expand_and_select_late_chase_fun_comfort(
                     "drop_travel": True,
                 },
             ),
-            ("the_taming_budget", {"gs_override": {**_gs_k_rare, "ring2_mode": "the_taming"}, "drop_travel": True}),
+            (
+                "the_taming_budget",
+                {
+                    "sp_pre": "hob_berserk_vit2",
+                    "gs_override": {**_gs_k_rare, "ring2_mode": "the_taming", "use_ws3_greentusk": False},
+                    "fit_skill_slots": True,
+                    "drop_travel": True,
+                },
+            ),
             (
                 "wake_destruction_budget",
-                {"gs_override": {**_gs_k_rare_late, "boots_mode": "wake_of_destruction"}, "drop_travel": True},
+                {
+                    "sp_pre": "hob_berserk_vit2",
+                    "gs_override": {**_gs_k_rare_late, "boots_mode": "wake_of_destruction", "use_ws3_greentusk": False},
+                    "fit_skill_slots": True,
+                    "drop_travel": True,
+                },
             ),
             (
                 "coming_calamity_budget",
-                {"gs_override": {**_gs_k_rare_late, "body_mode": "coming_calamity"}, "drop_travel": True},
+                {
+                    "sp_pre": "hob_berserk_vit2",
+                    "gs_override": {**_gs_k_rare_late, "body_mode": "coming_calamity", "use_ws3_greentusk": False},
+                    "fit_skill_slots": True,
+                    "drop_travel": True,
+                },
             ),
         ):
             _psk = _make_variant_payload(_top_row, **_skkw)
@@ -18477,6 +18604,12 @@ def _expand_and_select_late_chase_fun_comfort(
                 ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
             ),
             ("hs_cc2_heft_br2_pc", ["Heavy Swing", "Close Combat II", "Heft", "Brutality II", "Perpetual Charge"]),
+            ("hs_cc2_rf2_br2_heft", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Heft"]),
+            ("hs_cc2_rf2_heft_pc", ["Heavy Swing", "Close Combat II", "Rageforged II", "Heft", "Perpetual Charge"]),
+            (
+                "hs_cc2_rf2_heft_hc",
+                ["Heavy Swing", "Close Combat II", "Rageforged II", "Heft", "Heightened Charges"],
+            ),
             (
                 "hs_cc2_br2_hc_r3",
                 ["Heavy Swing", "Close Combat II", "Brutality II", "Heightened Charges", "Rage III"],
@@ -18530,6 +18663,7 @@ def _expand_and_select_late_chase_fun_comfort(
         for _, _lbl_ev in _ev_polish_seeds[:3] + _ev_comfort_seeds[:3]:
             if _lbl_ev not in _ev_polish_chosen:
                 _ev_polish_chosen.append(_lbl_ev)
+        _rd_rage3_bar = ["Rapid Attacks II", "Momentum", "Rage III", "Heft", "Close Combat II"]
         for lbl_ev in _ev_polish_chosen:
             for _ep_lbl, _ep_bar in _ev_polish_bars:
                 _enqueue(
@@ -18539,9 +18673,20 @@ def _expand_and_select_late_chase_fun_comfort(
                     ),
                     tmpl_by_label[lbl_ev],
                 )
+                if "Rage III" not in _ep_bar:
+                    _enqueue(
+                        f"{lbl_ev}|ev_rd_r3_polish={_ep_lbl}",
+                        _make_variant_payload(
+                            payload_by_label[lbl_ev],
+                            ss_override={"Eviscerate": _ep_bar, "Rending Dash": _rd_rage3_bar},
+                            drop_travel=True,
+                        ),
+                        tmpl_by_label[lbl_ev],
+                    )
         for _, lbl_ev_fc in _ev_comfort_seeds[:3]:
             for an_nm in (
                 "Stylebender",
+                "Shatter Palm",
                 "Deep Trance",
                 "Honed Blade",
                 "Battle Trance",

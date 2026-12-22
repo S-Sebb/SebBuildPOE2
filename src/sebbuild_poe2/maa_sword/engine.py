@@ -15478,13 +15478,14 @@ def simulate_v3_build_tier(
                         # while the target is alive — never crediting repeated hits against already-killed targets!):
                         if rarity == "rare":
                             _rare_alive_strikes = min(executed_strikes, strikes_per_kill)
-                            _rare_alive_dur_s = cast_dur_s * (
-                                float(_rare_alive_strikes) / max(1.0, float(executed_strikes))
-                            )
-                            _rare_icds = max(
-                                1, min(_rare_alive_strikes, 1 + int(max(0.0, _rare_alive_dur_s - 1e-9) / 0.50))
-                            )
-                            rd_meg_glory_clr = min(30.0, rd_meg_glory_clr + 2.5 * float(_rare_icds))
+                            if _rare_alive_strikes > 0:
+                                _rare_alive_dur_s = cast_dur_s * (
+                                    float(_rare_alive_strikes) / max(1.0, float(executed_strikes))
+                                )
+                                _rare_icds = max(
+                                    1, min(_rare_alive_strikes, 1 + int(max(0.0, _rare_alive_dur_s - 1e-9) / 0.50))
+                                )
+                                rd_meg_glory_clr = min(30.0, rd_meg_glory_clr + 2.5 * float(_rare_icds))
                         else:
                             _live_mobs_hit = min(
                                 active_pack_mobs + (n_mobs if kills_chained_next > 0 else 0),

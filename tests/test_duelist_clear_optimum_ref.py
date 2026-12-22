@@ -271,3 +271,40 @@ def test_chase_clear_ref_covers_10slot_unset_ring_ws3_greentusk_stylebender_chal
     assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
         f"chase winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 10-slot challenger ({chal_clr:,.0f})"
     )
+
+
+def test_chase_clear_ref_covers_10slot_greentusk_heft_rd_rage3_shatter_palm_challenger() -> None:
+    """PR #87 R3: Chase Clear ref must cover 10-slot Greentusk + Shatter Palm + Eviscerate(Heft) + RD(Rage III)."""
+    row = _row("chase")
+    p_chal = opt._make_fc_variant_payload(
+        row,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        sp_pre="hob_berserk_vit2",
+        gs_override={"ring2_mode": "unset_ring", "use_ws3_greentusk": True, "gloves_rune": "Perfect Body Rune"},
+        rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Heft"],
+            "Rending Dash": ["Rapid Attacks II", "Momentum", "Rage III", "Heft", "Close Combat II"],
+            "Blood Rage": [],
+        },
+        anoint_override="Shatter Palm",
+        clear_benchmark=True,
+        fit_skill_slots=True,
+        drop_travel=True,
+    )
+    _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", p_chal))
+    assert res is not None, err
+    assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False), (
+        "chase 10-slot Greentusk + Shatter Palm + Heft/RD-Rage3 Clear challenger failed hard_ok"
+    )
+    assert res["skill_gem_slots"]["used"] == 10 and res["skill_gem_slots"]["legal"] is True
+    chal_clr = float(res["clearing"]["clear_dps"])
+    ref = row["search_evidence"]["damage_optimum_ref"]
+    assert float(ref["opt_clear"]) >= chal_clr - 1.0, (
+        f"chase opt_clear ({ref['opt_clear']:,.0f}) missed 10-slot Heft+RD-Rage3 challenger ({chal_clr:,.0f})"
+    )
+    assert float(row["clearing"]["clear_dps"]) >= 0.75 * max(float(ref["opt_clear"]), chal_clr), (
+        f"chase winner clear ({row['clearing']['clear_dps']:,.0f}) < 75% of 10-slot Heft+RD-Rage3 challenger ({chal_clr:,.0f})"
+    )
