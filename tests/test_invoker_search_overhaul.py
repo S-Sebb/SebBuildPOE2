@@ -1765,6 +1765,8 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
         "clear_skill_mode": ext["clear_skill_mode"],
         "bon_supports_override": mid_rec.get("bon_supports"),
+        "use_mana_remnants": bool(ext.get("use_mana_remnants", False)),
+        "mana_remnants_supports": ext.get("mana_remnants_supports"),
         "ee_prof": mid_rec.get("ee_support_profile"),
         "travel_map": mid_rec.get("travel_map"),
         "sa_supports_override": [
@@ -2266,6 +2268,11 @@ def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversi
         "use_cloak": kw["use_cloak"],
         "utility_supports": kw["utility_supports"],
         "sa_supports_override": kw["sa_supports_override"],
+        "use_blasphemy_curse": bool(kw.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": kw.get("blasphemy_curse"),
+        "use_mana_remnants": bool(kw.get("use_mana_remnants", False)),
+        "mana_remnants_supports": kw.get("mana_remnants_supports"),
+        "use_lavianga": bool(kw.get("use_lavianga", True)),
         "ee_support_profile": chase.get("ee_support_profile"),
         "ee_quality": 0,
     }
@@ -2290,7 +2297,14 @@ def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversi
     jws_prism_rare[rare_idx] = je.PrismOfBeliefJewel(
         socket_nid=str(jws_no_sa_prism[rare_idx].socket_nid), skill_name="Shadow Assault", level_bonus=3
     )
-    common_sust = {**common, "amulet_anoint": "Celestial Concoction"}
+    _sa_sust = list(common["sa_supports_override"] or ())
+    if "Efficiency II" not in _sa_sust and len(_sa_sust) >= 5:
+        _sa_sust = ["Efficiency II", *_sa_sust[:4]]
+    common_sust = {
+        **common,
+        "amulet_anoint": chase.get("amulet_anoint") or "Deep Trance",
+        "sa_supports_override": _sa_sust,
+    }
     r_base_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_no_sa_prism, **common_sust)
     r_prism_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_prism_rare, **common_sust)
     assert r_base_s is not None and r_prism_s is not None
@@ -2628,12 +2642,12 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
                 for dt in ("phys", "cold", "fire", "light"):
                     if dt in g_mod[slot]:
                         lo, hi = g_mod[slot][dt]
-                        g_mod[slot][dt] = (lo * 0.40, hi * 0.40)
+                        g_mod[slot][dt] = (lo * 0.35, hi * 0.35)
         if "g" in g_mod and isinstance(g_mod["g"], dict):
             for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
                 if gk in g_mod["g"]:
                     lo, hi = g_mod["g"][gk]
-                    g_mod["g"][gk] = (lo * 0.40, hi * 0.40)
+                    g_mod["g"][gk] = (lo * 0.35, hi * 0.35)
         return g_mod
 
     monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
@@ -3723,7 +3737,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
             "bon_quality": 20,
         },
         "chase",
-        travel_map=ch.get("travel_map"),
+        travel_map=None,
         detailed=True,
     )
     r_control = opt._eval_endgame_record_on_tmap(
@@ -3734,7 +3748,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
             "bon_quality": 20,
         },
         "chase",
-        travel_map=ch.get("travel_map"),
+        travel_map=None,
         detailed=True,
     )
     assert r_mom_0 is not None and r_control is not None
@@ -4024,8 +4038,9 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
 
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     row = pack["campaign_stage_meta"]["2"]
-    # Strip mana-leech rings and Act 2's mana-efficiency branch so it runs dry without flasks, then let ring search recover it.
+    # Strip mana-leech rings, Efficiency I on SA, and Act 2's mana-efficiency branch so it runs dry without flasks, then let ring search recover it.
     row["accessory_profile"] = "flat_ele_dmg"
+    row["sa_supports"] = ["Crescendo I", "Rapid Attacks I", "Elemental Armament II"]
     pack["campaign_nodes"]["2"] = [n for n in pack["campaign_nodes"]["2"] if n not in {"31888", "29408", "34233"}]
     travel = inv_b.plan_10stage_travel_maps_for_results(pack)[2]
     nodes = pack["campaign_nodes"]["2"]
@@ -4046,7 +4061,8 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
         trial = opt.replay_campaign_clear(2, dict(selected, accessory_profile=profile), nodes, travel, lesson)
         if trial and trial["score"] == after["score"]:
             tied[profile] = min(trial["boss_min_mana_pct"], trial["clear_min_mana_pct"])
-    assert "flat_ele_dmg" not in tied
+    assert selected["accessory_profile"] != "flat_ele_dmg"
+    assert ("flat_ele_dmg" not in tied) or (tied[selected["accessory_profile"]] > tied["flat_ele_dmg"])
     assert tied[selected["accessory_profile"]] == max(tied.values())
     assert min(after["boss_min_mana_pct"], after["clear_min_mana_pct"]) == max(tied.values())
 

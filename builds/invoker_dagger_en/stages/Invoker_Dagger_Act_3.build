@@ -20,12 +20,26 @@
       ]
     },
     {
+      "id": "criticals92",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence9",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals47",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed25",
@@ -63,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
@@ -86,7 +100,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence7",
@@ -125,7 +139,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed30",
@@ -143,20 +157,6 @@
     },
     {
       "id": "ailments47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -184,6 +184,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed37",
@@ -258,14 +265,14 @@
       ]
     },
     {
-      "id": "attack18",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "ailments46",
+      "id": "attack18",
       "level_interval": [
         1,
         100
@@ -337,13 +344,6 @@
       ]
     },
     {
-      "id": "ailments48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -356,7 +356,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "criticals12",
@@ -379,7 +379,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -401,7 +401,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "mana_leech2",
@@ -624,7 +624,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Elemental Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -634,7 +634,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Elemental Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -684,7 +684,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Amber Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

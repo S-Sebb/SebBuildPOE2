@@ -2,7 +2,7 @@
   "name": "Late - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Crushing Verdict | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 227/234 (Grim, Wind, Conflux, Blasphemy)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint In Your Face | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 232/234 (Grim, Conflux, Remnants, Blink)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night (Blink travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse -> SA\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -46,7 +46,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "unarmed1",
@@ -84,7 +84,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "area_attacks44",
@@ -114,13 +114,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack25",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack_speed25",
@@ -180,7 +173,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity48",
@@ -196,7 +189,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -226,7 +219,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -365,7 +358,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "unarmed5",
@@ -398,6 +391,13 @@
     },
     {
       "id": "ailments47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed11",
       "level_interval": [
         1,
         100
@@ -438,7 +438,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n16% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n10% increased Elemental Damage\n16% increased maximum Energy Shield"
     },
     {
       "id": "mana_regeneration8",
@@ -745,13 +745,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks8",
       "level_interval": [
         1,
@@ -794,7 +787,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "criticals49",
@@ -831,7 +831,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
@@ -904,6 +904,20 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Notable4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Small8",
       "level_interval": [
         1,
@@ -911,21 +925,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Small5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "AscendancyMonk2Notable6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Notable5",
       "level_interval": [
         1,
         100
@@ -939,17 +939,17 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL:} Triple-Ele Hexed Blades (17.5% base crit); sustained by Mana regen gear + Clarity II + Act 3 Clarity + Chakra of Thought (keep backup Mana Flask).",
+      "additional_text": "<orange>{BOSS SKILL:} Triple-Ele Hexed Blades (17.5% base crit); sustained by Mana Remnants + Mana regen gear + Clarity II + Act 3 Clarity + Chakra of Thought + Ultimate Mana Flask of the Sylvan.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1015,31 +1015,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemAscendancyUnboundAvatar",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{ASCENDANCY BURST (0% Quality):} Activate once Unbound Fury is full (ideally during Eclipse) for +50% more Elemental damage on all attacks and Shade Dashes.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100
@@ -1055,13 +1031,6 @@
       ],
       "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.4s window):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemGloriousCarnage",
           "level_interval": [
@@ -1082,6 +1051,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemReprieve",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1091,7 +1067,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv19 + 20Q):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1101,7 +1077,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
           "level_interval": [
             1,
             100
@@ -1133,13 +1116,6 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -1193,44 +1169,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWindDancer",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 210, 100)>{27 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPin",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMaim",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemElementalConflux",
       "level_interval": [
         1,
@@ -1255,15 +1193,46 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemBlasphemy",
+      "id": "Metadata/Items/Gem/SkillGemManaRemnants",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{50 SPIRIT (META AURA):} Socketed with Elemental Weakness; auto-applies as an aura with 0 cast time and 0 Mana.",
+      "additional_text": "<rgb(255, 210, 100)>{27 SPIRIT (20% Quality):} Spawns Mana Remnants on Crit vs Elementally Ailmented enemies (2s CD) & 25% on ailmented kills; overflows up to 1.5x max Mana.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+          "id": "Metadata/Items/Gem/SupportGemInterlude",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemAdditionalRemnantTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemDissipateTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemBlink",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{55 SPIRIT (0 Mana):} Replaces dodge roll with a short-cooldown teleport.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1341,7 +1310,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Crushing Verdict | High ES, Life, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: In Your Face | High ES, Life, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1391,7 +1360,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{BACKUP MANA FLASK:} Gargantuan Mana Flask for emergencies; sustained by Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
+      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Abundant Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by Mana Remnants + Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
     },
     {
       "inventory_id": "Charm1",

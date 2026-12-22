@@ -139,6 +139,7 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Withering Presence",
         "Blink",
         "Blasphemy",
+        "Mana Remnants",
         "Cast on Elemental Ailment",
         "Cast on Critical",
         "Reaper's Invocation",
@@ -402,7 +403,10 @@ def audit_stage_whole_build_budget(
             _add_unk("flask", "ManaFlask", "Lavianga's Spirits", "missing from unique snapshot")
     else:
         _add_unk(
-            "flask", "ManaFlask", "Gargantuan Mana Flask (Magic)", "magic flask not priced in exchange/unique snapshots"
+            "flask",
+            "ManaFlask",
+            "Ultimate Mana Flask (Magic, Abundant of the Sylvan)",
+            "magic flask not priced in exchange/unique snapshots",
         )
     _add_unk(
         "charm",

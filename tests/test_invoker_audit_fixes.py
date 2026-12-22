@@ -125,6 +125,10 @@ def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> Non
     """Belmunds_Bane.txt:10 ('Hits with this Weapon Impale 5 times') is strictly local to WS2 hits."""
     nested = _load_nested()
     chase = dict(nested["chase"])
+    # Swap out Rigwald's Ferocity if shipped on Chase (legally conflicts with WS2 Belmund's Bane).
+    sa_no_rig = ["Overabundance II" if s == "Rigwald's Ferocity" else s for s in (chase.get("supports_list") or ())]
+    chase["supports_list"] = sa_no_rig
+    chase["sa_supports_override"] = list(sa_no_rig)
     chase["use_belmunds_bane"] = True
     chase["use_jagged_edge"] = False
     chase["use_ethereal_knives"] = False
@@ -267,10 +271,26 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
             "meta_trigger_mode": "coc_comet",
             "blasphemy_curse": None,
             "use_blasphemy_curse": False,
+            "use_blink": False,
+            "use_mana_remnants": False,
             "extra_spirit_buff": "none",
             "use_lavianga": True,
-            "clarity_tier": 1,
+            "clarity_tier": 2,
             "precision_tier": 0,
+            "sa_supports_override": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Concentrated Area",
+                "Overabundance II",
+            ],
+            "supports_list": [
+                "Efficiency II",
+                "Close Combat II",
+                "Elemental Armament II",
+                "Concentrated Area",
+                "Overabundance II",
+            ],
         },
     )
     nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(coc_rec_lav, "late", travel_map=None, detailed=True)
@@ -302,6 +322,7 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
             "use_wind_dancer": False,
             "use_ghost_dance": False,
             "use_her_decl": False,
+            "use_mana_remnants": False,
             "clarity_tier": 1,
             "precision_tier": 0,
             "clear_skill_mode": "blade_of_night",
@@ -427,6 +448,7 @@ def test_p2_8_heavy_belt_original_sin_and_keepers_clear_parity() -> None:
             "use_wind_dancer": False,
             "use_her_decl": False,
             "use_blasphemy_curse": False,
+            "use_mana_remnants": False,
             "use_belmunds_bane": False,
         },
     )
@@ -536,8 +558,10 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
     assert "Laviangas_Spirits.txt:59" in abc_doc["parameter_or_rule"]
     assert "NEVER" in abc_doc["parameter_or_rule"]
 
-    nested = _load_nested()
-    chase = dict(nested["chase"])
+    chase = json.loads(
+        (Path(__file__).resolve().parent / "fixtures" / "monk_chase_herald_ice_embitter.json").read_text()
+    )
+    chase.pop("_source", None)
     inv_ss = next(
         a["asc_nodes"]
         for a in v7sim.enumerate_invoker_ascendancies(include_meta_spell_branch=True)
@@ -558,12 +582,15 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
             "use_wind_dancer": False,
             "use_ghost_dance": False,
             "use_her_decl": False,
-            "clarity_tier": 1,
+            "use_mana_remnants": False,
+            "use_blasphemy_curse": False,
+            "blasphemy_curse": None,
+            "clarity_tier": 2,
             "precision_tier": 0,
             "use_belmunds_bane": False,
             "boots_mode": "rare",
             "use_lavianga": True,
-            "weapon_style": "triple_ele",
+            "weapon_style": "phys",
             "utility_gem_lv_cap": 20,
             "sa_supports_override": list(_wb_sa),
             "supports_list": list(_wb_sa),

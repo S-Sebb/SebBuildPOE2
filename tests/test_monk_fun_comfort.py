@@ -639,3 +639,41 @@ def test_canonical_3layout_swings_no_dead_campaign_skills_full_respec_audit_and_
     for key in ("act6_to_early", "early_to_mid", "mid_to_late", "late_to_chase"):
         assert key in audit and isinstance(audit[key].get("total"), int), f"Missing transition audit key {key!r}"
         assert int(audit[key]["reg_removed"]) >= 0 and int(audit[key]["travel_flips"]) >= 0
+
+
+def test_mana_remnants_public_tech_efficiency_elimination_and_public_benchmark() -> None:
+    """Verify Efficiency II elimination on SA/utilities, Mana Remnants 3-support export, Blazing Critical, and public comparison."""
+    from sebbuild_poe2.invoker import builder as inv_b
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
+    v8 = doc["v8_2_nested"]
+
+    # 1. Zero Efficiency I/II on Shadow Assault across ALL 4 endgame tiers (Early, Mid, Late, Chase)
+    for tk, st_num in (("early", 7), ("mid", 8), ("late", 9), ("chase", 10)):
+        rec = v8[tk]
+        sbar = inv_b.stage_skill_bar(st_num, rec)
+        sa_sups = next(list(sups) for sk, sups, _ in sbar if sk == "Shadow Assault")
+        assert "Efficiency I" not in sa_sups and "Efficiency II" not in sa_sups, (
+            f"{tk}: Shadow Assault still carries Efficiency support ({sa_sups})"
+        )
+        # Shroud should carry Blazing Critical (0% cost mult, +15% Attack damage as Extra Fire)
+        shroud_sups = next(list(sups) for sk, sups, _ in sbar if sk == "Shroud")
+        assert "Blazing Critical" in shroud_sups, f"{tk}: Shroud missing Blazing Critical ({shroud_sups})"
+        assert "Efficiency II" not in shroud_sups, f"{tk}: Shroud still carries Efficiency II ({shroud_sups})"
+        # Whenever Mana Remnants is enabled, it exports with its 3 legal 0-Spirit supports & <=9 Skill Gem Slots
+        if rec.get("use_mana_remnants"):
+            mr_sups = next((list(sups) for sk, sups, _ in sbar if sk == "Mana Remnants"), None)
+            assert mr_sups == ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"]
+        assert int(rec.get("skill_gem_slots_used", 0)) <= 9
+
+    # 2. Fair public-build comparison persisted for Late & Chase
+    for tk in ("late", "chase"):
+        lb = (v8.get("search_evidence") or {}).get(tk, {}).get("ladder_support_benchmark") or {}
+        pbc = lb.get("public_build_comparison") or {}
+        assert pbc.get("our_setup", {}).get("tier") == tk
+        refs = pbc.get("references") or []
+        sources = " ".join(str(r.get("source") or "") for r in refs)
+        assert "Eclipse Blade of Night" in sources
+        assert "Cyclone Invoker" in sources
+        assert "ZiggyD" in sources
+        assert "poe.ninja" in sources

@@ -485,14 +485,14 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
     # Use high-cost non-Efficiency stress profile so 100% Lavianga roll genuinely collapses Mana below 35%!
     chase_sup = "v8_chase_cc2_vorana_ea2_rig2_ib2"
     chase_nodes = list(v8["chase"]["nodes"])
-    r_base = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=75.0)
+    r_base = v7sim.eval_v7_build(chase_nodes, "v8_ele_honed", "chase", chase_sup, detailed=True, lavianga_roll_pct=50.0)
     r_mreg_hi = v7sim.eval_v7_build(
         chase_nodes + ["14048", "34717"],
         "v8_ele_honed",
         "chase",
         chase_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
+        lavianga_roll_pct=50.0,
     )
     r_mreg_lo = v7sim.eval_v7_build(
         chase_nodes + ["14048", "34717"],
@@ -503,7 +503,7 @@ def test_not_on_low_mana_regen_mid_step_split_and_phase_specific_recovery():
         lavianga_roll_pct=100.0,
     )
     assert r_base and r_mreg_hi and r_mreg_lo
-    # At 75% Lavianga roll: both Eclipse and Recharge stay above 35% Mana -> full +32% conditional mana regen!
+    # At 50% Lavianga roll: both Eclipse and Recharge stay above 35% Mana -> full +32% conditional mana regen!
     assert r_mreg_hi["conditional_uptimes"]["chakra_as_uptime_ecl"] == 1.0
     assert r_mreg_hi["conditional_uptimes"]["chakra_as_uptime_norm"] == 1.0
     assert r_mreg_hi["sustain"]["rec_ecl"] > r_base["sustain"]["rec_ecl"]

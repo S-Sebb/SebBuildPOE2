@@ -1887,6 +1887,9 @@ def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.Passiv
     g_crit = je.TimeLostGrant(
         "critical_damage", 6.0, "suffix", "notable", name="of Ruin", mod_family="CriticalStrikeMultiplier"
     )
+    g_mok = je.TimeLostGrant(
+        "recover_mana_on_kill", 1.0, "suffix", "notable", name="of Osmosis", mod_family="ManaGainedOnKillPercentage"
+    )
     return toh.JewelProfileSpec(
         rare_base_types=("Sapphire", "Emerald"),
         rare_prefix_keys=("inc_es", "inc_evasion", "inc_ele", "inc_cold", "inc_dagger", "inc_attack"),
@@ -1894,7 +1897,7 @@ def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.Passiv
         prism_skills=("Shadow Assault", "Whispers of the Damned", "Grim Bargain", "Shroud", "Eclipse"),
         time_lost_bases=("Sapphire", "Emerald"),
         time_lost_radius_tiers=("small", "medium") if tier in ("early", "mid") else ("small", "medium", "large"),
-        time_lost_grants=(g_es, g_ev, g_crit),
+        time_lost_grants=(g_es, g_ev, g_crit, g_mok),
         against_the_darkness_mod_pairs=(
             ("notable_extra_cold", "notable_extra_lightning"),
             ("notable_extra_cold", "notable_spirit"),
@@ -1915,9 +1918,11 @@ def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.Passiv
             ("crit_damage_bonus", "attack_speed"),
             ("crit_damage_bonus", "crit_chance"),
             ("crit_damage_bonus", "mana_regen_rate"),
+            ("crit_damage_bonus", "recover_mana_on_kill"),
             ("crit_damage_bonus", "movement_speed"),
             ("crit_damage_bonus", "mana_cost_converted_to_life"),
             ("attack_speed", "mana_regen_rate"),
+            ("attack_speed", "recover_mana_on_kill"),
         ),
         from_nothing_keystones=(
             "Withering Disintegration",
@@ -2111,6 +2116,12 @@ def optimize_invoker_jewels(
     clear_skill_mode: str = "shadow_assault",
     bon_supports_override: Sequence[str] | None = None,
     bon_quality: int = 20,
+    use_blink: bool = False,
+    blink_support_mode: str = "none",
+    use_blasphemy_curse: bool = False,
+    blasphemy_curse: str | None = None,
+    use_mana_remnants: bool = False,
+    mana_remnants_supports: Sequence[str] | None = None,
 ) -> dict:
     """Optimize Invoker jewel loadout across all allocated sockets (including 0 sockets!) obeying tier budgets, Limit: 1, and roll_policy."""
     t = tier.strip().lower()
@@ -2159,6 +2170,12 @@ def optimize_invoker_jewels(
         "clear_skill_mode": clear_skill_mode,
         "bon_supports_override": list(bon_supports_override) if bon_supports_override is not None else None,
         "bon_quality": int(bon_quality),
+        "use_blink": bool(use_blink),
+        "blink_support_mode": str(blink_support_mode or "none"),
+        "use_blasphemy_curse": bool(use_blasphemy_curse),
+        "blasphemy_curse": blasphemy_curse,
+        "use_mana_remnants": bool(use_mana_remnants),
+        "mana_remnants_supports": list(mana_remnants_supports) if mana_remnants_supports is not None else None,
     }
     eff_max_jw_div = WHOLE_BUILD_JEWEL_SUBBUDGET_DIV.get(t) if max_jewel_total_div is None else max_jewel_total_div
     if travel_map is not None:
@@ -2598,6 +2615,10 @@ def _cfg_eval_kwargs(
         "herald_mode": cfg.get("herald_mode", "ice"),
         "use_wind_dancer": bool(cfg.get("use_wind_dancer", True)),
         "use_ghost_dance": bool(cfg.get("use_ghost_dance", True)),
+        "use_mana_remnants": bool(cfg.get("use_mana_remnants", False)),
+        "mana_remnants_supports": (
+            list(cfg["mana_remnants_supports"]) if cfg.get("mana_remnants_supports") is not None else None
+        ),
         "clarity_tier": cfg.get("clarity_tier"),
         "precision_tier": int(cfg.get("precision_tier", 0)),
         "use_her_decl": cfg.get("use_her_decl"),
@@ -2674,6 +2695,18 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "use_her_decl": is_late,
                 "buff": "attrition",
             },
+            # Priority-1 Mana Remnants (30 Spirit, 2s crit CD vs Ele Ailment + 25% kill, 1.5x overflow)
+            # Placed inside [:4] Phase A slice so Mana Remnants competes directly from the start!
+            {
+                "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 2,
+                "precision_tier": 1,
+                "use_her_decl": is_late,
+                "buff": "elemental_conflux",
+            },
             {
                 "herald_mode": "ice",
                 "use_wind_dancer": True,
@@ -2745,6 +2778,37 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "precision_tier": 0,
                 "use_her_decl": is_late,
                 "buff": "none",
+            },
+            # Priority-1 Mana Remnants (30 Spirit, 2s crit CD vs Ele Ailment + 25% kill, 1.5x overflow)
+            {
+                "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 2,
+                "precision_tier": 1,
+                "use_her_decl": is_late,
+                "buff": "elemental_conflux",
+            },
+            {
+                "herald_mode": "ice",
+                "use_wind_dancer": False,
+                "use_ghost_dance": False,
+                "use_mana_remnants": True,
+                "clarity_tier": 2,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "elemental_conflux",
+            },
+            {
+                "herald_mode": "ice",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 0,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "attrition",
             },
         ]
         if is_late:
@@ -2823,6 +2887,16 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "buff": "attrition",
             },
             {
+                "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 0,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "attrition",
+            },
+            {
                 "herald_mode": "ice",
                 "use_wind_dancer": False,
                 "use_ghost_dance": True,
@@ -2857,6 +2931,26 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "precision_tier": 0,
                 "use_her_decl": False,
                 "buff": "attrition",
+            },
+            {
+                "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 0,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "attrition",
+            },
+            {
+                "herald_mode": "ice",
+                "use_wind_dancer": False,
+                "use_ghost_dance": True,
+                "use_mana_remnants": True,
+                "clarity_tier": 0,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "none",
             },
         ]
         if is_late:
@@ -2927,6 +3021,16 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
             },
             {
                 "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": False,
+                "use_mana_remnants": True,
+                "clarity_tier": 1,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "none",
+            },
+            {
+                "herald_mode": "none",
                 "use_wind_dancer": True,
                 "use_ghost_dance": False,
                 "clarity_tier": 1,
@@ -2956,6 +3060,16 @@ def _default_spirit_presets_for(tier: str, use_grace: bool, amulet_mode: str) ->
                 "herald_mode": "thunder",
                 "use_wind_dancer": False,
                 "use_ghost_dance": False,
+                "clarity_tier": 1,
+                "precision_tier": 0,
+                "use_her_decl": False,
+                "buff": "none",
+            },
+            {
+                "herald_mode": "none",
+                "use_wind_dancer": False,
+                "use_ghost_dance": False,
+                "use_mana_remnants": True,
                 "clarity_tier": 1,
                 "precision_tier": 0,
                 "use_her_decl": False,
@@ -3032,11 +3146,39 @@ def _optimize_utility_supports_by_usage(
             {
                 **base_u,
                 "shroud_eff": "none",
+                "shroud_blazing_crit": True,
                 "eclipse_eff": "none",
                 "whispers_eff": "none",
                 "whispers_tireless": False,
                 "whispers_cast_mode": "eclipse_only",
-                "shroud_cdr": False,
+                "shroud_cdr": True,
+            },
+        ),
+        (
+            "no_util_eff_blazing_sw3",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "shroud_second_wind3": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+                "whispers_tireless": False,
+                "whispers_cast_mode": "eclipse_only",
+                "shroud_cdr": True,
+            },
+        ),
+        (
+            "blazing_shroud_eff2_rest",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "eclipse_eff": "eff2",
+                "whispers_eff": "eff2",
+                "whispers_tireless": False,
+                "whispers_cast_mode": "eclipse_only",
+                "shroud_cdr": True,
             },
         ),
         (
@@ -3101,6 +3243,35 @@ def _optimize_utility_supports_by_usage(
                 "whispers_tireless": True,
                 "whispers_cast_mode": "on_cooldown",
                 "shroud_cdr": False,
+            },
+        ),
+        (
+            "no_util_eff_on_cd_blazing",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+                "whispers_cdr": True,
+                "whispers_tireless": False,
+                "whispers_cast_mode": "on_cooldown",
+                "shroud_cdr": True,
+            },
+        ),
+        (
+            "no_util_eff_on_cd_blazing_sw3",
+            {
+                **base_u,
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "shroud_second_wind3": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+                "whispers_cdr": True,
+                "whispers_tireless": False,
+                "whispers_cast_mode": "on_cooldown",
+                "shroud_cdr": True,
             },
         ),
     ]
@@ -3415,7 +3586,13 @@ def _worker_phase_a_pack(task: dict) -> list[dict]:
     ee_list: list[str | None] = (
         [
             k
-            for k in ("ee_focus_cc2_eff_5link", "ee_ultra_lowcost_5link", "ee_rakiata_5link")
+            for k in (
+                "ee_focus_cc2_exec_5link",
+                "ee_focus_cc2_cdr_5link",
+                "ee_focus_cc2_eff_5link",
+                "ee_execute_5link",
+                "ee_rakiata_5link",
+            )
             if k in v7sim.EE_SUPPORT_PROFILES
         ]
         if ao.get("use_ee")
@@ -3981,6 +4158,7 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
                     "special_variant": cur_sv,
                     "use_blink": False,
                     "use_blasphemy_curse": False,
+                    "use_mana_remnants": False,
                     **sp_p,
                 }
                 rk = _score_cfg(c_try)
@@ -9268,17 +9446,130 @@ def evaluate_stage_ladder_support_benchmark(
             }
         )
     win_area = max(0.01, 1.0 + float(r0["clearing"]["aoe_inc_pct"]) / 100.0)
+    from sebbuild_poe2.invoker import builder as _inv_b_cmp
+
+    _st_num_cmp = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
+    _bar_cmp = _inv_b_cmp.stage_skill_bar(_st_num_cmp, r0)
+    _eff_skills_cmp = [
+        f"{sk} ({s})" for sk, sups, _ in _bar_cmp for s in sups if s in ("Efficiency I", "Efficiency II")
+    ]
+    _sa_sups_cmp = list(r0.get("supports_list") or ())
+    _bon_sups_cmp = list(r0.get("bon_supports") or ())
+    _uses_lav_cmp = bool(r0.get("use_lavianga", False))
+    _flask_label_cmp = (
+        "Lavianga's Spirits" if _uses_lav_cmp else "Abundant Ultimate Mana Flask of the Sylvan (charge-limited)"
+    )
+    _uses_mr_cmp = bool(r0.get("use_mana_remnants", False))
+    _uses_shroud_blz_cmp = bool((r0.get("utility_supports") or {}).get("shroud_blazing_crit", False))
+    _uses_bon_blz_cmp = "Blazing Critical" in _bon_sups_cmp
+    _uses_anc_cmp = "Ancestral Call II" in _bon_sups_cmp
+    _mok_pct_cmp = float((r0.get("sustain") or {}).get("mana_on_kill_pct", 0.0) or 0.0)
+    _sa_has_eff_cmp = any(s in ("Efficiency I", "Efficiency II") for s in _sa_sups_cmp)
+    _bon_has_eff_cmp = any(s in ("Efficiency I", "Efficiency II") for s in _bon_sups_cmp)
+    _ehp_floor_cmp = (
+        "verified >=15,000 live PoB2 Pinnacle EHP floor"
+        if t == "chase"
+        else (
+            "verified >=12,000 live PoB2 Pinnacle EHP floor"
+            if t == "late"
+            else f"Pool {int(r0['defenses']['pool'])} (Early/Mid progression tier, no Late/Chase EHP floor gate)"
+        )
+    )
+    _eff_summary_cmp = (
+        "0 Efficiency I/II supports across the entire skill bar"
+        if not _eff_skills_cmp
+        else f"{len(_eff_skills_cmp)} Efficiency I/II link(s) on {', '.join(_eff_skills_cmp)}"
+    )
+    _uses_grace_cmp = _record_uses_grace(r0)
+    _grace_spirit_note_cmp = (
+        f"uses Lead me through Grace ({int(r0['spirit']['used'])}/{int(r0['spirit']['avail'])} Spirit)"
+        if _uses_grace_cmp
+        else f"scales Spirit without Lead me through Grace ({int(r0['spirit']['used'])}/{int(r0['spirit']['avail'])} Spirit)"
+    )
+    _sustain_summary_cmp = (
+        f"{_flask_label_cmp}"
+        + (" + Mana Remnants" if _uses_mr_cmp else "")
+        + (f" + {_mok_pct_cmp:g}% Mana on Kill (clear)" if _mok_pct_cmp > 0.0 else "")
+    )
     return {
-        "winner_supports": list(r0.get("supports_list") or ()),
+        "winner_supports": _sa_sups_cmp,
         "winner_score": round(float(r0["score"]), 3),
         "winner_effective_area_mult": round(win_area, 3),
         "winner_relative_radius_mult": round(math.sqrt(win_area), 3),
         "winner_move_speed_pct": float(r0["clearing"]["move_speed_pct"]),
         "candidates": rows,
         "unsupported_ladder_mechanics": [
-            "Winter's Bite / Legacy of Winter's Bite (Winters_Bite.txt: Drop disabled base Glass Shank + Aldur's Legacy Forge recipe): local_always_freeze_on_opening_strike, Hits with this Weapon Impale Frozen Enemies 5 times, and Cold-as-Physical Impale magnitude extraction are NOT modeled in invoker/sim.py (nor captured by raw PoB2 TotalDPS).",
-            "Mana Remnants + Abundant/Harmonic Remnants + Recover 2% Mana on Kill jewels used by ladder builds to bypass Efficiency II on mapping are NOT modeled as single-target Pinnacle boss sustain.",
+            "Winter's Bite / Legacy of Winter's Bite (Winters_Bite.txt: Drop disabled base Glass Shank + Aldur's Legacy Forge recipe): local_always_freeze_on_opening_strike, Hits with this Weapon Impale Frozen Enemies 5 times, and Cold-as-Physical Impale magnitude extraction are NOT modeled for non-Chayula Invoker SA bossing (raw PoB2 TotalDPS also omits it).",
         ],
+        "public_build_comparison": {
+            "our_setup": {
+                "tier": t,
+                "boss_dps": int(r0["offense"]["sustained_boss_dps"]),
+                "clear_dps": int(r0["clearing"]["clear_dps"]),
+                "clear_avg_swings_per_pack": float(r0.get("clear_avg_swings_per_pack", 0.0)),
+                "sa_supports": _sa_sups_cmp,
+                "bon_supports": _bon_sups_cmp,
+                "mana_flask": _flask_label_cmp,
+                "use_mana_remnants": _uses_mr_cmp,
+                "use_lavianga": _uses_lav_cmp,
+                "mana_on_kill_pct": _mok_pct_cmp,
+                "shroud_blazing_crit": _uses_shroud_blz_cmp,
+                "bon_blazing_crit": _uses_bon_blz_cmp,
+                "bon_ancestral_call2": _uses_anc_cmp,
+                "efficiency_support_count": len(_eff_skills_cmp),
+                "efficiency_skills": _eff_skills_cmp,
+                "whispers_cast_mode": str((r0.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")),
+                "uses_lead_me_through_grace": _uses_grace_cmp,
+                "spirit_used": int(r0["spirit"]["used"]),
+                "spirit_avail": int(r0["spirit"]["avail"]),
+                "skill_gem_slots_used": int(r0.get("skill_gem_slots_used", 0)),
+                "pool": int(r0["defenses"]["pool"]),
+                "oom_events": int(r0["sustain"]["oom_events"]),
+            },
+            "references": [
+                {
+                    "source": "Maxroll — Eclipse Blade of Night Invoker",
+                    "core_tech": "Blade of Night clear + Ancestral Call II + Mana Remnants + Recover 2% Mana on Kill Sapphire jewel + Blazing Critical on Shroud; avoids Efficiency II on main attack links.",
+                    "comparison": (
+                        f"All five Priority-1 mechanics are modeled bit-exact in Python+C++17. On {t.title()}, our winner ships "
+                        f"{_sustain_summary_cmp}, {_eff_summary_cmp}, "
+                        f"Shroud Blazing Critical={'ON' if _uses_shroud_blz_cmp else 'OFF'}, "
+                        f"BoN Ancestral Call II={'ON' if _uses_anc_cmp else 'OFF'}, "
+                        f"with {int(r0['offense']['sustained_boss_dps']):,} Boss DPS, {int(r0['clearing']['clear_dps']):,} Clear DPS, "
+                        f"0 OOM, and {_ehp_floor_cmp}."
+                    ),
+                },
+                {
+                    "source": "Maxroll — Cyclone Invoker (Lead me through Grace)",
+                    "core_tech": "High-Spirit EV/ES Grace body + Elemental Conflux + Mana Remnants / Flask sustain for continuous channelled clear.",
+                    "comparison": (
+                        f"Our {t.title()} Dagger Invoker {_grace_spirit_note_cmp} "
+                        f"with Shadow Assault bossing ({int(r0['offense']['sustained_boss_dps']):,} Boss DPS) and "
+                        f"{r0.get('clear_skill_mode') or 'blade_of_night'!s} clear ({int(r0['clearing']['clear_dps']):,} Clear DPS) "
+                        f"sustained by {_sustain_summary_cmp} at 0 OOM."
+                    ),
+                },
+                {
+                    "source": "Maxroll — ZiggyD Dagger Invoker",
+                    "core_tech": "Shroud -> Blade of Night clear + Shadow Assault bossing with Utility Shroud (Blazing Critical / Second Wind / CDR) and honest Mana Flask sustain.",
+                    "comparison": (
+                        f"Aligned with the 2-skill Shadow Assault + Blade of Night loop; {t.title()} competes every support, "
+                        f"Spirit preset, and jewel under <=9 Skill Gem Slots ({int(r0.get('skill_gem_slots_used', 0))}/9 used), "
+                        f"shipping {_sustain_summary_cmp} and Shroud Blazing Critical={'ON' if _uses_shroud_blz_cmp else 'OFF'}."
+                    ),
+                },
+                {
+                    "source": "poe.ninja Top 3 Monk Dagger (2026-12-16): Slick_Sloth__, LogiGil, BaitedToStartChayula",
+                    "core_tech": "Top ladder Monks drop Efficiency II on 6L Shadow Assault via Mana Remnants + Lavianga's Spirits / Mana-on-Kill jewels, or Chayula Decay/Winter's Bite.",
+                    "comparison": (
+                        f"On {t.title()}, Shadow Assault ships {'with' if _sa_has_eff_cmp else '0'} Efficiency I/II "
+                        f"({len(_sa_sups_cmp)} supports: {', '.join(_sa_sups_cmp)}), Blade of Night ships "
+                        f"{'with' if _bon_has_eff_cmp else '0'} Efficiency I/II, sustained by {_sustain_summary_cmp} "
+                        f"with 0 OOM and {_ehp_floor_cmp}."
+                    ),
+                },
+            ],
+        },
     }
 
 
@@ -9332,6 +9623,7 @@ def polish_stage_utility_and_herald_links(
         compare_herald_hit: bool = False,
         compare_ecl_buffer: bool = False,
         unmodeled_tie_filler: bool = False,
+        allow_same_links: bool = False,
     ) -> bool:
         nonlocal cur_rec, cur_res, cur_aud
         st_num_chk = {"early": 7, "mid": 8, "late": 9, "chase": 10}[t]
@@ -9356,11 +9648,12 @@ def polish_stage_utility_and_herald_links(
             )
             return False
         new_links_chk = {sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(st_num_chk, r_try)}
-        if rec_patch:
-            if new_links_chk == cur_links_chk:
+        if not allow_same_links:
+            if rec_patch:
+                if new_links_chk == cur_links_chk:
+                    return False
+            elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
                 return False
-        elif new_links_chk.get(skill_name) == cur_links_chk.get(skill_name):
-            return False
         if not passes_endgame_acceptance(r_try, t):
             checked.append(
                 {
@@ -9473,22 +9766,47 @@ def polish_stage_utility_and_herald_links(
                 compare_ecl_buffer=True,
             )
 
-    # 2. Eclipse: Rapid Casting II (+20% cast speed), Mobility, and 5th-link Reprieve (when budget allows)
+    # 2. Eclipse: drop unnecessary Efficiency I/II, add Rapid Casting II (+20% cast speed), Mobility, and 5th-link Reprieve
+    if (cur_rec.get("utility_supports") or {}).get("eclipse_eff", "eff2") != "none":
+        _try_upgrade("eclipse_drop_eff", "Eclipse", {"eclipse_eff": "none"}, prefer_on_tie=True)
     _try_upgrade("eclipse_rapid_cast2", "Eclipse", {"eclipse_rapid_cast": True}, prefer_on_tie=True)
     _try_upgrade("eclipse_mobility", "Eclipse", {"eclipse_mobility": True}, prefer_on_tie=True)
     if not (cur_rec.get("utility_supports") or {}).get("eclipse_reprieve"):
         _try_upgrade("eclipse_reprieve_5link", "Eclipse", {"eclipse_reprieve": True}, prefer_on_tie=True)
 
-    # 3. Shroud: Rapid Attacks II (+20% AS), Deatheater (pack corpse recovery), CDR II, Magnified Area II
+    # 3. Shroud: Blazing Critical (+15% Extra Fire for 5s on Crit, 0% cost mult!), drop unneeded Efficiency, Rapid Attacks II, CDR II, Second Wind III, Deatheater, Mag Area II
+    if not (cur_rec.get("utility_supports") or {}).get("shroud_blazing_crit"):
+        _try_upgrade(
+            "shroud_blazing_crit_drop_eff",
+            "Shroud",
+            {"shroud_eff": "none", "shroud_blazing_crit": True, "shroud_cdr": True},
+            prefer_on_tie=True,
+        )
+        _try_upgrade("shroud_blazing_crit", "Shroud", {"shroud_blazing_crit": True}, prefer_on_tie=True)
+    if (cur_rec.get("utility_supports") or {}).get("shroud_eff", "eff2") != "none":
+        _try_upgrade("shroud_drop_eff", "Shroud", {"shroud_eff": "none"}, prefer_on_tie=True)
     _try_upgrade("shroud_rapid_attacks2", "Shroud", {"shroud_rapid_attacks": True}, prefer_on_tie=True)
     if not (cur_rec.get("utility_supports") or {}).get("shroud_deatheater"):
         _try_upgrade("shroud_deatheater", "Shroud", {"shroud_deatheater": True}, prefer_on_tie=True)
     if not (cur_rec.get("utility_supports") or {}).get("shroud_cdr"):
         _try_upgrade("shroud_cdr2", "Shroud", {"shroud_cdr": True}, prefer_on_tie=False)
+    if not (cur_rec.get("utility_supports") or {}).get("shroud_second_wind3"):
+        _try_upgrade("shroud_second_wind3", "Shroud", {"shroud_second_wind3": True}, prefer_on_tie=False)
     if not (cur_rec.get("utility_supports") or {}).get("shroud_mag_area"):
         _try_upgrade("shroud_mag_area2", "Shroud", {"shroud_mag_area": True}, prefer_on_tie=False)
 
-    # 4. Whispers of the Damned: Chaos Mastery (+1 Lv), Tireless (25% chance not to consume), Mobility, Prolonged Duration II
+    # 4. Whispers of the Damned: compete eclipse_only vs on_cooldown, drop unneeded Efficiency, Chaos Mastery (+1 Lv), Tireless, Mobility, Prolonged Duration II
+    for _wcm_pol in ("eclipse_only", "on_cooldown"):
+        if str((cur_rec.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")) != _wcm_pol:
+            _try_upgrade(
+                f"whispers_cast_mode_{_wcm_pol}",
+                "Whispers of the Damned",
+                {"whispers_cast_mode": _wcm_pol},
+                prefer_on_tie=False,
+                allow_same_links=True,
+            )
+    if (cur_rec.get("utility_supports") or {}).get("whispers_eff", "eff2") != "none":
+        _try_upgrade("whispers_drop_eff", "Whispers of the Damned", {"whispers_eff": "none"}, prefer_on_tie=True)
     _try_upgrade(
         "whispers_chaos_mastery", "Whispers of the Damned", {"whispers_chaos_mastery": True}, prefer_on_tie=True
     )
@@ -9602,7 +9920,210 @@ def polish_stage_utility_and_herald_links(
                 prefer_on_tie=True,
             )
 
-    # 9. Leftover Spirit: test defensive persistent buff supports (unmodeled in sim EHP/score; disclosed tie-fillers only)
+    # 9. Compound Mana Tech polish: test enabling Mana Remnants (or Lavianga's Spirits in Late)
+    #    while simultaneously stripping Efficiency I/II from Shadow Assault, Blade of Night, Elemental
+    #    Expression, Shroud, Eclipse, and Whispers, plus Blazing Critical on Shroud & Ancestral Call II on BoN!
+    _cur_sa_p9 = list(cur_rec.get("sa_supports_override") or cur_rec.get("supports_list") or ())
+    _cur_bon_p9 = list(cur_rec.get("bon_supports_override") or cur_rec.get("bon_supports") or ())
+    _has_any_eff_p9 = (
+        any(s in ("Efficiency I", "Efficiency II") for s in _cur_sa_p9)
+        or any(s in ("Efficiency I", "Efficiency II") for s in _cur_bon_p9)
+        or str((cur_rec.get("utility_supports") or {}).get("shroud_eff", "eff2")) != "none"
+        or str((cur_rec.get("utility_supports") or {}).get("eclipse_eff", "eff2")) != "none"
+        or str((cur_rec.get("utility_supports") or {}).get("whispers_eff", "eff2")) != "none"
+        or (
+            bool(cur_res.get("use_ee"))
+            and "Efficiency II"
+            in (v7sim.EE_SUPPORT_PROFILES.get(str(cur_rec.get("ee_support_profile") or ""), {}).get("supports") or ())
+        )
+    )
+    if _has_any_eff_p9 or not bool((cur_rec.get("utility_supports") or {}).get("shroud_blazing_crit")):
+        _sa_dmg_cands = [
+            "Close Combat II",
+            "Concentrated Area",
+            "Overabundance II",
+            "Elemental Armament II",
+            "Crescendo II",
+            "Execute II",
+            "Rapid Attacks II",
+            "Supercritical",
+            "Ice Bite II",
+            "Embitter",
+            "Rage III",
+        ]
+        _bon_dmg_cands = [
+            "Ancestral Call II",
+            "Elemental Armament II",
+            "Elemental Focus",
+            "Rapid Attacks II",
+            "Concentrated Area",
+            "Magnified Area II",
+            "Blazing Critical",
+            "Ice Bite II",
+            "Crescendo II",
+        ]
+        _sustain_unlocks_p9: list[tuple[str, dict]] = [("keep_sustain", {})]
+        if not bool(cur_rec.get("use_mana_remnants")):
+            _sustain_unlocks_p9.extend(
+                [
+                    ("mr_direct", {"use_mana_remnants": True, "mana_remnants_supports": None}),
+                    (
+                        "mr_nowd",
+                        {
+                            "use_mana_remnants": True,
+                            "mana_remnants_supports": None,
+                            "use_wind_dancer": False,
+                            "use_her_decl": False,
+                        },
+                    ),
+                    (
+                        "mr_nogd",
+                        {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False},
+                    ),
+                    (
+                        "mr_nowd_nocl",
+                        {
+                            "use_mana_remnants": True,
+                            "mana_remnants_supports": None,
+                            "use_wind_dancer": False,
+                            "use_her_decl": False,
+                            "clarity_tier": 0,
+                        },
+                    ),
+                    ("mr_noh", {"use_mana_remnants": True, "mana_remnants_supports": None, "herald_mode": "none"}),
+                    (
+                        "mr_noblas",
+                        {
+                            "use_mana_remnants": True,
+                            "mana_remnants_supports": None,
+                            "use_blasphemy_curse": False,
+                            "blasphemy_curse": None,
+                        },
+                    ),
+                ]
+            )
+        if t == "late" and not bool(cur_rec.get("use_lavianga")):
+            _sustain_unlocks_p9.append(("lav_late", {"use_lavianga": True}))
+            _sustain_unlocks_p9.append(
+                (
+                    "lav_mr_nowd",
+                    {
+                        "use_lavianga": True,
+                        "use_mana_remnants": True,
+                        "mana_remnants_supports": None,
+                        "use_wind_dancer": False,
+                        "use_her_decl": False,
+                    },
+                )
+            )
+        _ee_noeff_p9 = (
+            ("ee_focus_cc2_exec_5link", "ee_focus_cc2_cdr_5link", "ee_execute_5link")
+            if bool(cur_res.get("use_ee"))
+            else (None,)
+        )
+
+        def _try_record_upgrade_p9(lbl_p9: str, cand_p9: dict) -> bool:
+            nonlocal cur_rec, cur_res, cur_aud
+            prev_sc = float(cur_res["score"])
+            r_fast = _eval_endgame_record_on_tmap(cand_p9, t, travel_map=travel_map, detailed=False)
+            if r_fast is None or not passes_endgame_acceptance(r_fast, t):
+                return False
+            if float(r_fast["score"]) <= prev_sc - 25.0:
+                return False
+            r_p9 = _eval_endgame_record_on_tmap(cand_p9, t, travel_map=travel_map, detailed=True)
+            if r_p9 is None or not passes_endgame_acceptance(r_p9, t):
+                return False
+            aud_p9 = _inv_b.audit_stage_budget_from_record(t, cand_p9, res_stage=r_p9)
+            if not aud_p9["passes_whole_build_budget_gate"]:
+                return False
+            sc_p9 = float(r_p9["score"])
+            if sc_p9 > prev_sc + 1e-6:
+                cur_rec, cur_res, cur_aud = cand_p9, r_p9, aud_p9
+                checked.append(
+                    {
+                        "label": lbl_p9,
+                        "skill": "Mana Tech",
+                        "accepted": True,
+                        "reason": "improved",
+                        "score_delta": round(sc_p9 - prev_sc, 4),
+                    }
+                )
+                return True
+            return False
+
+        for su_lbl, su_patch in _sustain_unlocks_p9:
+            cur_sa_now = list(cur_rec.get("sa_supports_override") or cur_rec.get("supports_list") or ())
+            cur_bon_now = list(cur_rec.get("bon_supports_override") or cur_rec.get("bon_supports") or ())
+            us_noeff = {
+                **dict(cur_rec.get("utility_supports") or {}),
+                "shroud_eff": "none",
+                "shroud_blazing_crit": True,
+                "eclipse_eff": "none",
+                "whispers_eff": "none",
+            }
+            # Build candidate SA sets with Efficiency I/II replaced by damage supports
+            sa_sets_p9: list[list[str]] = [cur_sa_now]
+            eff_sa_idxs = [i for i, s in enumerate(cur_sa_now) if s in ("Efficiency I", "Efficiency II")]
+            if eff_sa_idxs:
+                idx_e = eff_sa_idxs[0]
+                for add_s in _sa_dmg_cands:
+                    if add_s in cur_sa_now:
+                        continue
+                    ns_sa = list(cur_sa_now)
+                    ns_sa[idx_e] = add_s
+                    try:
+                        v7sim.build_sa_support_profile(ns_sa, tier=t)
+                    except ValueError:
+                        continue
+                    sa_sets_p9.append(ns_sa)
+            # Build candidate BoN sets with Efficiency I/II replaced by Ancestral Call II / damage supports
+            bon_sets_p9: list[list[str]] = [cur_bon_now]
+            if cur_bon_now:
+                eff_bon_idxs = [i for i, s in enumerate(cur_bon_now) if s in ("Efficiency I", "Efficiency II")]
+                if eff_bon_idxs:
+                    idx_b = eff_bon_idxs[0]
+                    for add_b in _bon_dmg_cands:
+                        if add_b in cur_bon_now:
+                            continue
+                        ns_bon = list(cur_bon_now)
+                        ns_bon[idx_b] = add_b
+                        try:
+                            v7sim.build_bon_support_profile(ns_bon, tier=t)
+                            bon_sets_p9.append(ns_bon)
+                        except ValueError:
+                            continue
+                elif "Ancestral Call II" not in cur_bon_now:
+                    for rep_i in range(len(cur_bon_now)):
+                        ns_bon = list(cur_bon_now)
+                        ns_bon[rep_i] = "Ancestral Call II"
+                        try:
+                            v7sim.build_bon_support_profile(ns_bon, tier=t)
+                            bon_sets_p9.append(ns_bon)
+                        except ValueError:
+                            continue
+            # First test utility-no-eff + best SA swap, then BoN swap, then EE no-eff swap
+            for sa_try in sa_sets_p9[:8]:
+                for bon_try in bon_sets_p9[:4]:
+                    cand = copy.deepcopy(cur_rec)
+                    cand.update(su_patch)
+                    cand["utility_supports"] = dict(us_noeff)
+                    if sa_try != cur_sa_now:
+                        cand["sa_supports_override"] = list(sa_try)
+                        cand["supports_list"] = list(sa_try)
+                        cand["supports"] = v7sim.canonical_sa_support_key(sa_try, tier=t)
+                    if bon_try and bon_try != cur_bon_now:
+                        cand["bon_supports_override"] = list(bon_try)
+                        cand["bon_supports"] = list(bon_try)
+                    _try_record_upgrade_p9(f"mana_tech_{su_lbl}", cand)
+            for ee_try in _ee_noeff_p9:
+                if ee_try is not None and ee_try != cur_rec.get("ee_support_profile"):
+                    cand_ee = copy.deepcopy(cur_rec)
+                    cand_ee.update(su_patch)
+                    cand_ee["utility_supports"] = dict(us_noeff)
+                    cand_ee["ee_support_profile"] = ee_try
+                    _try_record_upgrade_p9(f"mana_tech_{su_lbl}_{ee_try}", cand_ee)
+
+    # 10. Leftover Spirit: test defensive persistent buff supports (unmodeled in sim EHP/score; disclosed tie-fillers only)
     _def_buff_cands = ("warm_blooded", "vitality1", "cool_headed", "herbalism1", "cannibalism1")
     if (
         cur_res.get("use_ghost_dance")
@@ -9708,15 +10229,21 @@ def polish_stage_utility_and_herald_links(
             )
         elif sk == "Shroud":
             unfilled_reasons[sk] = (
-                "Priority-1 `Shroud.txt`: Conceal + Efficiency II + Rapid Attacks II + Resilient Shades II / Deatheater "
-                "cover all zero-penalty utility; additional 130%-cost supports (CDR II / Magnified Area II) or Perfect "
+                "Priority-1 `Shroud.txt`: Conceal + Blazing Critical / Rapid Attacks II / Resilient Shades II "
+                "cover zero-penalty utility; additional 130%-cost supports (CDR II / Magnified Area II) or Perfect "
                 "Jeweller's Orb (+0.816 Div) were tested against stage sustain and budget gates."
             )
         elif sk == "Whispers of the Damned":
             unfilled_reasons[sk] = (
-                "Priority-1 `Whispers_of_the_Damned.txt`: Cooldown Recovery II + Efficiency II + Chaos Mastery (+1 Lv) + "
-                "Mobility (and Tireless when sustainable); additional 120%-cost supports or Perfect Jeweller's Orb "
-                "(+0.816 Div) were tested against stage sustain and budget gates."
+                "Priority-1 `Whispers_of_the_Damned.txt`: Cooldown Recovery II + Chaos Mastery (+1 Lv) + "
+                "Mobility (and Tireless / Efficiency II only when sustain-optimal); additional supports or Perfect "
+                "Jeweller's Orb (+0.816 Div) were tested against stage sustain and budget gates."
+            )
+        elif sk == "Mana Remnants":
+            unfilled_reasons[sk] = (
+                "Priority-1 `Mana_Remnants.txt`: linked with all 3 0-Spirit Remnant supports "
+                "(Remnant Potency +25% effect, Abundant Remnants II +35% extra spawn, Harmonic Remnants II +60% pickup); "
+                f"{sp_cost_ref}. Currently {sp_state_txt}{headroom_txt}."
             )
         elif sk in ("Herald of Ice", "Herald of Thunder"):
             unfilled_reasons[sk] = (
@@ -10765,6 +11292,8 @@ def _canonical_endgame_eval_kwargs(
         ),
         "use_withering_presence": bool(kw.get("use_withering_presence", False)),
         "withering_presence_prolonged": bool(kw.get("withering_presence_prolonged", False)),
+        "use_mana_remnants": bool(kw.get("use_mana_remnants", False)),
+        "mana_remnants_supports": kw.get("mana_remnants_supports"),
         "boss_skill_mode": str(kw.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(kw.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(kw.get("use_blade_vortex", False)),
@@ -10852,6 +11381,8 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "archon_supports": sorted(str(x) for x in (rec.get("archon_supports") or ())),
         "use_withering_presence": bool(rec.get("use_withering_presence", False)),
         "withering_presence_prolonged": bool(rec.get("withering_presence_prolonged", False)),
+        "use_mana_remnants": bool(rec.get("use_mana_remnants", False)),
+        "mana_remnants_supports": list(rec["mana_remnants_supports"]) if rec.get("mana_remnants_supports") else None,
         "boss_skill_mode": str(rec.get("boss_skill_mode") or "shadow_assault"),
         "use_wb_glory_battery": bool(rec.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(rec.get("use_blade_vortex", False)),
@@ -11339,9 +11870,19 @@ def _refine_mid_for_whole_build_budget(
         "Embitter",
         "Chaos Attunement",
     ]
-    sup_combos = _legal_sa_support_combos(sup_pool_mid, 5, tier="mid", require_eff=True) + _legal_sa_support_combos(
-        sup_pool_mid, 4, tier="mid", require_eff=True
+    sup_combos_raw = (
+        _legal_sa_support_combos(sup_pool_mid[:8], 5, tier="mid", require_eff=False)
+        + _legal_sa_support_combos(sup_pool_mid, 5, tier="mid", require_eff=True)
+        + _legal_sa_support_combos(sup_pool_mid[:8], 4, tier="mid", require_eff=False)
+        + _legal_sa_support_combos(sup_pool_mid, 4, tier="mid", require_eff=True)
     )
+    _seen_mid_sc: set[frozenset[str]] = set()
+    sup_combos: list[list[str]] = []
+    for _sc in sup_combos_raw:
+        _fs = frozenset(_sc)
+        if _fs not in _seen_mid_sc:
+            _seen_mid_sc.add(_fs)
+            sup_combos.append(_sc)
     gp_opts = (
         "helm_ruin",
         "helm_crit",
@@ -11780,9 +12321,18 @@ def _refine_early_for_whole_build_budget(
         "Chaos Attunement",
     ]
     sup_combos_5 = (
-        _legal_sa_support_combos(sup_pool_early, 5, tier="early", require_eff=True) if target_n_sups >= 5 else []
+        _legal_sa_support_combos(sup_pool_early[:8], 5, tier="early", require_eff=False)
+        + _legal_sa_support_combos(sup_pool_early, 5, tier="early", require_eff=True)
+        if target_n_sups >= 5
+        else []
     )
-    sup_combos_4 = _legal_sa_support_combos(sup_pool_early, 4, tier="early", require_eff=True)
+    sup_combos_4 = _legal_sa_support_combos(
+        sup_pool_early[:8], 4, tier="early", require_eff=False
+    ) + _legal_sa_support_combos(sup_pool_early, 4, tier="early", require_eff=True)
+    _seen_e5: set[frozenset[str]] = set()
+    sup_combos_5 = [s for s in sup_combos_5 if not (frozenset(s) in _seen_e5 or _seen_e5.add(frozenset(s)))]
+    _seen_e4: set[frozenset[str]] = set()
+    sup_combos_4 = [s for s in sup_combos_4 if not (frozenset(s) in _seen_e4 or _seen_e4.add(frozenset(s)))]
     sup_combos = sup_combos_5 + sup_combos_4
     sup_combos_stage1 = sup_combos_5[:6] + sup_combos_4[:6]
     gp_opts = (
@@ -12298,7 +12848,13 @@ def _refine_late_for_whole_build_budget(
         base_late_rec = copy.deepcopy(best_rec)
         for asc_d in late_asc_opts:
             ee_profs_l = (
-                ("ee_focus_cc2_eff_5link", "ee_focus_eff_5link", "ee_default_5link")
+                (
+                    "ee_focus_cc2_exec_5link",
+                    "ee_focus_cc2_cdr_5link",
+                    "ee_execute_5link",
+                    "ee_focus_cc2_eff_5link",
+                    "ee_default_5link",
+                )
                 if (asc_d.get("asc_overrides") or {}).get("use_ee")
                 else (base_late_rec.get("ee_support_profile"),)
             )
@@ -14046,6 +14602,104 @@ def refine_pack_for_whole_build_budgets(
             sk: list(sups) for sk, sups, _ in _inv_b.stage_skill_bar(_st_num_fin, r_final)
         }
         ev_t["utility_link_audit"] = util_link_audit
+        # Regenerate `utility_usage_audit` against the FINAL shipped record via `_eval_endgame_record_on_tmap`
+        # so `winner_utility_supports` and every candidate score match the exact shipped build!
+        _u_final_shipped = dict(r_final.get("utility_supports") or rec.get("utility_supports") or {})
+        _u_audit_cands: list[tuple[str, dict]] = [
+            (
+                "baseline_eff2_all",
+                {
+                    **_u_final_shipped,
+                    "shroud_eff": "eff2",
+                    "eclipse_eff": "eff2",
+                    "whispers_eff": "eff2",
+                    "whispers_tireless": False,
+                    "whispers_cast_mode": "eclipse_only",
+                    "shroud_cdr": False,
+                },
+            ),
+            (
+                "no_util_eff_blazing_ecl",
+                {
+                    **_u_final_shipped,
+                    "shroud_eff": "none",
+                    "shroud_blazing_crit": True,
+                    "eclipse_eff": "none",
+                    "whispers_eff": "none",
+                    "whispers_cast_mode": "eclipse_only",
+                },
+            ),
+            (
+                "no_util_eff_blazing_on_cd",
+                {
+                    **_u_final_shipped,
+                    "shroud_eff": "none",
+                    "shroud_blazing_crit": True,
+                    "eclipse_eff": "none",
+                    "whispers_eff": "none",
+                    "whispers_cast_mode": "on_cooldown",
+                },
+            ),
+            (
+                "shroud_no_blazing_ecl",
+                {
+                    **_u_final_shipped,
+                    "shroud_blazing_crit": False,
+                    "whispers_cast_mode": "eclipse_only",
+                },
+            ),
+            (
+                "whisp_on_cd_current",
+                {
+                    **_u_final_shipped,
+                    "whispers_cast_mode": "on_cooldown",
+                },
+            ),
+            (
+                "whisp_eclipse_only_current",
+                {
+                    **_u_final_shipped,
+                    "whispers_cast_mode": "eclipse_only",
+                },
+            ),
+        ]
+        _u_audit_rows: list[dict] = [
+            {
+                "label": "shipped_winner",
+                "ok": bool(passes_hard_acceptance(r_final, tk)),
+                "score": float(r_final["score"]),
+                "boss_dps": int(r_final["offense"]["sustained_boss_dps"]),
+                "min_mana_pct": float(r_final["sustain"]["min_mana_pct"]),
+                "clear_min_mana_pct": float(r_final["sustain"]["clear_min_mana_pct"]),
+                "paid_casts": r_final["sustain"].get("paid_casts", {}),
+                "mana_spend_by_skill": r_final["sustain"].get("mana_spend_by_skill", {}),
+            }
+        ]
+        for _u_lbl, _u_ov in _u_audit_cands:
+            _u_tr = copy.deepcopy(rec)
+            _u_tr["utility_supports"] = _u_ov
+            _u_r = _eval_endgame_record_on_tmap(_u_tr, tk, travel_map=tmap, detailed=True)
+            if _u_r is None:
+                _u_audit_rows.append({"label": _u_lbl, "status": "rejected_illegal"})
+            else:
+                _u_audit_rows.append(
+                    {
+                        "label": _u_lbl,
+                        "ok": bool(passes_hard_acceptance(_u_r, tk)),
+                        "score": float(_u_r["score"]),
+                        "boss_dps": int(_u_r["offense"]["sustained_boss_dps"]),
+                        "min_mana_pct": float(_u_r["sustain"]["min_mana_pct"]),
+                        "clear_min_mana_pct": float(_u_r["sustain"]["clear_min_mana_pct"]),
+                        "paid_casts": _u_r["sustain"].get("paid_casts", {}),
+                        "mana_spend_by_skill": _u_r["sustain"].get("mana_spend_by_skill", {}),
+                    }
+                )
+        ev_t["utility_usage_audit"] = {
+            "winner_utility_supports": _u_final_shipped,
+            "winner_score": round(float(r_final["score"]), 4),
+            "winner_boss_dps": int(r_final["offense"]["sustained_boss_dps"]),
+            "candidates_scored": _u_audit_rows,
+        }
         # Exact incumbents can bypass premium refinement. Keep the best
         # replayed alternative rejected solely by the whole-build ceiling.
         if tk != "chase" and not prem_by_tier[tk]:

@@ -1263,16 +1263,39 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
+    _pe_slot_free = {"use_blink": False, "use_wind_dancer": False, "use_ghost_dance": False}
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
-            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
+            _apply_patch(
+                inv_primary,
+                {**_pe_slot_free, "use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"},
+            ),
         )
     )
     out.append(
         (
             "p0_invoker_perma_eclipse_wb",
-            _apply_patch(inv_primary, {"use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"}),
+            _apply_patch(
+                inv_primary,
+                {**_pe_slot_free, "use_wb_glory_battery": True, "clear_skill_mode": "whirling_blades"},
+            ),
+        )
+    )
+    out.append(
+        (
+            "p0_invoker_perma_eclipse_wb_nomr",
+            _apply_patch(
+                inv_primary,
+                {
+                    **_pe_slot_free,
+                    "use_mana_remnants": False,
+                    "use_blasphemy_curse": False,
+                    "blasphemy_curse": None,
+                    "use_wb_glory_battery": True,
+                    "clear_skill_mode": "whirling_blades",
+                },
+            ),
         )
     )
     out.append(
@@ -1281,6 +1304,7 @@ def _generate_deep_skill_archetype_seeds(
             _apply_patch(
                 inv_primary,
                 {
+                    **_pe_slot_free,
                     "use_wb_glory_battery": True,
                     "use_blade_vortex": True,
                     "clear_skill_mode": "blade_of_night",
@@ -2219,6 +2243,32 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
                 ),
             )
         )
+    _us_seed_raw = dict(seed_rec.get("utility_supports") or {})
+    for _wcm in ("eclipse_only", "on_cooldown"):
+        out.append(
+            (
+                f"{tag}:dmg_whisp_{_wcm}",
+                _apply_patch(seed_rec, {"utility_supports": {**_us_seed_raw, "whispers_cast_mode": _wcm}}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:dmg_whisp_{_wcm}_blz_noeff",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "utility_supports": {
+                            **_us_seed_raw,
+                            "shroud_eff": "none",
+                            "shroud_blazing_crit": True,
+                            "eclipse_eff": "none",
+                            "whispers_eff": "none",
+                            "whispers_cast_mode": _wcm,
+                        }
+                    },
+                ),
+            )
+        )
     for bq in (0, 20):
         out.append((f"{tag}:dmg_bonq_{bq}", _apply_patch(seed_rec, {"bon_quality": bq})))
     # Honest pure-Clear support sweep (mirrors PR #63): ensure DamageOptimumRef.opt_clear
@@ -2799,8 +2849,13 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
     for bm in _JOINT_BOOTS_MODES:
         out.append(("boots", f"boots_{bm}", {"boots_mode": bm}))
     if tier == "chase":
+        out.append(("boots", "boots_rare_legacy_trampletoe", {"boots_mode": "rare_legacy_trampletoe"}))
         for mbp in opt.CANDIDATE_MAGEBLOOD_PRESETS:
             out.append(("mageblood", f"mb_{mbp}", {"mageblood_preset": mbp}))
+        _cur_belt = str(rec.get("belt_mode") or "default").strip().lower()
+        for bm_belt in ("default", "headhunter"):
+            if bm_belt != _cur_belt:
+                out.append(("belt", f"belt_{bm_belt}", {"belt_mode": bm_belt}))
         _cur_belm = bool(rec.get("use_belmunds_bane", False))
         out.append(("ws2_belm", "belm_off" if _cur_belm else "belm_on", {"use_belmunds_bane": not _cur_belm}))
     # Spirit reservations: single toggles + compounds that free Spirit for Elemental Conflux / Her Declaration.
@@ -2933,6 +2988,168 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         spirit.append((f"conf_hd_{drop_lbl}", {**conflux_hd, **drop}))
         spirit.append((f"conf_{drop_lbl}", {"extra_spirit_buff": "elemental_conflux", **drop}))
     out.extend(("spirit", lbl, p) for lbl, p in spirit)
+    # Priority-1 Mana Remnants (30 Spirit, 1 of 9 Skill Slots) + Blazing Critical + Whispers cast mode + Efficiency II elimination moves
+    _us_cur_m = dict(rec.get("utility_supports") or {})
+    _us_noeff_blz = {
+        **_us_cur_m,
+        "shroud_eff": "none",
+        "shroud_blazing_crit": True,
+        "eclipse_eff": "none",
+        "whispers_eff": "none",
+    }
+    for _wcm_m in ("eclipse_only", "on_cooldown"):
+        out.append(("util_tech", f"whisp_{_wcm_m}", {"utility_supports": {**_us_cur_m, "whispers_cast_mode": _wcm_m}}))
+        out.append(
+            (
+                "util_tech",
+                f"whisp_{_wcm_m}_tireless",
+                {"utility_supports": {**_us_cur_m, "whispers_cast_mode": _wcm_m, "whispers_tireless": True}},
+            )
+        )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_noeff_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "whispers_cast_mode": _wcm_m}},
+            )
+        )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_sw3_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "shroud_second_wind3": True, "whispers_cast_mode": _wcm_m}},
+            )
+        )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_cdr_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "shroud_cdr": True, "whispers_cast_mode": _wcm_m}},
+            )
+        )
+    out.append(("mana_remnants", "mr_on", {"use_mana_remnants": True, "mana_remnants_supports": None}))
+    out.append(("mana_remnants", "mr_off", {"use_mana_remnants": False, "mana_remnants_supports": None}))
+    for _mr_lbl, _mr_free in (
+        ("mr_nowd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False}),
+        ("mr_nogd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False}),
+        (
+            "mr_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "clarity_tier": 0, "precision_tier": 0},
+        ),
+        ("mr_noh", {"use_mana_remnants": True, "mana_remnants_supports": None, "herald_mode": "none"}),
+        (
+            "mr_noblas",
+            {
+                "use_mana_remnants": True,
+                "mana_remnants_supports": None,
+                "use_blasphemy_curse": False,
+                "blasphemy_curse": None,
+            },
+        ),
+        (
+            "mr_nowd_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False, "clarity_tier": 0},
+        ),
+        (
+            "mr_nogd_nocl",
+            {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False, "clarity_tier": 0},
+        ),
+    ):
+        out.append(("mana_remnants", _mr_lbl, _mr_free))
+    _cur_sa_m = _current_sa_supports(rec, tier)
+    _cur_bon_m = _current_bon_supports(rec, tier)
+    _sa_eff_i = next((i for i, s in enumerate(_cur_sa_m) if s in ("Efficiency II", "Efficiency I")), None)
+    _bon_eff_i = next((i for i, s in enumerate(_cur_bon_m) if s in ("Efficiency II", "Efficiency I")), None)
+    _bon_noeff_cands: list[tuple[str, list[str]]] = []
+    if str(rec.get("clear_skill_mode") or "shadow_assault") == "blade_of_night" and _bon_eff_i is not None:
+        for _cand_b in (
+            "Ancestral Call II",
+            "Blazing Critical",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Ice Bite II",
+        ):
+            if _cand_b not in _cur_bon_m:
+                _tb = [*_cur_bon_m[:_bon_eff_i], _cand_b, *_cur_bon_m[_bon_eff_i + 1 :]]
+                if _legal_bon(_tb, tier):
+                    _bon_noeff_cands.append((_cand_b.lower().replace(" ", "")[:6], _tb))
+                    if len(_bon_noeff_cands) >= 2:
+                        break
+    if _sa_eff_i is not None or _bon_eff_i is not None:
+        _sa_reps: list[tuple[str, list[str]]] = []
+        if _sa_eff_i is not None:
+            for _cand_s in (
+                "Close Combat II",
+                "Elemental Armament II",
+                "Overabundance II",
+                "Crescendo II",
+                "Embitter",
+                "Ice Bite II",
+                "Concentrated Area",
+                "Elemental Focus",
+                "Vorana's Siege",
+                "Rigwald's Ferocity",
+                "Rapid Attacks II",
+                "Execute II",
+            ):
+                if _cand_s not in _cur_sa_m:
+                    _ts = [*_cur_sa_m[:_sa_eff_i], _cand_s, *_cur_sa_m[_sa_eff_i + 1 :]]
+                    if _legal_sa(_ts, tier):
+                        _sa_reps.append((_cand_s.lower().replace(" ", "").replace("'", "")[:8], _ts))
+                        if len(_sa_reps) >= 6:
+                            break
+        if not _sa_reps:
+            _sa_reps = [("keep", list(_cur_sa_m))]
+        _sustain_unlocks: list[tuple[str, dict[str, Any]]] = [
+            ("mr_direct", {"use_mana_remnants": True, "mana_remnants_supports": None}),
+            ("mr_nowd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_wind_dancer": False}),
+            ("mr_nogd", {"use_mana_remnants": True, "mana_remnants_supports": None, "use_ghost_dance": False}),
+            (
+                "mr_nowd_nocl",
+                {
+                    "use_mana_remnants": True,
+                    "mana_remnants_supports": None,
+                    "use_wind_dancer": False,
+                    "clarity_tier": 0,
+                },
+            ),
+            ("mr_noh", {"use_mana_remnants": True, "mana_remnants_supports": None, "herald_mode": "none"}),
+            (
+                "mr_noblas",
+                {
+                    "use_mana_remnants": True,
+                    "mana_remnants_supports": None,
+                    "use_blasphemy_curse": False,
+                    "blasphemy_curse": None,
+                },
+            ),
+        ]
+        if tier in ("late", "chase"):
+            _sustain_unlocks.append(("lav_direct", {"use_lavianga": True}))
+            _sustain_unlocks.append(
+                (
+                    "lav_mr_nowd",
+                    {
+                        "use_lavianga": True,
+                        "use_mana_remnants": True,
+                        "mana_remnants_supports": None,
+                        "use_wind_dancer": False,
+                    },
+                )
+            )
+        for _u_lbl, _u_sp in _sustain_unlocks:
+            for _sr_lbl, _sr_sups in _sa_reps:
+                _p_m: dict[str, Any] = {
+                    **_u_sp,
+                    "utility_supports": _us_noeff_blz,
+                }
+                if _sa_eff_i is not None:
+                    _p_m.update(_sa_patch(_sr_sups, tier))
+                out.append(("mana_tech", f"{_u_lbl}_{_sr_lbl}", _p_m))
+                for _b_lbl, _b_sups in _bon_noeff_cands:
+                    _p_mb = {**_p_m, "bon_supports_override": list(_b_sups), "bon_supports": list(_b_sups)}
+                    out.append(("mana_tech", f"{_u_lbl}_{_sr_lbl}_{_b_lbl}", _p_mb))
     out.append(("bonq", "bonq_20", {"bon_quality": 20}))
     _rec_asc = extract_ascendancy(rec)
     _csm_opts = (
@@ -3723,7 +3940,7 @@ def _joint_coordinate_ascent(
                 cur_sa: set[str] = cur_sa_f,
                 cur_bon: set[str] = cur_bon_f,
             ) -> bool:
-                if grp_p in ("gear", "rune"):
+                if grp_p in ("gear", "rune", "mana_remnants", "flask", "mana_tech"):
                     return True
                 if grp_p == "sa":
                     return any(e in patch_p["sa_supports_override"] and e not in cur_sa for e in _MANA_SUPPORTS)
@@ -3953,9 +4170,35 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
                 }
                 out.append((f"{tag}:blink_blas_{curse}_{bsup}_{s_name}", _apply_patch(seed_rec, p)))
 
-    # 4. Button-reduction tweak: drop manual Despair if currently on
+    # 4. Button-reduction tweak: drop manual Despair if currently on; also compete Whispers cast mode & Blazing Critical!
     if seed_rec.get("use_despair"):
         out.append((f"{tag}:no_manual_despair", _apply_patch(seed_rec, {"use_despair": False})))
+    _us_cf = dict(seed_rec.get("utility_supports") or {})
+    for _wcm_cf in ("eclipse_only", "on_cooldown"):
+        out.append(
+            (
+                f"{tag}:whisp_{_wcm_cf}",
+                _apply_patch(seed_rec, {"utility_supports": {**_us_cf, "whispers_cast_mode": _wcm_cf}}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:whisp_{_wcm_cf}_blz_noeff",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "utility_supports": {
+                            **_us_cf,
+                            "shroud_eff": "none",
+                            "shroud_blazing_crit": True,
+                            "eclipse_eff": "none",
+                            "whispers_eff": "none",
+                            "whispers_cast_mode": _wcm_cf,
+                        }
+                    },
+                ),
+            )
+        )
 
     # 5. All legal Heralds (also tested on no_buff+blink so Herald+Blink works on tight Spirit)
     for hm in heralds:
@@ -6117,6 +6360,61 @@ def select_tier_fun_comfort(
         tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.752
         ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
         if not has_p3_winner or ref_shifted or tight_headroom:
+            # First try direct fun-preserving upgrades on any 4/7 floor-passers (e.g. boots_rare -> rare_legacy_trampletoe,
+            # Headhunter, Belmund's Bane, or Blink) before Pass 3b ascent so high-DPS 4/7 builds can immediately unlock 5/7!
+            if not has_p3_winner:
+                floor_sub5 = [
+                    r
+                    for r in all_legal
+                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] < 0.5
+                ]
+                sub5_upgrades: list[tuple[str, dict[str, Any]]] = []
+                for s_i, r_s in enumerate(
+                    sorted(
+                        floor_sub5,
+                        key=lambda r: (
+                            -fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["criteria_met_count"],
+                            -min(r["metrics"].boss_dps / ref_p3b.boss_dps, r["metrics"].clear_dps / ref_p3b.clear_dps),
+                            r["sig"],
+                        ),
+                    )[:6]
+                ):
+                    rc_s = r_s["rec"]
+                    if t == "chase":
+                        sub5_upgrades.append(
+                            (f"sub5_{s_i}:legacy_tt", _apply_patch(rc_s, {"boots_mode": "rare_legacy_trampletoe"}))
+                        )
+                        sub5_upgrades.append((f"sub5_{s_i}:hh", _apply_patch(rc_s, {"belt_mode": "headhunter"})))
+                        sub5_upgrades.append((f"sub5_{s_i}:belm", _apply_patch(rc_s, {"use_belmunds_bane": True})))
+                    sub5_upgrades.append((f"sub5_{s_i}:nw", _apply_patch(rc_s, {"boots_mode": "nightwalker"})))
+                    sub5_upgrades.append((f"sub5_{s_i}:tt", _apply_patch(rc_s, {"boots_mode": "trampletoe"})))
+                    sub5_upgrades.append(
+                        (
+                            f"sub5_{s_i}:blink_cdr2",
+                            _apply_patch(
+                                rc_s,
+                                {
+                                    "use_blink": True,
+                                    "blink_quality": 20,
+                                    "blink_support_mode": "cdr2",
+                                    "use_blasphemy_curse": False,
+                                    "blasphemy_curse": None,
+                                    "use_wind_dancer": False,
+                                },
+                            ),
+                        )
+                    )
+                if sub5_upgrades:
+                    _eval_into_pool(sub5_upgrades)
+                    ref_p3b = _live_ref()
+                    p3_winners = [
+                        r
+                        for r in all_legal
+                        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                        and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                    ]
+                    has_p3_winner = bool(p3_winners)
             fun_p3b = [
                 r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
             ]

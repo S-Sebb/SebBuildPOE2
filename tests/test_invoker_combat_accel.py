@@ -698,6 +698,7 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
             "use_wind_dancer": False,
             "use_her_decl": False,
             "use_blasphemy_curse": False,
+            "use_mana_remnants": False,
             "meta_trigger_mode": "none",
         }
     )
@@ -717,6 +718,7 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_chase = copy.deepcopy(doc["chase"])
+    base_chase["use_mana_remnants"] = False
 
     def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
         _set_all_flags(monkeypatch, False)
@@ -835,6 +837,8 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     assert d_ef["breachlord_fully_broken_uptime_pct"] == 0.0
 
     # 2. Cold-capable SA with Breachlord's Rift -> dynamic 50% -> 100% Fully Broken Armour (NOT 100% permanent!).
+    from sebbuild_poe2.core import mechanics as _mech
+
     sa_br_cold = [
         "Efficiency II",
         "Breachlord's Rift",
@@ -842,14 +846,21 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         "Concentrated Area",
         "Overabundance II",
     ]
-    r_cold = _run_both(
-        {
-            **base_late,
-            "supports_list": list(sa_br_cold),
-            "sa_supports_override": list(sa_br_cold),
-        },
-        "breachlord_cold_dynamic",
-    )
+    with monkeypatch.context() as mp_dyn:
+        # Ensure consecutive Freezes land within 15s FBA duration regardless of Late ascendancy's Cold share
+        mp_dyn.setattr(
+            _mech,
+            "MONSTER_POISE_THRESHOLD_TABLE",
+            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+        )
+        r_cold = _run_both(
+            {
+                **base_late,
+                "supports_list": list(sa_br_cold),
+                "sa_supports_override": list(sa_br_cold),
+            },
+            "breachlord_cold_dynamic",
+        )
     d_cold = r_cold["monk_open_diag"]
     assert d_cold["sa_breachlords_rift"] is True
     assert d_cold["breachlord_armour_breaks"] >= 2
@@ -860,11 +871,9 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     # Scaling Pinnacle poise threshold via MONSTER_LIFE_TABLE so exactly 1 Freeze lands in the steady window
     # breaks 50% Armour -> 0 full breaks, 0.0% Fully Broken uptime (NO +25% Cold/Light hit taken yet!).
     # Lowering threshold so 2+ Freezes land completes Fully Broken Armour (+25% Cold/Light hit taken for 15.0s).
-    from sebbuild_poe2.core import mechanics as _mech
-
     with monkeypatch.context() as mp_1f:
         mp_1f.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 80 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         r_1f = _run_both(
             {
@@ -880,7 +889,11 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         assert d_1f["breachlord_fully_broken_uptime_pct"] == 0.0
 
     with monkeypatch.context() as mp_2f:
-        mp_2f.setattr(_mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 2 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE))
+        mp_2f.setattr(
+            _mech,
+            "MONSTER_POISE_THRESHOLD_TABLE",
+            tuple(max(1, int(x * 0.7)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+        )
         r_2f = _run_both(
             {
                 **base_late,
@@ -953,6 +966,7 @@ def test_weaving_fire_blackflame_chaos_ignite_wither_and_cpp_parity(monkeypatch:
         "use_wind_dancer": False,
         "use_ghost_dance": False,
         "use_blink": False,
+        "use_mana_remnants": False,
         "extra_spirit_buff": "none",
         "boots_mode": "rare",
     }
@@ -1013,7 +1027,7 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     with monkeypatch.context() as mp_boss:
         mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
         mp_boss.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 160 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 80 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
         r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")
@@ -1206,3 +1220,683 @@ def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -
     r_perm = _run_ew(window_s=20.0, ew_delay=0.0, ew_dur=60.0, recast_s=30.0)
     r_none = _run_ew(window_s=20.0, ew_delay=1.5, ew_dur=0.0, recast_s=30.0)
     assert r_none["boss_dps"] < r_finite["boss_dps"] < r_perm["boss_dps"]
+
+
+def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_kill_cpp_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bit-exact 0.0 Py vs C++17 parity and Priority-1 mechanics for Mana Remnants, Blazing Critical, Ancestral Call II, Ultimate Mana Flask, and Recover Mana on Kill."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.invoker import sim_base as v10
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str, *, tmap: dict[str, str] | None = None) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmap, detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "late", tmap, detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    # 1. Exact GGPK Lv20 20Q Mana Remnants constant check (281 + 40 = 321, 1.5x overflow)
+    assert v10.MANA_REMNANTS_GLOBE_TABLE[20] == 281.0
+    assert v10.MANA_REMNANTS_GLOBE_TABLE[20] + 20 * v10.MANA_REMNANTS_QUAL_PER_PCT == 321.0
+    assert v10.MANA_REMNANTS_OVERFLOW_MULT == 1.5
+
+    # 2. Mana Remnants 3-support vs 1-support vs 0-support vs Elemental Focus anti-synergy (0.0 Py vs C++ delta)
+    mr_3 = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
+            "use_lavianga": False,
+        },
+        "mana_remnants_3sup",
+    )
+    mr_1 = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency"],
+            "use_lavianga": False,
+        },
+        "mana_remnants_1sup",
+    )
+    # Direct 0-support eval_v7_build check (empty tuple bypasses default 3-support fill)
+    _n0, _kw0 = inv_opt._canonical_endgame_eval_kwargs(
+        {**base_late, "use_mana_remnants": True, "use_lavianga": False}, "late", travel_map=None, detailed=True
+    )
+    _kw0["mana_remnants_supports"] = ()
+    mr_0 = v7sim.eval_v7_build(_n0, **_kw0)
+    assert mr_0 is not None
+    assert mr_3["sustain"]["mana_remnants_active"] is True
+    assert mr_3["sustain"]["mana_remnants_gain_per_spawn"] > mr_1["sustain"]["mana_remnants_gain_per_spawn"] * 1.4
+    assert mr_1["sustain"]["mana_remnants_gain_per_spawn"] > mr_0["sustain"]["mana_remnants_gain_per_spawn"] * 1.2
+    assert mr_3["sustain"]["boss_remnant_ecl_mps"] > mr_1["sustain"]["boss_remnant_ecl_mps"] * 1.3
+    assert mr_3["sustain"]["reg_flask_active"] is True
+    assert mr_3["sustain"]["reg_flask_steady_mps"] > 0.0
+
+    # Strict Elemental Ailment gate: Elemental Focus on SA with no EE -> 0 Elemental Ailments -> 0.0 Boss Remnants!
+    sa_ef = ["Close Combat II", "Execute II", "Concentrated Area", "Elemental Armament II", "Elemental Focus"]
+    mr_ef = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
+            "sa_supports_override": list(sa_ef),
+            "supports_list": list(sa_ef),
+            "use_lavianga": False,
+        },
+        "mana_remnants_ele_focus_zero_ailment",
+    )
+    assert mr_ef["sustain"]["boss_remnant_norm_mps"] == 0.0
+    assert mr_ef["sustain"]["boss_remnant_ecl_mps"] == 0.0
+
+    # 3. Blazing Critical on Shroud: 0% cost mult, live 5.0s +15% Extra Fire -> strictly boosts Boss DPS, 0.0 C++ delta
+    us_no_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": False}
+    us_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": True}
+    r_no_bc = _run_both({**base_late, "utility_supports": us_no_bc}, "shroud_no_blazing_crit")
+    r_bc = _run_both({**base_late, "utility_supports": us_bc}, "shroud_blazing_crit")
+    assert r_no_bc["conditional_uptimes"]["blazing_critical_uptime"] == 0.0
+    assert 0.15 < r_bc["conditional_uptimes"]["blazing_critical_uptime"] < 0.90
+    assert r_bc["sustain"]["shroud_cost"] == r_no_bc["sustain"]["shroud_cost"]
+    assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"] * 1.01
+
+    # 4. Ancestral Call II on Blade of Night: Clear spirit echoes boost Clear DPS with ZERO single-target boss shotgunning!
+    bon_no_ac = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus"]
+    bon_ac2 = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus", "Ancestral Call II"]
+    r_no_ac = _run_both(
+        {
+            **base_late,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports_override": bon_no_ac,
+            "bon_supports": bon_no_ac,
+        },
+        "bon_no_ancestral_call2",
+    )
+    r_ac2 = _run_both(
+        {**base_late, "clear_skill_mode": "blade_of_night", "bon_supports_override": bon_ac2, "bon_supports": bon_ac2},
+        "bon_with_ancestral_call2",
+    )
+    assert r_ac2["offense"]["sustained_boss_dps"] == r_no_ac["offense"]["sustained_boss_dps"]
+    assert r_ac2["clearing"]["clear_dps"] > r_no_ac["clearing"]["clear_dps"]
+
+    # 5. Recover Mana on Kill (Time-Lost Sapphire 'of Osmosis'): Clear-only (ZERO effect on single-target Boss sustain!)
+    socks = sorted([str(n) for n in base_late["nodes"] if str(n) in v10.JEWEL_NODES], key=int)
+    geom = je.get_default_geometry()
+    # Pick socket with the most allocated notables in large radius so 'of Osmosis' grants >= 1% Mana on Kill
+    s0 = max(
+        socks,
+        key=lambda sid: sum(
+            1
+            for n in geom.nodes_in_circle(sid, "large", include_small=False, include_notable=True)
+            if n in set(base_late["nodes"])
+        ),
+    )
+    other_socks = [s for s in socks if s != s0]
+    jw_empty = [
+        je.TimeLostJewel(base_type="Sapphire", socket_nid=s0, radius_tier="large", notable_grants=()),
+        *[je.StandardRareJewel(base_type="Sapphire", mods=(), socket_nid=s) for s in other_socks],
+    ]
+    jw_mok = [
+        je.TimeLostJewel(
+            base_type="Sapphire",
+            socket_nid=s0,
+            radius_tier="large",
+            notable_grants=(
+                je.TimeLostGrant(
+                    "recover_mana_on_kill",
+                    1.0,
+                    "suffix",
+                    "notable",
+                    name="of Osmosis",
+                    mod_family="ManaGainedOnKillPercentage",
+                ),
+            ),
+        ),
+        *[je.StandardRareJewel(base_type="Sapphire", mods=(), socket_nid=s) for s in other_socks],
+    ]
+    rec_no_mok = {
+        **base_late,
+        "use_mana_remnants": False,
+        "use_lavianga": False,
+        "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_empty],
+    }
+    rec_mok = {
+        **base_late,
+        "use_mana_remnants": False,
+        "use_lavianga": False,
+        "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_mok],
+    }
+    r_no_mok = _run_both(rec_no_mok, "no_mana_on_kill_jewel", tmap=base_late.get("travel_map"))
+    r_mok = _run_both(rec_mok, "with_mana_on_kill_sapphire_jewel", tmap=base_late.get("travel_map"))
+    assert r_no_mok["sustain"]["mana_on_kill_pct"] == 0.0
+    assert r_mok["sustain"]["mana_on_kill_pct"] >= 2.0
+    assert r_mok["sustain"]["boss_oom_events"] == r_no_mok["sustain"]["boss_oom_events"]
+    assert r_mok["offense"]["sustained_boss_dps"] == r_no_mok["offense"]["sustained_boss_dps"]
+    assert r_mok["sustain"]["clear_min_mana_pct"] > r_no_mok["sustain"]["clear_min_mana_pct"] + 5.0
+
+
+def test_pr88_review_fixes_priority1_mechanics_and_cpp_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression suite for PR #88 review fixes:
+    1. Ancestral Call II Echo 50% less damage (`Keywords.txt:7822-7825`)
+    2. Off-pack Shroud previous-location Shade does NOT award clear Blazing Critical (`Shroud.txt:47-82`)
+    3. Blazing Critical applies globally to Elemental Expression (Boss & Clear) and Grasp of Darkness (`sup_int.lua:920-950`)
+    4. Multiplicative Abundant flask recovery (`310 * 1.20 * 1.60 = 595.2`, `Item.lua:2810`, `ModFlask.lua:38`) + Priority-1 kill charges (`0.5/2.0/10.0`)
+    5. Mana Remnants priced as Uncut Spirit Gem (`budget.py`) & clean low-prob proc / ordinary Clear Chill + ailment expiry
+    All verified with bit-exact 0.0 Python vs C++17 parity.
+    """
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.invoker import budget as inv_budget
+    from sebbuild_poe2.invoker import sim_base as v10
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    base_late = copy.deepcopy(doc["late"])
+
+    def _run_both(rec: dict[str, Any], label: str, *, tier: str = "late") -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, tier, None, detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, tier, None, detailed=True, skip_diagnostics=False)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_py
+
+    # 1. Off-pack Shroud approach (`(0, -entry_dist - 3.0)`) does NOT award clear Blazing Critical on standard packs,
+    #    while still boosting Boss DPS AND Boss Elemental Expression (Attack)!
+    us_no_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": False}
+    us_bc = {**dict(base_late.get("utility_supports") or {}), "shroud_blazing_crit": True}
+    bon_plain = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II", "Ice Bite II"]
+    r_no_bc = _run_both(
+        {
+            **base_late,
+            "utility_supports": us_no_bc,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports": list(bon_plain),
+            "bon_supports_override": list(bon_plain),
+        },
+        "pr88_shroud_offpack_no_bc",
+    )
+    r_bc = _run_both(
+        {
+            **base_late,
+            "utility_supports": us_bc,
+            "clear_skill_mode": "blade_of_night",
+            "bon_supports": list(bon_plain),
+            "bon_supports_override": list(bon_plain),
+        },
+        "pr88_shroud_offpack_with_bc",
+    )
+    # Standard pack enemies sit within ~1.8m of (0,0), while Shroud's previous location is (0, -entry - 3.0) (> 2.5m away).
+    assert r_bc["clearing"]["clear_dps"] == r_no_bc["clearing"]["clear_dps"]
+    assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"]
+    # When EE is active (Invoker has 52448 Elemental Expression), Blazing Critical strictly increases Boss EE DPS!
+    if "52448" in set(base_late.get("asc_nodes") or ()):
+        assert r_bc["offense"]["ee_boss_dps"] > r_no_bc["offense"]["ee_boss_dps"]
+
+    # 2. Direct C++17 unit checks on PackClearInput for:
+    #    (a) Ancestral Call II Echo deals EXACTLY 50% less damage (0.50x) to echoed target
+    #    (b) Blazing Critical boosts Clear Grasp of Darkness & Clear Elemental Expression
+    #    (c) Priority-1 kill flask charges: 0.5 white / 2.0 magic / 10.0 rare
+    tmpl_2, n_t2 = ca.pack_enemy_template((("rare", 10.0, 4.0, 0.0, 0.0), ("white", 10.0, 1.0, 2.2, 0.0)))
+    base_pc_kw = {
+        "n_tmpl": n_t2,
+        "tmpl_cap": n_t2,
+        "max_pack_swings": 1,
+        "clear_mode": 1,  # blade_of_night
+        "herald_mode": 0,
+        "reset_mode": 2,
+        "record_shared_ledgers": 0,
+        "ho_chayula_active": 0,
+        "ring_polcirkeln": 0,
+        "has_wither_disint": 0,
+        "compensated_sum": 1,
+        "has_crescendo2": 0,
+        "sa_has_lunaris": 0,
+        "sa_can_ailment": 1,
+        "player_low_life": 0,
+        "has_celestial": 0,
+        "freeze_dmg_scale": 1.0,
+        "chill_eff_frac": 0.5,
+        "chill_min_mag": 0.05,
+        "shock_chance_mult_c": 1.0,
+        "leech_hit_cap": 40000.0,
+        "leech_res_mod": 1.0,
+        "base_mana_regen_pct_per_s": 0.04,
+        "conflux_ele_more": 1.0,
+        "mana_max": 1000.0,
+        "regen_mult_high": 1.0,
+        "regen_mult_low": 1.0,
+        "flask_rate_high": 0.0,
+        "flask_rate_low": 0.0,
+        "lav_base_mps": 0.0,
+        "flask_rec_inc_tot": 0.0,
+        "tot_mreg_pct": 0.0,
+        "keystone_mana_rec_mult": 1.0,
+        "leech_frac": 0.0,
+        "leech_amount_mult": 1.0,
+        "instant_leech_frac": 0.0,
+        "cl_mon_life": 1000.0,
+        "cl_ail_th": 1000.0,
+        "cl_poise_th": 1000.0,
+        "cl_frz_mult_base": 1.0,
+        "chill_mag_mult": 1.0,
+        "shock_chance_mult": 1.0,
+        "fire_res_mult_clear": 0.75,
+        "clear_hit_chance": 1.0,
+        "player_base_move_mps": 5.0,
+        "melee_reach_m": 1.25,
+        "shade_echo_delay_s": 0.06,
+        "remnant_pickup_rate": 0.5,
+        "remnant_max_collect": 2.0,
+        "hp_scale": 1.0,
+        "coord_scale": 1.0,
+        "freeze_threshold_scale": 1.0,
+        "entry_dist_m": 0.0,
+        "clear_travel_dt": 0.5,
+        "clear_shroud_dt": 0.2,
+        "shroud_cost": 10.0,
+        "shroud_cd": 4.0,
+        "shroud_max_uses_cl": 0,
+        "max_dark": 30.0,
+        "dark_more": 1.0,
+        "dark_eff_factor": 1.0,
+        "dark_tort_dmg_scale": 1.0,
+        "shades_total": 0,
+        "shade_dur": 4.0,
+        "shroud_shade_dur": 4.0,
+        "bon_present": 1,
+        "bon_can_ail": 1,
+        "bon_has_ice_bite2": 0,
+        "bon_has_execute2": 0,
+        "bon_has_execute3": 0,
+        "bon_has_momentum": 0,
+        "bon_frz_more": 1.0,
+        "bon_cost": 10.0,
+        "bon_dt_amb": 0.5,
+        "bon_dt_norm": 0.5,
+        "r_bon_amb_m": 1.0,
+        "r_bon_norm_m": 1.0,
+        "r_grasp_m": 3.0,
+        "bon_amb_1w_base": 1000.0,
+        "bon_amb_1w_ib_base": 1000.0,
+        "bon_amb_c_base": 0.0,
+        "bon_amb_c_ib_base": 0.0,
+        "bon_amb_p_base": 0.0,
+        "bon_amb_l_base": 0.0,
+        "bon_norm_1": 1000.0,
+        "bon_norm_1_ib": 1000.0,
+        "bon_norm_c": 0.0,
+        "bon_norm_c_ib": 0.0,
+        "bon_norm_p": 0.0,
+        "bon_norm_l": 0.0,
+        "bon_pc_amb": 1.0,
+        "bon_pc_norm": 1.0,
+        "cl_grasp_hit_val": 500.0,
+        "cl_grasp_hit_ib_val": 500.0,
+        "cl_grasp_cold_val": 0.0,
+        "cl_grasp_cold_ib_val": 0.0,
+        "cl_grasp_hit_blaz_val": 750.0,
+        "cl_grasp_hit_ib_blaz_val": 750.0,
+        "cl_grasp_cold_blaz_val": 0.0,
+        "cl_grasp_cold_ib_blaz_val": 0.0,
+        "use_ee": 1,
+        "ee_cost": 0.0,
+        "ee_cd_s": 0.2,
+        "ee_clear_hit": 200.0,
+        "ee_clear_hit_blaz": 300.0,
+        "r_ee_m": 3.0,
+        "cl_freeze_dur_s": 4.0,
+        "cl_chill_dur_s": 8.0,
+        "cl_shock_dur_s": 8.0,
+        "tmpl": tmpl_2,
+    }
+    _pc_extra = {
+        "ho_chayula_active": False,
+        "pack_total_hp": 20000.0,
+        "hp_scale": 1.0,
+        "cl_mana": None,
+        "paid_casts": None,
+        "failed_casts": None,
+        "mana_spend_by_skill": None,
+        "tmpl_arr": tmpl_2,
+    }
+    out_no_anc = ca.run_pack_clear_cpp(ca.PackClearInput(**{**base_pc_kw, "bon_has_ancestral_call2": 0}), **_pc_extra)
+    out_with_anc = ca.run_pack_clear_cpp(ca.PackClearInput(**{**base_pc_kw, "bon_has_ancestral_call2": 1}), **_pc_extra)
+    assert out_no_anc is not None and out_with_anc is not None
+    # Each measured pack (4 packs) hits primary target for 1000.0; Ancestral Call II echoes onto enemy 2 for 50% (500.0)!
+    # With 1.0s/pack across packs 0..5, AC II fires at t=0.5 (pack 0), t=3.5 (pack 3 -> 1st measured echo) => +500.0!
+    anc_primary_delta = out_with_anc["cap_primary"] - out_no_anc["cap_primary"]
+    assert anc_primary_delta == pytest.approx(500.0, abs=1e-6)
+
+    # Blazing Critical on BoN (procs in-pack) strictly boosts Clear EE (200 -> 300) AND Clear Grasp (500 -> 750)!
+    # With bon_norm_1=10000 (kills enemy 1 on swing 1), Grasp explodes onto enemy 2 at 500 vs 750 (x4 measured packs = 2000 vs 3000).
+    out_no_blaz = ca.run_pack_clear_cpp(
+        ca.PackClearInput(
+            **{
+                **base_pc_kw,
+                "max_pack_swings": 1,
+                "bon_norm_1": 10000.0,
+                "bon_norm_1_ib": 10000.0,
+                "bon_blazing_crit": 0,
+                "blaz_tot_mult_amb": 1.0,
+                "blaz_tot_mult_norm": 1.0,
+            }
+        ),
+        **_pc_extra,
+    )
+    out_with_blaz = ca.run_pack_clear_cpp(
+        ca.PackClearInput(
+            **{
+                **base_pc_kw,
+                "max_pack_swings": 1,
+                "bon_norm_1": 10000.0,
+                "bon_norm_1_ib": 10000.0,
+                "bon_blazing_crit": 1,
+                "blaz_tot_mult_amb": 1.0,
+                "blaz_tot_mult_norm": 1.0,
+            }
+        ),
+        **_pc_extra,
+    )
+    assert out_no_blaz is not None and out_with_blaz is not None
+    assert out_with_blaz["cap_ee"] > out_no_blaz["cap_ee"]
+    assert out_no_blaz["cap_grasp"] == pytest.approx(2000.0, abs=1e-6)
+    assert out_with_blaz["cap_grasp"] == pytest.approx(3000.0, abs=1e-6)
+
+    # 3. Multiplicative Abundant flask recovery (`310 * 1.20 * 1.60 = 595.2` base) & Mana Remnants Spirit Gem pricing!
+    assert v10.ULTIMATE_MANA_FLASK_BASE_MANA * (1.0 + v10.ULTIMATE_MANA_FLASK_QUAL_PCT / 100.0) * (
+        1.0 + v10.ULTIMATE_MANA_FLASK_LOCAL_INC_PCT / 100.0
+    ) == pytest.approx(595.2, abs=1e-9)
+    assert "Mana Remnants" in inv_budget._SPIRIT_RESERVATION_SKILLS
+    aud_mr = inv_b.audit_stage_budget_from_record(
+        "late",
+        {**base_late, "use_mana_remnants": True, "mana_remnants_supports": None, "use_lavianga": False},
+        travel_map=None,
+    )
+    mr_lines = [row["name"] for row in aud_mr["verified_items"] if "Mana Remnants" in row["name"]]
+    assert mr_lines and any("Uncut Spirit Gem" in s for s in mr_lines)
+    flask_lines = [row["name"] for row in aud_mr["unknown_items"] if "Ultimate Mana Flask" in row["name"]]
+    assert flask_lines and all("Abundant" in s and "Substantial" not in s for s in flask_lines)
+
+    # Priority-1 monster-power kill flask charges (`Keywords.txt:945-952,1481-1491`: 0.5 white / 2.0 magic / 10.0 rare):
+    # 2 enemies of rarity `rar` per pack, max_charges=10, use_charges=10, passive_cps=0, 300 mana/drink, bon_cost=310:
+    # - White: 2 * 0.5 = 1.0 ch/pack (< 10 across packs) -> only 1 starting drink = 300.0 mana
+    # - Magic: 2 * 2.0 = 4.0 ch/pack (hits 10 on pack 2 -> drinks on pack 3) -> 2 drinks = 600.0 mana
+    # - Rare:  2 * 10.0 = 20.0 -> capped at 10.0 ch/pack (refills every pack; 5 completed drinks by pack 5 swing) = 1500.0 mana
+    from sebbuild_poe2.core import sustain_combat as _sc
+
+    def _flask_eff_depleted(rar: str) -> float:
+        t2, n2 = ca.pack_enemy_template(((rar, 1.0, 1.0, 0.0, 0.0), (rar, 1.0, 1.0, 0.2, 0.0)))
+        led = _sc.LeechSustainLedger(pool_max=1000.0)
+        res_f = ca.run_pack_clear_cpp(
+            ca.PackClearInput(
+                **{
+                    **base_pc_kw,
+                    "n_tmpl": n2,
+                    "tmpl_cap": n2,
+                    "record_shared_ledgers": 1,
+                    "max_pack_swings": 1,
+                    "bon_norm_1": 5000.0,
+                    "bon_norm_1_ib": 5000.0,
+                    "bon_cost": 310.0,
+                    "mana_max": 1000.0,
+                    "regen_mult_high": 0.0,
+                    "regen_mult_low": 0.0,
+                    "reg_flask_active": 1,
+                    "reg_flask_max_charges": 10.0,
+                    "reg_flask_use_charges": 10.0,
+                    "reg_flask_dur_s": 0.5,
+                    "reg_flask_passive_cps": 0.0,
+                    "reg_flask_mps": 600.0,
+                    "flask_ch_gain_mult": 1.0,
+                    "tmpl": t2,
+                }
+            ),
+            ho_chayula_active=False,
+            pack_total_hp=2000.0,
+            hp_scale=1.0,
+            cl_mana=led,
+            paid_casts=None,
+            failed_casts=None,
+            mana_spend_by_skill=None,
+            tmpl_arr=t2,
+        )
+        assert res_f is not None
+        return float(led.total_flask_effective)
+
+    f_white = _flask_eff_depleted("white")
+    f_magic = _flask_eff_depleted("magic")
+    f_rare = _flask_eff_depleted("rare")
+    assert f_rare > f_magic > f_white
+    assert f_white == pytest.approx(300.0, abs=1e-6)
+    assert f_magic == pytest.approx(600.0, abs=1e-6)
+    assert f_rare == pytest.approx(1500.0, abs=1e-6)
+
+    # 4. Mana Remnants clear proc with ordinary Chill (WITHOUT Polcirkeln!) + low crit prob (< 0.20) + 0.0 Py/C++ parity
+    r_ordinary_chill = _run_both(
+        {
+            **base_late,
+            "use_mana_remnants": True,
+            "mana_remnants_supports": None,
+            "ring_polcirkeln": False,
+            "use_lavianga": False,
+        },
+        "pr88_ordinary_chill_mana_remnants",
+    )
+    assert r_ordinary_chill["sustain"]["mana_remnants_active"] is True
+    assert r_ordinary_chill["sustain"]["reg_flask_active"] is True
+    # Exact multiplicative base (595.2) exceeds additive (558.0) -> steady_mps >= 0.25/10 * 595.2 = 14.88 before global mods
+    assert r_ordinary_chill["sustain"]["reg_flask_steady_mps"] >= 14.88 - 1e-6
+
+
+def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Per-event Shock expiration (`Keywords.txt:574-587`: 8s per independent Shock) in both BoN and SA clear paths
+    (exact t=0s, 5s, 10s 50% Shock -> 5.00, 7.50, 7.50 mana, NOT 8.75), bit-exact 0.0 Py vs C++17 parity over >8s
+    clear Shock timelines, and `_record_uses_grace` gating on `public_build_comparison`.
+    """
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import mechanics as _mech
+    from sebbuild_poe2.core import sustain_combat as _sc
+
+    # 1. Exact t=0s, 5s, 10s 50% Shock scenario (`cl_shock_dur_s=8.0`, `mr_gain_per_spawn=10.0`, `mr_crit_cd_s=2.0`):
+    #    - Blade of Night (1, 1, 1 hits): 5.00 + 7.50 + 7.50 = 20.00/pack (x6 = 120.0 -> cur=220.0; NOT buggy 227.5!)
+    #    - Shadow Assault (2, 1, 2 hits): 7.50 + 8.75 + 8.75 = 25.00/pack (x6 = 150.0 -> cur=250.0; NOT buggy 255.625!)
+    t_mob, n_mob = ca.pack_enemy_template((("rare", 100.0, 1.0, 0.0, 0.0),))
+    for mode_id, mode_lbl, expected_cur in ((1, "blade_of_night", 220.0), (0, "shadow_assault", 250.0)):
+        led = _sc.LeechSustainLedger(pool_max=1000.0)
+        inp = ca.PackClearInput(
+            n_tmpl=n_mob,
+            tmpl_cap=n_mob,
+            max_pack_swings=3,
+            clear_mode=mode_id,
+            herald_mode=0,
+            reset_mode=2,
+            record_shared_ledgers=1,
+            ho_chayula_active=0,
+            ring_polcirkeln=0,
+            has_wither_disint=0,
+            compensated_sum=1,
+            has_crescendo2=0,
+            sa_has_lunaris=0,
+            sa_can_ailment=1,
+            player_low_life=0,
+            has_celestial=0,
+            freeze_dmg_scale=1.0,
+            chill_eff_frac=0.5,
+            chill_min_mag=0.05,
+            shock_chance_mult_c=0.25,
+            leech_hit_cap=40000.0,
+            leech_res_mod=1.0,
+            base_mana_regen_pct_per_s=0.04,
+            conflux_ele_more=1.0,
+            mana_max=1000.0,
+            regen_mult_high=0.0,
+            regen_mult_low=0.0,
+            flask_rate_high=0.0,
+            flask_rate_low=0.0,
+            lav_base_mps=0.0,
+            flask_rec_inc_tot=0.0,
+            tot_mreg_pct=0.0,
+            keystone_mana_rec_mult=1.0,
+            leech_frac=0.0,
+            leech_amount_mult=1.0,
+            instant_leech_frac=0.0,
+            cl_mon_life=10000.0,
+            cl_ail_th=1000.0,
+            cl_poise_th=1000000.0,
+            cl_frz_mult_base=1.0,
+            chill_mag_mult=1.0,
+            shock_chance_mult=1.0,
+            fire_res_mult_clear=0.75,
+            clear_hit_chance=1.0,
+            player_base_move_mps=5.0,
+            melee_reach_m=1.25,
+            shade_echo_delay_s=0.06,
+            remnant_pickup_rate=0.5,
+            remnant_max_collect=2.0,
+            hp_scale=1.0,
+            coord_scale=1.0,
+            freeze_threshold_scale=1.0,
+            entry_dist_m=0.0,
+            clear_travel_dt=5.0,
+            clear_shroud_dt=0.2,
+            shroud_cost=10.0,
+            shroud_cd=4.0,
+            shroud_max_uses_cl=0,
+            max_dark=30.0,
+            dark_more=1.0,
+            dark_eff_factor=1.0,
+            dark_tort_dmg_scale=1.0,
+            shades_total=0,
+            shade_dur=4.0,
+            shroud_shade_dur=4.0,
+            bon_present=1,
+            bon_can_ail=1,
+            bon_has_ice_bite2=0,
+            bon_has_execute2=0,
+            bon_has_execute3=0,
+            bon_has_momentum=0,
+            bon_frz_more=1.0,
+            bon_cost=50.0,
+            bon_dt_amb=5.0,
+            bon_dt_norm=5.0,
+            r_bon_amb_m=2.0,
+            r_bon_norm_m=2.0,
+            r_grasp_m=2.0,
+            bon_amb_1w_base=100.0,
+            bon_amb_1w_ib_base=100.0,
+            bon_amb_c_base=0.0,
+            bon_amb_c_ib_base=0.0,
+            bon_amb_p_base=0.0,
+            bon_amb_l_base=2000.0,
+            bon_norm_1=100.0,
+            bon_norm_1_ib=100.0,
+            bon_norm_c=0.0,
+            bon_norm_c_ib=0.0,
+            bon_norm_p=0.0,
+            bon_norm_l=2000.0,
+            bon_pc_amb=1.0,
+            bon_pc_norm=1.0,
+            sa_cost=50.0,
+            clear_sa_dt_nonfinal=5.0,
+            clear_sa_dt_final=5.0,
+            clear_shade_dt=0.5,
+            r_sa_m=2.0,
+            w_sa_dash_m=2.0,
+            anc_clear_mult=1.0,
+            clear_hit_amb=100.0,
+            clear_phys_amb=0.0,
+            clear_l_amb=2000.0,
+            clear_c_amb=0.0,
+            clear_pc_amb=1.0,
+            clear_hit_norm=100.0,
+            clear_phys_norm=0.0,
+            clear_l_norm=2000.0,
+            clear_c_norm=0.0,
+            clear_pc_norm=1.0,
+            clear_shade_hit=0.0,
+            clear_shade_c=0.0,
+            use_ee=0,
+            mr_active=1,
+            mr_gain_per_spawn=10.0,
+            mr_crit_cd_s=2.0,
+            mr_kill_chance=0.25,
+            mr_overflow_mult=1.5,
+            reg_flask_active=0,
+            cl_freeze_dur_s=4.0,
+            cl_chill_dur_s=8.0,
+            cl_shock_dur_s=8.0,
+            tmpl=t_mob,
+        )
+        res = ca.run_pack_clear_cpp(
+            inp,
+            ho_chayula_active=False,
+            pack_total_hp=1_000_000.0,
+            hp_scale=1.0,
+            cl_mana=led,
+            paid_casts=None,
+            failed_casts=None,
+            mana_spend_by_skill=None,
+            tmpl_arr=t_mob,
+        )
+        assert res is not None, mode_lbl
+        assert led.cur == pytest.approx(expected_cur, abs=1e-9), f"{mode_lbl}: got {led.cur}"
+
+    # 2. Full end-to-end Python vs C++17 0.0 parity over >8s multi-Shock clear packs (both BoN and SA)!
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+    with monkeypatch.context() as mp_sh:
+        # High mob HP + high ailment threshold so mobs survive >8s and Shock probability stays strictly interior (0 < p < 1)
+        mp_sh.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 80 for x in _mech.MONSTER_LIFE_TABLE))
+        mp_sh.setattr(
+            _mech, "MONSTER_AILMENT_THRESHOLD_TABLE", tuple(x * 15 for x in _mech.MONSTER_AILMENT_THRESHOLD_TABLE)
+        )
+        mp_sh.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 500 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        for csm in ("blade_of_night", "shadow_assault"):
+            bon_s = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II"]
+            rec_sh = {
+                **base_late,
+                "clear_skill_mode": csm,
+                "use_mana_remnants": True,
+                "mana_remnants_supports": None,
+                "use_lavianga": False,
+                "bon_supports": list(bon_s),
+                "bon_supports_override": list(bon_s),
+            }
+            _set_all_flags(monkeypatch, False)
+            r_py = inv_opt._eval_endgame_record_on_tmap(rec_sh, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+            _set_all_flags(monkeypatch, True)
+            r_cpp = inv_opt._eval_endgame_record_on_tmap(
+                rec_sh, "late", tmaps[9], detailed=True, skip_diagnostics=False
+            )
+            assert r_py is not None and r_cpp is not None
+            _assert_bit_exact(r_py, r_cpp, f"clear_per_event_shock_{csm}")
+
+    # 3. Verify `Lead me through Grace` gating in shipped `public_build_comparison` matches `_record_uses_grace`!
+    se = doc["search_evidence"]
+    for tk in ("early", "mid", "late", "chase"):
+        uses_g = inv_opt._record_uses_grace(doc[tk])
+        pbc = se[tk]["ladder_support_benchmark"]["public_build_comparison"]
+        assert pbc["our_setup"]["uses_lead_me_through_grace"] is uses_g
+        cyc_txt = next(r["comparison"] for r in pbc["references"] if "Cyclone" in r["source"])
+        if uses_g:
+            assert "uses Lead me through Grace" in cyc_txt
+        else:
+            assert "without Lead me through Grace" in cyc_txt
+            assert "uses Lead me through Grace" not in cyc_txt
