@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋耗損＋戰鬥狂怒\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 旋風斬（有球開血波）\n<rgb(105, 220, 135)>{套裝 II 打王：}雷刃→戰吼→滅世天切\n<rgb(170, 205, 235)>{提示：}章節滅世天切免疊連擊，空檔直放",
+  "description": "<rgb(255, 220, 110)>{精魂 90/100：}鮮血之捷＋戰鬥狂怒＋戰爭之旗\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 旋風斬（有球開血波）\n<rgb(105, 220, 135)>{套裝 II 打王：}雷刃→戰吼→滅世天切\n<rgb(170, 205, 235)>{榮耀：}滿 100 榮耀放戰旗",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -78,6 +78,13 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "area_attacks7",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot1986",
@@ -280,7 +287,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength32",
@@ -288,7 +295,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed6",
@@ -325,7 +332,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "warcries19_",
@@ -343,13 +350,6 @@
     },
     {
       "id": "attack_speed55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slams1",
       "level_interval": [
         1,
         100
@@ -477,7 +477,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed20",
@@ -503,14 +503,14 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks21",
+      "id": "attack_speed1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals65",
+      "id": "area_attacks21",
       "level_interval": [
         1,
         100
@@ -742,21 +742,21 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結：}煉獄戰吼後施放爆發。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -996,15 +996,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100

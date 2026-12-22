@@ -1488,6 +1488,11 @@ struct EventPassInput {
     int32_t use_attrition;
     double attr_max_pct;
     double attr_cull_s;
+
+    // Causal per-event Blazing Critical (`sup_int.lua:SupportBlazingCriticalPlayer`, nullable when inactive)
+    const double* ev_bc_probs;
+    const double* bc_delta_hi;
+    const double* bc_delta_lo;
 };
 
 struct EventPassOutput {
@@ -1515,12 +1520,14 @@ struct EventPassOutput {
 
 static inline void interp_triple_cpp(
     const double* tbl,
+    const double* bctbl,
     int32_t hb_diff,
     int32_t h0s_diff,
     int32_t hbs_diff,
     int key,
     double p_bl,
     double ti_frac,
+    double p_bc,
     double& a0,
     double& b0,
     double& c0
@@ -1550,6 +1557,20 @@ static inline void interp_triple_cpp(
         a0 += ti_frac * (as0 - a0);
         b0 += ti_frac * (bs0 - b0);
         c0 += ti_frac * (cs0 - c0);
+    }
+    if (p_bc > 1e-12 && bctbl) {
+        double bd0 = bctbl[key];
+        if (p_bl > 1e-12 && hb_diff) {
+            bd0 += p_bl * (bctbl[HK_COUNT + key] - bd0);
+        }
+        if (ti_frac > 1e-12 && h0s_diff) {
+            double bds0 = bctbl[2 * HK_COUNT + key];
+            if (p_bl > 1e-12 && hbs_diff) {
+                bds0 += p_bl * (bctbl[3 * HK_COUNT + key] - bds0);
+            }
+            bd0 += ti_frac * (bds0 - bd0);
+        }
+        a0 += p_bc * bd0;
     }
 }
 
@@ -2123,6 +2144,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
 
         const bool in_ll = (in->phase_mode == 1) || (in->phase_mode == 2 && cum_d >= in->low_life_dmg_threshold);
         const double* htbl = in_ll ? in->hits_lo : in->hits_hi;
+        const double* bctbl = in_ll ? in->bc_delta_lo : in->bc_delta_hi;
+        const double p_bc = (in->ev_bc_probs && bctbl) ? in->ev_bc_probs[idx_e] : 0.0;
         const int32_t hb_diff = in_ll ? in->lo_hb_diff : in->hi_hb_diff;
         const int32_t h0s_diff = in_ll ? in->lo_h0s_diff : in->hi_h0s_diff;
         const int32_t hbs_diff = in_ll ? in->lo_hbs_diff : in->hi_hbs_diff;
@@ -2168,8 +2191,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         if (ev_k == EK_WC_STRIKE) {
             done_slot = 0;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_WC_ST_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = 1.0 + mc_ev * m_cf;
             double sc_wc = wc_combo_m * cr_wc_burg * cr_wc_rf2 * 1.0 * bm_ev * m_mark;
             resolve_ev(
@@ -2191,8 +2214,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_WC_SAND_EMP || ev_k == EK_WC_SAND_UN) {
             done_slot = 0;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_WC_SN_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = ev_v + mc_ev * m_cf;
             double per_hit_m = wc_combo_m * cr_wc_burg * cr_wc_rf2 * bm_ev * (m_mark / std::max(1e-9, ev_v));
             resolve_ev(
@@ -2212,8 +2235,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             int ke = is_cyc_el ? HK_CYC_E_EL : HK_CYC_E;
             int ku = is_cyc_el ? HK_CYC_U_EL : HK_CYC_U;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, ke, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, ku, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, ke, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, ku, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double el_c = std::max(0.0, ev_t - cr_t_cyc_start);
             double c_ac_m = (cr_cyc_ac && el_c <= 1.0 + 1e-9) ? 1.50 : 1.0;
             double c_mb = ((in->cyc_has_mom && el_c >= in->t_2m) ? 1.40 : 1.0)
@@ -2236,8 +2259,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
                 int keo = is_cyc_el ? HK_CYC_E_EL_OH : HK_CYC_E_OH;
                 int kuo = is_cyc_el ? HK_CYC_U_EL_OH : HK_CYC_U_OH;
                 double en_eo, ph_eo, hit_eo, en_uo, ph_uo, hit_uo;
-                interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, keo, p_bl, ti_frac, en_eo, ph_eo, hit_eo);
-                interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, kuo, p_bl, ti_frac, en_uo, ph_uo, hit_uo);
+                interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, keo, p_bl, ti_frac, p_bc, en_eo, ph_eo, hit_eo);
+                interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, kuo, p_bl, ti_frac, p_bc, en_uo, ph_uo, hit_uo);
                 double ev_dmg_oh = 0.0, ev_dmg_st_oh = 0.0;
                 resolve_ev(
                     idx_e, cf_tbl, 2, en_eo, ph_eo, hit_eo, en_uo, ph_uo, hit_uo,
@@ -2261,7 +2284,7 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             maybe_inflict_bleed(ev_t, (p_e * hit_e + (1.0 - p_e) * hit_u) * c_mb * bm_ev, in->bleed_chance_frac_ws1 * hc_eff, 1.0);
         } else if (ev_k == EK_BC_HIT) {
             double en_b, ph_b, hit_b;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BC_U, p_bl, ti_frac, en_b, ph_b, hit_b);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_BC_U, p_bl, ti_frac, p_bc, en_b, ph_b, hit_b);
             double tot_bc_, dummy_p;
             resolve_hit_with_armour(en_b, ph_b, hit_b, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_bc_, dummy_p);
             ev_dmg = tot_bc_ * cur_attr_hit_m;
@@ -2271,8 +2294,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             done_slot = 2;
             bool is_bw_el = (in->has_bereks_grip != 0) || in_bc_ground(ev_t);
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_E_EL : HK_BW_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_U_EL : HK_BW_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_E_EL : HK_BW_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, is_bw_el ? HK_BW_U_EL : HK_BW_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double el_c = std::max(0.0, ev_t - cr_t_cyc_start);
             double c_mb = ((in->cyc_has_mom && el_c >= in->t_2m) ? 1.40 : 1.0)
                         * (in->cyc_has_burg ? (1.0 + std::min(0.40, 0.20 * el_c)) : 1.0)
@@ -2291,8 +2314,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_SS_HIT) {
             done_slot = 3;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SS_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SS_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SS_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SS_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = 1.0 + mc_ev * m_cf;
             double sc_ss = bm_ev * m_mark;
             resolve_ev(
@@ -2308,8 +2331,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_SS_DISK) {
             done_slot = 3;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SSD_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = ev_v + mc_ev * m_cf;
             double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
             resolve_ev(
@@ -2324,8 +2347,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_BB_HIT) {
             done_slot = 1;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_BBS_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = ev_v + mc_ev * m_cf;
             double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
             resolve_ev(
@@ -2340,8 +2363,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_BB_EXPL) {
             done_slot = 1;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_BBE_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = ev_v + mc_ev * m_cf;
             double per_hit_m = bm_ev * (m_mark / std::max(1e-9, ev_v));
             resolve_ev(
@@ -2356,8 +2379,8 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         } else if (ev_k == EK_SB_HIT) {
             done_slot = 4;
             double en_e, ph_e, hit_e, en_u, ph_u, hit_u;
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SB_E, p_bl, ti_frac, en_e, ph_e, hit_e);
-            interp_triple_cpp(htbl, hb_diff, h0s_diff, hbs_diff, HK_SB_U, p_bl, ti_frac, en_u, ph_u, hit_u);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SB_E, p_bl, ti_frac, p_bc, en_e, ph_e, hit_e);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_SB_U, p_bl, ti_frac, p_bc, en_u, ph_u, hit_u);
             double m_mark = 1.0 + mc_ev * m_cf;
             double sb_rf2_m = (ev_v > 0.5) ? ev_v : 1.0;
             double sc_sb = bm_ev * m_mark * sb_rf2_m;

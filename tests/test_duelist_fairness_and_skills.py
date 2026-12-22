@@ -607,7 +607,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
 
     # 6. MAA Lessons in War Warbands (`Heat Mirage` / `Brinerot Arc`) & Restraint (`60964`) stagger mitigation!
     rb_ap = opt.get_duelist_asc_presets()["maa_redblade_warband_malice"]
-    wb_gs = {**p_late["gear_spec"], "ws3_warband_sword_base": "Greatsword"}
+    wb_gs = {**p_late["gear_spec"], "use_ws3_greentusk": False, "ws3_warband_sword_base": "Greatsword"}
     r_rb, _, _, _, _ = _replay(
         "late",
         p_late,
@@ -778,10 +778,11 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
             "amulet_mode": am_mode,
             "belt_mode": "mageblood_crit_res",
             "ring2_mode": "rare",
+            "use_ws3_greentusk": False,
             "special_variants": (),
         }
         p_am.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-            {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
+            {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False, "use_ws3_greentusk": False}
         )
         p_am["use_slicing_winds"] = False
         p_am["use_blink"] = False
@@ -808,10 +809,17 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     p_ev0.pop("travel_allocs", None)
     p_ev0["clear_skill_mode"] = "eviscerate"
     p_ev0["defensive_style"] = "restraint"
+    p_ev0["gear_spec"] = {**p_ev0["gear_spec"], "use_ws3_greentusk": False}
     p_ev0["map_stance_mode"] = "none"
     p_ev0["map_charge_route"] = "none"
     p_ev0.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"map_stance_mode": "none", "map_charge_route": "none", "use_smark": False}
+        {
+            "map_stance_mode": "none",
+            "map_charge_route": "none",
+            "use_smark": False,
+            "use_ws3_greentusk": False,
+            "use_blood_rage": False,
+        }
     )
     r_ev0, *_ = opt._replay_tier("late", p_ev0, stress=False)
     p_ev_boss = copy.deepcopy(p_ev0)
@@ -973,10 +981,11 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
         "amulet_mode": "absent_coc",
         "belt_mode": "mageblood_crit_res",
         "ring2_mode": "rare",
+        "use_ws3_greentusk": False,
         "special_variants": (),
     }
     p_coc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False}
+        {"use_slicing_winds": False, "use_blink": False, "use_blood_rage": False, "use_ws3_greentusk": False}
     )
     p_coc["use_slicing_winds"] = False
     p_coc["use_blink"] = False
@@ -1029,10 +1038,17 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     # 3. Eviscerate `map_charge_route="none"` MUST get 0.0 Rending Dash Frenzy (even with Bait & Switch -> active=False),
     #    AND Eviscerate / Infernal Step accurately populate `core_inputs`, `map_charge_route`, and `setup_presses_per_10s`!
     p_ev_none = copy.deepcopy(p_ev_base)
+    p_ev_none["gear_spec"] = {**p_ev_none["gear_spec"], "use_ws3_greentusk": False}
     p_ev_none["map_stance_mode"] = "none"
     p_ev_none["map_charge_route"] = "none"
     p_ev_none["manual_actions"]["rotation_flags"].update(
-        {"map_stance_mode": "none", "map_charge_route": "none", "use_smark": True, "use_blood_rage": False}
+        {
+            "map_stance_mode": "none",
+            "map_charge_route": "none",
+            "use_smark": True,
+            "use_blood_rage": False,
+            "use_ws3_greentusk": False,
+        }
     )
     r_ev_none, *_ = opt._replay_tier("late", p_ev_none, stress=False)
     assert r_ev_none["clear_skill_detail"]["uses_rd_frenzy"] is False

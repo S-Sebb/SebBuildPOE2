@@ -3030,9 +3030,15 @@ def _append_extra_spirit_and_knight_skills(
                 "<green>{雙持雙劍專用（消耗 1 狂怒球）：}單次施放同時進入鮮血與沙塵雙姿態。",
             )
         )
-    if (rot_f_ex.get("use_ws3_greentusk") or ((end_result.get("gear_spec") or {}).get("use_ws3_greentusk"))) and (
-        "Engage" not in existing
-    ):
+    _gs_bar = end_result.get("gear_spec") or {}
+    _use_ws3_gt_bar = (
+        bool(_gs_bar["use_ws3_greentusk"])
+        if "use_ws3_greentusk" in _gs_bar
+        else bool(rot_f_ex.get("use_ws3_greentusk"))
+    )
+    if str(end_result.get("warband_choice") or "none").strip().lower() not in ("", "none"):
+        _use_ws3_gt_bar = False
+    if _use_ws3_gt_bar and ("Engage" not in existing):
         bar.append(
             (
                 "Engage",
@@ -3413,6 +3419,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Enhanced Reflexes": "強化反射",
     "Escape Strategy": "脫身策略",
     "Falcon Technique": "獵鷹技法",
+    "Fervour": "激情",
     "Finality": "終結",
     "Finish the Job": "斬草除根",
     "Giantslayer": "泰坦殺手",
@@ -3424,6 +3431,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Heavy Frost": "重霜",
     "Heavy Weaponry": "重型武器",
     "Honed Blade": "精磨利刃",
+    "In Your Face": "面部攻擊",
     "Jack of all Trades": "博學多才",
     "Killer Instinct": "殺手本能",
     "Lightning Rod": "避雷針",
@@ -3432,6 +3440,9 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Overwhelm": "鎮壓",
     "Overwhelming Strike": "鎮壓打擊",
     "Patient Barrier": "沉著屏障",
+    "Path of the Renegade": "叛徒之路",
+    "Mutewind Agility": "啞風敏捷",
+    "Redblade Discipline": "紅刃紀律",
     "Polymathy": "通才",
     "Precision Salvo": "精準齊射",
     "Price of Freedom": "自由之代價",
@@ -4264,11 +4275,18 @@ def stage_gear_notes(
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
             if _clr_mode_norm == "eviscerate":
-                _ws1_clr_lbl = "風切突刺＋剔骨"
+                if equipped_skills is None or "Rending Dash" in equipped_skills:
+                    _ws1_clr_lbl = "風切突刺＋剔骨"
+                elif "Engage" in equipped_skills:
+                    _ws1_clr_lbl = "交鋒＋剔骨"
+                else:
+                    _ws1_clr_lbl = "剔骨"
             elif _clr_mode_norm == "infernal_step":
                 _ws1_clr_lbl = "煉獄步伐"
             elif equipped_skills is None or "Cyclone" in equipped_skills:
-                _ws1_clr_lbl = "風切突刺＋旋風斬"
+                _ws1_clr_lbl = (
+                    "風切突刺＋旋風斬" if (equipped_skills is None or "Rending Dash" in equipped_skills) else "旋風斬"
+                )
             else:
                 _ws1_clr_lbl = "風切突刺＋充能斬" if "Rending Dash" in equipped_skills else "充能斬"
             _ws1_m_txt = (
@@ -4790,7 +4808,14 @@ def _build_endgame_blueprint_from_raw(
         ),
         use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
         use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
-        use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
+        use_ws3_greentusk=bool(
+            (
+                bool(gs_d["use_ws3_greentusk"])
+                if "use_ws3_greentusk" in gs_d
+                else bool(rot_f.get("use_ws3_greentusk", False))
+            )
+            and str(raw_t.get("warband_choice") or "none").strip().lower() in ("", "none")
+        ),
         use_rending_dash=bool(rot_f.get("use_rending_dash", True)),
         chariot_supports=tuple(ss.get("Liberator's Chariot") or raw_t.get("chariot_supports") or ()) or None,
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
@@ -5189,13 +5214,25 @@ def _make_pob_stage_spec(
                     items_by_slot["Weapon 2 Swap"] = pob_txt
             else:
                 items_by_slot[_SLOT_MAP_POB[it["slot"]]] = pob_txt
-    if snum >= 9 and (
-        bool(((end_result or {}).get("gear_spec") or {}).get("use_ws3_greentusk"))
-        or bool((((end_result or {}).get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk"))
-    ):
+    _gs_pob_gt = (end_result or {}).get("gear_spec") or {}
+    _use_ws3_gt_pob = (
+        bool(_gs_pob_gt["use_ws3_greentusk"])
+        if "use_ws3_greentusk" in _gs_pob_gt
+        else bool(
+            (((end_result or {}).get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk")
+        )
+    )
+    if str((end_result or {}).get("warband_choice") or "none").strip().lower() not in ("", "none"):
+        _use_ws3_gt_pob = False
+    if snum >= 9 and _use_ws3_gt_pob:
+        # Priority-1 `poe2db.tw/us/Greentusk` (`Sanctuary Sword`): midpoint explicit rolls
+        # (Adds 8-12 to 14-20 Phys -> 10 to 17, 10-15% AS -> 12%, +10-20 Dex -> +15).
         _gt_pob_txt = (
             "Rarity: UNIQUE\nGreentusk\nSanctuary Sword\nItem Level: 82\nImplicits: 2\n"
             "Grants Skill: Parry\nParried Debuff lasts for an additional +1 second\n"
+            "Adds 10 to 17 Physical Damage\n"
+            "12% increased Attack Speed\n"
+            "+15 to Dexterity\n"
             "Engage applies Parried on Hit while in Off-hand\n"
             "Hits do not remove the Parried Debuff while in your Main Hand\n"
             "All Hits count as Consuming the Parried Debuff while in your Main Hand"
@@ -5472,13 +5509,18 @@ def _build_stage_build_doc(
         elif nid in ws1_set:
             _clr_mode_p = str((end_result or {}).get("clear_skill_mode") or "cyclone").strip().lower()
             if _clr_mode_p == "eviscerate":
-                _ws1_sk_zh = "剔骨與風切突刺"
+                if "Rending Dash" in sbar_sk_set_doc:
+                    _ws1_sk_zh = "剔骨與風切突刺"
+                elif "Engage" in sbar_sk_set_doc:
+                    _ws1_sk_zh = "剔骨與交鋒"
+                else:
+                    _ws1_sk_zh = "剔骨"
             elif _clr_mode_p == "infernal_step":
                 _ws1_sk_zh = "煉獄步伐"
             elif "Cyclone" in sbar_sk_set_doc:
-                _ws1_sk_zh = "旋風斬與風切突刺"
+                _ws1_sk_zh = "旋風斬與風切突刺" if "Rending Dash" in sbar_sk_set_doc else "旋風斬"
             else:
-                _ws1_sk_zh = "充能斬與風切突刺"
+                _ws1_sk_zh = "充能斬與風切突刺" if "Rending Dash" in sbar_sk_set_doc else "充能斬"
             entry["additional_text"] = f"{_CLR_WS1}{{【套裝 I】清怪天賦（{_ws1_sk_zh}）：}}使用套裝 I 天賦點配置。"
         elif nid in ws2_set:
             entry["additional_text"] = f"{_CLR_WS2}{{【套裝 II】王戰天賦：}}使用套裝 II 天賦點配置。"
@@ -5695,12 +5737,21 @@ def _build_stage_guide_zh(
             str((end_r or {}).get("clear_skill_mode") or "cyclone").strip().lower() if snum >= 7 else "cyclone"
         )
         if _clr_mode_g == "eviscerate" and "Eviscerate" in exported:
-            ev_gen = "風切突刺＋鮮血狂怒補球" if "Blood Rage" in exported else "風切突刺斬殺補球"
+            if "Engage" in exported and "Blood Rage" in exported and "Rending Dash" not in exported:
+                ev_gen = "交鋒＋鮮血狂怒補球"
+            elif "Engage" in exported and "Rending Dash" in exported:
+                ev_gen = "交鋒／風切突刺補球"
+            elif "Engage" in exported:
+                ev_gen = "交鋒補球"
+            elif "Blood Rage" in exported:
+                ev_gen = "風切突刺＋鮮血狂怒補球"
+            else:
+                ev_gen = "風切突刺斬殺補球"
             lines.append(
                 _fit_line(
                     f"{_CLR_WS1}{{套裝 I 清怪：}}",
                     f"{ev_gen}→剔骨",
-                    "突刺補球 → 剔骨瞬移連斬",
+                    "補球 → 剔骨瞬移連斬",
                 )
             )
         elif _clr_mode_g == "infernal_step" and "Infernal Step" in exported:
@@ -5793,6 +5844,8 @@ def _build_stage_guide_zh(
         warn_lines.append(f"{_CLR_WARN}{{祭血術：}}換下血之代價前務必先點祭血術")
     if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
+    elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
+        warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
     elif "Berserk" in exported:
         warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}盛怒每秒扣血，請保持偷取")
 

@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}連續攻擊｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}連續攻擊｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}交鋒＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -28,7 +28,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks12",
@@ -77,7 +77,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks10",
@@ -106,7 +106,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour5",
@@ -122,7 +122,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength38",
@@ -155,7 +155,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "boss_slaying10",
@@ -214,7 +214,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength78_",
@@ -245,7 +245,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength2",
@@ -271,7 +271,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength27",
@@ -295,7 +295,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "stun_threshold7",
@@ -311,7 +311,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "attack23_",
@@ -320,7 +320,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "jewel_slot1993_",
@@ -344,7 +344,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "criticals68",
@@ -467,7 +467,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength32",
@@ -475,7 +475,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist93",
@@ -526,7 +526,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "melee25",
@@ -535,7 +535,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "armour_and_evasion3",
@@ -583,7 +583,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "duelist76",
@@ -672,7 +672,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength39_",
@@ -720,7 +720,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "fire56",
@@ -745,7 +745,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "duelist_mercenary_notable2",
@@ -754,7 +754,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "melee55",
@@ -778,7 +778,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "strength54",
@@ -811,7 +811,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "two_handed5_",
@@ -875,7 +875,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed20",
@@ -900,7 +900,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks24",
@@ -909,7 +909,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "attributes64",
@@ -972,7 +972,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks22",
@@ -1069,7 +1069,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks14",
@@ -1085,7 +1085,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "projectiles18",
@@ -1116,7 +1116,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_of_effect19",
@@ -1125,7 +1125,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "enemies_on_low_life5",
@@ -1141,7 +1141,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與交鋒）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "attack_speed28",
@@ -1418,30 +1418,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemRendingDash",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移清怪＋回球：}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemInfernalCry",
       "level_interval": [
         1,
@@ -1543,6 +1519,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
@@ -1550,14 +1533,24 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
+          "id": "Metadata/Items/Gems/SupportGemRageThree",
           "level_interval": [
             1,
             100
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemEngage",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 220, 110)>{【套裝 III】}<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷）並瞬間獲得 3 顆狂怒球。",
+      "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gems/SupportGemProfusion",
           "level_interval": [
             1,
             100
@@ -1593,7 +1586,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（風切突刺＋剔骨）：}與套裝 II 共用同一把雙手劍，吃「毀滅」近戰濺射與套裝 I 清怪天賦。"
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪（交鋒＋剔骨）：}與套裝 II 共用同一把雙手劍，吃「毀滅」近戰濺射與套裝 I 清怪天賦。"
     },
     {
       "inventory_id": "Weapon2",
