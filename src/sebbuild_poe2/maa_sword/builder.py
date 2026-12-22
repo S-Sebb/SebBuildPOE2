@@ -4274,11 +4274,18 @@ def stage_gear_notes(
         anoint = f"\n塗油：{_translate_passive_node_name_zh(anoint_nm)}" if anoint_nm else ""
         if skey == "Weapon2" and stage_num >= 2 and not has_distinct_ws1:
             if _clr_mode_norm == "eviscerate":
-                _ws1_clr_lbl = "風切突刺＋剔骨"
+                if equipped_skills is None or "Rending Dash" in equipped_skills:
+                    _ws1_clr_lbl = "風切突刺＋剔骨"
+                elif "Engage" in equipped_skills:
+                    _ws1_clr_lbl = "交鋒＋剔骨"
+                else:
+                    _ws1_clr_lbl = "剔骨"
             elif _clr_mode_norm == "infernal_step":
                 _ws1_clr_lbl = "煉獄步伐"
             elif equipped_skills is None or "Cyclone" in equipped_skills:
-                _ws1_clr_lbl = "風切突刺＋旋風斬"
+                _ws1_clr_lbl = (
+                    "風切突刺＋旋風斬" if (equipped_skills is None or "Rending Dash" in equipped_skills) else "旋風斬"
+                )
             else:
                 _ws1_clr_lbl = "風切突刺＋充能斬" if "Rending Dash" in equipped_skills else "充能斬"
             _ws1_m_txt = (
@@ -5217,9 +5224,14 @@ def _make_pob_stage_spec(
     if str((end_result or {}).get("warband_choice") or "none").strip().lower() not in ("", "none"):
         _use_ws3_gt_pob = False
     if snum >= 9 and _use_ws3_gt_pob:
+        # Priority-1 `poe2db.tw/us/Greentusk` (`Sanctuary Sword`): midpoint explicit rolls
+        # (Adds 8-12 to 14-20 Phys -> 10 to 17, 10-15% AS -> 12%, +10-20 Dex -> +15).
         _gt_pob_txt = (
             "Rarity: UNIQUE\nGreentusk\nSanctuary Sword\nItem Level: 82\nImplicits: 2\n"
             "Grants Skill: Parry\nParried Debuff lasts for an additional +1 second\n"
+            "Adds 10 to 17 Physical Damage\n"
+            "12% increased Attack Speed\n"
+            "+15 to Dexterity\n"
             "Engage applies Parried on Hit while in Off-hand\n"
             "Hits do not remove the Parried Debuff while in your Main Hand\n"
             "All Hits count as Consuming the Parried Debuff while in your Main Hand"
@@ -5496,13 +5508,18 @@ def _build_stage_build_doc(
         elif nid in ws1_set:
             _clr_mode_p = str((end_result or {}).get("clear_skill_mode") or "cyclone").strip().lower()
             if _clr_mode_p == "eviscerate":
-                _ws1_sk_zh = "剔骨與風切突刺"
+                if "Rending Dash" in sbar_sk_set_doc:
+                    _ws1_sk_zh = "剔骨與風切突刺"
+                elif "Engage" in sbar_sk_set_doc:
+                    _ws1_sk_zh = "剔骨與交鋒"
+                else:
+                    _ws1_sk_zh = "剔骨"
             elif _clr_mode_p == "infernal_step":
                 _ws1_sk_zh = "煉獄步伐"
             elif "Cyclone" in sbar_sk_set_doc:
-                _ws1_sk_zh = "旋風斬與風切突刺"
+                _ws1_sk_zh = "旋風斬與風切突刺" if "Rending Dash" in sbar_sk_set_doc else "旋風斬"
             else:
-                _ws1_sk_zh = "充能斬與風切突刺"
+                _ws1_sk_zh = "充能斬與風切突刺" if "Rending Dash" in sbar_sk_set_doc else "充能斬"
             entry["additional_text"] = f"{_CLR_WS1}{{【套裝 I】清怪天賦（{_ws1_sk_zh}）：}}使用套裝 I 天賦點配置。"
         elif nid in ws2_set:
             entry["additional_text"] = f"{_CLR_WS2}{{【套裝 II】王戰天賦：}}使用套裝 II 天賦點配置。"

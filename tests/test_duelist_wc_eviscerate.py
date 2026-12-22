@@ -1863,3 +1863,55 @@ def test_pr87_review_ancestral_advantage_chronological_buff_lifecycle(saved_maa_
     sc_dense = r_aa["clear_skill_detail"]["scenarios"]["dense_packs"]
     assert int(sc_dense["aa_clr_procs"]) > 0
     assert int(sc_dense["aa_clr_blocked_conditional"]) > 0
+
+
+def test_pr87_round2_review_fixes_no_dup_meginord_echo_emp_greentusk_and_late_tooltips(
+    saved_maa_results: dict,
+) -> None:
+    """PR #87 R2: Echoing Cry echo empowerment, Greentusk explicit rolls, zero stale Late Rending Dash tooltips, no dup Lineage."""
+    from sebbuild_poe2.maa_sword import _impale_stream as imp
+
+    # 1. Echoing Cry `cost_icry_echo` maps to EK_COST_ICRY (1) and replenishes empowerment charges in replay!
+    assert imp._EVENT_KIND_MAP["cost_icry_echo"] == imp._EVENT_KIND_MAP["cost_icry"] == 1
+    ev_probs, _, _ = imp.compute_event_emp_probs(
+        [
+            (0.0, "cost_icry_echo", 0.0, True, 0),
+            (0.5, "cost_wc", 100.0, False, 0),
+            (1.0, "wc_strike", 1.0, False, 0),
+        ],
+        [{"p_blood": 0.0, "p_sand": 1.0}],
+        max_emp_charges=2,
+        p_tireless_keep=0.0,
+    )
+    assert ev_probs[1] == pytest.approx(1.0, abs=1e-9)
+    assert ev_probs[2] == pytest.approx(1.0, abs=1e-9)
+
+    # 2. Exported PoB2 XML Greentusk carries mandatory explicit rolls from Priority-1 `poe2db.tw/us/Greentusk`
+    xml_txt = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+    if "Greentusk" in xml_txt:
+        assert "Adds 10 to 17 Physical Damage" in xml_txt
+        assert "12% increased Attack Speed" in xml_txt
+        assert "+15 to Dexterity" in xml_txt
+
+    # 3. Late .build has ZERO stale `風切突刺` references when Rending Dash is not on Late's bar!
+    late_raw = (P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Late_Endgame.build").read_text(encoding="utf-8")
+    late_doc = json.loads(late_raw)
+    late_skill_ids = {sk["id"] for sk in late_doc["skills"]}
+    if "Metadata/Items/Gems/SkillGemRendingDash" not in late_skill_ids:
+        assert "風切突刺" not in late_raw, "Stale 風切突刺 reference in Late .build without Rending Dash!"
+
+    # 4. Carn benchmark rows obey Lineage `Limit: 1` (never duplicate `Meginord's Pride` across skills!)
+    carn_tiers = ((saved_maa_results.get("search_meta") or {}).get("public_build_benchmarks") or {}).get(
+        "carn_dec21_eviscerate_maa_sand", {}
+    ).get("tiers") or {}
+    assert "late" in carn_tiers and "chase" in carn_tiers
+    for _bt in ("late", "chase"):
+        for _row_k, _row_v in carn_tiers[_bt].items():
+            if isinstance(_row_v, dict) and isinstance(_row_v.get("meginord_pride"), dict):
+                _mp = _row_v["meginord_pride"]
+                _meg_cnt = (
+                    int(bool(_mp.get("wc_has_meginord")))
+                    + int(bool(_mp.get("bb_has_meginord")))
+                    + int(bool(_mp.get("rd_has_meginord")))
+                )
+                assert _meg_cnt <= 1, f"{_bt}.{_row_k} duplicates Meginord's Pride across skills: {_mp}"

@@ -18617,12 +18617,13 @@ def _expand_and_select_late_chase_fun_comfort(
                             _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}, drop_travel=True),
                             tmpl_by_label[lbl_lin],
                         )
-            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`) on top finalists!
+            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`, `Combo Finisher II`) on top finalists!
             for _pt_sk, _pt_gem, _pt_tag in (
                 ("Sand Scour", "Blazing Critical", "bc_ss"),
                 ("Cyclone", "Blazing Critical", "bc_cyc"),
                 ("Worldcutter", "Blazing Critical", "bc_wc"),
                 ("Worldcutter", "Vampirism", "vamp_wc"),
+                ("Worldcutter", "Combo Finisher II", "cf2_wc"),
             ):
                 cur_pt = list(ss_lin.get(_pt_sk) or ())
                 if not cur_pt or _pt_gem in cur_pt:
@@ -18977,6 +18978,11 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             if ("Rage III" in (bp_win.cyc_supports or ()))
             else ("Rage III", *[s for s in (bp_win.cyc_supports or ()) if s != "Rage III"][:4])
         )
+        # Never violate Lineage `Limit: 1` (`Keywords.txt:1924-1926`): if `bp_win.wc_supports` already carries
+        # `Meginord's Pride`, swap it out on Carn's `Worldcutter` so ONLY Carn's `Rending Dash` carries it!
+        wc_carn_sups = tuple(
+            ("Combo Finisher II" if s == "Meginord's Pride" else s) for s in (bp_win.wc_supports or ())
+        )
         # Legal 10/10 Skill Gem Slots (Unset Ring): WS3 Greentusk Engage replaces Blood Rage & Sniper's Mark!
         bp_carn = dataclasses.replace(
             bp_win,
@@ -18995,6 +19001,7 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             use_smark=False,
             use_blood_rage=False,
             clear_skill_mode="eviscerate",
+            wc_supports=wc_carn_sups,
             cyc_supports=cyc_carn_sups,
             eviscerate_supports=ev_carn_sups,
             engage_supports=("Charge Profusion I", "Ancestral Advantage"),
@@ -19099,13 +19106,20 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             return res_dict
 
         # External-AB=10% what-if on our shipped winner (explicitly labeled as external-AB what-if, reporting
-        # the variant's true Clear DPS rather than copying shipped Clear DPS!).
-        r_win_ab10 = v4.simulate_v3_build_tier(
-            dataclasses.replace(
+        # the variant's true Clear DPS and strictly obeying Lineage `Limit: 1`: if Worldcutter already carries
+        # `Meginord's Pride`, NEVER add a duplicate copy to Rending Dash!).
+        _win_wc_has_meg = "Meginord's Pride" in (bp_win.wc_supports or ())
+        _win_ab10_bp = (
+            dataclasses.replace(bp_win, armour_break_phys_pct=10.0)
+            if _win_wc_has_meg
+            else dataclasses.replace(
                 bp_win,
                 armour_break_phys_pct=10.0,
                 rd_supports=("Rapid Attacks II", "Meginord's Pride"),
-            ),
+            )
+        )
+        r_win_ab10 = v4.simulate_v3_build_tier(
+            _win_ab10_bp,
             t,
             fixed_alloc_nodes=win_alloc,
             travel_allocs_override=win_tm,

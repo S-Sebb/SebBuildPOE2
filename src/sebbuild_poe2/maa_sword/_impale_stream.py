@@ -1129,6 +1129,7 @@ _USE_COMPENSATED_SUM = sum([1.0, 1e-16, 1e-16]) != 1.0
 
 _EVENT_KIND_MAP: dict[str, int] = {
     "cost_icry": 1,
+    "cost_icry_echo": 1,
     "cost_wc": 2,
     "cost_sb": 3,
     "cost_bb": 4,
@@ -1293,6 +1294,9 @@ class _EventPassInput(ctypes.Structure):
         ("use_attrition", ctypes.c_int32),
         ("attr_max_pct", ctypes.c_double),
         ("attr_cull_s", ctypes.c_double),
+        ("ev_bc_probs", _C_DP),
+        ("bc_delta_hi", _C_DP),
+        ("bc_delta_lo", _C_DP),
     ]
 
 
@@ -1337,6 +1341,7 @@ class PackedEventStream:
         "cyc_wc_burgeon_m",
         "cyc_wc_rf2_m",
         "cyc_wc_swing_t",
+        "ev_bc_probs",
         "ev_bleed_probs",
         "ev_buff_mults",
         "ev_ci",
@@ -1376,6 +1381,7 @@ class PackedEventStream:
         ev_ow_probs: list[float],
         ev_timed_inc: list[float],
         bc_ground_windows: tuple[tuple[float, float], ...] | list[tuple[float, float]],
+        ev_bc_probs: list[float] | None = None,
     ) -> None:
         n_ev = len(all_events)
         for name, seq in (
@@ -1415,6 +1421,7 @@ class PackedEventStream:
         self.ev_bleed_probs = d_ev(*ev_bleed_probs)
         self.ev_ow_probs = d_ev(*ev_ow_probs)
         self.ev_timed_inc = d_ev(*ev_timed_inc)
+        self.ev_bc_probs = d_ev(*ev_bc_probs) if (ev_bc_probs is not None and len(ev_bc_probs) == n_ev) else None
         self.ev_is_last_cid = u_ev(
             *(1 if (cid >= 0 and last_idx_for_cid.get(cid) == idx) else 0 for idx, cid in enumerate(ev_cast_ids))
         )
@@ -1474,6 +1481,22 @@ def _pack_hit_quad(h0: dict, hb: dict, h0_s: dict, hb_s: dict):
             cv = cf_dict.get(key)
             if cv is not None:
                 cf_arr[ki] = float(cv)
+    if h0.get("_bc_delta") is not None:
+        bc_arr = (ctypes.c_double * (4 * _HK_COUNT))()
+        for ti, tbl in enumerate(tables):
+            if ti == 1 and hb is h0:
+                continue
+            if ti == 2 and h0_s is h0:
+                continue
+            if ti == 3 and (h0_s is h0 or hb_s is h0_s):
+                continue
+            bd_d = tbl.get("_bc_delta") or {}
+            base_bc = ti * _HK_COUNT
+            for ki, key in enumerate(_HIT_TRIPLE_KEYS):
+                bv = bd_d.get(key)
+                if bv is not None:
+                    bc_arr[base_bc + ki] = float(bv)
+        return arr, cf_arr, bc_arr
     return arr, cf_arr
 
 
@@ -1997,8 +2020,16 @@ def run_event_pass_cpp(
         else:
             cps_arr = d_ev()
 
-    hits_hi, cf_hi = hits_hi_packed
-    hits_lo, cf_lo = hits_lo_packed
+    if len(hits_hi_packed) == 3:
+        hits_hi, cf_hi, bc_hi = hits_hi_packed
+    else:
+        hits_hi, cf_hi = hits_hi_packed
+        bc_hi = None
+    if len(hits_lo_packed) == 3:
+        hits_lo, cf_lo, bc_lo = hits_lo_packed
+    else:
+        hits_lo, cf_lo = hits_lo_packed
+        bc_lo = None
     if len(hits_hi) < 4 * _HK_COUNT * 3 or len(hits_lo) < 4 * _HK_COUNT * 3:
         raise ValueError("Packed hit table shorter than expected _HIT_TBL_ARRAY size")
     if len(cf_hi) < _HK_COUNT or len(cf_lo) < _HK_COUNT:
@@ -2112,6 +2143,9 @@ def run_event_pass_cpp(
         use_attrition=1 if use_attrition else 0,
         attr_max_pct=float(attr_max_pct),
         attr_cull_s=float(attr_cull_s),
+        ev_bc_probs=stream.ev_bc_probs,
+        bc_delta_hi=bc_hi,
+        bc_delta_lo=bc_lo,
     )
     out = _EventPassOutput()
     lib.impale_run_event_pass(ctypes.byref(inp), ctypes.byref(out))
@@ -2476,7 +2510,7 @@ def compute_event_emp_probs(
         return p_emp
 
     for idx_e, (_, ev_k, _, _, ev_ci) in enumerate(all_events):
-        if ev_k == "cost_icry":
+        if ev_k in ("cost_icry", "cost_icry_echo"):
             emp_dist = [0.0] * max_emp_charges + [1.0]
         elif ev_k == "cost_wc":
             cast_seq += 1

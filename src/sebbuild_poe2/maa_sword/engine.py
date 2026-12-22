@@ -9451,9 +9451,7 @@ def simulate_v3_build_tier(
             use_cpp_event_pass = (
                 _USE_CPP_EVENT_PASS
                 and (not _ab_or_sunder_active)
-                and (not any_meginord_boss)
                 and (not wc_has_vampirism)
-                and (not _any_blazing_boss)
                 and imp_lib is not None
                 and (
                     not any_impale_active
@@ -9479,6 +9477,7 @@ def simulate_v3_build_tier(
                         ev_ow_probs,
                         ev_timed_inc,
                         tr.get("bc_ground_windows") or (),
+                        ev_bc_probs=ev_bc_probs if _any_blazing_boss else None,
                     )
                     _wc_stream_cache["_cpp_stream"] = cpp_stream
                 hp_hi = _pack_hit_quad(hits_hi_0, hits_hi_b, hits_hi_0_s, hits_hi_b_s)
@@ -15092,17 +15091,23 @@ def simulate_v3_build_tier(
         _ev_fb_hits_s = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * _ev_fb_eff_as
         _ev_fb_spin_dps_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_post
         _ev_fb_spin_phys_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_phys
-        # Fallback Cyclone uses Cyclone's own Rage generation (`Rage I/II/III` + tree/gear/jewel melee Rage on hit),
-        # strictly isolated from Eviscerate's support gems!
+        # Fallback Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
+        # + tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
         _cyc_sups_ev_fb = set(bp.cyc_supports or ())
         _cyc_fb_rage_sup = (
-            3.0
-            if "Rage III" in _cyc_sups_ev_fb
-            else (2.0 if "Rage II" in _cyc_sups_ev_fb else (1.0 if "Rage I" in _cyc_sups_ev_fb else 0.0))
+            5.0
+            if ("Rage III" in _cyc_sups_ev_fb or "Rage II" in _cyc_sups_ev_fb)
+            else (3.0 if "Rage I" in _cyc_sups_ev_fb else 0.0)
         )
         _ev_fb_cyc_rage_gain_per_icd = max(
             0.0,
             float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _cyc_fb_rage_sup),
+        )
+        # Rending Dash uses Rending Dash's own Rage support (`rd_s`) + tree/gear/jewel melee Rage on hit!
+        _rd_rage_sup = 5.0 if ("Rage III" in rd_s or "Rage II" in rd_s) else (3.0 if "Rage I" in rd_s else 0.0)
+        _ev_rd_rage_gain_per_icd = max(
+            0.0,
+            float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _rd_rage_sup),
         )
         _ev_fb_m_s, _ev_fb_l_s = _calc_split_skill_cost(
             float(CYC_FULL[cyc_lv]["mana"]),
@@ -15336,7 +15341,7 @@ def simulate_v3_build_tier(
                         # Dash remaining distance (up to 9.0m) straight into the fresh pack with Rending Dash!
                         dash_dist_m = max(0.0, min(9.0, pack_spacing_m - walk_before_dash_m))
                         t_rd0 = t_s
-                        avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rage_gain_per_icd)
+                        avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rd_rage_gain_per_icd)
                         tot_rage_area += avg_r_rd * clr_rd_atk_t
                         rg_rd = 1.0 + M.effective_rage(avg_r_rd, rage_eff) / 100.0
                         rd_dmg_dash = u_rd_tot * rg_rd
@@ -15469,10 +15474,16 @@ def simulate_v3_build_tier(
                     if _ev_has_meginord:
                         ev_meg_glory = 0.0
                     if rd_has_meginord:
-                        # 50% Monster Power per LIVE mob hit (never crediting repeated hits against already-killed targets!):
-                        # Rare survives across 0.5s ICDs; normal pack mobs die after `strikes_per_kill` hits.
+                        # 50% Monster Power per LIVE mob hit (obeying `Keywords.txt:4443` per-monster 0.5s ICD strictly
+                        # while the target is alive — never crediting repeated hits against already-killed targets!):
                         if rarity == "rare":
-                            _rare_icds = max(1, min(executed_strikes, 1 + int(cast_dur_s / 0.50)))
+                            _rare_alive_strikes = min(executed_strikes, strikes_per_kill)
+                            _rare_alive_dur_s = cast_dur_s * (
+                                float(_rare_alive_strikes) / max(1.0, float(executed_strikes))
+                            )
+                            _rare_icds = max(
+                                1, min(_rare_alive_strikes, 1 + int(max(0.0, _rare_alive_dur_s - 1e-9) / 0.50))
+                            )
                             rd_meg_glory_clr = min(30.0, rd_meg_glory_clr + 2.5 * float(_rare_icds))
                         else:
                             _live_mobs_hit = min(
@@ -15594,7 +15605,7 @@ def simulate_v3_build_tier(
 
                 if rd_p_kill > 0.20 and rem_t > clr_rd_atk_t:
                     t_rd0 = t_s
-                    avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rage_gain_per_icd)
+                    avg_r_rd = _add_rage_window(t_s, clr_rd_atk_t, _ev_rd_rage_gain_per_icd)
                     tot_rage_area += avg_r_rd * clr_rd_atk_t
                     rg_rd = 1.0 + M.effective_rage(avg_r_rd, rage_eff) / 100.0
                     tot_dmg += u_rd_tot * rg_rd

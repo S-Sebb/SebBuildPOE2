@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}重型武器｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}交鋒／風切突刺補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→沙塵→戰吼→滅世天切\n<orange>{梅吉諾德：}滿 30 榮耀施放，對破甲施加破碎護甲",
+  "description": "<rgb(255, 220, 110)>{精魂 70/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}重型武器｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺＋鮮血狂怒補球→剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -1150,7 +1150,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（21 等 20% 品質，瓦爾腐化）：}疊滿 8 連擊接戰吼爆發並觸發惡意穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemMeginordsPride",
+          "id": "Metadata/Items/Gems/SupportGemComboFinisherTwo",
           "level_interval": [
             1,
             100
@@ -1396,7 +1396,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、提流血幅度並每秒回復 2% 最大生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並提升流血幅度，不會連鎖。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1425,13 +1425,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemVitalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -1443,13 +1436,6 @@
       ],
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{清怪主力（消耗全部狂怒球）：}瞬移連斬（施放期間無法獲球）；基礎 6 公尺範圍每擊殺擴大 10%（上限 +100%），搭配套裝 I 武器專精「毀滅」（或部族狂怒）近戰濺射清怪。",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SupportGemTwofold",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
@@ -1477,19 +1463,9 @@
             1,
             100
           ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemEngage",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 220, 110)>{【套裝 III】}<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷）並瞬間獲得 3 顆狂怒球。",
-      "support_skills": [
+        },
         {
-          "id": "Metadata/Items/Gems/SupportGemProfusion",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1498,15 +1474,24 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBloodRage",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{移動中補球（0 精魂、免切武）：}跑圖時消耗盛怒換狂怒球，流暢銜接剔骨連斬。",
+      "support_skills": []
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemBerserk",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}30 層盛怒提供 +72% 盛怒效果。只串這顆輔助，加其他會失去技能等級 +3。<orange>{注意：}每層盛怒每秒流失 0.1% 生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}30 層盛怒提供 +69% 盛怒效果。<orange>{注意：}每層盛怒每秒流失 0.1% 生命。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemUhtredsExodus",
+          "id": "Metadata/Items/Gems/SupportGemPrecision",
           "level_interval": [
             1,
             100
