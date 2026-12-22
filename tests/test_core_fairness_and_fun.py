@@ -2014,12 +2014,22 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
         assert any("Echoing Cry" in e and "not compatible" in e for e in errs_ec)
 
     # 8. Round-1 review regressions:
-    # 8a. Mana Remnants has exact GGPK supported_by: 100% of entries resolve cleanly via get_gem_meta
-    # and pass validate_skill_bar_legality, while incompatible supports are rejected.
+    # 8a. Mana Remnants has exact GGPK supported_by: 100% of entries resolve cleanly via get_gem_meta,
+    # carry exact GGPK skill-type rules, and pass validate_skill_bar_legality, while incompatible supports are rejected.
     assert len(mr.supported_by) == 42
+    _uhtred_no_req = frozenset({"uhtred's augury", "uhtred's exodus", "uhtred's omen"})
     for sup_key in sorted(mr.supported_by):
         sup_meta = gm.get_gem_meta(sup_key)
         assert sup_meta.is_support is True, f"Expected Support Gem for Mana Remnants supported_by {sup_key!r}"
+        if sup_key in _uhtred_no_req:
+            assert sup_meta.support_exclude_skill_types == ("SingleLevelSkill",)
+        else:
+            assert sup_meta.support_require_skill_types, (
+                f"Expected non-empty GGPK support_require_skill_types on {sup_meta.name!r}"
+            )
+        assert gm._support_matches_host_skill_types(mr, sup_meta) is True, (
+            f"Expected GGPK skill-type match for Mana Remnants + {sup_meta.name!r}"
+        )
         errs_mr_ok = gm.validate_skill_bar_legality(
             [gm.SkillBarEntry("Mana Remnants", (sup_meta.name,), level=20)],
             char_lv=95,
@@ -2027,6 +2037,11 @@ def test_public_tech_gem_meta_and_ggpk_skill_type_legality() -> None:
             total_spirit=30 + sup_meta.additional_reservation_spirit,
         )
         assert errs_mr_ok == [], f"Expected Mana Remnants + {sup_meta.name!r} legal, got {errs_mr_ok}"
+    assert gm.get_gem_meta("Atziri's Communion").support_require_skill_types == ("Persistent",)
+    assert gm.get_gem_meta("Atziri's Communion").support_exclude_skill_types == ("CreatesMinion",)
+    assert gm.get_gem_meta("Arbiter's Reach").support_add_skill_types == ("Duration",)
+    for p_buff_sup in ("Clarity I", "Vitality II", "Cannibalism I", "Herbalism II", "Precision I", "Her Declaration"):
+        assert gm.get_gem_meta(p_buff_sup).support_require_skill_types == ("Persistent", "Buff", "AND")
     for bad_mr_sup in ("Rapid Attacks II", "Close Combat II", "Blazing Critical", "Breachlord's Rift"):
         errs_mr_bad = gm.validate_skill_bar_legality(
             [gm.SkillBarEntry("Mana Remnants", (bad_mr_sup,), level=20)],

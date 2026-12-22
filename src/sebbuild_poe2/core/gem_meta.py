@@ -2540,6 +2540,29 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
     ),
 )
 
+# Priority-1 GGPK (`Data/Skills/{sup_str,sup_dex,sup_int,other}.lua`) skill-type rules
+# `(requireSkillTypes, excludeSkillTypes, addSkillTypes)` for pre-existing `.txt`-parsed Support Gems.
+_GGPK_SUPPORT_SKILL_TYPE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+    "Atziri's Communion": (("Persistent",), ("CreatesMinion",), ()),
+    "Arbiter's Reach": (("Persistent", "Buff", "AND"), (), ("Duration",)),
+    "Her Declaration": (("Persistent", "Buff", "AND"), (), ()),
+    "Cool Headed": (("Persistent", "Buff", "AND"), (), ()),
+    "Warm Blooded": (("Persistent", "Buff", "AND"), (), ()),
+    "Cannibalism I": (("Persistent", "Buff", "AND"), (), ()),
+    "Cannibalism II": (("Persistent", "Buff", "AND"), (), ()),
+    "Clarity I": (("Persistent", "Buff", "AND"), (), ()),
+    "Clarity II": (("Persistent", "Buff", "AND"), (), ()),
+    "Herbalism I": (("Persistent", "Buff", "AND"), (), ()),
+    "Herbalism II": (("Persistent", "Buff", "AND"), (), ()),
+    "Precision I": (("Persistent", "Buff", "AND"), (), ()),
+    "Precision II": (("Persistent", "Buff", "AND"), (), ()),
+    "Vitality I": (("Persistent", "Buff", "AND"), (), ()),
+    "Vitality II": (("Persistent", "Buff", "AND"), (), ()),
+    "Uhtred's Augury": ((), ("SingleLevelSkill",), ()),
+    "Uhtred's Exodus": ((), ("SingleLevelSkill",), ()),
+    "Uhtred's Omen": ((), ("SingleLevelSkill",), ()),
+}
+
 
 @functools.lru_cache(maxsize=4)
 def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
@@ -2600,6 +2623,15 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                     categories=prev.categories or extra.categories,
                     tags=prev.tags or extra.tags,
                 )
+    for sup_name, (req_st, exc_st, add_st) in _GGPK_SUPPORT_SKILL_TYPE_RULES.items():
+        cur = out.get(sup_name)
+        if cur is not None and cur.is_support:
+            out[sup_name] = replace(
+                cur,
+                support_require_skill_types=cur.support_require_skill_types or req_st,
+                support_exclude_skill_types=cur.support_exclude_skill_types or exc_st,
+                support_add_skill_types=cur.support_add_skill_types or add_st,
+            )
     return out
 
 
