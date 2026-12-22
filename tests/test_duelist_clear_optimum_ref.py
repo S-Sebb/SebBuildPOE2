@@ -208,6 +208,7 @@ def test_clear_ref_covers_9slot_ws3_greentusk_no_icry_eviscerate_challenger(tier
         row,
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
+        anoint_override="Stylebender" if tier == "chase" else None,
         gs_override={"use_ws3_greentusk": True, "ring2_mode": "rare"},
         rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
         opt_override={"use_blood_rage": False},

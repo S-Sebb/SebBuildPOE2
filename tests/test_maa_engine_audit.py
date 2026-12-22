@@ -988,11 +988,11 @@ def test_war_banner_accuracy_applied_after_armour_not_hit_size(maa_saved, maa_bl
         else it
         for it in I4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
     ]
-    # Trim Dex/Acc enough on a probe copy so base hit chance sits cleanly in ~85-96% before War Banner!
+    # Trim Dex/Acc enough on a probe copy so base hit chance sits cleanly in ~83-96% before War Banner!
     early_items = [
         dataclasses.replace(
             it,
-            computed_global={**it.computed_global, "flat_acc": -450.0},
+            computed_global={**it.computed_global, "flat_acc": -300.0},
         )
         if it.slot == "Ring1"
         else it

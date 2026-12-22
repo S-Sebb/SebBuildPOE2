@@ -13,13 +13,6 @@
       ]
     },
     {
-      "id": "accuracy6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes72",
       "level_interval": [
         1,
@@ -215,6 +208,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "melee45_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "slow_attacks2_",
       "level_interval": [
         1,
@@ -275,13 +275,6 @@
     },
     {
       "id": "armour_break29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "accuracy17",
       "level_interval": [
         1,
         100
@@ -375,7 +368,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength32",
@@ -383,7 +376,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "strength76",
@@ -408,26 +401,12 @@
       ]
     },
     {
-      "id": "accuracy14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength79",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "warcries21",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "slam_area3",
@@ -446,19 +425,12 @@
       ]
     },
     {
-      "id": "armour_and_evasion4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength22",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes44",
@@ -516,6 +488,13 @@
       ],
       "weapon_set": 2,
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
+      "id": "fire66",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "projectiles28_",
@@ -578,6 +557,13 @@
       ]
     },
     {
+      "id": "fire64_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
@@ -586,6 +572,13 @@
     },
     {
       "id": "slow_attacks5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "fire65",
       "level_interval": [
         1,
         100
@@ -684,7 +677,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "fire10",
@@ -719,6 +712,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "attack_speed1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks21",
       "level_interval": [
         1,
@@ -735,7 +735,7 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（旋風斬與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
-      "id": "warcries20",
+      "id": "melee47",
       "level_interval": [
         1,
         100
@@ -1120,14 +1120,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100

@@ -1501,6 +1501,7 @@ class V3Blueprint:
     use_ws3_greentusk: bool = (
         False  # MAA `Manifold Master` (`50042`) Set III Dual `Greentusk` + `Engage` (3 Frenzy + Parried)
     )
+    engage_supports: tuple[str, ...] | None = None
     use_rending_dash: bool = True  # Set False when WS3 Greentusk `Engage` replaces `Rending Dash` within 9 gem slots
     ws3_swap_overhead_s: float = (
         0.25  # Deterministic Set III <-> Set II weapon swap overhead in seconds (used by WS3 Greentusk + Engage)
@@ -3028,6 +3029,9 @@ def _compute_stage_attr_requirements(
         entries.append(("Seething Metal", max(4, min(20, std_gem_lv)), sm_sups))
     if bp.use_gladiators_prowess and bp.giants_blood:
         entries.append(("Gladiator's Prowess", max(9, min(20, std_gem_lv)), ()))
+    if bp.use_ws3_greentusk:
+        _eng_req_sups = tuple(bp.engage_supports) if bp.engage_supports is not None else ("Charge Profusion I",)
+        entries.append(("Engage", std_gem_lv, _eng_req_sups))
     if bp.use_blasphemy and str(bp.blasphemy_curse or "").strip() in LEGAL_BLASPHEMY_CURSES:
         entries.append(("Blasphemy", 8, ("Magnified Area II",)))
     if bp.use_coc_comet or gg_req.get("free_spirit_coc", 0.0) > 0.0:
@@ -4313,7 +4317,8 @@ def simulate_v3_build_tier(
     add_pdr = min(0.90, max(0.0, gg.get("phys_dr_pct", 0.0) / 100.0))
     ptal_static_pct = max(0.0, min(100.0, gg.get("phys_taken_as_light", 0.0)))
     boar_dr_pct = max(0.0, min(25.0, gg.get("boar_dr_pct", 0.0)))
-    if add_pdr > 0.0 or ptal_static_pct > 0.0 or boar_dr_pct > 0.0:
+    ar_chaos_eff = max(0.0, float(tst.get("armour_to_chaos", 0.0) + gg.get("armour_to_chaos", 0.0)))
+    if add_pdr > 0.0 or ptal_static_pct > 0.0 or boar_dr_pct > 0.0 or ar_chaos_eff > 0.0:
         ptaf = max(0.0, min(1.0, gg.get("phys_taken_as_fire", 0.0) / 100.0))
         ptal = max(0.0, min(1.0 - ptaf, ptal_static_pct / 100.0))
         conv_dict: dict[str, float] = {}
@@ -4332,6 +4337,7 @@ def simulate_v3_build_tier(
             energy_shield=static_es_for_hits,
             armour=armour,
             armour_applies_to_ele_pct=ar_ele_eff,
+            armour_applies_to_chaos_pct=ar_chaos_eff,
             flat_dr={"physical": add_pdr},
             fire_res=net_fire / 100.0,
             cold_res=net_cold / 100.0,
@@ -4344,10 +4350,13 @@ def simulate_v3_build_tier(
         pinnacle_pen_phys_mh = (
             M.shifted_max_hit("physical", dp_base, hit_conversions=conv_p, enemy_pen_pct=3.0) * _boar_mh_m
         )
+        if ar_chaos_eff > 0.0 and "Chaos Inoculation" not in active_keystones:
+            static_chaos_mh = M.shifted_max_hit("chaos", dp_base, enemy_pen_pct=0.0) * _boar_mh_m
+            pinnacle_pen_chaos_mh = M.shifted_max_hit("chaos", dp_base, enemy_pen_pct=0.0) * _boar_mh_m
         if boar_dr_pct > 0.0:
             static_ele_mh *= _boar_mh_m
             pinnacle_pen_ele_mh *= _boar_mh_m
-            if "Chaos Inoculation" not in active_keystones:
+            if ar_chaos_eff <= 0.0 and "Chaos Inoculation" not in active_keystones:
                 static_chaos_mh *= _boar_mh_m
                 pinnacle_pen_chaos_mh *= _boar_mh_m
     ehp_norm = def_sum.phys_ehp
@@ -5586,6 +5595,14 @@ def simulate_v3_build_tier(
         "Armour Demolisher II": ("Armour Demolisher",),
         "Uruk's Smelting": ("Armour Demolisher",),
         "Zerphi's Infamy": ("Zerphi's Legacy",),
+        "Meginord's Pride": ("Meginord's Pride",),
+        "Heightened Charges": ("Heightened Charges",),
+        "Vampirism": ("Boosted Strike",),
+        "Ancestral Call I": ("Boosted Strike",),
+        "Ancestral Call II": ("Boosted Strike",),
+        "Ancestral Advantage": ("Ancestral Advantage",),
+        "Echoing Cry": ("Echoing Cry",),
+        "Blazing Critical": ("Blazing Critical",),
         "Exploit Weakness": ("Exploit Weakness",),
     }
 
@@ -5601,6 +5618,17 @@ def simulate_v3_build_tier(
                         f"{seen_cats[_cat]!r} (shared Category: {_cat!r})"
                     )
                 seen_cats[_cat] = _sn
+        _sset = set(sups)
+        if "Meginord's Pride" in _sset and "Zerphi's Infamy" in _sset:
+            raise ValueError(
+                f"Illegal support combination on {skill_nm}: 'Meginord's Pride' cannot support a skill that "
+                "already requires Glory via 'Zerphi's Infamy' (sup_str.lua:SupportMeginordsPridePlayer excludes CanGainGlory)."
+            )
+        if skill_nm == "Sandblast" and "Meginord's Pride" in _sset:
+            raise ValueError(
+                "Illegal support combination on Sandblast: 'Meginord's Pride' cannot support skills which already "
+                "require Glory (act_str.lua:SandblastPlayer has SkillType.CanGainGlory)."
+            )
 
     _assert_support_categories_legal("Worldcutter", bp.wc_supports)
     _assert_support_categories_legal("Cyclone", bp.cyc_supports)
@@ -5609,6 +5637,10 @@ def simulate_v3_build_tier(
     _assert_support_categories_legal("Sand Scour", bp.ss_supports)
     _assert_support_categories_legal("War Banner", bp.wb_supports)
     _assert_support_categories_legal("Infernal Cry", bp.icry_supports)
+    _assert_support_categories_legal("Rending Dash", bp.rd_supports)
+    _assert_support_categories_legal("Eviscerate", bp.eviscerate_supports)
+    _assert_support_categories_legal("Slicing Winds", bp.slicing_winds_supports)
+    _assert_support_categories_legal("Engage", bp.engage_supports)
 
     # Resolve Support Gems (either explicit searched tuples on `V3Blueprint` or backwards-compatible defaults)
     cc2_more = 1.0 + 0.30 * max(0.0, min(1.0, (3.5 - bp.cc2_dist_m) / 2.5))
@@ -5643,6 +5675,9 @@ def simulate_v3_build_tier(
         wc_has_silas = "Silas' Hunger" in wc_s
         wc_has_uruk = "Uruk's Smelting" in wc_s
         wc_has_zerphi = "Zerphi's Infamy" in wc_s
+        wc_has_meginord = "Meginord's Pride" in wc_s
+        wc_has_vampirism = "Vampirism" in wc_s
+        wc_has_blazing_crit = "Blazing Critical" in wc_s
         wc_has_exploit_weakness = "Exploit Weakness" in wc_s
         wc_ab_more_m = (
             1.70
@@ -5689,6 +5724,9 @@ def simulate_v3_build_tier(
         if wc_has_zerphi:
             # Priority-1 `sup_str.lua:8950`: 50% more Damage (STRICTLY gated by 50 Glory from 1,000 Life spent on OTHER skills!)
             wc_sup_no_combo *= 1.50
+        if wc_has_meginord:
+            # Priority-1 `sup_str.lua:SupportMeginordsPridePlayer`: +20% more Damage, 30 Glory req, inflicts Sundered Armour on FBA
+            wc_sup_no_combo *= 1.20
         wc_cost_m = 1.0
         for _sn in bp.wc_supports:
             if _sn in (
@@ -5704,6 +5742,7 @@ def simulate_v3_build_tier(
                 "Silas' Hunger",
                 "Ancestral Call I",
                 "Ancestral Call II",
+                "Vampirism",
                 "Exploit Weakness",
             ):
                 wc_cost_m *= 1.20
@@ -5724,6 +5763,9 @@ def simulate_v3_build_tier(
         wc_has_silas = False
         wc_has_uruk = False
         wc_has_zerphi = False
+        wc_has_meginord = False
+        wc_has_vampirism = False
+        wc_has_blazing_crit = False
         wc_has_exploit_weakness = False
         wc_ab_more_m = 1.0
         wc_extra_fire_sup = 0.0
@@ -5798,6 +5840,7 @@ def simulate_v3_build_tier(
         sb_has_hourglass = "Hourglass" in sb_s
         sb_has_uruk = "Uruk's Smelting" in sb_s
         sb_has_zerphi = "Zerphi's Infamy" in sb_s
+        sb_has_blazing_crit = "Blazing Critical" in sb_s
         sb_has_exploit_weakness = "Exploit Weakness" in sb_s
         sb_ab_more_m = (
             1.70
@@ -5862,6 +5905,7 @@ def simulate_v3_build_tier(
         sb_has_hourglass = False
         sb_has_uruk = False
         sb_has_zerphi = False
+        sb_has_blazing_crit = False
         sb_has_exploit_weakness = False
         sb_ab_more_m = 1.0
         sb_extra_fire_sup = 0.0
@@ -5897,13 +5941,15 @@ def simulate_v3_build_tier(
         bb_has_perpetual = "Perpetual Charge" in bb_s
         bb_has_uruk = "Uruk's Smelting" in bb_s
         bb_has_zerphi = "Zerphi's Infamy" in bb_s
+        bb_has_meginord = "Meginord's Pride" in bb_s
+        bb_has_blazing_crit = "Blazing Critical" in bb_s
         bb_has_exploit_weakness = "Exploit Weakness" in bb_s
         bb_ab_more_m = (
             1.70
             if (bb_has_uruk or "Armour Demolisher II" in bb_s)
             else (1.50 if "Armour Demolisher I" in bb_s else 1.0)
         )
-        bb_sup_more = 1.50 if bb_has_zerphi else 1.0
+        bb_sup_more = (1.50 if bb_has_zerphi else 1.0) * (1.20 if bb_has_meginord else 1.0)
         bb_cost_m = 1.0
         for _sn in bp.bb_supports:
             if _sn in ("Heft", "Open Wound", "Brutality II", "Pure Brutality", "Exploit Weakness"):
@@ -5918,6 +5964,8 @@ def simulate_v3_build_tier(
         bb_has_perpetual = False
         bb_has_uruk = False
         bb_has_zerphi = False
+        bb_has_meginord = False
+        bb_has_blazing_crit = False
         bb_has_exploit_weakness = False
         bb_ab_more_m = 1.0
         bb_sup_more = 1.0
@@ -5932,13 +5980,15 @@ def simulate_v3_build_tier(
         ss_has_perpetual = "Perpetual Charge" in ss_s
         ss_has_uruk = "Uruk's Smelting" in ss_s
         ss_has_zerphi = "Zerphi's Infamy" in ss_s
+        ss_has_meginord = "Meginord's Pride" in ss_s
+        ss_has_blazing_crit = "Blazing Critical" in ss_s
         ss_has_exploit_weakness = "Exploit Weakness" in ss_s
         ss_ab_more_m = (
             1.70
             if (ss_has_uruk or "Armour Demolisher II" in ss_s)
             else (1.50 if "Armour Demolisher I" in ss_s else 1.0)
         )
-        ss_sup_more = 1.50 if ss_has_zerphi else 1.0
+        ss_sup_more = (1.50 if ss_has_zerphi else 1.0) * (1.20 if ss_has_meginord else 1.0)
         ss_cost_m = 1.0
         for _sn in bp.ss_supports:
             if _sn in ("Heft", "Open Wound", "Brutality II", "Pure Brutality", "Exploit Weakness"):
@@ -5953,6 +6003,8 @@ def simulate_v3_build_tier(
         ss_has_perpetual = False
         ss_has_uruk = False
         ss_has_zerphi = False
+        ss_has_meginord = False
+        ss_has_blazing_crit = False
         ss_has_exploit_weakness = False
         ss_ab_more_m = 1.0
         ss_sup_more = 1.0
@@ -5981,9 +6033,16 @@ def simulate_v3_build_tier(
     rd_has_rapid = "Rapid Attacks II" in rd_s
     rd_has_mom = "Momentum" in rd_s
     rd_has_eff2 = "Efficiency II" in rd_s
+    rd_has_meginord = "Meginord's Pride" in rd_s
+    rd_has_blazing_crit = "Blazing Critical" in rd_s
+    rd_has_uruk = "Uruk's Smelting" in rd_s
+    rd_has_exploit_weakness = "Exploit Weakness" in rd_s
+    rd_ab_more_m = (
+        1.70 if (rd_has_uruk or "Armour Demolisher II" in rd_s) else (1.50 if "Armour Demolisher I" in rd_s else 1.0)
+    )
     rd_cost_m = (1.30 if rd_has_cdr2 else 1.0) * (1.20 if rd_has_mom else 1.0)
     # Heft.txt:49-63, Close_Combat_II.txt:9-16. Use the same 2m pack distance as Cyclone.
-    rd_cost_m *= 1.20 ** len(rd_s & {"Heft", "Brutality II", "Close Combat II"})
+    rd_cost_m *= 1.20 ** len(rd_s & {"Heft", "Brutality II", "Close Combat II", "Exploit Weakness"})
     rd_eff2_more = 0.60 if rd_has_eff2 else 1.0
 
     # Cyclone & Infernal Cry supports (honor explicit bp.cyc_supports / bp.icry_supports!)
@@ -6009,6 +6068,8 @@ def simulate_v3_build_tier(
         cyc_has_ac1 = ("Ancestral Call I" in cyc_s) and (not cyc_has_ac2)
         cyc_has_uruk = "Uruk's Smelting" in cyc_s
         cyc_has_zerphi = "Zerphi's Infamy" in cyc_s
+        cyc_has_meginord = "Meginord's Pride" in cyc_s
+        cyc_has_blazing_crit = "Blazing Critical" in cyc_s
         cyc_has_exploit_weakness = "Exploit Weakness" in cyc_s
         cyc_ab_more_m = (
             1.70
@@ -6056,6 +6117,8 @@ def simulate_v3_build_tier(
         cyc_has_ac1 = False
         cyc_has_uruk = False
         cyc_has_zerphi = False
+        cyc_has_meginord = False
+        cyc_has_blazing_crit = False
         cyc_has_exploit_weakness = False
         cyc_ab_more_m = 1.0
         cyc_eff2_more = 0.60 if (is_maa_early_real or not has_blood_magic) else 1.0
@@ -6069,7 +6132,10 @@ def simulate_v3_build_tier(
         50.0 if cyc_has_zerphi else 0.0
     )
     cyc_boss_vorana_more = (
-        (1.25 if cyc_has_vorana else 1.0) * (cc2_more if cyc_has_cc2 else 1.0) * (1.50 if cyc_has_zerphi else 1.0)
+        (1.25 if cyc_has_vorana else 1.0)
+        * (cc2_more if cyc_has_cc2 else 1.0)
+        * (1.50 if cyc_has_zerphi else 1.0)
+        * (1.20 if cyc_has_meginord else 1.0)
     )
     cyc_as_sup_add = 20.0 if cyc_has_rapid else 0.0
     cyc_extra_fire_sup = 25.0 if cyc_has_fire_att else 0.0
@@ -6123,13 +6189,19 @@ def simulate_v3_build_tier(
         icry_has_tireless = bp.use_icry and ("Tireless" in icry_s)
         icry_has_raging_cry = bp.use_icry and ("Raging Cry" in icry_s)
         icry_has_zerphi = bp.use_icry and ("Zerphi's Infamy" in icry_s)
+        icry_has_echoing_cry = bp.use_icry and ("Echoing Cry" in icry_s)
         icry_eff_m_cfg = 0.60 if "Efficiency II" in icry_s else 1.00
-        icry_cm_cfg = (1.30 if icry_has_cdr2 else 1.0) * (1.20 if icry_has_tireless else 1.0)
+        icry_cm_cfg = (
+            (1.30 if icry_has_cdr2 else 1.0)
+            * (1.20 if icry_has_tireless else 1.0)
+            * (1.50 if icry_has_echoing_cry else 1.0)
+        )
     else:
         icry_has_cdr2 = True
         icry_has_tireless = bp.use_icry and has_blood_magic
         icry_has_raging_cry = False
         icry_has_zerphi = False
+        icry_has_echoing_cry = False
         icry_eff_m_cfg = 0.60 if (not has_blood_magic) else 1.00
         icry_cm_cfg = 1.30 * (1.20 if has_blood_magic else 1.00)
     # Impale active if either Weapon Mastery: Malice (Empowered Impale) OR Impale support on WC/SB!
@@ -6378,6 +6450,38 @@ def simulate_v3_build_tier(
         bc_act_cost = bc_life_cost if has_blood_magic else bc_mana_cost
         bc_added_bp = bc_life_cost * bp_karui_pct if bc_life_cost > 0.0 else 0.0
 
+        # Boss Rending Dash (woven only when `Meginord's Pride` is socketed to inflict `Sundered Armour` on FBA!)
+        _boss_rd_base_lv = {"early": 17, "mid": 19, "late": 19, "chase": 20}[tier_norm]
+        boss_rd_lv = max(1, min(35, int(_boss_rd_base_lv + melee_plus + sword_plus + all_plus)))
+        boss_rd_tbl = RENDING_DASH_FULL[boss_rd_lv]
+        boss_rd_mana_cost, boss_rd_life_cost = _calc_split_skill_cost(
+            float(boss_rd_tbl["mana"]),
+            rd_cost_m,
+            is_attack=True,
+            eff2_more=rd_eff2_more,
+            upfront=True,
+        )
+        boss_rd_cost = boss_rd_life_cost if has_blood_magic else boss_rd_mana_cost
+        boss_rd_added_bp = boss_rd_life_cost * bp_karui_pct if boss_rd_life_cost > 0.0 else 0.0
+        boss_rd_cd = float(boss_rd_tbl["cd_s"]) / max(
+            0.5, 1.0 + ((40.0 if rd_has_cdr2 else 0.0) + tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
+        )
+        _base_ab_phys_pct_pre = (
+            float(bp.armour_break_phys_pct)
+            + float(gg.get("armour_break_phys_pct", 0.0))
+            + float(tst.get("armour_break_phys_pct", 0.0))
+        )
+        _boss_rd_sunder_enabled = bool(
+            rd_has_meginord
+            and getattr(bp, "use_rending_dash", True)
+            and (_base_ab_phys_pct_pre > 1e-9 or bp.enemy_fully_broken_armour)
+        )
+        # Pinnacle Boss Power = 20 (40 with Redblade Banner) -> Meginord's Pride generates 50% MP = 10 (or 20) Glory / 0.5s ICD
+        _meginord_boss_glory_per_hit = 10.0 * (2.0 if gg.get("double_enemy_power", 0.0) > 0.0 else 1.0)
+        any_meginord_boss = bool(
+            wc_has_meginord or bb_has_meginord or ss_has_meginord or cyc_has_meginord or _boss_rd_sunder_enabled
+        )
+
         N_DISC_CYCLES = 48
         WC_SAND_TICKS = 8
         SS_DISK_TICKS = 9
@@ -6514,6 +6618,43 @@ def simulate_v3_build_tier(
             bb_zerphi_glory_v = 0.0
             ss_zerphi_glory_v = 0.0
 
+            # Priority-1 Meginord's Pride (`sup_str.lua:SupportMeginordsPridePlayer`, `Keywords.txt:4442-4446`):
+            # 30 Glory req, builds 50% MP (10 Glory on Pinnacle Boss) per attack hit (0.5s ICD per monster),
+            # strict no-Glory-while-active lockout (`Keywords.txt:4444`), cold opener at 0 Glory!
+            wc_meg_glory_v = 0.0
+            wc_meg_last_g_t = -999.0
+            wc_meg_active_until_t = -1.0
+            wc_meg_blocked_cycles = 0
+            wc_meg_lockout_blocked_hits = 0
+            bb_meg_glory_v = 0.0
+            bb_meg_last_g_t = -999.0
+            bb_meg_active_until_t = -1.0
+            bb_meg_blocked_cycles = 0
+            ss_meg_glory_v = 0.0
+            ss_meg_last_g_t = -999.0
+            ss_meg_active_until_t = -1.0
+            cyc_meg_glory_v = 0.0
+            cyc_meg_last_g_t = -999.0
+            cyc_meg_blocked_cycles = 0
+            rd_meg_glory_v = 0.0
+            rd_meg_last_g_t = -999.0
+            rd_meg_active_until_t = -1.0
+            rd_meg_casts = 0
+            rd_meg_blocked_checks = 0
+            next_rd_boss_t = 0.0
+
+            # Priority-1 Vampirism (`sup_dex.lua:SupportVampirismPlayer`, `Keywords.txt:7172-7188`):
+            # Chronological 6.0s cooldown Vampiric Boost (+30% more Phys & 30% Phys Life Leech on boosted Strikes!)
+            wc_next_vamp_t = 0.0
+            wc_vamp_boosted_casts = 0
+            wc_vamp_total_casts = 0
+
+            # Priority-1 Echoing Cry (`sup_str.lua:SupportEchoingCryPlayer`):
+            # Requires 10.0m movement before use (`skill_unusable_until_moved_X_distance = 100`); echoes 2x at 1.3s!
+            icry_dist_moved_m = 0.0
+            icry_echo_blocked_cycles = 0
+            icry_echo_total_echoes = 0
+
             # Real Combo Finisher II 8-stack counter (6.0s expiry, reset on weapon swap!)
             combo_stacks = 0
             combo_expiry_t = -1.0
@@ -6549,6 +6690,7 @@ def simulate_v3_build_tier(
                     icry_zerphi_glory_v, \
                     bb_zerphi_glory_v, \
                     ss_zerphi_glory_v
+                nonlocal wc_meg_glory_v, bb_meg_glory_v, ss_meg_glory_v, cyc_meg_glory_v, rd_meg_glory_v
                 if glory_passive_s > 0.0 and t_to > glory_t_cur + 1e-12:
                     t_g0 = glory_t_cur
                     dt_g = t_to - t_g0
@@ -6564,6 +6706,24 @@ def simulate_v3_build_tier(
                         t_wc_g0 = max(t_g0, wc_active_until_t)
                         if t_to > t_wc_g0 + 1e-12:
                             wc_zerphi_glory_v = min(50.0, wc_zerphi_glory_v + glory_passive_s * (t_to - t_wc_g0))
+                    if wc_has_meginord and not wc_channeling_now:
+                        t_wm_g0 = max(t_g0, wc_meg_active_until_t)
+                        if t_to > t_wm_g0 + 1e-12:
+                            wc_meg_glory_v = min(30.0, wc_meg_glory_v + glory_passive_s * (t_to - t_wm_g0))
+                    if bb_has_meginord:
+                        t_bm_g0 = max(t_g0, bb_meg_active_until_t)
+                        if t_to > t_bm_g0 + 1e-12:
+                            bb_meg_glory_v = min(30.0, bb_meg_glory_v + glory_passive_s * (t_to - t_bm_g0))
+                    if ss_has_meginord:
+                        t_sm_g0 = max(t_g0, ss_meg_active_until_t)
+                        if t_to > t_sm_g0 + 1e-12:
+                            ss_meg_glory_v = min(30.0, ss_meg_glory_v + glory_passive_s * (t_to - t_sm_g0))
+                    if cyc_has_meginord and not cyc_channeling_now:
+                        cyc_meg_glory_v = min(30.0, cyc_meg_glory_v + glory_passive_s * dt_g)
+                    if _boss_rd_sunder_enabled:
+                        t_rm_g0 = max(t_g0, rd_meg_active_until_t)
+                        if t_to > t_rm_g0 + 1e-12:
+                            rd_meg_glory_v = min(30.0, rd_meg_glory_v + glory_passive_s * (t_to - t_rm_g0))
                     if cyc_has_zerphi and not cyc_channeling_now:
                         cyc_zerphi_glory_v = min(50.0, cyc_zerphi_glory_v + glory_passive_s * dt_g)
                     if icry_has_zerphi:
@@ -6751,6 +6911,9 @@ def simulate_v3_build_tier(
                 nonlocal wb_glory_v, wb_last_g_t, rage_v, rage_last_g_t, rage_t_cur, rage_area, last_popped_t
                 nonlocal wc_zerphi_glory_v, wc_zerphi_last_g_t, wc_zerphi_other_life_cur, wc_zerphi_lockout_blocked_life
                 nonlocal cyc_zerphi_glory_v, icry_zerphi_glory_v, bb_zerphi_glory_v, ss_zerphi_glory_v
+                nonlocal wc_meg_glory_v, wc_meg_last_g_t, wc_meg_lockout_blocked_hits
+                nonlocal bb_meg_glory_v, bb_meg_last_g_t, ss_meg_glory_v, ss_meg_last_g_t
+                nonlocal cyc_meg_glory_v, cyc_meg_last_g_t, rd_meg_glory_v, rd_meg_last_g_t
                 while True:
                     has_sb_tick = sb_active_start >= 0.0 and sb_next_tick_t <= t_lim and sb_next_tick_t < sb_until_t
                     has_heap_ev = bool(ev_heap) and ev_heap[0][0] <= t_lim
@@ -6870,6 +7033,8 @@ def simulate_v3_build_tier(
                                 _z_life_ev = bc_life_cost
                             elif ev_k == "cost_wc":
                                 _z_life_ev = wc_life_cost
+                            elif ev_k == "cost_rd":
+                                _z_life_ev = boss_rd_life_cost
                             if _z_life_ev > 1e-12:
                                 _z_g_gain = 0.05 * _z_life_ev
                                 if wc_has_zerphi and ev_k != "cost_wc":
@@ -6915,6 +7080,47 @@ def simulate_v3_build_tier(
                                     gv = glory_v + 10.0
                                     glory_v = min(gv, sb_glory_req)
                                     last_g_t = ev_t
+                                if any_meginord_boss:
+                                    # Priority-1 Meginord's Pride (`sup_str.lua:SupportMeginordsPridePlayer`, `Keywords.txt:4442-4446`):
+                                    # 50% MP Glory per attack hit (0.5s/monster ICD), strictly blocked while any instance is active!
+                                    if wc_has_meginord:
+                                        if wc_channeling_now or ev_t < wc_meg_active_until_t - 1e-9:
+                                            wc_meg_lockout_blocked_hits += 1
+                                        elif (ev_t - wc_meg_last_g_t) >= 0.50 - 1e-9:
+                                            if wc_meg_last_g_t > -100.0 and (ev_t - wc_meg_last_g_t) > 15.0:
+                                                wc_meg_glory_v = max(
+                                                    0.0, wc_meg_glory_v - 2.0 * ((ev_t - wc_meg_last_g_t) - 15.0)
+                                                )
+                                            wc_meg_glory_v = min(30.0, wc_meg_glory_v + _meginord_boss_glory_per_hit)
+                                            wc_meg_last_g_t = ev_t
+                                    if (
+                                        bb_has_meginord
+                                        and ev_t >= bb_meg_active_until_t - 1e-9
+                                        and (ev_t - bb_meg_last_g_t) >= 0.50 - 1e-9
+                                    ):
+                                        bb_meg_glory_v = min(30.0, bb_meg_glory_v + _meginord_boss_glory_per_hit)
+                                        bb_meg_last_g_t = ev_t
+                                    if (
+                                        ss_has_meginord
+                                        and ev_t >= ss_meg_active_until_t - 1e-9
+                                        and (ev_t - ss_meg_last_g_t) >= 0.50 - 1e-9
+                                    ):
+                                        ss_meg_glory_v = min(30.0, ss_meg_glory_v + _meginord_boss_glory_per_hit)
+                                        ss_meg_last_g_t = ev_t
+                                    if (
+                                        cyc_has_meginord
+                                        and (not cyc_channeling_now)
+                                        and (ev_t - cyc_meg_last_g_t) >= 0.50 - 1e-9
+                                    ):
+                                        cyc_meg_glory_v = min(30.0, cyc_meg_glory_v + _meginord_boss_glory_per_hit)
+                                        cyc_meg_last_g_t = ev_t
+                                    if (
+                                        _boss_rd_sunder_enabled
+                                        and ev_t >= rd_meg_active_until_t - 1e-9
+                                        and (ev_t - rd_meg_last_g_t) >= 0.50 - 1e-9
+                                    ):
+                                        rd_meg_glory_v = min(30.0, rd_meg_glory_v + _meginord_boss_glory_per_hit)
+                                        rd_meg_last_g_t = ev_t
                                 r_gain = cyc_rage_gain if ev_k == "cyc_hit" else rage_on_hit_ws2
                                 if r_gain > 0.0 and (ev_t - rage_last_g_t) >= rage_icd_m:
                                     rv = rage_v + r_gain
@@ -7048,9 +7254,13 @@ def simulate_v3_build_tier(
                 )
                 if eff_use_bb:
                     _bb_z_ok = (not bb_has_zerphi) or (bb_zerphi_glory_v >= 50.0 - 1e-9)
-                    if _bb_z_ok:
+                    _bb_m_ok = (not bb_has_meginord) or (bb_meg_glory_v >= 30.0 - 1e-9)
+                    if _bb_z_ok and _bb_m_ok:
                         if bb_has_zerphi and pb > 1e-9:
                             bb_zerphi_glory_v = 0.0
+                        if bb_has_meginord and pb > 1e-9:
+                            bb_meg_glory_v = 0.0
+                            bb_meg_active_until_t = t_cur_s + blood_blade_t_now
                         _combo_check_swap(t_cur_s, 2)
                         _push_ev(t_cur_s, "cost_bb", blood_blade_cost * pb, False, ci)
                         if pb > 1e-9:
@@ -7063,6 +7273,8 @@ def simulate_v3_build_tier(
                                 _combo_record_hit(t_cur_s + 0.35 * blood_blade_t_now, 2)
                                 _combo_record_hit(t_cur_s + 0.75 * blood_blade_t_now, 2)
                             t_cur_s += blood_blade_t_now  # FULL animation duration (NEVER shrunk by * pb!)
+                    elif not _bb_m_ok:
+                        bb_meg_blocked_cycles += 1
                 _advance_state_to(t_cur_s, ci)
                 # Causal Sniper's Mark before Cyclone on cold opener (0 Frenzy) or when ready on Sand/Blood Stance builds
                 # so Cyclone's first Critical Hit pops Mark and grants +3 Frenzy Charges BEFORE Sand Scour / Bloodied Blade!
@@ -7158,12 +7370,18 @@ def simulate_v3_build_tier(
                 bw_i = 0
                 extra_glory_wait_i = 0.0
                 cyc_zerphi_ready_i = (not cyc_has_zerphi) or (cyc_zerphi_glory_v >= 50.0 - 1e-9)
-                if not cyc_zerphi_ready_i:
-                    cyc_zerphi_blocked_cycles += 1
+                cyc_meg_ready_i = (not cyc_has_meginord) or (cyc_meg_glory_v >= 30.0 - 1e-9)
+                if not (cyc_zerphi_ready_i and cyc_meg_ready_i):
+                    if not cyc_zerphi_ready_i:
+                        cyc_zerphi_blocked_cycles += 1
+                    if not cyc_meg_ready_i:
+                        cyc_meg_blocked_cycles += 1
                     wt_i = 0.0
                 else:
                     if cyc_has_zerphi:
                         cyc_zerphi_glory_v = 0.0
+                    if cyc_has_meginord:
+                        cyc_meg_glory_v = 0.0
                     _advance_state_to(t_cyc_start, ci)
                     cyc_channeling_now = True
                     cyc_chan_credited_t = t_cyc_start
@@ -7261,6 +7479,37 @@ def simulate_v3_build_tier(
                                     break
                             extra_glory_wait_i = max(0.0, wt_i - base_wt_before_zerphi)
                         wc_zerphi_extra_waits.append(extra_glory_wait_i)
+                    if wc_has_meginord and wc_meg_glory_v < 30.0 - 1e-9:
+                        # Honest Meginord's Pride 30-Glory cadence: extend Cyclone weave chronologically if needed
+                        # to hit 30 Glory strictly AFTER Worldcutter's previous active lockout (`wc_meg_active_until_t`)!
+                        _meg_max_ext_t = wt_i + 10.0
+                        while wc_meg_glory_v < 30.0 - 1e-9 and wt_i < _meg_max_ext_t - 1e-9:
+                            _wt_step_m = min(_meg_max_ext_t, wt_i + 0.55)
+                            while tk < _wt_step_m - 1e-9 or (has_bw and tw < _wt_step_m - 1e-9):
+                                if tk <= tw and tk < _wt_step_m - 1e-9:
+                                    t_hit = t_cyc_start + tk
+                                    dt_cyc_cost = max(0.0, tk - cyc_sustain_wt_credited)
+                                    cyc_sustain_wt_credited = tk
+                                    _push_ev(t_hit, "cyc_hit", dt_cyc_cost * cyc_cost_s, True, ci)
+                                    _combo_record_hit(t_hit, cyc_ws_id)
+                                    _advance_state_to(t_hit, ci)
+                                    if has_bereks_grip or (t_hit <= bc_ground_until_t + 1e-9):
+                                        ch_ele_i += 1
+                                        cyc_last_ele_hit_t = t_hit
+                                    _, eff_as_cyc_now, _, _, _, _ = _eff_as_now(t_hit)
+                                    ch_i += 1
+                                    tk += 1.0 / max(1.0, agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * eff_as_cyc_now)
+                                elif has_bw and tw < _wt_step_m - 1e-9:
+                                    t_wv = t_cyc_start + tw
+                                    _push_ev(t_wv, "cyc_wave", pb * 0.65, True, ci)
+                                    _advance_state_to(t_wv, ci)
+                                    _, eff_as_wv, _, _, _, _ = _eff_as_now(t_wv)
+                                    bw_i += 1
+                                    tw += 0.62 / max(0.5, eff_as_wv)
+                                else:
+                                    break
+                            wt_i = _wt_step_m
+                            _advance_state_to(t_cyc_start + wt_i, ci)
                     if wt_i > cyc_sustain_wt_credited + 1e-12:
                         _push_ev(
                             t_cyc_start + wt_i,
@@ -7272,6 +7521,9 @@ def simulate_v3_build_tier(
                         cyc_sustain_wt_credited = wt_i
                     _advance_state_to(t_cyc_start + wt_i, ci)
                     cyc_channeling_now = False
+                    if icry_has_echoing_cry:
+                        # On a melee boss (staying within cc2_dist_m), Cyclone repositioning covers ~1.5m/s max
+                        icry_dist_moved_m += wt_i * min(1.5, cyc_spin_mps * 0.40)
                 t_cur_s = t_cyc_start + wt_i
                 cyc_is_shock_ele_i = ch_ele_i > 0
                 if cyc_last_ele_hit_t >= 0.0:
@@ -7280,12 +7532,16 @@ def simulate_v3_build_tier(
                 t_ss = t_cur_s
                 if eff_use_ss:
                     _ss_z_ok = (not ss_has_zerphi) or (ss_zerphi_glory_v >= 50.0 - 1e-9)
-                    if _ss_z_ok:
+                    _ss_m_ok = (not ss_has_meginord) or (ss_meg_glory_v >= 30.0 - 1e-9)
+                    if _ss_z_ok and _ss_m_ok:
                         if ss_has_zerphi:
                             ss_zerphi_glory_v = 0.0
                         _, _, _, eff_as_ss_now, _, _ = _eff_as_now(t_cur_s)
                         # Sand Scour exact PoE2 1.0 timing: (1/A + 0.25) / S
                         sand_scour_t_now = M.skill_base_attack_time_s("Sand Scour", agg["weapon_aps"], eff_as_ss_now)
+                        if ss_has_meginord:
+                            ss_meg_glory_v = 0.0
+                            ss_meg_active_until_t = t_ss + max(sand_scour_t_now, 0.15 * SS_DISK_TICKS)
                         ss_c += 1
                         _combo_check_swap(t_ss, 2)
                         _push_ev(t_ss, "ss_hit", sand_scour_cost, False, ci)
@@ -7299,6 +7555,38 @@ def simulate_v3_build_tier(
                         sand_scour_t_now = 0.0
                 else:
                     sand_scour_t_now = 0.0
+                # Boss Rending Dash weave when `Meginord's Pride` is socketed to inflict `Sundered Armour` (+25% Phys taken)
+                # on a Fully Armour Broken boss! Cast BEFORE Infernal Cry so it NEVER steals Infernal Cry empowerment from Worldcutter!
+                _advance_state_to(t_cur_s, ci)
+                if _boss_rd_sunder_enabled and t_cur_s >= next_rd_boss_t - 1e-9:
+                    if rd_meg_glory_v >= 30.0 - 1e-9:
+                        rd_meg_glory_v = 0.0
+                        _, _, _, _, fr_spd_rd, _ = _eff_as_now(t_cur_s)
+                        wb_as_rd = 25.0 if (use_war_banner and wb_last_ws <= t_cur_s < wb_last_we) else 0.0
+                        eff_as_rd_b = max(
+                            0.5, 1.0 + (tot_inc_as + (20.0 if rd_has_rapid else 0.0) + wb_as_rd + fr_spd_rd) * 0.01
+                        )
+                        rd_cast_t_b = 1.0 / max(0.5, agg["weapon_aps"] * 0.90 * eff_as_rd_b)
+                        _combo_check_swap(t_cur_s, 2)
+                        _push_ev(t_cur_s, "cost_rd", boss_rd_cost, False, ci)
+                        _push_ev(t_cur_s + 0.50 * rd_cast_t_b, "rd_hit", 1.0, False, ci)
+                        _combo_record_hit(t_cur_s + 0.50 * rd_cast_t_b, 2)
+                        rd_meg_active_until_t = t_cur_s + max(rd_cast_t_b, 0.55)
+                        rd_meg_casts += 1
+                        # Re-apply cleanly across FBA windows (on RD CD if Exploit Weakness consumes FBA, else ~8s cadence)
+                        _any_ew_b = bool(
+                            wc_has_exploit_weakness
+                            or sb_has_exploit_weakness
+                            or bb_has_exploit_weakness
+                            or ss_has_exploit_weakness
+                            or cyc_has_exploit_weakness
+                        )
+                        _rd_refresh_s = boss_rd_cd if (_any_ew_b or ci == 0) else max(boss_rd_cd, 7.5)
+                        next_rd_boss_t = t_cur_s + _rd_refresh_s
+                        t_cur_s += rd_cast_t_b
+                        _advance_state_to(t_cur_s, ci)
+                    else:
+                        rd_meg_blocked_checks += 1
                 is_emp_i = False
                 icry_win_i: tuple[float, float] | None = None
                 if bp.use_icry and t_cur_s >= next_icry_t - 1e-9:
@@ -7311,9 +7599,12 @@ def simulate_v3_build_tier(
                     else:
                         _advance_state_to(t_cur_s, ci)
                         _icry_z_ok = (not icry_has_zerphi) or (icry_zerphi_glory_v >= 50.0 - 1e-9)
-                        if _icry_z_ok:
+                        _icry_echo_ok = (not icry_has_echoing_cry) or (icry_dist_moved_m >= 10.0 - 1e-9)
+                        if _icry_z_ok and _icry_echo_ok:
                             if icry_has_zerphi:
                                 icry_zerphi_glory_v = 0.0
+                            if icry_has_echoing_cry:
+                                icry_dist_moved_m = 0.0
                             is_emp_i = True
                             icry_c += 1
                             if use_ws1_ruin:
@@ -7326,11 +7617,19 @@ def simulate_v3_build_tier(
                             )
                             _push_ev(t_cur_s, "cost_icry", icry_full_cost, True, ci)
                             icry_times.append(t_cur_s)
+                            if icry_has_echoing_cry:
+                                # Echoing Cry (`sup_str.lua:SupportEchoingCryPlayer`): 2 echoes at 1.3s intervals
+                                _push_ev(t_cur_s + 1.30, "cost_icry", 0.0, True, ci)
+                                _push_ev(t_cur_s + 2.60, "cost_icry", 0.0, True, ci)
+                                icry_echo_total_echoes += 2
                             next_icry_t = t_cur_s + icry_cd
                             icry_win_i = (t_cur_s, t_cur_s + icry_cast_now)
                             t_cur_s += icry_cast_now
                         else:
-                            icry_zerphi_blocked_cycles += 1
+                            if not _icry_z_ok:
+                                icry_zerphi_blocked_cycles += 1
+                            if not _icry_echo_ok:
+                                icry_echo_blocked_cycles += 1
                 if eff_use_smark and (not has_mark_i) and t_cur_s >= next_smark_t - 1e-9:
                     has_mark_i = True
                     if squire_auto_smark:
@@ -7361,16 +7660,28 @@ def simulate_v3_build_tier(
                 combo_stacks_at_wc.append(combo_at_wc)
                 wc_hg_ready_i = (not wc_has_hourglass) or (t_cur_s >= wc_next_hg_cd_t - 1e-9)
                 wc_zerphi_ready_i = (not wc_has_zerphi) or (wc_zerphi_glory_v >= 50.0 - 1e-9)
+                wc_meg_ready_i = (not wc_has_meginord) or (wc_meg_glory_v >= 30.0 - 1e-9)
                 wc_cast_performed_i = (
-                    (combo_ready_i or (not wc_has_combo_finisher)) and wc_hg_ready_i and wc_zerphi_ready_i
+                    (combo_ready_i or (not wc_has_combo_finisher))
+                    and wc_hg_ready_i
+                    and wc_zerphi_ready_i
+                    and wc_meg_ready_i
                 )
                 wc_rf2_m_i = 1.0
+                wc_vamp_boosted_i = False
                 if wc_cast_performed_i:
                     wc_c += 1
+                    wc_vamp_total_casts += 1
+                    if wc_has_vampirism and t_cur_s >= wc_next_vamp_t - 1e-9:
+                        wc_vamp_boosted_i = True
+                        wc_vamp_boosted_casts += 1
+                        wc_next_vamp_t = t_cur_s + 6.0
                     if wc_has_zerphi:
                         wc_zerphi_glory_v = 0.0
                         wc_zerphi_other_life_per_cyc.append(wc_zerphi_other_life_cur)
                         wc_zerphi_other_life_cur = 0.0
+                    if wc_has_meginord:
+                        wc_meg_glory_v = 0.0
                     if wc_has_combo_finisher and combo_ready_i:
                         combo_ready_cycles += 1
                         combo_stacks = 0  # Combo Finisher II consumes all Combo stacks on release!
@@ -7401,7 +7712,7 @@ def simulate_v3_build_tier(
                         sn_kind = "wc_sand_emp" if is_emp_i else "wc_sand_un"
                         for sn_i in range(WC_SAND_TICKS):
                             _push_ev(t_rel + 0.15 * (sn_i + 1), sn_kind, ps, False, ci)
-                    if wc_has_zerphi:
+                    if wc_has_zerphi or wc_has_meginord:
                         # Keywords.txt:4444 ("You cannot gain Glory for a Skill while any instance of that Skill is active"):
                         # Lock Worldcutter Glory during BOTH its channel (`t_cur_s .. t_rel`) AND its lingering
                         # Blood Ground (`8.0s`, `Worldcutter.txt:70`) or Sandstorm wind wall
@@ -7412,7 +7723,10 @@ def simulate_v3_build_tier(
                             wc_linger_lockout_s = 0.15 * WC_SAND_TICKS
                         else:
                             wc_linger_lockout_s = 0.0
-                        wc_active_until_t = t_rel + wc_linger_lockout_s
+                        if wc_has_zerphi:
+                            wc_active_until_t = t_rel + wc_linger_lockout_s
+                        if wc_has_meginord:
+                            wc_meg_active_until_t = t_rel + wc_linger_lockout_s
                         wc_channeling_now = True
                         _advance_state_to(t_rel, ci)
                         wc_channeling_now = False
@@ -7422,6 +7736,8 @@ def simulate_v3_build_tier(
                         wc_hg_blocked_cycles += 1
                     if not wc_zerphi_ready_i:
                         wc_zerphi_blocked_cycles += 1
+                    if not wc_meg_ready_i:
+                        wc_meg_blocked_cycles += 1
                     # Hard cast gate blocked Worldcutter: 0 cost, 0 animation, 0 strikes, 0 sand waves!
                     wc_swing_t_now = 0.0
                     wc_burg_now = 1.0
@@ -7451,6 +7767,7 @@ def simulate_v3_build_tier(
                         "wc_swing_t": wc_swing_t_now,
                         "wc_burgeon_m": wc_burg_now,
                         "wc_rf2_m": wc_rf2_m_i,
+                        "wc_vamp_boosted": wc_vamp_boosted_i,
                         "cyc_rf2_m": cyc_rf2_m_i,
                         "cyc_ac_boosted": cyc_ac_boosted_i,
                         "combo_ready": combo_ready_i,
@@ -7998,6 +8315,33 @@ def simulate_v3_build_tier(
                     "icry_zerphi_blocked_cycles": icry_zerphi_blocked_cycles,
                     "sb_glory_req": sb_glory_req,
                 },
+                "meginord_diag": {
+                    "any_meginord_boss": any_meginord_boss,
+                    "wc_has_meginord": wc_has_meginord,
+                    "bb_has_meginord": bb_has_meginord,
+                    "rd_has_meginord": rd_has_meginord,
+                    "boss_rd_sunder_enabled": _boss_rd_sunder_enabled,
+                    "rd_meg_casts": rd_meg_casts,
+                    "rd_meg_blocked_checks": rd_meg_blocked_checks,
+                    "wc_meg_blocked_cycles": wc_meg_blocked_cycles,
+                    "wc_meg_lockout_blocked_hits": wc_meg_lockout_blocked_hits,
+                    "bb_meg_blocked_cycles": bb_meg_blocked_cycles,
+                    "cyc_meg_blocked_cycles": cyc_meg_blocked_cycles,
+                },
+                "vampirism_diag": {
+                    "wc_has_vampirism": wc_has_vampirism,
+                    "wc_vamp_boosted_casts": wc_vamp_boosted_casts,
+                    "wc_vamp_total_casts": wc_vamp_total_casts,
+                    "wc_vamp_uptime": round(wc_vamp_boosted_casts / max(1, wc_vamp_total_casts), 4)
+                    if wc_has_vampirism
+                    else 0.0,
+                },
+                "echoing_cry_diag": {
+                    "icry_has_echoing_cry": icry_has_echoing_cry,
+                    "icry_casts": icry_c,
+                    "icry_echo_total_echoes": icry_echo_total_echoes,
+                    "icry_echo_blocked_cycles": icry_echo_blocked_cycles,
+                },
             }
 
         def _solve_fp(
@@ -8085,6 +8429,75 @@ def simulate_v3_build_tier(
             _bw_boss_charges_10s = min(CRADLE_MAX_CHARGES, _bw_boss_life_pct_10s * CRADLE_CHARGES_PER_LIFE_PCT)
             _bw_boss_extra_phys_pct = float(math.floor(_bw_boss_charges_10s / 10.0))
 
+        # Priority-1 Blazing Critical (`sup_int.lua:SupportBlazingCriticalPlayer`):
+        # "Attacks Gain 15% of Damage as Fire Damage for 5 seconds on Critically Hitting with Supported Skills."
+        # Compute exact causal 5.0s rolling crit-window uptime over `all_events` (0% before Hit 1, 0% under RT!).
+        _any_blazing_boss = bool(
+            wc_has_blazing_crit
+            or cyc_has_blazing_crit
+            or bb_has_blazing_crit
+            or ss_has_blazing_crit
+            or sb_has_blazing_crit
+            or (rd_has_blazing_crit and _boss_rd_sunder_enabled)
+        )
+        _blazing_boss_uptime = 0.0
+        if _any_blazing_boss and (not rt_active) and p_crit > 1e-6:
+            _bc_src_kinds: set[str] = set()
+            if cyc_has_blazing_crit:
+                _bc_src_kinds.update(("cyc_hit", "cyc_wave"))
+            if wc_has_blazing_crit:
+                _bc_src_kinds.update(("wc_strike", "wc_sand_emp", "wc_sand_un"))
+            if ss_has_blazing_crit:
+                _bc_src_kinds.update(("ss_hit", "ss_disk"))
+            if bb_has_blazing_crit:
+                _bc_src_kinds.update(("bb_hit", "bb_expl"))
+            if sb_has_blazing_crit:
+                _bc_src_kinds.add("sb_hit")
+            if rd_has_blazing_crit and _boss_rd_sunder_enabled:
+                _bc_src_kinds.add("rd_hit")
+            _bc_all_hit_kinds = frozenset(
+                {
+                    "wc_strike",
+                    "wc_sand_emp",
+                    "wc_sand_un",
+                    "cyc_hit",
+                    "cyc_wave",
+                    "ss_hit",
+                    "ss_disk",
+                    "bb_hit",
+                    "bb_expl",
+                    "sb_hit",
+                    "rd_hit",
+                }
+            )
+            _bc_crit_p_base = max(0.0, min(1.0, float(hit_chance) * float(p_crit)))
+            _bc_q: deque[tuple[float, float]] = deque()
+            _bc_sum_p = 0.0
+            _bc_n_hits = 0
+            for _ev_t_b, _ev_k_b, _, _, _ in all_events:
+                while _bc_q and _bc_q[0][0] <= _ev_t_b + 1e-9:
+                    _bc_q.popleft()
+                if _ev_k_b in _bc_all_hit_kinds:
+                    if not _bc_q:
+                        _p_bc_now = 0.0
+                    else:
+                        _q_nc_b = 1.0
+                        for _, _q_i_b in _bc_q:
+                            _q_nc_b *= _q_i_b
+                        _p_bc_now = max(0.0, min(1.0, 1.0 - _q_nc_b))
+                    _bc_sum_p += _p_bc_now
+                    _bc_n_hits += 1
+                if _ev_k_b in _bc_src_kinds:
+                    _p_src_c = _bc_crit_p_base * (
+                        wc_crit_chance_more
+                        if _ev_k_b.startswith("wc_")
+                        else (sb_crit_chance_more if _ev_k_b == "sb_hit" else 1.0)
+                    )
+                    _bc_q.append((_ev_t_b + 5.0, max(0.0, 1.0 - min(1.0, _p_src_c))))
+            if _bc_n_hits > 0:
+                _blazing_boss_uptime = _bc_sum_p / float(_bc_n_hits)
+        _blazing_boss_extra_fire_pct = 15.0 * _blazing_boss_uptime
+
         def _build_phase_unit_hits(enemy_low_life: bool, enemy_bleed_frac: float, extra_inc_val: float = 0.0) -> dict:
             _cf_map: dict[str, float] = {}
 
@@ -8094,6 +8507,8 @@ def simulate_v3_build_tier(
                 kw.setdefault("fully_broken_armour", bp.enemy_fully_broken_armour)
                 if _bw_boss_extra_phys_pct > 0.0:
                     kw.setdefault("bloodwell_extra_phys_pct", _bw_boss_extra_phys_pct)
+                if _blazing_boss_extra_fire_pct > 1e-9:
+                    kw["extra_fire_bonus"] = float(kw.get("extra_fire_bonus", 0.0)) + _blazing_boss_extra_fire_pct
                 kw["defer_armour"] = True
                 res_eh = eval_damage_hit(*a, **kw)
                 if cold_leech_enabled and _cf_key:
@@ -8527,6 +8942,49 @@ def simulate_v3_build_tier(
                 if bp.use_sandblast
                 else (0.0, 0.0, 0.0)
             )
+            rd_boss_more = (
+                (1.20 if rd_has_meginord else 1.0)
+                * (1.40 if rd_has_mom else 1.0)
+                * (cc2_more if "Close Combat II" in rd_s else 1.0)
+            )
+            rd_u = (
+                _eh(
+                    float(boss_rd_tbl["ad_pct"]),
+                    rd_boss_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    False,
+                    added_bp_phys=boss_rd_added_bp,
+                    is_boss=True,
+                    **setup_hit_mods(rd_s),
+                    heft_max_phys="Heft" in rd_s,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                )
+                if _boss_rd_sunder_enabled
+                else (0.0, 0.0, 0.0)
+            )
+            rd_e = (
+                _eh(
+                    float(boss_rd_tbl["ad_pct"]),
+                    rd_boss_more,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    True,
+                    added_bp_phys=boss_rd_added_bp,
+                    is_boss=True,
+                    **setup_hit_mods(rd_s),
+                    heft_max_phys="Heft" in rd_s,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                )
+                if _boss_rd_sunder_enabled
+                else (0.0, 0.0, 0.0)
+            )
             return {
                 "wc_st_e": wc_st_e,
                 "wc_st_u": wc_st_u,
@@ -8560,6 +9018,8 @@ def simulate_v3_build_tier(
                 "bw_e_el": bw_e_el,
                 "sb_u": sb_u,
                 "sb_e": sb_e,
+                "rd_u": rd_u,
+                "rd_e": rd_e,
             }
 
         # P2-14: Exact per-event `ev_timed_inc` via linear affine (base@0 + (ev_timed_inc/100) * slope@100)!
@@ -8664,14 +9124,19 @@ def simulate_v3_build_tier(
         dynamic_ab_active = bool(
             (not bp.enemy_fully_broken_armour) and base_ab_phys_pct > 1e-9 and eff_boss_armour > 1e-9
         )
-        _slot_ab_cfg: tuple[tuple[bool, bool, float], ...] = (
-            (wc_has_uruk, wc_has_exploit_weakness, wc_ab_more_m),  # 0: SLOT_WC
-            (bb_has_uruk, bb_has_exploit_weakness, bb_ab_more_m),  # 1: SLOT_BB
-            (cyc_has_uruk, cyc_has_exploit_weakness, cyc_ab_more_m),  # 2: SLOT_CYC
-            (ss_has_uruk, ss_has_exploit_weakness, ss_ab_more_m),  # 3: SLOT_SS
-            (sb_has_uruk, sb_has_exploit_weakness, sb_ab_more_m),  # 4: SLOT_SB
+        _ab_or_sunder_active = bool(dynamic_ab_active or (bp.enemy_fully_broken_armour and any_meginord_boss))
+        # (has_uruk, has_exploit_weakness, ab_more_mult, has_meginord)
+        _slot_ab_cfg: tuple[tuple[bool, bool, float, bool], ...] = (
+            (wc_has_uruk, wc_has_exploit_weakness, wc_ab_more_m, wc_has_meginord),  # 0: SLOT_WC
+            (bb_has_uruk, bb_has_exploit_weakness, bb_ab_more_m, bb_has_meginord),  # 1: SLOT_BB
+            (cyc_has_uruk, cyc_has_exploit_weakness, cyc_ab_more_m, cyc_has_meginord),  # 2: SLOT_CYC
+            (ss_has_uruk, ss_has_exploit_weakness, ss_ab_more_m, ss_has_meginord),  # 3: SLOT_SS
+            (sb_has_uruk, sb_has_exploit_weakness, sb_ab_more_m, False),  # 4: SLOT_SB
+            (rd_has_uruk, rd_has_exploit_weakness, rd_ab_more_m, rd_has_meginord),  # 5: SLOT_RD
         )
-        any_uruk_socketed = bool(wc_has_uruk or bb_has_uruk or cyc_has_uruk or ss_has_uruk or sb_has_uruk)
+        any_uruk_socketed = bool(
+            wc_has_uruk or bb_has_uruk or cyc_has_uruk or ss_has_uruk or sb_has_uruk or rd_has_uruk
+        )
 
         def _resolve_hit_with_armour(
             e_np: float,
@@ -8713,7 +9178,10 @@ def simulate_v3_build_tier(
         boss_icry_has_ruin = ws1_has_ruin if use_ws1_ruin else ws2_has_ruin
         # Infernal_Cry.txt:52-53 ("1 Attack per 10 enemy Power, counting up to 50 Power"), Keywords.txt:952
         # (Unique = 20 Power), Redblade_Banner.txt ("Enemies in your Presence have double Power" -> 40 -> 4 charges).
+        # Echoing Cry (`sup_str.lua:SupportEchoingCryPlayer`): 50% less Monster Power counted!
         _unique_power = 20 * (2 if gg.get("double_enemy_power", 0.0) > 0.0 else 1)
+        if icry_has_echoing_cry:
+            _unique_power = _unique_power // 2
         base_icry_emp_charges = min(50, _unique_power) // 10
         max_emp_charges = base_icry_emp_charges + (1 if boss_icry_has_ruin else 0)
 
@@ -8853,7 +9321,8 @@ def simulate_v3_build_tier(
                 if (
                     any_impale_active
                     and (not disable_ele_shock)
-                    and (not dynamic_ab_active)
+                    and (not _ab_or_sunder_active)
+                    and (not wc_has_vampirism)
                     and (not is_dw)
                     and phase_mode in ("high", "low")
                 )
@@ -8872,7 +9341,8 @@ def simulate_v3_build_tier(
                 if (
                     any_impale_active
                     and (not disable_ele_shock)
-                    and (not dynamic_ab_active)
+                    and (not _ab_or_sunder_active)
+                    and (not wc_has_vampirism)
                     and (not is_dw)
                     and phase_mode in ("high", "low")
                 )
@@ -8926,7 +9396,9 @@ def simulate_v3_build_tier(
             imp_lib = _imp_mod._ACCEL_LIB if _imp_mod._ACCEL_TRIED else _imp_mod._load_impale_accel()
             use_cpp_event_pass = (
                 _USE_CPP_EVENT_PASS
-                and (not dynamic_ab_active)
+                and (not _ab_or_sunder_active)
+                and (not any_meginord_boss)
+                and (not wc_has_vampirism)
                 and imp_lib is not None
                 and (
                     not any_impale_active
@@ -9089,10 +9561,14 @@ def simulate_v3_build_tier(
             cur_ev_idx = 0
             cur_ev_t = 0.0
             leech_cap_v = M.LEECH_HIT_DAMAGE_CAP if track_leech_pass else 0.0
-            # Chronological dynamic Armour Break / Uruk's Smelting / Exploit Weakness state
+            # Chronological dynamic Armour Break / Uruk's Smelting / Sundered Armour / Exploit Weakness state
             broken_armour_accum = 0.0
             partial_ab_last_t = -1e9
-            fully_broken_until_t = -1.0
+            fully_broken_until_t = 1e9 if bp.enemy_fully_broken_armour else -1.0
+            sundered_until_t = -1.0
+            sundered_area_to_ttk = 0.0
+            sundered_applications = 0
+            sundered_cleared_by_ew = 0
             uruk_stacks = 0
             uruk_stacks_at_ttk = 0
             uruk_area_to_ttk = 0.0
@@ -9105,8 +9581,8 @@ def simulate_v3_build_tier(
             exploit_consumes = 0
 
             def _integrate_ab_area_to(t_to: float) -> None:
-                nonlocal ab_area_prev_t, uruk_area_to_ttk, fba_area_to_ttk, rem_armour_area_to_ttk
-                if not dynamic_ab_active:
+                nonlocal ab_area_prev_t, uruk_area_to_ttk, fba_area_to_ttk, rem_armour_area_to_ttk, sundered_area_to_ttk
+                if not _ab_or_sunder_active:
                     return
                 t_cap = ttk_v if ttk_v >= 0.0 else t_to
                 t_end = min(t_to, t_cap)
@@ -9120,6 +9596,10 @@ def simulate_v3_build_tier(
                     fba_ov = min(t_end, fully_broken_until_t) - ab_area_prev_t
                     if fba_ov > 0.0:
                         fba_area_to_ttk += fba_ov
+                if sundered_until_t > ab_area_prev_t and fully_broken_until_t > ab_area_prev_t:
+                    _sun_end = min(t_end, sundered_until_t, fully_broken_until_t)
+                    if _sun_end > ab_area_prev_t:
+                        sundered_area_to_ttk += _sun_end - ab_area_prev_t
                 non_fba_dt = max(0.0, dt_ab - fba_ov)
                 if non_fba_dt > 0.0:
                     cur_rem_ar = (
@@ -9268,27 +9748,45 @@ def simulate_v3_build_tier(
                 cold_frac_u: float | None = None,
                 life_leech_mult: float | None = None,
                 mana_leech_mult: float | None = None,
+                phys_only_more_m: float = 1.0,
             ) -> tuple[float, float]:
                 nonlocal imp_dmg_f, imp_dmg_s
                 nonlocal broken_armour_accum, partial_ab_last_t, fully_broken_until_t
+                nonlocal sundered_until_t, sundered_applications, sundered_cleared_by_ew
                 nonlocal uruk_stacks, total_full_breaks, exploit_consumes
                 if ev_mult_v <= 1e-9 or sc_m <= 1e-12 or hc_eff_ <= 1e-12:
                     return 0.0, 0.0
-                if dynamic_ab_active:
-                    _s_has_uruk, _s_has_ew, _s_ab_more_m = _slot_ab_cfg[slot_id]
-                    _is_fba_now = cur_ev_t < fully_broken_until_t - 1e-9
-                    if (not _is_fba_now) and broken_armour_accum > 0.0 and (cur_ev_t - partial_ab_last_t) > fba_dur_s:
+                if phys_only_more_m != 1.0:
+                    ph_e_ = ph_e_ * phys_only_more_m
+                    hit_e_ = hit_e_ * phys_only_more_m
+                    ph_u_ = ph_u_ * phys_only_more_m
+                    hit_u_ = hit_u_ * phys_only_more_m
+                if _ab_or_sunder_active:
+                    _s_has_uruk, _s_has_ew, _s_ab_more_m, _s_has_meg = _slot_ab_cfg[slot_id]
+                    _is_fba_now = True if bp.enemy_fully_broken_armour else (cur_ev_t < fully_broken_until_t - 1e-9)
+                    if not _is_fba_now:
+                        sundered_until_t = -1.0
+                    _is_sundered_now = _is_fba_now and (cur_ev_t < sundered_until_t - 1e-9)
+                    if (
+                        dynamic_ab_active
+                        and (not _is_fba_now)
+                        and broken_armour_accum > 0.0
+                        and (cur_ev_t - partial_ab_last_t) > fba_dur_s
+                    ):
                         broken_armour_accum = 0.0
                     # Priority-1 `Keywords.txt:1755-1764, 1793-1799`: partial Armour Break reduces enemy Armour
                     # continuously BEFORE reaching Fully Broken Armour (`0.0` while FBA, else `base - broken`).
                     _cur_rem_armour = 0.0 if _is_fba_now else max(0.0, eff_boss_armour - broken_armour_accum)
-                    _consume_fba = bool(_s_has_ew and _is_fba_now)
+                    _consume_fba = bool(_s_has_ew and _is_fba_now and dynamic_ab_active)
                     if _consume_fba:
                         sc_m = sc_m * 1.40
+                    # Sundered Armour (`Keywords.txt:5518-5537`): ADDITIONAL +25% Physical Damage Taken from Hits,
+                    # stacking additively with Fully Broken Armour's +25% (+50% total Phys Hit Taken!).
                     _phys_taken_eff = (
                         phys_taken_m
                         + 0.05 * float(uruk_stacks)
                         + (M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if _is_fba_now else 0.0)
+                        + (0.25 if _is_sundered_now else 0.0)
                     )
                     _imp_fba_flag = _is_fba_now
                     _imp_phys_taken_arg = (
@@ -9300,7 +9798,9 @@ def simulate_v3_build_tier(
                     _s_has_uruk = False
                     _s_has_ew = False
                     _s_ab_more_m = 1.0
+                    _s_has_meg = False
                     _is_fba_now = bp.enemy_fully_broken_armour
+                    _is_sundered_now = False
                     _cur_rem_armour = eff_boss_armour
                     _consume_fba = False
                     _phys_taken_eff = phys_taken_m
@@ -9324,7 +9824,7 @@ def simulate_v3_build_tier(
                     _cf_u = float(_cf_dict.get("cyc_u", 0.0)) if cold_frac_u is None else float(cold_frac_u)
                 else:
                     _cf_e = _cf_u = 0.0
-                if any_impale_active:
+                if any_impale_active and 0 <= slot_id <= 4:
                     eff_can_push_f = (
                         can_push_f
                         if eff_malice_impale
@@ -9430,12 +9930,19 @@ def simulate_v3_build_tier(
                         imp_dmg_s += ex_s
                         if rec_imp_s_cache:
                             cached_phys_s[cur_ev_idx] = phys_s
-                    if dynamic_ab_active:
+                    if _ab_or_sunder_active:
                         if _consume_fba:
+                            if sundered_until_t > cur_ev_t:
+                                sundered_cleared_by_ew += 1
                             fully_broken_until_t = -1.0
+                            sundered_until_t = -1.0
                             broken_armour_accum = 0.0
                             exploit_consumes += 1
-                        elif (not _is_fba_now) and (not _s_has_ew) and phys_f > 0.0:
+                        elif _s_has_meg and _is_fba_now:
+                            # Meginord's Pride inflicts Sundered Armour sharing the exact remaining duration of FBA!
+                            sundered_until_t = 1e9 if bp.enemy_fully_broken_armour else fully_broken_until_t
+                            sundered_applications += 1
+                        elif dynamic_ab_active and (not _is_fba_now) and (not _s_has_ew) and phys_f > 0.0:
                             if cur_ev_t - partial_ab_last_t > fba_dur_s:
                                 broken_armour_accum = 0.0
                             _ab_amt = (
@@ -9463,9 +9970,9 @@ def simulate_v3_build_tier(
                     hc_ev_,
                     _phys_taken_eff,
                     nonphys_taken_m,
-                    fully_broken_override=_is_fba_now if dynamic_ab_active else None,
-                    additive_fba_already_in_phys_taken=dynamic_ab_active,
-                    armour_override=_cur_rem_armour if dynamic_ab_active else None,
+                    fully_broken_override=_is_fba_now if _ab_or_sunder_active else None,
+                    additive_fba_already_in_phys_taken=_ab_or_sunder_active,
+                    armour_override=_cur_rem_armour if _ab_or_sunder_active else None,
                 )
                 tot_u_, p_u_out = _resolve_hit_with_armour(
                     en_u_,
@@ -9475,17 +9982,23 @@ def simulate_v3_build_tier(
                     hc_ev_,
                     _phys_taken_eff,
                     nonphys_taken_m,
-                    fully_broken_override=_is_fba_now if dynamic_ab_active else None,
-                    additive_fba_already_in_phys_taken=dynamic_ab_active,
-                    armour_override=_cur_rem_armour if dynamic_ab_active else None,
+                    fully_broken_override=_is_fba_now if _ab_or_sunder_active else None,
+                    additive_fba_already_in_phys_taken=_ab_or_sunder_active,
+                    armour_override=_cur_rem_armour if _ab_or_sunder_active else None,
                 )
-                if dynamic_ab_active:
+                if _ab_or_sunder_active:
                     _phys_post_ab = ev_mult_v * (p_e_ * p_e_out + (1.0 - p_e_) * p_u_out)
                     if _consume_fba:
+                        if sundered_until_t > cur_ev_t:
+                            sundered_cleared_by_ew += 1
                         fully_broken_until_t = -1.0
+                        sundered_until_t = -1.0
                         broken_armour_accum = 0.0
                         exploit_consumes += 1
-                    elif (not _is_fba_now) and (not _s_has_ew) and _phys_post_ab > 0.0:
+                    elif _s_has_meg and _is_fba_now:
+                        sundered_until_t = 1e9 if bp.enemy_fully_broken_armour else fully_broken_until_t
+                        sundered_applications += 1
+                    elif dynamic_ab_active and (not _is_fba_now) and (not _s_has_ew) and _phys_post_ab > 0.0:
                         if cur_ev_t - partial_ab_last_t > fba_dur_s:
                             broken_armour_accum = 0.0
                         _ab_amt = (
@@ -9667,6 +10180,16 @@ def simulate_v3_build_tier(
                     # Ancestral Boost on non-Slam Strikes grants +2 AdditionalStrikeTarget (0% single-target damage on lone boss;
                     # CalcOffence.lua:3878 also excludes Channel skills from AncestralCallDamageEffect). Never credit free 1.50x!
                     wc_ac_m = 1.0
+                    # Priority-1 Vampirism (`sup_dex.lua:SupportVampirismPlayer`, `Keywords.txt:7172-7188`):
+                    # Chronological 6.0s CD Vampiric Boost = 30% more Physical damage + 30% Phys Life Leech!
+                    # Never double-stack with Weapon Mastery: Determination (`eff_det_vampiric`).
+                    _wc_vamp_now = bool(cr_ev.get("wc_vamp_boosted", False))
+                    _wc_vamp_phys_m = (1.30 / (1.15 if eff_det_vampiric else 1.0)) if _wc_vamp_now else 1.0
+                    _wc_vamp_ll_m = (
+                        ((max(0.01, gg.get("phys_life_leech", 0.0)) + 30.0) / max(0.01, gg.get("phys_life_leech", 0.0)))
+                        if (_wc_vamp_now and gg.get("phys_life_leech", 0.0) > 0.0)
+                        else None
+                    )
                     sc_wc = wc_combo_m * cr_ev["wc_burgeon_m"] * cr_ev.get("wc_rf2_m", 1.0) * wc_ac_m * bm_ev * m_mark
                     ev_dmg, ev_dmg_st = _resolve_ev(
                         slot_wc,
@@ -9688,6 +10211,8 @@ def simulate_v3_build_tier(
                         can_push_s=True,
                         cold_frac_e=(h0.get("_cf") or {}).get("wc_st_e") if cold_leech_enabled else None,
                         cold_frac_u=(h0.get("_cf") or {}).get("wc_st_u") if cold_leech_enabled else None,
+                        life_leech_mult=_wc_vamp_ll_m,
+                        phys_only_more_m=_wc_vamp_phys_m,
                     )
                     _aggravate_active_bleeds(hc_eff)
                     _maybe_inflict_bleed(
@@ -9837,6 +10362,30 @@ def simulate_v3_build_tier(
                     sc_bc = bm_ev
                     tot_bc_, _ = _resolve_hit_with_armour(en_b, ph_b, hit_b, sc_bc, hc_ev, ow_phys_m, shock_m_ev)
                     ev_dmg = ev_dmg_st = tot_bc_ * cur_attr_hit_m
+                    sec_tot += ev_dmg
+                elif ev_k == "rd_hit":
+                    en_r_e, ph_r_e, hit_r_e = _interp_triple(h0, hb, h0_s, hb_s, "rd_e", p_bl, ti_frac)
+                    en_r_u, ph_r_u, hit_r_u = _interp_triple(h0, hb, h0_s, hb_s, "rd_u", p_bl, ti_frac)
+                    sc_rd_b = bm_ev
+                    ev_dmg, ev_dmg_st = _resolve_ev(
+                        5,  # SLOT_RD
+                        en_r_e,
+                        ph_r_e,
+                        hit_r_e,
+                        en_r_u,
+                        ph_r_u,
+                        hit_r_u,
+                        sc_rd_b,
+                        p_e,
+                        hc_ev,
+                        hc_eff,
+                        hc_base_ev,
+                        ow_phys_m,
+                        nonphys_taken_m=shock_m_ev,
+                        imp_hit_prob=hc_eff,
+                        can_push_f=False,
+                        can_push_s=False,
+                    )
                     sec_tot += ev_dmg
                 elif ev_k == "cyc_wave":
                     done_slot = slot_cyc
@@ -10109,6 +10658,11 @@ def simulate_v3_build_tier(
                 "total_full_breaks": int(total_full_breaks),
                 "uruk_full_break_times": uruk_full_break_times[:10],
                 "exploit_weakness_consumes": int(exploit_consumes),
+                "sundered_armour_uptime_to_ttk": round(sundered_area_to_ttk / max(0.01, _ab_end_t), 4)
+                if _ab_or_sunder_active
+                else 0.0,
+                "sundered_armour_applications": int(sundered_applications),
+                "sundered_armour_cleared_by_ew": int(sundered_cleared_by_ew),
             }
             if not mid_rec:
                 cum_d_mid = 0.5 * cum_d
@@ -10315,7 +10869,18 @@ def simulate_v3_build_tier(
             ev_v
             for _, ev_k, ev_v, _, _ in all_events
             if ev_k
-            in ("cost_bb", "cyc_hit", "cost_cyc", "ss_hit", "cost_icry", "cost_smark", "cost_wc", "cost_sb", "cost_bc")
+            in (
+                "cost_bb",
+                "cyc_hit",
+                "cost_cyc",
+                "ss_hit",
+                "cost_icry",
+                "cost_smark",
+                "cost_wc",
+                "cost_sb",
+                "cost_bc",
+                "cost_rd",
+            )
         )
         cost_per_s = disc_evt_cost_tot / max(0.01, tot_sched_t) + (avg_berserk_drain_s if has_blood_magic else 0.0)
         cons_by_kind = tr["cons_by_kind"]
@@ -10341,6 +10906,8 @@ def simulate_v3_build_tier(
                     ev_life_costs.append(sb_life_cost)
                 elif ev_k == "cost_bc":
                     ev_life_costs.append(bc_life_cost)
+                elif ev_k == "cost_rd":
+                    ev_life_costs.append(boss_rd_life_cost)
                 elif ev_k == "cost_bb":
                     ev_life_costs.append(bb_life_cost * cycle_records[ev_ci]["p_blood"])
                 elif ev_k == "ss_hit":
@@ -10413,6 +10980,25 @@ def simulate_v3_build_tier(
             "zerphi_infamy": {
                 **tr.get("zerphi_diag", {}),
                 "cyc_sustain_cost_tot": round(cyc_sustain_cost_tot, 4),
+            },
+            "meginord_pride": {
+                **tr.get("meginord_diag", {}),
+                "sundered_armour_uptime_to_ttk": float(
+                    (pass_ttk.get("uruk_diag") or {}).get("sundered_armour_uptime_to_ttk", 0.0)
+                ),
+                "sundered_armour_applications": int(
+                    (pass_ttk.get("uruk_diag") or {}).get("sundered_armour_applications", 0)
+                ),
+                "sundered_armour_cleared_by_ew": int(
+                    (pass_ttk.get("uruk_diag") or {}).get("sundered_armour_cleared_by_ew", 0)
+                ),
+            },
+            "vampirism": dict(tr.get("vampirism_diag") or {}),
+            "echoing_cry": dict(tr.get("echoing_cry_diag") or {}),
+            "blazing_critical": {
+                "active": _any_blazing_boss,
+                "uptime": round(_blazing_boss_uptime, 4),
+                "extra_fire_pct": round(_blazing_boss_extra_fire_pct, 3),
             },
             "_avg_berserk_drain_s": avg_berserk_drain_s,
             "_drain_trace": tr["drain_trace"],
@@ -10906,7 +11492,9 @@ def simulate_v3_build_tier(
     # Setup skill hit damages (Rending Dash, Bloodied Blade, Sand Scour) on clear Lv82 mob
     u_rd_tot, _ = eval_damage_hit(
         rd_tbl_clr["ad_pct"],
-        (1.40 if rd_has_mom else 1.0) * (1.18 if "Close Combat II" in rd_s else 1.0),
+        (1.40 if rd_has_mom else 1.0)
+        * (1.18 if "Close Combat II" in rd_s else 1.0)
+        * (1.20 if rd_has_meginord else 1.0),
         float(mon_clear_lv82.armour),
         0.0,
         False,
@@ -12501,6 +13089,7 @@ def simulate_v3_build_tier(
         energy_shield=0.0,
         armour=armour,
         armour_applies_to_ele_pct=ar_ele_eff_total,
+        armour_applies_to_chaos_pct=ar_chaos_eff,
         flat_dr={"physical": min(0.90, max(0.0, pdr_pct_val / 100.0))},
         fire_res=net_fire / 100.0,
         cold_res=net_cold / 100.0,
@@ -13684,12 +14273,14 @@ def simulate_v3_build_tier(
         _eng_frenzy_gain = 3 if _eng_lv >= 16 else (2 if _eng_lv >= 8 else 1)
         _gm_eng_all = GM.load_all_gem_meta()
         _eng_base_mana = float(ENGAGE_MANA_BY_LV[_eng_lv])
-        _cp1_meta = _gm_eng_all.get("Charge Profusion I")
-        _eng_cost_mult = (
-            float(_cp1_meta.cost_multiplier_pct) / 100.0
-            if (_cp1_meta is not None and _cp1_meta.cost_multiplier_pct)
-            else 1.20
-        )
+        _eng_sups_tup = tuple(bp.engage_supports) if bp.engage_supports is not None else ("Charge Profusion I",)
+        _eng_sups_set = set(_eng_sups_tup)
+        _eng_cost_mult = 1.0
+        for _esn in _eng_sups_tup:
+            _em = _gm_eng_all.get(_esn)
+            if _em is not None and _em.cost_multiplier_pct:
+                _eng_cost_mult *= float(_em.cost_multiplier_pct) / 100.0
+        _eng_has_ancestral_adv = "Ancestral Advantage" in _eng_sups_set
         _eng_cost = _eng_base_mana * _eng_cost_mult
         # `Sanctuary Sword` (`Bases/sword.lua:46`): Physical 10-17 (avg 13.5), AttackRateBase = 1.45
         _eng_aps = max(1.0, 1.45 * (1.0 + tot_inc_as / 100.0))
@@ -13735,6 +14326,7 @@ def simulate_v3_build_tier(
         _extra_boss_cost_s += _eng_cost / (_wc_cadence_s + _eng_overhead_s)
         _ws3_greentusk_detail = {
             "active": True,
+            "engage_supports": list(_eng_sups_tup),
             "engage_base_gem_lv": _eng_base_gem_lv,
             "engage_lv": _eng_lv,
             "engage_base_mana": round(_eng_base_mana, 1),
@@ -13753,6 +14345,18 @@ def simulate_v3_build_tier(
             "cycle_dmg_mult": round(_ws3_cycle_dmg_mult, 4),
             "time_ratio": round(_ws3_time_ratio, 4),
             "net_boss_mult": round(_ws3_net_boss_mult, 4),
+            "ancestral_advantage": {
+                "socketed": _eng_has_ancestral_adv,
+                "cooldown_s": 2.0,
+                "duration_s": 8.0,
+                "boss_single_target_mult": 1.0,
+                "eviscerate_echo_legal": False,
+                "priority1_note": (
+                    "Keywords.txt:1827-1834 & 7820-7828, CalcSetup.lua:1029-1031: Ancestrally Boosted Strikes "
+                    "summon 2 spirits that Echo (+2 AdditionalStrikeTarget, 0% single-target boss overlap); "
+                    "Conditional Skills (Eviscerate, Worldcutter+Combo Finisher II) cannot be Echoed."
+                ),
+            },
         }
         _b_set_list = list(manual_actions_out["bossing"].get("setup_actions") or ())
         if not any(isinstance(x, dict) and x.get("skill") == "Engage" for x in _b_set_list):
@@ -14101,6 +14705,10 @@ def simulate_v3_build_tier(
         _ev_inc_as_add = 0.0
         _ev_inc_aoe = 0.0
         _ev_has_perpetual = False
+        _ev_has_heightened = False
+        _ev_has_vampirism = False
+        _ev_has_blazing_crit = False
+        _ev_has_meginord = False
         _ev_uses_atalui = False
         # Isolate Eviscerate Rage generation strictly from Cyclone's `Rage III` support!
         _ev_rage_gain_per_icd = (
@@ -14157,6 +14765,24 @@ def simulate_v3_build_tier(
             elif _sn == "Perpetual Charge":
                 # `sup_int.lua:SupportPerpetualChargePlayer`: 25% chance to not consume Frenzy Charges
                 _ev_has_perpetual = True
+            elif _sn == "Heightened Charges":
+                # `sup_dex.lua:SupportHeightenedChargesPlayer` (115% cost): 25% chance to double charge-consumption benefit
+                # -> +25% expected bonus strikes from consumed Frenzy Charges (NOT doubling base non-charge damage!)
+                _ev_has_heightened = True
+            elif _sn == "Vampirism":
+                # `sup_dex.lua:SupportVampirismPlayer` (120% cost, 6.0s CD): Vampiric Boost (+30% more Phys + 30% Phys leech)
+                _ev_has_vampirism = True
+            elif _sn == "Blazing Critical":
+                # `sup_int.lua:SupportBlazingCriticalPlayer` (100% cost): +15% Gain as Fire for 5.0s on crit
+                _ev_has_blazing_crit = True
+            elif _sn == "Meginord's Pride":
+                # `sup_str.lua:SupportMeginordsPridePlayer`: +20% more Damage, 30 Glory req
+                _ev_has_meginord = True
+                _ev_more_dmg *= 1.20
+            elif _sn == "Momentum":
+                # Priority-1 `sup_dex.lua:SupportMomentumPlayer`: "Teleportation does not count towards the distance
+                # travelled." Eviscerate teleports to targets (`Eviscerate.txt:48`), so 0% Momentum bonus while flickering!
+                pass
             elif _sn == "Atalui's Bloodletting":
                 _ev_uses_atalui = True
             elif _sn == "Fire Attunement":
@@ -14195,6 +14821,10 @@ def simulate_v3_build_tier(
             # Priority-1 `Ataluis_Bloodletting.txt:66-70`, `sup_str.lua:556-565`, `ModStore.lua:625`:
             # +2% Extra Phys per full 20 Life Cost (integer floor step!), capped at 40%.
             _ev_extra_phys += min(40.0, 2.0 * float(math.floor(_ev_l_cost / 20.0)))
+        if _ev_has_blazing_crit and (not rt_active) and float(clr_crit_per_hit) > 1e-6:
+            # Causal 5.0s crit-refresh uptime across Eviscerate flickers (~8+ hits/5s) -> +15% Gain as Fire
+            _ev_bc_uptime = 1.0 - (1.0 - max(0.0, min(1.0, float(clr_crit_per_hit)))) ** 8.0
+            _ev_extra_fire += 15.0 * _ev_bc_uptime
         # Fair Chronological Multi-Scenario Eviscerate Clear Replay (P0 #4):
         # Matches Cyclone's 4-scenario benchmark (dense / standard / sparse / tough-rare) starting from cold 0 Frenzy
         # and 0 Rage, strictly blocking ALL Frenzy gain during Eviscerate (`Eviscerate.txt:49`), crediting
@@ -14385,9 +15015,14 @@ def simulate_v3_build_tier(
             next_cf_t = 0.0
             next_eng_t = 0.0
             next_bs_t = 0.0  # Bait and Switch 4.0s Recently ICD
+            next_ev_vamp_t = 0.0  # Vampirism 6.0s chronological CD
             bs_hit_acc = 0.0
             oro_acc = 0.0
             zerphi_glory = 0.0
+            ev_meg_glory = 0.0
+            rd_meg_glory_clr = 0.0
+            tot_ev_vamp_casts = 0
+            tot_ev_vamp_phys_dmg = 0.0
 
             tot_dmg = 0.0
             tot_phys_dmg = 0.0
@@ -14527,13 +15162,16 @@ def simulate_v3_build_tier(
                 rem_t = total_dur_s - t_s
 
                 # 0. Travel to next pack when previous pack was cleared and next pack is outside reach:
-                #    - If Rending Dash (9.0m travel dash) is equipped & off CD, walk any excess > 9.0m and dash into pack!
-                #    - Otherwise (e.g., WS3 Greentusk without Rending Dash, or RD on CD), walk the full pack_spacing_m.
+                #    - If Rending Dash (9.0m travel dash) is equipped & off CD (and has 30 Glory if Meginord's Pride),
+                #      walk any excess > 9.0m and dash into pack!
+                #    - Otherwise (e.g., WS3 Greentusk without Rending Dash, or RD on CD/Glory-locked), walk pack_spacing_m.
                 if not at_pack and not continuous_combat:
                     _full_walk_t = pack_spacing_m / _ev_walk_mps
                     _rd_cd_wait_t = max(0.0, next_rd_t - t_s)
+                    _rd_meg_ready_gap = (not rd_has_meginord) or (rd_meg_glory_clr >= 30.0 - 1e-9)
                     _rd_can_gap_close = bool(
                         getattr(bp, "use_rending_dash", True)
+                        and _rd_meg_ready_gap
                         and _rd_cd_wait_t < _full_walk_t - 0.15
                         and rem_t > _rd_cd_wait_t + clr_rd_atk_t + 1e-6
                     )
@@ -14575,6 +15213,8 @@ def simulate_v3_build_tier(
                         tot_setup_s += clr_rd_atk_t
                         tot_dist_m += dash_dist_m
                         tot_rd_casts += 1
+                        if rd_has_meginord:
+                            rd_meg_glory_clr = 0.0
                         next_rd_t = t_s + max(1.6, _rd_eff_cd_s)
                         pack_rem_mobs = max(1, n_mobs)
                         if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
@@ -14607,9 +15247,10 @@ def simulate_v3_build_tier(
                 if frenzy < 1.0 - 1e-9:
                     _try_blood_rage_outside_ev()
 
-                # 2. If we have >= 1 integer Frenzy Charge (and Zerphi Glory ready if socketed), cast Eviscerate!
+                # 2. If we have >= 1 integer Frenzy Charge (and Zerphi/Meginord Glory ready if socketed), cast Eviscerate!
                 zerphi_ready = (not _ev_has_zerphi) or (zerphi_glory >= 50.0 - 1e-9)
-                if frenzy >= 1.0 - 1e-9 and zerphi_ready:
+                meg_ready_ev = (not _ev_has_meginord) or (ev_meg_glory >= 30.0 - 1e-9)
+                if frenzy >= 1.0 - 1e-9 and zerphi_ready and meg_ready_ev:
                     consumed_n = max(1, min(_max_frenzy_ev, math.floor(frenzy + 1e-9)))
                     # Rageforged II consumes 10 Rage (7.0 expected with 30% skip) on cast start
                     rf2_m_cast = 1.0
@@ -14618,10 +15259,20 @@ def simulate_v3_build_tier(
                         rage_m = max(0.0, rage_m - rf2_spend)
                         tot_rf2_spent += rf2_spend
                         rf2_m_cast = 1.35
+                    # Vampirism (`sup_dex.lua:SupportVampirismPlayer`, 6.0s chronological CD):
+                    # Vampiric Boost grants +30% more Physical damage AND 30% Phys Life Leech on this cast ONLY!
+                    ev_vamp_now = bool(_ev_has_vampirism and t_s >= next_ev_vamp_t - 1e-9)
+                    if ev_vamp_now:
+                        next_ev_vamp_t = t_s + 6.0
+                        tot_ev_vamp_casts += 1
+                    ev_vamp_phys_m = 1.30 if ev_vamp_now else 1.0
                     rg_m_cast = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
-                    # Base flickers = 4 per Frenzy consumed (3 base + 1 at 20Q)
-                    base_flickers = 4 * consumed_n
-                    est_hit_now = _ev_hit_scaled * rg_m_cast * rf2_m_cast
+                    # Base flickers = 4 per Frenzy consumed (3 base + 1 at 20Q);
+                    # Heightened Charges (`sup_dex.lua:SupportHeightenedChargesPlayer`, 25% chance to double charge benefit):
+                    # +25% expected bonus strikes strictly from consumed Frenzy Charges (NOT doubling base hit dmg or kills!).
+                    base_flickers = round(4.0 * float(consumed_n) * (1.25 if _ev_has_heightened else 1.0))
+                    _ev_hit_vamp_cast = (_ev_hit_scaled - _ev_phys_scaled) + _ev_phys_scaled * ev_vamp_phys_m
+                    est_hit_now = _ev_hit_vamp_cast * rg_m_cast * rf2_m_cast
                     strikes_per_kill = max(1, math.ceil(mob_hp_sc / max(1.0, est_hit_now)))
                     # Compute actual killing blows sequentially within this pack (0 kills on lone tough rare!)
                     kills_this_cast = 0
@@ -14677,6 +15328,12 @@ def simulate_v3_build_tier(
                     tot_frenzy_spent += frenzy_spent_now
                     if _ev_has_zerphi:
                         zerphi_glory = 0.0
+                    if _ev_has_meginord:
+                        ev_meg_glory = 0.0
+                    if rd_has_meginord:
+                        # 50% Monster Power per mob hit (normal=1 -> 0.5, rare=5 -> 2.5) per 0.5s ICD
+                        _mp_ev_g = 2.5 if rarity == "rare" else 0.5 * float(min(n_mobs, max(1, executed_strikes)))
+                        rd_meg_glory_clr = min(30.0, rd_meg_glory_clr + _mp_ev_g * max(1.0, cast_dur_s / 0.50))
 
                     avg_rage_ev = _add_rage_window(t_s, cast_dur_s, _ev_rage_gain_per_icd)
                     rg_m_ev = 1.0 + M.effective_rage(avg_rage_ev, rage_eff) / 100.0
@@ -14687,14 +15344,28 @@ def simulate_v3_build_tier(
                     cast_radius_m = min(12.0, 6.0 * (1.0 + 0.10 * avg_kills_prog) * _ev_aoe_sqrt)
                     end_radius_m = min(12.0, 6.0 * (1.0 + 0.10 * min(10.0, float(realized_kills))) * _ev_aoe_sqrt)
 
-                    cast_dmg_tot = (
-                        _ev_hit_scaled * rg_m_ev * rf2_m_cast * avg_flicker_m * eff_flickers * per_target_flicker_m
-                    )
                     cast_phys_tot = (
-                        _ev_phys_scaled * rg_m_ev * rf2_m_cast * avg_flicker_m * eff_flickers * per_target_flicker_m
+                        _ev_phys_scaled
+                        * ev_vamp_phys_m
+                        * rg_m_ev
+                        * rf2_m_cast
+                        * avg_flicker_m
+                        * eff_flickers
+                        * per_target_flicker_m
                     )
+                    cast_nonphys_tot = (
+                        (_ev_hit_scaled - _ev_phys_scaled)
+                        * rg_m_ev
+                        * rf2_m_cast
+                        * avg_flicker_m
+                        * eff_flickers
+                        * per_target_flicker_m
+                    )
+                    cast_dmg_tot = cast_phys_tot + cast_nonphys_tot
                     tot_dmg += cast_dmg_tot
                     tot_phys_dmg += cast_phys_tot
+                    if ev_vamp_now:
+                        tot_ev_vamp_phys_dmg += cast_phys_tot
                     tot_cost += _ev_mana
                     t_s += cast_dur_s
                     tot_ev_time_s += cast_dur_s
@@ -14742,7 +15413,14 @@ def simulate_v3_build_tier(
 
                 # Rending Dash pack kill/cull (0.0 on lone tough rare; cold-start requires own 1-shot or pre-damage!)
                 rd_p_kill = 0.0
-                if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1 and t_s >= next_rd_t - 1e-9:
+                _rd_meg_ready_kill = (not rd_has_meginord) or (rd_meg_glory_clr >= 30.0 - 1e-9)
+                if (
+                    _ev_uses_rd_frenzy
+                    and _rd_meg_ready_kill
+                    and rarity != "rare"
+                    and n_mobs > 1
+                    and t_s >= next_rd_t - 1e-9
+                ):
                     rg_rd_chk = 1.0 + M.effective_rage(rage_m, rage_eff) / 100.0
                     rd_dmg_chk = u_rd_tot * rg_rd_chk
                     pack_ov_rd = 0.80 if n_mobs >= 6 else 0.70
@@ -14769,6 +15447,8 @@ def simulate_v3_build_tier(
                     tot_setup_s += clr_rd_atk_t
                     tot_dist_m += clr_rd_atk_t * _ev_walk_mps
                     tot_rd_casts += 1
+                    if rd_has_meginord:
+                        rd_meg_glory_clr = 0.0
                     next_rd_t = t_s + max(1.6, _rd_eff_cd_s)
                     # Conservative pack kill Frenzy: 1 per normal kill (~1.4 on dense/standard, ~1.05 on sparse)
                     rd_yield = rd_p_kill * (1.8 if n_mobs >= 6 else 1.5)
@@ -14852,6 +15532,12 @@ def simulate_v3_build_tier(
                 tot_other_life_spent += _ev_fb_cyc_life_s * dt_fb
                 if _ev_has_zerphi:
                     zerphi_glory = min(50.0, zerphi_glory + 0.05 * _ev_fb_cyc_life_s * dt_fb)
+                if _ev_has_meginord:
+                    _mp_fb = 2.5 if rarity == "rare" else 0.5 * float(max(1, n_mobs))
+                    ev_meg_glory = min(30.0, ev_meg_glory + _mp_fb * max(1.0, dt_fb / 0.50))
+                if rd_has_meginord:
+                    _mp_fb_r = 2.5 if rarity == "rare" else 0.5 * float(max(1, n_mobs))
+                    rd_meg_glory_clr = min(30.0, rd_meg_glory_clr + _mp_fb_r * max(1.0, dt_fb / 0.50))
                 t_s += dt_fb
                 tot_fb_time_s += dt_fb
                 tot_dist_m += dt_fb * _ev_fb_spin_mps
@@ -14909,6 +15595,8 @@ def simulate_v3_build_tier(
                 "rf2_rage_s": round(tot_rf2_spent / tot_el, 4),
                 "br_rage_s": round(tot_br_spent / tot_el, 4),
                 "br_frenzy_s": round(tot_br_frenzy / tot_el, 4),
+                "ev_vamp_casts": tot_ev_vamp_casts,
+                "ev_vamp_phys_dps": round(tot_ev_vamp_phys_dmg / tot_el, 1),
             }
 
         # Evaluate ALL 4 chronological Eviscerate scenarios matching Cyclone's benchmark (cold 0 Frenzy / 0 Rage!)
@@ -15005,9 +15693,13 @@ def simulate_v3_build_tier(
             0.01, float(ev_sc_multi["elapsed_s"])
         )
         if has_blood_magic:
+            _ev_vamp_phys_dps_w = sum(w * float(sc.get("ev_vamp_phys_dps", 0.0)) for w, sc in _ev_sc_weights)
             _ev_leech_s = min(
                 0.10 * clear_life * clear_recovery_rate,
-                _ev_phys_clear_dps * (leech_pct / 100.0) * clr_leech_res_m * clear_leech_mult * clear_recovery_rate,
+                (_ev_phys_clear_dps * (leech_pct / 100.0) + _ev_vamp_phys_dps_w * 0.30)
+                * clr_leech_res_m
+                * clear_leech_mult
+                * clear_recovery_rate,
             )
             clr_rec_s = clear_regen + _ev_leech_s + clear_on_hit * max(1.0, _ev_hits_s)
         else:
@@ -16720,6 +17412,9 @@ def simulate_v3_build_tier(
             1.35 if "Prolonged Duration II" in _sw_sups else (1.30 if "Prolonged Duration I" in _sw_sups else 1.0)
         )
         _sw_perp_m = 0.75 if "Perpetual Charge" in _sw_sups else 1.0
+        # Heightened Charges (`sup_dex.lua:SupportHeightenedChargesPlayer`, 115% cost):
+        # 25% chance to double charge-consumption benefit -> 1.25x expected buff duration (added phys stays capped at max_frenzy).
+        _sw_hc_m = 1.25 if "Heightened Charges" in _sw_sups else 1.0
         # Priority-1 `Brutality_I.txt:14-15` (+25% Extra Phys, 50% less Ele), `Brutality_II.txt:14-15,51-53` (1.0.0:
         # +30% Extra Phys additive with Bloodwell/global extra phys, 50% less Ele), `Pure_Brutality.txt:49-69`
         # (30% more Phys, 0 Ele/Chaos), `Execute_II.txt:41-47` (+50% more hit dmg vs Low Life <=35%), `Heft.txt:60-66`
@@ -16748,7 +17443,9 @@ def simulate_v3_build_tier(
         # 1. Bossing Slicing Winds uptime strictly from bossing Frenzy surplus (`_frenzy_rem_s`)
         if _frenzy_rem_s > 1e-6:
             _sw_charges = max(1, _max_frenzy_opt)
-            _sw_dur_s = 6.0 * _sw_charges * 1.20 * _sw_dur_m  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
+            _sw_dur_s = (
+                6.0 * _sw_charges * _sw_hc_m * 1.20 * _sw_dur_m
+            )  # 20Q +20% inc duration (`Slicing_Winds.txt:62`)
             _sw_eff_charges_cost = float(_sw_charges) * _sw_perp_m
             _sw_ramp_s = _sw_eff_charges_cost / _frenzy_rem_s
             _sw_cyc_s = max(_sw_dur_s, _sw_ramp_s) + _sw_cast_t
@@ -16842,7 +17539,7 @@ def simulate_v3_build_tier(
 
         if _map_frenzy_surplus_24s >= 1.0 - 1e-9 and _map_frenzy_rem_s > 1e-6:
             _sw_map_charges = max(1, min(_max_frenzy_opt, math.floor(_map_frenzy_surplus_24s + 1e-9)))
-            _sw_map_dur_s = 6.0 * _sw_map_charges * 1.20 * _sw_dur_m
+            _sw_map_dur_s = 6.0 * _sw_map_charges * _sw_hc_m * 1.20 * _sw_dur_m
             _sw_map_eff_ch = float(_sw_map_charges) * _sw_perp_m
             _sw_map_ramp_s = _sw_map_eff_ch / _map_frenzy_rem_s
             _sw_map_cyc_s = max(_sw_map_dur_s, _sw_map_ramp_s) + _sw_cast_t
@@ -17342,6 +18039,11 @@ def simulate_v3_build_tier(
             **({"Blade Plunge": list(bp.blade_plunge_supports)} if bp.blade_plunge_supports else {}),
             **({"Fangs of Agnar": list(bp.fangs_of_agnar_supports)} if bp.fangs_of_agnar_supports else {}),
             **({"Liberator's Chariot": list(bp.chariot_supports)} if bp.chariot_supports else {}),
+            **(
+                {"Engage": list(bp.engage_supports or ("Charge Profusion I",))}
+                if (bp.use_ws3_greentusk or bp.engage_supports)
+                else {}
+            ),
         },
         "defensive_style": bp.defensive_style,
         "formative_years": bp.formative_years,

@@ -1220,3 +1220,393 @@ def test_pr83_eviscerate_sparse_walking_radius_cap_and_kill_truncation(saved_maa
             assert float(sc["avg_kills_per_cast"]) <= float(sc["avg_flickers_per_cast"]) + 1e-6, (
                 f"{tier} {sc_name} kills ({sc['avg_kills_per_cast']}) > flickers ({sc['avg_flickers_per_cast']})"
             )
+
+
+# ---------------------------------------------------------------------------
+# Carn Dec 21 Public-Tech Upgrade Regression Tests (Priority-1 PoE2 1.0)
+# ---------------------------------------------------------------------------
+
+
+def test_carn_upgrade_meginord_pride_sundered_armour_glory_lockout_and_ew_clear(saved_maa_results: dict) -> None:
+    """Meginord's Pride enforces Glory exclusivity, active-instance lockout, additive +25% Sundered Armour, and EW clear."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    _, bp_base, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+
+    # 1. Mutual exclusivity guards: NEVER socket Meginord's Pride with Zerphi's Infamy or on Sandblast (already requires Glory)
+    bp_both = dataclasses.replace(
+        bp_base,
+        wc_supports=("Zerphi's Infamy", "Meginord's Pride", "Rapid Attacks II", "Close Combat II", "Brutality II"),
+    )
+    with pytest.raises(ValueError, match="Meginord's Pride"):
+        eng.simulate_v3_build_tier(
+            bp_both,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws1_nodes_override=late.get("weapon_set_1_nodes"),
+            ws2_nodes_override=late.get("weapon_set_2_nodes"),
+            items_override=it_l,
+            jewel_loadout=jw_l,
+            disconnected_nodes=disc_l or None,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+            impale_max_states=16,
+        )
+
+    bp_sb_meg = dataclasses.replace(
+        bp_base,
+        use_sandblast=True,
+        sb_supports=("Meginord's Pride", "Close Combat II", "Hourglass"),
+    )
+    with pytest.raises(ValueError, match="Sandblast"):
+        eng.simulate_v3_build_tier(
+            bp_sb_meg,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws1_nodes_override=late.get("weapon_set_1_nodes"),
+            ws2_nodes_override=late.get("weapon_set_2_nodes"),
+            items_override=it_l,
+            jewel_loadout=jw_l,
+            disconnected_nodes=disc_l or None,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+            impale_max_states=16,
+        )
+
+    # 2. AB=0% solo build gets ZERO phantom Sundered Armour even with Rending Dash + Meginord's Pride
+    bp_ab0_meg = dataclasses.replace(
+        bp_base,
+        armour_break_phys_pct=0.0,
+        use_rending_dash=True,
+        rd_supports=("Meginord's Pride", "Rapid Attacks II"),
+    )
+    r_ab0_meg = eng.simulate_v3_build_tier(
+        bp_ab0_meg,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    mp0 = r_ab0_meg["offense"]["exp"]["meginord_pride"]
+    assert mp0["rd_has_meginord"] is True
+    assert mp0["sundered_armour_uptime_to_ttk"] == 0.0
+    assert mp0["sundered_armour_applications"] == 0
+
+    # 3. With AB=10%: Rending Dash + Meginord's Pride inflicts Sundered Armour (+25% additive Phys Hit Taken -> +50% total!)
+    bp_ab10_plain = dataclasses.replace(
+        bp_base,
+        armour_break_phys_pct=10.0,
+        use_rending_dash=True,
+        rd_supports=("Rapid Attacks II",),
+    )
+    bp_ab10_meg = dataclasses.replace(
+        bp_ab10_plain,
+        rd_supports=("Meginord's Pride", "Rapid Attacks II"),
+    )
+    r_ab10_plain = eng.simulate_v3_build_tier(
+        bp_ab10_plain,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    r_ab10_meg = eng.simulate_v3_build_tier(
+        bp_ab10_meg,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    mp10 = r_ab10_meg["offense"]["exp"]["meginord_pride"]
+    assert mp10["boss_rd_sunder_enabled"] is True
+    assert mp10["rd_meg_casts"] > 0
+    assert mp10["sundered_armour_applications"] >= 1
+    assert mp10["sundered_armour_uptime_to_ttk"] > 0.40
+    assert r_ab10_meg["offense"]["exp"]["eff_dps_32m"] > r_ab10_plain["offense"]["exp"]["eff_dps_32m"] * 1.03
+
+    # 4. Exploit Weakness consuming Fully Broken Armour clears Sundered Armour immediately!
+    wc_ew = ("Exploit Weakness", *[s for s in bp_base.wc_supports if s != "Exploit Weakness"][:4])
+    bp_ab10_ew = dataclasses.replace(bp_ab10_meg, wc_supports=wc_ew)
+    r_ab10_ew = eng.simulate_v3_build_tier(
+        bp_ab10_ew,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    mp_ew = r_ab10_ew["offense"]["exp"]["meginord_pride"]
+    assert mp_ew["sundered_armour_cleared_by_ew"] > 0
+
+    # 5. Worldcutter + Meginord's Pride enforces Keywords.txt:4444 active-instance Glory lockout!
+    wc_meg = ("Meginord's Pride", *[s for s in bp_base.wc_supports if s != "Zerphi's Infamy"][:4])
+    bp_wc_meg = dataclasses.replace(bp_base, armour_break_phys_pct=10.0, wc_supports=wc_meg)
+    r_wc_meg = eng.simulate_v3_build_tier(
+        bp_wc_meg,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    mp_wc = r_wc_meg["offense"]["exp"]["meginord_pride"]
+    assert mp_wc["wc_has_meginord"] is True
+    assert mp_wc["wc_meg_lockout_blocked_hits"] > 0
+
+
+def test_carn_upgrade_heightened_charges_eviscerate_and_slicing_winds(saved_maa_results: dict) -> None:
+    """Heightened Charges (+25% expected charge-consumption effect, 115% cost) boosts Eviscerate flickers & Slicing Winds duration."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_base = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Rage III"],
+        },
+        drop_travel=True,
+    )
+    p_hc = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={
+            "Eviscerate": ["Heightened Charges", "Heavy Swing", "Close Combat II", "Rageforged II", "Rage III"],
+        },
+        drop_travel=True,
+    )
+    r_base, *_ = opt._replay_tier("chase", p_base, impale_max_states=16)
+    r_hc, *_ = opt._replay_tier("chase", p_hc, impale_max_states=16)
+    fl_base = float(r_base["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
+    fl_hc = float(r_hc["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
+    assert fl_hc > fl_base * 1.15, f"Heightened Charges must boost Eviscerate flickers ({fl_base} -> {fl_hc})"
+
+    # Slicing Winds: Heightened Charges scales expected charge-consumed buff duration by 1.25x (capped phys stays unchanged)
+    p_sw_plain = opt._make_fc_variant_payload(
+        chase,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II"]},
+        drop_travel=True,
+    )
+    p_sw_hc = opt._make_fc_variant_payload(
+        chase,
+        opt_override={"use_slicing_winds": True},
+        ss_override={"Slicing Winds": ["Prolonged Duration II", "Heightened Charges"]},
+        drop_travel=True,
+    )
+    r_sw_plain, *_ = opt._replay_tier("chase", p_sw_plain, impale_max_states=16)
+    r_sw_hc, *_ = opt._replay_tier("chase", p_sw_hc, impale_max_states=16)
+    dur_plain = float(r_sw_plain["optional_skills"]["Slicing Winds"]["duration_s"])
+    dur_hc = float(r_sw_hc["optional_skills"]["Slicing Winds"]["duration_s"])
+    assert dur_hc == pytest.approx(dur_plain * 1.25, rel=1e-2)
+
+
+def test_carn_upgrade_vampirism_chronological_6s_cd_and_exclusivity(saved_maa_results: dict) -> None:
+    """Vampirism enforces chronological 6.0s cooldown (never 100% permanent uptime) and shares Boosted Strike family."""
+    import dataclasses
+
+    from sebbuild_poe2.core import gem_meta as GM
+
+    assert "Boosted Strike" in GM.get_gem_meta("Vampirism").categories
+    assert "Boosted Strike" in GM.get_gem_meta("Ancestral Call I").categories
+    assert "Boosted Strike" in GM.get_gem_meta("Ancestral Call II").categories
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    _, bp_base, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+
+    # 1. Worldcutter + Vampirism: chronological 6.0s CD -> partial uptime (strictly 0 < uptime < 1)
+    wc_vamp = ("Vampirism", *[s for s in bp_base.wc_supports if s not in ("Vampirism", "Ancestral Call II")][:4])
+    bp_vamp = dataclasses.replace(bp_base, wc_supports=wc_vamp)
+    r_vamp = eng.simulate_v3_build_tier(
+        bp_vamp,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    vd = r_vamp["offense"]["exp"]["vampirism"]
+    assert vd["wc_has_vampirism"] is True
+    assert vd["wc_vamp_boosted_casts"] > 0
+    assert vd["wc_vamp_total_casts"] > vd["wc_vamp_boosted_casts"]
+    assert 0.0 < float(vd["wc_vamp_uptime"]) < 1.0
+
+    # 2. Eviscerate + Vampirism: chronological 6.0s CD -> ev_vamp_casts > 0 and strictly < total ev_casts
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    p_ev_v = opt._make_fc_variant_payload(
+        chase,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": True},
+        ss_override={"Eviscerate": ["Vampirism", "Heavy Swing", "Close Combat II", "Rageforged II", "Rage III"]},
+        drop_travel=True,
+    )
+    r_ev_v, *_ = opt._replay_tier("chase", p_ev_v, impale_max_states=16)
+    sc_dense = r_ev_v["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert sc_dense["ev_vamp_casts"] > 0
+    assert sc_dense["ev_vamp_casts"] < sc_dense["ev_casts"]
+    assert sc_dense["ev_vamp_phys_dps"] > 0.0
+
+
+def test_carn_upgrade_ancestral_advantage_echoing_cry_blazing_critical_and_passives(saved_maa_results: dict) -> None:
+    """Verify Ancestral Advantage, Echoing Cry 10m gate, Blazing Critical 5s queue, Fervour, and Path of the Renegade."""
+    import dataclasses
+
+    from sebbuild_poe2.maa_sword import sim_base as sb
+
+    # 1. Passives: Fervour (21537) -> +1 max_frenzy; Path of the Renegade (51850) -> +8% chaos_res, +20% armour_to_chaos
+    nd_ferv = sb.RAW_NODES["21537"]
+    d_ferv = dict(
+        sb._parse_maa_node_deltas_cached(
+            "21537",
+            "notable",
+            str(nd_ferv.get("name") or ""),
+            tuple(nd_ferv.get("stats") or ()),
+            False,
+        )[3]
+    )
+    assert d_ferv["max_frenzy"] == pytest.approx(1.0, abs=1e-6)
+    nd_reneg = sb.RAW_NODES["51850"]
+    d_reneg = dict(
+        sb._parse_maa_node_deltas_cached(
+            "51850",
+            "notable",
+            str(nd_reneg.get("name") or ""),
+            tuple(nd_reneg.get("stats") or ()),
+            False,
+        )[3]
+    )
+    assert d_reneg["chaos_res"] == pytest.approx(8.0, abs=1e-6)
+    assert d_reneg["armour_to_chaos"] == pytest.approx(20.0, abs=1e-6)
+
+    # 2. Ancestral Advantage on WS3 Greentusk Engage
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    _, bp_ch, it_c, jw_c, disc_c = opt._replay_tier("chase", chase, impale_max_states=16)
+    bp_aa = dataclasses.replace(
+        bp_ch,
+        use_ws3_greentusk=True,
+        engage_supports=("Charge Profusion I", "Ancestral Advantage"),
+    )
+    r_aa = eng.simulate_v3_build_tier(
+        bp_aa,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    aa_d = r_aa["ws3_greentusk"]["ancestral_advantage"]
+    assert aa_d["socketed"] is True
+    assert aa_d["cooldown_s"] == pytest.approx(2.0, abs=1e-6)
+    assert aa_d["duration_s"] == pytest.approx(8.0, abs=1e-6)
+    assert aa_d["boss_single_target_mult"] == pytest.approx(1.0, abs=1e-6)
+    assert aa_d["eviscerate_echo_legal"] is False
+
+    # 3. Echoing Cry on Infernal Cry: stationary boss 10m travel gate blocks extra echoes + cuts Monster Power by 50%
+    bp_ec = dataclasses.replace(
+        bp_ch,
+        icry_supports=("Echoing Cry", *[s for s in bp_ch.icry_supports if s != "Echoing Cry"][:4]),
+    )
+    r_ec = eng.simulate_v3_build_tier(
+        bp_ec,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    ec_d = r_ec["offense"]["exp"]["echoing_cry"]
+    assert ec_d["icry_has_echoing_cry"] is True
+    assert ec_d["icry_echo_blocked_cycles"] > 0
+
+    # 4. Blazing Critical on Sand Scour: causal rolling 5.0s crit window grants >0% Extra Fire to non-Brutality skills
+    bp_bc = dataclasses.replace(
+        bp_ch,
+        ss_supports=("Blazing Critical", *[s for s in bp_ch.ss_supports if s != "Blazing Critical"][:4]),
+    )
+    r_bc = eng.simulate_v3_build_tier(
+        bp_bc,
+        "chase",
+        fixed_alloc_nodes=chase["alloc_nodes"],
+        travel_allocs_override=None,
+        ws1_nodes_override=chase.get("weapon_set_1_nodes"),
+        ws2_nodes_override=chase.get("weapon_set_2_nodes"),
+        items_override=it_c,
+        jewel_loadout=jw_c,
+        disconnected_nodes=disc_c or None,
+        amulet_anoint=chase["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    bc_d = r_bc["offense"]["exp"]["blazing_critical"]
+    assert bc_d["active"] is True
+    assert 0.5 < float(bc_d["uptime"]) <= 1.0
+    assert float(bc_d["extra_fire_pct"]) > 7.5
+
+
+def test_carn_upgrade_benchmark_recorded_and_zero_travel_flips(saved_maa_results: dict) -> None:
+    """Carn Dec 21 Lv96 Eviscerate MAA (Sand version) fair head-to-head benchmark is recorded cleanly in results."""
+    bench = ((saved_maa_results.get("search_meta") or {}).get("public_build_benchmarks") or {}).get(
+        "carn_dec21_eviscerate_maa_sand"
+    )
+    assert isinstance(bench, dict), "Missing Carn Dec 21 public build benchmark in maa_sword_results.json"
+    tiers = bench.get("tiers") or {}
+    for tier in ("late", "chase"):
+        row = tiers[tier]
+        assert "shipped_winner" in row
+        assert "carn_dec21_ab0_solo_sword" in row
+        assert "carn_dec21_ab10_equal_armour_break" in row
+        assert "shipped_winner_ab10_rd_meginord" in row
+        ab0 = row["carn_dec21_ab0_solo_sword"]
+        ab10 = row["carn_dec21_ab10_equal_armour_break"]
+        assert int(ab0["std_boss_dps"]) > 0
+        assert int(ab10["exp_boss_dps"]) > int(ab0["exp_boss_dps"])
+        assert ab0["skill_gem_slots"]["legal"] is True
+        assert ab0["evaluated_with_single_2h_fallback"] is False
+        assert float(ab10["meginord_pride"]["sundered_armour_uptime_to_ttk"]) > 0.50

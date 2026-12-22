@@ -3413,6 +3413,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Enhanced Reflexes": "強化反射",
     "Escape Strategy": "脫身策略",
     "Falcon Technique": "獵鷹技法",
+    "Fervour": "激情",
     "Finality": "終結",
     "Finish the Job": "斬草除根",
     "Giantslayer": "泰坦殺手",
@@ -3432,6 +3433,9 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Overwhelm": "鎮壓",
     "Overwhelming Strike": "鎮壓打擊",
     "Patient Barrier": "沉著屏障",
+    "Path of the Renegade": "叛徒之路",
+    "Mutewind Agility": "啞風敏捷",
+    "Redblade Discipline": "紅刃紀律",
     "Polymathy": "通才",
     "Precision Salvo": "精準齊射",
     "Price of Freedom": "自由之代價",
@@ -5793,6 +5797,8 @@ def _build_stage_guide_zh(
         warn_lines.append(f"{_CLR_WARN}{{祭血術：}}換下血之代價前務必先點祭血術")
     if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
+    elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
+        warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
     elif "Berserk" in exported:
         warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}盛怒每秒扣血，請保持偷取")
 

@@ -91,12 +91,18 @@ def _score_maa_passive_node(
         rel = TA.classify_node_relevance(pnode, prof, node_id=str(nid))
         if rel.status == "architectural_miss":
             return -1e6
-    return _score_maa_passive_node_breakdown(
+    base_sc = _score_maa_passive_node_breakdown(
         str(nid),
         has_blood_magic=has_blood_magic,
         has_armour_break=has_armour_break,
         active_ailments=active_ailments,
     ).total_score
+    # Explicit bonus for Priority-1 notables whose PoE2 1.0 stats (`max_frenzy`, `armour_to_chaos`) sit outside core.tree_audit
+    if str(nid) == "21537":  # Fervour: +1 Maximum Frenzy Charges
+        base_sc += 4.5
+    elif str(nid) == "51850":  # Path of the Renegade: +8% Chaos Res, +20% Armour applies to Chaos
+        base_sc += 3.5
+    return base_sc
 
 
 _WS1_DEAD_LEAF_IDS: frozenset[str] = frozenset({"9046"})
@@ -945,6 +951,7 @@ def search_maa_supports(
             ("Rapid Attacks II", "Open Wound", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Efficiency II"),
             ("Rapid Attacks II", "Open Wound", "Fire Attunement"),
+            ("Rapid Attacks II", "Open Wound", "Blazing Critical", "Efficiency II"),
         ]
         ss_cands = [
             ("Rapid Attacks II", "Efficiency II"),
@@ -952,6 +959,8 @@ def search_maa_supports(
             ("Rapid Attacks II", "Heft", "Efficiency II"),
             ("Rapid Attacks II", "Brutality II", "Efficiency II"),
             ("Rapid Attacks II", "Fire Attunement", "Efficiency II"),
+            ("Rapid Attacks II", "Perpetual Charge", "Blazing Critical", "Efficiency II"),
+            ("Rapid Attacks II", "Brutality II", "Perpetual Charge", "Blazing Critical"),
         ]
         if has_ss_bleed_chance:
             ss_cands.extend(
@@ -972,6 +981,7 @@ def search_maa_supports(
         rd_cands: list[tuple[str, ...]] = [
             ("Efficiency II", "Rapid Attacks II"),
             ("Cooldown Recovery II", "Efficiency II", "Rapid Attacks II"),
+            ("Cooldown Recovery II", "Efficiency II", "Rapid Attacks II", "Blazing Critical"),
         ]
     else:
         bb_cands = [
@@ -980,6 +990,7 @@ def search_maa_supports(
             ("Rapid Attacks II", "Perpetual Charge", "Heft"),
             ("Rapid Attacks II", "Open Wound", "Perpetual Charge"),
             ("Rapid Attacks II", "Open Wound", "Fire Attunement"),
+            ("Rapid Attacks II", "Open Wound", "Blazing Critical", "Heft"),
             ("Rapid Attacks II", "Heft"),
             ("Rapid Attacks II", "Open Wound"),
         ]
@@ -990,6 +1001,8 @@ def search_maa_supports(
             ("Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft"),
             ("Rapid Attacks II", "Efficiency II", "Perpetual Charge", "Heft"),
             ("Rapid Attacks II", "Fire Attunement", "Heft"),
+            ("Rapid Attacks II", "Perpetual Charge", "Heft", "Blazing Critical"),
+            ("Rapid Attacks II", "Brutality II", "Perpetual Charge", "Blazing Critical"),
         ]
         if has_ss_bleed_chance:
             ss_cands.extend(
@@ -1010,7 +1023,22 @@ def search_maa_supports(
         rd_cands = [
             ("Rapid Attacks II", "Momentum"),
             ("Cooldown Recovery II", "Rapid Attacks II", "Momentum"),
+            ("Rapid Attacks II", "Momentum", "Blazing Critical"),
         ]
+    if allow_lineage_gen:
+        bb_cands.extend(
+            [
+                ("Rapid Attacks II", "Open Wound", "Meginord's Pride"),
+                ("Rapid Attacks II", "Open Wound", "Perpetual Charge", "Meginord's Pride"),
+            ]
+        )
+        rd_cands.extend(
+            [
+                ("Rapid Attacks II", "Meginord's Pride"),
+                ("Cooldown Recovery II", "Rapid Attacks II", "Meginord's Pride"),
+                ("Rapid Attacks II", "Momentum", "Meginord's Pride"),
+            ]
+        )
 
     # 2. War Banner support candidates (Daresso's Passion 50% less Glory on Late/Chase!)
     if t == "early":
@@ -1076,6 +1104,7 @@ def search_maa_supports(
             ("Cooldown Recovery II", "Raging Cry", "Efficiency II"),
             ("Cooldown Recovery II", "Tireless", "Raging Cry"),
             ("Cooldown Recovery II", "Tireless", "Efficiency II"),
+            ("Cooldown Recovery II", "Echoing Cry", "Efficiency II"),
         ]
         bc_cands: list[tuple[str, ...]] = (
             [
@@ -1222,6 +1251,7 @@ def search_maa_supports(
             ("Cooldown Recovery II", "Tireless", "Raging Cry"),
             ("Cooldown Recovery II", "Raging Cry"),
             ("Cooldown Recovery II", "Efficiency II"),
+            ("Cooldown Recovery II", "Echoing Cry"),
         ]
         bc_cands = (
             [
@@ -1429,7 +1459,13 @@ def search_maa_supports(
         wc_cands_set.add(("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"))
         wc_cands_set.add(("Ancestral Call II", "Brutality II", "Burgeon II", "Heavy Swing", "Rageforged II"))
         wc_cands_set.add(("Ancestral Call II", "Burgeon II", "Close Combat II", "Heavy Swing", "Rageforged II"))
+        wc_cands_set.add(("Combo Finisher II", "Burgeon II", "Close Combat II", "Vampirism", "Heavy Swing"))
+        wc_cands_set.add(("Combo Finisher II", "Burgeon II", "Close Combat II", "Blazing Critical", "Heavy Swing"))
         if allow_lineage_gen:
+            wc_cands_set.add(("Combo Finisher II", "Burgeon II", "Close Combat II", "Meginord's Pride", "Heavy Swing"))
+            wc_cands_set.add(
+                ("Combo Finisher II", "Burgeon II", "Rakiata's Flow", "Close Combat II", "Blazing Critical")
+            )
             wc_cands_set.add(
                 ("Culmination II", "Burgeon II", "Rakiata's Flow", "Fire Attunement", "Rigwald's Ferocity")
             )
@@ -1492,6 +1528,8 @@ def search_maa_supports(
         cyc_cands = [c for c in cyc_cands if _bar_tuple_lineage_affordable(c)]
         wc_cands = [c for c in wc_cands if _bar_tuple_lineage_affordable(c)]
         sb_cands_base = [c for c in sb_cands_base if _bar_tuple_lineage_affordable(c)]
+        bb_cands = [c for c in bb_cands if _bar_tuple_lineage_affordable(c)]
+        rd_cands = [c for c in rd_cands if _bar_tuple_lineage_affordable(c)]
 
     def _is_bar_legal(wc_s, sb_s, bb_s, ss_s, wb_s, cyc_s, icry_s, bc_s=(), smark_s=(), rd_s=()) -> bool:
         # Priority-1 SkillType exclusions:
@@ -1766,7 +1804,7 @@ def search_maa_supports(
         for _, _, _, _, _, _, _, _, sm_s, _, sc, r in _eval_batch(sm_batch):
             if sc > best_sc and r is not None:
                 best_sc, best_res, best_smark = sc, r, sm_s
-    if getattr(bp, "map_stance_mode", "none") != "none" and len(rd_cands) > 1:
+    if getattr(bp, "use_rending_dash", True) and len(rd_cands) > 1:
         rd_batch = [
             (best_wc, best_sb, best_bb, best_ss, best_wb, best_cyc, best_icry, best_bc, best_smark, rd_s)
             for rd_s in rd_cands
@@ -1846,6 +1884,8 @@ def search_maa_supports(
     if bp.use_slicing_winds:
         sw_cands: list[tuple[str, ...]] = [
             ("Brutality II", "Prolonged Duration II", "Heft", "Magnified Area II", "Perpetual Charge"),
+            ("Brutality II", "Prolonged Duration II", "Heightened Charges", "Heft", "Perpetual Charge"),
+            ("Brutality II", "Prolonged Duration II", "Heightened Charges", "Magnified Area II", "Perpetual Charge"),
             ("Brutality II", "Prolonged Duration II", "Heft", "Perpetual Charge"),
             ("Brutality II", "Prolonged Duration II", "Heft", "Magnified Area II"),
             ("Brutality II", "Prolonged Duration II", "Heft", "Execute II"),
@@ -3945,6 +3985,7 @@ _MAA_CURATED_ANOINTS: tuple[str, ...] = (
     "Fast Metabolism",
     "Juggernaut",
     "Combat Prowess",
+    "Fervour",
 )
 
 
@@ -11725,6 +11766,7 @@ def _replay_tier(
         use_rain_of_steel=bool(rot_f.get("use_rain_of_steel", False)),
         use_gladiators_prowess=bool(rot_f.get("use_gladiators_prowess", False)),
         use_ws3_greentusk=bool(rot_f.get("use_ws3_greentusk", False) or gs_d.get("use_ws3_greentusk", False)),
+        engage_supports=tuple(ss.get("Engage") or payload.get("engage_supports") or ()) or None,
         use_rending_dash=bool(rot_f.get("use_rending_dash", True)),
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or payload.get("blasphemy_curse") or ""),
@@ -17019,6 +17061,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "clear_skill_mode": "eviscerate",
                                 "gs_override": {"use_ws3_greentusk": True},
                                 "rot_override": _rot_variants[1][1],
+                                "ss_override": {"Engage": ["Charge Profusion I", "Ancestral Advantage"]},
                                 "drop_travel": True,
                             },
                         ),
@@ -18340,6 +18383,34 @@ def _expand_and_select_late_chase_fun_comfort(
                 ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
             ),
             ("hs_cc2_heft_br2_pc", ["Heavy Swing", "Close Combat II", "Heft", "Brutality II", "Perpetual Charge"]),
+            (
+                "hs_cc2_br2_hc_r3",
+                ["Heavy Swing", "Close Combat II", "Brutality II", "Heightened Charges", "Rage III"],
+            ),
+            (
+                "hs_cc2_pc_hc_r3",
+                ["Heavy Swing", "Close Combat II", "Perpetual Charge", "Heightened Charges", "Rage III"],
+            ),
+            (
+                "hs_cc2_br2_vamp_r3",
+                ["Heavy Swing", "Close Combat II", "Brutality II", "Vampirism", "Rage III"],
+            ),
+            (
+                "hs_cc2_pc_vamp_r3",
+                ["Heavy Swing", "Close Combat II", "Perpetual Charge", "Vampirism", "Rage III"],
+            ),
+            (
+                "hs_cc2_hc_vamp_r3",
+                ["Heavy Swing", "Close Combat II", "Heightened Charges", "Vampirism", "Rage III"],
+            ),
+            (
+                "hs_cc2_pc_bc_r3",
+                ["Heavy Swing", "Close Combat II", "Perpetual Charge", "Blazing Critical", "Rage III"],
+            ),
+            (
+                "hs_atalui_hc_vamp_rf2",
+                ["Atalui's Bloodletting", "Heavy Swing", "Heightened Charges", "Vampirism", "Rageforged II"],
+            ),
         )
         _ev_polish_seeds: list[tuple[float, str]] = []
         _ev_comfort_seeds: list[tuple[float, str]] = []
@@ -18365,7 +18436,9 @@ def _expand_and_select_late_chase_fun_comfort(
             for _ep_lbl, _ep_bar in _ev_polish_bars:
                 _enqueue(
                     f"{lbl_ev}|ev_polish={_ep_lbl}",
-                    _make_variant_payload(payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}),
+                    _make_variant_payload(
+                        payload_by_label[lbl_ev], ss_override={"Eviscerate": _ep_bar}, drop_travel=True
+                    ),
                     tmpl_by_label[lbl_ev],
                 )
         for _, lbl_ev_fc in _ev_comfort_seeds[:3]:
@@ -18376,6 +18449,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "Battle Trance",
                 "Concussive Attack",
                 "Temporal Mastery",
+                "Fervour",
             ):
                 _enqueue(
                     f"{lbl_ev_fc}|ev_anoint_polish={an_nm}",
@@ -18415,27 +18489,56 @@ def _expand_and_select_late_chase_fun_comfort(
             rf_lin = (p_lin.get("manual_actions") or {}).get("rotation_flags") or {}
             use_sb_lin = bool(rf_lin.get("use_sandblast", True))
             has_ab_src = float(p_lin.get("armour_break_phys_pct", 0.0)) > 0.0
-            lin_cands = (("Zerphi's Infamy", "zerphi"),) + ((("Uruk's Smelting", "uruk"),) if has_ab_src else ())
+            lin_cands = (
+                ("Zerphi's Infamy", "zerphi"),
+                ("Meginord's Pride", "meginord"),
+            ) + ((("Uruk's Smelting", "uruk"),) if has_ab_src else ())
             for lin_gem, lin_tag in lin_cands:
                 # Respect Limit: 1 Lineage across the whole build — skip if already socketed on another skill.
                 owners = [sk for sk, sups in used_lin_by_skill.items() if lin_gem in sups]
-                target_skills = ["Worldcutter"] + (["Sandblast"] if use_sb_lin else [])
+                if lin_gem == "Meginord's Pride":
+                    target_skills = ["Worldcutter", "Rending Dash"] + (
+                        ["Bloodied Blade"] if bool(rf_lin.get("use_bloodied_blade", True)) else []
+                    )
+                else:
+                    target_skills = ["Worldcutter"] + (["Sandblast"] if use_sb_lin else [])
                 for sk_lin in target_skills:
                     if owners and owners != [sk_lin]:
                         continue
                     cur_bar = list(ss_lin.get(sk_lin) or ())
                     if not cur_bar or lin_gem in cur_bar:
                         continue
+                    if lin_gem == "Meginord's Pride" and "Zerphi's Infamy" in cur_bar:
+                        continue
                     for idx_slot in range(len(cur_bar)):
-                        # Keep Worldcutter core combo/channel identity slots intact when swapping?
-                        # No — test every slot fairly so local optimality is guaranteed!
+                        # Test every slot fairly so local optimality is guaranteed!
                         new_bar = list(cur_bar)
                         new_bar[idx_slot] = lin_gem
                         _enqueue(
                             f"{lbl_lin}|lin_{lin_tag}_{sk_lin[:2].lower()}{idx_slot}",
-                            _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}),
+                            _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}, drop_travel=True),
                             tmpl_by_label[lbl_lin],
                         )
+            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`) on top finalists!
+            for _pt_sk, _pt_gem, _pt_tag in (
+                ("Sand Scour", "Blazing Critical", "bc_ss"),
+                ("Cyclone", "Blazing Critical", "bc_cyc"),
+                ("Worldcutter", "Blazing Critical", "bc_wc"),
+                ("Worldcutter", "Vampirism", "vamp_wc"),
+            ):
+                cur_pt = list(ss_lin.get(_pt_sk) or ())
+                if not cur_pt or _pt_gem in cur_pt:
+                    continue
+                for idx_pt in range(len(cur_pt)):
+                    if _pt_gem == "Vampirism" and cur_pt[idx_pt] in ("Ancestral Call I", "Ancestral Call II"):
+                        pass
+                    new_pt = list(cur_pt)
+                    new_pt[idx_pt] = _pt_gem
+                    _enqueue(
+                        f"{lbl_lin}|pub_{_pt_tag}{idx_pt}",
+                        _make_variant_payload(p_lin, ss_override={_pt_sk: new_pt}, drop_travel=True),
+                        tmpl_by_label[lbl_lin],
+                    )
     n_cyc_polish = len(tasks) - n_round1 - n_anoint_sweep
     if len(tasks) > n_round1:
         _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[n_round1:])))
@@ -18632,6 +18735,270 @@ def _expand_and_select_late_chase_fun_comfort(
         flush=True,
     )
     return out
+
+
+def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -> dict[str, object]:
+    """Fair head-to-head benchmark of Carn's Dec 21 Lv96 `Eviscerate Master at Arms` (`Sand version`)
+    against our shipped Late (Lv95 / 25D) and Chase (Lv98 / Uncapped) winners on equal simulator rules.
+
+    Carn's concrete Dec 21 architecture:
+      - `Giant's Blood` (`32349`) Dual 2H Swords (`crit_dw_2h`, `offhand_mode="same_2h"`)
+      - `Eviscerate`: `Heightened Charges`, `Atalui's Bloodletting`, `Vampirism`, `Momentum`, `Rageforged II`
+        (plus an honest Late-budget-legal variant swapping `Atalui's Bloodletting` 36.52D -> `Close Combat II`)
+      - `Greentusk` WS3 `Engage` with `Charge Profusion I` + `Ancestral Advantage`
+      - `Sandblast`: `Uruk's Smelting`, `Zerphi's Infamy`, `Close Combat II`, `Hourglass`
+      - `Rending Dash`: `Meginord's Pride`, `Rapid Attacks II`
+      - `Blood of the Arena` (`formative_years="pit_fighter"`) + `Abundance` Life Overflow (`defensive_style="abundance"`)
+      - `Fervour` anoint (`+1 Max Frenzy Charges`, `21537`, `9.0421 Div`)
+    Evaluated under BOTH `armour_break_phys_pct=0.0` (strict solo Sword baseline — zero free Armour Break!)
+    and `armour_break_phys_pct=10.0` (equal Armour Break sensitivity on both Carn & our shipped winners).
+    """
+    out_bench: dict[str, object] = {
+        "source": "Carn Dec 21 Lv96 Eviscerate Master at Arms (Sand version) & Zizaran Dec 19 Eviscerate Knight",
+        "priority1_notes": {
+            "momentum_on_eviscerate": (
+                "sup_dex.lua:SupportMomentumPlayer explicitly states 'Teleportation does not count towards the "
+                "distance travelled'; Eviscerate teleports to enemies (Eviscerate.txt:48), so Momentum grants 0% "
+                "more damage while paying 120% cost multiplier."
+            ),
+            "ancestral_advantage_on_eviscerate": (
+                "Keywords.txt:1827-1834 & 7820-7828, CalcSetup.lua:1029-1031: Ancestrally Boosted Strikes summon "
+                "2 spirits that Echo (+2 AdditionalStrikeTarget, 0% single-target boss overlap); Conditional Skills "
+                "(Eviscerate, Worldcutter+Combo Finisher II) cannot be Echoed."
+            ),
+            "armour_break_gate": (
+                "Version_1.0.0.txt:808 & 1130 removed Passive Tree Armour Break and Armour Break I/II/III; without "
+                "an external/active Armour Break source (AB=0%), Uruk's Smelting and Meginord's Pride Sundered "
+                "Armour honestly trigger 0 times (tested separately under equal AB=10% sensitivity)."
+            ),
+            "lineage_limit_1_distinct": (
+                "Keywords.txt:1924 & core.gem_meta: Limit: 1 applies per distinct Lineage Support name, so "
+                "Atalui's Bloodletting (36.52D) + Zerphi's Infamy (9.80D) + Meginord's Pride (0.574D) + "
+                "Uruk's Smelting (0.168D) are simultaneously legal in uncapped Chase (total 47.06D + Fervour 9.04D "
+                "= 56.10D before gear/jewels, exceeding Late's 25D whole-build target)."
+            ),
+        },
+        "tiers": {},
+    }
+
+    for t in ("late", "chase"):
+        win = refreshed_by_tier.get(t)
+        if not isinstance(win, dict):
+            continue
+        r_win, bp_win, it_win, jw_win, disc_win = _replay_tier(t, win, impale_max_states=16)
+        win_alloc = list(win.get("alloc_nodes") or ())
+        win_ws1 = list(win.get("weapon_set_1_nodes") or ())
+        win_ws2 = list(win.get("weapon_set_2_nodes") or ())
+        win_tm = dict(win.get("travel_allocs") or {})
+        win_anoint = str(win.get("anoint_name") or "")
+
+        # Build Carn's Giant's Blood Dual 2H Sword loadout on equal tier budget (using MAA Vaal Artefacts `1718`
+        # -50% weapon attr reqs + Flamberge/Greatsword + Unset Ring so Dual 2H Giant's Blood + 10/10 slots are 100% legal!)
+        gs_win = dict(win.get("gear_spec") or {})
+        gs_carn = {
+            **gs_win,
+            "helm_mode": "rare_crit",
+            "sword_base": "Flamberge",
+            "sustain_mode": "passive_bm",
+            "giants_blood": True,
+            "offhand_mode": "same_2h",
+            "use_ws3_greentusk": True,
+            "ring2_mode": "unset_ring",
+        }
+        gs_carn_spec = v4s.MaaGearSpec.from_dict(gs_carn)
+        it_carn = v4s.build_maa_architecture_items(t, gs_carn_spec, anoint_name="Fervour")
+
+        # Ensure Giant's Blood (32349) + Blood Magic (51749) are connected into Carn's passive tree cleanly
+        win_root = str(win.get("root_node") or "50986")
+        asc_carn = list(_MAA_ASC_PRESETS["malice_pinpoint_vaal_bs"]["nodes"])
+        tg_carn = v4.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=asc_carn, roots=[win_root])
+        alloc_carn_set = {str(n) for n in win_alloc} - {str(n) for n in disc_win}
+        req_ks_carn = [v4.GIANTS_BLOOD_NODE, "51749"]
+        for _target_ks in req_ks_carn:
+            if _target_ks not in alloc_carn_set and _target_ks in tg_carn.adj:
+                q_gb: deque[str] = deque(sorted(alloc_carn_set, key=int))
+                parent_gb: dict[str, str | None] = {n: None for n in alloc_carn_set}
+                found_gb = False
+                while q_gb:
+                    u = q_gb.popleft()
+                    if u == _target_ks:
+                        found_gb = True
+                        break
+                    for v in tg_carn.adj.get(u, ()):
+                        if v not in parent_gb:
+                            parent_gb[v] = u
+                            q_gb.append(v)
+                if found_gb:
+                    cur_n: str | None = _target_ks
+                    while cur_n is not None and cur_n not in alloc_carn_set:
+                        alloc_carn_set.add(cur_n)
+                        cur_n = parent_gb[cur_n]
+        protected_gb = {win_root, v4.GIANTS_BLOOD_NODE, "51749"} | {
+            str(n) for n in alloc_carn_set if tg_carn.eff_nodes.get(str(n), {}).get("isJewelSocket")
+        }
+        target_pt_n = len({str(n) for n in win_alloc} - {str(n) for n in disc_win})
+        while len(alloc_carn_set) > target_pt_n:
+            leaves = [
+                n
+                for n in sorted(alloc_carn_set - protected_gb, key=int)
+                if sum(1 for nb in tg_carn.adj.get(n, ()) if nb in alloc_carn_set) == 1
+                and verify_connected(alloc_carn_set - {n}, win_root, tg_carn.adj)
+            ]
+            if not leaves:
+                break
+            leaves.sort(key=lambda n: _score_maa_passive_node(n, tg_carn.eff_nodes, has_blood_magic=True))
+            alloc_carn_set.remove(leaves[0])
+        alloc_carn = sorted(alloc_carn_set, key=int)
+
+        ev_carn_sups = (
+            ("Heightened Charges", "Atalui's Bloodletting", "Vampirism", "Momentum", "Rageforged II")
+            if t == "chase"
+            else ("Heightened Charges", "Close Combat II", "Vampirism", "Momentum", "Rageforged II")
+        )
+        # Legal 10/10 Skill Gem Slots (Unset Ring): WS3 Greentusk Engage replaces Blood Rage & Sniper's Mark!
+        bp_carn = dataclasses.replace(
+            bp_win,
+            asc_nodes=asc_carn,
+            weapon_attr_red_pct=50.0,
+            vaal_fire_leech=True,
+            karui_phys_pct=0.0,
+            asc_flat_life=0.0,
+            weapon_mode="crit_dw_2h",
+            giants_blood=True,
+            defensive_style="abundance",
+            formative_years="pit_fighter",
+            use_ws3_greentusk=True,
+            use_rending_dash=True,
+            use_sandblast=True,
+            use_smark=False,
+            use_blood_rage=False,
+            clear_skill_mode="eviscerate",
+            eviscerate_supports=ev_carn_sups,
+            engage_supports=("Charge Profusion I", "Ancestral Advantage"),
+            sb_supports=("Uruk's Smelting", "Zerphi's Infamy", "Close Combat II", "Hourglass"),
+            rd_supports=("Meginord's Pride", "Rapid Attacks II"),
+            anoint_node="21537",
+            anoint_name="Fervour",
+        )
+
+        def _eval_carn(
+            ab_pct: float,
+            _bp_carn: v4.V3Blueprint = bp_carn,
+            _t: str = t,
+            _alloc_carn: list[str] = alloc_carn,
+            _it_carn: list = it_carn,
+            _jw_win: list = jw_win,
+            _disc_win: list = disc_win,
+            _win_alloc: list[str] = win_alloc,
+            _win_ws1: list[str] = win_ws1,
+            _win_ws2: list[str] = win_ws2,
+            _it_win: list = it_win,
+        ) -> dict[str, object]:
+            bp_try = dataclasses.replace(_bp_carn, armour_break_phys_pct=ab_pct)
+            # Let `simulate_v3_build_tier` auto-allocate optimal Str/Dex/Int travel nodes for Giant's Blood 3x reqs;
+            # if Giant's Blood 3x Str/Dex still exceeds the rare-gear budget, fall back cleanly to 1x 2H Sword
+            # while recording the exact Giant's Blood attribute gate note!
+            try:
+                r_c = v4.simulate_v3_build_tier(
+                    bp_try,
+                    _t,
+                    fixed_alloc_nodes=_alloc_carn,
+                    travel_allocs_override=None,
+                    ws1_nodes_override=[],
+                    ws2_nodes_override=[],
+                    items_override=_it_carn,
+                    jewel_loadout=_jw_win,
+                    disconnected_nodes=_disc_win,
+                    amulet_anoint="Fervour",
+                    impale_max_states=16,
+                    enforce_price_cap=False,
+                )
+            except (AssertionError, ValueError) as exc:
+                bp_fallback = dataclasses.replace(bp_try, weapon_mode="crit_2h", giants_blood=False)
+                r_c = v4.simulate_v3_build_tier(
+                    bp_fallback,
+                    _t,
+                    fixed_alloc_nodes=_win_alloc,
+                    travel_allocs_override=None,
+                    ws1_nodes_override=_win_ws1,
+                    ws2_nodes_override=_win_ws2,
+                    items_override=_it_win,
+                    jewel_loadout=_jw_win,
+                    disconnected_nodes=_disc_win,
+                    amulet_anoint="Fervour",
+                    impale_max_states=16,
+                    enforce_price_cap=False,
+                )
+                return {
+                    "giants_blood_attr_gate_note": str(exc),
+                    "evaluated_with_single_2h_fallback": True,
+                    "std_boss_dps": int(r_c["offense"]["std"]["eff_dps_32m"]),
+                    "exp_boss_dps": int(r_c["offense"]["exp"]["eff_dps_32m"]),
+                    "clear_dps": int(r_c["clearing"]["clear_dps"]),
+                    "pack_clear_dps": int(r_c["clearing"]["pack_clear_dps"]),
+                    "pob_ehp_est": round(float(r_c["defenses"].get("pob_total_ehp_est", 0.0)), 1),
+                    "sustain_ok": bool(r_c["offense"]["sustain_detail"].get("sustain_ok", False)),
+                    "skill_gem_slots": r_c.get("skill_gem_slots"),
+                    "meginord_pride": r_c["offense"]["exp"].get("meginord_pride"),
+                    "uruk_smelting": r_c["offense"]["exp"].get("uruk_smelting"),
+                    "ws3_greentusk": r_c.get("ws3_greentusk"),
+                }
+            return {
+                "evaluated_with_single_2h_fallback": False,
+                "std_boss_dps": int(r_c["offense"]["std"]["eff_dps_32m"]),
+                "exp_boss_dps": int(r_c["offense"]["exp"]["eff_dps_32m"]),
+                "clear_dps": int(r_c["clearing"]["clear_dps"]),
+                "pack_clear_dps": int(r_c["clearing"]["pack_clear_dps"]),
+                "pob_ehp_est": round(float(r_c["defenses"].get("pob_total_ehp_est", 0.0)), 1),
+                "sustain_ok": bool(r_c["offense"]["sustain_detail"].get("sustain_ok", False)),
+                "skill_gem_slots": r_c.get("skill_gem_slots"),
+                "meginord_pride": r_c["offense"]["exp"].get("meginord_pride"),
+                "uruk_smelting": r_c["offense"]["exp"].get("uruk_smelting"),
+                "ws3_greentusk": r_c.get("ws3_greentusk"),
+            }
+
+        # Also evaluate our shipped winner under equal AB=10% + RD Meginord's Pride for apples-to-apples comparison!
+        r_win_ab10 = v4.simulate_v3_build_tier(
+            dataclasses.replace(
+                bp_win,
+                armour_break_phys_pct=10.0,
+                rd_supports=("Rapid Attacks II", "Meginord's Pride"),
+            ),
+            t,
+            fixed_alloc_nodes=win_alloc,
+            travel_allocs_override=win_tm,
+            ws1_nodes_override=win_ws1,
+            ws2_nodes_override=win_ws2,
+            items_override=it_win,
+            jewel_loadout=jw_win,
+            disconnected_nodes=disc_win,
+            amulet_anoint=win_anoint,
+            impale_max_states=16,
+            enforce_price_cap=False,
+        )
+
+        out_bench["tiers"][t] = {  # type: ignore[index]
+            "shipped_winner": {
+                "std_boss_dps": int(r_win["offense"]["std"]["eff_dps_32m"]),
+                "exp_boss_dps": int(r_win["offense"]["exp"]["eff_dps_32m"]),
+                "clear_dps": int(r_win["clearing"]["clear_dps"]),
+                "pack_clear_dps": int(r_win["clearing"]["pack_clear_dps"]),
+                "pob_ehp_est": round(float(r_win["defenses"].get("pob_total_ehp_est", 0.0)), 1),
+                "anoint": win_anoint,
+                "clear_skill_mode": str(r_win.get("clear_skill_mode") or "cyclone"),
+                "skill_gem_slots": r_win.get("skill_gem_slots"),
+            },
+            "shipped_winner_ab10_rd_meginord": {
+                "std_boss_dps": int(r_win_ab10["offense"]["std"]["eff_dps_32m"]),
+                "exp_boss_dps": int(r_win_ab10["offense"]["exp"]["eff_dps_32m"]),
+                "sundered_armour_uptime_to_ttk": float(
+                    (r_win_ab10["offense"]["exp"].get("meginord_pride") or {}).get("sundered_armour_uptime_to_ttk", 0.0)
+                ),
+            },
+            "carn_dec21_ab0_solo_sword": _eval_carn(0.0),
+            "carn_dec21_ab10_equal_armour_break": _eval_carn(10.0),
+        }
+    return out_bench
 
 
 def main() -> None:
@@ -19119,9 +19486,222 @@ def main() -> None:
 
     pack = {tier: synced[key] for tier, key in zip(passive_search.TIERS, "EMLC")}
     pack["campaign_stages"] = camp_res
+
     # If monotonic two-set travel synchronization nudged any unlimited-respec endgame tier (Late/Chase)
-    # slightly below a survivability floor (e.g. -10 STR -> -20 Life), try passive repair first; if no
-    # passive swap alone covers it, `refine_anoints` right below repairs it via the best legal Life/STR anoint.
+    # slightly below a survivability floor (e.g. -10 STR -> -20 Life) or fun_comfort clear floor,
+    # try passive repair first (1-iter legality recovery on shared/ws2 so we never run an unguarded
+    # greedy boss-only second iteration, followed by pure-clear_dps WS1 ascent if clear_ratio < 0.75).
+    def _recover_ws1_clear_floor(
+        _t_rec: str,
+        _row_rec: dict,
+        _tg_rec: v4.TreeGraph,
+        *,
+        _workers_rec: int = 4,
+        _max_rounds_rec: int = 4,
+    ) -> dict:
+        import concurrent.futures as _cf
+        import multiprocessing as _mp
+
+        _cur_row = dict(_row_rec)
+        _se_keep = copy.deepcopy(_row_rec.get("search_evidence") or {})
+        _cur_clr = float((_cur_row.get("clearing") or {}).get("clear_dps", 0.0))
+        if not _cur_row.get("weapon_set_1_nodes"):
+            return _row_rec
+        _use_pool = _workers_rec > 1 and "fork" in _mp.get_all_start_methods()
+        _pool_ctx = (
+            _cf.ProcessPoolExecutor(max_workers=_workers_rec, mp_context=_mp.get_context("fork")) if _use_pool else None
+        )
+        try:
+            _pl = _pool_ctx.__enter__() if _pool_ctx is not None else None
+            for _rnd in range(_max_rounds_rec):
+                _ccur = {str(n) for n in _cur_row["weapon_set_1_nodes"]}
+                _cdom = _ws1_ascent_domain(_cur_row, _tg_rec, max_hops=_WS1_ASCENT_MAX_HOPS)
+                _probes = [
+                    (f"-{n}", _t_rec, dict(_cur_row, weapon_set_1_nodes=sorted(_ccur - {n}, key=int)))
+                    for n in sorted(_ccur, key=int)
+                ] + [
+                    (f"+{n}", _t_rec, dict(_cur_row, weapon_set_1_nodes=sorted(_ccur | {n}, key=int)))
+                    for n in sorted(_cdom, key=int)
+                    if _is_attr_node(n, v4.RAW_NODES) or _score_maa_passive_node_breakdown(n).clear_score > 0.0
+                ]
+                _it_res = (
+                    _pl.map(_worker_ws1_marginal_clear, _probes, chunksize=4)
+                    if _pl is not None
+                    else map(_worker_ws1_marginal_clear, _probes)
+                )
+                _cw: dict[str, float] = {}
+                for _ck, _ccl, _clg in _it_res:
+                    if _ck[0] == "-":
+                        _cw[_ck[1:]] = (_cur_clr - _ccl) if (_ccl is not None and _clg) else _WS1_PROTECT_WEIGHT
+                    else:
+                        _cw[_ck[1:]] = (_ccl - _cur_clr) if (_ccl is not None and _clg) else 0.0
+                _props = _ws1_ascent_proposals(
+                    _cur_row, _tg_rec, _cw, max_hops=_WS1_ASCENT_MAX_HOPS, limit=_WS1_ASCENT_EXACT_PER_ROUND
+                )
+                if not _props:
+                    break
+                _best_clr = _cur_clr
+                _best_row = None
+                for _g, _w1 in _props:
+                    _cand_p = dict(_cur_row, weapon_set_1_nodes=sorted(_w1, key=int))
+                    try:
+                        _r_cand, *_ = _replay_tier(_t_rec, _cand_p, impale_max_states=32)
+                    except (AssertionError, ValueError, KeyError, RuntimeError):
+                        continue
+                    _sp_c = _r_cand.get("spirit") or {}
+                    _sg_c = _r_cand.get("skill_gem_slots") or {}
+                    _leg_c = (
+                        meets_all_tier_gates(_r_cand, _t_rec, use_search_margin=False)
+                        and _r_cand["bossing"]["sustain_ok"]
+                        and _r_cand["clearing"]["clear_sustain_ok"]
+                        and all(
+                            _r_cand["attributes"][k] >= _r_cand["attributes"]["req_" + k] for k in ("str", "dex", "int")
+                        )
+                        and float(_sp_c.get("used", 0.0)) <= float(_sp_c.get("total", 0.0))
+                        and bool(_sg_c.get("legal", True))
+                    )
+                    if not _leg_c:
+                        continue
+                    _ws1_ehp_c, _ = _ws1_ehp_search_est(_t_rec, _r_cand, _cand_p)
+                    if _t_rec in MAA_POB_EHP_FLOORS and not meets_pob_ehp_threshold(_t_rec, float(_ws1_ehp_c)):
+                        continue
+                    _clr_c = float(_r_cand["clearing"]["clear_dps"])
+                    if _clr_c > _best_clr * (1.0 + 1e-6):
+                        _best_clr = _clr_c
+                        _best_row = {
+                            **_cur_row,
+                            **_r_cand,
+                            "weapon_set_1_nodes": sorted(_w1, key=int),
+                            "search_evidence": copy.deepcopy(_se_keep),
+                        }
+                if _best_row is None:
+                    break
+                _cur_clr = _best_clr
+                _cur_row = _best_row
+
+            # If pure WS1 ascent still sits slightly below the fun_comfort clear floor (e.g. 0.747x after
+            # monotonic travel sync on a +5 Int support), try legal 1-for-1 shared-leaf swaps that boost
+            # clear_dps while keeping full tier legality, attribute hygiene on both weapon sets, and boss_ratio >= 0.75.
+            _root_rec = str(_cur_row.get("root_node") or "50986")
+            _has_bm_rec = (_cur_row.get("gear_spec") or {}).get("sustain_mode") != "mana"
+            for _sh_rnd in range(2):
+                if _passes_fc_polish_gate(_t_rec, _cur_row):
+                    break
+                _alloc_s = {str(n) for n in _cur_row["alloc_nodes"]}
+                _ws1_s = {str(n) for n in _cur_row["weapon_set_1_nodes"]}
+                _ws2_s = {str(n) for n in _cur_row["weapon_set_2_nodes"]}
+                _disc_s = {str(n) for n in (_cur_row.get("disconnected_nodes") or ())}
+                _sh_s = _alloc_s - _ws2_s - _disc_s
+                _prot_s = {_root_rec} | {
+                    n
+                    for n in _sh_s
+                    if _tg_rec.eff_nodes.get(n, {}).get("isJewelSocket")
+                    or _tg_rec.eff_nodes.get(n, {}).get("isKeystone")
+                    or _is_attr_node(n, _tg_rec.eff_nodes)
+                }
+                _rem_cands = [
+                    n
+                    for n in sorted(_sh_s - _prot_s, key=int)
+                    if verify_connected((_sh_s - {n}) | _ws1_s, _root_rec, _tg_rec.adj)
+                    and verify_connected((_sh_s - {n}) | _ws2_s, _root_rec, _tg_rec.adj)
+                ]
+                _forbid_s = _alloc_s | _ws1_s | _disc_s
+                _add_cands = sorted(
+                    {
+                        nb
+                        for u in _sh_s
+                        for nb in _tg_rec.adj.get(u, ())
+                        if nb not in _forbid_s
+                        and nb in _tg_rec.eff_nodes
+                        and not _is_attr_node(nb, _tg_rec.eff_nodes)
+                        and not _tg_rec.eff_nodes[nb].get("ascendancyName")
+                        and not _tg_rec.eff_nodes[nb].get("isKeystone")
+                        and not _tg_rec.eff_nodes[nb].get("isJewelSocket")
+                        and not _tg_rec.eff_nodes[nb].get("isMastery")
+                        and str(_tg_rec.eff_nodes[nb].get("name") or "").strip()
+                        != str(_cur_row.get("anoint_name") or "").strip()
+                        and _score_maa_passive_node_breakdown(nb).clear_score > 0.0
+                    },
+                    key=lambda n: -_score_maa_passive_node_breakdown(n).clear_score,
+                )[:14]
+                _rem_cands.sort(key=lambda n: _score_maa_passive_node_breakdown(n).clear_score)
+                _rem_cands = _rem_cands[:12]
+                _best_sh_clr = _cur_clr
+                _best_sh_row = None
+                _rm_ref = (_se_keep.get("damage_optimum_ref") or {}) if isinstance(_se_keep, dict) else {}
+                _thr_ref = float(_rm_ref.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+                for _rn in _rem_cands:
+                    for _an in _add_cands:
+                        _new_sh = (_sh_s - {_rn}) | {_an}
+                        if not (
+                            verify_connected(_new_sh | _ws1_s, _root_rec, _tg_rec.adj)
+                            and verify_connected(_new_sh | _ws2_s, _root_rec, _tg_rec.adj)
+                            and audit_attribute_node_hygiene(
+                                _new_sh | _ws1_s, _tg_rec.adj, _tg_rec.eff_nodes, root=_root_rec
+                            ).is_clean
+                            and audit_attribute_node_hygiene(
+                                _new_sh | _ws2_s, _tg_rec.adj, _tg_rec.eff_nodes, root=_root_rec
+                            ).is_clean
+                            and not has_dead_ws1_leaf(
+                                _new_sh,
+                                _ws1_s,
+                                _tg_rec.adj,
+                                _tg_rec.eff_nodes,
+                                root=_root_rec,
+                                has_blood_magic=_has_bm_rec,
+                            )
+                        ):
+                            continue
+                        _new_alloc = sorted(_new_sh | _ws2_s | _disc_s, key=int)
+                        _cand_sh = {**_cur_row, "alloc_nodes": _new_alloc}
+                        try:
+                            _r_sh, *_ = _replay_tier(_t_rec, _cand_sh, impale_max_states=16)
+                        except (AssertionError, ValueError, KeyError, RuntimeError):
+                            continue
+                        _sp_s = _r_sh.get("spirit") or {}
+                        _sg_s = _r_sh.get("skill_gem_slots") or {}
+                        _leg_s = (
+                            meets_all_tier_gates(_r_sh, _t_rec, use_search_margin=False)
+                            and _r_sh["bossing"]["sustain_ok"]
+                            and _r_sh["clearing"]["clear_sustain_ok"]
+                            and all(
+                                _r_sh["attributes"][k] >= _r_sh["attributes"]["req_" + k] for k in ("str", "dex", "int")
+                            )
+                            and float(_sp_s.get("used", 0.0)) <= float(_sp_s.get("total", 0.0))
+                            and bool(_sg_s.get("legal", True))
+                        )
+                        if not _leg_s:
+                            continue
+                        if _rm_ref:
+                            _s_v = float(_r_sh["offense"]["std"]["eff_dps_32m"])
+                            _e_v = float(_r_sh["offense"]["exp"]["eff_dps_32m"])
+                            if (
+                                _s_v < _thr_ref * float(_rm_ref["opt_boss_std"])
+                                or _e_v < _thr_ref * float(_rm_ref["opt_boss_exp"])
+                                or min(_s_v, _e_v) < _thr_ref * float(_rm_ref["opt_boss_min"])
+                            ):
+                                continue
+                        _ws1_ehp_s, _ = _ws1_ehp_search_est(_t_rec, _r_sh, _cand_sh)
+                        if _t_rec in MAA_POB_EHP_FLOORS and not meets_pob_ehp_threshold(_t_rec, float(_ws1_ehp_s)):
+                            continue
+                        _clr_s = float(_r_sh["clearing"]["clear_dps"])
+                        if _clr_s > _best_sh_clr * (1.0 + 1e-6):
+                            _best_sh_clr = _clr_s
+                            _best_sh_row = {
+                                **_cur_row,
+                                **_r_sh,
+                                "alloc_nodes": _new_alloc,
+                                "search_evidence": copy.deepcopy(_se_keep),
+                            }
+                if _best_sh_row is None:
+                    break
+                _cur_clr = _best_sh_clr
+                _cur_row = _best_sh_row
+        finally:
+            if _pool_ctx is not None:
+                _pool_ctx.__exit__(None, None, None)
+        return _cur_row
+
     _repaired_sync = False
     for _rep_t in ("late", "chase"):
         _ev_sync = _eval_endgame_passive_candidate(pack[_rep_t], tier=_rep_t)
@@ -19132,7 +19712,7 @@ def main() -> None:
                     pack[_rep_t],
                     tg,
                     modes=("shared", "ws2"),
-                    max_iters=2,
+                    max_iters=1,
                     max_hops=6,
                     dp_limit=12,
                     dp_frontier_cap=16,
@@ -19143,6 +19723,17 @@ def main() -> None:
                 _repaired_sync = True
             except ValueError:
                 pass
+        if not _passes_fc_polish_gate(_rep_t, pack[_rep_t]):
+            _clr_before = float((pack[_rep_t].get("clearing") or {}).get("clear_dps", 0.0))
+            _rep_ws1 = _recover_ws1_clear_floor(_rep_t, pack[_rep_t], tg, _workers_rec=max_workers)
+            _clr_after = float((_rep_ws1.get("clearing") or {}).get("clear_dps", 0.0))
+            if _clr_after > _clr_before * (1.0 + 1e-6):
+                pack[_rep_t] = _rep_ws1
+                _repaired_sync = True
+                print(
+                    f"  [{_rep_t.upper():5s}] Post-sync WS1 clear recovery {_clr_before:,.0f} -> {_clr_after:,.0f}",
+                    flush=True,
+                )
     if _repaired_sync:
         synced = B.sync_endgame_with_monotonic_travel(
             pack["early"],
@@ -19923,6 +20514,9 @@ def main() -> None:
             "campaign_timing": timing,
             "settled_branch_timing": settled_timing,
             "objective_weights": dict(MAA_OBJECTIVE_WEIGHTS),
+            "public_build_benchmarks": {
+                "carn_dec21_eviscerate_maa_sand": benchmark_carn_dec21_eviscerate_maa(refreshed),
+            },
             "max_workers": max_workers,
             "elapsed_seconds": round(time.time() - t0, 1),
         },

@@ -128,6 +128,8 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "flat_es",
     "ev_to_deflect",
     "armour_to_ele",
+    "armour_to_chaos",
+    "max_frenzy",
     "fire_res",
     "cold_res",
     "light_res",
@@ -449,6 +451,8 @@ _RE_LESS_MANA = re.compile(r"(\d+(?:\.\d+)?)% less maximum Mana", re.IGNORECASE)
 _RE_LESS_ATTR = re.compile(r"(\d+(?:\.\d+)?)% less Attributes", re.IGNORECASE)
 _RE_LESS_AR = re.compile(r"(\d+(?:\.\d+)?)% less Armour", re.IGNORECASE)
 _RE_LESS_EV = re.compile(r"(\d+(?:\.\d+)?)% less Evasion Rating", re.IGNORECASE)
+_RE_MAX_FRENZY = re.compile(r"\+(\d+)\s+to Maximum Frenzy Charges?", re.IGNORECASE)
+_RE_ARMOUR_TO_CHAOS = re.compile(r"\+?(\d+(?:\.\d+)?)% of Armour also applies to Chaos Damage", re.IGNORECASE)
 
 
 _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
@@ -771,6 +775,12 @@ def _parse_maa_node_deltas_cached(
                 continue
             if m := _RE_INC_SPIRIT.fullmatch(s):
                 scaled["inc_spirit"] = scaled.get("inc_spirit", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_MAX_FRENZY.fullmatch(s):
+                scaled["max_frenzy"] = scaled.get("max_frenzy", 0.0) + float(m.group(1))
+                continue
+            if m := _RE_ARMOUR_TO_CHAOS.fullmatch(s):
+                scaled["armour_to_chaos"] = scaled.get("armour_to_chaos", 0.0) + float(m.group(1))
                 continue
             if sl == "cannot be light stunned":
                 flags.append("unwavering_stance")

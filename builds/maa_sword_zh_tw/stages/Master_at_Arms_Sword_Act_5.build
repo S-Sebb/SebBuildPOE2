@@ -161,13 +161,6 @@
       ]
     },
     {
-      "id": "slams4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks25_",
       "level_interval": [
         1,
@@ -266,7 +259,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength32",
@@ -274,7 +267,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed6",
@@ -303,7 +296,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "warcries19_",
@@ -314,13 +307,6 @@
     },
     {
       "id": "attack_speed55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slams1",
       "level_interval": [
         1,
         100
@@ -421,6 +407,13 @@
       ]
     },
     {
+      "id": "area_attacks28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength40_",
       "level_interval": [
         1,
@@ -434,7 +427,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed20",
@@ -460,14 +453,14 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks21",
+      "id": "attack_speed1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals65",
+      "id": "area_attacks21",
       "level_interval": [
         1,
         100
@@ -497,6 +490,13 @@
     },
     {
       "id": "strength105",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks22",
       "level_interval": [
         1,
         100
@@ -685,7 +685,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gem/SupportGemRageforged",
           "level_interval": [
             1,
             100
