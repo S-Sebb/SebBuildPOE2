@@ -217,8 +217,13 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
     assert ws3_fast["parried_hit_frac"] > ws3_slow["parried_hit_frac"]
     assert ws3_slow["wc_parry_covered"] is False
 
-    # Chronological Parried expiry (P1 #1): even without Combo Finisher II, Ready Stance requires Sand Scour + Infernal Cry
-    # BEFORE Worldcutter, so Worldcutter releases land AFTER the 2.750s Parried window expires (`wc_parried_casts == 0`)!
+    # Priority-1 Dual Greentusk Parried duration (`Keywords.txt:4144-4152` 2.0s + 2x 1.0s global `parry_duration_ms_+`
+    # from dual Sanctuary Swords per `Bases/sword.lua:44` & `ModRunes.lua:9323 localMod=false` -> 4.0s total, 3.75s usable):
+    # - With 2.5s swap overhead (1.5s usable), Worldcutter NEVER catches Parried (`wc_parried_casts == 0`).
+    # - Without Combo Finisher II at 0.25s swap, Worldcutter releases at ~2.8-3.4s <= 3.75s CAN catch Parried chronologically!
+    assert abs(ws3_fast["parried_eff_s"] - 3.75) < 1e-6
+    assert ws3_slow["wc_parried_casts"] == 0
+    assert ws3_slow["wc_parry_covered"] is False
     wc_no_cf = tuple(s for s in (bp_gt.wc_supports or ()) if s != "Combo Finisher II")
     bp_nocf = dataclasses.replace(bp_gt, wc_supports=wc_no_cf)
     res_gt_nocf = v4.simulate_v3_build_tier(
@@ -234,9 +239,8 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
         amulet_anoint=chase.get("anoint_name", ""),
         enforce_price_cap=False,
     )
-    assert res_gt_nocf["ws3_greentusk"]["wc_parried_casts"] == 0
-    assert res_gt_nocf["ws3_greentusk"]["wc_parry_covered"] is False
-    assert res_gt_nocf["ws3_greentusk"]["min_wc_arrival_after_ws2_s"] > 2.75
+    assert res_gt_nocf["ws3_greentusk"]["min_wc_arrival_after_ws2_s"] < 3.75
+    assert int(res_gt_nocf["ws3_greentusk"]["wc_parried_casts"]) > 0
 
     # Gladiator's Prowess is DualWieldOnly: 0 boss/clear delta on 2H Greatsword!
     p_gp = opt._make_fc_variant_payload(chase, opt_override={"use_gladiators_prowess": True})

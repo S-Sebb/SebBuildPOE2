@@ -3162,7 +3162,7 @@ def _append_extra_spirit_and_knight_skills(
             (
                 "Engage",
                 list(ss_map.get("Engage") or ("Rapid Attacks II",)),
-                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷，持續 3 秒）並瞬間獲得 3 顆狂怒球。",
+                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球。",
             )
         )
     if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
@@ -5983,11 +5983,13 @@ def _build_stage_guide_zh(
             boss_steps.append("雷刃")
         if snum <= 6 and "Blood Rage" in exported:
             boss_steps.append("血怒")
-        if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
-            boss_steps.append("印記")
         _wc_has_meg_g = "Meginord's Pride" in sup_by_sk.get("Worldcutter", ())
+        # Actual simulated boss opener order (`engine.py:7487` before `7531`): when Worldcutter uses Combo Finisher II,
+        # WS3 Dual Greentusk Engage runs BEFORE Sniper's Mark & Cyclone so weapon swap never drops Combo!
         if snum >= 7 and "Engage" in exported and wc_has_cf2:
             boss_steps.append("III綠牙交鋒")
+        if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
+            boss_steps.append("印記")
         if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
             boss_steps.append("旋風8連")
         elif "Worldcutter" in exported and "Cyclone" in exported and _wc_has_meg_g:
@@ -6038,6 +6040,9 @@ def _build_stage_guide_zh(
     _has_bp_helm_g = any(str(it.get("name") or "") == "Blood Price" for it in _gear_g if isinstance(it, dict))
     if snum >= 7 and BLOOD_MAGIC_NODE in _alloc_g and not _has_bp_helm_g:
         warn_lines.append(f"{_CLR_WARN}{{祭血術：}}換下血之代價前務必先點祭血術")
+    glory_zh = [
+        zh for en, zh in (("War Banner", "戰旗"), ("Sandblast", "沙暴"), ("Defiance Banner", "反旗")) if en in exported
+    ]
     if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
     elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
@@ -6048,18 +6053,27 @@ def _build_stage_guide_zh(
         )
         if _ab_pct_g > 1e-6:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
+        elif glory_zh:
+            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放天切／滿100榮耀放{'／'.join(glory_zh)}")
         else:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}攻擊疊滿 30 榮耀方可施放滅世天切")
+    elif "Berserk" in exported and glory_zh and len(lines) >= 5:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}滿100榮耀放{'／'.join(glory_zh)}；狂戰未流失扣血")
     elif "Berserk" in exported:
         warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}未流失盛怒每秒扣血，請保持偷取")
 
-    glory_zh = [
-        zh for en, zh in (("War Banner", "戰旗"), ("Sandblast", "沙暴"), ("Defiance Banner", "反旗")) if en in exported
-    ]
-    if glory_zh and len(lines) + len(warn_lines) < 6:
+    if glory_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
         warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}滿 100 榮耀放{'／'.join(glory_zh)}")
     elif snum in (5, 6) and "Worldcutter" in exported and not wc_has_cf2 and len(lines) + len(warn_lines) < 6:
         warn_lines.append(f"{_CLR_SHARED}{{提示：}}章節滅世天切免疊連擊，空檔直放")
+    # Ensure Acts 1, 3, and 6 meet the 5–6 line guide standard (`<= 46` display cols, zero English leakage).
+    if snum == 1:
+        warn_lines.append(f"{_CLR_SHARED}{{武器：}}雙手劍優先高物理秒傷與攻速")
+        warn_lines.append(f"{_CLR_SHARED}{{節奏：}}充能斬清圖，頭目先戰吼再刺穿")
+    elif snum == 3:
+        warn_lines.append(f"{_CLR_SHARED}{{昇華：}}二昇競技場之血，轉型旋風斬清圖")
+    elif snum == 6:
+        warn_lines.append(f"{_CLR_SHARED}{{過渡：}}補齊三抗與物傷，零洗點進終局")
 
     for wl in warn_lines:
         if len(lines) < 6 and _visual_cols(wl) <= 46:

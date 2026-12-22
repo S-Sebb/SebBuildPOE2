@@ -651,7 +651,6 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                 {
                     "use_bloodied_blade": False,
                     "use_sand_scour": True,
-                    "use_smark": True,
                     "use_slicing_winds": False,
                     "use_shock_and_awe": False,
                     "map_stance_mode": "none",
@@ -668,7 +667,6 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                 {
                     "use_bloodied_blade": False,
                     "use_sand_scour": True,
-                    "use_smark": True,
                     "use_shock_and_awe": False,
                     "map_stance_mode": "none",
                     "map_charge_route": "rd_kill",
@@ -850,6 +848,7 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     p_evc.pop("travel_allocs", None)
     p_evc["clear_skill_mode"] = "eviscerate"
     p_evc["defensive_style"] = "bait_and_switch"
+    p_evc["spirit_preset"] = "hob_berserk_vit2"
     p_evc["map_charge_route"] = "smark_rd"
     p_evc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
         {"map_charge_route": "smark_rd", "use_smark": True}

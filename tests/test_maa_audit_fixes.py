@@ -109,8 +109,8 @@ def test_crashing_wave_rolling_crit_8s_causality_and_rt(maa_saved: dict) -> None
     assert r_cw["conditional_uptimes"]["crashing_wave_boss_uptime_exp"] > 0.9
     # Fresh 1-shot clear DPS must be strictly unchanged
     assert r_cw["clearing"]["clear_dps"] == r_no_cw["clearing"]["clear_dps"]
-    # Sustained crit boss DPS must strictly increase
-    assert r_cw["bossing"]["exp_eff_dps_32m"] > r_no_cw["bossing"]["exp_eff_dps_32m"]
+    # Sustained crit boss DPS must strictly increase (check continuous steady-state DPS to avoid discrete 32M kill-step ties)
+    assert r_cw["offense"]["exp"]["steady_state_dps"] > r_no_cw["offense"]["exp"]["steady_state_dps"]
 
     # 2. Resolute Technique -> 0% crit -> strictly 0.0 uptime and 0 DPS gain from Crashing Wave
     rt_nid = next(nid for nid, nd in v4.RAW_NODES.items() if nd.get("name") == "Resolute Technique")

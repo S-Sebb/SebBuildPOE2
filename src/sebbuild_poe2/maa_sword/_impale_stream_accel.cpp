@@ -1359,8 +1359,9 @@ enum HitKey : int {
     HK_BBE_U = 24,
     HK_SB_E = 25,
     HK_SB_U = 26,
-    HK_ENG_U = 27,
-    HK_COUNT = 28,
+    HK_ENG_S_U = 27,
+    HK_ENG_E_U = 28,
+    HK_COUNT = 29,
 };
 
 struct EventPassInput {
@@ -2297,10 +2298,32 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             ev_dmg_st = tot_bc_ * cur_attr_hit_m;
             sec_tot += ev_dmg;
         } else if (ev_k == EK_ENG_HIT) {
-            double en_g, ph_g, hit_g;
-            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_ENG_U, p_bl, ti_frac, p_bc, en_g, ph_g, hit_g);
-            double tot_g_, dummy_p;
-            resolve_hit_with_armour(en_g, ph_g, hit_g, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_g_, dummy_p);
+            // Dual Greentusk Engage (`Engage.txt:52-57`): 2 separate weapon strikes (each 65% dmg) + 1 explosion,
+            // each mitigated individually through nonlinear Armour, plus per-hit capped Phys/Life/Mana leech!
+            double en_gs, ph_gs, hit_gs, en_ge, ph_ge, hit_ge;
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_ENG_S_U, p_bl, ti_frac, p_bc, en_gs, ph_gs, hit_gs);
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_ENG_E_U, p_bl, ti_frac, p_bc, en_ge, ph_ge, hit_ge);
+            double tot_gs_, p_gs_out, tot_ge_, p_ge_out;
+            resolve_hit_with_armour(en_gs, ph_gs, hit_gs, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_gs_, p_gs_out);
+            resolve_hit_with_armour(en_ge, ph_ge, hit_ge, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_ge_, p_ge_out);
+            if (track_leech_pass) {
+                double inv_hce = 1.0 / std::max(1e-6, hc_eff);
+                double t_s_1 = tot_gs_ * inv_hce;
+                double p_s_1 = p_gs_out * inv_hce;
+                double c_s_1 = (t_s_1 <= in->leech_cap_v) ? p_s_1 : ((t_s_1 > 1e-9) ? (in->leech_cap_v * (p_s_1 / t_s_1)) : 0.0);
+                double t_e_1 = tot_ge_ * inv_hce;
+                double p_e_1 = p_ge_out * inv_hce;
+                double c_e_1 = (t_e_1 <= in->leech_cap_v) ? p_e_1 : ((t_e_1 > 1e-9) ? (in->leech_cap_v * (p_e_1 / t_e_1)) : 0.0);
+                double lp_g = hc_eff * (2.0 * c_s_1 + c_e_1);
+                in->ev_leech_phys[idx_e] = lp_g;
+                if (cold_leech || in->has_mixed_dw_ll) {
+                    in->ev_leech_life[idx_e] = lp_g;
+                }
+                if (track_mana_leech) {
+                    in->ev_leech_mana[idx_e] = lp_g;
+                }
+            }
+            double tot_g_ = 2.0 * tot_gs_ + tot_ge_;
             ev_dmg = tot_g_ * cur_attr_hit_m;
             ev_dmg_st = tot_g_ * cur_attr_hit_m;
             sec_tot += ev_dmg;

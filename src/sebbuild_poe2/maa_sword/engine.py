@@ -6390,8 +6390,10 @@ def simulate_v3_build_tier(
     smark_cdb_raw = 0.53 + smark_q_cdb  # Lv12 Sniper's Mark: 53% base + 15% 20Q = 0.68
 
     # Single-source-of-truth WS3 Dual `Greentusk` (`Sanctuary Sword`) + `Engage` parameters
-    # (`Bases/sword.lua:39-47`, `poe2db.tw/us/Greentusk`, `act_str.lua:24277-24460:EngagePlayer`, `Keywords.txt:4144-4152`):
-    # - Sanctuary Sword base: 10-17 Phys, 1.45 APS, +1.0s Parried duration (total 3.0s Parried)
+    # (`Bases/sword.lua:39-47`, `ModRunes.lua:9320-9326`, `poe2db.tw/us/Greentusk`,
+    # `act_str.lua:24277-24460:EngagePlayer`, `Keywords.txt:4144-4152`):
+    # - Sanctuary Sword base: 10-17 Phys, 1.45 APS, `+1.0s` Parried duration (`parry_duration_ms_+`, global
+    #   `localMod = false` per `ModRunes.lua:9323`, summing across both dual-wielded Greentusks -> 2.0 + 2*1.0 = 4.0s!)
     # - Greentusk explicit midpoint rolls: Adds 10-17 Phys (total 20-34, avg 27.0), 12% local AS (1.45 * 1.12 = 1.624 APS)
     # - Dual-wielding Greentusk on Set III does NOT inherit main 2H weapon +melee levels or +max_rage!
     _ws3_greentusk_active = bool(
@@ -6402,6 +6404,7 @@ def simulate_v3_build_tier(
     )
     _GREENTUSK_LOCAL_PHYS_AVG = 27.0  # Base Sanctuary Sword (10-17) + explicit Greentusk (10-17) = 20-34 (avg 27.0)
     _GREENTUSK_LOCAL_APS = 1.45 * 1.12  # Base 1.45 APS * (1 + 12% local AS) = 1.624 APS
+    _GREENTUSK_PARRIED_DUR_S = 4.0  # 2.0s base (`Keywords.txt:4144-4152`) + 2x 1.0s global `parry_duration_ms_+`
     _eng_base_gem_lv = min(20, int(other_base_lv))
     _eng_lv = _eng_base_gem_lv
     _eng_frenzy_gain = 3 if _eng_lv >= 16 else (2 if _eng_lv >= 8 else 1)
@@ -7436,7 +7439,7 @@ def simulate_v3_build_tier(
                 t_cur_s = t_eng_hit
                 eng_c += 1
                 eng_hit_times.append(t_eng_hit)
-                # 3. Swap WS3 -> WS2 (remaining usable Parried window = 3.0s - _ws3_swap_s = 2.750s!)
+                # 3. Swap WS3 -> WS2 (remaining usable Parried window = 4.0s - _ws3_swap_s = 3.750s!)
                 t_cur_s += _ws3_swap_s
                 ws3_swaps += 1
                 ws3_swap_times.append(t_cur_s)
@@ -8452,7 +8455,7 @@ def simulate_v3_build_tier(
                 parry_m_e = 1.0
                 if _ws3_greentusk_active:
                     if ev_k == "eng_hit":
-                        parried_until_t = ev_t + 3.0
+                        parried_until_t = ev_t + _GREENTUSK_PARRIED_DUR_S
                         last_eng_hit_t = ev_t
                         if _eng_has_ancestral_adv:
                             if aa_boss_buff_exp > 0.0 and ev_t > aa_boss_buff_exp + 1e-9:
@@ -9386,14 +9389,26 @@ def simulate_v3_build_tier(
                 else (0.0, 0.0, 0.0)
             )
             # Dual Greentusk `Engage` (`Bases/sword.lua:46` 10-17 + explicit `Greentusk` 10-17 = 20-34 avg 27.0 Phys,
-            # dual-wield both hands at 65% dmg + Parried-consuming Explosion):
+            # `Engage.txt:52-57`: two separate weapon strikes at 65% dmg + one Parried-consuming Explosion —
+            # mitigated individually through nonlinear Armour, NEVER summed prior to Armour!):
             if _ws3_greentusk_active:
                 _eng_flat_gear = 0.5 * (gg.get("flat_phys_min", 0.0) + gg.get("flat_phys_max", 0.0))
                 _eng_added_bp_b = _eng_life_cost * bp_karui_pct if _eng_life_cost > 0.0 else 0.0
                 _eng_wep_ratio = (_GREENTUSK_LOCAL_PHYS_AVG + _eng_flat_gear + _eng_added_bp_b) / max(1.0, base_p_hit)
-                _eng_tot_ad = 2.0 * 0.65 * ENGAGE_STRIKE_PCT[_eng_lv] + ENGAGE_EXPL_PCT[_eng_lv]
-                eng_u = _eh(
-                    _eng_tot_ad * _eng_wep_ratio,
+                eng_s_u = _eh(
+                    0.65 * ENGAGE_STRIKE_PCT[_eng_lv] * _eng_wep_ratio,
+                    1.0,
+                    boss_armour,
+                    boss_ele,
+                    False,
+                    False,
+                    is_boss=True,
+                    return_pre_mit_phys=True,
+                    enemy_low_life=enemy_low_life,
+                    enemy_bleeding_frac=enemy_bleed_frac,
+                )
+                eng_e_u = _eh(
+                    ENGAGE_EXPL_PCT[_eng_lv] * _eng_wep_ratio,
                     1.0,
                     boss_armour,
                     boss_ele,
@@ -9405,7 +9420,8 @@ def simulate_v3_build_tier(
                     enemy_bleeding_frac=enemy_bleed_frac,
                 )
             else:
-                eng_u = (0.0, 0.0, 0.0)
+                eng_s_u = (0.0, 0.0, 0.0)
+                eng_e_u = (0.0, 0.0, 0.0)
             return {
                 "wc_st_e": wc_st_e,
                 "wc_st_u": wc_st_u,
@@ -9441,7 +9457,8 @@ def simulate_v3_build_tier(
                 "sb_e": sb_e,
                 "rd_u": rd_u,
                 "rd_e": rd_e,
-                "eng_u": eng_u,
+                "eng_s_u": eng_s_u,
+                "eng_e_u": eng_e_u,
             }
 
         # P2-14: Exact per-event `ev_timed_inc` via linear affine (base@0 + (ev_timed_inc/100) * slope@100)!
@@ -10835,8 +10852,35 @@ def simulate_v3_build_tier(
                     ev_dmg = ev_dmg_st = tot_bc_ * cur_attr_hit_m
                     sec_tot += ev_dmg
                 elif ev_k == "eng_hit":
-                    en_g, ph_g, hit_g = _interp_triple(h0, hb, h0_s, hb_s, "eng_u", p_bl, ti_frac)
-                    tot_g_, _ = _resolve_hit_with_armour(en_g, ph_g, hit_g, bm_ev, hc_ev, ow_phys_m, shock_m_ev)
+                    # Dual Greentusk Engage (`Engage.txt:52-57`): 2 separate weapon strikes (each 65% dmg) + 1 explosion,
+                    # each mitigated individually through nonlinear Armour, plus per-hit capped Phys/Life/Mana leech!
+                    en_gs, ph_gs, hit_gs = _interp_triple(h0, hb, h0_s, hb_s, "eng_s_u", p_bl, ti_frac)
+                    en_ge, ph_ge, hit_ge = _interp_triple(h0, hb, h0_s, hb_s, "eng_e_u", p_bl, ti_frac)
+                    tot_gs_, p_gs_out = _resolve_hit_with_armour(
+                        en_gs, ph_gs, hit_gs, bm_ev, hc_ev, ow_phys_m, shock_m_ev
+                    )
+                    tot_ge_, p_ge_out = _resolve_hit_with_armour(
+                        en_ge, ph_ge, hit_ge, bm_ev, hc_ev, ow_phys_m, shock_m_ev
+                    )
+                    if track_leech_pass:
+                        inv_hce = 1.0 / max(1e-6, hc_eff)
+                        t_s_1 = tot_gs_ * inv_hce
+                        p_s_1 = p_gs_out * inv_hce
+                        c_s_1 = (
+                            p_s_1 if t_s_1 <= leech_cap_v else (leech_cap_v * (p_s_1 / t_s_1)) if t_s_1 > 1e-9 else 0.0
+                        )
+                        t_e_1 = tot_ge_ * inv_hce
+                        p_e_1 = p_ge_out * inv_hce
+                        c_e_1 = (
+                            p_e_1 if t_e_1 <= leech_cap_v else (leech_cap_v * (p_e_1 / t_e_1)) if t_e_1 > 1e-9 else 0.0
+                        )
+                        lp_g = hc_eff * (2.0 * c_s_1 + c_e_1)
+                        ev_leech_phys[cur_ev_idx] = lp_g
+                        if cold_leech_enabled or _track_life_leech:
+                            ev_leech_life[cur_ev_idx] = lp_g
+                        if _track_mana_leech:
+                            ev_leech_mana[cur_ev_idx] = lp_g
+                    tot_g_ = 2.0 * tot_gs_ + tot_ge_
                     ev_dmg = ev_dmg_st = tot_g_ * cur_attr_hit_m
                     sec_tot += ev_dmg
                 elif ev_k == "rd_hit":
@@ -14749,7 +14793,7 @@ def simulate_v3_build_tier(
     _ws3_greentusk_detail: dict[str, object] = {"active": False}
     if _ws3_greentusk_active:
         _eng_cast_s = 1.0 / max(1.0, _eng_boss_aps)
-        _parried_eff_s = max(0.0, 3.0 - _ws3_swap_s)
+        _parried_eff_s = max(0.0, _GREENTUSK_PARRIED_DUR_S - _ws3_swap_s)
         _eng_casts_48 = int(_ws3_diag_exp.get("eng_casts", 0))
         _ws3_swaps_48 = int(_ws3_diag_exp.get("ws3_swaps", 0))
         _ws3_swap_ts = list(_ws3_diag_exp.get("ws3_swap_times") or ())
@@ -15348,8 +15392,33 @@ def simulate_v3_build_tier(
         _br_has_cp1 = "Charge Profusion I" in _br_sups_ev
         _ev_br_life_cost = _ev_br_base_life * (1.20 if _br_has_cp1 else 1.0)
         # Clear WS3 Engage uses Dual Greentusk's own 1.45*1.12=1.624 local APS + WS3 shared AS + Engage supports
-        # (NEVER inheriting Eviscerate's `_ev_eff_as`!).
+        # (NEVER inheriting Eviscerate's `_ev_eff_as`!). If `Rage III` is socketed on Engage, apply its +10% inc AS
+        # while below max Rage and +5 Rage per melee hit (`Rage_III.txt:46-47`).
+        _eng_has_rage3 = "Rage III" in _eng_sups_set
+        _eng_clear_aps_below_max = (
+            max(
+                1.0,
+                _GREENTUSK_LOCAL_APS * (1.0 + (_ws3_inc_as_clear + _eng_sup_inc_as + 10.0) / 100.0) * _eng_sup_as_more,
+            )
+            if (_ws3_greentusk_active and _eng_has_rage3)
+            else _eng_clear_aps
+        )
         _ev_eng_ovh_s = (1.0 / max(1.0, _eng_clear_aps)) + 2.0 * _ws3_swap_s + 0.35 if _ws3_greentusk_active else 0.0
+        _ev_eng_ovh_s_below_max = (
+            (1.0 / max(1.0, _eng_clear_aps_below_max)) + 2.0 * _ws3_swap_s + 0.35 if _ws3_greentusk_active else 0.0
+        )
+        _eng_shared_rage_on_hit = (
+            max(
+                0.0,
+                float(clear_stats.get("rage_on_melee_hit", 0.0)) - float(_ws1_only_st_gt.get("rage_on_melee_hit", 0.0)),
+            )
+            + float(gg.get("rage_on_melee_hit", 0.0))
+            if _ws3_greentusk_active
+            else 0.0
+        )
+        _ev_eng_rage_gain_per_icd = (
+            (_eng_shared_rage_on_hit + (5.0 if _eng_has_rage3 else 0.0)) if _ws3_greentusk_active else 0.0
+        )
         _ev_eng_frenzy_yield = min(
             float(_max_frenzy_ev),
             float(_eng_frenzy_gain) + (0.30 if "Charge Profusion I" in _eng_sups_set else 0.0),
@@ -15955,14 +16024,31 @@ def simulate_v3_build_tier(
 
                 # 3. Frenzy < 1 (or Zerphi Glory < 50): Earn Frenzy OUTSIDE Eviscerate!
                 #    Priority: WS3 Greentusk Engage -> Rending Dash kill/cull -> Sniper's Mark -> Fallback Cyclone
-                if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _ev_eng_ovh_s:
+                _eng_ovh_now = (
+                    _ev_eng_ovh_s_below_max
+                    if (_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
+                    else _ev_eng_ovh_s
+                )
+                if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
                     t_eng0 = t_s
                     # Leaving WS1 2H Sword to WS3 Dual Greentusk clamps Rage to `ws3_max_rage_clear`!
                     if rage_m > ws3_max_rage_clear + 1e-9:
                         rage_m = ws3_max_rage_clear
-                    tot_rage_area += rage_m * _ev_eng_ovh_s
-                    t_s += _ev_eng_ovh_s
-                    tot_setup_s += _ev_eng_ovh_s
+                    # Engage melee hits generate Rage (`melee_rage_on_hit` + 5 if `Rage III`, obeying 0.50s ICD,
+                    # clamped to `ws3_max_rage_clear` while holding Dual Greentusk!).
+                    if _ev_eng_rage_gain_per_icd > 0.0:
+                        _r_eng_before = rage_m
+                        _add_rage_window(
+                            t_s + _ws3_swap_s, max(0.05, _eng_ovh_now - 2.0 * _ws3_swap_s), _ev_eng_rage_gain_per_icd
+                        )
+                        if rage_m > ws3_max_rage_clear + 1e-9:
+                            tot_rage_gen -= rage_m - ws3_max_rage_clear
+                            rage_m = ws3_max_rage_clear
+                        tot_rage_area += 0.5 * (_r_eng_before + rage_m) * _eng_ovh_now
+                    else:
+                        tot_rage_area += rage_m * _eng_ovh_now
+                    t_s += _eng_ovh_now
+                    tot_setup_s += _eng_ovh_now
                     tot_cost += _ev_eng_cost
                     tot_gen_cost += _ev_eng_cost
                     tot_other_life_spent += _ev_eng_life_c
@@ -15976,8 +16062,8 @@ def simulate_v3_build_tier(
                         aa_clr_cd_until = t_eng0 + 2.0
                         aa_clr_buff_exp = t_eng0 + 8.0
                     tot_eng_casts += 1
-                    next_eng_t = t_s + max(2.8, _ev_eng_ovh_s + 1.8)
-                    _tick_non_ev_passives(t_eng0, _ev_eng_ovh_s, in_combat=True)
+                    next_eng_t = t_s + max(2.8, _eng_ovh_now + 1.8)
+                    _tick_non_ev_passives(t_eng0, _eng_ovh_now, in_combat=True)
                     continue
 
                 # Rending Dash pack kill/cull (0.0 on lone tough rare; cold-start requires own 1-shot or pre-damage!)
@@ -17197,7 +17283,7 @@ def simulate_v3_build_tier(
             elif _sn == "Cooldown Recovery II":
                 _sm_cdr_sup += 40.0
             elif _sn == "Cooldown Recovery I":
-                _sm_cdr_sup += 20.0
+                _sm_cdr_sup += 30.0
             elif _sn in ("Brutality II", "Elemental Armament II", "Close Combat II"):
                 _sm_more_dmg *= 1.25
             elif _sn == "Heft":
@@ -17563,7 +17649,7 @@ def simulate_v3_build_tier(
         _bl_sups = set(bp.blink_supports or ("Cooldown Recovery II",))
         _bl_uhtred = "Uhtred's Constellation" in _bl_sups
         _bl_cdr = 10.0 + (
-            40.0 if "Cooldown Recovery II" in _bl_sups else (20.0 if "Cooldown Recovery I" in _bl_sups else 0.0)
+            40.0 if "Cooldown Recovery II" in _bl_sups else (30.0 if "Cooldown Recovery I" in _bl_sups else 0.0)
         )
         _bl_cdr += _tot_inc_cdr_all
         # Priority-1 GGPK `Skills/other.lua:19802-19805`: `base_cooldown_speed_+%_final = -50` (x0.50 CDR rate!)
@@ -18196,7 +18282,7 @@ def simulate_v3_build_tier(
         _es_row = ECHOING_STRIKES_FULL[_es_lv]
         _es_sups = set(bp.echoing_strikes_supports or ("Cooldown Recovery II",))
         _es_cdr = 20.0 + (
-            40.0 if "Cooldown Recovery II" in _es_sups else (20.0 if "Cooldown Recovery I" in _es_sups else 0.0)
+            40.0 if "Cooldown Recovery II" in _es_sups else (30.0 if "Cooldown Recovery I" in _es_sups else 0.0)
         )
         _es_cdr += float(tst["inc_cdr"] + asc_small["inc_cdr"])
         _es_cd_s = float(_es_row["cd_s"]) / max(0.5, 1.0 + _es_cdr / 100.0)

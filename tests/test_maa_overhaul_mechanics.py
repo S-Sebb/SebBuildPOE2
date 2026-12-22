@@ -1249,6 +1249,8 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
     # 2. Legal non-Combo Hourglass on Worldcutter: 10.0s cooldown blocks majority of cycles!
     bp_wc_hg = dataclasses.replace(
         bp_base,
+        use_ws3_greentusk=False,
+        spirit_preset="hob_berserk_vit2",
         wc_supports=("Burgeon II", "Hourglass", "Heft", "Heavy Swing", "Rageforged II"),
         sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
         chase_use_atalui=False,
@@ -1267,14 +1269,20 @@ def test_rageforged_ii_discrete_gate_and_hourglass_cooldown_and_combo_exclusion(
     assert diag_hg["wc_hg_blocked_cycles"] >= 20
 
     # 3. Discrete 10-or-0 Rageforged II on Worldcutter + Hourglass & Rageforged II on Sandblast
+    # Disable WS3 Greentusk Rage clamping & War Banner in this isolated Rageforged skip test so average Rage and
+    # steady-state DPS directly reflect the 30% skip chance without Rage-clamp / War-Banner alignment noise.
     bp_ref = dataclasses.replace(
         bp_base,
+        use_ws3_greentusk=False,
+        spirit_preset="hob_berserk_vit2",
         wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Heft"),
         sb_supports=("Close Combat II", "Heft", "Magnified Area II"),
         chase_use_atalui=False,
     )
     bp_rf2 = dataclasses.replace(
         bp_base,
+        use_ws3_greentusk=False,
+        spirit_preset="hob_berserk_vit2",
         wc_supports=("Combo Finisher II", "Burgeon II", "Close Combat II", "Heavy Swing", "Rageforged II"),
         sb_supports=("Close Combat II", "Hourglass", "Rageforged II", "Heft"),
         chase_use_atalui=False,

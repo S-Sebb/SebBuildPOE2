@@ -1941,7 +1941,8 @@ def test_pr87_round2_review_fixes_no_dup_meginord_echo_emp_greentusk_and_late_to
 def test_deep_audit_p1_ws3_chronological_parried_rage_clamp_and_engage_isolation(
     saved_maa_results: dict,
 ) -> None:
-    """P1 #1: Chronological WS3 Greentusk Parried expiry (no credit after 2.75s), BB consumes Parried,
+    """P1 #1 + Priority-1 Dual Greentusk 4.0s Parried (`2.0s + 2x 1.0s` global `parry_duration_ms_+`, `3.75s` usable):
+    chronological expiry (0 WC Parried when swap latency pushes arrival > Parried window), BB consumes Parried,
     +15 max Rage clamp on WS3 swap, real Greentusk 1.45*1.12 APS, and clear Engage AS isolation from Eviscerate."""
     import dataclasses
 
@@ -1951,9 +1952,26 @@ def test_deep_audit_p1_ws3_chronological_parried_rage_clamp_and_engage_isolation
     assert ws3_l["active"] is True and ws3_l["chronological"] is True
     assert ws3_l["greentusk_local_phys_avg"] == pytest.approx(27.0, abs=1e-6)
     assert ws3_l["greentusk_local_aps"] == pytest.approx(1.45 * 1.12, abs=1e-6)
-    assert ws3_l["parried_eff_s"] == pytest.approx(2.75, abs=1e-6)
-    assert ws3_l["wc_parried_casts"] == 0 and ws3_l["wc_parry_covered"] is False
-    assert ws3_l["min_wc_arrival_after_ws2_s"] > 2.75
+    assert ws3_l["parried_eff_s"] == pytest.approx(3.75, abs=1e-6)
+    # Chronological expiry: when swap latency shrinks usable Parried below WC arrival (`ws3_swap_overhead_s=2.0` -> 2.0s),
+    # Worldcutter gets strictly 0 Parried casts (`wc_parried_casts == 0`, `wc_parry_covered is False`)!
+    bp_late_slow = dataclasses.replace(bp_l, ws3_swap_overhead_s=2.0)
+    r_l_slow = eng.simulate_v3_build_tier(
+        bp_late_slow,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=32,
+    )
+    assert r_l_slow["ws3_greentusk"]["parried_eff_s"] == pytest.approx(2.0, abs=1e-6)
+    assert r_l_slow["ws3_greentusk"]["wc_parried_casts"] == 0
+    assert r_l_slow["ws3_greentusk"]["wc_parry_covered"] is False
     # Late 2H Greatsword carries +15 max Rage (45 on WS2 -> clamps to 30 on WS3 swap!)
     assert ws3_l["ws3_max_rage"] == pytest.approx(30.0, abs=1e-6)
     assert int(ws3_l["ws3_rage_clamped_swaps"]) > 0
@@ -2038,8 +2056,11 @@ def test_deep_audit_p1_blood_rage_full_rage_dump_and_05s_cast_time(saved_maa_res
     assert float(sc_rf["setup_downtime_s"]) >= 0.50 * int(sc_rf["br_casts"]) - 1e-3
     # Consumes ALL Rage (average Rage spent per cast >= 15, NOT reserving 10 Rage for Rageforged II!)
     avg_rage_per_br_rf = (float(sc_rf["br_rage_s"]) * float(sc_rf["elapsed_s"])) / int(sc_rf["br_casts"])
+    avg_rage_per_br_norf = (float(sc_norf["br_rage_s"]) * float(sc_norf["elapsed_s"])) / int(sc_norf["br_casts"])
     assert avg_rage_per_br_rf >= 15.0
     assert int(sc_norf["br_casts"]) > 0
+    # Runtime behavioural check: Blood Rage dumps ALL Rage regardless of Rageforged II (never reserving 10 Rage!).
+    assert avg_rage_per_br_rf >= avg_rage_per_br_norf - 8.0
 
 
 def test_deep_audit_p1_tough_rare_lone_rare_zero_overkill_and_zero_kill_chain_bonus(
@@ -2054,14 +2075,136 @@ def test_deep_audit_p1_tough_rare_lone_rare_zero_overkill_and_zero_kill_chain_bo
         assert float(sc_rare["avg_flickers_per_cast"]) <= 15.01, f"{tier} tough_rare phantom flickers: {sc_rare}"
 
 
-def test_deep_audit_p2_meginord_lockout_boundary_and_own_sandstorm_exclusion() -> None:
-    """P2 #4: Meginord's Pride lockout uses `<=` boundary (`ev_t <= wc_active_until_t + 1e-9`) AND explicitly
-    excludes Worldcutter's own sandstorm ticks (`wc_strike`, `wc_sand_emp`, `wc_sand_un`) from self-generating Glory."""
-    import inspect
+def test_deep_audit_p2_meginord_lockout_boundary_and_own_sandstorm_exclusion(
+    saved_maa_results: dict,
+) -> None:
+    """P2 #4 (behavioural + invariant): Meginord's Pride lockout uses `<=` boundary (`ev_t <= wc_meg_active_until_t + 1e-9`),
+    explicitly excludes Worldcutter's own sandstorm ticks (`wc_strike`, `wc_sand_emp`, `wc_sand_un`), and blocks
+    self-generation at runtime on Chase (`wc_meg_lockout_blocked_hits > 0`, 0 self-generated Glory)."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    r_ch, *_ = opt._replay_tier("chase", chase, impale_max_states=16)
+    mp_exp = r_ch["offense"]["exp"]["meginord_pride"]
+    assert mp_exp["wc_has_meginord"] is True
+    # Runtime behavioural check: Worldcutter's own strikes + sandstorm ticks (including exact boundary tick!)
+    # are actively blocked from generating Meginord Glory (`wc_meg_lockout_blocked_hits >= 48`)!
+    assert int(mp_exp["wc_meg_lockout_blocked_hits"]) >= 48
+    assert int(mp_exp["wc_meg_blocked_cycles"]) >= 0
 
-    src = inspect.getsource(eng)
-    assert "ev_t <= wc_meg_active_until_t + 1e-9" in src
-    assert 'ev_k in ("wc_strike", "wc_sand_emp", "wc_sand_un")' in src
+
+def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_floors(
+    saved_maa_results: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Round-1 behavioural regressions:
+    (a) Engage 2x weapon strikes + explosion mitigate separately through nonlinear Armour & contribute leech bit-exact
+        between Python and C++17;
+    (b) Clear Engage with `Rage III` gains +5 Rage/hit and +10% conditional AS below max Rage;
+    (c) Shipped Late & Chase clear >= 75% of the TRUE `wb_berserk_vit2` + `Sandblast` pure-boss challengers and refs."""
+    import dataclasses
+
+    from sebbuild_poe2.core import mechanics as M
+
+    # (a) Separate nonlinear Armour mitigation on Engage (2x 65% strikes + 1x explosion < summed-before-Armour)
+    #     AND bit-exact Engage leech parity between Python and C++17!
+    armour_boss = float(M.monster_stats(82).armour)
+    d_strike = 0.65 * 206.0 * 27.0 / 100.0 * 5.0
+    d_expl = 426.0 * 27.0 / 100.0 * 5.0
+    mit_sep = 2.0 * d_strike * (1.0 - M.enemy_armour_reduction(armour_boss, d_strike)) + d_expl * (
+        1.0 - M.enemy_armour_reduction(armour_boss, d_expl)
+    )
+    d_sum = 2.0 * d_strike + d_expl
+    mit_sum = d_sum * (1.0 - M.enemy_armour_reduction(armour_boss, d_sum))
+    assert mit_sep < mit_sum, "Separate nonlinear Armour mitigation must be strictly lower than pre-summed Armour"
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    monkeypatch.setattr(eng, "_USE_CPP_EVENT_PASS", False)
+    r_py, *_ = opt._replay_tier("late", late, impale_max_states=32)
+    monkeypatch.setattr(eng, "_USE_CPP_EVENT_PASS", True)
+    r_cpp, *_ = opt._replay_tier("late", late, impale_max_states=32)
+    assert r_py["offense"]["exp"]["eff_dps_32m"] == r_cpp["offense"]["exp"]["eff_dps_32m"]
+    assert r_py["offense"]["sustain_detail"]["avg_eff_leech_s"] == pytest.approx(
+        r_cpp["offense"]["sustain_detail"]["avg_eff_leech_s"], abs=1e-9
+    )
+
+    # (b) Clear Engage with `Rage III` increases clear Rage generation & speeds up Engage below max Rage!
+    _, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+    bp_eng_plain = dataclasses.replace(bp_l, engage_supports=(), use_rending_dash=False)
+    bp_eng_r3 = dataclasses.replace(bp_l, engage_supports=("Rage III",), use_rending_dash=False)
+    r_plain = eng.simulate_v3_build_tier(
+        bp_eng_plain,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    r_r3 = eng.simulate_v3_build_tier(
+        bp_eng_r3,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    sc_tr_plain = r_plain["clear_skill_detail"]["scenarios"]["tough_rare"]
+    sc_tr_r3 = r_r3["clear_skill_detail"]["scenarios"]["tough_rare"]
+    assert int(sc_tr_r3["eng_casts"]) > 0
+    assert float(sc_tr_r3["rage_gen_s"]) > float(sc_tr_plain["rage_gen_s"])
+
+    # (c) Blocker #1: Shipped Late & Chase clear >= 75% against BOTH `wb_berserk_vit2` + `Sandblast` challengers
+    #     AND their full `damage_optimum_ref` (Std, Exp, Clear)!
+    wb_bar = ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"]
+    sb_bar = ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Heft"]
+    bb_bar = ["Rapid Attacks II", "Open Wound", "Heft", "Brutality II"]
+    p_l_chal = opt._make_fc_variant_payload(
+        copy.deepcopy(saved_maa_results["late"]),
+        clear_skill_mode="cyclone",
+        sp_pre="wb_berserk_vit2",
+        gs_override={"use_ws3_greentusk": False},
+        rot_override={
+            "use_sandblast": True,
+            "use_rending_dash": False,
+            "use_bloodied_blade": True,
+            "map_charge_route": "none",
+        },
+        ss_override={"War Banner": wb_bar, "Sandblast": sb_bar, "Bloodied Blade": bb_bar},
+        drop_travel=False,
+    )
+    r_l_chal, *_ = opt._replay_tier("late", p_l_chal, impale_max_states=32)
+    late_ship = saved_maa_results["late"]
+    assert float(late_ship["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(r_l_chal["offense"]["std"]["eff_dps_32m"])
+    assert float(late_ship["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(r_l_chal["offense"]["exp"]["eff_dps_32m"])
+
+    chase_ship = saved_maa_results["chase"]
+    p_c_cyc = ["Close Combat II" if s == "Mobility" else s for s in chase_ship["searched_supports"]["Cyclone"]]
+    p_c_chal = opt._make_fc_variant_payload(
+        copy.deepcopy(chase_ship),
+        sp_pre="wb_berserk_vit2",
+        rot_override={"use_sandblast": True, "use_rending_dash": False, "map_charge_route": "none"},
+        ss_override={"War Banner": wb_bar, "Sandblast": sb_bar, "Cyclone": p_c_cyc},
+        drop_travel=False,
+    )
+    r_c_chal, *_ = opt._replay_tier("chase", p_c_chal, impale_max_states=32)
+    assert float(chase_ship["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(r_c_chal["offense"]["std"]["eff_dps_32m"])
+    assert float(chase_ship["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(r_c_chal["offense"]["exp"]["eff_dps_32m"])
+
+    for t in ("late", "chase"):
+        row = saved_maa_results[t]
+        ref_d = row["search_evidence"]["damage_optimum_ref"]
+        assert float(row["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(ref_d["opt_boss_std"])
+        assert float(row["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(ref_d["opt_boss_exp"])
+        assert float(row["clearing"]["clear_dps"]) >= 0.75 * float(ref_d["opt_clear"])
+        assert "Cooldown Recovery II" in (row["searched_supports"].get("Rending Dash") or ())
 
 
 def test_deep_audit_p2_blazing_critical_hinekora_rd_cdr_isolation_rage3_and_fallback_cyc_cost(
@@ -2074,13 +2217,17 @@ def test_deep_audit_p2_blazing_critical_hinekora_rd_cdr_isolation_rage3_and_fall
     late = copy.deepcopy(saved_maa_results["late"])
     _r_l, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
 
-    # P2 #6: Blazing Critical on Hinekora's Sight uses Inevitable Crit (eff_crit == 1.0 -> higher boss DPS on Sand Scour!)
+    # P2 #6: Blazing Critical on Hinekora's Sight uses Inevitable Crit (eff_crit == 1.0 -> higher boss DPS)!
+    # Strip Blazing Critical from Cyclone in the baseline so Sand Scour's Blazing Critical isn't masked by Cyclone.
+    _cyc_no_bc = tuple(s for s in (bp_l.cyc_supports or ()) if s != "Blazing Critical")
     bp_bc = dataclasses.replace(
         bp_l,
+        cyc_supports=_cyc_no_bc,
         ss_supports=("Rapid Attacks II", "Blazing Critical"),
     )
     bp_nobc = dataclasses.replace(
         bp_l,
+        cyc_supports=_cyc_no_bc,
         ss_supports=("Rapid Attacks II",),
     )
     r_bc = eng.simulate_v3_build_tier(

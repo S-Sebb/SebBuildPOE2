@@ -1175,7 +1175,8 @@ _HIT_TRIPLE_KEYS: tuple[str, ...] = (
     "bbe_u",
     "sb_e",
     "sb_u",
-    "eng_u",
+    "eng_s_u",
+    "eng_e_u",
 )
 _HK_COUNT = len(_HIT_TRIPLE_KEYS)
 _PHASE_MODE_MAP: dict[str, int] = {"high": 0, "low": 1, "causal_ttk": 2}

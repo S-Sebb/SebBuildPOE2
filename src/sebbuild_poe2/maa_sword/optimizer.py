@@ -17190,6 +17190,149 @@ def _expand_and_select_late_chase_fun_comfort(
                             },
                         ),
                         (
+                            "ws3_greentusk_ev_wb_no_smark",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "sp_pre": "hob_wb_berserk_vit2" if t == "chase" else "hob_wb_berserk_prec1",
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                "rot_override": {
+                                    "use_bloodied_blade": False,
+                                    "use_icry": True,
+                                    "use_smark": False,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "opt_override": {"use_blood_rage": False},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                        "Rage III",
+                                    ],
+                                    "War Banner": ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"],
+                                    "Rending Dash": ["Rapid Attacks II", "Cooldown Recovery II"],
+                                    "Engage": ["Rapid Attacks II"],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        *(
+                            [
+                                (
+                                    "ws3_greentusk_ev_wb_no_smark_ev4",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_wb_berserk_prec1",
+                                        "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                        "rot_override": {
+                                            "use_bloodied_blade": False,
+                                            "use_icry": True,
+                                            "use_smark": False,
+                                            "use_rending_dash": True,
+                                            "map_charge_route": "rd_kill",
+                                        },
+                                        "opt_override": {"use_blood_rage": False},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Rageforged II",
+                                                "Rage III",
+                                            ],
+                                            "Cyclone": ["Burgeon II", "Close Combat II", "Rage III"],
+                                            "War Banner": [
+                                                "Daresso's Passion",
+                                                "Prolonged Duration II",
+                                                "Magnified Area II",
+                                            ],
+                                            "Rending Dash": ["Rapid Attacks II", "Cooldown Recovery II"],
+                                            "Engage": ["Rapid Attacks II"],
+                                        },
+                                        "drop_travel": True,
+                                    },
+                                ),
+                                (
+                                    "ws3_greentusk_ev_wb_no_smark_iron",
+                                    {
+                                        "clear_skill_mode": "eviscerate",
+                                        "asc_preset_override": "malice_ruin_karui_bs",
+                                        "sp_pre": "hob_wb_berserk_prec1",
+                                        "gs_override": {
+                                            "use_ws3_greentusk": True,
+                                            "ring2_mode": "unset_ring",
+                                            "weapon_runes": "iron_iron",
+                                        },
+                                        "rot_override": {
+                                            "use_bloodied_blade": False,
+                                            "use_icry": True,
+                                            "use_smark": False,
+                                            "use_rending_dash": True,
+                                            "map_charge_route": "rd_kill",
+                                        },
+                                        "opt_override": {"use_blood_rage": False},
+                                        "ss_override": {
+                                            "Eviscerate": [
+                                                "Heavy Swing",
+                                                "Close Combat II",
+                                                "Rageforged II",
+                                                "Brutality II",
+                                                "Rage III",
+                                            ],
+                                            "Cyclone": ["Burgeon II", "Close Combat II", "Rage III"],
+                                            "War Banner": [
+                                                "Daresso's Passion",
+                                                "Prolonged Duration II",
+                                                "Magnified Area II",
+                                            ],
+                                            "Rending Dash": ["Rapid Attacks II", "Cooldown Recovery II"],
+                                            "Engage": ["Rapid Attacks II"],
+                                        },
+                                        "drop_travel": True,
+                                    },
+                                ),
+                            ]
+                            if t == "late"
+                            else []
+                        ),
+                        (
+                            "ws3_greentusk_ev_sb_no_smark",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "asc_preset_override": "malice_ruin_karui_bs",
+                                "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
+                                "rot_override": {
+                                    "use_bloodied_blade": False,
+                                    "use_icry": True,
+                                    "use_sandblast": True,
+                                    "use_smark": False,
+                                    "use_rending_dash": True,
+                                    "map_charge_route": "rd_kill",
+                                },
+                                "opt_override": {"use_blood_rage": False},
+                                "ss_override": {
+                                    "Eviscerate": [
+                                        "Heavy Swing",
+                                        "Close Combat II",
+                                        "Rageforged II",
+                                        "Brutality II",
+                                        "Rage III",
+                                    ],
+                                    "Sandblast": (
+                                        ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Heft"]
+                                        if t == "chase"
+                                        else ["Close Combat II", "Heavy Swing", "Brutality II", "Heft"]
+                                    ),
+                                    "Rending Dash": ["Rapid Attacks II", "Cooldown Recovery II"],
+                                    "Engage": ["Rapid Attacks II"],
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
                             "ws3_greentusk_eviscerate_clear_ref",
                             {
                                 "clear_skill_mode": "eviscerate",
@@ -18589,6 +18732,135 @@ def _expand_and_select_late_chase_fun_comfort(
                 _make_variant_payload(b_payload, anoint_override=an_nm),
                 tmpl_by_label[best_b_lbl],
             )
+    # Blocker #1: explicitly probe legal `wb_berserk_vit2` + `Sandblast` pure-boss reference challengers on top anchors
+    # (Late: Cyclone + Bloodied Blade + Sandblast + War Banner Daresso's Passion; Chase: WS3 + Eviscerate + Sandblast +
+    # War Banner Daresso's Passion + Cyclone Close Combat II) so `opt_boss_std` and `opt_boss_exp` are never understated!
+    _wb_sb_wb_bar = ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"]
+    _wb_sb_sb_bar = ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Heft"]
+    _wb_sb_bb_bar = ["Rapid Attacks II", "Open Wound", "Heft", "Brutality II"]
+    for _wb_anc_lbl, _wb_anc_row, _wb_anc_tmpl in anchors[:2]:
+        _wb_cyc_base = list((_wb_anc_row.get("searched_supports") or {}).get("Cyclone") or ())
+        _wb_cyc_cc2 = ["Close Combat II" if s == "Mobility" else s for s in _wb_cyc_base]
+        if t == "late":
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_cyc",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    clear_skill_mode="cyclone",
+                    sp_pre="wb_berserk_vit2",
+                    gs_override={"use_ws3_greentusk": False},
+                    rot_override={
+                        "use_sandblast": True,
+                        "use_rending_dash": False,
+                        "use_bloodied_blade": True,
+                        "map_charge_route": "none",
+                    },
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        "Bloodied Blade": _wb_sb_bb_bar,
+                    },
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_cyc_hb",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    clear_skill_mode="cyclone",
+                    sp_pre="wb_berserk_vit2",
+                    gs_override={"use_ws3_greentusk": False},
+                    rot_override={
+                        "use_sandblast": True,
+                        "use_rending_dash": False,
+                        "use_bloodied_blade": True,
+                        "map_charge_route": "none",
+                    },
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        "Bloodied Blade": _wb_sb_bb_bar,
+                    },
+                    anoint_override="Honed Blade",
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_nosm",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    sp_pre="hob_wb_berserk_vit2",
+                    rot_override={
+                        "use_sandblast": True,
+                        "use_smark": False,
+                        "use_rending_dash": False,
+                        "map_charge_route": "none",
+                    },
+                    opt_override={"use_blood_rage": False},
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        **({"Cyclone": _wb_cyc_cc2} if _wb_cyc_cc2 else {}),
+                    },
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
+        elif t == "chase":
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_ev",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    sp_pre="wb_berserk_vit2",
+                    rot_override={"use_sandblast": True, "use_rending_dash": False, "map_charge_route": "none"},
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        **({"Cyclone": _wb_cyc_cc2} if _wb_cyc_cc2 else {}),
+                    },
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_ev_hb",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    sp_pre="wb_berserk_vit2",
+                    rot_override={"use_sandblast": True, "use_rending_dash": False, "map_charge_route": "none"},
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        **({"Cyclone": _wb_cyc_cc2} if _wb_cyc_cc2 else {}),
+                    },
+                    anoint_override="Honed Blade",
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
+            _enqueue(
+                f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_nosm",
+                _make_variant_payload(
+                    _wb_anc_row,
+                    sp_pre="hob_wb_berserk_vit2",
+                    rot_override={
+                        "use_sandblast": True,
+                        "use_smark": False,
+                        "use_rending_dash": False,
+                        "map_charge_route": "none",
+                    },
+                    opt_override={"use_blood_rage": False},
+                    ss_override={
+                        "War Banner": _wb_sb_wb_bar,
+                        "Sandblast": _wb_sb_sb_bar,
+                        **({"Cyclone": _wb_cyc_cc2} if _wb_cyc_cc2 else {}),
+                    },
+                    drop_travel=False,
+                ),
+                _wb_anc_tmpl,
+            )
     n_anoint_sweep = len(tasks) - n_round1
     if all_records_for_ref:
         _prov_ref, _prov_meta = build_maa_damage_optimum_ref(
@@ -18792,7 +19064,7 @@ def _expand_and_select_late_chase_fun_comfort(
                             _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}, drop_travel=True),
                             tmpl_by_label[lbl_lin],
                         )
-            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`, `Combo Finisher II`, `Rapid Attacks II` on Engage) on top finalists!
+            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`, `Combo Finisher II`, `Rapid Attacks II` on Engage, `Cooldown Recovery II` on Rending Dash) on top finalists!
             for _pt_sk, _pt_gem, _pt_tag in (
                 ("Sand Scour", "Blazing Critical", "bc_ss"),
                 ("Cyclone", "Blazing Critical", "bc_cyc"),
@@ -18800,6 +19072,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 ("Worldcutter", "Vampirism", "vamp_wc"),
                 ("Worldcutter", "Combo Finisher II", "cf2_wc"),
                 ("Engage", "Rapid Attacks II", "ra2_eng"),
+                ("Rending Dash", "Cooldown Recovery II", "cr2_rd"),
             ):
                 cur_pt = list(ss_lin.get(_pt_sk) or ())
                 if not cur_pt or _pt_gem in cur_pt:
@@ -19163,13 +19436,14 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
         )
         # Never violate Lineage `Limit: 1` (`Keywords.txt:1924-1926`): if `bp_win.wc_supports` already carries
         # `Meginord's Pride`, swap it out on Carn's `Worldcutter` so ONLY Carn's `Rending Dash` carries it!
-        wc_carn_sups = tuple(
-            ("Combo Finisher II" if s == "Meginord's Pride" else s) for s in (bp_win.wc_supports or ())
-        )
+        _wc_repl_carn = "Heavy Swing" if "Combo Finisher II" in (bp_win.wc_supports or ()) else "Combo Finisher II"
+        wc_carn_sups = tuple((_wc_repl_carn if s == "Meginord's Pride" else s) for s in (bp_win.wc_supports or ()))
         # Legal 10/10 Skill Gem Slots (Unset Ring): WS3 Greentusk Engage replaces Blood Rage & Sniper's Mark!
         bp_carn = dataclasses.replace(
             bp_win,
             asc_nodes=asc_carn,
+            spirit_preset="hob_berserk_vit2",
+            heralds=["Herald of Blood"],
             weapon_attr_red_pct=50.0,
             vaal_fire_leech=True,
             karui_phys_pct=0.0,
