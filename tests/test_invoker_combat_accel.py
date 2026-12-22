@@ -2521,3 +2521,47 @@ def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_s
             r_sw = inv_opt._eval_endgame_record_on_tmap(swapped, "chase", travel_map=None, detailed=True)
             if r_sw is not None and inv_opt.passes_endgame_acceptance(r_sw, "chase"):
                 assert float(r_sw["clearing"]["clear_dps"]) <= ch_clear_ref + 1.0
+
+    # 5. Shipped Chase winner is a strict 1-move local optimum under `_joint_damage_moves`: neither
+    # `BoN Blazing Critical -> Execute II`, `use_volatile_shades=False`, nor ANY legal `shroud_eff="none"`
+    # reset-safe 1-move beats its `fun_comfort` score!
+    ch_ship = dict(doc["chase"])
+    ch_ref_obj = fc.DamageOptimumRef(
+        stage="chase",
+        boss_dps=float(ch_ref_d["boss_dps"]),
+        clear_dps=ch_clear_ref,
+        boss_metric=str(ch_ref_d.get("boss_metric", "sustained_boss_dps")),
+        clear_metric=str(ch_ref_d.get("clear_metric", "clear_dps")),
+    )
+    ch_ship_m = fcs.extract_fun_comfort_metrics(ch_ship_res, "chase")
+    ch_ship_fun = float(fc.compute_fun_comfort_score(ch_ship_m, ch_ref_obj)["total"])
+    probe_patches: list[tuple[str, dict[str, Any]]] = [
+        ("toggle_volatile_shades", {"use_volatile_shades": not bool(ch_ship.get("use_volatile_shades", True))}),
+    ]
+    cur_bon_ch = list(ch_ship.get("bon_supports") or ())
+    if "Blazing Critical" in cur_bon_ch and "Execute II" not in cur_bon_ch:
+        bon_exec2 = [s if s != "Blazing Critical" else "Execute II" for s in cur_bon_ch]
+        probe_patches.append(("bon_blazing_to_exec2", {"bon_supports": bon_exec2, "bon_supports_override": bon_exec2}))
+    for _grp, _lbl, _patch in fcs._joint_damage_moves("chase", ch_ship):
+        if _grp in ("sa", "bon", "vol", "gear", "flask"):
+            probe_patches.append((_lbl, _patch))
+    for _plbl, _ppatch in probe_patches:
+        cand = fcs._apply_joint_patch(ch_ship, _ppatch)
+        if cand is None:
+            continue
+        if str((cand.get("utility_supports") or {}).get("shroud_eff") or "none") != "none":
+            continue
+        r_p = inv_opt._eval_endgame_record_on_tmap(cand, "chase", travel_map=None, detailed=True, skip_diagnostics=True)
+        if r_p is None or not inv_opt.passes_endgame_acceptance(r_p, "chase"):
+            continue
+        sc_p = fc.compute_fun_comfort_score(fcs.extract_fun_comfort_metrics(r_p, "chase"), ch_ref_obj)
+        if not (sc_p["passes_floor"] >= 0.5 and sc_p["passes_fun_gate"] >= 0.5):
+            continue
+        if float(sc_p["total"]) > ch_ship_fun + 1e-3:
+            r_pf = inv_opt._eval_endgame_record_on_tmap(
+                cand, "chase", travel_map=None, detailed=True, skip_diagnostics=False
+            )
+            sens_pf = ((r_pf or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            assert not (r_pf is not None and all(v.get("sustain_ok", True) for v in sens_pf.values())), (
+                f"Chase winner ({ch_ship_fun:.4f}) beaten by legal 1-move {_plbl} ({sc_p['total']:.4f})"
+            )

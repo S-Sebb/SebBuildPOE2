@@ -6993,15 +6993,38 @@ def select_tier_fun_comfort(
         if _fin_margin_cands:
             _eval_into_pool(_fin_margin_cands)
 
-        # Final joint support-swap + reconnecting-passive + Shroud-cap convergence loop on the post-margin
-        # finalist(s), ranked by ACTUAL `fun_score` (`objective="fun_score"`). Repeats after the Shroud-cap
-        # sweep and reference re-verification until neither the DamageOptimumRef nor the winning finalist
-        # improves under any single legal support, passive (incl. bridge), or Shroud-cap move!
+        # Final joint support-swap + reconnecting-passive + Shroud-cap + Volatile Shades fixed-point
+        # convergence loop on the post-margin finalist(s), ranked by ACTUAL `fun_score` (`objective="fun_score"`).
+        # Repeats up to 12 iterations and breaks ONLY when the top reset-safe `shroud_eff="none"` finalist has
+        # had its own full 1-move neighbourhood expanded AND a full iteration produces ZERO improvement on the
+        # winner or DamageOptimumRef!
         def _is_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
             return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
 
+        _reset_fail_sigs: set[str] = set()
+        _reset_pass_sigs: set[str] = set()
+        _conv_expanded_sigs: set[str] = set()
+
+        def _check_reset_safe(row_chk: Mapping[str, Any]) -> bool:
+            sg = str(row_chk["sig"])
+            if sg in _reset_pass_sigs:
+                return True
+            if sg in _reset_fail_sigs:
+                return False
+            r_full = opt._eval_endgame_record_on_tmap(
+                row_chk["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
+            )
+            sens_full = ((r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            ok_rs = r_full is not None and all(v.get("sustain_ok", True) for v in sens_full.values())
+            if ok_rs:
+                _reset_pass_sigs.add(sg)
+            else:
+                _reset_fail_sigs.add(sg)
+            return ok_rs
+
         _ascent_verify_reference_champions("ref_post_margin")
-        for _conv_it in range(3):
+        _conv_converged = False
+        for _conv_it in range(12):
             _ref_conv = _live_ref()
             # Promote any high-Fun near-floor candidate (e.g. a high-fun build just under 75% after exact
             # boss-ref polish) by sweeping all legal `shroud_gem_lv_cap` 1..20 + None before convergence.
@@ -7009,7 +7032,8 @@ def select_tier_fun_comfort(
                 (
                     r
                     for r in all_legal
-                    if not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                    if r["sig"] not in _reset_fail_sigs
+                    and not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
                     and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
                     and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
                     and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
@@ -7037,7 +7061,8 @@ def select_tier_fun_comfort(
             _conv_qual_all = [
                 r
                 for r in all_legal
-                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
             ]
             _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
@@ -7050,6 +7075,10 @@ def select_tier_fun_comfort(
                 ),
                 reverse=True,
             )
+            # Drop any top finalists that fail `shroud_reset_sensitivity` before launching ascent so we
+            # always converge the true reset-safe winner.
+            while _conv_qual and not _check_reset_safe(_conv_qual[0]):
+                _conv_qual.pop(0)
             _prev_state = (
                 _conv_qual[0]["sig"] if _conv_qual else None,
                 round(fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"], 4)
@@ -7077,6 +7106,7 @@ def select_tier_fun_comfort(
                     _conv_seen.add(_nfr["sig"])
                     _conv_starts.append((_nfr, "fun_score"))
             if not _conv_starts:
+                _conv_converged = True
                 break
             _joint_coordinate_ascent(
                 t,
@@ -7090,14 +7120,17 @@ def select_tier_fun_comfort(
                 include_cycle_nodes=True,
                 include_pair_extensions=False,
             )
+            for _cs_row, _ in _conv_starts:
+                _conv_expanded_sigs.add(_cs_row["sig"])
             # Re-verify DamageOptimumRef if convergence uncovered a new Boss/Clear peak, then sweep exact
-            # `shroud_gem_lv_cap` 1..20 + None (with `shroud_eff="none"`) on top converged finalists.
+            # `shroud_gem_lv_cap` 1..20 + None x `use_volatile_shades` (with `shroud_eff="none"`) on top finalists.
             _ascent_verify_reference_champions(f"ref_post_conv{_conv_it}")
             _ref_post_conv = _live_ref()
             _post_qual_all = [
                 r
                 for r in all_legal
-                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
             ]
             _post_qual_pool = [r for r in _post_qual_all if _is_shroud_noeff(r)] or _post_qual_all
@@ -7127,20 +7160,29 @@ def select_tier_fun_comfort(
             for _pi, _pr in enumerate([*_conv_top_post, *_inv_top_post]):
                 _prec = _pr["rec"]
                 _pus = {**dict(_prec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
-                for _shc_p in (*range(1, 21), None):
-                    _post_conv_sh.append(
-                        (
-                            f"post_conv_sh_{_conv_it}_{_pi}_{_shc_p}",
-                            _apply_patch(_prec, {"shroud_gem_lv_cap": _shc_p, "utility_supports": _pus}),
+                for _vol_p in (True, False):
+                    for _shc_p in (*range(1, 21), None):
+                        _post_conv_sh.append(
+                            (
+                                f"post_conv_sh_{_conv_it}_{_pi}_v{int(_vol_p)}_{_shc_p}",
+                                _apply_patch(
+                                    _prec,
+                                    {
+                                        "use_volatile_shades": _vol_p,
+                                        "shroud_gem_lv_cap": _shc_p,
+                                        "utility_supports": _pus,
+                                    },
+                                ),
+                            )
                         )
-                    )
             if _post_conv_sh:
                 _eval_into_pool(_post_conv_sh)
             _ref_after = _live_ref()
             _after_qual_all = [
                 r
                 for r in all_legal
-                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_after)
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_after)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_after)["passes_fun_gate"] >= 0.5
             ]
             _after_qual = sorted(
@@ -7152,16 +7194,29 @@ def select_tier_fun_comfort(
                 ),
                 reverse=True,
             )
+            while _after_qual and not _check_reset_safe(_after_qual[0]):
+                _after_qual.pop(0)
+            _after_top = _after_qual[0] if _after_qual else None
             _after_state = (
-                _after_qual[0]["sig"] if _after_qual else None,
-                round(fc.compute_fun_comfort_score(_after_qual[0]["metrics"], _ref_after)["total"], 4)
-                if _after_qual
+                _after_top["sig"] if _after_top is not None else None,
+                round(fc.compute_fun_comfort_score(_after_top["metrics"], _ref_after)["total"], 4)
+                if _after_top is not None
                 else None,
                 round(_ref_after.boss_dps, 1),
                 round(_ref_after.clear_dps, 1),
             )
-            if _after_state == _prev_state:
+            if (
+                _after_state == _prev_state
+                and _after_top is not None
+                and _after_top["sig"] in _conv_expanded_sigs
+                and _after_top["sig"] in _reset_pass_sigs
+            ):
+                _conv_converged = True
                 break
+        if not _conv_converged:
+            raise RuntimeError(
+                f"select_tier_fun_comfort({t}): final convergence loop did not reach a fixed point within 12 iterations!"
+            )
 
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
@@ -7186,12 +7241,12 @@ def select_tier_fun_comfort(
         r
         for r in ordered_legal_all
         if _is_ship_shroud_noeff(r)
+        and r["sig"] not in _reset_fail_sigs
         and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
         and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
     ]
     # Verify all 3 Shroud reset modes on the top qualifying `shroud_eff == "none"` finalists so the
     # selected winner is guaranteed to pass `optimizer.py`'s full `shroud_reset_sensitivity` gate!
-    _reset_fail_sigs: set[str] = set()
     if _ship_noeff_qual:
         _top_check = sorted(
             _ship_noeff_qual,
@@ -7203,6 +7258,8 @@ def select_tier_fun_comfort(
             reverse=True,
         )[:12]
         for _rc in _top_check:
+            if _rc["sig"] in _reset_pass_sigs:
+                break
             _r_full = opt._eval_endgame_record_on_tmap(
                 _rc["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
             )
@@ -7210,7 +7267,7 @@ def select_tier_fun_comfort(
             if _r_full is None or not all(v.get("sustain_ok", True) for v in _sens_full.values()):
                 _reset_fail_sigs.add(_rc["sig"])
             else:
-                # Top valid finalist verified across all 3 reset modes; stop early.
+                _reset_pass_sigs.add(_rc["sig"])
                 break
     _ship_pool = [r for r in ordered_legal_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
     _has_ship_qual = any(
