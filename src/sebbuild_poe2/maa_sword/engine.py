@@ -17659,7 +17659,7 @@ def simulate_v3_build_tier(
         _other_fun_sources.append("temporalis_fast_cd")
     if _has_masters_reach:
         _other_fun_sources.append("masters_reach_souleater")
-    if _rd_eff_cd_s <= 4.2:
+    if getattr(bp, "use_rending_dash", True) and _rd_eff_cd_s <= 4.2:
         _other_fun_sources.append("rending_dash_cull_frenzy")
 
     # Optional flashy / mobility skill calculations (exact Priority-1 datamine stats; 0 cost/effect when disabled)

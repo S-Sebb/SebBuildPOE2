@@ -2084,7 +2084,18 @@ def test_deep_audit_p2_meginord_lockout_boundary_and_own_sandstorm_exclusion(
     explicitly excludes Worldcutter's own sandstorm ticks (`wc_strike`, `wc_sand_emp`, `wc_sand_un`), and blocks
     self-generation at runtime on Chase (`wc_meg_lockout_blocked_hits > 0`, 0 self-generated Glory)."""
     chase = copy.deepcopy(saved_maa_results["chase"])
-    r_ch, *_ = opt._replay_tier("chase", chase, impale_max_states=16)
+    # Explicitly place `Meginord's Pride` on `Worldcutter` (respecting Limit: 1 Lineage across all skills) so this
+    # behavioural test always exercises Worldcutter's sandstorm-tick lockout regardless of Chase's shipped Lineage slot!
+    ss_c = dict(chase.get("searched_supports") or {})
+    for _sk_k, _sk_v in list(ss_c.items()):
+        if isinstance(_sk_v, list) and "Meginord's Pride" in _sk_v and _sk_k != "Worldcutter":
+            ss_c[_sk_k] = [s for s in _sk_v if s != "Meginord's Pride"]
+    wc_c = list(ss_c.get("Worldcutter") or ())
+    if "Meginord's Pride" not in wc_c:
+        wc_c = ["Meginord's Pride", *[s for s in wc_c if s != "Zerphi's Infamy"][:4]]
+    ss_c["Worldcutter"] = wc_c
+    p_meg = opt._make_fc_variant_payload(chase, ss_override=ss_c, drop_travel=True)
+    r_ch, *_ = opt._replay_tier("chase", p_meg, impale_max_states=16)
     mp_exp = r_ch["offense"]["exp"]["meginord_pride"]
     assert mp_exp["wc_has_meginord"] is True
     # Runtime behavioural check: Worldcutter's own strikes + sandstorm ticks (including exact boundary tick!)
@@ -2675,3 +2686,97 @@ def test_deep_audit_p2_campaign_cdr_no_dead_blood_rage_and_export_invariants(
             assert xml_travel.get(nid) == attr, (
                 f"{tier_k} travel node {nid} mismatch: json={attr!r} vs xml={xml_travel.get(nid)!r}"
             )
+
+
+def test_deep_audit_r4_unsocketed_rending_dash_zero_fun_and_10slot_final_1gem_sweep(
+    saved_maa_results: dict,
+) -> None:
+    """Round-4 regressions:
+    (a) Disabling `Rending Dash` (`use_rending_dash=False`) must NOT grant `rending_dash_cull_frenzy` (5.5 fun pts);
+    (b) `refine_final_1gem_supports` passes `extra_skill_slots` (Unset Ring count) to `B.assert_stage_legal` for both
+        the incumbent and every 1-gem candidate so 10-slot Chase builds are validated honestly, never silently dropped."""
+    from sebbuild_poe2.core import fun_comfort as fc
+    from sebbuild_poe2.maa_sword import builder as B
+
+    # (a) Unsocketed Rending Dash -> 0 `rending_dash_cull_frenzy` fun points!
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_rd_on = opt._make_fc_variant_payload(
+        late,
+        rot_override={"use_rending_dash": True},
+        ss_override={"Rending Dash": ["Rapid Attacks II", "Cooldown Recovery II", "Rage III"]},
+        drop_travel=True,
+    )
+    p_rd_off = opt._make_fc_variant_payload(
+        late,
+        rot_override={"use_rending_dash": False},
+        drop_travel=True,
+    )
+    r_rd_on, *_ = opt._replay_tier("late", p_rd_on, impale_max_states=16)
+    r_rd_off, *_ = opt._replay_tier("late", p_rd_off, impale_max_states=16)
+    assert "rending_dash_cull_frenzy" in (r_rd_on.get("flashiness") or {}).get("verified_other_fun_sources", ())
+    assert "rending_dash_cull_frenzy" not in (r_rd_off.get("flashiness") or {}).get("verified_other_fun_sources", ())
+    ref_m = late["search_evidence"]["damage_optimum_ref"]
+    ref_obj = fc.DamageOptimumRef(
+        stage="late",
+        boss_dps=float(ref_m["opt_boss_min"]),
+        clear_dps=float(ref_m["opt_clear"]),
+        boss_metric="min_std_exp_eff_dps_32m",
+        clear_metric="clear_dps",
+        threshold_frac=0.75,
+    )
+    m_on = opt.extract_maa_fun_comfort_metrics(r_rd_on, "late")
+    m_off = opt.extract_maa_fun_comfort_metrics(r_rd_off, "late")
+    assert "rending_dash_cull_frenzy" in m_on.verified_other_fun_sources
+    assert "rending_dash_cull_frenzy" not in m_off.verified_other_fun_sources
+    bd_on = fc.compute_fun_comfort_score(m_on, ref_obj)
+    bd_off = fc.compute_fun_comfort_score(m_off, ref_obj)
+    assert float(bd_on["other_fun"]) >= float(bd_off["other_fun"]) + 5.4
+
+    # (b) 10-slot Unset Ring Chase incumbent passes `B.assert_stage_legal(..., extra_skill_slots=1)` (fails with 0!)
+    #     and `refine_final_1gem_supports` validates the 10-slot incumbent & evaluates 10-slot neighbors cleanly!
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    sbar_c = B.stage_skill_bar(10, chase)
+    assert int(chase["skill_gem_slots"]["used"]) == 10
+    assert int(chase["skill_gem_slots"]["max"]) == 10
+    attrs_c = chase["attributes"]
+    items_c = B._rebuild_tier_items_from_raw("chase", chase, anoint_name=str(chase.get("anoint_name") or ""))
+    no_res_c = B._granted_no_res_skill_levels(items_c).keys()
+    with pytest.raises(AssertionError, match="Skill Gem slot cap exceeded"):
+        B.assert_stage_legal(
+            10,
+            sbar_c,
+            chase["char_lv"],
+            attrs_c["str"],
+            attrs_c["dex"],
+            attrs_c["int"],
+            5,
+            chase["spirit"]["total"],
+            no_reservation_skills=no_res_c,
+            extra_skill_slots=0,
+        )
+    B.assert_stage_legal(
+        10,
+        sbar_c,
+        chase["char_lv"],
+        attrs_c["str"],
+        attrs_c["dex"],
+        attrs_c["int"],
+        5,
+        chase["spirit"]["total"],
+        no_reservation_skills=no_res_c,
+        extra_skill_slots=1,
+    )
+    # Run `refine_final_1gem_supports` on a Chase copy with a deliberately suboptimal 1-gem support (`Heft` dropped from
+    # Rending Dash or `Concentrated Area` swapped on Sandblast) — it MUST NOT silently drop 10-slot neighbors and MUST
+    # either improve or accept legal 10-slot neighbors!
+    chase_sub = copy.deepcopy(chase)
+    chase_sub["searched_supports"] = {
+        **chase_sub["searched_supports"],
+        "Rending Dash": ["Rapid Attacks II"],
+    }
+    r_sub, *_ = opt._replay_tier("chase", chase_sub, stress=False)
+    chase_sub.update(r_sub)
+    synced_test = {"C": chase_sub}
+    opt.refine_final_1gem_supports(synced_test, workers=4, tiers=("chase",), max_iters=1)
+    # With extra_skill_slots=1 wired properly, 10-slot neighbors are accepted and Rending Dash regains Cooldown Recovery II!
+    assert "Cooldown Recovery II" in (synced_test["C"]["searched_supports"].get("Rending Dash") or ())

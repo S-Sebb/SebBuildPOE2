@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 97/100：}鮮血之捷＋戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}精準果斷｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}套裝 III 綠牙交鋒補球→套裝 I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}滿50榮耀放戰旗；狂戰未流失扣血",
+  "description": "<rgb(255, 220, 110)>{精魂 97/100：}鮮血之捷＋戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}精準果斷｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒補球→I 剔骨＋風切居合\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}滿50榮耀放戰旗；狂戰未流失扣血",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -1134,14 +1134,14 @@
       ]
     },
     {
-      "id": "attack_speed28",
+      "id": "movement_speed8_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "stun_threshold11",
+      "id": "attack_speed28",
       "level_interval": [
         1,
         100
@@ -1571,6 +1571,44 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemSlicingWinds",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100

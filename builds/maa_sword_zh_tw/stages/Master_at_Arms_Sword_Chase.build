@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 97/162：}戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}生命脈輪｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒／I 突刺補球→I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}天切30／沙暴150榮耀(他技耗血集澤佛伊)",
+  "description": "<rgb(255, 220, 110)>{精魂 97/162：}戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}稜鏡守護｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒／I 突刺補球→I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}沙塵30／沙暴150榮耀(他技耗血集澤佛伊)",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -65,15 +65,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "area_attacks17",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "marauder_brute_notable1",
@@ -291,15 +282,6 @@
       ]
     },
     {
-      "id": "area_attacks30",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
-    },
-    {
       "id": "criticals68",
       "level_interval": [
         1,
@@ -390,13 +372,6 @@
     },
     {
       "id": "criticals69",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed33",
       "level_interval": [
         1,
         100
@@ -614,7 +589,9 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "area_attacks6__",
@@ -693,6 +670,15 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "armour_and_evasion20_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "strength54",
@@ -794,6 +780,13 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
+      "id": "strength104",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed20",
       "level_interval": [
         1,
@@ -848,6 +841,13 @@
     },
     {
       "id": "duelist106_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength105",
       "level_interval": [
         1,
         100
@@ -1119,7 +1119,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（21 等 20% 品質，瓦爾腐化）：}疊滿 8 連擊接戰吼爆發並觸發惡意穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemMeginordsPride",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
@@ -1133,7 +1133,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRakiatasFlow",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
@@ -1171,7 +1171,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1237,7 +1237,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
+          "id": "Metadata/Items/Gem/SupportGemMeginordsPride",
           "level_interval": [
             1,
             100
@@ -1282,7 +1282,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -1383,6 +1383,20 @@
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemDaressosPassion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistence",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
           "level_interval": [
             1,
             100
@@ -1555,7 +1569,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有項鍊（太陽護身符）\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：生命脈輪"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有項鍊（太陽護身符）\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：稜鏡守護"
     },
     {
       "inventory_id": "Ring1",

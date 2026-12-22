@@ -3538,6 +3538,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Brinerot Ferocity": "海盜兇殘",
     "Burning Strikes": "灼熱打擊",
     "Chakra of Life": "生命脈輪",
+    "Prism Guard": "稜鏡守護",
     "Chakra of Rhythm": "韻律脈輪",
     "Chakra of Thought": "思維脈輪",
     "Champion of Sarn": "薩恩之冠",
@@ -6087,14 +6088,21 @@ def _build_stage_guide_zh(
         glory_desc_zh = ""
     _has_zerphi_any = any("Zerphi's Infamy" in sups for sups in sup_by_sk.values())
     _has_zerphi_sb = "Zerphi's Infamy" in sup_by_sk.get("Sandblast", ())
-    _has_meg_any = any("Meginord's Pride" in sups for sups in sup_by_sk.values())
-    if _has_zerphi_sb and _has_meg_any:
-        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}天切30／沙暴150榮耀(他技耗血集澤佛伊)")
+    _meg_sk = next((sk for sk, sups in sup_by_sk.items() if "Meginord's Pride" in sups), "")
+    _meg_short_zh = {
+        "Worldcutter": "天切",
+        "Sand Scour": "沙塵",
+        "Bloodied Blade": "血刃",
+        "Rending Dash": "突刺",
+        "Cyclone": "旋風",
+    }.get(_meg_sk, "天切")
+    if _has_zerphi_sb and _meg_sk:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{_meg_short_zh}30／沙暴150榮耀(他技耗血集澤佛伊)")
     elif _has_zerphi_sb:
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}他技耗血集榮耀，滿150榮耀放沙暴")
     elif _has_zerphi_any:
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
-    elif _has_meg_any:
+    elif _meg_sk:
         _ab_pct_g = float(
             (((end_r or {}).get("offense") or {}).get("exp") or {})
             .get("uruk_smelting", {})
@@ -6103,7 +6111,7 @@ def _build_stage_guide_zh(
         if _ab_pct_g > 1e-6:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
         elif glory_desc_zh:
-            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放天切／{glory_desc_zh}")
+            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放{_meg_short_zh}／{glory_desc_zh}")
         else:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}攻擊疊滿 30 榮耀方可施放滅世天切")
     elif "Berserk" in exported and glory_desc_zh and len(lines) >= 5:

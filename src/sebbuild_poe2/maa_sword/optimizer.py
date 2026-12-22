@@ -10366,6 +10366,7 @@ def refine_utility_links(tier: str, winner: dict) -> None:
             summary = _compact_eval_summary(result, tier, label=host)
             _price_probe(summary, result, trial_bp, tier, items, winner)
             attrs = result["attributes"]
+            _unset_n = sum(1 for it in items if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring")
             B.assert_stage_legal(
                 stage,
                 B.stage_skill_bar(stage, result),
@@ -10375,6 +10376,8 @@ def refine_utility_links(tier: str, winner: dict) -> None:
                 attrs["int"],
                 5,
                 result["spirit"]["total"],
+                no_reservation_skills=B._granted_no_res_skill_levels(items).keys(),
+                extra_skill_slots=_unset_n,
             )
         except (ValueError, AssertionError) as exc:
             row["reason"] = str(exc)
@@ -10540,6 +10543,9 @@ def refine_cyclone_mobility_slot(tier: str, winner: dict, *, max_rounds: int = 3
                 summary = _compact_eval_summary(result, tier, label=label)
                 _price_probe(summary, result, trial_bp, tier, items, winner)
                 attrs = result["attributes"]
+                _unset_n = sum(
+                    1 for it in items if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+                )
                 B.assert_stage_legal(
                     stage,
                     B.stage_skill_bar(stage, result),
@@ -10549,6 +10555,8 @@ def refine_cyclone_mobility_slot(tier: str, winner: dict, *, max_rounds: int = 3
                     attrs["int"],
                     5,
                     result["spirit"]["total"],
+                    no_reservation_skills=B._granted_no_res_skill_levels(items).keys(),
+                    extra_skill_slots=_unset_n,
                 )
                 assert_survivability_floors_met(result, tier)
             except (ValueError, AssertionError) as exc:
@@ -15316,6 +15324,8 @@ _MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
         "Uruk's Smelting",
         "Exploit Weakness",
     ),
+    # Note: `Vorana's Siege` is intentionally excluded from `Eviscerate`'s pool (`Voranas_Siege.txt:107-113`
+    # requires isolated/surrounded enemy-count condition gating that is not yet modeled on Eviscerate map packs).
     "Eviscerate": (
         "Heavy Swing",
         "Close Combat II",
@@ -19410,7 +19420,17 @@ def _expand_and_select_late_chase_fun_comfort(
                 "Combo Finisher II",
             ]
             _chase_cyc_sev_ac2 = ["Sevira's Devotion", "Ancestral Call II", "Rage III", "Close Combat II", "Heft"]
+            _chase_cyc_sev_ra2 = [
+                "Sevira's Devotion",
+                "Ancestral Call II",
+                "Rage III",
+                "Close Combat II",
+                "Rapid Attacks II",
+            ]
             _chase_ss_bc = ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft", "Blazing Critical"]
+            _chase_ss_meg_bc = ["Rapid Attacks II", "Brutality II", "Meginord's Pride", "Heft", "Blazing Critical"]
+            _chase_sb_pure_hg = ["Close Combat II", "Heavy Swing", "Pure Brutality", "Concentrated Area", "Hourglass"]
+            _wb_sb_wb_dar_only = ["Daresso's Passion"]
             for _cb_tag, _cb_wb, _cb_sb, _cb_cyc, _cb_ss, _cb_an in (
                 ("cof_cc2_heft", _wb_sb_wb_bar, _wb_sb_sb_bar, _wb_cyc_cc2, None, None),
                 ("cof_cc2_rf2_hb", _wb_sb_wb_bar, _wb_sb_sb_bar_rf2, _wb_cyc_cc2, None, "Honed Blade"),
@@ -19428,6 +19448,14 @@ def _expand_and_select_late_chase_fun_comfort(
                     _wb_sb_sb_bar,
                     _chase_cyc_sev_ac2,
                     _chase_ss_bc,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_sev_ra2_meg_hg",
+                    _wb_sb_wb_dar_only,
+                    _chase_sb_pure_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_meg_bc,
                     "Battle Trance",
                 ),
             ):
@@ -19792,7 +19820,7 @@ def _expand_and_select_late_chase_fun_comfort(
     # Pass-2 round 4b: Exhaustive legal 1-gem support sweep on top Clear DPS Reference candidate (until convergence)
     # so `opt_clear` is ALSO a genuine 1-gem local optimum across ALL active skills!
     _swept_clr_lbls: set[str] = set()
-    for _rc_iter in range(4):
+    for _rc_iter in range(6):
         _rc_start = len(tasks)
         _best_clr_c: tuple[float, str, dict] | None = None
         for r_c, ok_c, lbl_c in fc_candidates_nomargin:
@@ -20393,6 +20421,7 @@ def refine_final_1gem_supports(
     *,
     workers: int,
     tiers: Sequence[str] = ("late", "chase"),
+    max_iters: int = 15,
 ) -> None:
     """Post-sync exhaustive legal 1-gem coordinate sweep on finalized Late/Chase winners with LOCKED
     `travel_allocs` + `ws1_travel_allocs` so post-Pass-2 anoint/sword/0-flip refinements can NEVER leave
@@ -20413,6 +20442,38 @@ def refine_final_1gem_supports(
             thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
             locked_travel = dict(cur.get("travel_allocs") or {})
             locked_ws1_travel = dict(cur.get("ws1_travel_allocs") or {})
+
+            def _extra_skill_slots_for(row_d: Mapping[str, object], _t: str = t) -> int:
+                """Derive Unset Ring extra Skill Gem Slots identically to `builder.py:6347-6357`."""
+                items_d = B._rebuild_tier_items_from_raw(
+                    _t, dict(row_d), anoint_name=str(row_d.get("anoint_name") or "")
+                )
+                return sum(
+                    1 for it in items_d if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+                )
+
+            def _no_res_skills_for(row_d: Mapping[str, object], _t: str = t) -> frozenset[str]:
+                items_d = B._rebuild_tier_items_from_raw(
+                    _t, dict(row_d), anoint_name=str(row_d.get("anoint_name") or "")
+                )
+                return frozenset(B._granted_no_res_skill_levels(items_d).keys())
+
+            # Assert that the incumbent itself passes `B.assert_stage_legal` (never silently swallow incumbent failures!).
+            _inc_attrs = cur["attributes"]
+            _inc_extra_slots = _extra_skill_slots_for(cur)
+            _inc_no_res = _no_res_skills_for(cur)
+            B.assert_stage_legal(
+                stage_by_tier[t],
+                B.stage_skill_bar(stage_by_tier[t], cur),
+                cur["char_lv"],
+                _inc_attrs["str"],
+                _inc_attrs["dex"],
+                _inc_attrs["int"],
+                5,
+                cur["spirit"]["total"],
+                no_reservation_skills=_inc_no_res,
+                extra_skill_slots=_inc_extra_slots,
+            )
 
             def _cur_ref_obj(_rm: dict = ref_m, _t: str = t, _thr: float = thr) -> fc.DamageOptimumRef:
                 return fc.DamageOptimumRef(
@@ -20439,7 +20500,7 @@ def refine_final_1gem_supports(
                 return ok_fl, bd
 
             total_steps = 0
-            for _it in range(15):
+            for _it in range(max_iters):
                 neighbors = _generate_1gem_support_neighbors(t, cur, cur)
                 if not neighbors:
                     break
@@ -20477,6 +20538,8 @@ def refine_final_1gem_supports(
                             _attrs_e["int"],
                             5,
                             _res_e["spirit"]["total"],
+                            no_reservation_skills=_inc_no_res,
+                            extra_skill_slots=_inc_extra_slots,
                         )
                     except (ValueError, AssertionError):
                         continue
