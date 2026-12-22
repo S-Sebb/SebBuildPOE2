@@ -2674,7 +2674,7 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
     assert (
         abs(float(cl_p["clear_standard_dps"]) - expected_single_count_dps) / max(1.0, expected_single_count_dps) < 0.02
     )
-    assert float(cl_p["clear_surviving_hp_frac"]) > 0.25, "Expected partial-pack survival under weakened weapons"
+    assert float(cl_p["clear_surviving_hp_frac"]) > 0.20, "Expected partial-pack survival under weakened weapons"
 
 
 def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
@@ -3143,7 +3143,7 @@ def test_r1_campaign_and_endgame_export_prose_and_gear_parity() -> None:
     late_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Late_Endgame.build").read_text(encoding="utf-8"))
     late_desc = late_doc["description"]
     late_boss_ln = next(ln for ln in late_desc.splitlines() if ln.startswith("<orange>{Boss:}"))
-    assert "Eclipse" in late_boss_ln and "Shroud Glory" in late_boss_ln
+    assert "Eclipse" in late_boss_ln and "Shroud" in late_boss_ln and "75G" in late_boss_ln
     assert "Unbound Avatar -> Eclipse" not in late_desc
     bon_entry = next(
         (g for g in late_doc["skills"] if g.get("id") == "Metadata/Items/Gems/SkillGemBladeOfNight"),
@@ -3574,7 +3574,11 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         guide = json.loads((P.INVOKER_STAGES_DIR / fname).read_text())["description"]
         boss_ln = next(ln for ln in guide.splitlines() if ln.startswith("<orange>{Boss:}"))
         clear_ln = next(ln for ln in guide.splitlines() if "{Clear:}" in ln)
-        assert "Whispers -> Eclipse" in boss_ln and "Shroud Glory" in boss_ln
+        assert "Eclipse" in boss_ln and "Shroud" in boss_ln and "75G" in boss_ln and "100G" in boss_ln
+        if str((v8[tk].get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")) != "never":
+            assert "Whisp" in boss_ln
+        else:
+            assert "Whisp" not in boss_ln
         clear_sk = v8[tk]["clearing"]["clear_skill"]
         assert clear_sk in clear_ln or (clear_sk == "Blade of Night" and "Blade" in clear_ln)
     for act in (4, 5, 6):

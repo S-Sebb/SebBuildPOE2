@@ -2,7 +2,7 @@
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormkeeper | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse -> SA\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormkeeper | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 170/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares SA (~72)\n<orange>{Boss:} Shroud <75G -> Eclipse(100G,15D)->SA\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -105,7 +105,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence84",
@@ -129,10 +129,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
         100
@@ -144,7 +151,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence66",
@@ -160,7 +167,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra2_",
@@ -175,7 +182,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra3",
@@ -211,7 +218,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "elemental41_",
@@ -226,7 +233,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity44",
@@ -415,7 +422,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes26",
@@ -424,13 +431,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "energy_shield7",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "dexterity43",
@@ -468,7 +468,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack18",
@@ -613,7 +613,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental22",
@@ -635,7 +635,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -675,19 +675,19 @@
       ]
     },
     {
+      "id": "mana18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "criticals28",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning_penetration24",
@@ -795,7 +795,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL:} Triple-Ele Hexed Blades (17.5% base crit); main boss attack commanding Shade Dashes. Use Blade of Night for packs.",
+      "additional_text": "<orange>{BOSS & RARE FINISHER:} Triple-Ele Hexed Blades (17.5% base crit); main boss attack commanding Shade Dashes (suits up to ~Lv72 maps before Mid upgrade). Tap Blade of Night for packs; hold Shadow Assault to melt surviving rares & bosses.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
@@ -833,7 +833,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). No weapon swap needed.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -923,7 +923,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory, ~5.4s window):} 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, >=15 Darkness, ~5.4s window):} Hold Shroud at 75+ Glory so you don't spend Darkness before burst; cast Eclipse at 100 Glory with >=15 Darkness. 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemGloriousCarnage",
@@ -961,7 +961,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness and spawns a Shade; resets CD on kill outside Stealth (if on CD, keep attacking). Stealth pauses cooldowns \u2014 don't idle in Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -990,40 +990,9 @@
             1,
             100
           ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemWhispersOfTheDamned",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{ECLIPSE OPENER:} Cast before Shadow Assault / Eclipse for Extra Chaos damage on empowered strikes (+1 Lv from Chaos Mastery).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemChaosMastery",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "id": "Metadata/Items/Gems/SupportGemSecondWindThree",
           "level_interval": [
             1,
             100
@@ -1037,16 +1006,8 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{80 SPIRIT (20% Quality):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemVitality",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<rgb(255, 210, 100)>{60 SPIRIT (20% Quality):} Regenerates 3 Darkness/s on Crit to recharge Eclipse Glory (+5% counted Darkness).",
+      "support_skills": []
     },
     {
       "id": "Metadata/Items/Gems/SkillGemGhostDance",
@@ -1054,7 +1015,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{63 SPIRIT (20% Quality):} Restores Energy Shield based on Evasion when Hit.",
+      "additional_text": "<rgb(255, 210, 100)>{50 SPIRIT (20% Quality):} Consumes a Ghost Shroud when Hit to regenerate Energy Shield equal to 2% of Evasion per second Recently.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1072,13 +1033,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemWarmBlooded",
           "level_interval": [
             1,
             100
@@ -1263,7 +1217,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala +1 slot)."
+      "additional_text": "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala +1 slot; optional Stone Charm for Stuns)."
     }
   ]
 }

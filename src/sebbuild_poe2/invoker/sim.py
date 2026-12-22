@@ -2546,6 +2546,8 @@ def resolve_endgame_skill_bar_config(
     whispers_mobility = bool(us.get("whispers_mobility", True))
     whispers_prolonged_dur = bool(us.get("whispers_prolonged_dur", False))
     whispers_cast_mode = str(us.get("whispers_cast_mode", "eclipse_only")).lower()
+    if whispers_cast_mode not in ("eclipse_only", "on_cooldown", "never"):
+        whispers_cast_mode = "eclipse_only"
     unbound_cdr = bool(us.get("unbound_cdr", True))
     unbound_dur = bool(us.get("unbound_dur", True))
     gd_cdr = bool(us.get("gd_cdr", True))
@@ -3021,7 +3023,7 @@ def resolve_endgame_skill_bar_config(
         [
             ("Eclipse", ecl_sups),
             ("Shroud", shroud_sups),
-            ("Whispers of the Damned", whisp_sups),
+            *((("Whispers of the Damned", whisp_sups),) if whispers_cast_mode != "never" else ()),
             ("Grim Bargain", grim_sups),
         ]
     )
@@ -7407,7 +7409,11 @@ def eval_v7_build(
     )
     whisp_q_extra = float(whisp_q.get("dark_whispers_cry_gain_all_damage_%_as_chaos", 10)) / 100.0
     whisp_extra_ch = float(v10.WHISPERS_EXTRA_CH.get(whisp_lv, 0.49)) + whisp_q_extra
-    whisp_emp_per_cast = min(5, max(1, int(boss_enemy_power) // 10)) if int(boss_enemy_power) > 0 else 0
+    whisp_emp_per_cast = (
+        0
+        if whisp_cast_mode == "never"
+        else (min(5, max(1, int(boss_enemy_power) // 10)) if int(boss_enemy_power) > 0 else 0)
+    )
     # P1-6: Restore Saqawal's Rune (`extra_cold_all`, `extra_fire_all`, `extra_light_all`) & Fenumus' Rune (`extra_chaos_all`)!
     # Acolyte of Chayula (`Monk3`): Into the Breach (50098) + Lucid Dreaming (52395) Purple/Blue Flames,
     # plus Priority-1 GGPK socketed Remnant supports (`Abundant Remnants I/II`, `Harmonic Remnants I/II`,
@@ -15468,15 +15474,55 @@ def eval_v7_build(
 
     # Evaluate Standard (1.00x, 45%), Spread (1.45x, 25%), AND Wide-Scattered (off-axis Rare + ~3.7m stragglers, 30%)
     # consistently in fast & detailed paths so narrow-line clear pays honest straggler-cleanup & walking cost!
+    # Also evaluate fast-pack ordinary maps (Lv68 & Lv75 monster life): weaker packs die in 1 swing and cast Shroud
+    # more often per second, catching high-mana Shroud OOM traps that Lv82 tough packs alone can mask.
     cl_std = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=True)
     cl_spread = _run_pack_ttk_clear_sim(1.45, record_shared_ledgers=False)
     cl_scattered = _run_pack_ttk_clear_sim(1.00, record_shared_ledgers=False, template=_SCATTERED_PACK_TEMPLATE)
+    _ord68_scale = float(mech.MONSTER_LIFE_TABLE[67]) / cl_mon_life
+    _ord75_scale = float(mech.MONSTER_LIFE_TABLE[74]) / cl_mon_life
+    cl_ord68 = _run_pack_ttk_clear_sim(
+        1.00, record_shared_ledgers=False, hp_scale=_ord68_scale, freeze_threshold_scale=1.0
+    )
+    cl_ord68_scat = _run_pack_ttk_clear_sim(
+        1.00,
+        record_shared_ledgers=False,
+        hp_scale=_ord68_scale,
+        freeze_threshold_scale=1.0,
+        template=_SCATTERED_PACK_TEMPLATE,
+    )
+    cl_ord75 = _run_pack_ttk_clear_sim(
+        1.00, record_shared_ledgers=False, hp_scale=_ord75_scale, freeze_threshold_scale=1.0
+    )
+    cl_ord75_scat = _run_pack_ttk_clear_sim(
+        1.00,
+        record_shared_ledgers=False,
+        hp_scale=_ord75_scale,
+        freeze_threshold_scale=1.0,
+        template=_SCATTERED_PACK_TEMPLATE,
+    )
     clear_sustain_rep = cl_mana.report(min_pool_pct_gate=5.0)
     clear_sustain_ok = bool(
         clear_sustain_rep.is_sustainable
         and cl_mana.oom_events == 0
         and cl_spread["sustain_ok"]
         and cl_scattered["sustain_ok"]
+        and cl_ord68["sustain_ok"]
+        and cl_ord68_scat["sustain_ok"]
+        and cl_ord75["sustain_ok"]
+        and cl_ord75_scat["sustain_ok"]
+    )
+    clear_min_mana_pct = round(
+        min(
+            float(clear_sustain_rep.min_pct_exact),
+            float(cl_spread["min_mana_pct"]),
+            float(cl_scattered["min_mana_pct"]),
+            float(cl_ord68["min_mana_pct"]),
+            float(cl_ord68_scat["min_mana_pct"]),
+            float(cl_ord75["min_mana_pct"]),
+            float(cl_ord75_scat["min_mana_pct"]),
+        ),
+        1,
     )
     clear_leech_mps = cl_mana.total_leech_effective / max(1e-6, float(cl_std["t_end"]))
 
@@ -15846,7 +15892,15 @@ def eval_v7_build(
     )
     # Meta Comet discrete triggers and mana spikes are accounted live inside `mana_ledger` (both boss & clear).
     boss_oom_events = sustain_rep.oom_events
-    clear_oom_events = int(cl_mana.oom_events) + int(cl_spread["oom_events"]) + int(cl_scattered["oom_events"])
+    clear_oom_events = (
+        int(cl_mana.oom_events)
+        + int(cl_spread["oom_events"])
+        + int(cl_scattered["oom_events"])
+        + int(cl_ord68["oom_events"])
+        + int(cl_ord68_scat["oom_events"])
+        + int(cl_ord75["oom_events"])
+        + int(cl_ord75_scat["oom_events"])
+    )
     oom_events = boss_oom_events + clear_oom_events
     sustain_ok_exact = bool(
         sustain_rep.is_sustainable
@@ -16555,7 +16609,13 @@ def eval_v7_build(
                 "ehp_combat": int(mech.lua_round(def_combat.phys_ehp * low_life_dr_ehp_mult)),
                 "pob_default_total_ehp_est": round(pob_default_total_ehp_est, 2),
             },
-            "sustain": {"sustain_ok": sustain_ok_exact, "oom_events": oom_events},
+            "sustain": {
+                "sustain_ok": sustain_ok_exact,
+                "oom_events": oom_events,
+                "clear_min_mana_pct": clear_min_mana_pct,
+                "ordinary_map_lv68_oom": int(cl_ord68["oom_events"]) + int(cl_ord68_scat["oom_events"]),
+                "ordinary_map_lv75_oom": int(cl_ord75["oom_events"]) + int(cl_ord75_scat["oom_events"]),
+            },
         }
 
     # Optional empty-start TTK & Lav75 stress check
@@ -17181,18 +17241,26 @@ def eval_v7_build(
             ),
             "boss_opener": (
                 "Charged Eclipse burst (100 Glory and >=15 Darkness, capped at max Darkness): "
-                "Whispers of the Damned -> Eclipse"
+                + ("Whispers of the Damned -> Eclipse" if whisp_emp_per_cast > 0 else "Eclipse")
                 + (" (pop Unbound Avatar once Fury is charged)" if use_unbound else "")
                 + " -> hold Shadow Assault (Ambush skips straight to Final Strike during Eclipse)"
             ),
             "boss_recurring": (
                 "Normal / Eclipse recharge: Shadow Assault 4-strike combo (Crescendo II: 2 normal + 2 Final Strikes) + "
                 "Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) "
-                "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
+                + (
+                    "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
+                    if whisp_emp_per_cast > 0
+                    else "-> Eclipse at 100 Glory and >=15 Darkness"
+                )
                 if has_crescendo2
                 else "Normal / Eclipse recharge: Shadow Assault 3-strike combo (2 normal + 1 Final Strike) + "
                 "Shroud on CD while Glory < 75 (or Darkness within 2 of cap; hold Shroud at 75+ Glory to avoid spending Darkness right before Eclipse) "
-                "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
+                + (
+                    "-> Whispers + Eclipse at 100 Glory and >=15 Darkness"
+                    if whisp_emp_per_cast > 0
+                    else "-> Eclipse at 100 Glory and >=15 Darkness"
+                )
             ),
             "automatic_triggers": [
                 *(
@@ -17240,13 +17308,14 @@ def eval_v7_build(
             "rec_ecl": round(mana_rec_ecl, 1),
             "rec_norm": round(mana_rec_norm, 1),
             "min_mana_pct": round((100.0 * float(sustain_rep.min_pool) / float(mana)) if mana > 0 else 0.0, 1),
-            "clear_min_mana_pct": round(
-                min(
-                    float(clear_sustain_rep.min_pct_exact),
-                    float(cl_spread["min_mana_pct"]),
-                    float(cl_scattered["min_mana_pct"]),
-                ),
-                1,
+            "clear_min_mana_pct": clear_min_mana_pct,
+            "ordinary_map_lv68_oom": int(cl_ord68["oom_events"]) + int(cl_ord68_scat["oom_events"]),
+            "ordinary_map_lv68_min_mana_pct": round(
+                min(float(cl_ord68["min_mana_pct"]), float(cl_ord68_scat["min_mana_pct"])), 1
+            ),
+            "ordinary_map_lv75_oom": int(cl_ord75["oom_events"]) + int(cl_ord75_scat["oom_events"]),
+            "ordinary_map_lv75_min_mana_pct": round(
+                min(float(cl_ord75["min_mana_pct"]), float(cl_ord75_scat["min_mana_pct"])), 1
             ),
             "clear_sustain_ok": clear_sustain_ok,
             "sustain_ok": sustain_ok_exact,
@@ -18231,16 +18300,16 @@ def resolve_campaign_skill_bar_config(
                 "Blade of Night",
                 list(resolved_bon_sups),
                 bon_lv,
-                f"<rgb(110, 195, 255)>{{{bon_hdr}:}} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants).{bon_mom_hint}",
+                f"<rgb(110, 195, 255)>{{{bon_hdr}:}} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares.{bon_mom_hint}",
             )
         )
-        sa_hdr = "BOSS SKILL (Lv14+)" if stage_num == 1 else "BOSS SKILL"
+        sa_hdr = "BOSS SKILL & RARE FINISHER (Lv14+)" if stage_num == 1 else "BOSS SKILL & RARE FINISHER"
         entries.append(
             (
                 "Shadow Assault",
                 list(sups),
                 sa_lv,
-                f"<orange>{{{sa_hdr}:}} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
+                f"<orange>{{{sa_hdr}:}} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
             )
         )
     elif eff_clear_mode == "whirling_blades":
@@ -18288,7 +18357,7 @@ def resolve_campaign_skill_bar_config(
                 "Ethereal Knives",
                 ek_sups[:max_act_sups],
                 sa_lv,
-                "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth; extracted Spectral Impales explode for Chaos AoE.",
+                "<orange>{OPTIONAL STEALTH OPENER (~2-5% boss DPS):} Cast inside Shroud without breaking Stealth for Chaos AoE Spectral Impales; safe to skip if you prefer fewer buttons.",
             )
         )
     if eff_bv:
@@ -18328,7 +18397,7 @@ def resolve_campaign_skill_bar_config(
             "Shroud",
             list(shroud_sups),
             1,
-            "<rgb(110, 195, 255)>{KEEP AT LV1 (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth.",
+            "<rgb(110, 195, 255)>{KEEP AT LV1 — STOP LEVELING FOR MANA (12 base Mana):} Enters Stealth (+10 Darkness) and spawns a Shade; resets CD on kill outside Stealth (if on CD, keep attacking). Stealth pauses cooldowns — don't idle in Stealth.",
         )
     )
     if eff_whispers:
@@ -18350,12 +18419,14 @@ def resolve_campaign_skill_bar_config(
             "freezing_mark": (
                 "Freezing Mark",
                 max(7, sa_lv),
-                "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage.",
+                "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage."
+                + (" Omit on Act 2 if missing a physical mana-leech ring." if stage_num == 2 else ""),
             ),
             "elemental_weakness": (
                 "Elemental Weakness",
                 max(7, sa_lv),
-                "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s.",
+                "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s."
+                + (" Omit on Act 2 if missing a physical mana-leech ring." if stage_num == 2 else ""),
             ),
             "despair": (
                 "Despair",
@@ -18521,12 +18592,22 @@ def resolve_campaign_skill_bar_config(
         if cl_name and not clarity_attached and len(wd_sups) < max_act_sups:
             wd_sups.append(cl_name)
             clarity_attached = True
+        wd_lv_c = (
+            min(
+                12,
+                sa_lv,
+                gm.max_legal_gem_lv("Wind Dancer", lv, int(attrs[0]), int(attrs[1]), int(attrs[2]), cap_override=12),
+            )
+            if attrs is not None
+            else min(12, sa_lv)
+        )
+        wd_dex_c = gm.GEM_SINGLE_ATTR[wd_lv_c]
         entries.append(
             (
                 "Wind Dancer",
                 wd_sups,
-                min(12, sa_lv),
-                "<rgb(255, 210, 100)>{30 SPIRIT:} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+                wd_lv_c,
+                f"<rgb(255, 210, 100)>{{30 SPIRIT — CAP AT LV{wd_lv_c} ({wd_dex_c} Dex):}} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
             )
         )
     if eff_gd:
@@ -18546,7 +18627,7 @@ def resolve_campaign_skill_bar_config(
                 "Ghost Dance",
                 gd_sups,
                 min(12, sa_lv),
-                "<rgb(255, 210, 100)>{30 SPIRIT:} Recovers Energy Shield based on Evasion when Hit.",
+                "<rgb(255, 210, 100)>{30 SPIRIT:} Consumes a Ghost Shroud when Hit to regenerate Energy Shield equal to 2% of Evasion per second Recently.",
             )
         )
 
