@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局中期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 70/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}宏偉巨劍｜專精 I 精確／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 旋風斬（有球開沙盤）\n<rgb(105, 220, 135)>{套裝 II 打王：}雷刃→印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}盛怒每秒扣血，請保持偷取",
+  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}蠻荒之力｜專精 I 精確／II 惡意\n<rgb(255, 105, 105)>{套裝 I 清怪：}風切突刺 → 旋風斬（有球開沙盤）\n<rgb(105, 220, 135)>{套裝 II 打王：}雷刃→印記→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}未流失盛怒每秒扣血，請保持偷取",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -206,13 +206,6 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "melee45_",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "slow_attacks2_",
@@ -735,6 +728,13 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（旋風斬與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
+      "id": "warcries20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee47",
       "level_interval": [
         1,
@@ -1027,7 +1027,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（4 輔助）：}終局中期配 4 輔助放大物傷並觸發惡意穿刺。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（4 輔助）：}血之代價開啟祭血術後配 4 輔助放大物傷並觸發惡意穿刺。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemComboFinisherTwo",
@@ -1065,8 +1065,15 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{清怪／王戰疊連擊：}刷圖按住旋轉吃套裝 I「精確（降移動施放懲罰 20%）」與清怪天賦；王戰鎖套裝 II 疊滿 8 連擊並拔穿刺。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{清怪／王戰銜接：}刷圖按住旋轉吃套裝 I「精確（降移動施放懲罰 20%）」與清怪天賦；王戰鎖套裝 II 疊滿 8 連擊並拔出穿刺。",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
@@ -1076,13 +1083,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMobility",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -1144,21 +1144,14 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移清怪＋回球：}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -1225,13 +1218,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -1241,7 +1227,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{印記回球（停在 12 等控敏捷）：}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊增暴傷並回球（普 1／稀 2／傳奇 3），串永恆印記首次觸發不消耗。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{印記回球（停在 12 等控敏捷）：}打王第一鍵，施放即切套裝 II 再疊 8 連擊；暴擊增暴傷並回球（普 1／稀 2／傳奇 3），串永恆印記首次觸發不消耗。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
@@ -1263,13 +1249,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -1279,7 +1258,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂（20% 品質 19% 失血爆炸）：}清怪補刀並提升流血幅度，不會連鎖。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}引爆失血敵人並使周圍癱瘓（降移速與閃避）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1301,6 +1280,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1310,10 +1296,10 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}46 層盛怒提供 +68% 盛怒效果。<orange>{注意：}每層盛怒每秒流失 0.1% 生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{70 精魂（含活力 II 40 精魂，每秒回 2% 生命）：}46 層盛怒提供 +68% 盛怒效果。<orange>{注意：}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "id": "Metadata/Items/Gems/SupportGemVitalityTwo",
           "level_interval": [
             1,
             100
@@ -1351,7 +1337,8 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{頭盔：}最大生命 ＞ 元素／混沌抗性 ＞ 護甲／閃避 ＞ 暴擊率；插肉體或抗性符文。"
+      "additional_text": "<rgb(255, 220, 110)>{終局中期：}血之代價｜提供祭血術免耗魔，並依技能耗血附加物理傷與敵人生命保留；插槽補混沌抗或生命符文。",
+      "unique_name": "Blood Price"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1392,7 +1379,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{終局中期：}悉妮蔻拉之眼｜提供絕對暴擊、免致盲與高額命中／閃避，一次解決雙手劍命中需求。\n塗油：宏偉巨劍",
+      "additional_text": "<rgb(255, 220, 110)>{終局中期：}悉妮蔻拉之眼｜提供絕對暴擊、免致盲與高額命中／閃避，一次解決雙手劍命中需求。\n塗油：蠻荒之力",
       "unique_name": "Hinekora's Sight"
     },
     {
@@ -1413,7 +1400,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}補滿元素／混沌抗性 ＞ 最大生命 ＞ 物攻魔力偷取 ＞ 附加物傷。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}補滿元素／混沌抗性 ＞ 最大生命 ＞ 附加物傷 ＞ 補缺口屬性。"
     },
     {
       "inventory_id": "Belt1",
@@ -1443,8 +1430,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{自動魔力藥劑：}拉維安加之泉（20% 品質，常駐回復魔力）。",
-      "unique_name": "Lavianga's Spirits"
+      "additional_text": "<rgb(110, 195, 255)>{魔力藥劑：}免用（祭血術改以生命施放技能）。"
     },
     {
       "inventory_id": "Charm1",

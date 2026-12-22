@@ -490,5 +490,6 @@ def test_saved_duelist_campaign_spirit_weapon_and_export_invariants():
         if "Act_1" in stage_path.name:
             assert "{清怪：}" in desc and "{打王：}" in desc, stage_path.name
         else:
-            assert "{套裝 I 清怪：}" in desc and "{套裝 II 打王：}" in desc, stage_path.name
+            has_clr_lbl = ("{套裝 I 清怪：}" in desc) or ("{清怪：}" in desc and "III 綠牙交鋒" in desc)
+            assert has_clr_lbl and "{套裝 II 打王：}" in desc, stage_path.name
         assert "滿三層" not in desc and "蓄滿3層" not in desc, (stage_path.name, desc)

@@ -1014,8 +1014,9 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     p_blasp.pop("travel_allocs", None)
     p_blasp["spirit_preset"] = "hob_blasphemy_berserk"
     p_blasp["blasphemy_curse"] = "Vulnerability"
+    p_blasp["gear_spec"] = {**p_blasp["gear_spec"], "use_ws3_greentusk": False}
     p_blasp.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_blasphemy": True, "blasphemy_curse": "Vulnerability"}
+        {"use_blasphemy": True, "blasphemy_curse": "Vulnerability", "use_ws3_greentusk": False}
     )
     _, rout_bl, _, err_bl = opt._worker_maa_fun_comfort_eval((0, "chase", p_blasp))
     assert rout_bl is not None, f"blasphemy failed: {err_bl}"
@@ -1256,13 +1257,15 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
         sd_sec = r_sec["offense"]["sustain_detail"]
         assert float(sd_sec["sevira_life_drain_s"]) > 100.0, f"{sec_sk} bypassed sevira_life_drain_s!"
         assert float(sd_sec["clear_cost_s"]) > float(sd_no["clear_cost_s"]) + 100.0, f"{sec_sk} bypassed clear_cost_s!"
-    st_no = float(
-        r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
-    )
-    st_sev = float(
-        r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
-    )
-    assert st_sev < st_no - 50.0
+    st_no_snap = r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"][
+        "hit_snapshots_t_pre_post"
+    ][0]
+    st_sev_snap = r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"][
+        "hit_snapshots_t_pre_post"
+    ][0]
+    # Sevira's 25% current-Life drain strictly lowers the pre-hit & post-first-hit trough Life!
+    assert float(st_sev_snap[1]) < float(st_no_snap[1]) - 50.0
+    assert float(st_sev_snap[2]) < float(st_no_snap[2]) - 50.0
 
 
 def test_uruks_smelting_dynamic_armour_break_ramp_and_exclusions(saved_maa_results: dict) -> None:

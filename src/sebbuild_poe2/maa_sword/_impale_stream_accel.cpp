@@ -1328,6 +1328,7 @@ enum EventKind : int32_t {
     EK_BB_HIT = 13,
     EK_BB_EXPL = 14,
     EK_SB_HIT = 15,
+    EK_ENG_HIT = 16,
 };
 
 enum HitKey : int {
@@ -1358,7 +1359,8 @@ enum HitKey : int {
     HK_BBE_U = 24,
     HK_SB_E = 25,
     HK_SB_U = 26,
-    HK_COUNT = 27,
+    HK_ENG_U = 27,
+    HK_COUNT = 28,
 };
 
 struct EventPassInput {
@@ -1493,6 +1495,9 @@ struct EventPassInput {
     const double* ev_bc_probs;
     const double* bc_delta_hi;
     const double* bc_delta_lo;
+
+    // Chronological Parried debuff Attack-damage-taken multiplier (`Keywords.txt:4144-4152`, nullable when inactive)
+    const double* ev_parried_mults;
 };
 
 struct EventPassOutput {
@@ -2162,9 +2167,10 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
         const double p_bl = in->ev_bleed_probs[idx_e];
         const bool shock_on_ev = is_boss_shocked(ev_t);
         const double shock_inc_ev = shock_on_ev ? 0.20 : 0.0;
-        const double shock_m_ev = 1.0 + shock_inc_ev;
-        const double ow_phys_m = 1.0 + 0.15 * in->ev_ow_probs[idx_e] + shock_inc_ev;
-        if (ev_k >= EK_WC_STRIKE && ev_k <= EK_SB_HIT) {
+        const double parry_m_ev = in->ev_parried_mults ? in->ev_parried_mults[idx_e] : 1.0;
+        const double shock_m_ev = (1.0 + shock_inc_ev) * parry_m_ev;
+        const double ow_phys_m = (1.0 + 0.15 * in->ev_ow_probs[idx_e] + shock_inc_ev) * parry_m_ev;
+        if (ev_k >= EK_WC_STRIKE && ev_k <= EK_ENG_HIT) {
             ++shock_ev_tot_cnt;
             if (shock_on_ev) ++shock_ev_hit_cnt;
         }
@@ -2289,6 +2295,14 @@ void impale_run_event_pass(const EventPassInput* in, EventPassOutput* out) {
             resolve_hit_with_armour(en_b, ph_b, hit_b, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_bc_, dummy_p);
             ev_dmg = tot_bc_ * cur_attr_hit_m;
             ev_dmg_st = tot_bc_ * cur_attr_hit_m;
+            sec_tot += ev_dmg;
+        } else if (ev_k == EK_ENG_HIT) {
+            double en_g, ph_g, hit_g;
+            interp_triple_cpp(htbl, bctbl, hb_diff, h0s_diff, hbs_diff, HK_ENG_U, p_bl, ti_frac, p_bc, en_g, ph_g, hit_g);
+            double tot_g_, dummy_p;
+            resolve_hit_with_armour(en_g, ph_g, hit_g, bm_ev, hc_ev, ow_phys_m, shock_m_ev, tot_g_, dummy_p);
+            ev_dmg = tot_g_ * cur_attr_hit_m;
+            ev_dmg_st = tot_g_ * cur_attr_hit_m;
             sec_tot += ev_dmg;
         } else if (ev_k == EK_CYC_WAVE) {
             done_slot = 2;

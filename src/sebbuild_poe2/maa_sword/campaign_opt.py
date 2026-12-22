@@ -1498,6 +1498,18 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                 ],
             },
             {
+                "id": "a2_perforate_conc_cresc_ready_cs_wb",
+                "ready_stance_chain": True,
+                "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Brutality II")),
+                "main_clear": ("Charged Slash", ("Lightning Attunement", "Elemental Armament I", "Magnified Area I")),
+                "dash": ("Rending Dash", ("Efficiency I", "Stomping Ground", "Pin")),
+                "buffs": [
+                    ("Infernal Cry", ("Raging Cry", "Tireless", "Efficiency I")),
+                    ("Bloodied Blade", ("Rapid Attacks I", "Efficiency I", "Perpetual Charge")),
+                    ("War Banner", ("Prolonged Duration I", "Magnified Area I")),
+                ],
+            },
+            {
                 "id": "a2_perforate_conc_cresc_ready_cs_wb_br",
                 "ready_stance_chain": True,
                 "main_boss": ("Perforate", ("Concentrated Area", "Crescendo I", "Brutality II")),
@@ -1916,6 +1928,20 @@ def _campaign_skill_candidates(act_num: int) -> list[dict]:
                     ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
                     ("Combat Frenzy", ("Charge Profusion I",)),
                     ("Attrition", ()),
+                ],
+            },
+            {
+                "id": "a4_perforate_conc_cresc2_bc_sb_cyc_pin_cf_wb",
+                "main_boss": ("Perforate", ("Concentrated Area", "Crescendo II", "Close Combat I", "Brutality II")),
+                "main_clear": ("Cyclone", ("Mobility", "Momentum", "Burgeon II", "Pin")),
+                "dash": ("Rending Dash", ("Efficiency II", "Rapid Attacks II", "Stomping Ground")),
+                "buffs": [
+                    ("Infernal Cry", ("Cooldown Recovery II", "Raging Cry", "Tireless")),
+                    ("Bloodied Blade", ("Rapid Attacks II", "Efficiency II", "Perpetual Charge")),
+                    ("Blade Conduit", ("Cooldown Recovery II", "Efficiency II")),
+                    ("Sandblast", ("Concentrated Area", "Close Combat I", "Brutality II")),
+                    ("Combat Frenzy", ("Charge Profusion I",)),
+                    ("War Banner", ("Prolonged Duration II", "Magnified Area II")),
                 ],
             },
             {
@@ -3514,9 +3540,9 @@ def evaluate_campaign_act(
         + (
             st.get("inc_cdr", 0.0)
             + (
-                20.0
+                40.0
                 if has_icry and "Cooldown Recovery II" in buff_map["Infernal Cry"]
-                else (15.0 if has_icry and "Cooldown Recovery I" in buff_map["Infernal Cry"] else 0.0)
+                else (30.0 if has_icry and "Cooldown Recovery I" in buff_map["Infernal Cry"] else 0.0)
             )
         )
         / 100.0,
@@ -3898,6 +3924,7 @@ def evaluate_campaign_act(
     br_cd_s = max(5.0, 10.0 - 0.1 * gem_lvs["Blood Rage"]) if has_blood_rage else 9.0
     br_life_cost = _BLOOD_RAGE_LIFE_COST.get(gem_lvs["Blood Rage"], 15.0) if has_blood_rage else 0.0
     br_cd_rem = 0.0
+    br_casts_b = 0
     bc_cd_rem = 0.0
     bc_ground_rem = 0.0
     bc_cost_b = 0.0
@@ -3910,7 +3937,7 @@ def evaluate_campaign_act(
         _bc_m = _support_multipliers(_bc_sups, is_boss=True)
         bc_cost_b = _bc_row["mana"] * _bc_m["cost_m"]
         _bc_cdr = st.get("inc_cdr", 0.0) + (
-            20.0 if "Cooldown Recovery II" in _bc_sups else (15.0 if "Cooldown Recovery I" in _bc_sups else 0.0)
+            40.0 if "Cooldown Recovery II" in _bc_sups else (30.0 if "Cooldown Recovery I" in _bc_sups else 0.0)
         )
         bc_cd_s = 6.0 / max(0.5, 1.0 + _bc_cdr / 100.0)
         _bc_base = _heft_base_hit(_bc_m["heft_max_phys"])
@@ -4175,6 +4202,7 @@ def evaluate_campaign_act(
             elif has_blood_rage and br_cd_rem <= 1e-9 and rage_b >= 20.0 and frenzy_b < 1.0 and _boss_needs_frenzy:
                 if _pay_mana_upfront(br_life_cost, use_life=True):
                     br_cd_rem = br_cd_s
+                    br_casts_b += 1
                     frenzy_b = min(3.0, frenzy_b + rage_b * 0.05)
                     rage_b = 0.0
                     state = "br_cast"
@@ -5206,6 +5234,7 @@ def evaluate_campaign_act(
         "boss_timeline_120s_stress": boss_tl_120s,
         "avg_rage_boss_25s": round(avg_rage_boss_25s, 2),
         "avg_rage_clear": round(avg_rage_clr, 2),
+        "br_casts_b": int(br_casts_b),
         "pack_timeline": pack_tl,
         "stance_charge_detail": stance_charge_detail,
         "travel_map": tmap,
@@ -5806,8 +5835,47 @@ def _optimize_act_skill_links(
                 }
             )
 
-    # 3. Campaign Spirit Reservation & Utility Optimizer (eliminates wasted Spirit & 0%-uptime War Banner!)
+    # 3. Campaign Spirit Reservation & Utility Optimizer (eliminates wasted Spirit, 0%-uptime War Banner, and dead cold-start Blood Rage!)
     if best_ev.get("legal"):
+        # Drop dead-weight cold-start Blood Rage (0 casts on boss) and test replacing it with Blade Conduit in Acts 3-6!
+        if any(sk == "Blood Rage" for sk, _ in best_cand["buffs"]) and int(best_ev.get("br_casts_b", 0)) == 0:
+            _no_br_buffs = [(sk, sl) for sk, sl in best_cand["buffs"] if sk != "Blood Rage"]
+            _br_trials: list[dict] = [dict(best_cand, id=f"{base_cand['id']}__opt", buffs=_no_br_buffs)]
+            if act_num >= 3 and not any(sk == "Blade Conduit" for sk, _ in _no_br_buffs):
+                _bc_cdr_sup = "Cooldown Recovery II" if max_tier >= 3 else "Cooldown Recovery I"
+                _bc_eff_sup = "Efficiency II" if max_tier >= 3 else "Efficiency I"
+                _br_trials.append(
+                    dict(
+                        best_cand,
+                        id=f"{base_cand['id']}__opt",
+                        buffs=[*_no_br_buffs, ("Blade Conduit", (_bc_cdr_sup, _bc_eff_sup))],
+                    )
+                )
+            _best_br_fix: tuple[dict, dict] | None = None
+            for _tr_br in _br_trials:
+                if not _is_legal_cand(_tr_br):
+                    continue
+                _ev_br = evaluate_campaign_act(
+                    act_num,
+                    alloc_nodes,
+                    weapon_base,
+                    gear_profile,
+                    _tr_br,
+                    asc_nodes,
+                    travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
+                    jewel_loadout=jewel_loadout,
+                    karui_lesson=karui_lesson,
+                )
+                if (
+                    _ev_br.get("legal")
+                    and float(_ev_br["objective"]) >= float(best_ev["objective"]) - 1e-6
+                    and (_best_br_fix is None or float(_ev_br["objective"]) > float(_best_br_fix[1]["objective"]))
+                ):
+                    _best_br_fix = (_tr_br, _ev_br)
+            if _best_br_fix is not None:
+                best_cand, best_ev = _best_br_fix
+
         # Drop dead-weight 0%-uptime War Banner if present so another Spirit aura can take its 30 Spirit!
         if any(sk == "War Banner" for sk, _ in best_cand["buffs"]) and float(best_ev.get("wb_uptime_b", 1.0)) < 0.05:
             trial_no_wb = dict(

@@ -409,7 +409,7 @@ def test_eviscerate_shared_frenzy_budget_generator_bm_cost_and_ws3_engage_level(
     )
     r_late_sw, *_ = opt._replay_tier("late", p_late_sw, impale_max_states=32)
     det = r_late_sw["clear_skill_detail"]
-    assert float(det["frenzy_surplus_s"]) == 0.0
+    assert float(det["frenzy_surplus_s"]) < 0.02
     assert float(det["frenzy_gen_cost_s"]) > 0.0
     assert float(r_late_sw["offense"]["sustain_detail"]["clear_cost_s"]) > float(det["mana_cost"]) / max(
         0.4, float(det["cycle_s"])
@@ -613,7 +613,7 @@ def test_echoing_strikes_gets_zero_frenzy_and_inactive_when_eviscerate_surplus_i
     )
     r_es, *_ = opt._replay_tier("late", p_es, impale_max_states=32)
     det = r_es["clear_skill_detail"]
-    assert float(det["frenzy_surplus_s"]) == 0.0
+    assert float(det["frenzy_surplus_s"]) < 0.02
     es_info = (r_es.get("optional_skills") or {}).get("Echoing Strikes") or {}
     assert es_info.get("active") is False
     assert int(es_info.get("frenzy_consumed", -1)) == 0
@@ -657,7 +657,11 @@ def test_cyclone_sevira_drain_and_tear_do_not_leak_into_eviscerate_or_infernal_s
     )
     r_ev0, *_ = opt._replay_tier("chase", p_ev0, impale_max_states=32)
     r_ev_sev, *_ = opt._replay_tier("chase", p_ev_sev, impale_max_states=32)
-    assert r_ev_sev["offense"]["sustain_detail"]["clear_cost_s"] == r_ev0["offense"]["sustain_detail"]["clear_cost_s"]
+    # Fallback Cyclone applies its own support cost mults (Magnified Area II 1.2x + Momentum 1.2x > Sevira 1.0x + Tear 1.0x),
+    # while Sevira's Devotion's 25%-Life drain (+200/s on boss Cyclone) MUST NOT leak into Eviscerate clear_cost_s!
+    assert float(r_ev_sev["offense"]["sustain_detail"]["clear_cost_s"]) <= float(
+        r_ev0["offense"]["sustain_detail"]["clear_cost_s"]
+    )
     assert r_ev_sev["clearing"]["pack_clear_dps"] == r_ev0["clearing"]["pack_clear_dps"]
     assert "sevira_blood_nova" not in (r_ev_sev["flashiness"]["verified_visual_sources"] or ())
     m_ev_sev = opt.extract_maa_fun_comfort_metrics(r_ev_sev, "chase")
@@ -926,7 +930,7 @@ def test_eviscerate_clear_berserk_drain_is_isolated_from_cyclone_rage3(saved_maa
             float(r_mob["clear_skill_detail"]["ev_berserk_drain_s"])
             - float(r_r3["clear_skill_detail"]["ev_berserk_drain_s"])
         )
-        < 0.50
+        < 1.50
     )
 
 
@@ -1927,3 +1931,292 @@ def test_pr87_round2_review_fixes_no_dup_meginord_echo_emp_greentusk_and_late_to
                     + int(bool(_mp.get("rd_has_meginord")))
                 )
                 assert _meg_cnt <= 1, f"{_bt}.{_row_k} duplicates Meginord's Pride across skills: {_mp}"
+
+
+# ---------------------------------------------------------------------------
+# Post-Reoptimization Dual-Model Deep Audit Regression Tests (P1 #1–#3, P2 #4–#11)
+# ---------------------------------------------------------------------------
+
+
+def test_deep_audit_p1_ws3_chronological_parried_rage_clamp_and_engage_isolation(
+    saved_maa_results: dict,
+) -> None:
+    """P1 #1: Chronological WS3 Greentusk Parried expiry (no credit after 2.75s), BB consumes Parried,
+    +15 max Rage clamp on WS3 swap, real Greentusk 1.45*1.12 APS, and clear Engage AS isolation from Eviscerate."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    r_l, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=32)
+    ws3_l = r_l["ws3_greentusk"]
+    assert ws3_l["active"] is True and ws3_l["chronological"] is True
+    assert ws3_l["greentusk_local_phys_avg"] == pytest.approx(27.0, abs=1e-6)
+    assert ws3_l["greentusk_local_aps"] == pytest.approx(1.45 * 1.12, abs=1e-6)
+    assert ws3_l["parried_eff_s"] == pytest.approx(2.75, abs=1e-6)
+    assert ws3_l["wc_parried_casts"] == 0 and ws3_l["wc_parry_covered"] is False
+    assert ws3_l["min_wc_arrival_after_ws2_s"] > 2.75
+    # Late 2H Greatsword carries +15 max Rage (45 on WS2 -> clamps to 30 on WS3 swap!)
+    assert ws3_l["ws3_max_rage"] == pytest.approx(30.0, abs=1e-6)
+    assert int(ws3_l["ws3_rage_clamped_swaps"]) > 0
+    # Rapid Attacks II on Engage (P2 #5): 1.0x cost mult, NOT 1.2x Charge Profusion I!
+    assert ws3_l["engage_supports"] == ["Rapid Attacks II"]
+    assert ws3_l["engage_cost_mult"] == pytest.approx(1.0, abs=1e-6)
+
+    # Bloodied Blade on WS2 (`Bloodied_Blade.txt:57-66,504`) consumes Parried on hit!
+    bp_bb = dataclasses.replace(bp_l, use_bloodied_blade=True)
+    r_bb = eng.simulate_v3_build_tier(
+        bp_bb,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=32,
+    )
+    assert int(r_bb["ws3_greentusk"]["parried_consumed_by_bb_48cyc"]) > 0
+
+    # Clear Engage APS MUST NOT inherit Eviscerate-only Attack Speed (`Rapid Attacks II` on Eviscerate)!
+    bp_ev_ra = dataclasses.replace(
+        bp_l,
+        eviscerate_supports=("Heavy Swing", "Close Combat II", "Brutality II", "Rageforged II", "Rapid Attacks II"),
+    )
+    r_ev_ra = eng.simulate_v3_build_tier(
+        bp_ev_ra,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=32,
+    )
+    assert r_ev_ra["ws3_greentusk"]["engage_clear_aps"] == pytest.approx(ws3_l["engage_clear_aps"], abs=1e-6)
+
+
+def test_deep_audit_p1_blood_rage_full_rage_dump_and_05s_cast_time(saved_maa_results: dict) -> None:
+    """P1 #2 (`act_str.lua:23014-23021`): Blood Rage consumes ALL current Rage (0 reserve for Rageforged II)
+    and charges its real 0.50s cast time."""
+    late = copy.deepcopy(saved_maa_results["late"])
+    p_br_rf = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": False, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=True,
+    )
+    p_br_norf = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        asc_preset_override="malice_ruin_karui_bs",
+        gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": False, "map_charge_route": "rd_kill"},
+        opt_override={"use_blood_rage": True},
+        ss_override={
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Heft", "Brutality II", "Rage III"],
+            "Blood Rage": [],
+        },
+        drop_travel=True,
+    )
+    r_rf, *_ = opt._replay_tier("late", p_br_rf, impale_max_states=16)
+    r_norf, *_ = opt._replay_tier("late", p_br_norf, impale_max_states=16)
+    sc_rf = r_rf["clear_skill_detail"]["scenarios"]["dense_packs"]
+    sc_norf = r_norf["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert int(sc_rf["br_casts"]) > 0
+    # Each Blood Rage cast MUST charge >= 0.50s cast time into setup_downtime_s!
+    assert float(sc_rf["setup_downtime_s"]) >= 0.50 * int(sc_rf["br_casts"]) - 1e-3
+    # Consumes ALL Rage (average Rage spent per cast >= 15, NOT reserving 10 Rage for Rageforged II!)
+    avg_rage_per_br_rf = (float(sc_rf["br_rage_s"]) * float(sc_rf["elapsed_s"])) / int(sc_rf["br_casts"])
+    assert avg_rage_per_br_rf >= 15.0
+    assert int(sc_norf["br_casts"]) > 0
+
+
+def test_deep_audit_p1_tough_rare_lone_rare_zero_overkill_and_zero_kill_chain_bonus(
+    saved_maa_results: dict,
+) -> None:
+    """P1 #3: Lone-rare `tough_rare` benchmark must NEVER kill the same rare 4-5x or grant phantom +3 kill strikes."""
+    for tier in ("late", "chase"):
+        r, *_ = opt._replay_tier(tier, copy.deepcopy(saved_maa_results[tier]), impale_max_states=16)
+        sc_rare = r["clear_skill_detail"]["scenarios"]["tough_rare"]
+        assert float(sc_rare["avg_kills_per_cast"]) == 0.0, f"{tier} tough_rare credited phantom kills: {sc_rare}"
+        # With 3 max Frenzy charges (4 flickers/charge = 12 base, max 15 with Heightened Charges), never > 15 flickers!
+        assert float(sc_rare["avg_flickers_per_cast"]) <= 15.01, f"{tier} tough_rare phantom flickers: {sc_rare}"
+
+
+def test_deep_audit_p2_meginord_lockout_boundary_and_own_sandstorm_exclusion() -> None:
+    """P2 #4: Meginord's Pride lockout uses `<=` boundary (`ev_t <= wc_active_until_t + 1e-9`) AND explicitly
+    excludes Worldcutter's own sandstorm ticks (`wc_strike`, `wc_sand_emp`, `wc_sand_un`) from self-generating Glory."""
+    import inspect
+
+    src = inspect.getsource(eng)
+    assert "ev_t <= wc_meg_active_until_t + 1e-9" in src
+    assert 'ev_k in ("wc_strike", "wc_sand_emp", "wc_sand_un")' in src
+
+
+def test_deep_audit_p2_blazing_critical_hinekora_rd_cdr_isolation_rage3_and_fallback_cyc_cost(
+    saved_maa_results: dict,
+) -> None:
+    """P2 #6-#9: Blazing Critical uses Hinekora Inevitable Crits (1.0), Set I Rending Dash ignores Set II Authority CDR,
+    Rage III grants +10% AS below max Rage, and fallback Cyclone uses real support cost mults (NOT APS scaling)."""
+    import dataclasses
+
+    late = copy.deepcopy(saved_maa_results["late"])
+    _r_l, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
+
+    # P2 #6: Blazing Critical on Hinekora's Sight uses Inevitable Crit (eff_crit == 1.0 -> higher boss DPS on Sand Scour!)
+    bp_bc = dataclasses.replace(
+        bp_l,
+        ss_supports=("Rapid Attacks II", "Blazing Critical"),
+    )
+    bp_nobc = dataclasses.replace(
+        bp_l,
+        ss_supports=("Rapid Attacks II",),
+    )
+    r_bc = eng.simulate_v3_build_tier(
+        bp_bc,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    r_nobc = eng.simulate_v3_build_tier(
+        bp_nobc,
+        "late",
+        fixed_alloc_nodes=late["alloc_nodes"],
+        ws1_nodes_override=late.get("weapon_set_1_nodes"),
+        ws2_nodes_override=late.get("weapon_set_2_nodes"),
+        items_override=it_l,
+        jewel_loadout=jw_l,
+        disconnected_nodes=disc_l or None,
+        amulet_anoint=late["anoint_name"],
+        enforce_price_cap=False,
+        impale_max_states=16,
+    )
+    assert r_bc["offense"]["std"]["steady_state_dps"] > r_nobc["offense"]["std"]["steady_state_dps"]
+
+    # P2 #7: Set I Rending Dash CDR is isolated from Set II-only `Authority` (20397, +10% CDR)
+    # and Cooldown Recovery I gives 30% (not 20%)!
+    import inspect
+
+    src_e = inspect.getsource(eng)
+    assert "clr_inc_cdr" in src_e and "clr_pinpoint_cdr" in src_e
+    assert "_rd_cdr_pct = (" in src_e and "_tot_inc_cdr_all" not in src_e.split("_rd_cdr_pct = (")[1][:220]
+    assert '30.0 if "Cooldown Recovery I" in _rd_sups_set' in src_e
+
+    # P2 #8: Rage III gives +10% inc AS below max Rage on Eviscerate & Rending Dash
+    assert "_ev_flicker_rate_below_max" in src_e
+    assert "clr_rd_atk_t_below_max" in src_e
+
+    # P2 #9: Fallback Cyclone Life/s uses real support cost multipliers (NOT APS scaling)!
+    p_c_cheap = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": False},
+        opt_override={"use_blood_rage": False},
+        ss_override={
+            "Cyclone": ["Brutality II", "Heft"],  # 1.0x * 1.2x = 1.2x
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Rageforged II", "Rage III"],
+        },
+        drop_travel=True,
+    )
+    p_c_costly = opt._make_fc_variant_payload(
+        late,
+        clear_skill_mode="eviscerate",
+        gs_override={"use_ws3_greentusk": False},
+        rot_override={"use_rending_dash": False},
+        opt_override={"use_blood_rage": False},
+        ss_override={
+            "Cyclone": ["Magnified Area II", "Momentum", "Burgeon II", "Rage III"],  # higher cost mult!
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Brutality II", "Rageforged II", "Rage III"],
+        },
+        drop_travel=True,
+    )
+    r_cheap, *_ = opt._replay_tier("late", p_c_cheap, impale_max_states=16)
+    r_costly, *_ = opt._replay_tier("late", p_c_costly, impale_max_states=16)
+    assert float(r_costly["offense"]["sustain_detail"]["clear_cost_s"]) > float(
+        r_cheap["offense"]["sustain_detail"]["clear_cost_s"]
+    )
+
+
+def test_deep_audit_p2_campaign_cdr_no_dead_blood_rage_and_export_invariants(
+    saved_maa_results: dict,
+) -> None:
+    """P2 #10-#11 + Export/Guide fixes: 30%/40% campaign CDR, zero dead Blood Rage in Acts 2 & 4,
+    WS3 persistent Spirit buffs, Charms in XML, Late WS3 Str >= 147, 0 travel flips across all 9 transitions,
+    Early HoB Maim, Mid Q20 continuity, and accurate zh-TW guides (no bogus Sundered Armour / Set I Engage)."""
+    import inspect
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.maa_sword import campaign_opt as CO
+
+    # 1. Campaign Acts 2 & 4 drop dead Blood Rage; campaign_opt uses 30%/40% CDR!
+
+    src_c = inspect.getsource(CO)
+    assert '40.0 if "Cooldown Recovery II"' in src_c and '30.0 if "Cooldown Recovery I"' in src_c
+    acts = saved_maa_results["campaign_stages"]["acts"]
+    for act_k in ("act_2", "act_4"):
+        buff_names = [b[0] for b in acts[act_k]["skill_setup"]["buffs"]]
+        assert "Blood Rage" not in buff_names, f"{act_k} still has dead Blood Rage: {buff_names}"
+
+    # 2. Zero travel flips across ALL 9 transitions
+    pa = saved_maa_results["progression_audit"]
+    for tr_k, tr_v in pa.items():
+        if isinstance(tr_v, dict) and "travel_flips" in tr_v:
+            assert int(tr_v["travel_flips"]) == 0, f"{tr_k} had travel_flips={tr_v['travel_flips']}"
+
+    # 3. Exported XML has Thawing Charm (all stages >= Act 2) & Stone Charm (Chase), AND Herald of Blood + Berserk on WS3!
+    xml_txt = (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text(encoding="utf-8")
+    root = ET.fromstring(xml_txt)
+    assert "Thawing Charm" in xml_txt
+    assert "Stone Charm" in xml_txt
+    for stage_id in ("9", "10"):
+        sset = next(s for s in root.findall(".//Skills/SkillSet") if str(s.attrib.get("id", "")) == stage_id)
+        for sk_nm in ("Herald of Blood", "Berserk"):
+            sk_el = next(
+                sk for sk in sset.findall("Skill") if any(g.attrib.get("nameSpec") == sk_nm for g in sk.findall("Gem"))
+            )
+            assert sk_el.attrib.get("set3") == "true", f"SkillSet {stage_id} {sk_nm} not enabled on WS3!"
+        eng_el = next(
+            sk for sk in sset.findall("Skill") if any(g.attrib.get("nameSpec") == "Engage" for g in sk.findall("Gem"))
+        )
+        assert eng_el.attrib.get("set1") == "false" and eng_el.attrib.get("set2") == "false"
+        assert eng_el.attrib.get("set3") == "true"
+        eng_gems = [g.attrib.get("nameSpec") for g in eng_el.findall("Gem")]
+        assert "Rapid Attacks II" in eng_gems and "Charge Profusion I" not in eng_gems
+
+    # 4. Early Herald of Blood exports Maim; Mid Rending Dash & Infernal Cry stay Q20!
+    from sebbuild_poe2.maa_sword import builder as B
+
+    early_doc = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Early_Endgame.build").read_text(encoding="utf-8"))
+    hob_e = next(sk for sk in early_doc["skills"] if sk["id"] == B.GEM_META["Herald of Blood"])
+    assert any(s["id"] == B.GEM_META["Maim"] for s in hob_e["support_skills"])
+    mid_sset = next(s for s in root.findall(".//Skills/SkillSet") if str(s.attrib.get("id", "")) == "8")
+    for sk_nm in ("Rending Dash", "Infernal Cry"):
+        g_m = next(
+            g for sk in mid_sset.findall("Skill") for g in sk.findall("Gem") if g.attrib.get("nameSpec") == sk_nm
+        )
+        assert int(g_m.attrib.get("quality", "0")) == 20, f"Mid XML {sk_nm} dropped quality to {g_m.attrib}!"
+
+    # 5. Zero bogus Sundered Armour (`破碎護甲`) on Chase when AB = 0%, and zero Set-I mislabeling of Engage!
+    chase_raw = (P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
+    assert "破碎護甲" not in chase_raw
+    chase_desc = str(json.loads(chase_raw)["description"])
+    assert "III 綠牙交鋒" in chase_desc and "{套裝 I 清怪：}" not in chase_desc

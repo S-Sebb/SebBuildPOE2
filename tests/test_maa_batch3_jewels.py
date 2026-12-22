@@ -1048,7 +1048,12 @@ def test_less_spirit_flesh_crucible_spirit_reservation_export_alignment(maa_ctx)
     # Use base 100-Spirit Late items (without +26 Spirit Blood Price SV) & HoB-only blueprint to test exact 90 -> 87/90 boundary!
     base_100_items = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
     bp_hob = dataclasses.replace(
-        t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None, clear_skill_mode="cyclone", use_blood_rage=False
+        t_late["bp"],
+        heralds=["Herald of Blood"],
+        spirit_preset=None,
+        clear_skill_mode="cyclone",
+        use_blood_rage=False,
+        use_ws3_greentusk=False,
     )
     sim_sp = v4.simulate_v3_build_tier(
         bp_hob,
@@ -1317,7 +1322,12 @@ def test_use_vitality_wired_in_stage_skill_bar_and_export(maa_ctx):
     )
     jewels = (atd_sp, _rare_ruby(ls1))
     bp_hob = dataclasses.replace(
-        t_late["bp"], heralds=["Herald of Blood"], spirit_preset=None, clear_skill_mode="cyclone", use_blood_rage=False
+        t_late["bp"],
+        heralds=["Herald of Blood"],
+        spirit_preset=None,
+        clear_skill_mode="cyclone",
+        use_blood_rage=False,
+        use_ws3_greentusk=False,
     )
     sim_vit = v4.simulate_v3_build_tier(
         bp_hob,

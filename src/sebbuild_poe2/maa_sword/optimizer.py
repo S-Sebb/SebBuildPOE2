@@ -10249,6 +10249,20 @@ def _support_map(win_bp: v4.V3Blueprint) -> dict:
         out["Slicing Winds"] = list(win_bp.slicing_winds_supports or v4.DEFAULT_SLICING_WINDS_SUPPORTS)
     if win_bp.use_ancestral_cry and win_bp.ancestral_cry_supports:
         out["Ancestral Cry"] = list(win_bp.ancestral_cry_supports)
+    if win_bp.use_ws3_greentusk:
+        out["Engage"] = list(win_bp.engage_supports or ("Rapid Attacks II",))
+    if win_bp.use_blood_rage and win_bp.blood_rage_supports is not None:
+        out["Blood Rage"] = list(win_bp.blood_rage_supports)
+    if win_bp.use_seething_metal and win_bp.seething_supports:
+        out["Seething Metal"] = list(win_bp.seething_supports)
+    if win_bp.use_rain_of_steel and win_bp.rain_of_steel_supports:
+        out["Rain of Steel"] = list(win_bp.rain_of_steel_supports)
+    if win_bp.blade_plunge_supports:
+        out["Blade Plunge"] = list(win_bp.blade_plunge_supports)
+    if win_bp.fangs_of_agnar_supports:
+        out["Fangs of Agnar"] = list(win_bp.fangs_of_agnar_supports)
+    if win_bp.chariot_supports:
+        out["Liberator's Chariot"] = list(win_bp.chariot_supports)
     _clr_sm_bp = str(getattr(win_bp, "clear_skill_mode", "cyclone") or "cyclone").strip().lower()
     if _clr_sm_bp == "eviscerate" or win_bp.eviscerate_supports:
         out["Eviscerate"] = list(win_bp.eviscerate_supports or v4.DEFAULT_EVISCERATE_SUPPORTS)
@@ -15835,6 +15849,15 @@ def _expand_and_select_late_chase_fun_comfort(
                                     _p_it["mod_key"] = "extra_fire"
                                     _p_it["value"] = _ef_val
                                     _p_keys.add("extra_fire")
+        # Migrate obsolete wasted `Charge Profusion I` on `Engage` (already grants 3 charges at cap!) -> `Rapid Attacks II`.
+        _inc_ss = dict(inc_anchor_row.get("searched_supports") or {})
+        if (
+            bool((inc_anchor_row.get("gear_spec") or {}).get("use_ws3_greentusk"))
+            or bool(((inc_anchor_row.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk"))
+        ) and "Charge Profusion I" in (_inc_ss.get("Engage") or ()):
+            _inc_ss["Engage"] = ["Rapid Attacks II" if s == "Charge Profusion I" else s for s in _inc_ss["Engage"]]
+            inc_anchor_row["searched_supports"] = _inc_ss
+            inc_anchor_row.pop("travel_allocs", None)
         anchors.append((f"refined_incumbent:{inc_anchor_row.get('arch_id', '')}", inc_anchor_row, inc_tmpl))
     anchors.append((f"refined_main:{ref_main.get('arch_id', '')}", ref_main, ref_main))
     seen_anchor_ids = {str(ref_main.get("arch_id") or "")}
@@ -16340,10 +16363,14 @@ def _expand_and_select_late_chase_fun_comfort(
                             a_row,
                             clear_skill_mode="eviscerate",
                             asc_preset_override="malice_ruin_karui_bs",
-                            rot_override={"map_charge_route": "rd_kill"},
+                            rot_override={
+                                "use_bloodied_blade": False,
+                                "use_rending_dash": True,
+                                "map_charge_route": "rd_kill",
+                            },
                             gs_override={"use_ws3_greentusk": True},
                             opt_override={"use_blood_rage": False},
-                            ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups},
+                            ss_override={**_cyc_clr_ov, "Eviscerate": _ev_bsups, "Engage": ["Rapid Attacks II"]},
                             drop_travel=True,
                         ),
                         tmpl_row,
@@ -17085,6 +17112,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "asc_preset_override": "malice_ruin_karui_bs",
                                 "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
                                 "rot_override": {
+                                    "use_bloodied_blade": False,
                                     "use_icry": True,
                                     "use_smark": True,
                                     "use_rending_dash": True,
@@ -17099,7 +17127,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                         "Rageforged II",
                                         "Brutality II",
                                     ],
-                                    "Engage": ["Charge Profusion I"],
+                                    "Engage": ["Rapid Attacks II"],
                                 },
                                 "anoint_override": "Stylebender" if t == "chase" else None,
                                 "drop_travel": True,
@@ -17112,6 +17140,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "asc_preset_override": "malice_ruin_karui_bs",
                                 "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
                                 "rot_override": {
+                                    "use_bloodied_blade": False,
                                     "use_icry": True,
                                     "use_smark": True,
                                     "use_rending_dash": True,
@@ -17126,7 +17155,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                         "Rageforged II",
                                         "Brutality II",
                                     ],
-                                    "Engage": ["Charge Profusion I"],
+                                    "Engage": ["Rapid Attacks II"],
                                 },
                                 "anoint_override": "Honed Blade",
                                 "drop_travel": True,
@@ -17139,6 +17168,7 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "asc_preset_override": "malice_ruin_karui_bs",
                                 "gs_override": {"use_ws3_greentusk": True, "ring2_mode": "unset_ring"},
                                 "rot_override": {
+                                    "use_bloodied_blade": False,
                                     "use_icry": True,
                                     "use_smark": True,
                                     "use_rending_dash": True,
@@ -17153,9 +17183,9 @@ def _expand_and_select_late_chase_fun_comfort(
                                         "Brutality II",
                                         "Rage III",
                                     ],
-                                    "Engage": ["Charge Profusion I", "Ancestral Advantage"],
+                                    "Engage": ["Rapid Attacks II"],
                                 },
-                                "anoint_override": "Stylebender" if t == "chase" else None,
+                                "anoint_override": "Stylebender" if t == "chase" else "Autumn Forest",
                                 "drop_travel": True,
                             },
                         ),
@@ -18762,13 +18792,14 @@ def _expand_and_select_late_chase_fun_comfort(
                             _make_variant_payload(p_lin, ss_override={sk_lin: new_bar}, drop_travel=True),
                             tmpl_by_label[lbl_lin],
                         )
-            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`, `Combo Finisher II`) on top finalists!
+            # Also test non-Lineage Priority-1 public-tech supports (`Blazing Critical`, `Vampirism`, `Combo Finisher II`, `Rapid Attacks II` on Engage) on top finalists!
             for _pt_sk, _pt_gem, _pt_tag in (
                 ("Sand Scour", "Blazing Critical", "bc_ss"),
                 ("Cyclone", "Blazing Critical", "bc_cyc"),
                 ("Worldcutter", "Blazing Critical", "bc_wc"),
                 ("Worldcutter", "Vampirism", "vamp_wc"),
                 ("Worldcutter", "Combo Finisher II", "cf2_wc"),
+                ("Engage", "Rapid Attacks II", "ra2_eng"),
             ):
                 cur_pt = list(ss_lin.get(_pt_sk) or ())
                 if not cur_pt or _pt_gem in cur_pt:
@@ -18970,8 +19001,15 @@ def _expand_and_select_late_chase_fun_comfort(
         refine_utility_links(t, out)
     # Verify exact replay parity on the selected winner so downstream `refresh_final_benchmarks` never drifts.
     rep_chk, *_ = _replay_tier(t, out, stress=False)
-    if _compact_eval_summary(rep_chk, t, label=t) != _compact_eval_summary(out, t, label=t):
-        raise RuntimeError(f"{t} fun_comfort winner {win_label!r} drifted on _replay_tier!")
+    _s_rep = _compact_eval_summary(rep_chk, t, label=t)
+    _s_out = _compact_eval_summary(out, t, label=t)
+    if _s_rep != _s_out:
+        _diffs = {
+            k: (_s_out.get(k), _s_rep.get(k))
+            for k in sorted(set(_s_out) | set(_s_rep))
+            if _s_out.get(k) != _s_rep.get(k)
+        }
+        raise RuntimeError(f"{t} fun_comfort winner {win_label!r} drifted on _replay_tier: {_diffs}")
     print(
         f"  [{t.upper():5s}] FUN_COMFORT WINNER {win_label} in {time.time() - t0:.1f}s | "
         f"score={win_bd['total']:.2f} (std={win_bd['std_ratio']:.3f}x exp={win_bd['exp_ratio']:.3f}x "

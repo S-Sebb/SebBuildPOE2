@@ -1144,6 +1144,7 @@ _EVENT_KIND_MAP: dict[str, int] = {
     "bb_hit": 13,
     "bb_expl": 14,
     "sb_hit": 15,
+    "eng_hit": 16,
 }
 
 _HIT_TRIPLE_KEYS: tuple[str, ...] = (
@@ -1174,6 +1175,7 @@ _HIT_TRIPLE_KEYS: tuple[str, ...] = (
     "bbe_u",
     "sb_e",
     "sb_u",
+    "eng_u",
 )
 _HK_COUNT = len(_HIT_TRIPLE_KEYS)
 _PHASE_MODE_MAP: dict[str, int] = {"high": 0, "low": 1, "causal_ttk": 2}
@@ -1297,6 +1299,7 @@ class _EventPassInput(ctypes.Structure):
         ("ev_bc_probs", _C_DP),
         ("bc_delta_hi", _C_DP),
         ("bc_delta_lo", _C_DP),
+        ("ev_parried_mults", _C_DP),
     ]
 
 
@@ -1351,6 +1354,7 @@ class PackedEventStream:
         "ev_k",
         "ev_mark_cons",
         "ev_ow_probs",
+        "ev_parried_mults",
         "ev_t",
         "ev_timed_inc",
         "ev_v",
@@ -1382,6 +1386,7 @@ class PackedEventStream:
         ev_timed_inc: list[float],
         bc_ground_windows: tuple[tuple[float, float], ...] | list[tuple[float, float]],
         ev_bc_probs: list[float] | None = None,
+        ev_parried_mults: list[float] | None = None,
     ) -> None:
         n_ev = len(all_events)
         for name, seq in (
@@ -1422,6 +1427,9 @@ class PackedEventStream:
         self.ev_ow_probs = d_ev(*ev_ow_probs)
         self.ev_timed_inc = d_ev(*ev_timed_inc)
         self.ev_bc_probs = d_ev(*ev_bc_probs) if (ev_bc_probs is not None and len(ev_bc_probs) == n_ev) else None
+        self.ev_parried_mults = (
+            d_ev(*ev_parried_mults) if (ev_parried_mults is not None and len(ev_parried_mults) == n_ev) else None
+        )
         self.ev_is_last_cid = u_ev(
             *(1 if (cid >= 0 and last_idx_for_cid.get(cid) == idx) else 0 for idx, cid in enumerate(ev_cast_ids))
         )
@@ -2146,6 +2154,7 @@ def run_event_pass_cpp(
         ev_bc_probs=stream.ev_bc_probs,
         bc_delta_hi=bc_hi,
         bc_delta_lo=bc_lo,
+        ev_parried_mults=stream.ev_parried_mults,
     )
     out = _EventPassOutput()
     lib.impale_run_event_pass(ctypes.byref(inp), ctypes.byref(out))
