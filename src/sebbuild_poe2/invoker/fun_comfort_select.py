@@ -3333,8 +3333,22 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         out.append(("bv", "bv_on", {"use_blade_vortex": True}))
     if bool(rec.get("use_blade_vortex", False)):
         out.append(("bv", "bv_off", {"use_blade_vortex": False}))
+    us_cur_vol = dict(rec.get("utility_supports") or {})
     out.append(("vol", "vol_shroud_on", {"use_volatile_shades": True}))
     out.append(("vol", "vol_shroud_off", {"use_volatile_shades": False}))
+    out.append(("vol", "vol_shroud_on_cap4", {"use_volatile_shades": True, "shroud_gem_lv_cap": 4}))
+    out.append(("vol", "vol_shroud_on_cap1", {"use_volatile_shades": True, "shroud_gem_lv_cap": 1}))
+    out.append(
+        (
+            "vol",
+            "vol_shroud_on_eff2",
+            {"use_volatile_shades": True, "utility_supports": {**us_cur_vol, "shroud_eff": "eff2"}},
+        )
+    )
+    out.append(("vol", "shroud_cap4", {"shroud_gem_lv_cap": 4}))
+    out.append(("vol", "shroud_cap1", {"shroud_gem_lv_cap": 1}))
+    out.append(("vol", "shroud_cap_none", {"shroud_gem_lv_cap": None}))
+    out.append(("vol", "shroud_eff2", {"utility_supports": {**us_cur_vol, "shroud_eff": "eff2"}}))
     if tier == "late":
         out.append(("flask", "lavianga_on", {"use_lavianga": True}))
         out.append(("flask", "lavianga_off", {"use_lavianga": False}))

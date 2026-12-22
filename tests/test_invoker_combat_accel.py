@@ -719,6 +719,10 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_chase = copy.deepcopy(doc["chase"])
     base_chase["use_mana_remnants"] = False
+    # Strip Oisin's Oath from Blade of Night if shipped there so testing it on Shadow Assault respects Lineage Limit: 1.
+    for _bk in ("bon_supports", "bon_supports_override"):
+        if base_chase.get(_bk) and "Oisin's Oath" in base_chase[_bk]:
+            base_chase[_bk] = ["Rapid Attacks II" if s == "Oisin's Oath" else s for s in base_chase[_bk]]
 
     def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
         _set_all_flags(monkeypatch, False)
@@ -1631,7 +1635,7 @@ def test_pr88_review_fixes_priority1_mechanics_and_cpp_parity(monkeypatch: pytes
     # 2 enemies of rarity `rar` per pack, max_charges=10, use_charges=10, passive_cps=0, 300 mana/drink, bon_cost=310:
     # - White: 2 * 0.5 = 1.0 ch/pack (< 10 across packs) -> only 1 starting drink = 300.0 mana
     # - Magic: 2 * 2.0 = 4.0 ch/pack (hits 10 on pack 2 -> drinks on pack 3) -> 2 drinks = 600.0 mana
-    # - Rare:  2 * 10.0 = 20.0 -> capped at 10.0 ch/pack (refills every pack; 5 completed drinks by pack 5 swing) = 1500.0 mana
+    # - Rare:  2 * 10.0 = 20.0 -> capped at 10.0 ch/pack (refills every pack; 11 completed drinks across 12 packs) = 3300.0 mana
     from sebbuild_poe2.core import sustain_combat as _sc
 
     def _flask_eff_depleted(rar: str) -> float:
@@ -1679,7 +1683,7 @@ def test_pr88_review_fixes_priority1_mechanics_and_cpp_parity(monkeypatch: pytes
     assert f_rare > f_magic > f_white
     assert f_white == pytest.approx(300.0, abs=1e-6)
     assert f_magic == pytest.approx(600.0, abs=1e-6)
-    assert f_rare == pytest.approx(1500.0, abs=1e-6)
+    assert f_rare == pytest.approx(3300.0, abs=1e-6)
 
     # 4. Mana Remnants clear proc with ordinary Chill (WITHOUT Polcirkeln!) + low crit prob (< 0.20) + 0.0 Py/C++ parity
     r_ordinary_chill = _run_both(
@@ -1711,12 +1715,12 @@ def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
     from sebbuild_poe2.core import mechanics as _mech
     from sebbuild_poe2.core import sustain_combat as _sc
 
-    # 1. Exact t=0s, 5s, 10s 50% Shock scenario (`cl_shock_dur_s=8.0`, `mr_gain_per_spawn=10.0`, `mr_crit_cd_s=2.0`):
-    #    - Blade of Night (1, 1, 1 hits): 5.00 + 7.50 + 7.50 = 20.00/pack (x6 = 120.0 -> cur=220.0; NOT buggy 227.5!)
-    #    - Shadow Assault (2, 1, 2 hits): 7.50 + 8.75 + 8.75 = 25.00/pack (x6 = 150.0 -> cur=250.0; NOT buggy 255.625!)
+    # 1. Exact t=0s, 5s, 10s 50% Shock scenario (`cl_shock_dur_s=8.0`, `mr_gain_per_spawn=10.0`, `mr_crit_cd_s=2.0`, 12 packs):
+    #    - Blade of Night (1, 1, 1 hits): 5.00 + 7.50 + 7.50 = 20.00/pack (x12 = 240.0 -> cur=1440.0; NOT buggy 1455.0!)
+    #    - Shadow Assault (2, 1, 2 hits): 7.50 + 8.75 + 8.75 = 25.00/pack (x12 = 300.0 -> cur=1500.0; NOT buggy 1511.25!)
     t_mob, n_mob = ca.pack_enemy_template((("rare", 100.0, 1.0, 0.0, 0.0),))
-    for mode_id, mode_lbl, expected_cur in ((1, "blade_of_night", 220.0), (0, "shadow_assault", 250.0)):
-        led = _sc.LeechSustainLedger(pool_max=1000.0)
+    for mode_id, mode_lbl, expected_cur in ((1, "blade_of_night", 1440.0), (0, "shadow_assault", 1500.0)):
+        led = _sc.LeechSustainLedger(pool_max=3000.0)
         inp = ca.PackClearInput(
             n_tmpl=n_mob,
             tmpl_cap=n_mob,
@@ -1742,7 +1746,7 @@ def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
             leech_res_mod=1.0,
             base_mana_regen_pct_per_s=0.04,
             conflux_ele_more=1.0,
-            mana_max=1000.0,
+            mana_max=3000.0,
             regen_mult_high=0.0,
             regen_mult_low=0.0,
             flask_rate_high=0.0,
@@ -1900,3 +1904,186 @@ def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
         else:
             assert "without Lead me through Grace" in cyc_txt
             assert "uses Lead me through Grace" not in cyc_txt
+
+
+def test_deep_audit_volatile_shades_cost_shroud_cap_and_parity(monkeypatch):
+    """P0 #1: Volatile Shades 1.20x Shroud mana multiplier + independent Shroud raw level cap (0.0 Python vs C++17 parity)."""
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+
+    rec_no_vol = {**base_late, "use_volatile_shades": False, "shroud_gem_lv_cap": None}
+    rec_vol_full = {**base_late, "use_volatile_shades": True, "shroud_gem_lv_cap": None}
+    rec_vol_cap4 = {**base_late, "use_volatile_shades": True, "shroud_gem_lv_cap": 4}
+
+    _set_all_flags(monkeypatch, True)
+    r_no_vol = inv_opt._eval_endgame_record_on_tmap(rec_no_vol, "late", tmaps[9], detailed=True)
+    r_vol_full = inv_opt._eval_endgame_record_on_tmap(rec_vol_full, "late", tmaps[9], detailed=True)
+    r_vol_cap4_cpp = inv_opt._eval_endgame_record_on_tmap(rec_vol_cap4, "late", tmaps[9], detailed=True)
+    _set_all_flags(monkeypatch, False)
+    r_vol_cap4_py = inv_opt._eval_endgame_record_on_tmap(rec_vol_cap4, "late", tmaps[9], detailed=True)
+    _set_all_flags(monkeypatch, True)
+
+    assert r_no_vol and r_vol_full and r_vol_cap4_cpp and r_vol_cap4_py
+    # Volatile Shades adds exact 1.20x cost multiplier on Shroud
+    assert r_vol_full["sustain"]["shroud_cost"] > r_no_vol["sustain"]["shroud_cost"] * 1.15
+    # Independent Shroud raw cap Lv4 reduces both Shroud mana cost AND Shroud Volatile Shades explosion scaling honestly
+    assert r_vol_cap4_cpp["shroud_raw_lv"] == 4
+    assert r_vol_cap4_cpp["sustain"]["shroud_cost"] < r_vol_full["sustain"]["shroud_cost"]
+    assert r_vol_cap4_cpp["shroud_lv"] < r_vol_full["shroud_lv"]
+    assert r_vol_cap4_cpp["monk_open_diag"]["shroud_volatile_pct"] < r_vol_full["monk_open_diag"]["shroud_volatile_pct"]
+    _assert_bit_exact(r_vol_cap4_py, r_vol_cap4_cpp, "shroud_cap4_volatile_shades")
+
+    # Builder skill_level_cap & Shroud tooltip reflect raw Lv4 cap
+    assert inv_b.skill_level_cap(9, "Shroud", shroud_gem_lv_cap=4) == 4
+    sbar_cap4 = inv_b.stage_skill_bar(9, res_stage=r_vol_cap4_cpp)
+    shroud_note = next(note for nm, _sups, note in sbar_cap4 if nm == "Shroud")
+    assert "KEEP AT LV4" in shroud_note and "STOP LEVELING FOR MANA" in shroud_note
+
+
+def test_deep_audit_12pack_sustain_scattered_oom_and_mana_remnants_prob_cd(monkeypatch):
+    """P1 #3 & #4: Extended 12-pack sustain, Scattered OOM/worst-layout min mana, & probabilistic Mana Remnants CD (0.0 parity)."""
+    from sebbuild_poe2.core import mechanics as _mech
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_chase = copy.deepcopy(doc["chase"])
+
+    # High-cost Shroud + Volatile Shades without Efficiency/cap stress: verify Python vs C++17 0.0 parity on 12-pack sustain & Scattered OOM
+    us_stress = {**dict(base_chase.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+    rec_stress = {
+        **base_chase,
+        "use_volatile_shades": True,
+        "shroud_gem_lv_cap": None,
+        "use_mana_remnants": True,
+        "utility_supports": us_stress,
+    }
+    _set_all_flags(monkeypatch, False)
+    r_py = inv_opt._eval_endgame_record_on_tmap(rec_stress, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+    _set_all_flags(monkeypatch, True)
+    r_cpp = inv_opt._eval_endgame_record_on_tmap(rec_stress, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+    assert r_py and r_cpp
+    _assert_bit_exact(r_py, r_cpp, "chase_12pack_sustain_and_mr_prob_cd")
+
+    # Verify Mana Remnants probabilistic cooldown under fractional crit/ailment probability (Python vs C++17 0.0 parity)
+    with monkeypatch.context() as mp_mr:
+        mp_mr.setattr(
+            _mech, "MONSTER_AILMENT_THRESHOLD_TABLE", tuple(x * 40 for x in _mech.MONSTER_AILMENT_THRESHOLD_TABLE)
+        )
+        mp_mr.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 500 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        rec_mr = {**doc["mid"], "use_mana_remnants": True, "mana_remnants_supports": None}
+        _set_all_flags(monkeypatch, False)
+        rm_py = inv_opt._eval_endgame_record_on_tmap(rec_mr, "mid", tmaps[8], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        rm_cpp = inv_opt._eval_endgame_record_on_tmap(rec_mr, "mid", tmaps[8], detailed=True, skip_diagnostics=False)
+        assert rm_py and rm_cpp
+        _assert_bit_exact(rm_py, rm_cpp, "mana_remnants_probabilistic_cd_mid")
+        assert rm_cpp["sustain"]["boss_remnant_norm_mps"] > 0.0 or rm_cpp["sustain"]["boss_remnant_ecl_mps"] > 0.0
+
+
+def test_deep_audit_all_five_conditional_passives_and_parity(monkeypatch):
+    """P1 #5: Verify Chakra of Thought, Preemptive Strike, In Your Face, Harmonic Generator, and Unbound Forces (0.0 parity)."""
+    from sebbuild_poe2.invoker import sim_base as v10
+
+    # 1. Exact parser isolation for all 5 passives
+    assert v10.NODE_STATS["29306"] == {"mom_pct": 8.0, "as_not_low_mana": 15.0}
+    assert v10.NODE_STATS["21380"] == {"opening_blow_crit_multi": 45.0}
+    assert v10.NODE_STATS["57379"] == {"inc_melee_within_2m": 40.0}
+    assert v10.NODE_STATS["40480"] == {"shock_mag_crit": 40.0}
+    assert v10.NODE_STATS["64543"]["shock_dur_inc"] == 40.0
+    assert v10.NODE_STATS["64543"]["shock_mag"] == 25.0
+
+    # 2. Harmonic Generator (40480): ZERO bonus on non-crit hits (`p_hit_crit=0.0`), full bonus on 100% crit (`p_hit_crit=1.0`)
+    ail_nc = v7sim.AilmentTracker(shock_val=0.20, shock_val_crit=0.28, shock_dur_mult=1.0)
+    ail_nc.on_hit_group(0.0, n_hits=1, total_dmg=500_000.0, light_dmg=500_000.0, p_hit_crit=0.0)
+    assert ail_nc.enemy_damage_taken_mult(1.0) == pytest.approx(1.20, abs=1e-9)
+
+    ail_cr = v7sim.AilmentTracker(shock_val=0.20, shock_val_crit=0.28, shock_dur_mult=1.0)
+    ail_cr.on_hit_group(0.0, n_hits=1, total_dmg=500_000.0, light_dmg=500_000.0, p_hit_crit=1.0)
+    assert ail_cr.enemy_damage_taken_mult(1.0) == pytest.approx(1.28, abs=1e-9)
+
+    # 3. Unbound Forces (64543): +40% Shock duration extends Shock from 8.0s -> 11.2s
+    ail_uf = v7sim.AilmentTracker(shock_val=0.25, shock_val_crit=0.25, shock_dur_mult=1.40)
+    ail_uf.on_hit_group(0.0, n_hits=1, total_dmg=500_000.0, light_dmg=500_000.0, p_hit_crit=1.0)
+    assert ail_uf._shock_prob_fast(10.0) > 0.99
+    assert ail_uf._shock_prob_fast(11.3) == 0.0
+
+    # 4. End-to-end 0.0 Python vs C++17 parity with ALL 5 conditional passives active simultaneously (both BoN & SA clear!)
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    extra_5 = ["29306", "21380", "57379", "40480", "64543"]
+    base_late = copy.deepcopy(doc["late"])
+    nodes_5 = sorted(set(base_late["nodes"]) | set(extra_5), key=int)
+    for csm in ("blade_of_night", "shadow_assault"):
+        rec_5 = {
+            **base_late,
+            "nodes": nodes_5,
+            "jewel_base_nodes": nodes_5,
+            "clear_skill_mode": csm,
+            "amulet_anoint": "In Your Face",
+        }
+        _set_all_flags(monkeypatch, False)
+        r5_py = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        _set_all_flags(monkeypatch, True)
+        r5_cpp = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        assert r5_py and r5_cpp
+        _assert_bit_exact(r5_py, r5_cpp, f"all_five_conditionals_{csm}")
+        assert "chakra_as_uptime_clear" in r5_cpp["conditional_uptimes"]
+
+    # 5. Chakra of Thought Clear independence: forcing Clear Low Mana drops Clear uptime without altering Boss uptime!
+    rec_lo_cl = {
+        **doc["chase"],
+        "nodes": sorted(set(doc["chase"]["nodes"]) | {"29306"}, key=int),
+        "jewel_base_nodes": sorted(set(doc["chase"]["nodes"]) | {"29306"}, key=int),
+        "use_volatile_shades": True,
+        "shroud_gem_lv_cap": None,
+        "utility_supports": {
+            **dict(doc["chase"].get("utility_supports") or {}),
+            "shroud_eff": "none",
+            "shroud_cdr": True,
+        },
+    }
+    _set_all_flags(monkeypatch, True)
+    r_ch = inv_opt._eval_endgame_record_on_tmap(rec_lo_cl, "chase", tmaps[10], detailed=True)
+    assert r_ch is not None
+    assert r_ch["conditional_uptimes"]["chakra_as_uptime"] == 1.0
+    assert r_ch["conditional_uptimes"]["chakra_as_uptime_clear"] < 1.0
+
+
+def test_deep_audit_seething_flask_attrition_lv18_ek_and_charm_parity():
+    """P0 #2 + P1 #7 + P2s: Seething flask GGPK lines, Attrition Lv18/20Q (57/27), EK no Cold Attunement, Chase charm count."""
+    from sebbuild_poe2.invoker import budget as inv_budget
+    from sebbuild_poe2.invoker import items as inv_items
+
+    # 1. Seething Ultimate Life Flask has exact GGPK lines (NO 'Instant Recovery on Low Life')
+    early_i = inv_items.build_v7_dagger_loadout("early")
+    mid_i = inv_items.build_v7_dagger_loadout("mid")
+    late_i = inv_items.build_v7_dagger_loadout("late")
+    chase_i = inv_items.build_v7_dagger_loadout("chase", belt_mode="default")
+    for st in (1, 7, 8, 9, 10):
+        slots = inv_b.stage_gear_slots(st, early_i, mid_i, late_i, chase_i)
+        lf = next(sl["additional_text"] for sl in slots if sl["inventory_id"] == "Flask1" and sl["slot_x"] == 0)
+        assert "Low Life" not in lf and "Seething" in lf and "Instant Recovery" in lf
+
+    # 2. Acts 4-5 Stealth Ethereal Knives never sockets ineffective Cold Attunement / Chaos Attunement
+    for act in (4, 5):
+        cb = v7sim.resolve_campaign_skill_bar_config(act, use_ethereal_knives=True, spirit_avail=100)
+        assert cb is not None
+        ek_sups = next(sups for nm, sups, _lv, _note in cb["skill_entries"] if nm == "Ethereal Knives")
+        assert "Cold Attunement" not in ek_sups and "Chaos Attunement" not in ek_sups
+
+    # 3. Chase Mageblood charm count parity in budget.py (3x Magic Charms: 2 Mageblood + 1 Kabala)
+    aud = inv_budget.audit_stage_whole_build_budget(
+        "chase",
+        items=chase_i,
+        jewels=(),
+        sbar=[],
+        skill_levels={},
+        skill_qualities={},
+        amulet_anoint=None,
+        use_lavianga=True,
+    )
+    charm_entry = next(x for x in aud["unknown_items"] if x["category"] == "charm")
+    assert charm_entry["name"].startswith("3x Magic Charms")

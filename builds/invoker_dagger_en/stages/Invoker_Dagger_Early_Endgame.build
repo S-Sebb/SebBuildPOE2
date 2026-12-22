@@ -2,7 +2,7 @@
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Reinvigoration | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Eye for Trouble | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -429,13 +429,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity43",
       "level_interval": [
         1,
@@ -543,6 +536,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_speed5",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence25",
@@ -1184,7 +1184,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Life, Energy Shield, Crit, +Melee skills, attributes. Anoint: Reinvigoration."
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Life, Energy Shield, Crit, +Melee skills, attributes. Anoint: Eye for Trouble."
     },
     {
       "inventory_id": "Ring1",
@@ -1224,7 +1224,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Instant recovery on Low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Seething Ultimate Life Flask (Instant Recovery, 50% reduced Amount Recovered)."
     },
     {
       "inventory_id": "Flask1",

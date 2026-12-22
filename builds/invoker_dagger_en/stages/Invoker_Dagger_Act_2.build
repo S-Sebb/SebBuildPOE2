@@ -505,7 +505,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Fill resistance gaps + Mana on Kill / Leech."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Leech."
     },
     {
       "inventory_id": "Belt1",
@@ -525,7 +525,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Instant recovery on Low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Seething (Instant Recovery, 50% reduced Amount Recovered)."
     },
     {
       "inventory_id": "Flask1",

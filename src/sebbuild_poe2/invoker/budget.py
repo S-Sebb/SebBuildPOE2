@@ -257,7 +257,7 @@ def audit_stage_whole_build_budget(
     amulet_anoint: str | None,
     use_lavianga: bool,
     special_variant_id: str | None = None,
-    charm_count: int = 2,
+    charm_count: int | None = None,
     shopping_ceilings_override: Mapping[str, float] | None = None,
 ) -> dict:
     """Compute a complete, zero-double-count whole-build budget audit separating verified, modeled, and unpriced slots.
@@ -408,10 +408,30 @@ def audit_stage_whole_build_budget(
             "Ultimate Mana Flask (Magic, Abundant of the Sylvan)",
             "magic flask not priced in exchange/unique snapshots",
         )
+    if charm_count is None:
+        belt_it = next((it for it in items if it.slot == "Belt1"), None)
+        belt_charm_slots = 1
+        if belt_it is not None:
+            belt_blob = "\n".join(
+                list(belt_it.implicit_lines_override or ()) + list(belt_it.all_explicit_lines())
+            ).lower()
+            if "has 3 charm slots" in belt_blob:
+                belt_charm_slots = 3
+            elif "has 2 charm slots" in belt_blob or belt_it.name in ("Mageblood", "Headhunter"):
+                belt_charm_slots = 2
+        # Act 2 Kabala Clan Relic grants +1 Charm Slot (PoE2 caps total Charm Slots at 3).
+        eff_charm_count = min(3, belt_charm_slots + 1)
+    else:
+        eff_charm_count = int(charm_count)
+    charm_desc = (
+        f"{eff_charm_count}x Magic Charms (Thawing + Staunching + Grounding)"
+        if eff_charm_count >= 3
+        else f"{eff_charm_count}x Magic Charms (Thawing + Staunching/Grounding)"
+    )
     _add_unk(
         "charm",
         "Charms",
-        f"{charm_count}x Magic Charms (Thawing + Staunching/Grounding)",
+        charm_desc,
         "magic charms not priced in exchange/unique snapshots",
     )
 

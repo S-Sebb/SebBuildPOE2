@@ -176,6 +176,22 @@ ECLIPSE_MANA: dict[int, int] = {
     25: 168,
 }
 SHROUD_MANA: dict[int, int] = {
+    1: 12,
+    2: 13,
+    3: 15,
+    4: 18,
+    5: 20,
+    6: 22,
+    7: 25,
+    8: 28,
+    9: 31,
+    10: 34,
+    11: 38,
+    12: 41,
+    13: 45,
+    14: 49,
+    15: 54,
+    16: 58,
     17: 63,
     18: 69,
     19: 74,
@@ -193,6 +209,13 @@ SHROUD_MANA: dict[int, int] = {
     31: 177,
     32: 189,
     33: 202,
+    34: 215,
+    35: 230,
+    36: 245,
+    37: 261,
+    38: 278,
+    39: 296,
+    40: 315,
 }
 
 # Verbatim Priority-1 GGPK `Data/Skills/act_int.lua:ManaRemnantsPlayer` (`mana_remnants_mana_gain_per_globe`).
@@ -497,17 +520,26 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     val = float(m.group(1))
                     d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
                     d["freeze_dur_inc"] += val
+            elif "shock duration" in low and "on you" not in low:
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased shock duration", low):
+                    val = float(m.group(1))
+                    d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
+                    d["shock_dur_inc"] += val
             elif "magnitude of shock" in low or "shock effect" in low or "magnitude of elemental ailments" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased", low):
                     val = float(m.group(1))
                     d["ailment_mag_inc"] = max(0.0, d["ailment_mag_inc"] - val)
-                    d["shock_mag"] += val
+                    if "with critical hits" in low:
+                        d["shock_mag_crit"] += val
+                    else:
+                        d["shock_mag"] += val
             elif "herald of" not in low and "ailment duration" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased (?:elemental )?ailment duration", low):
                     val = float(m.group(1))
                     d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
                     d["chill_dur_inc"] += val
                     d["freeze_dur_inc"] += val
+                    d["shock_dur_inc"] += val
             elif "gain 1 glory every 2 seconds" in low:
                 d["glorious_anticipation"] = 1.0
             if m := re.search(r"recover (\d+(?:\.\d+)?)% of (?:maximum )?mana on kill", low):
@@ -533,6 +565,14 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 val = float(m.group(1))
                 d["crit_multi"] -= val
                 d["opening_blow_crit_multi"] += val
+            if (
+                "within 2 metres" in low
+                and "melee damage" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased melee damage", low))
+            ):
+                val = float(m.group(1))
+                d["inc_melee"] -= val
+                d["inc_melee_within_2m"] += val
             if "if you've been hit recently" in low or "if you have been hit recently" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low):
                     val = float(m.group(1))

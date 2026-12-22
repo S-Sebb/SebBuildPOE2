@@ -653,13 +653,6 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
     },
@@ -744,7 +737,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Parrying Dagger \u2014 upgrade from Physical to Elemental daggers here (flat Cold/Lightning/Fire damage, Attack Speed, Crit)."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Elemental Parrying Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -754,7 +747,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Parrying Dagger \u2014 upgrade from Physical to Elemental daggers here (flat Cold/Lightning/Fire damage, Attack Speed, Crit)."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Elemental Parrying Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -824,7 +817,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Fill resistance gaps + Mana on Kill / Leech."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen."
     },
     {
       "inventory_id": "Belt1",
@@ -844,7 +837,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Instant recovery on Low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Seething (Instant Recovery, 50% reduced Amount Recovered)."
     },
     {
       "inventory_id": "Flask1",

@@ -2,7 +2,7 @@
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Spirit Amulet first | Locked On\n<rgb(255, 210, 100)>{Spirit:} 155/161 (Grim, Attrition, Remnants)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Spirit Amulet first | Reaving\n<rgb(255, 210, 100)>{Spirit:} 155/161 (Grim, Attrition, Remnants)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -1254,7 +1254,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Requires +Spirit on Amulet BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes. Anoint: Locked On."
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Requires +Spirit on Amulet BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes. Anoint: Reaving."
     },
     {
       "inventory_id": "Ring1",
@@ -1294,7 +1294,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Instant recovery on Low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Seething Ultimate Life Flask (Instant Recovery, 50% reduced Amount Recovered)."
     },
     {
       "inventory_id": "Flask1",

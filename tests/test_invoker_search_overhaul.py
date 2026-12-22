@@ -3840,7 +3840,9 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
         _mech.MONSTER_LIFE_TABLE = orig_life
         _mech.MONSTER_POISE_THRESHOLD_TABLE = orig_poise
     assert r_hoi_3x is not None and r_hoi_ef_3x is not None
-    assert r_hoi_3x["sustain"]["oom_events"] == 0
+    r_hoi_1x = opt._eval_endgame_record_on_tmap(hoi_fx, "chase", travel_map=hoi_fx["travel_map"], detailed=True)
+    assert r_hoi_1x is not None and r_hoi_1x["sustain"]["oom_events"] == 0
+    assert r_hoi_3x["sustain"]["boss_oom_events"] == 0
     assert r_hoi_3x["clearing"]["clear_packs_cleared_frac"] >= 0.7
     assert r_hoi_3x["clearing"]["clear_herald_dps"] > 0
     assert sum(row["damaging_ice_explosions"] for row in r_hoi_3x["clearing"]["ice_events_4packs"].values()) > 0

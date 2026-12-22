@@ -2112,6 +2112,7 @@ def optimize_invoker_jewels(
     special_variant_removed_affix_index: int | None = None,
     use_lavianga: bool | None = None,
     utility_gem_lv_cap: int | None = None,
+    shroud_gem_lv_cap: int | None = None,
     max_jewel_total_div: float | None = None,
     clear_skill_mode: str = "shadow_assault",
     bon_supports_override: Sequence[str] | None = None,
@@ -2167,6 +2168,7 @@ def optimize_invoker_jewels(
         "special_variant_removed_affix_index": special_variant_removed_affix_index,
         "use_lavianga": use_lavianga,
         "utility_gem_lv_cap": utility_gem_lv_cap,
+        "shroud_gem_lv_cap": shroud_gem_lv_cap,
         "clear_skill_mode": clear_skill_mode,
         "bon_supports_override": list(bon_supports_override) if bon_supports_override is not None else None,
         "bon_quality": int(bon_quality),
@@ -2627,6 +2629,7 @@ def _cfg_eval_kwargs(
         "sa_supports_override": list(sa_override) if sa_override is not None else None,
         "use_lavianga": cfg.get("use_lavianga"),
         "utility_gem_lv_cap": cfg.get("utility_gem_lv_cap"),
+        "shroud_gem_lv_cap": cfg.get("shroud_gem_lv_cap"),
         "clear_skill_mode": cfg.get("clear_skill_mode", "shadow_assault"),
         "bon_supports_override": list(cfg["bon_supports_override"])
         if cfg.get("bon_supports_override") is not None
@@ -8898,6 +8901,7 @@ def evaluate_stage_special_variants_evidence(
             "sa_supports_override": kw["sa_supports_override"],
             "use_lavianga": kw["use_lavianga"],
             "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
+            "shroud_gem_lv_cap": kw.get("shroud_gem_lv_cap"),
         }
         call_kw.update(overrides)
         return v7sim.eval_v7_build(nodes, **call_kw)
@@ -9774,7 +9778,26 @@ def polish_stage_utility_and_herald_links(
     if not (cur_rec.get("utility_supports") or {}).get("eclipse_reprieve"):
         _try_upgrade("eclipse_reprieve_5link", "Eclipse", {"eclipse_reprieve": True}, prefer_on_tie=True)
 
-    # 3. Shroud: Blazing Critical (+15% Extra Fire for 5s on Crit, 0% cost mult!), drop unneeded Efficiency, Rapid Attacks II, CDR II, Second Wind III, Deatheater, Mag Area II
+    # 3. Shroud: Blazing Critical (+15% Extra Fire for 5s on Crit, 0% cost mult!), independent Shroud raw level cap
+    #    (cuts Shroud mana cost dramatically even with Volatile Shades 1.20x!), drop unneeded Efficiency, Rapid Attacks II,
+    #    CDR II, Second Wind III, Deatheater, Mag Area II
+    for _sh_cap_c in (None, 14, 10, 7, 4, 1):
+        if cur_rec.get("shroud_gem_lv_cap") != _sh_cap_c:
+            _try_upgrade(
+                f"shroud_cap_{_sh_cap_c or 'full'}",
+                "Shroud",
+                rec_patch={"shroud_gem_lv_cap": _sh_cap_c},
+                prefer_on_tie=False,
+                allow_same_links=True,
+            )
+            if (cur_rec.get("utility_supports") or {}).get("shroud_eff", "eff2") != "none":
+                _try_upgrade(
+                    f"shroud_cap_{_sh_cap_c or 'full'}_drop_eff",
+                    "Shroud",
+                    {"shroud_eff": "none", "shroud_blazing_crit": True},
+                    rec_patch={"shroud_gem_lv_cap": _sh_cap_c},
+                    prefer_on_tie=True,
+                )
     if not (cur_rec.get("utility_supports") or {}).get("shroud_blazing_crit"):
         _try_upgrade(
             "shroud_blazing_crit_drop_eff",
@@ -10101,20 +10124,23 @@ def polish_stage_utility_and_herald_links(
                             bon_sets_p9.append(ns_bon)
                         except ValueError:
                             continue
-            # First test utility-no-eff + best SA swap, then BoN swap, then EE no-eff swap
+            # First test utility-no-eff + best SA swap, then BoN swap, then EE no-eff swap (including independent Shroud raw level cap!)
+            _sh_caps_p9 = tuple(dict.fromkeys([cur_rec.get("shroud_gem_lv_cap"), 4, 1]))
             for sa_try in sa_sets_p9[:8]:
                 for bon_try in bon_sets_p9[:4]:
-                    cand = copy.deepcopy(cur_rec)
-                    cand.update(su_patch)
-                    cand["utility_supports"] = dict(us_noeff)
-                    if sa_try != cur_sa_now:
-                        cand["sa_supports_override"] = list(sa_try)
-                        cand["supports_list"] = list(sa_try)
-                        cand["supports"] = v7sim.canonical_sa_support_key(sa_try, tier=t)
-                    if bon_try and bon_try != cur_bon_now:
-                        cand["bon_supports_override"] = list(bon_try)
-                        cand["bon_supports"] = list(bon_try)
-                    _try_record_upgrade_p9(f"mana_tech_{su_lbl}", cand)
+                    for _shc_p9 in _sh_caps_p9:
+                        cand = copy.deepcopy(cur_rec)
+                        cand.update(su_patch)
+                        cand["utility_supports"] = dict(us_noeff)
+                        cand["shroud_gem_lv_cap"] = _shc_p9
+                        if sa_try != cur_sa_now:
+                            cand["sa_supports_override"] = list(sa_try)
+                            cand["supports_list"] = list(sa_try)
+                            cand["supports"] = v7sim.canonical_sa_support_key(sa_try, tier=t)
+                        if bon_try and bon_try != cur_bon_now:
+                            cand["bon_supports_override"] = list(bon_try)
+                            cand["bon_supports"] = list(bon_try)
+                        _try_record_upgrade_p9(f"mana_tech_{su_lbl}_sh{_shc_p9 or 'full'}", cand)
             for ee_try in _ee_noeff_p9:
                 if ee_try is not None and ee_try != cur_rec.get("ee_support_profile"):
                     cand_ee = copy.deepcopy(cur_rec)
@@ -11243,6 +11269,7 @@ def _canonical_endgame_eval_kwargs(
         "sa_supports_override": kw["sa_supports_override"],
         "use_lavianga": kw["use_lavianga"],
         "utility_gem_lv_cap": kw["utility_gem_lv_cap"],
+        "shroud_gem_lv_cap": kw.get("shroud_gem_lv_cap"),
         "clear_skill_mode": kw["clear_skill_mode"],
         "bon_supports_override": kw["bon_supports_override"],
         "bon_quality": kw["bon_quality"],
@@ -11413,6 +11440,7 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "use_cloak": rec.get("use_cloak"),
         "use_lavianga": rec.get("use_lavianga"),
         "utility_gem_lv_cap": rec.get("utility_gem_lv_cap"),
+        "shroud_gem_lv_cap": rec.get("shroud_gem_lv_cap"),
         "ee_support_profile": rec.get("ee_support_profile"),
         "ee_quality": int(rec.get("ee_quality") or 0),
         "clear_skill_mode": str(rec.get("clear_skill_mode") or "shadow_assault"),
@@ -11599,6 +11627,7 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "ee_quality",
             "use_lavianga",
             "utility_gem_lv_cap",
+            "shroud_gem_lv_cap",
             "rune_profile",
             "gear_suffix_profile",
             "amulet_anoint",
@@ -11735,6 +11764,7 @@ def _summarize_premium_alternative(
         "use_lavianga": bool(cand_rec.get("use_lavianga", tier != "early")),
         "use_her_decl": bool(cand_rec.get("use_her_decl", False)),
         "utility_gem_lv_cap": cand_rec.get("utility_gem_lv_cap"),
+        "shroud_gem_lv_cap": cand_rec.get("shroud_gem_lv_cap"),
         "verified_total_div": float(cand_aud["verified_total_div"]),
         "modeled_total_div": float(cand_aud["modeled_total_div"]),
         "known_total_div": float(cand_aud["known_total_div"]),
@@ -15975,31 +16005,34 @@ def optimize_full_v10_pack(
                         if hm_s is None:
                             continue
                         for ucap_s in (rec_cur.get("utility_gem_lv_cap"), 18, 17):
-                            for gp_s in gp_opts_s:
-                                for ee_s in ee_opts_s:
-                                    for an_s in an_opts_s:
-                                        if not an_s:
-                                            continue
-                                        an_nid_s = v7sim._resolve_anoint_nid(an_s)
-                                        if an_nid_s is not None and an_nid_s in used_n_s:
-                                            continue
-                                        rec_try = dict(rec_cur)
-                                        rec_try["herald_mode"] = hm_s
-                                        rec_try["utility_gem_lv_cap"] = ucap_s
-                                        rec_try["gear_suffix_profile"] = gp_s
-                                        if ee_s:
-                                            rec_try["ee_support_profile"] = ee_s
-                                        rec_try["amulet_anoint"] = an_s
-                                        r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
-                                        if r_try is not None and passes_endgame_acceptance(r_try, tk):
-                                            sc_try = float(r_try["score"])
-                                            if best_srec is None or sc_try > best_srec[0]:
-                                                best_srec = (sc_try, rec_try, r_try)
+                            for shcap_s in (rec_cur.get("shroud_gem_lv_cap"), 4, 1):
+                                for gp_s in gp_opts_s:
+                                    for ee_s in ee_opts_s:
+                                        for an_s in an_opts_s:
+                                            if not an_s:
+                                                continue
+                                            an_nid_s = v7sim._resolve_anoint_nid(an_s)
+                                            if an_nid_s is not None and an_nid_s in used_n_s:
+                                                continue
+                                            rec_try = dict(rec_cur)
+                                            rec_try["herald_mode"] = hm_s
+                                            rec_try["utility_gem_lv_cap"] = ucap_s
+                                            rec_try["shroud_gem_lv_cap"] = shcap_s
+                                            rec_try["gear_suffix_profile"] = gp_s
+                                            if ee_s:
+                                                rec_try["ee_support_profile"] = ee_s
+                                            rec_try["amulet_anoint"] = an_s
+                                            r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
+                                            if r_try is not None and passes_endgame_acceptance(r_try, tk):
+                                                sc_try = float(r_try["score"])
+                                                if best_srec is None or sc_try > best_srec[0]:
+                                                    best_srec = (sc_try, rec_try, r_try)
                     if best_srec is not None:
                         _, rec_win_s, _ = best_srec
                         for k_s in (
                             "herald_mode",
                             "utility_gem_lv_cap",
+                            "shroud_gem_lv_cap",
                             "gear_suffix_profile",
                             "ee_support_profile",
                             "amulet_anoint",
@@ -16837,6 +16870,7 @@ def optimize_full_v10_pack(
             winners[tk]["cfg"]["use_lavianga"] = bool(rec_fin.get("use_lavianga", tk != "early"))
             winners[tk]["cfg"]["use_her_decl"] = bool(rec_fin.get("use_her_decl", False))
             winners[tk]["cfg"]["utility_gem_lv_cap"] = rec_fin.get("utility_gem_lv_cap")
+            winners[tk]["cfg"]["shroud_gem_lv_cap"] = rec_fin.get("shroud_gem_lv_cap")
 
     if write_results:
         res_file = results_path or P.INVOKER_RESULTS_JSON
