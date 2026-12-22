@@ -13167,7 +13167,7 @@ def eval_v7_build(
                     "chill_until_t": -1.0,
                     "killed_by": None,
                     "shock_prob": 0.0,
-                    "shock_until_t": -1.0,
+                    "shock_events": [],
                     "bleed_prob": 0.0,
                     "blood_loss": 0.0,
                     "herald_processed": False,
@@ -13249,9 +13249,16 @@ def eval_v7_build(
                 if e["chilled"] and now_t >= e["chill_until_t"] - 1e-9:
                     e["chilled"] = False
                     e["chill_until_t"] = -1.0
-                if e["shock_prob"] > 0.0 and now_t >= e["shock_until_t"] - 1e-9:
-                    e["shock_prob"] = 0.0
-                    e["shock_until_t"] = -1.0
+                if e["shock_events"]:
+                    _se_keep = [(et, ep) for et, ep in e["shock_events"] if et > now_t + 1e-9]
+                    e["shock_events"] = _se_keep
+                    if _se_keep:
+                        _p_no_sh = 1.0
+                        for _, ep in _se_keep:
+                            _p_no_sh *= 1.0 - ep
+                        e["shock_prob"] = 1.0 - _p_no_sh
+                    else:
+                        e["shock_prob"] = 0.0
 
             def _enemy_live_ele_ail_prob(e: dict, now_t: float) -> float:
                 if (
@@ -13260,8 +13267,15 @@ def eval_v7_build(
                     or any(ig_t + 5.0 > now_t + 1e-9 for ig_t, _ in e["ignites"])
                 ):
                     return 1.0
-                if e["shock_prob"] > 0.0 and now_t < e["shock_until_t"] - 1e-9:
-                    return min(1.0, max(0.0, float(e["shock_prob"])))
+                if e["shock_events"]:
+                    _p_no_sh = 1.0
+                    _any_sh = False
+                    for et, ep in e["shock_events"]:
+                        if et > now_t + 1e-9:
+                            _p_no_sh *= 1.0 - ep
+                            _any_sh = True
+                    if _any_sh:
+                        return min(1.0, max(0.0, 1.0 - _p_no_sh))
                 return 0.0
 
             def _apply_dmg(
@@ -14102,8 +14116,11 @@ def eval_v7_build(
                                     _l_base_e, e["ail_th"], max(0.1, 1.0 + agg["shock_chance_inc"] / 100.0)
                                 )
                                 if p_sh > 0.0:
-                                    e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
-                                    e["shock_until_t"] = max(e["shock_until_t"], t_cur + cl_shock_dur_s)
+                                    e["shock_events"].append((t_cur + cl_shock_dur_s, p_sh))
+                                    _p_no_sh = 1.0
+                                    for _, ep in e["shock_events"]:
+                                        _p_no_sh *= 1.0 - ep
+                                    e["shock_prob"] = 1.0 - _p_no_sh
                             if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_b > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
@@ -14341,8 +14358,11 @@ def eval_v7_build(
                                 _expire_cl_ailments(e, t_cur)
                                 p_sh = mech.shock_chance(l_base, e["ail_th"], _cl_shock_chance_mult)
                                 if p_sh > 0.0:
-                                    e["shock_prob"] = 1.0 - (1.0 - e["shock_prob"]) * (1.0 - p_sh)
-                                    e["shock_until_t"] = max(e["shock_until_t"], t_cur + cl_shock_dur_s)
+                                    e["shock_events"].append((t_cur + cl_shock_dur_s, p_sh))
+                                    _p_no_sh = 1.0
+                                    for _, ep in e["shock_events"]:
+                                        _p_no_sh *= 1.0 - ep
+                                    e["shock_prob"] = 1.0 - _p_no_sh
                             if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_s > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
@@ -20832,12 +20852,9 @@ def eval_campaign_stage_build(
                     "grasp_exploded": False,
                     "freeze_buildup": 0.0,
                     "frozen": False,
-                    "freeze_until_t": -1.0,
                     "chilled": False,
-                    "chill_until_t": -1.0,
                     "killed_by": None,
                     "shock_prob": 0.0,
-                    "shock_until_t": -1.0,
                     "bleed_prob": 0.0,
                     "blood_loss": 0.0,
                     "herald_processed": False,

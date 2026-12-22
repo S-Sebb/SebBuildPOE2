@@ -1696,3 +1696,207 @@ def test_pr88_review_fixes_priority1_mechanics_and_cpp_parity(monkeypatch: pytes
     assert r_ordinary_chill["sustain"]["reg_flask_active"] is True
     # Exact multiplicative base (595.2) exceeds additive (558.0) -> steady_mps >= 0.25/10 * 595.2 = 14.88 before global mods
     assert r_ordinary_chill["sustain"]["reg_flask_steady_mps"] >= 14.88 - 1e-6
+
+
+def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Per-event Shock expiration (`Keywords.txt:574-587`: 8s per independent Shock) in both BoN and SA clear paths
+    (exact t=0s, 5s, 10s 50% Shock -> 5.00, 7.50, 7.50 mana, NOT 8.75), bit-exact 0.0 Py vs C++17 parity over >8s
+    clear Shock timelines, and `_record_uses_grace` gating on `public_build_comparison`.
+    """
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import mechanics as _mech
+    from sebbuild_poe2.core import sustain_combat as _sc
+
+    # 1. Exact t=0s, 5s, 10s 50% Shock scenario (`cl_shock_dur_s=8.0`, `mr_gain_per_spawn=10.0`, `mr_crit_cd_s=2.0`):
+    #    - Blade of Night (1, 1, 1 hits): 5.00 + 7.50 + 7.50 = 20.00/pack (x6 = 120.0 -> cur=220.0; NOT buggy 227.5!)
+    #    - Shadow Assault (2, 1, 2 hits): 7.50 + 8.75 + 8.75 = 25.00/pack (x6 = 150.0 -> cur=250.0; NOT buggy 255.625!)
+    t_mob, n_mob = ca.pack_enemy_template((("rare", 100.0, 1.0, 0.0, 0.0),))
+    for mode_id, mode_lbl, expected_cur in ((1, "blade_of_night", 220.0), (0, "shadow_assault", 250.0)):
+        led = _sc.LeechSustainLedger(pool_max=1000.0)
+        inp = ca.PackClearInput(
+            n_tmpl=n_mob,
+            tmpl_cap=n_mob,
+            max_pack_swings=3,
+            clear_mode=mode_id,
+            herald_mode=0,
+            reset_mode=2,
+            record_shared_ledgers=1,
+            ho_chayula_active=0,
+            ring_polcirkeln=0,
+            has_wither_disint=0,
+            compensated_sum=1,
+            has_crescendo2=0,
+            sa_has_lunaris=0,
+            sa_can_ailment=1,
+            player_low_life=0,
+            has_celestial=0,
+            freeze_dmg_scale=1.0,
+            chill_eff_frac=0.5,
+            chill_min_mag=0.05,
+            shock_chance_mult_c=0.25,
+            leech_hit_cap=40000.0,
+            leech_res_mod=1.0,
+            base_mana_regen_pct_per_s=0.04,
+            conflux_ele_more=1.0,
+            mana_max=1000.0,
+            regen_mult_high=0.0,
+            regen_mult_low=0.0,
+            flask_rate_high=0.0,
+            flask_rate_low=0.0,
+            lav_base_mps=0.0,
+            flask_rec_inc_tot=0.0,
+            tot_mreg_pct=0.0,
+            keystone_mana_rec_mult=1.0,
+            leech_frac=0.0,
+            leech_amount_mult=1.0,
+            instant_leech_frac=0.0,
+            cl_mon_life=10000.0,
+            cl_ail_th=1000.0,
+            cl_poise_th=1000000.0,
+            cl_frz_mult_base=1.0,
+            chill_mag_mult=1.0,
+            shock_chance_mult=1.0,
+            fire_res_mult_clear=0.75,
+            clear_hit_chance=1.0,
+            player_base_move_mps=5.0,
+            melee_reach_m=1.25,
+            shade_echo_delay_s=0.06,
+            remnant_pickup_rate=0.5,
+            remnant_max_collect=2.0,
+            hp_scale=1.0,
+            coord_scale=1.0,
+            freeze_threshold_scale=1.0,
+            entry_dist_m=0.0,
+            clear_travel_dt=5.0,
+            clear_shroud_dt=0.2,
+            shroud_cost=10.0,
+            shroud_cd=4.0,
+            shroud_max_uses_cl=0,
+            max_dark=30.0,
+            dark_more=1.0,
+            dark_eff_factor=1.0,
+            dark_tort_dmg_scale=1.0,
+            shades_total=0,
+            shade_dur=4.0,
+            shroud_shade_dur=4.0,
+            bon_present=1,
+            bon_can_ail=1,
+            bon_has_ice_bite2=0,
+            bon_has_execute2=0,
+            bon_has_execute3=0,
+            bon_has_momentum=0,
+            bon_frz_more=1.0,
+            bon_cost=50.0,
+            bon_dt_amb=5.0,
+            bon_dt_norm=5.0,
+            r_bon_amb_m=2.0,
+            r_bon_norm_m=2.0,
+            r_grasp_m=2.0,
+            bon_amb_1w_base=100.0,
+            bon_amb_1w_ib_base=100.0,
+            bon_amb_c_base=0.0,
+            bon_amb_c_ib_base=0.0,
+            bon_amb_p_base=0.0,
+            bon_amb_l_base=2000.0,
+            bon_norm_1=100.0,
+            bon_norm_1_ib=100.0,
+            bon_norm_c=0.0,
+            bon_norm_c_ib=0.0,
+            bon_norm_p=0.0,
+            bon_norm_l=2000.0,
+            bon_pc_amb=1.0,
+            bon_pc_norm=1.0,
+            sa_cost=50.0,
+            clear_sa_dt_nonfinal=5.0,
+            clear_sa_dt_final=5.0,
+            clear_shade_dt=0.5,
+            r_sa_m=2.0,
+            w_sa_dash_m=2.0,
+            anc_clear_mult=1.0,
+            clear_hit_amb=100.0,
+            clear_phys_amb=0.0,
+            clear_l_amb=2000.0,
+            clear_c_amb=0.0,
+            clear_pc_amb=1.0,
+            clear_hit_norm=100.0,
+            clear_phys_norm=0.0,
+            clear_l_norm=2000.0,
+            clear_c_norm=0.0,
+            clear_pc_norm=1.0,
+            clear_shade_hit=0.0,
+            clear_shade_c=0.0,
+            use_ee=0,
+            mr_active=1,
+            mr_gain_per_spawn=10.0,
+            mr_crit_cd_s=2.0,
+            mr_kill_chance=0.25,
+            mr_overflow_mult=1.5,
+            reg_flask_active=0,
+            cl_freeze_dur_s=4.0,
+            cl_chill_dur_s=8.0,
+            cl_shock_dur_s=8.0,
+            tmpl=t_mob,
+        )
+        res = ca.run_pack_clear_cpp(
+            inp,
+            ho_chayula_active=False,
+            pack_total_hp=1_000_000.0,
+            hp_scale=1.0,
+            cl_mana=led,
+            paid_casts=None,
+            failed_casts=None,
+            mana_spend_by_skill=None,
+            tmpl_arr=t_mob,
+        )
+        assert res is not None, mode_lbl
+        assert led.cur == pytest.approx(expected_cur, abs=1e-9), f"{mode_lbl}: got {led.cur}"
+
+    # 2. Full end-to-end Python vs C++17 0.0 parity over >8s multi-Shock clear packs (both BoN and SA)!
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+    base_late = copy.deepcopy(doc["late"])
+    with monkeypatch.context() as mp_sh:
+        # High mob HP + high ailment threshold so mobs survive >8s and Shock probability stays strictly interior (0 < p < 1)
+        mp_sh.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 80 for x in _mech.MONSTER_LIFE_TABLE))
+        mp_sh.setattr(
+            _mech, "MONSTER_AILMENT_THRESHOLD_TABLE", tuple(x * 15 for x in _mech.MONSTER_AILMENT_THRESHOLD_TABLE)
+        )
+        mp_sh.setattr(
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 500 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+        )
+        for csm in ("blade_of_night", "shadow_assault"):
+            bon_s = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II"]
+            rec_sh = {
+                **base_late,
+                "clear_skill_mode": csm,
+                "use_mana_remnants": True,
+                "mana_remnants_supports": None,
+                "use_lavianga": False,
+                "bon_supports": list(bon_s),
+                "bon_supports_override": list(bon_s),
+            }
+            _set_all_flags(monkeypatch, False)
+            r_py = inv_opt._eval_endgame_record_on_tmap(rec_sh, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+            _set_all_flags(monkeypatch, True)
+            r_cpp = inv_opt._eval_endgame_record_on_tmap(
+                rec_sh, "late", tmaps[9], detailed=True, skip_diagnostics=False
+            )
+            assert r_py is not None and r_cpp is not None
+            _assert_bit_exact(r_py, r_cpp, f"clear_per_event_shock_{csm}")
+
+    # 3. Verify `Lead me through Grace` gating in shipped `public_build_comparison` matches `_record_uses_grace`!
+    se = doc["search_evidence"]
+    for tk in ("early", "mid", "late", "chase"):
+        uses_g = inv_opt._record_uses_grace(doc[tk])
+        pbc = se[tk]["ladder_support_benchmark"]["public_build_comparison"]
+        assert pbc["our_setup"]["uses_lead_me_through_grace"] is uses_g
+        cyc_txt = next(r["comparison"] for r in pbc["references"] if "Cyclone" in r["source"])
+        if uses_g:
+            assert "uses Lead me through Grace" in cyc_txt
+        else:
+            assert "without Lead me through Grace" in cyc_txt
+            assert "uses Lead me through Grace" not in cyc_txt

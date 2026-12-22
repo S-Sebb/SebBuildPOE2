@@ -22716,6 +22716,7 @@
               "efficiency_support_count": 0,
               "efficiency_skills": [],
               "whispers_cast_mode": "eclipse_only",
+              "uses_lead_me_through_grace": true,
               "spirit_used": 203,
               "spirit_avail": 210,
               "skill_gem_slots_used": 9,
@@ -25920,6 +25921,7 @@
                 "Elemental Expression (Efficiency II)"
               ],
               "whispers_cast_mode": "eclipse_only",
+              "uses_lead_me_through_grace": false,
               "spirit_used": 155,
               "spirit_avail": 161,
               "skill_gem_slots_used": 8,
@@ -25935,7 +25937,7 @@
               {
                 "source": "Maxroll \u2014 Cyclone Invoker (Lead me through Grace)",
                 "core_tech": "High-Spirit EV/ES Grace body + Elemental Conflux + Mana Remnants / Flask sustain for continuous channelled clear.",
-                "comparison": "Our Mid Dagger Invoker uses Lead me through Grace (155/161 Spirit) with Shadow Assault bossing (1,925,603 Boss DPS) and blade_of_night clear (157,399 Clear DPS) sustained by Abundant Ultimate Mana Flask of the Sylvan (charge-limited) + Mana Remnants at 0 OOM."
+                "comparison": "Our Mid Dagger Invoker scales Spirit without Lead me through Grace (155/161 Spirit) with Shadow Assault bossing (1,925,603 Boss DPS) and blade_of_night clear (157,399 Clear DPS) sustained by Abundant Ultimate Mana Flask of the Sylvan (charge-limited) + Mana Remnants at 0 OOM."
               },
               {
                 "source": "Maxroll \u2014 ZiggyD Dagger Invoker",
@@ -29574,6 +29576,7 @@
               "efficiency_support_count": 0,
               "efficiency_skills": [],
               "whispers_cast_mode": "eclipse_only",
+              "uses_lead_me_through_grace": true,
               "spirit_used": 232,
               "spirit_avail": 234,
               "skill_gem_slots_used": 9,
@@ -36326,6 +36329,7 @@
                 "Blade of Night (Efficiency II)"
               ],
               "whispers_cast_mode": "eclipse_only",
+              "uses_lead_me_through_grace": false,
               "spirit_used": 162,
               "spirit_avail": 162,
               "skill_gem_slots_used": 8,
@@ -36341,7 +36345,7 @@
               {
                 "source": "Maxroll \u2014 Cyclone Invoker (Lead me through Grace)",
                 "core_tech": "High-Spirit EV/ES Grace body + Elemental Conflux + Mana Remnants / Flask sustain for continuous channelled clear.",
-                "comparison": "Our Chase Dagger Invoker uses Lead me through Grace (162/162 Spirit) with Shadow Assault bossing (11,307,226 Boss DPS) and blade_of_night clear (763,881 Clear DPS) sustained by Lavianga's Spirits + Mana Remnants at 0 OOM."
+                "comparison": "Our Chase Dagger Invoker scales Spirit without Lead me through Grace (162/162 Spirit) with Shadow Assault bossing (11,307,226 Boss DPS) and blade_of_night clear (763,881 Clear DPS) sustained by Lavianga's Spirits + Mana Remnants at 0 OOM."
               },
               {
                 "source": "Maxroll \u2014 ZiggyD Dagger Invoker",

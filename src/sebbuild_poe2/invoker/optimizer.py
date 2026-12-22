@@ -9480,6 +9480,12 @@ def evaluate_stage_ladder_support_benchmark(
         if not _eff_skills_cmp
         else f"{len(_eff_skills_cmp)} Efficiency I/II link(s) on {', '.join(_eff_skills_cmp)}"
     )
+    _uses_grace_cmp = _record_uses_grace(r0)
+    _grace_spirit_note_cmp = (
+        f"uses Lead me through Grace ({int(r0['spirit']['used'])}/{int(r0['spirit']['avail'])} Spirit)"
+        if _uses_grace_cmp
+        else f"scales Spirit without Lead me through Grace ({int(r0['spirit']['used'])}/{int(r0['spirit']['avail'])} Spirit)"
+    )
     _sustain_summary_cmp = (
         f"{_flask_label_cmp}"
         + (" + Mana Remnants" if _uses_mr_cmp else "")
@@ -9513,6 +9519,7 @@ def evaluate_stage_ladder_support_benchmark(
                 "efficiency_support_count": len(_eff_skills_cmp),
                 "efficiency_skills": _eff_skills_cmp,
                 "whispers_cast_mode": str((r0.get("utility_supports") or {}).get("whispers_cast_mode", "eclipse_only")),
+                "uses_lead_me_through_grace": _uses_grace_cmp,
                 "spirit_used": int(r0["spirit"]["used"]),
                 "spirit_avail": int(r0["spirit"]["avail"]),
                 "skill_gem_slots_used": int(r0.get("skill_gem_slots_used", 0)),
@@ -9536,7 +9543,7 @@ def evaluate_stage_ladder_support_benchmark(
                     "source": "Maxroll — Cyclone Invoker (Lead me through Grace)",
                     "core_tech": "High-Spirit EV/ES Grace body + Elemental Conflux + Mana Remnants / Flask sustain for continuous channelled clear.",
                     "comparison": (
-                        f"Our {t.title()} Dagger Invoker uses Lead me through Grace ({int(r0['spirit']['used'])}/{int(r0['spirit']['avail'])} Spirit) "
+                        f"Our {t.title()} Dagger Invoker {_grace_spirit_note_cmp} "
                         f"with Shadow Assault bossing ({int(r0['offense']['sustained_boss_dps']):,} Boss DPS) and "
                         f"{r0.get('clear_skill_mode') or 'blade_of_night'!s} clear ({int(r0['clearing']['clear_dps']):,} Clear DPS) "
                         f"sustained by {_sustain_summary_cmp} at 0 OOM."

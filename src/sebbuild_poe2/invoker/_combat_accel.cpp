@@ -3898,7 +3898,7 @@ struct CampEnemy {
     double chill_until_t;
     int32_t killed_by;  // 0=none, 1=primary, 2=shade, 3=grasp, 4=herald, 5=ee, 6=ignite, 7=extra
     double shock_prob;
-    double shock_until_t;
+    std::vector<TimeVal> shock_events;
     double bleed_prob;
     double blood_loss;
     bool herald_processed;
@@ -5775,7 +5775,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             e.x = tm.px * in->coord_scale;
             e.y = tm.py * in->coord_scale;
             e.engulfed = e.grasp_exploded = e.frozen = e.chilled = false;
-            e.freeze_until_t = e.chill_until_t = e.shock_until_t = -1.0;
+            e.freeze_until_t = e.chill_until_t = -1.0;
+            e.shock_events.clear();
             e.herald_processed = e.chayula_herald_processed = false;
             e.trampletoe_processed = e.frozen_spite_processed = false;
             e.killed_by = 0;
@@ -5847,9 +5848,18 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 e.chilled = false;
                 e.chill_until_t = -1.0;
             }
-            if (e.shock_prob > 0.0 && now_t >= e.shock_until_t - 1e-9) {
-                e.shock_prob = 0.0;
-                e.shock_until_t = -1.0;
+            if (!e.shock_events.empty()) {
+                size_t w = 0;
+                double p_no_sh = 1.0;
+                for (size_t i = 0; i < e.shock_events.size(); ++i) {
+                    if (e.shock_events[i].t > now_t + 1e-9) {
+                        if (w != i) e.shock_events[w] = e.shock_events[i];
+                        p_no_sh *= (1.0 - e.shock_events[w].v);
+                        ++w;
+                    }
+                }
+                e.shock_events.resize(w);
+                e.shock_prob = (w > 0) ? (1.0 - p_no_sh) : 0.0;
             }
         };
         auto enemy_live_ele_ail_prob = [](const CampEnemy& e, double now_t) -> double {
@@ -5859,8 +5869,16 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             for (const auto& ig : e.ignites) {
                 if (ig.t + 5.0 > now_t + 1e-9) return 1.0;
             }
-            if (e.shock_prob > 0.0 && now_t < e.shock_until_t - 1e-9) {
-                return std::clamp(e.shock_prob, 0.0, 1.0);
+            if (!e.shock_events.empty()) {
+                double p_no_sh = 1.0;
+                bool any_sh = false;
+                for (const auto& se : e.shock_events) {
+                    if (se.t > now_t + 1e-9) {
+                        p_no_sh *= (1.0 - se.v);
+                        any_sh = true;
+                    }
+                }
+                if (any_sh) return std::clamp(1.0 - p_no_sh, 0.0, 1.0);
             }
             return 0.0;
         };
@@ -6682,8 +6700,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             expire_cl_ailments(e, t_cur);
                             double p_sh = shock_chance_cpp(l_base_e, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
                             if (p_sh > 0.0) {
-                                e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
-                                e.shock_until_t = std::max(e.shock_until_t, t_cur + in->cl_shock_dur_s);
+                                e.shock_events.push_back({t_cur + in->cl_shock_dur_s, p_sh});
+                                double p_no_sh = 1.0;
+                                for (const auto& se : e.shock_events) p_no_sh *= (1.0 - se.v);
+                                e.shock_prob = 1.0 - p_no_sh;
                             }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_b > 0.0) {
@@ -6839,8 +6859,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             expire_cl_ailments(e, t_cur);
                             double p_sh = shock_chance_cpp(l_base, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
                             if (p_sh > 0.0) {
-                                e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
-                                e.shock_until_t = std::max(e.shock_until_t, t_cur + in->cl_shock_dur_s);
+                                e.shock_events.push_back({t_cur + in->cl_shock_dur_s, p_sh});
+                                double p_no_sh = 1.0;
+                                for (const auto& se : e.shock_events) p_no_sh *= (1.0 - se.v);
+                                e.shock_prob = 1.0 - p_no_sh;
                             }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_s > 0.0) {
