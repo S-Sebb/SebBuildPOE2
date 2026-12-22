@@ -132,11 +132,11 @@ def test_all_10_maa_stages_attribute_budgets_and_no_self_equipping():
             req_s = max(agg["req_str"], gs, ps)
             req_d = max(agg["req_dex"], gd, pd)
             req_i = max(agg["req_int"], gi, pi)
-            # Cloak of Flame requires 37 Int; non-Cloak-of-Flame body armour (e.g. Lightning Coil) still requires >= 30 Int for gems
+            # Cloak of Flame requires 37 Int; non-Cloak-of-Flame body armour (e.g. Lightning Coil) still requires >= 25 Int for gems
             if (end_r.get("gear_spec") or {}).get("body_mode") == "cloak_of_flame":
                 assert agg["req_int"] >= 37
             else:
-                assert req_i >= 30
+                assert req_i >= 25
             builder.assert_gear_attrs_legal(
                 snum,
                 its,

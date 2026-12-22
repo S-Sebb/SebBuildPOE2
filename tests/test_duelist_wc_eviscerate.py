@@ -2242,24 +2242,83 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
         r_cpp["offense"]["sustain_detail"]["avg_eff_leech_s"], abs=1e-9
     )
 
-    # (b) Clear Engage with `Rapid Attacks II + Rage III` grants AT MOST 1 Rage gain (+5) per cast (NOT 2 = +10!)
-    #     within the 0.50s ICD window, AND boss Engage gets +5 Rage from `Rage III`!
+    # Standalone Python-path checks (fail immediately if Python Engage leech is zeroed OR 3 Engage hits are combined
+    # before Armour, independent of C++17!).
     _, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
 
-    def _sim_late(bp_in, *, jewels=jw_l):
+    def _sim_late(bp_in, *, jewels=jw_l, items=it_l):
         return eng.simulate_v3_build_tier(
             bp_in,
             "late",
             fixed_alloc_nodes=late["alloc_nodes"],
             ws1_nodes_override=late.get("weapon_set_1_nodes"),
             ws2_nodes_override=late.get("weapon_set_2_nodes"),
-            items_override=it_l,
+            items_override=items,
             jewel_loadout=jewels,
             disconnected_nodes=disc_l or None,
             amulet_anoint=late["anoint_name"],
             enforce_price_cap=False,
             impale_max_states=16,
         )
+
+    monkeypatch.setattr(eng, "_USE_CPP_EVENT_PASS", False)
+    orig_eng_s = dict(eng.ENGAGE_STRIKE_PCT)
+    orig_eng_e = dict(eng.ENGAGE_EXPL_PCT)
+    # 1) Python separate nonlinear Armour mitigation: combining 2x0.65 strikes + explosion before Armour raises DPS!
+    r_py_sep = _sim_late(bp_l)
+    monkeypatch.setattr(eng, "ENGAGE_STRIKE_PCT", {k: 0.0 for k in orig_eng_s})
+    monkeypatch.setattr(eng, "ENGAGE_EXPL_PCT", {k: 2.0 * 0.65 * orig_eng_s[k] + orig_eng_e[k] for k in orig_eng_e})
+    r_py_comb = _sim_late(bp_l)
+    monkeypatch.setattr(eng, "ENGAGE_STRIKE_PCT", orig_eng_s)
+    monkeypatch.setattr(eng, "ENGAGE_EXPL_PCT", orig_eng_e)
+    assert int(r_py_sep["offense"]["exp"]["steady_state_dps"]) < int(r_py_comb["offense"]["exp"]["steady_state_dps"]), (
+        "Python Engage must mitigate 2 strikes + explosion separately through nonlinear Armour"
+    )
+
+    # 2) Python Engage leech > 0 in unsaturated regime (zeroing Python `lp_g = 0.0` MUST fail this test!).
+    it_low = copy.deepcopy(it_l)
+    for _it_x in it_low:
+        if "weapon" in _it_x.slot.lower():
+            _it_x.computed_local = {
+                **_it_x.computed_local,
+                "phys_min": 1.0,
+                "phys_max": 2.0,
+                "cold_min": 0.0,
+                "cold_max": 0.0,
+                "fire_min": 0.0,
+                "fire_max": 0.0,
+                "light_min": 0.0,
+                "light_max": 0.0,
+                "pdps": 1.5,
+                "total_dps": 1.5,
+            }
+        _it_x.computed_global = {
+            k: (
+                0.0
+                if ("flat_phys" in k or "flat_ele" in k or "flat_cold" in k or "flat_fire" in k or "flat_light" in k)
+                else (8.0 if "leech" in k.lower() else v)
+            )
+            for k, v in _it_x.computed_global.items()
+        }
+    r_py_leech_norm = _sim_late(bp_l, jewels=[], items=it_low)
+    monkeypatch.setattr(eng, "ENGAGE_STRIKE_PCT", {k: 0.0 for k in orig_eng_s})
+    monkeypatch.setattr(eng, "ENGAGE_EXPL_PCT", {k: 0.0 for k in orig_eng_e})
+    r_py_leech_zero = _sim_late(bp_l, jewels=[], items=it_low)
+    monkeypatch.setattr(eng, "ENGAGE_STRIKE_PCT", orig_eng_s)
+    monkeypatch.setattr(eng, "ENGAGE_EXPL_PCT", {k: v * 10.0 for k, v in orig_eng_e.items()})
+    r_py_leech_big = _sim_late(bp_l, jewels=[], items=it_low)
+    monkeypatch.setattr(eng, "ENGAGE_EXPL_PCT", orig_eng_e)
+    monkeypatch.setattr(eng, "_USE_CPP_EVENT_PASS", True)
+    assert float(r_py_leech_norm["offense"]["sustain_detail"]["avg_eff_leech_s"]) > float(
+        r_py_leech_zero["offense"]["sustain_detail"]["avg_eff_leech_s"]
+    )
+    assert (
+        float(r_py_leech_big["offense"]["sustain_detail"]["avg_eff_leech_s"])
+        > float(r_py_leech_zero["offense"]["sustain_detail"]["avg_eff_leech_s"]) + 1.0
+    )
+
+    # (b) Clear Engage with `Rapid Attacks II + Rage III` grants AT MOST 1 Rage gain (+5) per cast (NOT 2 = +10!)
+    #     within the 0.50s ICD window, AND boss Engage gets +5 Rage from `Rage III`!
 
     bp_ce_plain = dataclasses.replace(
         bp_l,
@@ -2298,6 +2357,30 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     assert float(r_rd_cdr2["travel_skill"]["rd_cd_s"]) < float(r_rd_cdr1["travel_skill"]["rd_cd_s"])
     assert float(r_rd_cdr1["travel_skill"]["rd_cd_s"]) < float(r_rd_none["travel_skill"]["rd_cd_s"])
 
+    # Cooldown Recovery I (+30% CDR + 130% cost mult) on Blade Conduit AND Sniper's Mark!
+    r_bc_none = _sim_late(dataclasses.replace(bp_l, use_blade_conduit=True, bc_supports=()))
+    r_bc_cdr1 = _sim_late(dataclasses.replace(bp_l, use_blade_conduit=True, bc_supports=("Cooldown Recovery I",)))
+    assert int(r_bc_cdr1["offense"]["std"]["steady_state_dps"]) > int(r_bc_none["offense"]["std"]["steady_state_dps"])
+    assert float(r_bc_cdr1["offense"]["exp"]["cost_per_s"]) > float(r_bc_none["offense"]["exp"]["cost_per_s"])
+
+    r_sm_none = _sim_late(dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=()))
+    r_sm_cdr1 = _sim_late(
+        dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Cooldown Recovery I",))
+    )
+    r_sm_cdr2 = _sim_late(
+        dataclasses.replace(bp_l, use_smark=True, use_ws3_greentusk=False, smark_supports=("Cooldown Recovery II",))
+    )
+    assert (
+        int(r_sm_none["offense"]["std"]["steady_state_dps"])
+        < int(r_sm_cdr1["offense"]["std"]["steady_state_dps"])
+        < int(r_sm_cdr2["offense"]["std"]["steady_state_dps"])
+    )
+    assert (
+        int(r_sm_none["offense"]["sustain_detail"]["smark_casts_48cyc"])
+        < int(r_sm_cdr1["offense"]["sustain_detail"]["smark_casts_48cyc"])
+        < int(r_sm_cdr2["offense"]["sustain_detail"]["smark_casts_48cyc"])
+    )
+
     # (b3) Dynamic War Banner Glory threshold in top-left zh-TW guide (`滿50榮耀放戰旗` with Daresso's Passion!)
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -2326,9 +2409,25 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     g_plain = B._build_stage_guide_zh(9, sbar_wb_plain, end_r=late, sp_cap=100)
     assert "滿100榮耀放戰旗" in g_plain
 
-    # (c) Blocker #1 + R2: Shipped Late & Chase clear >= 75% against BOTH `wb_berserk_vit2` + `Sandblast` challengers
-    #     AND their full `damage_optimum_ref` (Std, Exp, Clear)!
-    wb_bar = ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"]
+    # Chase `Zerphi's Infamy` on Sandblast must still surface 150-Glory text even when Meginord's Pride is on Worldcutter!
+    sbar_chase_zerphi = [
+        ("Worldcutter", ["Meginord's Pride", "Burgeon II", "Close Combat II", "Rakiata's Flow", "Heft"], ""),
+        ("Sandblast", ["Zerphi's Infamy", "Close Combat II", "Heavy Swing", "Brutality II", "Heft"], ""),
+        ("Cyclone", ["Burgeon II", "Blazing Critical", "Rage III"], ""),
+        ("Sand Scour", ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft"], ""),
+        ("Rending Dash", ["Rapid Attacks II", "Cooldown Recovery II", "Rage III"], ""),
+        ("Infernal Cry", ["Cooldown Recovery II", "Raging Cry", "Efficiency II", "Mobility"], ""),
+        ("War Banner", ["Daresso's Passion", "Magnified Area II"], ""),
+        ("Berserk", [], ""),
+        ("Herald of Blood", ["Maim"], ""),
+        ("Engage", ["Rapid Attacks II", "Rage III"], ""),
+    ]
+    g_ch_z = B._build_stage_guide_zh(10, sbar_chase_zerphi, end_r=saved_maa_results["chase"], sp_cap=162)
+    assert "150榮耀" in g_ch_z and "天切30" in g_ch_z
+
+    # (c) Blocker #1 + R2/R3: Shipped Late & Chase clear >= 75% against BOTH `wb_berserk_vit2` + `Sandblast`
+    #     pure-boss challengers (incl. GPT/Claude R3 Cyclone 5L & Battle Trance Sevira/AC2) AND full `damage_optimum_ref`!
+    wb_bar_nopd = ["Daresso's Passion", "Magnified Area II"]
     sb_bar = ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Rageforged II"]
     bb_bar = ["Rapid Attacks II", "Open Wound", "Heft", "Brutality II"]
     late_ship = saved_maa_results["late"]
@@ -2342,13 +2441,14 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
             "use_smark": True,
             "use_rending_dash": False,
             "use_bloodied_blade": True,
+            "use_slicing_winds": False,
             "map_charge_route": "none",
         },
         ss_override={
-            "War Banner": wb_bar,
+            "War Banner": wb_bar_nopd,
             "Sandblast": sb_bar,
             "Bloodied Blade": bb_bar,
-            "Cyclone": ["Brutality II" if s == "Burgeon II" else s for s in late_ship["searched_supports"]["Cyclone"]],
+            "Cyclone": ["Brutality II", "Rage III", "Close Combat II", "Heft", "Momentum"],
         },
         anoint_override="Honed Blade",
         drop_travel=False,
@@ -2358,7 +2458,6 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     assert float(late_ship["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(r_l_chal["offense"]["exp"]["eff_dps_32m"])
 
     chase_ship = saved_maa_results["chase"]
-    p_c_cyc = ["Close Combat II" if s == "Mobility" else s for s in chase_ship["searched_supports"]["Cyclone"]]
     p_c_chal = opt._make_fc_variant_payload(
         copy.deepcopy(chase_ship),
         sp_pre="hob_wb_berserk_vit2",
@@ -2366,7 +2465,7 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
         rot_override={"use_sandblast": True, "use_smark": False, "use_rending_dash": False, "map_charge_route": "none"},
         opt_override={"use_blood_rage": False},
         ss_override={
-            "War Banner": wb_bar,
+            "War Banner": wb_bar_nopd,
             "Sandblast": sb_bar,
             "Worldcutter": [
                 "Close Combat II",
@@ -2375,10 +2474,11 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
                 "Concentrated Area",
                 "Combo Finisher II",
             ],
-            "Cyclone": p_c_cyc,
+            "Cyclone": ["Sevira's Devotion", "Ancestral Call II", "Rage III", "Close Combat II", "Heft"],
+            "Sand Scour": ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft", "Blazing Critical"],
         },
-        anoint_override="Honed Blade",
-        drop_travel=False,
+        anoint_override="Battle Trance",
+        drop_travel=True,
     )
     r_c_chal, *_ = opt._replay_tier("chase", p_c_chal, impale_max_states=32)
     assert float(chase_ship["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(r_c_chal["offense"]["std"]["eff_dps_32m"])
@@ -2522,11 +2622,14 @@ def test_deep_audit_p2_campaign_cdr_no_dead_blood_rage_and_export_invariants(
     assert "Stone Charm" in xml_txt
     for stage_id in ("9", "10"):
         sset = next(s for s in root.findall(".//Skills/SkillSet") if str(s.attrib.get("id", "")) == stage_id)
-        for sk_nm in ("Herald of Blood", "Berserk"):
-            sk_el = next(
+        for sk_nm in ("Herald of Blood", "Berserk", "War Banner"):
+            sk_matches = [
                 sk for sk in sset.findall("Skill") if any(g.attrib.get("nameSpec") == sk_nm for g in sk.findall("Gem"))
-            )
-            assert sk_el.attrib.get("set3") == "true", f"SkillSet {stage_id} {sk_nm} not enabled on WS3!"
+            ]
+            if sk_nm == "Berserk":
+                assert sk_matches, f"SkillSet {stage_id} missing Berserk!"
+            for sk_el in sk_matches:
+                assert sk_el.attrib.get("set3") == "true", f"SkillSet {stage_id} {sk_nm} not enabled on WS3!"
         eng_el = next(
             sk for sk in sset.findall("Skill") if any(g.attrib.get("nameSpec") == "Engage" for g in sk.findall("Gem"))
         )
@@ -2553,3 +2656,22 @@ def test_deep_audit_p2_campaign_cdr_no_dead_blood_rage_and_export_invariants(
     assert "破碎護甲" not in chase_raw
     chase_desc = str(json.loads(chase_raw)["description"])
     assert "III 綠牙交鋒" in chase_desc and "{套裝 I 清怪：}" not in chase_desc
+
+    # 6. Exact travel-node parity (`38707` and ALL WS1+WS2 travel nodes match between JSON and exported PoB2 XML!).
+    specs = root.findall(".//Tree/Spec")
+    for tier_k, spec_idx in (("late", 8), ("chase", 9)):
+        row_t = saved_maa_results[tier_k]
+        json_travel = {**dict(row_t.get("ws1_travel_allocs") or {}), **dict(row_t.get("travel_allocs") or {})}
+        spec_el = specs[spec_idx]
+        xml_travel: dict[str, str] = {}
+        ao_el = spec_el.find("./Overrides/AttributeOverride")
+        assert ao_el is not None, f"{tier_k} XML missing AttributeOverride"
+        for attr_k, xml_attr in (("str", "strNodes"), ("dex", "dexNodes"), ("int", "intNodes")):
+            for nid in (ao_el.attrib.get(xml_attr) or "").split(","):
+                nid_s = nid.strip()
+                if nid_s:
+                    xml_travel[nid_s] = attr_k
+        for nid, attr in json_travel.items():
+            assert xml_travel.get(nid) == attr, (
+                f"{tier_k} travel node {nid} mismatch: json={attr!r} vs xml={xml_travel.get(nid)!r}"
+            )

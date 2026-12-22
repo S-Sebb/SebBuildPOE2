@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 100/162：}鮮血之捷＋狂戰\n<rgb(255, 220, 110)>{塗油：}巨獸｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒／I 突刺補球→I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{澤佛伊：}其他技能耗血千點集 50 榮耀",
+  "description": "<rgb(255, 220, 110)>{精魂 97/162：}戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}生命脈輪｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒／I 突刺補球→I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}天切30／沙暴150榮耀(他技耗血集澤佛伊)",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -67,6 +67,15 @@
       ]
     },
     {
+      "id": "area_attacks17",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
       "id": "marauder_brute_notable1",
       "level_interval": [
         1,
@@ -79,7 +88,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "armour5",
@@ -211,15 +220,6 @@
       ]
     },
     {
-      "id": "attack_speed14",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
-    },
-    {
       "id": "strength2",
       "level_interval": [
         1,
@@ -240,7 +240,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "criticals70",
@@ -260,15 +260,6 @@
     },
     {
       "id": "criticals25_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
-    },
-    {
-      "id": "melee56",
       "level_interval": [
         1,
         100
@@ -298,6 +289,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks30",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "criticals68",
@@ -760,7 +760,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "attributes30_",
@@ -844,7 +844,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist106_",
@@ -1126,7 +1126,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gems/SupportGemAtaluiBloodletting",
           "level_interval": [
             1,
             100
@@ -1164,7 +1164,7 @@
       "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(105, 220, 135)>{王戰輸出／拔穿刺：}鎖套裝 II 轉 1 秒疊滿 8 連擊並拔出穿刺（清怪缺球時可補轉集盛怒）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -1185,7 +1185,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMobility",
+          "id": "Metadata/Items/Gem/SupportGemAncestralCallTwo",
           "level_interval": [
             1,
             100
@@ -1235,6 +1235,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1266,6 +1273,20 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1286,13 +1307,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemRagingCry",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemTireless",
           "level_interval": [
             1,
             100
@@ -1330,14 +1344,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gems/SupportGemHourglass",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
@@ -1360,36 +1374,15 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{70 精魂（本體 30＋活力 II 40）：}19% 失血爆炸清怪、提流血幅度並每秒回復 2% 最大生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{67 精魂（20% 品質）（含活力 II 40 精魂，每秒回 2% 生命）：}串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "id": "Metadata/Items/Gem/SupportGemDaressosPassion",
           "level_interval": [
             1,
             100
@@ -1510,7 +1503,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：薩卡瓦爾的天空符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%"
+      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：完美鍛鐵符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%"
     },
     {
       "inventory_id": "Helm1",
@@ -1562,7 +1555,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有項鍊（太陽護身符）\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：巨獸"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有項鍊（太陽護身符）\n基底詞綴：+13 精魂\n+136 最大生命；+49 精魂；最大生命提高 6%；所有近戰技能等級 +3；暴擊傷害加成提高 34%；+20 點全部能力值\n塗油：生命脈輪"
     },
     {
       "inventory_id": "Ring1",

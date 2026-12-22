@@ -198,11 +198,13 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
     assert bp_default.flashy_effects == []
 
     p_late = _base_late(saved_maa_results)
+    p_late["anoint_name"] = "Reaving"
     p_late["gear_spec"] = {
         **p_late["gear_spec"],
         "amulet_mode": "rare_melee_spirit_attr",
         "ring2_mode": "bereks_grip",
         "belt_mode": "rare_heavy",
+        "use_ws3_greentusk": False,
         "special_variants": (),
     }
     p_late["clear_skill_mode"] = "cyclone"
@@ -1384,7 +1386,7 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
             bp_try,
             "late",
             fixed_alloc_nodes=nodes if nodes is not None else r_late["alloc_nodes"],
-            travel_allocs_override=r_late.get("travel_allocs"),
+            travel_allocs_override=None,
             ws2_nodes_override=r_late.get("weapon_set_2_nodes"),
             ws1_nodes_override=r_late.get("weapon_set_1_nodes"),
             items_override=items if items is not None else items_late,

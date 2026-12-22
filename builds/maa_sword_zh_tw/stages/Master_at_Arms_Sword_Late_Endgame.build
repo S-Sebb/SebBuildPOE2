@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局後期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/30e2e",
-  "description": "<rgb(255, 220, 110)>{精魂 100/100：}鮮血之捷＋耗損＋狂戰\n<rgb(255, 220, 110)>{塗油：}精準果斷｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}III 綠牙交鋒補球→I 剔骨＋風切居合\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{狂戰注意：}未流失盛怒每秒扣血，請保持偷取",
+  "description": "<rgb(255, 220, 110)>{精魂 97/100：}鮮血之捷＋戰爭之旗＋狂戰\n<rgb(255, 220, 110)>{塗油：}精準果斷｜專精 I 毀滅／II 惡意\n<rgb(255, 105, 105)>{清怪：}套裝 III 綠牙交鋒補球→套裝 I 剔骨\n<rgb(105, 220, 135)>{套裝 II 打王：}III綠牙交鋒→旋風8連→沙塵\n<rgb(105, 220, 135)>{王戰爆發：}戰吼→滅世天切\n<orange>{榮耀：}滿50榮耀放戰旗；狂戰未流失扣血",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -131,7 +131,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "armour5",
@@ -294,7 +294,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "minion_attack2",
@@ -671,7 +671,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks6__",
@@ -850,7 +850,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "attributes30_",
@@ -939,7 +939,7 @@
         100
       ],
       "weapon_set": 2,
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "physical29",
@@ -954,7 +954,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "strength80",
@@ -1318,14 +1318,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
@@ -1349,14 +1349,14 @@
       "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(105, 220, 135)>{王戰輸出／拔穿刺：}鎖套裝 II 轉 1 秒疊滿 8 連擊並拔出穿刺（清怪缺球時可補轉集盛怒）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1364,6 +1364,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemAncestralCallTwo",
           "level_interval": [
             1,
             100
@@ -1418,7 +1425,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王賦能：}冷卻好即施放，賦能滅世天切並附額外火焰傷，串狂怒戰吼補盛怒。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "id": "Metadata/Items/Gem/SupportGemTireless",
           "level_interval": [
             1,
             100
@@ -1486,13 +1493,21 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{30 精魂：}對稀有與傳奇敵人隨存在時間累加擊中傷害，長戰斬殺。",
-      "support_skills": []
+      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{27 精魂（20% 品質）：}串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemDaressosPassion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     },
     {
       "id": "Metadata/Items/Gems/SkillGemEviscerate",
@@ -1556,44 +1571,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemSlicingWinds",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<green>{消耗狂怒球：}強化劍類武器附加物理傷害，攻擊時釋放 4 公尺錐形風波並附加風刃。",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100

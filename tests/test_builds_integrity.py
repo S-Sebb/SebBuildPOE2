@@ -431,6 +431,12 @@ def test_maa_pack_schema_zh_clean_and_legality():
         "Master_at_Arms_Sword_Chase.build",
     ]
     id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
+    id_to_sup_name = {
+        **id_to_sup_name,
+        # Priority-1 `data/poe2db_1.0/Ancestral_Boost_sup.txt:38` (`Ancestral Call II SupportGemAncestralCallTwo`)
+        "Metadata/Items/Gem/SupportGemAncestralCall": "Ancestral Call I",
+        "Metadata/Items/Gem/SupportGemAncestralCallTwo": "Ancestral Call II",
+    }
 
     def _vis_cols(ln: str) -> int:
         plain_ln = re.sub(r"<[^>]+>", "", ln).replace("{", "").replace("}", "")

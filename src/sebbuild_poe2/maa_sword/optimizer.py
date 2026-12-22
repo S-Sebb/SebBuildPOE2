@@ -11854,6 +11854,14 @@ def _replay_tier(
         map_charge_route=str(rot_f.get("map_charge_route") or payload.get("map_charge_route") or "none"),
         gear_profile=str(payload.get("arch_id") or ""),
     )
+    _tr_ov_raw = payload.get("travel_allocs")
+    if isinstance(_tr_ov_raw, Mapping):
+        _tr_ov_merged: dict[str, str] | None = {
+            **{str(k): str(v) for k, v in (payload.get("ws1_travel_allocs") or {}).items()},
+            **{str(k): str(v) for k, v in _tr_ov_raw.items()},
+        }
+    else:
+        _tr_ov_merged = None
     r_chk = v4.simulate_v3_build_tier(
         bp_rep,
         tier,
@@ -11866,7 +11874,7 @@ def _replay_tier(
         impale_max_states=impale_max_states,
         amulet_anoint=anoint,
         enforce_price_cap=bool(jwls),
-        travel_allocs_override=payload.get("travel_allocs"),
+        travel_allocs_override=_tr_ov_merged,
         include_stress_replay=stress,
         _allow_disconnected_probe=marginal_probe,
         _ehp_only_probe=ehp_only_probe,
@@ -14892,6 +14900,7 @@ def _make_fc_variant_payload(
         p["clear_cyclone_ws1"] = True
     if drop_travel:
         p.pop("travel_allocs", None)
+        p.pop("ws1_travel_allocs", None)
     if clear_skill_mode is not None:
         p["clear_skill_mode"] = str(clear_skill_mode)
     if ss_override:
@@ -15143,8 +15152,343 @@ _CYC_POLISH_SUPPORTS: tuple[str, ...] = (
     "Ancestral Call II",
     "Magnified Area II",
     "Mobility",
+    "Blazing Critical",
+    "Sevira's Devotion",
 )
 _CYC_POLISH_SEEDS = 6
+
+# Exhaustive legal 1-gem support candidate pools per active skill for both Boss Reference and Finalist coordinate sweeps.
+# Excludes `Haemocrystals` on `Eviscerate` intentionally so unrelated flashy-tag bonuses cannot distort Eviscerate links.
+_MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
+    "Worldcutter": (
+        "Combo Finisher II",
+        "Burgeon II",
+        "Close Combat II",
+        "Brutality II",
+        "Pure Brutality",
+        "Concentrated Area",
+        "Heavy Swing",
+        "Heft",
+        "Rageforged II",
+        "Supercritical",
+        "Execute II",
+        "Open Wound",
+        "Impale",
+        "Blazing Critical",
+        "Vampirism",
+        "Rage III",
+        "Rapid Attacks II",
+        "Meginord's Pride",
+        "Zerphi's Infamy",
+        "Rakiata's Flow",
+        "Atalui's Bloodletting",
+        "Uruk's Smelting",
+        "Vorana's Siege",
+        "Magnified Area II",
+        "Efficiency II",
+        "Hourglass",
+        "Culmination II",
+        "Overextend",
+        "Pinpoint Critical",
+        "Sevira's Devotion",
+    ),
+    "Cyclone": (
+        "Close Combat II",
+        "Rageforged II",
+        "Momentum",
+        "Burgeon II",
+        "Rage III",
+        "Brutality II",
+        "Pure Brutality",
+        "Rapid Attacks II",
+        "Heft",
+        "Heavy Swing",
+        "Elemental Armament II",
+        "Lightning Attunement",
+        "Fire Attunement",
+        "Cold Attunement",
+        "Ancestral Call II",
+        "Magnified Area II",
+        "Mobility",
+        "Supercritical",
+        "Blazing Critical",
+        "Sevira's Devotion",
+        "Vorana's Siege",
+        "Efficiency II",
+        "Meginord's Pride",
+        "Zerphi's Infamy",
+        "Tear",
+        "Fan The Flames II",
+    ),
+    "Sandblast": (
+        "Close Combat II",
+        "Heavy Swing",
+        "Brutality II",
+        "Pure Brutality",
+        "Concentrated Area",
+        "Heft",
+        "Rageforged II",
+        "Execute II",
+        "Open Wound",
+        "Impale",
+        "Magnified Area II",
+        "Supercritical",
+        "Blazing Critical",
+        "Sevira's Devotion",
+        "Rapid Attacks II",
+        "Rage III",
+        "Zerphi's Infamy",
+        "Uruk's Smelting",
+        "Hourglass",
+        "Efficiency II",
+    ),
+    "Sand Scour": (
+        "Rapid Attacks II",
+        "Brutality II",
+        "Pure Brutality",
+        "Perpetual Charge",
+        "Heft",
+        "Heavy Swing",
+        "Close Combat II",
+        "Blazing Critical",
+        "Open Wound",
+        "Rage III",
+        "Rageforged II",
+        "Efficiency II",
+        "Meginord's Pride",
+        "Zerphi's Infamy",
+        "Sevira's Devotion",
+    ),
+    "Bloodied Blade": (
+        "Rapid Attacks II",
+        "Open Wound",
+        "Heft",
+        "Brutality II",
+        "Pure Brutality",
+        "Close Combat II",
+        "Blazing Critical",
+        "Heavy Swing",
+        "Rage III",
+        "Rageforged II",
+        "Efficiency II",
+        "Meginord's Pride",
+        "Zerphi's Infamy",
+        "Sevira's Devotion",
+    ),
+    "Infernal Cry": (
+        "Cooldown Recovery II",
+        "Cooldown Recovery I",
+        "Tireless",
+        "Raging Cry",
+        "Efficiency II",
+        "Mobility",
+        "Zerphi's Infamy",
+        "Echoing Cry",
+    ),
+    "War Banner": (
+        "Daresso's Passion",
+        "Prolonged Duration II",
+        "Prolonged Duration I",
+        "Magnified Area II",
+    ),
+    "Engage": (
+        "Rapid Attacks II",
+        "Rage III",
+        "Mobility",
+        "Efficiency II",
+        "Heavy Swing",
+        "Ancestral Advantage",
+        "Charge Profusion I",
+    ),
+    "Rending Dash": (
+        "Rapid Attacks II",
+        "Cooldown Recovery II",
+        "Cooldown Recovery I",
+        "Rage III",
+        "Momentum",
+        "Mobility",
+        "Heft",
+        "Close Combat II",
+        "Brutality II",
+        "Efficiency II",
+        "Blazing Critical",
+        "Meginord's Pride",
+        "Uruk's Smelting",
+        "Exploit Weakness",
+    ),
+    "Eviscerate": (
+        "Heavy Swing",
+        "Close Combat II",
+        "Rageforged II",
+        "Brutality II",
+        "Pure Brutality",
+        "Heft",
+        "Supercritical",
+        "Rage III",
+        "Perpetual Charge",
+        "Heightened Charges",
+        "Vampirism",
+        "Blazing Critical",
+        "Rapid Attacks II",
+        "Atalui's Bloodletting",
+        "Meginord's Pride",
+        "Zerphi's Infamy",
+        "Sevira's Devotion",
+    ),
+    "Slicing Winds": (
+        "Brutality II",
+        "Prolonged Duration II",
+        "Heft",
+        "Execute II",
+        "Close Combat II",
+        "Heavy Swing",
+        "Concentrated Area",
+        "Magnified Area II",
+        "Efficiency II",
+    ),
+    "Sniper's Mark": (
+        "Cooldown Recovery II",
+        "Cooldown Recovery I",
+        "Eternal Mark",
+        "Efficiency II",
+        "Mobility",
+    ),
+    "Blade Conduit": (
+        "Cooldown Recovery II",
+        "Cooldown Recovery I",
+        "Rapid Attacks II",
+        "Prolonged Duration II",
+        "Magnified Area II",
+        "Mobility",
+        "Efficiency II",
+    ),
+}
+_LATE_OVER_CAP_LINEAGE: frozenset[str] = frozenset({"Atalui's Bloodletting", "Rakiata's Flow", "Zerphi's Infamy"})
+
+
+def _support_bar_legality_ok(skill_name: str, bar: Sequence[str]) -> bool:
+    """Fast local check for support category exclusivity, Meginord/Zerphi rules, and host skill-type match."""
+    from sebbuild_poe2.core import gem_meta as GM
+    from sebbuild_poe2.maa_sword import builder as B
+
+    if len(bar) > 5 or len(set(bar)) != len(bar):
+        return False
+    if skill_name == "Eviscerate" and "Haemocrystals" in bar:
+        return False
+    sset = set(bar)
+    if "Meginord's Pride" in sset and "Zerphi's Infamy" in sset:
+        return False
+    if skill_name == "Sandblast" and "Meginord's Pride" in sset:
+        return False
+    if "Vampirism" in sset and (sset & {"Ancestral Call I", "Ancestral Call II", "Silas' Hunger"}):
+        return False
+    all_gm = GM.load_all_gem_meta()
+    host_m = all_gm.get(skill_name)
+    seen_cats: set[str] = set()
+    for sn in bar:
+        inf = B.GEM_INFO.get(sn)
+        if inf is None:
+            return False
+        for c in inf["cats"]:
+            if c in seen_cats:
+                return False
+            seen_cats.add(c)
+        sup_m = all_gm.get(sn)
+        if sup_m is None:
+            return False
+        if host_m is not None and GM._support_matches_host_skill_types(host_m, sup_m) is False:
+            return False
+    return True
+
+
+def _generate_1gem_support_neighbors(
+    tier: str,
+    payload: Mapping[str, object],
+    res: Mapping[str, object] | None = None,
+) -> list[tuple[str, str, list[str]]]:
+    """Generate every legal single-gem support edit `(tag, skill_name, new_bar)` (replace / append / drop)
+    across all currently active/socketed skills, enforcing category exclusivity, Lineage Limit: 1, and host tags."""
+    from sebbuild_poe2.core import gem_meta as GM
+
+    all_gm = GM.load_all_gem_meta()
+    ss_map = dict((res or payload).get("searched_supports") or {})  # type: ignore[arg-type]
+    slots_info = (res or payload).get("skill_gem_slots") or {}
+    socketed = list(slots_info.get("socketed") or ()) if isinstance(slots_info, Mapping) else []
+    if not socketed:
+        rf = ((res or payload).get("manual_actions") or {}).get("rotation_flags") or {}
+        socketed = ["Worldcutter", "Cyclone", "Sand Scour", "Infernal Cry"]
+        if rf.get("use_bloodied_blade"):
+            socketed.append("Bloodied Blade")
+        if rf.get("use_sandblast"):
+            socketed.append("Sandblast")
+        if rf.get("use_smark"):
+            socketed.append("Sniper's Mark")
+        if rf.get("use_rending_dash"):
+            socketed.append("Rending Dash")
+        if rf.get("use_blade_conduit"):
+            socketed.append("Blade Conduit")
+        if rf.get("use_slicing_winds"):
+            socketed.append("Slicing Winds")
+        if str((res or payload).get("clear_skill_mode") or "") == "eviscerate":
+            socketed.append("Eviscerate")
+        if bool(((res or payload).get("gear_spec") or {}).get("use_ws3_greentusk")):
+            socketed.append("Engage")
+        if "War Banner" in str((res or payload).get("spirit_preset") or "") or "wb" in str(
+            (res or payload).get("spirit_preset") or ""
+        ):
+            socketed.append("War Banner")
+
+    active_skills = [sk for sk in dict.fromkeys(socketed) if sk in _MAA_EXHAUSTIVE_1GEM_POOLS]
+    # Track which active skill currently owns each Lineage gem (`Limit: 1` across the entire build).
+    lineage_owner: dict[str, str] = {}
+    for sk in active_skills:
+        for sn in ss_map.get(sk) or ():
+            gm_s = all_gm.get(sn)
+            if gm_s is not None and gm_s.is_lineage:
+                lineage_owner[sn] = sk
+    for sk_extra in ("Berserk", "Herald of Blood", "Blink"):
+        for sn in ss_map.get(sk_extra) or ():
+            gm_s = all_gm.get(sn)
+            if gm_s is not None and gm_s.is_lineage:
+                lineage_owner[sn] = sk_extra
+
+    out: list[tuple[str, str, list[str]]] = []
+    seen_moves: set[tuple[str, tuple[str, ...]]] = set()
+    for sk in active_skills:
+        cur_bar = list(ss_map.get(sk) or ())
+        if not cur_bar and sk == "Engage":
+            cur_bar = ["Rapid Attacks II"]
+        pool = _MAA_EXHAUSTIVE_1GEM_POOLS[sk]
+        sk_tag = "".join(w[0].lower() for w in sk.split())
+
+        def _try_add(tag: str, cand: list[str], _sk: str = sk, _cur: list[str] = cur_bar) -> None:
+            key = (_sk, tuple(cand))
+            if key in seen_moves or cand == _cur:
+                return
+            if not _support_bar_legality_ok(_sk, cand):
+                return
+            seen_moves.add(key)
+            out.append((tag, _sk, cand))
+
+        # 1. Drop any single socket (when >= 1 support is socketed; keep >= 1 on main boss/clear skills unless utility)
+        if len(cur_bar) >= 2 or (len(cur_bar) == 1 and sk in ("War Banner", "Engage", "Rending Dash", "Infernal Cry")):
+            for idx in range(len(cur_bar)):
+                _try_add(f"{sk_tag}_drop{idx}", [*cur_bar[:idx], *cur_bar[idx + 1 :]])
+
+        # 2. Replace any single socket OR append into an open socket (`len < 5`)
+        for gem in pool:
+            if gem in cur_bar:
+                continue
+            if tier == "late" and gem in _LATE_OVER_CAP_LINEAGE:
+                continue
+            owner = lineage_owner.get(gem)
+            if owner is not None and owner != sk:
+                continue
+            if len(cur_bar) < 5:
+                _try_add(f"{sk_tag}_app_{gem[:5].lower()}", [*cur_bar, gem])
+            for idx in range(len(cur_bar)):
+                _try_add(f"{sk_tag}_r{idx}_{gem[:5].lower()}", [*cur_bar[:idx], gem, *cur_bar[idx + 1 :]])
+    return out
 
 
 def _cyc_bar_categories_ok(bar: Sequence[str]) -> bool:
@@ -18850,6 +19194,7 @@ def _expand_and_select_late_chase_fun_comfort(
                         "use_bloodied_blade": True,
                         "map_charge_route": "none",
                     },
+                    opt_override={"use_slicing_winds": False},
                     ss_override={
                         "War Banner": _wb_sb_wb_bar,
                         "Sandblast": _wb_sb_sb_bar_rf2,
@@ -18862,6 +19207,40 @@ def _expand_and_select_late_chase_fun_comfort(
                 ),
                 _wb_anc_tmpl,
             )
+            # R3 GPT/Claude Late boss reference seed: no Slicing Winds, 5L Cyclone [Brutality II, Rage III, Close Combat II, Heft, Momentum]
+            _late_cyc_5l_boss = ["Brutality II", "Rage III", "Close Combat II", "Heft", "Momentum"]
+            for _ltag, _lwb, _lan in (
+                ("cyc5l", _wb_sb_wb_bar, None),
+                ("cyc5l_hb", _wb_sb_wb_bar, "Honed Blade"),
+                ("cyc5l_hb_nopd", _wb_sb_wb_bar_nopd, "Honed Blade"),
+            ):
+                _enqueue(
+                    f"{_wb_anc_lbl}|boss_ref_late_{_ltag}",
+                    _make_variant_payload(
+                        _wb_anc_row,
+                        clear_skill_mode="cyclone",
+                        sp_pre="wb_berserk_vit2",
+                        gs_override={"use_ws3_greentusk": False},
+                        rot_override={
+                            "use_sandblast": True,
+                            "use_smark": True,
+                            "use_rending_dash": False,
+                            "use_bloodied_blade": True,
+                            "map_charge_route": "none",
+                        },
+                        opt_override={"use_slicing_winds": False},
+                        ss_override={
+                            "War Banner": _lwb,
+                            "Sandblast": _wb_sb_sb_bar_rf2,
+                            "Bloodied Blade": _wb_sb_bb_bar,
+                            "Cyclone": _late_cyc_5l_boss,
+                            **({"Worldcutter": _wb_wc_ca_br} if _wb_wc_ca_br else {}),
+                        },
+                        anoint_override=_lan,
+                        drop_travel=True,
+                    ),
+                    _wb_anc_tmpl,
+                )
             _enqueue(
                 f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_nosm",
                 _make_variant_payload(
@@ -19030,9 +19409,27 @@ def _expand_and_select_late_chase_fun_comfort(
                 "Concentrated Area",
                 "Combo Finisher II",
             ]
-            for _cb_tag, _cb_sb, _cb_an in (
-                ("cof_cc2_heft", _wb_sb_sb_bar, None),
-                ("cof_cc2_rf2_hb", _wb_sb_sb_bar_rf2, "Honed Blade"),
+            _chase_cyc_sev_ac2 = ["Sevira's Devotion", "Ancestral Call II", "Rage III", "Close Combat II", "Heft"]
+            _chase_ss_bc = ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft", "Blazing Critical"]
+            for _cb_tag, _cb_wb, _cb_sb, _cb_cyc, _cb_ss, _cb_an in (
+                ("cof_cc2_heft", _wb_sb_wb_bar, _wb_sb_sb_bar, _wb_cyc_cc2, None, None),
+                ("cof_cc2_rf2_hb", _wb_sb_wb_bar, _wb_sb_sb_bar_rf2, _wb_cyc_cc2, None, "Honed Blade"),
+                (
+                    "cof_bt_sev_ac2_rf2",
+                    _wb_sb_wb_bar_nopd,
+                    _wb_sb_sb_bar_rf2,
+                    _chase_cyc_sev_ac2,
+                    _chase_ss_bc,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_sev_ac2_heft",
+                    _wb_sb_wb_bar_nopd,
+                    _wb_sb_sb_bar,
+                    _chase_cyc_sev_ac2,
+                    _chase_ss_bc,
+                    "Battle Trance",
+                ),
             ):
                 _enqueue(
                     f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_{_cb_tag}",
@@ -19048,13 +19445,14 @@ def _expand_and_select_late_chase_fun_comfort(
                         },
                         opt_override={"use_blood_rage": False},
                         ss_override={
-                            "War Banner": _wb_sb_wb_bar,
+                            "War Banner": _cb_wb,
                             "Sandblast": _cb_sb,
                             "Worldcutter": _chase_wc_pure_boss,
-                            **({"Cyclone": _wb_cyc_cc2} if _wb_cyc_cc2 else {}),
+                            **({"Cyclone": _cb_cyc} if _cb_cyc else {}),
+                            **({"Sand Scour": _cb_ss} if _cb_ss else {}),
                         },
                         anoint_override=_cb_an,
-                        drop_travel=False,
+                        drop_travel=True,
                     ),
                     _wb_anc_tmpl,
                 )
@@ -19066,7 +19464,8 @@ def _expand_and_select_late_chase_fun_comfort(
         _thr = float(_prov_ref.threshold_frac)
         polish_seeds: list[tuple[float, str, list[str]]] = []
         for r_c, ok_c, lbl_c in fc_candidates_nomargin:
-            if not ok_c or str(r_c.get("clear_skill_mode") or "cyclone") != "cyclone":
+            # Do NOT skip Cyclone support polish on Eviscerate-clear candidates (they still use Cyclone for bossing!).
+            if not ok_c or not list(r_c.get("cyc_supports") or ()):
                 continue
             off_c = r_c.get("offense") or {}
             if float(off_c["std"]["eff_dps_32m"]) < _thr * float(_prov_meta["opt_boss_std"]):
@@ -19352,101 +19751,118 @@ def _expand_and_select_late_chase_fun_comfort(
     )
     n_round3 = len(tasks) - n_round2
 
-    # Pass-2 round 4: multi-skill coordinate polish on the top post-ascent finalists AND top clear/boss references
-    # (allows combining Worldcutter Concentrated Area + Rending Dash CDR2/Rage III + Engage Rage III + War Banner drop
-    # Prolonged Duration II; absorbs all evaluated legal candidates into `all_records_for_ref` BEFORE building the final
-    # `DamageOptimumRef` so the shipped winner is locally optimal and NEVER exceeds any reference!).
-    for _r4_iter in range(2):
-        _r4_start = len(tasks)
-        _r4_ref, _r4_meta = build_maa_damage_optimum_ref(
+    # Pass-2 round 4a: Exhaustive legal 1-gem support sweep on top Std/Exp Boss Reference candidates (until convergence)
+    # so `opt_boss_std` and `opt_boss_exp` are genuine 1-gem local optima across ALL active skills!
+    _swept_boss_lbls: set[str] = set()
+    for _rb_iter in range(7):
+        _rb_start = len(tasks)
+        _best_std_c: tuple[float, str, dict] | None = None
+        _best_exp_c: tuple[float, str, dict] | None = None
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c or lbl_c not in payload_of:
+                continue
+            off_c = r_c.get("offense") or {}
+            sv = float(off_c["std"]["eff_dps_32m"])
+            ev = float(off_c["exp"]["eff_dps_32m"])
+            if _best_std_c is None or sv > _best_std_c[0]:
+                _best_std_c = (sv, lbl_c, r_c)
+            if _best_exp_c is None or ev > _best_exp_c[0]:
+                _best_exp_c = (ev, lbl_c, r_c)
+        _rb_seeds: list[tuple[str, dict]] = []
+        for _cand_b in (_best_std_c, _best_exp_c):
+            if _cand_b is not None and _cand_b[1] not in _swept_boss_lbls:
+                _swept_boss_lbls.add(_cand_b[1])
+                _rb_seeds.append((_cand_b[1], _cand_b[2]))
+        if not _rb_seeds:
+            break
+        for _s_lbl, _r_s in _rb_seeds:
+            _p_s = payload_of[_s_lbl]
+            _t_s = tmpl_by_label[_s_lbl]
+            for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _p_s, _r_s):
+                _enqueue(
+                    f"{_s_lbl}|b1g{_rb_iter}_{_m_tag}",
+                    _make_variant_payload(_p_s, ss_override={_m_sk: _m_bar}, drop_travel=True),
+                    _t_s,
+                )
+        if len(tasks) > _rb_start:
+            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_rb_start:], chunksize=4)))
+        else:
+            break
+
+    # Pass-2 round 4b: Exhaustive legal 1-gem support sweep on top Clear DPS Reference candidate (until convergence)
+    # so `opt_clear` is ALSO a genuine 1-gem local optimum across ALL active skills!
+    _swept_clr_lbls: set[str] = set()
+    for _rc_iter in range(4):
+        _rc_start = len(tasks)
+        _best_clr_c: tuple[float, str, dict] | None = None
+        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
+            if not ok_c or lbl_c not in payload_of:
+                continue
+            cv = float((r_c.get("clearing") or {}).get("clear_dps", 0.0))
+            if _best_clr_c is None or cv > _best_clr_c[0]:
+                _best_clr_c = (cv, lbl_c, r_c)
+        if _best_clr_c is None or _best_clr_c[1] in _swept_clr_lbls:
+            break
+        _swept_clr_lbls.add(_best_clr_c[1])
+        _s_lbl, _r_s = _best_clr_c[1], _best_clr_c[2]
+        _p_s = payload_of[_s_lbl]
+        _t_s = tmpl_by_label[_s_lbl]
+        for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _p_s, _r_s):
+            _enqueue(
+                f"{_s_lbl}|c1g{_rc_iter}_{_m_tag}",
+                _make_variant_payload(_p_s, ss_override={_m_sk: _m_bar}, drop_travel=True),
+                _t_s,
+            )
+        if len(tasks) > _rc_start:
+            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_rc_start:], chunksize=4)))
+        else:
+            break
+
+    # Pass-2 round 4c: Exhaustive legal 1-gem coordinate sweep on top fun_comfort finalists (until convergence)
+    # across ALL active skills (Worldcutter, Cyclone, Sandblast, Sand Scour, Bloodied Blade, Infernal Cry, War Banner,
+    # Engage, Rending Dash, Eviscerate, Slicing Winds, Sniper's Mark, Blade Conduit) so ZERO legal 1-gem swap/add/drop
+    # beats the shipped finalist and EVERY evaluated legal candidate feeds into the final `DamageOptimumRef`!
+    _swept_fin_lbls: set[str] = set()
+    for _rf_iter in range(10):
+        _rf_start = len(tasks)
+        _rf_ref, _rf_meta = build_maa_damage_optimum_ref(
             t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
         )
-        _r4_fc_ranked: list[tuple[int, int, float, str]] = []
-        _r4_clr_best: tuple[float, str] | None = None
-        _r4_boss_best: tuple[float, str] | None = None
-        for r_c, ok_c, lbl_c in fc_candidates_nomargin:
-            if not ok_c:
+        _rf_ranked: list[tuple[int, int, int, float, str, dict]] = []
+        for (r_c, ok_sel_c, lbl_c), (_, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
+            if not ok_ref_c or lbl_c not in payload_of:
                 continue
-            bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _r4_ref)
-            _r4_fc_ranked.append(
+            bd_c = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _rf_ref)
+            _rf_ranked.append(
                 (
+                    1 if ok_sel_c else 0,
                     1 if bd_c["passes_floor"] >= 0.5 else 0,
                     1 if bd_c["passes_fun_gate"] >= 0.5 else 0,
                     float(bd_c["total"]),
                     lbl_c,
+                    r_c,
                 )
             )
-            _clr_v = float((r_c.get("clearing") or {}).get("clear_dps", 0.0))
-            if _r4_clr_best is None or _clr_v > _r4_clr_best[0]:
-                _r4_clr_best = (_clr_v, lbl_c)
-            off_c = r_c.get("offense") or {}
-            _boss_v = float(off_c["std"]["eff_dps_32m"]) + float(off_c["exp"]["eff_dps_32m"])
-            if _r4_boss_best is None or _boss_v > _r4_boss_best[0]:
-                _r4_boss_best = (_boss_v, lbl_c)
-        _r4_fc_ranked.sort(key=lambda x: (-x[0], -x[1], -x[2], x[3]))
-        _r4_seeds: list[str] = []
-        for _cand_lbl in (
-            [x[3] for x in _r4_fc_ranked[:3]]
-            + ([_r4_clr_best[1]] if _r4_clr_best else [])
-            + ([_r4_boss_best[1]] if _r4_boss_best else [])
-        ):
-            if _cand_lbl not in _r4_seeds and _cand_lbl in payload_of:
-                _r4_seeds.append(_cand_lbl)
-        for _s_lbl in _r4_seeds:
+        _rf_ranked.sort(key=lambda x: (-x[0], -x[1], -x[2], -x[3], x[4]))
+        _top_n_fin = 3 if _rf_iter == 0 else 2
+        _rf_seeds: list[tuple[str, dict]] = []
+        for _row_f in _rf_ranked[:_top_n_fin]:
+            if _row_f[4] not in _swept_fin_lbls:
+                _swept_fin_lbls.add(_row_f[4])
+                _rf_seeds.append((_row_f[4], _row_f[5]))
+        if not _rf_seeds:
+            break
+        for _s_lbl, _r_s in _rf_seeds:
             _p_s = payload_of[_s_lbl]
-            _ss_s = _p_s.get("searched_supports") or {}
             _t_s = tmpl_by_label[_s_lbl]
-            _combo_ss: dict[str, list[str]] = {}
-            for _sk_m, _gem_m, _tag_m in (
-                ("Worldcutter", "Concentrated Area", "ca_wc"),
-                ("Rending Dash", "Rapid Attacks II", "ra2_rd"),
-                ("Rending Dash", "Cooldown Recovery II", "cr2_rd"),
-                ("Rending Dash", "Rage III", "r3_rd"),
-                ("Engage", "Rage III", "r3_eng"),
-            ):
-                _cur_m = list(_ss_s.get(_sk_m) or ())
-                if not _cur_m and _sk_m == "Engage" and bool((_p_s.get("gear_spec") or {}).get("use_ws3_greentusk")):
-                    _cur_m = ["Rapid Attacks II"]
-                if not _cur_m or _gem_m in _cur_m:
-                    continue
-                if len(_cur_m) < 5:
-                    _app_m = [*_cur_m, _gem_m]
-                    _enqueue(
-                        f"{_s_lbl}|r4{_r4_iter}_{_tag_m}_app",
-                        _make_variant_payload(_p_s, ss_override={_sk_m: _app_m}, drop_travel=False),
-                        _t_s,
-                    )
-                    _combo_ss[_sk_m] = (
-                        [*_combo_ss.get(_sk_m, _cur_m), _gem_m]
-                        if _gem_m not in _combo_ss.get(_sk_m, _cur_m)
-                        else _combo_ss[_sk_m]
-                    )
-                for _i_m in range(len(_cur_m)):
-                    _rep_m = list(_cur_m)
-                    _rep_m[_i_m] = _gem_m
-                    _enqueue(
-                        f"{_s_lbl}|r4{_r4_iter}_{_tag_m}{_i_m}",
-                        _make_variant_payload(_p_s, ss_override={_sk_m: _rep_m}, drop_travel=False),
-                        _t_s,
-                    )
-                if _sk_m == "Worldcutter" and "Brutality II" in _cur_m:
-                    _combo_ss["Worldcutter"] = ["Concentrated Area" if x == "Brutality II" else x for x in _cur_m]
-            _wb_m = list(_ss_s.get("War Banner") or ())
-            if "Prolonged Duration II" in _wb_m and len(_wb_m) >= 2:
-                _wb_np = [x for x in _wb_m if x != "Prolonged Duration II"]
+            for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _p_s, _r_s):
                 _enqueue(
-                    f"{_s_lbl}|r4{_r4_iter}_wb_drop_pd2",
-                    _make_variant_payload(_p_s, ss_override={"War Banner": _wb_np}, drop_travel=False),
+                    f"{_s_lbl}|f1g{_rf_iter}_{_m_tag}",
+                    _make_variant_payload(_p_s, ss_override={_m_sk: _m_bar}, drop_travel=False),
                     _t_s,
                 )
-            if len(_combo_ss) >= 2:
-                _enqueue(
-                    f"{_s_lbl}|r4{_r4_iter}_combo",
-                    _make_variant_payload(_p_s, ss_override=_combo_ss, drop_travel=False),
-                    _t_s,
-                )
-        if len(tasks) > _r4_start:
-            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_r4_start:])))
+        if len(tasks) > _rf_start:
+            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_rf_start:], chunksize=4)))
         else:
             break
 
@@ -19970,6 +20386,159 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             "carn_dec21_external_ab10_rage3_what_if": _eval_carn(10.0, ev_sups_override=ev_carn_rage3),
         }
     return out_bench
+
+
+def refine_final_1gem_supports(
+    synced: dict[str, dict],
+    *,
+    workers: int,
+    tiers: Sequence[str] = ("late", "chase"),
+) -> None:
+    """Post-sync exhaustive legal 1-gem coordinate sweep on finalized Late/Chase winners with LOCKED
+    `travel_allocs` + `ws1_travel_allocs` so post-Pass-2 anoint/sword/0-flip refinements can NEVER leave
+    behind a strictly better legal 1-gem support swap."""
+    from sebbuild_poe2.maa_sword import builder as B
+
+    tier_to_key = {"early": "E", "mid": "M", "late": "L", "chase": "C"}
+    stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+
+    with make_process_pool(workers) as pool:
+        for t in tiers:
+            k_sync = tier_to_key[t]
+            cur = synced[k_sync]
+            se = cur.setdefault("search_evidence", {})
+            ref_m = se.get("damage_optimum_ref")
+            if not isinstance(ref_m, dict):
+                continue
+            thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+            locked_travel = dict(cur.get("travel_allocs") or {})
+            locked_ws1_travel = dict(cur.get("ws1_travel_allocs") or {})
+
+            def _cur_ref_obj(_rm: dict = ref_m, _t: str = t, _thr: float = thr) -> fc.DamageOptimumRef:
+                return fc.DamageOptimumRef(
+                    stage=_t,
+                    boss_dps=float(_rm["opt_boss_min"]),
+                    clear_dps=float(_rm["opt_clear"]),
+                    boss_metric=str(_rm.get("boss_metric", "min_std_exp_eff_dps_32m")),
+                    clear_metric=str(_rm.get("clear_metric", "clear_dps")),
+                    threshold_frac=_thr,
+                )
+
+            def _score_row(row_d: dict, _rm: dict = ref_m, _t: str = t, _thr: float = thr) -> tuple[bool, dict]:
+                bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(row_d, _t), _cur_ref_obj(_rm))
+                std_v = float(row_d["offense"]["std"]["eff_dps_32m"])
+                exp_v = float(row_d["offense"]["exp"]["eff_dps_32m"])
+                clr_v = float(row_d["clearing"]["clear_dps"])
+                ok_fl = (
+                    bd["passes_floor"] >= 0.5
+                    and bd["passes_fun_gate"] >= 0.5
+                    and std_v >= _thr * float(_rm["opt_boss_std"])
+                    and exp_v >= _thr * float(_rm["opt_boss_exp"])
+                    and clr_v >= _thr * float(_rm["opt_clear"])
+                )
+                return ok_fl, bd
+
+            total_steps = 0
+            for _it in range(15):
+                neighbors = _generate_1gem_support_neighbors(t, cur, cur)
+                if not neighbors:
+                    break
+                batch: list[tuple[int, str, dict]] = []
+                tags_by_idx: list[str] = []
+                for _i_n, (_m_tag, _m_sk, _m_bar) in enumerate(neighbors):
+                    _p_cand = _make_fc_variant_payload(cur, ss_override={_m_sk: _m_bar}, drop_travel=False)
+                    _p_cand["travel_allocs"] = dict(locked_travel)
+                    _p_cand["ws1_travel_allocs"] = dict(locked_ws1_travel)
+                    batch.append((_i_n, t, _p_cand))
+                    tags_by_idx.append(f"fin1g_{_it}_{_m_tag}")
+                evals = list(pool.map(_worker_maa_fun_comfort_eval, batch, chunksize=4))
+                # Update reference ceilings first if any legal neighbor beats opt_boss/opt_clear!
+                legal_rows: list[tuple[str, dict, dict]] = []
+                for _idx_e, _res_e, _led_e, _err_e in evals:
+                    if _res_e is None or _led_e is None or _err_e:
+                        continue
+                    _res_e.pop("_ws1_ehp_search_est", None)
+                    if not _is_maa_fc_hard_ok(t, _res_e, _led_e, use_search_margin=False):
+                        continue
+                    # Enforce exact travel parity with locked_travel / locked_ws1_travel
+                    if dict(_res_e.get("travel_allocs") or {}) != locked_travel:
+                        continue
+                    if dict(_res_e.get("ws1_travel_allocs") or {}) != locked_ws1_travel:
+                        continue
+                    # Verify full builder legality (gem slot / support category / attribute / Spirit rules)
+                    try:
+                        _attrs_e = _res_e["attributes"]
+                        B.assert_stage_legal(
+                            stage_by_tier[t],
+                            B.stage_skill_bar(stage_by_tier[t], _res_e),
+                            _res_e["char_lv"],
+                            _attrs_e["str"],
+                            _attrs_e["dex"],
+                            _attrs_e["int"],
+                            5,
+                            _res_e["spirit"]["total"],
+                        )
+                    except (ValueError, AssertionError):
+                        continue
+                    _lbl_e = tags_by_idx[_idx_e]
+                    sv = float(_res_e["offense"]["std"]["eff_dps_32m"])
+                    ev = float(_res_e["offense"]["exp"]["eff_dps_32m"])
+                    mv = min(sv, ev)
+                    cv = float(_res_e["clearing"]["clear_dps"])
+                    if sv > float(ref_m["opt_boss_std"]):
+                        ref_m["opt_boss_std"] = round(sv, 1)
+                        ref_m["opt_boss_std_label"] = _lbl_e
+                    if ev > float(ref_m["opt_boss_exp"]):
+                        ref_m["opt_boss_exp"] = round(ev, 1)
+                        ref_m["opt_boss_exp_label"] = _lbl_e
+                    if mv > float(ref_m["opt_boss_min"]):
+                        ref_m["opt_boss_min"] = round(mv, 1)
+                        ref_m["opt_boss_min_label"] = _lbl_e
+                    if cv > float(ref_m["opt_clear"]):
+                        ref_m["opt_clear"] = round(cv, 1)
+                        ref_m["opt_clear_label"] = _lbl_e
+                    legal_rows.append((_lbl_e, _res_e, _led_e))
+
+                cur_ok, cur_bd = _score_row(cur)
+                best_cand: tuple[float, str, dict, dict, dict] | None = None
+                cur_tot = float(cur_bd["total"]) if cur_ok else -1e9
+                for _lbl_e, _res_e, _led_e in legal_rows:
+                    _ok_c, _bd_c = _score_row(_res_e)
+                    if not _ok_c:
+                        continue
+                    _tot_c = float(_bd_c["total"])
+                    if _tot_c > cur_tot + 1e-6 and (best_cand is None or _tot_c > best_cand[0]):
+                        best_cand = (_tot_c, _lbl_e, _res_e, _led_e, _bd_c)
+
+                if best_cand is None:
+                    break
+                _new_tot, _win_lbl, _win_res, _win_led, _win_bd = best_cand
+                _old_se = dict(cur.get("search_evidence") or {})
+                _old_se["damage_optimum_ref"] = ref_m
+                _old_se["fun_comfort_breakdown"] = _win_bd
+                _old_se["fun_comfort_metrics"] = extract_maa_fun_comfort_metrics(_win_res, t)
+                if _win_led:
+                    _old_se["whole_build_cost_ledger"] = _win_led
+                _old_se["exported_utility_links"] = {
+                    name: links
+                    for name, links, _ in B.stage_skill_bar(stage_by_tier[t], _win_res)
+                    if name not in ("Cyclone", "Worldcutter")
+                }
+                _updated = {**cur, **_win_res}
+                _updated["search_evidence"] = _old_se
+                _updated["pob_ehp_est"] = float(_win_res["defenses"].get("pob_total_ehp_est", 0.0))
+                cur = _updated
+                synced[k_sync] = cur
+                total_steps += 1
+                print(
+                    f"  [{t.upper():5s}] Final 1-gem sweep step {total_steps}: {_win_lbl} -> "
+                    f"score={_new_tot:.2f} (std={_win_res['offense']['std']['eff_dps_32m']:.0f} "
+                    f"exp={_win_res['offense']['exp']['eff_dps_32m']:.0f} "
+                    f"clr={_win_res['clearing']['clear_dps']:.0f})",
+                    flush=True,
+                )
+            if total_steps == 0:
+                print(f"  [{t.upper():5s}] Final 1-gem sweep verified 0 better legal 1-gem swaps!", flush=True)
 
 
 def main() -> None:
@@ -21433,6 +22002,9 @@ def main() -> None:
             print(f"  [PROG] Incumbent Acts 1-6 / Early / Mid preservation skipped: {_exc_inc}", flush=True)
     for tier, key in (("early", "E"), ("mid", "M")):
         synced[key] = refine_cyclone_mobility_slot(tier, synced[key])
+        pack[tier] = synced[key]
+    refine_final_1gem_supports(synced, workers=max_workers, tiers=("late", "chase"))
+    for tier, key in (("late", "L"), ("chase", "C")):
         pack[tier] = synced[key]
     res_early, res_mid, res_late, res_chase = synced["E"], synced["M"], synced["L"], synced["C"]
 

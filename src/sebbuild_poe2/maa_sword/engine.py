@@ -2307,6 +2307,11 @@ def run_wc_resource_sim(
                 _apply_unified_leech(ev_t, float(ev_leech_phys[ev_i]), hit_p)
             else:
                 _apply_hit(ev_t, sb_base, sb_emp_base, bm, p_e, hc_m, hit_p)
+        elif ev_k == "eng_hit" and use_unified_leech:
+            # Dual Greentusk Engage lands 2 weapon strikes + 1 explosion (3 hits for on-hit/leech).
+            _apply_unified_leech(ev_t, float(ev_leech_phys[ev_i]), 3.0 * hit_p)
+        elif ev_k == "rd_hit" and use_unified_leech:
+            _apply_unified_leech(ev_t, float(ev_leech_phys[ev_i]), hit_p)
 
     if inc_idx < n_inc:
         _apply_incoming_hits_up_to(max(tot_time, inc_hits[-1][0]))
@@ -3928,7 +3933,15 @@ def simulate_v3_build_tier(
     tst_ws1, ws1_travel_nodes = parse_v3_passive_stats(
         alloc_all_ws1, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=bp.hulking_form, is_dw=is_dw
     )
-    ws1_travel_allocs = {tnid: "str" for tnid in sorted(ws1_travel_nodes, key=int) if tnid in set(ws1_nodes)}
+    ws1_travel_allocs = {
+        tnid: (
+            str(travel_allocs_override[tnid])
+            if (travel_allocs_override is not None and tnid in travel_allocs_override)
+            else "str"
+        )
+        for tnid in sorted(ws1_travel_nodes, key=int)
+        if tnid in set(ws1_nodes)
+    }
 
     # Evaluate jewels onto Set II & Set I stats
     jwl_extra: dict[str, float] = {}
@@ -13210,7 +13223,7 @@ def simulate_v3_build_tier(
                 tier,
                 fixed_jewel_sockets=fixed_jewel_sockets,
                 fixed_alloc_nodes=alloc_nodes,
-                travel_allocs_override=travel_allocs,
+                travel_allocs_override={**ws1_travel_allocs, **travel_allocs},
                 ws2_nodes_override=ws2_nodes_override,
                 ws1_nodes_override=ws1_nodes_override,
                 items_override=items_override,

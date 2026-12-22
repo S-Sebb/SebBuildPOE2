@@ -2915,12 +2915,34 @@ def stage_skill_bar(
                 ),
             )
         )
+    # When Herald of Blood is not socketed and Berserk carries Uhtred's Exodus (`Supported Skills cannot be
+    # Supported by other Support Gems`), socket Vitality/Clarity on War Banner (`War_Banner.txt:175,409`) so
+    # Berserk keeps strictly 1 support gem (`Uhtred's Exodus`)!
+    _extra_berserk = list(ss_map.get("Berserk") or ())
+    _vit_on_wb = (
+        (not include_hob)
+        and use_wb
+        and include_berserk
+        and (not move_vitality)
+        and (not use_prec1)
+        and _extra_berserk == ["Uhtred's Exodus"]
+    )
+    if _vit_on_wb:
+        wb_sups = list(wb_sups)
+        if use_vit and "Vitality II" not in wb_sups:
+            wb_sups.append("Vitality II")
+        elif use_vit1 and "Vitality I" not in wb_sups:
+            wb_sups.append("Vitality I")
+        if use_clar1 and "Clarity I" not in wb_sups:
+            wb_sups.append("Clarity I")
     if use_wb:
+        wb_res = 27 + sum(GEM_INFO.get(sn, {}).get("add_res", 0) for sn in wb_sups)
+        wb_vit_note = "（含活力 II 40 精魂，每秒回 2% 生命）" if "Vitality II" in wb_sups else ""
         bar_out.append(
             (
                 "War Banner",
                 wb_sups,
-                f"{_CLR_GOLD}{{27 精魂（20% 品質）：}}"
+                f"{_CLR_GOLD}{{{wb_res} 精魂（20% 品質）{wb_vit_note}：}}"
                 + (
                     "串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。"
                     if "Daresso's Passion" in wb_sups
@@ -2938,9 +2960,9 @@ def stage_skill_bar(
         )
     _append_extra_spirit_and_knight_skills(bar_out, act_sp_gems, end_result, ss_map)
     if include_berserk:
-        extra = list(ss_map.get("Berserk") or ())
+        extra = _extra_berserk
         berserk_links = ["Vitality II"] if move_vitality else (["Precision I"] if use_prec1 else list(extra))
-        if not include_hob:
+        if not include_hob and not _vit_on_wb:
             if use_vit and "Vitality II" not in berserk_links:
                 berserk_links.append("Vitality II")
             elif use_vit1 and "Vitality I" not in berserk_links:
@@ -6063,9 +6085,16 @@ def _build_stage_guide_zh(
             glory_desc_zh = "／".join(f"{g}榮耀放{zh}" for g, zh in glory_items_zh)
     else:
         glory_desc_zh = ""
-    if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
+    _has_zerphi_any = any("Zerphi's Infamy" in sups for sups in sup_by_sk.values())
+    _has_zerphi_sb = "Zerphi's Infamy" in sup_by_sk.get("Sandblast", ())
+    _has_meg_any = any("Meginord's Pride" in sups for sups in sup_by_sk.values())
+    if _has_zerphi_sb and _has_meg_any:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}天切30／沙暴150榮耀(他技耗血集澤佛伊)")
+    elif _has_zerphi_sb:
+        warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}他技耗血集榮耀，滿150榮耀放沙暴")
+    elif _has_zerphi_any:
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
-    elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
+    elif _has_meg_any:
         _ab_pct_g = float(
             (((end_r or {}).get("offense") or {}).get("exp") or {})
             .get("uruk_smelting", {})
@@ -7085,7 +7114,7 @@ def sync_endgame_with_monotonic_travel(
             bp_early,
             "early",
             fixed_alloc_nodes=E_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[7][k] for k in E_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[7]),
             ws2_nodes_override=E_raw["weapon_set_2_nodes"],
             ws1_nodes_override=E_raw["weapon_set_1_nodes"],
             items_override=early_items,
@@ -7100,7 +7129,7 @@ def sync_endgame_with_monotonic_travel(
             bp_mid,
             "mid",
             fixed_alloc_nodes=M_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[8][k] for k in M_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[8]),
             ws2_nodes_override=M_raw["weapon_set_2_nodes"],
             ws1_nodes_override=M_raw["weapon_set_1_nodes"],
             items_override=mid_items,
@@ -7115,7 +7144,7 @@ def sync_endgame_with_monotonic_travel(
             bp_late,
             "late",
             fixed_alloc_nodes=L_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[9][k] for k in L_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[9]),
             ws2_nodes_override=L_raw["weapon_set_2_nodes"],
             ws1_nodes_override=L_raw["weapon_set_1_nodes"],
             items_override=late_items,
@@ -7130,7 +7159,7 @@ def sync_endgame_with_monotonic_travel(
             bp_chase,
             "chase",
             fixed_alloc_nodes=C_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[10][k] for k in C_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[10]),
             ws2_nodes_override=C_raw["weapon_set_2_nodes"],
             ws1_nodes_override=C_raw["weapon_set_1_nodes"],
             items_override=chase_items,

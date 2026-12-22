@@ -1056,7 +1056,8 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         ):
             if name in levels:
                 assert offense[key] == levels[name] + melee_bonus
-        assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
+        if "Herald of Blood" in levels:
+            assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
         ledger = saved[tier]["search_evidence"]["whole_build_cost_ledger"]
         priced = {
             sk["skill"]: sk["supports_count"]
