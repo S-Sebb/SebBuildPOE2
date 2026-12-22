@@ -7442,7 +7442,7 @@ def verify_exported_pob_ehp(
             verified_rec["late_ws1_cyclone"] = late_ws1_v
             verified_rec["chase_ws1_cyclone"] = chase_ws1_v
             verified_rec["config"] = (
-                "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Cyclone gated)"
+                "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Clear gated)"
             )
             ret_map["late_ws1_cyclone"] = late_ws1_v
             ret_map["chase_ws1_cyclone"] = chase_ws1_v
@@ -7483,11 +7483,9 @@ def verify_exported_pob_ehp(
             late_ws1_v = float(rec["late_ws1_cyclone"])
             chase_ws1_v = float(rec["chase_ws1_cyclone"])
             if not _pob_ehp.meets_ehp_floor("late", late_ws1_v):
-                raise ValueError(f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Late {late_ws1_v:.6f} < 12000.0")
+                raise ValueError(f"Offline verified PoB2 WS1 Clear TotalEHP failed: Late {late_ws1_v:.6f} < 12000.0")
             if not _pob_ehp.meets_ehp_floor("chase", chase_ws1_v):
-                raise ValueError(
-                    f"Offline verified PoB2 WS1 Cyclone TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0"
-                )
+                raise ValueError(f"Offline verified PoB2 WS1 Clear TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0")
             return {"late": late_v, "chase": chase_v, "late_ws1_cyclone": late_ws1_v, "chase_ws1_cyclone": chase_ws1_v}
         if is_production_results and ws1_xml_txt is not None:
             raise ValueError(

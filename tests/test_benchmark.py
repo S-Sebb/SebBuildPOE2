@@ -49,16 +49,26 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
     from sebbuild_poe2.pob_compare import _prepare, _read
 
     monk = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    maa = json.loads(paths.MAA_RESULTS_JSON.read_text())
     # Chase opens on Weapon Set II only when its Shadow Assault is the Set-II-only Rigwald link.
     chase_set = 2 if "Rigwald's Ferocity" in (monk["chase"].get("supports_list") or ()) else 1
-    for skill, stage, expected_set in [
+    # Late/Chase MAA bind Cyclone exclusively to Set II when clearing with Eviscerate (prevents Combo wipes).
+    maa_late_cyc_set = 2 if str(maa["late"].get("clear_skill_mode") or "cyclone") != "cyclone" else 1
+    maa_chase_cyc_set = 2 if str(maa["chase"].get("clear_skill_mode") or "cyclone") != "cyclone" else 1
+    cases = [
         ("Shadow Assault", 9, 1),
         ("Shadow Assault", 10, chase_set),
         (monk["late"]["clearing"]["clear_skill"], 9, 1),
         (monk["chase"]["clearing"]["clear_skill"], 10, chase_set),
         ("Worldcutter", 9, 2),
-        ("Cyclone", 9, 1),
-    ]:
+        ("Cyclone", 9, maa_late_cyc_set),
+        ("Cyclone", 10, maa_chase_cyc_set),
+    ]
+    if str(maa["late"].get("clear_skill_mode") or "") == "eviscerate":
+        cases.append(("Eviscerate", 9, 1))
+    if str(maa["chase"].get("clear_skill_mode") or "") == "eviscerate":
+        cases.append(("Eviscerate", 10, 1))
+    for skill, stage, expected_set in cases:
         path = (
             paths.INVOKER_POB_DIR / "invoker.xml"
             if skill in ("Shadow Assault", "Blade of Night", "Whirling Blades")

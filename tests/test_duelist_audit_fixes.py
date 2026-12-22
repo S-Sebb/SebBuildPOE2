@@ -785,12 +785,19 @@ def test_10stage_playfeel_and_ergonomics_fixes(saved_maa_results: dict) -> None:
     """
     import xml.etree.ElementTree as ET
 
-    # P0.1: Late ships Rending Dash, NOT Slicing Winds
+    # P0.1: Late ships Rending Dash, NOT Slicing Winds, and Dash-first clear reserves WS3 Engage for tough rares!
     late_sock = saved_maa_results["late"]["skill_gem_slots"]["socketed"]
     assert "Rending Dash" in late_sock
     assert "Slicing Winds" not in late_sock
     assert len(late_sock) <= 10
     assert saved_maa_results["late"]["manual_actions"]["mapping"]["ordinary_clear_button_count"] <= 2
+    for t_ev in ("late", "chase"):
+        scs = saved_maa_results[t_ev]["clearing"]["map_scenarios"]
+        for trash_k in ("dense_packs", "multi_pack_chain", "sparse_packs"):
+            assert int(scs[trash_k]["eng_casts"]) == 0, (
+                f"{t_ev} {trash_k} should map Dash-first without WS3 Engage swaps: {scs[trash_k]}"
+            )
+        assert int(scs["tough_rare"]["eng_casts"]) > 0, f"{t_ev} tough_rare should use WS3 Engage!"
 
     # P0.2: Cyclone Set II-only in Late (stage 9) & Chase (stage 10) XML to prevent Combo wipes (`Keywords.txt:2594`)
     xml_path = REPO_ROOT / "builds" / "maa_sword_zh_tw" / "pob2" / "master_at_arms_sword_10stage.xml"

@@ -15532,7 +15532,10 @@ def simulate_v3_build_tier(
         _ev_hit_scaled = _ev_hit_base_post * _clear_mult_extra * _ev_only_clear_mult
         _ev_phys_scaled = _ev_hit_base_phys * _clear_mult_extra * _ev_only_clear_mult
 
-        # Fallback WS1 Cyclone spin DPS/cost when Eviscerate has 0 Frenzy Charges:
+        # Fallback Set II Cyclone spin DPS/cost when Eviscerate has 0 Frenzy Charges:
+        # On Eviscerate-clear stages, Cyclone is bound exclusively to Weapon Set II (`set1="false" set2="true"`) to
+        # prevent Combo wipes (`Keywords.txt:2594`), so fallback Cyclone uses its actual Set II stats (`use_ws1=False`)
+        # and pays an honest 0.25s WS1<->WS2 swap overhead whenever entered from Set I!
         # Strictly isolated from Cyclone's boss/clear support gems (never leaks Sevira's Devotion / Haemocrystals /
         # Fan The Flames / Tear / Rapid Attacks II into Eviscerate clear DPS or Life cost!).
         _ev_fb_hit_post, _ev_fb_hit_phys = eval_damage_hit(
@@ -15543,18 +15546,18 @@ def simulate_v3_build_tier(
             False,
             False,
             is_boss=False,
-            use_ws1=use_ws1_clear,
+            use_ws1=False,
             return_split=True,
             clear_killed_dmg_add=clr_killed_dmg_add,
-            hit_chance_override=hit_chance_clear,
+            hit_chance_override=hit_chance,
         )
-        _ev_fb_eff_as = max(0.5, 1.0 + (clr_cyc_as_src + clr_cyc_chan_spd + clr_killed_as_add) / 100.0)
+        _ev_fb_eff_as = max(0.5, 1.0 + (tot_inc_as_clear + tst["inc_channel_skill_speed"] + clr_killed_as_add) / 100.0)
         # Cyclone.txt:78-84: "While Dual Wielding, 35% less attack speed and both weapons Hit separately"
         _ev_fb_hits_s = agg["weapon_aps"] * 3.30 * cyc_dw_as_mult * _ev_fb_eff_as
         _ev_fb_spin_dps_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_post
         _ev_fb_spin_phys_u = _ev_fb_hits_s * cyc_dw_hit_mult * _ev_fb_hit_phys
-        # Fallback Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
-        # + tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
+        # Fallback Set II Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
+        # + Set II tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
         _cyc_sups_ev_fb = set(bp.cyc_supports or ())
         _cyc_fb_rage_sup = (
             5.0
@@ -15563,31 +15566,30 @@ def simulate_v3_build_tier(
         )
         _ev_fb_cyc_rage_gain_per_icd = max(
             0.0,
-            float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _cyc_fb_rage_sup),
+            float(tst.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _cyc_fb_rage_sup),
         )
-        # Rending Dash uses Rending Dash's own Rage support (`rd_s`) + tree/gear/jewel melee Rage on hit!
+        # Rending Dash uses Rending Dash's own Rage support (`rd_s`) + Set I tree/gear/jewel melee Rage on hit!
         _rd_rage_sup = 5.0 if ("Rage III" in rd_s or "Rage II" in rd_s) else (3.0 if "Rage I" in rd_s else 0.0)
         _ev_rd_rage_gain_per_icd = max(
             0.0,
             float(_ev_st_src.get("rage_on_melee_hit", 0.0) + gg.get("rage_on_melee_hit", 0.0) + _rd_rage_sup),
         )
         # Priority-1 `act_str.lua:23708-23727` (`ManaPerMinute`), matching main bossing `engine.py:6426`:
-        # Cyclone pays its actual support-multiplied per-second Mana/Life cost (NEVER scaled by APS!).
+        # Set II Cyclone pays its actual support-multiplied per-second Mana/Life cost (NEVER scaled by APS!).
         _ev_fb_m_s, _ev_fb_l_s = _calc_split_skill_cost(
             float(CYC_FULL[cyc_lv]["mana"]),
             clr_cyc_sup_cost_m,
             is_attack=True,
-            use_ws1_cost=use_ws1_clear,
+            use_ws1_cost=False,
             eff2_more=clr_cyc_eff2_m,
             upfront=False,
         )
         _ev_fb_cyc_cost_s = _ev_fb_l_s if has_blood_magic else _ev_fb_m_s
         _ev_fb_cyc_life_s = _ev_fb_l_s
+        _ev_fb_swap_s = 0.25 if use_ws1_clear else 0.0
         _ev_fb_spin_mps = max(
             0.5,
-            M.BASE_WALK_SPEED_MPS
-            * (1.0 + clear_walk_ms / 100.0)
-            * (1.0 - (0.32 * (0.80 if clear_has_pinpoint else 1.0))),
+            M.BASE_WALK_SPEED_MPS * (1.0 + walk_ms / 100.0) * (1.0 - (0.32 * (0.80 if ws2_has_pinpoint else 1.0))),
         )
         _ev_walk_mps = max(0.5, walk_mps_clr)
         _ev_rd_cost = _rd_l_c if has_blood_magic else _rd_m_c
@@ -16075,10 +16077,13 @@ def simulate_v3_build_tier(
                     continue
 
                 # 3. Frenzy < 1 (or Zerphi Glory < 50): Earn Frenzy OUTSIDE Eviscerate!
-                #    Priority: WS3 Greentusk Engage -> Rending Dash kill/cull -> Sniper's Mark -> Fallback Cyclone
+                #    Dash-first mapping (`use_rending_dash=True`): ordinary trash packs use Rending Dash only
+                #    (reserving WS3 Dual Greentusk Engage for tough rares & bosses, matching the 2-button guide!).
+                #    Without Rending Dash, WS3 Engage runs on ordinary packs too (matching recurring_setup_inputs).
+                _eng_allowed_sc = bool(_ws3_greentusk_active and (rarity == "rare" or not _ev_uses_rd_frenzy))
                 _eng_below_max_now = bool(_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
                 _eng_ovh_now = _ev_eng_ovh_s_below_max if _eng_below_max_now else _ev_eng_ovh_s
-                if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
+                if _eng_allowed_sc and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
                     t_eng0 = t_s
                     # Leaving WS1 2H Sword to WS3 Dual Greentusk clamps Rage to `ws3_max_rage_clear`!
                     if rage_m > ws3_max_rage_clear + 1e-9:
@@ -16220,7 +16225,8 @@ def simulate_v3_build_tier(
                             at_pack = False
                     continue
 
-                # Fallback Cyclone spinning while waiting for Frenzy / CDs (builds Rage for Blood Rage & damages pack!)
+                # Fallback Set II Cyclone spinning while waiting for Frenzy / CDs (builds Rage & damages pack!)
+                # Pays honest 0.25s WS1<->WS2 swap overhead when entering Set II Cyclone from Set I!
                 next_wake = total_dur_s
                 if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
                     next_wake = min(next_wake, max(t_s + 0.40, next_rd_t))
@@ -16228,12 +16234,20 @@ def simulate_v3_build_tier(
                     next_wake = min(next_wake, max(t_s + 0.40, next_smark_t))
                 if bp.use_blood_rage:
                     next_wake = min(next_wake, max(t_s + 0.50, next_br_t))
-                if _ws3_greentusk_active:
+                if _eng_allowed_sc:
                     next_wake = min(next_wake, max(t_s + 0.40, next_eng_t))
                 if "Combat Frenzy" in active_spirit_gems:
                     next_wake = min(next_wake, max(t_s + 0.50, next_cf_t))
                 if eff_bait_and_switch:
                     next_wake = min(next_wake, max(t_s + 0.50, next_bs_t))
+                if _ev_fb_swap_s > 0.0 and rem_t > _ev_fb_swap_s + 1e-6:
+                    t_sw0 = t_s
+                    tot_rage_area += rage_m * _ev_fb_swap_s
+                    t_s += _ev_fb_swap_s
+                    tot_setup_s += _ev_fb_swap_s
+                    tot_dist_m += _ev_fb_swap_s * _ev_walk_mps
+                    _tick_non_ev_passives(t_sw0, _ev_fb_swap_s, in_combat=True)
+                    rem_t = total_dur_s - t_s
                 t_fb0 = t_s
                 dt_fb = min(rem_t, max(0.35, min(1.0, next_wake - t_s)))
                 avg_r_fb2 = _add_rage_window(t_s, dt_fb, _ev_fb_cyc_rage_gain_per_icd)

@@ -15314,6 +15314,9 @@ _MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
         "Heavy Swing",
         "Ancestral Advantage",
     ),
+    # Cooldown Recovery I (+30% CDR, 130% cost, +5 Dex) is intentionally excluded from endgame Rending Dash's pool:
+    # GGPK Cooldown Recovery II (+40% CDR, 130% cost, +5 Dex) strictly dominates I, so any 13-vs-12 cast win for I
+    # inside a fixed 24s window is purely a horizon quantization artifact.
     "Rending Dash": (
         "Rapid Attacks II",
         "Cooldown Recovery II",
@@ -15488,6 +15491,9 @@ def _generate_1gem_support_neighbors(
         # 1. Drop any single socket (when >= 1 support is socketed; keep >= 1 on main boss/clear skills unless utility)
         if len(cur_bar) >= 2 or (len(cur_bar) == 1 and sk in ("War Banner", "Engage", "Rending Dash", "Infernal Cry")):
             for idx in range(len(cur_bar)):
+                # Rapid Attacks II on Engage has 100% cost multiplier (zero downside, strictly faster WS3 swap cast).
+                if sk == "Engage" and cur_bar[idx] == "Rapid Attacks II":
+                    continue
                 _try_add(f"{sk_tag}_drop{idx}", [*cur_bar[:idx], *cur_bar[idx + 1 :]])
 
         # 2. Replace any single socket OR append into an open socket (`len < 5`)
@@ -15502,6 +15508,8 @@ def _generate_1gem_support_neighbors(
             if len(cur_bar) < 5:
                 _try_add(f"{sk_tag}_app_{gem[:5].lower()}", [*cur_bar, gem])
             for idx in range(len(cur_bar)):
+                if sk == "Engage" and cur_bar[idx] == "Rapid Attacks II":
+                    continue
                 _try_add(f"{sk_tag}_r{idx}_{gem[:5].lower()}", [*cur_bar[:idx], gem, *cur_bar[idx + 1 :]])
     return out
 
