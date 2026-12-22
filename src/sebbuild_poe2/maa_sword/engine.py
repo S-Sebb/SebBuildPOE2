@@ -6066,25 +6066,27 @@ def simulate_v3_build_tier(
         ss_cost_m = 1.20 if has_blood_magic else 1.0
         ss_has_ow = False
 
-    # Sniper's Mark supports (`Cooldown Recovery II` 1.30x, `Eternal Mark` 1.10x, `Efficiency II` 0.60x)
+    # Sniper's Mark supports (`Cooldown Recovery I/II` 1.30x, `Eternal Mark` 1.10x, `Efficiency II` 0.60x)
     if bp.smark_supports is not None:
         _assert_support_categories_legal("Sniper's Mark", bp.smark_supports)
         sm_s = set(bp.smark_supports)
     else:
         sm_s = {"Cooldown Recovery II", "Efficiency II"} if not has_blood_magic else {"Cooldown Recovery II"}
     smark_has_cdr2 = "Cooldown Recovery II" in sm_s
+    smark_has_cdr1 = ("Cooldown Recovery I" in sm_s) and not smark_has_cdr2
     smark_has_eternal = "Eternal Mark" in sm_s
     smark_has_eff2 = "Efficiency II" in sm_s
-    smark_cost_m = (1.30 if smark_has_cdr2 else 1.0) * (1.10 if smark_has_eternal else 1.0)
+    smark_cost_m = (1.30 if (smark_has_cdr2 or smark_has_cdr1) else 1.0) * (1.10 if smark_has_eternal else 1.0)
     smark_eff_m_cfg = 0.60 if smark_has_eff2 else 1.0
 
-    # Rending Dash supports (`Cooldown Recovery II` 1.30x, `Rapid Attacks II`, `Momentum` 1.20x, `Efficiency II` 0.60x)
+    # Rending Dash supports (`Cooldown Recovery I/II` 1.30x, `Rapid Attacks II`, `Momentum` 1.20x, `Efficiency II` 0.60x)
     rd_s = (
         set(bp.rd_supports)
         if bp.rd_supports is not None
         else ({"Efficiency II", "Rapid Attacks II"} if not has_blood_magic else {"Rapid Attacks II", "Momentum"})
     )
     rd_has_cdr2 = "Cooldown Recovery II" in rd_s
+    rd_has_cdr1 = ("Cooldown Recovery I" in rd_s) and not rd_has_cdr2
     rd_has_rapid = "Rapid Attacks II" in rd_s
     rd_has_mom = "Momentum" in rd_s
     rd_has_eff2 = "Efficiency II" in rd_s
@@ -6095,7 +6097,7 @@ def simulate_v3_build_tier(
     rd_ab_more_m = (
         1.70 if (rd_has_uruk or "Armour Demolisher II" in rd_s) else (1.50 if "Armour Demolisher I" in rd_s else 1.0)
     )
-    rd_cost_m = (1.30 if rd_has_cdr2 else 1.0) * (1.20 if rd_has_mom else 1.0)
+    rd_cost_m = (1.30 if (rd_has_cdr2 or rd_has_cdr1) else 1.0) * (1.20 if rd_has_mom else 1.0)
     # Heft.txt:49-63, Close_Combat_II.txt:9-16. Use the same 2m pack distance as Cyclone.
     rd_cost_m *= 1.20 ** len(rd_s & {"Heft", "Brutality II", "Close Combat II", "Exploit Weakness"})
     rd_eff2_more = 0.60 if rd_has_eff2 else 1.0
@@ -6223,6 +6225,7 @@ def simulate_v3_build_tier(
             else {"Cooldown Recovery II", "Rapid Attacks II", "Efficiency II"}
         )
     bc_has_cdr2 = "Cooldown Recovery II" in bc_s
+    bc_has_cdr1 = ("Cooldown Recovery I" in bc_s) and not bc_has_cdr2
     bc_has_rapid = "Rapid Attacks II" in bc_s
     bc_has_pd2 = "Prolonged Duration II" in bc_s
     bc_has_pd1 = "Prolonged Duration I" in bc_s
@@ -6230,29 +6233,33 @@ def simulate_v3_build_tier(
     bc_has_mag2 = "Magnified Area II" in bc_s
     bc_eff2_more = 0.60 if "Efficiency II" in bc_s else 1.0
     bc_cost_m = (
-        (1.30 if bc_has_cdr2 else 1.0) * (1.20 if (bc_has_pd2 or bc_has_pd1) else 1.0) * (1.30 if bc_has_mag2 else 1.0)
+        (1.30 if (bc_has_cdr2 or bc_has_cdr1) else 1.0)
+        * (1.20 if (bc_has_pd2 or bc_has_pd1) else 1.0)
+        * (1.30 if bc_has_mag2 else 1.0)
     )
     bc_as_add = 20.0 if bc_has_rapid else 0.0
     bc_dur_more = 1.35 if bc_has_pd2 else (1.25 if bc_has_pd1 else 1.0)
-    bc_cdr_inc = (40.0 if bc_has_cdr2 else 0.0) + float(bc_q)
+    bc_cdr_inc = (40.0 if bc_has_cdr2 else (30.0 if bc_has_cdr1 else 0.0)) + float(bc_q)
     bc_cd_s = 6.0 / max(0.5, 1.0 + (bc_cdr_inc + tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0)
     bc_ground_dur_s = 4.0 * (1.0 + tst.get("inc_skill_dur", 0.0) / 100.0) * bc_dur_more
 
     if bp.icry_supports is not None:
         icry_s = set(bp.icry_supports)
         icry_has_cdr2 = "Cooldown Recovery II" in icry_s
+        icry_has_cdr1 = ("Cooldown Recovery I" in icry_s) and not icry_has_cdr2
         icry_has_tireless = bp.use_icry and ("Tireless" in icry_s)
         icry_has_raging_cry = bp.use_icry and ("Raging Cry" in icry_s)
         icry_has_zerphi = bp.use_icry and ("Zerphi's Infamy" in icry_s)
         icry_has_echoing_cry = bp.use_icry and ("Echoing Cry" in icry_s)
         icry_eff_m_cfg = 0.60 if "Efficiency II" in icry_s else 1.00
         icry_cm_cfg = (
-            (1.30 if icry_has_cdr2 else 1.0)
+            (1.30 if (icry_has_cdr2 or icry_has_cdr1) else 1.0)
             * (1.20 if icry_has_tireless else 1.0)
             * (1.50 if icry_has_echoing_cry else 1.0)
         )
     else:
         icry_has_cdr2 = True
+        icry_has_cdr1 = False
         icry_has_tireless = bp.use_icry and has_blood_magic
         icry_has_raging_cry = False
         icry_has_zerphi = False
@@ -6534,14 +6541,16 @@ def simulate_v3_build_tier(
         )
         icry_cdr_src = tst_ws1["inc_cdr"] if use_ws1_ruin else tst["inc_cdr"]
         warcry_cdr_src = tst_ws1.get("warcry_cdr", 0.0) if use_ws1_ruin else tst.get("warcry_cdr", 0.0)
-        icry_cdr_sup = 0.40 if icry_has_cdr2 else 0.0
+        icry_cdr_sup = 0.40 if icry_has_cdr2 else (0.30 if icry_has_cdr1 else 0.0)
         icry_cd = (
             0.0
             if not bp.use_icry
             else (8.0 / (1.0 + icry_cdr_sup + (icry_cdr_src + warcry_cdr_src + asc_small["inc_cdr"]) / 100.0))
         )
         smark_cd = SMARK_CD_BASE / (
-            1.0 + (0.40 if smark_has_cdr2 else 0.0) + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
+            1.0
+            + (0.40 if smark_has_cdr2 else (0.30 if smark_has_cdr1 else 0.0))
+            + (tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
         )
         smark_eff_m = smark_eff_m_cfg
         # Non-attack skills (Sniper's Mark & Infernal Cry): Price of Freedom +15% Attack efficiency EXCLUDED!
@@ -6637,7 +6646,10 @@ def simulate_v3_build_tier(
         boss_rd_cost = boss_rd_life_cost if has_blood_magic else boss_rd_mana_cost
         boss_rd_added_bp = boss_rd_life_cost * bp_karui_pct if boss_rd_life_cost > 0.0 else 0.0
         boss_rd_cd = float(boss_rd_tbl["cd_s"]) / max(
-            0.5, 1.0 + ((40.0 if rd_has_cdr2 else 0.0) + tst["inc_cdr"] + asc_small["inc_cdr"]) / 100.0
+            0.5,
+            1.0
+            + ((40.0 if rd_has_cdr2 else (30.0 if rd_has_cdr1 else 0.0)) + tst["inc_cdr"] + asc_small["inc_cdr"])
+            / 100.0,
         )
         _base_ab_phys_pct_pre = (
             float(bp.armour_break_phys_pct)
@@ -6733,6 +6745,16 @@ def simulate_v3_build_tier(
             last_popped_t = -1e9
             max_r_f = float(max_rage)
             cyc_rage_gain = (5.0 if has_rage3 else 0.0) + rage_on_hit_ws1
+            _eng_boss_shared_rage = (
+                max(
+                    0.0,
+                    float(tst.get("rage_on_melee_hit", 0.0)) - float(_ws2_only_st_gt.get("rage_on_melee_hit", 0.0)),
+                )
+                + float(gg.get("rage_on_melee_hit", 0.0))
+                if _ws3_greentusk_active
+                else 0.0
+            )
+            eng_rage_gain = _eng_boss_shared_rage + (5.0 if ("Rage III" in _eng_sups_set) else 0.0)
             drain_trace: list[tuple[float, float]] = [(0.0, 0.0)]
             rage_area = 0.0
 
@@ -7316,7 +7338,11 @@ def simulate_v3_build_tier(
                                     ):
                                         rd_meg_glory_v = min(30.0, rd_meg_glory_v + _meginord_boss_glory_per_hit)
                                         rd_meg_last_g_t = ev_t
-                                r_gain = cyc_rage_gain if ev_k == "cyc_hit" else rage_on_hit_ws2
+                                r_gain = (
+                                    cyc_rage_gain
+                                    if ev_k == "cyc_hit"
+                                    else (eng_rage_gain if ev_k == "eng_hit" else rage_on_hit_ws2)
+                                )
                                 if r_gain > 0.0 and (ev_t - rage_last_g_t) >= rage_icd_m:
                                     _cur_r_cap = ws3_max_rage if on_ws3_now else max_r_f
                                     rv = rage_v + r_gain
@@ -8384,8 +8410,8 @@ def simulate_v3_build_tier(
             ev_hit_probs: list[float] = []
             ev_timed_inc: list[float] = []
             ev_parried_mults: list[float] = []
-            # Chronological Parried debuff state (`Keywords.txt:4144-4152`, `Bases/sword.lua:44`, `Bloodied_Blade.txt:100`):
-            # - Dual Greentusk `Engage` applies `Parried` at `t_eng_hit` lasting `3.0s` (2.0s base + 1.0s Sanctuary Sword implicit).
+            # Chronological Parried debuff state (`Keywords.txt:4144-4152`, `Bases/sword.lua:44`, `ModRunes.lua:9320-9326`, `Bloodied_Blade.txt:100`):
+            # - Dual Greentusk `Engage` applies `Parried` at `t_eng_hit` lasting `4.0s` (2.0s base + 2x 1.0s global Sanctuary Sword implicit).
             # - While `ev_t <= parried_until_t + 1e-9`, Attack hits take 50% more Attack Damage (`1.50`) and cannot be Evaded (`hc=1.0`).
             # - `Bloodied Blade` on WS2 (without Main-Hand Greentusk) has `consume parried on hit [1]` -> consumes & removes `Parried`!
             parried_until_t = -1.0
@@ -11788,16 +11814,16 @@ def simulate_v3_build_tier(
         SMARK_CAST_T / max(0.5, 1.0 + clr_skill_spd / 100.0) if eff_map_charge_route in ("smark", "smark_rd") else 0.0
     )
     clr_smark_cd = SMARK_CD_BASE / max(
-        0.5, 1.0 + ((40.0 if smark_has_cdr2 else 0.0) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0
+        0.5,
+        1.0
+        + ((40.0 if smark_has_cdr2 else (30.0 if smark_has_cdr1 else 0.0)) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0,
     )
     # Dash has its own base level and does not inherit Cyclone-specific bonuses.
     rd_lv_clr = min(20, other_base_lv) + melee_plus + all_plus + prism_bonuses.get("rending_dash_gem_lv", 0)
     rd_tbl_clr = RENDING_DASH_FULL[rd_lv_clr]
     clr_rd_cd = rd_tbl_clr["cd_s"] / max(
         0.5,
-        1.0
-        + ((40.0 if rd_has_cdr2 else (30.0 if "Cooldown Recovery I" in rd_s else 0.0)) + clr_pinpoint_cdr + clr_inc_cdr)
-        / 100.0,
+        1.0 + ((40.0 if rd_has_cdr2 else (30.0 if rd_has_cdr1 else 0.0)) + clr_pinpoint_cdr + clr_inc_cdr) / 100.0,
     )
     clr_rd_atk_t = 1.0 / max(0.5, agg["weapon_aps"] * 0.90 * clr_eff_as_rd)
     clr_rd_atk_t_below_max = 1.0 / max(0.5, agg["weapon_aps"] * 0.90 * clr_eff_as_rd_below_max)
@@ -14787,9 +14813,9 @@ def simulate_v3_build_tier(
 
     # 3rd Weapon Set (`Manifold Master` `50042`) Dual `Greentusk` + `Engage` (`ModItemExclusive.lua:6378-6379`,
     # `act_str.lua:24277-24460:EngagePlayer`, `Bases/sword.lua:39-47:Sanctuary Sword`, `Keywords.txt:4144-4152`):
-    # ALL bossing swaps, Rage clamping, Engage Life costs, Dual Greentusk hits, and chronological 3.0s Parried
-    # windows are now executed natively INSIDE `eval_profile` / `_build_and_trace_stream` and `run_wc_resource_sim`
-    # (ZERO post-hoc multiplier!). This block only reports transparent diagnostics & updates `manual_actions_out`.
+    # ALL bossing swaps, Rage clamping, Engage Life costs, Dual Greentusk hits, and chronological 4.0s Parried
+    # windows (`2.0s` base + `2x 1.0s` global `parry_duration_ms_+`, `3.75s` usable after `0.25s` swap) are executed
+    # natively INSIDE `eval_profile` / `_build_and_trace_stream` and `run_wc_resource_sim` (ZERO post-hoc multiplier!).
     _ws3_greentusk_detail: dict[str, object] = {"active": False}
     if _ws3_greentusk_active:
         _eng_cast_s = 1.0 / max(1.0, _eng_boss_aps)
@@ -15390,7 +15416,8 @@ def simulate_v3_build_tier(
         ) + float(_ev_st_src.get("inc_cdr", 0.0) + asc_small["inc_cdr"] + gg.get("inc_cdr", 0.0))
         _ev_br_cd_s = _ev_br_base_cd_s / max(0.5, 1.0 + _br_cdr_ev / 100.0)
         _br_has_cp1 = "Charge Profusion I" in _br_sups_ev
-        _ev_br_life_cost = _ev_br_base_life * (1.20 if _br_has_cp1 else 1.0)
+        _br_has_cdr_cost = ("Cooldown Recovery II" in _br_sups_ev) or ("Cooldown Recovery I" in _br_sups_ev)
+        _ev_br_life_cost = _ev_br_base_life * (1.20 if _br_has_cp1 else 1.0) * (1.30 if _br_has_cdr_cost else 1.0)
         # Clear WS3 Engage uses Dual Greentusk's own 1.45*1.12=1.624 local APS + WS3 shared AS + Engage supports
         # (NEVER inheriting Eviscerate's `_ev_eff_as`!). If `Rage III` is socketed on Engage, apply its +10% inc AS
         # while below max Rage and +5 Rage per melee hit (`Rage_III.txt:46-47`).
@@ -16024,26 +16051,25 @@ def simulate_v3_build_tier(
 
                 # 3. Frenzy < 1 (or Zerphi Glory < 50): Earn Frenzy OUTSIDE Eviscerate!
                 #    Priority: WS3 Greentusk Engage -> Rending Dash kill/cull -> Sniper's Mark -> Fallback Cyclone
-                _eng_ovh_now = (
-                    _ev_eng_ovh_s_below_max
-                    if (_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
-                    else _ev_eng_ovh_s
-                )
+                _eng_below_max_now = bool(_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
+                _eng_ovh_now = _ev_eng_ovh_s_below_max if _eng_below_max_now else _ev_eng_ovh_s
                 if _ws3_greentusk_active and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
                     t_eng0 = t_s
                     # Leaving WS1 2H Sword to WS3 Dual Greentusk clamps Rage to `ws3_max_rage_clear`!
                     if rage_m > ws3_max_rage_clear + 1e-9:
                         rage_m = ws3_max_rage_clear
-                    # Engage melee hits generate Rage (`melee_rage_on_hit` + 5 if `Rage III`, obeying 0.50s ICD,
-                    # clamped to `ws3_max_rage_clear` while holding Dual Greentusk!).
-                    if _ev_eng_rage_gain_per_icd > 0.0:
+                    # Engage resolves as a single melee cast (< 0.50s ICD per `Keywords.txt:559-561`), so at most
+                    # ONE Rage gain per cast is eligible (NEVER include the 0.35s setup overhead in the ICD window!).
+                    _eng_cast_clr_now = 1.0 / max(
+                        1.0, _eng_clear_aps_below_max if _eng_below_max_now else _eng_clear_aps
+                    )
+                    _t_eng_hit_clr = t_s + _ws3_swap_s + _eng_cast_clr_now
+                    if _ev_eng_rage_gain_per_icd > 0.0 and _t_eng_hit_clr >= next_rage_icd_t - 1e-12:
                         _r_eng_before = rage_m
-                        _add_rage_window(
-                            t_s + _ws3_swap_s, max(0.05, _eng_ovh_now - 2.0 * _ws3_swap_s), _ev_eng_rage_gain_per_icd
-                        )
-                        if rage_m > ws3_max_rage_clear + 1e-9:
-                            tot_rage_gen -= rage_m - ws3_max_rage_clear
-                            rage_m = ws3_max_rage_clear
+                        _gained_eng = min(max(0.0, ws3_max_rage_clear - rage_m), _ev_eng_rage_gain_per_icd)
+                        rage_m += _gained_eng
+                        tot_rage_gen += _gained_eng
+                        next_rage_icd_t = _t_eng_hit_clr + 0.50
                         tot_rage_area += 0.5 * (_r_eng_before + rage_m) * _eng_ovh_now
                     else:
                         tot_rage_area += rage_m * _eng_ovh_now

@@ -188,7 +188,8 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
     assert ws3_fast["frenzy_gain_on_boss"] == 3
     assert ws3_fast["engage_base_gem_lv"] == 20
     assert ws3_fast["engage_base_mana"] == v4.ENGAGE_MANA_BY_LV[ws3_fast["engage_lv"]]
-    assert ws3_fast["engage_supports"] == ["Rapid Attacks II"]
+    assert "Rapid Attacks II" in ws3_fast["engage_supports"]
+    assert "Charge Profusion I" not in ws3_fast["engage_supports"]
     assert ws3_fast["engage_cost_mult"] == 1.0
     assert ws3_fast["engage_cost"] == round(ws3_fast["engage_base_mana"], 1)
     assert ws3_fast["boss_weapon_swaps_48cyc"] >= 2

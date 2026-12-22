@@ -3504,6 +3504,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Battle Trance": "戰鬥恍惚",
     "Battle-hardened": "固守戰場",
     "Beef": "壯漢",
+    "Behemoth": "巨獸",
     "Blade Catcher": "接刃手",
     "Blood Rush": "血脈奔湧",
     "Bloodletting": "放血",
@@ -5927,11 +5928,14 @@ def _build_stage_guide_zh(
                     )
                 )
             elif "Engage" in exported:
+                _ev_sw_tag = "＋風切居合" if "Slicing Winds" in exported else ""
                 lines.append(
                     _fit_line(
                         f"{_CLR_WS1}{{清怪：}}",
-                        "套裝 III 綠牙交鋒補球→套裝 I 剔骨",
-                        "III 綠牙交鋒補球→I 剔骨",
+                        f"套裝 III 綠牙交鋒補球→套裝 I 剔骨{_ev_sw_tag}"
+                        if not _ev_sw_tag
+                        else f"III 綠牙交鋒補球→I 剔骨{_ev_sw_tag}",
+                        f"III 綠牙交鋒→I 剔骨{_ev_sw_tag}",
                     )
                 )
             else:
@@ -6040,9 +6044,25 @@ def _build_stage_guide_zh(
     _has_bp_helm_g = any(str(it.get("name") or "") == "Blood Price" for it in _gear_g if isinstance(it, dict))
     if snum >= 7 and BLOOD_MAGIC_NODE in _alloc_g and not _has_bp_helm_g:
         warn_lines.append(f"{_CLR_WARN}{{祭血術：}}換下血之代價前務必先點祭血術")
-    glory_zh = [
-        zh for en, zh in (("War Banner", "戰旗"), ("Sandblast", "沙暴"), ("Defiance Banner", "反旗")) if en in exported
-    ]
+    glory_items_zh: list[tuple[int, str]] = []
+    if "War Banner" in exported:
+        _wb_g = 50 if "Daresso's Passion" in sup_by_sk.get("War Banner", ()) else 100
+        glory_items_zh.append((_wb_g, "戰旗"))
+    if "Sandblast" in exported:
+        _sb_g = 150 if "Zerphi's Infamy" in sup_by_sk.get("Sandblast", ()) else 100
+        glory_items_zh.append((_sb_g, "沙暴"))
+    if "Defiance Banner" in exported:
+        _dfb_g = 50 if "Daresso's Passion" in sup_by_sk.get("Defiance Banner", ()) else 100
+        glory_items_zh.append((_dfb_g, "反旗"))
+    if glory_items_zh:
+        _g_vals = {g for g, _ in glory_items_zh}
+        if len(_g_vals) == 1:
+            _g_only = next(iter(_g_vals))
+            glory_desc_zh = f"滿{_g_only}榮耀放{'／'.join(zh for _, zh in glory_items_zh)}"
+        else:
+            glory_desc_zh = "／".join(f"{g}榮耀放{zh}" for g, zh in glory_items_zh)
+    else:
+        glory_desc_zh = ""
     if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
     elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
@@ -6053,17 +6073,17 @@ def _build_stage_guide_zh(
         )
         if _ab_pct_g > 1e-6:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
-        elif glory_zh:
-            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放天切／滿100榮耀放{'／'.join(glory_zh)}")
+        elif glory_desc_zh:
+            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放天切／{glory_desc_zh}")
         else:
             warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}攻擊疊滿 30 榮耀方可施放滅世天切")
-    elif "Berserk" in exported and glory_zh and len(lines) >= 5:
-        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}滿100榮耀放{'／'.join(glory_zh)}；狂戰未流失扣血")
+    elif "Berserk" in exported and glory_desc_zh and len(lines) >= 5:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{glory_desc_zh}；狂戰未流失扣血")
     elif "Berserk" in exported:
         warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}未流失盛怒每秒扣血，請保持偷取")
 
-    if glory_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
-        warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}滿 100 榮耀放{'／'.join(glory_zh)}")
+    if glory_desc_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
+        warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}{glory_desc_zh}")
     elif snum in (5, 6) and "Worldcutter" in exported and not wc_has_cf2 and len(lines) + len(warn_lines) < 6:
         warn_lines.append(f"{_CLR_SHARED}{{提示：}}章節滅世天切免疊連擊，空檔直放")
     # Ensure Acts 1, 3, and 6 meet the 5–6 line guide standard (`<= 46` display cols, zero English leakage).

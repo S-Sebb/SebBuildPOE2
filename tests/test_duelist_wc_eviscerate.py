@@ -204,7 +204,7 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": True},
-        ss_override={"Eviscerate": ev_bars, "Rending Dash": rd_nor3},
+        ss_override={"Eviscerate": ev_bars, "Rending Dash": rd_nor3, "Engage": ["Rapid Attacks II"]},
         drop_travel=True,
     )
     r_ruin_rd_nor3, *_ = opt._replay_tier("chase", p_ruin_rd_nor3, impale_max_states=32)
@@ -215,8 +215,9 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         gs_override={"use_ws3_greentusk": True},
         ss_override={
             "Cyclone": ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
-            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical", "Perpetual Charge"],
+            "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical"],
             "Rending Dash": rd_nor3,
+            "Engage": ["Rapid Attacks II"],
         },
         drop_travel=True,
     )
@@ -1976,7 +1977,8 @@ def test_deep_audit_p1_ws3_chronological_parried_rage_clamp_and_engage_isolation
     assert ws3_l["ws3_max_rage"] == pytest.approx(30.0, abs=1e-6)
     assert int(ws3_l["ws3_rage_clamped_swaps"]) > 0
     # Rapid Attacks II on Engage (P2 #5): 1.0x cost mult, NOT 1.2x Charge Profusion I!
-    assert ws3_l["engage_supports"] == ["Rapid Attacks II"]
+    assert "Rapid Attacks II" in ws3_l["engage_supports"]
+    assert "Charge Profusion I" not in ws3_l["engage_supports"]
     assert ws3_l["engage_cost_mult"] == pytest.approx(1.0, abs=1e-6)
 
     # Bloodied Blade on WS2 (`Bloodied_Blade.txt:57-66,504`) consumes Parried on hit!
@@ -2104,18 +2106,132 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
 
     from sebbuild_poe2.core import mechanics as M
 
-    # (a) Separate nonlinear Armour mitigation on Engage (2x 65% strikes + 1x explosion < summed-before-Armour)
-    #     AND bit-exact Engage leech parity between Python and C++17!
-    armour_boss = float(M.monster_stats(82).armour)
-    d_strike = 0.65 * 206.0 * 27.0 / 100.0 * 5.0
-    d_expl = 426.0 * 27.0 / 100.0 * 5.0
-    mit_sep = 2.0 * d_strike * (1.0 - M.enemy_armour_reduction(armour_boss, d_strike)) + d_expl * (
-        1.0 - M.enemy_armour_reduction(armour_boss, d_expl)
-    )
-    d_sum = 2.0 * d_strike + d_expl
-    mit_sum = d_sum * (1.0 - M.enemy_armour_reduction(armour_boss, d_sum))
-    assert mit_sep < mit_sum, "Separate nonlinear Armour mitigation must be strictly lower than pre-summed Armour"
+    # (a) Standalone Engage separate nonlinear Armour mitigation AND Engage leech > 0 in BOTH Python and C++17!
+    #     Setting Engage leech to 0 in EITHER Python or C++17 MUST fail this test!
+    from sebbuild_poe2.maa_sword import _impale_stream as imp
 
+    armour_boss = float(M.monster_stats(82).armour)
+    # Build a minimal single-event PackedEventStream containing ONLY `eng_hit` (no WC/Cyc/SS/BB hits!)
+    eng_s_phys = 0.65 * 206.0 * 27.0 / 100.0 * 5.0
+    eng_e_phys = 426.0 * 27.0 / 100.0 * 5.0
+    eng_hits_h0 = {
+        "eng_s_u": (0.0, eng_s_phys, eng_s_phys),
+        "eng_e_u": (0.0, eng_e_phys, eng_e_phys),
+    }
+    packed_eng = imp._pack_hit_quad(eng_hits_h0, eng_hits_h0, eng_hits_h0, eng_hits_h0)
+    eng_stream = imp.PackedEventStream(
+        all_events=[(0.5, "eng_hit", 1.0, False, 0)],
+        cycle_records=[
+            {
+                "p_blood": 0.0,
+                "p_sand": 0.0,
+                "combo_ready": False,
+                "combo_stacks": 0,
+                "wc_burgeon_m": 1.0,
+                "wc_rf2_m": 1.0,
+                "cyc_mom_m": 1.0,
+                "cyc_cyc_rf2_m": 1.0,
+            }
+        ],
+        ev_buff_mults=[1.0],
+        ev_hc_mults=[1.0],
+        ev_mark_cons=[0.0],
+        ev_emp_probs=[0.0],
+        ev_cast_ids=[-1],
+        last_idx_for_cid={},
+        ev_bleed_probs=[0.0],
+        ev_ow_probs=[0.0],
+        ev_timed_inc=[0.0],
+        bc_ground_windows=[],
+        ev_parried_mults=[1.0],
+    )
+    cpp_eng_out = imp.run_event_pass_cpp(
+        eng_stream,
+        phase_mode="high",
+        track_leech_pass=True,
+        disable_ele_shock=True,
+        any_impale_active=False,
+        eff_malice_impale=False,
+        wc_has_impale=False,
+        sb_has_impale=False,
+        use_imp_cache=False,
+        rec_imp_cache=False,
+        use_imp_s_cache=False,
+        rec_imp_s_cache=False,
+        cached_phys_f=None,
+        cached_leech_f=None,
+        cached_phys_s=None,
+        imp_f=None,
+        imp_s=None,
+        init_imp_dmg_f=0.0,
+        init_imp_dmg_s=0.0,
+        hits_hi_packed=packed_eng,
+        hits_lo_packed=packed_eng,
+        hi_hb_diff=False,
+        hi_h0s_diff=False,
+        hi_hbs_diff=False,
+        lo_hb_diff=False,
+        lo_h0s_diff=False,
+        lo_hbs_diff=False,
+        cold_leech_enabled=True,
+        has_mixed_dw_ll=False,
+        has_mixed_dw_ml=False,
+        is_dw=False,
+        has_bereks_grip=False,
+        is_sand_wc_blood_cyc=False,
+        enemy_fully_broken_armour=False,
+        use_ws1_ruin=False,
+        has_timed_inc=False,
+        wc_has_combo_finisher=False,
+        wc_has_culmination=False,
+        cyc_has_mom=False,
+        cyc_has_burg=False,
+        can_bleed_phys=False,
+        bleed_crimson_assault=False,
+        max_emp_charges=0,
+        tot_sched_t=1.0,
+        boss_eff_hp=1e9,
+        low_life_dmg_threshold=0.0,
+        eff_boss_armour=armour_boss,
+        broken_phys_m=1.0,
+        leech_cap_v=1e9,
+        alt_ll_ratio_life=1.0,
+        alt_ll_ratio_mana=1.0,
+        mh_ll_ratio=1.0,
+        mh_ml_ratio=1.0,
+        oh_ll_ratio=1.0,
+        oh_ml_ratio=1.0,
+        mark_cond_inc_frac=0.0,
+        mark_cond_inc_frac_ll=0.0,
+        mark_cond_inc_frac_ws1=0.0,
+        mark_cond_inc_frac_ws1_ll=0.0,
+        hit_chance=1.0,
+        hit_chance_ws1=1.0,
+        t_2m=0.5,
+        bleed_dur_s=5.0,
+        bleed_base_mag_mult=0.15,
+        bleed_aggravate_chance=0.0,
+        bleed_chance_frac_ws1=0.0,
+        bleed_chance_frac_ws2=0.0,
+        bb_20q_bleed_more=1.0,
+        use_attrition=False,
+        attr_max_pct=0.0,
+        attr_cull_s=0.0,
+    )
+    mit_s = eng_s_phys * (1.0 - M.enemy_armour_reduction(armour_boss, eng_s_phys))
+    mit_e = eng_e_phys * (1.0 - M.enemy_armour_reduction(armour_boss, eng_e_phys))
+    mit_sep = 2.0 * mit_s + mit_e
+    mit_sum = (2.0 * eng_s_phys + eng_e_phys) * (
+        1.0 - M.enemy_armour_reduction(armour_boss, 2.0 * eng_s_phys + eng_e_phys)
+    )
+    assert mit_sep < mit_sum, "Separate nonlinear Armour mitigation must be strictly lower than pre-summed Armour"
+    # C++17 `eng_hit` must match separate Armour mitigation AND produce positive leech (> 0)!
+    assert cpp_eng_out["sec_tot"] == pytest.approx(mit_sep, rel=1e-6)
+    assert float(cpp_eng_out["ev_leech_phys"][0]) == pytest.approx(mit_sep, rel=1e-6)
+    assert float(cpp_eng_out["ev_leech_life"][0]) == pytest.approx(mit_sep, rel=1e-6)
+    assert float(cpp_eng_out["ev_leech_phys"][0]) > 0.0
+
+    # Full-simulator bit-exact Python vs C++17 parity on WS3 Greentusk (DPS + leech)!
     late = copy.deepcopy(saved_maa_results["late"])
     monkeypatch.setattr(eng, "_USE_CPP_EVENT_PASS", False)
     r_py, *_ = opt._replay_tier("late", late, impale_max_states=32)
@@ -2126,62 +2242,118 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
         r_cpp["offense"]["sustain_detail"]["avg_eff_leech_s"], abs=1e-9
     )
 
-    # (b) Clear Engage with `Rage III` increases clear Rage generation & speeds up Engage below max Rage!
+    # (b) Clear Engage with `Rapid Attacks II + Rage III` grants AT MOST 1 Rage gain (+5) per cast (NOT 2 = +10!)
+    #     within the 0.50s ICD window, AND boss Engage gets +5 Rage from `Rage III`!
     _, bp_l, it_l, jw_l, disc_l = opt._replay_tier("late", late, impale_max_states=16)
-    bp_eng_plain = dataclasses.replace(bp_l, engage_supports=(), use_rending_dash=False)
-    bp_eng_r3 = dataclasses.replace(bp_l, engage_supports=("Rage III",), use_rending_dash=False)
-    r_plain = eng.simulate_v3_build_tier(
-        bp_eng_plain,
-        "late",
-        fixed_alloc_nodes=late["alloc_nodes"],
-        ws1_nodes_override=late.get("weapon_set_1_nodes"),
-        ws2_nodes_override=late.get("weapon_set_2_nodes"),
-        items_override=it_l,
-        jewel_loadout=jw_l,
-        disconnected_nodes=disc_l or None,
-        amulet_anoint=late["anoint_name"],
-        enforce_price_cap=False,
-        impale_max_states=16,
-    )
-    r_r3 = eng.simulate_v3_build_tier(
-        bp_eng_r3,
-        "late",
-        fixed_alloc_nodes=late["alloc_nodes"],
-        ws1_nodes_override=late.get("weapon_set_1_nodes"),
-        ws2_nodes_override=late.get("weapon_set_2_nodes"),
-        items_override=it_l,
-        jewel_loadout=jw_l,
-        disconnected_nodes=disc_l or None,
-        amulet_anoint=late["anoint_name"],
-        enforce_price_cap=False,
-        impale_max_states=16,
-    )
-    sc_tr_plain = r_plain["clear_skill_detail"]["scenarios"]["tough_rare"]
-    sc_tr_r3 = r_r3["clear_skill_detail"]["scenarios"]["tough_rare"]
-    assert int(sc_tr_r3["eng_casts"]) > 0
-    assert float(sc_tr_r3["rage_gen_s"]) > float(sc_tr_plain["rage_gen_s"])
 
-    # (c) Blocker #1: Shipped Late & Chase clear >= 75% against BOTH `wb_berserk_vit2` + `Sandblast` challengers
+    def _sim_late(bp_in, *, jewels=jw_l):
+        return eng.simulate_v3_build_tier(
+            bp_in,
+            "late",
+            fixed_alloc_nodes=late["alloc_nodes"],
+            ws1_nodes_override=late.get("weapon_set_1_nodes"),
+            ws2_nodes_override=late.get("weapon_set_2_nodes"),
+            items_override=it_l,
+            jewel_loadout=jewels,
+            disconnected_nodes=disc_l or None,
+            amulet_anoint=late["anoint_name"],
+            enforce_price_cap=False,
+            impale_max_states=16,
+        )
+
+    bp_ce_plain = dataclasses.replace(
+        bp_l,
+        engage_supports=("Rapid Attacks II",),
+        use_rending_dash=False,
+        eviscerate_supports=("Heavy Swing", "Close Combat II", "Brutality II", "Rageforged II", "Heft"),
+        cyc_supports=("Magnified Area II", "Momentum", "Burgeon II", "Mobility"),
+    )
+    bp_ce_r3 = dataclasses.replace(bp_ce_plain, engage_supports=("Rapid Attacks II", "Rage III"))
+    r_ce_plain = _sim_late(bp_ce_plain, jewels=[])
+    r_ce_r3 = _sim_late(bp_ce_r3, jewels=[])
+    sc_tr_plain = r_ce_plain["clear_skill_detail"]["scenarios"]["tough_rare"]
+    sc_tr_r3 = r_ce_r3["clear_skill_detail"]["scenarios"]["tough_rare"]
+    assert int(sc_tr_r3["eng_casts"]) > 0
+    tot_r_plain = float(sc_tr_plain["rage_gen_s"]) * float(sc_tr_plain["elapsed_s"])
+    tot_r_r3 = float(sc_tr_r3["rage_gen_s"]) * float(sc_tr_r3["elapsed_s"])
+    delta_r_per_cast = (tot_r_r3 - tot_r_plain) / float(sc_tr_r3["eng_casts"])
+    assert 3.0 <= delta_r_per_cast <= 5.05, (
+        f"Clear Engage + Rage III must grant <= 1 Rage gain (+5) per cast, got +{delta_r_per_cast:.2f}/cast"
+    )
+    # Boss Engage + Rage III grants +5 Rage per cast (`avg_rage` increases substantially when other Rage III is off!)
+    assert float(r_ce_r3["offense"]["exp"]["avg_rage"]) > float(r_ce_plain["offense"]["exp"]["avg_rage"]) + 10.0
+
+    # (b2) Cooldown Recovery I (+30% CDR + 130% cost mult) on Infernal Cry (`5.714s`, NOT `7.273s`) & Rending Dash!
+    r_ic_cdr2 = _sim_late(dataclasses.replace(bp_l, icry_supports=("Cooldown Recovery II", "Tireless")))
+    r_ic_cdr1 = _sim_late(dataclasses.replace(bp_l, icry_supports=("Cooldown Recovery I", "Tireless")))
+    r_ic_none = _sim_late(dataclasses.replace(bp_l, icry_supports=("Tireless",)))
+    assert float(r_ic_cdr1["offense"]["exp"]["icry_cd_s"]) == pytest.approx(5.714, abs=0.01)
+    assert float(r_ic_none["offense"]["exp"]["icry_cd_s"]) == pytest.approx(7.273, abs=0.01)
+    assert float(r_ic_cdr2["offense"]["exp"]["icry_cd_s"]) < float(r_ic_cdr1["offense"]["exp"]["icry_cd_s"])
+    assert float(r_ic_cdr1["offense"]["exp"]["cost_per_s"]) > float(r_ic_none["offense"]["exp"]["cost_per_s"])
+
+    r_rd_cdr2 = _sim_late(dataclasses.replace(bp_l, rd_supports=("Rapid Attacks II", "Cooldown Recovery II")))
+    r_rd_cdr1 = _sim_late(dataclasses.replace(bp_l, rd_supports=("Rapid Attacks II", "Cooldown Recovery I")))
+    r_rd_none = _sim_late(dataclasses.replace(bp_l, rd_supports=("Rapid Attacks II",)))
+    assert float(r_rd_cdr2["travel_skill"]["rd_cd_s"]) < float(r_rd_cdr1["travel_skill"]["rd_cd_s"])
+    assert float(r_rd_cdr1["travel_skill"]["rd_cd_s"]) < float(r_rd_none["travel_skill"]["rd_cd_s"])
+
+    # (b3) Dynamic War Banner Glory threshold in top-left zh-TW guide (`滿50榮耀放戰旗` with Daresso's Passion!)
+    from sebbuild_poe2.maa_sword import builder as B
+
+    sbar_wb_dar = [
+        (
+            "Worldcutter",
+            ["Combo Finisher II", "Burgeon II", "Close Combat II", "Brutality II", "Concentrated Area"],
+            "",
+        ),
+        ("Cyclone", ["Burgeon II", "Blazing Critical", "Rage III"], ""),
+        ("Sand Scour", ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft"], ""),
+        ("Rending Dash", ["Rapid Attacks II", "Cooldown Recovery II", "Rage III"], ""),
+        ("Infernal Cry", ["Cooldown Recovery II", "Raging Cry", "Efficiency II", "Mobility"], ""),
+        ("War Banner", ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"], ""),
+        ("Berserk", [], ""),
+        ("Herald of Blood", ["Maim"], ""),
+        ("Eviscerate", ["Heavy Swing", "Close Combat II", "Rageforged II", "Brutality II", "Heft"], ""),
+        ("Engage", ["Rapid Attacks II", "Rage III"], ""),
+    ]
+    g_dar = B._build_stage_guide_zh(9, sbar_wb_dar, end_r=late, sp_cap=100)
+    assert "滿50榮耀放戰旗" in g_dar and "滿100榮耀放戰旗" not in g_dar
+    sbar_wb_plain = [
+        (sk, ["Prolonged Duration II", "Magnified Area II"] if sk == "War Banner" else sups, note)
+        for sk, sups, note in sbar_wb_dar
+    ]
+    g_plain = B._build_stage_guide_zh(9, sbar_wb_plain, end_r=late, sp_cap=100)
+    assert "滿100榮耀放戰旗" in g_plain
+
+    # (c) Blocker #1 + R2: Shipped Late & Chase clear >= 75% against BOTH `wb_berserk_vit2` + `Sandblast` challengers
     #     AND their full `damage_optimum_ref` (Std, Exp, Clear)!
     wb_bar = ["Daresso's Passion", "Prolonged Duration II", "Magnified Area II"]
-    sb_bar = ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Heft"]
+    sb_bar = ["Close Combat II", "Heavy Swing", "Brutality II", "Concentrated Area", "Rageforged II"]
     bb_bar = ["Rapid Attacks II", "Open Wound", "Heft", "Brutality II"]
+    late_ship = saved_maa_results["late"]
     p_l_chal = opt._make_fc_variant_payload(
-        copy.deepcopy(saved_maa_results["late"]),
+        copy.deepcopy(late_ship),
         clear_skill_mode="cyclone",
         sp_pre="wb_berserk_vit2",
         gs_override={"use_ws3_greentusk": False},
         rot_override={
             "use_sandblast": True,
+            "use_smark": True,
             "use_rending_dash": False,
             "use_bloodied_blade": True,
             "map_charge_route": "none",
         },
-        ss_override={"War Banner": wb_bar, "Sandblast": sb_bar, "Bloodied Blade": bb_bar},
+        ss_override={
+            "War Banner": wb_bar,
+            "Sandblast": sb_bar,
+            "Bloodied Blade": bb_bar,
+            "Cyclone": ["Brutality II" if s == "Burgeon II" else s for s in late_ship["searched_supports"]["Cyclone"]],
+        },
+        anoint_override="Honed Blade",
         drop_travel=False,
     )
     r_l_chal, *_ = opt._replay_tier("late", p_l_chal, impale_max_states=32)
-    late_ship = saved_maa_results["late"]
     assert float(late_ship["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(r_l_chal["offense"]["std"]["eff_dps_32m"])
     assert float(late_ship["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(r_l_chal["offense"]["exp"]["eff_dps_32m"])
 
@@ -2189,9 +2361,23 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     p_c_cyc = ["Close Combat II" if s == "Mobility" else s for s in chase_ship["searched_supports"]["Cyclone"]]
     p_c_chal = opt._make_fc_variant_payload(
         copy.deepcopy(chase_ship),
-        sp_pre="wb_berserk_vit2",
-        rot_override={"use_sandblast": True, "use_rending_dash": False, "map_charge_route": "none"},
-        ss_override={"War Banner": wb_bar, "Sandblast": sb_bar, "Cyclone": p_c_cyc},
+        sp_pre="hob_wb_berserk_vit2",
+        gs_override={"body_mode": "cloak_of_flame"},
+        rot_override={"use_sandblast": True, "use_smark": False, "use_rending_dash": False, "map_charge_route": "none"},
+        opt_override={"use_blood_rage": False},
+        ss_override={
+            "War Banner": wb_bar,
+            "Sandblast": sb_bar,
+            "Worldcutter": [
+                "Close Combat II",
+                "Burgeon II",
+                "Rakiata's Flow",
+                "Concentrated Area",
+                "Combo Finisher II",
+            ],
+            "Cyclone": p_c_cyc,
+        },
+        anoint_override="Honed Blade",
         drop_travel=False,
     )
     r_c_chal, *_ = opt._replay_tier("chase", p_c_chal, impale_max_states=32)

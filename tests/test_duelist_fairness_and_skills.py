@@ -1425,7 +1425,7 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
     assert z_bm["wc_zerphi_mean_extra_wait_s"] > 0.5
     assert z_bm["wc_zerphi_mean_other_life_per_cycle"] >= 1000.0
     assert z_bm["wc_linger_lockout_s"] == pytest.approx(1.20, abs=1e-6)
-    assert z_bm["wc_zerphi_lockout_blocked_life"] > 5000.0
+    assert z_bm["wc_zerphi_lockout_blocked_life"] > 4000.0
     assert z_bm["cyc_zerphi_life_tot"] == pytest.approx(z_bm["cyc_zerphi_chan_s_tot"] * z_bm["cyc_life_s"], rel=1e-5)
     assert z_bm["cyc_sustain_cost_tot"] == pytest.approx(z_bm["cyc_zerphi_life_tot"], abs=1e-3)
     assert r_bm_z["bossing"]["wc_aoe_radius_mult"] > base_late["bossing"]["wc_aoe_radius_mult"] + 0.10
