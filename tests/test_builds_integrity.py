@@ -116,10 +116,12 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
                 assert has_cyc, path
             mark_id = "Metadata/Items/Gems/SkillGemSnipersMark"
             cf_ids = ("Metadata/Items/Gems/SkillGemCombatFrenzy", "Metadata/Items/Gem/SkillGemCombatFrenzy")
+            eng_id = "Metadata/Items/Gems/SkillGemEngage"
             has_mark = mark_id in actual
             has_cf = any(cid in actual for cid in cf_ids)
+            has_eng = eng_id in actual
             if has_cyc:
-                assert has_mark or has_cf, path
+                assert has_mark or has_cf or has_eng, path
             if suffix.startswith("Act_") and has_mark:
                 level = next(g[0].attrib["level"] for g in groups if g[0].get("gemId") == mark_id)
                 mark = next(g for g in guide["skills"] if g["id"] == mark_id)
@@ -429,6 +431,12 @@ def test_maa_pack_schema_zh_clean_and_legality():
         "Master_at_Arms_Sword_Chase.build",
     ]
     id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
+    id_to_sup_name = {
+        **id_to_sup_name,
+        # Priority-1 `data/poe2db_1.0/Ancestral_Boost_sup.txt:38` (`Ancestral Call II SupportGemAncestralCallTwo`)
+        "Metadata/Items/Gem/SupportGemAncestralCall": "Ancestral Call I",
+        "Metadata/Items/Gem/SupportGemAncestralCallTwo": "Ancestral Call II",
+    }
 
     def _vis_cols(ln: str) -> int:
         plain_ln = re.sub(r"<[^>]+>", "", ln).replace("{", "").replace("}", "")
@@ -509,9 +517,15 @@ def test_maa_pack_schema_zh_clean_and_legality():
             assert "旋風斬" not in wep1_txt, f"Stale Cyclone mention in Weapon1 when Eviscerate clears in {fn}"
         if wc_has_cf2:
             sm_sk = next((sk for sk in doc["skills"] if sk["id"] == "Metadata/Items/Gems/SkillGemSnipersMark"), None)
-            assert sm_sk is not None and "【套裝 II】" in sm_sk["additional_text"], (
-                f"Sniper's Mark must bind Set II before Cyclone builds Combo in {fn}"
-            )
+            eng_sk = next((sk for sk in doc["skills"] if sk["id"] == "Metadata/Items/Gems/SkillGemEngage"), None)
+            if sm_sk is not None:
+                assert "【套裝 II】" in sm_sk["additional_text"], (
+                    f"Sniper's Mark must bind Set II before Cyclone builds Combo in {fn}"
+                )
+            else:
+                assert eng_sk is not None and "【套裝 III】" in eng_sk["additional_text"], (
+                    f"Either Set II Sniper's Mark or Set III Engage must supply Frenzy before Combo in {fn}"
+                )
 
         is_general_stage = fn not in ("Master_at_Arms_Sword_Late_Endgame.build", "Master_at_Arms_Sword_Chase.build")
         if is_general_stage:

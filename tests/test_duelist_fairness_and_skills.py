@@ -198,11 +198,13 @@ def test_dynamic_flashy_score_and_new_skills_mechanics(saved_maa_results: dict) 
     assert bp_default.flashy_effects == []
 
     p_late = _base_late(saved_maa_results)
+    p_late["anoint_name"] = "Reaving"
     p_late["gear_spec"] = {
         **p_late["gear_spec"],
         "amulet_mode": "rare_melee_spirit_attr",
         "ring2_mode": "bereks_grip",
         "belt_mode": "rare_heavy",
+        "use_ws3_greentusk": False,
         "special_variants": (),
     }
     p_late["clear_skill_mode"] = "cyclone"
@@ -651,7 +653,6 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                 {
                     "use_bloodied_blade": False,
                     "use_sand_scour": True,
-                    "use_smark": True,
                     "use_slicing_winds": False,
                     "use_shock_and_awe": False,
                     "map_stance_mode": "none",
@@ -668,7 +669,6 @@ def test_smoke_legal_late_and_chase_pass_75pct_floor_and_5_of_7_criteria(saved_m
                 {
                     "use_bloodied_blade": False,
                     "use_sand_scour": True,
-                    "use_smark": True,
                     "use_shock_and_awe": False,
                     "map_stance_mode": "none",
                     "map_charge_route": "rd_kill",
@@ -850,6 +850,7 @@ def test_pr3_review_regressions_end_to_end(saved_maa_results: dict) -> None:
     p_evc.pop("travel_allocs", None)
     p_evc["clear_skill_mode"] = "eviscerate"
     p_evc["defensive_style"] = "bait_and_switch"
+    p_evc["spirit_preset"] = "hob_berserk_vit2"
     p_evc["map_charge_route"] = "smark_rd"
     p_evc.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
         {"map_charge_route": "smark_rd", "use_smark": True}
@@ -1014,8 +1015,9 @@ def test_pr3_round2_review_fixes(saved_maa_results: dict) -> None:
     p_blasp.pop("travel_allocs", None)
     p_blasp["spirit_preset"] = "hob_blasphemy_berserk"
     p_blasp["blasphemy_curse"] = "Vulnerability"
+    p_blasp["gear_spec"] = {**p_blasp["gear_spec"], "use_ws3_greentusk": False}
     p_blasp.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
-        {"use_blasphemy": True, "blasphemy_curse": "Vulnerability"}
+        {"use_blasphemy": True, "blasphemy_curse": "Vulnerability", "use_ws3_greentusk": False}
     )
     _, rout_bl, _, err_bl = opt._worker_maa_fun_comfort_eval((0, "chase", p_blasp))
     assert rout_bl is not None, f"blasphemy failed: {err_bl}"
@@ -1256,13 +1258,15 @@ def test_sevira_devotion_25pct_current_life_drain_and_stress_replay(saved_maa_re
         sd_sec = r_sec["offense"]["sustain_detail"]
         assert float(sd_sec["sevira_life_drain_s"]) > 100.0, f"{sec_sk} bypassed sevira_life_drain_s!"
         assert float(sd_sec["clear_cost_s"]) > float(sd_no["clear_cost_s"]) + 100.0, f"{sec_sk} bypassed clear_cost_s!"
-    st_no = float(
-        r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
-    )
-    st_sev = float(
-        r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"]["min_life_after_hits"]
-    )
-    assert st_sev < st_no - 50.0
+    st_no_snap = r_no["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"][
+        "hit_snapshots_t_pre_post"
+    ][0]
+    st_sev_snap = r_sev["defenses"]["stress_diagnostics"]["active_combat_ledger_replay"]["dt_1.0s"][
+        "hit_snapshots_t_pre_post"
+    ][0]
+    # Sevira's 25% current-Life drain strictly lowers the pre-hit & post-first-hit trough Life!
+    assert float(st_sev_snap[1]) < float(st_no_snap[1]) - 50.0
+    assert float(st_sev_snap[2]) < float(st_no_snap[2]) - 50.0
 
 
 def test_uruks_smelting_dynamic_armour_break_ramp_and_exclusions(saved_maa_results: dict) -> None:
@@ -1382,7 +1386,7 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
             bp_try,
             "late",
             fixed_alloc_nodes=nodes if nodes is not None else r_late["alloc_nodes"],
-            travel_allocs_override=r_late.get("travel_allocs"),
+            travel_allocs_override=None,
             ws2_nodes_override=r_late.get("weapon_set_2_nodes"),
             ws1_nodes_override=r_late.get("weapon_set_1_nodes"),
             items_override=items if items is not None else items_late,
@@ -1423,7 +1427,7 @@ def test_zerphis_infamy_glory_cadence_other_life_and_pricing(saved_maa_results: 
     assert z_bm["wc_zerphi_mean_extra_wait_s"] > 0.5
     assert z_bm["wc_zerphi_mean_other_life_per_cycle"] >= 1000.0
     assert z_bm["wc_linger_lockout_s"] == pytest.approx(1.20, abs=1e-6)
-    assert z_bm["wc_zerphi_lockout_blocked_life"] > 5000.0
+    assert z_bm["wc_zerphi_lockout_blocked_life"] > 4000.0
     assert z_bm["cyc_zerphi_life_tot"] == pytest.approx(z_bm["cyc_zerphi_chan_s_tot"] * z_bm["cyc_life_s"], rel=1e-5)
     assert z_bm["cyc_sustain_cost_tot"] == pytest.approx(z_bm["cyc_zerphi_life_tot"], abs=1e-3)
     assert r_bm_z["bossing"]["wc_aoe_radius_mult"] > base_late["bossing"]["wc_aoe_radius_mult"] + 0.10

@@ -100,6 +100,8 @@ def test_c1_ancestral_cry_phys_to_fire_bricks_bm_phys_leech_and_gives_zero_flash
 def test_h1_slumborn_no_free_108_mult_and_pit_fighter_enables_hob(saved_maa_results: dict) -> None:
     """H1: Slumborn Cunning has NO unconditional 1.08x clear boost or free 1-shot flashy credit; Pit Fighter enables HoB."""
     p_base = _clean_chase_base(saved_maa_results)
+    p_base["spirit_preset"] = "hob_berserk_vit2"
+    p_base["heralds"] = ["Herald of Blood"]
 
     p_slum = copy.deepcopy(p_base)
     p_slum["formative_years"] = "slumborn"
@@ -134,8 +136,11 @@ def test_h1_slumborn_no_free_108_mult_and_pit_fighter_enables_hob(saved_maa_resu
 def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_parity(saved_maa_results: dict) -> None:
     """H2: Cradle of Blood is additive Extra Phys inside eval_damage_hit, 0 upfront Cyclone charges, roll=3 == XML."""
     p_off = _clean_chase_base(saved_maa_results)
+    p_off["clear_skill_mode"] = "cyclone"
     p_off["use_cradle_of_blood"] = False
-    p_off["gear_spec"] = {**p_off["gear_spec"], "use_cradle_of_blood": False}
+    p_off["gear_spec"] = {**p_off["gear_spec"], "use_cradle_of_blood": False, "use_ws3_greentusk": False}
+    p_off.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_rending_dash"] = False
+    p_off["use_rending_dash"] = False
     r_off, *_ = opt._replay_tier("chase", p_off, stress=False)
 
     p_on = copy.deepcopy(p_off)

@@ -1028,9 +1028,10 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         )
         assert ("浴血" in boss_text) == (bb_casts > 0), f"{tier} boss line/sim mismatch: {boss_text}"
         mark_xml = [sk for sk in skills if sk[0].get("nameSpec") == "Sniper's Mark"]
-        assert mark_xml and all(
-            sk.attrib.get("set1") == "false" and sk.attrib.get("set2") == "true" for sk in mark_xml
-        ), f"{tier} Sniper's Mark must be Set II only"
+        if bool((row.get("manual_actions") or {}).get("rotation_flags", {}).get("use_smark", True)):
+            assert mark_xml and all(
+                sk.attrib.get("set1") == "false" and sk.attrib.get("set2") == "true" for sk in mark_xml
+            ), f"{tier} Sniper's Mark must be Set II only"
     e_rep, _e_bp, _e_its, _e_jwls, _e_disc = O._replay_tier("early", saved["early"])
     e_cold = e_rep["clearing"]["map_scenarios"]["cold_start_pack1"]
     assert e_rep["clearing"]["map_charge_route"] == "rd_kill"
@@ -1055,7 +1056,8 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         ):
             if name in levels:
                 assert offense[key] == levels[name] + melee_bonus
-        assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
+        if "Herald of Blood" in levels:
+            assert offense["herald_of_blood_lv"] == levels["Herald of Blood"]
         ledger = saved[tier]["search_evidence"]["whole_build_cost_ledger"]
         priced = {
             sk["skill"]: sk["supports_count"]
@@ -1192,7 +1194,11 @@ def test_r2_sniper_mark_eternal_consumption_charged_slash_hob_icry_and_rage3():
         for key in ("chosen_mark_only_sensitivity", "chosen_without_eternal_mark", "chosen_with_eternal_mark"):
             if key == "chosen_with_eternal_mark" and not routes[key].get("legal", True):
                 rej = str(routes[key].get("rejected_reason") or "")
-                assert ("attr shortfall" in rej) or ("known_subtotal_exceeds_reserved_budget" in rej)
+                assert (
+                    ("attr shortfall" in rej)
+                    or ("known_subtotal_exceeds_reserved_budget" in rej)
+                    or ("skill_gem_slots_overcap" in rej)
+                )
                 continue
             assert routes[key]["map_charge_route"] in allowed_routes, f"{t_nm} {key}: {routes[key]['map_charge_route']}"
             assert "mark_only_pack" not in routes[key]

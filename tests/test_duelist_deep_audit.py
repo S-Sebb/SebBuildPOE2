@@ -184,19 +184,21 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
     res_gt, bp_gt, it_gt, jl_gt, jd_gt = opt._replay_tier("chase", p_gt)
     ws3_fast = res_gt["ws3_greentusk"]
     assert ws3_fast["active"] is True
+    assert ws3_fast["chronological"] is True
     assert ws3_fast["frenzy_gain_on_boss"] == 3
     assert ws3_fast["engage_base_gem_lv"] == 20
     assert ws3_fast["engage_base_mana"] == v4.ENGAGE_MANA_BY_LV[ws3_fast["engage_lv"]]
-    assert ws3_fast["engage_cost_mult"] == 1.2
-    assert ws3_fast["engage_cost"] == round(ws3_fast["engage_base_mana"] * 1.2, 1)
-    assert ws3_fast["wc_dps_share"] > 0.0
-    assert ws3_fast["wc_cadence_s"] > 0.0
+    assert "Rapid Attacks II" in ws3_fast["engage_supports"]
+    assert "Charge Profusion I" not in ws3_fast["engage_supports"]
+    assert ws3_fast["engage_cost_mult"] == 1.0
+    assert ws3_fast["engage_cost"] == round(ws3_fast["engage_base_mana"], 1)
+    assert ws3_fast["boss_weapon_swaps_48cyc"] >= 2
     assert res_gt["manual_actions"]["bossing"]["weapon_swaps_per_boss_fight"] >= 2
     assert any(
         isinstance(a, dict) and a.get("skill") == "Engage" for a in res_gt["manual_actions"]["bossing"]["setup_actions"]
     )
 
-    # Swap-time sensitivity: increasing Set III swap latency strictly reduces net_boss_mult & Parried coverage!
+    # Swap-time sensitivity: increasing Set III swap latency strictly reduces chronological boss DPS & Parried hit frac!
     bp_slow = dataclasses.replace(bp_gt, ws3_swap_overhead_s=2.5)
     res_gt_slow = v4.simulate_v3_build_tier(
         bp_slow,
@@ -212,10 +214,17 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
         enforce_price_cap=False,
     )
     ws3_slow = res_gt_slow["ws3_greentusk"]
-    assert ws3_fast["net_boss_mult"] > ws3_slow["net_boss_mult"]
+    assert res_gt["offense"]["std"]["steady_state_dps"] > res_gt_slow["offense"]["std"]["steady_state_dps"]
+    assert ws3_fast["parried_hit_frac"] > ws3_slow["parried_hit_frac"]
     assert ws3_slow["wc_parry_covered"] is False
 
-    # Non-Combo-Finisher Worldcutter can channel immediately after swap-back and catch Parried (+50% more Attack dmg)!
+    # Priority-1 Dual Greentusk Parried duration (`Keywords.txt:4144-4152` 2.0s + 2x 1.0s global `parry_duration_ms_+`
+    # from dual Sanctuary Swords per `Bases/sword.lua:44` & `ModRunes.lua:9323 localMod=false` -> 4.0s total, 3.75s usable):
+    # - With 2.5s swap overhead (1.5s usable), Worldcutter NEVER catches Parried (`wc_parried_casts == 0`).
+    # - Without Combo Finisher II at 0.25s swap, Worldcutter releases at ~2.8-3.4s <= 3.75s CAN catch Parried chronologically!
+    assert abs(ws3_fast["parried_eff_s"] - 3.75) < 1e-6
+    assert ws3_slow["wc_parried_casts"] == 0
+    assert ws3_slow["wc_parry_covered"] is False
     wc_no_cf = tuple(s for s in (bp_gt.wc_supports or ()) if s != "Combo Finisher II")
     bp_nocf = dataclasses.replace(bp_gt, wc_supports=wc_no_cf)
     res_gt_nocf = v4.simulate_v3_build_tier(
@@ -231,8 +240,8 @@ def test_ws3_greentusk_deterministic_swap_sensitivity_and_daresso_chariot() -> N
         amulet_anoint=chase.get("anoint_name", ""),
         enforce_price_cap=False,
     )
-    assert res_gt_nocf["ws3_greentusk"]["wc_parry_covered"] is True
-    assert res_gt_nocf["ws3_greentusk"]["net_boss_mult"] > 1.0
+    assert res_gt_nocf["ws3_greentusk"]["min_wc_arrival_after_ws2_s"] < 3.75
+    assert int(res_gt_nocf["ws3_greentusk"]["wc_parried_casts"]) > 0
 
     # Gladiator's Prowess is DualWieldOnly: 0 boss/clear delta on 2H Greatsword!
     p_gp = opt._make_fc_variant_payload(chase, opt_override={"use_gladiators_prowess": True})

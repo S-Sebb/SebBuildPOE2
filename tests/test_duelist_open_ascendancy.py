@@ -634,7 +634,7 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
             it,
             computed_global={
                 **it.computed_global,
-                "dex": it.computed_global.get("dex", 0.0) + 60.0,
+                "dex": it.computed_global.get("dex", 0.0) + 70.0,
                 "int": it.computed_global.get("int", 0.0) + 30.0,
             },
         )

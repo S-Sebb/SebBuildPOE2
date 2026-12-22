@@ -264,8 +264,6 @@ def _stage_gem_quality(snum: int, sk_name: str, *, item_granted_skills: Iterable
         return 0  # Item-granted skills (e.g. Oro's Sacrifice Lv13 Infernal Step, Portent/Lament/Absent Amulet) have 0Q
     if sk_name == "Blade Conduit":
         return 0  # Lv9 Blade Conduit utility: 4.29s CD w/ CDR II (< WC cycle); 0Q saves Gemcutter's Prisms
-    if snum == 8 and sk_name in ("Rending Dash", "Infernal Cry"):
-        return 0  # Mid (6 Div target): save Gemcutter's Prisms on utility gems with 0 DPS/EHP loss
     return 20
 
 
@@ -1068,6 +1066,7 @@ def plan_per_stage_travel_maps(
     stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] | None = None,
     stage_jewel_extras: dict[int, tuple[Sequence[je.Jewel] | None, Iterable[str] | None, str | None]] | None = None,
     bonus_asc_passives_by_stage: Mapping[str, int] | None = None,
+    stage_ws3_reqs: dict[int, tuple[int, int, int, float]] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan per-stage travel Str/Dex/Int maps respecting `core.mechanics.STAGE_RESPEC_LIMITS` after complete removals.
 
@@ -1079,6 +1078,7 @@ def plan_per_stage_travel_maps(
     """
     extras = stage_jewel_extras or {}
     ws_splits = stage_ws_splits or {}
+    ws3_reqs = stage_ws3_reqs or {}
 
     stage_nodes: dict[str, list[str]] = {}
     stage_reqs: dict[str, tuple[int, int, int]] = {}
@@ -1211,6 +1211,26 @@ def plan_per_stage_travel_maps(
             if s1 < req_s or d1 < req_d or i1 < req_i:
                 return False
         return True
+
+    def _stage_ws3_legal(snum: int, tmap: dict[str, str]) -> bool:
+        if snum not in ws3_reqs:
+            return True
+        req_s3, req_d3, req_i3, bonus_d3 = ws3_reqs[snum]
+        _, alloc_nodes, _, _, _, gs, gd, gi = input_by_snum[snum]
+        j_load, j_disc, j_anoint = extras.get(snum, (None, None, None))
+        w2 = ws2_by_snum[snum]
+        ws3_full = sorted(set(alloc_nodes) - w2, key=int)
+        _, s3, d3, i3 = eval_stage_attrs(
+            ws3_full,
+            tmap,
+            gs,
+            gd + bonus_d3,
+            gi,
+            jewel_loadout=j_load,
+            disconnected_nodes=j_disc,
+            amulet_anoint=j_anoint,
+        )
+        return s3 >= req_s3 and d3 >= req_d3 and i3 >= req_i3
 
     def _transitions_legal(candidate_maps: dict[int, dict[str, str]]) -> bool:
         for idx in range(len(snums) - 1):
@@ -1656,6 +1676,54 @@ def plan_per_stage_travel_maps(
             if not progressed_78:
                 break
 
+    # 3c1. Guarantee Weapon Set III (e.g. Dual Greentusk Engage + active Berserk/Herald of Blood) meets its shared
+    #      Str/Dex/Int requirements (e.g. Late WS3 144 -> 149 >= 147 Str for Berserk Lv19) by shifting a shared non-Str
+    #      travel node to Str paired with WS2/WS1-only Str->Dex/Int compensation, preserving 0 flips with earlier acts!
+    for s_w3 in sorted(ws3_reqs):
+        if s_w3 not in maps_by_snum or _stage_ws3_legal(s_w3, maps_by_snum[s_w3]):
+            continue
+        w1_3 = ws1_by_snum.get(s_w3, set())
+        w2_3 = ws2_by_snum.get(s_w3, set())
+        prev_m = maps_by_snum.get(s_w3 - 1, {})
+        next_m = maps_by_snum.get(s_w3 + 1, {})
+        for _ in range(12):
+            if _stage_ws3_legal(s_w3, maps_by_snum[s_w3]):
+                break
+            cur_3 = maps_by_snum[s_w3]
+            shared_non_str = sorted(
+                [k for k in cur_3 if k not in w1_3 and k not in w2_3 and cur_3[k] in ("dex", "int")],
+                key=lambda k: (1 if k in prev_m else 0, 1 if k in next_m else 0, int(k)),
+            )
+            ws2_str_nodes = sorted(
+                [k for k in w2_3 if cur_3.get(k) == "str"],
+                key=lambda k: (1 if k in prev_m else 0, 1 if k in next_m else 0, int(k)),
+            )
+            ws1_str_nodes = sorted(
+                [k for k in w1_3 if cur_3.get(k) == "str"],
+                key=lambda k: (1 if k in prev_m else 0, 1 if k in next_m else 0, int(k)),
+            )
+            repaired_w3 = False
+            for k_sh in shared_non_str:
+                moved_attr = cur_3[k_sh]
+                for k_w2 in ws2_str_nodes:
+                    # Try WS2-only compensation first, then WS2 + WS1 compensation if WS1 needed `moved_attr`.
+                    for k_w1 in (None, *ws1_str_nodes):
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial[s_w3][k_sh] = "str"
+                        trial[s_w3][k_w2] = moved_attr
+                        if k_w1 is not None:
+                            trial[s_w3][k_w1] = moved_attr
+                        if _stage_sets_legal(s_w3, trial[s_w3]) and _transitions_legal(trial):
+                            maps_by_snum = trial
+                            repaired_w3 = True
+                            break
+                    if repaired_w3:
+                        break
+                if repaired_w3:
+                    break
+            if not repaired_w3:
+                break
+
     # 3c2. Eliminate unnecessary Mid -> Late (stage 8 -> 9) travel flips without perturbing Acts 1-8!
     # Uses general count-preserving donor swaps on Stage 9 (resolving 2-cycles, 3-cycles, and Late-only donors)
     # so Late keeps its exact Str/Dex/Int totals while achieving 0 Mid -> Late travel flips.
@@ -1691,7 +1759,11 @@ def plan_per_stage_travel_maps(
                     trial = {s: dict(m) for s, m in maps_by_snum.items()}
                     trial[9][k] = want
                     trial[9][d] = have
-                    if _transitions_legal(trial) and _stage_sets_legal(9, trial[9]):
+                    if (
+                        _transitions_legal(trial)
+                        and _stage_sets_legal(9, trial[9])
+                        and (not _stage_ws3_legal(9, maps_by_snum[9]) or _stage_ws3_legal(9, trial[9]))
+                    ):
                         maps_by_snum = trial
                         progressed_89 = True
                         break
@@ -1704,7 +1776,11 @@ def plan_per_stage_travel_maps(
                     continue
                 trial = {s: dict(m) for s, m in maps_by_snum.items()}
                 trial[9][k] = t8[k]
-                if _transitions_legal(trial) and _stage_sets_legal(9, trial[9]):
+                if (
+                    _transitions_legal(trial)
+                    and _stage_sets_legal(9, trial[9])
+                    and (not _stage_ws3_legal(9, maps_by_snum[9]) or _stage_ws3_legal(9, trial[9]))
+                ):
                     maps_by_snum = trial
                     progressed_89 = True
                     break
@@ -2125,8 +2201,8 @@ def stage_skill_bar(
             "Charge Regulation": f"{_CLR_GOLD}{{{cr_res} 精魂：}}週期消狂怒球換高額技能速度。",
             "Herald of Blood": f"{_CLR_GOLD}{{30 精魂：}}引爆流血目標清怪（單次失血爆炸，不會連鎖）。",
             "Herald of Ash": f"{_CLR_GOLD}{{30 精魂：}}擊殺溢傷點燃周圍怪群加速清圖。",
-            "War Banner": f"{_CLR_GOLD}{{30 精魂：}}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。",
-            "Berserk": f"{_CLR_GOLD}{{{berserk_res} 精魂：}}強化盛怒增傷。{_CLR_WARN}{{注意：}}每層盛怒每秒流失 0.1% 生命。",
+            "War Banner": f"{_CLR_GOLD}{{30 精魂：}}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
+            "Berserk": f"{_CLR_GOLD}{{{berserk_res} 精魂：}}強化盛怒增傷。{_CLR_WARN}{{注意：}}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
         }
         seen_sk: dict[str, list[str]] = {}
         for sk_nm, sup_l in entries:
@@ -2168,7 +2244,7 @@ def stage_skill_bar(
             (
                 "War Banner",
                 ["Prolonged Duration I", "Magnified Area I"],
-                "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+                "<orange>{30 精魂：}打王滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與提高 50% 命中值。",
             ),
         ]
     if stage_num == 2:
@@ -2250,7 +2326,7 @@ def stage_skill_bar(
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area I"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與提高 50% 命中值。",
             ),
         ]
     if stage_num == 4:
@@ -2291,7 +2367,7 @@ def stage_skill_bar(
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與提高 50% 命中值。",
             ),
         ]
     if stage_num in (5, 6):
@@ -2329,7 +2405,7 @@ def stage_skill_bar(
             (
                 "War Banner",
                 ["Prolonged Duration II", "Magnified Area II"],
-                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與 +50% 命中值。",
+                "<rgb(110, 195, 255)>{30 精魂：}滿 100 榮耀插旗，獲得 +25% 更多攻擊傷害、提高 25% 攻擊速度與提高 50% 命中值。",
             ),
         ]
     if stage_num == 7:
@@ -2379,6 +2455,8 @@ def stage_skill_bar(
         use_vit1_e = bool(sp_info_e.get("use_vitality1", False))
         use_vit2_e = bool(sp_info_e.get("use_vitality", False))
         hob_sups_e = ["Magnified Area II", "Brutality II", "Heft"]
+        if "Maim" in (ss_map.get("Herald of Blood") or ()):
+            hob_sups_e.append("Maim")
         if use_vit2_e:
             hob_sups_e.append("Vitality II")
         elif use_vit1_e:
@@ -2404,25 +2482,37 @@ def stage_skill_bar(
         )
         _e_clr_mode = str((end_result or {}).get("clear_skill_mode") or "cyclone").strip().lower()
         _e_ws1_m_zh = "毀滅（近戰濺射）" if _e_ws1_m == "32805" else "精確（降移動施放懲罰 20%）"
+        _e_wc_has_cf2 = "Combo Finisher II" in e_wc
+        _e_wc_has_meg = "Meginord's Pride" in e_wc
         _e_wc_zerphi = (
             f"{_CLR_WARN}{{澤佛伊的惡名：}}需由其他技能耗血 1,000 累積 50 榮耀（不含自身耗血與狂戰）。"
             if "Zerphi's Infamy" in e_wc
             else ""
         )
+        _e_cyc_role_zh = (
+            "疊滿 8 連擊並拔出穿刺"
+            if _e_wc_has_cf2
+            else ("攻擊集滿 30 榮耀並拔出穿刺" if _e_wc_has_meg else "持續輸出並拔出穿刺")
+        )
         _e_cyc_note = (
-            f"{_CLR_WS2}{{王戰疊連擊／拔穿刺：}}轉 1 秒疊滿 8 連擊並拔出穿刺（清怪缺球時可補轉集盛怒）。"
+            f"{_CLR_WS2}{{王戰輸出／拔穿刺：}}轉 1 秒{_e_cyc_role_zh}（清怪缺球時可補轉集盛怒）。"
             if _e_clr_mode != "cyclone"
             else (
-                f"{_CLR_SHARED}{{清怪／王戰疊連擊：}}刷圖按住旋轉吃套裝 I「{_e_ws1_m_zh}」；王戰鎖套裝 II 疊 8 連擊拔穿刺。"
+                f"{_CLR_SHARED}{{清怪／王戰銜接：}}刷圖按住旋轉吃套裝 I「{_e_ws1_m_zh}」；王戰鎖套裝 II {_e_cyc_role_zh}。"
                 if e_clr_ws1
-                else f"{_CLR_SHARED}{{清怪／王戰疊連擊：}}王戰鎖套裝 II 轉 1 秒疊滿 8 連擊並拔出穿刺。"
+                else f"{_CLR_SHARED}{{清怪／王戰銜接：}}王戰鎖套裝 II 轉 1 秒{_e_cyc_role_zh}。"
             )
+        )
+        _e_wc_rot_zh = (
+            "與旋風斬同鎖套裝 II 保 8 連擊後爆發"
+            if _e_wc_has_cf2
+            else ("以旋風斬與攻擊集滿 30 榮耀後接戰吼爆發" if _e_wc_has_meg else "與旋風斬同鎖套裝 II 接戰吼爆發")
         )
         bar_e: list[tuple[str, list[str], str]] = [
             (
                 "Worldcutter",
                 e_wc,
-                f"{_CLR_WS2}{{打王終結（{len(e_wc)} 輔助）：}}與旋風斬同鎖套裝 II 保 8 連擊後爆發。{_e_wc_zerphi}",
+                f"{_CLR_WS2}{{打王終結（{len(e_wc)} 輔助）：}}{_e_wc_rot_zh}。{_e_wc_zerphi}",
             ),
             ("Cyclone", e_cyc, _e_cyc_note),
         ]
@@ -2492,8 +2582,9 @@ def stage_skill_bar(
                 )
             )
         if use_sm_e:
+            _sm_step_e = "再疊 8 連擊" if _e_wc_has_cf2 else ("再以旋風斬集 30 榮耀" if _e_wc_has_meg else "再銜接輸出")
             sm_note_e = (
-                f"{_CLR_WS2}{{印記回球（停在 12 等控敏捷）：}}打王第一鍵，施放切套裝 II 再疊連擊；暴擊獲球（普 1／稀 2／傳奇 3）"
+                f"{_CLR_WS2}{{印記回球（停在 12 等控敏捷）：}}打王第一鍵，施放切套裝 II {_sm_step_e}；暴擊獲球（普 1／稀 2／傳奇 3）"
                 + ("，串永恆印記首次觸發不消耗" if "Eternal Mark" in e_smark else "")
                 + "。"
             )
@@ -2525,7 +2616,7 @@ def stage_skill_bar(
                 (
                     "War Banner",
                     e_wb,
-                    f"{_CLR_GOLD}{{27 精魂（20% 品質）：}}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。",
+                    f"{_CLR_GOLD}{{27 精魂（20% 品質）：}}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
                 )
             )
         if "Herald of Ash" in act_sp_e:
@@ -2545,7 +2636,7 @@ def stage_skill_bar(
                 (
                     "Berserk",
                     ["Precision I"] if use_prec1_e else [],
-                    f"{_CLR_GOLD}{{{40 if use_prec1_e else 30} 精魂（20% 品質，上限 {max_rage_e} 層盛怒）：}}放大盛怒增傷。{_CLR_WARN}{{注意：}}每層盛怒每秒流失 0.1% 生命。",
+                    f"{_CLR_GOLD}{{{40 if use_prec1_e else 30} 精魂（20% 品質，上限 {max_rage_e} 層盛怒）：}}放大盛怒增傷。{_CLR_WARN}{{注意：}}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
                 )
             )
         return bar_e
@@ -2581,7 +2672,16 @@ def stage_skill_bar(
             if "Zerphi's Infamy" in wc_sups
             else ""
         )
-        wc_note = f"{_CLR_WS2}{{打王終結（{len(wc_sups)} 輔助）：}}疊滿 8 連擊接戰吼爆發並觸發惡意穿刺。{_z9}"
+        _wc_rot_9 = (
+            "疊滿 8 連擊接戰吼爆發並觸發惡意穿刺"
+            if "Combo Finisher II" in wc_sups
+            else (
+                "以旋風斬等攻擊集滿 30 榮耀接戰吼爆發並觸發惡意穿刺"
+                if "Meginord's Pride" in wc_sups
+                else "接戰吼爆發並觸發惡意穿刺"
+            )
+        )
+        wc_note = f"{_CLR_WS2}{{打王終結（{len(wc_sups)} 輔助）：}}{_wc_rot_9}。{_z9}"
     else:
         chase_atalui = bool(end_result.get("chase_use_atalui", False)) if end_result is not None else False
         if ss_map.get("Worldcutter"):
@@ -2601,7 +2701,16 @@ def stage_skill_bar(
             if "Zerphi's Infamy" in wc_sups
             else ""
         )
-        wc_note = f"{_CLR_WS2}{{打王終結（21 等 20% 品質，瓦爾腐化）：}}疊滿 8 連擊接戰吼爆發並觸發惡意穿刺。{_z10}"
+        _wc_rot_10 = (
+            "疊滿 8 連擊接戰吼爆發並觸發惡意穿刺"
+            if "Combo Finisher II" in wc_sups
+            else (
+                "以旋風斬等攻擊集滿 30 榮耀接戰吼爆發並觸發惡意穿刺"
+                if "Meginord's Pride" in wc_sups
+                else "接戰吼爆發並觸發惡意穿刺"
+            )
+        )
+        wc_note = f"{_CLR_WS2}{{打王終結（21 等 20% 品質，瓦爾腐化）：}}{_wc_rot_10}。{_z10}"
 
     bb_sups = list(ss_map.get("Bloodied Blade") or ["Rapid Attacks II", "Heft"])
     ss_sups = list(ss_map.get("Sand Scour") or ["Rapid Attacks II", "Heft"])
@@ -2676,18 +2785,25 @@ def stage_skill_bar(
         or ["Cooldown Recovery II", "Rapid Attacks II", "Prolonged Duration II"]
     )
     use_wb = ("War Banner" in act_sp_gems) if act_sp_gems else bool(rot_flags.get("use_war_banner", True))
+    _wc_has_cf2_end = "Combo Finisher II" in wc_sups
+    _wc_has_meg_end = "Meginord's Pride" in wc_sups
+    _cyc_boss_role_zh = (
+        "疊滿 8 連擊並拔出穿刺"
+        if _wc_has_cf2_end
+        else ("攻擊集滿 30 榮耀並拔出穿刺" if _wc_has_meg_end else "持續輸出並拔出穿刺")
+    )
     _cyc_end_note = (
-        f"{_CLR_WS2}{{王戰疊連擊／拔穿刺：}}鎖套裝 II 轉 1 秒疊滿 8 連擊並拔出穿刺（清怪缺球時可補轉集盛怒）。"
+        f"{_CLR_WS2}{{王戰輸出／拔穿刺：}}鎖套裝 II 轉 1 秒{_cyc_boss_role_zh}（清怪缺球時可補轉集盛怒）。"
         if _end_clr_mode != "cyclone"
         else (
-            f"{_CLR_SHARED}{{清怪／王戰疊連擊：}}刷圖按住旋轉吃套裝 I「{_end_ws1_m_zh}」與清怪天賦；王戰鎖套裝 II 疊滿 8 連擊並拔穿刺。"
+            f"{_CLR_SHARED}{{清怪／王戰銜接：}}刷圖按住旋轉吃套裝 I「{_end_ws1_m_zh}」與清怪天賦；王戰鎖套裝 II {_cyc_boss_role_zh}。"
             + (
                 "怪群分散時可將萌發 II 換增幅區域 II 擴大範圍。"
                 if {"Burgeon II", "Momentum"} <= set(cyc_sups) and "Magnified Area II" not in cyc_sups
                 else ""
             )
             if clr_ws1_end
-            else f"{_CLR_SHARED}{{清怪／王戰疊連擊：}}王戰鎖套裝 II 疊滿 8 連擊並拔出所有穿刺。"
+            else f"{_CLR_SHARED}{{清怪／王戰銜接：}}王戰鎖套裝 II {_cyc_boss_role_zh}。"
         )
     )
     bar_out: list[tuple[str, list[str], str]] = [
@@ -2766,8 +2882,11 @@ def stage_skill_bar(
         )
         bar_out.append(("Sandblast", sb_sups, sb_note))
     if use_sm:
+        _sm_step_end = (
+            "再疊 8 連擊" if _wc_has_cf2_end else ("再以旋風斬集滿 30 榮耀" if _wc_has_meg_end else "再銜接輸出")
+        )
         sm_note_end = (
-            f"{_CLR_WS2}{{印記回球（停在 12 等控敏捷）：}}打王第一鍵，施放即切套裝 II 再疊連擊；暴擊增暴傷並回球（普 1／稀 2／傳奇 3）"
+            f"{_CLR_WS2}{{印記回球（停在 12 等控敏捷）：}}打王第一鍵，施放即切套裝 II {_sm_step_end}；暴擊增暴傷並回球（普 1／稀 2／傳奇 3）"
             + ("，串永恆印記首次觸發不消耗" if "Eternal Mark" in smark_sups else "")
             + "。"
         )
@@ -2796,16 +2915,38 @@ def stage_skill_bar(
                 ),
             )
         )
+    # When Herald of Blood is not socketed and Berserk carries Uhtred's Exodus (`Supported Skills cannot be
+    # Supported by other Support Gems`), socket Vitality/Clarity on War Banner (`War_Banner.txt:175,409`) so
+    # Berserk keeps strictly 1 support gem (`Uhtred's Exodus`)!
+    _extra_berserk = list(ss_map.get("Berserk") or ())
+    _vit_on_wb = (
+        (not include_hob)
+        and use_wb
+        and include_berserk
+        and (not move_vitality)
+        and (not use_prec1)
+        and _extra_berserk == ["Uhtred's Exodus"]
+    )
+    if _vit_on_wb:
+        wb_sups = list(wb_sups)
+        if use_vit and "Vitality II" not in wb_sups:
+            wb_sups.append("Vitality II")
+        elif use_vit1 and "Vitality I" not in wb_sups:
+            wb_sups.append("Vitality I")
+        if use_clar1 and "Clarity I" not in wb_sups:
+            wb_sups.append("Clarity I")
     if use_wb:
+        wb_res = 27 + sum(GEM_INFO.get(sn, {}).get("add_res", 0) for sn in wb_sups)
+        wb_vit_note = "（含活力 II 40 精魂，每秒回 2% 生命）" if "Vitality II" in wb_sups else ""
         bar_out.append(
             (
                 "War Banner",
                 wb_sups,
-                f"{_CLR_GOLD}{{27 精魂（20% 品質）：}}"
+                f"{_CLR_GOLD}{{{wb_res} 精魂（20% 品質）{wb_vit_note}：}}"
                 + (
-                    "串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。"
+                    "串德瑞索的熱情使榮耀需求減半至 50，插旗獲 +25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。"
                     if "Daresso's Passion" in wb_sups
-                    else "滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、+50% 命中。"
+                    else "滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。"
                 ),
             )
         )
@@ -2819,9 +2960,9 @@ def stage_skill_bar(
         )
     _append_extra_spirit_and_knight_skills(bar_out, act_sp_gems, end_result, ss_map)
     if include_berserk:
-        extra = list(ss_map.get("Berserk") or ())
+        extra = _extra_berserk
         berserk_links = ["Vitality II"] if move_vitality else (["Precision I"] if use_prec1 else list(extra))
-        if not include_hob:
+        if not include_hob and not _vit_on_wb:
             if use_vit and "Vitality II" not in berserk_links:
                 berserk_links.append("Vitality II")
             elif use_vit1 and "Vitality I" not in berserk_links:
@@ -2839,7 +2980,7 @@ def stage_skill_bar(
                 berserk_links,
                 f"{_CLR_GOLD}{{{berserk_res} 精魂{vit2_note}：}}{berserk_max_rage} 層盛怒提供 +{rage_bonus}% 盛怒效果。"
                 + ("只串這顆輔助，加其他會失去技能等級 +3。" if berserk_links == ["Uhtred's Exodus"] else "")
-                + f"{_CLR_WARN}{{注意：}}每層盛怒每秒流失 0.1% 生命。",
+                + f"{_CLR_WARN}{{注意：}}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
             )
         )
     return bar_out
@@ -3042,8 +3183,8 @@ def _append_extra_spirit_and_knight_skills(
         bar.append(
             (
                 "Engage",
-                list(ss_map.get("Engage") or ("Charge Profusion I",)),
-                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷）並瞬間獲得 3 顆狂怒球。",
+                list(ss_map.get("Engage") or ("Rapid Attacks II",)),
+                "<green>{套裝 III 雙持綠牙（器藝大師第 3 套武器）：}施放交鋒立即附加招架（+50% 更多攻擊受傷，雙持持續 4 秒）並瞬間獲得 3 顆狂怒球。",
             )
         )
     if rot_f_ex.get("use_ancestral_cry") and "Ancestral Cry" not in existing:
@@ -3385,6 +3526,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Battle Trance": "戰鬥恍惚",
     "Battle-hardened": "固守戰場",
     "Beef": "壯漢",
+    "Behemoth": "巨獸",
     "Blade Catcher": "接刃手",
     "Blood Rush": "血脈奔湧",
     "Bloodletting": "放血",
@@ -3396,6 +3538,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Brinerot Ferocity": "海盜兇殘",
     "Burning Strikes": "灼熱打擊",
     "Chakra of Life": "生命脈輪",
+    "Prism Guard": "稜鏡守護",
     "Chakra of Rhythm": "韻律脈輪",
     "Chakra of Thought": "思維脈輪",
     "Champion of Sarn": "薩恩之冠",
@@ -4277,8 +4420,6 @@ def stage_gear_notes(
             if _clr_mode_norm == "eviscerate":
                 if equipped_skills is None or "Rending Dash" in equipped_skills:
                     _ws1_clr_lbl = "風切突刺＋剔骨"
-                elif "Engage" in equipped_skills:
-                    _ws1_clr_lbl = "交鋒＋剔骨"
                 else:
                     _ws1_clr_lbl = "剔骨"
             elif _clr_mode_norm == "infernal_step":
@@ -4294,10 +4435,15 @@ def stage_gear_notes(
                 if ws1_mastery_nid == "32805"
                 else "吃「精確」降移動施放懲罰與套裝 I 清怪天賦"
             )
+            _ws3_gt_note = (
+                "（套裝 III 另裝雙持綠牙施放「交鋒」，勿與此雙手劍混用）"
+                if (equipped_skills is not None and "Engage" in equipped_skills)
+                else ""
+            )
             slots.append(
                 SE.make_inventory_slot(
                     "Weapon1",
-                    f"{_CLR_WS1}{{【套裝 I】清怪（{_ws1_clr_lbl}）：}}與套裝 II 共用同一把雙手劍，{_ws1_m_txt}。",
+                    f"{_CLR_WS1}{{【套裝 I】清怪（{_ws1_clr_lbl}）：}}與套裝 II 共用同一把雙手劍，{_ws1_m_txt}。{_ws3_gt_note}",
                 )
             )
         if use_general_pointers:
@@ -4816,6 +4962,7 @@ def _build_endgame_blueprint_from_raw(
             )
             and str(raw_t.get("warband_choice") or "none").strip().lower() in ("", "none")
         ),
+        engage_supports=tuple(ss.get("Engage") or raw_t.get("engage_supports") or ()) or None,
         use_rending_dash=bool(rot_f.get("use_rending_dash", True)),
         chariot_supports=tuple(ss.get("Liberator's Chariot") or raw_t.get("chariot_supports") or ()) or None,
         use_blasphemy=bool(rot_f.get("use_blasphemy", False)),
@@ -4995,6 +5142,30 @@ _MAA_SKILL_WS_BINDING = {
 }
 
 
+_MAA_PERSISTENT_WS3_SKILLS: frozenset[str] = frozenset(
+    {
+        "Herald of Blood",
+        "Herald of Ash",
+        "Herald of Ice",
+        "Herald of Thunder",
+        "Berserk",
+        "War Banner",
+        "Dread Banner",
+        "Defiance Banner",
+        "Wind Dancer",
+        "Attrition",
+        "Combat Frenzy",
+        "Blink",
+        "Seething Metal",
+        "Blasphemy",
+        "Cast on Critical",
+        "Comet",
+        "Charge Regulation",
+        "Jagged Edge",
+    }
+)
+
+
 def _resolve_skill_ws_binding(
     sk_name: str,
     end_result: dict | None = None,
@@ -5007,8 +5178,21 @@ def _resolve_skill_ws_binding(
     Endgame `Sniper's Mark` stays Set II only. It opens the boss rotation, so casting it swaps to Set II before
     Cyclone builds Combo, and Cyclone (BOTH) then stays on Set II through Sand Scour / Infernal Cry / Worldcutter.
     A BOTH-bound Mark left the player on Set I, so the first Set II skill swapped and wiped all 8 Combo.
+    When Weapon Set III (Dual Greentusk `Engage` or Warband) is active, persistent Spirit buffs stay enabled on
+    Sets I, II, AND III (`frozenset({1, 2, 3})`) so swapping to WS3 never disables `Herald of Blood` or `Berserk`!
     """
     base = _MAA_SKILL_WS_BINDING[sk_name]
+    _has_ws3_stage = bool(
+        sbar_skills
+        and (
+            "Engage" in sbar_skills
+            or "Forge of the Molten One" in sbar_skills
+            or "Conduit of the Stormy Seas" in sbar_skills
+            or "Tempest of the Snowy Peaks" in sbar_skills
+        )
+    )
+    if _has_ws3_stage and sk_name in _MAA_PERSISTENT_WS3_SKILLS:
+        return ("ALL", f"{_CLR_SHARED}{{【全套】}}", frozenset({1, 2, 3}))
     both_b = ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2}))
     if snum is not None and snum >= 7 and sk_name == "Blood Rage":
         return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
@@ -5306,6 +5490,21 @@ def _make_pob_stage_spec(
                 items_by_slot["Flask 2"] = (
                     "Rarity: MAGIC\nStarter Ultimate Mana Flask\nUltimate Mana Flask\nQuality: 20\nItem Level: 75\nImplicits: 0"
                 )
+        # Equip Charms in PoB2 XML matching `.build` guides (`Bases/flask.lua`: Thawing Charm req Lv12, Stone Charm req Lv8).
+        _ch_q = 20 if snum >= 7 else 0
+        _ch_ilv = max(12, clv)
+        if clv >= 12:
+            items_by_slot["Charm 1"] = (
+                f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                "Implicits: 1\nUsed when you become Frozen"
+            )
+        _belt_txt_pob = items_by_slot.get("Belt", "")
+        _m_charm_slots = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", _belt_txt_pob, re.IGNORECASE)
+        if _m_charm_slots and int(_m_charm_slots.group(1)) >= 2 and clv >= 8:
+            items_by_slot["Charm 2"] = (
+                f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                "Implicits: 1\nUsed when you become Stunned"
+            )
 
     _asc_id_exp, _, _asc_cls_id_exp = _resolve_duelist_asc_meta(asc_nodes, end_result)
     if _asc_id_exp == "Duelist2":
@@ -5511,8 +5710,6 @@ def _build_stage_build_doc(
             if _clr_mode_p == "eviscerate":
                 if "Rending Dash" in sbar_sk_set_doc:
                     _ws1_sk_zh = "剔骨與風切突刺"
-                elif "Engage" in sbar_sk_set_doc:
-                    _ws1_sk_zh = "剔骨與交鋒"
                 else:
                     _ws1_sk_zh = "剔骨"
             elif _clr_mode_p == "infernal_step":
@@ -5738,22 +5935,41 @@ def _build_stage_guide_zh(
         )
         if _clr_mode_g == "eviscerate" and "Eviscerate" in exported:
             if "Engage" in exported and "Blood Rage" in exported and "Rending Dash" not in exported:
-                ev_gen = "交鋒＋鮮血狂怒補球"
-            elif "Engage" in exported and "Rending Dash" in exported:
-                ev_gen = "交鋒／風切突刺補球"
-            elif "Engage" in exported:
-                ev_gen = "交鋒補球"
-            elif "Blood Rage" in exported:
-                ev_gen = "風切突刺＋鮮血狂怒補球"
-            else:
-                ev_gen = "風切突刺斬殺補球"
-            lines.append(
-                _fit_line(
-                    f"{_CLR_WS1}{{套裝 I 清怪：}}",
-                    f"{ev_gen}→剔骨",
-                    "補球 → 剔骨瞬移連斬",
+                lines.append(
+                    _fit_line(
+                        f"{_CLR_WS1}{{清怪：}}",
+                        "套裝 III 綠牙交鋒＋血怒→套裝 I 剔骨",
+                        "III 綠牙交鋒＋血怒→I 剔骨",
+                    )
                 )
-            )
+            elif "Engage" in exported and "Rending Dash" in exported:
+                lines.append(
+                    _fit_line(
+                        f"{_CLR_WS1}{{清怪：}}",
+                        "III 綠牙交鋒／I 突刺補球→I 剔骨",
+                        "III 綠牙交鋒／突刺→I 剔骨",
+                    )
+                )
+            elif "Engage" in exported:
+                _ev_sw_tag = "＋風切居合" if "Slicing Winds" in exported else ""
+                lines.append(
+                    _fit_line(
+                        f"{_CLR_WS1}{{清怪：}}",
+                        f"套裝 III 綠牙交鋒補球→套裝 I 剔骨{_ev_sw_tag}"
+                        if not _ev_sw_tag
+                        else f"III 綠牙交鋒補球→I 剔骨{_ev_sw_tag}",
+                        f"III 綠牙交鋒→I 剔骨{_ev_sw_tag}",
+                    )
+                )
+            else:
+                ev_gen = "風切突刺＋鮮血狂怒補球" if "Blood Rage" in exported else "風切突刺斬殺補球"
+                lines.append(
+                    _fit_line(
+                        f"{_CLR_WS1}{{套裝 I 清怪：}}",
+                        f"{ev_gen}→剔骨",
+                        "補球 → 剔骨瞬移連斬",
+                    )
+                )
         elif _clr_mode_g == "infernal_step" and "Infernal Step" in exported:
             lines.append(f"{_CLR_WS1}{{套裝 I 清怪：}}歐羅的貢品施放煉獄步伐")
         else:
@@ -5794,10 +6010,17 @@ def _build_stage_guide_zh(
             boss_steps.append("雷刃")
         if snum <= 6 and "Blood Rage" in exported:
             boss_steps.append("血怒")
+        _wc_has_meg_g = "Meginord's Pride" in sup_by_sk.get("Worldcutter", ())
+        # Actual simulated boss opener order (`engine.py:7487` before `7531`): when Worldcutter uses Combo Finisher II,
+        # WS3 Dual Greentusk Engage runs BEFORE Sniper's Mark & Cyclone so weapon swap never drops Combo!
+        if snum >= 7 and "Engage" in exported and wc_has_cf2:
+            boss_steps.append("III綠牙交鋒")
         if "Sniper's Mark" in exported and (snum >= 7 or not mark_mapping_only):
             boss_steps.append("印記")
         if "Worldcutter" in exported and "Cyclone" in exported and wc_has_cf2:
             boss_steps.append("旋風8連")
+        elif "Worldcutter" in exported and "Cyclone" in exported and _wc_has_meg_g:
+            boss_steps.append("旋風30榮")
         elif (
             snum <= 6
             and "Bloodied Blade" in exported
@@ -5805,6 +6028,8 @@ def _build_stage_guide_zh(
             and ("Blood Rage" in exported or ("Sniper's Mark" in exported and not mark_mapping_only))
         ):
             boss_steps.append("浴血")
+        if snum >= 7 and "Engage" in exported and not wc_has_cf2:
+            boss_steps.append("III綠牙交鋒")
         _end_bb_casts = sum(
             int(a.get("casts_48cyc", 0))
             for a in (((end_r or {}).get("manual_actions") or {}).get("bossing") or {}).get("setup_actions", ())
@@ -5842,20 +6067,70 @@ def _build_stage_guide_zh(
     _has_bp_helm_g = any(str(it.get("name") or "") == "Blood Price" for it in _gear_g if isinstance(it, dict))
     if snum >= 7 and BLOOD_MAGIC_NODE in _alloc_g and not _has_bp_helm_g:
         warn_lines.append(f"{_CLR_WARN}{{祭血術：}}換下血之代價前務必先點祭血術")
-    if any("Zerphi's Infamy" in sups for sups in sup_by_sk.values()):
+    glory_items_zh: list[tuple[int, str]] = []
+    if "War Banner" in exported:
+        _wb_g = 50 if "Daresso's Passion" in sup_by_sk.get("War Banner", ()) else 100
+        glory_items_zh.append((_wb_g, "戰旗"))
+    if "Sandblast" in exported:
+        _sb_g = 150 if "Zerphi's Infamy" in sup_by_sk.get("Sandblast", ()) else 100
+        glory_items_zh.append((_sb_g, "沙暴"))
+    if "Defiance Banner" in exported:
+        _dfb_g = 50 if "Daresso's Passion" in sup_by_sk.get("Defiance Banner", ()) else 100
+        glory_items_zh.append((_dfb_g, "反旗"))
+    if glory_items_zh:
+        _g_vals = {g for g, _ in glory_items_zh}
+        if len(_g_vals) == 1:
+            _g_only = next(iter(_g_vals))
+            glory_desc_zh = f"滿{_g_only}榮耀放{'／'.join(zh for _, zh in glory_items_zh)}"
+        else:
+            glory_desc_zh = "／".join(f"{g}榮耀放{zh}" for g, zh in glory_items_zh)
+    else:
+        glory_desc_zh = ""
+    _has_zerphi_any = any("Zerphi's Infamy" in sups for sups in sup_by_sk.values())
+    _has_zerphi_sb = "Zerphi's Infamy" in sup_by_sk.get("Sandblast", ())
+    _meg_sk = next((sk for sk, sups in sup_by_sk.items() if "Meginord's Pride" in sups), "")
+    _meg_short_zh = {
+        "Worldcutter": "天切",
+        "Sand Scour": "沙塵",
+        "Bloodied Blade": "血刃",
+        "Rending Dash": "突刺",
+        "Cyclone": "旋風",
+    }.get(_meg_sk, "天切")
+    if _has_zerphi_sb and _meg_sk:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{_meg_short_zh}30／沙暴150榮耀(他技耗血集澤佛伊)")
+    elif _has_zerphi_sb:
+        warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}他技耗血集榮耀，滿150榮耀放沙暴")
+    elif _has_zerphi_any:
         warn_lines.append(f"{_CLR_WARN}{{澤佛伊：}}其他技能耗血千點集 50 榮耀")
-    elif any("Meginord's Pride" in sups for sups in sup_by_sk.values()):
-        warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
+    elif _meg_sk:
+        _ab_pct_g = float(
+            (((end_r or {}).get("offense") or {}).get("exp") or {})
+            .get("uruk_smelting", {})
+            .get("armour_break_phys_pct", 0.0)
+        )
+        if _ab_pct_g > 1e-6:
+            warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}滿 30 榮耀施放，對破甲施加破碎護甲")
+        elif glory_desc_zh:
+            warn_lines.append(f"{_CLR_WARN}{{榮耀：}}30榮耀放{_meg_short_zh}／{glory_desc_zh}")
+        else:
+            warn_lines.append(f"{_CLR_WARN}{{梅吉諾德：}}攻擊疊滿 30 榮耀方可施放滅世天切")
+    elif "Berserk" in exported and glory_desc_zh and len(lines) >= 5:
+        warn_lines.append(f"{_CLR_WARN}{{榮耀：}}{glory_desc_zh}；狂戰未流失扣血")
     elif "Berserk" in exported:
-        warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}盛怒每秒扣血，請保持偷取")
+        warn_lines.append(f"{_CLR_WARN}{{狂戰注意：}}未流失盛怒每秒扣血，請保持偷取")
 
-    glory_zh = [
-        zh for en, zh in (("War Banner", "戰旗"), ("Sandblast", "沙暴"), ("Defiance Banner", "反旗")) if en in exported
-    ]
-    if glory_zh and len(lines) + len(warn_lines) < 6:
-        warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}滿 100 榮耀放{'／'.join(glory_zh)}")
+    if glory_desc_zh and not any("榮耀" in wl for wl in warn_lines) and len(lines) + len(warn_lines) < 6:
+        warn_lines.append(f"{_CLR_SHARED}{{榮耀：}}{glory_desc_zh}")
     elif snum in (5, 6) and "Worldcutter" in exported and not wc_has_cf2 and len(lines) + len(warn_lines) < 6:
         warn_lines.append(f"{_CLR_SHARED}{{提示：}}章節滅世天切免疊連擊，空檔直放")
+    # Ensure Acts 1, 3, and 6 meet the 5–6 line guide standard (`<= 46` display cols, zero English leakage).
+    if snum == 1:
+        warn_lines.append(f"{_CLR_SHARED}{{武器：}}雙手劍優先高物理秒傷與攻速")
+        warn_lines.append(f"{_CLR_SHARED}{{節奏：}}充能斬清圖，頭目先戰吼再刺穿")
+    elif snum == 3:
+        warn_lines.append(f"{_CLR_SHARED}{{昇華：}}二昇競技場之血，轉型旋風斬清圖")
+    elif snum == 6:
+        warn_lines.append(f"{_CLR_SHARED}{{過渡：}}補齊三抗與物傷，零洗點進終局")
 
     for wl in warn_lines:
         if len(lines) < 6 and _visual_cols(wl) <= 46:
@@ -6556,6 +6831,20 @@ def sync_endgame_with_monotonic_travel(
         _asc_id, _, _ = _resolve_duelist_asc_meta(_asc_n, raw_e)
         bonus_asc_by_stage[_STAGE_LABEL_BY_NUM[s_e]] = int(v4.compute_asc_extra_passive_pts(_asc_n, _asc_id))
 
+    stage_ws3_reqs: dict[int, tuple[int, int, int, float]] = {}
+    for s_e, raw_e in ((9, L_raw), (10, C_raw)):
+        _use_gt_e = bool((raw_e.get("gear_spec") or {}).get("use_ws3_greentusk")) or bool(
+            ((raw_e.get("manual_actions") or {}).get("rotation_flags") or {}).get("use_ws3_greentusk")
+        )
+        if _use_gt_e:
+            sbar_w3 = stage_skill_bar(s_e, raw_e)
+            gs3, gd3, gi3 = calc_global_support_reqs(sbar_w3)
+            # Active skills on Weapon Set III (Engage + persistent Spirit buffs enabled on WS3).
+            ws3_active_bar = [row for row in sbar_w3 if row[0] == "Engage" or row[0] in _MAA_PERSISTENT_WS3_SKILLS]
+            ps3, pd3, pi3 = calc_per_skill_support_reqs(ws3_active_bar, camp_lv_map[s_e], s_e)
+            # Dual Greentusk gives +30 Dex (`2 x +15 Dex`) and requires Lv24 (25 Str / 25 Dex).
+            stage_ws3_reqs[s_e] = (max(25, gs3, ps3), max(25, gd3, pd3), max(0, gi3, pi3), 30.0)
+
     travel_maps_by_stage = plan_per_stage_travel_maps(
         plan_inputs,
         preferred_travel={i: row.get("travel_allocs") or {} for i, row in (camp_acts_meta | raw_end_by_snum).items()}
@@ -6564,6 +6853,7 @@ def sync_endgame_with_monotonic_travel(
         stage_ws_splits=stage_ws_splits,
         stage_jewel_extras=stage_jewel_extras,
         bonus_asc_passives_by_stage=bonus_asc_by_stage,
+        stage_ws3_reqs=stage_ws3_reqs,
     )
 
     eff_karui = str(karui_lesson or L_raw.get("karui_lesson") or "rakiata")
@@ -6832,7 +7122,7 @@ def sync_endgame_with_monotonic_travel(
             bp_early,
             "early",
             fixed_alloc_nodes=E_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[7][k] for k in E_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[7]),
             ws2_nodes_override=E_raw["weapon_set_2_nodes"],
             ws1_nodes_override=E_raw["weapon_set_1_nodes"],
             items_override=early_items,
@@ -6847,7 +7137,7 @@ def sync_endgame_with_monotonic_travel(
             bp_mid,
             "mid",
             fixed_alloc_nodes=M_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[8][k] for k in M_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[8]),
             ws2_nodes_override=M_raw["weapon_set_2_nodes"],
             ws1_nodes_override=M_raw["weapon_set_1_nodes"],
             items_override=mid_items,
@@ -6862,7 +7152,7 @@ def sync_endgame_with_monotonic_travel(
             bp_late,
             "late",
             fixed_alloc_nodes=L_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[9][k] for k in L_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[9]),
             ws2_nodes_override=L_raw["weapon_set_2_nodes"],
             ws1_nodes_override=L_raw["weapon_set_1_nodes"],
             items_override=late_items,
@@ -6877,7 +7167,7 @@ def sync_endgame_with_monotonic_travel(
             bp_chase,
             "chase",
             fixed_alloc_nodes=C_raw["alloc_nodes"],
-            travel_allocs_override={k: travel_maps_by_stage[10][k] for k in C_raw["travel_allocs"]},
+            travel_allocs_override=dict(travel_maps_by_stage[10]),
             ws2_nodes_override=C_raw["weapon_set_2_nodes"],
             ws1_nodes_override=C_raw["weapon_set_1_nodes"],
             items_override=chase_items,
@@ -7208,7 +7498,6 @@ def main() -> None:
             camp_trees[1],
             None,
             None,
-            "<green>{清怪：}按住浴血之刃 → 充能斬。\n<orange>{打王：}戰爭之旗 → 充能斬 → 裂地刺穿。",
         ),
         (
             2,
@@ -7222,7 +7511,6 @@ def main() -> None:
             camp_trees[2],
             None,
             None,
-            "<rgb(255, 220, 110)>{任務選擇：}卡巴拉部落聖物。\n<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷（零繁瑣前置）。",
         ),
         (
             3,
@@ -7236,7 +7524,6 @@ def main() -> None:
             camp_trees[3],
             None,
             None,
-            "<rgb(255, 220, 110)>{任務選擇：}岩石之劇毒藥水。\n<orange>{打王：}41 等換滅世天切。",
         ),
         (
             4,
@@ -7250,7 +7537,6 @@ def main() -> None:
             camp_trees[4],
             None,
             None,
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}｜三抗刺青 +5%｜正義女神。",
         ),
         (
             5,
@@ -7264,7 +7550,6 @@ def main() -> None:
             camp_trees[5],
             None,
             None,
-            "<rgb(255, 220, 110)>{任務選擇：}神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）。",
         ),
         (
             6,
@@ -7278,7 +7563,6 @@ def main() -> None:
             camp_trees[6],
             None,
             None,
-            "<green>{清怪：}風切突刺移動＋按住旋風斬＋鮮血之捷。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 滅世天切。",
         ),
         (
             7,
@@ -7294,7 +7578,6 @@ def main() -> None:
             E["alloc_nodes"],
             E,
             E["gear_summary"],
-            f"<rgb(255, 220, 110)>{{任務選擇：}}{karui_act4_zh}（終局基礎全元素抗性懲罰 -60%，計入主線任務與三抗刺青 +15% 後淨值 -45%）。",
         ),
         (
             8,
@@ -7310,7 +7593,6 @@ def main() -> None:
             M_res["alloc_nodes"],
             M_res,
             M_res["gear_summary"],
-            "<orange>{打王：}裝備血之代價開啟祭血術，穩定維持 8 連擊滅世天切。",
         ),
         (
             9,
@@ -7326,7 +7608,6 @@ def main() -> None:
             L["alloc_nodes"],
             L,
             L["gear_summary"],
-            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 戰爭之旗 → 趁王硬直／安全空檔施放滅世天切。",
         ),
         (
             10,
@@ -7342,7 +7623,6 @@ def main() -> None:
             C["alloc_nodes"],
             C,
             C["gear_summary"],
-            "<green>{清怪：}武器組 I 按住旋風斬＋風切突刺（單鍵清圖）。\n<orange>{打王：}旋風斬疊 8 連擊 → 煉獄戰吼 → 沙暴斬（榮耀）→ 滅世天切終局頂配。",
         ),
     ]
 
@@ -7351,7 +7631,7 @@ def main() -> None:
     camp_spirit_caps = synced.get("camp_spirit_caps") or {}
     pob_stage_specs: list[SE.PobStageSpec] = []
     stage_built: list[dict] = []
-    for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list, guide_txt in STAGES:
+    for snum, sname, slug, clv, pts, asc_pts, max_st, sp_cap, alloc_nodes, end_r, gear_list in STAGES:
         asc_nodes = _resolve_stage_asc_nodes(end_r, camp_asc_stages.get(asc_pts, ASC_STAGES[asc_pts]))
         camp_stage_d = camp_acts_meta.get(snum) if snum <= 6 else None
         eff_sp_cap = int(end_r["spirit"]["total"]) if end_r is not None else int(camp_spirit_caps.get(snum, sp_cap))
@@ -7573,14 +7853,27 @@ def main() -> None:
         or any("Weapon 1 Set 3" in st.items_by_slot for st in pob_stage_specs)
         else 2
     )
+    _chase_wc_sups_n = list((C.get("searched_supports") or {}).get("Worldcutter") or ())
+    _chase_rot_n = (
+        "旋風斬疊滿 8 連擊"
+        if "Combo Finisher II" in _chase_wc_sups_n
+        else ("旋風斬等攻擊集滿 30 榮耀" if "Meginord's Pride" in _chase_wc_sups_n else "旋風斬銜接輸出")
+    )
     pob_notes_lines = [
         f"流亡黯道 2 1.0｜萬兵之主雙手劍 v{build_ver} 十階段完整攻略（全 10 階段嚴守 9＋潛能之戒技能格上限）",
         "================================================================",
         "【武器套裝配置原則】",
         "- 套裝 I（紅色）：刷圖清怪專用，搭配清怪武器專精（精確／毀滅）與套裝 I 範圍／移速天賦。",
         "- 套裝 II（綠色）：打王爆發專用，搭配武器專精「惡意」（賦能穿刺）與套裝 II 暴擊／戰吼天賦。",
+        *(
+            [
+                "- 套裝 III（金色）：雙持綠牙（器藝大師第 3 套武器）施放「交鋒」補狂怒球與招架（鮮血之捷／狂戰三套皆啟用）。"
+            ]
+            if _all_num_ws >= 3
+            else []
+        ),
         "- 兩套武器鎖定同一把高物傷雙手巨劍（若採用套裝 I 歐羅的貢品則裝備於套裝 I）。",
-        "- 王戰開局以「狙擊者印記（停在 12 等控敏捷）」切到套裝 II，再用旋風斬疊滿 8 連擊接戰吼與滅世天切。",
+        f"- 王戰先以套裝 II 技能切到套裝 II，再用{_chase_rot_n}接戰吼與滅世天切（終局前期／中期若串終結連擊 II 須疊 8 連擊）。",
         "",
         "【章節開荒重點（第 1–6 章）】",
         "- 第 2 章：卡巴拉部落聖物｜一昇選器藝大師（套裝 I 精確／套裝 II 惡意）。",
@@ -7627,7 +7920,7 @@ def main() -> None:
             "【重要機制提醒】",
             "- 狙擊者印記請停在 12 等以控制敏捷需求。",
             "- 若鮮血之捷串連活力 II（40 精魂），總計保留 70 精魂並提供每秒 2% 最大生命回復。",
-            "- 若啟用狂戰，每層盛怒每秒流失 0.1% 最大生命，請維持物理偷取與生命回復。",
+            "- 若啟用狂戰，未流失盛怒時每層盛怒每秒流失 0.1% 最大生命，請維持物理偷取與生命回復。",
             "- 終局淨抗性基準：-60% 懲罰 + 15% 章節刺青 = -45% 淨元素抗性，0 遠征祝福。",
         ]
     )

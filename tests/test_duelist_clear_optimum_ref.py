@@ -61,7 +61,12 @@ def test_chase_clear_ref_covers_deep_trance_prism_cyclone_probe() -> None:
     payload = opt._make_fc_variant_payload(row_cyc, **kw, drop_travel=True)
     # Deep Trance swaps off Chase's Beef (+25 STR) anoint; give the synthetic Cyclone probe +All Attributes on amulet
     # if needed so WS1 attributes stay legal without mutating shipped Chase's passive tree.
-    payload["gear_spec"] = {**payload["gear_spec"], "amulet_mode": "rare_melee_spirit_attr", "special_variants": ()}
+    payload["gear_spec"] = {
+        **payload["gear_spec"],
+        "body_mode": "cloak_of_flame",
+        "amulet_mode": "rare_melee_spirit_attr",
+        "special_variants": (),
+    }
     _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "chase", payload))
     assert res is not None, err
     assert opt._is_maa_fc_hard_ok("chase", res, ledger, use_search_margin=False)
@@ -185,6 +190,7 @@ def test_clear_gear_variants_and_drop_travel_ws1_ehp_estimate() -> None:
         clear_skill_mode="cyclone",
         sp_pre="hob_wb_vit1",
         opt_override={"use_slicing_winds": False},
+        ss_override={"War Banner": ["Daresso's Passion", "Prolonged Duration II"]},
         drop_travel=True,
     )
     _idx, res, ledger, err = opt._worker_maa_fun_comfort_eval((0, "late", wb_payload))
@@ -245,7 +251,12 @@ def test_chase_clear_ref_covers_10slot_unset_ring_ws3_greentusk_stylebender_chal
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         sp_pre="hob_berserk_vit2",
-        gs_override={"ring2_mode": "unset_ring", "use_ws3_greentusk": True, "gloves_rune": "Perfect Body Rune"},
+        gs_override={
+            "body_mode": "cloak_of_flame",
+            "ring2_mode": "unset_ring",
+            "use_ws3_greentusk": True,
+            "gloves_rune": "Perfect Body Rune",
+        },
         rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
         opt_override={"use_blood_rage": True},
         ss_override={"Eviscerate": ev_rfbr_bar, "Blood Rage": []},
@@ -281,7 +292,12 @@ def test_chase_clear_ref_covers_10slot_greentusk_heft_rd_rage3_shatter_palm_chal
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         sp_pre="hob_berserk_vit2",
-        gs_override={"ring2_mode": "unset_ring", "use_ws3_greentusk": True, "gloves_rune": "Perfect Body Rune"},
+        gs_override={
+            "body_mode": "cloak_of_flame",
+            "ring2_mode": "unset_ring",
+            "use_ws3_greentusk": True,
+            "gloves_rune": "Perfect Body Rune",
+        },
         rot_override={"use_icry": False, "use_rending_dash": True, "map_charge_route": "rd_kill"},
         opt_override={"use_blood_rage": True},
         ss_override={
