@@ -354,6 +354,10 @@ class BossLoopInput(ctypes.Structure):
         ("reg_flask_mps", ctypes.c_double),
         ("shroud_blazing_crit", ctypes.c_int32),
         ("shroud_crit_p", ctypes.c_double),
+        ("n_ee_branches_blaz", ctypes.c_int32),
+        ("n_ee_branches_emp_blaz", ctypes.c_int32),
+        ("ee_branches_blaz", ctypes.POINTER(EeBranch)),
+        ("ee_branches_emp_blaz", ctypes.POINTER(EeBranch)),
     ]
 
 
@@ -1390,6 +1394,14 @@ class PackClearInput(ctypes.Structure):
         ("blaz_tot_mult_norm", ctypes.c_double),
         ("blaz_cold_mult_norm", ctypes.c_double),
         ("bon_has_ancestral_call2", ctypes.c_int32),
+        ("cl_grasp_hit_blaz_val", ctypes.c_double),
+        ("cl_grasp_hit_ib_blaz_val", ctypes.c_double),
+        ("cl_grasp_cold_blaz_val", ctypes.c_double),
+        ("cl_grasp_cold_ib_blaz_val", ctypes.c_double),
+        ("ee_clear_hit_blaz", ctypes.c_double),
+        ("cl_freeze_dur_s", ctypes.c_double),
+        ("cl_chill_dur_s", ctypes.c_double),
+        ("cl_shock_dur_s", ctypes.c_double),
     ]
 
 

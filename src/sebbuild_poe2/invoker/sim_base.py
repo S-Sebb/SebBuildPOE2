@@ -242,7 +242,7 @@ MANA_REMNANTS_KILL_CHANCE: float = 0.25
 MANA_REMNANTS_OVERFLOW_MULT: float = 1.5
 
 # Priority-1 GGPK `Data/Bases/flask.lua:FourFlaskMana9` (Ultimate Mana Flask, Req Lv60) + realistic Magic affixes:
-# Prefix `Abundant`/`Substantial` (`Data/ModFlask.lua:38-39`: 60% increased Amount Recovered, conservative mid-roll)
+# Prefix `Abundant` (`Data/ModFlask.lua:38`: (56-60)% increased Amount Recovered; 60% roll)
 # Suffix `of the Sylvan` (`Data/ModFlask.lua:28`: Gains 0.25 Charges per Second = 15 charges/min, Req Lv45).
 ULTIMATE_MANA_FLASK_BASE_MANA: float = 310.0
 ULTIMATE_MANA_FLASK_DUR_S: float = 3.0

@@ -2,7 +2,7 @@
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Barbaric Strength | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Reinvigoration | 8 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 203/210 (Grim, Ghost, Wind, Attrition)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -171,13 +171,6 @@
     },
     {
       "id": "evasion_and_energy_shield27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental46",
       "level_interval": [
         1,
         100
@@ -459,6 +452,13 @@
     },
     {
       "id": "evasion_and_energy_shield8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals15",
       "level_interval": [
         1,
         100
@@ -1184,7 +1184,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Life, Energy Shield, Crit, +Melee skills, attributes. Anoint: Barbaric Strength."
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Life, Energy Shield, Crit, +Melee skills, attributes. Anoint: Reinvigoration."
     },
     {
       "inventory_id": "Ring1",
@@ -1234,7 +1234,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount Recovered, +0.25 Charges/s)."
+      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Abundant Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount Recovered, +0.25 Charges/s)."
     },
     {
       "inventory_id": "Charm1",

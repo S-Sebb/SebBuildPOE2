@@ -1985,7 +1985,7 @@ def stage_gear_slots(
         mana = (
             "Lavianga's Spirits"
             if use_lavianga
-            else "Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount Recovered, +0.25 Charges/s)."
+            else "Abundant Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount Recovered, +0.25 Charges/s)."
         )
         out.extend(
             [
@@ -2039,7 +2039,7 @@ def stage_gear_slots(
         out.append(
             se.make_inventory_slot(
                 "Flask1",
-                f"<rgb(255, 210, 100)>{{MANA FLASK:}} Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by {regen_note}.",
+                f"<rgb(255, 210, 100)>{{MANA FLASK:}} Abundant Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by {regen_note}.",
                 slot_x=1,
             )
         )
@@ -2761,7 +2761,7 @@ def generate_pob2_xml(
                 ),
                 (
                     "MAGIC",
-                    "Substantial Ultimate Mana Flask of the Sylvan",
+                    "Abundant Ultimate Mana Flask of the Sylvan",
                     "Ultimate Mana Flask",
                     [
                         "Quality: 20",

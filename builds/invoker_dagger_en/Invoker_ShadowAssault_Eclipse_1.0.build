@@ -131,13 +131,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield9_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity41",
       "level_interval": [
         1,
@@ -330,6 +323,13 @@
       ]
     },
     {
+      "id": "criticals39",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot1996",
       "level_interval": [
         1,
@@ -362,6 +362,13 @@
     },
     {
       "id": "unarmed5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed30",
       "level_interval": [
         1,
         100
@@ -508,13 +515,6 @@
     },
     {
       "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -1015,7 +1015,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemEmbitter",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100
@@ -1360,7 +1360,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Substantial Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by Mana Remnants + Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
+      "additional_text": "<rgb(255, 210, 100)>{MANA FLASK:} Abundant Ultimate Mana Flask of the Sylvan (20% Q, +60% Amount, +0.25 Charges/s); sustained by Mana Remnants + Ring 1 + Ring 2 + Clarity II + Act 3 Clarity."
     },
     {
       "inventory_id": "Charm1",

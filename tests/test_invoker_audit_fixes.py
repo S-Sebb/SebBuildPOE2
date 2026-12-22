@@ -125,6 +125,10 @@ def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> Non
     """Belmunds_Bane.txt:10 ('Hits with this Weapon Impale 5 times') is strictly local to WS2 hits."""
     nested = _load_nested()
     chase = dict(nested["chase"])
+    # Swap out Rigwald's Ferocity if shipped on Chase (legally conflicts with WS2 Belmund's Bane).
+    sa_no_rig = ["Overabundance II" if s == "Rigwald's Ferocity" else s for s in (chase.get("supports_list") or ())]
+    chase["supports_list"] = sa_no_rig
+    chase["sa_supports_override"] = list(sa_no_rig)
     chase["use_belmunds_bane"] = True
     chase["use_jagged_edge"] = False
     chase["use_ethereal_knives"] = False

@@ -65,13 +65,6 @@
       ]
     },
     {
-      "id": "elemental42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -429,6 +422,13 @@
     },
     {
       "id": "attack_speed27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals15",
       "level_interval": [
         1,
         100

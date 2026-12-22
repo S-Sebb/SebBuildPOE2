@@ -139,6 +139,7 @@ _SPIRIT_RESERVATION_SKILLS = frozenset(
         "Withering Presence",
         "Blink",
         "Blasphemy",
+        "Mana Remnants",
         "Cast on Elemental Ailment",
         "Cast on Critical",
         "Reaper's Invocation",
@@ -404,7 +405,7 @@ def audit_stage_whole_build_budget(
         _add_unk(
             "flask",
             "ManaFlask",
-            "Ultimate Mana Flask (Magic, Substantial of the Sylvan)",
+            "Ultimate Mana Flask (Magic, Abundant of the Sylvan)",
             "magic flask not priced in exchange/unique snapshots",
         )
     _add_unk(

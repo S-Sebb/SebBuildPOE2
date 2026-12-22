@@ -755,9 +755,9 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
     from sebbuild_poe2.invoker import items as inv_items
 
     late = _load_tier("late")
-    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff the shipped
-    # Chase may reserve so every variant fits the Spirit ledger.
-    chase = dict(_load_tier("chase"), extra_spirit_buff="none")
+    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff and Mana Remnants
+    # slot the shipped Chase may reserve so every variant fits the Spirit & <=9-slot ledger.
+    chase = dict(_load_tier("chase"), extra_spirit_buff="none", use_mana_remnants=False)
 
     # 1. Nightwalker: +2 Shade Limit -> 8 Shades (honestly reflects Lv5 Frayed Shoes ES trade-off vs rare boots)
     r_nw = sim.eval_v7_build(
@@ -1016,9 +1016,9 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     from sebbuild_poe2.invoker import items as inv_items
 
     late = _load_tier("late")
-    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff the shipped
-    # Chase may reserve so every variant fits the Spirit ledger.
-    chase = dict(_load_tier("chase"), extra_spirit_buff="none")
+    # These checks swap in Spirit-granting/-costing Chase items & skills: free the optional Spirit buff and Mana Remnants
+    # slot the shipped Chase may reserve so every variant fits the Spirit & <=9-slot ledger.
+    chase = dict(_load_tier("chase"), extra_spirit_buff="none", use_mana_remnants=False)
 
     # #2: Frozen Spite MUST produce ZERO procs/damage/fun credit when NOT socketed on active clearing skill (SA)
     sa_fs_unsock = dict(
@@ -1269,6 +1269,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     # (C) Comet supports truncated to [:4] non-Comet supports identically in sim and export!
     mc_4 = ["Boundless Energy II", "Cold Mastery", "Efficiency II", "Magnified Area II"]
     mc_5 = [*mc_4, "Spell Cascade"]
+    mc_sa = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Concentrated Area", "Ice Bite II"]
     r_mc4 = opt._eval_endgame_record_on_tmap(
         dict(
             chase,
@@ -1276,6 +1277,11 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             use_solar_amulet=False,
             meta_trigger_mode="coea_comet",
             meta_comet_supports=mc_4,
+            sa_supports_override=mc_sa,
+            supports_list=mc_sa,
+            use_mana_remnants=True,
+            clarity_tier=0,
+            precision_tier=0,
             use_blink=False,
         ),
         "chase",
@@ -1289,6 +1295,11 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             use_solar_amulet=False,
             meta_trigger_mode="coea_comet",
             meta_comet_supports=mc_5,
+            sa_supports_override=mc_sa,
+            supports_list=mc_sa,
+            use_mana_remnants=True,
+            clarity_tier=0,
+            precision_tier=0,
             use_blink=False,
         ),
         "chase",

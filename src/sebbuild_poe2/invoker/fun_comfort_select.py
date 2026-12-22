@@ -2243,6 +2243,32 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
                 ),
             )
         )
+    _us_seed_raw = dict(seed_rec.get("utility_supports") or {})
+    for _wcm in ("eclipse_only", "on_cooldown"):
+        out.append(
+            (
+                f"{tag}:dmg_whisp_{_wcm}",
+                _apply_patch(seed_rec, {"utility_supports": {**_us_seed_raw, "whispers_cast_mode": _wcm}}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:dmg_whisp_{_wcm}_blz_noeff",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "utility_supports": {
+                            **_us_seed_raw,
+                            "shroud_eff": "none",
+                            "shroud_blazing_crit": True,
+                            "eclipse_eff": "none",
+                            "whispers_eff": "none",
+                            "whispers_cast_mode": _wcm,
+                        }
+                    },
+                ),
+            )
+        )
     for bq in (0, 20):
         out.append((f"{tag}:dmg_bonq_{bq}", _apply_patch(seed_rec, {"bon_quality": bq})))
     # Honest pure-Clear support sweep (mirrors PR #63): ensure DamageOptimumRef.opt_clear
@@ -2823,8 +2849,13 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
     for bm in _JOINT_BOOTS_MODES:
         out.append(("boots", f"boots_{bm}", {"boots_mode": bm}))
     if tier == "chase":
+        out.append(("boots", "boots_rare_legacy_trampletoe", {"boots_mode": "rare_legacy_trampletoe"}))
         for mbp in opt.CANDIDATE_MAGEBLOOD_PRESETS:
             out.append(("mageblood", f"mb_{mbp}", {"mageblood_preset": mbp}))
+        _cur_belt = str(rec.get("belt_mode") or "default").strip().lower()
+        for bm_belt in ("default", "headhunter"):
+            if bm_belt != _cur_belt:
+                out.append(("belt", f"belt_{bm_belt}", {"belt_mode": bm_belt}))
         _cur_belm = bool(rec.get("use_belmunds_bane", False))
         out.append(("ws2_belm", "belm_off" if _cur_belm else "belm_on", {"use_belmunds_bane": not _cur_belm}))
     # Spirit reservations: single toggles + compounds that free Spirit for Elemental Conflux / Her Declaration.
@@ -2957,7 +2988,7 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         spirit.append((f"conf_hd_{drop_lbl}", {**conflux_hd, **drop}))
         spirit.append((f"conf_{drop_lbl}", {"extra_spirit_buff": "elemental_conflux", **drop}))
     out.extend(("spirit", lbl, p) for lbl, p in spirit)
-    # Priority-1 Mana Remnants (30 Spirit, 1 of 9 Skill Slots) + Blazing Critical + Efficiency II elimination moves
+    # Priority-1 Mana Remnants (30 Spirit, 1 of 9 Skill Slots) + Blazing Critical + Whispers cast mode + Efficiency II elimination moves
     _us_cur_m = dict(rec.get("utility_supports") or {})
     _us_noeff_blz = {
         **_us_cur_m,
@@ -2966,14 +2997,36 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         "eclipse_eff": "none",
         "whispers_eff": "none",
     }
-    out.append(("util_tech", "shroud_blazing_noeff", {"utility_supports": _us_noeff_blz}))
-    out.append(
-        (
-            "util_tech",
-            "shroud_blazing_sw3",
-            {"utility_supports": {**_us_noeff_blz, "shroud_second_wind3": True}},
+    for _wcm_m in ("eclipse_only", "on_cooldown"):
+        out.append(("util_tech", f"whisp_{_wcm_m}", {"utility_supports": {**_us_cur_m, "whispers_cast_mode": _wcm_m}}))
+        out.append(
+            (
+                "util_tech",
+                f"whisp_{_wcm_m}_tireless",
+                {"utility_supports": {**_us_cur_m, "whispers_cast_mode": _wcm_m, "whispers_tireless": True}},
+            )
         )
-    )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_noeff_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "whispers_cast_mode": _wcm_m}},
+            )
+        )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_sw3_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "shroud_second_wind3": True, "whispers_cast_mode": _wcm_m}},
+            )
+        )
+        out.append(
+            (
+                "util_tech",
+                f"shroud_blazing_cdr_{_wcm_m}",
+                {"utility_supports": {**_us_noeff_blz, "shroud_cdr": True, "whispers_cast_mode": _wcm_m}},
+            )
+        )
     out.append(("mana_remnants", "mr_on", {"use_mana_remnants": True, "mana_remnants_supports": None}))
     out.append(("mana_remnants", "mr_off", {"use_mana_remnants": False, "mana_remnants_supports": None}))
     for _mr_lbl, _mr_free in (
@@ -4117,9 +4170,35 @@ def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) ->
                 }
                 out.append((f"{tag}:blink_blas_{curse}_{bsup}_{s_name}", _apply_patch(seed_rec, p)))
 
-    # 4. Button-reduction tweak: drop manual Despair if currently on
+    # 4. Button-reduction tweak: drop manual Despair if currently on; also compete Whispers cast mode & Blazing Critical!
     if seed_rec.get("use_despair"):
         out.append((f"{tag}:no_manual_despair", _apply_patch(seed_rec, {"use_despair": False})))
+    _us_cf = dict(seed_rec.get("utility_supports") or {})
+    for _wcm_cf in ("eclipse_only", "on_cooldown"):
+        out.append(
+            (
+                f"{tag}:whisp_{_wcm_cf}",
+                _apply_patch(seed_rec, {"utility_supports": {**_us_cf, "whispers_cast_mode": _wcm_cf}}),
+            )
+        )
+        out.append(
+            (
+                f"{tag}:whisp_{_wcm_cf}_blz_noeff",
+                _apply_patch(
+                    seed_rec,
+                    {
+                        "utility_supports": {
+                            **_us_cf,
+                            "shroud_eff": "none",
+                            "shroud_blazing_crit": True,
+                            "eclipse_eff": "none",
+                            "whispers_eff": "none",
+                            "whispers_cast_mode": _wcm_cf,
+                        }
+                    },
+                ),
+            )
+        )
 
     # 5. All legal Heralds (also tested on no_buff+blink so Herald+Blink works on tight Spirit)
     for hm in heralds:
@@ -6281,6 +6360,61 @@ def select_tier_fun_comfort(
         tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.752
         ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
         if not has_p3_winner or ref_shifted or tight_headroom:
+            # First try direct fun-preserving upgrades on any 4/7 floor-passers (e.g. boots_rare -> rare_legacy_trampletoe,
+            # Headhunter, Belmund's Bane, or Blink) before Pass 3b ascent so high-DPS 4/7 builds can immediately unlock 5/7!
+            if not has_p3_winner:
+                floor_sub5 = [
+                    r
+                    for r in all_legal
+                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] < 0.5
+                ]
+                sub5_upgrades: list[tuple[str, dict[str, Any]]] = []
+                for s_i, r_s in enumerate(
+                    sorted(
+                        floor_sub5,
+                        key=lambda r: (
+                            -fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["criteria_met_count"],
+                            -min(r["metrics"].boss_dps / ref_p3b.boss_dps, r["metrics"].clear_dps / ref_p3b.clear_dps),
+                            r["sig"],
+                        ),
+                    )[:6]
+                ):
+                    rc_s = r_s["rec"]
+                    if t == "chase":
+                        sub5_upgrades.append(
+                            (f"sub5_{s_i}:legacy_tt", _apply_patch(rc_s, {"boots_mode": "rare_legacy_trampletoe"}))
+                        )
+                        sub5_upgrades.append((f"sub5_{s_i}:hh", _apply_patch(rc_s, {"belt_mode": "headhunter"})))
+                        sub5_upgrades.append((f"sub5_{s_i}:belm", _apply_patch(rc_s, {"use_belmunds_bane": True})))
+                    sub5_upgrades.append((f"sub5_{s_i}:nw", _apply_patch(rc_s, {"boots_mode": "nightwalker"})))
+                    sub5_upgrades.append((f"sub5_{s_i}:tt", _apply_patch(rc_s, {"boots_mode": "trampletoe"})))
+                    sub5_upgrades.append(
+                        (
+                            f"sub5_{s_i}:blink_cdr2",
+                            _apply_patch(
+                                rc_s,
+                                {
+                                    "use_blink": True,
+                                    "blink_quality": 20,
+                                    "blink_support_mode": "cdr2",
+                                    "use_blasphemy_curse": False,
+                                    "blasphemy_curse": None,
+                                    "use_wind_dancer": False,
+                                },
+                            ),
+                        )
+                    )
+                if sub5_upgrades:
+                    _eval_into_pool(sub5_upgrades)
+                    ref_p3b = _live_ref()
+                    p3_winners = [
+                        r
+                        for r in all_legal
+                        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                        and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                    ]
+                    has_p3_winner = bool(p3_winners)
             fun_p3b = [
                 r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
             ]

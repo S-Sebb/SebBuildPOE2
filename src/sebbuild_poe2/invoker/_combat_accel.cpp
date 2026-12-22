@@ -1757,6 +1757,10 @@ struct BossLoopInput {
     double reg_flask_mps;
     int32_t shroud_blazing_crit;
     double shroud_crit_p;
+    int32_t n_ee_branches_blaz;
+    int32_t n_ee_branches_emp_blaz;
+    const EeBranch* ee_branches_blaz;
+    const EeBranch* ee_branches_emp_blaz;
 };
 
 struct BossLoopOutput {
@@ -1931,7 +1935,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     const HitSourceFlagsCpp ee_flags = {true, true, true, true, false, true, true, true, false, 1};
 
     SaSlotCache sa_cache[256];
-    EeCacheEntry ee_cache[8];
+    EeCacheEntry ee_cache[16];
 
     auto compute_sa_hit = [&](
         bool is_ambush, bool is_shade, bool unb_on, bool ice_bite_on,
@@ -2034,12 +2038,15 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
 
     auto compute_ee_hit = [&](
         bool unb_on, double cond_inc_add, double cond_ele_add, double taken_mult, double cold_taken_add, bool whisp_emp,
-        double light_taken_add, double fire_taken_add, double phys_taken_add, double armour_broken_frac,
+        double light_taken_add, double fire_taken_add, double phys_taken_add, double armour_broken_frac, bool blazing_on,
         double& o_tot, double& o_c, double& o_f, double& o_l, double& o_pc, double& o_f_pre
     ) {
         if (!in->use_ee) { o_tot = o_c = o_f = o_l = o_pc = o_f_pre = 0.0; return; }
         bool eff_emp = whisp_emp && (in->n_ee_branches_emp > 0) && (in->ee_branches_emp != nullptr);
-        int idx = (unb_on ? 4 : 0) | (eff_emp ? 2 : 0) | (whisp_emp ? 1 : 0);
+        bool eff_blaz = blazing_on && (eff_emp
+            ? ((in->n_ee_branches_emp_blaz > 0) && (in->ee_branches_emp_blaz != nullptr))
+            : ((in->n_ee_branches_blaz > 0) && (in->ee_branches_blaz != nullptr)));
+        int idx = (eff_blaz ? 8 : 0) | (unb_on ? 4 : 0) | (eff_emp ? 2 : 0) | (whisp_emp ? 1 : 0);
         EeCacheEntry& ec = ee_cache[idx];
         if (!ec.valid || ec.last_inc != cond_inc_add || ec.last_ele != cond_ele_add) {
             double ee_ele_more = in->ee_more_ele_base * (unb_on ? in->unbound_more_ele : 1.0);
@@ -2053,8 +2060,13 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             int n_p_br = 0;
             double p_br_avg[3] = {0.0, 0.0, 0.0};
             double p_br_wmf[3] = {0.0, 0.0, 0.0};
-            const EeBranch* brs = eff_emp ? in->ee_branches_emp : in->ee_branches;
-            int nbr = brs ? std::clamp(eff_emp ? in->n_ee_branches_emp : in->n_ee_branches, 0, 3) : 0;
+            const EeBranch* brs = eff_emp
+                ? (eff_blaz ? in->ee_branches_emp_blaz : in->ee_branches_emp)
+                : (eff_blaz ? in->ee_branches_blaz : in->ee_branches);
+            int nbr_raw = eff_emp
+                ? (eff_blaz ? in->n_ee_branches_emp_blaz : in->n_ee_branches_emp)
+                : (eff_blaz ? in->n_ee_branches_blaz : in->n_ee_branches);
+            int nbr = brs ? std::clamp(nbr_raw, 0, 3) : 0;
             for (int bi = 0; bi < nbr; ++bi) {
                 const EeBranch& br = brs[bi];
                 double inc_c = br.base_inc_c + cond_inc_add;
@@ -3415,9 +3427,9 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             }
         }
 
-        if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_now >= boss_mr_ready_t - 1e-9 && p_any_crit_swing >= 0.20) {
+        if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_now >= boss_mr_ready_t - 1e-9 && p_any_crit_swing > 1e-9) {
             double p_ele_ail_boss = ail.p_ele_ailment(t_now);
-            if (p_ele_ail_boss >= 0.20) {
+            if (p_ele_ail_boss > 1e-9) {
                 double mr_raw_gain = in->mr_gain_per_spawn * p_ele_ail_boss * p_any_crit_swing;
                 double mr_eff_gain = gain_boss_mana_remnant(t_now, mr_raw_gain);
                 boss_mr_ready_t = t_now + in->mr_crit_cd_s;
@@ -3482,16 +3494,38 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
                                 out->ss_whisp_emp_ee_triggers += ee_emp_consume;
                             }
                         }
+                        auto eval_ee_emp_blaz = [&](
+                            bool wh_emp_arg,
+                            double& o_t, double& o_c, double& o_f, double& o_l, double& o_pc, double& o_fp
+                        ) {
+                            if (p_blaz_now <= 1e-9) {
+                                compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, wh_emp_arg, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, false, o_t, o_c, o_f, o_l, o_pc, o_fp);
+                            } else if (p_blaz_now >= 1.0 - 1e-9) {
+                                compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, wh_emp_arg, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, true, o_t, o_c, o_f, o_l, o_pc, o_fp);
+                            } else {
+                                double b0t, b0c, b0f, b0l, b0pc, b0fp;
+                                double b1t, b1c, b1f, b1l, b1pc, b1fp;
+                                compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, wh_emp_arg, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, false, b0t, b0c, b0f, b0l, b0pc, b0fp);
+                                compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, wh_emp_arg, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, true, b1t, b1c, b1f, b1l, b1pc, b1fp);
+                                double wb0 = 1.0 - p_blaz_now;
+                                o_t = wb0 * b0t + p_blaz_now * b1t;
+                                o_c = wb0 * b0c + p_blaz_now * b1c;
+                                o_f = wb0 * b0f + p_blaz_now * b1f;
+                                o_l = wb0 * b0l + p_blaz_now * b1l;
+                                o_pc = wb0 * b0pc + p_blaz_now * b1pc;
+                                o_fp = wb0 * b0fp + p_blaz_now * b1fp;
+                            }
+                        };
                         double ee_tot, ee_c, ee_f, ee_l, ee_pc, ee_f_pre;
                         if (ee_emp_prob >= 1.0 - 1e-9) {
-                            compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, true, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, ee_tot, ee_c, ee_f, ee_l, ee_pc, ee_f_pre);
+                            eval_ee_emp_blaz(true, ee_tot, ee_c, ee_f, ee_l, ee_pc, ee_f_pre);
                         } else if (ee_emp_prob <= 1e-9) {
-                            compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, false, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, ee_tot, ee_c, ee_f, ee_l, ee_pc, ee_f_pre);
+                            eval_ee_emp_blaz(false, ee_tot, ee_c, ee_f, ee_l, ee_pc, ee_f_pre);
                         } else {
                             double e0t, e0c, e0f, e0l, e0pc, e0fp;
                             double e1t, e1c, e1f, e1l, e1pc, e1fp;
-                            compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, false, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, e0t, e0c, e0f, e0l, e0pc, e0fp);
-                            compute_ee_hit(unb_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, true, light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, e1t, e1c, e1f, e1l, e1pc, e1fp);
+                            eval_ee_emp_blaz(false, e0t, e0c, e0f, e0l, e0pc, e0fp);
+                            eval_ee_emp_blaz(true, e1t, e1c, e1f, e1l, e1pc, e1fp);
                             double ew0 = 1.0 - ee_emp_prob;
                             ee_tot = ew0 * e0t + ee_emp_prob * e1t;
                             ee_c = ew0 * e0c + ee_emp_prob * e1c;
@@ -3859,9 +3893,12 @@ struct CampEnemy {
     double cum_cold;
     double freeze_buildup;
     bool frozen;
+    double freeze_until_t;
     bool chilled;
+    double chill_until_t;
     int32_t killed_by;  // 0=none, 1=primary, 2=shade, 3=grasp, 4=herald, 5=ee, 6=ignite, 7=extra
     double shock_prob;
+    double shock_until_t;
     double bleed_prob;
     double blood_loss;
     bool herald_processed;
@@ -5409,6 +5446,14 @@ struct PackClearInput {
     double blaz_tot_mult_norm;
     double blaz_cold_mult_norm;
     int32_t bon_has_ancestral_call2;
+    double cl_grasp_hit_blaz_val;
+    double cl_grasp_hit_ib_blaz_val;
+    double cl_grasp_cold_blaz_val;
+    double cl_grasp_cold_ib_blaz_val;
+    double ee_clear_hit_blaz;
+    double cl_freeze_dur_s;
+    double cl_chill_dur_s;
+    double cl_shock_dur_s;
 };
 
 struct PackClearOutput {
@@ -5730,6 +5775,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             e.x = tm.px * in->coord_scale;
             e.y = tm.py * in->coord_scale;
             e.engulfed = e.grasp_exploded = e.frozen = e.chilled = false;
+            e.freeze_until_t = e.chill_until_t = e.shock_until_t = -1.0;
             e.herald_processed = e.chayula_herald_processed = false;
             e.trampletoe_processed = e.frozen_spite_processed = false;
             e.killed_by = 0;
@@ -5763,10 +5809,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     // `Shroud.txt:48-51`: Shroud creates the Shade at your previous location (off-pack, `at_pack = false`).
                     shades_cur.push_back({in->shroud_shade_dur, t_cur, in->shroud_shades_volatile ? in->shroud_volatile_hit : 0.0, false});
                 }
+                // `Shroud.txt:47-82`: Shroud creates its damaging Shade (2.5m radius) at your PREVIOUS location
+                // (`shadow smoke bomb travel distance [45]` = 4.5m -> `(px_cur, py_cur - 4.5)`), NOT at dash destination!
                 if (in->shroud_blazing_crit && in->shroud_crit_p > 0.0) {
                     bool hit_any_sh = false;
                     for (int oi = 0; oi < n_tmpl; ++oi) {
-                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - px_cur, enemies[oi].y - py_cur) <= 2.5 + 1e-9) {
+                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - px_cur, enemies[oi].y - (py_cur - 4.5)) <= 2.5 + 1e-9) {
                             hit_any_sh = true;
                             break;
                         }
@@ -5790,8 +5838,37 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
 
         int pack_remnants_dropped = 0, pack_swings = 0, combo_step = 0;
 
+        auto expire_cl_ailments = [](CampEnemy& e, double now_t) {
+            if (e.frozen && now_t >= e.freeze_until_t - 1e-9) {
+                e.frozen = false;
+                e.freeze_until_t = -1.0;
+            }
+            if (e.chilled && now_t >= e.chill_until_t - 1e-9) {
+                e.chilled = false;
+                e.chill_until_t = -1.0;
+            }
+            if (e.shock_prob > 0.0 && now_t >= e.shock_until_t - 1e-9) {
+                e.shock_prob = 0.0;
+                e.shock_until_t = -1.0;
+            }
+        };
+        auto enemy_live_ele_ail_prob = [](const CampEnemy& e, double now_t) -> double {
+            if ((e.frozen && now_t < e.freeze_until_t - 1e-9) || (e.chilled && now_t < e.chill_until_t - 1e-9)) {
+                return 1.0;
+            }
+            for (const auto& ig : e.ignites) {
+                if (ig.t + 5.0 > now_t + 1e-9) return 1.0;
+            }
+            if (e.shock_prob > 0.0 && now_t < e.shock_until_t - 1e-9) {
+                return std::clamp(e.shock_prob, 0.0, 1.0);
+            }
+            return 0.0;
+        };
+
         auto apply_dmg = [&](CampEnemy& e, double dmg, int src, double cold_part, double frz_mult, double now_t = -1.0) {
             if (dmg <= 0.0 || e.hp <= 1e-9) return;
+            double t_ev = (now_t > ml.now_t) ? now_t : ml.now_t;
+            expire_cl_ailments(e, t_ev);
             double applied = std::min(e.hp, dmg);
             e.hp -= applied;
             if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0 && (src == 1 || src == 2 || src == 3)) {
@@ -5807,11 +5884,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         else ++out->freezes_on_kill;
                     }
                     e.frozen = true;
+                    e.freeze_until_t = t_ev + in->cl_freeze_dur_s;
+                    e.freeze_buildup = 0.0;
                     bool clear_has_rift = (in->clear_mode == 1)
                         ? (in->bon_breachlords_rift != 0)
                         : ((in->clear_mode == 0) ? (in->sa_breachlords_rift != 0) : false);
                     if (clear_has_rift && (src == 1 || src == 2)) {
-                        double t_ev = (now_t < 0.0) ? t_cur : now_t;
                         bool e_fb_now = e.fully_broken_cl && (t_ev < e.fully_broken_until_t - 1e-9);
                         if (!e_fb_now) {
                             if (e.fully_broken_cl) {
@@ -5835,10 +5913,9 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         }
                     }
                 }
-                if (in->ring_polcirkeln && !e.chilled) {
-                    if (chill_mag_cpp(cold_part, e.ail_th * in->freeze_threshold_scale, in->chill_mag_mult, in->chill_eff_frac, in->chill_min_mag) > 0.0) {
-                        e.chilled = true;
-                    }
+                if (chill_mag_cpp(cold_part, e.ail_th * in->freeze_threshold_scale, in->chill_mag_mult, in->chill_eff_frac, in->chill_min_mag) > 0.0) {
+                    e.chilled = true;
+                    e.chill_until_t = std::max(e.chill_until_t, t_ev + in->cl_chill_dur_s);
                 }
             }
             if (in->meta_mode_id != 0 && (src == 1 || src == 5)) {
@@ -5878,20 +5955,18 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 if (ok > e.overkill) e.overkill = ok;
                 e.killed_by = src;
                 if (src == 4) { e.herald_processed = true; e.chayula_herald_processed = true; }
-                double t_kill = (now_t > ml.now_t) ? now_t : ml.now_t;
+                double t_kill = t_ev;
                 if (in->mana_on_kill_pct > 0.0) {
                     gain_cl_mana_on_kill(t_kill, in->mana_max * (in->mana_on_kill_pct / 100.0));
                 }
                 if (in->mr_active && in->mr_gain_per_spawn > 0.0) {
-                    double p_ele_dead = (e.frozen || e.chilled || !e.ignites.empty())
-                        ? 1.0
-                        : std::clamp(e.shock_prob, 0.0, 1.0);
+                    double p_ele_dead = enemy_live_ele_ail_prob(e, t_kill);
                     if (p_ele_dead > 1e-9) {
                         gain_cl_mana_remnant(t_kill, in->mr_kill_chance * p_ele_dead * in->mr_gain_per_spawn);
                     }
                 }
                 if (in->reg_flask_active) {
-                    double ch_kill = (e.rarity == 2) ? 5.0 : ((e.rarity == 1) ? 2.5 : 1.0);
+                    double ch_kill = (e.rarity == 2) ? 10.0 : ((e.rarity == 1) ? 2.0 : 0.5);
                     cl_reg_flask_charges = std::min(in->reg_flask_max_charges, cl_reg_flask_charges + ch_kill * in->flask_ch_gain_mult);
                 }
             }
@@ -5977,7 +6052,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     auto& e = enemies[i];
                     if (e.engulfed && !e.grasp_exploded) {
                         bool is_d = e.hp <= 1e-9;
-                        bool is_f = in->bon_can_ail && e.frozen;
+                        bool is_f = in->bon_can_ail && e.frozen && (is_d || now_t < e.freeze_until_t - 1e-9);
                         if (is_f && in->bon_has_ice_bite2) ib_until_t = std::max(ib_until_t, now_t + 6.0);
                         if (is_d || is_f) { e.grasp_exploded = true; gq.push_back(i); }
                     }
@@ -5989,6 +6064,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     bool buffed = in->bon_has_ice_bite2 && now_t <= ib_until_t;
                     double g_hit = buffed ? in->cl_grasp_hit_ib_val : in->cl_grasp_hit_val;
                     double g_cold = buffed ? in->cl_grasp_cold_ib_val : in->cl_grasp_cold_val;
+                    if (has_blazing_crit_clear) {
+                        double pb_g = p_cl_blazing(now_t);
+                        if (pb_g > 1e-9) {
+                            double gh_b = buffed ? in->cl_grasp_hit_ib_blaz_val : in->cl_grasp_hit_blaz_val;
+                            double gc_b = buffed ? in->cl_grasp_cold_ib_blaz_val : in->cl_grasp_cold_blaz_val;
+                            g_hit = (1.0 - pb_g) * g_hit + pb_g * gh_b;
+                            g_cold = (1.0 - pb_g) * g_cold + pb_g * gc_b;
+                        }
+                    }
                     if (in->freeze_threshold_scale > 1.0 && in->herald_mode == 1) {
                         g_hit -= g_cold - g_cold / in->conflux_ele_more;
                         g_cold /= in->conflux_ele_more;
@@ -6001,10 +6085,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                          * ((in->bon_has_execute3 && o.hp <= 0.35 * o.max_hp + 1e-9) ? 1.30 : 1.0);
                             double eff_g = (in->bon_has_execute2 && o.hp <= 0.35 * o.max_hp + 1e-9) ? (g_hit * 1.50) : (g_hit * g_ex3);
                             if (meas) ++out->m_grasp_overlap_hits_sum;
-                            apply_dmg(o, eff_g, 3, in->bon_can_ail ? (g_cold * eff_g / std::max(1e-9, g_hit)) : 0.0, in->cl_frz_mult_base * in->bon_frz_more);
+                            apply_dmg(o, eff_g, 3, in->bon_can_ail ? (g_cold * eff_g / std::max(1e-9, g_hit)) : 0.0, in->cl_frz_mult_base * in->bon_frz_more, now_t);
                             if (o.engulfed && !o.grasp_exploded) {
                                 bool od = o.hp <= 1e-9;
-                                bool of = in->bon_can_ail && o.frozen;
+                                bool of = in->bon_can_ail && o.frozen && (od || now_t < o.freeze_until_t - 1e-9);
                                 if (of && in->bon_has_ice_bite2) ib_until_t = std::max(ib_until_t, now_t + 6.0);
                                 if (od || of) { o.grasp_exploded = true; gq.push_back(oi); }
                             }
@@ -6218,10 +6302,17 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                     if (paid) {
                         if (in->record_shared_ledgers) ++out->paid_delta[3];
-                        double ee_dmg_e = p_ee * in->ee_clear_hit;
+                        double ee_cl_h = in->ee_clear_hit;
+                        if (has_blazing_crit_clear) {
+                            double pb_ee = p_cl_blazing(t_cur);
+                            if (pb_ee > 1e-9) {
+                                ee_cl_h = (1.0 - pb_ee) * in->ee_clear_hit + pb_ee * in->ee_clear_hit_blaz;
+                            }
+                        }
+                        double ee_dmg_e = p_ee * ee_cl_h;
                         for (int i = 0; i < n_tmpl; ++i) {
                             if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_ee_m + 1e-9) {
-                                apply_dmg(enemies[i], ee_dmg_e, 5, 0.0, in->cl_frz_mult_base);
+                                apply_dmg(enemies[i], ee_dmg_e, 5, 0.0, in->cl_frz_mult_base, t_cur);
                             }
                         }
                     } else if (in->record_shared_ledgers) {
@@ -6517,6 +6608,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                 }
                 if (in_r.empty()) in_r.push_back(ti);
+                std::vector<int> anc_r;
                 if (in->bon_has_ancestral_call2 && t_cur >= bon_ancestral_ready_t - 1e-9) {
                     std::vector<bool> in_r_mask(n_tmpl, false);
                     for (int ei : in_r) in_r_mask[ei] = true;
@@ -6546,16 +6638,24 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 if (oi == ti || enemies[oi].hp <= 1e-9 || seen_anc[oi]) continue;
                                 if (std::hypot(enemies[oi].x - enemies[ai].x, enemies[oi].y - enemies[ai].y) <= hit_rad + 1e-9) {
                                     seen_anc[oi] = true;
-                                    in_r.push_back(oi);
+                                    anc_r.push_back(oi);
                                 }
                             }
                         }
                     }
                 }
                 double sw_frz = (in->cl_frz_mult_base + ((is_amb && in->sa_has_lunaris) ? 1.0 : 0.0)) * in->bon_frz_more;
-                for (int ei : in_r) {
+                // Priority-1 `Keywords.txt:7822-7825` (`Echoing Skills`): Ancestral Spirit Echoes deal 50% less damage!
+                auto apply_bon_target = [&](int ei, double echo_m) {
                     auto& e = enemies[ei];
                     e.engulfed = true;
+                    double h_e = h_base * echo_m;
+                    double c_e = c_base * echo_m;
+                    double p_base_e = p_base * echo_m;
+                    double p_half_e = p_half * echo_m;
+                    double p_unmit_e = p_unmit * echo_m;
+                    double l_base_e = l_base * echo_m;
+                    double ele_base_e = ele_base * echo_m;
                     for (int hi = 0; hi < n_hits; ++hi) {
                         if (e.hp <= 1e-9) break;
                         double b_ex3 = ((in->bon_has_execute3 && in->player_low_life) ? 1.30 : 1.0)
@@ -6563,24 +6663,28 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         double exec = (in->bon_has_execute2 && e.hp <= 0.35 * e.max_hp + 1e-9) ? 1.50 : b_ex3;
                         bool e_fb_act = e.fully_broken_cl && (t_cur < e.fully_broken_until_t - 1e-9);
                         double e_ab_act = e_fb_act ? 1.0 : ((e.armour_broken_frac > 0.0 && t_cur < e.armour_break_until_t - 1e-9) ? e.armour_broken_frac : 0.0);
-                        double p_eff_b = e_fb_act ? p_unmit : ((e_ab_act > 0.0) ? p_half : p_base);
-                        double p_delta_b = (e_fb_act || e_ab_act > 0.0) ? (p_eff_b - p_base) : 0.0;
-                        double bon_fb_bonus = e_fb_act ? (in->fully_broken_taken_inc * (c_base + l_base + p_eff_b)) : 0.0;
-                        double bon_hit_eff = (h_base + p_delta_b + bon_fb_bonus) * exec;
-                        double bon_leech_base = in->bon_oisins_oath ? ele_base : p_eff_b;
+                        double p_eff_b = e_fb_act ? p_unmit_e : ((e_ab_act > 0.0) ? p_half_e : p_base_e);
+                        double p_delta_b = (e_fb_act || e_ab_act > 0.0) ? (p_eff_b - p_base_e) : 0.0;
+                        double bon_fb_bonus = e_fb_act ? (in->fully_broken_taken_inc * (c_e + l_base_e + p_eff_b)) : 0.0;
+                        double bon_hit_eff = (h_e + p_delta_b + bon_fb_bonus) * exec;
+                        double bon_leech_base = in->bon_oisins_oath ? ele_base_e : p_eff_b;
                         if (has_mana_leech && bon_leech_base > 0.0 && in->clear_hit_chance > 1e-9) {
                             double bon_l_elig = (in->bon_oisins_oath && e_fb_act)
-                                ? (bon_leech_base + in->fully_broken_taken_inc * (c_base + l_base))
+                                ? (bon_leech_base + in->fully_broken_taken_inc * (c_e + l_base_e))
                                 : ((!in->bon_oisins_oath && e_fb_act)
                                     ? (bon_leech_base * (1.0 + in->fully_broken_taken_inc))
                                     : bon_leech_base);
                             ml.on_hit(t_cur, bon_hit_eff / in->clear_hit_chance, bon_l_elig * exec / in->clear_hit_chance, in->leech_frac * in->clear_hit_chance);
                         }
-                        double bon_cold_eff = (e_fb_act ? (c_base * (1.0 + in->fully_broken_taken_inc)) : c_base) * exec;
-                        apply_dmg(e, bon_hit_eff, 1, in->bon_can_ail ? bon_cold_eff : 0.0, sw_frz);
-                        if (in->bon_can_ail && l_base > 0.0) {
-                            double p_sh = shock_chance_cpp(l_base, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
-                            e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
+                        double bon_cold_eff = (e_fb_act ? (c_e * (1.0 + in->fully_broken_taken_inc)) : c_e) * exec;
+                        apply_dmg(e, bon_hit_eff, 1, in->bon_can_ail ? bon_cold_eff : 0.0, sw_frz, t_cur);
+                        if (in->bon_can_ail && l_base_e > 0.0) {
+                            expire_cl_ailments(e, t_cur);
+                            double p_sh = shock_chance_cpp(l_base_e, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
+                            if (p_sh > 0.0) {
+                                e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
+                                e.shock_until_t = std::max(e.shock_until_t, t_cur + in->cl_shock_dur_s);
+                            }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_b > 0.0) {
                             double amb_bl = (is_amb && in->ambush_bleed_hands > 0) ? (0.5 * static_cast<double>(in->ambush_bleed_hands)) : 0.0;
@@ -6591,23 +6695,30 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 e.blood_loss += p_bl_b * exec * 0.15 * bl_ch;
                             }
                         }
-                        if (in->bon_can_ail && in->bon_has_ice_bite2 && e.frozen) ib_until_t = std::max(ib_until_t, t_cur + 6.0);
+                        if (in->bon_can_ail && in->bon_has_ice_bite2 && e.frozen && t_cur < e.freeze_until_t - 1e-9) {
+                            ib_until_t = std::max(ib_until_t, t_cur + 6.0);
+                        }
                     }
-                }
+                };
+                for (int ei : in_r) apply_bon_target(ei, 1.0);
+                for (int ei : anc_r) apply_bon_target(ei, 0.50);
                 fire_hot_bolts(n_hits);
                 double p_any_c_bon = 1.0 - pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits);
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
                 if (in->bon_blazing_crit && p_any_c_bon > 1e-9) {
                     cl_blazing_events.push_back({t_cur + 5.0, p_any_c_bon});
                 }
-                if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_cur >= cl_mr_ready_t - 1e-9 && p_any_c_bon >= 0.20) {
+                if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_cur >= cl_mr_ready_t - 1e-9 && p_any_c_bon > 1e-9) {
                     double p_ail_cl = 0.0;
                     for (int ei : in_r) {
-                        const auto& xe = enemies[ei];
-                        double pe = (xe.frozen || xe.chilled || !xe.ignites.empty()) ? 1.0 : std::clamp(xe.shock_prob, 0.0, 1.0);
+                        double pe = enemy_live_ele_ail_prob(enemies[ei], t_cur);
                         if (pe > p_ail_cl) p_ail_cl = pe;
                     }
-                    if (p_ail_cl >= 0.20) {
+                    for (int ei : anc_r) {
+                        double pe = enemy_live_ele_ail_prob(enemies[ei], t_cur);
+                        if (pe > p_ail_cl) p_ail_cl = pe;
+                    }
+                    if (p_ail_cl > 1e-9) {
                         gain_cl_mana_remnant(t_cur, in->mr_gain_per_spawn * p_ail_cl * p_any_c_bon);
                         cl_mr_ready_t = t_cur + in->mr_crit_cd_s;
                     }
@@ -6723,10 +6834,14 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         double p_delta_s = (e_fb_act || e_ab_act > 0.0) ? (p_eff_s - p_base) : 0.0;
                         double sa_fb_b = e_fb_act ? (in->fully_broken_taken_inc * (c_base + l_base + p_eff_s)) : 0.0;
                         double sa_cold_eff = e_fb_act ? (c_base * (1.0 + in->fully_broken_taken_inc)) : c_base;
-                        apply_dmg(e, h_base + p_delta_s + sa_fb_b, 1, in->sa_can_ailment ? sa_cold_eff : 0.0, sa_frz);
+                        apply_dmg(e, h_base + p_delta_s + sa_fb_b, 1, in->sa_can_ailment ? sa_cold_eff : 0.0, sa_frz, t_cur);
                         if (in->sa_can_ailment && l_base > 0.0) {
+                            expire_cl_ailments(e, t_cur);
                             double p_sh = shock_chance_cpp(l_base, e.ail_th, in->shock_chance_mult, in->shock_chance_mult_c);
-                            e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
+                            if (p_sh > 0.0) {
+                                e.shock_prob = 1.0 - (1.0 - e.shock_prob) * (1.0 - p_sh);
+                                e.shock_until_t = std::max(e.shock_until_t, t_cur + in->cl_shock_dur_s);
+                            }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_s > 0.0) {
                             double amb_bl = (is_amb && in->ambush_bleed_hands > 0) ? (0.5 * static_cast<double>(in->ambush_bleed_hands)) : 0.0;
@@ -6742,14 +6857,13 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 fire_hot_bolts(n_hits);
                 double p_any_c_sa = 1.0 - pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits);
                 rec_nc.push_back({t_cur, pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits)});
-                if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_cur >= cl_mr_ready_t - 1e-9 && p_any_c_sa >= 0.20) {
+                if (in->mr_active && in->mr_gain_per_spawn > 0.0 && t_cur >= cl_mr_ready_t - 1e-9 && p_any_c_sa > 1e-9) {
                     double p_ail_sa = 0.0;
                     for (int ei : in_r) {
-                        const auto& xe = enemies[ei];
-                        double pe = (xe.frozen || xe.chilled || !xe.ignites.empty()) ? 1.0 : std::clamp(xe.shock_prob, 0.0, 1.0);
+                        double pe = enemy_live_ele_ail_prob(enemies[ei], t_cur);
                         if (pe > p_ail_sa) p_ail_sa = pe;
                     }
-                    if (p_ail_sa >= 0.20) {
+                    if (p_ail_sa > 1e-9) {
                         gain_cl_mana_remnant(t_cur, in->mr_gain_per_spawn * p_ail_sa * p_any_c_sa);
                         cl_mr_ready_t = t_cur + in->mr_crit_cd_s;
                     }
