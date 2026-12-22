@@ -2,11 +2,18 @@
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Quest:} Kabala Relic (+1 Charm) / 2 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 30/30 (Jagged Edge)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud -> EK -> Shadow Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Quest:} Kabala Relic (+1 Charm) / 2 Asc pts\n<rgb(255, 210, 100)>{Spirit:} 30/30 (Herald of Ice)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Freezing Mark -> Shroud -> Shadow Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "shadow_stealth20",
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -33,15 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "dexterity41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -51,20 +50,12 @@
       ]
     },
     {
-      "id": "attributes41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence4",
@@ -72,22 +63,44 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_stealth5",
+      "id": "attack16",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity44",
+      "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity11",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "dexterity5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "attack_speed30",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack42",
@@ -97,23 +110,14 @@
       ]
     },
     {
-      "id": "attributes22_",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "attributes75",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack_damage3",
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
@@ -121,6 +125,13 @@
     },
     {
       "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -141,22 +152,6 @@
       ]
     },
     {
-      "id": "attributes26",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "dexterity43",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "attack22",
       "level_interval": [
         1,
@@ -171,14 +166,15 @@
       ]
     },
     {
-      "id": "attack18",
+      "id": "dexterity10",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_impale18",
+      "id": "attack13_",
       "level_interval": [
         1,
         100
@@ -192,22 +188,21 @@
       ]
     },
     {
-      "id": "attributes35",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "shadow_impale24",
+      "id": "attack_speed5",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "accuracy30",
+      "id": "cold29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack14",
       "level_interval": [
         1,
         100
@@ -226,7 +221,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -234,7 +229,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "area_attacks52",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity6",
@@ -258,13 +260,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "mana_leech2",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "AscendancyMonk2Start",
@@ -352,30 +347,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth; extracted Spectral Impales explode for Chaos AoE.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gems/SkillGemShroud",
       "level_interval": [
         1,
@@ -407,13 +378,52 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
+      "id": "Metadata/Items/Gem/SkillGemFreezingMark",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Extracting Impales grants flat Physical damage shards to Melee Attacks.",
-      "support_skills": []
+      "additional_text": "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Shattering Frozen enemies triggers a Cold AoE explosion.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -425,7 +435,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Engraved Knife \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Moon Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -435,7 +445,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Engraved Knife \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Moon Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -485,7 +495,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Azure Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

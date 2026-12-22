@@ -1662,6 +1662,7 @@ def test_pr88_review_fixes_priority1_mechanics_and_cpp_parity(monkeypatch: pytes
                     "reg_flask_passive_cps": 0.0,
                     "reg_flask_mps": 600.0,
                     "flask_ch_gain_mult": 1.0,
+                    "n_packs": 12,
                     "tmpl": t2,
                 }
             ),
@@ -1843,6 +1844,7 @@ def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
             cl_freeze_dur_s=4.0,
             cl_chill_dur_s=8.0,
             cl_shock_dur_s=8.0,
+            n_packs=12,
             tmpl=t_mob,
         )
         res = ca.run_pack_clear_cpp(
@@ -2087,3 +2089,315 @@ def test_deep_audit_seething_flask_attrition_lv18_ek_and_charm_parity():
     )
     charm_entry = next(x for x in aud["unknown_items"] if x["category"] == "charm")
     assert charm_entry["name"].startswith("3x Magic Charms")
+
+
+def test_round1_review_60pack_sustain_preemptive_harmonic_empty_replay_and_shock_nodes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PR #90 Round-1 review regression suite (0.0 Python vs C++17 parity):
+    1. 60-pack steady-state clear sustain (0 OOM, >=5% min mana across all 3 layouts) on ALL 4 shipped tiers.
+    2. Preemptive Strike Boss Opening Blow (>95% HP) + C++ `_RARITY_MAP['unique'] == 3` parity on single unique mob.
+    3. Harmonic Generator + Shock damage-taken multiplier in Clear (BoN & SA, 0.0 Py/C++ parity).
+    4. Empty-start boss replay (`sim.py`) preserves `shroud_gem_lv_cap`.
+    5. Shock-duration parser covers nodes 65248, 39752, 39050, 7777 + Act 3 Herald of Ash Lv5 alignment.
+    """
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+
+    from sebbuild_poe2.core import mechanics as _mech
+
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+
+    def _run_both(rec: dict[str, Any], tier: str, st_i: int, label: str) -> dict[str, Any]:
+        _set_all_flags(monkeypatch, False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, tier, tmaps[st_i], detailed=True)
+        _set_all_flags(monkeypatch, True)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, tier, tmaps[st_i], detailed=True)
+        assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
+        _assert_bit_exact(r_py, r_cpp, label)
+        return r_cpp
+
+    # 1. All 4 shipped endgame tiers pass 60-pack steady-state clear sustain with 0 OOM and >= 5% min mana (0.0 parity).
+    for st_i, tier in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        r = _run_both(doc[tier], tier, st_i, f"round1_60pack_{tier}")
+        assert r["sustain"]["oom_events"] == 0, f"{tier}: OOM={r['sustain']['oom_events']}"
+        assert r["sustain"]["clear_oom_events"] == 0, f"{tier}: clear OOM={r['sustain']['clear_oom_events']}"
+        assert r["sustain"]["clear_min_mana_pct"] >= 5.0, f"{tier}: clear min mana={r['sustain']['clear_min_mana_pct']}"
+        assert r["sustain"]["sustain_ok"] is True
+
+    # 2. Preemptive Strike (21380) Boss Opening Blow (>95% HP) + C++ `_RARITY_MAP["unique"] == 3` parity!
+    assert ca._RARITY_MAP["unique"] == 3
+    ch_base = copy.deepcopy(doc["chase"])
+    ch_base.pop("travel_map", None)
+    bn = [n for n in ch_base["jewel_base_nodes"] if n not in ("21380", "40480")]
+    ch_base["jewel_base_nodes"] = bn
+    ch_base["nodes"] = sorted(set(bn) | set(ch_base.get("disconnected_nodes") or ()), key=int)
+    r_no_pre = _run_both(ch_base, "chase", 10, "round1_no_preemptive")
+    r_pre = _run_both(
+        {**ch_base, "jewel_base_nodes": [*bn, "21380"], "nodes": sorted({*ch_base["nodes"], "21380"}, key=int)},
+        "chase",
+        10,
+        "round1_with_preemptive",
+    )
+    assert r_pre["bossing"]["sustained_dps"] > r_no_pre["bossing"]["sustained_dps"]
+
+    # Direct C++ `"unique"` Opening Blow threshold check (`_RARITY_MAP["unique"] == 3` -> 95% HP threshold, NOT 65%!):
+    # On a single ("unique", 24.0, 4.0, 0.0, 0.0) mob with 24,000 HP and 2,000 base hit + 2.0x Opening Blow mult:
+    # - Hit 1 (at 100% HP >= 95%): deals 4,000 -> leaves 20,000 HP (83.3% HP < 95%, > 65%!).
+    # - Hit 2 (at 83.3% HP): MUST deal 2,000 (NO Opening Blow at 95% threshold; buggy rarity=0 -> 65% would deal 4,000!).
+    t_uniq, n_uniq = ca.pack_enemy_template((("unique", 24.0, 4.0, 0.0, 0.0),))
+    assert t_uniq[0].rarity == 3
+    res_u = ca.run_pack_clear_cpp(
+        ca.PackClearInput(
+            n_tmpl=n_uniq,
+            tmpl_cap=n_uniq,
+            max_pack_swings=2,
+            clear_mode=1,
+            herald_mode=0,
+            reset_mode=2,
+            record_shared_ledgers=0,
+            ho_chayula_active=0,
+            ring_polcirkeln=0,
+            has_wither_disint=0,
+            compensated_sum=1,
+            has_crescendo2=0,
+            sa_has_lunaris=0,
+            sa_can_ailment=0,
+            player_low_life=0,
+            has_celestial=0,
+            freeze_dmg_scale=1.0,
+            chill_eff_frac=0.5,
+            chill_min_mag=0.05,
+            shock_chance_mult_c=1.0,
+            leech_hit_cap=40000.0,
+            leech_res_mod=1.0,
+            base_mana_regen_pct_per_s=0.04,
+            conflux_ele_more=1.0,
+            mana_max=10000.0,
+            regen_mult_high=1.0,
+            regen_mult_low=1.0,
+            flask_rate_high=0.0,
+            flask_rate_low=0.0,
+            lav_base_mps=0.0,
+            flask_rec_inc_tot=0.0,
+            tot_mreg_pct=0.0,
+            keystone_mana_rec_mult=1.0,
+            leech_frac=0.0,
+            leech_amount_mult=1.0,
+            instant_leech_frac=0.0,
+            cl_mon_life=1000.0,
+            cl_ail_th=1000.0,
+            cl_poise_th=1_000_000.0,
+            cl_frz_mult_base=1.0,
+            chill_mag_mult=1.0,
+            shock_chance_mult=1.0,
+            fire_res_mult_clear=0.75,
+            clear_hit_chance=1.0,
+            player_base_move_mps=5.0,
+            melee_reach_m=1.25,
+            shade_echo_delay_s=0.06,
+            remnant_pickup_rate=0.5,
+            remnant_max_collect=2.0,
+            hp_scale=1.0,
+            coord_scale=1.0,
+            freeze_threshold_scale=1.0,
+            entry_dist_m=0.0,
+            clear_travel_dt=0.5,
+            clear_shroud_dt=0.2,
+            shroud_cost=10.0,
+            shroud_cd=4.0,
+            shroud_max_uses_cl=0,
+            max_dark=30.0,
+            dark_more=1.0,
+            dark_eff_factor=1.0,
+            dark_tort_dmg_scale=1.0,
+            shades_total=0,
+            shade_dur=4.0,
+            shroud_shade_dur=4.0,
+            bon_present=1,
+            bon_can_ail=0,
+            bon_has_ice_bite2=0,
+            bon_has_execute2=0,
+            bon_has_execute3=0,
+            bon_has_momentum=0,
+            bon_frz_more=1.0,
+            bon_cost=10.0,
+            bon_dt_amb=0.5,
+            bon_dt_norm=0.5,
+            r_bon_amb_m=2.0,
+            r_bon_norm_m=2.0,
+            r_grasp_m=2.0,
+            bon_amb_1w_base=2000.0,
+            bon_amb_1w_ib_base=2000.0,
+            bon_norm_1=2000.0,
+            bon_norm_1_ib=2000.0,
+            bon_open_mult_amb=2.0,
+            bon_open_mult_norm=2.0,
+            n_packs=6,
+            tmpl=t_uniq,
+        ),
+        ho_chayula_active=False,
+        pack_total_hp=24000.0,
+        hp_scale=1.0,
+        cl_mana=None,
+        paid_casts=None,
+        failed_casts=None,
+        mana_spend_by_skill=None,
+        tmpl_arr=t_uniq,
+    )
+    assert res_u is not None
+    # 4 measured packs * (4000 hit 1 + 2000 hit 2) = 24000.0 total (NOT 32000.0 from buggy 65% threshold!)
+    assert res_u["cap_primary"] == pytest.approx(24000.0, abs=1e-6)
+
+    # 3. Harmonic Generator (40480) + Shock damage-taken multiplier in Clear (surviving mobs under 5x HP, 0.0 parity).
+    bon_shock = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II", "Ice Bite II"]
+    ch_sh = {**ch_base, "bon_supports": list(bon_shock), "bon_supports_override": list(bon_shock)}
+    with monkeypatch.context() as mp_hg:
+        mp_hg.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 5 for x in _mech.MONSTER_LIFE_TABLE))
+        r_hg0 = _run_both(ch_sh, "chase", 10, "round1_clear_shock_no_hg")
+        r_hg1 = _run_both(
+            {**ch_sh, "jewel_base_nodes": [*bn, "40480"], "nodes": sorted({*ch_sh["nodes"], "40480"}, key=int)},
+            "chase",
+            10,
+            "round1_clear_shock_with_hg",
+        )
+    assert r_hg1["clearing"]["clear_dps"] > r_hg0["clearing"]["clear_dps"]
+    assert r_hg1["bossing"]["sustained_dps"] > r_hg0["bossing"]["sustained_dps"]
+
+    # 4. Empty-start boss replay (`sim.py`) preserves `shroud_gem_lv_cap`!
+    seen_caps: list[int | None] = []
+    orig_eval = v7sim.eval_v7_build
+
+    def _spy_eval(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("_ttk_22m_only"):
+            seen_caps.append(kwargs.get("shroud_gem_lv_cap"))
+        return orig_eval(*args, **kwargs)
+
+    with monkeypatch.context() as mp_cap:
+        mp_cap.setattr(v7sim, "eval_v7_build", _spy_eval)
+        _set_all_flags(monkeypatch, True)
+        r_cap = inv_opt._eval_endgame_record_on_tmap(
+            {**doc["chase"], "shroud_gem_lv_cap": 14}, "chase", tmaps[10], detailed=True
+        )
+    assert r_cap is not None and seen_caps and all(c == 14 for c in seen_caps)
+
+    # 5. Shock-duration parser covers nodes 65248, 39752, 39050, 7777 + Act 3 Herald of Ash Lv5 alignment.
+    assert v7sim.V7_NODE_STATS["65248"]["shock_dur_inc"] == 10.0
+    assert v7sim.V7_NODE_STATS["39752"]["shock_dur_inc"] == 10.0
+    assert v7sim.V7_NODE_STATS["39050"]["shock_dur_inc"] == 15.0
+    assert v7sim.V7_NODE_STATS["7777"]["shock_dur_inc"] == 10.0
+    sm3 = doc["campaign_stage_meta"]["3"]
+    bar3 = v7sim.resolve_campaign_skill_bar_config(
+        3,
+        spirit_avail=60,
+        sa_supports=sm3["sa_supports"],
+        bon_supports=sm3["bon_supports"],
+        herald_mode=sm3["herald_mode"],
+        use_wind_dancer=sm3.get("use_wind_dancer", False),
+        use_ghost_dance=sm3.get("use_ghost_dance", False),
+        clarity_tier=sm3.get("clarity_tier", 0),
+        use_jagged_edge=sm3.get("use_jagged_edge", False),
+        use_ethereal_knives=sm3.get("use_ethereal_knives", False),
+        boss_debuff_skill=sm3.get("boss_debuff_skill", "none"),
+        clear_skill_mode=sm3.get("clear_skill_mode", "blade_of_night"),
+        asc_nodes=sm3.get("asc_nodes", ()),
+        attrs=(sm3["attrs"]["str"], sm3["attrs"]["dex"], sm3["attrs"]["int"]),
+    )
+    assert bar3 is not None and sm3.get("herald_lv") == bar3["herald_lv"]
+    bar3_ash = v7sim.resolve_campaign_skill_bar_config(
+        3,
+        spirit_avail=60,
+        sa_supports=sm3["sa_supports"],
+        bon_supports=sm3["bon_supports"],
+        herald_mode="ash",
+        use_wind_dancer=False,
+        use_ghost_dance=False,
+        clarity_tier=0,
+        use_jagged_edge=sm3.get("use_jagged_edge", False),
+        use_ethereal_knives=sm3.get("use_ethereal_knives", False),
+        boss_debuff_skill=sm3.get("boss_debuff_skill", "none"),
+        clear_skill_mode=sm3.get("clear_skill_mode", "blade_of_night"),
+        asc_nodes=sm3.get("asc_nodes", ()),
+        attrs=(34, 75, 86),
+    )
+    assert bar3_ash is not None and bar3_ash["herald_lv"] == 5
+
+
+def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lossless O(1) steady-state fixed-point early-exit must match brute-force 60 packs to exact 0.0
+    in BOTH C++17 and Python on steady-state builds AND must NOT early-exit on slowly-draining builds."""
+    if ca._load_combat_accel() is None:
+        pytest.skip("g++ / C++ combat accelerator unavailable")
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
+
+    # 1. Steady-state builds (Mid & Late): exact 0.0 diff across C++ FP, C++ BF, Py FP, Py BF (including 3 reset modes)
+    for tier, st_idx in (("mid", 8), ("late", 9)):
+        rec = doc[tier]
+        results: dict[str, dict[str, Any]] = {}
+        for use_cpp, disable_fp, lbl in (
+            (True, True, "cpp_bf"),
+            (True, False, "cpp_fp"),
+            (False, True, "py_bf"),
+            (False, False, "py_fp"),
+        ):
+            with monkeypatch.context() as mp:
+                _set_all_flags(mp, use_cpp)
+                mp.setattr(v7sim, "_DISABLE_PACK_CLEAR_FP_EXIT", disable_fp)
+                res = inv_opt._eval_endgame_record_on_tmap(
+                    rec, tier, tmaps[st_idx], detailed=True, skip_diagnostics=False
+                )
+            assert res is not None
+            results[lbl] = res
+        ref = results["cpp_bf"]
+        for lbl in ("cpp_fp", "py_bf", "py_fp"):
+            cur = results[lbl]
+            assert cur["score"] == ref["score"], f"{tier} {lbl} score diff"
+            assert cur["clearing"]["clear_dps"] == ref["clearing"]["clear_dps"], f"{tier} {lbl} clear_dps diff"
+            assert cur["sustain"]["oom_events"] == ref["sustain"]["oom_events"], f"{tier} {lbl} oom diff"
+            assert cur["sustain"]["clear_oom_events"] == ref["sustain"]["clear_oom_events"], f"{tier} {lbl} cl_oom diff"
+            assert cur["sustain"]["clear_min_mana_pct"] == ref["sustain"]["clear_min_mana_pct"], (
+                f"{tier} {lbl} clear_min_mana_pct diff"
+            )
+            assert cur["conditional_uptimes"].get("chakra_as_uptime_clear") == ref["conditional_uptimes"].get(
+                "chakra_as_uptime_clear"
+            ), f"{tier} {lbl} chakra_as_uptime_clear diff"
+            assert cur["clearing"].get("shroud_reset_sensitivity") == ref["clearing"].get("shroud_reset_sensitivity"), (
+                f"{tier} {lbl} shroud_reset_sensitivity diff"
+            )
+
+    # 2. Slowly-draining build (Chase uncapped Shroud without Oisin's Oath): must NOT false-exit and MUST catch OOM!
+    draining = {
+        **doc["chase"],
+        "shroud_gem_lv_cap": None,
+        "bon_supports": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Elemental Focus",
+            "Blazing Critical",
+            "Rapid Attacks II",
+        ],
+        "bon_supports_override": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Elemental Focus",
+            "Blazing Critical",
+            "Rapid Attacks II",
+        ],
+    }
+    drain_res: dict[str, dict[str, Any]] = {}
+    for use_cpp, disable_fp, lbl in ((True, True, "cpp_bf"), (True, False, "cpp_fp"), (False, False, "py_fp")):
+        with monkeypatch.context() as mp:
+            _set_all_flags(mp, use_cpp)
+            mp.setattr(v7sim, "_DISABLE_PACK_CLEAR_FP_EXIT", disable_fp)
+            res = inv_opt._eval_endgame_record_on_tmap(draining, "chase", tmaps[10], detailed=True)
+        assert res is not None
+        drain_res[lbl] = res
+    assert drain_res["cpp_bf"]["sustain"]["clear_oom_events"] > 0
+    for lbl in ("cpp_fp", "py_fp"):
+        assert drain_res[lbl]["sustain"]["clear_oom_events"] == drain_res["cpp_bf"]["sustain"]["clear_oom_events"]
+        assert drain_res[lbl]["sustain"]["clear_min_mana_pct"] == drain_res["cpp_bf"]["sustain"]["clear_min_mana_pct"]
+        assert drain_res[lbl]["conditional_uptimes"].get("chakra_as_uptime_clear") == drain_res["cpp_bf"][
+            "conditional_uptimes"
+        ].get("chakra_as_uptime_clear")

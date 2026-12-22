@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import multiprocessing as _mp
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
@@ -84,7 +85,7 @@ _ACTIVE_POOL: ContextVar[ProcessPoolExecutor | None] = ContextVar("_ACTIVE_POOL"
 @contextmanager
 def _pool_ctx(workers: int):
     """Reuse an enclosing worker pool (e.g. from ``refine_trees``) or open a fork pool."""
-    if workers <= 1:
+    if workers <= 1 or _mp.current_process().name != "MainProcess":
         yield None
         return
     existing = _ACTIVE_POOL.get()

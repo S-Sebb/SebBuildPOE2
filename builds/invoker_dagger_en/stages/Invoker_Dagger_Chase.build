@@ -2,7 +2,7 @@
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 162/162 Sp\n<rgb(255, 210, 100)>{Auras:} Grim Bargain, Ele Conflux, Mana Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Clear, lock across sets)\n<rgb(120, 210, 110)>{Set II:} Same Hexed Blades locked (Rigwald SA)",
+  "description": "<rgb(255, 210, 100)>{Setup:} Anoint Stormbreaker | 162/162 Sp\n<rgb(255, 210, 100)>{Auras:} Grim Bargain, Ele Conflux, Mana Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade (Set II Batwing travel)\n<orange>{Boss:} Shroud Glory -> Whispers -> Eclipse+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (Assault, Blade of Night)\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -68,7 +68,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "lightning40",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity18",
@@ -135,7 +142,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence84",
@@ -232,7 +239,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "monkchakra2_",
@@ -278,13 +285,6 @@
       ]
     },
     {
-      "id": "criticals14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks51",
       "level_interval": [
         1,
@@ -311,7 +311,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity14",
@@ -770,7 +770,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals90",
@@ -844,7 +844,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals28",
@@ -960,24 +960,10 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Sunder my Enemies | Mana Remnants | Lavianga's Spirits. Lock your Dagger pair across Set I & Set II for Rigwald's Ferocity.",
+      "additional_text": "<orange>{BOSS SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Sunder my Enemies | Mana Remnants | Lavianga's Spirits.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -991,7 +977,21 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
@@ -1005,7 +1005,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). No weapon swap needed.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Cast after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness Remnants). Set I combat; swap Set II for Batwing Brume travel.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1112,7 +1112,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (Lv20 + 20Q):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1129,6 +1129,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
@@ -1136,14 +1143,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemResilientShadesTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemDeatheater",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100
@@ -1281,6 +1281,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBatwingBrume",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(120, 210, 110)>{SET II TRAVEL (Belmund's Bane, Lv18 / 0% Quality, 0 Spirit):} 12m teleport and Bat Swarm on Weapon Set II; auto-swaps back to Set I on attack.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -1292,17 +1309,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Main Hand (Locked Set I & II):} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
-    },
-    {
-      "inventory_id": "Weapon2",
-      "slot_x": 0,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(120, 210, 110)>{Main Hand (Set II \u2014 Same Pair Locked):} Same Hexed Blade locked from Set I for Rigwald's Ferocity."
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",
@@ -1312,17 +1319,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Off-Hand (Locked Set I & II):} Hexed Blade (Req Lv67) \u2014 Augments: Fenumus' Rune of Agony | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
-    },
-    {
-      "inventory_id": "Weapon2",
-      "slot_x": 1,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(120, 210, 110)>{Off-Hand (Set II \u2014 Same Pair Locked):} Same Hexed Blade locked from Set I for Rigwald's Ferocity."
+      "additional_text": "<rgb(235, 90, 80)>{Off-Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Jiquani's Soul Core of Severing | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1342,7 +1339,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Chaos Res"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Lightning/Chaos Res"
     },
     {
       "inventory_id": "Gloves1",
@@ -1382,7 +1379,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Lightning Res, Mana Regen"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Mana Regen, Str/Int"
     },
     {
       "inventory_id": "Ring2",
@@ -1404,6 +1401,17 @@
       ],
       "additional_text": "<rgb(255, 210, 100)>{Belt:} Mageblood (Utility Belt, Req Lv55) \u2014 Legacies: Diamond, Diamond, Quicksilver, Bismuth | 2 Charm Slots (+1 Kabala = 3)",
       "unique_name": "Mageblood"
+    },
+    {
+      "inventory_id": "Weapon2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(120, 210, 110)>{Main Hand (Set II):} Belmund's Bane (Winged Dagger, Req Lv61) \u2014 Grants Skill: Level 18 Batwing Brume | 260% increased Physical Damage | +6.51% to Critical Hit Chance",
+      "unique_name": "Belmund's Bane"
     },
     {
       "inventory_id": "Flask1",

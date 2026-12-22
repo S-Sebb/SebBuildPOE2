@@ -17,6 +17,7 @@ import itertools
 import json
 import logging
 import math
+import multiprocessing as _mp
 import os
 import re
 import time
@@ -36,6 +37,13 @@ from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
+
+
+def _in_worker_process() -> bool:
+    """Return True when already executing inside a worker process (prevents nested ProcessPool oversubscription)."""
+    return _mp.current_process().name != "MainProcess"
+
+
 from sebbuild_poe2.invoker import budget as inv_budget
 from sebbuild_poe2.invoker import items as v7it
 from sebbuild_poe2.invoker import sim as v7sim
@@ -3313,6 +3321,7 @@ def _optimize_utility_supports_by_usage(
     best_rank = (
         1 if passes_hard_acceptance(base_res, tier) else 0,
         float(base_res["score"]),
+        float(base_res["sustain"]["clear_min_mana_pct"]),
         float(base_res["sustain"]["min_mana_pct"]),
     )
     evidence_rows: list[dict] = []
@@ -3330,7 +3339,12 @@ def _optimize_utility_supports_by_usage(
             evidence_rows.append({"label": lbl, "status": "rejected_illegal"})
             continue
         ok = passes_hard_acceptance(r, tier)
-        rk = (1 if ok else 0, float(r["score"]), float(r["sustain"]["min_mana_pct"]))
+        rk = (
+            1 if ok else 0,
+            float(r["score"]),
+            float(r["sustain"]["clear_min_mana_pct"]),
+            float(r["sustain"]["min_mana_pct"]),
+        )
         evidence_rows.append(
             {
                 "label": lbl,
@@ -4946,6 +4960,8 @@ def _worker_jewels_pack(task: dict) -> dict | None:
             use_cloak=cfg.get("use_cloak"),
             utility_supports=cfg.get("utility_supports"),
             sa_supports_override=list(sa_override) if sa_override is not None else None,
+            utility_gem_lv_cap=cfg.get("utility_gem_lv_cap"),
+            shroud_gem_lv_cap=cfg.get("shroud_gem_lv_cap"),
         )
     except (RuntimeError, ValueError) as exc:
         return {
@@ -5152,7 +5168,7 @@ def optimize_campaign_stages(
       * Tree paths guided directly by `eval_campaign_stage_build`, requiring useful travel in every act AND bounded campaign-only nodes within `Act 6 -> Early <= 10` total respec
         (regular removals + ascendancy removals + travel flips <= 10!).
     """
-    if pool is None and max_workers is not None and int(max_workers) > 1:
+    if pool is None and max_workers is not None and int(max_workers) > 1 and not _in_worker_process():
         with make_process_pool(default_max_workers(max_workers)) as owned_pool:
             return optimize_campaign_stages(
                 early_nodes,
@@ -8596,9 +8612,9 @@ def _grow_sim_guided_seed_tree(tier: str) -> tuple[str, list[str], list[dict]]:
 def build_deterministic_seed_inputs(*, max_workers: int = 4) -> dict[str, dict]:
     """Return fixed, immutable deterministic seed inputs for all 4 tiers (zero dependency on mutable output JSON)."""
     tiers = ("early", "mid", "late", "chase")
-    workers = max(1, min(int(max_workers), len(tiers)))
+    workers = 1 if _in_worker_process() else max(1, min(int(max_workers), len(tiers)))
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+        with make_process_pool(workers) as ex:
             rows = list(ex.map(_grow_sim_guided_seed_tree, tiers))
     else:
         rows = [_grow_sim_guided_seed_tree(tk) for tk in tiers]
@@ -8817,7 +8833,7 @@ def _build_diverse_arch_seeds(
     if pool is not None:
         for tk, sk, nodes in pool.map(_worker_grow_arch_seed, tasks):
             out[tk][sk] = nodes
-    elif workers > 1:
+    elif workers > 1 and not _in_worker_process():
         with make_process_pool(workers) as ex:
             for tk, sk, nodes in ex.map(_worker_grow_arch_seed, tasks):
                 out[tk][sk] = nodes
@@ -9626,6 +9642,7 @@ def polish_stage_utility_and_herald_links(
         prefer_on_tie: bool = True,
         compare_herald_hit: bool = False,
         compare_ecl_buffer: bool = False,
+        compare_clear_mana: bool = False,
         unmodeled_tie_filler: bool = False,
         allow_same_links: bool = False,
     ) -> bool:
@@ -9705,6 +9722,11 @@ def polish_stage_utility_and_herald_links(
                 adopt = new_her_hit > cur_her_hit + 1.0
             elif compare_ecl_buffer:
                 adopt = new_ecl_buf > cur_ecl_buf + 0.05
+            elif compare_clear_mana:
+                adopt = (
+                    float(r_try["sustain"]["clear_min_mana_pct"])
+                    > float(cur_res["sustain"]["clear_min_mana_pct"]) + 1.0
+                )
             else:
                 # Adopt real utility link on exact score tie only if sustain stays healthy (no meaningful mana drop)
                 adopt = float(r_try["sustain"]["min_mana_pct"]) >= float(cur_res["sustain"]["min_mana_pct"]) - 0.5
@@ -9787,7 +9809,8 @@ def polish_stage_utility_and_herald_links(
                 f"shroud_cap_{_sh_cap_c or 'full'}",
                 "Shroud",
                 rec_patch={"shroud_gem_lv_cap": _sh_cap_c},
-                prefer_on_tie=False,
+                prefer_on_tie=True,
+                compare_clear_mana=True,
                 allow_same_links=True,
             )
             if (cur_rec.get("utility_supports") or {}).get("shroud_eff", "eff2") != "none":
@@ -10505,7 +10528,8 @@ def evaluate_stage_clear_architecture_comparison(
             else any(s in ("Magnified Area II", "Vorana's Siege") for s in eff_bon)
         )
         ok_clear = passes_kept_herald_gate(r_ev)
-        elig = bool(ok_hard and ok_bud and cov_ok and ok_clear)
+        ok_reset = all(v.get("sustain_ok", True) for v in (cl.get("shroud_reset_sensitivity") or {}).values())
+        elig = bool(ok_hard and ok_bud and cov_ok and ok_clear and ok_reset)
         rej_r: str | None = None
         if not ok_hard:
             rej_r = _classify_endgame_rejection(r_ev, t)
@@ -10515,6 +10539,8 @@ def evaluate_stage_clear_architecture_comparison(
             rej_r = "violates_clear_coverage_policy"
         elif not ok_clear:
             rej_r = "unreliable_herald"
+        elif not ok_reset:
+            rej_r = "failed_shroud_reset_sensitivity_sustain"
         sc_val = round(float(r_ev["score"]), 4)
         return {
             "architecture": label,
@@ -11853,6 +11879,7 @@ def _refine_mid_for_whole_build_budget(
                 sa_supports_override=_jw_sups,
                 use_lavianga=_jw_lav,
                 utility_gem_lv_cap=_jw_ucap,
+                shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
                 max_jewel_total_div=WHOLE_BUILD_JEWEL_SUBBUDGET_DIV["mid"],
             )
             if jw_opt is not None:
@@ -12730,6 +12757,7 @@ def _refine_late_for_whole_build_budget(
                 utility_supports=kw["utility_supports"],
                 sa_supports_override=_jw_sups,
                 utility_gem_lv_cap=_jw_ucap,
+                shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
                 max_jewel_total_div=WHOLE_BUILD_JEWEL_SUBBUDGET_DIV["late"],
             )
             if jw_opt is not None:
@@ -13337,6 +13365,7 @@ def _polish_chase_winner(
                 sa_supports_override=kw["sa_supports_override"],
                 use_lavianga=kw["use_lavianga"],
                 utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+                shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
                 clear_skill_mode=kw["clear_skill_mode"],
                 bon_supports_override=kw["bon_supports_override"],
                 bon_quality=kw["bon_quality"],
@@ -13762,7 +13791,7 @@ def refine_pack_for_whole_build_budgets(
             continue
         seen_mid_sig.add(sig_m)
         mid_tasks.append({"idx": m_idx, "cand": m_cand, "early_nodes": early_nodes_init, "early_asc": early_asc_init})
-    n_ref_w = default_max_workers(max_workers if max_workers is not None else 1)
+    n_ref_w = 1 if _in_worker_process() else default_max_workers(max_workers if max_workers is not None else 1)
     if n_ref_w > 1 and len(mid_tasks) > 1:
         with make_process_pool(min(n_ref_w, len(mid_tasks))) as ex:
             mid_out_rows = list(ex.map(_worker_refine_mid_cand, mid_tasks))
@@ -14221,6 +14250,48 @@ def refine_pack_for_whole_build_budgets(
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         rec = out[tk]
         tmap = final_tmaps[st_i]
+
+        def _has_all_reset_sustain(r_chk: dict | None) -> bool:
+            if r_chk is None:
+                return False
+            _sens_chk = (r_chk.get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            return all(v.get("sustain_ok", True) for v in _sens_chk.values())
+
+        def _recover_shroud_reset_sustain(
+            cur_rec: dict, cur_res: dict | None, _tk: str = tk, _tmap: dict[str, str] = tmap
+        ) -> tuple[dict, dict | None]:
+            if cur_res is None or _has_all_reset_sustain(cur_res):
+                return cur_rec, cur_res
+            _best_rs: tuple[tuple[float, float], dict, dict] | None = None
+            _cur_bon_rs = list(cur_rec.get("bon_supports") or ())
+            _bon_cands_rs: list[list[str]] = [_cur_bon_rs]
+            if cur_rec.get("clear_skill_mode") == "blade_of_night" and "Efficiency II" not in _cur_bon_rs:
+                for _bi in range(len(_cur_bon_rs)):
+                    if _cur_bon_rs[_bi] not in ("Magnified Area II", "Magnified Area I"):
+                        _bon_cands_rs.append([*_cur_bon_rs[:_bi], "Efficiency II", *_cur_bon_rs[_bi + 1 :]])
+            for _nb in _bon_cands_rs:
+                for _shc_rs in (cur_rec.get("shroud_gem_lv_cap"), 14, 10, 7, 4, 1):
+                    _try_rs = copy.deepcopy(cur_rec)
+                    _try_rs["shroud_gem_lv_cap"] = _shc_rs
+                    if _nb:
+                        _try_rs["bon_supports"] = list(_nb)
+                        _try_rs["bon_supports_override"] = list(_nb)
+                    _r_rs = _eval_endgame_record_on_tmap(
+                        _try_rs, _tk, travel_map=_tmap, detailed=True, skip_diagnostics=False
+                    )
+                    if _r_rs is None or not passes_endgame_acceptance(_r_rs, _tk) or not _has_all_reset_sustain(_r_rs):
+                        continue
+                    if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(_tk) is not None:
+                        _aud_rs = _inv_b.audit_stage_budget_from_record(_tk, _try_rs, travel_map=_tmap, res_stage=_r_rs)
+                        if not _aud_rs.get("passes_whole_build_budget_gate"):
+                            continue
+                    _rk_rs = (round(float(_r_rs["score"]), 4), float(_r_rs["sustain"]["clear_min_mana_pct"]))
+                    if _best_rs is None or _rk_rs > _best_rs[0]:
+                        _best_rs = (_rk_rs, _try_rs, _r_rs)
+            if _best_rs is not None:
+                return _best_rs[1], _best_rs[2]
+            return cur_rec, cur_res
+
         if tk in fc_evidence_by_tier:
             from sebbuild_poe2.core import fun_comfort as _fc_step6_pre
 
@@ -14252,12 +14323,19 @@ def refine_pack_for_whole_build_budgets(
                         fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
                     except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
                         continue
-                r_fc = _eval_endgame_record_on_tmap(fc_try, tk, travel_map=tm_try)
+                r_fc = _eval_endgame_record_on_tmap(
+                    fc_try, tk, travel_map=tm_try, detailed=True, skip_diagnostics=False
+                )
                 if (
                     r_fc is None
                     or not passes_endgame_acceptance(r_fc, tk)
                     or _fcs.extract_boss_dps(r_fc) < frac_chk * float(rd_chk["boss_dps"])
                     or _fcs.extract_clear_dps(r_fc) < frac_chk * float(rd_chk["clear_dps"])
+                    or not all(
+                        v.get("sustain_ok", True)
+                        for v in (r_fc["clearing"].get("shroud_reset_sensitivity") or {}).values()
+                    )
+                    or str((r_fc.get("utility_supports") or {}).get("shroud_eff") or "none") != "none"
                 ):
                     continue
                 fc_m_try = _fcs.extract_fun_comfort_metrics(r_fc, tk)
@@ -14289,7 +14367,11 @@ def refine_pack_for_whole_build_budgets(
                 )
         else:
             rec.update(_require_clear_setup(rec, tk, tmap))
-            r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap)
+            r_final = _eval_endgame_record_on_tmap(rec, tk, travel_map=tmap, detailed=True, skip_diagnostics=False)
+            # Ensure all 3 Shroud reset modes (`break_on_use`, `non_ambush_only`, `never`) stay sustain-legal
+            # over 60 packs without regressing whole-build budget.
+            rec, r_final = _recover_shroud_reset_sustain(rec, r_final, tk, tmap)
+            out[tk] = rec
         assert r_final is not None and passes_endgame_acceptance(r_final, tk), (
             f"Final budget-refined {tk} failed hard/herald acceptance on final travel_map!"
         )
@@ -14422,19 +14504,32 @@ def refine_pack_for_whole_build_budgets(
             mid_aud_pre = _inv_b.audit_stage_budget_from_record("mid", out["mid"], travel_map=final_tmaps[8])
             if mid_aud_pre.get("provisional_whole_build_ceiling_div") is not None:
                 mid_ceil_ref = float(mid_aud_pre["provisional_whole_build_ceiling_div"])
-        rec_u, r_u, aud_u, util_link_audit = polish_stage_utility_and_herald_links(
+        rec_u, r_u, _aud_u, util_link_audit = polish_stage_utility_and_herald_links(
             tk,
             copy.deepcopy(rec),
             travel_map=tmap,
             early_ceiling_div=prov_totals.get("early"),
             mid_ceiling_div=mid_ceil_ref,
         )
-        if _accepts_fc_upgrade(r_u, r_final, allow_tie=True):
-            rec.update(rec_u)
-            r_final = r_u
-            aud = aud_u
-            if aud.get("provisional_whole_build_ceiling_div") is not None:
-                prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
+        r_u_diag = (
+            _eval_endgame_record_on_tmap(rec_u, tk, travel_map=tmap, detailed=True, skip_diagnostics=False)
+            if r_u is not None
+            else None
+        )
+        if r_u_diag is not None and _accepts_fc_upgrade(r_u_diag, r_final, allow_tie=True):
+            _u_reset_ok = _has_all_reset_sustain(r_u_diag)
+            if _u_reset_ok or tk not in fc_evidence_by_tier:
+                rec.update(rec_u)
+                r_final = r_u_diag
+                if not _u_reset_ok and tk not in fc_evidence_by_tier:
+                    rec_fix, r_fix = _recover_shroud_reset_sustain(copy.deepcopy(rec), r_final, tk, tmap)
+                    if r_fix is not None and _has_all_reset_sustain(r_fix):
+                        rec.update(rec_fix)
+                        r_final = r_fix
+                _sync_endgame_record_metrics(rec, r_final, tk, travel_map=tmap)
+                aud = _inv_b.audit_stage_budget_from_record(tk, rec, travel_map=tmap, res_stage=r_final)
+                if aud.get("provisional_whole_build_ceiling_div") is not None:
+                    prov_totals[tk] = float(aud["provisional_whole_build_ceiling_div"])
 
         sv_ev = evaluate_stage_special_variants_evidence(tk, rec, travel_map=tmap)
         ladder_bench = evaluate_stage_ladder_support_benchmark(
@@ -14471,8 +14566,14 @@ def refine_pack_for_whole_build_budgets(
                 rec_try["supports_list"] = b_sups
                 rec_try["supports"] = v7sim.canonical_sa_support_key(b_sups, tier=_tk)
                 rec_try["gear_suffix_profile"] = b_gp
-                r_try_b = _eval_endgame_record_on_tmap(rec_try, _tk, travel_map=_tmap)
-                if r_try_b is None or not passes_endgame_acceptance(r_try_b, _tk):
+                r_try_b = _eval_endgame_record_on_tmap(
+                    rec_try, _tk, travel_map=_tmap, detailed=True, skip_diagnostics=False
+                )
+                if (
+                    r_try_b is None
+                    or not passes_endgame_acceptance(r_try_b, _tk)
+                    or not _has_all_reset_sustain(r_try_b)
+                ):
                     continue
                 if not _accept_fn(r_try_b, cur_res, allow_tie=False):
                     continue
@@ -14531,8 +14632,10 @@ def refine_pack_for_whole_build_budgets(
         best_cl_choice: tuple[object, dict, dict, dict] | None = None
         for cl_cand in cl_cands_step6:
             rec_try_cl = _apply_clear_candidate(rec, tk, cl_cand)
-            r_try_cl = _eval_endgame_record_on_tmap(rec_try_cl, tk, travel_map=tmap)
-            if r_try_cl is None or not passes_endgame_acceptance(r_try_cl, tk):
+            r_try_cl = _eval_endgame_record_on_tmap(
+                rec_try_cl, tk, travel_map=tmap, detailed=True, skip_diagnostics=False
+            )
+            if r_try_cl is None or not passes_endgame_acceptance(r_try_cl, tk) or not _has_all_reset_sustain(r_try_cl):
                 continue
             if not _accepts_fc_upgrade(r_try_cl, r_final, allow_tie=False):
                 continue
@@ -14951,7 +15054,7 @@ def _map_lpt_dedup(
         key=lambda i: (tuple(-int(v) for v in cost_fn(unique_tasks[i])), i),
     )
     ordered_inputs = [unique_tasks[i] for i in order]
-    if workers > 1 and len(ordered_inputs) > 1:
+    if workers > 1 and len(ordered_inputs) > 1 and not _in_worker_process():
         with make_process_pool(min(workers, len(ordered_inputs))) as ex:
             ordered_results = list(ex.map(fn, ordered_inputs))
     else:
@@ -15228,7 +15331,7 @@ def optimize_full_v10_pack(
                 for asc in active_ascs
             ]
             pa_by_tier = {tk: [] for tk in ("early", "mid", "late", "chase")}
-            if workers > 1 and len(pa_tasks) > 1:
+            if workers > 1 and len(pa_tasks) > 1 and not _in_worker_process():
                 with make_process_pool(min(workers, len(pa_tasks))) as ex:
                     for chunk in ex.map(_worker_phase_a_pack, pa_tasks):
                         for row in chunk:
@@ -15341,7 +15444,7 @@ def optimize_full_v10_pack(
         ck_a2 = _load_ck("phaseA2_refine")
         if ck_a2 is not None and isinstance(ck_a2.get("refined"), list):
             refined = ck_a2["refined"]
-        elif workers > 1 and len(ref_tasks) > 1:
+        elif workers > 1 and len(ref_tasks) > 1 and not _in_worker_process():
             with make_process_pool(min(workers, len(ref_tasks))) as ex:
                 refined = [r for r in ex.map(_worker_refine_config_pack, ref_tasks) if r is not None]
             _save_ck("phaseA2_refine", {"refined": refined})
@@ -15668,6 +15771,8 @@ def optimize_full_v10_pack(
                         use_cloak=mc.get("use_cloak"),
                         utility_supports=mc.get("utility_supports"),
                         sa_supports_override=mc.get("sa_supports_override"),
+                        utility_gem_lv_cap=mc.get("utility_gem_lv_cap"),
+                        shroud_gem_lv_cap=mc.get("shroud_gem_lv_cap"),
                         protected_nodes=e_set & set(m_alloc),
                     )
                     break
@@ -16005,7 +16110,7 @@ def optimize_full_v10_pack(
                         if hm_s is None:
                             continue
                         for ucap_s in (rec_cur.get("utility_gem_lv_cap"), 18, 17):
-                            for shcap_s in (rec_cur.get("shroud_gem_lv_cap"), 4, 1):
+                            for shcap_s in (rec_cur.get("shroud_gem_lv_cap"), 14, 10, 7, 4, 1):
                                 for gp_s in gp_opts_s:
                                     for ee_s in ee_opts_s:
                                         for an_s in an_opts_s:
@@ -16024,9 +16129,13 @@ def optimize_full_v10_pack(
                                             rec_try["amulet_anoint"] = an_s
                                             r_try = _eval_on_final_tmap(rec_try, tk, final_tmaps[st_i])
                                             if r_try is not None and passes_endgame_acceptance(r_try, tk):
-                                                sc_try = float(r_try["score"])
-                                                if best_srec is None or sc_try > best_srec[0]:
-                                                    best_srec = (sc_try, rec_try, r_try)
+                                                rk_try = (
+                                                    round(float(r_try["score"]), 4),
+                                                    float(r_try["sustain"]["clear_min_mana_pct"]),
+                                                    float(r_try["sustain"]["min_mana_pct"]),
+                                                )
+                                                if best_srec is None or rk_try > best_srec[0]:
+                                                    best_srec = (rk_try, rec_try, r_try)
                     if best_srec is not None:
                         _, rec_win_s, _ = best_srec
                         for k_s in (

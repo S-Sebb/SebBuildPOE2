@@ -896,6 +896,12 @@ def stage_skill_bar(
         sp_av = int(
             ((campaign_meta.get("spirit") or {}).get("avail")) or v7sim.CAMPAIGN_STAGE_CONFIG[stage]["quest_spirit"]
         )
+        _cm_attrs = campaign_meta.get("attrs") or {}
+        _cb_attrs = (
+            (int(_cm_attrs["str"]), int(_cm_attrs["dex"]), int(_cm_attrs["int"]))
+            if all(k in _cm_attrs for k in ("str", "dex", "int"))
+            else None
+        )
         cb = v7sim.resolve_campaign_skill_bar_config(
             stage,
             sa_supports=campaign_meta.get("sa_supports"),
@@ -918,6 +924,7 @@ def stage_skill_bar(
             boss_debuff_skill=str(campaign_meta.get("boss_debuff_skill") or "none"),  # type: ignore[arg-type]
             asc_nodes=campaign_meta.get("asc_nodes") or (),
             spirit_avail=max(sp_av, 200),
+            attrs=_cb_attrs,
         )
         if cb is not None:
             return [(sk_name, list(sk_sups), note) for sk_name, sk_sups, _lv, note in cb["skill_entries"]]
@@ -1614,6 +1621,12 @@ def stage_description(
     sp_ratio = f"{int(sp_used)}/{int(sp_avail)}" if sp_used is not None else f"<= {int(sp_avail)}"
     aura_full = _format_aura_summary(names, compact=False)
     aura_short = _format_aura_summary(names, compact=True)
+    aura_tight = (
+        aura_short.replace(", ", "+")
+        .replace("Blasphemy", "Blasp")
+        .replace("Remnants", "MR")
+        .replace("Attrition", "Attr")
+    )
 
     # Clear line (Light Blue — never Green, so Green uniquely means Weapon Set II)
     has_mom = "Momentum" in skills.get(clear, ())
@@ -1756,7 +1769,12 @@ def stage_description(
             _fit_guide_line(
                 _GUIDE_C_GOLD,
                 "Spirit:",
-                [f"{sp_ratio} ({aura_full})", f"{sp_ratio} ({aura_short})", f"{sp_ratio} Sp"],
+                [
+                    f"{sp_ratio} ({aura_full})",
+                    f"{sp_ratio} ({aura_short})",
+                    f"{sp_ratio} ({aura_tight})",
+                    f"{sp_ratio} Sp",
+                ],
                 max_vis=50,
             )
         )
@@ -1795,7 +1813,12 @@ def stage_description(
                 _fit_guide_line(
                     _GUIDE_C_GOLD,
                     "Spirit:",
-                    [f"{sp_ratio} ({aura_full})", f"{sp_ratio} ({aura_short})", f"{sp_ratio} Sp"],
+                    [
+                        f"{sp_ratio} ({aura_full})",
+                        f"{sp_ratio} ({aura_short})",
+                        f"{sp_ratio} ({aura_tight})",
+                        f"{sp_ratio} Sp",
+                    ],
                     max_vis=50,
                 )
             )
@@ -2986,15 +3009,16 @@ def generate_pob2_xml(
             mh_c = next((it for it in c_items_n if it.slot == "Weapon1"), None)
             dag_b = mh_c.base_name if mh_c is not None else CAMPAIGN_XML_DAGGERS[s_num][1]
             c_style = (
-                "Physical"
+                "Elemental"
                 if (
                     mh_c is not None
-                    and any("physical damage" in ln.lower() for ln in mh_c.all_explicit_lines())
-                    and not any(
-                        k in ln.lower() for ln in mh_c.all_explicit_lines() for k in ("fire damage", "lightning damage")
+                    and any(
+                        k in ln.lower()
+                        for ln in mh_c.all_explicit_lines()
+                        for k in ("fire damage", "cold damage", "lightning damage")
                     )
                 )
-                else ("Physical" if s_num <= 3 else "Elemental")
+                else ("Physical" if mh_c is not None else ("Physical" if s_num <= 3 else "Elemental"))
             )
             note_lines.append(f"- {st_title}: {c_style} {dag_b} | Asc: {st_asc_txt} | Spirit: {auras_st}")
         else:

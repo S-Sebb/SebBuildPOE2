@@ -525,6 +525,14 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                     val = float(m.group(1))
                     d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
                     d["shock_dur_inc"] += val
+            elif "herald of" not in low and "on you" not in low and "duration of" in low and "shock" in low:
+                # e.g. 65248/39752/39050: "10%/15% increased Duration of Ignite, Shock and Chill on Enemies"
+                if m := re.search(r"(\d+(?:\.\d+)?)% increased duration of [^\n]*shock", low):
+                    val = float(m.group(1))
+                    d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
+                    d["shock_dur_inc"] += val
+                    if "chill" in low:
+                        d["chill_dur_inc"] += val
             elif "magnitude of shock" in low or "shock effect" in low or "magnitude of elemental ailments" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased", low):
                     val = float(m.group(1))
@@ -533,8 +541,18 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                         d["shock_mag_crit"] += val
                     else:
                         d["shock_mag"] += val
-            elif "herald of" not in low and "ailment duration" in low:
-                if m := re.search(r"(\d+(?:\.\d+)?)% increased (?:elemental )?ailment duration", low):
+            elif (
+                "herald of" not in low
+                and "on you" not in low
+                and (
+                    "ailment duration" in low
+                    or "duration of elemental ailments" in low
+                    or "duration of ailments" in low
+                )
+            ):
+                if (m := re.search(r"(\d+(?:\.\d+)?)% increased (?:elemental )?ailment duration", low)) or (
+                    m := re.search(r"(\d+(?:\.\d+)?)% increased duration of (?:elemental )?ailments", low)
+                ):
                     val = float(m.group(1))
                     d["ailment_dur_inc"] = max(0.0, d["ailment_dur_inc"] - val)
                     d["chill_dur_inc"] += val

@@ -1788,6 +1788,10 @@ struct BossLoopInput {
     const EeBranch* ee_branches_emp_blaz;
     double shock_dur_mult;
     double shock_val_crit;
+    double boss_open_norm_m;
+    double boss_open_amb_m;
+    double boss_open_ss_norm_m;
+    double boss_open_ss_amb_m;
 };
 
 struct BossLoopOutput {
@@ -3274,7 +3278,14 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         bool is_boss_ll = out->cum_dmg_from_0 >= 0.65 * in->scenario_hp_uber;
         double ll_pass_m = in_ss ? (in->ll_hit_ss_mult * in->ll_crit_ss_mult)
                                  : (is_boss_ll ? (in->ll_hit_m * in->ll_crit_m) : 1.0);
-        double extra_more_eff = extra_more_now * sa_confl_mult * blind_acc_mult * exec2_m * exec3_m * ll_pass_m;
+        const double b_op_norm = (in->boss_open_norm_m > 0.0) ? in->boss_open_norm_m : 1.0;
+        const double b_op_amb = (in->boss_open_amb_m > 0.0) ? in->boss_open_amb_m : 1.0;
+        const double b_op_ss_norm = (in->boss_open_ss_norm_m > 0.0) ? in->boss_open_ss_norm_m : 1.0;
+        const double b_op_ss_amb = (in->boss_open_ss_amb_m > 0.0) ? in->boss_open_ss_amb_m : 1.0;
+        bool is_boss_open = out->cum_dmg_from_0 < 0.05 * in->scenario_hp_uber;
+        double boss_open_m = in_ss ? (is_amb ? b_op_ss_amb : b_op_ss_norm)
+                                   : (is_boss_open ? (is_amb ? b_op_amb : b_op_norm) : 1.0);
+        double extra_more_eff = extra_more_now * sa_confl_mult * blind_acc_mult * exec2_m * exec3_m * ll_pass_m * boss_open_m;
 
         if (in->use_attrition && t_now >= in->attrition_cull_s) {
             if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter * 0.95) {
@@ -3945,7 +3956,9 @@ struct CampEnemy {
     double chill_until_t;
     int32_t killed_by;  // 0=none, 1=primary, 2=shade, 3=grasp, 4=herald, 5=ee, 6=ignite, 7=extra
     double shock_prob;
+    double shock_crit_prob;
     std::vector<TimeVal> shock_events;
+    std::vector<TimeVal> shock_crit_events;
     double bleed_prob;
     double blood_loss;
     bool herald_processed;
@@ -5525,6 +5538,9 @@ struct PackClearInput {
     double hot_open_mult;
     double hob_open_mult;
     double ee_open_mult;
+    double cl_shock_val_base;
+    double cl_shock_val_crit;
+    int32_t disable_fixed_point_exit;
 };
 
 struct PackClearOutput {
@@ -5634,7 +5650,9 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
     EvQueue<TimeVal> cl_blazing_events;
     double bon_ancestral_ready_t = 0.0;
     const bool has_blazing_crit_clear = (in->shroud_blazing_crit != 0) || (in->bon_blazing_crit != 0);
-    const int n_packs_run = (in->n_packs > 0) ? in->n_packs : 12;
+    const int n_packs_run = (in->n_packs > 0) ? in->n_packs : 60;
+    const double cl_shock_val_base = (in->cl_shock_val_base > 0.0) ? in->cl_shock_val_base : 0.20;
+    const double cl_shock_val_crit = (in->cl_shock_val_crit > 0.0) ? in->cl_shock_val_crit : cl_shock_val_base;
     const double clear_shroud_dt_lo = (in->clear_shroud_dt_lo > 0.0) ? in->clear_shroud_dt_lo : in->clear_shroud_dt;
     const double bon_dt_amb_lo = (in->bon_dt_amb_lo > 0.0) ? in->bon_dt_amb_lo : in->bon_dt_amb;
     const double bon_dt_norm_lo = (in->bon_dt_norm_lo > 0.0) ? in->bon_dt_norm_lo : in->bon_dt_norm;
@@ -5870,6 +5888,92 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
     std::vector<int> gq, newly_dead, in_r;
     double m_actual_time = 0.0, m_eff_time = 0.0;
 
+    // Exact O(1) steady-state fixed-point early-exit (period P in 1..4 for pack_i >= 9, well past meas packs 2..5).
+    // When all cross-pack state (relative to t_cur) matches an earlier post-pack snapshot within 1e-11 and oom_events
+    // did not change, every remaining full period is mathematically identical and is extrapolated in O(1).
+    struct PackFpSnap {
+        int pack_i = -1;
+        double t_cur = 0.0;
+        double ml_cur = 0.0;
+        double ml_lag = 0.0;
+        double ml_regen_mult = 0.0;
+        double ml_flask_rate = 0.0;
+        double cl_mana_overflow = 0.0;
+        double cl_reg_flask_charges = 0.0;
+        double cl_reg_flask_rem = -1.0;
+        double dark_cur = 0.0;
+        int shroud_uses_cl = 0;
+        double shroud_rech_cl = 0.0;
+        bool in_stealth_cl = false;
+        int prev_remnants = 0;
+        double hot_bolts_rem = 0.0;
+        double ib_rem = -1.0;
+        double anc_rem = -1.0;
+        double clear_meta_energy = 0.0;
+        double bv_age = 100.0;
+        std::vector<TimeVal> leeches_rel;
+        std::vector<ShadeEntry> shades_rel;
+        std::vector<double> bv_blades_dur;
+        std::vector<TimeVal> ee_rel;
+        std::vector<TimeVal> mr_rel;
+        std::vector<TimeVal> blaz_rel;
+        std::vector<TimeVal> rec_nc_rel;
+        // Cumulative outputs for exact period-delta extrapolation
+        int32_t oom_events = 0;
+        double m_chakra_time = 0.0;
+        double m_chakra_tot_time = 0.0;
+        double m_mana_spend = 0.0;
+        int32_t meta_comet_clear_procs = 0;
+        int32_t bv_blades_created = 0;
+        double ml_total_spent = 0.0;
+        double ml_total_drain_deficit = 0.0;
+        double ml_total_regen_effective = 0.0;
+        double ml_total_leech_effective = 0.0;
+        double ml_total_instant_leech = 0.0;
+        double ml_total_recoup_effective = 0.0;
+        double ml_total_on_hit_effective = 0.0;
+        double ml_total_flask_effective = 0.0;
+        int32_t paid_delta[4] = {0, 0, 0, 0};
+        int32_t failed_delta[4] = {0, 0, 0, 0};
+        double spend_delta[4] = {0.0, 0.0, 0.0, 0.0};
+    };
+    auto fp_eq_d = [](double a, double b) -> bool { return std::fabs(a - b) <= 1e-11; };
+    auto fp_eq_tv = [&](const std::vector<TimeVal>& a, const std::vector<TimeVal>& b) -> bool {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!fp_eq_d(a[i].t, b[i].t) || !fp_eq_d(a[i].v, b[i].v)) return false;
+        }
+        return true;
+    };
+    auto fp_state_eq = [&](const PackFpSnap& a, const PackFpSnap& b) -> bool {
+        if (a.shroud_uses_cl != b.shroud_uses_cl || a.in_stealth_cl != b.in_stealth_cl || a.prev_remnants != b.prev_remnants)
+            return false;
+        if (!fp_eq_d(a.ml_cur, b.ml_cur) || !fp_eq_d(a.ml_lag, b.ml_lag)
+            || !fp_eq_d(a.ml_regen_mult, b.ml_regen_mult) || !fp_eq_d(a.ml_flask_rate, b.ml_flask_rate)
+            || !fp_eq_d(a.cl_mana_overflow, b.cl_mana_overflow) || !fp_eq_d(a.cl_reg_flask_charges, b.cl_reg_flask_charges)
+            || !fp_eq_d(a.cl_reg_flask_rem, b.cl_reg_flask_rem) || !fp_eq_d(a.dark_cur, b.dark_cur)
+            || !fp_eq_d(a.shroud_rech_cl, b.shroud_rech_cl) || !fp_eq_d(a.hot_bolts_rem, b.hot_bolts_rem)
+            || !fp_eq_d(a.ib_rem, b.ib_rem) || !fp_eq_d(a.anc_rem, b.anc_rem)
+            || !fp_eq_d(a.clear_meta_energy, b.clear_meta_energy) || !fp_eq_d(a.bv_age, b.bv_age))
+            return false;
+        if (a.shades_rel.size() != b.shades_rel.size() || a.bv_blades_dur.size() != b.bv_blades_dur.size()) return false;
+        for (size_t i = 0; i < a.shades_rel.size(); ++i) {
+            if (!fp_eq_d(a.shades_rel[i].t, b.shades_rel[i].t)
+                || !fp_eq_d(a.shades_rel[i].v, b.shades_rel[i].v)
+                || !fp_eq_d(a.shades_rel[i].vol_hit, b.shades_rel[i].vol_hit)
+                || a.shades_rel[i].at_pack != b.shades_rel[i].at_pack)
+                return false;
+        }
+        for (size_t i = 0; i < a.bv_blades_dur.size(); ++i) {
+            if (!fp_eq_d(a.bv_blades_dur[i], b.bv_blades_dur[i])) return false;
+        }
+        return fp_eq_tv(a.leeches_rel, b.leeches_rel) && fp_eq_tv(a.ee_rel, b.ee_rel)
+            && fp_eq_tv(a.mr_rel, b.mr_rel) && fp_eq_tv(a.blaz_rel, b.blaz_rel)
+            && fp_eq_tv(a.rec_nc_rel, b.rec_nc_rel);
+    };
+    std::vector<PackFpSnap> fp_snaps;
+    fp_snaps.reserve(5);
+
     for (int pack_i = 0; pack_i < n_packs_run; ++pack_i) {
         if (in->freeze_threshold_scale > in->hp_scale) ib_until_t = -1.0;
         bool meas = (pack_i >= 2 && pack_i < 6);
@@ -5904,10 +6008,11 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             e.engulfed = e.grasp_exploded = e.frozen = e.chilled = false;
             e.freeze_until_t = e.chill_until_t = -1.0;
             e.shock_events.clear();
+            e.shock_crit_events.clear();
             e.herald_processed = e.chayula_herald_processed = false;
             e.trampletoe_processed = e.frozen_spite_processed = false;
             e.killed_by = 0;
-            e.cum_cold = e.freeze_buildup = e.shock_prob = e.bleed_prob = e.blood_loss = e.decay = e.overkill = 0.0;
+            e.cum_cold = e.freeze_buildup = e.shock_prob = e.shock_crit_prob = e.bleed_prob = e.blood_loss = e.decay = e.overkill = 0.0;
             e.impales = 0;
             e.ignites.clear();
             e.armour_broken_frac = 0.0;
@@ -5923,11 +6028,11 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             double sh_dt_cur = sh_not_low ? in->clear_shroud_dt : clear_shroud_dt_lo;
             if (spend_m(t_cur, in->shroud_cost)) {
                 if (in->record_shared_ledgers) { ++out->paid_delta[0]; out->spend_delta[0] += in->shroud_cost; out->spend_touched |= 1u; }
+                out->m_chakra_tot_time += sh_dt_cur;
+                if (sh_not_low) out->m_chakra_time += sh_dt_cur;
                 if (meas) {
                     out->m_mana_spend += in->shroud_cost;
                     ++out->m_shroud_casts;
-                    out->m_chakra_tot_time += sh_dt_cur;
-                    if (sh_not_low) out->m_chakra_time += sh_dt_cur;
                 }
                 --shroud_uses_cl;
                 dark_cur = std::min(in->max_dark, dark_cur + 10.0 + 3.0 * p_rc(t_cur) * sh_dt_cur);
@@ -5995,6 +6100,19 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 e.shock_events.resize(w);
                 e.shock_prob = (w > 0) ? (1.0 - p_no_sh) : 0.0;
             }
+            if (!e.shock_crit_events.empty()) {
+                size_t wc = 0;
+                double p_no_cr = 1.0;
+                for (size_t i = 0; i < e.shock_crit_events.size(); ++i) {
+                    if (e.shock_crit_events[i].t > now_t + 1e-9) {
+                        if (wc != i) e.shock_crit_events[wc] = e.shock_crit_events[i];
+                        p_no_cr *= (1.0 - e.shock_crit_events[wc].v);
+                        ++wc;
+                    }
+                }
+                e.shock_crit_events.resize(wc);
+                e.shock_crit_prob = (wc > 0) ? (1.0 - p_no_cr) : 0.0;
+            }
         };
         auto enemy_live_ele_ail_prob = [](const CampEnemy& e, double now_t) -> double {
             if ((e.frozen && now_t < e.freeze_until_t - 1e-9) || (e.chilled && now_t < e.chill_until_t - 1e-9)) {
@@ -6021,6 +6139,13 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             if (dmg <= 0.0 || e.hp <= 1e-9) return;
             double t_ev = (now_t > ml.now_t) ? now_t : ml.now_t;
             expire_cl_ailments(e, t_ev);
+            if (e.shock_prob > 0.0) {
+                double sh_taken = 1.0
+                    + e.shock_crit_prob * cl_shock_val_crit
+                    + std::max(0.0, e.shock_prob - e.shock_crit_prob) * cl_shock_val_base;
+                dmg *= sh_taken;
+                if (cold_part > 0.0) cold_part *= sh_taken;
+            }
             double applied = std::min(e.hp, dmg);
             e.hp -= applied;
             if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0 && (src == 1 || src == 2 || src == 3)) {
@@ -6549,10 +6674,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 ++pack_swings;
                 if (in->record_shared_ledgers) { ++out->paid_delta[2]; out->spend_delta[2] += in->wb_clear_cost; out->spend_touched |= 4u; }
+                out->m_chakra_tot_time += strike_dt;
+                if (wb_not_low) out->m_chakra_time += strike_dt;
                 if (meas) {
                     out->m_mana_spend += in->wb_clear_cost;
-                    out->m_chakra_tot_time += strike_dt;
-                    if (wb_not_low) out->m_chakra_time += strike_dt;
                 }
                 in_stealth_cl = false;
                 double amb_dm = 1.0;
@@ -6626,10 +6751,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     if (n_dec >= 2) {
                         bool wr_not_low = cl_not_low_mana();
                         double wr_dt_cur = wr_not_low ? in->hoc_wrath_clear_dt : hoc_wrath_clear_dt_lo;
-                        if (meas) {
-                            out->m_chakra_tot_time += wr_dt_cur;
-                            if (wr_not_low) out->m_chakra_time += wr_dt_cur;
-                        }
+                        out->m_chakra_tot_time += wr_dt_cur;
+                        if (wr_not_low) out->m_chakra_time += wr_dt_cur;
                         t_cur += wr_dt_cur;
                         adv_m(t_cur);
                         int chain_cnt = 0;
@@ -6720,10 +6843,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 ++pack_swings;
                 if (in->record_shared_ledgers) { ++out->paid_delta[1]; out->spend_delta[1] += in->bon_cost; out->spend_touched |= 2u; }
+                out->m_chakra_tot_time += strike_dt;
+                if (bon_not_low) out->m_chakra_time += strike_dt;
                 if (meas) {
                     out->m_mana_spend += in->bon_cost;
-                    out->m_chakra_tot_time += strike_dt;
-                    if (bon_not_low) out->m_chakra_time += strike_dt;
                 }
                 in_stealth_cl = false;
                 bool ib_on = in->bon_has_ice_bite2 && (t_cur <= ib_until_t);
@@ -6867,6 +6990,13 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 double p_no_sh = 1.0;
                                 for (const auto& se : e.shock_events) p_no_sh *= (1.0 - se.v);
                                 e.shock_prob = 1.0 - p_no_sh;
+                                double p_sh_cr = std::clamp(p_sw_pc, 0.0, 1.0) * p_sh;
+                                if (p_sh_cr > 0.0) {
+                                    e.shock_crit_events.push_back({t_cur + in->cl_shock_dur_s, p_sh_cr});
+                                    double p_no_cr = 1.0;
+                                    for (const auto& se : e.shock_crit_events) p_no_cr *= (1.0 - se.v);
+                                    e.shock_crit_prob = 1.0 - p_no_cr;
+                                }
                             }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_b > 0.0) {
@@ -6943,10 +7073,10 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 ++pack_swings;
                 if (in->record_shared_ledgers) { ++out->paid_delta[2]; out->spend_delta[2] += in->sa_cost; out->spend_touched |= 4u; }
+                out->m_chakra_tot_time += strike_dt;
+                if (sa_not_low) out->m_chakra_time += strike_dt;
                 if (meas) {
                     out->m_mana_spend += in->sa_cost;
-                    out->m_chakra_tot_time += strike_dt;
-                    if (sa_not_low) out->m_chakra_time += strike_dt;
                 }
                 in_stealth_cl = false;
                 combo_step = next_step;
@@ -7046,6 +7176,13 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 double p_no_sh = 1.0;
                                 for (const auto& se : e.shock_events) p_no_sh *= (1.0 - se.v);
                                 e.shock_prob = 1.0 - p_no_sh;
+                                double p_sh_cr = std::clamp(p_sw_pc, 0.0, 1.0) * p_sh;
+                                if (p_sh_cr > 0.0) {
+                                    e.shock_crit_events.push_back({t_cur + in->cl_shock_dur_s, p_sh_cr});
+                                    double p_no_cr = 1.0;
+                                    for (const auto& se : e.shock_crit_events) p_no_cr *= (1.0 - se.v);
+                                    e.shock_crit_prob = 1.0 - p_no_cr;
+                                }
                             }
                         }
                         if (in->herald_mode == 4 && !in->has_wither_disint && p_eff_s > 0.0) {
@@ -7210,6 +7347,146 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             out->m_swings_sum += pack_swings;
             if (pack_cleared) ++out->m_packs_cleared;
             out->m_surviving_hp_frac_sum += 1.0 - cleared_hp_frac;
+        }
+
+        // Exact O(1) steady-state fixed-point early-exit after pack_i >= 8 (well past meas packs 2..5)
+        if (!in->disable_fixed_point_exit && pack_i >= 8 && pack_i < n_packs_run - 1 && ml.recoups.empty()) {
+            PackFpSnap cur_s;
+            cur_s.pack_i = pack_i;
+            cur_s.t_cur = t_cur;
+            cur_s.ml_cur = ml.cur;
+            cur_s.ml_lag = t_cur - ml.now_t;
+            cur_s.ml_regen_mult = ml.regen_rate_mult;
+            cur_s.ml_flask_rate = ml.flask_rate_s;
+            cur_s.cl_mana_overflow = cl_mana_overflow;
+            cur_s.cl_reg_flask_charges = cl_reg_flask_charges;
+            cur_s.cl_reg_flask_rem = (cl_reg_flask_until_t > t_cur + 1e-9) ? (cl_reg_flask_until_t - t_cur) : -1.0;
+            cur_s.dark_cur = dark_cur;
+            cur_s.shroud_uses_cl = shroud_uses_cl;
+            cur_s.shroud_rech_cl = shroud_rech_cl;
+            cur_s.in_stealth_cl = in_stealth_cl;
+            cur_s.prev_remnants = prev_remnants;
+            cur_s.hot_bolts_rem = hot_bolts_rem;
+            cur_s.ib_rem = (ib_until_t > t_cur + 1e-9) ? (ib_until_t - t_cur) : -1.0;
+            cur_s.anc_rem = (bon_ancestral_ready_t > t_cur + 1e-9) ? (bon_ancestral_ready_t - t_cur) : -1.0;
+            cur_s.clear_meta_energy = clear_meta_energy;
+            cur_s.bv_age = in->use_blade_vortex ? std::min(100.0, t_cur - bv_last_created_t) : 100.0;
+            for (const auto& lv : ml.leeches) {
+                if (lv.t > ml.now_t + 1e-12) cur_s.leeches_rel.push_back({lv.t - t_cur, lv.v});
+            }
+            for (const auto& se : shades_cur) {
+                cur_s.shades_rel.push_back({se.t, std::max(0.0, se.v - t_cur), se.vol_hit, se.at_pack});
+            }
+            cur_s.bv_blades_dur = bv_blades_dur;
+            for (const auto& ev : ee_ev_cur) {
+                if (ev.t > t_cur + 1e-9) cur_s.ee_rel.push_back({ev.t - t_cur, ev.v});
+            }
+            for (const auto& ev : cl_mr_cd_events) {
+                if (ev.t > t_cur + 1e-9) cur_s.mr_rel.push_back({ev.t - t_cur, ev.v});
+            }
+            {
+                const TimeVal* bd = cl_blazing_events.data();
+                size_t bn = cl_blazing_events.size();
+                for (size_t bi = 0; bi < bn; ++bi) {
+                    if (bd[bi].t > t_cur + 1e-9) cur_s.blaz_rel.push_back({bd[bi].t - t_cur, bd[bi].v});
+                }
+            }
+            {
+                const TimeVal* rd = rec_nc.data();
+                size_t rn = rec_nc.size();
+                double r_cut = t_cur - 4.0 - 1e-9;
+                for (size_t ri = 0; ri < rn; ++ri) {
+                    if (rd[ri].t >= r_cut) cur_s.rec_nc_rel.push_back({rd[ri].t - t_cur, rd[ri].v});
+                }
+            }
+            cur_s.oom_events = ml.oom_events;
+            cur_s.m_chakra_time = out->m_chakra_time;
+            cur_s.m_chakra_tot_time = out->m_chakra_tot_time;
+            cur_s.m_mana_spend = out->m_mana_spend;
+            cur_s.meta_comet_clear_procs = out->meta_comet_clear_procs;
+            cur_s.bv_blades_created = out->bv_blades_created;
+            cur_s.ml_total_spent = ml.total_spent;
+            cur_s.ml_total_drain_deficit = ml.total_drain_deficit;
+            cur_s.ml_total_regen_effective = ml.total_regen_effective;
+            cur_s.ml_total_leech_effective = ml.total_leech_effective;
+            cur_s.ml_total_instant_leech = ml.total_instant_leech;
+            cur_s.ml_total_recoup_effective = ml.total_recoup_effective;
+            cur_s.ml_total_on_hit_effective = ml.total_on_hit_effective;
+            cur_s.ml_total_flask_effective = ml.total_flask_effective;
+            for (int si = 0; si < 4; ++si) {
+                cur_s.paid_delta[si] = out->paid_delta[si];
+                cur_s.failed_delta[si] = out->failed_delta[si];
+                cur_s.spend_delta[si] = out->spend_delta[si];
+            }
+
+            bool jumped = false;
+            for (int si = static_cast<int>(fp_snaps.size()) - 1; si >= 0; --si) {
+                const auto& prev_s = fp_snaps[static_cast<size_t>(si)];
+                if (cur_s.oom_events == prev_s.oom_events && fp_state_eq(cur_s, prev_s)) {
+                    int period = pack_i - prev_s.pack_i;
+                    int rem_packs = (n_packs_run - 1) - pack_i;
+                    int k_full = (period > 0) ? (rem_packs / period) : 0;
+                    if (k_full >= 1) {
+                        double shift_t = static_cast<double>(k_full) * (t_cur - prev_s.t_cur);
+                        double dk = static_cast<double>(k_full);
+                        t_cur += shift_t;
+                        ml.now_t += shift_t;
+                        for (auto& lv : ml.leeches) lv.t += shift_t;
+                        if (cl_reg_flask_until_t > 0.0) cl_reg_flask_until_t += shift_t;
+                        if (ib_until_t > 0.0) ib_until_t += shift_t;
+                        if (bon_ancestral_ready_t > 0.0) bon_ancestral_ready_t += shift_t;
+                        if (bv_last_created_t > -1e8) bv_last_created_t += shift_t;
+                        for (auto& se : shades_cur) se.v += shift_t;
+                        for (auto& ev : ee_ev_cur) ev.t += shift_t;
+                        for (auto& ev : cl_mr_cd_events) ev.t += shift_t;
+                        {
+                            // Shift EvQueue entries by rebuilding with shifted timestamps
+                            EvQueue<TimeVal> nb;
+                            const TimeVal* bd = cl_blazing_events.data();
+                            for (size_t bi = 0; bi < cl_blazing_events.size(); ++bi) {
+                                nb.push_back({bd[bi].t + shift_t, bd[bi].v});
+                            }
+                            cl_blazing_events = std::move(nb);
+                        }
+                        {
+                            EvQueue<TimeVal> nr;
+                            const TimeVal* rd = rec_nc.data();
+                            for (size_t ri = 0; ri < rec_nc.size(); ++ri) {
+                                nr.push_back({rd[ri].t + shift_t, rd[ri].v});
+                            }
+                            rec_nc = std::move(nr);
+                        }
+                        out->m_chakra_time += dk * (cur_s.m_chakra_time - prev_s.m_chakra_time);
+                        out->m_chakra_tot_time += dk * (cur_s.m_chakra_tot_time - prev_s.m_chakra_tot_time);
+                        out->m_mana_spend += dk * (cur_s.m_mana_spend - prev_s.m_mana_spend);
+                        out->meta_comet_clear_procs += k_full * (cur_s.meta_comet_clear_procs - prev_s.meta_comet_clear_procs);
+                        out->bv_blades_created += k_full * (cur_s.bv_blades_created - prev_s.bv_blades_created);
+                        ml.total_spent += dk * (cur_s.ml_total_spent - prev_s.ml_total_spent);
+                        ml.total_drain_deficit += dk * (cur_s.ml_total_drain_deficit - prev_s.ml_total_drain_deficit);
+                        ml.total_regen_effective += dk * (cur_s.ml_total_regen_effective - prev_s.ml_total_regen_effective);
+                        ml.total_leech_effective += dk * (cur_s.ml_total_leech_effective - prev_s.ml_total_leech_effective);
+                        ml.total_instant_leech += dk * (cur_s.ml_total_instant_leech - prev_s.ml_total_instant_leech);
+                        ml.total_recoup_effective += dk * (cur_s.ml_total_recoup_effective - prev_s.ml_total_recoup_effective);
+                        ml.total_on_hit_effective += dk * (cur_s.ml_total_on_hit_effective - prev_s.ml_total_on_hit_effective);
+                        ml.total_flask_effective += dk * (cur_s.ml_total_flask_effective - prev_s.ml_total_flask_effective);
+                        if (in->record_shared_ledgers) {
+                            for (int jj = 0; jj < 4; ++jj) {
+                                out->paid_delta[jj] += k_full * (cur_s.paid_delta[jj] - prev_s.paid_delta[jj]);
+                                out->failed_delta[jj] += k_full * (cur_s.failed_delta[jj] - prev_s.failed_delta[jj]);
+                                out->spend_delta[jj] += dk * (cur_s.spend_delta[jj] - prev_s.spend_delta[jj]);
+                            }
+                        }
+                        pack_i += k_full * period;
+                        fp_snaps.clear();
+                        jumped = true;
+                        break;
+                    }
+                }
+            }
+            if (!jumped) {
+                if (fp_snaps.size() >= 4) fp_snaps.erase(fp_snaps.begin());
+                fp_snaps.push_back(std::move(cur_s));
+            }
         }
     }
 

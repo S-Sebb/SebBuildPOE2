@@ -2,18 +2,40 @@
   "name": "Act 5 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/30e2c",
-  "description": "<rgb(255, 210, 100)>{Quest:} Mysterious Vial + Skull (+40 Spirit)\n<rgb(255, 210, 100)>{Spirit:} 90/100 (Ele Conflux, Jagged Edge)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Ele Weakness -> Shroud -> EK -> Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
+  "description": "<rgb(255, 210, 100)>{Quest:} Mysterious Vial + Skull (+40 Spirit)\n<rgb(255, 210, 100)>{Spirit:} 90/100 (Ghost Dance, Ele Conflux)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night\n<orange>{Boss:} Ele Weakness -> Shroud -> Assault\n<rgb(235, 90, 80)>{Set I:} Dual daggers (all skills)",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "elemental27",
+      "id": "area_attacks58",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals91",
+      "id": "monkchakra1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity4_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -21,13 +43,6 @@
     },
     {
       "id": "shadow_stealth20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals92",
       "level_interval": [
         1,
         100
@@ -50,13 +65,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "criticals47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -69,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity41",
@@ -80,28 +88,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "elemental32",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals43_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attributes27",
+      "id": "dexterity3",
       "level_interval": [
         1,
         100
@@ -109,30 +96,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "dexterity42",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attributes34",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "elemental46",
       "level_interval": [
         1,
         100
@@ -147,12 +111,27 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "intelligence66",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "monkchakra2_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence4",
@@ -160,7 +139,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "monkchakra3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "shadow_stealth5",
@@ -170,14 +156,29 @@
       ]
     },
     {
-      "id": "elemental41_",
+      "id": "attack16",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals23",
+      "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity11",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "elemental41_",
       "level_interval": [
         1,
         100
@@ -189,7 +190,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity44",
@@ -207,14 +208,6 @@
       ]
     },
     {
-      "id": "dexterity40",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "attack42",
       "level_interval": [
         1,
@@ -222,7 +215,7 @@
       ]
     },
     {
-      "id": "ailments47",
+      "id": "monkchakra6",
       "level_interval": [
         1,
         100
@@ -234,14 +227,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "jewel_slot1963",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "mana_regeneration8",
@@ -290,13 +275,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -311,7 +289,7 @@
       ]
     },
     {
-      "id": "elemental45",
+      "id": "criticals10",
       "level_interval": [
         1,
         100
@@ -339,11 +317,26 @@
       ]
     },
     {
+      "id": "area_attacks48",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack24",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot2001",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "elemental44",
@@ -353,14 +346,14 @@
       ]
     },
     {
-      "id": "attack41__",
+      "id": "criticals17",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals46",
+      "id": "attack41__",
       "level_interval": [
         1,
         100
@@ -383,6 +376,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attributes25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "attack22",
       "level_interval": [
         1,
@@ -397,21 +398,15 @@
       ]
     },
     {
+      "id": "dexterity10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "attack18",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "ailments46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals48",
       "level_interval": [
         1,
         100
@@ -425,12 +420,25 @@
       ]
     },
     {
-      "id": "dexterity50",
+      "id": "attack13_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
+    },
+    {
+      "id": "shadow_monk_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_flasks10",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "shadow_monk_notable1",
@@ -455,7 +463,7 @@
       ]
     },
     {
-      "id": "shadow_impale24",
+      "id": "shadow_impale19",
       "level_interval": [
         1,
         100
@@ -476,7 +484,7 @@
       ]
     },
     {
-      "id": "ailments48",
+      "id": "attack14",
       "level_interval": [
         1,
         100
@@ -490,22 +498,14 @@
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "criticals12",
+      "id": "mana_flasks8",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "intelligence3",
+      "id": "intelligence5",
       "level_interval": [
         1,
         100
@@ -513,7 +513,22 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "intelligence3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "elemental22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks52",
       "level_interval": [
         1,
         100
@@ -535,26 +550,12 @@
       ]
     },
     {
-      "id": "criticals49",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence77",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "fire34",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "intelligence10",
@@ -565,14 +566,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "elemental26",
+      "id": "criticals28",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "elemental16",
+      "id": "mana_flasks4_",
       "level_interval": [
         1,
         100
@@ -638,6 +639,13 @@
           ]
         },
         {
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
@@ -646,13 +654,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
@@ -691,37 +692,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{STEALTH OPENER:} Cast inside Shroud without breaking Stealth; extracted Spectral Impales explode for Chaos AoE.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemFork",
           "level_interval": [
             1,
             100
@@ -794,13 +764,21 @@
       "support_skills": []
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
+      "id": "Metadata/Items/Gems/SkillGemGhostDance",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Extracting Impales grants flat Physical damage shards to Melee Attacks.",
-      "support_skills": []
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Recovers Energy Shield based on Evasion when Hit.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -812,7 +790,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Elemental Charged Dirk \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Charged Dirk \u2014 upgrade from Physical to Elemental daggers here (flat Cold/Lightning/Fire damage, Attack Speed, Crit)."
     },
     {
       "inventory_id": "Weapon1",
@@ -822,7 +800,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Elemental Charged Dirk \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Charged Dirk \u2014 upgrade from Physical to Elemental daggers here (flat Cold/Lightning/Fire damage, Attack Speed, Crit)."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -872,7 +850,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lapis Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

@@ -623,14 +623,19 @@ def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity() -
     # 3. Campaign boss: Blade Vortex MUST cast 0 times without Impales (Py==C++ exact!)
     c6 = dict(pack["campaign_stage_meta"]["6"])
     nodes6 = pack["campaign_nodes"]["6"]
-    tmap6 = c6["travel_map"]
     lesson = pack["early"]["karui_lesson"]
-    c6_no_imp = dict(c6, use_blade_vortex=True, use_ethereal_knives=False, clear_skill_mode="shadow_assault")
+    c6_no_imp = dict(
+        c6,
+        use_blade_vortex=True,
+        use_ethereal_knives=False,
+        use_elemental_conflux=False,
+        clear_skill_mode="shadow_assault",
+    )
     sim._USE_CPP_CAMP_BOSS = True
-    rc = opt.replay_campaign_clear(6, c6_no_imp, nodes6, tmap6, lesson)
+    rc = opt.replay_campaign_clear(6, c6_no_imp, nodes6, None, lesson)
     sim._USE_CPP_CAMP_BOSS = False
     try:
-        rp = opt.replay_campaign_clear(6, c6_no_imp, nodes6, tmap6, lesson)
+        rp = opt.replay_campaign_clear(6, c6_no_imp, nodes6, None, lesson)
     finally:
         sim._USE_CPP_CAMP_BOSS = True
     assert rc is not None and rp is not None
@@ -682,11 +687,13 @@ def test_r1_late_sim_vs_xml_gem_level_parity() -> None:
     ):
         if asc_sk in xml_lvs:
             assert xml_lvs[asc_sk] == 20, f"Late XML {asc_sk} should be Lv20, got {xml_lvs[asc_sk]}"
+    sh_cap_l = late.get("shroud_gem_lv_cap")
     for norm_sk in ("Whirling Blades", "Blade Vortex", "Blade of Night", "Shroud", "Attrition", "Elemental Conflux"):
         if norm_sk in xml_lvs:
-            assert xml_lvs[norm_sk] == util_base_lv, (
-                f"Late XML {norm_sk} should be Lv{util_base_lv}, got {xml_lvs[norm_sk]}"
+            exp_lv = (
+                min(util_base_lv, int(sh_cap_l)) if (norm_sk == "Shroud" and sh_cap_l is not None) else util_base_lv
             )
+            assert xml_lvs[norm_sk] == exp_lv, f"Late XML {norm_sk} should be Lv{exp_lv}, got {xml_lvs[norm_sk]}"
 
 
 def test_r1_remnant_resonance_5s_delay_and_ggpk_support_mana_multipliers() -> None:
@@ -808,7 +815,14 @@ def test_r2_campaign_bv_no_reuse_consumed_impales_and_excision_requirement() -> 
     lesson = pack["early"]["karui_lesson"]
 
     # 1. With SA extracting EK Impales on Ambush before BV can channel, BV cannot reuse spent Impales (Py==C++ exact)
-    c6_ek_sa = dict(c6, use_blade_vortex=True, use_ethereal_knives=True, clear_skill_mode="shadow_assault")
+    c6_ek_sa = dict(
+        c6,
+        use_blade_vortex=True,
+        use_ethereal_knives=True,
+        use_elemental_conflux=False,
+        use_wind_dancer=False,
+        clear_skill_mode="shadow_assault",
+    )
     sim._USE_CPP_CAMP_BOSS = True
     rc = opt.replay_campaign_clear(6, c6_ek_sa, nodes6, None, lesson)
     sim._USE_CPP_CAMP_BOSS = False
@@ -1093,10 +1107,28 @@ def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
     nodes6 = pack["campaign_nodes"]["6"]
     lesson = pack["early"]["karui_lesson"]
     rc_slow = opt.evaluate_campaign_links(
-        6, dict(c6, use_blade_vortex=True, jewel_mod="none"), nodes6, None, lesson, enforce_sustain=False
+        6,
+        dict(
+            c6, use_blade_vortex=True, use_elemental_conflux=False, clear_skill_mode="shadow_assault", jewel_mod="none"
+        ),
+        nodes6,
+        None,
+        lesson,
+        enforce_sustain=False,
     )
     rc_fast = opt.evaluate_campaign_links(
-        6, dict(c6, use_blade_vortex=True, jewel_mod="Emerald:inc_as"), nodes6, None, lesson, enforce_sustain=False
+        6,
+        dict(
+            c6,
+            use_blade_vortex=True,
+            use_elemental_conflux=False,
+            clear_skill_mode="shadow_assault",
+            jewel_mod="Emerald:inc_as",
+        ),
+        nodes6,
+        None,
+        lesson,
+        enforce_sustain=False,
     )
     assert rc_slow is not None and rc_fast is not None
     assert rc_fast["bv_cost_s"] > rc_slow["bv_cost_s"] * 1.02
@@ -1176,18 +1208,18 @@ def test_pr76_campaign_wide_scattered_clear_parity_and_consistent_bon() -> None:
         nodes = pack["campaign_nodes"][str(act)]
         tmap = cm["travel_map"]
         sa_wide = next(s for s in sim.CAMPAIGN_SA_SUPPORT_OPTIONS[act] if "Concentrated Area" not in s)
-        for lbl, rec_m in (
-            ("bon", cm),
-            ("sa", dict(cm, clear_skill_mode="shadow_assault", sa_supports=list(sa_wide))),
+        for lbl, rec_m, tm_use in (
+            ("bon", cm, tmap),
+            ("sa", dict(cm, clear_skill_mode="shadow_assault", sa_supports=list(sa_wide)), None),
         ):
             sim._USE_CPP_CAMP_PACK = False
             sim._USE_CPP_CAMP_BOSS = False
             try:
-                r_py = opt.replay_campaign_clear(act, rec_m, nodes, tmap, lesson)
+                r_py = opt.replay_campaign_clear(act, rec_m, nodes, tm_use, lesson)
             finally:
                 sim._USE_CPP_CAMP_PACK = True
                 sim._USE_CPP_CAMP_BOSS = True
-            r_cpp = opt.replay_campaign_clear(act, rec_m, nodes, tmap, lesson)
+            r_cpp = opt.replay_campaign_clear(act, rec_m, nodes, tm_use, lesson)
             assert r_py is not None and r_cpp is not None
             _assert_bit_exact(r_py, r_cpp, f"pr76_act{act}_{lbl}")
             if lbl == "bon":

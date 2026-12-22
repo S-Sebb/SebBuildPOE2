@@ -360,6 +360,10 @@ class BossLoopInput(ctypes.Structure):
         ("ee_branches_emp_blaz", ctypes.POINTER(EeBranch)),
         ("shock_dur_mult", ctypes.c_double),
         ("shock_val_crit", ctypes.c_double),
+        ("boss_open_norm_m", ctypes.c_double),
+        ("boss_open_amb_m", ctypes.c_double),
+        ("boss_open_ss_norm_m", ctypes.c_double),
+        ("boss_open_ss_amb_m", ctypes.c_double),
     ]
 
 
@@ -685,7 +689,7 @@ def build_sustain_report(out: BossLoopOutput, min_pool_pct_gate: float = 5.0) ->
     )
 
 
-_RARITY_MAP: dict[str, int] = {"white": 0, "magic": 1, "rare": 2}
+_RARITY_MAP: dict[str, int] = {"white": 0, "magic": 1, "rare": 2, "unique": 3}
 _HERALD_MAP: dict[str, int] = {"none": 0, "ice": 1, "ash": 2, "thunder": 3, "blood": 4}
 _RESET_MAP: dict[str, int] = {"break_on_use": 0, "non_ambush_only": 1, "never": 2}
 _CAMP_BOSS_KEYS: tuple[str, ...] = (
@@ -1428,6 +1432,9 @@ class PackClearInput(ctypes.Structure):
         ("hot_open_mult", ctypes.c_double),
         ("hob_open_mult", ctypes.c_double),
         ("ee_open_mult", ctypes.c_double),
+        ("cl_shock_val_base", ctypes.c_double),
+        ("cl_shock_val_crit", ctypes.c_double),
+        ("disable_fixed_point_exit", ctypes.c_int32),
     ]
 
 

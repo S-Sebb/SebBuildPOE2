@@ -46,6 +46,7 @@ from sebbuild_poe2.invoker import sim_base as v10
 
 _USE_CPP_BOSS_LOOP = True
 _USE_CPP_PACK_CLEAR = True
+_DISABLE_PACK_CLEAR_FP_EXIT = False
 _USE_CPP_CAMP_BOSS = True
 _USE_CPP_CAMP_PACK = True
 
@@ -2636,6 +2637,8 @@ def resolve_endgame_skill_bar_config(
 
     # Persistent Spirit hosts & optimal Spirit-efficiency attachment of Clarity / Precision / Her Declaration
     h_mode = (herald_mode or "ice").strip().lower()
+    if h_mode == "chayula":
+        h_mode = "none"
     if h_mode not in ("ice", "thunder", "ash", "blood", "none"):
         raise ValueError(f"Unknown herald_mode {herald_mode!r}")
 
@@ -7058,6 +7061,33 @@ def eval_v7_build(
             sa_crit_amb, clear_hit_chance, (cdb_clear_amb + sa_cdb_bonus) / 100.0, inevitable=inev, accuracy_check=True
         )
     cm_boss_amb = 1.0 + (cdb_amb + sa_cdb_bonus) / 100.0
+    # Priority-1 `Keywords.txt:7390-7395` (`Opening Blows`): Preemptive Strike (+45% CDB) applies on Unique bosses
+    # strictly while boss HP > 95% (`cum_dmg_from_0 < 0.05 * SCENARIO_HP_UBER`; harmonic SS over 5% opening slice).
+    _ob_boss_cdb = agg.get("opening_blow_crit_multi", 0.0)
+    if not has_rt_ks and _ob_boss_cdb > 0.0:
+        _ce_boss_open_norm = mech.effective_crit_expectation(
+            sa_crit_0,
+            hit_chance,
+            (cdb_uncond + _ob_boss_cdb + sa_cdb_bonus) / 100.0,
+            inevitable=inev,
+            accuracy_check=True,
+        )
+        _ce_boss_open_amb = mech.effective_crit_expectation(
+            sa_crit_amb,
+            hit_chance,
+            (cdb_amb + _ob_boss_cdb + sa_cdb_bonus) / 100.0,
+            inevitable=inev,
+            accuracy_check=True,
+        )
+        _boss_open_norm_m = _ce_boss_open_norm.damage_multiplier / max(1e-9, crit_exp_norm.damage_multiplier)
+        _boss_open_amb_m = _ce_boss_open_amb.damage_multiplier / max(1e-9, crit_exp_amb.damage_multiplier)
+        _boss_open_ss_norm_m = 1.0 / (0.95 + 0.05 / _boss_open_norm_m)
+        _boss_open_ss_amb_m = 1.0 / (0.95 + 0.05 / _boss_open_amb_m)
+    else:
+        _boss_open_norm_m = 1.0
+        _boss_open_amb_m = 1.0
+        _boss_open_ss_norm_m = 1.0
+        _boss_open_ss_amb_m = 1.0
 
     # Mana cost via exact PoB2 staged rounding (`CalcOffence.lua:2396-2505`), Efficiency II as separate 0.60x moreCost,
     # Eldritch Battery `Mana Costs are Doubled` (2.0x moreType), and Conceal 1.20x cost multiplier on Shroud!
@@ -10294,6 +10324,10 @@ def eval_v7_build(
             ee_branches_emp_blaz=_ee_emp_blaz_arr,
             shock_dur_mult=float(_shock_dur_mult_eff),
             shock_val_crit=float(_shock_val_crit),
+            boss_open_norm_m=float(_boss_open_norm_m),
+            boss_open_amb_m=float(_boss_open_amb_m),
+            boss_open_ss_norm_m=float(_boss_open_ss_norm_m),
+            boss_open_ss_amb_m=float(_boss_open_ss_amb_m),
         )
         _cpp_ret = _inv_accel.run_boss_loop_cpp(_binp)
         if _cpp_ret is not None:
@@ -11051,7 +11085,13 @@ def eval_v7_build(
         _ll_pass_m = (
             (_ll_hit_ss_mult * _ll_crit_ss_mult) if in_ss else ((_ll_hit_m * _ll_crit_m) if _is_boss_ll else 1.0)
         )
-        extra_more_eff = extra_more_now * sa_confl_mult * blind_acc_mult * exec2_m * exec3_m * _ll_pass_m
+        _is_boss_open = cum_dmg_from_0 < 0.05 * mech.SCENARIO_HP_UBER
+        _boss_open_m = (
+            (_boss_open_ss_amb_m if is_amb else _boss_open_ss_norm_m)
+            if in_ss
+            else ((_boss_open_amb_m if is_amb else _boss_open_norm_m) if _is_boss_open else 1.0)
+        )
+        extra_more_eff = extra_more_now * sa_confl_mult * blind_acc_mult * exec2_m * exec3_m * _ll_pass_m * _boss_open_m
 
         # P2 #9c: Attrition Unique Culling Strike is 5% remaining HP (95% dealt) checked BEFORE hit damage (`Keywords.txt:214-217`)!
         if use_attrition and t_now >= attrition_cull_s:
@@ -12898,7 +12938,7 @@ def eval_v7_build(
         shared_crit: bool = False,
         minimum_roll: bool = False,
         template: tuple[tuple[str, float, float, float, float], ...] = _PACK_TEMPLATE,
-        n_packs: int = 12,
+        n_packs: int = 60,
     ) -> dict:
         """Honest discrete 10-enemy Pack-TTK simulator shared identically by Shadow Assault AND Blade of Night.
 
@@ -13181,6 +13221,9 @@ def eval_v7_build(
                 hot_open_mult=float(hot_open_mult),
                 hob_open_mult=float(hob_open_mult),
                 ee_open_mult=float(ee_open_mult),
+                cl_shock_val_base=float(_shock_val_uncond),
+                cl_shock_val_crit=float(_shock_val_crit),
+                disable_fixed_point_exit=1 if _DISABLE_PACK_CLEAR_FP_EXIT else 0,
             )
             _pres = _inv_accel.run_pack_clear_cpp(
                 _pinp,
@@ -13493,7 +13536,68 @@ def eval_v7_build(
         least_ambush_mult = math.inf
         packs_with_secondary_damage = 0
 
-        for pack_i in range(n_packs):
+        _fp_snaps: list[dict] = []
+
+        def _fp_eq_d(a: float, b: float) -> bool:
+            return abs(a - b) <= 1e-11
+
+        def _fp_eq_tv(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> bool:
+            return len(a) == len(b) and all(
+                _fp_eq_d(x[0], y[0]) and _fp_eq_d(x[1], y[1]) for x, y in zip(a, b, strict=True)
+            )
+
+        def _fp_state_eq(a: dict, b: dict) -> bool:
+            if (
+                a["shroud_uses_cl"] != b["shroud_uses_cl"]
+                or a["in_stealth_cl"] != b["in_stealth_cl"]
+                or a["prev_remnants"] != b["prev_remnants"]
+            ):
+                return False
+            for _fk in (
+                "ml_cur",
+                "ml_lag",
+                "ml_regen_mult",
+                "ml_flask_rate",
+                "cl_mana_overflow",
+                "cl_reg_flask_charges",
+                "cl_reg_flask_rem",
+                "dark_cur",
+                "shroud_rech_cl",
+                "hot_bolts_rem",
+                "ib_rem",
+                "anc_rem",
+                "clear_meta_energy",
+                "bv_age",
+            ):
+                if not _fp_eq_d(a[_fk], b[_fk]):
+                    return False
+            sa, sb = a["shades_rel"], b["shades_rel"]
+            if len(sa) != len(sb):
+                return False
+            for x, y in zip(sa, sb, strict=True):
+                if not (
+                    _fp_eq_d(x[0], y[0]) and _fp_eq_d(x[1], y[1]) and _fp_eq_d(x[2], y[2]) and _fp_eq_d(x[3], y[3])
+                ):
+                    return False
+            ba, bb = a["bv_blades_dur"], b["bv_blades_dur"]
+            if len(ba) != len(bb) or not all(_fp_eq_d(x, y) for x, y in zip(ba, bb, strict=True)):
+                return False
+            return (
+                _fp_eq_tv(a["leeches_rel"], b["leeches_rel"])
+                and _fp_eq_tv(a["ee_rel"], b["ee_rel"])
+                and _fp_eq_tv(a["mr_rel"], b["mr_rel"])
+                and _fp_eq_tv(a["blaz_rel"], b["blaz_rel"])
+                and _fp_eq_tv(a["rec_nc_rel"], b["rec_nc_rel"])
+            )
+
+        _SHARED_KEYS_FP = (
+            "shroud_clear",
+            "blade_of_night_clear",
+            "shadow_assault_clear",
+            "elemental_expression_clear",
+        )
+        pack_i = 0
+        while pack_i < n_packs:
             # At doubled threshold alone, test isolated packs with no Ice Bite carried in.
             if freeze_threshold_scale > hp_scale:
                 ib_until_t = -1.0
@@ -13544,7 +13648,9 @@ def eval_v7_build(
                     "chill_until_t": -1.0,
                     "killed_by": None,
                     "shock_prob": 0.0,
+                    "shock_crit_prob": 0.0,
                     "shock_events": [],
+                    "shock_crit_events": [],
                     "bleed_prob": 0.0,
                     "blood_loss": 0.0,
                     "herald_processed": False,
@@ -13573,12 +13679,12 @@ def eval_v7_build(
                     if record_shared_ledgers:
                         paid_casts["shroud_clear"] += 1
                         mana_spend_by_skill["shroud_clear"] += shroud_cost
+                    m_chakra_tot_time += _sh_dt_cur
+                    if _sh_not_low:
+                        m_chakra_time += _sh_dt_cur
                     if meas:
                         m_mana_spend += shroud_cost
                         m_shroud_casts += 1
-                        m_chakra_tot_time += _sh_dt_cur
-                        if _sh_not_low:
-                            m_chakra_time += _sh_dt_cur
                     shroud_uses_cl -= 1
                     dark_cur = min(float(max_dark), dark_cur + 10.0 + 3.0 * _p_rc(t_cur) * _sh_dt_cur)
                     t_cur += _sh_dt_cur
@@ -13641,6 +13747,16 @@ def eval_v7_build(
                         e["shock_prob"] = 1.0 - _p_no_sh
                     else:
                         e["shock_prob"] = 0.0
+                if e["shock_crit_events"]:
+                    _sce_keep = [(et, ep) for et, ep in e["shock_crit_events"] if et > now_t + 1e-9]
+                    e["shock_crit_events"] = _sce_keep
+                    if _sce_keep:
+                        _p_no_cr = 1.0
+                        for _, ep in _sce_keep:
+                            _p_no_cr *= 1.0 - ep
+                        e["shock_crit_prob"] = 1.0 - _p_no_cr
+                    else:
+                        e["shock_crit_prob"] = 0.0
 
             def _enemy_live_ele_ail_prob(e: dict, now_t: float) -> float:
                 if (
@@ -13678,6 +13794,15 @@ def eval_v7_build(
                     return False
                 _t_ev = max(m_ledger.now_t, now_t)
                 _expire_cl_ailments(e, _t_ev)
+                if e["shock_prob"] > 0.0:
+                    _sh_taken_m = (
+                        1.0
+                        + e["shock_crit_prob"] * _shock_val_crit
+                        + max(0.0, e["shock_prob"] - e["shock_crit_prob"]) * _shock_val_uncond
+                    )
+                    dmg *= _sh_taken_m
+                    if cold_part > 0.0:
+                        cold_part *= _sh_taken_m
                 applied = min(e["hp"], dmg)
                 e["hp"] -= applied
                 if ho_chayula_active and hoc_decay_per_hit > 0.0 and src in ("primary", "shade", "grasp"):
@@ -14174,11 +14299,11 @@ def eval_v7_build(
                     if record_shared_ledgers:
                         paid_casts["shadow_assault_clear"] += 1
                         mana_spend_by_skill["shadow_assault_clear"] += _wb_cost
+                    m_chakra_tot_time += strike_dt
+                    if _wb_not_low:
+                        m_chakra_time += strike_dt
                     if meas:
                         m_mana_spend += _wb_cost
-                        m_chakra_tot_time += strike_dt
-                        if _wb_not_low:
-                            m_chakra_time += strike_dt
                     in_stealth_cl = False
                     amb_dm = 1.0
                     if is_amb:
@@ -14237,10 +14362,9 @@ def eval_v7_build(
                         if n_dec >= 2:
                             _wr_not_low = _cl_not_low_mana()
                             _wr_dt_cur = hoc_wrath_clear_dt if _wr_not_low else hoc_wrath_clear_dt_lo
-                            if meas:
-                                m_chakra_tot_time += _wr_dt_cur
-                                if _wr_not_low:
-                                    m_chakra_time += _wr_dt_cur
+                            m_chakra_tot_time += _wr_dt_cur
+                            if _wr_not_low:
+                                m_chakra_time += _wr_dt_cur
                             t_cur += _wr_dt_cur
                             _adv_m(t_cur)
                             chain_cnt = 0
@@ -14352,11 +14476,11 @@ def eval_v7_build(
                     if record_shared_ledgers:
                         paid_casts["blade_of_night_clear"] += 1
                         mana_spend_by_skill["blade_of_night_clear"] += bon_cost
+                    m_chakra_tot_time += strike_dt
+                    if _bon_not_low:
+                        m_chakra_time += strike_dt
                     if meas:
                         m_mana_spend += bon_cost
-                        m_chakra_tot_time += strike_dt
-                        if _bon_not_low:
-                            m_chakra_time += strike_dt
                     # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb` distinct!
                     in_stealth_cl = False
                     ib_on = bon_has_ice_bite2 and (t_cur <= ib_until_t)
@@ -14546,6 +14670,13 @@ def eval_v7_build(
                                     for _, ep in e["shock_events"]:
                                         _p_no_sh *= 1.0 - ep
                                     e["shock_prob"] = 1.0 - _p_no_sh
+                                    _p_sh_cr = min(1.0, max(0.0, p_sw_pc)) * p_sh
+                                    if _p_sh_cr > 0.0:
+                                        e["shock_crit_events"].append((t_cur + cl_shock_dur_s, _p_sh_cr))
+                                        _p_no_cr = 1.0
+                                        for _, ep in e["shock_crit_events"]:
+                                            _p_no_cr *= 1.0 - ep
+                                        e["shock_crit_prob"] = 1.0 - _p_no_cr
                             if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_b > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
@@ -14691,11 +14822,11 @@ def eval_v7_build(
                     if record_shared_ledgers:
                         paid_casts["shadow_assault_clear"] += 1
                         mana_spend_by_skill["shadow_assault_clear"] += sa_cost
+                    m_chakra_tot_time += strike_dt
+                    if _sa_not_low:
+                        m_chakra_time += strike_dt
                     if meas:
                         m_mana_spend += sa_cost
-                        m_chakra_tot_time += strike_dt
-                        if _sa_not_low:
-                            m_chakra_time += strike_dt
                     # Ambushing attack breaks Stealth on use (`Keywords.txt:7322-7329`), keeping `is_amb` distinct!
                     in_stealth_cl = False
                     combo_step = next_step
@@ -14831,6 +14962,13 @@ def eval_v7_build(
                                     for _, ep in e["shock_events"]:
                                         _p_no_sh *= 1.0 - ep
                                     e["shock_prob"] = 1.0 - _p_no_sh
+                                    _p_sh_cr = min(1.0, max(0.0, p_sw_pc)) * p_sh
+                                    if _p_sh_cr > 0.0:
+                                        e["shock_crit_events"].append((t_cur + cl_shock_dur_s, _p_sh_cr))
+                                        _p_no_cr = 1.0
+                                        for _, ep in e["shock_crit_events"]:
+                                            _p_no_cr *= 1.0 - ep
+                                        e["shock_crit_prob"] = 1.0 - _p_no_cr
                             if eff_herald_mode == "blood" and not has_wither_disint and _p_eff_s > 0.0:
                                 # `Daggers.txt:121-126`: Midnight Dirk guarantees Bleeding on Ambushing hits with that weapon.
                                 _amb_bl = (
@@ -15115,6 +15253,146 @@ def eval_v7_build(
                 m_rares_killed += sum(1 for e in enemies if e["rarity"] == "rare" and e["hp"] <= 1e-9)
                 m_surviving_hp_frac_sum += 1.0 - cleared_hp_frac
 
+            # Exact O(1) steady-state fixed-point early-exit after pack_i >= 8 (well past meas packs 2..5)
+            if (
+                not _DISABLE_PACK_CLEAR_FP_EXIT
+                and roll_rng is None
+                and pack_i >= 8
+                and pack_i < n_packs - 1
+                and not m_ledger._active_recoups
+            ):
+                _cur_s = {
+                    "pack_i": pack_i,
+                    "t_cur": t_cur,
+                    "ml_cur": m_ledger.cur,
+                    "ml_lag": t_cur - m_ledger.now_t,
+                    "ml_regen_mult": m_ledger.regen_rate_mult,
+                    "ml_flask_rate": m_ledger.flask_rate_s,
+                    "cl_mana_overflow": cl_mana_overflow,
+                    "cl_reg_flask_charges": cl_reg_flask_charges,
+                    "cl_reg_flask_rem": (cl_reg_flask_until_t - t_cur) if cl_reg_flask_until_t > t_cur + 1e-9 else -1.0,
+                    "dark_cur": dark_cur,
+                    "shroud_uses_cl": shroud_uses_cl,
+                    "shroud_rech_cl": shroud_rech_cl,
+                    "in_stealth_cl": in_stealth_cl,
+                    "prev_remnants": prev_remnants_dropped,
+                    "hot_bolts_rem": hot_bolts_rem,
+                    "ib_rem": (ib_until_t - t_cur) if ib_until_t > t_cur + 1e-9 else -1.0,
+                    "anc_rem": (bon_ancestral_ready_t - t_cur) if bon_ancestral_ready_t > t_cur + 1e-9 else -1.0,
+                    "clear_meta_energy": clear_meta_energy,
+                    "bv_age": min(100.0, t_cur - bv_last_created_t) if use_blade_vortex else 100.0,
+                    "leeches_rel": [
+                        (et - t_cur, rt) for et, rt in m_ledger._active_leeches if et > m_ledger.now_t + 1e-12
+                    ],
+                    "shades_rel": [(s_r, max(0.0, s_rd - t_cur), s_v, s_at) for s_r, s_rd, s_v, s_at in shades_cur],
+                    "bv_blades_dur": list(bv_blades_dur),
+                    "ee_rel": [(et - t_cur, ev) for et, ev in ee_ev_cur if et > t_cur + 1e-9],
+                    "mr_rel": [(et - t_cur, ev) for et, ev in cl_mr_cd_events if et > t_cur + 1e-9],
+                    "blaz_rel": [(et - t_cur, ev) for et, ev in cl_blazing_events if et > t_cur + 1e-9],
+                    "rec_nc_rel": [(et - t_cur, ev) for et, ev in rec_nc if et >= t_cur - 4.0 - 1e-9],
+                    "oom_events": m_ledger.oom_events,
+                    "m_chakra_time": m_chakra_time,
+                    "m_chakra_tot_time": m_chakra_tot_time,
+                    "m_mana_spend": m_mana_spend,
+                    "meta_comet_clear_procs": m_meta_comet_clear_procs,
+                    "bv_blades_created": m_bv_blades_created,
+                    "ml_total_spent": m_ledger.total_spent,
+                    "ml_total_drain_deficit": m_ledger.total_drain_deficit,
+                    "ml_total_regen_effective": m_ledger.total_regen_effective,
+                    "ml_total_leech_effective": m_ledger.total_leech_effective,
+                    "ml_total_instant_leech": m_ledger.total_instant_leech,
+                    "ml_total_recoup_effective": m_ledger.total_recoup_effective,
+                    "ml_total_on_hit_effective": m_ledger.total_on_hit_effective,
+                    "ml_total_flask_effective": m_ledger.total_flask_effective,
+                    "paid_snap": [paid_casts.get(k, 0) for k in _SHARED_KEYS_FP] if record_shared_ledgers else [],
+                    "failed_snap": [failed_casts.get(k, 0) for k in _SHARED_KEYS_FP] if record_shared_ledgers else [],
+                    "spend_snap": (
+                        [mana_spend_by_skill.get(k, 0.0) for k in _SHARED_KEYS_FP] if record_shared_ledgers else []
+                    ),
+                }
+                _jumped_fp = False
+                for _prev_s in reversed(_fp_snaps):
+                    if _cur_s["oom_events"] == _prev_s["oom_events"] and _fp_state_eq(_cur_s, _prev_s):
+                        _period = pack_i - _prev_s["pack_i"]
+                        _rem_p = (n_packs - 1) - pack_i
+                        _k_full = _rem_p // _period if _period > 0 else 0
+                        if _k_full >= 1:
+                            _shift_t = float(_k_full) * (t_cur - _prev_s["t_cur"])
+                            _dk = float(_k_full)
+                            t_cur += _shift_t
+                            m_ledger.now_t += _shift_t
+                            if m_ledger._active_leeches:
+                                m_ledger._active_leeches = [(et + _shift_t, rt) for et, rt in m_ledger._active_leeches]
+                            if cl_reg_flask_until_t > 0.0:
+                                cl_reg_flask_until_t += _shift_t
+                            if ib_until_t > 0.0:
+                                ib_until_t += _shift_t
+                            if bon_ancestral_ready_t > 0.0:
+                                bon_ancestral_ready_t += _shift_t
+                            if bv_last_created_t > -1e8:
+                                bv_last_created_t += _shift_t
+                            for _se_fp in shades_cur:
+                                _se_fp[1] += _shift_t
+                            if ee_ev_cur:
+                                ee_ev_cur[:] = [(et + _shift_t, ev) for et, ev in ee_ev_cur]
+                            if cl_mr_cd_events:
+                                cl_mr_cd_events[:] = [(et + _shift_t, ev) for et, ev in cl_mr_cd_events]
+                            if cl_blazing_events:
+                                cl_blazing_events[:] = [(et + _shift_t, ev) for et, ev in cl_blazing_events]
+                            if rec_nc:
+                                rec_nc[:] = [(et + _shift_t, ev) for et, ev in rec_nc]
+                            m_chakra_time += _dk * (_cur_s["m_chakra_time"] - _prev_s["m_chakra_time"])
+                            m_chakra_tot_time += _dk * (_cur_s["m_chakra_tot_time"] - _prev_s["m_chakra_tot_time"])
+                            m_mana_spend += _dk * (_cur_s["m_mana_spend"] - _prev_s["m_mana_spend"])
+                            m_meta_comet_clear_procs += _k_full * (
+                                _cur_s["meta_comet_clear_procs"] - _prev_s["meta_comet_clear_procs"]
+                            )
+                            m_bv_blades_created += _k_full * (
+                                _cur_s["bv_blades_created"] - _prev_s["bv_blades_created"]
+                            )
+                            m_ledger.total_spent += _dk * (_cur_s["ml_total_spent"] - _prev_s["ml_total_spent"])
+                            m_ledger.total_drain_deficit += _dk * (
+                                _cur_s["ml_total_drain_deficit"] - _prev_s["ml_total_drain_deficit"]
+                            )
+                            m_ledger.total_regen_effective += _dk * (
+                                _cur_s["ml_total_regen_effective"] - _prev_s["ml_total_regen_effective"]
+                            )
+                            m_ledger.total_leech_effective += _dk * (
+                                _cur_s["ml_total_leech_effective"] - _prev_s["ml_total_leech_effective"]
+                            )
+                            m_ledger.total_instant_leech += _dk * (
+                                _cur_s["ml_total_instant_leech"] - _prev_s["ml_total_instant_leech"]
+                            )
+                            m_ledger.total_recoup_effective += _dk * (
+                                _cur_s["ml_total_recoup_effective"] - _prev_s["ml_total_recoup_effective"]
+                            )
+                            m_ledger.total_on_hit_effective += _dk * (
+                                _cur_s["ml_total_on_hit_effective"] - _prev_s["ml_total_on_hit_effective"]
+                            )
+                            m_ledger.total_flask_effective += _dk * (
+                                _cur_s["ml_total_flask_effective"] - _prev_s["ml_total_flask_effective"]
+                            )
+                            if record_shared_ledgers:
+                                for _ji, _jk in enumerate(_SHARED_KEYS_FP):
+                                    _dp_k = _cur_s["paid_snap"][_ji] - _prev_s["paid_snap"][_ji]
+                                    if _dp_k:
+                                        paid_casts[_jk] += _k_full * _dp_k
+                                    _df_k = _cur_s["failed_snap"][_ji] - _prev_s["failed_snap"][_ji]
+                                    if _df_k:
+                                        failed_casts[_jk] += _k_full * _df_k
+                                    _ds_k = _cur_s["spend_snap"][_ji] - _prev_s["spend_snap"][_ji]
+                                    if _ds_k != 0.0:
+                                        mana_spend_by_skill[_jk] += _dk * _ds_k
+                            pack_i += _k_full * _period
+                            _fp_snaps.clear()
+                            _jumped_fp = True
+                            break
+                if not _jumped_fp:
+                    if len(_fp_snaps) >= 4:
+                        _fp_snaps.pop(0)
+                    _fp_snaps.append(_cur_s)
+            pack_i += 1
+
         _adv_m(t_cur)
         m_rep = m_ledger.report(min_pool_pct_gate=5.0)
         m_sustain_ok = bool(m_rep.is_sustainable and m_ledger.oom_events == 0)
@@ -15201,13 +15479,17 @@ def eval_v7_build(
         and cl_scattered["sustain_ok"]
     )
     clear_leech_mps = cl_mana.total_leech_effective / max(1e-6, float(cl_std["t_end"]))
-    _cl_chakra_u = float(cl_std.get("chakra_as_uptime_clear", 1.0))
+
+    _W_STD, _W_SPR, _W_SCAT = 0.45, 0.25, 0.30
+    _cl_chakra_u = (
+        _W_STD * float(cl_std.get("chakra_as_uptime_clear", 1.0))
+        + _W_SPR * float(cl_spread.get("chakra_as_uptime_clear", 1.0))
+        + _W_SCAT * float(cl_scattered.get("chakra_as_uptime_clear", 1.0))
+    )
     _clear_aps_lo = (
         4.0 / (2.0 * clear_sa_dt_final_lo + 2.0 * clear_sa_dt_nonfinal_lo) if has_crescendo2 else clear_aps_final_lo
     )
     clear_aps = _cl_chakra_u * clear_aps + (1.0 - _cl_chakra_u) * _clear_aps_lo
-
-    _W_STD, _W_SPR, _W_SCAT = 0.45, 0.25, 0.30
     std_eff_pack_t = float(cl_std["eff_dur"]) / 4.0
     spr_eff_pack_t = float(cl_spread["eff_dur"]) / 4.0
     scat_eff_pack_t = float(cl_scattered["eff_dur"]) / 4.0
@@ -16342,6 +16624,7 @@ def eval_v7_build(
             special_variant_removed_affix_index=special_variant_removed_affix_index,
             use_lavianga=use_lavianga,
             utility_gem_lv_cap=utility_gem_lv_cap,
+            shroud_gem_lv_cap=shroud_gem_lv_cap,
             clear_skill_mode=eff_clear_mode,
             boss_skill_mode=eff_boss_mode,
             use_wb_glory_battery=bool(eff_use_wb_battery),
@@ -17761,6 +18044,7 @@ def resolve_campaign_skill_bar_config(
     boss_debuff_skill: Literal["none", "snipers_mark", "freezing_mark", "elemental_weakness", "despair"] = "none",
     asc_nodes: Sequence[str] = (),
     spirit_avail: int = 30,
+    attrs: tuple[int, int, int] | None = None,
 ) -> dict | None:
     """Resolve canonical Act-legal skill bar, Spirit budget, and exact skill costs/cooldowns (shared 1-to-1 with builder)."""
     if stage_num not in CAMPAIGN_STAGE_CONFIG:
@@ -18095,6 +18379,7 @@ def resolve_campaign_skill_bar_config(
     clarity_attached = False
     cl_name = "Clarity I" if eff_cl == 1 else ("Clarity II" if eff_cl == 2 else None)
     herald_sups_out: list[str] = []
+    h_lv = 0
     if eff_herald != "none":
         h_name = {
             "ice": "Herald of Ice",
@@ -18135,8 +18420,16 @@ def resolve_campaign_skill_bar_config(
             h_sups.append(cl_name)
             clarity_attached = True
         herald_sups_out = list(h_sups)
-        # Scale Str/Dex Heralds to max legal attr level in XML/sim; keep tooltip level-accurate!
-        h_lv = 4 if eff_herald in ("ash", "thunder", "blood") else min(sa_lv, 15)
+        # Minimum legal attr-req floor for Str/Dex Heralds is Lv4; actual equipped/sim/XML level scales via
+        # max_legal_gem_lv(h_name, lv, str, dex, int) when stage attrs are provided (e.g., Act 3 Herald of Ash = Lv5).
+        if eff_herald in ("ash", "thunder", "blood"):
+            h_lv = (
+                max(4, gm.max_legal_gem_lv(h_name, lv, int(attrs[0]), int(attrs[1]), int(attrs[2]), cap_override=20))
+                if attrs is not None
+                else 4
+            )
+        else:
+            h_lv = min(sa_lv, 15)
         _h_cond = {
             "ice": "Shattering Frozen enemies triggers a Cold AoE explosion",
             "thunder": "Killing Shocked enemies calls down Lightning bolts on subsequent attacks",
@@ -18349,6 +18642,7 @@ def resolve_campaign_skill_bar_config(
         "bon_lv": bon_lv if eff_clear_mode == "blade_of_night" else 0,
         "bon_supports": list(resolved_bon_sups),
         "herald_mode": eff_herald,
+        "herald_lv": int(h_lv),
         "herald_supports": herald_sups_out,
         "use_wind_dancer": eff_wd,
         "use_ghost_dance": eff_gd,
@@ -21032,16 +21326,20 @@ def eval_campaign_stage_build(
         return tot_h
 
     # Match builder.py:1985 XML export: real max legal gem level at (lv, tot_str, tot_dex, tot_int, cap_override=20)
+    camp_herald_lv_real = 0
     if eff_herald == "ice":
         hoi_lv_real = gm.max_legal_gem_lv("Herald of Ice", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        camp_herald_lv_real = hoi_lv_real
         if hoi_lv_real >= 4:
             camp_hoi_hit = _compute_camp_herald_hit(_camp_hoi_ad_table[min(20, hoi_lv_real)], "cold")
     elif eff_herald == "thunder":
         hot_lv_real = gm.max_legal_gem_lv("Herald of Thunder", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        camp_herald_lv_real = hot_lv_real
         if hot_lv_real >= 4:
             camp_hot_hit = _compute_camp_herald_hit(_camp_hot_ad_table[min(20, hot_lv_real)], "lightning")
     elif eff_herald == "ash" and "Elemental Focus" not in _camp_her_sups:
         hoa_lv_real = gm.max_legal_gem_lv("Herald of Ash", lv, tot_str, tot_dex, tot_int, cap_override=20)
+        camp_herald_lv_real = hoa_lv_real
         if hoa_lv_real >= 4:
             # Priority-1 `Herald_of_Ash.txt:58` Level Effect: Lv4=33%, Lv5=34%, ..., Lv20=49% -> (29 + lv)%
             # Apply 50% less Fire damage from Lightning Attunement / Cold Attunement if socketed on Herald of Ash.
@@ -22202,6 +22500,7 @@ def eval_campaign_stage_build(
         "amulet_base": gear_meta["amulet_base"],
         "accessory_profile": gear_meta["accessory_profile"],
         "herald_mode": eff_herald,
+        "herald_lv": int(camp_herald_lv_real),
         "clear_herald_packs": int(n_packs),
         "clear_shatters": int(cl_res["herald_events"]["shatters"]),
         "clear_damaging_ice_explosions": int(cl_res["herald_events"]["damaging_ice_explosions"]),
