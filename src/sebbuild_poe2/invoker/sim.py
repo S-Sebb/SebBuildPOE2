@@ -15482,23 +15482,23 @@ def eval_v7_build(
     _ord68_scale = float(mech.MONSTER_LIFE_TABLE[67]) / cl_mon_life
     _ord75_scale = float(mech.MONSTER_LIFE_TABLE[74]) / cl_mon_life
     cl_ord68 = _run_pack_ttk_clear_sim(
-        1.00, record_shared_ledgers=False, hp_scale=_ord68_scale, freeze_threshold_scale=_ord68_scale
+        1.00, record_shared_ledgers=False, hp_scale=_ord68_scale, freeze_threshold_scale=1.0
     )
     cl_ord68_scat = _run_pack_ttk_clear_sim(
         1.00,
         record_shared_ledgers=False,
         hp_scale=_ord68_scale,
-        freeze_threshold_scale=_ord68_scale,
+        freeze_threshold_scale=1.0,
         template=_SCATTERED_PACK_TEMPLATE,
     )
     cl_ord75 = _run_pack_ttk_clear_sim(
-        1.00, record_shared_ledgers=False, hp_scale=_ord75_scale, freeze_threshold_scale=_ord75_scale
+        1.00, record_shared_ledgers=False, hp_scale=_ord75_scale, freeze_threshold_scale=1.0
     )
     cl_ord75_scat = _run_pack_ttk_clear_sim(
         1.00,
         record_shared_ledgers=False,
         hp_scale=_ord75_scale,
-        freeze_threshold_scale=_ord75_scale,
+        freeze_threshold_scale=1.0,
         template=_SCATTERED_PACK_TEMPLATE,
     )
     clear_sustain_rep = cl_mana.report(min_pool_pct_gate=5.0)
@@ -15511,6 +15511,18 @@ def eval_v7_build(
         and cl_ord68_scat["sustain_ok"]
         and cl_ord75["sustain_ok"]
         and cl_ord75_scat["sustain_ok"]
+    )
+    clear_min_mana_pct = round(
+        min(
+            float(clear_sustain_rep.min_pct_exact),
+            float(cl_spread["min_mana_pct"]),
+            float(cl_scattered["min_mana_pct"]),
+            float(cl_ord68["min_mana_pct"]),
+            float(cl_ord68_scat["min_mana_pct"]),
+            float(cl_ord75["min_mana_pct"]),
+            float(cl_ord75_scat["min_mana_pct"]),
+        ),
+        1,
     )
     clear_leech_mps = cl_mana.total_leech_effective / max(1e-6, float(cl_std["t_end"]))
 
@@ -16597,7 +16609,11 @@ def eval_v7_build(
                 "ehp_combat": int(mech.lua_round(def_combat.phys_ehp * low_life_dr_ehp_mult)),
                 "pob_default_total_ehp_est": round(pob_default_total_ehp_est, 2),
             },
-            "sustain": {"sustain_ok": sustain_ok_exact, "oom_events": oom_events},
+            "sustain": {
+                "sustain_ok": sustain_ok_exact,
+                "oom_events": oom_events,
+                "clear_min_mana_pct": clear_min_mana_pct,
+            },
         }
 
     # Optional empty-start TTK & Lav75 stress check
@@ -17290,18 +17306,7 @@ def eval_v7_build(
             "rec_ecl": round(mana_rec_ecl, 1),
             "rec_norm": round(mana_rec_norm, 1),
             "min_mana_pct": round((100.0 * float(sustain_rep.min_pool) / float(mana)) if mana > 0 else 0.0, 1),
-            "clear_min_mana_pct": round(
-                min(
-                    float(clear_sustain_rep.min_pct_exact),
-                    float(cl_spread["min_mana_pct"]),
-                    float(cl_scattered["min_mana_pct"]),
-                    float(cl_ord68["min_mana_pct"]),
-                    float(cl_ord68_scat["min_mana_pct"]),
-                    float(cl_ord75["min_mana_pct"]),
-                    float(cl_ord75_scat["min_mana_pct"]),
-                ),
-                1,
-            ),
+            "clear_min_mana_pct": clear_min_mana_pct,
             "ordinary_map_lv68_oom": int(cl_ord68["oom_events"]) + int(cl_ord68_scat["oom_events"]),
             "ordinary_map_lv68_min_mana_pct": round(
                 min(float(cl_ord68["min_mana_pct"]), float(cl_ord68_scat["min_mana_pct"])), 1

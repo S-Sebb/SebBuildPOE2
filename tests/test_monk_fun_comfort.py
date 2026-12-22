@@ -742,3 +742,20 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
             assert len(vis) <= 48, f"{p.name} line >48 cols ({len(vis)}): {vis!r}"
         assert "Keep Shroud Lv" in b["description"], f"{p.name} missing Keep Shroud Lv warning"
         assert "SA" in next(ln for ln in lines if "{Clear:}" in ln), f"{p.name} missing rare-finishing SA cue"
+
+    # 7. Compact mode enforces the >=50% clear_min_mana_pct floor AND ordinary-map fast-pack checks catch Shroud Lv10/11 OOM
+    for bad_lv in (10, 11):
+        bad_rec = copy.deepcopy(v8["chase"])
+        bad_rec["shroud_gem_lv_cap"] = bad_lv
+        r_cmp = inv_opt._eval_endgame_record_on_tmap(bad_rec, "chase", travel_map=tmaps["chase"], detailed=False)
+        r_det = inv_opt._eval_endgame_record_on_tmap(
+            bad_rec, "chase", travel_map=tmaps["chase"], detailed=True, skip_diagnostics=True
+        )
+        assert r_cmp is not None and r_det is not None
+        assert "clear_min_mana_pct" in r_cmp["sustain"]
+        assert r_cmp["sustain"]["clear_min_mana_pct"] == r_det["sustain"]["clear_min_mana_pct"]
+        assert not inv_opt.passes_hard_acceptance(r_cmp, "chase"), f"Compact mode accepted Chase Shroud Lv{bad_lv}"
+        assert not inv_opt.passes_hard_acceptance(r_det, "chase"), f"Detailed mode accepted Chase Shroud Lv{bad_lv}"
+        assert r_det["sustain"]["ordinary_map_lv68_oom"] > 0, (
+            f"Ordinary-map Lv68 check missed OOM on Chase Shroud Lv{bad_lv}"
+        )
