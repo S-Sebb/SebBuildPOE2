@@ -15306,7 +15306,6 @@ _MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
         "Efficiency II",
         "Heavy Swing",
         "Ancestral Advantage",
-        "Charge Profusion I",
     ),
     "Rending Dash": (
         "Rapid Attacks II",
@@ -19411,7 +19410,8 @@ def _expand_and_select_late_chase_fun_comfort(
                 _wb_anc_tmpl,
             )
             # Incumbent-independent Cloak of Flame + pure-boss Worldcutter (Close Combat II + Concentrated Area)
-            # probes so Chase `opt_boss_std`/`opt_boss_exp` never dip if the incumbent runs Lightning Coil or Meginord!
+            # probes so Chase `opt_boss_std`/`opt_boss_exp` never dip if the incumbent runs Lightning Coil, Meginord,
+            # or an EHP-repaired tree!
             _chase_wc_pure_boss = [
                 "Close Combat II",
                 "Burgeon II",
@@ -19428,34 +19428,106 @@ def _expand_and_select_late_chase_fun_comfort(
                 "Rapid Attacks II",
             ]
             _chase_ss_bc = ["Rapid Attacks II", "Brutality II", "Perpetual Charge", "Heft", "Blazing Critical"]
+            _chase_ss_pc_bc = ["Perpetual Charge", "Blazing Critical"]
             _chase_ss_meg_bc = ["Rapid Attacks II", "Brutality II", "Meginord's Pride", "Heft", "Blazing Critical"]
             _chase_sb_pure_hg = ["Close Combat II", "Heavy Swing", "Pure Brutality", "Concentrated Area", "Hourglass"]
+            _chase_sb_heft_hg = ["Close Combat II", "Heft", "Pure Brutality", "Concentrated Area", "Hourglass"]
+            _chase_ic_noeff = ["Cooldown Recovery II", "Raging Cry", "Mobility", "Tireless"]
             _wb_sb_wb_dar_only = ["Daresso's Passion"]
-            for _cb_tag, _cb_wb, _cb_sb, _cb_cyc, _cb_ss, _cb_an in (
-                ("cof_cc2_heft", _wb_sb_wb_bar, _wb_sb_sb_bar, _wb_cyc_cc2, None, None),
-                ("cof_cc2_rf2_hb", _wb_sb_wb_bar, _wb_sb_sb_bar_rf2, _wb_cyc_cc2, None, "Honed Blade"),
+            _chase_boss_gs_cof = {
+                "body_mode": "cloak_of_flame",
+                "amulet_mode": "rare_melee_spirit_attr",
+                "ring2_mode": "unset_ring",
+                "use_cradle_of_blood": True,
+                "use_ws3_greentusk": True,
+            }
+            for _cb_tag, _cb_sp, _cb_gs_extra, _cb_wb, _cb_sb, _cb_cyc, _cb_ss, _cb_ic, _cb_an in (
+                (
+                    "cof_cc2_heft",
+                    "hob_wb_berserk_vit2",
+                    {},
+                    _wb_sb_wb_bar,
+                    _wb_sb_sb_bar,
+                    _wb_cyc_cc2,
+                    None,
+                    None,
+                    None,
+                ),
+                (
+                    "cof_cc2_rf2_hb",
+                    "hob_wb_berserk_vit2",
+                    {},
+                    _wb_sb_wb_bar,
+                    _wb_sb_sb_bar_rf2,
+                    _wb_cyc_cc2,
+                    None,
+                    None,
+                    "Honed Blade",
+                ),
                 (
                     "cof_bt_sev_ac2_rf2",
+                    "hob_wb_berserk_vit2",
+                    {},
                     _wb_sb_wb_bar_nopd,
                     _wb_sb_sb_bar_rf2,
                     _chase_cyc_sev_ac2,
                     _chase_ss_bc,
+                    None,
                     "Battle Trance",
                 ),
                 (
                     "cof_bt_sev_ac2_heft",
+                    "hob_wb_berserk_vit2",
+                    {},
                     _wb_sb_wb_bar_nopd,
                     _wb_sb_sb_bar,
                     _chase_cyc_sev_ac2,
                     _chase_ss_bc,
+                    None,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_sev_pc_bc",
+                    "hob_wb_berserk_vit2",
+                    {"weapon_runes": "saqawal_iron"},
+                    _wb_sb_wb_bar_nopd,
+                    _chase_sb_heft_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_pc_bc,
+                    _chase_ic_noeff,
                     "Battle Trance",
                 ),
                 (
                     "cof_bt_sev_ra2_meg_hg",
+                    "hob_wb_berserk_vit2",
+                    {"weapon_runes": "saqawal_iron"},
                     _wb_sb_wb_dar_only,
                     _chase_sb_pure_hg,
                     _chase_cyc_sev_ra2,
                     _chase_ss_meg_bc,
+                    _chase_ic_noeff,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_prec1_saq_meg_hg",
+                    "hob_wb_berserk_prec1",
+                    {"weapon_runes": "saqawal_iron"},
+                    _wb_sb_wb_bar_nopd,
+                    _chase_sb_heft_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_meg_bc,
+                    _chase_ic_noeff,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_prec1_iron_meg_hg",
+                    "hob_wb_berserk_prec1",
+                    {"weapon_runes": "iron_iron"},
+                    _wb_sb_wb_bar_nopd,
+                    _chase_sb_heft_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_meg_bc,
+                    _chase_ic_noeff,
                     "Battle Trance",
                 ),
             ):
@@ -19463,8 +19535,8 @@ def _expand_and_select_late_chase_fun_comfort(
                     f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_{_cb_tag}",
                     _make_variant_payload(
                         _wb_anc_row,
-                        sp_pre="hob_wb_berserk_vit2",
-                        gs_override={"body_mode": "cloak_of_flame"},
+                        sp_pre=_cb_sp,
+                        gs_override={**_chase_boss_gs_cof, **_cb_gs_extra},
                         rot_override={
                             "use_sandblast": True,
                             "use_smark": False,
@@ -19478,6 +19550,7 @@ def _expand_and_select_late_chase_fun_comfort(
                             "Worldcutter": _chase_wc_pure_boss,
                             **({"Cyclone": _cb_cyc} if _cb_cyc else {}),
                             **({"Sand Scour": _cb_ss} if _cb_ss else {}),
+                            **({"Infernal Cry": _cb_ic} if _cb_ic else {}),
                         },
                         anoint_override=_cb_an,
                         drop_travel=True,

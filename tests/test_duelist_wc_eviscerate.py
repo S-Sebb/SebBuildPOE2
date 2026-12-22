@@ -2498,6 +2498,13 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
     for t in ("late", "chase"):
         row = saved_maa_results[t]
         ref_d = row["search_evidence"]["damage_optimum_ref"]
+        if t == "chase":
+            assert float(ref_d["opt_boss_exp"]) >= 2_788_000.0, (
+                f"Chase opt_boss_exp ({ref_d['opt_boss_exp']}) understated vs Battle Trance Sevira/Prec1 challenger"
+            )
+            assert float(row["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * 2_837_096.0, (
+                f"Chase Exp DPS ({row['offense']['exp']['eff_dps_32m']}) < 75% of 2,837,096 Battle Trance challenger"
+            )
         assert float(row["offense"]["std"]["eff_dps_32m"]) >= 0.75 * float(ref_d["opt_boss_std"])
         assert float(row["offense"]["exp"]["eff_dps_32m"]) >= 0.75 * float(ref_d["opt_boss_exp"])
         assert float(row["clearing"]["clear_dps"]) >= 0.75 * float(ref_d["opt_clear"])

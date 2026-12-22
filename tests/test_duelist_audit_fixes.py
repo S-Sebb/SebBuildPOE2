@@ -139,7 +139,8 @@ def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_par
     p_off["clear_skill_mode"] = "cyclone"
     p_off["use_cradle_of_blood"] = False
     p_off["gear_spec"] = {**p_off["gear_spec"], "use_cradle_of_blood": False, "use_ws3_greentusk": False}
-    p_off.setdefault("searched_supports", {})["Rending Dash"] = ["Rapid Attacks II"]
+    p_off.setdefault("manual_actions", {}).setdefault("rotation_flags", {})["use_rending_dash"] = False
+    p_off["use_rending_dash"] = False
     r_off, *_ = opt._replay_tier("chase", p_off, stress=False)
 
     p_on = copy.deepcopy(p_off)
