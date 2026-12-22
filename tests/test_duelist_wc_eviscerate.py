@@ -2835,3 +2835,31 @@ def test_deep_audit_r4_unsocketed_rending_dash_zero_fun_and_10slot_final_1gem_sw
     opt.refine_final_1gem_supports(synced_test, workers=4, tiers=("chase",), max_iters=1)
     # With extra_skill_slots=1 wired properly, 10-slot neighbors are accepted and Rending Dash regains Cooldown Recovery II!
     assert "Cooldown Recovery II" in (synced_test["C"]["searched_supports"].get("Rending Dash") or ())
+
+
+def test_fallback_cyclone_rageforged_ii_per_fresh_channel(saved_maa_results: dict) -> None:
+    """Priority-1 `Rageforged_II.txt`: fresh Set II fallback Cyclone channels spend 7.0 expected Rage when Rage >= 10
+    and apply 1.35x more damage across that continuous channel (changing both `rf2_rage_s` and clear DPS)."""
+    chase = copy.deepcopy(saved_maa_results["chase"])
+    cyc_base = [s for s in chase["cyc_supports"] if s != "Rageforged II"]
+    cyc_rf2 = ["Rageforged II", *cyc_base]
+
+    p_no = copy.deepcopy(chase)
+    p_no["cyc_supports"] = cyc_base
+    p_no["searched_supports"] = {**p_no["searched_supports"], "Cyclone": cyc_base}
+
+    p_rf2 = copy.deepcopy(chase)
+    p_rf2["cyc_supports"] = cyc_rf2
+    p_rf2["searched_supports"] = {**p_rf2["searched_supports"], "Cyclone": cyc_rf2}
+
+    r_no, *_ = opt._replay_tier("chase", p_no, impale_max_states=16)
+    r_rf2, *_ = opt._replay_tier("chase", p_rf2, impale_max_states=16)
+
+    sc_no = r_no["clear_skill_detail"]["scenarios"]["dense_packs"]
+    sc_rf2 = r_rf2["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert float(sc_rf2["rf2_rage_s"]) > float(sc_no["rf2_rage_s"]), (
+        f"Cyclone Rageforged II must spend Rage on fresh fallback channels ({sc_no['rf2_rage_s']} -> {sc_rf2['rf2_rage_s']})"
+    )
+    assert int(r_rf2["offense"]["clear_dps"]) != int(r_no["offense"]["clear_dps"]), (
+        "Toggling Rageforged II on Chase Cyclone must change Eviscerate-mode fallback Cyclone clear DPS"
+    )

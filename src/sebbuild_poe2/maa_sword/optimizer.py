@@ -19544,6 +19544,28 @@ def _expand_and_select_late_chase_fun_comfort(
                     _chase_ic_noeff,
                     "Battle Trance",
                 ),
+                (
+                    "cof_bt_prec1_rare_saq_meg_hg",
+                    "wb_berserk_prec1",
+                    {"weapon_runes": "saqawal_iron", "ring2_mode": "rare"},
+                    _wb_sb_wb_dar_only,
+                    _chase_sb_pure_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_meg_bc,
+                    _chase_ic_noeff,
+                    "Battle Trance",
+                ),
+                (
+                    "cof_bt_prec1_rare_iron_meg_hg",
+                    "wb_berserk_prec1",
+                    {"weapon_runes": "iron_iron", "ring2_mode": "rare"},
+                    _wb_sb_wb_dar_only,
+                    _chase_sb_pure_hg,
+                    _chase_cyc_sev_ra2,
+                    _chase_ss_meg_bc,
+                    _chase_ic_noeff,
+                    "Battle Trance",
+                ),
             ):
                 _enqueue(
                     f"{_wb_anc_lbl}|boss_ref_wb_sb_ws3_{_cb_tag}",

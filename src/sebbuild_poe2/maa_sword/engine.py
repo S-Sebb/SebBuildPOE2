@@ -15568,6 +15568,7 @@ def simulate_v3_build_tier(
         # Fallback Set II Cyclone uses Cyclone's own Rage generation (`Rage_I.txt:65`=3, `Rage_II.txt:65`=5, `Rage_III.txt:46`=5)
         # + Set II tree/gear/jewel melee Rage on hit, strictly isolated from Eviscerate's support gems!
         _cyc_sups_ev_fb = set(bp.cyc_supports or ())
+        _cyc_fb_has_rageforged2 = "Rageforged II" in _cyc_sups_ev_fb
         _cyc_fb_rage_sup = (
             5.0
             if ("Rage III" in _cyc_sups_ev_fb or "Rage II" in _cyc_sups_ev_fb)
@@ -15780,21 +15781,45 @@ def simulate_v3_build_tier(
                 tot_dist_m += dt_br * _ev_walk_mps
                 _tick_non_ev_passives(t_br0, dt_br, in_combat=at_pack)
                 next_br_t = t_s + max(1.0, _ev_br_cd_s)
+                _break_fb_cyc()
                 return True
 
             step_guard = 0
             active_ws = (
                 1  # Track active weapon set: 1=Set I (Eviscerate/Dash), 2=Set II (Cyclone/Mark), 3=Set III (Engage)
             )
+            fb_cyc_channeling = False
+            fb_cyc_rf2_mult = 1.0
             at_pack = True  # Start engaged with pack 1 (cold: 0 Frenzy, 0 Rage)
             pack_fresh = True
             pack_rem_mobs = 1 if continuous_combat else max(1, n_mobs)
             rare_rem_hp = mob_hp_sc if (rarity == "rare" and n_mobs == 1 and not continuous_combat) else 1e18
 
+            def _break_fb_cyc() -> None:
+                nonlocal fb_cyc_channeling, fb_cyc_rf2_mult
+                fb_cyc_channeling = False
+                fb_cyc_rf2_mult = 1.0
+
+            def _start_or_continue_fb_cyc() -> float:
+                nonlocal fb_cyc_channeling, fb_cyc_rf2_mult, rage_m, tot_rf2_spent
+                if not fb_cyc_channeling:
+                    fb_cyc_rf2_mult = 1.0
+                    # Priority-1 `Rageforged_II.txt:46-55`: spend 10 Rage (30% skip -> 7.0 expected) once at
+                    # fresh fallback Cyclone channel start when Rage >= 10 for 35% more damage across that
+                    # continuous channel until broken by another skill, swap, or walking.
+                    if _cyc_fb_has_rageforged2 and rage_m >= 10.0 - 1e-9:
+                        _fb_rf2_spend = 7.0
+                        rage_m = max(0.0, rage_m - _fb_rf2_spend)
+                        tot_rf2_spent += _fb_rf2_spend
+                        fb_cyc_rf2_mult = 1.35
+                    fb_cyc_channeling = True
+                return fb_cyc_rf2_mult
+
             def _ensure_ws(target_ws: int, *, in_combat_sw: bool = True) -> None:
                 nonlocal active_ws, t_s, tot_rage_area, tot_setup_s, tot_dist_m
                 if active_ws == target_ws:
                     return
+                _break_fb_cyc()
                 # WS3 Engage pre-pays both entry and exit swaps (`2 * _ws3_swap_s` in `_ev_eng_ovh_s`),
                 # so transitioning out of `active_ws == 3` does not pay a third swap.
                 if _ev_fb_swap_s > 0.0 and active_ws != 3:
@@ -15820,6 +15845,7 @@ def simulate_v3_build_tier(
                 #      walk any excess > 9.0m and dash into pack!
                 #    - Otherwise (e.g., WS3 Greentusk without Rending Dash, or RD on CD/Glory-locked), walk pack_spacing_m.
                 if not at_pack and not continuous_combat:
+                    _break_fb_cyc()
                     _full_walk_t = pack_spacing_m / _ev_walk_mps
                     _rd_cd_wait_t = max(0.0, next_rd_t - t_s)
                     _rd_meg_ready_gap = (not rd_has_meginord) or (rd_meg_glory_clr >= 30.0 - 1e-9)
@@ -15919,6 +15945,7 @@ def simulate_v3_build_tier(
                 zerphi_ready = (not _ev_has_zerphi) or (zerphi_glory >= 50.0 - 1e-9)
                 meg_ready_ev = (not _ev_has_meginord) or (ev_meg_glory >= 30.0 - 1e-9)
                 if frenzy >= 1.0 - 1e-9 and zerphi_ready and meg_ready_ev:
+                    _break_fb_cyc()
                     _ensure_ws(1, in_combat_sw=True)
                     rem_t = total_dur_s - t_s
                     if rem_t <= 1e-6:
@@ -16123,6 +16150,7 @@ def simulate_v3_build_tier(
                 _eng_below_max_now = bool(_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
                 _eng_ovh_now = _ev_eng_ovh_s_below_max if _eng_below_max_now else _ev_eng_ovh_s
                 if _eng_allowed_sc and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
+                    _break_fb_cyc()
                     t_eng0 = t_s
                     # Leaving WS1 2H Sword to WS3 Dual Greentusk clamps Rage to `ws3_max_rage_clear`!
                     if rage_m > ws3_max_rage_clear + 1e-9:
@@ -16186,6 +16214,7 @@ def simulate_v3_build_tier(
                     clr_rd_atk_t_below_max if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6) else clr_rd_atk_t
                 )
                 if rd_p_kill > 0.20 and rem_t > _rd_atk_t_combat:
+                    _break_fb_cyc()
                     _ensure_ws(1, in_combat_sw=True)
                     rem_t = total_dur_s - t_s
                     if rem_t <= _rd_atk_t_combat:
@@ -16221,6 +16250,7 @@ def simulate_v3_build_tier(
                     continue
 
                 if _ev_uses_map_smark and t_s >= next_smark_t - 1e-9 and rem_t > SMARK_CAST_T + 0.15:
+                    _break_fb_cyc()
                     _ensure_ws(2, in_combat_sw=True)
                     rem_t = total_dur_s - t_s
                     if rem_t <= SMARK_CAST_T + 0.15:
@@ -16242,13 +16272,15 @@ def simulate_v3_build_tier(
                         total_dur_s - t_s,
                         max(0.20, 1.0 / max(1.0, _ev_fb_hits_s * cyc_dw_hit_mult * max(0.10, _ev_non_ev_crit_p))),
                     )
+                    _sm_rf2_m = _start_or_continue_fb_cyc()
                     avg_r_fb = _add_rage_window(t_s, dt_sm_fb, _ev_fb_cyc_rage_gain_per_icd)
                     tot_rage_area += avg_r_fb * dt_sm_fb
                     rg_fb = 1.0 + M.effective_rage(avg_r_fb, rage_eff) / 100.0
-                    tot_dmg += _ev_fb_spin_dps_u * rg_fb * dt_sm_fb
-                    tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb * dt_sm_fb
+                    _sm_fb_dmg = _ev_fb_spin_dps_u * rg_fb * _sm_rf2_m * dt_sm_fb
+                    tot_dmg += _sm_fb_dmg
+                    tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb * _sm_rf2_m * dt_sm_fb
                     if rarity == "rare" and n_mobs == 1 and not continuous_combat:
-                        rare_rem_hp = max(0.0, rare_rem_hp - _ev_fb_spin_dps_u * rg_fb * dt_sm_fb)
+                        rare_rem_hp = max(0.0, rare_rem_hp - _sm_fb_dmg)
                     tot_cost += _ev_fb_cyc_cost_s * dt_sm_fb
                     tot_gen_cost += _ev_fb_cyc_cost_s * dt_sm_fb
                     tot_other_life_spent += _ev_fb_cyc_life_s * dt_sm_fb
@@ -16265,9 +16297,7 @@ def simulate_v3_build_tier(
                     _tick_non_ev_passives(t_sm0, SMARK_CAST_T + dt_sm_fb, in_combat=True)
                     pack_fresh = False
                     if not continuous_combat:
-                        sm_fb_kills = min(
-                            pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb * dt_sm_fb) / max(1.0, mob_hp_sc))
-                        )
+                        sm_fb_kills = min(pack_rem_mobs, int(_sm_fb_dmg / max(1.0, mob_hp_sc)))
                         pack_rem_mobs = max(0, pack_rem_mobs - sm_fb_kills)
                         if pack_rem_mobs <= 0:
                             at_pack = False
@@ -16294,24 +16324,22 @@ def simulate_v3_build_tier(
                     break
                 t_fb0 = t_s
                 dt_fb = min(rem_t, max(0.35, min(1.0, next_wake - t_s)))
+                _fb_rf2_m = _start_or_continue_fb_cyc()
                 avg_r_fb2 = _add_rage_window(t_s, dt_fb, _ev_fb_cyc_rage_gain_per_icd)
                 tot_rage_area += avg_r_fb2 * dt_fb
                 rg_fb2 = 1.0 + M.effective_rage(avg_r_fb2, rage_eff) / 100.0
-                tot_dmg += _ev_fb_spin_dps_u * rg_fb2 * dt_fb
-                tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb2 * dt_fb
+                _fb2_dmg = _ev_fb_spin_dps_u * rg_fb2 * _fb_rf2_m * dt_fb
+                tot_dmg += _fb2_dmg
+                tot_phys_dmg += _ev_fb_spin_phys_u * rg_fb2 * _fb_rf2_m * dt_fb
                 if rarity == "rare" and n_mobs == 1 and not continuous_combat:
-                    rare_rem_hp = max(0.0, rare_rem_hp - _ev_fb_spin_dps_u * rg_fb2 * dt_fb)
+                    rare_rem_hp = max(0.0, rare_rem_hp - _fb2_dmg)
                 tot_cost += _ev_fb_cyc_cost_s * dt_fb
                 tot_gen_cost += _ev_fb_cyc_cost_s * dt_fb
                 tot_other_life_spent += _ev_fb_cyc_life_s * dt_fb
                 if _ev_has_zerphi:
                     zerphi_glory = min(50.0, zerphi_glory + 0.05 * _ev_fb_cyc_life_s * dt_fb)
                 _live_fb_mobs = 1 if rarity == "rare" else max(0, pack_rem_mobs)
-                _fb_kills_est = (
-                    0
-                    if continuous_combat
-                    else min(_live_fb_mobs, int((_ev_fb_spin_dps_u * rg_fb2 * dt_fb) / max(1.0, mob_hp_sc)))
-                )
+                _fb_kills_est = 0 if continuous_combat else min(_live_fb_mobs, int(_fb2_dmg / max(1.0, mob_hp_sc)))
                 _avg_live_fb = 1.0 if rarity == "rare" else max(0.0, float(_live_fb_mobs) - 0.5 * float(_fb_kills_est))
                 if _ev_has_meginord and _avg_live_fb > 0.0:
                     _mp_fb = 2.5 if rarity == "rare" else 0.5 * _avg_live_fb
@@ -16326,7 +16354,7 @@ def simulate_v3_build_tier(
                 _try_blood_rage_outside_ev()
                 pack_fresh = False
                 if not continuous_combat:
-                    fb_kills = min(pack_rem_mobs, int((_ev_fb_spin_dps_u * rg_fb2 * dt_fb) / max(1.0, mob_hp_sc)))
+                    fb_kills = min(pack_rem_mobs, int(_fb2_dmg / max(1.0, mob_hp_sc)))
                     pack_rem_mobs = max(0, pack_rem_mobs - fb_kills)
                     if pack_rem_mobs <= 0:
                         at_pack = False
