@@ -1,13 +1,13 @@
 # PoE2 1.0 Local Datamine & Reference Data Index
 
-> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Inventory Audited Against:** `origin/main @ f28d80a`
+> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0` · **Inventory Audited Against:** `origin/main @ 5521a76`
 
 Index of all verbatim Path of Exile 2 `1.0` datamines, Priority-1 GGPK coverage in `core/gem_meta.py` / `core/support_families.py` / `core/export_helpers.py`, passive tree JSONs, patch notes, mod-pool tables, economy snapshots, `.build` schema, audited result snapshots, and shared Python tooling in this repository.
 
 ---
 
 ## 1. Project & Build Documentation
-- [README.md](../README.md) — Project overview, finalized `main @ f28d80a` 10-stage build summaries (`invoker_dagger_en` + `maa_sword_zh_tw`), CLI usage, and offline/`poe.ninja` publishing note.
+- [README.md](../README.md) — Project overview, finalized `main @ 5521a76` 10-stage build summaries (`invoker_dagger_en` + `maa_sword_zh_tw`), CLI usage, and offline/`poe.ninja` publishing note.
 - [BUILD_PRINCIPLES.md](BUILD_PRINCIPLES.md) — Global PoE2 1.0 build design, Dash-first/rare-boss WS3 swap & Set II Combo-protection principles, 60-pack & fast-pack sustain floors, live PoB2 `v0.26.0` EHP floors, base 9 Skill Gem Slot + 90/90 Lineage/`gemFamily` legality, 10-stage progression, whole-build budget standards, and in-game `.build` guide rules.
 - [ASSUMPTIONS.md](ASSUMPTIONS.md) — Global modeling assumptions registry (`BASE_SKILL_GEM_SLOTS = 9`, 90/90 `is_lineage=True`, `gemFamily`, `Seething Ultimate Life Flask` GGPK lines, `fun_comfort`, 60-pack steady-state + Lv68/75 fast-pack sustain, chronological 4-scenario `Eviscerate` + WS3 Dual Greentusk replay, Set II-only `Cyclone` + `Rageforged II` fresh-channel fallback, public-tech gems, monster/leech baselines, verified 3-Liquid-Emotion anoint pricing, and provisional budget disclosures).
 - [Invoker Dagger PRINCIPLES.md](../builds/invoker_dagger_en/PRINCIPLES.md) — `invoker_dagger_en` (`v10.0.0`, `en`) finalized 10-stage build notes, monotonic `Shroud Lv1`, `Mana Remnants` / `Blazing Critical` / `Ancestral Call II` / `Volatile Shades` public-tech benchmarks, ascendancy comparisons, playfeel fixes, and caution points.
@@ -29,7 +29,7 @@ Index of all verbatim Path of Exile 2 `1.0` datamines, Priority-1 GGPK coverage 
 
 ## 3. Verbatim PoE2DB 1.0 Dumps (`data/poe2db_1.0/`) & Priority-1 GGPK Tables
 
-Inventory at `main @ f28d80a`: **`522` `.txt` datamine pages** + **`2` JSON market/currency tables** + **`33` raw mod-pool JSON tables** in `data/poe2db_1.0/mods_json/`.
+Inventory at `main @ 5521a76`: **`522` `.txt` datamine pages** + **`2` JSON market/currency tables** + **`33` raw mod-pool JSON tables** in `data/poe2db_1.0/mods_json/`.
 
 - **Priority-1 GGPK Coverage Embedded in [`core/gem_meta.py`](../src/sebbuild_poe2/core/gem_meta.py), [`core/support_families.py`](../src/sebbuild_poe2/core/support_families.py), [`core/export_helpers.py`](../src/sebbuild_poe2/core/export_helpers.py), and [`core/validators.py`](../src/sebbuild_poe2/core/validators.py):**
   - **Base 9 Skill Gem Slots (`BASE_SKILL_GEM_SLOTS = 9`):** `core/gem_meta.py:457,3117-3247`, `core/validators.py:1316-1320,1486` (`CalcSetup.lua:1026`, `CalcPerform.lua:3946`, `Classes/SkillsTab.lua:1899-1941`; `Unset Ring` `+1` `Data/Bases/ring.lua:97`; Gemling `Augmented Flesh` `+2` `TreeData/1_0/tree.lua:58488`; item-granted XML binding `invoker/builder.py:3204-3228`).
