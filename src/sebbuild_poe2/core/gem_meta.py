@@ -2564,9 +2564,109 @@ _GGPK_SUPPORT_SKILL_TYPE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]
 }
 
 
+# Complete GGPK PoE2 1.0 set of Lineage Support Gems (`isLineage = true` in upstream
+# `PathOfBuilding-PoE2` v0.26.0 `Data/Skills/{sup_str,sup_dex,sup_int,other}.lua`, normalized via `_norm_key`).
+# Covers Lineage supports whose PoE2DB card omits the `Lineage` header tag (e.g. `Bhatair's Vengeance`,
+# `Zarokh's Revolt`, `Lundara's Gale`).
+_GGPK_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
+    {
+        "ahn's citadel",
+        "ailith's chimes",
+        "amanamu's tithe",
+        "arakaali's lust",
+        "arbiter's ignition",
+        "arbiter's reach",
+        "arjun's medal",
+        "atalui's bloodletting",
+        "atziri's allure",
+        "atziri's communion",
+        "atziri's impatience",
+        "bhatair's vengeance",
+        "breachlord's amalgam",
+        "breachlord's rift",
+        "brutus' brain",
+        "catha's brilliance",
+        "cirel's cultivation",
+        "daresso's passion",
+        "darktongue's reproach",
+        "dialla's desire",
+        "doedre's undoing",
+        "dominus' grasp",
+        "einhar's beastrite",
+        "eonyr's thunder",
+        "esh's prowess",
+        "esh's radiance",
+        "garukhan's resolve",
+        "greatwolf's bane",
+        "guatelitzi's ablation",
+        "hayoxi's fulmination",
+        "helbrym's hide",
+        "her declaration",
+        "hyrri's draw",
+        "innocence's ambition",
+        "ixchel's torment",
+        "kalisa's crescendo",
+        "kaom's madness",
+        "khatal's rejuvenation",
+        "kulemak's dominion",
+        "kurgal's leash",
+        "lundara's gale",
+        "medved's felling",
+        "meginord's pride",
+        "morgana's tempest",
+        "morrigan's insight",
+        "ngamahu's fire",
+        "oisin's oath",
+        "olroth's conviction",
+        "olroth's hubris",
+        "paquate's pact",
+        "prototype seventeen",
+        "rakiata's flow",
+        "ratha's assault",
+        "rigwald's ferocity",
+        "romira's requital",
+        "seraph's heart",
+        "sevira's devotion",
+        "sevira's malice",
+        "silas' hunger",
+        "sin's lament",
+        "sione's temper",
+        "solerai's spite",
+        "styrn's ferocity",
+        "styrn's mountain",
+        "tacati's ire",
+        "tangmazu's thurible",
+        "tasalio's rhythm",
+        "tawhoa's tending",
+        "tecrod's revenge",
+        "trickster's shard",
+        "tul's avalanche",
+        "tul's stillness",
+        "uhtred's augury",
+        "uhtred's constellation",
+        "uhtred's exodus",
+        "uhtred's omen",
+        "uhtred's rite",
+        "uruk's smelting",
+        "uul-netol's embrace",
+        "varashta's blessing",
+        "vilenta's propulsion",
+        "viridi's lead",
+        "vorana's siege",
+        "vruun's aftermath",
+        "vruun's inevitability",
+        "xibaqua's rending",
+        "xoph's pyre",
+        "zarokh's refrain",
+        "zarokh's revolt",
+        "zerphi's infamy",
+    }
+)
+
+
 @functools.lru_cache(maxsize=4)
 def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
-    lineage_set = _V.load_lineage_supports(poe2db_dir)
+    lineage_set = _V.load_lineage_supports(poe2db_dir) | _GGPK_LINEAGE_SUPPORTS
     files = sorted(poe2db_dir.glob("*.txt"))
     parsed = [_parse_gem_file(p, lineage_set) for p in files]
 
@@ -2598,6 +2698,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 prev.tier is None
                 or prev.req_level is None
                 or prev.cost_multiplier_pct is None
+                or (not prev.is_lineage and extra.is_lineage)
                 or missing_reqs
                 or missing_ids
                 or missing_type_rules
@@ -2614,6 +2715,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                     cost_multiplier_pct=(
                         prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else extra.cost_multiplier_pct
                     ),
+                    is_lineage=prev.is_lineage or extra.is_lineage,
                     support_req_str=prev.support_req_str if not missing_reqs else extra.support_req_str,
                     support_req_dex=prev.support_req_dex if not missing_reqs else extra.support_req_dex,
                     support_req_int=prev.support_req_int if not missing_reqs else extra.support_req_int,
