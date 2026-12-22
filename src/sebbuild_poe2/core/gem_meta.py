@@ -106,7 +106,7 @@ _ADD_RES_RE = re.compile(r"Additional Reservation:\s*(\d+)\s*Spirit")
 _COST_MULT_RE = re.compile(r"Cost Multiplier:\s*(\d+)\s*%")
 _CATEGORY_RE = re.compile(r"Category\s*:\s*([^\n]+)")
 _SUP_REQ_RE = re.compile(r"Support Requirements\s*:\s*([^\n]+)")
-_SKILL_TYPES_RE = re.compile(r"(?:^|\n)Type\s*\n\s*([^\n]+)")
+_SKILL_TYPES_RE = re.compile(r"(?:^|\n)Type\s*\n\s*([A-Z][A-Za-z0-9_]*(?:\s*,\s*[A-Z][A-Za-z0-9_]*)*)\s*(?:\n|$)")
 _SUP_BY_TIER_RE = re.compile(r"^(.+?)\s+Tier:\s*\d+")
 _SUP_BY_INLINE_RE = re.compile(r"^([A-Z][^.:]{1,55}?)\s+Supports\b")
 
@@ -389,6 +389,34 @@ _GGPK_UNRESTRICTED_SUPPORTS: frozenset[str] = frozenset(
 )
 
 
+def _eval_skill_type_expr(expr: Sequence[str], host_types: set[str] | frozenset[str]) -> bool:
+    """Evaluate a GGPK postfix ``requireSkillTypes`` / ``excludeSkillTypes`` expression (``CalcTools.lua:81-105``).
+
+    Operators ``"OR"``, ``"AND"``, and ``"NOT"`` (case-insensitive) manipulate the evaluation stack; any remaining
+    truthy entries on the stack are OR'd together (matching PoB2 ``calcLib.doesTypeExpressionMatch``).
+    """
+    stack: list[bool] = []
+    for raw_tok in expr:
+        tok = raw_tok.strip().lower()
+        if tok == "or":
+            if len(stack) < 2:
+                raise ValueError(f"Malformed GGPK skill type expression (OR underflow): {expr!r}")
+            other = stack.pop()
+            stack[-1] = stack[-1] or other
+        elif tok == "and":
+            if len(stack) < 2:
+                raise ValueError(f"Malformed GGPK skill type expression (AND underflow): {expr!r}")
+            other = stack.pop()
+            stack[-1] = stack[-1] and other
+        elif tok == "not":
+            if not stack:
+                raise ValueError(f"Malformed GGPK skill type expression (NOT underflow): {expr!r}")
+            stack[-1] = not stack[-1]
+        else:
+            stack.append(tok in host_types)
+    return any(stack)
+
+
 def _support_matches_host_skill_types(host: GemMeta, sup: GemMeta) -> bool | None:
     """Evaluate explicit GGPK ``support_require_skill_types`` / ``support_exclude_skill_types`` against ``host``."""
     if not sup.support_require_skill_types and not sup.support_exclude_skill_types:
@@ -396,11 +424,9 @@ def _support_matches_host_skill_types(host: GemMeta, sup: GemMeta) -> bool | Non
     if not host.skill_types:
         return None
     host_types = {t.strip().lower() for t in host.skill_types}
-    if sup.support_exclude_skill_types and any(ex.lower() in host_types for ex in sup.support_exclude_skill_types):
+    if sup.support_exclude_skill_types and _eval_skill_type_expr(sup.support_exclude_skill_types, host_types):
         return False
-    return not sup.support_require_skill_types or any(
-        req.lower() in host_types for req in sup.support_require_skill_types
-    )
+    return not sup.support_require_skill_types or _eval_skill_type_expr(sup.support_require_skill_types, host_types)
 
 
 def is_triggerable_spell_gem(gm: GemMeta) -> bool:
@@ -1489,17 +1515,18 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_int.lua:SupportAdditionalRemnantPlayer",
+        source_file="GGPK:Gems.lua:23481-23498,sup_int.lua:SupportAdditionalRemnantPlayer",
         tier=2,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Abundant Remnants",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+        support_require_skill_types=("GeneratesRemnants",),
     ),
     GemMeta(
         name="Abundant Remnants II",
@@ -1510,17 +1537,18 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_int.lua:SupportAdditionalRemnantTwoPlayer",
+        source_file="GGPK:Gems.lua:23499-23516,sup_int.lua:SupportAdditionalRemnantTwoPlayer",
         tier=4,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Abundant Remnants",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+        support_require_skill_types=("GeneratesRemnants",),
     ),
     GemMeta(
         name="Harmonic Remnants I",
@@ -1531,17 +1559,18 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_int.lua:SupportFleetingRemnantsPlayer",
+        source_file="GGPK:Gems.lua:14334-14351,sup_int.lua:SupportFleetingRemnantsPlayer",
         tier=2,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Harmonic Remnants",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+        support_require_skill_types=("GeneratesRemnants",),
     ),
     GemMeta(
         name="Harmonic Remnants II",
@@ -1552,17 +1581,18 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_int.lua:SupportFleetingRemnantsPlayerTwo",
+        source_file="GGPK:Gems.lua:14352-14369,sup_int.lua:SupportFleetingRemnantsPlayerTwo",
         tier=3,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Harmonic Remnants",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+        support_require_skill_types=("GeneratesRemnants",),
     ),
     GemMeta(
         name="Remnant Potency",
@@ -1573,17 +1603,18 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_str.lua:SupportInterludePlayer",
+        source_file="GGPK:Gems.lua:15280-15297,sup_str.lua:SupportInterludePlayer",
         tier=3,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Remnant Potency",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=5,
         support_req_dex=0,
         support_req_int=0,
+        support_require_skill_types=("GeneratesRemnants",),
     ),
     GemMeta(
         name="Remnant Resonance",
@@ -1594,17 +1625,291 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         ),
         is_support=True,
         gem_class="Support Gems",
-        source_file="GGPK:Gems.lua,sup_str.lua:SupportInterludePlayerTwo",
+        source_file="GGPK:Gems.lua:15298-15315,sup_str.lua:SupportInterludePlayerTwo",
         tier=5,
         min_level=1,
         req_level=None,
-        cost_multiplier_pct=None,
+        cost_multiplier_pct=100,
         categories=("Remnant Potency",),
         tags=("Support", "Remnant"),
         is_lineage=False,
         support_req_str=5,
         support_req_dex=0,
         support_req_int=0,
+        support_require_skill_types=("GeneratesRemnants",),
+    ),
+    GemMeta(
+        name="Mana Remnants",
+        metadata_id="Metadata/Items/Gem/SkillGemManaRemnants",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SkillGemManaRemnants",
+            "Metadata/Items/Gems/SkillGemManaRemnants",
+        ),
+        is_support=False,
+        gem_class="Spirit Gems",
+        source_file="GGPK:Gems.lua:7089-7109,act_int.lua:ManaRemnantsPlayer",
+        tier=4,
+        min_level=4,
+        req_level=10,
+        reservation_spirit=30,
+        tags=("Buff", "Persistent", "Remnant"),
+        skill_types=(
+            "Buff",
+            "HasReservation",
+            "TotemCastsAlone",
+            "OngoingSkill",
+            "Persistent",
+            "GeneratesRemnants",
+            "AttackInPlace",
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(4, 22)
+        },
+        quality_effects=("+(0 — 40) to Mana gained per Remnant (+2 per 1% Quality)",),
+    ),
+    GemMeta(
+        name="Magnetic Remnants",
+        metadata_id="Metadata/Items/Gem/SupportGemMagnetism",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemMagnetism",
+            "Metadata/Items/Gems/SkillGemMagneticRemnantsSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15809-15825,sup_int.lua:SupportMagneticRemnantsPlayer",
+        tier=None,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=110,
+        categories=("Magnetism",),
+        tags=("Support",),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=0,
+        support_req_int=5,
+        support_require_skill_types=("GeneratesRemnants",),
+    ),
+    GemMeta(
+        name="Blazing Critical",
+        metadata_id="Metadata/Items/Gems/SupportGemBlazingCritical",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemBlazingCritical",
+            "Metadata/Items/Gems/SkillGemBlazingCriticalSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:20520-20539,sup_int.lua:SupportBlazingCriticalPlayer",
+        tier=4,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=100,
+        categories=("Blazing Critical",),
+        tags=("Support", "Attack", "Fire", "Duration"),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=0,
+        support_req_int=5,
+        support_require_skill_types=("Hit",),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+    ),
+    GemMeta(
+        name="Vampirism",
+        metadata_id="Metadata/Items/Gems/SupportGemVampirism",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemVampirism",
+            "Metadata/Items/Gems/SkillGemVampirismSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:23341-23360,sup_dex.lua:SupportVampirismPlayer",
+        tier=1,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=120,
+        categories=("Boosted Strike",),
+        tags=("Support", "Attack", "Melee", "Strike"),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=5,
+        support_req_int=0,
+        support_require_skill_types=("Strike",),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+    ),
+    GemMeta(
+        name="Ancestral Advantage",
+        metadata_id="Metadata/Items/Gems/SupportGemAncestralAdvantage",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemAncestralAdvantage",
+            "Metadata/Items/Gems/SkillGemAncestralAdvantageSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:23445-23463,sup_str.lua:SupportAncestralAdvantagePlayer",
+        tier=3,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=100,
+        categories=("Ancestral Advantage",),
+        tags=("Support", "Attack", "Melee"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("SkillConsumesParried",),
+    ),
+    GemMeta(
+        name="Echoing Cry",
+        metadata_id="Metadata/Items/Gems/SupportGemEchoingCry",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemEchoingCry",
+            "Metadata/Items/Gems/SkillGemEchoingCrySupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:20319-20338,sup_str.lua:SupportEchoingCryPlayer",
+        tier=4,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=150,
+        categories=("Echoing Cry",),
+        tags=("Support", "Warcry", "AoE", "Conditional"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Warcry",),
+        support_exclude_skill_types=(
+            "HasUsageCondition",
+            "SupportedByEchoingCry",
+            "NOT",
+            "AND",
+            "CannotHaveUsageCondition",
+        ),
+    ),
+    GemMeta(
+        name="Meginord's Pride",
+        metadata_id="Metadata/Items/Gem/SupportGemMeginordsPride",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemMeginordsPride",
+            "Metadata/Items/Gems/SkillGemMeginordsPrideSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:12156-12175,sup_str.lua:SupportMeginordsPridePlayer",
+        tier=None,
+        min_level=1,
+        req_level=65,
+        cost_multiplier_pct=100,
+        categories=("Meginord's Pride",),
+        tags=("Support", "Lineage", "Attack", "Melee"),
+        is_lineage=True,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Melee", "Attack", "AND"),
+        support_exclude_skill_types=(
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "CanGainGlory",
+            "SupportedByMeginordLineage",
+            "NOT",
+            "AND",
+        ),
+    ),
+    GemMeta(
+        name="Heightened Charges",
+        metadata_id="Metadata/Items/Gem/SupportGemTwofold",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemTwofold",
+            "Metadata/Items/Gems/SkillGemHeightenedChargesSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:16543-16559,sup_dex.lua:SupportHeightenedChargesPlayer",
+        tier=2,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=115,
+        categories=("Heightened Charges",),
+        tags=("Support",),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=5,
+        support_req_int=0,
+        support_require_skill_types=("ConsumesCharges",),
+    ),
+    GemMeta(
+        name="Ancestral Call I",
+        metadata_id="Metadata/Items/Gem/SupportGemAncestralCall",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemAncestralCall",
+            "Metadata/Items/Gems/SkillGemAncestralCallSupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15826-15845,sup_str.lua:SupportAncestralCallPlayer",
+        tier=4,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=120,
+        categories=("Boosted Strike",),
+        tags=("Support", "Attack", "Melee", "Strike"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Strike", "SpecialAncestralBoost"),
+        support_exclude_skill_types=(
+            "CannotSpiritStrike",
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "HasUsageCondition",
+            "IsTempestBell",
+            "NOT",
+            "AND",
+        ),
+    ),
+    GemMeta(
+        name="Ancestral Call II",
+        metadata_id="Metadata/Items/Gem/SupportGemAncestralCallTwo",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemAncestralCallTwo",
+            "Metadata/Items/Gems/SkillGemAncestralCallSupportTwo",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15846-15865,sup_str.lua:SupportAncestralCallPlayerTwo",
+        tier=5,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=120,
+        categories=("Boosted Strike",),
+        tags=("Support", "Attack", "Melee", "Strike"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Strike", "SpecialAncestralBoost"),
+        support_exclude_skill_types=(
+            "CannotSpiritStrike",
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "HasUsageCondition",
+            "IsTempestBell",
+            "NOT",
+            "AND",
+        ),
     ),
     GemMeta(
         name="Withering Presence",
@@ -2518,10 +2823,14 @@ def validate_skill_bar_legality(
             supports_breachlords_rift = norm_sm == "breachlord's rift" and (
                 type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
             )
+            supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
+                type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
+            )
             supports_meta_host = bool(
                 supports_leveled_skill
                 or supports_unrestricted_ggpk
                 or supports_breachlords_rift
+                or supports_magnetic_remnants
                 or (gm.supported_by and norm_sm in gm.supported_by)
             )
             if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
