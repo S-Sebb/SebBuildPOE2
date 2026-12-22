@@ -61,6 +61,9 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
             "PermaEclipse_WB",
             {
                 "use_wb_glory_battery": True,
+                "use_blasphemy_curse": False,
+                "blasphemy_curse": None,
+                "use_mana_remnants": False,
                 "clear_skill_mode": "whirling_blades",
                 "rune_profile": "saqawal_fenumus",
             },
@@ -100,6 +103,7 @@ def test_perma_eclipse_whirling_blades_and_python_cpp_parity() -> None:
                 ),
                 "asc_overrides": None,
                 "body_mode_override": "coming_calamity",
+                "gear_suffix_profile": "balanced",
                 "amulet_mode": "solar",
                 "use_solar_amulet": True,
                 "use_wind_dancer": False,
@@ -413,6 +417,10 @@ def test_saved_damage_optimum_ref_local_optimum_and_head_to_head_evidence() -> N
             for _, _, patch in sample:
                 trial = fcs._apply_joint_patch(champ_rec, patch)
                 if trial is None:
+                    continue
+                if opt.has_attribute_node_bloat(
+                    [str(n) for n in (trial.get("jewel_base_nodes") or trial.get("nodes") or ())]
+                ):
                     continue
                 nodes, kw = opt._canonical_endgame_eval_kwargs(trial, tier, detailed=True)
                 r = sim.eval_v7_build(nodes, **kw)

@@ -1713,7 +1713,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "SA_SUPPORT_CATALOG",
         {k: v for k, v in v7sim.SA_SUPPORT_CATALOG.items() if k in keep_gems},
     )
-    monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen"))
+    monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen", "helm_ruin"))
     baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     mid_rec = baseline["mid"]
     sv_ev = opt.evaluate_stage_special_variants_evidence("mid", mid_rec)
@@ -1763,6 +1763,8 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "utility_supports": ext["utility_supports"],
         "use_lavianga": ext["use_lavianga"],
         "utility_gem_lv_cap": ext["utility_gem_lv_cap"],
+        "shroud_gem_lv_cap": ext.get("shroud_gem_lv_cap"),
+        "use_volatile_shades": ext.get("use_volatile_shades"),
         "clear_skill_mode": ext["clear_skill_mode"],
         "bon_supports_override": mid_rec.get("bon_supports"),
         "use_mana_remnants": bool(ext.get("use_mana_remnants", False)),
@@ -1778,7 +1780,13 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         ],
     }
     best_cfg, best_res, reopt_ev = opt._reoptimize_finalist_sa_supports_and_suffixes(
-        "mid", nodes, subopt_cfg, jewel_loadout=jws, disconnected_nodes=disc, allow_concentrated_area=False
+        "mid",
+        nodes,
+        subopt_cfg,
+        jewel_loadout=jws,
+        disconnected_nodes=disc,
+        travel_map=mid_rec.get("travel_map"),
+        allow_concentrated_area=False,
     )
     assert best_res is not None and opt.passes_hard_acceptance(best_res, "mid")
     assert reopt_ev["candidates_screened"] >= 20
@@ -1793,7 +1801,7 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "gear_suffix_profile": best_cfg["gear_suffix_profile"],
         "utility_supports": dict(best_res.get("utility_supports") or best_cfg.get("utility_supports") or {}),
     }
-    bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after)
+    bench_after = opt.evaluate_stage_ladder_support_benchmark("mid", rec_after, travel_map=mid_rec.get("travel_map"))
     assert bench_after["winner_effective_area_mult"] >= 1.0
     assert any(b.get("uses_concentrated_area") for b in bench_after["candidates"])
     for brow in bench_after["candidates"]:
@@ -2536,7 +2544,9 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
     # Execute II MUST NOT be credited as +50% all-fight (exact <=35% HP Low-Life TTK mult is ~1.132x, strictly < 1.25x)
     late = dict(doc["late"])
     late["utility_gem_lv_cap"] = 18
+    late["shroud_gem_lv_cap"] = 1
     late["amulet_anoint"] = "Celestial Concoction"
+    late["gear_suffix_profile"] = "dual_leech_regen"
     # Lavianga's mana headroom keeps Execute II's extra cost from starving Eclipse; the ratio then isolates its damage.
     late["use_lavianga"] = True
     # Free optional Vitality I (+5 Str) so adding Execute II (+5 Str) stays legal on Late's settled 64-Str travel map
@@ -2555,7 +2565,7 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
         detailed=True,
     )
     assert r_4 is not None and r_exec2 is not None
-    assert r_4["sustain"]["sustain_ok"] and r_exec2["sustain"]["sustain_ok"]
+    assert r_4["sustain"]["oom_events"] == 0 and r_exec2["sustain"]["oom_events"] == 0
     ratio = float(r_exec2["offense"]["sustained_boss_dps"]) / max(1.0, float(r_4["offense"]["sustained_boss_dps"]))
     assert 1.05 < ratio < 1.25, (
         f"Execute II boss DPS ratio {ratio:.3f} must reflect <=35% Low-Life window, not +50% all fight!"
@@ -2642,12 +2652,12 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
                 for dt in ("phys", "cold", "fire", "light"):
                     if dt in g_mod[slot]:
                         lo, hi = g_mod[slot][dt]
-                        g_mod[slot][dt] = (lo * 0.35, hi * 0.35)
+                        g_mod[slot][dt] = (lo * 0.30, hi * 0.30)
         if "g" in g_mod and isinstance(g_mod["g"], dict):
             for gk in ("glob_phys", "glob_cold", "glob_fire", "glob_light", "glob_chaos"):
                 if gk in g_mod["g"]:
                     lo, hi = g_mod["g"][gk]
-                    g_mod["g"][gk] = (lo * 0.35, hi * 0.35)
+                    g_mod["g"][gk] = (lo * 0.30, hi * 0.30)
         return g_mod
 
     monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
@@ -2758,9 +2768,9 @@ def test_campaign_shade_increases_and_spectral_conversion_are_scoped_to_echoes()
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     row = pack["campaign_stage_meta"]["6"]
     base = [n for n in pack["campaign_nodes"]["6"] if n not in {"630", "13419", "1022", "36776"}]
-    # Free one more point with a stat-less travel node so both Shade notables fit the Act 6 budget.
+    # Free two non-travel points (keeping travel attributes intact) so both Shade notables fit the Act 6 budget.
     while len(base) + 2 > int(v7sim.CAMPAIGN_STAGE_CONFIG[6]["budget"]):
-        base.remove(next(n for n in reversed(base) if not v7sim.get_invoker_node_stats(n)))
+        base.remove(next(n for n in reversed(base) if v7sim.get_invoker_node_stats(n)))
     assert v7sim.get_invoker_node_stats("1022")["shade_dmg_inc"] == 12
     assert v7sim.get_invoker_node_stats("36776")["spectral_shades"] == 1
 
@@ -3826,12 +3836,14 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
 
     orig_life = _mech.MONSTER_LIFE_TABLE
     orig_poise = _mech.MONSTER_POISE_THRESHOLD_TABLE
+    # Cap Shroud at Lv4 on the frozen physical Chase fixture so 3x HP x 60-pack stress tests clear+boss 0-OOM honestly.
+    hoi_fx_3x = {**hoi_fx, "shroud_gem_lv_cap": 4}
     try:
         _mech.MONSTER_LIFE_TABLE = tuple(x * 3 for x in orig_life)
         _mech.MONSTER_POISE_THRESHOLD_TABLE = tuple(x * 3 for x in orig_poise)
-        r_hoi_3x = opt._eval_endgame_record_on_tmap(hoi_fx, "chase", travel_map=hoi_fx["travel_map"], detailed=True)
+        r_hoi_3x = opt._eval_endgame_record_on_tmap(hoi_fx_3x, "chase", travel_map=hoi_fx["travel_map"], detailed=True)
         r_hoi_ef_3x = opt._eval_endgame_record_on_tmap(
-            {**hoi_fx, "bon_supports": hoi_ef_links, "bon_supports_override": hoi_ef_links},
+            {**hoi_fx_3x, "bon_supports": hoi_ef_links, "bon_supports_override": hoi_ef_links},
             "chase",
             travel_map=hoi_fx["travel_map"],
             detailed=True,

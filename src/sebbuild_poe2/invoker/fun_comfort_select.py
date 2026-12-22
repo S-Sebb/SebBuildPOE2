@@ -23,6 +23,7 @@ from __future__ import annotations
 import copy
 import functools
 import itertools
+import multiprocessing as _mp
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
@@ -31,6 +32,13 @@ from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
+
+
+def _in_worker_process() -> bool:
+    """Return True when already executing inside a worker process (prevents nested ProcessPool oversubscription)."""
+    return _mp.current_process().name != "MainProcess"
+
+
 from sebbuild_poe2.invoker import ehp_gate
 from sebbuild_poe2.invoker import sim as v7sim
 
@@ -728,6 +736,7 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
             else res.get("clear_avg_swings_per_pack", 12.0)
         ),
         "min_mana_pct": float(sust.get("min_mana_pct") or 0.0),
+        "clear_min_mana_pct": float(sust.get("clear_min_mana_pct") or 0.0),
         "budget_prov_div": budget_prov,
         "metrics": metrics,
     }
@@ -811,7 +820,7 @@ def _eval_batch(
     if executor is not None and len(tasks) > 1:
         rows = list(executor.map(_compact_eval_worker, tasks, chunksize=chunk))
     else:
-        n_w = default_max_workers(workers)
+        n_w = 1 if _in_worker_process() else default_max_workers(workers)
         if n_w > 1 and len(tasks) > 1:
             with make_process_pool(min(n_w, len(tasks))) as ex:
                 rows = list(ex.map(_compact_eval_worker, tasks, chunksize=chunk))
@@ -1263,7 +1272,14 @@ def _generate_deep_skill_archetype_seeds(
                     ),
                 )
             )
-    _pe_slot_free = {"use_blink": False, "use_wind_dancer": False, "use_ghost_dance": False}
+    _pe_slot_free = {
+        "use_blink": False,
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "use_blasphemy_curse": False,
+        "blasphemy_curse": None,
+        "shroud_gem_lv_cap": 1,
+    }
     out.append(
         (
             "p0_invoker_perma_eclipse_bon",
@@ -2429,6 +2445,8 @@ _COMFORT_SA_SWAP_ADDS: frozenset[str] = frozenset(
     {
         "Volatile Shades",
         "Overabundance II",
+        "Ice Bite II",
+        "Execute II",
         "Rapid Attacks II",
         "Magnified Area II",
         "Close Combat II",
@@ -3333,8 +3351,42 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         out.append(("bv", "bv_on", {"use_blade_vortex": True}))
     if bool(rec.get("use_blade_vortex", False)):
         out.append(("bv", "bv_off", {"use_blade_vortex": False}))
+    us_cur_vol = dict(rec.get("utility_supports") or {})
     out.append(("vol", "vol_shroud_on", {"use_volatile_shades": True}))
     out.append(("vol", "vol_shroud_off", {"use_volatile_shades": False}))
+    out.append(("vol", "vol_shroud_on_cap4", {"use_volatile_shades": True, "shroud_gem_lv_cap": 4}))
+    out.append(("vol", "vol_shroud_on_cap1", {"use_volatile_shades": True, "shroud_gem_lv_cap": 1}))
+    out.append(
+        (
+            "vol",
+            "vol_shroud_on_eff2",
+            {"use_volatile_shades": True, "utility_supports": {**us_cur_vol, "shroud_eff": "eff2"}},
+        )
+    )
+    us_noeff_sh = {**us_cur_vol, "shroud_eff": "none", "shroud_cdr": True}
+    for _shc_m in (1, 4, 7, 9, 10, 12, 14, 16, 18, 20, None):
+        out.append(("vol", f"shroud_cap_{_shc_m}", {"shroud_gem_lv_cap": _shc_m}))
+    for _shc_ne in (1, 4, 9, 14, 16, 20, None):
+        out.append(
+            ("vol", f"shroud_cap_{_shc_ne}_noeff", {"shroud_gem_lv_cap": _shc_ne, "utility_supports": us_noeff_sh})
+        )
+    _cur_bon_ef = list(rec.get("bon_supports") or ())
+    if str(rec.get("clear_skill_mode") or "") == "blade_of_night" and "Elemental Focus" in _cur_bon_ef:
+        # Dropping Elemental Focus from BoN unlocks ailments/Mana Remnants during clear so higher Shroud caps stay 0-OOM!
+        _bon_no_ef = [s for s in _cur_bon_ef if s != "Elemental Focus"]
+        for _shc_ef in (None, 20, 18, 16, 14):
+            out.append(
+                (
+                    "vol",
+                    f"bon_drop_ef_shcap_{_shc_ef}",
+                    {
+                        "bon_supports": list(_bon_no_ef),
+                        "bon_supports_override": list(_bon_no_ef),
+                        "shroud_gem_lv_cap": _shc_ef,
+                    },
+                )
+            )
+    out.append(("vol", "shroud_eff2", {"utility_supports": {**us_cur_vol, "shroud_eff": "eff2"}}))
     if tier == "late":
         out.append(("flask", "lavianga_on", {"use_lavianga": True}))
         out.append(("flask", "lavianga_off", {"use_lavianga": False}))
@@ -3417,7 +3469,16 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
 def _tree_swap_moves(
     rec: Mapping[str, Any], *, include_cycle_nodes: bool = False
 ) -> list[tuple[str, str, dict[str, Any]]]:
-    """Legal 1-for-1 passive swaps (connected, bloat-free, jewel sockets kept) around ``rec``."""
+    """Legal 1-for-1 passive swaps (connected, bloat-free, jewel sockets kept) around ``rec``.
+
+    Includes BOTH:
+    1) Standard removals (deg-1 leaves, plus non-articulation cycle nodes when ``include_cycle_nodes=True``)
+       paired with any non-attribute frontier neighbor of ``base - {rem}``.
+    2) Reconnecting bridge replacements: removing an articulation node ``rem`` whose removal splits
+       ``(base - {rem}) | {START_ID}`` into ``k >= 2`` components and replacing it with any node ``add``
+       adjacent to every component so ``(base - {rem}) | {add}`` stays connected (e.g., ``8975 -> 4157``,
+       ``8975 -> 32545``, ``8975 -> 21336``).
+    """
     from sebbuild_poe2.invoker import optimizer as opt
 
     v10 = opt.v10
@@ -3425,26 +3486,69 @@ def _tree_swap_moves(
     if not base:
         return []
     disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
-    full = base | {v10.START_ID}
+    root = v10.START_ID
+    adj = v10.ADJ
+    full = base | {root}
     out: list[tuple[str, str, dict[str, Any]]] = []
-    leaves = sorted(
-        (
-            n
-            for n in base
-            if n not in v10.JEWEL_NODES
-            and (
-                sum(1 for w in v10.ADJ.get(n, ()) if w in full) <= 1
-                or (include_cycle_nodes and _connected_from_root(base - {n}, v10.START_ID, v10.ADJ))
-            )
-        ),
-        key=int,
-    )
+    seen_pairs: set[tuple[str, str]] = set()
+    leaves: list[str] = []
+    for n in sorted(base, key=int):
+        if n in v10.JEWEL_NODES:
+            continue
+        deg_n = sum(1 for w in adj.get(n, ()) if w in full)
+        if deg_n <= 1:
+            leaves.append(n)
+            continue
+        rest = base - {n}
+        rest_full = rest | {root}
+        # Find connected components of rest_full; if 1 component, n is a cycle node; if >=2, n is a bridge node.
+        unvisited = set(rest_full)
+        comps: list[set[str]] = []
+        while unvisited:
+            start = next(iter(unvisited))
+            comp = {start}
+            stack = [start]
+            unvisited.remove(start)
+            while stack:
+                u = stack.pop()
+                for w in adj.get(u, ()):
+                    if w in unvisited:
+                        unvisited.remove(w)
+                        comp.add(w)
+                        stack.append(w)
+            comps.append(comp)
+        if len(comps) == 1:
+            if include_cycle_nodes:
+                leaves.append(n)
+            continue
+        # Bridge node `n`: any replacement `add` adjacent to ALL components reconnects the tree cleanly!
+        cand_adds: set[str] | None = None
+        for comp in comps:
+            ext: set[str] = set()
+            for u in comp:
+                for w in adj.get(u, ()):
+                    if w not in rest_full and w != n and w not in disc:
+                        ext.add(w)
+            cand_adds = ext if cand_adds is None else (cand_adds & ext)
+            if not cand_adds:
+                break
+        if cand_adds:
+            for add in sorted(cand_adds, key=int):
+                nd = v10.RAW_NODES.get(add) or {}
+                if (
+                    nd.get("stats")
+                    and not nd.get("ascendancyName")
+                    and add in opt._SORTED_ADJ_KEYS
+                    and (n, add) not in seen_pairs
+                ):
+                    seen_pairs.add((n, add))
+                    out.append((f"tree:{n}", f"tree_{n}_{add}", {"_tree_swap": (n, add)}))
     for leaf in leaves:
         rest = base - {leaf}
-        rest_full = rest | {v10.START_ID}
+        rest_full = rest | {root}
         adds: set[str] = set()
         for u in rest_full:
-            for w in v10.ADJ.get(u, ()):
+            for w in adj.get(u, ()):
                 # A newly added Attribute node is never needed for connectivity (``rest`` is already connected), so
                 # it is always dead / cycle Attribute bloat: skip it without running the full bloat scan.
                 if w in rest_full or w == leaf or w in disc or w in v10.ATTR_NODES:
@@ -3454,7 +3558,9 @@ def _tree_swap_moves(
                     adds.add(w)
         # Attribute-bloat of each swapped tree is audited in the parallel evaluation worker (``tree_audit``).
         for add in sorted(adds, key=int):
-            out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
+            if (leaf, add) not in seen_pairs:
+                seen_pairs.add((leaf, add))
+                out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
     return out
 
 
@@ -3647,7 +3753,7 @@ def _tree_pair_extension_moves(
         return []
     top_exts = sorted(ext_map, key=lambda k: (-ext_map[k], int(k[1]), int(k[0])))[:12]
     clear_speed_exts: list[tuple[str, str]] = []
-    if objective in ("clear", "fun") and ms_aoe_exts:
+    if objective in ("clear", "fun", "fun_score") and ms_aoe_exts:
         clear_speed_exts = sorted(ms_aoe_exts, key=lambda k: (-ms_aoe_exts[k], int(k[1]), int(k[0])))[:4]
         for k_ms in clear_speed_exts:
             if k_ms not in top_exts:
@@ -3787,8 +3893,18 @@ def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptim
     if objective == "clear":
         return float(m.clear_dps)
     assert ref is not None
-    if fc.compute_fun_comfort_score(m, ref)["passes_fun_gate"] < 0.5:
+    sc = fc.compute_fun_comfort_score(m, ref)
+    if sc["passes_fun_gate"] < 0.5:
         return -1.0
+    if objective == "fun_score":
+        # Once both >= 75% damage floors pass AND `shroud_eff == "none"` (required by the shipped endgame
+        # acceptance gate in `optimizer.py`), optimize the exact fun-comfort total score; below the floor or
+        # while still carrying `shroud_eff != "none"`, return min(boss_ratio, clear_ratio) in [0, 0.99) so
+        # finalists climb onto legal `shroud_eff="none"` >=75% builds in the >1.0 fun-score regime.
+        _sh_eff = str(((row.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none")
+        if _sh_eff == "none" and fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref):
+            return 1.0 + float(sc["total"])
+        return min(0.99, min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps))
     return min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps)
 
 
@@ -3985,16 +4101,16 @@ def _joint_coordinate_ascent(
             base_v = _objective_value(f_row, obj, ref)
             better = sorted(
                 (
-                    (_objective_value(r, obj, ref), r["sig"], r)
+                    (_objective_value(r, obj, ref), round(float(r.get("clear_min_mana_pct", 0.0)), 1), r["sig"], r)
                     for r in (*rows, *combo_rows)
                     if str(r["origin"]).startswith(pref)
                 ),
-                key=lambda x: (-x[0], x[1]),
+                key=lambda x: (-x[0], -x[1], x[2]),
             )
             better = [x for x in better if x[0] > base_v + 1e-12 * abs(base_v)]
             if better:
-                final_rows[(lineage[f_idx], obj)] = better[0][2]
-            children.extend((obj, lineage[f_idx], v, sg, rw) for v, sg, rw in better[:beam])
+                final_rows[(lineage[f_idx], obj)] = better[0][3]
+            children.extend((obj, lineage[f_idx], v, sg, rw) for v, _cm, sg, rw in better[:beam])
         if not children:
             break
         children.sort(key=lambda x: (x[0], -x[2], x[3]))
@@ -5737,7 +5853,7 @@ def select_tier_fun_comfort(
     class_stats: dict[str, dict[str, int]] = {
         asc: {"attempted": 0, "accepted": 0, "rejected": 0} for asc in MONK_ASCENDANCIES
     }
-    n_pool_w = default_max_workers(workers)
+    n_pool_w = 1 if _in_worker_process() else default_max_workers(workers)
     # Raw damage of every candidate rejected by acceptance / budget (any pass), so the joint ascent can pair a
     # previously rejected Mana-starved move with a repairing move even if an earlier pass evaluated it first.
     rej_all: list[dict[str, Any]] = []
@@ -6228,32 +6344,65 @@ def select_tier_fun_comfort(
         verified_ref_vals: dict[str, float] = {"boss": 0.0, "clear": 0.0}
 
         def _ascent_verify_reference_champions(tag_prefix: str) -> bool:
-            _, cur_boss_ch, cur_clear_ch = _build_ref(all_legal)
-            ref_starts: list[tuple[dict[str, Any], str]] = []
-            for ch_row, ch_obj, _ch_val in (
-                (cur_boss_ch, "boss", float(cur_boss_ch["metrics"].boss_dps)),
-                (cur_clear_ch, "clear", float(cur_clear_ch["metrics"].clear_dps)),
-            ):
-                if (ch_row["sig"], ch_obj) not in verified_ref_sigs:
-                    ref_starts.append((ch_row, ch_obj))
-            if not ref_starts:
+            _, init_boss_ch, init_clear_ch = _build_ref(all_legal)
+            prev_boss = float(init_boss_ch["metrics"].boss_dps)
+            prev_clear = float(init_clear_ch["metrics"].clear_dps)
+            any_ran = False
+            for _ref_it in range(6):
+                _, cur_boss_ch, cur_clear_ch = _build_ref(all_legal)
+                ref_starts: list[tuple[dict[str, Any], str]] = []
+                for ch_row, ch_obj in ((cur_boss_ch, "boss"), (cur_clear_ch, "clear")):
+                    if (ch_row["sig"], ch_obj) not in verified_ref_sigs:
+                        ref_starts.append((ch_row, ch_obj))
+                if not ref_starts:
+                    break
+                any_ran = True
+                _joint_coordinate_ascent(
+                    t,
+                    ref_starts,
+                    tag=f"{tag_prefix}_i{_ref_it}",
+                    rounds=4,
+                    eval_fn=_eval_into_pool,
+                    beam=1,
+                    max_frontier_per_objective=1,
+                    include_cycle_nodes=True,
+                    include_pair_extensions=True,
+                )
+                # Mark ONLY champions whose own full 1-move neighbourhood was actually expanded above.
+                # Any new champion discovered during ascent or the Shroud sweep remains unverified and is
+                # expanded on the next iteration until both Boss & Clear references are strict 1-move optima!
+                for ch_row, ch_obj in ref_starts:
+                    verified_ref_sigs.add((ch_row["sig"], ch_obj))
+                # Exact dense sweep over all legal `shroud_gem_lv_cap` levels (1..20 + None, both with and without
+                # BoN Elemental Focus) on the boss reference champion so the Boss DamageOptimumRef is never undercut
+                # by skipped intermediate Shroud levels or BoN Elemental Focus suppressing Mana Remnants.
+                _, _bc_pre_sh, _ = _build_ref(all_legal)
+                _bc_rec_sh = _bc_pre_sh["rec"]
+                _bc_bon_sh = list(_bc_rec_sh.get("bon_supports") or ())
+                _bc_bon_opts: list[tuple[str, list[str] | None]] = [("cur", None)]
+                if (
+                    str(_bc_rec_sh.get("clear_skill_mode") or "") == "blade_of_night"
+                    and "Elemental Focus" in _bc_bon_sh
+                ):
+                    _bc_bon_opts.append(("noef", [s for s in _bc_bon_sh if s != "Elemental Focus"]))
+                _sh_ref_cands: list[tuple[str, dict[str, Any]]] = []
+                for _blbl_sh, _bval_sh in _bc_bon_opts:
+                    for _shc_ref in (*range(1, 21), None):
+                        _p_sh_ref: dict[str, Any] = {"shroud_gem_lv_cap": _shc_ref}
+                        if _bval_sh is not None:
+                            _p_sh_ref["bon_supports"] = list(_bval_sh)
+                            _p_sh_ref["bon_supports_override"] = list(_bval_sh)
+                        _sh_ref_cands.append(
+                            (
+                                f"{tag_prefix}_i{_ref_it}_shcap_{_blbl_sh}_{_shc_ref}",
+                                _apply_patch(_bc_rec_sh, _p_sh_ref),
+                            )
+                        )
+                if _sh_ref_cands:
+                    _eval_into_pool(_sh_ref_cands)
+            if not any_ran:
                 return False
-            prev_boss = float(cur_boss_ch["metrics"].boss_dps)
-            prev_clear = float(cur_clear_ch["metrics"].clear_dps)
-            _joint_coordinate_ascent(
-                t,
-                ref_starts,
-                tag=tag_prefix,
-                rounds=4,
-                eval_fn=_eval_into_pool,
-                beam=1,
-                max_frontier_per_objective=1,
-                include_cycle_nodes=True,
-                include_pair_extensions=True,
-            )
             _, new_boss_ch, new_clear_ch = _build_ref(all_legal)
-            verified_ref_sigs.add((new_boss_ch["sig"], "boss"))
-            verified_ref_sigs.add((new_clear_ch["sig"], "clear"))
             verified_ref_vals["boss"] = max(verified_ref_vals["boss"], float(new_boss_ch["metrics"].boss_dps))
             verified_ref_vals["clear"] = max(verified_ref_vals["clear"], float(new_clear_ch["metrics"].clear_dps))
             return float(new_boss_ch["metrics"].boss_dps) > prev_boss * (1.0 + 1e-9) or float(
@@ -6359,7 +6508,193 @@ def select_tier_fun_comfort(
         has_p3_winner = bool(p3_winners)
         tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.752
         ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
-        if not has_p3_winner or ref_shifted or tight_headroom:
+
+        def _seed_invoker_hybrids(tag_prefix: str) -> None:
+            """Seed balanced Invoker hybrid candidates (combining Invoker's top Boss & Clear champions +
+            budget-safe 2-mod jewel variants and 5-link Close Combat II BoN setups) so coherent-ascendancy
+            Invoker always gets a fair shot to clear >=75% of BOTH global Boss & Clear references."""
+            _inv_all = [r for r in all_legal if r["ascendancy"] == "invoker"]
+            if not _inv_all:
+                return
+            _inv_bc = max(
+                _inv_all,
+                key=lambda r: (float(r["metrics"].boss_dps), float(r["metrics"].clear_dps), float(r["score"])),
+            )
+            _inv_cc = max(
+                _inv_all,
+                key=lambda r: (float(r["metrics"].clear_dps), float(r["metrics"].boss_dps), float(r["score"])),
+            )
+            _inv_hybs: list[tuple[str, dict[str, Any]]] = []
+            _c_bon = list(_inv_cc["rec"].get("bon_supports") or ())
+            _bc_base_n = list(_inv_bc["rec"].get("jewel_base_nodes") or _inv_bc["rec"].get("nodes") or ())
+            _bc_socks = sorted((str(n) for n in _bc_base_n if str(n) in opt.v10.JEWEL_NODES), key=int)
+            _inv_asc_bgst = next(
+                (a for a in opt.ENUMERATED_ASCENDANCIES if a.get("key") == "asc_blizzard_grace_sunder_thunder"),
+                None,
+            )
+            _hyb_ascs: list[tuple[str, dict[str, Any]]] = [
+                (
+                    "casc",
+                    {
+                        "ascendancy_key": _inv_cc["rec"].get("ascendancy_key"),
+                        "asc_nodes": list(_inv_cc["rec"].get("asc_nodes") or ()),
+                        "asc_overrides": dict(_inv_cc["rec"].get("asc_overrides") or {}),
+                    },
+                )
+            ]
+            if _inv_asc_bgst is not None and _inv_asc_bgst.get("key") != _inv_cc["rec"].get("ascendancy_key"):
+                _hyb_ascs.append(
+                    (
+                        "bgst",
+                        {
+                            "ascendancy_key": _inv_asc_bgst["key"],
+                            "asc_nodes": list(_inv_asc_bgst["asc_nodes"]),
+                            "asc_overrides": dict(_inv_asc_bgst["asc_overrides"]),
+                        },
+                    )
+                )
+            _cc_jws_raw = _inv_cc["rec"].get("jewel_loadout") or ()
+            _jw_variants: list[tuple[str, list[dict[str, Any]] | None]] = [("basejw", None)]
+            if _cc_jws_raw and len(_cc_jws_raw) == len(_bc_socks):
+                _remapped_cc = []
+                for _jw_it, _snid in zip(_cc_jws_raw, _bc_socks, strict=True):
+                    _jwc = copy.deepcopy(_jw_it)
+                    _jwc["socket_nid"] = _snid
+                    _remapped_cc.append(_jwc)
+                _jw_variants.append(("cjw", _remapped_cc))
+            _bc_jws_raw = _inv_bc["rec"].get("jewel_loadout") or ()
+            _bc2m_jws: list[dict[str, Any]] | None = None
+            if _bc_jws_raw:
+                _jws_2m = copy.deepcopy(list(_bc_jws_raw))
+                for _jwi in _jws_2m:
+                    if _jwi.get("family") == "standard_rare" and len(_jwi.get("mods") or ()) >= 3:
+                        _jwi["mods"] = [m for m in _jwi["mods"] if m.get("stat_key") != "inc_dagger"][:2]
+                        if len(_jwi["mods"]) == 2:
+                            _bc2m_jws = _jws_2m
+                            _jw_variants.append(("bc2m", _jws_2m))
+                        break
+            if _c_bon:
+                _inv_hybs.append(
+                    (
+                        f"{tag_prefix}_bc_cbon",
+                        _apply_patch(
+                            _inv_bc["rec"],
+                            {
+                                "bon_supports": list(_c_bon),
+                                "bon_supports_override": list(_c_bon),
+                                "shroud_gem_lv_cap": 1,
+                            },
+                        ),
+                    )
+                )
+                for _albl, _apatch in _hyb_ascs:
+                    for _jlbl, _jval in _jw_variants:
+                        for _sh_v in (1, None):
+                            _p_hyb: dict[str, Any] = {
+                                "bon_supports": list(_c_bon),
+                                "bon_supports_override": list(_c_bon),
+                                **_apatch,
+                                "shroud_gem_lv_cap": _sh_v,
+                            }
+                            if _jval is not None:
+                                _p_hyb["jewel_loadout"] = copy.deepcopy(_jval)
+                            _inv_hybs.append(
+                                (f"{tag_prefix}_{_albl}_{_jlbl}_{_sh_v}", _apply_patch(_inv_bc["rec"], _p_hyb))
+                            )
+            # Balanced 5-link Invoker BoN setups (Close Combat II + Elemental Focus + Blazing Critical /
+            # Rapid Attacks II) paired with key balanced-clear levers + budget-safe 2-mod jewel downgrade.
+            _bon5_jw_opts: list[tuple[str, list[dict[str, Any]] | None]] = [("basejw", None)]
+            if _bc2m_jws is not None:
+                _bon5_jw_opts.append(("bc2m", _bc2m_jws))
+            for _albl, _apatch in _hyb_ascs:
+                for _jlbl, _jval in _bon5_jw_opts:
+                    for _blbl, _bon5 in (
+                        (
+                            "cc2efbc",
+                            [
+                                "Magnified Area II",
+                                "Elemental Armament II",
+                                "Close Combat II",
+                                "Elemental Focus",
+                                "Blazing Critical",
+                            ],
+                        ),
+                        (
+                            "cc2efra",
+                            [
+                                "Magnified Area II",
+                                "Elemental Armament II",
+                                "Close Combat II",
+                                "Elemental Focus",
+                                "Rapid Attacks II",
+                            ],
+                        ),
+                    ):
+                        for _llbl, _lpatch in (
+                            ("base", {}),
+                            ("helm_crit", {"gear_suffix_profile": "helm_crit"}),
+                            ("overwhelm", {"amulet_anoint": "Overwhelming Strike"}),
+                            (
+                                "bv",
+                                {
+                                    "use_blade_vortex": True,
+                                    "use_blasphemy_curse": False,
+                                    "blasphemy_curse": None,
+                                },
+                            ),
+                            (
+                                "helm_crit_blink",
+                                {
+                                    "gear_suffix_profile": "helm_crit",
+                                    "use_blink": True,
+                                    "blink_quality": 20,
+                                    "blink_support_mode": "cdr2",
+                                    "use_blasphemy_curse": False,
+                                    "blasphemy_curse": None,
+                                    "use_wind_dancer": False,
+                                },
+                            ),
+                        ):
+                            _p_b5: dict[str, Any] = {
+                                "clear_skill_mode": "blade_of_night",
+                                "use_shadow_extraction": False,
+                                "use_ethereal_knives": False,
+                                "bon_supports": list(_bon5),
+                                "bon_supports_override": list(_bon5),
+                                **_apatch,
+                                "shroud_gem_lv_cap": 1,
+                                **_lpatch,
+                            }
+                            if _jval is not None:
+                                _p_b5["jewel_loadout"] = copy.deepcopy(_jval)
+                            _inv_hybs.append(
+                                (f"{tag_prefix}_{_albl}_{_jlbl}_{_blbl}_{_llbl}", _apply_patch(_inv_bc["rec"], _p_b5))
+                            )
+            _inv_hybs.append(
+                (
+                    f"{tag_prefix}_cc_bsa_basc",
+                    _apply_patch(
+                        _inv_cc["rec"],
+                        {
+                            "sa_supports_override": list(
+                                _inv_bc["rec"].get("sa_supports_override") or _inv_bc["rec"].get("supports_list") or ()
+                            ),
+                            "supports_list": list(
+                                _inv_bc["rec"].get("sa_supports_override") or _inv_bc["rec"].get("supports_list") or ()
+                            ),
+                            "ascendancy_key": _inv_bc["rec"].get("ascendancy_key"),
+                            "asc_nodes": list(_inv_bc["rec"].get("asc_nodes") or ()),
+                            "asc_overrides": dict(_inv_bc["rec"].get("asc_overrides") or {}),
+                            "shroud_gem_lv_cap": 1,
+                        },
+                    ),
+                )
+            )
+            if _inv_hybs:
+                _eval_into_pool(_inv_hybs)
+
+        has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
+        if not has_p3_winner or not has_inv_winner or ref_shifted or tight_headroom:
             # First try direct fun-preserving upgrades on any 4/7 floor-passers (e.g. boots_rare -> rare_legacy_trampletoe,
             # Headhunter, Belmund's Bane, or Blink) before Pass 3b ascent so high-DPS 4/7 builds can immediately unlock 5/7!
             if not has_p3_winner:
@@ -6415,12 +6750,25 @@ def select_tier_fun_comfort(
                         and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
                     ]
                     has_p3_winner = bool(p3_winners)
+                    has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
+            if not has_inv_winner:
+                _seed_invoker_hybrids("inv_hyb")
+                ref_p3b = _live_ref()
+                p3_winners = [
+                    r
+                    for r in all_legal
+                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                ]
+                has_p3_winner = bool(p3_winners)
+                has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
             fun_p3b = [
                 r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
             ]
             rec_starts: list[tuple[dict[str, Any], str]] = []
             seen_rec_sigs: set[str] = set()
-            max_rec_starts = 5 if not has_p3_winner else 2
+            need_deep_fd2 = (not has_p3_winner) or (not has_inv_winner)
+            max_rec_starts = 5 if need_deep_fd2 else 2
 
             def _add_rec_start(row: dict[str, Any] | None) -> None:
                 if row is not None and row["sig"] not in seen_rec_sigs and len(rec_starts) < max_rec_starts:
@@ -6428,6 +6776,27 @@ def select_tier_fun_comfort(
                     rec_starts.append((row, "fun"))
 
             if fun_p3b:
+                _fun_inv = [r for r in fun_p3b if r["ascendancy"] == "invoker"]
+                if _fun_inv:
+                    _inv_q = [
+                        r
+                        for r in _fun_inv
+                        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    ]
+                    if _inv_q:
+                        _add_rec_start(
+                            min(
+                                _inv_q,
+                                key=lambda r: (
+                                    -fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["total"],
+                                    -float(r.get("clear_min_mana_pct", 0.0)),
+                                    r["sig"],
+                                ),
+                            )
+                        )
+                    elif not has_inv_winner:
+                        for _ri in sorted(_fun_inv, key=lambda r: (-_objective_value(r, "fun", ref_p3b), r["sig"]))[:3]:
+                            _add_rec_start(_ri)
                 _add_rec_start(
                     min(
                         fun_p3b,
@@ -6449,12 +6818,12 @@ def select_tier_fun_comfort(
                     t,
                     rec_starts,
                     tag="fd2",
-                    rounds=4 if not has_p3_winner else 2,
-                    beam=2 if not has_p3_winner else 1,
+                    rounds=4 if need_deep_fd2 else 2,
+                    beam=2 if need_deep_fd2 else 1,
                     eval_fn=_eval_into_pool,
                     ref_fn=_live_ref,
                     include_cycle_nodes=True,
-                    include_pair_extensions=not has_p3_winner,
+                    include_pair_extensions=need_deep_fd2,
                 )
 
         # Final competitor: the exact incumbent (held out of the search so it can compete fairly at the end).
@@ -6502,13 +6871,411 @@ def select_tier_fun_comfort(
                         include_pair_extensions=True,
                     )
 
+        # Ensure coherent-ascendancy Invoker is always seeded & locally polished against the finalized
+        # DamageOptimumRef (even when `shifted_fin` was False on the final ref check!).
+        _ref_post_fin = _live_ref()
+        _has_post_fin_inv = any(
+            r["ascendancy"] == "invoker"
+            and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_fin)
+            and fc.compute_fun_comfort_score(r["metrics"], _ref_post_fin)["passes_fun_gate"] >= 0.5
+            for r in all_legal
+        )
+        if not _has_post_fin_inv:
+            _seed_invoker_hybrids("inv_hyb_post_fin")
+            _ref_post_fin = _live_ref()
+            _inv_fin_q = [
+                r
+                for r in all_legal
+                if r["ascendancy"] == "invoker"
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_fin)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_post_fin)["passes_fun_gate"] >= 0.5
+            ]
+            if _inv_fin_q:
+                _top_inv_fin = min(
+                    _inv_fin_q,
+                    key=lambda r: (
+                        -fc.compute_fun_comfort_score(r["metrics"], _ref_post_fin)["total"],
+                        -float(r.get("clear_min_mana_pct", 0.0)),
+                        r["sig"],
+                    ),
+                )
+                _joint_coordinate_ascent(
+                    t,
+                    [(_top_inv_fin, "fun")],
+                    tag="fd_inv_post_fin",
+                    rounds=2,
+                    beam=1,
+                    eval_fn=_eval_into_pool,
+                    ref_fn=_live_ref,
+                    include_cycle_nodes=False,
+                    include_pair_extensions=False,
+                )
+
+        # Pre-selection sustain-margin & Chase SA Ice Bite II polish on top fun-comfort finalists so
+        # exact-score ties (e.g. `shroud_gem_lv_cap=14` raising 60-pack clear min mana at identical DPS)
+        # and Chase SA `Ice Bite II` upgrades are always represented in `all_legal` before final selection.
+        _ref_pre_fin = _live_ref()
+        _top_fin_qual = sorted(
+            (
+                r
+                for r in all_legal
+                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_pre_fin)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_pre_fin)["passes_fun_gate"] >= 0.5
+            ),
+            key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], _ref_pre_fin),
+            reverse=True,
+        )[:4]
+        _fin_margin_cands: list[tuple[str, dict[str, Any]]] = []
+        for _fi, _fr in enumerate(_top_fin_qual):
+            _frec = _fr["rec"]
+            _us_f = dict(_frec.get("utility_supports") or {})
+            _us_f_noeff = {**_us_f, "shroud_eff": "none", "shroud_cdr": True}
+            for _shc in (14, 10, 7, 4, 1, None):
+                if _frec.get("shroud_gem_lv_cap") != _shc:
+                    _fin_margin_cands.append(
+                        (f"fin_shcap_{_fi}_{_shc}", _apply_patch(_frec, {"shroud_gem_lv_cap": _shc}))
+                    )
+                if _us_f.get("shroud_eff", "none") != "none":
+                    _fin_margin_cands.append(
+                        (
+                            f"fin_shcap_noeff_{_fi}_{_shc}",
+                            _apply_patch(_frec, {"shroud_gem_lv_cap": _shc, "utility_supports": _us_f_noeff}),
+                        )
+                    )
+            if t == "chase":
+                _cur_bon_f = list(_frec.get("bon_supports") or ())
+                if _frec.get("clear_skill_mode") == "blade_of_night" and "Oisin's Oath" not in _cur_bon_f:
+                    for _gp_oi in ("helm_crit_leech", "mana_leech_ring", "dual_leech_regen"):
+                        _bon_oi = [
+                            "Magnified Area II",
+                            "Elemental Armament II",
+                            "Elemental Focus",
+                            "Blazing Critical",
+                            "Oisin's Oath",
+                        ]
+                        _fin_margin_cands.append(
+                            (
+                                f"fin_oisin_bon_{_fi}_{_gp_oi}",
+                                _apply_patch(
+                                    _frec,
+                                    {
+                                        "gear_suffix_profile": _gp_oi,
+                                        "bon_supports": list(_bon_oi),
+                                        "bon_supports_override": list(_bon_oi),
+                                        "utility_supports": _us_f_noeff,
+                                        "shroud_gem_lv_cap": _frec.get("shroud_gem_lv_cap") or 1,
+                                    },
+                                ),
+                            )
+                        )
+                _cur_sa_f = _current_sa_supports(_frec, t)
+                if "Ice Bite II" not in _cur_sa_f:
+                    for _si_f, _old_s in enumerate(_cur_sa_f):
+                        if _old_s in ("Overabundance II", "Execute II", "Rapid Attacks II", "Elemental Focus"):
+                            _new_sa_f = [*_cur_sa_f[:_si_f], "Ice Bite II", *_cur_sa_f[_si_f + 1 :]]
+                            if _legal_sa(_new_sa_f, t):
+                                for _shc in (_frec.get("shroud_gem_lv_cap"), 14, 10, 4, 1):
+                                    _fin_margin_cands.append(
+                                        (
+                                            f"fin_ib2_{_fi}_{_si_f}_{_shc}",
+                                            _apply_patch(
+                                                _frec,
+                                                {
+                                                    "sa_supports_override": list(_new_sa_f),
+                                                    "supports_list": list(_new_sa_f),
+                                                    "supports": v7sim.canonical_sa_support_key(_new_sa_f, tier=t),
+                                                    "shroud_gem_lv_cap": _shc,
+                                                    "utility_supports": _us_f_noeff,
+                                                },
+                                            ),
+                                        )
+                                    )
+        if _fin_margin_cands:
+            _eval_into_pool(_fin_margin_cands)
+
+        # Final joint support-swap + reconnecting-passive + Shroud-cap + Volatile Shades fixed-point
+        # convergence loop on the post-margin finalist(s), ranked by ACTUAL `fun_score` (`objective="fun_score"`).
+        # Repeats up to 12 iterations and breaks ONLY when the top reset-safe `shroud_eff="none"` finalist has
+        # had its own full 1-move neighbourhood expanded AND a full iteration produces ZERO improvement on the
+        # winner or DamageOptimumRef!
+        def _is_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
+            return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
+
+        _reset_fail_sigs: set[str] = set()
+        _reset_pass_sigs: set[str] = set()
+        _conv_expanded_sigs: set[str] = set()
+
+        def _check_reset_safe(row_chk: Mapping[str, Any]) -> bool:
+            sg = str(row_chk["sig"])
+            if sg in _reset_pass_sigs:
+                return True
+            if sg in _reset_fail_sigs:
+                return False
+            r_full = opt._eval_endgame_record_on_tmap(
+                row_chk["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
+            )
+            sens_full = ((r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            ok_rs = r_full is not None and all(v.get("sustain_ok", True) for v in sens_full.values())
+            if ok_rs:
+                _reset_pass_sigs.add(sg)
+            else:
+                _reset_fail_sigs.add(sg)
+            return ok_rs
+
+        _ascent_verify_reference_champions("ref_post_margin")
+        _conv_converged = False
+        for _conv_it in range(12):
+            _ref_conv = _live_ref()
+            # Promote any high-Fun near-floor candidate (e.g. a high-fun build just under 75% after exact
+            # boss-ref polish) by sweeping all legal `shroud_gem_lv_cap` 1..20 + None before convergence.
+            _near_floor_hi_fun = sorted(
+                (
+                    r
+                    for r in all_legal
+                    if r["sig"] not in _reset_fail_sigs
+                    and not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                    and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
+                    and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
+                    and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+                ),
+                key=lambda r: (
+                    -fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["total"],
+                    -min(r["metrics"].boss_dps / _ref_conv.boss_dps, r["metrics"].clear_dps / _ref_conv.clear_dps),
+                    r["sig"],
+                ),
+            )[:3]
+            if _near_floor_hi_fun:
+                _nf_cands: list[tuple[str, dict[str, Any]]] = []
+                for _nfi, _nfr in enumerate(_near_floor_hi_fun):
+                    _nf_rec = _nfr["rec"]
+                    _nf_us = {**dict(_nf_rec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+                    for _shc_nf in (*range(1, 21), None):
+                        _nf_cands.append(
+                            (
+                                f"nf_sh_{_conv_it}_{_nfi}_{_shc_nf}",
+                                _apply_patch(_nf_rec, {"shroud_gem_lv_cap": _shc_nf, "utility_supports": _nf_us}),
+                            )
+                        )
+                _eval_into_pool(_nf_cands)
+                _ref_conv = _live_ref()
+            _conv_qual_all = [
+                r
+                for r in all_legal
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+            ]
+            _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
+            _conv_qual = sorted(
+                _conv_qual_noeff if _conv_qual_noeff else _conv_qual_all,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_conv),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
+                ),
+                reverse=True,
+            )
+            # Drop any top finalists that fail `shroud_reset_sensitivity` before launching ascent so we
+            # always converge the true reset-safe winner.
+            while _conv_qual and not _check_reset_safe(_conv_qual[0]):
+                _conv_qual.pop(0)
+            _prev_state = (
+                _conv_qual[0]["sig"] if _conv_qual else None,
+                round(fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"], 4)
+                if _conv_qual
+                else None,
+                round(_ref_conv.boss_dps, 1),
+                round(_ref_conv.clear_dps, 1),
+            )
+            _conv_starts: list[tuple[dict[str, Any], str]] = []
+            _conv_seen: set[str] = set()
+            for _cr in _conv_qual[:2]:
+                if _cr["sig"] not in _conv_seen:
+                    _conv_seen.add(_cr["sig"])
+                    _conv_starts.append((_cr, "fun_score"))
+            _inv_conv = [r for r in _conv_qual if r["ascendancy"] == "invoker"]
+            if _inv_conv and _inv_conv[0]["sig"] not in _conv_seen:
+                _conv_seen.add(_inv_conv[0]["sig"])
+                _conv_starts.append((_inv_conv[0], "fun_score"))
+            for _nfr in _near_floor_hi_fun[:1]:
+                if _nfr["sig"] not in _conv_seen and (
+                    not _conv_qual
+                    or fc.compute_fun_comfort_score(_nfr["metrics"], _ref_conv)["total"]
+                    > fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"]
+                ):
+                    _conv_seen.add(_nfr["sig"])
+                    _conv_starts.append((_nfr, "fun_score"))
+            if not _conv_starts:
+                _conv_converged = True
+                break
+            _joint_coordinate_ascent(
+                t,
+                _conv_starts,
+                tag=f"fd_conv{_conv_it}",
+                rounds=4,
+                beam=2,
+                eval_fn=_eval_into_pool,
+                ref_fn=_live_ref,
+                tree_swaps_start_round=0,
+                include_cycle_nodes=True,
+                include_pair_extensions=False,
+            )
+            for _cs_row, _ in _conv_starts:
+                _conv_expanded_sigs.add(_cs_row["sig"])
+            # Re-verify DamageOptimumRef if convergence uncovered a new Boss/Clear peak, then sweep exact
+            # `shroud_gem_lv_cap` 1..20 + None x `use_volatile_shades` (with `shroud_eff="none"`) on top finalists.
+            _ascent_verify_reference_champions(f"ref_post_conv{_conv_it}")
+            _ref_post_conv = _live_ref()
+            _post_qual_all = [
+                r
+                for r in all_legal
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+            ]
+            _post_qual_pool = [r for r in _post_qual_all if _is_shroud_noeff(r)] or _post_qual_all
+            _conv_top_post = sorted(
+                _post_qual_pool,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_post_conv),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
+                ),
+                reverse=True,
+            )[:3]
+            _inv_top_post = [
+                r
+                for r in sorted(
+                    (x for x in _post_qual_pool if x["ascendancy"] == "invoker"),
+                    key=lambda x: (
+                        fc.rank_fun_comfort_key(True, x["metrics"], _ref_post_conv),
+                        round(float(x.get("clear_min_mana_pct", 0.0)), 1),
+                        round(float(x.get("min_mana_pct", 0.0)), 1),
+                    ),
+                    reverse=True,
+                )[:2]
+                if r not in _conv_top_post
+            ]
+            _post_conv_sh: list[tuple[str, dict[str, Any]]] = []
+            for _pi, _pr in enumerate([*_conv_top_post, *_inv_top_post]):
+                _prec = _pr["rec"]
+                _pus = {**dict(_prec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+                for _vol_p in (True, False):
+                    for _shc_p in (*range(1, 21), None):
+                        _post_conv_sh.append(
+                            (
+                                f"post_conv_sh_{_conv_it}_{_pi}_v{int(_vol_p)}_{_shc_p}",
+                                _apply_patch(
+                                    _prec,
+                                    {
+                                        "use_volatile_shades": _vol_p,
+                                        "shroud_gem_lv_cap": _shc_p,
+                                        "utility_supports": _pus,
+                                    },
+                                ),
+                            )
+                        )
+            if _post_conv_sh:
+                _eval_into_pool(_post_conv_sh)
+            _ref_after = _live_ref()
+            _after_qual_all = [
+                r
+                for r in all_legal
+                if r["sig"] not in _reset_fail_sigs
+                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_after)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_after)["passes_fun_gate"] >= 0.5
+            ]
+            _after_qual = sorted(
+                [r for r in _after_qual_all if _is_shroud_noeff(r)] or _after_qual_all,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_after),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
+                ),
+                reverse=True,
+            )
+            while _after_qual and not _check_reset_safe(_after_qual[0]):
+                _after_qual.pop(0)
+            _after_top = _after_qual[0] if _after_qual else None
+            _after_state = (
+                _after_top["sig"] if _after_top is not None else None,
+                round(fc.compute_fun_comfort_score(_after_top["metrics"], _ref_after)["total"], 4)
+                if _after_top is not None
+                else None,
+                round(_ref_after.boss_dps, 1),
+                round(_ref_after.clear_dps, 1),
+            )
+            if (
+                _after_state == _prev_state
+                and _after_top is not None
+                and _after_top["sig"] in _conv_expanded_sigs
+                and _after_top["sig"] in _reset_pass_sigs
+            ):
+                _conv_converged = True
+                break
+        if not _conv_converged:
+            raise RuntimeError(
+                f"select_tier_fun_comfort({t}): final convergence loop did not reach a fixed point within 12 iterations!"
+            )
+
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
     ref, boss_champ, clear_champ = _build_ref(all_legal)
 
     # Deterministic selection via `core.fun_comfort.select_fun_comfort_winner`.
-    # Sort deterministically by sig first so tie-breaks don't depend on parallel completion order.
-    ordered_legal = sorted(all_legal, key=lambda r: r["sig"])
+    # Enforce `shroud_eff == "none"` (matching `optimizer.py`'s shipped acceptance gate) whenever any
+    # qualifying `shroud_eff == "none"` candidate exists, and sort by higher 60-pack Clear/Boss min-mana
+    # margin before `sig` so exact ties on `rank_fun_comfort_key` always win cleanly!
+    def _is_ship_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
+        return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
+
+    ordered_legal_all = sorted(
+        all_legal,
+        key=lambda r: (
+            -round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+            -round(float(r.get("min_mana_pct", 0.0)), 1),
+            r["sig"],
+        ),
+    )
+    _ship_noeff_qual = [
+        r
+        for r in ordered_legal_all
+        if _is_ship_shroud_noeff(r)
+        and r["sig"] not in _reset_fail_sigs
+        and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
+    ]
+    # Verify all 3 Shroud reset modes on the top qualifying `shroud_eff == "none"` finalists so the
+    # selected winner is guaranteed to pass `optimizer.py`'s full `shroud_reset_sensitivity` gate!
+    if _ship_noeff_qual:
+        _top_check = sorted(
+            _ship_noeff_qual,
+            key=lambda r: (
+                fc.rank_fun_comfort_key(True, r["metrics"], ref),
+                round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                round(float(r.get("min_mana_pct", 0.0)), 1),
+            ),
+            reverse=True,
+        )[:12]
+        for _rc in _top_check:
+            if _rc["sig"] in _reset_pass_sigs:
+                break
+            _r_full = opt._eval_endgame_record_on_tmap(
+                _rc["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
+            )
+            _sens_full = ((_r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            if _r_full is None or not all(v.get("sustain_ok", True) for v in _sens_full.values()):
+                _reset_fail_sigs.add(_rc["sig"])
+            else:
+                _reset_pass_sigs.add(_rc["sig"])
+                break
+    _ship_pool = [r for r in ordered_legal_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
+    _has_ship_qual = any(
+        fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
+        for r in _ship_pool
+    )
+    ordered_legal = _ship_pool if _has_ship_qual else ordered_legal_all
     fc_inputs: list[tuple[dict[str, Any], bool, fc.FunComfortMetrics]] = [
         (r, True, r["metrics"]) for r in ordered_legal
     ]
@@ -6589,7 +7356,7 @@ def select_tier_fun_comfort(
 
     # Head-to-head comparison evidence across Monk deep skills, ascendancies, and P0/P1 public-meta tech.
     def _best_matching(pred) -> dict[str, Any] | None:
-        matched = [r for r in ordered_legal if pred(r)]
+        matched = [r for r in ordered_legal_all if pred(r)]
         if not matched:
             return None
         best_m = max(matched, key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref))
@@ -6674,9 +7441,41 @@ def select_tier_fun_comfort(
             "top_fun_comfort": [_summarize_candidate(r, ref) for r in top_qualifying],
         },
         "deep_skills_head_to_head": deep_skills_h2h,
-        "_ranked_recs": [copy.deepcopy(r["rec"]) for r in all_qualifying[:20]],
+        "_ranked_recs": [
+            copy.deepcopy(r["rec"])
+            for r in (
+                all_qualifying[:20]
+                + [
+                    r
+                    for r in sorted(
+                        (x for x in all_qualifying if float(x.get("clear_min_mana_pct", 0.0)) >= 50.0),
+                        key=lambda x: fc.rank_fun_comfort_key(True, x["metrics"], ref),
+                        reverse=True,
+                    )[:10]
+                    if r not in all_qualifying[:20]
+                ]
+            )
+        ],
         "_ranked_recs_by_asc": {
-            asc: [copy.deepcopy(r["rec"]) for r in all_qualifying if r["ascendancy"] == asc][:10]
+            asc: [
+                copy.deepcopy(r["rec"])
+                for r in (
+                    [x for x in all_qualifying if x["ascendancy"] == asc][:15]
+                    + [
+                        x
+                        for x in sorted(
+                            (
+                                y
+                                for y in all_qualifying
+                                if y["ascendancy"] == asc and float(y.get("clear_min_mana_pct", 0.0)) >= 50.0
+                            ),
+                            key=lambda y: fc.rank_fun_comfort_key(True, y["metrics"], ref),
+                            reverse=True,
+                        )[:10]
+                        if x not in [z for z in all_qualifying if z["ascendancy"] == asc][:15]
+                    ]
+                )
+            ]
             for asc in MONK_ASCENDANCIES
         },
     }
@@ -6705,39 +7504,6 @@ def _fun_comfort_child(conn: Any, kwargs: dict[str, Any]) -> None:
 def select_late_and_chase_fun_comfort(
     late_kwargs: dict[str, Any], chase_kwargs: dict[str, Any]
 ) -> tuple[tuple[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], dict[str, Any]]]:
-    """Run the independent Late and Chase ``select_tier_fun_comfort`` selections concurrently.
-
-    Chase runs in a forked (non-daemon) child process with its own worker pool while Late runs in the parent; both
-    are fully deterministic and share no state, so the results are identical to running them one after the other.
-    Falls back to sequential execution where ``fork`` is unavailable.
-    """
-    import multiprocessing as mp
-
-    if "fork" not in mp.get_all_start_methods():
-        return select_tier_fun_comfort(**late_kwargs), select_tier_fun_comfort(**chase_kwargs)
-    # Split workers cleanly (~60% Late, ~40% Chase) so concurrent Late + Chase never oversubscribe the host CPU.
-    _late_kw = dict(late_kwargs)
-    _chase_kw = dict(chase_kwargs)
-    if int(_late_kw.get("workers") or 1) > 1 and int(_chase_kw.get("workers") or 1) > 1:
-        _w_cap = max(int(_late_kw["workers"]), int(_chase_kw["workers"]))
-        _late_kw["workers"] = max(2, min(36, _w_cap))
-        _chase_kw["workers"] = max(2, min(24, _w_cap))
-    ctx = mp.get_context("fork")
-    parent_conn, child_conn = ctx.Pipe(duplex=False)
-    proc = ctx.Process(target=_fun_comfort_child, args=(child_conn, _chase_kw), daemon=False)
-    proc.start()
-    child_conn.close()
-    try:
-        late_res = select_tier_fun_comfort(**_late_kw)
-        status, payload = parent_conn.recv()
-    except BaseException:
-        # The forked child inherited the pipe's read end, so it would block forever writing its (large) result once
-        # the parent stops reading: stop it so the Late error surfaces instead of hanging in ``join``.
-        proc.terminate()
-        raise
-    finally:
-        parent_conn.close()
-        proc.join()
-    if status != "ok":
-        raise RuntimeError(f"Chase fun_comfort selection failed in child process:\n{payload}")
-    return late_res, payload
+    """Run the independent Late and Chase ``select_tier_fun_comfort`` selections sequentially in the parent
+    process so each gets the full outer worker pool without nested ProcessPool oversubscription."""
+    return select_tier_fun_comfort(**late_kwargs), select_tier_fun_comfort(**chase_kwargs)

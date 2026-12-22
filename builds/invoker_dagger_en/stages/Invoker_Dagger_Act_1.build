@@ -6,6 +6,20 @@
   "ascendancy": "Monk2",
   "passives": [
     {
+      "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence9",
       "level_interval": [
         1,
@@ -52,13 +66,6 @@
       ]
     },
     {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -66,7 +73,7 @@
       ]
     },
     {
-      "id": "attack24",
+      "id": "area_attacks48",
       "level_interval": [
         1,
         100
@@ -80,14 +87,14 @@
       ]
     },
     {
-      "id": "attack22",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -113,7 +120,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence3",
@@ -129,14 +136,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence10",
@@ -144,7 +144,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     }
   ],
   "skills": [
@@ -367,7 +367,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Fill resistance gaps + Mana on Kill / Leech."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen."
     },
     {
       "inventory_id": "Belt1",
@@ -387,7 +387,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Instant recovery on Low Life."
+      "additional_text": "<rgb(255, 210, 100)>{LIFE FLASK:} Upgrade each Act; aim for Seething (Instant Recovery, 50% reduced Amount Recovered)."
     },
     {
       "inventory_id": "Flask1",

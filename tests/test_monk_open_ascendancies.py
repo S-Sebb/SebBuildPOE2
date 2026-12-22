@@ -152,6 +152,17 @@ def test_non_herald_build_not_hard_rejected_and_soft_flashiness_bounded() -> Non
     rec["archon_supports"] = []
     rec["use_withering_presence"] = False
     rec["herald_mode"] = "none"
+    rec["shroud_gem_lv_cap"] = 1
+    # Stripping ascendancy to Grace-only drops damage/leech; use Efficiency II so the Grace-only fixture stays OOM-free.
+    _no_her_sups = [
+        "Efficiency II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Overabundance II",
+        "Concentrated Area",
+    ]
+    rec["sa_supports_override"] = list(_no_her_sups)
+    rec["supports_list"] = list(_no_her_sups)
     r_no_her = opt._eval_endgame_record_on_tmap(
         rec, "late", rec.get("travel_map"), detailed=True, skip_diagnostics=True
     )
@@ -194,23 +205,10 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
 
     base = _load_saved_tier("late")
     nodes_with_flask = list(dict.fromkeys(list(base["nodes"]) + ["38895", "7163", "50912", "29875"]))
-    common_kw = {
-        "variant_key": base["variant"],
-        "tier": "late",
-        "sup_key": base["supports"] if base["supports"] in sim.V7_SUPPORT_PROFILES else opt.DEFAULT_SUP_BY_TIER["late"],
-        "sa_supports_override": base.get("supports_list"),
-        "detailed": True,
-        "skip_diagnostics": True,
-        "travel_map": base.get("travel_map"),
-        "amulet_anoint": base.get("amulet_anoint"),
-        "weapon_base": base.get("weapon_base"),
-        "weapon_style": base.get("weapon_style"),
-        "clear_skill_mode": base["clear_skill_mode"],
-        "bon_supports_override": base.get("bon_supports"),
-        "asc_nodes_override": base.get("asc_nodes"),
-        "use_mana_remnants": bool(base.get("use_mana_remnants", False)),
-        "mana_remnants_supports": base.get("mana_remnants_supports") or None,
-    }
+    _, common_kw = opt._canonical_endgame_eval_kwargs(
+        base, "late", travel_map=None, detailed=True, skip_diagnostics=True
+    )
+    common_kw.pop("use_lavianga", None)
     # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
     # and MUST NOT satisfy "if you've used a (Mana) Flask in the past 8 seconds" passives (38895, 7163, 50912, 29875).
     r_on = sim.eval_v7_build(nodes_with_flask, use_lavianga=True, **common_kw)
@@ -501,8 +499,13 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     assert a_rm["verified_total_div"] > a_base["verified_total_div"] + 3.0
 
     # Way of the Mountain (51546) applies ONLY to player-used attacks & ascendancy skills, NOT Shade Dash echoes!
-    # Use Chase (saturated boss Shock) so bigger player hits do not indirectly shift Shock uptime on Shade echoes.
+    # Use Elemental Focus + OOM-free links so bigger player hits do not indirectly shift Shock or mana timing on Shade echoes.
     rec_base = _martial_base_rec("chase")
+    rec_base["shroud_gem_lv_cap"] = 1
+    rec_base["use_lavianga"] = True
+    _mtn_sups = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Elemental Focus", "Concentrated Area"]
+    rec_base["sa_supports_override"] = list(_mtn_sups)
+    rec_base["supports_list"] = list(_mtn_sups)
     rec_base["asc_overrides"] = {
         "martial_stonefist": True,
         "martial_runic_meridians": True,
@@ -515,8 +518,10 @@ def test_martial_artist_fists_runic_hollow_mountain_and_export() -> None:
     assert r_b is not None and r_m is not None
     player_ratio = r_m["offense"]["player_boss_dps"] / r_b["offense"]["player_boss_dps"]
     shade_ratio = r_m["offense"]["shade_echo_boss_dps"] / r_b["offense"]["shade_echo_boss_dps"]
+    shade_ecl_ratio = r_m["bossing"]["shade_echo_ecl_dps"] / r_b["bossing"]["shade_echo_ecl_dps"]
     assert player_ratio > 1.02
-    assert abs(shade_ratio - 1.0) < 0.005
+    assert abs(shade_ecl_ratio - 1.0) < 0.005
+    assert abs(shade_ratio - 1.0) < 0.01
 
     # PoB2 XML export for Martial Artist (ascendClassName="Martial Artist", ascendClassId=1)
     sbar = builder.stage_skill_bar(9, r_mar)

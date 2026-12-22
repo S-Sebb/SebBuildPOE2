@@ -333,6 +333,12 @@ def test_invoker_pack_schema_topology_and_legality():
                 uid = sup["id"]
                 if "Dialla" in uid:
                     continue
+                if uid == "Metadata/Items/Gems/SupportGemOisinsOath":
+                    # GGPK sup_int.lua:7442-7450: requireSkillTypes = { SkillType.Hit }, excludeSkillTypes = {}
+                    assert any(tag in stxt for tag in ("Attack", "Spell", "Strike", "Melee")), (
+                        f"Illegal support {uid} on non-Hit skill {sid} in {fn}"
+                    )
+                    continue
                 if sid == "Metadata/Items/Gems/SkillGemBlasphemy" and uid in id_to_skill_file:
                     from sebbuild_poe2.core import gem_meta as _gm
 

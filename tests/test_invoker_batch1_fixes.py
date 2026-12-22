@@ -635,7 +635,10 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
     ]
     for stage, tk, fn, base_lv in stage_files:
         u_cap = v8_lav[tk].get("utility_gem_lv_cap")
+        sh_cap = v8_lav[tk].get("shroud_gem_lv_cap")
         expected_lv = min(base_lv, int(u_cap)) if u_cap is not None else base_lv
+        if sh_cap is not None:
+            expected_lv = min(expected_lv, int(sh_cap))
         xml_shroud = next(
             g
             for sk in skillsets[stage - 1].findall("Skill")
@@ -645,7 +648,7 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
         assert int(xml_shroud.attrib["level"]) == expected_lv
         doc = json.loads((P.INVOKER_STAGES_DIR / fn).read_text())
         shroud_sk = next(s for s in doc["skills"] if "Shroud" in s["id"])
-        assert f"Lv{expected_lv} + 20Q" in shroud_sk["additional_text"]
+        assert f"lv{expected_lv} + 20q" in shroud_sk["additional_text"].lower()
 
     # Legacy lav72_stress_ok duplicate alias removed from sim output across all endgame tiers
     v8 = _v8_nested()

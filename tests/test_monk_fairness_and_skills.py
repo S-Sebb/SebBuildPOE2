@@ -621,6 +621,22 @@ def test_soul_springs_coea_comet_export_and_budget_lv17_pricing() -> None:
         extra_spirit_buff="none",
         clarity_tier=2,
         precision_tier=0,
+        shroud_gem_lv_cap=1,
+        # CoEA requires Elemental Ailments: ensure SA does not inherit Elemental Focus from shipped Late.
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Ice Bite II",
+            "Concentrated Area",
+        ],
+        supports_list=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Ice Bite II",
+            "Concentrated Area",
+        ],
         # Comet triggers are throttled by boss Mana headroom; Lavianga's Spirits guarantees some on any Late tree.
         use_lavianga=True,
     )
@@ -992,6 +1008,21 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         blasphemy_curse=None,
         extra_spirit_buff="none",
         meta_trigger_mode="none",
+        shroud_gem_lv_cap=1,
+        sa_supports_override=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Concentrated Area",
+        ],
+        supports_list=[
+            "Efficiency II",
+            "Close Combat II",
+            "Elemental Armament II",
+            "Rapid Attacks II",
+            "Concentrated Area",
+        ],
     )
     r_mtn = opt._eval_endgame_record_on_tmap(
         dict(mar_base, asc_nodes=mar_with_mtn["asc_nodes"], asc_overrides=mar_with_mtn["asc_overrides"]),

@@ -939,6 +939,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         ee_support_profile=r_obj.get("ee_support_profile"),
         ee_quality=int(r_obj.get("ee_quality", 20)),
         utility_gem_lv_cap=kw["utility_gem_lv_cap"],
+        shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
         use_blink=bool(kw.get("use_blink", False)),
         blink_support_mode=str(kw.get("blink_support_mode") or "none"),
         use_blasphemy_curse=bool(kw.get("use_blasphemy_curse", False)),
@@ -1147,6 +1148,13 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     late_ext = inv_builder._extract_endgame_stage_kwargs(late_cfg, "late", late_vcfg)
     late_kw_common = {
         "utility_gem_lv_cap": late_ext["utility_gem_lv_cap"],
+        "shroud_gem_lv_cap": late_ext.get("shroud_gem_lv_cap"),
+        "use_lavianga": late_ext.get("use_lavianga"),
+        "clear_skill_mode": late_ext.get("clear_skill_mode", "shadow_assault"),
+        "bon_supports_override": late_ext.get("bon_supports_override"),
+        "bon_quality": late_ext.get("bon_quality", 20),
+        "use_blasphemy_curse": bool(late_ext.get("use_blasphemy_curse", False)),
+        "blasphemy_curse": late_ext.get("blasphemy_curse"),
         "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
         "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
         "asc_overrides": late_cfg.get("asc_overrides"),
@@ -1490,6 +1498,10 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
     prev_disc: set[str] = set()
     for tier_k in ("early", "mid", "late", "chase"):
         r_obj = nested[tier_k]
+        if tier_k == "chase":
+            # Slim synthetic jewel pool (2 cheapest jewels) lowers clear damage/leech;
+            # keep Shroud at raw Lv1 so the synthetic end-to-end build stays OOM-free.
+            r_obj["shroud_gem_lv_cap"] = 1
         prot = (prev_base & set(r_obj["nodes"])) if tier_k in ("early", "mid") else set()
         req_disc = prev_disc if tier_k in ("early", "mid") else set()
         ship_doc = json.loads((P.INVOKER_STAGES_DIR / shipped_stage_files[tier_k]).read_text())
@@ -1525,13 +1537,14 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             use_wind_dancer=r_kw["use_wind_dancer"],
             use_ghost_dance=r_kw["use_ghost_dance"],
             clarity_tier=r_kw["clarity_tier"],
-            use_lavianga=True if tier_k == "chase" else r_kw["use_lavianga"],
+            use_lavianga=r_kw["use_lavianga"],
             precision_tier=r_kw["precision_tier"],
             use_her_decl=r_kw["use_her_decl"],
             use_cloak=r_kw["use_cloak"],
             sa_supports_override=r_kw["sa_supports_override"],
             utility_supports=r_kw["utility_supports"],
             utility_gem_lv_cap=r_kw["utility_gem_lv_cap"],
+            shroud_gem_lv_cap=r_kw.get("shroud_gem_lv_cap"),
             clear_skill_mode=r_kw["clear_skill_mode"],
             bon_supports_override=r_kw["bon_supports_override"],
             bon_quality=r_kw["bon_quality"],

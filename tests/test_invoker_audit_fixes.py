@@ -126,7 +126,9 @@ def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> Non
     nested = _load_nested()
     chase = dict(nested["chase"])
     # Swap out Rigwald's Ferocity if shipped on Chase (legally conflicts with WS2 Belmund's Bane).
-    sa_no_rig = ["Overabundance II" if s == "Rigwald's Ferocity" else s for s in (chase.get("supports_list") or ())]
+    sa_orig = list(chase.get("supports_list") or ())
+    _rep_sup = "Rapid Attacks II" if "Overabundance II" in sa_orig else "Overabundance II"
+    sa_no_rig = [_rep_sup if s == "Rigwald's Ferocity" else s for s in sa_orig]
     chase["supports_list"] = sa_no_rig
     chase["sa_supports_override"] = list(sa_no_rig)
     chase["use_belmunds_bane"] = True
@@ -372,6 +374,9 @@ def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
     chase = dict(nested["chase"])
     chase["use_blade_vortex"] = True
     chase["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
+    chase["use_blasphemy_curse"] = False
+    chase["blasphemy_curse"] = None
+    chase["use_mana_remnants"] = False
     chase["clear_skill_mode"] = "blade_of_night"
     chase["boss_skill_mode"] = "shadow_assault"
     chase.pop("travel_map", None)

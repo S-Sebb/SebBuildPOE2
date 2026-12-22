@@ -358,6 +358,12 @@ class BossLoopInput(ctypes.Structure):
         ("n_ee_branches_emp_blaz", ctypes.c_int32),
         ("ee_branches_blaz", ctypes.POINTER(EeBranch)),
         ("ee_branches_emp_blaz", ctypes.POINTER(EeBranch)),
+        ("shock_dur_mult", ctypes.c_double),
+        ("shock_val_crit", ctypes.c_double),
+        ("boss_open_norm_m", ctypes.c_double),
+        ("boss_open_amb_m", ctypes.c_double),
+        ("boss_open_ss_norm_m", ctypes.c_double),
+        ("boss_open_ss_amb_m", ctypes.c_double),
     ]
 
 
@@ -683,7 +689,7 @@ def build_sustain_report(out: BossLoopOutput, min_pool_pct_gate: float = 5.0) ->
     )
 
 
-_RARITY_MAP: dict[str, int] = {"white": 0, "magic": 1, "rare": 2}
+_RARITY_MAP: dict[str, int] = {"white": 0, "magic": 1, "rare": 2, "unique": 3}
 _HERALD_MAP: dict[str, int] = {"none": 0, "ice": 1, "ash": 2, "thunder": 3, "blood": 4}
 _RESET_MAP: dict[str, int] = {"break_on_use": 0, "non_ambush_only": 1, "never": 2}
 _CAMP_BOSS_KEYS: tuple[str, ...] = (
@@ -1402,6 +1408,33 @@ class PackClearInput(ctypes.Structure):
         ("cl_freeze_dur_s", ctypes.c_double),
         ("cl_chill_dur_s", ctypes.c_double),
         ("cl_shock_dur_s", ctypes.c_double),
+        ("n_packs", ctypes.c_int32),
+        ("clear_shroud_dt_lo", ctypes.c_double),
+        ("bon_dt_amb_lo", ctypes.c_double),
+        ("bon_dt_norm_lo", ctypes.c_double),
+        ("clear_sa_dt_nonfinal_lo", ctypes.c_double),
+        ("clear_sa_dt_final_lo", ctypes.c_double),
+        ("clear_shade_dt_lo", ctypes.c_double),
+        ("wb_clear_dt_lo", ctypes.c_double),
+        ("hoc_wrath_clear_dt_lo", ctypes.c_double),
+        ("bon_2m_mult_amb", ctypes.c_double),
+        ("bon_2m_mult_norm", ctypes.c_double),
+        ("sa_2m_mult_amb", ctypes.c_double),
+        ("sa_2m_mult_norm", ctypes.c_double),
+        ("sa_2m_mult_shade", ctypes.c_double),
+        ("bon_open_mult_amb", ctypes.c_double),
+        ("bon_open_mult_norm", ctypes.c_double),
+        ("grasp_open_mult", ctypes.c_double),
+        ("sa_open_mult_amb", ctypes.c_double),
+        ("sa_open_mult_norm", ctypes.c_double),
+        ("sa_open_mult_shade", ctypes.c_double),
+        ("hoi_open_mult", ctypes.c_double),
+        ("hot_open_mult", ctypes.c_double),
+        ("hob_open_mult", ctypes.c_double),
+        ("ee_open_mult", ctypes.c_double),
+        ("cl_shock_val_base", ctypes.c_double),
+        ("cl_shock_val_crit", ctypes.c_double),
+        ("disable_fixed_point_exit", ctypes.c_int32),
     ]
 
 
@@ -1489,6 +1522,8 @@ class PackClearOutput(ctypes.Structure):
         ("cap_meta_comet", ctypes.c_double),
         ("bv_blades_created", ctypes.c_int32),
         ("cap_bv_clear", ctypes.c_double),
+        ("m_chakra_time", ctypes.c_double),
+        ("m_chakra_tot_time", ctypes.c_double),
     ]
 
 
@@ -1603,6 +1638,8 @@ def run_pack_clear_cpp(
         "cap_bv_clear": out.cap_bv_clear,
         "sustain_ok": m_sustain_ok,
         "oom_events": int(out.ml_oom_events),
+        "min_mana_pct": float(min_pct),
+        "chakra_as_uptime_clear": (out.m_chakra_time / out.m_chakra_tot_time) if out.m_chakra_tot_time > 1e-12 else 1.0,
         "clear_dps": layout_clear_dps,
         "clear_primary_dps": layout_clear_dps * (out.cap_primary / cap_denom) if cap_tot > 1e-6 else 0.0,
         "clear_shade_dps": layout_clear_dps * (out.cap_shade / cap_denom) if cap_tot > 1e-6 else 0.0,
