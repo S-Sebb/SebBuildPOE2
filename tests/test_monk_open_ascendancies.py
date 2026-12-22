@@ -205,23 +205,10 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
 
     base = _load_saved_tier("late")
     nodes_with_flask = list(dict.fromkeys(list(base["nodes"]) + ["38895", "7163", "50912", "29875"]))
-    common_kw = {
-        "variant_key": base["variant"],
-        "tier": "late",
-        "sup_key": base["supports"] if base["supports"] in sim.V7_SUPPORT_PROFILES else opt.DEFAULT_SUP_BY_TIER["late"],
-        "sa_supports_override": base.get("supports_list"),
-        "detailed": True,
-        "skip_diagnostics": True,
-        "travel_map": base.get("travel_map"),
-        "amulet_anoint": base.get("amulet_anoint"),
-        "weapon_base": base.get("weapon_base"),
-        "weapon_style": base.get("weapon_style"),
-        "clear_skill_mode": base["clear_skill_mode"],
-        "bon_supports_override": base.get("bon_supports"),
-        "asc_nodes_override": base.get("asc_nodes"),
-        "use_mana_remnants": bool(base.get("use_mana_remnants", False)),
-        "mana_remnants_supports": base.get("mana_remnants_supports") or None,
-    }
+    _, common_kw = opt._canonical_endgame_eval_kwargs(
+        base, "late", travel_map=None, detailed=True, skip_diagnostics=True
+    )
+    common_kw.pop("use_lavianga", None)
     # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
     # and MUST NOT satisfy "if you've used a (Mana) Flask in the past 8 seconds" passives (38895, 7163, 50912, 29875).
     r_on = sim.eval_v7_build(nodes_with_flask, use_lavianga=True, **common_kw)

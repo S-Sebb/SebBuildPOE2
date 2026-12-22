@@ -77,7 +77,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -85,7 +85,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity3",
@@ -93,7 +93,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed46",
@@ -108,7 +108,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -124,7 +124,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "monkchakra2_",
@@ -139,7 +139,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "monkchakra3",
@@ -175,14 +175,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "elemental41_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity5",
@@ -190,7 +183,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -273,6 +266,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed37",
@@ -381,7 +381,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -403,7 +403,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack18",
@@ -421,6 +421,13 @@
     },
     {
       "id": "attack13_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -518,17 +525,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks52",
       "level_interval": [
         1,
         100
@@ -540,7 +540,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack27",
@@ -563,7 +563,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals28",

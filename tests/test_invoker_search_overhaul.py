@@ -2539,6 +2539,7 @@ def test_r1_public_leader_sa_bon_hybrids_and_execute_honesty():
     late["utility_gem_lv_cap"] = 18
     late["shroud_gem_lv_cap"] = 1
     late["amulet_anoint"] = "Celestial Concoction"
+    late["gear_suffix_profile"] = "dual_leech_regen"
     # Lavianga's mana headroom keeps Execute II's extra cost from starving Eclipse; the ratio then isolates its damage.
     late["use_lavianga"] = True
     # Free optional Vitality I (+5 Str) so adding Execute II (+5 Str) stays legal on Late's settled 64-Str travel map

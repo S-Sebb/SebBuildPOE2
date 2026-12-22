@@ -42,6 +42,13 @@
       ]
     },
     {
+      "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "monkchakra1",
       "level_interval": [
         1,
@@ -61,14 +68,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "dexterity4_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning40",
@@ -122,14 +121,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence9",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -142,7 +133,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence84",
@@ -165,7 +156,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals43_",
@@ -215,7 +206,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity15",
@@ -239,7 +230,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra2_",
@@ -306,6 +297,13 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "elemental41_",
       "level_interval": [
         1,
@@ -325,7 +323,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity14",
@@ -560,7 +558,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Ruby (Ruby)\n11% increased Attack Damage\n16% increased Critical Damage Bonus\n11% increased Melee Damage"
     },
     {
       "id": "criticals17",
@@ -984,7 +982,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1022,7 +1020,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
           "level_interval": [
             1,
             100
@@ -1036,7 +1034,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOisinsOath",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1112,7 +1110,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV10 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
+      "additional_text": "<rgb(110, 195, 255)>{STEALTH & GLORY (KEEP AT LV1 + 20Q \u2014 STOP LEVELING FOR MANA):} +10 Darkness (+15 Glory w/ Rune of Renown) and spawns a Shade; resets CD on kill outside Stealth. Blazing Critical adds +15% Attack damage as Extra Fire for 5s on Crit.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemConceal",
@@ -1129,13 +1127,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
@@ -1144,6 +1135,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemDeatheater",
           "level_interval": [
             1,
             100
@@ -1363,7 +1361,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Lightning/Chaos Res"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Chaos Res"
     },
     {
       "inventory_id": "Gloves1",
@@ -1403,7 +1401,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Mana Regen, Str/Int"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Lightning Res, Mana Regen"
     },
     {
       "inventory_id": "Ring2",
@@ -1413,7 +1411,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Amethyst Ring (Req Lv40) \u2014 Life, Flat Attack dmg, Chaos Res, Mana Leech"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 2:} Amethyst Ring (Req Lv40) \u2014 Life, Flat Attack dmg, Chaos Res, Mana Regen"
     },
     {
       "inventory_id": "Belt1",

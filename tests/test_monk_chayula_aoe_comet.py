@@ -1085,6 +1085,8 @@ def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
             "clear_skill_mode": "whirling_blades",
             "use_blade_vortex": True,
             "use_wind_dancer": False,
+            "use_blasphemy_curse": False,
+            "blasphemy_curse": None,
             "amulet_anoint": "Crushing Verdict",  # -5% Attack Speed
         },
     )
@@ -1094,8 +1096,8 @@ def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
             "amulet_anoint": "Blurred Motion",  # +5% Attack Speed (+10% net swing)
         },
     )
-    r_base = opt._eval_endgame_record_on_tmap(base_bv, "late", travel_map=late.get("travel_map"), detailed=True)
-    r_fast = opt._eval_endgame_record_on_tmap(fast_bv, "late", travel_map=late.get("travel_map"), detailed=True)
+    r_base = opt._eval_endgame_record_on_tmap(base_bv, "late", travel_map=None, detailed=True)
+    r_fast = opt._eval_endgame_record_on_tmap(fast_bv, "late", travel_map=None, detailed=True)
     assert r_base is not None and r_fast is not None
     m_base = float(r_base["monk_open_diag"]["bv_mana_per_s"])
     m_fast = float(r_fast["monk_open_diag"]["bv_mana_per_s"])

@@ -374,6 +374,9 @@ def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
     chase = dict(nested["chase"])
     chase["use_blade_vortex"] = True
     chase["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
+    chase["use_blasphemy_curse"] = False
+    chase["blasphemy_curse"] = None
+    chase["use_mana_remnants"] = False
     chase["clear_skill_mode"] = "blade_of_night"
     chase["boss_skill_mode"] = "shadow_assault"
     chase.pop("travel_map", None)

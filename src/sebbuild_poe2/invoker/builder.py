@@ -3073,6 +3073,8 @@ def generate_pob2_xml(
     # Override campaign rare jewel placeholder `Item Level: 80` to actual stage character level (campaign Acts 1–6 only!)
     stage_lv_by_iset = {str(i): int(sd["char_lv"]) for i, sd in enumerate(stages_data, 1) if int(sd["stage"]) <= 6}
     item_el_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Items/Item")}
+    skill_set_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Skills/SkillSet")}
+    _grant_re = re.compile(r"^Grants Skill:\s*Level\s+\d+\s+(.+?)\s*$")
     for iset_el in root_el.findall("./Items/ItemSet"):
         iset_id = iset_el.attrib.get("id")
         # Rigwald's Ferocity puts Shadow Assault on Set II. The shared
@@ -3083,6 +3085,37 @@ def generate_pob2_xml(
             if all(hand not in slots and f"{hand} Swap" in slots for hand in hands):
                 for hand in hands:
                     ET.SubElement(iset_el, "Slot", name=hand, itemId=slots[f"{hand} Swap"])
+        # Bind item-granted skills (e.g. Belmund's Bane -> Batwing Brume in Weapon 1 Swap) to PoB2's exact
+        # `source="Item:<id>:<Name>, <Base>"` and `slot="<Slot>"` attributes (`CalcSetup.lua:1962`,
+        # `SkillsTab.lua:1911`) so PoB2 merges their support links into the item-granted group instead of
+        # counting them as a 10th manual skill gem group (`gemGroupCountWarning`).
+        sset_el = skill_set_by_id.get(iset_id)
+        if sset_el is not None:
+            granted_by_skill: dict[str, tuple[str, str]] = {}
+            for slot_el in iset_el.findall("Slot"):
+                sl_name = str(slot_el.attrib.get("name") or "")
+                it_id = str(slot_el.attrib.get("itemId") or "")
+                it_el = item_el_by_id.get(it_id)
+                if it_el is None or not it_el.text:
+                    continue
+                it_lines = [ln.strip() for ln in it_el.text.splitlines() if ln.strip()]
+                if len(it_lines) < 3 or not it_lines[0].startswith("Rarity:"):
+                    continue
+                mod_src = f"Item:{it_id}:{it_lines[1]}, {it_lines[2]}"
+                for ln in it_lines[3:]:
+                    m_gr = _grant_re.match(ln)
+                    if m_gr:
+                        granted_by_skill[m_gr.group(1).strip()] = (mod_src, sl_name)
+            if granted_by_skill:
+                for sk_el in sset_el.findall("Skill"):
+                    if sk_el.attrib.get("source"):
+                        continue
+                    g_el = sk_el.find("Gem")
+                    if g_el is None:
+                        continue
+                    g_name = str(g_el.attrib.get("nameSpec") or "").strip()
+                    if g_name in granted_by_skill:
+                        sk_el.attrib["source"], sk_el.attrib["slot"] = granted_by_skill[g_name]
         if iset_id not in stage_lv_by_iset:
             continue
         c_lv = stage_lv_by_iset[iset_id]

@@ -2257,7 +2257,7 @@ def test_round1_review_60pack_sustain_preemptive_harmonic_empty_replay_and_shock
     assert res_u["cap_primary"] == pytest.approx(24000.0, abs=1e-6)
 
     # 3. Harmonic Generator (40480) + Shock damage-taken multiplier in Clear (surviving mobs under 5x HP, 0.0 parity).
-    bon_shock = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II", "Ice Bite II"]
+    bon_shock = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II", "Ice Bite II"]
     ch_sh = {**ch_base, "bon_supports": list(bon_shock), "bon_supports_override": list(bon_shock)}
     with monkeypatch.context() as mp_hg:
         mp_hg.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 5 for x in _mech.MONSTER_LIFE_TABLE))
@@ -2412,3 +2412,93 @@ def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.M
         assert drain_res[lbl]["conditional_uptimes"].get("chakra_as_uptime_clear") == drain_res["cpp_bf"][
             "conditional_uptimes"
         ].get("chakra_as_uptime_clear")
+
+
+def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_skill_binding() -> None:
+    """Round-3 regressions:
+    1) `_tree_swap_moves` explores reconnecting bridge passive replacements (e.g. `8975 -> 4157/32545/21336`).
+    2) `_objective_value(..., "fun_score", ref)` ranks floor-passing finalists by actual `fun_score` rather than
+       `min(boss_ratio, clear_ratio)`.
+    3) Exported `invoker.xml` binds item-granted skills (`Batwing Brume` from `Belmund's Bane`) with PoB2's exact
+       `source="Item:<id>:Belmund's Bane, Winged Dagger"` and `slot="Weapon 1 Swap"` attributes so PoB2 counts 9
+       manual gem groups (zero `gemGroupCountWarning`).
+    """
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.core import fun_comfort as fc
+    from sebbuild_poe2.invoker import fun_comfort_select as fcs
+
+    # 1. Reconnecting bridge swap generation (even with include_cycle_nodes=False) on a tree with 8975 as a bridge
+    doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
+    rec_bridge = dict(doc["mid"])
+    swaps = {m[2]["_tree_swap"] for m in fcs._tree_swap_moves(rec_bridge, include_cycle_nodes=False)}
+    assert ("8975", "4157") in swaps
+    assert ("8975", "32545") in swaps
+    assert ("8975", "21336") in swaps
+    patched = fcs._apply_joint_patch(rec_bridge, {"_tree_swap": ("8975", "4157")})
+    assert patched is not None and "4157" in patched["jewel_base_nodes"] and "8975" not in patched["jewel_base_nodes"]
+
+    # 2. `fun_score` objective ranks higher actual fun_score above higher min(boss_ratio, clear_ratio) once >=75%
+    ref = fc.DamageOptimumRef(
+        stage="late",
+        boss_dps=5_000_000.0,
+        clear_dps=750_000.0,
+        boss_metric="sustained_boss_dps",
+        clear_metric="clear_dps",
+    )
+    m_hi_ratio = fc.FunComfortMetrics(
+        boss_dps=4_000_000.0,
+        clear_dps=650_000.0,
+        clear_active_buttons=2,
+        boss_active_buttons=4,
+        clear_coverage_score=0.35,
+        herald_active_and_verified=False,
+        flashy_trigger_count=3,
+        flashy_trigger_sources=("elemental_expression", "grasp_of_darkness", "shade_swarm_5plus"),
+        has_blink=False,
+        blink_cd_s=4.0,
+        has_teleport_attack=True,
+        net_move_speed_pct=35.0,
+        ehp_headroom_ratio=1.5,
+        phys_mh_headroom_ratio=1.05,
+        sustain_margin_norm=1.5,
+        auto_utility_comfort=True,
+        extra_shade_bonus=0.6,
+        clear_effective_radius_m=5.0,
+        has_screen_clear_chain=True,
+    )
+    m_hi_fun = fc.FunComfortMetrics(
+        **{
+            **m_hi_ratio.__dict__,
+            "boss_dps": 3_900_000.0,
+            "clear_dps": 600_000.0,
+            "ehp_headroom_ratio": 2.2,
+        }
+    )
+    assert fcs._objective_value({"metrics": m_hi_fun}, "fun_score", ref) > fcs._objective_value(
+        {"metrics": m_hi_ratio}, "fun_score", ref
+    )
+
+    # 3. Exported invoker.xml binds Batwing Brume on Stage 10 to Belmund's Bane in Weapon 1 Swap
+    xml_root = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
+    ss10 = next(el for el in xml_root.findall("./Skills/SkillSet") if el.attrib.get("id") == "10")
+    is10 = next(el for el in xml_root.findall("./Items/ItemSet") if el.attrib.get("id") == "10")
+    items_by_id = {el.attrib.get("id"): (el.text or "") for el in xml_root.findall("./Items/Item")}
+    belmund_slot = next(
+        (sl for sl in is10.findall("Slot") if "Belmund's Bane" in items_by_id.get(sl.attrib.get("itemId"), "")),
+        None,
+    )
+    if belmund_slot is not None:
+        bb_skill = next(
+            (
+                sk
+                for sk in ss10.findall("Skill")
+                if sk.find("Gem") is not None and sk.find("Gem").attrib.get("nameSpec") == "Batwing Brume"
+            ),
+            None,
+        )
+        assert bb_skill is not None
+        assert bb_skill.attrib.get("slot") == belmund_slot.attrib.get("name")
+        assert bb_skill.attrib.get("source") == (
+            f"Item:{belmund_slot.attrib.get('itemId')}:Belmund's Bane, Winged Dagger"
+        )

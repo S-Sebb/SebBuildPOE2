@@ -14306,13 +14306,16 @@ def refine_pack_for_whole_build_budgets(
                 threshold_frac=frac_chk,
             )
             cand_list_fc = [rec, *fc_evidence_by_tier[tk].get("_ranked_recs", ())[1:]]
+            _fc_fail_reasons: dict[str, int] = {}
             for fc_idx, fc_cand in enumerate(cand_list_fc):
                 if fc_idx > 0:
                     try:
                         planned_fc = _inv_b.plan_10stage_travel_maps_for_results({**out, tk: fc_cand})
                     except (AssertionError, ValueError, RuntimeError):
+                        _fc_fail_reasons["tmap_plan"] = _fc_fail_reasons.get("tmap_plan", 0) + 1
                         continue
                     if any(planned_fc.get(j) != final_tmaps.get(j) for j in final_tmaps if j != st_i):
+                        _fc_fail_reasons["cross_stage_tmap"] = _fc_fail_reasons.get("cross_stage_tmap", 0) + 1
                         continue
                     tm_try = planned_fc[st_i]
                 else:
@@ -14322,29 +14325,37 @@ def refine_pack_for_whole_build_budgets(
                     try:
                         fc_try.update(_require_clear_setup(fc_try, tk, tm_try))
                     except (AssertionError, KeyError, RuntimeError, TypeError, ValueError):
+                        _fc_fail_reasons["clear_setup"] = _fc_fail_reasons.get("clear_setup", 0) + 1
                         continue
                 r_fc = _eval_endgame_record_on_tmap(
                     fc_try, tk, travel_map=tm_try, detailed=True, skip_diagnostics=False
                 )
-                if (
-                    r_fc is None
-                    or not passes_endgame_acceptance(r_fc, tk)
-                    or _fcs.extract_boss_dps(r_fc) < frac_chk * float(rd_chk["boss_dps"])
-                    or _fcs.extract_clear_dps(r_fc) < frac_chk * float(rd_chk["clear_dps"])
-                    or not all(
-                        v.get("sustain_ok", True)
-                        for v in (r_fc["clearing"].get("shroud_reset_sensitivity") or {}).values()
-                    )
-                    or str((r_fc.get("utility_supports") or {}).get("shroud_eff") or "none") != "none"
+                if r_fc is None or not passes_endgame_acceptance(r_fc, tk):
+                    _fc_fail_reasons["acceptance"] = _fc_fail_reasons.get("acceptance", 0) + 1
+                    continue
+                if _fcs.extract_boss_dps(r_fc) < frac_chk * float(rd_chk["boss_dps"]):
+                    _fc_fail_reasons["boss_floor"] = _fc_fail_reasons.get("boss_floor", 0) + 1
+                    continue
+                if _fcs.extract_clear_dps(r_fc) < frac_chk * float(rd_chk["clear_dps"]):
+                    _fc_fail_reasons["clear_floor"] = _fc_fail_reasons.get("clear_floor", 0) + 1
+                    continue
+                if not all(
+                    v.get("sustain_ok", True) for v in (r_fc["clearing"].get("shroud_reset_sensitivity") or {}).values()
                 ):
+                    _fc_fail_reasons["shroud_reset"] = _fc_fail_reasons.get("shroud_reset", 0) + 1
+                    continue
+                if str((r_fc.get("utility_supports") or {}).get("shroud_eff") or "none") != "none":
+                    _fc_fail_reasons["shroud_eff"] = _fc_fail_reasons.get("shroud_eff", 0) + 1
                     continue
                 fc_m_try = _fcs.extract_fun_comfort_metrics(r_fc, tk)
                 fc_bd_try = _fc_step6_pre.compute_fun_comfort_score(fc_m_try, ref_chk)
                 if fc_bd_try["passes_fun_gate"] < 0.5:
+                    _fc_fail_reasons["fun_gate"] = _fc_fail_reasons.get("fun_gate", 0) + 1
                     continue
                 if inv_budget.WHOLE_BUILD_BUDGET_TARGETS_DIV.get(tk) is not None:
                     aud_fc = _inv_b.audit_stage_budget_from_record(tk, fc_try, travel_map=tm_try, res_stage=r_fc)
                     if not aud_fc.get("passes_whole_build_budget_gate"):
+                        _fc_fail_reasons["budget"] = _fc_fail_reasons.get("budget", 0) + 1
                         continue
                     if (
                         tk == "late"
@@ -14352,6 +14363,7 @@ def refine_pack_for_whole_build_budgets(
                         and "mid" in prov_totals
                         and float(aud_fc["provisional_whole_build_ceiling_div"]) <= prov_totals["mid"]
                     ):
+                        _fc_fail_reasons["late_le_mid_budget"] = _fc_fail_reasons.get("late_le_mid_budget", 0) + 1
                         continue
                 rec = fc_try
                 out[tk] = rec
@@ -14363,7 +14375,8 @@ def refine_pack_for_whole_build_budgets(
             else:
                 raise RuntimeError(
                     f"All {len(cand_list_fc)} ranked fun_comfort candidates for {tk} failed settled travel-map, "
-                    "cross-stage map consistency, acceptance, budget, or 75% DPS floor checks!"
+                    f"cross-stage map consistency, acceptance, budget, or 75% DPS floor checks! "
+                    f"Reasons: {_fc_fail_reasons}"
                 )
         else:
             rec.update(_require_clear_setup(rec, tk, tmap))

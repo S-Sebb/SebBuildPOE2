@@ -3469,7 +3469,16 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
 def _tree_swap_moves(
     rec: Mapping[str, Any], *, include_cycle_nodes: bool = False
 ) -> list[tuple[str, str, dict[str, Any]]]:
-    """Legal 1-for-1 passive swaps (connected, bloat-free, jewel sockets kept) around ``rec``."""
+    """Legal 1-for-1 passive swaps (connected, bloat-free, jewel sockets kept) around ``rec``.
+
+    Includes BOTH:
+    1) Standard removals (deg-1 leaves, plus non-articulation cycle nodes when ``include_cycle_nodes=True``)
+       paired with any non-attribute frontier neighbor of ``base - {rem}``.
+    2) Reconnecting bridge replacements: removing an articulation node ``rem`` whose removal splits
+       ``(base - {rem}) | {START_ID}`` into ``k >= 2`` components and replacing it with any node ``add``
+       adjacent to every component so ``(base - {rem}) | {add}`` stays connected (e.g., ``8975 -> 4157``,
+       ``8975 -> 32545``, ``8975 -> 21336``).
+    """
     from sebbuild_poe2.invoker import optimizer as opt
 
     v10 = opt.v10
@@ -3477,26 +3486,69 @@ def _tree_swap_moves(
     if not base:
         return []
     disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
-    full = base | {v10.START_ID}
+    root = v10.START_ID
+    adj = v10.ADJ
+    full = base | {root}
     out: list[tuple[str, str, dict[str, Any]]] = []
-    leaves = sorted(
-        (
-            n
-            for n in base
-            if n not in v10.JEWEL_NODES
-            and (
-                sum(1 for w in v10.ADJ.get(n, ()) if w in full) <= 1
-                or (include_cycle_nodes and _connected_from_root(base - {n}, v10.START_ID, v10.ADJ))
-            )
-        ),
-        key=int,
-    )
+    seen_pairs: set[tuple[str, str]] = set()
+    leaves: list[str] = []
+    for n in sorted(base, key=int):
+        if n in v10.JEWEL_NODES:
+            continue
+        deg_n = sum(1 for w in adj.get(n, ()) if w in full)
+        if deg_n <= 1:
+            leaves.append(n)
+            continue
+        rest = base - {n}
+        rest_full = rest | {root}
+        # Find connected components of rest_full; if 1 component, n is a cycle node; if >=2, n is a bridge node.
+        unvisited = set(rest_full)
+        comps: list[set[str]] = []
+        while unvisited:
+            start = next(iter(unvisited))
+            comp = {start}
+            stack = [start]
+            unvisited.remove(start)
+            while stack:
+                u = stack.pop()
+                for w in adj.get(u, ()):
+                    if w in unvisited:
+                        unvisited.remove(w)
+                        comp.add(w)
+                        stack.append(w)
+            comps.append(comp)
+        if len(comps) == 1:
+            if include_cycle_nodes:
+                leaves.append(n)
+            continue
+        # Bridge node `n`: any replacement `add` adjacent to ALL components reconnects the tree cleanly!
+        cand_adds: set[str] | None = None
+        for comp in comps:
+            ext: set[str] = set()
+            for u in comp:
+                for w in adj.get(u, ()):
+                    if w not in rest_full and w != n and w not in disc:
+                        ext.add(w)
+            cand_adds = ext if cand_adds is None else (cand_adds & ext)
+            if not cand_adds:
+                break
+        if cand_adds:
+            for add in sorted(cand_adds, key=int):
+                nd = v10.RAW_NODES.get(add) or {}
+                if (
+                    nd.get("stats")
+                    and not nd.get("ascendancyName")
+                    and add in opt._SORTED_ADJ_KEYS
+                    and (n, add) not in seen_pairs
+                ):
+                    seen_pairs.add((n, add))
+                    out.append((f"tree:{n}", f"tree_{n}_{add}", {"_tree_swap": (n, add)}))
     for leaf in leaves:
         rest = base - {leaf}
-        rest_full = rest | {v10.START_ID}
+        rest_full = rest | {root}
         adds: set[str] = set()
         for u in rest_full:
-            for w in v10.ADJ.get(u, ()):
+            for w in adj.get(u, ()):
                 # A newly added Attribute node is never needed for connectivity (``rest`` is already connected), so
                 # it is always dead / cycle Attribute bloat: skip it without running the full bloat scan.
                 if w in rest_full or w == leaf or w in disc or w in v10.ATTR_NODES:
@@ -3506,7 +3558,9 @@ def _tree_swap_moves(
                     adds.add(w)
         # Attribute-bloat of each swapped tree is audited in the parallel evaluation worker (``tree_audit``).
         for add in sorted(adds, key=int):
-            out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
+            if (leaf, add) not in seen_pairs:
+                seen_pairs.add((leaf, add))
+                out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
     return out
 
 
@@ -3699,7 +3753,7 @@ def _tree_pair_extension_moves(
         return []
     top_exts = sorted(ext_map, key=lambda k: (-ext_map[k], int(k[1]), int(k[0])))[:12]
     clear_speed_exts: list[tuple[str, str]] = []
-    if objective in ("clear", "fun") and ms_aoe_exts:
+    if objective in ("clear", "fun", "fun_score") and ms_aoe_exts:
         clear_speed_exts = sorted(ms_aoe_exts, key=lambda k: (-ms_aoe_exts[k], int(k[1]), int(k[0])))[:4]
         for k_ms in clear_speed_exts:
             if k_ms not in top_exts:
@@ -3839,8 +3893,18 @@ def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptim
     if objective == "clear":
         return float(m.clear_dps)
     assert ref is not None
-    if fc.compute_fun_comfort_score(m, ref)["passes_fun_gate"] < 0.5:
+    sc = fc.compute_fun_comfort_score(m, ref)
+    if sc["passes_fun_gate"] < 0.5:
         return -1.0
+    if objective == "fun_score":
+        # Once both >= 75% damage floors pass AND `shroud_eff == "none"` (required by the shipped endgame
+        # acceptance gate in `optimizer.py`), optimize the exact fun-comfort total score; below the floor or
+        # while still carrying `shroud_eff != "none"`, return min(boss_ratio, clear_ratio) in [0, 0.99) so
+        # finalists climb onto legal `shroud_eff="none"` >=75% builds in the >1.0 fun-score regime.
+        _sh_eff = str(((row.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none")
+        if _sh_eff == "none" and fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref):
+            return 1.0 + float(sc["total"])
+        return min(0.99, min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps))
     return min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps)
 
 
@@ -4037,16 +4101,16 @@ def _joint_coordinate_ascent(
             base_v = _objective_value(f_row, obj, ref)
             better = sorted(
                 (
-                    (_objective_value(r, obj, ref), r["sig"], r)
+                    (_objective_value(r, obj, ref), round(float(r.get("clear_min_mana_pct", 0.0)), 1), r["sig"], r)
                     for r in (*rows, *combo_rows)
                     if str(r["origin"]).startswith(pref)
                 ),
-                key=lambda x: (-x[0], x[1]),
+                key=lambda x: (-x[0], -x[1], x[2]),
             )
             better = [x for x in better if x[0] > base_v + 1e-12 * abs(base_v)]
             if better:
-                final_rows[(lineage[f_idx], obj)] = better[0][2]
-            children.extend((obj, lineage[f_idx], v, sg, rw) for v, sg, rw in better[:beam])
+                final_rows[(lineage[f_idx], obj)] = better[0][3]
+            children.extend((obj, lineage[f_idx], v, sg, rw) for v, _cm, sg, rw in better[:beam])
         if not children:
             break
         children.sort(key=lambda x: (x[0], -x[2], x[3]))
@@ -6917,79 +6981,96 @@ def select_tier_fun_comfort(
         if _fin_margin_cands:
             _eval_into_pool(_fin_margin_cands)
 
-        # Final joint support-swap + passive-tree convergence pass on the post-margin finalist(s)
-        # (including top coherent Invoker finalist on Late and top overall finalist on Chase) so no single legal
-        # support swap or single legal passive swap beats the shipped winner under the PR's own fun-comfort score!
+        # Final joint support-swap + reconnecting-passive + Shroud-cap convergence loop on the post-margin
+        # finalist(s), ranked by ACTUAL `fun_score` (`objective="fun_score"`). Repeats after the Shroud-cap
+        # sweep and reference re-verification until neither the DamageOptimumRef nor the winning finalist
+        # improves under any single legal support, passive (incl. bridge), or Shroud-cap move!
+        def _is_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
+            return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
+
         _ascent_verify_reference_champions("ref_post_margin")
-        _ref_conv = _live_ref()
-        # Promote any high-Fun near-floor candidate (e.g. a 155-fun build at 74.988% boss ratio after exact
-        # boss-ref Shroud cap polish) by sweeping all legal `shroud_gem_lv_cap` 1..20 + None before convergence!
-        _near_floor_hi_fun = sorted(
-            (
-                r
-                for r in all_legal
-                if not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
-                and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
-                and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
-                and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
-            ),
-            key=lambda r: (
-                -fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["total"],
-                -min(r["metrics"].boss_dps / _ref_conv.boss_dps, r["metrics"].clear_dps / _ref_conv.clear_dps),
-                r["sig"],
-            ),
-        )[:3]
-        if _near_floor_hi_fun:
-            _nf_cands: list[tuple[str, dict[str, Any]]] = []
-            for _nfi, _nfr in enumerate(_near_floor_hi_fun):
-                _nf_rec = _nfr["rec"]
-                _nf_us = {**dict(_nf_rec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
-                for _shc_nf in (*range(1, 21), None):
-                    _nf_cands.append(
-                        (
-                            f"nf_sh_{_nfi}_{_shc_nf}",
-                            _apply_patch(_nf_rec, {"shroud_gem_lv_cap": _shc_nf, "utility_supports": _nf_us}),
-                        )
-                    )
-            _eval_into_pool(_nf_cands)
+        for _conv_it in range(3):
             _ref_conv = _live_ref()
-        _conv_qual = sorted(
-            (
+            # Promote any high-Fun near-floor candidate (e.g. a high-fun build just under 75% after exact
+            # boss-ref polish) by sweeping all legal `shroud_gem_lv_cap` 1..20 + None before convergence.
+            _near_floor_hi_fun = sorted(
+                (
+                    r
+                    for r in all_legal
+                    if not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                    and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
+                    and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
+                    and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+                ),
+                key=lambda r: (
+                    -fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["total"],
+                    -min(r["metrics"].boss_dps / _ref_conv.boss_dps, r["metrics"].clear_dps / _ref_conv.clear_dps),
+                    r["sig"],
+                ),
+            )[:3]
+            if _near_floor_hi_fun:
+                _nf_cands: list[tuple[str, dict[str, Any]]] = []
+                for _nfi, _nfr in enumerate(_near_floor_hi_fun):
+                    _nf_rec = _nfr["rec"]
+                    _nf_us = {**dict(_nf_rec.get("utility_supports") or {}), "shroud_eff": "none", "shroud_cdr": True}
+                    for _shc_nf in (*range(1, 21), None):
+                        _nf_cands.append(
+                            (
+                                f"nf_sh_{_conv_it}_{_nfi}_{_shc_nf}",
+                                _apply_patch(_nf_rec, {"shroud_gem_lv_cap": _shc_nf, "utility_supports": _nf_us}),
+                            )
+                        )
+                _eval_into_pool(_nf_cands)
+                _ref_conv = _live_ref()
+            _conv_qual_all = [
                 r
                 for r in all_legal
                 if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
-            ),
-            key=lambda r: (
-                fc.rank_fun_comfort_key(True, r["metrics"], _ref_conv),
-                round(float(r.get("clear_min_mana_pct", 0.0)), 1),
-            ),
-            reverse=True,
-        )
-        _conv_starts: list[tuple[dict[str, Any], str]] = []
-        _conv_seen: set[str] = set()
-        for _cr in _conv_qual[:2]:
-            if _cr["sig"] not in _conv_seen:
-                _conv_seen.add(_cr["sig"])
-                _conv_starts.append((_cr, "fun"))
-        _inv_conv = [r for r in _conv_qual if r["ascendancy"] == "invoker"]
-        if _inv_conv and _inv_conv[0]["sig"] not in _conv_seen:
-            _conv_seen.add(_inv_conv[0]["sig"])
-            _conv_starts.append((_inv_conv[0], "fun"))
-        for _nfr in _near_floor_hi_fun[:1]:
-            if _nfr["sig"] not in _conv_seen and (
-                not _conv_qual
-                or fc.compute_fun_comfort_score(_nfr["metrics"], _ref_conv)["total"]
-                > fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"]
-            ):
-                _conv_seen.add(_nfr["sig"])
-                _conv_starts.append((_nfr, "fun"))
-        if _conv_starts:
+            ]
+            _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
+            _conv_qual = sorted(
+                _conv_qual_noeff if _conv_qual_noeff else _conv_qual_all,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_conv),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
+                ),
+                reverse=True,
+            )
+            _prev_state = (
+                _conv_qual[0]["sig"] if _conv_qual else None,
+                round(fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"], 4)
+                if _conv_qual
+                else None,
+                round(_ref_conv.boss_dps, 1),
+                round(_ref_conv.clear_dps, 1),
+            )
+            _conv_starts: list[tuple[dict[str, Any], str]] = []
+            _conv_seen: set[str] = set()
+            for _cr in _conv_qual[:2]:
+                if _cr["sig"] not in _conv_seen:
+                    _conv_seen.add(_cr["sig"])
+                    _conv_starts.append((_cr, "fun_score"))
+            _inv_conv = [r for r in _conv_qual if r["ascendancy"] == "invoker"]
+            if _inv_conv and _inv_conv[0]["sig"] not in _conv_seen:
+                _conv_seen.add(_inv_conv[0]["sig"])
+                _conv_starts.append((_inv_conv[0], "fun_score"))
+            for _nfr in _near_floor_hi_fun[:1]:
+                if _nfr["sig"] not in _conv_seen and (
+                    not _conv_qual
+                    or fc.compute_fun_comfort_score(_nfr["metrics"], _ref_conv)["total"]
+                    > fc.compute_fun_comfort_score(_conv_qual[0]["metrics"], _ref_conv)["total"]
+                ):
+                    _conv_seen.add(_nfr["sig"])
+                    _conv_starts.append((_nfr, "fun_score"))
+            if not _conv_starts:
+                break
             _joint_coordinate_ascent(
                 t,
                 _conv_starts,
-                tag="fd_conv",
-                rounds=3,
+                tag=f"fd_conv{_conv_it}",
+                rounds=4,
                 beam=2,
                 eval_fn=_eval_into_pool,
                 ref_fn=_live_ref,
@@ -6999,29 +7080,33 @@ def select_tier_fun_comfort(
             )
             # Re-verify DamageOptimumRef if convergence uncovered a new Boss/Clear peak, then sweep exact
             # `shroud_gem_lv_cap` 1..20 + None (with `shroud_eff="none"`) on top converged finalists.
-            _ascent_verify_reference_champions("ref_post_conv")
+            _ascent_verify_reference_champions(f"ref_post_conv{_conv_it}")
             _ref_post_conv = _live_ref()
+            _post_qual_all = [
+                r
+                for r in all_legal
+                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+            ]
+            _post_qual_pool = [r for r in _post_qual_all if _is_shroud_noeff(r)] or _post_qual_all
             _conv_top_post = sorted(
-                (
-                    r
-                    for r in all_legal
-                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
-                    and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+                _post_qual_pool,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_post_conv),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
                 ),
-                key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], _ref_post_conv),
                 reverse=True,
             )[:3]
             _inv_top_post = [
                 r
                 for r in sorted(
-                    (
-                        x
-                        for x in all_legal
-                        if x["ascendancy"] == "invoker"
-                        and fc.passes_damage_floor(x["metrics"].boss_dps, x["metrics"].clear_dps, _ref_post_conv)
-                        and fc.compute_fun_comfort_score(x["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
+                    (x for x in _post_qual_pool if x["ascendancy"] == "invoker"),
+                    key=lambda x: (
+                        fc.rank_fun_comfort_key(True, x["metrics"], _ref_post_conv),
+                        round(float(x.get("clear_min_mana_pct", 0.0)), 1),
+                        round(float(x.get("min_mana_pct", 0.0)), 1),
                     ),
-                    key=lambda x: fc.rank_fun_comfort_key(True, x["metrics"], _ref_post_conv),
                     reverse=True,
                 )[:2]
                 if r not in _conv_top_post
@@ -7033,21 +7118,51 @@ def select_tier_fun_comfort(
                 for _shc_p in (*range(1, 21), None):
                     _post_conv_sh.append(
                         (
-                            f"post_conv_sh_{_pi}_{_shc_p}",
+                            f"post_conv_sh_{_conv_it}_{_pi}_{_shc_p}",
                             _apply_patch(_prec, {"shroud_gem_lv_cap": _shc_p, "utility_supports": _pus}),
                         )
                     )
             if _post_conv_sh:
                 _eval_into_pool(_post_conv_sh)
+            _ref_after = _live_ref()
+            _after_qual_all = [
+                r
+                for r in all_legal
+                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_after)
+                and fc.compute_fun_comfort_score(r["metrics"], _ref_after)["passes_fun_gate"] >= 0.5
+            ]
+            _after_qual = sorted(
+                [r for r in _after_qual_all if _is_shroud_noeff(r)] or _after_qual_all,
+                key=lambda r: (
+                    fc.rank_fun_comfort_key(True, r["metrics"], _ref_after),
+                    round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                    round(float(r.get("min_mana_pct", 0.0)), 1),
+                ),
+                reverse=True,
+            )
+            _after_state = (
+                _after_qual[0]["sig"] if _after_qual else None,
+                round(fc.compute_fun_comfort_score(_after_qual[0]["metrics"], _ref_after)["total"], 4)
+                if _after_qual
+                else None,
+                round(_ref_after.boss_dps, 1),
+                round(_ref_after.clear_dps, 1),
+            )
+            if _after_state == _prev_state:
+                break
 
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
     ref, boss_champ, clear_champ = _build_ref(all_legal)
 
     # Deterministic selection via `core.fun_comfort.select_fun_comfort_winner`.
-    # Sort by higher 60-pack Clear/Boss min-mana margin before `sig` so exact ties on `rank_fun_comfort_key`
-    # (e.g. `shroud_gem_lv_cap=14` preserving DPS/fun score while raising clear min mana) always win cleanly!
-    ordered_legal = sorted(
+    # Enforce `shroud_eff == "none"` (matching `optimizer.py`'s shipped acceptance gate) whenever any
+    # qualifying `shroud_eff == "none"` candidate exists, and sort by higher 60-pack Clear/Boss min-mana
+    # margin before `sig` so exact ties on `rank_fun_comfort_key` always win cleanly!
+    def _is_ship_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
+        return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
+
+    ordered_legal_all = sorted(
         all_legal,
         key=lambda r: (
             -round(float(r.get("clear_min_mana_pct", 0.0)), 1),
@@ -7055,6 +7170,43 @@ def select_tier_fun_comfort(
             r["sig"],
         ),
     )
+    _ship_noeff_qual = [
+        r
+        for r in ordered_legal_all
+        if _is_ship_shroud_noeff(r)
+        and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
+    ]
+    # Verify all 3 Shroud reset modes on the top qualifying `shroud_eff == "none"` finalists so the
+    # selected winner is guaranteed to pass `optimizer.py`'s full `shroud_reset_sensitivity` gate!
+    _reset_fail_sigs: set[str] = set()
+    if _ship_noeff_qual:
+        _top_check = sorted(
+            _ship_noeff_qual,
+            key=lambda r: (
+                fc.rank_fun_comfort_key(True, r["metrics"], ref),
+                round(float(r.get("clear_min_mana_pct", 0.0)), 1),
+                round(float(r.get("min_mana_pct", 0.0)), 1),
+            ),
+            reverse=True,
+        )[:12]
+        for _rc in _top_check:
+            _r_full = opt._eval_endgame_record_on_tmap(
+                _rc["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
+            )
+            _sens_full = ((_r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+            if _r_full is None or not all(v.get("sustain_ok", True) for v in _sens_full.values()):
+                _reset_fail_sigs.add(_rc["sig"])
+            else:
+                # Top valid finalist verified across all 3 reset modes; stop early.
+                break
+    _ship_pool = [r for r in ordered_legal_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
+    _has_ship_qual = any(
+        fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
+        for r in _ship_pool
+    )
+    ordered_legal = _ship_pool if _has_ship_qual else ordered_legal_all
     fc_inputs: list[tuple[dict[str, Any], bool, fc.FunComfortMetrics]] = [
         (r, True, r["metrics"]) for r in ordered_legal
     ]
@@ -7135,7 +7287,7 @@ def select_tier_fun_comfort(
 
     # Head-to-head comparison evidence across Monk deep skills, ascendancies, and P0/P1 public-meta tech.
     def _best_matching(pred) -> dict[str, Any] | None:
-        matched = [r for r in ordered_legal if pred(r)]
+        matched = [r for r in ordered_legal_all if pred(r)]
         if not matched:
             return None
         best_m = max(matched, key=lambda r: fc.rank_fun_comfort_key(True, r["metrics"], ref))
