@@ -16613,6 +16613,8 @@ def eval_v7_build(
                 "sustain_ok": sustain_ok_exact,
                 "oom_events": oom_events,
                 "clear_min_mana_pct": clear_min_mana_pct,
+                "ordinary_map_lv68_oom": int(cl_ord68["oom_events"]) + int(cl_ord68_scat["oom_events"]),
+                "ordinary_map_lv75_oom": int(cl_ord75["oom_events"]) + int(cl_ord75_scat["oom_events"]),
             },
         }
 
