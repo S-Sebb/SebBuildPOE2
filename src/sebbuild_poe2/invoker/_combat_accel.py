@@ -896,6 +896,8 @@ class CampBossInput(ctypes.Structure):
         ("je_sa_dmg_per_shard_ew", ctypes.c_double),
         ("je_sh_dmg_per_shard_ew", ctypes.c_double),
         ("bv_hit_boss_c_ew", ctypes.c_double),
+        ("s_slots", ctypes.POINTER(CampHitSlot)),
+        ("s_slots_ew", ctypes.POINTER(CampHitSlot)),
     ]
 
 
@@ -1057,6 +1059,10 @@ class CampPackInput(ctypes.Structure):
         ("camp_hoc_dmg_per_decay", ctypes.c_double),
         ("r_hoc_c_m", ctypes.c_double),
         ("tmpl", ctypes.POINTER(EnemyTemplate)),
+        ("cl_sh_amb", ctypes.c_double),
+        ("cl_sh_amb_ib", ctypes.c_double),
+        ("cl_sh_amb_cold", ctypes.c_double),
+        ("cl_sh_amb_cold_ib", ctypes.c_double),
     ]
 
 
@@ -1435,6 +1441,14 @@ class PackClearInput(ctypes.Structure):
         ("cl_shock_val_base", ctypes.c_double),
         ("cl_shock_val_crit", ctypes.c_double),
         ("disable_fixed_point_exit", ctypes.c_int32),
+        ("clear_shade_amb_hit", ctypes.c_double),
+        ("clear_shade_amb_c", ctypes.c_double),
+        ("clear_shade_amb_l", ctypes.c_double),
+        ("clear_shade_amb_phys", ctypes.c_double),
+        ("clear_shade_amb_phys_half", ctypes.c_double),
+        ("clear_shade_amb_phys_unmit", ctypes.c_double),
+        ("sa_2m_mult_shade_amb", ctypes.c_double),
+        ("sa_open_mult_shade_amb", ctypes.c_double),
     ]
 
 

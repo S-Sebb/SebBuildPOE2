@@ -7632,7 +7632,7 @@ def optimize_campaign_acts_1_to_6(
                     break
             win_path = pol_eval
 
-    act_trees = win_path["trees"]
+    act_trees = {a: list(win_path["trees"][a]) for a in range(1, 7)}
     asc_stages_by_pts = win_path["asc_stages"]
     asc_order_evidence = win_path["asc_order_evidence"]
     final_weapons = win_path["weapons"]
@@ -7641,8 +7641,148 @@ def optimize_campaign_acts_1_to_6(
     final_items = win_path["items"]
     final_jewels = win_path["jewels"]
     final_asc = win_path["asc"]
-    monotonic_tmaps = win_path["tmaps"]
+    monotonic_tmaps = dict(win_path["tmaps"])
     final_link_notes = win_path["link_notes"]
+
+    # Multi-node stray-leaf -> Notable cluster polish across nested Acts 1-6 (0-respec, 0 travel flips, <=10 Act6->Early)
+    from sebbuild_poe2.core import tree_opt_helpers as _toh_camp
+
+    _camp_attr = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isAttribute")}
+    _camp_jwls = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isJewelSocket")}
+    _camp_root = "50986"
+
+    def _build_nested_maa_camp(
+        cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
+    ) -> dict[int, set[str]] | None:
+        tc = {a: set(cur_c[a]) for a in range(1, 7)}
+        drop_ord = sorted(drop_a, key=int)
+        add_ord = sorted(add_a, key=int)
+        for k in range(act_i, 7):
+            already_in_k = [x for x in add_ord if x in cur_c[k]]
+            n_new = len(add_ord) - len(already_in_k)
+            if n_new == 0:
+                continue
+            tc[k] = (tc[k] - set(drop_ord[:n_new])) | set(add_ord)
+        for k in range(1, 7):
+            if (
+                len(tc[k]) != len(cur_c[k])
+                or not opt.verify_connected(tc[k], _camp_root, tg.adj)
+                or not opt.audit_attribute_node_hygiene(tc[k], tg.adj, tg.eff_nodes, root=_camp_root).is_clean
+            ):
+                return None
+            if k > 1 and not (tc[k - 1] <= tc[k]):
+                return None
+        return tc
+
+    for _act_p in range(1, 7):
+        _prot_p = (set(act_trees[_act_p - 1]) if _act_p > 1 else set()) | _camp_jwls
+
+        def _eval_maa_camp_cand(
+            cset: set[str],
+            _act_i: int = _act_p,
+            _cur_trees: dict[int, list[str]] = act_trees,
+            _cur_tmaps: dict[int, dict[str, str]] = monotonic_tmaps,
+        ) -> tuple[bool, float]:
+            cur_c = {a: set(_cur_trees[a]) - {_camp_root} for a in range(1, 7)}
+            drop_a = cur_c[_act_i] - cset
+            add_a = cset - cur_c[_act_i]
+            if not drop_a and not add_a:
+                tot_b = 0.0
+                for a in range(_act_i, 7):
+                    ev_b = evaluate_campaign_act(
+                        a,
+                        _cur_trees[a],
+                        final_weapons[a],
+                        final_profiles[a],
+                        final_skills[a],
+                        final_asc[a],
+                        travel_map_override=_cur_tmaps[a],
+                        jewel_loadout=final_jewels[a],
+                        karui_lesson=eff_karui,
+                    )
+                    if not ev_b["legal"]:
+                        return False, -1e9
+                    tot_b += float(ev_b["objective"])
+                return True, tot_b
+            tc = _build_nested_maa_camp(cur_c, _act_i, drop_a, add_a)
+            if tc is None:
+                return False, -1e9
+            tc_lists = {a: sorted(tc[a], key=int) for a in range(1, 7)}
+            if (
+                M.measure_stage_respec(tc_lists[6], early_complete).respec_points > 10
+                or M.measure_stage_respec(tc_lists[6], early_set2_full).respec_points > 10
+            ):
+                return False, -1e9
+            try:
+                tm_try, w1_try, w2_try, _ = _settle_joint_campaign_travel(
+                    tc_lists, final_items, final_skills, final_asc, final_jewels
+                )
+            except (AssertionError, ValueError):
+                return False, -1e9
+            for a_k in range(1, 7):
+                if a_k > 1 and (
+                    M.measure_stage_respec(
+                        tc_lists[a_k - 1],
+                        tc_lists[a_k],
+                        prev_travel=tm_try[a_k - 1],
+                        next_travel=tm_try[a_k],
+                    ).respec_points
+                    != 0
+                ):
+                    return False, -1e9
+                w1_a = w1_try[a_k] if a_k >= 2 else ()
+                w2_a = w2_try[a_k] if a_k >= 2 else ()
+                ok_ws_a, _ = _both_ws_hygiene_clean(tc_lists[a_k], w1_a, w2_a, tg, opt)
+                if not ok_ws_a:
+                    return False, -1e9
+            tot_n = 0.0
+            for a_k in range(1, 7):
+                ev_n = evaluate_campaign_act(
+                    a_k,
+                    tc_lists[a_k],
+                    final_weapons[a_k],
+                    final_profiles[a_k],
+                    final_skills[a_k],
+                    final_asc[a_k],
+                    travel_map_override=tm_try[a_k],
+                    jewel_loadout=final_jewels[a_k],
+                    karui_lesson=eff_karui,
+                )
+                if not ev_n["legal"]:
+                    return False, -1e9
+                if a_k >= _act_i:
+                    tot_n += float(ev_n["objective"])
+            return True, tot_n
+
+        _cur_set = set(act_trees[_act_p]) - {_camp_root}
+        _, _moves_p = _toh_camp.optimize_tree_clusters_and_stubs(
+            sorted(_cur_set, key=int),
+            len(_cur_set),
+            _camp_root,
+            tg.adj,
+            tg.eff_nodes,
+            _camp_attr,
+            _camp_jwls,
+            _eval_maa_camp_cand,
+            protected=_prot_p,
+            max_k=2,
+            max_rounds=6,
+        )
+        if _moves_p:
+            _cur_all = {a: set(act_trees[a]) - {_camp_root} for a in range(1, 7)}
+            for _dk, _ak in _moves_p:
+                _tc_s = _build_nested_maa_camp(_cur_all, _act_p, set(_dk), set(_ak))
+                if _tc_s is not None:
+                    _cur_all = _tc_s
+            _new_lists = {a: sorted(_cur_all[a], key=int) for a in range(1, 7)}
+            try:
+                _tm_fin, _, _, _ = _settle_joint_campaign_travel(
+                    _new_lists, final_items, final_skills, final_asc, final_jewels
+                )
+                act_trees = _new_lists
+                monotonic_tmaps = _tm_fin
+            except (AssertionError, ValueError):
+                pass
 
     for act_i in range(1, 7):
         socks_now = [n for n in act_trees[act_i] if tg.eff_nodes.get(n, {}).get("isJewelSocket")]

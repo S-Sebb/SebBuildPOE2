@@ -1,10 +1,17 @@
 {
   "name": "Act 1 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
+  "link": "https://poe.ninja/poe2/pob/317b9",
   "description": "<rgb(110, 195, 255)>{Clear:} Dagger Stab Lv1-5, Blade of Night Lv6+; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault (Lv14+)\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling spikes Mana cost without adding stealth damage)",
   "ascendancy": "Monk2",
   "passives": [
+    {
+      "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "attack_damage1",
       "level_interval": [
@@ -28,13 +35,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence7",
       "level_interval": [
         1,
@@ -50,13 +50,6 @@
       ]
     },
     {
-      "id": "attack_speed47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_damage3",
       "level_interval": [
         1,
@@ -64,7 +57,7 @@
       ]
     },
     {
-      "id": "attack_speed37",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
@@ -120,6 +113,13 @@
       ]
     },
     {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -140,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     }
   ],
   "skills": [

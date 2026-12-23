@@ -1,7 +1,7 @@
 {
   "name": "Early - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
+  "link": "https://poe.ninja/poe2/pob/317b9",
   "description": "<rgb(255, 210, 100)>{Anoint:} Stormkeeper\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Stealth pauses cooldowns, so stop casting Shroud at 75+ Glory",
   "ascendancy": "Monk2",
   "passives": [
@@ -14,6 +14,13 @@
     },
     {
       "id": "energy_shield11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -129,13 +136,6 @@
       ]
     },
     {
-      "id": "elemental46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes41",
       "level_interval": [
         1,
@@ -207,7 +207,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental41_",
@@ -288,7 +288,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot2003",
@@ -311,7 +311,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -674,7 +674,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning_penetration24",

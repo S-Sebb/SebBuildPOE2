@@ -2360,6 +2360,199 @@ def _compress_coupled_early_mid_campaign(pack: dict) -> int:
     return applied
 
 
+def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
+    """Convert stray 1..3-point small leaves into strictly better Notable clusters across Acts 1-6 & Endgame."""
+    report: dict[str, int] = {}
+    lesson = pack["early"]["karui_lesson"]
+
+    # 1) Endgame (Early, Mid, Late, Chase)
+    for idx, tier in enumerate(TIERS, start=7):
+        rec = pack[tier]
+        base_nodes = list(rec.get("jewel_base_nodes") or rec.get("nodes") or ())
+        disc = {str(x) for x in (rec.get("disconnected_nodes") or ())}
+        budget = len(set(base_nodes) | disc)
+        prot = {n for n in base_nodes if n in graph.JEWEL_NODES}
+
+        def _eval_end(
+            cset: set[str],
+            _tier: str = tier,
+            _idx: int = idx,
+            _rec: dict = rec,
+            _disc: set[str] = disc,
+        ) -> tuple[bool, float]:
+            bb = sorted(cset - _disc, key=int)
+            full_n = sorted(set(bb) | _disc, key=int)
+            if optimizer.has_attribute_node_bloat(bb) or not progression.verify_connected(
+                set(bb), graph.START_ID, graph.ADJ
+            ):
+                return False, -1e9
+            trial = dict(_rec, nodes=full_n, jewel_base_nodes=bb)
+            pack2 = dict(pack)
+            pack2[_tier] = trial
+            try:
+                planned = builder.plan_10stage_travel_maps_for_results(pack2)
+                tm2 = planned[_idx]
+            except (AssertionError, ValueError, RuntimeError):
+                return False, -1e9
+            if _idx in (7, 8):
+                e_rec = pack2["early"]
+                m_rec = pack2["mid"]
+                if (
+                    optimizer._calc_early_to_mid_respec(
+                        e_rec["jewel_base_nodes"],
+                        e_rec["disconnected_nodes"],
+                        e_rec["asc_nodes"],
+                        m_rec["jewel_base_nodes"],
+                        m_rec["disconnected_nodes"],
+                        m_rec["asc_nodes"],
+                        planned[7],
+                        planned[8],
+                    )["total"]
+                    > 10
+                ):
+                    return False, -1e9
+                if _idx == 7:
+                    a6 = set(pack2["campaign_nodes"]["6"])
+                    flips = sum(planned[6][i] != planned[7][i] for i in a6 & set(e_rec["nodes"]) & graph.ATTR_NODES)
+                    asc_rm = set(pack2["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_rec["asc_nodes"])
+                    if len(a6 - set(e_rec["nodes"])) + flips + len(asc_rm) > 10:
+                        return False, -1e9
+            ev2 = optimizer._eval_endgame_record_on_tmap(trial, _tier, tm2, skip_diagnostics=False)
+            if not optimizer.passes_endgame_acceptance(ev2, _tier):
+                return False, -1e9
+            if _tier != "chase":
+                aud2 = builder.audit_stage_budget_from_record(_tier, trial, travel_map=tm2, res_stage=ev2)
+                if not aud2["passes_whole_build_budget_gate"]:
+                    return False, -1e9
+            return True, float(ev2["score"])
+
+        new_all, moves = trees.optimize_tree_clusters_and_stubs(
+            sorted(set(base_nodes) | disc, key=int),
+            budget,
+            graph.START_ID,
+            graph.ADJ,
+            graph.RAW_NODES,
+            graph.ATTR_NODES,
+            graph.JEWEL_NODES,
+            _eval_end,
+            node_heuristic_fn=optimizer._invoker_node_heuristic,
+            protected=prot,
+            disconnected_allowed=disc,
+            max_k=3,
+            max_rounds=8,
+        )
+        report[tier] = len(moves)
+        if moves:
+            new_bb = sorted(set(new_all) - disc, key=int)
+            rec["jewel_base_nodes"] = new_bb
+            rec["nodes"] = sorted(set(new_bb) | disc, key=int)
+            maps_f = builder.plan_10stage_travel_maps_for_results(pack)
+            ev_f = optimizer._eval_endgame_record_on_tmap(rec, tier, maps_f[idx])
+            optimizer._sync_endgame_record_metrics(rec, ev_f, tier, travel_map=maps_f[idx])
+
+    # 2) Campaign Acts 1-6 (strictly nested 0-respec cluster swaps propagating act_a..6!)
+    camp_moves = 0
+    for act_a in range(1, 7):
+        camp = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
+        prot_a = (camp[act_a - 1] if act_a > 1 else set()) | graph.JEWEL_NODES
+        # Protect nodes that are required as bridges in later acts by validating connectivity across act_a..6!
+        maps0 = builder.plan_10stage_travel_maps_for_results(pack)
+        base_sum = sum(
+            float(_replay((a, pack["campaign_stage_meta"][str(a)], sorted(camp[a], key=int), maps0[a], lesson)) or 0.0)
+            for a in range(act_a, 7)
+        )
+        _ = base_sum
+
+        def _build_nested_camp_after(
+            cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
+        ) -> dict[int, set[str]] | None:
+            """Propagate (drop_a -> add_a) across acts act_i..6; if add_a is already in a later act k0,
+            pull add_a earlier into acts act_i..k0-1 and defer drop_a to k0 (zero respec, exact budgets!)."""
+            tc = {a: set(cur_c[a]) for a in range(1, 7)}
+            drop_ord = sorted(drop_a, key=int)
+            add_ord = sorted(add_a, key=int)
+            for k in range(act_i, 7):
+                # Pull each node in add_ord into act k if not already there; defer matching node from drop_ord
+                already_in_k = [x for x in add_ord if x in cur_c[k]]
+                n_new = len(add_ord) - len(already_in_k)
+                if n_new == 0:
+                    continue
+                tc[k] = (tc[k] - set(drop_ord[:n_new])) | set(add_ord)
+            for k in range(1, 7):
+                if (
+                    len(tc[k]) != len(cur_c[k])
+                    or not progression.verify_connected(tc[k], graph.START_ID, graph.ADJ)
+                    or optimizer.has_attribute_node_bloat(tc[k])
+                ):
+                    return None
+                if k > 1 and not (tc[k - 1] <= tc[k]):
+                    return None
+            return tc
+
+        def _eval_camp_act(cset: set[str], _act_a: int = act_a) -> tuple[bool, float]:
+            cur_c = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
+            drop_a = cur_c[_act_a] - cset
+            add_a = cset - cur_c[_act_a]
+            if not drop_a and not add_a:
+                maps_b = builder.plan_10stage_travel_maps_for_results(pack)
+                tot_b = 0.0
+                for a in range(_act_a, 7):
+                    sc_b = _replay(
+                        (a, pack["campaign_stage_meta"][str(a)], sorted(cur_c[a], key=int), maps_b[a], lesson)
+                    )
+                    if sc_b is None:
+                        return False, -1e9
+                    tot_b += float(sc_b)
+                return True, tot_b
+            tc = _build_nested_camp_after(cur_c, _act_a, drop_a, add_a)
+            if tc is None:
+                return False, -1e9
+            pack2 = dict(pack, campaign_nodes={str(a): sorted(tc[a], key=int) for a in range(1, 7)})
+            try:
+                maps2 = builder.plan_10stage_travel_maps_for_results(pack2)
+            except (AssertionError, ValueError, RuntimeError):
+                return False, -1e9
+            e_rec = pack2["early"]
+            flips = sum(maps2[6][i] != maps2[7][i] for i in tc[6] & set(e_rec["nodes"]) & graph.ATTR_NODES)
+            asc_rm = set(pack2["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_rec["asc_nodes"])
+            if len(tc[6] - set(e_rec["nodes"])) + flips + len(asc_rm) > 10:
+                return False, -1e9
+            tot = 0.0
+            for a in range(_act_a, 7):
+                sc_a = _replay((a, pack2["campaign_stage_meta"][str(a)], sorted(tc[a], key=int), maps2[a], lesson))
+                if sc_a is None:
+                    return False, -1e9
+                tot += float(sc_a)
+            return True, tot
+
+        cur_a = set(pack["campaign_nodes"][str(act_a)])
+        _new_a, moves_a = trees.optimize_tree_clusters_and_stubs(
+            sorted(cur_a, key=int),
+            len(cur_a),
+            graph.START_ID,
+            graph.ADJ,
+            graph.RAW_NODES,
+            graph.ATTR_NODES,
+            graph.JEWEL_NODES,
+            _eval_camp_act,
+            node_heuristic_fn=optimizer._invoker_node_heuristic,
+            protected=prot_a,
+            max_k=3,
+            max_rounds=6,
+        )
+        if moves_a:
+            cur_c_fin = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
+            for drop_k, add_k in moves_a:
+                tc_step = _build_nested_camp_after(cur_c_fin, act_a, set(drop_k), set(add_k))
+                if tc_step is not None:
+                    cur_c_fin = tc_step
+            pack["campaign_nodes"] = {str(a): sorted(cur_c_fin[a], key=int) for a in range(1, 7)}
+            camp_moves += len(moves_a)
+        report[f"act_{act_a}"] = len(moves_a)
+    report["campaign_total"] = camp_moves
+    return report
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, search_profile: str = "fast") -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     sp_name, sp = resolve_search_profile(search_profile)
@@ -2396,6 +2589,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
             pack, workers=workers, enforce_respec_cap=True
         )
         pack["search_evidence"]["campaign_bridge_compression_pre"] = _compress_invoker_campaign_bridges(pack)
+        pack["search_evidence"]["cluster_stub_polish_pre"] = _polish_invoker_clusters_and_stubs(pack)
         campaign, joint = search_campaign_paths(pack, workers=workers)
         pack["campaign_nodes"] = campaign
         for number, stats in joint.items():
@@ -2415,6 +2609,7 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
             pack, workers=workers, enforce_respec_cap=True
         )
         pack["search_evidence"]["campaign_bridge_compression_post"] = _compress_invoker_campaign_bridges(pack)
+        pack["search_evidence"]["cluster_stub_polish_post"] = _polish_invoker_clusters_and_stubs(pack)
 
 
 def _campaign_ascendancies(points: int, *, root: str = "9994"):

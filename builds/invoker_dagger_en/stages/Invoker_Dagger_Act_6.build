@@ -1,12 +1,19 @@
 {
   "name": "Act 6 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
+  "link": "https://poe.ninja/poe2/pob/317b9",
   "description": "<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; cap Elemental Resists before maps",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "cold_penetration22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -35,13 +42,6 @@
     },
     {
       "id": "cold_penetration8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold37",
       "level_interval": [
         1,
         100
@@ -101,6 +101,13 @@
     },
     {
       "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental43",
       "level_interval": [
         1,
         100
@@ -192,7 +199,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental41_",
@@ -266,7 +273,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed47",
@@ -296,7 +303,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_damage3",
@@ -608,26 +615,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "fire34",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "criticals28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield17",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "mana_flasks4_",

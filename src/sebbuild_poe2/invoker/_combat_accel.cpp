@@ -3308,7 +3308,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             bool is_sh_arg, bool wh_arg, bool anc_arg, double extra_m_arg,
             double& o_tot, double& o_c, double& o_f, double& o_l, double& o_p, double& o_pc, double& o_ch, double& o_fp
         ) {
-            bool amb_a = is_sh_arg ? false : is_amb;
+            bool amb_a = is_amb;
             if (p_blaz_now <= 1e-9) {
                 compute_sa_hit(amb_a, is_sh_arg, unb_on, ice_bite_on, cond_inc_add, cond_ele_add, taken_m, cold_t_add, wh_arg, is_boss_frozen, extra_m_arg, anc_arg,
                                light_t_add, fire_t_add, fb_phys_add, cur_ab_frac, false,
@@ -3397,7 +3397,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         double shades_tot = 0.0, s_c = 0.0, s_l = 0.0, s_ch = 0.0, s_f_pre = 0.0;
         if (n_shades_act > 0) {
             double s1t, s1c, s1f, s1l, s1p, s1pc, s1ch, s1fp;
-            eval_sa_blaz(true, false, false, extra_more_eff, s1t, s1c, s1f, s1l, s1p, s1pc, s1ch, s1fp);
+            eval_sa_blaz(true, false, false, extra_more_eff * amb_dark_ratio, s1t, s1c, s1f, s1l, s1p, s1pc, s1ch, s1fp);
             (void)s1f; (void)s1p; (void)s1pc;
             n_shade_hits = 2 * n_shades_act;
             double dns = static_cast<double>(n_shade_hits);
@@ -4126,6 +4126,8 @@ struct CampBossInput {
     double je_sa_dmg_per_shard_ew;
     double je_sh_dmg_per_shard_ew;
     double bv_hit_boss_c_ew;
+    const CampHitSlot* s_slots;     // 8: (is_amb << 2) | (unb << 1) | ib
+    const CampHitSlot* s_slots_ew;  // 8: (is_amb << 2) | (unb << 1) | ib
 };
 
 struct CampBossOutput {
@@ -4506,12 +4508,21 @@ void inv_run_camp_boss_timeline(const CampBossInput* in, CampBossOutput* out) {
                     if (se.v <= t_b + 1e-9) { ++n_sh_act; se.v = t_b + in->shade_dash_dt_boss; }
                 }
                 if (n_sh_act > 0) {
-                    int smask = (unb_on ? 2 : 0) | (ib_on_b ? 1 : 0);
-                    double sh_d = ew_on_b ? in->shade_dmg_ew[smask] : in->shade_dmg[smask];
+                    double sh_d = 0.0;
+                    const CampHitSlot* s_arr = ew_on_b ? in->s_slots_ew : in->s_slots;
+                    if (s_arr) {
+                        int smask = (ambush_now ? 4 : 0) | (unb_on ? 2 : 0) | (ib_on_b ? 1 : 0);
+                        double _sp, _sc, _sl;
+                        eval_camp_hit_slot(s_arr[smask], exp_dark, ambush_now, in->max_dark, in->gb_dark_pot, sh_d, _sp, _sc, _sl);
+                    } else {
+                        int smask = (unb_on ? 2 : 0) | (ib_on_b ? 1 : 0);
+                        sh_d = ew_on_b ? in->shade_dmg_ew[smask] : in->shade_dmg[smask];
+                    }
                     b_dmg += static_cast<double>(2 * n_sh_act) * sh_d;
                     if (in->je_max_shards > 0 && je_shards > 0 && t_b <= je_expire_t + 1e-9) {
+                        double je_dm_sh = ambush_now ? (1.0 + 0.02 * static_cast<double>(std::min(in->max_dark, std::max(0, exp_dark))) * in->gb_dark_pot) : 1.0;
                         double je_sh_sh = ew_on_b ? in->je_sh_dmg_per_shard_ew : in->je_sh_dmg_per_shard;
-                        b_dmg += static_cast<double>(2 * n_sh_act) * static_cast<double>(je_shards) * je_sh_sh;
+                        b_dmg += static_cast<double>(2 * n_sh_act) * static_cast<double>(je_shards) * je_sh_sh * je_dm_sh;
                     }
                     extract_spec_impales(t_b, (2 * n_sh_act) * in->shade_ext_per_hit);
                     if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
@@ -4653,6 +4664,7 @@ struct CampPackInput {
     double hoc_decay_per_hit, camp_hoc_dmg_per_decay, r_hoc_c_m;
 
     const EnemyTemplate* tmpl;
+    double cl_sh_amb, cl_sh_amb_ib, cl_sh_amb_cold, cl_sh_amb_cold_ib;
 };
 
 struct CampPackOutput {
@@ -5136,7 +5148,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                     ++out->paid[2];
                     c_idx_p = next_c;
                     bool ib_on = in->has_ib2 && !in->has_ele_focus && t_p < ib_until_p - 1e-9;
-                    double h_b, p_b, c_b, l_b;
+                    double h_b, p_b, c_b, l_b, sh_d, sh_c;
                     if (is_amb_p) {
                         double ds = (1.0 + 0.02 * dark_p) / 1.20;
                         dark_p = 0.0;
@@ -5145,14 +5157,16 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                         p_b = (ib_on ? in->cl_p_phys_ib : in->cl_p_phys) * ds;
                         c_b = (ib_on ? in->cl_p_cold_ib : in->cl_p_cold) * ds;
                         l_b = in->cl_p_light * ds;
+                        sh_d = (ib_on ? in->cl_sh_amb_ib : in->cl_sh_amb) * ds;
+                        sh_c = (ib_on ? in->cl_sh_amb_cold_ib : in->cl_sh_amb_cold) * ds;
                     } else {
                         h_b = ib_on ? in->cl_p_norm_ib : in->cl_p_norm;
                         p_b = ib_on ? in->cl_pn_phys_ib : in->cl_pn_phys;
                         c_b = ib_on ? in->cl_pn_cold_ib : in->cl_pn_cold;
                         l_b = in->cl_pn_light;
+                        sh_d = ib_on ? in->cl_sh_dmg_ib : in->cl_sh_dmg;
+                        sh_c = ib_on ? in->cl_sh_cold_ib : in->cl_sh_cold;
                     }
-                    double sh_d = ib_on ? in->cl_sh_dmg_ib : in->cl_sh_dmg;
-                    double sh_c = ib_on ? in->cl_sh_cold_ib : in->cl_sh_cold;
                     in_r.clear();
                     if (is_amb_p) {
                         double bx = 0.0, by = 0.0;
@@ -5214,7 +5228,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                                     auto& e = enemies[ei];
                                     for (int hi = 0; hi < 2; ++hi) {
                                         if (e.hp <= 1e-9) break;
-                                        apply_dmg(e, sh_d, 2, (!in->has_ele_focus) ? sh_c : 0.0, in->camp_frz_mult);
+                                        apply_dmg(e, sh_d, 2, (!in->has_ele_focus) ? sh_c : 0.0, sw_frz);
                                     }
                                 }
                             }
@@ -5541,6 +5555,14 @@ struct PackClearInput {
     double cl_shock_val_base;
     double cl_shock_val_crit;
     int32_t disable_fixed_point_exit;
+    double clear_shade_amb_hit;
+    double clear_shade_amb_c;
+    double clear_shade_amb_l;
+    double clear_shade_amb_phys;
+    double clear_shade_amb_phys_half;
+    double clear_shade_amb_phys_unmit;
+    double sa_2m_mult_shade_amb;
+    double sa_open_mult_shade_amb;
 };
 
 struct PackClearOutput {
@@ -5666,12 +5688,14 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
     const double sa_2m_mult_amb = (in->sa_2m_mult_amb > 0.0) ? in->sa_2m_mult_amb : 1.0;
     const double sa_2m_mult_norm = (in->sa_2m_mult_norm > 0.0) ? in->sa_2m_mult_norm : 1.0;
     const double sa_2m_mult_shade = (in->sa_2m_mult_shade > 0.0) ? in->sa_2m_mult_shade : 1.0;
+    const double sa_2m_mult_shade_amb = (in->sa_2m_mult_shade_amb > 0.0) ? in->sa_2m_mult_shade_amb : 1.0;
     const double bon_open_mult_amb = (in->bon_open_mult_amb > 0.0) ? in->bon_open_mult_amb : 1.0;
     const double bon_open_mult_norm = (in->bon_open_mult_norm > 0.0) ? in->bon_open_mult_norm : 1.0;
     const double grasp_open_mult = (in->grasp_open_mult > 0.0) ? in->grasp_open_mult : 1.0;
     const double sa_open_mult_amb = (in->sa_open_mult_amb > 0.0) ? in->sa_open_mult_amb : 1.0;
     const double sa_open_mult_norm = (in->sa_open_mult_norm > 0.0) ? in->sa_open_mult_norm : 1.0;
     const double sa_open_mult_shade = (in->sa_open_mult_shade > 0.0) ? in->sa_open_mult_shade : 1.0;
+    const double sa_open_mult_shade_amb = (in->sa_open_mult_shade_amb > 0.0) ? in->sa_open_mult_shade_amb : 1.0;
     const double hoi_open_mult = (in->hoi_open_mult > 0.0) ? in->hoi_open_mult : 1.0;
     const double hot_open_mult = (in->hot_open_mult > 0.0) ? in->hot_open_mult : 1.0;
     const double hob_open_mult = (in->hob_open_mult > 0.0) ? in->hob_open_mult : 1.0;
@@ -7081,8 +7105,9 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 in_stealth_cl = false;
                 combo_step = next_step;
                 double h_base, p_base, p_half_sa, p_unmit_sa, ele_base_sa, l_base, c_base, p_sw_pc;
+                double amb_ratio = 1.0;
                 if (is_amb) {
-                    double amb_ratio = (1.0 + 0.02 * (dark_cur * in->dark_eff_factor) * in->dark_tort_dmg_scale) / std::max(1e-9, in->dark_more);
+                    amb_ratio = (1.0 + 0.02 * (dark_cur * in->dark_eff_factor) * in->dark_tort_dmg_scale) / std::max(1e-9, in->dark_more);
                     if (meas && amb_ratio * in->dark_more < least_ambush_mult) least_ambush_mult = amb_ratio * in->dark_more;
                     dark_cur = 0.0;
                     h_base = in->clear_hit_amb * amb_ratio * in->anc_clear_mult;
@@ -7252,6 +7277,15 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     double sbx = 0.0, sby = 0.0;
                     dash_capsule_end_cpp(sh_sx, sh_sy, px_cur, py_cur, 1.2, 6.0, sbx, sby);
                     double w_lim = in->w_sa_dash_m + 1e-9;
+                    const double sh_base_hit = is_amb ? (in->clear_shade_amb_hit * amb_ratio) : in->clear_shade_hit;
+                    const double sh_base_c = is_amb ? (in->clear_shade_amb_c * amb_ratio) : in->clear_shade_c;
+                    const double sh_base_l = is_amb ? (in->clear_shade_amb_l * amb_ratio) : in->clear_shade_l;
+                    const double sh_base_phys = is_amb ? (in->clear_shade_amb_phys * amb_ratio) : in->clear_shade_phys;
+                    const double sh_base_phys_half = is_amb ? (in->clear_shade_amb_phys_half * amb_ratio) : in->clear_shade_phys_half;
+                    const double sh_base_phys_unmit = is_amb ? (in->clear_shade_amb_phys_unmit * amb_ratio) : in->clear_shade_phys_unmit;
+                    const double sh_2m_m = is_amb ? sa_2m_mult_shade_amb : sa_2m_mult_shade;
+                    const double sh_open_m = is_amb ? sa_open_mult_shade_amb : sa_open_mult_shade;
+                    const double sh_frz_m = is_amb ? sa_frz : in->cl_frz_mult_base;
                     for (auto& se : shades_cur) {
                         if (se.v <= t_cur + 1e-9) {
                             in_r.clear();
@@ -7268,21 +7302,21 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             for (int ei : in_r) {
                                 auto& e = enemies[ei];
                                 bool sh_in_2m = point_to_segment_dist_cpp(e.x, e.y, sh_sx, sh_sy, sbx, sby) <= 2.0 + 1e-9;
-                                double sh_dm = sh_in_2m ? sa_2m_mult_shade : 1.0;
+                                double sh_dm = sh_in_2m ? sh_2m_m : 1.0;
                                 for (int hi = 0; hi < 2; ++hi) {
                                     if (e.hp <= 1e-9) break;
-                                    double sh_hm = sh_dm * (is_opening_blow(e) ? sa_open_mult_shade : 1.0);
+                                    double sh_hm = sh_dm * (is_opening_blow(e) ? sh_open_m : 1.0);
                                     bool e_fb_sh = e.fully_broken_cl && (t_echo < e.fully_broken_until_t - 1e-9);
                                     double e_ab_sh = e_fb_sh ? 1.0 : ((e.armour_broken_frac > 0.0 && t_echo < e.armour_break_until_t - 1e-9) ? e.armour_broken_frac : 0.0);
-                                    double sh_p_eff = (e_fb_sh ? in->clear_shade_phys_unmit : ((e_ab_sh > 0.0) ? in->clear_shade_phys_half : in->clear_shade_phys)) * sh_hm;
-                                    double sh_p_base_h = in->clear_shade_phys * sh_hm;
-                                    double sh_c_h = in->clear_shade_c * sh_hm;
-                                    double sh_l_h = in->clear_shade_l * sh_hm;
-                                    double sh_hit_h = in->clear_shade_hit * sh_hm;
+                                    double sh_p_eff = (e_fb_sh ? sh_base_phys_unmit : ((e_ab_sh > 0.0) ? sh_base_phys_half : sh_base_phys)) * sh_hm;
+                                    double sh_p_base_h = sh_base_phys * sh_hm;
+                                    double sh_c_h = sh_base_c * sh_hm;
+                                    double sh_l_h = sh_base_l * sh_hm;
+                                    double sh_hit_h = sh_base_hit * sh_hm;
                                     double sh_p_delta = (e_fb_sh || e_ab_sh > 0.0) ? (sh_p_eff - sh_p_base_h) : 0.0;
                                     double sh_fb_b = e_fb_sh ? (in->fully_broken_taken_inc * (sh_c_h + sh_l_h + sh_p_eff)) : 0.0;
                                     double sh_cold_eff = e_fb_sh ? (sh_c_h * (1.0 + in->fully_broken_taken_inc)) : sh_c_h;
-                                    apply_dmg(e, sh_hit_h + sh_p_delta + sh_fb_b, 2, in->sa_can_ailment ? sh_cold_eff : 0.0, in->cl_frz_mult_base, t_echo);
+                                    apply_dmg(e, sh_hit_h + sh_p_delta + sh_fb_b, 2, in->sa_can_ailment ? sh_cold_eff : 0.0, sh_frz_m, t_echo);
                                 }
                             }
                         }

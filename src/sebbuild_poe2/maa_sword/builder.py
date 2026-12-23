@@ -3539,6 +3539,7 @@ ZH_KEYSTONE_MAP: dict[str, str] = {
 }
 ZH_NOTABLE_MAP: dict[str, str] = {
     "Acceleration": "加速",
+    "Tempered Defences": "緩和防禦",
     "Admonisher": "告誡者",
     "Adrenaline Rush": "腎上腺素激增",
     "Agile Succession": "敏捷演替",

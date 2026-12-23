@@ -1,19 +1,12 @@
 {
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
+  "link": "https://poe.ninja/poe2/pob/317b9",
   "description": "<rgb(255, 210, 100)>{Anoint:} Direct Approach\n<rgb(255, 210, 100)>{Transition:} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; dropping Grace without +35 Spirit overflows reservations",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold_penetration22",
       "level_interval": [
         1,
         100
@@ -89,6 +82,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack25",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "energy_shield37",
@@ -257,10 +257,17 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental41_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals23",
       "level_interval": [
         1,
         100
@@ -346,7 +353,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed47",
@@ -376,7 +383,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals3",
@@ -739,17 +746,10 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning_penetration24",
       "level_interval": [
         1,
         100
@@ -791,6 +791,13 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Notable3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
@@ -798,21 +805,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small6",
+      "id": "AscendancyMonk2Small3",
       "level_interval": [
         1,
         100
@@ -827,6 +820,13 @@
     },
     {
       "id": "AscendancyMonk2Notable7_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small5",
       "level_interval": [
         1,
         100

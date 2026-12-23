@@ -1,12 +1,33 @@
 {
   "name": "Act 3 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
-  "description": "<rgb(255, 210, 100)>{Quest:} 25% increased Mana Regeneration Rate\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling causes map Mana stalls)",
+  "link": "https://poe.ninja/poe2/pob/317b9",
+  "description": "<rgb(255, 210, 100)>{Quest:} 25% increased Mana Regeneration Rate\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Freezing Mark -> Shroud -> (Ethereal Knives optional) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling causes map Mana stalls)",
   "ascendancy": "Monk2",
   "passives": [
     {
+      "id": "cold_penetration22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold_penetration8",
       "level_interval": [
         1,
         100
@@ -120,7 +141,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity5",
@@ -158,14 +179,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_speed47",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "cold39__",
@@ -180,7 +194,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_damage3",
@@ -190,21 +204,14 @@
       ]
     },
     {
+      "id": "criticals3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -275,13 +282,6 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attack18",
@@ -396,7 +396,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "mana_leech2",
@@ -482,7 +482,14 @@
       "additional_text": "<orange>{BOSS SKILL & RARE FINISHER:} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
           "level_interval": [
             1,
             100
@@ -490,13 +497,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -559,6 +559,23 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemResilientShades",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemFreezingMark",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100

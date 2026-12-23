@@ -1,8 +1,8 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Stormbreaker\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~57 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Unbound Avatar, Eclipse, Shroud, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)",
+  "link": "https://poe.ninja/poe2/pob/317b9",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Stormbreaker\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~57 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Unbound Avatar, Eclipse, Shroud, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -121,6 +121,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attack25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -145,6 +152,13 @@
     },
     {
       "id": "elemental32",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning43",
       "level_interval": [
         1,
         100
@@ -240,13 +254,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "lightning4",
       "level_interval": [
         1,
@@ -255,13 +262,6 @@
     },
     {
       "id": "monkchakra3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed7",
       "level_interval": [
         1,
         100
@@ -355,6 +355,13 @@
     },
     {
       "id": "attack42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals9",
       "level_interval": [
         1,
         100
@@ -462,7 +469,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Critical Damage Bonus"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n14% increased Damage with Ambushing Skills\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "cold39__",
@@ -477,7 +484,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "elemental24",
@@ -530,6 +537,13 @@
       ]
     },
     {
+      "id": "lightning41",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -556,7 +570,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n14% increased Damage with Ambushing Skills\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "criticals17",
@@ -601,13 +615,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -831,7 +838,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals28",
@@ -863,13 +870,6 @@
     },
     {
       "id": "mana_flasks4_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental16",
       "level_interval": [
         1,
         100
@@ -978,7 +978,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1031,6 +1031,23 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemWhirlingBlades",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR & IMPALE:} 6m spin-dash firing knives with high Impale magnitude to sweep packs and build Glory.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100

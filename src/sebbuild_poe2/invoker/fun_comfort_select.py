@@ -2843,7 +2843,7 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
     for wb in opt.CANDIDATE_WEAPON_BASES:
         if wb != _cur_wb:
             out.append(("weapon", f"wb_{wb}", {"weapon_base": wb}))
-    for wb in ("Hexed Blade", "Honed Dagger", "Spectral Kris"):
+    for wb in ("Hexed Blade", "Honed Dagger", "Spectral Kris", "Ornate Knife", "Crescent Dagger", "Midnight Dirk"):
         if wb in opt.CANDIDATE_WEAPON_BASES and (wb != _cur_wb or wb != _cur_oh):
             out.append(("weapon_pair", f"wb_pair_{wb}", {"weapon_base": wb, "oh_weapon_base": wb}))
     for ob in (None, *opt.CANDIDATE_WEAPON_BASES):

@@ -1,12 +1,19 @@
 {
   "name": "Act 2 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/3171b",
+  "link": "https://poe.ninja/poe2/pob/317b9",
   "description": "<rgb(255, 210, 100)>{Quest:} +1 Charm Slot, 30% increased Charm Charges gained\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; get 2x Leech rings before Act 3",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals11",
       "level_interval": [
         1,
         100
@@ -57,13 +64,6 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "criticals14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack16",
       "level_interval": [
         1,
@@ -76,7 +76,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity5",
@@ -101,13 +101,6 @@
       ]
     },
     {
-      "id": "attack_speed47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "cold39__",
       "level_interval": [
         1,
@@ -116,6 +109,13 @@
     },
     {
       "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals3",
       "level_interval": [
         1,
         100
@@ -179,13 +179,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack13_",
       "level_interval": [
         1,
@@ -235,6 +228,13 @@
       ]
     },
     {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -255,7 +255,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "AscendancyMonk2Start",
@@ -491,7 +491,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Azure Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lapis Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

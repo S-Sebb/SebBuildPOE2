@@ -1897,3 +1897,127 @@ def compress_attribute_bridges(
         applied.append(chosen)
 
     return _sort_nids(bb | kept_disc), applied
+
+
+def optimize_tree_clusters_and_stubs(
+    nodes: Iterable[str | int],
+    budget: int,
+    start_nid: str | int | Iterable[str | int],
+    adj: Mapping[str, Iterable[str]],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    attribute_nodes: Iterable[str | int],
+    jewel_nodes: Iterable[str | int],
+    eval_fn: Callable[[set[str]], tuple[bool, float]],
+    *,
+    node_heuristic_fn: Callable[[str], float] | None = None,
+    protected: Iterable[str | int] = (),
+    disconnected_allowed: Iterable[str | int] = (),
+    forbidden: Iterable[str | int] = (),
+    max_k: int = 3,
+    max_rounds: int = 8,
+) -> tuple[list[str], list[tuple[tuple[str, ...], tuple[str, ...]]]]:
+    """Replace 1..max_k stray non-notable leaves with complete 1..max_k-node Notable clusters.
+
+    1-node coordinate ascent gets stuck whenever converting 2-3 stray small-node leaves into a
+    multi-node Notable cluster (e.g. ``small -> Notable``) requires stepping through a weaker
+    bridge node first. This deterministic, strictly monotonic pass enumerates every unallocated
+    Notable within ``max_k`` hops and tests exchanging ``k`` removable stray leaves for that
+    cluster under the real simulator ``eval_fn``.
+    """
+    from itertools import combinations as _combs
+
+    roots = _norm_roots(start_nid)
+    attr_set = {str(a) for a in attribute_nodes}
+    jwl_set = {str(j) for j in jewel_nodes}
+    prot = {str(p) for p in protected} | roots | jwl_set
+    disc = {str(d) for d in disconnected_allowed}
+    forb = {str(f) for f in forbidden}
+    cur_all = {str(n) for n in nodes} - roots
+    kept_disc = cur_all & disc
+    bb = cur_all - kept_disc
+
+    base_ok, base_sc = eval_fn(set(bb | kept_disc))
+    if not base_ok:
+        return _sort_nids(cur_all), []
+
+    moves: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+
+    def _notable_paths(cur_bb: set[str]) -> list[tuple[str, ...]]:
+        full = cur_bb | roots
+        seen = set(full) | kept_disc | forb | jwl_set
+        q: deque[list[str]] = deque()
+        for u in _sort_nids(full):
+            for nb in _neighbors(adj, u):
+                if nb in seen:
+                    continue
+                nd = raw_nodes.get(nb) or {}
+                if nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
+                    continue
+                seen.add(nb)
+                q.append([nb])
+        out: list[tuple[str, ...]] = []
+        while q:
+            p = q.popleft()
+            last = p[-1]
+            if (raw_nodes.get(last) or {}).get("isNotable"):
+                out.append(tuple(p))
+            if len(p) >= max_k:
+                continue
+            for nb in _neighbors(adj, last):
+                if nb in seen:
+                    continue
+                nd2 = raw_nodes.get(nb) or {}
+                if nd2.get("ascendancyName") or nd2.get("isMastery") or nd2.get("isKeystone"):
+                    continue
+                seen.add(nb)
+                q.append([*p, nb])
+        return out
+
+    for _ in range(max_rounds):
+        full = bb | roots
+        strays = [
+            n
+            for n in _sort_nids(bb)
+            if n not in prot
+            and sum(1 for nb in _neighbors(adj, n) if nb in full) <= 1
+            and not (raw_nodes.get(n) or {}).get("isNotable")
+            and not (raw_nodes.get(n) or {}).get("isKeystone")
+        ]
+        if not strays:
+            break
+        if node_heuristic_fn is not None:
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, float(node_heuristic_fn(n)), int(n)))
+        else:
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, int(n)))
+
+        n_paths = _notable_paths(bb)
+        if not n_paths:
+            break
+
+        best_move: tuple[float, tuple[str, ...], tuple[str, ...], set[str]] | None = None
+        for p in n_paths:
+            k = len(p)
+            if k > len(strays):
+                continue
+            # All k-combinations for k<=2 (bounded to weakest 10 strays); weakest 6 strays for k==3
+            pool_s = strays[: (10 if k <= 2 else 6)]
+            for drop_t in _combs(pool_s, k):
+                drop_s = set(drop_t)
+                rem = bb - drop_s
+                # Ensure p[0] still attaches to `rem | roots` after dropping `drop_s`
+                if not any(nb in (rem | roots) for nb in _neighbors(adj, p[0])):
+                    continue
+                nxt = rem | set(p)
+                if len(nxt | kept_disc) != budget:
+                    continue
+                ok_n, sc_n = eval_fn(nxt | kept_disc)
+                if ok_n and sc_n > base_sc + 1e-6 and (best_move is None or sc_n > best_move[0] + 1e-9):
+                    best_move = (sc_n, tuple(_sort_nids(drop_s)), p, nxt)
+        if best_move is None:
+            break
+        new_sc, drop_k, add_k, new_bb = best_move
+        bb = new_bb
+        base_sc = new_sc
+        moves.append((drop_k, add_k))
+
+    return _sort_nids(bb | kept_disc), moves

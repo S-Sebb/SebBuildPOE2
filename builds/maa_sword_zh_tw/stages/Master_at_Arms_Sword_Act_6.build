@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/3171e",
+  "link": "https://poe.ninja/poe2/pob/317c9",
   "description": "<rgb(255, 105, 105)>{清怪：}風切突刺 → 旋風斬（有狂怒球開浴血血波）\n<rgb(105, 220, 135)>{打王：}雷刃聚導 → 煉獄戰吼 → 蓄滿滅世天切；滿 100 榮耀放戰爭之旗\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、浴血之刃、雷刃聚導、鮮血之捷、戰鬥狂怒、戰爭之旗\n<orange>{注意：}進終局前補齊三抗與高物傷雙手劍；天切蓄力遇大招先翻滾取消",
   "ascendancy": "Duelist1",
   "passives": [
@@ -80,13 +80,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1986",
       "level_interval": [
         1,
@@ -162,13 +155,6 @@
     },
     {
       "id": "melee56",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "slams4",
       "level_interval": [
         1,
         100
@@ -349,6 +335,13 @@
       ]
     },
     {
+      "id": "armour_and_evasion27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed55",
       "level_interval": [
         1,
@@ -401,6 +394,13 @@
     },
     {
       "id": "duelist_mercenary_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_and_evasion28",
       "level_interval": [
         1,
         100
