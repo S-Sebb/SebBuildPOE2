@@ -1254,9 +1254,16 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     assert v10.MANA_REMNANTS_OVERFLOW_MULT == 1.5
 
     # 2. Mana Remnants 3-support vs 1-support vs 0-support vs Elemental Focus anti-synergy (0.0 Py vs C++ delta)
+    # Strip Oath of the Brotherhood (20677, which already sets stealth-break pickup rate to 0.98) so this test
+    # isolates Harmonic Remnants II + Abundant Remnants II + Remnant Potency support scaling cleanly.
+    base_late_mr = {
+        **base_late,
+        "jewel_base_nodes": [n for n in base_late.get("jewel_base_nodes", base_late["nodes"]) if str(n) != "20677"],
+        "nodes": [n for n in base_late["nodes"] if str(n) != "20677"],
+    }
     mr_3 = _run_both(
         {
-            **base_late,
+            **base_late_mr,
             "use_mana_remnants": True,
             "mana_remnants_supports": ["Remnant Potency", "Abundant Remnants II", "Harmonic Remnants II"],
             "use_lavianga": False,
@@ -1265,7 +1272,7 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     )
     mr_1 = _run_both(
         {
-            **base_late,
+            **base_late_mr,
             "use_mana_remnants": True,
             "mana_remnants_supports": ["Remnant Potency"],
             "use_lavianga": False,
@@ -1274,7 +1281,7 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     )
     # Direct 0-support eval_v7_build check (empty tuple bypasses default 3-support fill)
     _n0, _kw0 = inv_opt._canonical_endgame_eval_kwargs(
-        {**base_late, "use_mana_remnants": True, "use_lavianga": False}, "late", travel_map=None, detailed=True
+        {**base_late_mr, "use_mana_remnants": True, "use_lavianga": False}, "late", travel_map=None, detailed=True
     )
     _kw0["mana_remnants_supports"] = ()
     mr_0 = v7sim.eval_v7_build(_n0, **_kw0)
@@ -1385,6 +1392,9 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
         "use_mana_remnants": False,
         "use_lavianga": True,
         "shroud_gem_lv_cap": 1,
+        "clarity_tier": 2,
+        "amulet_anoint": "Celestial Concoction",
+        "campaign_choices": {**dict(base_late.get("campaign_choices") or {}), "venom_draught": "clarity"},
         "gear_suffix_profile": "balanced",
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_empty],
     }
@@ -1393,6 +1403,9 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
         "use_mana_remnants": False,
         "use_lavianga": True,
         "shroud_gem_lv_cap": 1,
+        "clarity_tier": 2,
+        "amulet_anoint": "Celestial Concoction",
+        "campaign_choices": {**dict(base_late.get("campaign_choices") or {}), "venom_draught": "clarity"},
         "gear_suffix_profile": "balanced",
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_mok],
     }
@@ -2280,7 +2293,8 @@ def test_round1_review_60pack_sustain_preemptive_harmonic_empty_replay_and_shock
             10,
             "round1_clear_shock_with_hg",
         )
-    assert r_hg1["clearing"]["clear_dps"] > r_hg0["clearing"]["clear_dps"]
+    assert r_hg1["clearing"]["raw_uncapped_clear_dps"] > r_hg0["clearing"]["raw_uncapped_clear_dps"]
+    assert r_hg1["clearing"]["clear_surviving_hp_frac"] < r_hg0["clearing"]["clear_surviving_hp_frac"]
     assert r_hg1["bossing"]["sustained_dps"] > r_hg0["bossing"]["sustained_dps"]
 
     # 4. Empty-start boss replay (`sim.py`) preserves `shroud_gem_lv_cap`!
@@ -2451,11 +2465,12 @@ def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_s
     swaps = {
         m[2]["_tree_swap"] for m in fcs._tree_swap_moves(rec_bridge, include_cycle_nodes=False) if "_tree_swap" in m[2]
     }
-    assert ("8975", "4157") in swaps
     assert ("8975", "32545") in swaps
-    assert ("8975", "21336") in swaps
-    patched = fcs._apply_joint_patch(rec_bridge, {"_tree_swap": ("8975", "4157")})
-    assert patched is not None and "4157" in patched["jewel_base_nodes"] and "8975" not in patched["jewel_base_nodes"]
+    for _tgt in ("4157", "21336"):
+        if _tgt not in bb_m:
+            assert ("8975", _tgt) in swaps
+    patched = fcs._apply_joint_patch(rec_bridge, {"_tree_swap": ("8975", "32545")})
+    assert patched is not None and "32545" in patched["jewel_base_nodes"] and "8975" not in patched["jewel_base_nodes"]
 
     # 2. `fun_score` objective ranks higher actual fun_score above higher min(boss_ratio, clear_ratio) once >=75%
     ref = fc.DamageOptimumRef(

@@ -687,18 +687,348 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
 
 
 def _eval_branch(job):
-    tier, rec, ids, tmap = job
-    trial = dict(rec, jewel_base_nodes=ids, nodes=sorted(set(ids) | set(rec["disconnected_nodes"]), key=int))
+    if len(job) == 5:
+        tier, rec, ids, tmap, jws = job
+    else:
+        tier, rec, ids, tmap = job
+        jws = rec.get("jewel_loadout")
+    trial = dict(
+        rec,
+        jewel_base_nodes=ids,
+        nodes=sorted(set(ids) | set(rec["disconnected_nodes"]), key=int),
+        jewel_loadout=jws,
+    )
     result = optimizer._eval_endgame_record_on_tmap(trial, tier, tmap, detailed=False)
     return optimizer._endgame_rank_key(result, tier)
 
 
-def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16, max_hops: int = 8) -> dict:
-    """Measure leaf losses, then exchange whole paths and replan the finalists.
+def _remap_jewel_loadout_sockets(
+    jewel_loadout: list[dict] | tuple[dict, ...] | None,
+    old_base: set[str],
+    new_base: set[str],
+    *,
+    has_disconnected: bool = False,
+) -> list[dict] | None:
+    """Remap occupied jewel sockets when a branch/socket exchange moves sockets cleanly.
 
-    Shortest routes and a beam of cuts generate proposals only. A replacement
+    Returns ``None`` if socket counts differ or a ``controlled_metamorphosis`` socket required by
+    ``disconnected_nodes`` would be dropped. Radius jewels (``time_lost``, ``against_the_darkness``)
+    re-evaluate dynamically on their new socket inside ``eval_v7_build``.
+    """
+    jws = copy.deepcopy(list(jewel_loadout or ()))
+    old_socks = old_base & graph.JEWEL_NODES
+    new_socks = new_base & graph.JEWEL_NODES
+    dropped = sorted(old_socks - new_socks, key=int)
+    added = sorted(new_socks - old_socks, key=int)
+    if not dropped and not added:
+        return jws
+    if len(dropped) != len(added):
+        return None
+    if has_disconnected:
+        for jw in jws:
+            if (
+                isinstance(jw, dict)
+                and str(jw.get("family") or "") == "controlled_metamorphosis"
+                and str(jw.get("socket_nid") or "") in dropped
+            ):
+                return None
+    mapping = dict(zip(dropped, added, strict=True))
+    for jw in jws:
+        if isinstance(jw, dict) and str(jw.get("socket_nid") or "") in mapping:
+            jw["socket_nid"] = mapping[str(jw["socket_nid"])]
+    return jws
+
+
+def _peel_socket_tail(base: set[str], old_sock: str, *, peel_mode: str = "travel") -> set[str]:
+    """Remove ``old_sock`` and ONLY its dedicated upstream branch from ``base`` (never unrelated leaves).
+
+    - ``peel_mode="travel"``: walk upstream from ``old_sock``, peeling newly-orphaned Attribute/empty nodes.
+    - ``peel_mode="branch"``: walk upstream from ``old_sock``, peeling the entire dedicated degree-1 spur up to
+      the first junction (e.g. removing the 8-node dedicated branch behind ``31683`` without touching other leaves!).
+    """
+    rest = set(base) - {old_sock}
+    frontier = [nb for nb in graph.ADJ.get(old_sock, ()) if nb in rest]
+    while frontier:
+        nxt_f: list[str] = []
+        full_r = rest | {graph.START_ID}
+        for u in frontier:
+            if u not in rest or u in graph.JEWEL_NODES or u == graph.START_ID:
+                continue
+            nd = graph.RAW_NODES.get(u) or {}
+            if nd.get("isKeystone") or nd.get("ascendancyName"):
+                continue
+            deg = sum(1 for w in graph.ADJ.get(u, ()) if w in full_r)
+            if deg > 1:
+                continue
+            if peel_mode == "branch" or u in graph.ATTR_NODES or not (sim.V7_NODE_STATS.get(u) or {}):
+                rest.remove(u)
+                nxt_f.extend(w for w in graph.ADJ.get(u, ()) if w in rest)
+        frontier = nxt_f
+    return rest
+
+
+def _find_attr_snake_cuts(
+    base: set[str], locked_sockets: set[str], *, max_tail: int = 18, min_attr: int = 4
+) -> list[tuple[set[str], list[str]]]:
+    """Find heavy Attribute travel snakes (cut-bridges) containing <= 1 unlocked jewel socket.
+
+    Returns ``[(rest_set, dropped_sockets), ...]`` sorted by ``(n_attr_dropped, len_dropped)`` descending
+    so multi-node snakes like Chase's 16-node ``13411..31683`` (8 Attribute nodes + 1 socket) are cut atomically.
+    """
+    root = graph.START_ID
+    adj = graph.ADJ
+    out: list[tuple[int, int, set[str], list[str]]] = []
+    seen_tails: set[frozenset[str]] = set()
+    for a in sorted(base & graph.ATTR_NODES, key=int):
+        rest_try = base - {a}
+        seen = {root}
+        stack = [root]
+        while stack:
+            u = stack.pop()
+            for w in adj.get(u, ()):
+                if w in rest_try and w not in seen:
+                    seen.add(w)
+                    stack.append(w)
+        tail = base - seen
+        if not (5 <= len(tail) <= max_tail):
+            continue
+        t_socks = sorted(tail & graph.JEWEL_NODES, key=int)
+        if len(t_socks) > 1 or (set(t_socks) & locked_sockets):
+            continue
+        if any((graph.RAW_NODES.get(x) or {}).get("isKeystone") for x in tail):
+            continue
+        n_attr_t = sum(1 for x in tail if x in graph.ATTR_NODES)
+        if n_attr_t < min_attr:
+            continue
+        fk = frozenset(tail)
+        if fk in seen_tails:
+            continue
+        seen_tails.add(fk)
+        out.append((n_attr_t, len(tail), base - tail, t_socks))
+    out.sort(key=lambda x: (-x[0], -x[1]))
+    return [(r, s) for _, _, r, s in out[:6]]
+
+
+def _generate_socket_relocation_candidates(
+    rec: dict,
+    base: set[str],
+    targets: set[str],
+    *,
+    max_socket_hops: int = 8,
+    max_per_socket: int = 12,
+) -> list[tuple[frozenset[str], list[dict]]]:
+    """Generate jewel-socket relocation + heavy Attribute-snake cut reinvestment candidates around ``base``."""
+    root = graph.START_ID
+    disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+    jws_orig = list(rec.get("jewel_loadout") or ())
+    locked_socks: set[str] = set()
+    if disc:
+        for jw in jws_orig:
+            if isinstance(jw, dict) and str(jw.get("family") or "") == "controlled_metamorphosis":
+                locked_socks.add(str(jw.get("socket_nid") or ""))
+    occ_socks = sorted((base & graph.JEWEL_NODES) - locked_socks, key=int)
+    if not occ_socks:
+        return []
+
+    granted = {str(rec.get("amulet_anoint") or "")}
+    for jw in jws_orig:
+        if isinstance(jw, dict):
+            granted.update(str(x) for x in (jw.get("notables") or ()))
+
+    def _frontier_sorted(cur_set: set[str], *, defense_bias: bool = False) -> list[str]:
+        full_c = cur_set | {root}
+        cands: set[str] = set()
+        for u in full_c:
+            for nb in graph.ADJ.get(u, ()):
+                if nb in full_c or nb in disc or nb in graph.ATTR_NODES or nb in graph.JEWEL_NODES:
+                    continue
+                nd = graph.RAW_NODES.get(nb) or {}
+                if (
+                    not nd.get("stats")
+                    or nd.get("isKeystone")
+                    or nd.get("isMastery")
+                    or nd.get("ascendancyName")
+                    or str(nd.get("name") or "") in granted
+                    or _is_dead_category_node(nb, rec)
+                ):
+                    continue
+                cands.add(nb)
+
+        def _score_n(nid_c: str) -> float:
+            nd_c = graph.RAW_NODES.get(nid_c) or {}
+            if "decay" in str(nd_c.get("name") or "").lower():
+                return -1e6
+            h = float(optimizer._invoker_node_heuristic(nid_c))
+            if defense_bias:
+                st = sim.V7_NODE_STATS.get(nid_c) or {}
+                h += 4.0 * float(st.get("es_pct", 0.0) or 0.0) + 1.5 * float(st.get("evasion_pct", 0.0) or 0.0)
+            return h
+
+        return sorted(cands, key=lambda nid_c: (-_score_n(nid_c), int(nid_c)))
+
+    def _shortest_paths_to_many(
+        cur_set: set[str], target_ids: set[str], forbidden: set[str], max_len: int, *, allow_target_jewel: bool = False
+    ) -> dict[str, list[str]]:
+        from collections import deque
+
+        if not target_ids or max_len <= 0:
+            return {}
+        full_c = cur_set | {root}
+        parent: dict[str, str | None] = {u: None for u in full_c}
+        depth: dict[str, int] = {u: 0 for u in full_c}
+        q: deque[str] = deque(sorted(full_c, key=int))
+        found: dict[str, list[str]] = {}
+        while q and len(found) < len(target_ids):
+            u = q.popleft()
+            du = depth[u]
+            if du >= max_len:
+                continue
+            for nb in graph.ADJ.get(u, ()):
+                if nb in parent or nb in forbidden or nb in disc or nb == root:
+                    continue
+                nd = graph.RAW_NODES.get(nb) or {}
+                if nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery"):
+                    continue
+                is_tgt = nb in target_ids
+                if not is_tgt and (nb in graph.JEWEL_NODES or _is_dead_category_node(nb, rec)):
+                    continue
+                if is_tgt and not allow_target_jewel and nb in graph.JEWEL_NODES:
+                    continue
+                parent[nb] = u
+                depth[nb] = du + 1
+                if is_tgt:
+                    path: list[str] = []
+                    cur_p: str | None = nb
+                    while cur_p is not None and cur_p not in full_c:
+                        path.append(cur_p)
+                        cur_p = parent[cur_p]
+                    path.reverse()
+                    found[nb] = path
+                if nb not in graph.JEWEL_NODES:
+                    q.append(nb)
+        return found
+
+    out: list[tuple[frozenset[str], list[dict]]] = []
+    seen_keys: set[frozenset[str]] = set()
+    top_targets = sorted(
+        (t for t in targets if t not in base and t not in disc and not _is_dead_category_node(t, rec)),
+        key=lambda n: (-optimizer._invoker_node_heuristic(n), int(n)),
+    )[:24]
+
+    # Collect (rest_set, old_sock_or_None) base cuts:
+    # (a) Heavy Attribute travel snakes (e.g. Chase's 16-node `13411..31683` with 8 Attribute nodes!),
+    # (b) Dedicated socket branches behind each occupied unlocked socket!
+    cut_bases: list[tuple[set[str], str | None]] = []
+    seen_rests: set[frozenset[str]] = set()
+    for rest_sn, drop_socks in _find_attr_snake_cuts(base, locked_socks):
+        fk_r = frozenset(rest_sn)
+        if fk_r not in seen_rests:
+            seen_rests.add(fk_r)
+            cut_bases.append((rest_sn, drop_socks[0] if drop_socks else None))
+    for old_sock in occ_socks:
+        for pmode in ("branch", "travel"):
+            rest_b = _peel_socket_tail(base, old_sock, peel_mode=pmode)
+            if not rest_b or not rest_b.issubset(optimizer.connected_from_start(rest_b)):
+                continue
+            fk_r = frozenset(rest_b)
+            if fk_r not in seen_rests:
+                seen_rests.add(fk_r)
+                cut_bases.append((rest_b, old_sock))
+
+    for rest, old_sock in cut_bases:
+        per_cut_added = 0
+        removed_tail = base - rest
+        if old_sock is None:
+            core_list: list[set[str]] = [set(rest)]
+        else:
+            open_socks = {s for s in graph.JEWEL_NODES if s not in rest and s != old_sock}
+            sock_map = _shortest_paths_to_many(
+                rest, open_socks, removed_tail, max_len=max_socket_hops, allow_target_jewel=True
+            )
+            sock_paths: list[list[str]] = [
+                p_s
+                for p_s in sock_map.values()
+                if len(p_s) <= max_socket_hops and len(rest) + len(p_s) <= len(base) + 1
+            ]
+            # Rank open sockets by (fewest Attribute nodes in path, shortest path, node id) so 0-attr 25809/22613 win!
+            sock_paths.sort(key=lambda p: (sum(1 for x in p if x in graph.ATTR_NODES), len(p), int(p[-1])))
+            core_list = []
+            for p_s in sock_paths[:6]:
+                core_s = rest | set(p_s)
+                if len(core_s) > len(base):
+                    full_c = core_s | {root}
+                    peelable = [
+                        n
+                        for n in core_s
+                        if n not in set(p_s)
+                        and n not in graph.JEWEL_NODES
+                        and n != root
+                        and sum(1 for nb in graph.ADJ.get(n, ()) if nb in full_c) <= 1
+                    ]
+                    if not peelable:
+                        continue
+                    worst_l = min(peelable, key=lambda n: (optimizer._invoker_node_heuristic(n), int(n)))
+                    core_s = core_s - {worst_l}
+                core_list.append(core_s)
+        for core_s in core_list:
+            freed = len(base) - len(core_s)
+            if freed < 0:
+                continue
+            fill_variants: list[set[str]] = []
+            # Variant 1: greedy DPS/heuristic & ES/defense frontier fill
+            for def_bias in (False, True):
+                ns = set(core_s)
+                for _ in range(freed):
+                    fr = _frontier_sorted(ns, defense_bias=def_bias)
+                    if not fr:
+                        break
+                    ns.add(fr[0])
+                if len(ns) == len(base):
+                    fill_variants.append(ns)
+            # Variant 2: invest freed points directly into shortest-path notable clusters (single multi-target BFS!)
+            if freed >= 2:
+                tgt_sub = {t for t in top_targets[:8] if t not in core_s}
+                pt_map = _shortest_paths_to_many(core_s, tgt_sub, removed_tail, max_len=min(freed, 6))
+                for tgt in top_targets[:8]:
+                    pt = pt_map.get(tgt)
+                    if pt is None or len(pt) > freed:
+                        continue
+                    ns = set(core_s) | set(pt)
+                    rem_f = len(base) - len(ns)
+                    for _ in range(rem_f):
+                        fr = _frontier_sorted(ns, defense_bias=False)
+                        if not fr:
+                            break
+                        ns.add(fr[0])
+                    if len(ns) == len(base):
+                        fill_variants.append(ns)
+            for ns in fill_variants:
+                key_ns = frozenset(ns)
+                if key_ns in seen_keys or key_ns == frozenset(base):
+                    continue
+                if optimizer.has_attribute_node_bloat(ns):
+                    continue
+                if not graph.MONK_GRAPH.satisfies_unlock_constraints(ns | disc):
+                    continue
+                remapped = _remap_jewel_loadout_sockets(jws_orig, base, ns, has_disconnected=bool(disc))
+                if remapped is None:
+                    continue
+                seen_keys.add(key_ns)
+                out.append((key_ns, remapped))
+                per_cut_added += 1
+                if per_cut_added >= max_per_socket:
+                    break
+            if per_cut_added >= max_per_socket:
+                break
+    return out
+
+
+def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16, max_hops: int = 8) -> dict:
+    """Measure leaf losses, exchange whole paths AND relocate jewel sockets, then replan finalists.
+
+    Shortest routes, jewel-socket relocations, and a beam of cuts generate proposals only. A replacement
     must beat the incumbent in a detailed replay on the actual ten-stage plan.
-    No named notable is required. Equipped jewels keep their sockets here.
+    No named notable is required. Non-radius (and re-validated radius) jewels may relocate freely.
     """
     stage = 7 + TIERS.index(tier)
     rec = pack[tier]
@@ -708,7 +1038,8 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
     granted = {rec.get("amulet_anoint")}
     for jewel in rec.get("jewel_loadout", ()):
         granted.update(jewel.get("notables", ()))
-    avoid = set(rec["disconnected_nodes"]) | (graph.JEWEL_NODES - base)
+    disc = set(rec["disconnected_nodes"])
+    avoid = set(disc) | (graph.JEWEL_NODES - base)
     targets = set()
     freeze = set()
     for i, node in graph.EFF_NODES.items():
@@ -728,28 +1059,38 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
             freeze.add(i)
     targets -= avoid
     freeze -= avoid
+    # Unlock jewel sockets: only protect controlled_metamorphosis sockets required by disconnected_nodes!
+    locked_sockets: set[str] = set()
+    if disc:
+        for jw in rec.get("jewel_loadout") or ():
+            if isinstance(jw, dict) and str(jw.get("family") or "") == "controlled_metamorphosis":
+                locked_sockets.add(str(jw.get("socket_nid") or ""))
     # Keep blocked nodes out of BFS so a valid alternative route can still be found.
     adj = {i: set(nbs) - avoid for i, nbs in graph.ADJ.items() if i not in avoid}
-    protected = base & graph.JEWEL_NODES
+    protected = base & locked_sockets
     leaves = sorted((i for i in base - protected if len(adj[i] & (base | {root})) == 1), key=int)
 
-    def screen(options):
+    def screen(option_pairs):
         jobs = [
-            (tier, rec, sorted(ids, key=int), {i: maps[stage].get(i, "int") for i in ids & graph.ATTR_NODES})
-            for ids in options
+            (tier, rec, sorted(ids, key=int), {i: maps[stage].get(i, "int") for i in ids & graph.ATTR_NODES}, jws)
+            for ids, jws in option_pairs
         ]
         if workers > 1 and len(jobs) > 8:
             with _pool_ctx(workers) as executor:
                 return list(executor.map(_eval_branch, jobs, chunksize=4))
         return list(map(_eval_branch, jobs))
 
-    first, *trimmed = screen([base, *(base - {i} for i in leaves)])
+    orig_jws = list(rec.get("jewel_loadout") or ())
+    first, *trimmed = screen([(base, orig_jws), *((base - {i}, orig_jws) for i in leaves)])
     weights = {i: optimizer._invoker_node_heuristic(i) for i in base}
     for i, rank in zip(leaves, trimmed):
         # Losing feasibility on a lone cut is expensive but not forbidden.
         weights[i] = min(1e3, first[2] - rank[2]) + (100 if rank[:2] < first[:2] else 0)
-    options = {}
-    disc = set(rec["disconnected_nodes"])
+    options: dict[frozenset[str], list[dict]] = {}
+    # 1. Explicit jewel-socket relocation + whole-branch reinvestment proposals (unlocked JEWEL_NODES!)
+    for cand_key, cand_jws in _generate_socket_relocation_candidates(rec, base, targets):
+        options[cand_key] = cand_jws
+    # 2. Whole-path branch exchanges (keeping socket count consistent via `_remap_jewel_loadout_sockets`)
     for ends, breadth in ((targets, width), (freeze, 8 * width)):
         if not ends:
             continue
@@ -762,19 +1103,27 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
                 and not optimizer.has_attribute_node_bloat(candidate)
                 and graph.MONK_GRAPH.satisfies_unlock_constraints(candidate | disc)
             ):
-                options[key] = None
-    ranks = screen(options)
+                remapped = _remap_jewel_loadout_sockets(orig_jws, base, set(candidate), has_disconnected=bool(disc))
+                if remapped is not None:
+                    options[key] = remapped
+    option_items = list(options.items())
+    ranks = screen(option_items)
     initial = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[stage], detailed=True)
     best = optimizer._endgame_rank_key(initial, tier)
     winner = rec
     finalists = 0
     replans = 0
     passing = sum(rank[:2] == (1, 1) for rank in ranks)
-    for rank, nodes in sorted(zip(ranks, options), key=lambda pair: pair[0], reverse=True):
+    for rank, (nodes, cand_jws) in sorted(zip(ranks, option_items), key=lambda pair: pair[0], reverse=True):
         if finalists >= width or (best[:2] == (1, 1) and rank[:2] < (1, 1)):
             break
         ids = sorted(nodes, key=int)
-        trial = dict(rec, jewel_base_nodes=ids, nodes=sorted(nodes | set(rec["disconnected_nodes"]), key=int))
+        trial = dict(
+            rec,
+            jewel_base_nodes=ids,
+            nodes=sorted(nodes | set(rec["disconnected_nodes"]), key=int),
+            jewel_loadout=cand_jws,
+        )
         if stage == 7 and (
             len(set(pack["campaign_nodes"]["6"]) - set(trial["nodes"])) > 10
             or len(set(trial["nodes"]) - set(pack["mid"]["nodes"])) > 10
@@ -3537,6 +3886,7 @@ _DEAD_USED_FLASK_8S_STATS: frozenset[str] = frozenset(
         "mom_used_mflask_8s",
         "attack_cost_eff_used_mflask_8s",
         "mreg_used_mflask_8s",
+        "flask_charges_gained_inc",
     }
 )
 _DEAD_PROJECTILE_BRANCH: frozenset[str] = frozenset({"12078", "53771", "52361", "26107"})
@@ -3546,7 +3896,7 @@ _HALF_DEAD_POWER_CHARGE_NODES: frozenset[str] = frozenset({"40480"})
 
 
 def _is_dead_category_node(nid: str, rec: dict) -> bool:
-    """Return True if ``nid`` is a dead-category passive (Projectile/Triggered Spell/Shade Life/used-8s-Flask) for ``rec``."""
+    """Return True if ``nid`` is a dead-category passive (Projectile/Triggered Spell/Shade Life/Lavianga-dead Flask) for ``rec``."""
     raw = graph.RAW_NODES.get(nid) or {}
     nm = str(raw.get("name") or "")
     has_proj = bool(
@@ -3560,7 +3910,8 @@ def _is_dead_category_node(nid: str, rec: dict) -> bool:
     if not has_meta and (nid in _DEAD_TRIGGERED_SPELL_BRANCH or "Triggered Spell" in nm):
         return True
     st = sim.V7_NODE_STATS.get(nid) or {}
-    dead_stats = _DEAD_LEAF_ONLY_STATS | _DEAD_USED_FLASK_8S_STATS
+    uses_lavianga = bool(rec.get("use_lavianga", str(rec.get("tier") or "").lower() != "early"))
+    dead_stats = _DEAD_LEAF_ONLY_STATS | (_DEAD_USED_FLASK_8S_STATS if uses_lavianga else frozenset())
     return bool(st and set(st).issubset(dead_stats))
 
 
@@ -3568,7 +3919,8 @@ def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
     """Audit ``rec``'s allocated passive tree for orphaned degree-1 dead leaves and dead/half-dead branches."""
     base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
     full = base | {graph.START_ID}
-    dead_stats = _DEAD_LEAF_ONLY_STATS | _DEAD_USED_FLASK_8S_STATS
+    uses_lavianga = bool(rec.get("use_lavianga", str(rec.get("tier") or "").lower() != "early"))
+    dead_stats = _DEAD_LEAF_ONLY_STATS | (_DEAD_USED_FLASK_8S_STATS if uses_lavianga else frozenset())
     dead_leaves: list[str] = []
     for n in sorted(base, key=int):
         if n in graph.JEWEL_NODES or n == graph.START_ID:
@@ -3601,13 +3953,14 @@ def find_dead_passive_nodes(rec: dict) -> dict[str, list[str]]:
     dead_branches.extend(sorted(base & _HALF_DEAD_POWER_CHARGE_NODES, key=int))
     # Any allocated node whose ONLY stats require "used a (Mana/Life) Flask in the past 8 seconds"
     # (e.g. Imbibed Power 50912, Stimulants 7163, Crystal Elixir 38895, Fortified Flask 29875) is dead
-    # under Lavianga's Spirits ("This Flask cannot be Used") and no active flask pressing.
-    for n in sorted(base, key=int):
-        if n in graph.JEWEL_NODES or n == graph.START_ID:
-            continue
-        st = sim.V7_NODE_STATS.get(n) or {}
-        if st and set(st).issubset(_DEAD_USED_FLASK_8S_STATS):
-            dead_branches.append(n)
+    # under Lavianga's Spirits ("This Flask cannot be Used"), while ACTIVE when drinking a regular Mana Flask!
+    if uses_lavianga:
+        for n in sorted(base, key=int):
+            if n in graph.JEWEL_NODES or n == graph.START_ID:
+                continue
+            st = sim.V7_NODE_STATS.get(n) or {}
+            if st and set(st).issubset(_DEAD_USED_FLASK_8S_STATS):
+                dead_branches.append(n)
     return {"dead_leaves": dead_leaves, "dead_branches": sorted(set(dead_branches), key=int)}
 
 
@@ -3971,33 +4324,45 @@ def prune_dead_passive_nodes(
 
             best_b: tuple[float, set[str], dict, dict, dict] | None = None
             all_valid_b: list[tuple[float, dict, dict, dict]] = []
+            seen_fill_sets: set[frozenset[str]] = set()
             for ns_cand, nj_cand in cand_replacements:
-                ns_fill = set(ns_cand)
-                need_k = len(base_cur) - len(ns_fill)
+                need_k = len(base_cur) - len(ns_cand)
                 if need_k < 0:
                     continue
-                for _ in range(need_k):
-                    adds_k = _active_frontier_adds(ns_fill, row, disc_cur)
-                    if not adds_k:
-                        break
-                    ns_fill.add(adds_k[0])
-                if len(ns_fill) != len(base_cur) or not ns_fill.issubset(optimizer.connected_from_start(ns_fill)):
-                    continue
-                new_base_s = sorted(ns_fill, key=int)
-                trial_b = dict(
-                    row,
-                    jewel_base_nodes=new_base_s,
-                    nodes=sorted(set(new_base_s) | disc_cur, key=int),
-                    jewel_loadout=nj_cand,
-                )
-                chk_b = _candidate_ok(trial_b, detailed_eval=True)
-                if chk_b is None:
-                    continue
-                t_ok, r_ok, p_ok = chk_b
-                sc_ok = float(r_ok["score"])
-                all_valid_b.append((sc_ok, t_ok, r_ok, p_ok))
-                if best_b is None or sc_ok > best_b[0]:
-                    best_b = (sc_ok, ns_fill, t_ok, r_ok, p_ok)
+                first_adds = _active_frontier_adds(ns_cand, row, disc_cur)[: (4 if need_k > 0 else 1)]
+                seed_fills: list[set[str]] = []
+                if need_k == 0:
+                    seed_fills.append(set(ns_cand))
+                else:
+                    for fa in first_adds:
+                        ns_fill = set(ns_cand) | {fa}
+                        for _ in range(need_k - 1):
+                            adds_k = _active_frontier_adds(ns_fill, row, disc_cur)
+                            if not adds_k:
+                                break
+                            ns_fill.add(adds_k[0])
+                        if len(ns_fill) == len(base_cur):
+                            seed_fills.append(ns_fill)
+                for ns_fill in seed_fills:
+                    fk_ns = frozenset(ns_fill)
+                    if fk_ns in seen_fill_sets or not ns_fill.issubset(optimizer.connected_from_start(ns_fill)):
+                        continue
+                    seen_fill_sets.add(fk_ns)
+                    new_base_s = sorted(ns_fill, key=int)
+                    trial_b = dict(
+                        row,
+                        jewel_base_nodes=new_base_s,
+                        nodes=sorted(set(new_base_s) | disc_cur, key=int),
+                        jewel_loadout=nj_cand,
+                    )
+                    chk_b = _candidate_ok(trial_b, detailed_eval=True)
+                    if chk_b is None:
+                        continue
+                    t_ok, r_ok, p_ok = chk_b
+                    sc_ok = float(r_ok["score"])
+                    all_valid_b.append((sc_ok, t_ok, r_ok, p_ok))
+                    if best_b is None or sc_ok > best_b[0]:
+                        best_b = (sc_ok, ns_fill, t_ok, r_ok, p_ok)
             if all_valid_b:
                 # Keep top-2 distinct clean socket relocations: highest overall score (Boss-leaning) + highest clear DPS
                 # (Clear/Reservation-leaning like [6230] The Noble Wolf) so fun_comfort gets both corners without bloat.
@@ -4022,9 +4387,11 @@ def prune_dead_passive_nodes(
                 continue
             sc_b, new_set_b, t_ok, r_ok, p_ok = best_b
             # Accept clean non-dead branch when it beats or matches incumbent (within 1% score tolerance
-            # only if eliminating completely empty dead travel nodes like Triggered Spell / Projectile Damage!).
-            has_zero_stat_dead = any(not (sim.V7_NODE_STATS.get(x) or {}) for x in rem_actual)
-            tol = 0.01 * abs(float(cur_res["score"])) if has_zero_stat_dead else 0.0
+            # when eliminating flagged dead branches like Triggered Spell / Projectile / Harmonic Generator!).
+            has_flagged_dead = bool(rem_actual & set(audit_b["dead_branches"])) or any(
+                not (sim.V7_NODE_STATS.get(x) or {}) for x in rem_actual
+            )
+            tol = 0.01 * abs(float(cur_res["score"])) if has_flagged_dead else 0.0
             if sc_b >= float(cur_res["score"]) - tol:
                 removed_all.extend(sorted(base_cur - new_set_b, key=int))
                 added_all.extend(sorted(new_set_b - base_cur, key=int))

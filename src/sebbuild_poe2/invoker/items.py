@@ -149,6 +149,8 @@ VALID_AMULET_MODES: tuple[str, ...] = (
     "hinekora",
     "solar",
     "amber",
+    "lapis",
+    "stellar",
     "choir_of_the_storm",
     "everlasting_gaze",
     "eventide_petals",
@@ -716,7 +718,7 @@ def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_c
         if t == "early"
         else (("Princess'", (spirit_val,)) if t == "mid" else ("Queen's", (spirit_val,)))
     )
-    b_base = "Sleek Jacket" if t == "early" else "Ascetic Garb"
+    b_base = "Assassin Garb"
     if t == "early":
         specs = [
             spirit_mod,
@@ -732,7 +734,7 @@ def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_c
             spirit_mod,
             ("Illusory", (95.0,)),
             ("Phantom's", (28.0, 10.0, 31.0)),
-            ("of Tzteosh", (43.0,)),
+            ("of Magma", (40.0,)),
             ("of the Ice", (40.0,)),
             ("of Exile", (22.0,)),
         ]
@@ -757,7 +759,11 @@ def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_c
             ("of Exile", (23.0,)),
         ]
         augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
-    _ = is_ci
+    if is_ci:
+        specs = [
+            (("of the Lightning", (38.0 if t == "early" else 40.0,)) if nm == "of Exile" else (nm, vals))
+            for nm, vals in specs
+        ]
     item = dit.build_rare_dagger_item(
         slot,
         "Spiritweave Garb",
@@ -1554,7 +1560,7 @@ def _rebalance_rare_resists_for_uniques(items: list[LiteralItem], *, tier: str, 
     """
     agg = dit.aggregate_dagger_loadout(items, lead_me_through_grace=False)
     g = agg["global"]
-    ele_target = 120.0
+    ele_target = 125.0
     chaos_target = 0.0 if is_ci else (70.0 if tier == "early" else 75.0)
     deficits = {
         "fire_res": max(0.0, ele_target - float(g.get("fire_res", 0.0))),
@@ -1656,102 +1662,107 @@ def _rebalance_rare_resists_for_uniques(items: list[LiteralItem], *, tier: str, 
     if all(v <= 1e-6 for v in deficits.values()):
         return out
 
-    # Pass 2: Patch any remaining single-element or Chaos deficit using surplus resists or non-core suffixes.
-    candidate_slots = ("Ring2", "Ring1", "Belt1", "Boots1", "Helm1", "BodyArmour1", "Gloves1")
-    for slot_name in candidate_slots:
-        if all(v <= 1e-6 for v in deficits.values()):
-            break
-        idx = next((i for i, it in enumerate(out) if it.slot == slot_name), None)
-        if idx is None:
-            continue
-        it = out[idx]
-        if it.rarity != "Rare" or it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
-            continue
-        affs = list(it.affixes)
-        glob = dict(it.computed_global)
-        changed = False
-        for ai, af in enumerate(affs):
-            if af.gen != "S":
-                continue
+    # Pass 2: Patch any remaining single-element or Chaos deficit: Pass 2a swaps surplus resistance suffixes FIRST
+    # (preserving Ring1/Ring2 Str/Dex/Int suffixes for high-req uniques like Coming Calamity!), then Pass 2b falls
+    # back to non-core attribute/mana suffixes only if needed.
+    candidate_slots = ("Boots1", "Helm1", "BodyArmour1", "Belt1", "Ring2", "Ring1", "Gloves1")
+    for surplus_only in (True, False):
+        for slot_name in candidate_slots:
             if all(v <= 1e-6 for v in deficits.values()):
                 break
-            line_l = af.text.lower()
-            if any(
-                k in line_l
-                for k in (
-                    "melee",
-                    "attack speed",
-                    "all skills",
-                    "all elemental resistances",
-                    "critical",
-                    "leech",
-                    "life",
-                    "spirit",
-                )
-            ):
+            idx = next((i for i, it in enumerate(out) if it.slot == slot_name), None)
+            if idx is None:
                 continue
-            if "mana regeneration" in line_l:
-                if not can_drop_one_nirvana:
+            it = out[idx]
+            if it.rarity != "Rare" or it.base_name in ("Portent Amulet", "Lament Amulet", "Absent Amulet"):
+                continue
+            affs = list(it.affixes)
+            glob = dict(it.computed_global)
+            changed = False
+            for ai, af in enumerate(affs):
+                if af.gen != "S":
                     continue
-                can_drop_one_nirvana = False
-            cur_res_k: str | None = None
-            cur_res_v = 0.0
-            for rk, lbl in (
-                ("fire_res", "fire resistance"),
-                ("cold_res", "cold resistance"),
-                ("light_res", "lightning resistance"),
-                ("chaos_res", "chaos resistance"),
-            ):
-                if lbl in line_l and "maximum" not in line_l:
-                    cur_res_k = rk
-                    cur_res_v = float(af.values[0]) if af.values else 40.0
+                if all(v <= 1e-6 for v in deficits.values()):
                     break
-            if cur_res_k is not None:
-                surplus = float(g.get(cur_res_k, 0.0)) - (chaos_target if cur_res_k == "chaos_res" else ele_target)
-                if surplus < cur_res_v - 1e-6:
+                line_l = af.text.lower()
+                if any(
+                    k in line_l
+                    for k in (
+                        "melee",
+                        "attack speed",
+                        "all skills",
+                        "all elemental resistances",
+                        "critical",
+                        "leech",
+                        "life",
+                        "spirit",
+                    )
+                ):
                     continue
-            existing_res_lines = {s.text.lower() for s in affs if s.gen == "S"}
-            pick_k = None
-            for rk in sorted(deficits, key=lambda k: deficits[k], reverse=True):
-                if deficits[rk] <= 1e-6:
+                cur_res_k: str | None = None
+                cur_res_v = 0.0
+                for rk, lbl in (
+                    ("fire_res", "fire resistance"),
+                    ("cold_res", "cold resistance"),
+                    ("light_res", "lightning resistance"),
+                    ("chaos_res", "chaos resistance"),
+                ):
+                    if lbl in line_l and "maximum" not in line_l:
+                        cur_res_k = rk
+                        cur_res_v = float(af.values[0]) if af.values else 40.0
+                        break
+                if surplus_only and cur_res_k is None:
                     continue
-                lbl = rk.replace("_res", " resistance").replace("light ", "lightning ")
-                if any(lbl in ln and "maximum" not in ln for ln in existing_res_lines):
+                if cur_res_k is not None:
+                    surplus = float(g.get(cur_res_k, 0.0)) - (chaos_target if cur_res_k == "chaos_res" else ele_target)
+                    if surplus < cur_res_v - 1e-6:
+                        continue
+                if "mana regeneration" in line_l:
+                    if not can_drop_one_nirvana:
+                        continue
+                    can_drop_one_nirvana = False
+                existing_res_lines = {s.text.lower() for s in affs if s.gen == "S"}
+                pick_k = None
+                for rk in sorted(deficits, key=lambda k: deficits[k], reverse=True):
+                    if deficits[rk] <= 1e-6:
+                        continue
+                    lbl = rk.replace("_res", " resistance").replace("light ", "lightning ")
+                    if any(lbl in ln and "maximum" not in ln for ln in existing_res_lines):
+                        continue
+                    pick_k = rk
+                    break
+                if pick_k is None:
                     continue
-                pick_k = rk
-                break
-            if pick_k is None:
-                continue
-            af_name, af_fam, af_val, af_line = res_meta[pick_k]
-            if cur_res_k is not None:
-                glob[cur_res_k] = glob.get(cur_res_k, 0.0) - cur_res_v
-                g[cur_res_k] = float(g.get(cur_res_k, 0.0)) - cur_res_v
-            else:
-                rm_loc: dict[str, float] = {}
-                rm_glob: dict[str, float] = {}
-                im.parse_mod_line(af.text, False, False, rm_loc, rm_glob)
-                for k_rm, v_rm in rm_glob.items():
-                    glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
-            try:
-                new_af = im.make_affix(af.table, af_name, (af_val,))
-            except (KeyError, ValueError):
-                new_af = im.ValidatedAffix(
-                    table=af.table,
-                    mod_name=af_name,
-                    gen="S",
-                    level=72,
-                    families=(af_fam,),
-                    values=(af_val,),
-                    text=af_line,
-                    affix_tier=2,
-                )
-            affs[ai] = new_af
-            glob[pick_k] = glob.get(pick_k, 0.0) + af_val
-            g[pick_k] = float(g.get(pick_k, 0.0)) + af_val
-            deficits[pick_k] = max(0.0, deficits[pick_k] - af_val)
-            changed = True
-        if changed:
-            out[idx] = dataclasses.replace(it, affixes=affs, computed_global=glob)
+                af_name, af_fam, af_val, af_line = res_meta[pick_k]
+                if cur_res_k is not None:
+                    glob[cur_res_k] = glob.get(cur_res_k, 0.0) - cur_res_v
+                    g[cur_res_k] = float(g.get(cur_res_k, 0.0)) - cur_res_v
+                else:
+                    rm_loc: dict[str, float] = {}
+                    rm_glob: dict[str, float] = {}
+                    im.parse_mod_line(af.text, False, False, rm_loc, rm_glob)
+                    for k_rm, v_rm in rm_glob.items():
+                        glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
+                try:
+                    new_af = im.make_affix(af.table, af_name, (af_val,))
+                except (KeyError, ValueError):
+                    new_af = im.ValidatedAffix(
+                        table=af.table,
+                        mod_name=af_name,
+                        gen="S",
+                        level=72,
+                        families=(af_fam,),
+                        values=(af_val,),
+                        text=af_line,
+                        affix_tier=2,
+                    )
+                affs[ai] = new_af
+                glob[pick_k] = glob.get(pick_k, 0.0) + af_val
+                g[pick_k] = float(g.get(pick_k, 0.0)) + af_val
+                deficits[pick_k] = max(0.0, deficits[pick_k] - af_val)
+                changed = True
+            if changed:
+                out[idx] = dataclasses.replace(it, affixes=affs, computed_global=glob)
     return out
 
 
@@ -2286,7 +2297,7 @@ def build_v7_dagger_loadout(
         raise ValueError(f"Unknown amulet_mode {amulet_mode!r}")
     dit_am_mode = (
         amulet_mode
-        if (amulet_mode is None or amulet_mode.strip().lower() in ("hinekora", "solar", "amber"))
+        if (amulet_mode is None or amulet_mode.strip().lower() in ("hinekora", "solar", "amber", "lapis", "stellar"))
         else "amber"
     )
     dit_rune_profile = "default" if rune_profile == "legacy_winters_bite" else rune_profile

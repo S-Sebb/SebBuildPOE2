@@ -62,6 +62,13 @@
       ]
     },
     {
+      "id": "lightning40",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks44",
       "level_interval": [
         1,
@@ -111,7 +118,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -130,6 +137,13 @@
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental46",
       "level_interval": [
         1,
         100
@@ -291,6 +305,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2003",
       "level_interval": [
         1,
@@ -414,19 +435,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "cold28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "energy_shield7",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity43",
@@ -511,13 +532,6 @@
     },
     {
       "id": "energy_shield12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_monk_notable2",
       "level_interval": [
         1,
         100
@@ -691,13 +705,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "mana_flasks4_",
       "level_interval": [
         1,
@@ -706,13 +713,6 @@
     },
     {
       "id": "mana_leech2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental30",
       "level_interval": [
         1,
         100
@@ -1017,7 +1017,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{50 SPIRIT (20% Quality):} Consumes a Ghost Shroud when Hit to regenerate Energy Shield equal to 2% of Evasion per second Recently.",
+      "additional_text": "<rgb(255, 210, 100)>{58 SPIRIT (20% Quality):} Consumes a Ghost Shroud when Hit to regenerate Energy Shield equal to 2% of Evasion per second Recently.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemClarityTwo",
@@ -1034,7 +1034,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "id": "Metadata/Items/Gems/SupportGemPrecisionTwo",
           "level_interval": [
             1,
             100

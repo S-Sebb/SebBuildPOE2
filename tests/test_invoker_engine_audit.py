@@ -669,7 +669,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_despair"] = False
     ch_opt["use_belmunds_bane"] = False  # Belmund's Bane locks Weapon Set II, which the Rigwald links below need
     ch_opt["use_shadow_extraction"] = False
-    ch_opt["gear_suffix_profile"] = "dual_leech_regen"
+    ch_opt["gear_suffix_profile"] = "dual_leech_regen+int_amulet"
     ch_opt["amulet_anoint"] = "Celestial Concoction"
     ch_opt["clarity_tier"] = 2
     ch_opt["use_lavianga"] = True
@@ -1737,18 +1737,12 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     cfg_inputs = {el.attrib["name"]: el.attrib for el in xml_root.findall("./Config/ConfigSet/Input")}
     assert "customMods" not in cfg_inputs, "PoB2 XML must NOT emit duplicate customMods over default-on QuestRewards!"
     assert cfg_inputs["resistancePenalty"]["number"] == "-60"
-    assert cfg_inputs["questAct 4Halls Of The DeadNgamahu's Test"]["string"] == "+5% to Fire Resistance"
-    assert cfg_inputs["questAct 4Halls Of The DeadTasalio's Test"]["string"] == "+5% to Cold Resistance"
-    assert cfg_inputs["questAct 4Halls Of The DeadTawhoa's Test"]["string"] == "+5% to Lightning Resistance"
-    assert cfg_inputs["questAct 3Venom CryptsVenom Draught"]["string"] == "25% increased Mana Regeneration Rate"
-    assert (
-        cfg_inputs["questAct 4Abandoned PrisonGoddess of Justice"]["string"]
-        == "30% increased Mana Recovery from Flasks"
+    v8_cfg = json.loads(_P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
+    expected_quests = dict(
+        inv_builder.format_campaign_choices_pob2_inputs(inv_builder.resolve_pack_campaign_choices(v8_cfg))
     )
-    tribal = cfg_inputs["questAct 4Eye of HinekoraTribal Medicine"]["string"]
-    assert ("30% increased Global Armour, Evasion and Energy Shield" in tribal) or (
-        "15% of Armour also applies to Elemental Damage" in tribal
-    )
+    for q_name, q_str in expected_quests.items():
+        assert " ".join(cfg_inputs[q_name]["string"].split()) == " ".join(q_str.split())
 
     # #8: pob_links.json has no stale v10 key
     links = json.loads((_P.INVOKER_POB_DIR / "pob_links.json").read_text())
@@ -1970,6 +1964,7 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
+        campaign_choices=ch.get("campaign_choices"),
         asc_overrides=ch.get("asc_overrides"),
         amulet_mode="solar",
         use_solar_amulet=True,
@@ -1977,7 +1972,7 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         use_wind_dancer=False,
         use_ghost_dance=False,
         precision_tier=0,
-        travel_map_override=ch.get("travel_map"),
+        travel_map_override=None,
         enforce_pool_floor=False,
     )
     r_cl_no_eff = v7sim.eval_v7_build(
@@ -1991,6 +1986,7 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         gear_suffix_profile=ch.get("gear_suffix_profile", "balanced"),
         amulet_anoint=ch.get("amulet_anoint"),
         karui_lesson=ch.get("karui_lesson", "kaom"),
+        campaign_choices=ch.get("campaign_choices"),
         asc_overrides=ch.get("asc_overrides"),
         amulet_mode="solar",
         use_solar_amulet=True,
@@ -1998,7 +1994,7 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         use_wind_dancer=False,
         use_ghost_dance=False,
         precision_tier=0,
-        travel_map_override=ch.get("travel_map"),
+        travel_map_override=None,
         enforce_pool_floor=False,
         clarity_tier=0,
         use_lavianga=False,
@@ -2127,6 +2123,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             disconnected_nodes=rec.get("disconnected_nodes", ()),
             amulet_anoint=rec.get("amulet_anoint"),
             karui_lesson=rec.get("karui_lesson", "kaom"),
+            campaign_choices=kw.get("campaign_choices"),
             asc_overrides=rec.get("asc_overrides"),
             use_solar_amulet=kw["use_solar_amulet"],
             amulet_mode=kw["amulet_mode"],

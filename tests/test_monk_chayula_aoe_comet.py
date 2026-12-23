@@ -318,6 +318,7 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
     assert patched_osin["use_despair"] is False
     assert patched_osin["use_blasphemy_curse"] is False
 
+    chaos_tree = [n for n in chaos_tree if str(n) != "20677"]
     base_cha = fcs._apply_patch(
         late,
         {
@@ -386,7 +387,9 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
     d_bare = r_bare["monk_open_diag"]
     assert d_bare["itb_supports"] == []
     assert d_bare["archon_supports"] == []
-    assert d_bare["pickup_frac"] == pytest.approx(0.80)
+    # Lucid Dreaming (52395) gives +50% Remnant pickup range (+0.05 -> 0.85 bare); Oath of the Brotherhood (20677)
+    # stripped above so this test cleanly isolates Into the Breach support scaling.
+    assert d_bare["pickup_frac"] == pytest.approx(0.85)
     assert d_bare["withering_disintegration"] is True
     assert d_bare["dot_dps"] == 0.0
 
@@ -406,7 +409,8 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
     d_full = r_full["monk_open_diag"]
     assert d_full["itb_supports"] == itb_sups
     assert d_full["archon_supports"] == arch_sups
-    assert d_full["pickup_frac"] == pytest.approx(0.93)
+    # Harmonic Remnants II (0.93) + Lucid Dreaming 50% pickup range (+0.05) -> capped at 0.96
+    assert d_full["pickup_frac"] == pytest.approx(0.96)
     assert d_bare["purple_flame_stacks"] < d_full["purple_flame_stacks"] <= 10.0
     assert d_full["purple_extra_chaos_pct"] > d_bare["purple_extra_chaos_pct"] + 50.0
     assert d_full["use_withering_presence"] is True

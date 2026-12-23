@@ -108,12 +108,13 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
             special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
         )
 
+    pack_cc = bld.resolve_pack_campaign_choices(v8["chase"])
     for stage in range(1, 11):
         sp = specs[stage - 1]
         sks = skillsets[stage - 1]
         char_lv = bld.STAGE_META[stage][2]
 
-        # Reconstruct exact Str/Dex/Int from exported XML tree + items
+        # Reconstruct exact Str/Dex/Int from exported XML tree + Act 4 Tattoos + items
         ts = td = ti = 0
         for _, eff in re.findall(r"\{(\d+),(\d+)\}", sp.attrib.get("masteryEffects", "")):
             k = inv_te[eff]
@@ -122,6 +123,13 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
             elif k == "dex":
                 td += 5
             else:
+                ti += 5
+        if stage >= 4:
+            if pack_cc.tattoo_ngamahu == "str":
+                ts += 5
+            if pack_cc.tattoo_tawhoa == "dex":
+                td += 5
+            if pack_cc.tattoo_tasalio == "int":
                 ti += 5
         nodes = [n for n in sp.attrib["nodes"].split(",") if n in v10.NODE_STATS]
         tot_s = v10.BASE_STR + ts + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in nodes)
@@ -448,6 +456,7 @@ def test_shade_triggered_freeze_does_not_award_unbound_fury():
         use_unbound=True,
         has_ice_bite2=True,
         has_harness=True,
+        create_chilled_ground_on_freeze=True,
     )
     tr.freeze_buildup = 0.94  # 4.7M / 5.0M normalized freeze buildup fraction
     # Player adds 100k Cold (0.96 < 1.0, below Chill cutoff); Shades add 400k Cold (1.04 >= 1.0 -> Shade Freezes!)

@@ -910,11 +910,12 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     kw = inv_builder._extract_endgame_stage_kwargs(r_obj, tier, vcfg)
     out = opt.optimize_invoker_jewels(
         tier,
-        r_obj["nodes"],
+        r_obj.get("jewel_base_nodes") or r_obj["nodes"],
         variant_key=r_obj["variant"],
         sup_key=r_obj["supports"],
         amulet_anoint=r_obj.get("amulet_anoint", "Celestial Concoction"),
         karui_lesson=r_obj.get("karui_lesson", "kaom"),
+        campaign_choices=r_obj.get("campaign_choices"),
         asc_overrides=r_obj.get("asc_overrides"),
         use_solar_amulet=kw["use_solar_amulet"],
         amulet_mode=kw["amulet_mode"],
@@ -1520,11 +1521,12 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
         _max_jw_div = max(0.0, (_targ - _prov) + _mod) if (_targ is not None and _prov is not None) else None
         jopt = opt.optimize_invoker_jewels(
             tier_k,
-            r_obj["nodes"],
+            r_obj.get("jewel_base_nodes") or r_obj["nodes"],
             variant_key=r_obj["variant"],
             sup_key=r_obj["supports"],
             amulet_anoint=r_obj.get("amulet_anoint", "Celestial Concoction"),
             karui_lesson=r_obj.get("karui_lesson", "kaom"),
+            campaign_choices=r_obj.get("campaign_choices"),
             asc_overrides=r_obj.get("asc_overrides"),
             use_solar_amulet=r_kw["use_solar_amulet"],
             amulet_mode=r_kw["amulet_mode"],
@@ -1571,6 +1573,7 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
         r_obj["jewel_loadout"] = jopt["serialized_loadout"]
         r_obj["jewel_base_nodes"] = jopt["base_nodes"]
         r_obj["disconnected_nodes"] = jopt["disconnected_nodes"]
+        r_obj["nodes"] = sorted({*jopt["base_nodes"], *jopt["disconnected_nodes"]}, key=int)
         prev_base = set(r_obj["jewel_base_nodes"])
         prev_disc = set(r_obj["disconnected_nodes"])
 
@@ -1627,7 +1630,10 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             for p in doc["passives"]
             if p.get("additional_text") in lbl2attr
         }
-        snaps.append(val.StageTreeSnapshot(stage=st_name, allocated_nodes=reg, travel_attrs=tmap_s))
+        disc_s = frozenset(str(x) for x in (nested.get(st_name.lower(), {}).get("disconnected_nodes") or ()))
+        snaps.append(
+            val.StageTreeSnapshot(stage=st_name, allocated_nodes=reg, travel_attrs=tmap_s, disconnected_nodes=disc_s)
+        )
     prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
     assert not prog_errs, f"Exported custom jewels broke stage progression policy: {prog_errs}"
 

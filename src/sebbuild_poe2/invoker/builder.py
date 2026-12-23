@@ -254,6 +254,120 @@ def path_within_allowed(cur: set[str], target: str, allowed: set[str]) -> list[s
     return p
 
 
+def resolve_pack_campaign_choices(
+    v8_all_or_rec: Mapping[str, object] | None = None,
+    *,
+    karui_lesson: str = "kaom",
+) -> mech.CampaignChoices:
+    """Resolve the single character-wide 7-choice PoE2 1.0 campaign reward selection."""
+    raw: Mapping[str, str] | None = None
+    eff_kl = karui_lesson
+    if isinstance(v8_all_or_rec, Mapping):
+        if isinstance(v8_all_or_rec.get("campaign_choices"), Mapping):
+            raw = v8_all_or_rec["campaign_choices"]
+        else:
+            for tk in ("chase", "late", "mid", "early"):
+                sub = v8_all_or_rec.get(tk)
+                if isinstance(sub, Mapping) and isinstance(sub.get("campaign_choices"), Mapping):
+                    raw = sub["campaign_choices"]
+                    break
+        if v8_all_or_rec.get("karui_lesson"):
+            eff_kl = str(v8_all_or_rec["karui_lesson"])
+        elif isinstance(v8_all_or_rec.get("early"), Mapping) and v8_all_or_rec["early"].get("karui_lesson"):
+            eff_kl = str(v8_all_or_rec["early"]["karui_lesson"])
+        elif isinstance(v8_all_or_rec.get("chase"), Mapping) and v8_all_or_rec["chase"].get("karui_lesson"):
+            eff_kl = str(v8_all_or_rec["chase"]["karui_lesson"])
+    return v7sim.normalize_campaign_choices(raw, karui_lesson=eff_kl)
+
+
+def format_campaign_choices_pob2_inputs(cc: mech.CampaignChoices) -> list[tuple[str, str]]:
+    """Map all 7 selectable PoE2 1.0 campaign rewards to exact Priority-1 PoB2 ``Data/QuestRewards.lua`` `<Input>` strings."""
+    medallion_str = (
+        "30% increased Charm Effect Duration\n\t+1 Charm Slot"
+        if cc.clan_relic == "sun"
+        else "30% increased Charm Charges Gained\n\t+1 Charm Slot"
+    )
+    venom_str = {
+        "stone": "25% increased Stun Threshold",
+        "veil": "30% increased Elemental Ailment Threshold",
+        "clarity": "25% increased Mana Regeneration Rate",
+    }[cc.venom_draught]
+    tribal_med_str = (
+        "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"
+        if cc.karui_lesson == "rakiata"
+        else "30% increased Global Armour, Evasion and Energy Shield"
+    )
+    ngamahu_str = "+5 to Strength" if cc.tattoo_ngamahu == "str" else "+5% to Fire Resistance"
+    tasalio_str = "+5 to Intelligence" if cc.tattoo_tasalio == "int" else "+5% to Cold Resistance"
+    tawhoa_str = "+5 to Dexterity" if cc.tattoo_tawhoa == "dex" else "+5% to Lightning Resistance"
+    goddess_str = (
+        "30% increased Life Recovery from Flasks"
+        if cc.goddess_of_justice == "life_flask"
+        else "30% increased Mana Recovery from Flasks"
+    )
+    return [
+        ("questAct 2Valley of the TitansMedallion", medallion_str),
+        ("questAct 3Venom CryptsVenom Draught", venom_str),
+        ("questAct 4Eye of HinekoraTribal Medicine", tribal_med_str),
+        ("questAct 4Halls Of The DeadNgamahu's Test", ngamahu_str),
+        ("questAct 4Halls Of The DeadTasalio's Test", tasalio_str),
+        ("questAct 4Halls Of The DeadTawhoa's Test", tawhoa_str),
+        ("questAct 4Abandoned PrisonGoddess of Justice", goddess_str),
+    ]
+
+
+def format_campaign_quest_guide_line(stage: int, cc: mech.CampaignChoices) -> str | None:
+    """Format verbatim Act 2–4 quest bonus text for `.build` top-left guides (zero hardcoded rewards)."""
+    if stage == 2:
+        return (
+            "+1 Charm Slot, 30% increased Charm Effect Duration"
+            if cc.clan_relic == "sun"
+            else "+1 Charm Slot, 30% increased Charm Charges gained"
+        )
+    if stage == 3:
+        return {
+            "stone": "25% increased Stun Threshold",
+            "veil": "30% increased Elemental Ailment Threshold",
+            "clarity": "25% increased Mana Regeneration Rate",
+        }[cc.venom_draught]
+    if stage == 4:
+        karui_bonus = (
+            "15% Armour to Ele, 12% EV Deflection, 12% faster ES Recharge"
+            if cc.karui_lesson == "rakiata"
+            else "30% increased Armour, Evasion and Energy Shield"
+        )
+        res_tats: list[str] = []
+        attr_tats: list[str] = []
+        if cc.tattoo_ngamahu == "fire_res":
+            res_tats.append("Fire")
+        else:
+            attr_tats.append("+5 Strength")
+        if cc.tattoo_tasalio == "cold_res":
+            res_tats.append("Cold")
+        else:
+            attr_tats.append("+5 Intelligence")
+        if cc.tattoo_tawhoa == "light_res":
+            res_tats.append("Lightning")
+        else:
+            attr_tats.append("+5 Dexterity")
+        tat_parts: list[str] = []
+        if res_tats:
+            if len(res_tats) == 3:
+                tat_parts.append("+5% Fire, Cold & Lightning Resistance")
+            elif len(res_tats) == 2:
+                tat_parts.append(f"+5% {res_tats[0]} & {res_tats[1]} Resistance")
+            else:
+                tat_parts.append(f"+5% {res_tats[0]} Resistance")
+        tat_parts.extend(attr_tats)
+        goddess_bonus = (
+            "30% increased Life Recovery from Flasks"
+            if cc.goddess_of_justice == "life_flask"
+            else "30% increased Mana Recovery from Flasks"
+        )
+        return f"{karui_bonus} | {', '.join(tat_parts)} | {goddess_bonus}"
+    return None
+
+
 def calc_stage_attrs(
     nodes: Sequence[str],
     travel_map: dict[str, str],
@@ -263,6 +377,8 @@ def calc_stage_attrs(
     custom_jewels: Sequence[je.Jewel] | None = None,
     disconnected_nodes: Sequence[str] | None = None,
     amulet_anoint: str | int | None = "Celestial Concoction",
+    campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
+    stage_num: int = 7,
 ) -> tuple[int, int, int]:
     if custom_jewels or disconnected_nodes:
         return v7sim.compute_build_stage_attrs(
@@ -273,11 +389,22 @@ def calc_stage_attrs(
             custom_jewels=custom_jewels or (),
             disconnected_nodes=disconnected_nodes or (),
             amulet_anoint=amulet_anoint,
+            campaign_choices=campaign_choices,
+            stage_num=stage_num,
         )
     gs, gd, gi = gear_attrs
-    ts = v10.BASE_STR + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in nodes)
-    td = v10.BASE_DEX + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in nodes)
-    ti = v10.BASE_INT + gi + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in nodes)
+    tat_s = tat_d = tat_i = 0
+    if stage_num >= 4 and campaign_choices is not None:
+        cc = v7sim.normalize_campaign_choices(campaign_choices)
+        if cc.tattoo_ngamahu == "str":
+            tat_s = 5
+        if cc.tattoo_tawhoa == "dex":
+            tat_d = 5
+        if cc.tattoo_tasalio == "int":
+            tat_i = 5
+    ts = v10.BASE_STR + tat_s + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in nodes)
+    td = v10.BASE_DEX + tat_d + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in nodes)
+    ti = v10.BASE_INT + tat_i + gi + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in nodes)
     for n in nodes:
         if n in v10.ATTR_NODES:
             ch = travel_map[n]
@@ -582,6 +709,7 @@ def _plan_endgame_travel_maps(
     *,
     anoint_by_stage: dict[int, str | None] | None = None,
     camp6_asc_nodes: Sequence[str] | None = None,
+    campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan endgame travel maps (Stages 7-10) respecting zero self-equip gaps and respec caps."""
     endgame_reqs: dict[int, tuple[int, int, int]] = {}
@@ -638,6 +766,8 @@ def _plan_endgame_travel_maps(
             custom_jewels=custom_jewels_by_stage.get(s_idx),
             disconnected_nodes=disc_nodes_by_stage.get(s_idx),
             amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+            campaign_choices=campaign_choices,
+            stage_num=s_idx,
         )
         endgame_needs[s_idx] = (
             max(0, math.ceil((req_s - bs0) / 5.0)),
@@ -697,6 +827,8 @@ def _plan_endgame_travel_maps(
                 custom_jewels=custom_jewels_by_stage.get(s_idx),
                 disconnected_nodes=disc_nodes_by_stage.get(s_idx),
                 amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+                campaign_choices=campaign_choices,
+                stage_num=s_idx,
             )
             shorts = {"str": req_s - ts, "dex": req_d - td, "int": req_i - ti}
             need_k = max(("str", "dex", "int"), key=lambda k: shorts[k])
@@ -730,6 +862,8 @@ def _plan_endgame_travel_maps(
                         custom_jewels=custom_jewels_by_stage.get(s_idx),
                         disconnected_nodes=disc_nodes_by_stage.get(s_idx),
                         amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+                        campaign_choices=campaign_choices,
+                        stage_num=s_idx,
                     )
                     if ts2 < req_s or td2 < req_d or ti2 < req_i:
                         break
@@ -799,6 +933,25 @@ def _plan_endgame_travel_maps(
                     continue
                 if _early_hit_pct(snapshot, tuple(tm7_try.items())) == 100.0:
                     tm7 = tm7_try
+                    # Mirror the int->dex flip into Mid (`tm8`) when Mid still meets its Int requirement so
+                    # Early -> Mid keeps 0 travel flips!
+                    if cand_n in tm8 and tm8[cand_n] != "dex":
+                        tm8_try = dict(tm8)
+                        tm8_try[cand_n] = "dex"
+                        ts8, td8, ti8 = calc_stage_attrs(
+                            stages_nodes[8],
+                            tm8_try,
+                            stage_meta[8][6],
+                            asc_nodes=asc_by_stage[8],
+                            custom_jewels=custom_jewels_by_stage.get(8),
+                            disconnected_nodes=disc_nodes_by_stage.get(8),
+                            amulet_anoint=an_map.get(8, "Celestial Concoction"),
+                            campaign_choices=campaign_choices,
+                            stage_num=8,
+                        )
+                        r8_s, r8_d, r8_i = endgame_reqs[8]
+                        if ts8 >= r8_s and td8 >= r8_d and ti8 >= r8_i:
+                            tm8 = tm8_try
                     break
 
     out_maps: dict[int, dict[str, str]] = {7: tm7, 8: tm8, 9: tm9, 10: tm10}
@@ -811,6 +964,8 @@ def _plan_endgame_travel_maps(
             custom_jewels=custom_jewels_by_stage.get(s_idx),
             disconnected_nodes=disc_nodes_by_stage.get(s_idx),
             amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+            campaign_choices=campaign_choices,
+            stage_num=s_idx,
         )
         req_s, req_d, req_i = endgame_reqs[s_idx]
         assert ts >= req_s and td >= req_d and ti >= req_i, (
@@ -1620,6 +1775,7 @@ def stage_description(
     asc_nodes: list[str] | None = None,
     campaign_meta: dict | None = None,
     karui_lesson: str = "kaom",
+    campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
 ) -> str:
     """Clean, structured, color-coded top-left guide following the Build Principles standard.
 
@@ -1668,19 +1824,14 @@ def stage_description(
 
     lines: list[str] = []
 
-    # 1. Quest (Gold — Acts 2, 3, 4 ONLY; complete verbatim bonus text, zero quest/zone names)
-    if stage == 2:
-        lines.append(f"{_GUIDE_C_GOLD}{{Quest:}} +1 Charm Slot, 30% increased Charm Charges gained")
-    elif stage == 3:
-        lines.append(f"{_GUIDE_C_GOLD}{{Quest:}} 25% increased Mana Regeneration Rate")
-    elif stage == 4:
-        if karui_lesson == "rakiata":
-            karui_bonus = "15% Armour to Ele, 12% EV Deflection, 12% faster ES Recharge"
-        else:
-            karui_bonus = "30% increased Armour, Evasion and Energy Shield"
-        lines.append(
-            f"{_GUIDE_C_GOLD}{{Quest:}} {karui_bonus} | +5% Fire, Cold & Lightning Resistance | 30% increased Mana Recovery from Flasks"
-        )
+    # 1. Quest (Gold — Acts 2, 3, 4 ONLY; complete verbatim bonus text, zero hardcoded rewards)
+    cc_guide = v7sim.normalize_campaign_choices(
+        campaign_choices if campaign_choices is not None else (res_stage or {}).get("campaign_choices"),
+        karui_lesson=karui_lesson,
+    )
+    q_guide_line = format_campaign_quest_guide_line(stage, cc_guide)
+    if q_guide_line:
+        lines.append(f"{_GUIDE_C_GOLD}{{Quest:}} {q_guide_line}")
 
     # 2. Anoint & Transition (Gold — Endgame ONLY)
     nodes_set = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage or campaign_meta)
@@ -2959,16 +3110,19 @@ def generate_pob2_xml(
     chase_asc_name = str(v7sim.MONK_ASCENDANCIES[chase_asc_key]["name"])
     chase_brand = _stage_asc_brand(chase_asc_key)
     karui_chase = str(res_chase.get("karui_lesson") or "kaom").lower()
-    lesson_lbl = "Rakiata's Lesson" if karui_chase == "rakiata" else "Kaom's Lesson (+30% Global Defences)"
+    cc_export = v7sim.normalize_campaign_choices(res_chase.get("campaign_choices"), karui_lesson=karui_chase)
+    a2_note = format_campaign_quest_guide_line(2, cc_export)
+    a3_note = format_campaign_quest_guide_line(3, cc_export)
+    a4_note = format_campaign_quest_guide_line(4, cc_export)
     note_lines: list[str] = [
         f"PoE2 1.0 {chase_brand} v{ver}",
         "All 10 PoB2 Specs, SkillSets & ItemSets match Invoker_Dagger_*.build 1-to-1.",
         "",
         "=== Campaign Quest Rewards ===",
         "- Act 1: King in the Mists (+30 Spirit)",
-        "- Act 2: Kabala Clan Relic (+1 Charm Slot, +30% Charm Charges)",
-        "- Act 3: Venom Draught of Clarity (+25% Mana Regen) + Ignagduk (+30 Spirit)",
-        f"- Act 4: {lesson_lbl}, ALL 3 Resistance Tattoos (Ngamahu +5% Fire, Tasalio +5% Cold, Tawhoa +5% Lightning), Goddess of Justice (+30% Mana Recovery from Flasks)",
+        f"- Act 2: Clan Relic ({a2_note})",
+        f"- Act 3: Venom Draught ({a3_note}) + Ignagduk (+30 Spirit)",
+        f"- Act 4: {a4_note}",
         "- Act 5: Mysterious Vial (+5% max Life) + Gemcrust Skull (+40 Spirit -> 100 Quest Spirit)",
         "",
         "=== Core Controls & Transitions ===",
@@ -3040,20 +3194,7 @@ def generate_pob2_xml(
     # (`Data/QuestRewards.lua`, `Modules/ConfigOptions.lua:68-107`). Non-choice quests (+100 Spirit, +20 Life,
     # +5% max Life, +5% max Mana, +10% Ele Res) are ALREADY enabled by default in PoB2 (`defaultState = true`)
     # so emitting them in `customMods` would double-count them!
-    tribal_med_str = (
-        "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"
-        if karui_chase == "rakiata"
-        else "30% increased Global Armour, Evasion and Energy Shield"
-    )
-    quest_inputs = [
-        ("questAct 2Valley of the TitansMedallion", "30% increased Charm Charges Gained\n\t+1 Charm Slot"),
-        ("questAct 3Venom CryptsVenom Draught", "25% increased Mana Regeneration Rate"),
-        ("questAct 4Eye of HinekoraTribal Medicine", tribal_med_str),
-        ("questAct 4Halls Of The DeadNgamahu's Test", "+5% to Fire Resistance"),
-        ("questAct 4Halls Of The DeadTasalio's Test", "+5% to Cold Resistance"),
-        ("questAct 4Halls Of The DeadTawhoa's Test", "+5% to Lightning Resistance"),
-        ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Mana Recovery from Flasks"),
-    ]
+    quest_inputs = format_campaign_choices_pob2_inputs(cc_export)
     root_el = ET.fromstring(xml_text)
     # Override campaign rare jewel placeholder `Item Level: 80` to actual stage character level (campaign Acts 1–6 only!)
     stage_lv_by_iset = {str(i): int(sd["char_lv"]) for i, sd in enumerate(stages_data, 1) if int(sd["stage"]) <= 6}
@@ -3301,6 +3442,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_ethereal_knives": bool(r_opt.get("use_ethereal_knives", False)),
         "use_shadow_extraction": bool(r_opt.get("use_shadow_extraction", False)),
         "use_hollow_form": bool(r_opt.get("use_hollow_form", False)),
+        "campaign_choices": r_opt.get("campaign_choices"),
         "runic_meridians": bool(
             "39552" in {str(n) for n in (r_opt.get("asc_nodes") or ())}
             or (r_opt.get("asc_overrides") or {}).get("martial_runic_meridians")
@@ -3331,9 +3473,20 @@ def _align_campaign_endgame_travel_maps(
     *,
     anoint_by_stage: dict[int, str | None] | None = None,
     camp6_asc_nodes: Sequence[str] | None = None,
+    campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Plan 10-stage travel maps (Acts 1-6 + Early/Mid/Late/Chase) with backward zero-flip alignment."""
-    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, camp_gear_attrs)
+    eff_camp_gear_attrs = dict(camp_gear_attrs)
+    if campaign_choices is not None:
+        cc = v7sim.normalize_campaign_choices(campaign_choices)
+        tat_s = 5 if cc.tattoo_ngamahu == "str" else 0
+        tat_d = 5 if cc.tattoo_tawhoa == "dex" else 0
+        tat_i = 5 if cc.tattoo_tasalio == "int" else 0
+        if tat_s or tat_d or tat_i:
+            for s_i in (4, 5, 6):
+                gs, gd, gi = eff_camp_gear_attrs[s_i]
+                eff_camp_gear_attrs[s_i] = (gs + tat_s, gd + tat_d, gi + tat_i)
+    travel_map_camp = _plan_campaign_travel(stages_nodes, camp_reqs, eff_camp_gear_attrs)
     endgame_maps = _plan_endgame_travel_maps(
         travel_map_camp,
         stages_nodes,
@@ -3344,13 +3497,14 @@ def _align_campaign_endgame_travel_maps(
         disc_nodes_by_stage,
         anoint_by_stage=anoint_by_stage,
         camp6_asc_nodes=camp6_asc_nodes,
+        campaign_choices=campaign_choices,
     )
 
     def _camp_map_legal(cand_camp: dict[str, str]) -> bool:
         for s_i in range(1, 7):
             ns = stages_nodes[s_i]
             rs, rd, ri = camp_reqs[s_i]
-            gs, gd, gi = camp_gear_attrs[s_i]
+            gs, gd, gi = eff_camp_gear_attrs[s_i]
             s_tot = v10.BASE_STR + gs + sum(int(v10.NODE_STATS[n].get("str", 0)) for n in ns)
             d_tot = v10.BASE_DEX + gd + sum(int(v10.NODE_STATS[n].get("dex", 0)) for n in ns)
             i_tot = v10.BASE_INT + gi + sum(int(v10.NODE_STATS[n].get("int", 0)) for n in ns)
@@ -3406,6 +3560,7 @@ def _align_campaign_endgame_travel_maps(
                             disc_nodes_by_stage,
                             anoint_by_stage=anoint_by_stage,
                             camp6_asc_nodes=camp6_asc_nodes,
+                            campaign_choices=campaign_choices,
                         )
                     except AssertionError:
                         continue
@@ -3495,6 +3650,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
 
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
+    pack_cc = resolve_pack_campaign_choices(v8_all)
     return _align_campaign_endgame_travel_maps(
         stages_nodes,
         camp_reqs,
@@ -3506,6 +3662,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         disc_nodes_by_stage,
         anoint_by_stage=anoint_by_stage,
         camp6_asc_nodes=camp6_asc_for_plan,
+        campaign_choices=pack_cc,
     )
 
 
@@ -3633,6 +3790,7 @@ def audit_stage_budget_from_record(
             disconnected_nodes=disc,
             amulet_anoint=anoint,
             karui_lesson=str(rec.get("karui_lesson", "kaom")),
+            campaign_choices=rec.get("campaign_choices"),
             asc_overrides=rec.get("asc_overrides"),
             use_solar_amulet=kw["use_solar_amulet"],
             amulet_mode=kw["amulet_mode"],
@@ -3809,9 +3967,6 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
     anoint_by_stage: dict[int, str] = {
         st_i: str(r_opt.get("amulet_anoint") or "Celestial Concoction") for st_i, r_opt in opt_by_stage_raw.items()
     }
-    karui_by_stage: dict[int, str] = {
-        st_i: str(r_opt.get("karui_lesson") or "rakiata") for st_i, r_opt in opt_by_stage_raw.items()
-    }
     stage_kwargs: dict[int, dict] = {
         st_i: _extract_endgame_stage_kwargs(
             opt_by_stage_raw[st_i],
@@ -3949,6 +4104,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
     opt_by_stage = {7: res_early_opt, 8: res_mid_opt, 9: res_late_opt, 10: res_chase_opt}
     items_by_stage = {7: early_items, 8: mid_items, 9: late_items, 10: chase_items}
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
+    pack_cc = resolve_pack_campaign_choices(v8_all)
     travel_maps = _align_campaign_endgame_travel_maps(
         stages_nodes,
         camp_reqs,
@@ -3960,11 +4116,17 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         disc_nodes_by_stage,
         anoint_by_stage=anoint_by_stage,
         camp6_asc_nodes=camp6_asc_for_plan,
+        campaign_choices=pack_cc,
     )
 
     for stage in range(1, 7):
         if not opt.replay_campaign_clear(
-            stage, camp_stage_meta[str(stage)], stages_nodes[stage], travel_maps[stage], karui_by_stage[7]
+            stage,
+            camp_stage_meta[str(stage)],
+            stages_nodes[stage],
+            travel_maps[stage],
+            pack_cc.karui_lesson,
+            campaign_choices=pack_cc,
         ):
             raise ValueError(f"Act {stage} failed sustain or pack clear on its exported travel map")
 
@@ -4045,7 +4207,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             jewel_loadout=custom_jewels_by_stage.get(st_i) or None,
             disconnected_nodes=disc_nodes_by_stage.get(st_i) or None,
             amulet_anoint=anoint_by_stage[st_i],
-            karui_lesson=karui_by_stage[st_i],
+            karui_lesson=pack_cc.karui_lesson,
+            campaign_choices=pack_cc,
             ee_support_profile=ee_prof_k,
             ee_quality=ee_q_val,
             asc_overrides=asc_ovr_k,
@@ -4148,6 +4311,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             custom_jewels=custom_jewels_by_stage.get(st_i),
             disconnected_nodes=disc_nodes_by_stage.get(st_i),
             amulet_anoint=anoint_by_stage[st_i],
+            campaign_choices=pack_cc,
+            stage_num=st_i,
         )
         assert (bs, bd, bi) == (rr["attrs"]["str"], rr["attrs"]["dex"], rr["attrs"]["int"]), (
             f"{tier_k} attr mismatch: build={(bs, bd, bi)} vs sim={(rr['attrs']['str'], rr['attrs']['dex'], rr['attrs']['int'])}"
@@ -4242,6 +4407,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             custom_jewels=custom_jewels_by_stage.get(s),
             disconnected_nodes=disc_nodes_by_stage.get(s),
             amulet_anoint=anoint_by_stage[s] if s >= 7 else None,
+            campaign_choices=pack_cc,
+            stage_num=s,
         )
         sp_used, sup_pool = assert_stage_legal(
             s,
@@ -4500,6 +4667,7 @@ def main() -> None:
     for old in STAGES_DIR.glob("*.build"):
         old.unlink()
 
+    pack_cc = resolve_pack_campaign_choices(res_by_stage[10])
     for sd in stages_data:
         s = sd["stage"]
         custom_jws = sd.get("custom_jewels") or []
@@ -4519,7 +4687,8 @@ def main() -> None:
             sbar=sd["sbar"],
             asc_nodes=sd["asc_nodes"],
             campaign_meta=sd.get("campaign_meta"),
-            karui_lesson=res_by_stage[10].get("karui_lesson", "kaom"),
+            karui_lesson=pack_cc.karui_lesson,
+            campaign_choices=pack_cc,
         )
         _ch_res_se = res_by_stage.get(10) or {}
         _act2_asc_se = next((x["asc_nodes"] for x in stages_data if int(x["stage"]) >= 2 and x.get("asc_nodes")), ())

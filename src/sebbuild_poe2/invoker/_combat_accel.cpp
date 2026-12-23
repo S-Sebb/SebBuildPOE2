@@ -212,6 +212,8 @@ struct AilmentTrackerCpp {
     double harness_inc_per_ailment = 20.0;
     bool track_echoing = true;
     bool track_crit_8s = true;
+    bool create_chilled_ground_on_freeze = false;
+    bool create_shocked_ground_on_shock = false;
     int32_t ice_bite_source_skill = -1;  // -1 = None
 
     AilmentConsts c{};
@@ -246,6 +248,7 @@ struct AilmentTrackerCpp {
     bool shock_monotonic = true;
     double shock_last_ex = -1e18;
     EvQueue<TimeVal> shock_crit_events;
+    EvQueue<TimeVal> shocked_ground_events;
 
     EvQueue<TimeVal> flam_events;
     double flam_sum = 0.0;
@@ -302,6 +305,7 @@ struct AilmentTrackerCpp {
             }
         }
         prune_tv(shock_crit_events, cutoff);
+        prune_tv(shocked_ground_events, cutoff);
 
         if (!flam_events.empty() && flam_events.front().t <= cutoff) {
             if (flam_events.back().t <= cutoff) {
@@ -419,12 +423,14 @@ struct AilmentTrackerCpp {
                     freeze_windows.push_back({now_t, f_end});
                     frozen_by_player = is_player;
                     if (is_player) player_freeze_windows.push_back({now_t, f_end});
-                    double cg_end = now_t + 6.0;
-                    if (cg_end > chilled_ground_until_t) chilled_ground_until_t = cg_end;
-                    if (!chilled_ground_windows.empty() && chilled_ground_windows.back().t <= now_t && now_t <= chilled_ground_windows.back().v) {
-                        if (cg_end > chilled_ground_windows.back().v) chilled_ground_windows.back().v = cg_end;
-                    } else {
-                        chilled_ground_windows.push_back({now_t, cg_end});
+                    if (create_chilled_ground_on_freeze) {
+                        double cg_end = now_t + 6.0;
+                        if (cg_end > chilled_ground_until_t) chilled_ground_until_t = cg_end;
+                        if (!chilled_ground_windows.empty() && chilled_ground_windows.back().t <= now_t && now_t <= chilled_ground_windows.back().v) {
+                            if (cg_end > chilled_ground_windows.back().v) chilled_ground_windows.back().v = cg_end;
+                        } else {
+                            chilled_ground_windows.push_back({now_t, cg_end});
+                        }
                     }
                     if (has_ice_bite2) {
                         int32_t eff_src = (source_skill != -2) ? source_skill : flags.source_skill;
@@ -479,6 +485,13 @@ struct AilmentTrackerCpp {
                     }
                     shock_events.push_back({ex_sh, q_sh});
                     if (shock_monotonic) shock_qs.push_back(q_sh);
+                }
+                if (create_shocked_ground_on_shock) {
+                    double p_sg_1 = 0.25 * p_sh_1;
+                    if (p_sg_1 > 0.0) {
+                        double q_sg = pow_small_int(1.0 - p_sg_1, n_h);
+                        push_or_mul(shocked_ground_events, now_t + 6.0, q_sg);
+                    }
                 }
                 if (is_player) {
                     if (shock_val_crit > shock_val + 1e-12 && p_hit_crit > 0.0) {
@@ -573,15 +586,23 @@ struct AilmentTrackerCpp {
 
     inline double shock_prob_fast(double now_t) const noexcept {
         size_t n = shock_events.size();
-        if (n == 0) return 0.0;
-        double sh_dur = 8.0 * std::max(0.1, shock_dur_mult);
-        if (shock_monotonic && shock_qs.size() == n && shock_events.front().t - 1e-9 > now_t && (shock_events.back().t - sh_dur) - 1e-9 <= now_t) {
-            const double* qs = shock_qs.data();
-            double prod = 1.0;
-            for (size_t i = 0; i < n; ++i) prod *= qs[i];
-            return 1.0 - prod;
+        double p_sh = 0.0;
+        if (n > 0) {
+            double sh_dur = 8.0 * std::max(0.1, shock_dur_mult);
+            if (shock_monotonic && shock_qs.size() == n && shock_events.front().t - 1e-9 > now_t && (shock_events.back().t - sh_dur) - 1e-9 <= now_t) {
+                const double* qs = shock_qs.data();
+                double prod = 1.0;
+                for (size_t i = 0; i < n; ++i) prod *= qs[i];
+                p_sh = 1.0 - prod;
+            } else {
+                p_sh = queue_prob(shock_events.data(), n, now_t, sh_dur);
+            }
         }
-        return queue_prob(shock_events.data(), n, now_t, sh_dur);
+        if (!shocked_ground_events.empty()) {
+            double p_sg = queue_prob(shocked_ground_events.data(), shocked_ground_events.size(), now_t, 6.0);
+            if (p_sg > 0.0) p_sh = 1.0 - (1.0 - p_sh) * (1.0 - p_sg);
+        }
+        return p_sh;
     }
 
     inline double shock_crit_prob(double now_t) const noexcept {
@@ -658,6 +679,36 @@ struct AilmentTrackerCpp {
         double p_on_hit = queue_prob(blind_events.data(), blind_events.size(), now_t, blind_dur);
         double p_shroud = (shroud_blind_start_t <= now_t && now_t < shroud_blind_until_t - 1e-9) ? 1.0 : 0.0;
         return (p_shroud >= 1.0) ? 1.0 : p_on_hit;
+    }
+
+    inline double p_ignite_now(double now_t) const noexcept {
+        size_t n_ig = ignite_events.size();
+        if (n_ig == 0) return 0.0;
+        const TimeVal& last = ignite_events.back();
+        if (last.v == 0.0 && (last.t - 5.0) - 1e-9 <= now_t && now_t < last.t - 1e-9) return 1.0;
+        return queue_prob(ignite_events.data(), n_ig, now_t, 5.0);
+    }
+
+    inline bool is_chilled_now(double now_t) const noexcept {
+        if (!chill_windows.empty()) {
+            const auto& last = chill_windows.back();
+            if (last.t - 1e-9 <= now_t && now_t < last.v - 1e-9) return true;
+            if (chill_windows.size() > 1 && in_any_window(chill_windows, now_t)) return true;
+        }
+        if (!chilled_ground_windows.empty()) {
+            const auto& last = chilled_ground_windows.back();
+            if (last.t - 1e-9 <= now_t && now_t < last.v - 1e-9) return true;
+            if (chilled_ground_windows.size() > 1 && in_any_window(chilled_ground_windows, now_t)) return true;
+        }
+        return false;
+    }
+
+    inline bool is_frozen_now(double now_t) const noexcept {
+        if (freeze_windows.empty()) return false;
+        const auto& last = freeze_windows.back();
+        if (last.t - 1e-9 <= now_t && now_t < last.v - 1e-9) return true;
+        if (now_t >= freeze_until_t - 1e-9) return false;
+        return freeze_windows.size() > 1 && in_any_window(freeze_windows, now_t);
     }
 
     inline void taken_and_harness(double now_t, double& taken, double& harness_add, double& exp_ail) const noexcept {
@@ -1792,6 +1843,15 @@ struct BossLoopInput {
     double boss_open_amb_m;
     double boss_open_ss_norm_m;
     double boss_open_ss_amb_m;
+    int32_t create_chilled_ground_on_freeze;
+    int32_t create_shocked_ground_on_shock;
+    double ignite_chance_mult;
+    double w_chilled;
+    double w_shocked;
+    double w_frozen;
+    double w_ignited;
+    double p_lucky_other;
+    double p_lucky_light;
 };
 
 struct BossLoopOutput {
@@ -1912,6 +1972,9 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     ail.shock_val = in->shock_val;
     ail.shock_dur_mult = (in->shock_dur_mult > 0.0) ? in->shock_dur_mult : 1.0;
     ail.shock_val_crit = (in->shock_val_crit > 0.0) ? in->shock_val_crit : in->shock_val;
+    ail.ignite_chance_mult = (in->ignite_chance_mult > 0.0) ? in->ignite_chance_mult : 1.0;
+    ail.create_chilled_ground_on_freeze = in->create_chilled_ground_on_freeze != 0;
+    ail.create_shocked_ground_on_shock = in->create_shocked_ground_on_shock != 0;
     ail.frozen_cold_taken_add = in->frozen_cold_taken_add;
     ail.blind_chance_on_hit = in->blind_chance_on_hit;
     ail.blind_effect_mult = in->blind_effect_mult;
@@ -1988,8 +2051,10 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         const SaSlot& sl = in->sa_slots[mask];
         SaSlotCache& sc = sa_cache[mask];
         if (!sc.valid || sc.last_inc != cond_inc_add || sc.last_ele != cond_ele_add) {
-            double w_min = sl.is_lucky ? (1.0 / 3.0) : 0.5;
-            double w_max = sl.is_lucky ? (2.0 / 3.0) : 0.5;
+            double w_min = sl.is_lucky ? (1.0 / 3.0) : (0.5 - in->p_lucky_other / 6.0);
+            double w_max = sl.is_lucky ? (2.0 / 3.0) : (0.5 + in->p_lucky_other / 6.0);
+            double w_min_l = sl.is_lucky ? (1.0 / 3.0) : (0.5 - in->p_lucky_light / 6.0);
+            double w_max_l = sl.is_lucky ? (2.0 / 3.0) : (0.5 + in->p_lucky_light / 6.0);
             double avg_p = 0.0, out_p = 0.0, out_p_fb = 0.0, out_f = 0.0, out_f_unmit = 0.0, out_c = 0.0, out_l = 0.0, out_ch = 0.0;
             if (sl.p_min != 0.0 || sl.p_max != 0.0) {
                 double inc_p = 1.0 + (sl.ib_p + cond_inc_add) / 100.0;
@@ -2023,8 +2088,8 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
             if (sl.l_min != 0.0 || sl.l_max != 0.0) {
                 double inc_l = 1.0 + (sl.ib_l + cond_inc_add + cond_ele_add) / 100.0;
                 if (inc_l > 0.0) {
-                    out_l = (std::trunc(sl.l_min * inc_l * sl.g_fl + 0.5) * w_min
-                           + std::trunc(sl.l_max * inc_l * sl.g_fl + 0.5) * w_max) * sl.mf_l;
+                    out_l = (std::trunc(sl.l_min * inc_l * sl.g_fl + 0.5) * w_min_l
+                           + std::trunc(sl.l_max * inc_l * sl.g_fl + 0.5) * w_max_l) * sl.mf_l;
                 }
             }
             if (sl.ch_min != 0.0 || sl.ch_max != 0.0) {
@@ -3250,6 +3315,10 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         double cond_inc_add = in->cond_inc_static + h_generic_add;
         if (in->w_crit8 != 0.0) cond_inc_add += ail.p_crit_8s(t_now) * in->w_crit8;
         if (in->w_ail != 0.0) cond_inc_add += ail.p_any_ailment(t_now) * in->w_ail;
+        if (in->w_chilled != 0.0 && ail.is_chilled_now(t_now)) cond_inc_add += in->w_chilled;
+        if (in->w_shocked != 0.0) cond_inc_add += ail.shock_prob_fast(t_now) * in->w_shocked;
+        if (in->w_frozen != 0.0 && ail.is_frozen_now(t_now)) cond_inc_add += in->w_frozen;
+        if (in->w_ignited != 0.0) cond_inc_add += ail.p_ignite_now(t_now) * in->w_ignited;
         double p_blind_now = ail.blind_prob_total(t_now);
         if (in->w_blind != 0.0) cond_inc_add += p_blind_now * in->w_blind;
         double cond_ele_add = 0.0;

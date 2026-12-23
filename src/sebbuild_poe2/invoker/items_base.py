@@ -14,6 +14,31 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core.item_model import AugmentDef, BaseItemDef, LiteralItem, build_unique
 
+# Register Priority-1 PoE2 1.0 `Lapis Amulet` (`Data/Bases/amulet.lua:38-44`: req lv 8, `+(10-15) to Intelligence`,
+# matching `Amber Amulet`'s `+14` representative roll) without modifying `core/`.
+im.BASES.setdefault(
+    "Lapis Amulet",
+    BaseItemDef(
+        base_name="Lapis Amulet",
+        item_class="Amulets",
+        req_lv=8,
+        req_str=0,
+        req_dex=0,
+        req_int=0,
+        base_armour=0.0,
+        base_evasion=0.0,
+        base_es=0.0,
+        base_block=0.0,
+        base_ms_pen=0.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=("+14 to Intelligence",),
+        implicit_effects={"int": 14.0},
+    ),
+)
+
 __all__ = [
     "ANOINT_IDS",
     "CAMPAIGN_ACCESSORY_PROFILES",
@@ -418,11 +443,39 @@ def _dagger_specs(
     return w_base, pairs, specs
 
 
+VALID_RING_MANA_TAGS: frozenset[str] = frozenset({"", "regen", "leech", "double_leech", "glove_leech"})
+VALID_GEAR_ATTR_SUFFIX_TAGS: frozenset[str] = frozenset(
+    {"int_ring", "int_gloves", "int_amulet", "int_body", "dex_gloves", "str_gloves"}
+)
+
+
+def split_gear_profile(profile: str) -> tuple[str, str, frozenset[str]]:
+    """Separate ``base`` preset, optional ring mana suffix, and orthogonal ``+attr`` suffix modifiers."""
+    parts = [p.strip().lower() for p in (profile or "balanced").split("+") if p.strip()]
+    if not parts:
+        return "balanced", "", frozenset()
+    base = parts[0]
+    rings = ""
+    attrs: set[str] = set()
+    for tag in parts[1:]:
+        if tag in VALID_RING_MANA_TAGS and tag:
+            if rings:
+                raise ValueError(f"Duplicate ring suffix choice in {profile!r}")
+            rings = tag
+        elif tag in VALID_GEAR_ATTR_SUFFIX_TAGS:
+            attrs.add(tag)
+        else:
+            raise ValueError(f"Unknown gear suffix modifier {tag!r} in {profile!r}")
+    if "dex_gloves" in attrs and "int_gloves" in attrs:
+        raise ValueError(f"Conflicting glove attribute tags in {profile!r}")
+    if "str_gloves" in attrs and ("int_gloves" in attrs or "dex_gloves" in attrs):
+        raise ValueError(f"Conflicting glove attribute tags in {profile!r}")
+    return base, rings, frozenset(attrs)
+
+
 def split_ring_profile(profile: str) -> tuple[str, str]:
     """Separate the ring mana suffix from the rest of the equipment preset."""
-    base, _, rings = profile.partition("+")
-    if rings not in ("", "regen", "leech", "double_leech", "glove_leech"):
-        raise ValueError(f"Unknown ring suffix choice {rings!r}")
+    base, rings, _attrs = split_gear_profile(profile)
     return base, rings
 
 
@@ -484,7 +537,7 @@ def build_dagger_loadout(
     norm_tier = "early" if (early_lv75 or tier == "early") else tier.strip().lower()
     if norm_tier not in rp.TIERS:
         raise ValueError(f"Unknown Invoker tier {tier!r}; expected one of {rp.TIERS}")
-    gprof, rings = split_ring_profile((gear_suffix_profile or "balanced").strip().lower())
+    gprof, rings, attr_tags = split_gear_profile((gear_suffix_profile or "balanced").strip().lower())
     if gprof not in VALID_GEAR_SUFFIX_PROFILES:
         raise ValueError(f"Unknown gear_suffix_profile {gear_suffix_profile!r}")
     rprof = (rune_profile or "default").strip().lower()
@@ -497,7 +550,7 @@ def build_dagger_loadout(
 
     if amulet_mode is not None:
         am_mode = amulet_mode.strip().lower()
-        if am_mode not in ("hinekora", "solar", "amber"):
+        if am_mode not in ("hinekora", "solar", "amber", "lapis", "stellar"):
             raise ValueError(f"Unknown amulet_mode {amulet_mode!r}")
         if is_early and am_mode == "hinekora":
             am_mode = "amber"
@@ -506,6 +559,7 @@ def build_dagger_loadout(
     else:
         eff_solar = bool(use_solar_amulet)
         eff_hinekora = bool(use_hinekora and not eff_solar and not is_early)
+        am_mode = "solar" if eff_solar else ("hinekora" if eff_hinekora else "amber")
 
     items: list[LiteralItem] = []
 
@@ -586,7 +640,7 @@ def build_dagger_loadout(
             ("Incorporeal", (107.0,)),  # T1 (#2)
             ("Rogue's", (38.0, 12.0, 38.0)),  # T2-high
             ("of Magma", (40.0,)),  # T2 Fire
-            ("of the Savant", (30.0,)) if gprof == "int_body" else ("of the Ice", (40.0,)),
+            ("of the Savant", (30.0,)) if (gprof == "int_body" or "int_body" in attr_tags) else ("of the Ice", (40.0,)),
             ("of Exile", (23.0,)),  # T2 Chaos
         ]
         body_augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
@@ -755,8 +809,22 @@ def build_dagger_loadout(
         or gprof in ("mana_leech_ring", "mana_leech_gloves", "helm_crit_leech", "dual_leech_regen")
     )
     _ele_flat_acc = (weapon_style == "triple_ele") and (not _uses_phys_leech)
+
+    def _glove_s3(
+        default_crit: tuple[str, tuple[float, ...]], leech_spec: tuple[str, tuple[float, ...]]
+    ) -> tuple[str, tuple[float, ...]]:
+        if _gloves_mana_leech:
+            return leech_spec
+        if "int_gloves" in attr_tags:
+            return ("of the Sage", (27.0,)) if is_early else ("of the Savant", (30.0,))
+        if "dex_gloves" in attr_tags:
+            return ("of the Lynx", (27.0,)) if is_early else ("of the Jaguar", (30.0,))
+        if "str_gloves" in attr_tags:
+            return ("of the Goliath", (27.0,)) if is_early else ("of the Leviathan", (30.0,))
+        return default_crit
+
     if is_early:
-        gl_s3 = ("of the Arid", (6.4,)) if _gloves_mana_leech else ("of Disaster", (22.0,))
+        gl_s3 = _glove_s3(("of Disaster", (22.0,)), ("of the Arid", (6.4,)))
         gl_p1 = ("Shocking", (2.0, 44.0)) if _ele_flat_acc else ("Razor-sharp", (10.0, 17.0))  # T3 Light vs T3 Phys
         glove_specs = [
             gl_p1,
@@ -764,11 +832,11 @@ def build_dagger_loadout(
             ("Rotund", (114.0,)),  # T3 Life
             ("of Combat", ()),  # T2 +1 Melee (1 T2)
             ("of Ease", (10.0,)),  # T3 AS
-            gl_s3,  # T3 Mana Leech or T3 Crit
+            gl_s3,  # T3 Mana Leech, Attr, or T3 Crit
         ]
         glove_augs = ["Greater Body Rune"]
     elif is_mid:
-        gl_s3 = ("of the Drought", (7.4,)) if _gloves_mana_leech else ("of Calamity", (28.0,))
+        gl_s3 = _glove_s3(("of Calamity", (28.0,)), ("of the Drought", (7.4,)))
         gl_p1 = ("Discharging", (2.0, 53.0)) if _ele_flat_acc else ("Tempered", (13.0, 22.0))  # T2 Light vs T2 Phys
         glove_specs = [
             gl_p1,
@@ -776,7 +844,7 @@ def build_dagger_loadout(
             ("Virile", (134.0,)),  # T2 Life
             ("of Dueling", ()),  # T1 +2 Melee (1 T1)
             ("of Mastery", (13.0,)),  # T2 AS
-            gl_s3,  # T2 Mana Leech or T2 Crit
+            gl_s3,  # T2 Mana Leech, Attr, or T2 Crit
         ]
         glove_augs = (
             ["Idol of Sirrius"]
@@ -784,7 +852,7 @@ def build_dagger_loadout(
             else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
         )
     elif not is_chase:
-        gl_s3 = ("of the Drought", (7.6,)) if _gloves_mana_leech else ("of Calamity", (29.0,))
+        gl_s3 = _glove_s3(("of Calamity", (29.0,)), ("of the Drought", (7.6,)))
         gl_p1 = ("Discharging", (2.0, 55.0)) if _ele_flat_acc else ("Tempered", (14.0, 24.0))  # T2 Light vs T2 Phys
         glove_specs = [
             gl_p1,
@@ -792,7 +860,7 @@ def build_dagger_loadout(
             ("Virile", (136.0,)),  # T2 Life
             ("of Dueling", ()),  # T1 +2 Melee (1 T1)
             ("of Mastery", (13.0,)),  # T2 AS
-            gl_s3,  # T2 Mana Leech or T2 Crit
+            gl_s3,  # T2 Mana Leech, Attr, or T2 Crit
         ]
         glove_augs = (
             ["Idol of Sirrius"]
@@ -800,7 +868,7 @@ def build_dagger_loadout(
             else (["Perfect Body Rune"] if rprof == "life_runes" else ["Rune of Renown"])
         )
     else:
-        gl_s3 = ("of the Drought", (7.8,)) if _gloves_mana_leech else ("of Calamity", (29.0,))
+        gl_s3 = _glove_s3(("of Calamity", (29.0,)), ("of the Drought", (7.8,)))
         gl_p1 = (
             ("Discharging", (3.0, 56.0)) if _ele_flat_acc else ("Tempered", (15.0, 26.0))
         )  # T2-high Light vs T2-high Phys
@@ -881,7 +949,7 @@ def build_dagger_loadout(
             ("Unreal", (90.0,)),  # T2-high %EV/ES
             ("Virile", (138.0,)),  # T2-high Life
             ("of Magma", (40.0,)),  # T2 Fire (Dex moved to 0-req Ring2 -> 0 self-equip Dex spike!)
-            ("of Haast", (45.0,)) if gprof == "int_body" else ("of the Ice", (40.0,)),
+            ("of Haast", (45.0,)) if (gprof == "int_body" or "int_body" in attr_tags) else ("of the Ice", (40.0,)),
             ("of the Lightning", (40.0,)),  # T2 Light
         ]
         boot_augs = ["Perfect Body Rune"] if rprof == "life_runes" else ["Farrul's Rune of the Chase"]
@@ -911,21 +979,28 @@ def build_dagger_loadout(
         )
     )
 
-    # 6. Amulet: Starter Rare Amber/Solar (Early) / PoE2 1.0 Hinekora's Sight (Mid/Late/Chase) / Rare Solar or Amber
+    # 6. Amulet: Starter Rare Amber/Lapis/Stellar/Solar (Early) / Hinekora's Sight / Rare Solar, Amber, Lapis, or Stellar
+    _rare_am_base = {
+        "lapis": "Lapis Amulet",
+        "stellar": "Stellar Amulet",
+        "solar": "Solar Amulet",
+    }.get(am_mode, "Amber Amulet")
     if is_early:
         if eff_solar:
             am_base, am_name = "Solar Amulet", "Starter Solar Pendant"
             am_p1 = ("Viscountess'", (40.0,))  # T3 Spirit (+13 implicit + 40 = +53 Spirit -> 153 total)
         else:
-            am_base, am_name = "Amber Amulet", "Starter Amber Pendant"
+            am_base = _rare_am_base
+            am_name = f"Starter {am_base.split()[0]} Pendant"
             am_p1 = ("Baronness'", (35.0,)) if is_ci else ("Robust", (92.0,))  # T4 Spirit (CI) or T4 Life
+        am_s3_early = ("of the Sage", (27.0,)) if "int_amulet" in attr_tags else ("of Bliss", (49.0,))
         am_specs = [
             am_p1,
             ("Dazzling", (66.0,)),  # T3 flat ES
             ("Dauntless", (36.0,)),  # T3 %ES
             ("of Dueling", ()),  # T2 +2 Melee (1 T2)
             ("of Variegation", (13.0,)),  # T3 +13% All Ele Res
-            ("of Bliss", (49.0,)),  # T3 ManaRegen
+            am_s3_early,  # T3 +27 Int or T3 ManaRegen
         ]
         items.append(
             build_rare_dagger_item(
@@ -955,12 +1030,15 @@ def build_dagger_loadout(
             am_base, am_name = "Solar Amulet", "Solar Pendant"
             am_p1 = ("Countess'", (48.0 if not is_chase else 49.0,))  # T1 Spirit
         else:
-            am_base, am_name = "Amber Amulet", ("Mid Vesper Pendant" if is_mid else "Vesper Pendant")
+            am_base = _rare_am_base
+            _am_pfx = "Vesper" if am_base == "Amber Amulet" else am_base.split()[0]
+            am_name = f"Mid {_am_pfx} Pendant" if is_mid else f"{_am_pfx} Pendant"
             am_p1 = (
                 ("Marchioness'", (44.0 if not is_chase else 45.0,))  # T2 Spirit (CI)
                 if is_ci
                 else ("Virile", (134.0 if is_mid else 138.0,))  # T2 Life
             )
+        am_s3_end = ("of the Savant", (30.0,)) if "int_amulet" in attr_tags else ("of Ferocity", (34.0,))
         if is_mid and not eff_solar:
             am_specs = [
                 am_p1,
@@ -968,7 +1046,7 @@ def build_dagger_loadout(
                 ("Indomitable", (42.0,)),  # T2 %ES
                 ("of Dueling", ()),  # T2 +2 Melee
                 ("of Ruin", (34.0,)),  # T2 Crit
-                ("of Ferocity", (34.0,)),  # T2 CritDmg
+                am_s3_end,  # T2 +30 Int or T2 CritDmg
             ]
         elif not is_chase:
             am_specs = [
@@ -977,7 +1055,7 @@ def build_dagger_loadout(
                 ("Indomitable", (42.0,)),  # T2 %ES
                 ("of Dueling" if eff_solar else "of Battle", ()),  # <= 1 T1 for Mid/Late
                 ("of Ruin", (34.0,)),  # T2 Crit
-                ("of Ferocity", (34.0,)),  # T2 CritDmg
+                am_s3_end,  # T2 +30 Int or T2 CritDmg
             ]
         else:
             am_specs = [
@@ -986,7 +1064,7 @@ def build_dagger_loadout(
                 ("Indomitable", (44.0,)),  # T2-high %ES
                 ("of Battle", ()),  # T1 +3 Melee
                 ("of Ruin" if eff_solar else "of Unmaking", (34.0 if eff_solar else 38.0,)),  # <= 2 T1
-                ("of Ferocity", (34.0,)),  # T2-high CritDmg
+                am_s3_end,  # T2-high +30 Int or T2-high CritDmg
             ]
         items.append(
             build_rare_dagger_item(
@@ -1004,15 +1082,19 @@ def build_dagger_loadout(
 
     # 7. Rings: Zero-requirement attribute suffixes (Str/Dex/Int on Rings so passive tree needs ZERO non-travel attr nodes!)
     _ring_needs_res = gprof in ("helm_crit", "helm_ruin", "helm_crit_leech")
+    _want_int_ring = "int_ring" in attr_tags
     if is_early:
         _r_p1_e = ("Shocking", (2.0, 44.0)) if _ele_flat_acc else ("Razor-sharp", (10.0, 18.0))  # T3 Light vs T3 Phys
+        r1_s3_early = (
+            ("of the Polar Bear", (35.0,)) if (_want_int_ring and _ring_needs_res) else ("of the Jaguar", (29.0,))
+        )
         r1_specs = [
             _r_p1_e,
             ("Robust", (92.0,)),  # T3 Life
             ("Mazarine", (149.0,)),  # T3 Mana
             ("of Bliss", (49.0,)),  # T3 ManaRegen
             ("of the Sage", (27.0,)),  # T3 Int (0-req Ring!)
-            ("of the Jaguar", (29.0,)),  # T2 Dex (1 T2, 0-req Ring!)
+            r1_s3_early,  # T3 Cold Res (freeing Ring2 for +27 Int!) or T2 Dex (1 T2, 0-req Ring!)
         ]
         if gprof in ("mana_leech_ring", "helm_crit_leech"):
             r2_mana_early = ("of the Parched", (5.5,))  # T2 Mana Leech
@@ -1020,7 +1102,9 @@ def build_dagger_loadout(
             r2_mana_early = ("of Euphoria", (58.0,)) if weapon_style == "triple_ele" else ("of the Parched", (5.5,))
         else:
             r2_mana_early = ("of Euphoria", (58.0,))
-        r2_s2_early = ("of the Polar Bear", (35.0,)) if _ring_needs_res else ("of the Sage", (27.0,))
+        r2_s2_early = (
+            ("of the Polar Bear", (35.0,)) if (_ring_needs_res and not _want_int_ring) else ("of the Sage", (27.0,))
+        )
         r2_specs = [
             _r_p1_e,
             ("Robust", (92.0,)),  # T3 Life
@@ -1031,16 +1115,17 @@ def build_dagger_loadout(
         ]
     elif is_mid:
         _r_p1_m = ("Discharging", (2.0, 53.0)) if _ele_flat_acc else ("Tempered", (13.0, 22.0))  # T2 Light vs T2 Phys
+        r1_s3_mid = ("of the Ice", (40.0,)) if (_want_int_ring and _ring_needs_res) else ("of the Jaguar", (30.0,))
         r1_specs = [
             _r_p1_m,
             ("Rotund", (114.0,)),  # T2 Life
             ("Mazarine", (138.0,)),  # T3 Mana
             ring_mana_suffix(norm_tier, False),  # T1 ManaRegen (1 T1)
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
-            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
+            r1_s3_mid,  # T2 Cold Res (freeing Ring2 for +30 Int!) or T2 Dex
         ]
         r2_mana_mid = ring_mana_suffix(norm_tier, _ring2_leech)
-        r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
+        r2_s2 = ("of the Ice", (40.0,)) if (_ring_needs_res and not _want_int_ring) else ("of the Savant", (30.0,))
         r2_specs = [
             _r_p1_m,
             ("Rotund", (114.0,)),  # T2 Life
@@ -1051,16 +1136,17 @@ def build_dagger_loadout(
         ]
     elif not is_chase:
         _r_p1_l = ("Discharging", (2.0, 55.0)) if _ele_flat_acc else ("Tempered", (14.0, 25.0))  # T2 Light vs T2 Phys
+        r1_s3_late = ("of the Ice", (40.0,)) if (_want_int_ring and _ring_needs_res) else ("of the Jaguar", (30.0,))
         r1_specs = [
             _r_p1_l,
             ("Rotund", (116.0,)),  # T2 Life
             ("Blue", (158.0,)),  # T2 Mana
             ring_mana_suffix(norm_tier, False),  # T1 ManaRegen (1 T1)
             ("of the Savant", (30.0,)),  # T2 Int (0-req Ring!)
-            ("of the Jaguar", (30.0,)),  # T2 Dex (0-req Ring!)
+            r1_s3_late,  # T2 Cold Res (freeing Ring2 for +30 Int!) or T2 Dex
         ]
         r2_mana_suf = ring_mana_suffix(norm_tier, _ring2_leech)
-        r2_s2 = ("of the Ice", (40.0,)) if _ring_needs_res else ("of the Savant", (30.0,))
+        r2_s2 = ("of the Ice", (40.0,)) if (_ring_needs_res and not _want_int_ring) else ("of the Savant", (30.0,))
         r2_specs = [
             _r_p1_l,
             ("Rotund", (116.0,)),  # T2 Life
@@ -1084,12 +1170,13 @@ def build_dagger_loadout(
             r1_s3,  # T2-high Int (0-req Ring -> avoids burning 6+ INT travel nodes!)
         ]
         r2_mana_suf = ring_mana_suffix(norm_tier, _ring2_leech)
+        r2_s2_chase = ("of the Savant", (30.0,)) if _want_int_ring else ("of the Jaguar", (30.0,))
         r2_specs = [
             _r_p1_c,
             ("Rotund", (118.0,)),  # T2-high Life
             ("Blue", (162.0,)),  # T2-high Mana
             r2_mana_suf,  # T1 (#2)
-            ("of the Jaguar", (30.0,)),  # T2-high Dex (0-req Ring!)
+            r2_s2_chase,  # T2-high Int (+60 INT total on 0-req Rings!) or T2-high Dex
             ("of Exile", (23.0,)),  # T2-high Chaos
         ]
     if rings:
