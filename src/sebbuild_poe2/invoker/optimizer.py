@@ -1249,6 +1249,8 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
 
 def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
     """Replay the exact linked campaign build for search and export."""
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(nodes):
+        return None
     result = evaluate_campaign_links(stage, rec, nodes, tmap, lesson)
     if (
         result

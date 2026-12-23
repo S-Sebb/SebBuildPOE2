@@ -2484,15 +2484,23 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
         def _build_nested_camp_after(
             cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
         ) -> dict[int, set[str]] | None:
-            return trees.propagate_nested_stage_swap(
+            tc = trees.propagate_nested_stage_swap(
                 cur_c,
                 act_i,
                 drop_a,
                 add_a,
                 root=graph.START_ID,
                 adj=graph.ADJ,
-                is_bloat_fn=optimizer.has_attribute_node_bloat,
+                is_bloat_fn=lambda nodes: (
+                    optimizer.has_attribute_node_bloat(nodes)
+                    or not graph.MONK_GRAPH.satisfies_unlock_constraints(nodes)
+                ),
             )
+            if tc is not None and any(
+                not graph.MONK_GRAPH.satisfies_unlock_constraints(tc[a]) for a in range(act_i, 7)
+            ):
+                return None
+            return tc
 
         def _eval_camp_act(cset: set[str], _act_a: int = act_a) -> tuple[bool, float]:
             cur_c = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
@@ -3392,7 +3400,9 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             graph.ADJ,
             [pack["campaign_nodes"][str(i)] for i in range(1, 7)],
             graph.JEWEL_NODES,
-            lambda nodes: not optimizer.has_attribute_node_bloat(nodes),
+            lambda nodes: (
+                not optimizer.has_attribute_node_bloat(nodes) and graph.MONK_GRAPH.satisfies_unlock_constraints(nodes)
+            ),
             evaluate,
         )
     campaign = {str(i): ids for i, ids in enumerate(chosen, 1)}

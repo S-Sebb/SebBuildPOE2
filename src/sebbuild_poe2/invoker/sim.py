@@ -18852,6 +18852,8 @@ def eval_campaign_stage_build(
     all_nodes = list(dict.fromkeys(str(n) for n in node_ids))
     if not _allow_over_budget_preview and len(all_nodes) > int(cfg["budget"]):
         return None
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(all_nodes):
+        return None
 
     # Validate ascendancy tree against exact Act ascendancy point budget
     default_asc_by_stage: dict[int, list[str]] = {

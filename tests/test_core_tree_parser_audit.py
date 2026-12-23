@@ -210,6 +210,75 @@ def test_simulators_and_searchers_reject_unmet_unlock_constraints() -> None:
     assert not maa_ps._is_valid_endgame_split(shared_bad, set(), set(), "50986", g_duel.adj, RAW_NODES)
 
 
+def test_retime_campaign_and_campaign_evaluators_block_unmet_unlock_constraints() -> None:
+    from sebbuild_poe2.core import tree_opt_helpers as toh
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+    from sebbuild_poe2.invoker import sim as inv_sim
+    from sebbuild_poe2.maa_sword import campaign_opt as maa_co
+
+    g = tg.TreeGraph("Monk", roots=("44683",))
+    # Build a legal 2-stage nested campaign where Act 2 has 59657 + 49356 + 42078, while Act 1 reaches the
+    # neighbor of 42078 (plus one swappable leaf) WITHOUT 42078 and WITHOUT 49356.
+    path_59657 = g.shortest_path({"44683"}, "59657")
+    assert path_59657 is not None
+    base_to_59657 = set(path_59657)
+    path_42078 = g.shortest_path(base_to_59657, "42078")
+    assert path_42078 is not None
+    # Everything up to (but excluding) 42078, plus one removable leaf adjacent to the backbone
+    pre_42078 = (base_to_59657 | set(path_42078[:-1])) - {"44683"}
+    assert "42078" not in pre_42078 and "49356" not in pre_42078
+    extra_leaf = next(
+        nb
+        for u in sorted(pre_42078 | {"44683"}, key=int)
+        for nb in sorted(g.adj[u], key=int)
+        if nb != "44683" and nb not in pre_42078 and nb not in {"42078", "49356"} and nb not in g.unlock_prereqs
+    )
+    act1_no_49356 = sorted(pre_42078 | {extra_leaf}, key=int)
+    path_49356 = g.shortest_path(set(act1_no_49356) | {"44683", "42078"}, "49356")
+    assert path_49356 is not None
+    act2_full = sorted((set(act1_no_49356) | {"42078"} | set(path_49356)) - {"44683"}, key=int)
+    assert set(act1_no_49356) < set(act2_full)
+    assert g.satisfies_unlock_constraints(act1_no_49356)
+    assert g.satisfies_unlock_constraints(act2_full)
+
+    # Evaluator strongly rewards pulling 42078 early, so only the unlockConstraint guard stops it.
+    def _prefer_42078(_stage: int, choices: list[list[str]]) -> list[float]:
+        return [1000.0 if "42078" in ids else 1.0 for ids in choices]
+
+    # Without unlockConstraint guard, retiming WOULD illegally pull 42078 into Act 1 without 49356
+    chosen_unguarded, _ = toh.retime_campaign(
+        "44683", g.adj, [act1_no_49356, act2_full], (), lambda _n: True, _prefer_42078
+    )
+    assert "42078" in chosen_unguarded[0] and "49356" not in chosen_unguarded[0]
+
+    # With satisfies_unlock_constraints (as wired in invoker & MAA retime_campaign), 42078 is NEVER moved early without 49356
+    chosen_guarded, _ = toh.retime_campaign(
+        "44683",
+        g.adj,
+        [act1_no_49356, act2_full],
+        (),
+        lambda nodes: g.satisfies_unlock_constraints(nodes),
+        _prefer_42078,
+    )
+    assert not ("42078" in chosen_guarded[0] and "49356" not in chosen_guarded[0])
+    assert g.satisfies_unlock_constraints(chosen_guarded[0])
+
+    # Campaign evaluators themselves also hard-reject trees with 42078 missing 49356
+    bad_camp_nodes = sorted((pre_42078 | {"42078"}), key=int)
+    assert inv_sim.eval_campaign_stage_build(6, bad_camp_nodes, _allow_over_budget_preview=True) is None
+    assert inv_opt.replay_campaign_clear(6, {}, bad_camp_nodes, {}, "kaom") is None
+    maa_res = maa_co.evaluate_campaign_act(
+        6,
+        bad_camp_nodes,
+        "Broad Greatsword",
+        "str_ar",
+        {"main_skill": "Cyclone", "main_sups": (), "clear_skill": "Rending Dash", "clear_sups": ()},
+        (),
+    )
+    assert maa_res["legal"] is False
+    assert "unmet_unlock_constraints" in maa_res["rejected_reason"]
+
+
 # ===========================================================================
 # 2. Range Accuracy Penalty & Flat Added Attack Elemental Damage
 # ===========================================================================

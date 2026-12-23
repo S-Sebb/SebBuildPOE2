@@ -13,6 +13,7 @@ from contextlib import nullcontext
 from itertools import chain, combinations, islice, product
 
 from sebbuild_poe2.core import mechanics as M
+from sebbuild_poe2.core import tree_graph as tg_core
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.maa_sword import builder, campaign_opt, optimizer
 
@@ -60,18 +61,6 @@ def _complete_travel_map(
     return out
 
 
-def _satisfies_unlock_constraints_raw(allocated: Iterable[str], raw_nodes: dict[str, dict]) -> bool:
-    """Return True iff every allocated node's regular-tree `unlockConstraint` prerequisites are allocated."""
-    alloc_set = {str(x) for x in allocated}
-    for nid in alloc_set:
-        uc = (raw_nodes.get(nid) or {}).get("unlockConstraint")
-        if isinstance(uc, dict) and not uc.get("ascendancy"):
-            reqs = {str(r) for r in (uc.get("nodes") or ())}
-            if reqs and not reqs.issubset(alloc_set):
-                return False
-    return True
-
-
 def _is_valid_endgame_split(
     shared: set[str],
     ws1: set[str],
@@ -93,7 +82,7 @@ def _is_valid_endgame_split(
         active = shared | w
         if not optimizer.verify_connected(active, root, adj):
             return False
-        if not _satisfies_unlock_constraints_raw(active, raw_nodes):
+        if not tg_core.satisfies_regular_unlock_constraints(active, raw_nodes):
             return False
         if not optimizer.audit_attribute_node_hygiene(active, adj, raw_nodes, root=root).is_clean:
             return False
@@ -1526,7 +1515,7 @@ def _peel_nested_candidates(
             ok
             and len(cur) == budget
             and optimizer.verify_connected(cur, root, adj)
-            and _satisfies_unlock_constraints_raw(cur, raw_nodes)
+            and tg_core.satisfies_regular_unlock_constraints(cur, raw_nodes)
             and optimizer.audit_attribute_node_hygiene(cur, adj, raw_nodes, root=root).is_clean
         ):
             out.add(frozenset(cur))
@@ -2787,7 +2776,10 @@ def retime_campaign(pack: dict, *, workers: int = 4, both_sets: bool = False) ->
             tg.adj,
             original,
             fixed,
-            lambda nodes: optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean,
+            lambda nodes: (
+                optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean
+                and tg.satisfies_unlock_constraints(nodes)
+            ),
             evaluate,
         )
 

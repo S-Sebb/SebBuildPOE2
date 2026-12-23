@@ -35,7 +35,7 @@ import math
 import pathlib
 import random
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sebbuild_poe2.core import paths as _P
@@ -43,6 +43,32 @@ from sebbuild_poe2.core import paths as _P
 REF_TREE_PATH = _P.TREE_JSON
 
 _TREE_CACHE: dict | None = None
+
+
+def unmet_regular_unlock_constraints(
+    allocated: Iterable[str],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+) -> dict[str, frozenset[str]]:
+    """Return `{nid: missing_prereqs}` for allocated nodes with an unmet regular (non-ascendancy) `unlockConstraint`."""
+    alloc_set = {str(x) for x in allocated}
+    unmet: dict[str, frozenset[str]] = {}
+    for nid in sorted(alloc_set, key=lambda s: int(s) if s.isdigit() else 10**9):
+        uc = (raw_nodes.get(nid) or {}).get("unlockConstraint")
+        if isinstance(uc, Mapping) and not uc.get("ascendancy"):
+            reqs = frozenset(str(r) for r in (uc.get("nodes") or ()))
+            if reqs:
+                missing = reqs - alloc_set
+                if missing:
+                    unmet[nid] = missing
+    return unmet
+
+
+def satisfies_regular_unlock_constraints(
+    allocated: Iterable[str],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+) -> bool:
+    """Return True iff every allocated node's regular (non-ascendancy) `unlockConstraint` prerequisites are allocated."""
+    return not unmet_regular_unlock_constraints(allocated, raw_nodes)
 
 
 def load_raw_tree(tree_path: pathlib.Path = REF_TREE_PATH) -> dict:
