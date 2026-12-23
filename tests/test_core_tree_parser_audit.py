@@ -6,11 +6,14 @@ compatibility fix against verbatim PoE2 1.0.0 nodes in `data/reference/tree-1.0.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.core import tree_parser as tp
+from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.invoker import sim_base as inv_sb
 from sebbuild_poe2.maa_sword import sim_base as maa_sb
 
@@ -108,6 +111,103 @@ def test_tree_graph_unlock_constraint_validation_helpers() -> None:
     )
     assert not opt._is_legal({"44683", "10451"})
     assert opt._is_legal({"44683", "20677", "10451"})
+
+
+def test_validate_stage_progression_enforces_unlock_constraints() -> None:
+    g = tg.TreeGraph("Monk", roots=("44683",))
+
+    def _connect(targets: tuple[str, ...]) -> frozenset[str]:
+        cur: set[str] = {"44683"}
+        for tgt in targets:
+            path = g.shortest_path(cur, tgt)
+            assert path is not None, f"Could not route to {tgt}"
+            cur.update(path)
+        return frozenset(cur)
+
+    # 42078 The Hollowkeeper requires BOTH 59657 and 49356: missing 49356 must fail
+    alloc_42078_missing = _connect(("59657", "42078"))
+    assert "49356" not in alloc_42078_missing
+    errs_42078_bad = val.validate_stage_progression(
+        [val.StageTreeSnapshot("Late", alloc_42078_missing)],
+        tree_graph=g,
+    )
+    assert any("unmet passive unlockConstraint" in e and "42078" in e and "49356" in e for e in errs_42078_bad)
+
+    alloc_42078_ok = _connect(("59657", "49356", "42078"))
+    assert val.validate_stage_progression([val.StageTreeSnapshot("Late", alloc_42078_ok)], tree_graph=g) == []
+
+    # 22247 Vial of Tainted Blood requires BOTH 8827 and 6475: missing 6475 must fail
+    alloc_22247_missing = _connect(("8827", "22247"))
+    assert "6475" not in alloc_22247_missing
+    errs_22247_bad = val.validate_stage_progression(
+        [val.StageTreeSnapshot("Late", alloc_22247_missing)],
+        tree_graph=g,
+    )
+    assert any("unmet passive unlockConstraint" in e and "22247" in e and "6475" in e for e in errs_22247_bad)
+
+    alloc_22247_ok = _connect(("8827", "6475", "22247"))
+    assert val.validate_stage_progression([val.StageTreeSnapshot("Late", alloc_22247_ok)], tree_graph=g) == []
+
+    # Weapon Set I effective tree also enforces unlockConstraint prerequisites
+    errs_ws1_bad = val.validate_stage_progression(
+        [
+            val.StageTreeSnapshot(
+                "Late",
+                alloc_22247_ok,
+                ws1_nodes=frozenset({"22247"}),
+                ws2_nodes=frozenset({"6475"}),
+            )
+        ],
+        tree_graph=g,
+    )
+    assert any("Set I" in e and "unmet passive unlockConstraint" in e and "22247" in e for e in errs_ws1_bad)
+
+
+def test_optimizer_expands_unlock_prereqs_for_mandatory_targets() -> None:
+    g = tg.TreeGraph("Monk", roots=("44683",))
+    opt = tg.PassiveTreeOptimizer(
+        g,
+        point_budget=50,
+        eval_fn=lambda alloc: float(len(alloc)),
+        mandatory_targets=("22247",),
+        max_target_dist=40,
+        max_candidates=25,
+        seed=42,
+    )
+    # Recursive expansion must pull BOTH prerequisites of 22247 (6475 and 8827) into mandatory
+    assert {"22247", "6475", "8827"}.issubset(set(opt.mandatory))
+    res = opt.optimize(n_sectors=2, ils_rounds=1)
+    alloc_set = set(res.alloc_nodes) | set(g.roots)
+    assert {"22247", "6475", "8827"}.issubset(alloc_set)
+    assert g.is_legal_allocation(alloc_set)
+
+
+def test_simulators_and_searchers_reject_unmet_unlock_constraints() -> None:
+    from sebbuild_poe2.invoker import sim as inv_sim
+    from sebbuild_poe2.maa_sword import passive_search as maa_ps
+
+    g_monk = tg.TreeGraph("Monk", roots=("44683",))
+    cur_m: set[str] = {"44683"}
+    for tgt in ("8827", "22247"):
+        p = g_monk.shortest_path(cur_m, tgt)
+        assert p is not None
+        cur_m.update(p)
+    assert "6475" not in cur_m
+    bad_monk_nodes = sorted(cur_m - {"44683"}, key=int)
+    vkey = next(iter(inv_sim.V7_VARIANTS))
+    skey = next(k for k, v in inv_sim.V7_SUPPORT_PROFILES.items() if "late" in v["tiers"])
+    assert inv_sim.eval_v7_build(bad_monk_nodes, vkey, "late", skey) is None
+
+    # MAA _is_valid_endgame_split rejects a gated node whose prerequisite is missing on Set I or Set II
+    g_duel = tg.TreeGraph("Duelist", roots=("50986",))
+    cur_d: set[str] = {"50986"}
+    for tgt in ("59657", "42078"):
+        p = g_duel.shortest_path(cur_d, tgt)
+        assert p is not None
+        cur_d.update(p)
+    assert "49356" not in cur_d
+    shared_bad = cur_d - {"50986"}
+    assert not maa_ps._is_valid_endgame_split(shared_bad, set(), set(), "50986", g_duel.adj, RAW_NODES)
 
 
 # ===========================================================================
@@ -353,8 +453,50 @@ def test_remnant_passives_decoupled_from_spells_and_infusions() -> None:
     assert not maa_map["1506"].has_relevant_stats
 
     assert inv_map["64046"].utility.get("remnant_pickup_range_inc") == 30.0
+    # 49189 Storm's Recollection & 8415 Sanguimancy: zero newly unparsed Remnant clauses
+    sr = inv_map["49189"]
+    assert sr.utility.get("remnant_pickup_range_inc") == 50.0
+    assert sr.utility.get("remnant_reappear_once") == 1.0
+    assert sr.unparsed_lines == ()
+    sg = inv_map["8415"]
+    assert sg.utility.get("grants_life_remnants") == 1.0
+    assert not any("life remnants" in u.lower() for u in sg.unparsed_lines)
+    # 10451 Teachings of the Brotherhood: stealth-conditional recharge delay stays conditional
+    tb = inv_map["10451"]
+    assert tb.conditionals.get("es_recharge_delay_flat_red_on_stealth") == 1.0
+    assert "es_recharge_delay_flat_red" not in tb.sustain
+    assert "es_recharge_delay_flat_red" not in tb.flat_stats
     # Elemental Infusion Remnants (46742 Elemental Equilibrium) remain infusion_only when uses_infusions=False
     assert not inv_map["46742"].has_relevant_stats
+
+
+def test_fast_acting_toxins_poison_only_and_no_damaging_ailment_profiles() -> None:
+    poison_only = replace(
+        tp.INVOKER_DAGGER_PROFILE,
+        name="poison_only_test",
+        uses_bleed=False,
+        uses_ignite=False,
+        uses_poison=True,
+        uses_damage_over_time=True,
+    )
+    res_poison = tp.parse_single_node("55", RAW_NODES["55"], poison_only)
+    assert res_poison.offence.get("poison_faster_pct") == 12.0
+    assert "ignite_faster_pct" not in res_poison.offence
+    assert "bleed_faster_pct" not in res_poison.offence
+    assert res_poison.unparsed_lines == ()
+
+    non_ailment_dot = replace(
+        tp.INVOKER_DAGGER_PROFILE,
+        name="non_ailment_dot_test",
+        uses_bleed=False,
+        uses_ignite=False,
+        uses_poison=False,
+        uses_damage_over_time=True,
+    )
+    res_none = tp.parse_single_node("55", RAW_NODES["55"], non_ailment_dot)
+    assert not res_none.offence
+    assert "ignite_faster_pct" not in res_none.flat_stats
+    assert res_none.unparsed_lines == ()
 
 
 # ===========================================================================

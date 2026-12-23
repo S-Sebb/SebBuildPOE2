@@ -6091,6 +6091,8 @@ def eval_v7_build(
     all_nodes = base_nodes + disc_nodes
     if disc_nodes and len(all_nodes) > STAGE_BUDGETS[tier]:
         return None
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(all_nodes):
+        return None
 
     # Validate custom jewels & disconnected unlocks via core.jewel_engine
     jewel_validation: je.LoadoutValidationResult | None = None

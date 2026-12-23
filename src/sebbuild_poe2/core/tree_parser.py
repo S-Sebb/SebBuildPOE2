@@ -1972,6 +1972,9 @@ def _parse_single_clause(
         if "per combo" in sl or "when using skills" in sl:
             _add(buckets, "conditionals", "es_recharge_delay_red_per_combo", v)
             return ParsedStatLine(s, "conditionals", "es_recharge_delay_red_per_combo", v)
+        if "when you enter stealth" in sl or "in stealth" in sl:
+            _add(buckets, "conditionals", "es_recharge_delay_flat_red_on_stealth", v)
+            return ParsedStatLine(s, "conditionals", "es_recharge_delay_flat_red_on_stealth", v)
         _add(buckets, "sustain", "es_recharge_delay_flat_red", v)
         return ParsedStatLine(s, "sustain", "es_recharge_delay_flat_red", v)
     if "energy shield recharge" in sl and (v := _extract_num(sl)) is not None:
@@ -2804,10 +2807,12 @@ def _parse_single_clause(
                 if profile.uses_ignite:
                     _add(buckets, "offence", "ignite_faster_pct", v)
                     emitted_k = emitted_k or "ignite_faster_pct"
-                if not emitted_k:
-                    _add(buckets, "offence", "ignite_faster_pct", v)
-                    emitted_k = "ignite_faster_pct"
-                return ParsedStatLine(s, "offence", emitted_k, v)
+                if profile.uses_poison:
+                    _add(buckets, "offence", "poison_faster_pct", v)
+                    emitted_k = emitted_k or "poison_faster_pct"
+                if emitted_k:
+                    return ParsedStatLine(s, "offence", emitted_k, v)
+                return ParsedStatLine(s, None, None, 0.0, miss_reason="damaging_ailment_unused")
             k = "ignite_faster_pct"
         elif "duration" in sl and "skill effect duration" not in sl:
             if "on beasts" in sl:
@@ -3201,6 +3206,12 @@ def _parse_single_clause(
     if "collect all remnants in your presence when stealth breaks" in sl:
         _add(buckets, "utility", "collect_remnants_on_stealth_break", 1.0)
         return ParsedStatLine(s, "utility", "collect_remnants_on_stealth_break", 1.0)
+    if sl.startswith("grants skill:") and "life remnants" in sl:
+        _add(buckets, "utility", "grants_life_remnants", 1.0)
+        return ParsedStatLine(s, "utility", "grants_life_remnants", 1.0)
+    if ("remnants" in sl or "remnant" in sl) and "reappear once" in sl:
+        _add(buckets, "utility", "remnant_reappear_once", 1.0)
+        return ParsedStatLine(s, "utility", "remnant_reappear_once", 1.0)
     if ("remnants" in sl or "remnant" in sl) and (v := _extract_num(sl)) is not None:
         if "increased effect" in sl:
             _add(buckets, "utility", "remnant_effect_inc", v)

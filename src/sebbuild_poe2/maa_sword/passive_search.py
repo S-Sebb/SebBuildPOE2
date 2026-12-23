@@ -60,6 +60,18 @@ def _complete_travel_map(
     return out
 
 
+def _satisfies_unlock_constraints_raw(allocated: Iterable[str], raw_nodes: dict[str, dict]) -> bool:
+    """Return True iff every allocated node's regular-tree `unlockConstraint` prerequisites are allocated."""
+    alloc_set = {str(x) for x in allocated}
+    for nid in alloc_set:
+        uc = (raw_nodes.get(nid) or {}).get("unlockConstraint")
+        if isinstance(uc, dict) and not uc.get("ascendancy"):
+            reqs = {str(r) for r in (uc.get("nodes") or ())}
+            if reqs and not reqs.issubset(alloc_set):
+                return False
+    return True
+
+
 def _is_valid_endgame_split(
     shared: set[str],
     ws1: set[str],
@@ -80,6 +92,8 @@ def _is_valid_endgame_split(
     for w in (ws1, ws2):
         active = shared | w
         if not optimizer.verify_connected(active, root, adj):
+            return False
+        if not _satisfies_unlock_constraints_raw(active, raw_nodes):
             return False
         if not optimizer.audit_attribute_node_hygiene(active, adj, raw_nodes, root=root).is_clean:
             return False
@@ -239,6 +253,8 @@ def _multi_node_proposals(
         if len(cand) != len(cur) or cand in seen:
             return
         if not (protected <= cand) or (cand & forbidden):
+            return
+        if not tg.satisfies_unlock_constraints(cand):
             return
         seen.add(cand)
         proposals.append(cand)
@@ -786,6 +802,8 @@ def search_endgame_stage_broad(
                 alloc = (cur_alloc - {drop}) | {add}
                 if not optimizer.verify_connected(alloc, root, tg.adj):
                     continue
+                if not tg.satisfies_unlock_constraints(alloc):
+                    continue
                 if not optimizer.audit_attribute_node_hygiene(alloc, tg.adj, raw_nodes, root=root).is_clean:
                     continue
                 tm = _complete_travel_map(alloc, base_tmap, eff)
@@ -1144,6 +1162,7 @@ def search_campaign_stage_broad(
                 and ss not in top_legal
                 and required <= ss
                 and optimizer.verify_connected(ss, root, tg.adj)
+                and tg.satisfies_unlock_constraints(ss)
                 and optimizer.audit_attribute_node_hygiene(ss, tg.adj, raw_nodes, root=root).is_clean
             ):
                 seed_cands.append((ss, _complete_travel_map(ss, base_tmap, eff)))
@@ -1192,6 +1211,8 @@ def search_campaign_stage_broad(
                 if cand in top_legal:
                     continue
                 if not optimizer.verify_connected(cand, root, tg.adj):
+                    continue
+                if not tg.satisfies_unlock_constraints(cand):
                     continue
                 if not optimizer.audit_attribute_node_hygiene(cand, tg.adj, raw_nodes, root=root).is_clean:
                     continue
@@ -1361,6 +1382,11 @@ def search_progression(
                 shared | s1, root, tg.adj
             ):
                 continue
+            disc_s = set(row.get("disconnected_nodes", ()))
+            if not tg.satisfies_unlock_constraints(shared | s1 | disc_s) or not tg.satisfies_unlock_constraints(
+                shared | s2 | disc_s
+            ):
+                continue
             if any(
                 not optimizer.audit_attribute_node_hygiene(shared | w, tg.adj, builder.RAW_NODES, root=root).is_clean
                 for w in (s1, s2)
@@ -1500,6 +1526,7 @@ def _peel_nested_candidates(
             ok
             and len(cur) == budget
             and optimizer.verify_connected(cur, root, adj)
+            and _satisfies_unlock_constraints_raw(cur, raw_nodes)
             and optimizer.audit_attribute_node_hygiene(cur, adj, raw_nodes, root=root).is_clean
         ):
             out.add(frozenset(cur))

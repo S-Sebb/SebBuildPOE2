@@ -450,7 +450,7 @@ class PassiveTreeOptimizer:
         self.g = graph
         self.budget = point_budget
         self.eval_fn = eval_fn
-        self.mandatory = [str(x) for x in mandatory_targets if str(x) in graph.eff_nodes]
+        self.mandatory = self._expand_unlock_prereqs(mandatory_targets)
         self.min_js = min_jewel_sockets
         self.max_dist = max_target_dist
         self.seed = seed
@@ -546,13 +546,41 @@ class PassiveTreeOptimizer:
                 return False
         return self.g.satisfies_unlock_constraints(allocated)
 
+    def _expand_unlock_prereqs(self, targets: Iterable[str]) -> list[str]:
+        """Recursively expand `targets` with all regular-tree `unlockConstraint` prerequisites (prereqs first)."""
+        ordered: list[str] = []
+        visited: set[str] = set()
+
+        def _visit(nid: str) -> None:
+            if nid in visited or nid not in self.g.eff_nodes:
+                return
+            visited.add(nid)
+            for req in sorted(self.g.unlock_prereqs.get(nid, ()), key=lambda x: int(x) if x.isdigit() else 10**9):
+                _visit(req)
+            ordered.append(nid)
+
+        for t in targets:
+            _visit(str(t))
+        return ordered
+
     def _ensure_mandatory_and_js(self, allocated: set[str]) -> set[str]:
         cur = set(allocated) | set(self.g.roots)
-        for m in self.mandatory:
-            if m not in cur:
-                p = self.g.shortest_path(cur, m, self.node_bonus)
-                if p:
-                    cur.update(p)
+        while True:
+            missing_prereqs = [
+                req
+                for reqs in self.g.unmet_unlock_constraints(cur).values()
+                for req in sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)
+            ]
+            required = self._expand_unlock_prereqs([*self.mandatory, *missing_prereqs])
+            added_any = False
+            for m in required:
+                if m not in cur:
+                    p = self.g.shortest_path(cur, m, self.node_bonus)
+                    if p:
+                        cur.update(p)
+                        added_any = True
+            if not added_any:
+                break
         while self.min_js > 0 and sum(1 for x in cur if x in self.js_set) < self.min_js:
             best_p = None
             best_k = (10**9, 10**9)
@@ -562,6 +590,8 @@ class PassiveTreeOptimizer:
                 p = self.g.shortest_path(cur, j, self.node_bonus)
                 if p:
                     new = [x for x in p if x not in cur]
+                    if not self.g.satisfies_unlock_constraints(cur | set(new)):
+                        continue
                     k = (len(new), int(j))
                     if k < best_k:
                         best_k = k
