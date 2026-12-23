@@ -7654,25 +7654,15 @@ def optimize_campaign_acts_1_to_6(
     def _build_nested_maa_camp(
         cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
     ) -> dict[int, set[str]] | None:
-        tc = {a: set(cur_c[a]) for a in range(1, 7)}
-        drop_ord = sorted(drop_a, key=int)
-        add_ord = sorted(add_a, key=int)
-        for k in range(act_i, 7):
-            already_in_k = [x for x in add_ord if x in cur_c[k]]
-            n_new = len(add_ord) - len(already_in_k)
-            if n_new == 0:
-                continue
-            tc[k] = (tc[k] - set(drop_ord[:n_new])) | set(add_ord)
-        for k in range(1, 7):
-            if (
-                len(tc[k]) != len(cur_c[k])
-                or not opt.verify_connected(tc[k], _camp_root, tg.adj)
-                or not opt.audit_attribute_node_hygiene(tc[k], tg.adj, tg.eff_nodes, root=_camp_root).is_clean
-            ):
-                return None
-            if k > 1 and not (tc[k - 1] <= tc[k]):
-                return None
-        return tc
+        return _toh_camp.propagate_nested_stage_swap(
+            cur_c,
+            act_i,
+            drop_a,
+            add_a,
+            root=_camp_root,
+            adj=tg.adj,
+            nodes_meta=tg.eff_nodes,
+        )
 
     for _act_p in range(1, 7):
         _prot_p = (set(act_trees[_act_p - 1]) if _act_p > 1 else set()) | _camp_jwls

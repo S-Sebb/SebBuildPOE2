@@ -15,14 +15,12 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
-from pathlib import Path
 
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
@@ -4454,10 +4452,8 @@ def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str
     if ehp_gate.compute_xml_gameplay_hash(published) != ehp_gate.compute_xml_gameplay_hash(xml_text):
         raise ValueError("Updating the EHP display changed verified gameplay data")
     if ehp_gate.has_live_pob_ehp_env():
-        manifest = Path(os.environ["SEBBUILD_POB2_SRC"]).parent / "manifest.xml"
-        version = ET.parse(manifest).find("Version") if manifest.is_file() else None
         results_doc["pob_ehp_verification"] = ehp_gate.make_pob_ehp_verification_record(
-            published, measured, pob2_version=version.get("number", "unknown") if version is not None else "unknown"
+            published, measured, pob2_version=ehp_gate.detect_pob2_version("unknown")
         )
     return published
 
@@ -4498,7 +4494,7 @@ def main() -> None:
         proof = res_all["pob_ehp_verification"]
         if disk.get("pob_ehp_verification") != proof:
             disk["pob_ehp_verification"] = proof
-            RES_JSON.write_text(json.dumps(disk, indent=2) + "\n")
+            ehp_gate.atomic_write_json(RES_JSON, disk, trailing_newline=True)
 
     STAGES_DIR.mkdir(parents=True, exist_ok=True)
     for old in STAGES_DIR.glob("*.build"):

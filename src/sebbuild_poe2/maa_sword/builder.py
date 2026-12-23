@@ -7183,21 +7183,11 @@ def sync_endgame_with_monotonic_travel(
 def canonical_pob_gameplay_sha256(pob_xml: str) -> str:
     """SHA-256 of canonical gameplay XML (`<Tree>`, `<Skills>`, `<Items>`, `<Config>`), ignoring `PlayerStat`/`Notes`.
 
-    Extracts raw tag slices directly (without `ET.fromstring` attribute whitespace normalization) so literal
-    `\n\t` in multiline PoB2 quest `<Input>` attributes is hashed verbatim and `PlayerStat` edits cannot spoof it.
+    Delegates to shared ``sebbuild_poe2.core.ehp_gate.compute_raw_section_gameplay_hash``.
     """
-    import hashlib
+    from sebbuild_poe2.core.ehp_gate import compute_raw_section_gameplay_hash
 
-    parts: list[str] = []
-    for tag in ("Tree", "Skills", "Items", "Config"):
-        m = re.search(rf"<{tag}\b[^>]*>.*?</{tag}>", pob_xml, flags=re.DOTALL)
-        if m is not None:
-            parts.append(m.group(0))
-        else:
-            m_empty = re.search(rf"<{tag}\b[^>]*/>", pob_xml)
-            if m_empty is not None:
-                parts.append(m_empty.group(0))
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+    return compute_raw_section_gameplay_hash(pob_xml)
 
 
 def verify_campaign_xml_zero_ws_reassignments(pob_xml: str) -> None:
@@ -7332,18 +7322,9 @@ def verify_exported_pob_ehp(
         prev_rec = saved_all.get("pob2_verified_ehp")
         saved_all["pob2_verified_ehp"] = verified_rec
         if results_path is not None and results_path.exists() and prev_rec != verified_rec:
-            rp = pathlib.Path(results_path)
-            payload = json.dumps(saved_all, indent=2)
-            fd, tmp_name = tempfile.mkstemp(prefix=f".{rp.name}.", suffix=".tmp", dir=str(rp.parent))
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(payload)
-                os.chmod(tmp_name, 0o644)
-                os.replace(tmp_name, rp)
-            except Exception:
-                if os.path.exists(tmp_name):
-                    os.unlink(tmp_name)
-                raise
+            from sebbuild_poe2.core.ehp_gate import atomic_write_json
+
+            atomic_write_json(results_path, saved_all, trailing_newline=False)
         return ret_map
 
     if require_live_pob:
