@@ -52,7 +52,11 @@ def test_all_batch2b_notables_parse_verbatim_without_unconditional_leaks():
     assert v7sim.V7_NODE_STATS["60692"] == {"inc_ele_ignited_rec": 30.0}
 
     # Combat Alchemy (10053) & Altered Brain Chemistry (48974)
-    assert v7sim.V7_NODE_STATS["10053"] == {"flask_no_consume_chance": 10.0, "flask_mana_rec_inc": 30.0}
+    assert v7sim.V7_NODE_STATS["10053"] == {
+        "flask_no_consume_chance": 10.0,
+        "flask_life_rec_inc": 30.0,
+        "flask_mana_rec_inc": 30.0,
+    }
     assert v7sim.V7_NODE_STATS["48974"] == {"flask_mana_rec_inc": 40.0, "mreg_used_mflask_8s": 10.0}
 
     # Shattering (48658)

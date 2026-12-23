@@ -328,7 +328,8 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
             "asc_nodes": list(cha_asc["asc_nodes"]),
             "asc_overrides": dict(cha_asc["asc_overrides"]),
             "amulet_mode": "solar",
-            "amulet_anoint": "Dominion",
+            # Compensate for Spaghettification (34473) -7% Chaos Res now properly enforced
+            "amulet_anoint": "Spiral into Mania",
             "ring_original_sin": True,
             "ring_polcirkeln": False,
             "use_despair": False,

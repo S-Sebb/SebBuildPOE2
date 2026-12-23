@@ -90,6 +90,7 @@ class TreeGraph:
 
         asc_set = {str(x) for x in asc_nodes}
         self.eff_nodes: dict[str, dict] = {}
+        self.unlock_prereqs: dict[str, frozenset[str]] = {}
         for nid, n in self.raw_nodes.items():
             if nid == "root" or not nid.isdigit():
                 continue
@@ -103,8 +104,12 @@ class TreeGraph:
                 req_nodes = [str(x) for x in uc.get("nodes", [])]
                 if req_asc and req_asc != ascendancy_id:
                     continue
-                if req_nodes and not all(rn in asc_set for rn in req_nodes):
+                asc_reqs = [rn for rn in req_nodes if self.raw_nodes.get(rn, {}).get("ascendancyId")]
+                reg_reqs = [rn for rn in req_nodes if not self.raw_nodes.get(rn, {}).get("ascendancyId")]
+                if asc_reqs and not all(rn in asc_set for rn in asc_reqs):
                     continue
+                if reg_reqs:
+                    self.unlock_prereqs[nid] = frozenset(reg_reqs)
             self.eff_nodes[nid] = overrides.get(nid, n)
 
         adj_sets: dict[str, set[str]] = {nid: set() for nid in self.eff_nodes}
@@ -157,6 +162,31 @@ class TreeGraph:
                     seen.add(v)
                     q.append(v)
         return seen == allocated
+
+    def unmet_unlock_constraints(self, allocated: Iterable[str]) -> dict[str, frozenset[str]]:
+        """Return `{nid: missing_prereq_ids}` for allocated nodes whose regular `unlockConstraint` is unmet."""
+        alloc_set = {str(x) for x in allocated}
+        unmet: dict[str, frozenset[str]] = {}
+        for nid in sorted(alloc_set, key=lambda s: int(s) if s.isdigit() else 10**9):
+            reqs = self.unlock_prereqs.get(nid)
+            if reqs:
+                missing = reqs - alloc_set
+                if missing:
+                    unmet[nid] = missing
+        return unmet
+
+    def satisfies_unlock_constraints(self, allocated: Iterable[str]) -> bool:
+        """Return True iff every allocated node's regular-tree `unlockConstraint` prerequisites are allocated."""
+        alloc_set = {str(x) for x in allocated}
+        for nid in alloc_set:
+            reqs = self.unlock_prereqs.get(nid)
+            if reqs and not reqs.issubset(alloc_set):
+                return False
+        return True
+
+    def is_legal_allocation(self, allocated: set[str]) -> bool:
+        """Return True iff `allocated` is connected to `self.roots` and satisfies all regular `unlockConstraint`s."""
+        return self.is_connected(allocated) and self.satisfies_unlock_constraints(allocated)
 
     def all_shortest_paths_from(
         self,
@@ -325,13 +355,17 @@ class TreeGraph:
                     q.append(v)
         rem = seen
 
-        # Iteratively prune dangling degree <= 1 non-root, non-protected nodes
+        # Iteratively prune dangling degree <= 1 non-root, non-protected nodes and unmet unlock-gated nodes
         changed = True
         while changed:
             changed = False
             to_drop = []
             for u in rem:
                 if u in self.roots or u in protected:
+                    continue
+                reqs = self.unlock_prereqs.get(u)
+                if reqs and not reqs.issubset(rem):
+                    to_drop.append(u)
                     continue
                 deg = sum(1 for v in self.adj[u] if v in rem)
                 if deg <= 1:
@@ -510,7 +544,7 @@ class PassiveTreeOptimizer:
         for m in self.mandatory:
             if m not in allocated:
                 return False
-        return True
+        return self.g.satisfies_unlock_constraints(allocated)
 
     def _ensure_mandatory_and_js(self, allocated: set[str]) -> set[str]:
         cur = set(allocated) | set(self.g.roots)
@@ -576,6 +610,8 @@ class PassiveTreeOptimizer:
                     continue
                 new = self.g.extract_new_nodes(parent, cur, t)
                 nxt = cur | set(new)
+                if not self.g.satisfies_unlock_constraints(nxt):
+                    continue
                 sc = self._eval_raw(nxt)
                 gain = sc - cur_score
                 if gain <= 1e-9:
@@ -630,7 +666,10 @@ class PassiveTreeOptimizer:
             best_v = None
             best_sc = cur_sc
             for v in cand_front:
-                sc = self._eval_raw(cur | {v})
+                cand_next = cur | {v}
+                if not self.g.satisfies_unlock_constraints(cand_next):
+                    continue
+                sc = self._eval_raw(cand_next)
                 if sc > best_sc + 1e-9:
                     best_sc = sc
                     best_v = v
@@ -659,7 +698,10 @@ class PassiveTreeOptimizer:
                 for v in cand_front:
                     if not any(nb in base for nb in self.g.adj[v]):
                         continue
-                    sc = self._eval_raw(base | {v})
+                    cand_next = base | {v}
+                    if not self.g.satisfies_unlock_constraints(cand_next):
+                        continue
+                    sc = self._eval_raw(cand_next)
                     if sc > best_sc + 1e-9:
                         best_sc = sc
                         best_move = (u, v)
@@ -854,7 +896,7 @@ class PassiveTreeOptimizer:
         # 1. Caller-supplied seeds (e.g., existing baseline tree — guarantees we NEVER regress!)
         for label, s_alloc in extra_seeds:
             clean = (set(s_alloc) & set(self.g.eff_nodes)) | set(self.g.roots)
-            if self.g.is_connected(clean) and self.spent(clean) <= self.budget:
+            if self.g.is_legal_allocation(clean) and self.spent(clean) <= self.budget:
                 seed_trees.append((label, clean))
 
         # 2. Nonlinear greedy seeds across cost exponents

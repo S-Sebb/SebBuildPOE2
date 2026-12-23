@@ -312,8 +312,8 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
 
         # Specific semantic assertions on those nodes (including Round 3 parser precision checks!)
         assert pmap["46696"].offence.get("maim_chance_on_hit") == 10.0  # Impair
-        assert pmap["16981"].offence.get("intimidate_chance") == 50.0  # For Justice
-        assert pmap["16981"].offence.get("intimidate_effect_inc") == 30.0
+        assert pmap["16981"].conditionals.get("boosted_intimidate_chance") == 50.0  # For Justice (Boosted Skills only)
+        assert pmap["16981"].conditionals.get("boosted_intimidate_effect_inc") == 30.0
         # The Spring Hare (11774): 20% Lucky hit damage + 20% Unlucky enemy hit damage (NO inc_attack!)
         assert pmap["11774"].offence.get("lucky_hit_dmg_chance") == 20.0
         assert pmap["11774"].defence.get("enemy_hit_damage_unlucky_chance") == 20.0
@@ -348,7 +348,7 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
         assert pmap["55796"].offence.get("more_dmg_open_weakness") == 25.0  # Predatory Instinct
         assert pmap["37046"].offence.get("more_dmg_blood_boils") == 15.0  # Corrupted Lifeforce
         assert pmap["46535"].offence.get("more_dmg_missing_concentration") == 40.0  # No Mercy
-        assert pmap["55048"].offence.get("more_dmg_low_life") == 20.0  # Pain Attunement
+        assert pmap["55048"].conditionals.get("more_dmg_hit_on_low_life_8s") == 20.0  # Pain Attunement
         # Traveller's Wisdom (46454) & Warding Fetish (31925) -> exact keys, ZERO inc_attack
         assert pmap["46454"].utility.get("travel_node_alt_damage_pct") == 5.0
         assert pmap["46454"].utility.get("travel_node_alt_defences_pct") == 5.0
@@ -412,7 +412,7 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
     assert "inc_life_recovery_rate" not in maa_map["62200"].sustain
     assert maa_map["43791"].utility.get("banner_glory_refund_pct") == 15.0
     assert "inc_life_recovery_rate" not in maa_map["43791"].sustain
-    assert maa_map["63830"].offence.get("enemy_dmg_taken_inc") == 10.0
+    assert maa_map["63830"].offence.get("marked_enemy_dmg_taken_inc") == 10.0
     assert "increased_damage_taken" not in maa_map["63830"].downsides
     assert inv_map["44566"].offence.get("lucky_light_hit_dmg_chance") == 30.0
     assert "inc_light" not in inv_map["44566"].offence
