@@ -8,7 +8,7 @@ SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0`
 
 | Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
-| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Coherent Invoker (`Monk2`) daggers across all 10 stages: monotonic `Shroud Lv1`, `<= 8` endgame skill gem slots (`0` Unset Rings), wide `Blade of Night` + `Grasp of Darkness` clearing (`Mana Remnants` + `Blazing Critical`), and streamlined `Shadow Assault` + `Eclipse` bossing (`Whispers of the Damned` omitted: `3` boss buttons Early/Late, `4` Mid/Chase). | Show 60-pack steady-state & Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), canonical `swings_per_pack`, and `Shroud <75G → Eclipse(100G,15D) → Shadow Assault` boss cadence. |
+| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Coherent Invoker (`Monk2`) daggers across all 10 stages: monotonic `Shroud Lv1`, `<= 9` endgame skill gem slots (`0` Unset Rings), wide `Blade of Night` + `Grasp of Darkness` clearing (`Mana Remnants` + `Blazing Critical` + Late `Ancestral Call II`), and `Shadow Assault` + `Eclipse` + `Whirling Blades` Glory-battery bossing (`3` boss buttons Early, `4` Mid/Late/Chase; `Whispers of the Damned` omitted). | Show 60-pack steady-state & Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), canonical `swings_per_pack`, bit-exact Shade Ambushing parity, and `Shroud <75G → Eclipse(100G,15D) → Shadow Assault` boss cadence. |
 | [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`Rending Dash` restored on Late, `1` `Unset Ring` `潛能之戒` Late & Chase) with rare/boss-only WS3 Dual Greentusk `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `eng_casts == 0` on ordinary trash packs (`3` on `tough_rare`), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, and `0` travel flips across all 9 transitions. |
 
 Use legal leveling substitutes until required skills and ascendancy nodes unlock. Keep one coherent ascendancy across Acts 2–Chase rather than forcing mid-pack Trial redos unless a build brief explicitly asks for an ascendancy swap.
@@ -91,10 +91,10 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
 
      # Multi-set endgame stage (Invoker Chase, EN)
      Anoint: Stormbreaker
-     Transition: Buy Chase gear & jewels before respeccing (~63 pts)
+     Transition: Buy Chase gear & jewels before respeccing (~57 pts)
      Clear: Shroud -> Blade of Night; switch to Shadow Assault on tanky rares
-     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault
-     Set I (Dual Hexed Blades): Shadow Assault, Blade of Night
+     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault (Whirling Blades for Glory)
+     Set I (Dual Hexed Blades): Shadow Assault, Blade of Night, Whirling Blades
      Set II (Belmund's Bane): Batwing Brume
      Set I+II: Shroud, Eclipse, Unbound Avatar, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants
      Caution: Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)
@@ -111,5 +111,5 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
      ```
 4. **Verify exports before sharing:**
    - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings (item-granted skills bound cleanly), quest choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
-   - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, and compliant `<= 6`-line in-game guides.
+   - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, compliant in-game guides, and shared [`core/stage_pack.py`](../src/sebbuild_poe2/core/stage_pack.py) cross-pack invariant audits.
    - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs.
