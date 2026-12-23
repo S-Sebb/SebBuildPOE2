@@ -2021,3 +2021,57 @@ def optimize_tree_clusters_and_stubs(
         moves.append((drop_k, add_k))
 
     return _sort_nids(bb | kept_disc), moves
+
+
+def propagate_nested_stage_swap(
+    cur_stages: Mapping[int, set[str]],
+    start_stage: int,
+    drop_nodes: set[str],
+    add_nodes: set[str],
+    *,
+    root: str | int,
+    adj: Mapping[str, Iterable[str]],
+    nodes_meta: Mapping[str, Mapping[str, object]] | None = None,
+    is_bloat_fn: Callable[[set[str]], bool] | None = None,
+    stage_range: Sequence[int] = (1, 2, 3, 4, 5, 6),
+) -> dict[int, set[str]] | None:
+    """Propagate a nested 0-respec ``(drop_nodes -> add_nodes)`` swap from ``start_stage`` forward.
+
+    If some nodes in ``add_nodes`` are already allocated in a later stage ``k``, only the newly
+    pulled-in count ``n_new`` is deferred from ``drop_nodes``, preserving exact per-stage budgets,
+    strict subset monotonicity ``stage[k-1] <= stage[k]``, connectivity from ``root``, and
+    Attribute-node hygiene across every stage in ``stage_range``.
+    """
+    from sebbuild_poe2.core.progression import verify_connected
+    from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene
+
+    ordered_stages = list(stage_range)
+    tc: dict[int, set[str]] = {k: set(cur_stages[k]) for k in ordered_stages}
+    drop_ord = sorted(drop_nodes, key=int)
+    add_ord = sorted(add_nodes, key=int)
+    for k in ordered_stages:
+        if k < start_stage:
+            continue
+        already_in_k = [x for x in add_ord if x in cur_stages[k]]
+        n_new = len(add_ord) - len(already_in_k)
+        if n_new == 0:
+            continue
+        tc[k] = (tc[k] - set(drop_ord[:n_new])) | set(add_ord)
+
+    prev_k: int | None = None
+    for k in ordered_stages:
+        if len(tc[k]) != len(cur_stages[k]):
+            return None
+        if not verify_connected(tc[k], root, adj):
+            return None
+        if is_bloat_fn is not None:
+            if is_bloat_fn(tc[k]):
+                return None
+        elif (
+            nodes_meta is not None and not audit_attribute_node_hygiene(tc[k], adj, nodes_meta, root=str(root)).is_clean
+        ):
+            return None
+        if prev_k is not None and not (tc[prev_k] <= tc[k]):
+            return None
+        prev_k = k
+    return tc

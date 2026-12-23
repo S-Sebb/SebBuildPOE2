@@ -2466,28 +2466,15 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
         def _build_nested_camp_after(
             cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
         ) -> dict[int, set[str]] | None:
-            """Propagate (drop_a -> add_a) across acts act_i..6; if add_a is already in a later act k0,
-            pull add_a earlier into acts act_i..k0-1 and defer drop_a to k0 (zero respec, exact budgets!)."""
-            tc = {a: set(cur_c[a]) for a in range(1, 7)}
-            drop_ord = sorted(drop_a, key=int)
-            add_ord = sorted(add_a, key=int)
-            for k in range(act_i, 7):
-                # Pull each node in add_ord into act k if not already there; defer matching node from drop_ord
-                already_in_k = [x for x in add_ord if x in cur_c[k]]
-                n_new = len(add_ord) - len(already_in_k)
-                if n_new == 0:
-                    continue
-                tc[k] = (tc[k] - set(drop_ord[:n_new])) | set(add_ord)
-            for k in range(1, 7):
-                if (
-                    len(tc[k]) != len(cur_c[k])
-                    or not progression.verify_connected(tc[k], graph.START_ID, graph.ADJ)
-                    or optimizer.has_attribute_node_bloat(tc[k])
-                ):
-                    return None
-                if k > 1 and not (tc[k - 1] <= tc[k]):
-                    return None
-            return tc
+            return trees.propagate_nested_stage_swap(
+                cur_c,
+                act_i,
+                drop_a,
+                add_a,
+                root=graph.START_ID,
+                adj=graph.ADJ,
+                is_bloat_fn=optimizer.has_attribute_node_bloat,
+            )
 
         def _eval_camp_act(cset: set[str], _act_a: int = act_a) -> tuple[bool, float]:
             cur_c = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
