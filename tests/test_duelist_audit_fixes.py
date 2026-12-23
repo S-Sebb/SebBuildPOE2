@@ -833,8 +833,8 @@ def test_10stage_playfeel_and_ergonomics_fixes(saved_maa_results: dict) -> None:
         assert "必須命中敵人" in raw, f"Engage hit requirement missing in {fn}"
         assert "套裝 III 雙持綠牙" in raw, f"Set III Dual Greentusk clarity missing in {fn}"
         doc = json.loads(raw)
-        assert "有球剔骨／突刺" in doc["description"], f"Dash-first mapping missing in {fn}"
-        assert "勿切武" in doc["description"], f"No-weapon-swap Combo warning missing in {fn}"
+        assert "有狂怒球放剔骨，無球用風切突刺補球" in doc["description"], f"Dash-first mapping missing in {fn}"
+        assert "嚴禁切換武器" in doc["description"], f"No-weapon-swap Combo warning missing in {fn}"
 
     chase_raw = (stage_dir / "Master_at_Arms_Sword_Chase.build").read_text(encoding="utf-8")
     assert "滅世天切爆發前手動飲用" in chase_raw

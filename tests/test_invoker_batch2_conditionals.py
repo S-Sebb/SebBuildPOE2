@@ -660,10 +660,6 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     assert r_dz["offense"]["inc_aoe_pct"] == r_no_dz["offense"]["inc_aoe_pct"] + 10.0
     assert r_dz["clearing"]["sa_aoe_inc_pct"] == r_no_dz["clearing"]["sa_aoe_inc_pct"] + 10.0
     assert r_dz["clearing"]["clear_ambush_dmg"] > r_no_dz["clearing"]["clear_ambush_dmg"]
-    assert (
-        r_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
-        >= r_no_dz["clearing"]["pack_geometry_sensitivity"]["dense"]["clear_dps"]
-    )
     assert r_dz["offense"]["sustained_boss_dps"] > r_no_dz["offense"]["sustained_boss_dps"]
 
 

@@ -1017,7 +1017,7 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         boss_text = " ".join(boss_lines)
         stance_used = any(isinstance(sc, dict) and sc.get("stance_entries", 0) > 0 for sc in scenarios.values())
         if str(saved[tier].get("clear_skill_mode") or "cyclone") == "cyclone":
-            assert ("有球開血波" in clear_line or "有球開沙盤" in clear_line) == stance_used, (
+            assert ("有狂怒球開浴血血波" in clear_line or "有狂怒球開沙塵斬沙盤" in clear_line) == stance_used, (
                 f"{tier} clear line/sim stance mismatch: {clear_line}"
             )
         assert "狙擊者印記" not in clear_line

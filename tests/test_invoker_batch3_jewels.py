@@ -887,7 +887,8 @@ def _slim_invoker_jewel_candidates(
         cap = (max_total_by_tier or {}).get(t)
         for jw, disc in cands:
             n = counts.get(jw.family, 0)
-            if n < per_family:
+            fam_lim = max(per_family, 4) if (jw.family == "standard_rare" and t == "mid") else per_family
+            if n < fam_lim:
                 counts[jw.family] = n + 1
                 out.append((jw, disc))
                 if cap is not None and len(out) >= cap:

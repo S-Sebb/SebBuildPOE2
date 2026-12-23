@@ -1,8 +1,8 @@
 {
   "name": "Act 4 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/31327",
-  "description": "<rgb(255, 210, 100)>{Quest:} Kaom, 3x Res Tattoos, Flask Mana\n<rgb(255, 210, 100)>{Spirit:} 60/60 (Wind Dancer, Jagged Edge)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares: SA\n<orange>{Boss:} Ele Weakness -> Shroud -> EK -> SA\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
+  "link": "https://poe.ninja/poe2/pob/3171b",
+  "description": "<rgb(255, 210, 100)>{Quest:} 30% increased Armour, Evasion and Energy Shield | +5% Fire, Cold & Lightning Resistance | 30% increased Mana Recovery from Flasks\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; skip Eclipse until Endgame",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -20,14 +20,6 @@
       ]
     },
     {
-      "id": "dexterity4_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "area_attacks44",
       "level_interval": [
         1,
@@ -42,15 +34,14 @@
       ]
     },
     {
-      "id": "intelligence79",
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "intelligence9",
+      "id": "intelligence79",
       "level_interval": [
         1,
         100
@@ -70,7 +61,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -81,15 +72,21 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "dexterity3",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental46",
       "level_interval": [
         1,
         100
@@ -101,15 +98,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "intelligence66",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -117,18 +106,17 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence4",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "shadow_stealth5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals14",
       "level_interval": [
         1,
         100
@@ -154,7 +142,14 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "elemental41_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity5",
@@ -162,7 +157,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -170,7 +165,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -214,7 +209,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot2003",
@@ -222,7 +224,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "cold39__",
@@ -237,7 +239,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed37",
@@ -248,13 +257,6 @@
     },
     {
       "id": "mana_regeneration17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals10",
       "level_interval": [
         1,
         100
@@ -303,14 +305,14 @@
       ]
     },
     {
-      "id": "criticals17",
+      "id": "attack41__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack41__",
+      "id": "cold28",
       "level_interval": [
         1,
         100
@@ -352,7 +354,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack18",
@@ -370,6 +379,13 @@
     },
     {
       "id": "attack13_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks47",
       "level_interval": [
         1,
         100
@@ -440,30 +456,14 @@
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "intelligence3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "elemental22",
+      "id": "criticals12",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks52",
+      "id": "elemental22",
       "level_interval": [
         1,
         100
@@ -475,7 +475,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack27",
@@ -498,14 +498,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "criticals28",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "mana_leech2",
@@ -816,7 +809,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lunar Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Stellar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",
@@ -836,7 +829,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen, Int."
     },
     {
       "inventory_id": "Belt1",

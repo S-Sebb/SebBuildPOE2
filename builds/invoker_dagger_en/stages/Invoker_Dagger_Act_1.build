@@ -1,17 +1,16 @@
 {
   "name": "Act 1 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/31327",
-  "description": "<rgb(255, 210, 100)>{Quest:} King in the Mists (+30 Spirit)\n<rgb(255, 210, 100)>{Spirit:} 30/30 (Jagged Edge)\n<rgb(110, 195, 255)>{Clear:} Stab Lv1-5, Blade of Night Lv6+; rare SA\n<orange>{Boss:} Shroud -> (EK opt) -> SA (Lv14+)\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
+  "link": "https://poe.ninja/poe2/pob/3171b",
+  "description": "<rgb(110, 195, 255)>{Clear:} Dagger Stab Lv1-5, Blade of Night Lv6+; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault (Lv14+)\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling spikes Mana cost without adding stealth damage)",
   "ascendancy": "Monk2",
   "passives": [
     {
-      "id": "intelligence9",
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "attack_speed25",
@@ -21,7 +20,7 @@
       ]
     },
     {
-      "id": "intelligence4",
+      "id": "attributes28",
       "level_interval": [
         1,
         100
@@ -29,22 +28,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack16",
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity11",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "dexterity5",
+      "id": "intelligence7",
       "level_interval": [
         1,
         100
@@ -59,7 +50,35 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack24",
       "level_interval": [
         1,
         100
@@ -73,22 +92,14 @@
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "attack22",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity10",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack13_",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -102,13 +113,6 @@
       ]
     },
     {
-      "id": "attack14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -116,28 +120,19 @@
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "intelligence3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence10",
@@ -145,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     }
   ],
   "skills": [

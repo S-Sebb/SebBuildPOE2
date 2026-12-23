@@ -1684,6 +1684,682 @@ def _run_tier_freeze_branch_recover(
     return evidence
 
 
+def _compress_invoker_endgame_bridges(
+    pack: dict, *, workers: int = 4, enforce_respec_cap: bool = False
+) -> dict[str, int]:
+    """Run simulator-verified multi-node Attribute bridge compression on Early, Mid, Late, and Chase."""
+    stats: dict[str, int] = {}
+    maps = builder.plan_10stage_travel_maps_for_results(pack)
+    for idx, tier in enumerate(TIERS, start=7):
+        rec = pack[tier]
+        base_nodes = list(rec.get("jewel_base_nodes") or rec.get("nodes") or ())
+        disc = {str(x) for x in (rec.get("disconnected_nodes") or ())}
+        budget = len(set(base_nodes) | disc)
+        prot = {n for n in base_nodes if n in graph.JEWEL_NODES}
+        # When compressing Early before Mid, prefer refills already in Mid so Early -> Mid stays <= 10;
+        # when compressing Mid after Early, always enforce Early -> Mid <= 10!
+        peer_nodes = (
+            set(pack["mid"]["jewel_base_nodes"])
+            if tier == "early"
+            else (set(pack["early"]["jewel_base_nodes"]) if tier == "mid" else set())
+        )
+
+        def _eval_tier_cand(
+            cset: set[str],
+            _tier: str = tier,
+            _idx: int = idx,
+            _rec: dict = rec,
+            _disc: set[str] = disc,
+            _peer: set[str] = peer_nodes,
+        ) -> tuple[bool, float]:
+            bb = sorted(cset - _disc, key=int)
+            full_n = sorted(set(bb) | _disc, key=int)
+            if optimizer.has_attribute_node_bloat(bb):
+                return False, -1e9
+            trial = dict(_rec, nodes=full_n, jewel_base_nodes=bb)
+            pack2 = dict(pack)
+            pack2[_tier] = trial
+            try:
+                planned = builder.plan_10stage_travel_maps_for_results(pack2)
+                tm2 = planned[_idx]
+            except (AssertionError, ValueError, RuntimeError):
+                return False, -1e9
+            if enforce_respec_cap and _idx in (7, 8):
+                e_rec = pack2["early"]
+                m_rec = pack2["mid"]
+                if (
+                    optimizer._calc_early_to_mid_respec(
+                        e_rec["jewel_base_nodes"],
+                        e_rec["disconnected_nodes"],
+                        e_rec["asc_nodes"],
+                        m_rec["jewel_base_nodes"],
+                        m_rec["disconnected_nodes"],
+                        m_rec["asc_nodes"],
+                        planned[7],
+                        planned[8],
+                    )["total"]
+                    > 10
+                ):
+                    return False, -1e9
+                if _idx == 7:
+                    a6 = set(pack2["campaign_nodes"]["6"])
+                    flips = sum(planned[6][i] != planned[7][i] for i in a6 & set(e_rec["nodes"]) & graph.ATTR_NODES)
+                    asc_rm = set(pack2["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_rec["asc_nodes"])
+                    if len(a6 - set(e_rec["nodes"])) + flips + len(asc_rm) > 10:
+                        return False, -1e9
+            ev2 = optimizer._eval_endgame_record_on_tmap(trial, _tier, tm2, skip_diagnostics=False)
+            if not optimizer.passes_endgame_acceptance(ev2, _tier):
+                return False, -1e9
+            if _tier != "chase":
+                aud2 = builder.audit_stage_budget_from_record(_tier, trial, travel_map=tm2, res_stage=ev2)
+                if not aud2["passes_whole_build_budget_gate"]:
+                    return False, -1e9
+            # Small tie-breaker toward nodes already shared with the adjacent stage (Early <-> Mid)
+            # so joint Early+Mid compression stays naturally within the 10-point Early->Mid respec cap.
+            overlap_bonus = 0.05 * len(set(bb) & _peer) if _peer else 0.0
+            return True, float(ev2["score"]) + overlap_bonus
+
+        new_all, moves = trees.compress_attribute_bridges(
+            sorted(set(base_nodes) | disc, key=int),
+            budget,
+            graph.START_ID,
+            graph.ADJ,
+            graph.ATTR_NODES,
+            _eval_tier_cand,
+            protected=prot,
+            disconnected_allowed=disc,
+            max_k=4,
+            max_rounds=10,
+        )
+        stats[tier] = len(moves)
+        if moves:
+            new_bb = sorted(set(new_all) - disc, key=int)
+            rec["jewel_base_nodes"] = new_bb
+            rec["nodes"] = sorted(set(new_bb) | disc, key=int)
+            maps = builder.plan_10stage_travel_maps_for_results(pack)
+            ev_fin = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[idx])
+            optimizer._sync_endgame_record_metrics(rec, ev_fin, tier, travel_map=maps[idx])
+    return stats
+
+
+def _compress_invoker_campaign_bridges(pack: dict) -> int:
+    """Simultaneously compress nested 1..4-node Attribute bridges across Campaign Acts 1-6 (0 respec preserved)."""
+    applied_total = 0
+    early_set = set(pack["early"]["jewel_base_nodes"])
+    lesson = pack["early"]["karui_lesson"]
+    for _ in range(10):
+        camp = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
+        maps = builder.plan_10stage_travel_maps_for_results(pack)
+        e_rec0 = pack["early"]
+        base_flips = sum(maps[6][i] != maps[7][i] for i in camp[6] & set(e_rec0["nodes"]) & graph.ATTR_NODES)
+        base_asc_rm = len(set(pack["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_rec0["asc_nodes"]))
+        max_a6_respec = max(10, len(camp[6] - set(e_rec0["nodes"])) + base_flips + base_asc_rm)
+        base_scores = {
+            a: _replay((a, pack["campaign_stage_meta"][str(a)], sorted(camp[a], key=int), maps[a], lesson))
+            for a in range(1, 7)
+        }
+        if any(s is None for s in base_scores.values()):
+            break
+        # Collect unique bridge upgrades across Acts 1..6
+        best_pick: tuple[tuple[int, float, int], dict[int, set[str]]] | None = None
+        seen_moves: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+        for src_a in range(1, 7):
+            cands = trees.find_attribute_bridge_replacements(
+                camp[src_a], graph.START_ID, graph.ADJ, graph.ATTR_NODES, max_k=4, protected=graph.JEWEL_NODES
+            )
+            for bc in cands:
+                mk = (bc.drop_nodes, bc.add_nodes)
+                if mk in seen_moves:
+                    continue
+                seen_moves.add(mk)
+                drop_s = set(bc.drop_nodes)
+                add_s = set(bc.add_nodes)
+                # Find earliest act where drop_s is fully present; apply simultaneously to all acts >= first_a
+                first_a = next((a for a in range(1, 7) if drop_s <= camp[a]), None)
+                if first_a is None:
+                    continue
+                if first_a > 1 and (camp[first_a - 1] & drop_s):
+                    # Partial overlap in earlier act would break strict nesting; skip
+                    continue
+                trial_camp = {a: set(camp[a]) for a in range(1, 7)}
+                for a in range(first_a, 7):
+                    trial_camp[a] = (trial_camp[a] - drop_s) | add_s
+                # If `first_a < src_a` and removing `drop_s` disconnects an earlier act because the
+                # shortcut bridge relies on 1-2 nodes first taken in `src_a` (e.g. `34233+21336` in Act 2
+                # for Act 1's `8975+53960 -> 32545`), pull those connector nodes early from `camp[src_a]`
+                # and defer an equal count of weak leaves to `a + 1` (preserving 0-respec nesting!).
+                ok_pull = True
+                for a in range(first_a, src_a):
+                    if progression.verify_connected(trial_camp[a], graph.START_ID, graph.ADJ):
+                        continue
+                    pool_a = (camp[src_a] - drop_s) | add_s | {graph.START_ID}
+                    # Shortest path inside `pool_a` bridging the disconnected components of `trial_camp[a]`
+                    cur_s = set(trial_camp[a])
+                    for _ in range(3):
+                        if progression.verify_connected(cur_s, graph.START_ID, graph.ADJ):
+                            break
+                        comp0 = optimizer.connected_from_start(cur_s) | {graph.START_ID}
+                        comp_rem = cur_s - comp0
+                        if not comp_rem:
+                            break
+                        q_p: deque[list[str]] = deque()
+                        seen_p = set(comp0)
+                        for u in sorted(comp0, key=int):
+                            for nb in graph.ADJ.get(u, ()):
+                                if nb in pool_a and nb not in seen_p:
+                                    seen_p.add(nb)
+                                    q_p.append([nb])
+                        bridge_extra: list[str] | None = None
+                        while q_p:
+                            p_cur = q_p.popleft()
+                            if p_cur[-1] in comp_rem:
+                                bridge_extra = p_cur[:-1]
+                                break
+                            if len(p_cur) >= 4:
+                                continue
+                            for nb in graph.ADJ.get(p_cur[-1], ()):
+                                if nb in pool_a and nb not in seen_p:
+                                    seen_p.add(nb)
+                                    q_p.append([*p_cur, nb])
+                        if not bridge_extra:
+                            ok_pull = False
+                            break
+                        cur_s.update(bridge_extra)
+                    if not ok_pull or not progression.verify_connected(cur_s, graph.START_ID, graph.ADJ):
+                        ok_pull = False
+                        break
+                    # Propagate pulled nodes to acts `a..src_a-1` and peel excess weak leaves from `cur_s`
+                    pulled = cur_s - trial_camp[a]
+                    protected_a = add_s | pulled | (trial_camp[a - 1] if a > 1 else set())
+                    while len(cur_s) > len(camp[a]):
+                        Vf_a = cur_s | {graph.START_ID}
+                        leaves_a = [
+                            n
+                            for n in cur_s
+                            if n not in protected_a
+                            and n not in graph.JEWEL_NODES
+                            and n != graph.START_ID
+                            and sum(1 for nb in graph.ADJ.get(n, ()) if nb in Vf_a) <= 1
+                            and not optimizer.has_attribute_node_bloat(cur_s - {n})
+                        ]
+                        if not leaves_a:
+                            ok_pull = False
+                            break
+                        drop_l = min(
+                            leaves_a,
+                            key=lambda n: (
+                                0 if n in graph.ATTR_NODES else 1,
+                                optimizer._invoker_node_heuristic(n),
+                                int(n),
+                            ),
+                        )
+                        cur_s.remove(drop_l)
+                    if not ok_pull:
+                        break
+                    trial_camp[a] = cur_s
+                    for k in range(a + 1, src_a):
+                        trial_camp[k].update(pulled)
+                if not ok_pull:
+                    continue
+                total_pts_saved = sum(len(camp[a]) - len(trial_camp[a]) for a in range(first_a, 7))
+                # If points were saved in any act >= first_a (including when an added node was already
+                # allocated in a later act, e.g. Act 1 adding `34233+32545` where Act 2+ already has `34233`),
+                # greedily refill at the earliest act that has free budget and propagate forward!
+                ok_fill = True
+                for a in range(first_a, 7):
+                    while len(trial_camp[a]) < len(camp[a]):
+                        V_f = trial_camp[a] | {graph.START_ID}
+                        fr = sorted(
+                            {
+                                nb
+                                for u in V_f
+                                for nb in graph.ADJ.get(u, ())
+                                if nb not in V_f
+                                and nb not in graph.ATTR_NODES
+                                and nb not in graph.JEWEL_NODES
+                                and nb not in drop_s
+                                and (graph.RAW_NODES.get(nb) or {}).get("stats")
+                                and not (graph.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                            },
+                            key=lambda x: (0 if x in early_set else 1, -optimizer._invoker_node_heuristic(x), int(x)),
+                        )
+                        picked_r = next(
+                            (cand_r for cand_r in fr[:16] if not any(cand_r in trial_camp[k] for k in range(a, 7))),
+                            None,
+                        )
+                        if picked_r is None:
+                            ok_fill = False
+                            break
+                        for k in range(a, 7):
+                            if len(trial_camp[k]) < len(camp[k]):
+                                trial_camp[k].add(picked_r)
+                    if not ok_fill:
+                        break
+                if not ok_fill:
+                    continue
+                # Validate strict budgets, nesting, connectivity, bloat, travel maps, and Act 6 -> Early <= 10
+                ok_all = True
+                for a in range(1, 7):
+                    if len(trial_camp[a]) != len(camp[a]):
+                        ok_all = False
+                        break
+                    if a > 1 and not (trial_camp[a - 1] <= trial_camp[a]):
+                        ok_all = False
+                        break
+                    if not progression.verify_connected(trial_camp[a], graph.START_ID, graph.ADJ):
+                        ok_all = False
+                        break
+                    if optimizer.has_attribute_node_bloat(trial_camp[a]):
+                        ok_all = False
+                        break
+                if not ok_all:
+                    continue
+                pack2 = dict(pack, campaign_nodes={str(a): sorted(trial_camp[a], key=int) for a in range(1, 7)})
+                try:
+                    maps2 = builder.plan_10stage_travel_maps_for_results(pack2)
+                except (AssertionError, ValueError, RuntimeError):
+                    continue
+                e_rec = pack2["early"]
+                flips = sum(maps2[6][i] != maps2[7][i] for i in trial_camp[6] & set(e_rec["nodes"]) & graph.ATTR_NODES)
+                asc_rm = set(pack2["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_rec["asc_nodes"])
+                if len(trial_camp[6] - set(e_rec["nodes"])) + flips + len(asc_rm) > max_a6_respec:
+                    continue
+                delta_sum = 0.0
+                for a in range(first_a, 7):
+                    sc_a = _replay(
+                        (a, pack["campaign_stage_meta"][str(a)], sorted(trial_camp[a], key=int), maps2[a], lesson)
+                    )
+                    if sc_a is None:
+                        ok_all = False
+                        break
+                    delta_sum += float(sc_a) - float(base_scores[a])  # type: ignore[arg-type]
+                if not ok_all:
+                    continue
+                # Accept any strictly-shorter bridge (as long as campaign score doesn't collapse) or strictly-improving same-size bridge
+                if total_pts_saved == 0 and delta_sum < -1e-6:
+                    continue
+                rank = (total_pts_saved, round(delta_sum, 6), bc.attr_saved)
+                if best_pick is None or rank > best_pick[0]:
+                    best_pick = (rank, trial_camp)
+        if best_pick is None:
+            break
+        _, chosen_camp = best_pick
+        pack["campaign_nodes"] = {str(a): sorted(chosen_camp[a], key=int) for a in range(1, 7)}
+        applied_total += 1
+    return applied_total
+
+
+def _compress_coupled_early_mid_campaign(pack: dict) -> int:
+    """Simultaneously compress shared Attribute bridges across Campaign Acts 1-6, Early, and Mid.
+
+    Applying a shared bridge swap (e.g., ``5702+13411 -> 40068`` or ``17248+55342 -> 42857 / 20024+44223``)
+    across Acts 1-6, Early, and Mid in one atomic step keeps ``Act 6 -> Early <= 10`` and
+    ``Early -> Mid <= 10`` intact instead of hitting the 10-point respec cap when moving one stage at a time.
+    """
+
+    def _pick_refills(cur_bb: set[str], target_len: int, prefer_set: set[str], forb: set[str]) -> set[str] | None:
+        res = set(cur_bb)
+        while len(res) < target_len:
+            Vf = res | {graph.START_ID}
+            fr = sorted(
+                {
+                    nb
+                    for u in Vf
+                    for nb in graph.ADJ.get(u, ())
+                    if nb not in Vf
+                    and nb not in forb
+                    and nb not in graph.ATTR_NODES
+                    and nb not in graph.JEWEL_NODES
+                    and (graph.RAW_NODES.get(nb) or {}).get("stats")
+                    and not (graph.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                },
+                key=lambda nid: (0 if nid in prefer_set else 1, -optimizer._invoker_node_heuristic(nid), int(nid)),
+            )
+            if not fr:
+                return None
+            res.add(fr[0])
+        return res
+
+    def _find_zero_attr_bridge_plus1(
+        cur_bb: set[str], drop_s: set[str], forb: set[str], prefer_set: set[str]
+    ) -> list[str] | None:
+        """Find a shortest zero-Attribute reconnecting path of length <= len(drop_s) + 1."""
+        max_len = len(drop_s) + 1
+        rem = (cur_bb - drop_s) | {graph.START_ID}
+        # BFS connected component containing START_ID
+        comp0: set[str] = {graph.START_ID}
+        q = deque([graph.START_ID])
+        while q:
+            u = q.popleft()
+            for nb in graph.ADJ.get(u, ()):
+                if nb in rem and nb not in comp0:
+                    comp0.add(nb)
+                    q.append(nb)
+        comp1 = rem - comp0
+        if not comp1:
+            return []
+        # Verify comp1 is a single connected component
+        seed1 = next(iter(comp1))
+        seen1 = {seed1}
+        q1 = deque([seed1])
+        while q1:
+            u = q1.popleft()
+            for nb in graph.ADJ.get(u, ()):
+                if nb in comp1 and nb not in seen1:
+                    seen1.add(nb)
+                    q1.append(nb)
+        if seen1 != comp1:
+            return None
+        # Shortest zero-Attribute path from comp0 to comp1 outside rem
+        blocked = rem | forb | drop_s | graph.ATTR_NODES | graph.JEWEL_NODES
+        paths: list[list[str]] = []
+        queue: deque[list[str]] = deque()
+        for u in sorted(comp0, key=int):
+            for nb in graph.ADJ.get(u, ()):
+                if nb in comp1:
+                    return []
+                if (
+                    nb not in blocked
+                    and (graph.RAW_NODES.get(nb) or {}).get("stats")
+                    and not (graph.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                ):
+                    queue.append([nb])
+        visited_depth: dict[str, int] = {}
+        while queue:
+            path = queue.popleft()
+            last = path[-1]
+            if len(path) > max_len:
+                continue
+            hit = any(nb in comp1 for nb in graph.ADJ.get(last, ()))
+            if hit:
+                paths.append(path)
+                continue
+            if len(path) == max_len:
+                continue
+            for nb in graph.ADJ.get(last, ()):
+                if nb in path or nb in blocked:
+                    continue
+                nd = graph.RAW_NODES.get(nb) or {}
+                if not nd.get("stats") or nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery"):
+                    continue
+                if visited_depth.get(nb, 99) < len(path) + 1:
+                    continue
+                visited_depth[nb] = len(path) + 1
+                queue.append([*path, nb])
+        if not paths:
+            return None
+        paths.sort(
+            key=lambda p: (
+                len(p),
+                -sum(1 for x in p if x in prefer_set),
+                -sum(optimizer._invoker_node_heuristic(x) for x in p),
+                [int(x) for x in p],
+            )
+        )
+        return paths[0]
+
+    def _peel_one_leaf(cur_bb: set[str], protected: set[str], prefer_drop_not_in: set[str]) -> set[str] | None:
+        Vf = cur_bb | {graph.START_ID}
+        leaves = [
+            n
+            for n in cur_bb
+            if n not in protected
+            and n not in graph.JEWEL_NODES
+            and n != graph.START_ID
+            and not (graph.RAW_NODES.get(n) or {}).get("isKeystone")
+            and not (graph.RAW_NODES.get(n) or {}).get("ascendancyName")
+            and sum(1 for nb in graph.ADJ.get(n, ()) if nb in Vf) <= 1
+        ]
+        if not leaves:
+            return None
+        pick = min(
+            leaves,
+            key=lambda n: (0 if n not in prefer_drop_not_in else 1, optimizer._invoker_node_heuristic(n), int(n)),
+        )
+        return cur_bb - {pick}
+
+    applied = 0
+    lesson = pack["early"]["karui_lesson"]
+    for _ in range(8):
+        e_rec = pack["early"]
+        m_rec = pack["mid"]
+        e_bb = set(e_rec["jewel_base_nodes"])
+        m_bb = set(m_rec["jewel_base_nodes"])
+        e_disc = set(e_rec.get("disconnected_nodes") or ())
+        m_disc = set(m_rec.get("disconnected_nodes") or ())
+        camp = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
+        maps0 = builder.plan_10stage_travel_maps_for_results(pack)
+        ev_e0 = optimizer._eval_endgame_record_on_tmap(e_rec, "early", maps0[7], skip_diagnostics=True)
+        ev_m0 = optimizer._eval_endgame_record_on_tmap(m_rec, "mid", maps0[8], skip_diagnostics=True)
+        sc_e0, sc_m0 = float(ev_e0["score"]), float(ev_m0["score"])
+
+        # Collect candidate bridges per stage so each stage can apply its OWN optimal reconnecting bridge
+        # for the same underlying Attribute cut (e.g., `17248+55342` -> `20024+44223` on Act 1-6, `42857` on Mid).
+        e_bcs = trees.find_attribute_bridge_replacements(
+            e_bb, graph.START_ID, graph.ADJ, graph.ATTR_NODES, max_k=4, protected=graph.JEWEL_NODES
+        )
+        m_bcs = trees.find_attribute_bridge_replacements(
+            m_bb, graph.START_ID, graph.ADJ, graph.ATTR_NODES, max_k=4, protected=graph.JEWEL_NODES
+        )
+        c6_bcs = trees.find_attribute_bridge_replacements(
+            camp[6], graph.START_ID, graph.ADJ, graph.ATTR_NODES, max_k=4, protected=graph.JEWEL_NODES
+        )
+        e_by_drop = {frozenset(b.drop_nodes): b for b in e_bcs}
+        m_by_drop = {frozenset(b.drop_nodes): b for b in m_bcs}
+        c6_by_drop = {frozenset(b.drop_nodes): b for b in c6_bcs}
+        all_drops = sorted(
+            set(e_by_drop) | set(m_by_drop) | set(c6_by_drop),
+            key=lambda s: (-len(s), sorted(s, key=int)),
+        )
+
+        best_move: tuple[tuple[int, float, int], dict] | None = None
+        for drop_fs in all_drops:
+            drop_s = set(drop_fs)
+            bc_e = e_by_drop.get(drop_fs)
+            bc_m = m_by_drop.get(drop_fs)
+            bc_c6 = c6_by_drop.get(drop_fs)
+            if bc_e is None and bc_m is None and bc_c6 is None:
+                continue
+
+            # Candidate Mid first (so Early can align its +1 bridge/peel with Mid if needed)
+            nm = (
+                ((m_bb - drop_s) | set(bc_m.add_nodes))
+                if (bc_m is not None and not (set(bc_m.add_nodes) & m_disc))
+                else set(m_bb)
+            )
+            # Candidate Early: use exact bridge if available; else if Early also contains `drop_s`
+            # (e.g. `17248+55342`), try a zero-Attribute +1 bridge + peel 1 leaf so Early aligns with Act 6 & Mid!
+            early_variants: list[set[str]] = []
+            if bc_e is not None and not (set(bc_e.add_nodes) & e_disc):
+                early_variants.append((e_bb - drop_s) | set(bc_e.add_nodes))
+            else:
+                if drop_s <= e_bb:
+                    p_plus1 = _find_zero_attr_bridge_plus1(e_bb, drop_s, e_disc, nm)
+                    if p_plus1 is not None:
+                        ne_raw = (e_bb - drop_s) | set(p_plus1)
+                        while len(ne_raw) > len(e_bb):
+                            peeled = _peel_one_leaf(ne_raw, set(p_plus1), nm)
+                            if peeled is None:
+                                ne_raw = set()
+                                break
+                            ne_raw = peeled
+                        if ne_raw and len(ne_raw) <= len(e_bb):
+                            early_variants.append(ne_raw)
+                early_variants.append(set(e_bb))
+
+            for ne in early_variants:
+                # Refill Early & Mid to their exact budgets, preferring shared legal frontier stat nodes!
+                ne_f = _pick_refills(ne, len(e_bb), nm, e_disc | drop_s) if len(ne) < len(e_bb) else ne
+                if ne_f is None or len(ne_f) != len(e_bb):
+                    continue
+                nm_f = _pick_refills(nm, len(m_bb), ne_f, m_disc | drop_s) if len(nm) < len(m_bb) else nm
+                if nm_f is None or len(nm_f) != len(m_bb):
+                    continue
+                if not (
+                    progression.verify_connected(ne_f, graph.START_ID, graph.ADJ)
+                    and progression.verify_connected(nm_f, graph.START_ID, graph.ADJ)
+                    and not optimizer.has_attribute_node_bloat(ne_f)
+                    and not optimizer.has_attribute_node_bloat(nm_f)
+                ):
+                    continue
+
+                # Apply campaign bridge swap across Acts first_a..6 whenever cleanly nested!
+                trial_camp = {a: set(camp[a]) for a in range(1, 7)}
+                first_a = next((a for a in range(1, 7) if drop_s <= camp[a]), None)
+                camp_changed = False
+                if first_a is not None and not (first_a > 1 and (camp[first_a - 1] & drop_s)):
+                    # Try ALL bridges for `drop_s` on `first_a` (preferring those with fewest collisions on Acts first_a+1..6
+                    # and highest overlap with `ne_f` / `nm_f`, e.g. `20024+44223` instead of `7576+33866`!)
+                    fa_bcs = trees.find_attribute_bridge_replacements(
+                        camp[first_a], graph.START_ID, graph.ADJ, graph.ATTR_NODES, max_k=4, protected=graph.JEWEL_NODES
+                    )
+                    fa_matches = [b for b in fa_bcs if frozenset(b.drop_nodes) == drop_fs]
+                    if bc_c6 is not None and bc_c6 not in fa_matches:
+                        fa_matches.append(bc_c6)
+                    fa_matches.sort(
+                        key=lambda b: (
+                            sum(len(set(b.add_nodes) & camp[k]) for k in range(first_a + 1, 7)),
+                            -sum(1 for x in b.add_nodes if x in ne_f or x in nm_f),
+                            -b.points_saved,
+                            -b.attr_saved,
+                        )
+                    )
+                    for bc_fa in fa_matches:
+                        add_c = set(bc_fa.add_nodes)
+                        tc_try = {a: set(camp[a]) for a in range(1, 7)}
+                        for a in range(first_a, 7):
+                            tc_try[a] = (tc_try[a] - drop_s) | add_c
+                        ok_c = True
+                        for a in range(first_a, 7):
+                            while len(tc_try[a]) < len(camp[a]):
+                                Vf = tc_try[a] | {graph.START_ID}
+                                fr_c = sorted(
+                                    {
+                                        nb
+                                        for u in Vf
+                                        for nb in graph.ADJ.get(u, ())
+                                        if nb not in Vf
+                                        and nb not in graph.ATTR_NODES
+                                        and nb not in graph.JEWEL_NODES
+                                        and nb not in drop_s
+                                        and (graph.RAW_NODES.get(nb) or {}).get("stats")
+                                        and not (graph.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                                    },
+                                    key=lambda x: (
+                                        0 if x in ne_f else 1,
+                                        -optimizer._invoker_node_heuristic(x),
+                                        int(x),
+                                    ),
+                                )
+                                pick_c = next((x for x in fr_c if not any(x in tc_try[k] for k in range(a, 7))), None)
+                                if pick_c is None:
+                                    ok_c = False
+                                    break
+                                for k in range(a, 7):
+                                    if len(tc_try[k]) < len(camp[k]):
+                                        tc_try[k].add(pick_c)
+                            if not ok_c:
+                                break
+                        if ok_c and all(
+                            len(tc_try[a]) == len(camp[a])
+                            and (a == 1 or tc_try[a - 1] <= tc_try[a])
+                            and progression.verify_connected(tc_try[a], graph.START_ID, graph.ADJ)
+                            and not optimizer.has_attribute_node_bloat(tc_try[a])
+                            for a in range(1, 7)
+                        ):
+                            trial_camp = tc_try
+                            camp_changed = True
+                            break
+
+                if ne_f == e_bb and nm_f == m_bb and not camp_changed:
+                    continue
+
+                e_tr = dict(e_rec, jewel_base_nodes=sorted(ne_f, key=int), nodes=sorted(ne_f | e_disc, key=int))
+                m_tr = dict(m_rec, jewel_base_nodes=sorted(nm_f, key=int), nodes=sorted(nm_f | m_disc, key=int))
+                pack2 = dict(
+                    pack,
+                    early=e_tr,
+                    mid=m_tr,
+                    campaign_nodes={str(a): sorted(trial_camp[a], key=int) for a in range(1, 7)},
+                )
+                try:
+                    maps2 = builder.plan_10stage_travel_maps_for_results(pack2)
+                except (AssertionError, ValueError, RuntimeError):
+                    continue
+                # Strictly enforce BOTH Act 6 -> Early <= 10 AND Early -> Mid <= 10!
+                a6_flips = sum(
+                    maps2[6][i] != maps2[7][i] for i in trial_camp[6] & set(e_tr["nodes"]) & graph.ATTR_NODES
+                )
+                a6_asc = len(set(pack2["campaign_stage_meta"]["6"]["asc_nodes"]) - set(e_tr["asc_nodes"]))
+                if len(trial_camp[6] - set(e_tr["nodes"])) + a6_flips + a6_asc > 10:
+                    continue
+                if (
+                    optimizer._calc_early_to_mid_respec(
+                        e_tr["jewel_base_nodes"],
+                        e_tr["disconnected_nodes"],
+                        e_tr["asc_nodes"],
+                        m_tr["jewel_base_nodes"],
+                        m_tr["disconnected_nodes"],
+                        m_tr["asc_nodes"],
+                        maps2[7],
+                        maps2[8],
+                    )["total"]
+                    > 10
+                ):
+                    continue
+                ev_e2 = optimizer._eval_endgame_record_on_tmap(e_tr, "early", maps2[7], skip_diagnostics=False)
+                ev_m2 = optimizer._eval_endgame_record_on_tmap(m_tr, "mid", maps2[8], skip_diagnostics=False)
+                if not (
+                    optimizer.passes_endgame_acceptance(ev_e2, "early")
+                    and optimizer.passes_endgame_acceptance(ev_m2, "mid")
+                    and builder.audit_stage_budget_from_record("early", e_tr, travel_map=maps2[7], res_stage=ev_e2)[
+                        "passes_whole_build_budget_gate"
+                    ]
+                    and builder.audit_stage_budget_from_record("mid", m_tr, travel_map=maps2[8], res_stage=ev_m2)[
+                        "passes_whole_build_budget_gate"
+                    ]
+                ):
+                    continue
+                if any(
+                    _replay(
+                        (a, pack2["campaign_stage_meta"][str(a)], pack2["campaign_nodes"][str(a)], maps2[a], lesson)
+                    )
+                    is None
+                    for a in range(1, 7)
+                ):
+                    continue
+                pts_saved_max = max(
+                    bc_e.points_saved if bc_e else 0,
+                    bc_m.points_saved if bc_m else 0,
+                    bc_c6.points_saved if bc_c6 else 0,
+                )
+                attr_saved_max = max(
+                    bc_e.attr_saved if bc_e else 0,
+                    bc_m.attr_saved if bc_m else 0,
+                    bc_c6.attr_saved if bc_c6 else 0,
+                )
+                delta_em = (float(ev_e2["score"]) - sc_e0) + (float(ev_m2["score"]) - sc_m0)
+                if pts_saved_max == 0 and delta_em < -1e-6:
+                    continue
+                if pts_saved_max > 0 and delta_em < -2.0:
+                    continue
+                rank = (pts_saved_max, round(delta_em, 6), attr_saved_max)
+                if best_move is None or rank > best_move[0]:
+                    best_move = (rank, pack2)
+        if best_move is None:
+            break
+        _, chosen_pack = best_move
+        pack["early"] = chosen_pack["early"]
+        pack["mid"] = chosen_pack["mid"]
+        pack["campaign_nodes"] = chosen_pack["campaign_nodes"]
+        maps_f = builder.plan_10stage_travel_maps_for_results(pack)
+        for idx_s, t_s in ((7, "early"), (8, "mid")):
+            ev_f = optimizer._eval_endgame_record_on_tmap(pack[t_s], t_s, maps_f[idx_s])
+            optimizer._sync_endgame_record_metrics(pack[t_s], ev_f, t_s, travel_map=maps_f[idx_s])
+        applied += 1
+    return applied
+
+
 def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, search_profile: str = "fast") -> None:
     """Work backwards from Act 6, then forwards from Early. Replay winners in budget finalization."""
     sp_name, sp = resolve_search_profile(search_profile)
@@ -1713,6 +2389,13 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
             rec["jewel_base_nodes"] = nodes
             rec["nodes"] = sorted(set(nodes) | set(rec["disconnected_nodes"]), key=int)
             pack["search_evidence"][key]["reroute_search"] = evidence
+        # 1) Coupled compression across Acts 1-6 + Early + Mid (keeps Act6->Early <= 10 & Early->Mid <= 10!)
+        pack["search_evidence"]["coupled_bridge_compression_pre"] = _compress_coupled_early_mid_campaign(pack)
+        # 2) Independent single-stage compression with respec caps strictly enforced (compresses Late/Chase + any remaining!)
+        pack["search_evidence"]["mid_bridge_compression"] = _compress_invoker_endgame_bridges(
+            pack, workers=workers, enforce_respec_cap=True
+        )
+        pack["search_evidence"]["campaign_bridge_compression_pre"] = _compress_invoker_campaign_bridges(pack)
         campaign, joint = search_campaign_paths(pack, workers=workers)
         pack["campaign_nodes"] = campaign
         for number, stats in joint.items():
@@ -1727,6 +2410,11 @@ def refine_trees(pack: dict, *, workers: int = 4, limit: int | None = None, sear
         pack["search_evidence"]["campaign_timing"] = retime_campaign(pack, workers=workers)
         refine_campaign_jewels(pack)
         refine_campaign_progression(pack, workers=workers, search_profile=sp_name)
+        pack["search_evidence"]["coupled_bridge_compression_post"] = _compress_coupled_early_mid_campaign(pack)
+        pack["search_evidence"]["post_bridge_compression"] = _compress_invoker_endgame_bridges(
+            pack, workers=workers, enforce_respec_cap=True
+        )
+        pack["search_evidence"]["campaign_bridge_compression_post"] = _compress_invoker_campaign_bridges(pack)
 
 
 def _campaign_ascendancies(points: int, *, root: str = "9994"):

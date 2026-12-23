@@ -1,8 +1,8 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/31327",
-  "description": "<rgb(255, 210, 100)>{Setup:} Stormbreaker | 242/243 Sp | ~63 respec\n<rgb(255, 210, 100)>{Auras:} Grim, Conflux, HoT Lv12, Remnants\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares: SA\n<orange>{Boss:} Shroud <75G -> Eclipse(100G,15D)+Unb\n<rgb(235, 90, 80)>{Set I:} Hexed Blades (SA, BoN) | Keep Shroud Lv1\n<rgb(120, 210, 110)>{Set II:} Belmund's Bane (Batwing Brume travel)",
+  "link": "https://poe.ninja/poe2/pob/3171b",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Stormbreaker\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~57 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Unbound Avatar, Eclipse, Shroud, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -36,13 +36,6 @@
     },
     {
       "id": "energy_shield35",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dagger4",
       "level_interval": [
         1,
         100
@@ -140,7 +133,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence84",
@@ -213,7 +206,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity15",
@@ -237,7 +230,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "monkchakra2_",
@@ -247,12 +240,11 @@
       ]
     },
     {
-      "id": "intelligence4",
+      "id": "evasion_and_energy_shield16",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "lightning4",
@@ -263,6 +255,13 @@
     },
     {
       "id": "monkchakra3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed7",
       "level_interval": [
         1,
         100
@@ -318,14 +317,6 @@
       ]
     },
     {
-      "id": "dexterity5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "dexterity14",
       "level_interval": [
         1,
@@ -339,7 +330,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "lightning2",
@@ -459,12 +450,19 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2003",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Critical Damage Bonus"
     },
     {
       "id": "cold39__",
@@ -479,7 +477,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental24",
@@ -558,7 +556,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n11% increased Attack Damage\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n16% increased Critical Damage Bonus\n16% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "criticals17",
@@ -569,6 +567,13 @@
     },
     {
       "id": "attack41__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold28",
       "level_interval": [
         1,
         100
@@ -606,6 +611,13 @@
     },
     {
       "id": "evasion_and_energy_shield8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -705,13 +717,6 @@
       ]
     },
     {
-      "id": "cold29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -726,14 +731,6 @@
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "shock10",
       "level_interval": [
         1,
@@ -746,14 +743,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental22",
@@ -874,6 +863,13 @@
     },
     {
       "id": "mana_flasks4_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental16",
       "level_interval": [
         1,
         100
@@ -1330,7 +1326,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Chaos Res"
+      "additional_text": "<rgb(110, 195, 255)>{Helmet:} Ancestral Tiara (Req Lv80) \u2014 Augments: Perfect Iron Rune (EV/ES) | High ES, Life, Lightning/Chaos Res"
     },
     {
       "inventory_id": "Gloves1",
@@ -1370,7 +1366,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Lightning Res, Mana Regen"
+      "additional_text": "<rgb(110, 195, 255)>{Ring 1:} Prismatic Ring (Req Lv64) \u2014 Life, Flat Attack dmg, Mana Regen, Str/Int"
     },
     {
       "inventory_id": "Ring2",

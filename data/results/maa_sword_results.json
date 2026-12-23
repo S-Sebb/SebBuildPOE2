@@ -37422,33 +37422,33 @@
       "incumbent_on_corrected_engine": {
         "id": "incumbent_late",
         "legal": true,
-        "obj": 16.97095,
-        "std_ttk": 1095313,
-        "std_steady": 1337621,
-        "exp_ttk": 1053463,
-        "exp_steady": 1265555,
-        "clear_dps": 394070,
-        "pack_clear_dps": 404547,
-        "multi_pack_dps": 329694.0,
-        "sparse_packs_dps": 148556.0,
-        "tough_rare_dps": 710168.0,
-        "cold_start_dps": 79589.0,
-        "setup_presses_per_10s": 2.08,
+        "obj": 17.22626,
+        "std_ttk": 1095063,
+        "std_steady": 1338587,
+        "exp_ttk": 1053003,
+        "exp_steady": 1266159,
+        "clear_dps": 463533,
+        "pack_clear_dps": 475857,
+        "multi_pack_dps": 471369.0,
+        "sparse_packs_dps": 108275.0,
+        "tough_rare_dps": 756708.0,
+        "cold_start_dps": 83861.0,
+        "setup_presses_per_10s": 3.33,
         "elemental_cyclone_source": "none",
         "map_cyclone_enhanced": false,
         "boss_cyclone_enhanced": false,
         "qualifies_map_and_boss_enhancement": false,
         "map_cyclone_enhancement_mode": "none",
         "clear_sustain_ok": true,
-        "sustained_cyc_radius_mult": 1.4491,
-        "on_kill_cyc_radius_mult": 1.4491,
-        "clear_cyc_inc_aoe_sustained": 110.0,
-        "clear_cyc_radius_m_sustained_proxy": 3.19,
+        "sustained_cyc_radius_mult": 1.4213,
+        "on_kill_cyc_radius_mult": 1.4213,
+        "clear_cyc_inc_aoe_sustained": 102.0,
+        "clear_cyc_radius_m_sustained_proxy": 3.13,
         "wc_aoe_radius_mult": 0.992,
         "walk_ms": 26.1,
-        "cyc_ms": -6.3,
-        "boss_combat_buttons": 7,
-        "map_combat_buttons": 2,
+        "cyc_ms": 24.8,
+        "boss_combat_buttons": 6,
+        "map_combat_buttons": 3,
         "life": 3130,
         "pmh": 5736,
         "emh": 13193,
@@ -37469,20 +37469,22 @@
               "Eviscerate"
             ],
             "movement_inputs": [
-              "Dodge Roll"
+              "Rending Dash"
             ],
             "recurring_setup_inputs": [
-              "Engage (Set III Dual Greentusk -> melee swap Frenzy)"
+              "Rending Dash (Cull/kill between packs -> Frenzy Charges)"
             ],
-            "optional_setup_inputs": [],
+            "optional_setup_inputs": [
+              "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+            ],
             "passive_spirit_auras": [
               "Herald of Blood",
               "War Banner",
               "Berserk"
             ],
-            "combat_button_count": 2,
+            "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
-            "setup_presses_per_10s": 2.14,
+            "setup_presses_per_10s": 2.87,
             "map_stance_mode": "none",
             "map_charge_route": "rd_kill"
           },
@@ -37515,16 +37517,10 @@
                 "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                 "casts_48cyc": 48,
                 "avg_cadence_s": 4.36
-              },
-              {
-                "skill": "Slicing Winds",
-                "role": "frenzy_wind_waves_buff",
-                "casts_48cyc": 1,
-                "avg_cadence_s": 144.45
               }
             ],
-            "setup_button_count": 5,
-            "total_combat_buttons": 7,
+            "setup_button_count": 4,
+            "total_combat_buttons": 6,
             "weapon_swaps_per_boss_fight": 12,
             "timeline_s_48cyc": 209.49,
             "wc_casts_48cyc": 48,
@@ -37539,55 +37535,54 @@
             "use_sand_scour": true,
             "use_smark": false,
             "use_sandblast": false,
-            "use_rending_dash": false,
             "use_blink": false,
             "use_defiance_banner": false,
             "use_echoing_strikes": false,
             "use_shock_and_awe": false,
-            "use_slicing_winds": true,
+            "use_slicing_winds": false,
             "use_ws3_greentusk": true,
             "map_stance_mode": "none",
             "map_charge_route": "rd_kill"
           }
         },
-        "known_subtotal_div": 14.8,
-        "verified_snapshot_div": 10.87,
+        "known_subtotal_div": 14.85,
+        "verified_snapshot_div": 10.92,
         "modeled_jewels_div": 3.93,
         "whole_build_target_div": 25.0,
         "early_to_mid_respec": null,
         "specific_disqualifications": [
-          "high_button_upkeep(7_boss_buttons)"
+          "high_button_upkeep(6_boss_buttons)"
         ],
         "simple_adapted_old_tree": {
           "id": "simple_adapted_old_tree_late",
           "legal": true,
-          "obj": 16.39067,
-          "std_ttk": 605069,
-          "std_steady": 707607,
-          "exp_ttk": 605069,
-          "exp_steady": 676081,
-          "clear_dps": 394070,
-          "pack_clear_dps": 404547,
-          "multi_pack_dps": 329694.0,
-          "sparse_packs_dps": 148556.0,
-          "tough_rare_dps": 710168.0,
-          "cold_start_dps": 79589.0,
-          "setup_presses_per_10s": 2.08,
+          "obj": 16.62474,
+          "std_ttk": 591711,
+          "std_steady": 696785,
+          "exp_ttk": 591711,
+          "exp_steady": 664480,
+          "clear_dps": 463533,
+          "pack_clear_dps": 475857,
+          "multi_pack_dps": 471369.0,
+          "sparse_packs_dps": 108275.0,
+          "tough_rare_dps": 756708.0,
+          "cold_start_dps": 83861.0,
+          "setup_presses_per_10s": 3.33,
           "elemental_cyclone_source": "none",
           "map_cyclone_enhanced": false,
           "boss_cyclone_enhanced": false,
           "qualifies_map_and_boss_enhancement": false,
           "map_cyclone_enhancement_mode": "none",
           "clear_sustain_ok": true,
-          "sustained_cyc_radius_mult": 1.4491,
-          "on_kill_cyc_radius_mult": 1.4491,
-          "clear_cyc_inc_aoe_sustained": 110.0,
-          "clear_cyc_radius_m_sustained_proxy": 3.19,
+          "sustained_cyc_radius_mult": 1.4213,
+          "on_kill_cyc_radius_mult": 1.4213,
+          "clear_cyc_inc_aoe_sustained": 102.0,
+          "clear_cyc_radius_m_sustained_proxy": 3.13,
           "wc_aoe_radius_mult": 0.992,
           "walk_ms": 26.1,
-          "cyc_ms": -6.3,
-          "boss_combat_buttons": 6,
-          "map_combat_buttons": 2,
+          "cyc_ms": 24.8,
+          "boss_combat_buttons": 5,
+          "map_combat_buttons": 3,
           "life": 3130,
           "pmh": 5736,
           "emh": 13193,
@@ -37607,20 +37602,22 @@
                 "Eviscerate"
               ],
               "movement_inputs": [
-                "Dodge Roll"
+                "Rending Dash"
               ],
               "recurring_setup_inputs": [
-                "Engage (Set III Dual Greentusk -> melee swap Frenzy)"
+                "Rending Dash (Cull/kill between packs -> Frenzy Charges)"
               ],
-              "optional_setup_inputs": [],
+              "optional_setup_inputs": [
+                "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+              ],
               "passive_spirit_auras": [
                 "Herald of Blood",
                 "War Banner",
                 "Berserk"
               ],
-              "combat_button_count": 2,
+              "combat_button_count": 3,
               "ordinary_clear_button_count": 2,
-              "setup_presses_per_10s": 2.14,
+              "setup_presses_per_10s": 2.87,
               "map_stance_mode": "none",
               "map_charge_route": "rd_kill"
             },
@@ -37647,16 +37644,10 @@
                   "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                   "casts_48cyc": 48,
                   "avg_cadence_s": 4.35
-                },
-                {
-                  "skill": "Slicing Winds",
-                  "role": "frenzy_wind_waves_buff",
-                  "casts_48cyc": 7,
-                  "avg_cadence_s": 29.88
                 }
               ],
-              "setup_button_count": 4,
-              "total_combat_buttons": 6,
+              "setup_button_count": 3,
+              "total_combat_buttons": 5,
               "weapon_swaps_per_boss_fight": 18,
               "timeline_s_48cyc": 208.89,
               "wc_casts_48cyc": 48,
@@ -37671,20 +37662,19 @@
               "use_sand_scour": false,
               "use_smark": false,
               "use_sandblast": false,
-              "use_rending_dash": false,
               "use_blink": false,
               "use_defiance_banner": false,
               "use_echoing_strikes": false,
               "use_shock_and_awe": false,
-              "use_slicing_winds": true,
+              "use_slicing_winds": false,
               "use_ws3_greentusk": true,
               "map_stance_mode": "none",
               "map_charge_route": "rd_kill"
             }
           },
-          "known_subtotal_div": 14.53,
+          "known_subtotal_div": 14.57,
           "specific_disqualifications": [
-            "high_button_upkeep(6_boss_buttons)"
+            "high_button_upkeep(5_boss_buttons)"
           ]
         },
         "source_note": "Immutable baseline (maa_sword_results.json) replayed on corrected engine (legacy tier items; reconstructed legacy item proxies labeled explicitly)."
@@ -49714,7 +49704,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 33.71,
+      "focused_refinement_elapsed_s": 43.9,
       "utility_link_trials_stance": "blood",
       "utility_link_trials": [
         {
@@ -58252,33 +58242,33 @@
         "previous_d29df5a_incumbent": {
           "id": "incumbent_late",
           "legal": true,
-          "obj": 16.97095,
-          "std_ttk": 1095313,
-          "std_steady": 1337621,
-          "exp_ttk": 1053463,
-          "exp_steady": 1265555,
-          "clear_dps": 394070,
-          "pack_clear_dps": 404547,
-          "multi_pack_dps": 329694.0,
-          "sparse_packs_dps": 148556.0,
-          "tough_rare_dps": 710168.0,
-          "cold_start_dps": 79589.0,
-          "setup_presses_per_10s": 2.08,
+          "obj": 17.22626,
+          "std_ttk": 1095063,
+          "std_steady": 1338587,
+          "exp_ttk": 1053003,
+          "exp_steady": 1266159,
+          "clear_dps": 463533,
+          "pack_clear_dps": 475857,
+          "multi_pack_dps": 471369.0,
+          "sparse_packs_dps": 108275.0,
+          "tough_rare_dps": 756708.0,
+          "cold_start_dps": 83861.0,
+          "setup_presses_per_10s": 3.33,
           "elemental_cyclone_source": "none",
           "map_cyclone_enhanced": false,
           "boss_cyclone_enhanced": false,
           "qualifies_map_and_boss_enhancement": false,
           "map_cyclone_enhancement_mode": "none",
           "clear_sustain_ok": true,
-          "sustained_cyc_radius_mult": 1.4491,
-          "on_kill_cyc_radius_mult": 1.4491,
-          "clear_cyc_inc_aoe_sustained": 110.0,
-          "clear_cyc_radius_m_sustained_proxy": 3.19,
+          "sustained_cyc_radius_mult": 1.4213,
+          "on_kill_cyc_radius_mult": 1.4213,
+          "clear_cyc_inc_aoe_sustained": 102.0,
+          "clear_cyc_radius_m_sustained_proxy": 3.13,
           "wc_aoe_radius_mult": 0.992,
           "walk_ms": 26.1,
-          "cyc_ms": -6.3,
-          "boss_combat_buttons": 7,
-          "map_combat_buttons": 2,
+          "cyc_ms": 24.8,
+          "boss_combat_buttons": 6,
+          "map_combat_buttons": 3,
           "life": 3130,
           "pmh": 5736,
           "emh": 13193,
@@ -58299,20 +58289,22 @@
                 "Eviscerate"
               ],
               "movement_inputs": [
-                "Dodge Roll"
+                "Rending Dash"
               ],
               "recurring_setup_inputs": [
-                "Engage (Set III Dual Greentusk -> melee swap Frenzy)"
+                "Rending Dash (Cull/kill between packs -> Frenzy Charges)"
               ],
-              "optional_setup_inputs": [],
+              "optional_setup_inputs": [
+                "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+              ],
               "passive_spirit_auras": [
                 "Herald of Blood",
                 "War Banner",
                 "Berserk"
               ],
-              "combat_button_count": 2,
+              "combat_button_count": 3,
               "ordinary_clear_button_count": 2,
-              "setup_presses_per_10s": 2.14,
+              "setup_presses_per_10s": 2.87,
               "map_stance_mode": "none",
               "map_charge_route": "rd_kill"
             },
@@ -58345,16 +58337,10 @@
                   "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                   "casts_48cyc": 48,
                   "avg_cadence_s": 4.36
-                },
-                {
-                  "skill": "Slicing Winds",
-                  "role": "frenzy_wind_waves_buff",
-                  "casts_48cyc": 1,
-                  "avg_cadence_s": 144.45
                 }
               ],
-              "setup_button_count": 5,
-              "total_combat_buttons": 7,
+              "setup_button_count": 4,
+              "total_combat_buttons": 6,
               "weapon_swaps_per_boss_fight": 12,
               "timeline_s_48cyc": 209.49,
               "wc_casts_48cyc": 48,
@@ -58369,55 +58355,54 @@
               "use_sand_scour": true,
               "use_smark": false,
               "use_sandblast": false,
-              "use_rending_dash": false,
               "use_blink": false,
               "use_defiance_banner": false,
               "use_echoing_strikes": false,
               "use_shock_and_awe": false,
-              "use_slicing_winds": true,
+              "use_slicing_winds": false,
               "use_ws3_greentusk": true,
               "map_stance_mode": "none",
               "map_charge_route": "rd_kill"
             }
           },
-          "known_subtotal_div": 14.8,
-          "verified_snapshot_div": 10.87,
+          "known_subtotal_div": 14.85,
+          "verified_snapshot_div": 10.92,
           "modeled_jewels_div": 3.93,
           "whole_build_target_div": 25.0,
           "early_to_mid_respec": null,
           "specific_disqualifications": [
-            "high_button_upkeep(7_boss_buttons)"
+            "high_button_upkeep(6_boss_buttons)"
           ],
           "simple_adapted_old_tree": {
             "id": "simple_adapted_old_tree_late",
             "legal": true,
-            "obj": 16.39067,
-            "std_ttk": 605069,
-            "std_steady": 707607,
-            "exp_ttk": 605069,
-            "exp_steady": 676081,
-            "clear_dps": 394070,
-            "pack_clear_dps": 404547,
-            "multi_pack_dps": 329694.0,
-            "sparse_packs_dps": 148556.0,
-            "tough_rare_dps": 710168.0,
-            "cold_start_dps": 79589.0,
-            "setup_presses_per_10s": 2.08,
+            "obj": 16.62474,
+            "std_ttk": 591711,
+            "std_steady": 696785,
+            "exp_ttk": 591711,
+            "exp_steady": 664480,
+            "clear_dps": 463533,
+            "pack_clear_dps": 475857,
+            "multi_pack_dps": 471369.0,
+            "sparse_packs_dps": 108275.0,
+            "tough_rare_dps": 756708.0,
+            "cold_start_dps": 83861.0,
+            "setup_presses_per_10s": 3.33,
             "elemental_cyclone_source": "none",
             "map_cyclone_enhanced": false,
             "boss_cyclone_enhanced": false,
             "qualifies_map_and_boss_enhancement": false,
             "map_cyclone_enhancement_mode": "none",
             "clear_sustain_ok": true,
-            "sustained_cyc_radius_mult": 1.4491,
-            "on_kill_cyc_radius_mult": 1.4491,
-            "clear_cyc_inc_aoe_sustained": 110.0,
-            "clear_cyc_radius_m_sustained_proxy": 3.19,
+            "sustained_cyc_radius_mult": 1.4213,
+            "on_kill_cyc_radius_mult": 1.4213,
+            "clear_cyc_inc_aoe_sustained": 102.0,
+            "clear_cyc_radius_m_sustained_proxy": 3.13,
             "wc_aoe_radius_mult": 0.992,
             "walk_ms": 26.1,
-            "cyc_ms": -6.3,
-            "boss_combat_buttons": 6,
-            "map_combat_buttons": 2,
+            "cyc_ms": 24.8,
+            "boss_combat_buttons": 5,
+            "map_combat_buttons": 3,
             "life": 3130,
             "pmh": 5736,
             "emh": 13193,
@@ -58437,20 +58422,22 @@
                   "Eviscerate"
                 ],
                 "movement_inputs": [
-                  "Dodge Roll"
+                  "Rending Dash"
                 ],
                 "recurring_setup_inputs": [
-                  "Engage (Set III Dual Greentusk -> melee swap Frenzy)"
+                  "Rending Dash (Cull/kill between packs -> Frenzy Charges)"
                 ],
-                "optional_setup_inputs": [],
+                "optional_setup_inputs": [
+                  "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
+                ],
                 "passive_spirit_auras": [
                   "Herald of Blood",
                   "War Banner",
                   "Berserk"
                 ],
-                "combat_button_count": 2,
+                "combat_button_count": 3,
                 "ordinary_clear_button_count": 2,
-                "setup_presses_per_10s": 2.14,
+                "setup_presses_per_10s": 2.87,
                 "map_stance_mode": "none",
                 "map_charge_route": "rd_kill"
               },
@@ -58477,16 +58464,10 @@
                     "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                     "casts_48cyc": 48,
                     "avg_cadence_s": 4.35
-                  },
-                  {
-                    "skill": "Slicing Winds",
-                    "role": "frenzy_wind_waves_buff",
-                    "casts_48cyc": 7,
-                    "avg_cadence_s": 29.88
                   }
                 ],
-                "setup_button_count": 4,
-                "total_combat_buttons": 6,
+                "setup_button_count": 3,
+                "total_combat_buttons": 5,
                 "weapon_swaps_per_boss_fight": 18,
                 "timeline_s_48cyc": 208.89,
                 "wc_casts_48cyc": 48,
@@ -58501,20 +58482,19 @@
                 "use_sand_scour": false,
                 "use_smark": false,
                 "use_sandblast": false,
-                "use_rending_dash": false,
                 "use_blink": false,
                 "use_defiance_banner": false,
                 "use_echoing_strikes": false,
                 "use_shock_and_awe": false,
-                "use_slicing_winds": true,
+                "use_slicing_winds": false,
                 "use_ws3_greentusk": true,
                 "map_stance_mode": "none",
                 "map_charge_route": "rd_kill"
               }
             },
-            "known_subtotal_div": 14.53,
+            "known_subtotal_div": 14.57,
             "specific_disqualifications": [
-              "high_button_upkeep(6_boss_buttons)"
+              "high_button_upkeep(5_boss_buttons)"
             ]
           },
           "source_note": "Immutable baseline (maa_sword_results.json) replayed on corrected engine (legacy tier items; reconstructed legacy item proxies labeled explicitly)."
@@ -60514,9 +60494,9 @@
           "clear_dps": 463533,
           "life": 3130.0,
           "ehp": 12816.43,
-          "mapping_ehp_est": 12771.388233226837,
+          "mapping_ehp_est": 12681.304699680511,
           "spin_ms": 24.8,
-          "clear_margin": 81.9
+          "clear_margin": 80.3
         }
       },
       "damage_optimum_ref": {
@@ -60530,12 +60510,12 @@
         "opt_boss_exp_label": "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|boss_ref_late_cyc5l|b1g0_ss_app_blazi|b1g1_s_r4_hourg|b1g2_ic_r0_tirel|b1g3_c_r4_ances|b1g4_sm_app_etern|b1g5_wb_drop2|b1g6_sm_r1_effic",
         "opt_boss_min": 1273679.0,
         "opt_boss_min_label": "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|boss_ref_late_cyc5l|b1g0_ss_app_blazi|b1g1_s_r4_hourg|b1g2_ic_r0_tirel|b1g3_c_r4_ances|b1g4_sm_app_etern|b1g5_wb_drop2|b1g6_sm_r1_effic",
-        "opt_clear": 463533.0,
-        "opt_clear_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_r1_prolo",
-        "pool_size": 9445
+        "opt_clear": 490938.0,
+        "opt_clear_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=wb_berserk_vit2|anoint_sweep=Overwhelming Strike|ws1_asc0#0|c1g0_e_r2_heft|c1g1_wb_r1_prolo",
+        "pool_size": 6732
       },
       "fun_comfort_breakdown": {
-        "total": 149.0979,
+        "total": 148.7533,
         "mobility_blink": 24.0773,
         "clear_feel": 32.0,
         "flashy_triggers": 23.5,
@@ -60544,9 +60524,9 @@
         "comfort_defense": 1.6049,
         "comfort_sustain": 14.1051,
         "criteria_bonus": 36.0,
-        "dps_tiebreak": 2.3106,
+        "dps_tiebreak": 1.966,
         "boss_ratio": 0.8267,
-        "clear_ratio": 1.0,
+        "clear_ratio": 0.9442,
         "passes_floor": 1.0,
         "criteria_met_count": 6,
         "passes_fun_gate": 1.0,
@@ -60581,50 +60561,38 @@
         ]
       },
       "ws1_clear_ascent": {
-        "probes": 618,
-        "exact": 128,
-        "rounds": 2,
+        "probes": 412,
+        "exact": 64,
+        "rounds": 1,
         "trajectory": [
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_eviscerate_honed|anoint_sweep=Erraticism",
-            "clear_dps": 415585.0,
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=wb_berserk_vit2|anoint_sweep=Overwhelming Strike",
+            "clear_dps": 477055.0,
             "removed": [],
             "added": []
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_eviscerate_honed|anoint_sweep=Erraticism|ws1_asc0#4",
-            "clear_dps": 423739.0,
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=wb_berserk_vit2|anoint_sweep=Overwhelming Strike|ws1_asc0#0",
+            "clear_dps": 488758.0,
             "removed": [
-              "59767"
-            ],
-            "added": [
               "17340"
-            ]
-          },
-          {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_eviscerate_honed|anoint_sweep=Erraticism|ws1_asc1#24",
-            "clear_dps": 425614.0,
-            "removed": [
-              "16413",
-              "59767"
             ],
             "added": [
-              "17340",
-              "52574"
+              "17092"
             ]
           }
         ],
-        "seed_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_eviscerate_honed|anoint_sweep=Erraticism",
-        "seed_clear": 415585.0,
-        "gear_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_eviscerate_honed|anoint_sweep=Erraticism",
-        "gear_clear": 415585.0,
+        "seed_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=wb_berserk_vit2|anoint_sweep=Overwhelming Strike",
+        "seed_clear": 477055.0,
+        "gear_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=wb_berserk_vit2|anoint_sweep=Overwhelming Strike",
+        "gear_clear": 477055.0,
         "comfort_seeds": [
-          "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app",
-          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark_ev4|cyc_polish=Burgeon II->Rageforged II",
-          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark_iron|cyc_polish=Close Combat II->Elemental Armament II",
-          "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|cyc_polish=Burgeon II->Elemental Armament II"
+          "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
+          "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=hob_wb_attr_vit2",
+          "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|clr=eviscerate|ruin_ws3gt|hs_cc2_rf2_sc_r3",
+          "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|pub_bc_cyc0"
         ],
-        "comfort_trials": 32
+        "comfort_trials": 44
       },
       "fun_comfort_metrics": {
         "boss_dps": 1053003.0,
@@ -60669,7 +60637,7 @@
       },
       "fun_comfort_runner_ups": {
         "best_damage_first": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_w_r2_bruta",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|clr_gear=own|ws1_traj1",
           "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
           "bucket": "maa_2h",
           "asc_name": "Master at Arms",
@@ -60689,14 +60657,14 @@
             "F": false,
             "G": true
           },
-          "fun_comfort_total": 148.5323,
-          "std_eff_dps_32m": 1067876.0,
-          "exp_eff_dps_32m": 1054220.0,
-          "clear_dps": 463533.0,
-          "std_ratio": 0.8079,
-          "exp_ratio": 0.8277,
-          "boss_min_ratio": 0.8277,
-          "clear_ratio": 1.0,
+          "fun_comfort_total": 148.1889,
+          "std_eff_dps_32m": 1095063.0,
+          "exp_eff_dps_32m": 1053003.0,
+          "clear_dps": 474910.0,
+          "std_ratio": 0.8284,
+          "exp_ratio": 0.8267,
+          "boss_min_ratio": 0.8267,
+          "clear_ratio": 0.9674,
           "has_blink": false,
           "herald_verified": true,
           "flashy_triggers": [
@@ -60717,14 +60685,14 @@
           "periodic_buff_buttons": 0,
           "boss_buttons": 6,
           "cyc_radius_m": 10.87,
-          "cyc_ms_pct": 24.8,
-          "map_ms_pct": 32.9,
+          "cyc_ms_pct": 22.3,
+          "map_ms_pct": 29.0,
           "pob_ehp_est": 12816.4,
           "life": 3130.0,
           "phys_mh": 5736.0
         },
         "best_fun_comfort": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
           "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
           "bucket": "maa_2h",
           "asc_name": "Master at Arms",
@@ -60744,14 +60712,14 @@
             "F": false,
             "G": true
           },
-          "fun_comfort_total": 149.0979,
+          "fun_comfort_total": 148.7533,
           "std_eff_dps_32m": 1095063.0,
           "exp_eff_dps_32m": 1053003.0,
           "clear_dps": 463533.0,
           "std_ratio": 0.8284,
           "exp_ratio": 0.8267,
           "boss_min_ratio": 0.8267,
-          "clear_ratio": 1.0,
+          "clear_ratio": 0.9442,
           "has_blink": false,
           "herald_verified": true,
           "flashy_triggers": [
@@ -60780,7 +60748,7 @@
         },
         "best_by_archetype": {
           "maa_2h": {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -60800,14 +60768,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -60834,13 +60802,13 @@
             "life": 3130.0,
             "phys_mh": 5736.0
           },
-          "knight_2h": {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=maraketh_daresso_rarehelm_pbm",
+          "knight_honourbound": {
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=hb_oathsworn_hinekora_pbm",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
-            "bucket": "knight_2h",
+            "bucket": "knight_honourbound",
             "asc_name": "Knight",
             "giants_blood": false,
-            "spirit_preset": "hob_berserk_vit2",
+            "spirit_preset": "hob_wb_vit2",
             "clear_skill_mode": "cyclone",
             "hard_ok": true,
             "passes_all_floors": false,
@@ -60855,51 +60823,50 @@
               "F": true,
               "G": false
             },
-            "fun_comfort_total": 122.8914,
-            "std_eff_dps_32m": 335586.0,
-            "exp_eff_dps_32m": 331984.0,
-            "clear_dps": 43343.0,
-            "std_ratio": 0.2539,
-            "exp_ratio": 0.2606,
-            "boss_min_ratio": 0.2606,
-            "clear_ratio": 0.0935,
+            "fun_comfort_total": 134.3768,
+            "std_eff_dps_32m": 197820.0,
+            "exp_eff_dps_32m": 183447.0,
+            "clear_dps": 21795.0,
+            "std_ratio": 0.1497,
+            "exp_ratio": 0.144,
+            "boss_min_ratio": 0.144,
+            "clear_ratio": 0.0444,
             "has_blink": false,
             "herald_verified": false,
             "flashy_triggers": [
-              "blood_waves",
-              "liberators_chariot",
-              "maraketh_standard_whirlwind"
+              "honourbound_blade",
+              "liberators_chariot"
             ],
             "verified_visual_sources": [
-              "blood_waves",
-              "liberators_chariot",
-              "maraketh_standard_whirlwind"
+              "honourbound_blade",
+              "liberators_chariot"
             ],
             "verified_auto_trigger_sources": [
-              "blood_waves",
-              "maraketh_standard_whirlwind"
+              "honourbound_blade"
             ],
             "verified_other_fun_sources": [
+              "honourbound_shrines",
               "liberators_chariot",
+              "rending_dash_cull_frenzy",
               "summon_squire_active"
             ],
             "clear_buttons": 1,
             "periodic_buff_buttons": 0,
             "boss_buttons": 5,
             "cyc_radius_m": 2.98,
-            "cyc_ms_pct": -6.2,
-            "map_ms_pct": 15.6,
-            "pob_ehp_est": 12925.9,
-            "life": 3372.0,
-            "phys_mh": 6323.0
+            "cyc_ms_pct": -4.7,
+            "map_ms_pct": 15.2,
+            "pob_ehp_est": 14674.0,
+            "life": 3059.0,
+            "phys_mh": 5868.0
           },
-          "knight_honourbound": {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=hb_oathsworn_hinekora_pbm",
+          "knight_2h": {
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=maraketh_daresso_rareamu",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
-            "bucket": "knight_honourbound",
+            "bucket": "knight_2h",
             "asc_name": "Knight",
             "giants_blood": false,
-            "spirit_preset": "hob_wb_vit2",
+            "spirit_preset": "hob_berserk_vit2",
             "clear_skill_mode": "cyclone",
             "hard_ok": true,
             "passes_all_floors": false,
@@ -60914,49 +60881,49 @@
               "F": false,
               "G": false
             },
-            "fun_comfort_total": 122.7733,
-            "std_eff_dps_32m": 222808.0,
-            "exp_eff_dps_32m": 212063.0,
-            "clear_dps": 21795.0,
-            "std_ratio": 0.1686,
-            "exp_ratio": 0.1665,
-            "boss_min_ratio": 0.1665,
-            "clear_ratio": 0.047,
+            "fun_comfort_total": 128.9614,
+            "std_eff_dps_32m": 414589.0,
+            "exp_eff_dps_32m": 383011.0,
+            "clear_dps": 46226.0,
+            "std_ratio": 0.3136,
+            "exp_ratio": 0.3007,
+            "boss_min_ratio": 0.3007,
+            "clear_ratio": 0.0942,
             "has_blink": false,
             "herald_verified": false,
             "flashy_triggers": [
               "blood_waves",
-              "honourbound_blade",
-              "liberators_chariot"
+              "liberators_chariot",
+              "maraketh_standard_whirlwind"
             ],
             "verified_visual_sources": [
               "blood_waves",
-              "honourbound_blade",
-              "liberators_chariot"
+              "liberators_chariot",
+              "maraketh_standard_whirlwind"
             ],
             "verified_auto_trigger_sources": [
               "blood_waves",
-              "honourbound_blade"
+              "maraketh_standard_whirlwind"
             ],
             "verified_other_fun_sources": [
-              "honourbound_shrines",
               "liberators_chariot",
+              "rending_dash_cull_frenzy",
               "summon_squire_active"
             ],
             "clear_buttons": 1,
             "periodic_buff_buttons": 0,
-            "boss_buttons": 6,
+            "boss_buttons": 5,
             "cyc_radius_m": 2.98,
-            "cyc_ms_pct": -4.7,
-            "map_ms_pct": 15.2,
-            "pob_ehp_est": 14674.0,
-            "life": 3059.0,
-            "phys_mh": 5868.0
+            "cyc_ms_pct": -6.1,
+            "map_ms_pct": 15.8,
+            "pob_ehp_est": 12228.9,
+            "life": 3259.0,
+            "phys_mh": 6067.0
           }
         },
         "top_qualifying": [
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -60976,14 +60943,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61011,7 +60978,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_drop2",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=hob_wb_berserk_prec1",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61031,14 +60998,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61066,12 +61033,12 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_drop3",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|sp=hob_wb_berserk_vit2",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
             "giants_blood": false,
-            "spirit_preset": "hob_wb_berserk_prec1",
+            "spirit_preset": "hob_wb_berserk_vit2",
             "clear_skill_mode": "eviscerate",
             "hard_ok": true,
             "passes_all_floors": true,
@@ -61086,14 +61053,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61121,7 +61088,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_r2_coold",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|ev_polish=hs_cc2_rf2_br2_hc",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61141,14 +61108,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61176,7 +61143,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_r3_coold",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|f1g0_ic_drop2",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61196,14 +61163,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61231,7 +61198,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_r2_coold",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|f1g0_ic_drop3",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61251,14 +61218,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61286,7 +61253,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_ic_r3_coold",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|f1g0_ic_r2_coold",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61306,14 +61273,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61341,7 +61308,7 @@
             "phys_mh": 5736.0
           },
           {
-            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1|f1g4_wb_drop1",
+            "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig|f1g0_ic_r3_coold",
             "arch_id": "late_cloak_bp_hinekora_heavy_vit2_evboots",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -61361,14 +61328,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 149.0979,
+            "fun_comfort_total": 148.7533,
             "std_eff_dps_32m": 1095063.0,
             "exp_eff_dps_32m": 1053003.0,
             "clear_dps": 463533.0,
             "std_ratio": 0.8284,
             "exp_ratio": 0.8267,
             "boss_min_ratio": 0.8267,
-            "clear_ratio": 1.0,
+            "clear_ratio": 0.9442,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -61400,15 +61367,15 @@
       "fun_comfort_archetype_coverage": {
         "pass2": {
           "maa_2h": {
-            "attempted": 14178,
-            "accepted": 9425,
-            "rejected": 4753,
+            "attempted": 10343,
+            "accepted": 6713,
+            "rejected": 3630,
             "top_rejection_reasons": {
-              "budget_exceeded": 3678,
-              "attr_shortfall": 820,
-              "sustain_fail": 114,
-              "eval_error:Illegal support combination on Worldcutter: Hour": 111,
-              "ehp_below_floor": 24,
+              "budget_exceeded": 2988,
+              "attr_shortfall": 480,
+              "eval_error:Illegal support combination on Worldcutter: Hour": 71,
+              "sustain_fail": 64,
+              "ehp_below_floor": 21,
               "uncapped_res": 6
             }
           },
@@ -61421,8 +61388,8 @@
             }
           },
           "knight_2h": {
-            "attempted": 59,
-            "accepted": 10,
+            "attempted": 58,
+            "accepted": 9,
             "rejected": 49,
             "top_rejection_reasons": {
               "budget_exceeded": 19,
@@ -61701,25 +61668,25 @@
       },
       "deep_audit_head_to_head": {
         "blade_plunge": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=blade_plunge_clear",
+          "label": "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=blade_plunge_clear",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Master at Arms",
-          "asc_preset": "malice_ruin_karui_bs",
+          "asc_preset": "malice_pinpoint_karui_bs",
           "clear_skill_mode": "blade_plunge",
-          "boss_std_dps": 1095063,
-          "boss_exp_dps": 1053003,
-          "clear_dps": 222173,
-          "boss_ratio": 0.827,
-          "clear_ratio": 0.479,
-          "fun_criteria_met": 3,
-          "fun_score": 102.45,
-          "life": 3130,
-          "pob_ehp_est": 12816,
+          "boss_std_dps": 747683,
+          "boss_exp_dps": 739099,
+          "clear_dps": 225877,
+          "boss_ratio": 0.58,
+          "clear_ratio": 0.46,
+          "fun_criteria_met": 5,
+          "fun_score": 131.3,
+          "life": 3119,
+          "pob_ehp_est": 12774,
           "wc_channel_s": 1.664,
-          "wc_light_stun_chance_pct": 42.39,
-          "wc_effective_landing_mult": 0.7023,
-          "verified_div": 14.56
+          "wc_light_stun_chance_pct": 45.09,
+          "wc_effective_landing_mult": 0.681,
+          "verified_div": 14.69
         },
         "coming_calamity": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=coming_calamity_body",
@@ -61730,17 +61697,17 @@
           "clear_skill_mode": "eviscerate",
           "boss_std_dps": 1026015,
           "boss_exp_dps": 1026015,
-          "clear_dps": 393554,
+          "clear_dps": 470855,
           "boss_ratio": 0.806,
-          "clear_ratio": 0.849,
-          "fun_criteria_met": 5,
-          "fun_score": 111.85,
-          "life": 3114,
-          "pob_ehp_est": 10642,
+          "clear_ratio": 0.959,
+          "fun_criteria_met": 6,
+          "fun_score": 146.77,
+          "life": 3103,
+          "pob_ehp_est": 10605,
           "wc_channel_s": 1.664,
-          "wc_light_stun_chance_pct": 77.98,
+          "wc_light_stun_chance_pct": 78.25,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 18.18
+          "verified_div": 18.48
         },
         "cyclone": {
           "label": "refined_main:late_cloak_bp_hinekora_heavy_vit2_evboots|boss_ref_late_cyc5l|b1g0_ss_app_blazi|b1g1_s_r4_hourg|b1g2_ic_r0_tirel|b1g3_c_r3_burge",
@@ -61753,7 +61720,7 @@
           "boss_exp_dps": 1243721,
           "clear_dps": 118025,
           "boss_ratio": 0.976,
-          "clear_ratio": 0.255,
+          "clear_ratio": 0.24,
           "fun_criteria_met": 3,
           "fun_score": 80.93,
           "life": 3108,
@@ -61764,7 +61731,7 @@
           "verified_div": 14.8
         },
         "eviscerate": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
           "hard_ok": true,
           "passes_floor": true,
           "asc_name": "Master at Arms",
@@ -61774,9 +61741,9 @@
           "boss_exp_dps": 1053003,
           "clear_dps": 463533,
           "boss_ratio": 0.827,
-          "clear_ratio": 1.0,
+          "clear_ratio": 0.944,
           "fun_criteria_met": 6,
-          "fun_score": 149.1,
+          "fun_score": 148.75,
           "life": 3130,
           "pob_ehp_est": 12816,
           "wc_channel_s": 1.664,
@@ -61793,17 +61760,17 @@
           "clear_skill_mode": "fangs_of_agnar",
           "boss_std_dps": 1095063,
           "boss_exp_dps": 1053003,
-          "clear_dps": 100479,
+          "clear_dps": 104114,
           "boss_ratio": 0.827,
-          "clear_ratio": 0.217,
-          "fun_criteria_met": 3,
-          "fun_score": 102.45,
+          "clear_ratio": 0.212,
+          "fun_criteria_met": 5,
+          "fun_score": 133.29,
           "life": 3130,
           "pob_ehp_est": 12816,
           "wc_channel_s": 1.664,
           "wc_light_stun_chance_pct": 42.39,
           "wc_effective_landing_mult": 0.7023,
-          "verified_div": 19.15
+          "verified_div": 19.46
         },
         "infernal_step": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_skill=infernal_step_budget_pbm",
@@ -61816,36 +61783,36 @@
           "boss_exp_dps": 475963,
           "clear_dps": 32075,
           "boss_ratio": 0.374,
-          "clear_ratio": 0.069,
+          "clear_ratio": 0.065,
           "fun_criteria_met": 4,
-          "fun_score": 106.0,
+          "fun_score": 121.63,
           "life": 3384,
           "pob_ehp_est": 13377,
           "wc_channel_s": 1.899,
           "wc_light_stun_chance_pct": 30.18,
           "wc_effective_landing_mult": 0.7513,
-          "verified_div": 12.72
+          "verified_div": 13.01
         },
         "knight_2h": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=ez_daresso_glory_ros",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=ka_daresso_rareamu",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Knight",
-          "asc_preset": "knight_banner_chariot_crusade_squire_smark_ezomyte",
+          "asc_preset": "knight_banner_chariot_crusade_squire_smark_kalguuran",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 393027,
-          "boss_exp_dps": 363800,
-          "clear_dps": 86790,
-          "boss_ratio": 0.286,
-          "clear_ratio": 0.187,
+          "boss_std_dps": 417759,
+          "boss_exp_dps": 382812,
+          "clear_dps": 43392,
+          "boss_ratio": 0.301,
+          "clear_ratio": 0.088,
           "fun_criteria_met": 4,
-          "fun_score": 107.74,
+          "fun_score": 128.37,
           "life": 3259,
           "pob_ehp_est": 12229,
           "wc_channel_s": 2.147,
           "wc_light_stun_chance_pct": 37.63,
           "wc_effective_landing_mult": 0.6275,
-          "verified_div": 12.8
+          "verified_div": 11.86
         },
         "knight_honourbound": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_knight=hb_oathsworn_hinekora_pbm",
@@ -61854,19 +61821,19 @@
           "asc_name": "Knight",
           "asc_preset": "knight_honourbound_oathsworn_chariot_squire_smark",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 222808,
-          "boss_exp_dps": 212063,
+          "boss_std_dps": 197820,
+          "boss_exp_dps": 183447,
           "clear_dps": 21795,
-          "boss_ratio": 0.166,
-          "clear_ratio": 0.047,
-          "fun_criteria_met": 4,
-          "fun_score": 122.77,
+          "boss_ratio": 0.144,
+          "clear_ratio": 0.044,
+          "fun_criteria_met": 5,
+          "fun_score": 134.38,
           "life": 3059,
           "pob_ehp_est": 14674,
           "wc_channel_s": 2.244,
           "wc_light_stun_chance_pct": 37.42,
           "wc_effective_landing_mult": 0.6616,
-          "verified_div": 10.95
+          "verified_div": 10.21
         },
         "rain_of_steel": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=rain_of_steel_clear",
@@ -61879,36 +61846,36 @@
           "boss_exp_dps": 1053003,
           "clear_dps": 48261,
           "boss_ratio": 0.827,
-          "clear_ratio": 0.104,
-          "fun_criteria_met": 3,
-          "fun_score": 102.45,
+          "clear_ratio": 0.098,
+          "fun_criteria_met": 5,
+          "fun_score": 133.29,
           "life": 3130,
           "pob_ehp_est": 12816,
           "wc_channel_s": 1.664,
           "wc_light_stun_chance_pct": 42.39,
           "wc_effective_landing_mult": 0.7023,
-          "verified_div": 14.53
+          "verified_div": 14.85
         },
         "seething_metal": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_skill=seething_ros_budget_pbm",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_skill=seething_be_budget_pbm",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 546842,
-          "boss_exp_dps": 514154,
-          "clear_dps": 74017,
-          "boss_ratio": 0.404,
-          "clear_ratio": 0.16,
-          "fun_criteria_met": 2,
-          "fun_score": 86.49,
+          "boss_std_dps": 525804,
+          "boss_exp_dps": 503676,
+          "clear_dps": 58390,
+          "boss_ratio": 0.395,
+          "clear_ratio": 0.119,
+          "fun_criteria_met": 4,
+          "fun_score": 120.34,
           "life": 3608,
           "pob_ehp_est": 14224,
           "wc_channel_s": 1.899,
           "wc_light_stun_chance_pct": 28.3,
           "wc_effective_landing_mult": 0.7673,
-          "verified_div": 12.21
+          "verified_div": 13.01
         },
         "the_taming": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_skill=the_taming_budget_pbm",
@@ -61921,15 +61888,15 @@
           "boss_exp_dps": 207820,
           "clear_dps": 55498,
           "boss_ratio": 0.163,
-          "clear_ratio": 0.12,
-          "fun_criteria_met": 2,
-          "fun_score": 76.59,
+          "clear_ratio": 0.113,
+          "fun_criteria_met": 3,
+          "fun_score": 100.71,
           "life": 3233,
           "pob_ehp_est": 12810,
           "wc_channel_s": 2.194,
           "wc_light_stun_chance_pct": 31.58,
           "wc_effective_landing_mult": 0.6727,
-          "verified_div": 13.43
+          "verified_div": 13.72
         },
         "wake_of_destruction": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_skill=wake_destruction_budget",
@@ -61940,17 +61907,17 @@
           "clear_skill_mode": "eviscerate",
           "boss_std_dps": 460612,
           "boss_exp_dps": 460612,
-          "clear_dps": 248316,
+          "clear_dps": 396059,
           "boss_ratio": 0.362,
-          "clear_ratio": 0.536,
-          "fun_criteria_met": 2,
-          "fun_score": 73.07,
+          "clear_ratio": 0.807,
+          "fun_criteria_met": 5,
+          "fun_score": 125.04,
           "life": 2899,
           "pob_ehp_est": 9447,
           "wc_channel_s": 1.784,
           "wc_light_stun_chance_pct": 45.77,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 19.03
+          "verified_div": 19.31
         },
         "warband_brinerot": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_warband=brinerot_rep",
@@ -61959,19 +61926,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_brinerot_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 497532,
-          "boss_exp_dps": 462236,
+          "boss_std_dps": 468971,
+          "boss_exp_dps": 453176,
           "clear_dps": 50435,
-          "boss_ratio": 0.363,
-          "clear_ratio": 0.109,
+          "boss_ratio": 0.356,
+          "clear_ratio": 0.103,
           "fun_criteria_met": 2,
-          "fun_score": 81.55,
+          "fun_score": 93.48,
           "life": 3259,
           "pob_ehp_est": 12132,
           "wc_channel_s": 1.804,
           "wc_light_stun_chance_pct": 37.21,
           "wc_effective_landing_mult": 0.6947,
-          "verified_div": 13.74
+          "verified_div": 12.98
         },
         "warband_mutewind": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_warband=mutewind_rep",
@@ -61980,19 +61947,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_mutewind_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 497532,
-          "boss_exp_dps": 462236,
+          "boss_std_dps": 468971,
+          "boss_exp_dps": 453176,
           "clear_dps": 50435,
-          "boss_ratio": 0.363,
-          "clear_ratio": 0.109,
+          "boss_ratio": 0.356,
+          "clear_ratio": 0.103,
           "fun_criteria_met": 2,
-          "fun_score": 81.55,
+          "fun_score": 93.48,
           "life": 3259,
           "pob_ehp_est": 12132,
           "wc_channel_s": 1.804,
           "wc_light_stun_chance_pct": 37.21,
           "wc_effective_landing_mult": 0.6947,
-          "verified_div": 13.74
+          "verified_div": 12.98
         },
         "warband_redblade": {
           "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|bespoke_warband=redblade_rep",
@@ -62001,22 +61968,22 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_redblade_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 497532,
-          "boss_exp_dps": 462236,
+          "boss_std_dps": 468971,
+          "boss_exp_dps": 453176,
           "clear_dps": 50435,
-          "boss_ratio": 0.363,
-          "clear_ratio": 0.109,
+          "boss_ratio": 0.356,
+          "clear_ratio": 0.103,
           "fun_criteria_met": 2,
-          "fun_score": 81.55,
+          "fun_score": 93.48,
           "life": 3259,
           "pob_ehp_est": 12132,
           "wc_channel_s": 1.804,
           "wc_light_stun_chance_pct": 37.21,
           "wc_effective_landing_mult": 0.6947,
-          "verified_div": 13.74
+          "verified_div": 12.98
         },
         "ws3_greentusk": {
-          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
+          "label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
           "hard_ok": true,
           "passes_floor": true,
           "asc_name": "Master at Arms",
@@ -62026,9 +61993,9 @@
           "boss_exp_dps": 1053003,
           "clear_dps": 463533,
           "boss_ratio": 0.827,
-          "clear_ratio": 1.0,
+          "clear_ratio": 0.944,
           "fun_criteria_met": 6,
-          "fun_score": 149.1,
+          "fun_score": 148.75,
           "life": 3130,
           "pob_ehp_est": 12816,
           "wc_channel_s": 1.664,
@@ -62038,16 +62005,16 @@
         }
       },
       "fun_comfort_selection_meta": {
-        "winner_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|tech=ws3_greentusk_ev_wb_no_smark|pub_r3_rd_app|clr_gear=own|ws1_traj2|f1g0_e_r4_heigh|f1g1_e_app_rage |f1g2_rd_app_heft|f1g3_wb_drop1",
-        "pool_total": 13334,
-        "pool_hard_ok": 9436,
-        "pool_passing_floor": 2025,
-        "pool_passing_fun_gate": 4999,
-        "pool_passing_both": 2021,
+        "winner_label": "refined_incumbent:late_cloak_bp_hinekora_heavy_vit2_evboots|orig",
+        "pool_total": 9878,
+        "pool_hard_ok": 6723,
+        "pool_passing_floor": 763,
+        "pool_passing_fun_gate": 1408,
+        "pool_passing_both": 543,
         "round2_anoint_sweep": 1884,
-        "round2_cyc_polish": 685,
-        "round3_ws1_clear": 151,
-        "elapsed_s": 206.92
+        "round2_cyc_polish": 669,
+        "round3_ws1_clear": 95,
+        "elapsed_s": 221.7
       },
       "final_anoints": {
         "checked": 156,
@@ -62384,17 +62351,6 @@
         "Burgeon II",
         "Combo Finisher II"
       ],
-      "Cyclone": [
-        "Vorana's Siege",
-        "Close Combat II",
-        "Rapid Attacks II",
-        "Ancestral Call II",
-        "Rage III"
-      ],
-      "Infernal Cry": [
-        "Cooldown Recovery II",
-        "Mobility"
-      ],
       "Sandblast": [
         "Close Combat II",
         "Hourglass",
@@ -62416,8 +62372,18 @@
       ],
       "War Banner": [
         "Daresso's Passion",
-        "Prolonged Duration I",
-        "Magnified Area II"
+        "Prolonged Duration I"
+      ],
+      "Cyclone": [
+        "Vorana's Siege",
+        "Close Combat II",
+        "Rapid Attacks II",
+        "Ancestral Call II",
+        "Rage III"
+      ],
+      "Infernal Cry": [
+        "Cooldown Recovery II",
+        "Mobility"
       ],
       "Rending Dash": [
         "Rage III",
@@ -62426,16 +62392,23 @@
         "Brutality II",
         "Momentum"
       ],
-      "Engage": [
-        "Rapid Attacks II",
-        "Rage III"
+      "Sniper's Mark": [
+        "Cooldown Recovery II",
+        "Eternal Mark",
+        "Mobility"
       ],
+      "Berserk": [],
+      "Herald of Blood": [],
       "Eviscerate": [
         "Heavy Swing",
         "Close Combat II",
         "Rageforged II",
         "Brutality II",
         "Heft"
+      ],
+      "Engage": [
+        "Rapid Attacks II",
+        "Rage III"
       ]
     },
     "defensive_style": "bait_and_switch",
@@ -62829,7 +62802,7 @@
       "int": 52,
       "req_str": 157,
       "req_dex": 101,
-      "req_int": 35
+      "req_int": 30
     },
     "offense": {
       "std": {
@@ -64243,17 +64216,17 @@
       "incumbent_on_corrected_engine": {
         "id": "incumbent_chase",
         "legal": true,
-        "obj": 18.17884,
-        "std_ttk": 2188695,
-        "std_steady": 3555951,
-        "exp_ttk": 2160463,
-        "exp_steady": 3354201,
-        "clear_dps": 911691,
-        "pack_clear_dps": 984626,
-        "multi_pack_dps": 884729.0,
-        "sparse_packs_dps": 180769.0,
-        "tough_rare_dps": 1581799.0,
-        "cold_start_dps": 292331.0,
+        "obj": 18.10895,
+        "std_ttk": 2134613,
+        "std_steady": 2942568,
+        "exp_ttk": 2154848,
+        "exp_steady": 2915178,
+        "clear_dps": 854942,
+        "pack_clear_dps": 946069,
+        "multi_pack_dps": 804902.0,
+        "sparse_packs_dps": 212181.0,
+        "tough_rare_dps": 1538949.0,
+        "cold_start_dps": 266461.0,
         "setup_presses_per_10s": 2.92,
         "elemental_cyclone_source": "none",
         "map_cyclone_enhanced": true,
@@ -64265,16 +64238,16 @@
         "on_kill_cyc_radius_mult": 1.3784,
         "clear_cyc_inc_aoe_sustained": 90.0,
         "clear_cyc_radius_m_sustained_proxy": 3.03,
-        "wc_aoe_radius_mult": 1.183,
+        "wc_aoe_radius_mult": 0.837,
         "walk_ms": 29.6,
-        "cyc_ms": 30.9,
+        "cyc_ms": 30.3,
         "boss_combat_buttons": 7,
         "map_combat_buttons": 3,
         "life": 3146,
         "pmh": 5612,
         "emh": 12840,
         "cmh": 12583,
-        "pob_total_ehp_est": 20062.9,
+        "pob_total_ehp_est": 19121.4,
         "pinnacle_pen_ele_mh": 11464.0,
         "spirit": "97/162",
         "sockets": [
@@ -64283,7 +64256,7 @@
           "42961"
         ],
         "rejected_reason": "",
-        "pinnacle_pen_phys_mh": 5528.0,
+        "pinnacle_pen_phys_mh": 5486.0,
         "manual_actions": {
           "mapping": {
             "core_inputs": [
@@ -64299,8 +64272,8 @@
               "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
             ],
             "passive_spirit_auras": [
-              "War Banner",
-              "Berserk"
+              "Herald of Blood",
+              "War Banner"
             ],
             "combat_button_count": 3,
             "ordinary_clear_button_count": 2,
@@ -64318,37 +64291,37 @@
                 "skill": "Infernal Cry",
                 "role": "warcry_empower",
                 "casts_48cyc": 26,
-                "avg_cadence_s": 8.48
+                "avg_cadence_s": 8.42
               },
               {
                 "skill": "War Banner",
                 "role": "glory_banner",
                 "casts_48cyc": 15,
-                "avg_cadence_s": 14.7
+                "avg_cadence_s": 14.6
               },
               {
                 "skill": "Sand Scour",
                 "role": "sand_stance_toggle",
                 "casts_48cyc": 48,
-                "avg_cadence_s": 4.59
+                "avg_cadence_s": 4.56
               },
               {
                 "skill": "Sandblast",
                 "role": "glory_sandstorm",
                 "casts_48cyc": 7,
-                "avg_cadence_s": 31.5
+                "avg_cadence_s": 31.28
               },
               {
                 "skill": "Engage",
                 "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                 "casts_48cyc": 48,
-                "avg_cadence_s": 4.59
+                "avg_cadence_s": 4.56
               }
             ],
             "setup_button_count": 5,
             "total_combat_buttons": 7,
             "weapon_swaps_per_boss_fight": 6,
-            "timeline_s_48cyc": 220.52,
+            "timeline_s_48cyc": 218.99,
             "wc_casts_48cyc": 48,
             "cyc_weaves_48cyc": 48,
             "flask_burden": "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
@@ -64371,8 +64344,8 @@
             "map_charge_route": "rd_kill"
           }
         },
-        "known_subtotal_div": 594.72,
-        "verified_snapshot_div": 383.35,
+        "known_subtotal_div": 562.3,
+        "verified_snapshot_div": 350.93,
         "modeled_jewels_div": 211.37,
         "whole_build_target_div": null,
         "early_to_mid_respec": null,
@@ -64382,17 +64355,17 @@
         "simple_adapted_old_tree": {
           "id": "simple_adapted_old_tree_chase",
           "legal": true,
-          "obj": 17.52357,
-          "std_ttk": 1192539,
-          "std_steady": 1408340,
-          "exp_ttk": 1192539,
-          "exp_steady": 1351196,
-          "clear_dps": 911691,
-          "pack_clear_dps": 984626,
-          "multi_pack_dps": 884729.0,
-          "sparse_packs_dps": 180769.0,
-          "tough_rare_dps": 1581799.0,
-          "cold_start_dps": 164290.0,
+          "obj": 17.27031,
+          "std_ttk": 960813,
+          "std_steady": 1196416,
+          "exp_ttk": 960813,
+          "exp_steady": 1217730,
+          "clear_dps": 854942,
+          "pack_clear_dps": 946069,
+          "multi_pack_dps": 804902.0,
+          "sparse_packs_dps": 212181.0,
+          "tough_rare_dps": 1538949.0,
+          "cold_start_dps": 143465.0,
           "setup_presses_per_10s": 2.92,
           "elemental_cyclone_source": "none",
           "map_cyclone_enhanced": false,
@@ -64404,16 +64377,16 @@
           "on_kill_cyc_radius_mult": 1.3784,
           "clear_cyc_inc_aoe_sustained": 90.0,
           "clear_cyc_radius_m_sustained_proxy": 3.03,
-          "wc_aoe_radius_mult": 1.183,
+          "wc_aoe_radius_mult": 0.837,
           "walk_ms": 29.6,
-          "cyc_ms": 30.9,
+          "cyc_ms": 30.3,
           "boss_combat_buttons": 5,
           "map_combat_buttons": 3,
           "life": 3146,
           "pmh": 5612,
           "emh": 12840,
           "cmh": 12583,
-          "pob_total_ehp_est": 20062.9,
+          "pob_total_ehp_est": 19121.4,
           "pinnacle_pen_ele_mh": 11464,
           "spirit": "97/162",
           "sockets": [
@@ -64437,8 +64410,8 @@
                 "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
               ],
               "passive_spirit_auras": [
-                "War Banner",
-                "Berserk"
+                "Herald of Blood",
+                "War Banner"
               ],
               "combat_button_count": 3,
               "ordinary_clear_button_count": 2,
@@ -64456,13 +64429,13 @@
                   "skill": "Infernal Cry",
                   "role": "warcry_empower",
                   "casts_48cyc": 24,
-                  "avg_cadence_s": 8.8
+                  "avg_cadence_s": 8.81
                 },
                 {
                   "skill": "War Banner",
                   "role": "glory_banner",
                   "casts_48cyc": 14,
-                  "avg_cadence_s": 15.09
+                  "avg_cadence_s": 15.1
                 },
                 {
                   "skill": "Engage",
@@ -64473,8 +64446,8 @@
               ],
               "setup_button_count": 3,
               "total_combat_buttons": 5,
-              "weapon_swaps_per_boss_fight": 8,
-              "timeline_s_48cyc": 211.23,
+              "weapon_swaps_per_boss_fight": 10,
+              "timeline_s_48cyc": 211.4,
               "wc_casts_48cyc": 48,
               "cyc_weaves_48cyc": 48,
               "flask_burden": "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
@@ -64497,7 +64470,7 @@
               "map_charge_route": "rd_kill"
             }
           },
-          "known_subtotal_div": 576.5,
+          "known_subtotal_div": 544.07,
           "specific_disqualifications": [
             "high_button_upkeep(5_boss_buttons)"
           ]
@@ -76692,7 +76665,7 @@
               "mean_interval_s": 6.1112
             }
           },
-          "known_subtotal_div": 565.56,
+          "known_subtotal_div": 565.54,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": false,
@@ -76725,18 +76698,18 @@
         "whole_build_affordability_status": "provisional_unverified_total",
         "whole_build_target_div": null,
         "known_subtotal_cap_div": null,
-        "verified_snapshot_div": 362.93,
+        "verified_snapshot_div": 362.91,
         "verified_snapshot_breakdown": {
           "uniques_and_variants_div": 263.651,
           "augments_div": 5.11,
           "anoint_div": 2.683,
-          "uncut_gems_div": 29.292,
+          "uncut_gems_div": 29.27,
           "gem_quality_div": 0.544,
           "socket_unlocks_div": 4.714,
           "lineage_supports_div": 56.934
         },
         "modeled_jewels_div": 211.37,
-        "combined_known_subtotal_div": 574.3,
+        "combined_known_subtotal_div": 574.28,
         "remaining_headroom_for_unpriced_div": null,
         "provisional_per_slot_shopping_ceilings_div": [],
         "provisional_shopping_ceilings_total_div": null,
@@ -76911,10 +76884,10 @@
                 "skill": "War Banner",
                 "level": 20,
                 "quality": 20,
-                "supports_count": 3,
-                "uncut_div": 2.2341,
+                "supports_count": 2,
+                "uncut_div": 2.2121,
                 "quality_div": 0.0544,
-                "sockets_div": 0.0005,
+                "sockets_div": 0.0,
                 "lineage_div": 0.0299
               },
               {
@@ -76965,7 +76938,7 @@
                 "price_div": 0.02993
               }
             ],
-            "price_div": 91.4844,
+            "price_div": 91.462,
             "price_source": "verified_economy_snapshot_2026_12_18"
           },
           {
@@ -77094,7 +77067,7 @@
         },
         "honesty_note": "PROVISIONAL / UNVERIFIED WHOLE-BUILD TOTAL: verified_snapshot_div prices ALL uniques/variants (deduped), runes/soul cores, anoints, exported uncut skill/spirit/support gems, 20Q Gemcutter's Prisms, Lesser/Greater/Perfect Jeweller's Orbs, and Lineage supports from committed 2026-12-18 exchange and 2026-12-16 special-variant snapshots; modeled_jewels_div covers core.jewel_engine estimates; ONLY rare gear crafts, non-unique flasks/charms, and snapshot-absent augments remain unknown_unpriced (NEVER treated as 0 Div) with explicit provisional per-slot buyer shopping ceilings summing <= remaining_headroom_for_unpriced_div."
       },
-      "focused_refinement_elapsed_s": 24.14,
+      "focused_refinement_elapsed_s": 30.87,
       "utility_link_trials_stance": "sand",
       "utility_link_trials": [
         {
@@ -77447,7 +77420,7 @@
                 "mean_interval_s": 4.4971
               }
             },
-            "known_subtotal_div": 538.67,
+            "known_subtotal_div": 538.65,
             "known_subtotal_cap_div": null,
             "within_known_budget_gate": true,
             "simulation_passed": true,
@@ -77554,7 +77527,7 @@
                 "mean_interval_s": 11.3132
               }
             },
-            "known_subtotal_div": 538.66,
+            "known_subtotal_div": 538.64,
             "known_subtotal_cap_div": null,
             "within_known_budget_gate": true,
             "simulation_passed": true,
@@ -77658,7 +77631,7 @@
                 "mean_interval_s": 4.5226
               }
             },
-            "known_subtotal_div": 562.3,
+            "known_subtotal_div": 562.28,
             "known_subtotal_cap_div": null,
             "within_known_budget_gate": true,
             "simulation_passed": true,
@@ -77760,7 +77733,7 @@
                 "mean_interval_s": 4.498
               }
             },
-            "known_subtotal_div": 562.3,
+            "known_subtotal_div": 562.28,
             "known_subtotal_cap_div": null,
             "within_known_budget_gate": true,
             "simulation_passed": true,
@@ -77857,35 +77830,35 @@
             "delta_exp_pct": -1.99,
             "delta_boss_avg_pct": -1.96,
             "delta_clear_pct": -8.27,
-            "life": 3406,
+            "life": 3417,
             "es": 0,
             "armour": 10399,
             "evasion": 4828,
             "evade_chance_pct": 35.0,
             "deflect_chance_pct": 2.0,
-            "static_phys_mh": 4258,
-            "pob_total_ehp_est": 18888.2,
-            "observed_min_life_pct": 84.21,
-            "trough_life": 2868.2,
-            "full_life_no_es_pen3_phys_mh": 4258,
-            "trough_no_es_pen3_phys_mh": 3677,
-            "trough_no_es_pen3_ele_mh": 10560,
+            "static_phys_mh": 4271,
+            "pob_total_ehp_est": 18946.42,
+            "observed_min_life_pct": 84.25,
+            "trough_life": 2878.7,
+            "full_life_no_es_pen3_phys_mh": 4271,
+            "trough_no_es_pen3_phys_mh": 3691,
+            "trough_no_es_pen3_ele_mh": 10599,
             "taken_3k_raw_phys_pen3": 2220.0,
-            "rem_life_2x3k_no_rec_full": -1033.8,
+            "rem_life_2x3k_no_rec_full": -1023.3,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -1571.8,
+            "rem_life_2x3k_no_rec_trough": -1561.3,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 124.0,
-            "idle_net_with_berserk_s": 124.0,
+            "idle_life_regen_s": 124.3,
+            "idle_net_with_berserk_s": 124.3,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -986.3,
+            "active_replay_dt1_0s_min_life": -975.5,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -922.6,
+            "active_replay_dt1_5s_min_life": -911.7,
             "prob_both_2x3k_land_evadable_pct": 42.3,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 84.21% (2868)"
+              "Blood Magic combat Life trough drops pool to 84.25% (2879)"
             ]
           },
           {
@@ -77904,35 +77877,35 @@
             "delta_exp_pct": 0.0,
             "delta_boss_avg_pct": 0.0,
             "delta_clear_pct": -12.53,
-            "life": 3125,
+            "life": 3135,
             "es": 0,
             "armour": 4106,
             "evasion": 6548,
             "evade_chance_pct": 41.0,
             "deflect_chance_pct": 13.0,
-            "static_phys_mh": 5357,
-            "pob_total_ehp_est": 19563.59,
-            "observed_min_life_pct": 82.78,
-            "trough_life": 2586.8,
+            "static_phys_mh": 5368,
+            "pob_total_ehp_est": 19629.33,
+            "observed_min_life_pct": 82.84,
+            "trough_life": 2597.3,
             "full_life_no_es_pen3_phys_mh": 3500,
-            "trough_no_es_pen3_phys_mh": 2940,
-            "trough_no_es_pen3_ele_mh": 9427,
+            "trough_no_es_pen3_phys_mh": 2951,
+            "trough_no_es_pen3_ele_mh": 9438,
             "taken_3k_raw_phys_pen3": 2640.0,
-            "rem_life_2x3k_no_rec_full": -2155.2,
+            "rem_life_2x3k_no_rec_full": -2144.7,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2693.2,
+            "rem_life_2x3k_no_rec_trough": -2682.7,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 84.4,
-            "idle_net_with_berserk_s": 84.4,
+            "idle_life_regen_s": 84.7,
+            "idle_net_with_berserk_s": 84.7,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -2092.0,
+            "active_replay_dt1_0s_min_life": -2091.7,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -2048.2,
+            "active_replay_dt1_5s_min_life": -2047.7,
             "prob_both_2x3k_land_evadable_pct": 34.8,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 82.78% (2587)"
+              "Blood Magic combat Life trough drops pool to 82.84% (2597)"
             ]
           },
           {
@@ -77951,35 +77924,35 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": -4.05,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 4921,
             "evasion": 4687,
             "evade_chance_pct": 34.0,
             "deflect_chance_pct": 6.0,
-            "static_phys_mh": 5657,
-            "pob_total_ehp_est": 18911.47,
-            "observed_min_life_pct": 83.29,
-            "trough_life": 2681.3,
-            "full_life_no_es_pen3_phys_mh": 3658,
-            "trough_no_es_pen3_phys_mh": 3118,
-            "trough_no_es_pen3_ele_mh": 9771,
+            "static_phys_mh": 5676,
+            "pob_total_ehp_est": 18973.15,
+            "observed_min_life_pct": 83.34,
+            "trough_life": 2691.8,
+            "full_life_no_es_pen3_phys_mh": 3670,
+            "trough_no_es_pen3_phys_mh": 3130,
+            "trough_no_es_pen3_ele_mh": 9810,
             "taken_3k_raw_phys_pen3": 2580.0,
-            "rem_life_2x3k_no_rec_full": -1940.7,
+            "rem_life_2x3k_no_rec_full": -1930.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2478.7,
+            "rem_life_2x3k_no_rec_trough": -2468.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 86.9,
-            "idle_net_with_berserk_s": 86.9,
+            "idle_life_regen_s": 87.2,
+            "idle_net_with_berserk_s": 87.2,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1928.2,
+            "active_replay_dt1_0s_min_life": -1917.4,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1883.1,
+            "active_replay_dt1_5s_min_life": -1872.2,
             "prob_both_2x3k_land_evadable_pct": 43.6,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.29% (2681)"
+              "Blood Magic combat Life trough drops pool to 83.34% (2692)"
             ]
           },
           {
@@ -77993,35 +77966,35 @@
             "delta_exp_pct": 4.39,
             "delta_boss_avg_pct": 4.18,
             "delta_clear_pct": 8.05,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
-            "static_phys_mh": 5688,
-            "pob_total_ehp_est": 19568.16,
-            "observed_min_life_pct": 83.24,
-            "trough_life": 2679.9,
-            "full_life_no_es_pen3_phys_mh": 3700,
-            "trough_no_es_pen3_phys_mh": 3153,
-            "trough_no_es_pen3_ele_mh": 9766,
+            "static_phys_mh": 5707,
+            "pob_total_ehp_est": 19631.98,
+            "observed_min_life_pct": 83.3,
+            "trough_life": 2690.3,
+            "full_life_no_es_pen3_phys_mh": 3712,
+            "trough_no_es_pen3_phys_mh": 3165,
+            "trough_no_es_pen3_ele_mh": 9804,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1820.7,
+            "rem_life_2x3k_no_rec_full": -1810.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2360.1,
+            "rem_life_2x3k_no_rec_trough": -2349.7,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 86.9,
+            "idle_life_regen_s": 87.2,
             "idle_net_with_berserk_s": -7.7,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1904.8,
+            "active_replay_dt1_0s_min_life": -1894.3,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1909.6,
+            "active_replay_dt1_5s_min_life": -1899.2,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.24% (2680)",
+              "Blood Magic combat Life trough drops pool to 83.30% (2690)",
               "Berserk net idle drain -7.7 Life/s while raging"
             ]
           },
@@ -78036,36 +78009,36 @@
             "delta_exp_pct": 4.39,
             "delta_boss_avg_pct": 4.18,
             "delta_clear_pct": 8.05,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
-            "static_phys_mh": 5688,
-            "pob_total_ehp_est": 19568.16,
-            "observed_min_life_pct": 82.94,
-            "trough_life": 2670.2,
-            "full_life_no_es_pen3_phys_mh": 3700,
-            "trough_no_es_pen3_phys_mh": 3141,
-            "trough_no_es_pen3_ele_mh": 9731,
+            "static_phys_mh": 5707,
+            "pob_total_ehp_est": 19631.98,
+            "observed_min_life_pct": 83.0,
+            "trough_life": 2680.7,
+            "full_life_no_es_pen3_phys_mh": 3712,
+            "trough_no_es_pen3_phys_mh": 3154,
+            "trough_no_es_pen3_ele_mh": 9769,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1820.7,
+            "rem_life_2x3k_no_rec_full": -1810.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2369.8,
+            "rem_life_2x3k_no_rec_trough": -2359.3,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 22.5,
-            "idle_net_with_berserk_s": -72.1,
+            "idle_life_regen_s": 22.6,
+            "idle_net_with_berserk_s": -72.3,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1978.8,
+            "active_replay_dt1_0s_min_life": -1662.2,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -2015.8,
+            "active_replay_dt1_5s_min_life": -1495.9,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 82.94% (2670)",
-              "Berserk net idle drain -72.1 Life/s while raging"
+              "Blood Magic combat Life trough drops pool to 83.00% (2681)",
+              "Berserk net idle drain -72.3 Life/s while raging"
             ]
           },
           {
@@ -78079,35 +78052,35 @@
             "delta_exp_pct": -22.06,
             "delta_boss_avg_pct": -22.08,
             "delta_clear_pct": 5.89,
-            "life": 3274,
+            "life": 3284,
             "es": 0,
             "armour": 6147,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
-            "static_phys_mh": 5841,
-            "pob_total_ehp_est": 20380.85,
+            "static_phys_mh": 5859,
+            "pob_total_ehp_est": 20446.21,
             "observed_min_life_pct": 95.81,
-            "trough_life": 3136.7,
-            "full_life_no_es_pen3_phys_mh": 3807,
-            "trough_no_es_pen3_phys_mh": 3647,
-            "trough_no_es_pen3_ele_mh": 11431,
+            "trough_life": 3146.8,
+            "full_life_no_es_pen3_phys_mh": 3819,
+            "trough_no_es_pen3_phys_mh": 3659,
+            "trough_no_es_pen3_ele_mh": 11468,
             "taken_3k_raw_phys_pen3": 2490.0,
-            "rem_life_2x3k_no_rec_full": -1706.1,
+            "rem_life_2x3k_no_rec_full": -1695.6,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -1843.3,
+            "rem_life_2x3k_no_rec_trough": -1833.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 22.9,
-            "idle_net_with_berserk_s": -73.3,
+            "idle_life_regen_s": 23.0,
+            "idle_net_with_berserk_s": -73.6,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1673.5,
+            "active_replay_dt1_0s_min_life": -1663.7,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1447.5,
+            "active_replay_dt1_5s_min_life": -1437.7,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Berserk net idle drain -73.3 Life/s while raging"
+              "Berserk net idle drain -73.6 Life/s while raging"
             ]
           },
           {
@@ -78121,35 +78094,35 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": 0.0,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
             "static_phys_mh": 5641,
-            "pob_total_ehp_est": 17333.5,
-            "observed_min_life_pct": 83.29,
-            "trough_life": 2681.3,
-            "full_life_no_es_pen3_phys_mh": 3700,
-            "trough_no_es_pen3_phys_mh": 3154,
-            "trough_no_es_pen3_ele_mh": 9576,
+            "pob_total_ehp_est": 17390.04,
+            "observed_min_life_pct": 83.34,
+            "trough_life": 2691.8,
+            "full_life_no_es_pen3_phys_mh": 3712,
+            "trough_no_es_pen3_phys_mh": 3167,
+            "trough_no_es_pen3_ele_mh": 9614,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1820.7,
+            "rem_life_2x3k_no_rec_full": -1810.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2358.7,
+            "rem_life_2x3k_no_rec_trough": -2348.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 86.9,
-            "idle_net_with_berserk_s": 86.9,
+            "idle_life_regen_s": 87.2,
+            "idle_net_with_berserk_s": 87.2,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1808.2,
+            "active_replay_dt1_0s_min_life": -1797.4,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1763.1,
+            "active_replay_dt1_5s_min_life": -1752.2,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.29% (2681)"
+              "Blood Magic combat Life trough drops pool to 83.34% (2692)"
             ]
           },
           {
@@ -78163,35 +78136,35 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": 0.0,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
             "static_phys_mh": 5641,
-            "pob_total_ehp_est": 17333.5,
-            "observed_min_life_pct": 83.29,
-            "trough_life": 2681.3,
-            "full_life_no_es_pen3_phys_mh": 3700,
-            "trough_no_es_pen3_phys_mh": 3154,
-            "trough_no_es_pen3_ele_mh": 9576,
+            "pob_total_ehp_est": 17390.04,
+            "observed_min_life_pct": 83.34,
+            "trough_life": 2691.8,
+            "full_life_no_es_pen3_phys_mh": 3712,
+            "trough_no_es_pen3_phys_mh": 3167,
+            "trough_no_es_pen3_ele_mh": 9614,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1820.7,
+            "rem_life_2x3k_no_rec_full": -1810.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2358.7,
+            "rem_life_2x3k_no_rec_trough": -2348.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 86.9,
-            "idle_net_with_berserk_s": 86.9,
+            "idle_life_regen_s": 87.2,
+            "idle_net_with_berserk_s": 87.2,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1808.2,
+            "active_replay_dt1_0s_min_life": -1797.4,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1763.1,
+            "active_replay_dt1_5s_min_life": -1752.2,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.29% (2681)"
+              "Blood Magic combat Life trough drops pool to 83.34% (2692)"
             ]
           },
           {
@@ -78210,35 +78183,35 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": 0.0,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
             "static_phys_mh": 5641,
-            "pob_total_ehp_est": 17333.5,
-            "observed_min_life_pct": 83.29,
-            "trough_life": 2681.3,
-            "full_life_no_es_pen3_phys_mh": 3700,
-            "trough_no_es_pen3_phys_mh": 3154,
-            "trough_no_es_pen3_ele_mh": 9576,
+            "pob_total_ehp_est": 17390.04,
+            "observed_min_life_pct": 83.34,
+            "trough_life": 2691.8,
+            "full_life_no_es_pen3_phys_mh": 3712,
+            "trough_no_es_pen3_phys_mh": 3167,
+            "trough_no_es_pen3_ele_mh": 9614,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1820.7,
+            "rem_life_2x3k_no_rec_full": -1810.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2358.7,
+            "rem_life_2x3k_no_rec_trough": -2348.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 100.0,
-            "idle_net_with_berserk_s": 100.0,
+            "idle_life_regen_s": 100.3,
+            "idle_net_with_berserk_s": 100.3,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1734.7,
+            "active_replay_dt1_0s_min_life": -1723.9,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1682.8,
+            "active_replay_dt1_5s_min_life": -1671.8,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.29% (2681)"
+              "Blood Magic combat Life trough drops pool to 83.34% (2692)"
             ]
           },
           {
@@ -78252,35 +78225,35 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": 0.0,
-            "life": 3311,
+            "life": 3322,
             "es": 0,
             "armour": 5588,
             "evasion": 5677,
             "evade_chance_pct": 38.0,
             "deflect_chance_pct": 2.0,
-            "static_phys_mh": 5780,
-            "pob_total_ehp_est": 17828.75,
-            "observed_min_life_pct": 83.75,
-            "trough_life": 2773.3,
-            "full_life_no_es_pen3_phys_mh": 3806,
-            "trough_no_es_pen3_phys_mh": 3263,
-            "trough_no_es_pen3_ele_mh": 9905,
+            "static_phys_mh": 5799,
+            "pob_total_ehp_est": 17886.9,
+            "observed_min_life_pct": 83.81,
+            "trough_life": 2784.1,
+            "full_life_no_es_pen3_phys_mh": 3818,
+            "trough_no_es_pen3_phys_mh": 3275,
+            "trough_no_es_pen3_ele_mh": 9943,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1728.7,
+            "rem_life_2x3k_no_rec_full": -1717.9,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2266.7,
+            "rem_life_2x3k_no_rec_trough": -2255.9,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 98.3,
-            "idle_net_with_berserk_s": 98.3,
+            "idle_life_regen_s": 98.7,
+            "idle_net_with_berserk_s": 98.7,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1664.5,
+            "active_replay_dt1_0s_min_life": -1653.3,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1613.5,
+            "active_replay_dt1_5s_min_life": -1602.2,
             "prob_both_2x3k_land_evadable_pct": 38.4,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.75% (2773)"
+              "Blood Magic combat Life trough drops pool to 83.81% (2784)"
             ]
           },
           {
@@ -78294,36 +78267,36 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": -1.99,
-            "life": 3219,
+            "life": 3230,
             "es": 0,
             "armour": 12084,
             "evasion": 861,
             "evade_chance_pct": 9.0,
             "deflect_chance_pct": 0.0,
-            "static_phys_mh": 6436,
-            "pob_total_ehp_est": 16354.91,
-            "observed_min_life_pct": 83.29,
-            "trough_life": 2681.3,
+            "static_phys_mh": 6449,
+            "pob_total_ehp_est": 16408.25,
+            "observed_min_life_pct": 83.34,
+            "trough_life": 2691.8,
             "full_life_no_es_pen3_phys_mh": 4162,
-            "trough_no_es_pen3_phys_mh": 3575,
-            "trough_no_es_pen3_ele_mh": 9975,
+            "trough_no_es_pen3_phys_mh": 3589,
+            "trough_no_es_pen3_ele_mh": 10014,
             "taken_3k_raw_phys_pen3": 2130.0,
-            "rem_life_2x3k_no_rec_full": -1040.7,
+            "rem_life_2x3k_no_rec_full": -1030.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -1578.7,
+            "rem_life_2x3k_no_rec_trough": -1568.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 86.9,
-            "idle_net_with_berserk_s": 86.9,
+            "idle_life_regen_s": 87.2,
+            "idle_net_with_berserk_s": 87.2,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1028.2,
+            "active_replay_dt1_0s_min_life": -1017.4,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -983.1,
+            "active_replay_dt1_5s_min_life": -972.2,
             "prob_both_2x3k_land_evadable_pct": 82.8,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Deflection",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.29% (2681)"
+              "Blood Magic combat Life trough drops pool to 83.34% (2692)"
             ]
           },
           {
@@ -78337,78 +78310,78 @@
             "delta_exp_pct": -0.59,
             "delta_boss_avg_pct": -0.38,
             "delta_clear_pct": -1.99,
-            "life": 3314,
+            "life": 3324,
             "es": 0,
             "armour": 5588,
             "evasion": 861,
             "evade_chance_pct": 9.0,
             "deflect_chance_pct": 0.0,
-            "static_phys_mh": 5855,
-            "pob_total_ehp_est": 14096.55,
-            "observed_min_life_pct": 83.76,
-            "trough_life": 2775.8,
-            "full_life_no_es_pen3_phys_mh": 3809,
-            "trough_no_es_pen3_phys_mh": 3266,
-            "trough_no_es_pen3_ele_mh": 10116,
+            "static_phys_mh": 5874,
+            "pob_total_ehp_est": 14141.22,
+            "observed_min_life_pct": 83.82,
+            "trough_life": 2786.3,
+            "full_life_no_es_pen3_phys_mh": 3821,
+            "trough_no_es_pen3_phys_mh": 3278,
+            "trough_no_es_pen3_ele_mh": 10154,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -1726.2,
+            "rem_life_2x3k_no_rec_full": -1715.7,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2264.2,
+            "rem_life_2x3k_no_rec_trough": -2253.7,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 89.5,
-            "idle_net_with_berserk_s": 89.5,
+            "idle_life_regen_s": 89.8,
+            "idle_net_with_berserk_s": 89.8,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1711.1,
+            "active_replay_dt1_0s_min_life": -1700.3,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1664.8,
+            "active_replay_dt1_5s_min_life": -1653.8,
             "prob_both_2x3k_land_evadable_pct": 82.8,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Deflection",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 83.76% (2776)"
+              "Blood Magic combat Life trough drops pool to 83.82% (2786)"
             ]
           },
           {
             "id": "belt_mageblood_jade_stib_crit_res",
             "legal_static_floors": false,
             "meets_pob_ehp_floor": true,
-            "std_ttk": 2037864,
+            "std_ttk": 2019088,
             "exp_ttk": 2107511,
             "clear_dps": 787910,
-            "delta_std_pct": -4.53,
+            "delta_std_pct": -5.41,
             "delta_exp_pct": -2.2,
-            "delta_boss_avg_pct": -3.36,
+            "delta_boss_avg_pct": -3.8,
             "delta_clear_pct": -16.72,
-            "life": 3030,
+            "life": 3041,
             "es": 0,
             "armour": 5588,
             "evasion": 8052,
             "evade_chance_pct": 46.0,
             "deflect_chance_pct": 3.0,
-            "static_phys_mh": 5406,
-            "pob_total_ehp_est": 21292.11,
-            "observed_min_life_pct": 82.25,
-            "trough_life": 2492.3,
-            "full_life_no_es_pen3_phys_mh": 3524,
-            "trough_no_es_pen3_phys_mh": 2967,
-            "trough_no_es_pen3_ele_mh": 9083,
+            "static_phys_mh": 5425,
+            "pob_total_ehp_est": 21365.88,
+            "observed_min_life_pct": 82.31,
+            "trough_life": 2502.8,
+            "full_life_no_es_pen3_phys_mh": 3536,
+            "trough_no_es_pen3_phys_mh": 2980,
+            "trough_no_es_pen3_ele_mh": 9121,
             "taken_3k_raw_phys_pen3": 2520.0,
-            "rem_life_2x3k_no_rec_full": -2009.7,
+            "rem_life_2x3k_no_rec_full": -1999.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -2547.7,
+            "rem_life_2x3k_no_rec_trough": -2537.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 81.8,
-            "idle_net_with_berserk_s": 81.8,
+            "idle_life_regen_s": 82.1,
+            "idle_net_with_berserk_s": 82.1,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1974.3,
+            "active_replay_dt1_0s_min_life": -1974.1,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1931.8,
+            "active_replay_dt1_5s_min_life": -1931.4,
             "prob_both_2x3k_land_evadable_pct": 29.2,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 82.25% (2492)"
+              "Blood Magic combat Life trough drops pool to 82.31% (2503)"
             ]
           },
           {
@@ -78422,36 +78395,36 @@
             "delta_exp_pct": -20.04,
             "delta_boss_avg_pct": -20.71,
             "delta_clear_pct": -27.95,
-            "life": 3030,
+            "life": 3041,
             "es": 0,
             "armour": 16559,
             "evasion": 861,
             "evade_chance_pct": 9.0,
             "deflect_chance_pct": 0.0,
-            "static_phys_mh": 6534,
-            "pob_total_ehp_est": 17298.36,
-            "observed_min_life_pct": 79.96,
-            "trough_life": 2423.1,
-            "full_life_no_es_pen3_phys_mh": 4209,
-            "trough_no_es_pen3_phys_mh": 3563,
-            "trough_no_es_pen3_ele_mh": 9206,
+            "static_phys_mh": 6556,
+            "pob_total_ehp_est": 17358.3,
+            "observed_min_life_pct": 80.04,
+            "trough_life": 2433.8,
+            "full_life_no_es_pen3_phys_mh": 4223,
+            "trough_no_es_pen3_phys_mh": 3579,
+            "trough_no_es_pen3_ele_mh": 9247,
             "taken_3k_raw_phys_pen3": 1920.0,
-            "rem_life_2x3k_no_rec_full": -809.7,
+            "rem_life_2x3k_no_rec_full": -799.2,
             "survives_2x3k_no_rec_full": false,
-            "rem_life_2x3k_no_rec_trough": -1416.9,
+            "rem_life_2x3k_no_rec_trough": -1406.2,
             "survives_2x3k_no_rec_trough": false,
-            "idle_life_regen_s": 81.8,
-            "idle_net_with_berserk_s": 81.8,
+            "idle_life_regen_s": 82.1,
+            "idle_net_with_berserk_s": 82.1,
             "active_replay_dt1_0s_survives": false,
-            "active_replay_dt1_0s_min_life": -1335.0,
+            "active_replay_dt1_0s_min_life": -1324.1,
             "active_replay_dt1_5s_survives": false,
-            "active_replay_dt1_5s_min_life": -1294.1,
+            "active_replay_dt1_5s_min_life": -1283.0,
             "prob_both_2x3k_land_evadable_pct": 82.8,
             "missing_protections": [
               "0% Block (2H Sword)",
               "0% Deflection",
               "0% Evasion vs unavoidable AoE Slams (Acrobatics absent)",
-              "Blood Magic combat Life trough drops pool to 79.96% (2423)"
+              "Blood Magic combat Life trough drops pool to 80.04% (2434)"
             ]
           }
         ],
@@ -78893,7 +78866,7 @@
               "mean_interval_s": 4.4448
             }
           },
-          "known_subtotal_div": 557.78,
+          "known_subtotal_div": 557.76,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -80997,7 +80970,7 @@
               "mean_interval_s": 4.9479
             }
           },
-          "known_subtotal_div": 562.43,
+          "known_subtotal_div": 562.4,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": false,
@@ -81426,7 +81399,7 @@
               "mean_interval_s": 4.9479
             }
           },
-          "known_subtotal_div": 562.4,
+          "known_subtotal_div": 562.38,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": false,
@@ -81854,7 +81827,7 @@
               "mean_interval_s": 4.9479
             }
           },
-          "known_subtotal_div": 562.43,
+          "known_subtotal_div": 562.4,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": false,
@@ -83903,7 +83876,7 @@
               "mean_interval_s": 4.5591
             }
           },
-          "known_subtotal_div": 539.42,
+          "known_subtotal_div": 539.4,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -84225,7 +84198,7 @@
               "mean_interval_s": 4.5976
             }
           },
-          "known_subtotal_div": 331.45,
+          "known_subtotal_div": 331.43,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -84547,7 +84520,7 @@
               "mean_interval_s": 4.5624
             }
           },
-          "known_subtotal_div": 562.27,
+          "known_subtotal_div": 562.25,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -84869,7 +84842,7 @@
               "mean_interval_s": 4.5591
             }
           },
-          "known_subtotal_div": 539.41,
+          "known_subtotal_div": 539.39,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -85191,7 +85164,7 @@
               "mean_interval_s": 4.5062
             }
           },
-          "known_subtotal_div": 539.43,
+          "known_subtotal_div": 539.41,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -85521,7 +85494,7 @@
               "mean_interval_s": 4.5079
             }
           },
-          "known_subtotal_div": 539.43,
+          "known_subtotal_div": 539.41,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -85851,7 +85824,7 @@
               "mean_interval_s": 4.556
             }
           },
-          "known_subtotal_div": 539.43,
+          "known_subtotal_div": 539.41,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -86173,7 +86146,7 @@
               "mean_interval_s": 4.5608
             }
           },
-          "known_subtotal_div": 539.43,
+          "known_subtotal_div": 539.41,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -86198,17 +86171,17 @@
         "previous_d29df5a_incumbent": {
           "id": "incumbent_chase",
           "legal": true,
-          "obj": 18.17884,
-          "std_ttk": 2188695,
-          "std_steady": 3555951,
-          "exp_ttk": 2160463,
-          "exp_steady": 3354201,
-          "clear_dps": 911691,
-          "pack_clear_dps": 984626,
-          "multi_pack_dps": 884729.0,
-          "sparse_packs_dps": 180769.0,
-          "tough_rare_dps": 1581799.0,
-          "cold_start_dps": 292331.0,
+          "obj": 18.10895,
+          "std_ttk": 2134613,
+          "std_steady": 2942568,
+          "exp_ttk": 2154848,
+          "exp_steady": 2915178,
+          "clear_dps": 854942,
+          "pack_clear_dps": 946069,
+          "multi_pack_dps": 804902.0,
+          "sparse_packs_dps": 212181.0,
+          "tough_rare_dps": 1538949.0,
+          "cold_start_dps": 266461.0,
           "setup_presses_per_10s": 2.92,
           "elemental_cyclone_source": "none",
           "map_cyclone_enhanced": true,
@@ -86220,16 +86193,16 @@
           "on_kill_cyc_radius_mult": 1.3784,
           "clear_cyc_inc_aoe_sustained": 90.0,
           "clear_cyc_radius_m_sustained_proxy": 3.03,
-          "wc_aoe_radius_mult": 1.183,
+          "wc_aoe_radius_mult": 0.837,
           "walk_ms": 29.6,
-          "cyc_ms": 30.9,
+          "cyc_ms": 30.3,
           "boss_combat_buttons": 7,
           "map_combat_buttons": 3,
           "life": 3146,
           "pmh": 5612,
           "emh": 12840,
           "cmh": 12583,
-          "pob_total_ehp_est": 20062.9,
+          "pob_total_ehp_est": 19121.4,
           "pinnacle_pen_ele_mh": 11464.0,
           "spirit": "97/162",
           "sockets": [
@@ -86238,7 +86211,7 @@
             "42961"
           ],
           "rejected_reason": "",
-          "pinnacle_pen_phys_mh": 5528.0,
+          "pinnacle_pen_phys_mh": 5486.0,
           "manual_actions": {
             "mapping": {
               "core_inputs": [
@@ -86254,8 +86227,8 @@
                 "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
               ],
               "passive_spirit_auras": [
-                "War Banner",
-                "Berserk"
+                "Herald of Blood",
+                "War Banner"
               ],
               "combat_button_count": 3,
               "ordinary_clear_button_count": 2,
@@ -86273,37 +86246,37 @@
                   "skill": "Infernal Cry",
                   "role": "warcry_empower",
                   "casts_48cyc": 26,
-                  "avg_cadence_s": 8.48
+                  "avg_cadence_s": 8.42
                 },
                 {
                   "skill": "War Banner",
                   "role": "glory_banner",
                   "casts_48cyc": 15,
-                  "avg_cadence_s": 14.7
+                  "avg_cadence_s": 14.6
                 },
                 {
                   "skill": "Sand Scour",
                   "role": "sand_stance_toggle",
                   "casts_48cyc": 48,
-                  "avg_cadence_s": 4.59
+                  "avg_cadence_s": 4.56
                 },
                 {
                   "skill": "Sandblast",
                   "role": "glory_sandstorm",
                   "casts_48cyc": 7,
-                  "avg_cadence_s": 31.5
+                  "avg_cadence_s": 31.28
                 },
                 {
                   "skill": "Engage",
                   "role": "Set III Dual Greentusk (Manifold Master) -> 3 Frenzy + Parried (+50% more Attack dmg for 3.75s)",
                   "casts_48cyc": 48,
-                  "avg_cadence_s": 4.59
+                  "avg_cadence_s": 4.56
                 }
               ],
               "setup_button_count": 5,
               "total_combat_buttons": 7,
               "weapon_swaps_per_boss_fight": 6,
-              "timeline_s_48cyc": 220.52,
+              "timeline_s_48cyc": 218.99,
               "wc_casts_48cyc": 48,
               "cyc_weaves_48cyc": 48,
               "flask_burden": "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
@@ -86326,8 +86299,8 @@
               "map_charge_route": "rd_kill"
             }
           },
-          "known_subtotal_div": 594.72,
-          "verified_snapshot_div": 383.35,
+          "known_subtotal_div": 562.3,
+          "verified_snapshot_div": 350.93,
           "modeled_jewels_div": 211.37,
           "whole_build_target_div": null,
           "early_to_mid_respec": null,
@@ -86337,17 +86310,17 @@
           "simple_adapted_old_tree": {
             "id": "simple_adapted_old_tree_chase",
             "legal": true,
-            "obj": 17.52357,
-            "std_ttk": 1192539,
-            "std_steady": 1408340,
-            "exp_ttk": 1192539,
-            "exp_steady": 1351196,
-            "clear_dps": 911691,
-            "pack_clear_dps": 984626,
-            "multi_pack_dps": 884729.0,
-            "sparse_packs_dps": 180769.0,
-            "tough_rare_dps": 1581799.0,
-            "cold_start_dps": 164290.0,
+            "obj": 17.27031,
+            "std_ttk": 960813,
+            "std_steady": 1196416,
+            "exp_ttk": 960813,
+            "exp_steady": 1217730,
+            "clear_dps": 854942,
+            "pack_clear_dps": 946069,
+            "multi_pack_dps": 804902.0,
+            "sparse_packs_dps": 212181.0,
+            "tough_rare_dps": 1538949.0,
+            "cold_start_dps": 143465.0,
             "setup_presses_per_10s": 2.92,
             "elemental_cyclone_source": "none",
             "map_cyclone_enhanced": false,
@@ -86359,16 +86332,16 @@
             "on_kill_cyc_radius_mult": 1.3784,
             "clear_cyc_inc_aoe_sustained": 90.0,
             "clear_cyc_radius_m_sustained_proxy": 3.03,
-            "wc_aoe_radius_mult": 1.183,
+            "wc_aoe_radius_mult": 0.837,
             "walk_ms": 29.6,
-            "cyc_ms": 30.9,
+            "cyc_ms": 30.3,
             "boss_combat_buttons": 5,
             "map_combat_buttons": 3,
             "life": 3146,
             "pmh": 5612,
             "emh": 12840,
             "cmh": 12583,
-            "pob_total_ehp_est": 20062.9,
+            "pob_total_ehp_est": 19121.4,
             "pinnacle_pen_ele_mh": 11464,
             "spirit": "97/162",
             "sockets": [
@@ -86392,8 +86365,8 @@
                   "Engage (Set III Dual Greentusk -> elite/rare/empty-charge Frenzy fallback)"
                 ],
                 "passive_spirit_auras": [
-                  "War Banner",
-                  "Berserk"
+                  "Herald of Blood",
+                  "War Banner"
                 ],
                 "combat_button_count": 3,
                 "ordinary_clear_button_count": 2,
@@ -86411,13 +86384,13 @@
                     "skill": "Infernal Cry",
                     "role": "warcry_empower",
                     "casts_48cyc": 24,
-                    "avg_cadence_s": 8.8
+                    "avg_cadence_s": 8.81
                   },
                   {
                     "skill": "War Banner",
                     "role": "glory_banner",
                     "casts_48cyc": 14,
-                    "avg_cadence_s": 15.09
+                    "avg_cadence_s": 15.1
                   },
                   {
                     "skill": "Engage",
@@ -86428,8 +86401,8 @@
                 ],
                 "setup_button_count": 3,
                 "total_combat_buttons": 5,
-                "weapon_swaps_per_boss_fight": 8,
-                "timeline_s_48cyc": 211.23,
+                "weapon_swaps_per_boss_fight": 10,
+                "timeline_s_48cyc": 211.4,
                 "wc_casts_48cyc": 48,
                 "cyc_weaves_48cyc": 48,
                 "flask_burden": "Mageblood auto-utility + manual Cradle of Blood before Worldcutter (emergency Life Flask only)"
@@ -86452,7 +86425,7 @@
                 "map_charge_route": "rd_kill"
               }
             },
-            "known_subtotal_div": 576.5,
+            "known_subtotal_div": 544.07,
             "specific_disqualifications": [
               "high_button_upkeep(5_boss_buttons)"
             ]
@@ -86770,7 +86743,7 @@
               "mean_interval_s": 4.523
             }
           },
-          "known_subtotal_div": 539.44,
+          "known_subtotal_div": 539.42,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -87100,7 +87073,7 @@
               "mean_interval_s": 4.523
             }
           },
-          "known_subtotal_div": 562.3,
+          "known_subtotal_div": 562.28,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -87430,7 +87403,7 @@
               "mean_interval_s": 4.5591
             }
           },
-          "known_subtotal_div": 562.29,
+          "known_subtotal_div": 562.27,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -87752,7 +87725,7 @@
               "mean_interval_s": 4.523
             }
           },
-          "known_subtotal_div": 562.3,
+          "known_subtotal_div": 562.28,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -88082,7 +88055,7 @@
               "mean_interval_s": 4.5226
             }
           },
-          "known_subtotal_div": 562.3,
+          "known_subtotal_div": 562.28,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -88404,7 +88377,7 @@
               "mean_interval_s": 4.5367
             }
           },
-          "known_subtotal_div": 539.42,
+          "known_subtotal_div": 539.4,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -88726,7 +88699,7 @@
               "mean_interval_s": 4.5367
             }
           },
-          "known_subtotal_div": 539.44,
+          "known_subtotal_div": 539.42,
           "known_subtotal_cap_div": null,
           "within_known_budget_gate": true,
           "simulation_passed": true,
@@ -88843,15 +88816,15 @@
         "final_metrics": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 18.102581648461605,
-          "objective": 18.102581648461605,
-          "boss_dps": 2128852,
-          "clear_dps": 850053,
+          "rank_score": 18.108954564948164,
+          "objective": 18.108954564948164,
+          "boss_dps": 2134613,
+          "clear_dps": 854942,
           "life": 3146.0,
           "ehp": 19121.4,
           "mapping_ehp_est": 19182.180038143677,
-          "spin_ms": 26.8,
-          "clear_margin": 171.1
+          "spin_ms": 30.3,
+          "clear_margin": 158.6
         },
         "before_progression": {
           "legal": true,
@@ -88872,18 +88845,18 @@
         "boss_metric": "min_std_exp_eff_dps_32m",
         "clear_metric": "clear_dps",
         "threshold_frac": 0.75,
-        "opt_boss_std": 2769666.0,
-        "opt_boss_std_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_wb_app_prolo|b1g1_wb_app_magni",
-        "opt_boss_exp": 2808530.0,
-        "opt_boss_exp_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_s_r1_heft|b1g1_wb_app_magni",
-        "opt_boss_min": 2769666.0,
-        "opt_boss_min_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_wb_app_prolo|b1g1_wb_app_magni",
-        "opt_clear": 1075389.0,
-        "opt_clear_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=wb_berserk_vit2|ev_anoint_polish=Temporal Mastery|c1g0_e_app_heavy|c1g1_wb_r1_prolo",
-        "pool_size": 9686
+        "opt_boss_std": 2790482.0,
+        "opt_boss_std_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_wb_app_magni",
+        "opt_boss_exp": 2808746.0,
+        "opt_boss_exp_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_iron_meg_hg|b1g0_wb_app_magni",
+        "opt_boss_min": 2790482.0,
+        "opt_boss_min_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_wb_app_magni",
+        "opt_clear": 1119465.0,
+        "opt_clear_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|rot=1btn_icry_sb|sp=dfb_wb_berserk|anoint_sweep=Cooked|ws1_asc0#0|c1g0_c_r3_ragef",
+        "pool_size": 7190
       },
       "fun_comfort_breakdown": {
-        "total": 166.5279,
+        "total": 166.242,
         "mobility_blink": 24.6636,
         "clear_feel": 32.0,
         "flashy_triggers": 38.5,
@@ -88892,9 +88865,9 @@
         "comfort_defense": 4.5712,
         "comfort_sustain": 11.28,
         "criteria_bonus": 36.0,
-        "dps_tiebreak": 0.5131,
-        "boss_ratio": 0.7707,
-        "clear_ratio": 0.795,
+        "dps_tiebreak": 0.2272,
+        "boss_ratio": 0.765,
+        "clear_ratio": 0.7637,
         "passes_floor": 1.0,
         "criteria_met_count": 6,
         "passes_fun_gate": 1.0,
@@ -88905,8 +88878,8 @@
         "criterion_E": 1.0,
         "criterion_F": 0.0,
         "criterion_G": 1.0,
-        "std_ratio": 0.7707,
-        "exp_ratio": 0.7673,
+        "std_ratio": 0.765,
+        "exp_ratio": 0.7672,
         "criteria": {
           "A": true,
           "B": true,
@@ -88935,28 +88908,40 @@
         ]
       },
       "ws1_clear_ascent": {
-        "probes": 222,
-        "exact": 0,
-        "rounds": 0,
+        "probes": 442,
+        "exact": 64,
+        "rounds": 1,
         "trajectory": [
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=wb_berserk_vit2|ev_anoint_polish=Temporal Mastery",
-            "clear_dps": 1053615.0,
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|rot=1btn_icry_sb|sp=dfb_wb_berserk|anoint_sweep=Cooked",
+            "clear_dps": 1033379.0,
             "removed": [],
             "added": []
+          },
+          {
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|rot=1btn_icry_sb|sp=dfb_wb_berserk|anoint_sweep=Cooked|ws1_asc0#5",
+            "clear_dps": 1048219.0,
+            "removed": [
+              "17340",
+              "62051"
+            ],
+            "added": [
+              "27108",
+              "43578"
+            ]
           }
         ],
-        "seed_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=wb_berserk_vit2|ev_anoint_polish=Temporal Mastery",
-        "seed_clear": 1053615.0,
-        "gear_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=wb_berserk_vit2|ev_anoint_polish=Temporal Mastery",
-        "gear_clear": 1053615.0,
+        "seed_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|rot=1btn_icry_sb|sp=dfb_wb_berserk|anoint_sweep=Cooked",
+        "seed_clear": 1033379.0,
+        "gear_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|rot=1btn_icry_sb|sp=dfb_wb_berserk|anoint_sweep=Cooked",
+        "gear_clear": 1033379.0,
         "comfort_seeds": [
-          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion",
-          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|orig|ev_clear_rd_cdr2_r3",
-          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=wb_berserk_vit2|ev_clear_rd_cdr2_r3",
-          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|clr=eviscerate|ruin_ws3gt|hs_cc2_rf2_sc_r3"
+          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2",
+          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|orig|ev_polish=hs_atalui_hc_vamp_rf2",
+          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|orig|ev_polish=hs_cc2_br2_hc_r3",
+          "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|orig|ev_polish=hs_cc2_br2_vamp_r3"
         ],
-        "comfort_trials": 4
+        "comfort_trials": 12
       },
       "fun_comfort_metrics": {
         "boss_dps": 2134613.0,
@@ -89009,7 +88994,7 @@
       },
       "fun_comfort_runner_ups": {
         "best_damage_first": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_saq_meg_hg|b1g0_wb_app_prolo|b1g1_e_r2_atalu",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|boss_ref_wb_sb_ws3_cof_bt_prec1_rare_iron_meg_hg|b1g0_e_r2_atalu",
           "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
           "bucket": "maa_2h",
           "asc_name": "Master at Arms",
@@ -89029,14 +89014,14 @@
             "F": false,
             "G": false
           },
-          "fun_comfort_total": 104.7464,
-          "std_eff_dps_32m": 2769666.0,
-          "exp_eff_dps_32m": 2803595.0,
-          "clear_dps": 839299.0,
-          "std_ratio": 1.0,
-          "exp_ratio": 0.9982,
-          "boss_min_ratio": 1.0,
-          "clear_ratio": 0.7805,
+          "fun_comfort_total": 105.9837,
+          "std_eff_dps_32m": 2766842.0,
+          "exp_eff_dps_32m": 2808746.0,
+          "clear_dps": 850010.0,
+          "std_ratio": 0.9915,
+          "exp_ratio": 1.0,
+          "boss_min_ratio": 0.9915,
+          "clear_ratio": 0.7593,
           "has_blink": false,
           "herald_verified": false,
           "flashy_triggers": [
@@ -89057,15 +89042,15 @@
           "clear_buttons": 2,
           "periodic_buff_buttons": 1,
           "boss_buttons": 7,
-          "cyc_radius_m": 9.72,
-          "cyc_ms_pct": -5.0,
-          "map_ms_pct": -5.0,
-          "pob_ehp_est": 18013.5,
+          "cyc_radius_m": 9.66,
+          "cyc_ms_pct": -7.7,
+          "map_ms_pct": -7.7,
+          "pob_ehp_est": 17598.2,
           "life": 3368.0,
-          "phys_mh": 6279.0
+          "phys_mh": 6224.0
         },
         "best_fun_comfort": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
           "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
           "bucket": "maa_2h",
           "asc_name": "Master at Arms",
@@ -89085,14 +89070,14 @@
             "F": false,
             "G": true
           },
-          "fun_comfort_total": 168.1686,
-          "std_eff_dps_32m": 2107277.0,
-          "exp_eff_dps_32m": 2134458.0,
-          "clear_dps": 849811.0,
-          "std_ratio": 0.7608,
-          "exp_ratio": 0.76,
-          "boss_min_ratio": 0.7608,
-          "clear_ratio": 0.7902,
+          "fun_comfort_total": 167.0254,
+          "std_eff_dps_32m": 2131183.0,
+          "exp_eff_dps_32m": 2142141.0,
+          "clear_dps": 854942.0,
+          "std_ratio": 0.7637,
+          "exp_ratio": 0.7627,
+          "boss_min_ratio": 0.7637,
+          "clear_ratio": 0.7637,
           "has_blink": false,
           "herald_verified": true,
           "flashy_triggers": [
@@ -89120,16 +89105,16 @@
           "clear_buttons": 2,
           "periodic_buff_buttons": 1,
           "boss_buttons": 7,
-          "cyc_radius_m": 9.77,
-          "cyc_ms_pct": 26.8,
+          "cyc_radius_m": 9.78,
+          "cyc_ms_pct": 30.3,
           "map_ms_pct": 36.3,
-          "pob_ehp_est": 20598.6,
+          "pob_ehp_est": 19632.0,
           "life": 3230.0,
-          "phys_mh": 5762.0
+          "phys_mh": 5707.0
         },
         "best_by_archetype": {
           "maa_2h": {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89149,14 +89134,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89184,12 +89169,12 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           "knight_2h": {
             "label": "p3:chase_knight_honourbound_life_ehp_bereks|knight_rep=knight_banner_chariot_crusade_squire_smark_maraketh",
@@ -89216,10 +89201,10 @@
             "std_eff_dps_32m": 623640.0,
             "exp_eff_dps_32m": 655314.0,
             "clear_dps": 148146.0,
-            "std_ratio": 0.2252,
+            "std_ratio": 0.2235,
             "exp_ratio": 0.2333,
-            "boss_min_ratio": 0.2252,
-            "clear_ratio": 0.1378,
+            "boss_min_ratio": 0.2235,
+            "clear_ratio": 0.1323,
             "has_blink": false,
             "herald_verified": false,
             "flashy_triggers": [
@@ -89276,10 +89261,10 @@
             "std_eff_dps_32m": 576408.0,
             "exp_eff_dps_32m": 582835.0,
             "clear_dps": 134684.0,
-            "std_ratio": 0.2081,
+            "std_ratio": 0.2066,
             "exp_ratio": 0.2075,
-            "boss_min_ratio": 0.2081,
-            "clear_ratio": 0.1252,
+            "boss_min_ratio": 0.2066,
+            "clear_ratio": 0.1203,
             "has_blink": false,
             "herald_verified": false,
             "flashy_triggers": [
@@ -89315,7 +89300,7 @@
         },
         "top_qualifying": [
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89335,14 +89320,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89370,15 +89355,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_c_r0_bruta",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_ic_drop1",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89398,14 +89383,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89433,15 +89418,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_c_r0_pure ",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_ic_app_effic",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89461,14 +89446,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89496,15 +89481,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_c_r0_heft",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_ic_r1_effic",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89524,14 +89509,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89559,15 +89544,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_ic_drop2",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_wb_r1_prolo",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89587,14 +89572,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89622,15 +89607,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_ic_app_effic",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_e_app_mobil",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89650,14 +89635,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89685,15 +89670,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_ic_r2_effic",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_e_app_effic",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89713,14 +89698,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89748,15 +89733,15 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           },
           {
-            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh|f1g3_wb_drop2",
+            "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2|f1g1_e_app_ances",
             "arch_id": "chase_cloak_bp_hinekora_mb_cj_arboots_br",
             "bucket": "maa_2h",
             "asc_name": "Master at Arms",
@@ -89776,14 +89761,14 @@
               "F": false,
               "G": true
             },
-            "fun_comfort_total": 168.1686,
-            "std_eff_dps_32m": 2107277.0,
-            "exp_eff_dps_32m": 2134458.0,
-            "clear_dps": 849811.0,
-            "std_ratio": 0.7608,
-            "exp_ratio": 0.76,
-            "boss_min_ratio": 0.7608,
-            "clear_ratio": 0.7902,
+            "fun_comfort_total": 167.0254,
+            "std_eff_dps_32m": 2131183.0,
+            "exp_eff_dps_32m": 2142141.0,
+            "clear_dps": 854942.0,
+            "std_ratio": 0.7637,
+            "exp_ratio": 0.7627,
+            "boss_min_ratio": 0.7637,
+            "clear_ratio": 0.7637,
             "has_blink": false,
             "herald_verified": true,
             "flashy_triggers": [
@@ -89811,30 +89796,30 @@
             "clear_buttons": 2,
             "periodic_buff_buttons": 1,
             "boss_buttons": 7,
-            "cyc_radius_m": 9.77,
-            "cyc_ms_pct": 26.8,
+            "cyc_radius_m": 9.78,
+            "cyc_ms_pct": 30.3,
             "map_ms_pct": 36.3,
-            "pob_ehp_est": 20598.6,
+            "pob_ehp_est": 19632.0,
             "life": 3230.0,
-            "phys_mh": 5762.0
+            "phys_mh": 5707.0
           }
         ]
       },
       "fun_comfort_archetype_coverage": {
         "pass2": {
           "maa_2h": {
-            "attempted": 10519,
-            "accepted": 9647,
-            "rejected": 872,
+            "attempted": 7936,
+            "accepted": 7151,
+            "rejected": 785,
             "top_rejection_reasons": {
               "attr_shortfall": 378,
-              "sustain_fail": 290,
-              "eval_error:Illegal support combination on Worldcutter: Hour": 62,
-              "tier_gate:chase Ele MH 12540 < floor 12800": 28,
+              "sustain_fail": 221,
+              "eval_error:Illegal support combination on Worldcutter: Hour": 40,
+              "tier_gate:chase Phys MH 5481 < floor 5500; chase Ele MH 12": 28,
               "tier_gate:chase Ele MH 12583 < floor 12800": 19,
               "uncapped_res": 17,
-              "tier_gate:chase Ele MH 12711 < floor 12800": 12,
-              "tier_gate:chase Life 2984 < floor 3050; chase Phys MH 5386": 10
+              "tier_gate:chase Life 2974 < floor 3050; chase Phys MH 5305": 10,
+              "tier_gate:chase Ele MH 12751 < floor 12800": 9
             }
           },
           "maa_gb": {
@@ -89852,7 +89837,7 @@
             "rejected": 7,
             "top_rejection_reasons": {
               "tier_gate:chase Life 2917 < floor 3050; chase Phys MH 5235": 6,
-              "tier_gate:chase Life 3011 < floor 3050; chase Ele MH 12288": 1
+              "tier_gate:chase Life 3000 < floor 3050; chase Ele MH 12244": 1
             }
           },
           "knight_gb": {
@@ -89872,7 +89857,7 @@
               "tier_gate:chase Life 2817 < floor 3050; chase Phys MH 5153": 1,
               "attr_shortfall": 1,
               "tier_gate:chase Life 2917 < floor 3050; chase Phys MH 5280": 1,
-              "tier_gate:chase Life 3021 < floor 3050; chase Ele MH 12333": 1
+              "tier_gate:chase Life 3011 < floor 3050; chase Ele MH 12288": 1
             }
           }
         },
@@ -90120,46 +90105,46 @@
       },
       "deep_audit_head_to_head": {
         "blade_plunge": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=blade_plunge_budget|pub_ca_wc2",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=blade_plunge_budget",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "blade_plunge",
-          "boss_std_dps": 2347687,
-          "boss_exp_dps": 2127905,
-          "clear_dps": 433546,
-          "boss_ratio": 0.768,
-          "clear_ratio": 0.403,
-          "fun_criteria_met": 3,
-          "fun_score": 99.12,
+          "boss_std_dps": 2219205,
+          "boss_exp_dps": 2238572,
+          "clear_dps": 377418,
+          "boss_ratio": 0.795,
+          "clear_ratio": 0.337,
+          "fun_criteria_met": 5,
+          "fun_score": 128.06,
           "life": 3368,
-          "pob_ehp_est": 19781,
-          "wc_channel_s": 1.789,
-          "wc_light_stun_chance_pct": 38.57,
-          "wc_effective_landing_mult": 0.7619,
-          "verified_div": 607.82
+          "pob_ehp_est": 19157,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 39.01,
+          "wc_effective_landing_mult": 0.7369,
+          "verified_div": 575.42
         },
         "coming_calamity": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|tech=coming_calamity_body",
           "hard_ok": false,
-          "passes_floor": true,
+          "passes_floor": false,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 2255423,
-          "boss_exp_dps": 2255423,
-          "clear_dps": 888117,
-          "boss_ratio": 0.814,
-          "clear_ratio": 0.826,
-          "fun_criteria_met": 4,
-          "fun_score": 113.91,
-          "life": 3360,
-          "pob_ehp_est": 15961,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 73.26,
+          "boss_std_dps": 2094366,
+          "boss_exp_dps": 2094366,
+          "clear_dps": 789220,
+          "boss_ratio": 0.751,
+          "clear_ratio": 0.705,
+          "fun_criteria_met": 6,
+          "fun_score": 141.95,
+          "life": 3350,
+          "pob_ehp_est": 15548,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 74.38,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 608.73
+          "verified_div": 576.3
         },
         "cyclone": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=seething_be_budget",
@@ -90168,61 +90153,61 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 2131839,
-          "boss_exp_dps": 1933043,
-          "clear_dps": 472633,
-          "boss_ratio": 0.698,
-          "clear_ratio": 0.439,
+          "boss_std_dps": 2164227,
+          "boss_exp_dps": 2198857,
+          "clear_dps": 469845,
+          "boss_ratio": 0.776,
+          "clear_ratio": 0.42,
           "fun_criteria_met": 4,
-          "fun_score": 119.94,
-          "life": 3368,
-          "pob_ehp_est": 19781,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 38.57,
-          "wc_effective_landing_mult": 0.7392,
-          "verified_div": 584.09
+          "fun_score": 118.26,
+          "life": 3358,
+          "pob_ehp_est": 19100,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 39.13,
+          "wc_effective_landing_mult": 0.736,
+          "verified_div": 551.62
         },
         "eviscerate": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
           "hard_ok": true,
           "passes_floor": true,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 2107277,
-          "boss_exp_dps": 2134458,
-          "clear_dps": 849811,
-          "boss_ratio": 0.761,
-          "clear_ratio": 0.79,
+          "boss_std_dps": 2131183,
+          "boss_exp_dps": 2142141,
+          "clear_dps": 854942,
+          "boss_ratio": 0.764,
+          "clear_ratio": 0.764,
           "fun_criteria_met": 6,
-          "fun_score": 168.17,
+          "fun_score": 167.03,
           "life": 3230,
-          "pob_ehp_est": 20599,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 74.05,
+          "pob_ehp_est": 19632,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 75.3,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 574.31
+          "verified_div": 574.28
         },
         "fangs_of_agnar": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=fangs_agnar_ws1_budget|pub_ca_wc2",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=fangs_agnar_ws1_budget",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "fangs_of_agnar",
-          "boss_std_dps": 2347687,
-          "boss_exp_dps": 2127905,
-          "clear_dps": 146324,
-          "boss_ratio": 0.768,
-          "clear_ratio": 0.136,
-          "fun_criteria_met": 3,
-          "fun_score": 100.83,
+          "boss_std_dps": 2219205,
+          "boss_exp_dps": 2238572,
+          "clear_dps": 127368,
+          "boss_ratio": 0.795,
+          "clear_ratio": 0.114,
+          "fun_criteria_met": 5,
+          "fun_score": 129.77,
           "life": 3368,
-          "pob_ehp_est": 19781,
-          "wc_channel_s": 1.789,
-          "wc_light_stun_chance_pct": 38.57,
-          "wc_effective_landing_mult": 0.7619,
-          "verified_div": 609.51
+          "pob_ehp_est": 19157,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 39.01,
+          "wc_effective_landing_mult": 0.7369,
+          "verified_div": 577.11
         },
         "infernal_step": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=infernal_step_budget",
@@ -90231,19 +90216,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_vaal_bs",
           "clear_skill_mode": "infernal_step",
-          "boss_std_dps": 2063244,
-          "boss_exp_dps": 1867880,
+          "boss_std_dps": 1688808,
+          "boss_exp_dps": 1688808,
           "clear_dps": 111335,
-          "boss_ratio": 0.674,
-          "clear_ratio": 0.104,
+          "boss_ratio": 0.605,
+          "clear_ratio": 0.099,
           "fun_criteria_met": 4,
-          "fun_score": 117.84,
+          "fun_score": 116.26,
           "life": 3158,
-          "pob_ehp_est": 18603,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 41.13,
-          "wc_effective_landing_mult": 0.7199,
-          "verified_div": 604.92
+          "pob_ehp_est": 18017,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 41.6,
+          "wc_effective_landing_mult": 0.7174,
+          "verified_div": 572.44
         },
         "knight_2h": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_knight=maraketh_daresso_hinekora",
@@ -90252,19 +90237,19 @@
           "asc_name": "Knight",
           "asc_preset": "knight_banner_chariot_crusade_squire_smark_maraketh",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1050568,
-          "boss_exp_dps": 1036222,
-          "clear_dps": 136520,
-          "boss_ratio": 0.374,
-          "clear_ratio": 0.127,
+          "boss_std_dps": 1064070,
+          "boss_exp_dps": 1071545,
+          "clear_dps": 137617,
+          "boss_ratio": 0.381,
+          "clear_ratio": 0.123,
           "fun_criteria_met": 4,
-          "fun_score": 141.93,
+          "fun_score": 140.66,
           "life": 3176,
-          "pob_ehp_est": 20257,
-          "wc_channel_s": 2.053,
-          "wc_light_stun_chance_pct": 83.78,
-          "wc_effective_landing_mult": 0.6415,
-          "verified_div": 593.38
+          "pob_ehp_est": 19307,
+          "wc_channel_s": 2.011,
+          "wc_light_stun_chance_pct": 85.15,
+          "wc_effective_landing_mult": 0.6482,
+          "verified_div": 560.91
         },
         "knight_honourbound": {
           "label": "p3:chase_knight_honourbound_life_ehp_bereks|knight_rep=knight_honourbound_banner_chariot_squire_smark_ezomyte",
@@ -90276,8 +90261,8 @@
           "boss_std_dps": 577093,
           "boss_exp_dps": 585705,
           "clear_dps": 134885,
-          "boss_ratio": 0.208,
-          "clear_ratio": 0.125,
+          "boss_ratio": 0.207,
+          "clear_ratio": 0.12,
           "fun_criteria_met": 4,
           "fun_score": 130.61,
           "life": 3155,
@@ -90288,25 +90273,25 @@
           "verified_div": 352.58
         },
         "rain_of_steel": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|tech=rain_of_steel_supp",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|tech=seething_ros_spirit",
           "hard_ok": true,
           "passes_floor": false,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 1786071,
-          "boss_exp_dps": 1576337,
-          "clear_dps": 899565,
-          "boss_ratio": 0.569,
-          "clear_ratio": 0.837,
-          "fun_criteria_met": 6,
-          "fun_score": 156.71,
+          "boss_std_dps": 1567593,
+          "boss_exp_dps": 1581630,
+          "clear_dps": 878679,
+          "boss_ratio": 0.562,
+          "clear_ratio": 0.785,
+          "fun_criteria_met": 4,
+          "fun_score": 130.13,
           "life": 3230,
-          "pob_ehp_est": 20599,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 74.05,
+          "pob_ehp_est": 19632,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 75.3,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 596.95
+          "verified_div": 563.63
         },
         "seething_metal": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=seething_be_budget",
@@ -90315,19 +90300,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 2131839,
-          "boss_exp_dps": 1933043,
-          "clear_dps": 472633,
-          "boss_ratio": 0.698,
-          "clear_ratio": 0.439,
+          "boss_std_dps": 2164227,
+          "boss_exp_dps": 2198857,
+          "clear_dps": 469845,
+          "boss_ratio": 0.776,
+          "clear_ratio": 0.42,
           "fun_criteria_met": 4,
-          "fun_score": 119.94,
-          "life": 3368,
-          "pob_ehp_est": 19781,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 38.57,
-          "wc_effective_landing_mult": 0.7392,
-          "verified_div": 584.09
+          "fun_score": 118.26,
+          "life": 3358,
+          "pob_ehp_est": 19100,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 39.13,
+          "wc_effective_landing_mult": 0.736,
+          "verified_div": 551.62
         },
         "the_taming": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=the_taming_budget_pbm",
@@ -90336,19 +90321,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 806288,
-          "boss_exp_dps": 709649,
-          "clear_dps": 177544,
+          "boss_std_dps": 741685,
+          "boss_exp_dps": 714866,
+          "clear_dps": 178120,
           "boss_ratio": 0.256,
-          "clear_ratio": 0.165,
+          "clear_ratio": 0.159,
           "fun_criteria_met": 6,
-          "fun_score": 154.35,
-          "life": 3294,
-          "pob_ehp_est": 26649,
-          "wc_channel_s": 2.227,
-          "wc_light_stun_chance_pct": 31.3,
-          "wc_effective_landing_mult": 0.775,
-          "verified_div": 607.04
+          "fun_score": 152.89,
+          "life": 3261,
+          "pob_ehp_est": 26396,
+          "wc_channel_s": 2.178,
+          "wc_light_stun_chance_pct": 31.61,
+          "wc_effective_landing_mult": 0.7857,
+          "verified_div": 574.57
         },
         "wake_of_destruction": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_skill=wake_destruction_budget_pbm",
@@ -90357,19 +90342,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 901948,
-          "boss_exp_dps": 799207,
-          "clear_dps": 178622,
-          "boss_ratio": 0.289,
-          "clear_ratio": 0.166,
+          "boss_std_dps": 765912,
+          "boss_exp_dps": 771776,
+          "clear_dps": 177840,
+          "boss_ratio": 0.274,
+          "clear_ratio": 0.159,
           "fun_criteria_met": 5,
-          "fun_score": 140.63,
-          "life": 3272,
-          "pob_ehp_est": 23504,
-          "wc_channel_s": 2.227,
-          "wc_light_stun_chance_pct": 33.63,
-          "wc_effective_landing_mult": 0.7475,
-          "verified_div": 603.88
+          "fun_score": 139.15,
+          "life": 3239,
+          "pob_ehp_est": 23281,
+          "wc_channel_s": 2.178,
+          "wc_light_stun_chance_pct": 33.97,
+          "wc_effective_landing_mult": 0.758,
+          "verified_div": 571.41
         },
         "warband_brinerot": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_warband=brinerot_rep",
@@ -90378,19 +90363,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_brinerot_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1082368,
-          "boss_exp_dps": 937154,
-          "clear_dps": 92015,
-          "boss_ratio": 0.338,
-          "clear_ratio": 0.086,
+          "boss_std_dps": 952491,
+          "boss_exp_dps": 957745,
+          "clear_dps": 90605,
+          "boss_ratio": 0.341,
+          "clear_ratio": 0.081,
           "fun_criteria_met": 3,
-          "fun_score": 113.8,
+          "fun_score": 113.42,
           "life": 3244,
           "pob_ehp_est": 23144,
-          "wc_channel_s": 2.227,
+          "wc_channel_s": 2.178,
           "wc_light_stun_chance_pct": 35.87,
-          "wc_effective_landing_mult": 0.7293,
-          "verified_div": 589.92
+          "wc_effective_landing_mult": 0.7421,
+          "verified_div": 557.44
         },
         "warband_mutewind": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_warband=mutewind_rep",
@@ -90399,19 +90384,19 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_mutewind_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1082368,
-          "boss_exp_dps": 937154,
-          "clear_dps": 92015,
-          "boss_ratio": 0.338,
-          "clear_ratio": 0.086,
+          "boss_std_dps": 952491,
+          "boss_exp_dps": 957745,
+          "clear_dps": 90605,
+          "boss_ratio": 0.341,
+          "clear_ratio": 0.081,
           "fun_criteria_met": 3,
-          "fun_score": 113.8,
+          "fun_score": 113.42,
           "life": 3244,
           "pob_ehp_est": 23144,
-          "wc_channel_s": 2.227,
+          "wc_channel_s": 2.178,
           "wc_light_stun_chance_pct": 35.87,
-          "wc_effective_landing_mult": 0.7293,
-          "verified_div": 589.92
+          "wc_effective_landing_mult": 0.7421,
+          "verified_div": 557.44
         },
         "warband_redblade": {
           "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|bespoke_warband=redblade_rep",
@@ -90420,53 +90405,53 @@
           "asc_name": "Master at Arms",
           "asc_preset": "maa_redblade_warband_malice",
           "clear_skill_mode": "cyclone",
-          "boss_std_dps": 1082368,
-          "boss_exp_dps": 937154,
-          "clear_dps": 92015,
-          "boss_ratio": 0.338,
-          "clear_ratio": 0.086,
+          "boss_std_dps": 952491,
+          "boss_exp_dps": 957745,
+          "clear_dps": 90605,
+          "boss_ratio": 0.341,
+          "clear_ratio": 0.081,
           "fun_criteria_met": 3,
-          "fun_score": 113.8,
+          "fun_score": 113.42,
           "life": 3244,
           "pob_ehp_est": 23144,
-          "wc_channel_s": 2.227,
+          "wc_channel_s": 2.178,
           "wc_light_stun_chance_pct": 35.87,
-          "wc_effective_landing_mult": 0.7293,
-          "verified_div": 589.92
+          "wc_effective_landing_mult": 0.7421,
+          "verified_div": 557.44
         },
         "ws3_greentusk": {
-          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
+          "label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
           "hard_ok": true,
           "passes_floor": true,
           "asc_name": "Master at Arms",
           "asc_preset": "malice_ruin_karui_bs",
           "clear_skill_mode": "eviscerate",
-          "boss_std_dps": 2107277,
-          "boss_exp_dps": 2134458,
-          "clear_dps": 849811,
-          "boss_ratio": 0.761,
-          "clear_ratio": 0.79,
+          "boss_std_dps": 2131183,
+          "boss_exp_dps": 2142141,
+          "clear_dps": 854942,
+          "boss_ratio": 0.764,
+          "clear_ratio": 0.764,
           "fun_criteria_met": 6,
-          "fun_score": 168.17,
+          "fun_score": 167.03,
           "life": 3230,
-          "pob_ehp_est": 20599,
-          "wc_channel_s": 1.988,
-          "wc_light_stun_chance_pct": 74.05,
+          "pob_ehp_est": 19632,
+          "wc_channel_s": 1.949,
+          "wc_light_stun_chance_pct": 75.3,
           "wc_effective_landing_mult": 0.65,
-          "verified_div": 574.31
+          "verified_div": 574.28
         }
       },
       "fun_comfort_selection_meta": {
-        "winner_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|cyc_polish=Rage III->Sevira's Devotion|f1g0_w_r1_rakia|f1g1_c_r4_rage |f1g2_e_r4_heigh",
-        "pool_total": 10120,
-        "pool_hard_ok": 9669,
-        "pool_passing_floor": 3013,
-        "pool_passing_fun_gate": 8595,
-        "pool_passing_both": 3012,
+        "winner_label": "refined_incumbent:chase_cloak_bp_hinekora_mb_cj_arboots_br|sp=hob_wb_vit2|f1g0_wb_drop2",
+        "pool_total": 7559,
+        "pool_hard_ok": 7173,
+        "pool_passing_floor": 1135,
+        "pool_passing_fun_gate": 6147,
+        "pool_passing_both": 1135,
         "round2_anoint_sweep": 1907,
-        "round2_cyc_polish": 682,
-        "round3_ws1_clear": 5,
-        "elapsed_s": 109.98
+        "round2_cyc_polish": 631,
+        "round3_ws1_clear": 77,
+        "elapsed_s": 120.94
       },
       "final_anoints": {
         "checked": 938,
@@ -90479,28 +90464,28 @@
         "before": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 18.102581648461605,
-          "objective": 18.102581648461605,
-          "boss_dps": 2128852,
-          "clear_dps": 850053,
+          "rank_score": 18.108954564948164,
+          "objective": 18.108954564948164,
+          "boss_dps": 2134613,
+          "clear_dps": 854942,
           "life": 3146.0,
           "ehp": 19121.4,
           "mapping_ehp_est": 19182.180038143677,
-          "spin_ms": 26.8,
-          "clear_margin": 171.1
+          "spin_ms": 30.3,
+          "clear_margin": 158.6
         },
         "after": {
           "legal": true,
           "deficit": 0.0,
-          "rank_score": 18.102581648461605,
-          "objective": 18.102581648461605,
-          "boss_dps": 2128852,
-          "clear_dps": 850053,
+          "rank_score": 18.108954564948164,
+          "objective": 18.108954564948164,
+          "boss_dps": 2134613,
+          "clear_dps": 854942,
           "life": 3146.0,
           "ehp": 19121.4,
           "mapping_ehp_est": 19182.180038143677,
-          "spin_ms": 26.8,
-          "clear_margin": 171.1
+          "spin_ms": 30.3,
+          "clear_margin": 158.6
         },
         "selected": {
           "sword_base": "Greatsword",
@@ -90619,9 +90604,7 @@
           "clear_dps": 963070.0
         }
       ]
-    },
-    "special_variants_adopted": [],
-    "pob_ehp_est": 19121.4
+    }
   },
   "campaign_stages": {
     "acts": {
@@ -101695,13 +101678,13 @@
         }
       }
     },
-    "max_workers": 48,
-    "elapsed_seconds": 380.4
+    "max_workers": 32,
+    "elapsed_seconds": 390.9
   },
   "pob2_verified_ehp": {
     "late": 12729.404260091631,
     "chase": 19915.604620042974,
-    "gameplay_sha256": "3a4eef5e09250eede8f98522e3ef73b9d1e33fd3c44c708c1257947e901fbb17",
+    "gameplay_sha256": "4958d6aff7f3f6da3972b132cab54753446bba2a4284099db1a69fec5f9a7e82",
     "pob2_version": "0.26.0",
     "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Clear gated)",
     "late_ws1_cyclone": 12598.72442167725,

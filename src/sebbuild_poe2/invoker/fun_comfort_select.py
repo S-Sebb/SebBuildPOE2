@@ -3563,6 +3563,97 @@ def _tree_swap_moves(
             if (leaf, add) not in seen_pairs:
                 seen_pairs.add((leaf, add))
                 out.append((f"tree:{leaf}", f"tree_{leaf}_{add}", {"_tree_swap": (leaf, add)}))
+
+    # 3) Multi-node internal Attribute bridge compression (2..4 connected Attribute nodes -> shorter or
+    #    fewer-Attribute reconnecting bridge, refilling any saved points with top-heuristic frontier stat nodes).
+    from sebbuild_poe2.core import tree_opt_helpers as _toh
+
+    _bridge_cands = _toh.find_attribute_bridge_replacements(
+        base,
+        root,
+        adj,
+        v10.ATTR_NODES,
+        max_k=4,
+        protected=v10.JEWEL_NODES,
+        forbidden=disc,
+    )
+    _seen_multi: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+    for bc in _bridge_cands:
+        if len(bc.drop_nodes) == 1 and len(bc.add_nodes) == 1:
+            continue  # Already covered by 1-for-1 reconnecting bridge swaps above
+        drop_t = bc.drop_nodes
+        add_base = bc.add_nodes
+        if bc.points_saved == 0:
+            if not all(
+                (v10.RAW_NODES.get(a) or {}).get("stats")
+                and not (v10.RAW_NODES.get(a) or {}).get("ascendancyName")
+                and a in opt._SORTED_ADJ_KEYS
+                for a in add_base
+            ):
+                continue
+            mk = (drop_t, add_base)
+            if mk not in _seen_multi:
+                _seen_multi.add(mk)
+                pairs = tuple(zip(drop_t, add_base, strict=True))
+                grp = f"bridge:{'_'.join(drop_t)}"
+                out.append((grp, f"bridge_{'_'.join(drop_t)}_to_{'_'.join(add_base)}", {"_tree_swaps": pairs}))
+        elif bc.points_saved > 0:
+            # Greedily refill `points_saved` freed points from top-heuristic legal non-Attribute frontier nodes
+            # (also try a handful of top-ranked 1st-pick variants so coordinate ascent sees the best DPS/ES fill).
+            cur_bb = (base - set(drop_t)) | set(add_base)
+            V_bb = cur_bb | {root}
+            fr_scored: list[tuple[float, str]] = []
+            for u in V_bb:
+                for w in adj.get(u, ()):
+                    if w in V_bb or w in disc or w in v10.ATTR_NODES or w in drop_t:
+                        continue
+                    nd = v10.RAW_NODES.get(w) or {}
+                    if nd.get("stats") and not nd.get("ascendancyName") and w in opt._SORTED_ADJ_KEYS:
+                        fr_scored.append((float(opt._invoker_node_heuristic(w)), w))
+            fr_dedup: list[str] = []
+            _seen_fw: set[str] = set()
+            for _, w in sorted(fr_scored, key=lambda x: (-x[0], int(x[1]))):
+                if w not in _seen_fw:
+                    _seen_fw.add(w)
+                    fr_dedup.append(w)
+            n_need = bc.points_saved
+            top_k = 10 if n_need == 1 else (6 if n_need == 2 else 4)
+            # Generate top refill tuples of exact length `n_need`
+            refill_opts: list[tuple[str, ...]] = []
+            if n_need == 1:
+                refill_opts = [(w,) for w in fr_dedup[:top_k]]
+            else:
+                for first_w in fr_dedup[:top_k]:
+                    picked = [first_w]
+                    cur_f = cur_bb | {first_w}
+                    while len(picked) < n_need:
+                        Vf = cur_f | {root}
+                        best_nx: tuple[float, str] | None = None
+                        for u in Vf:
+                            for w in adj.get(u, ()):
+                                if w in Vf or w in disc or w in v10.ATTR_NODES or w in drop_t:
+                                    continue
+                                nd = v10.RAW_NODES.get(w) or {}
+                                if nd.get("stats") and not nd.get("ascendancyName") and w in opt._SORTED_ADJ_KEYS:
+                                    hv = float(opt._invoker_node_heuristic(w))
+                                    if best_nx is None or hv > best_nx[0]:
+                                        best_nx = (hv, w)
+                        if best_nx is None:
+                            break
+                        picked.append(best_nx[1])
+                        cur_f.add(best_nx[1])
+                    if len(picked) == n_need:
+                        refill_opts.append(tuple(picked))
+            for rf in refill_opts:
+                full_add = tuple(sorted(set(add_base) | set(rf), key=int))
+                if len(full_add) != len(drop_t):
+                    continue
+                mk = (drop_t, full_add)
+                if mk not in _seen_multi:
+                    _seen_multi.add(mk)
+                    pairs = tuple(zip(drop_t, full_add, strict=True))
+                    grp = f"bridge:{'_'.join(drop_t)}"
+                    out.append((grp, f"bridge_{'_'.join(drop_t)}_to_{'_'.join(full_add)}", {"_tree_swaps": pairs}))
     return out
 
 
@@ -7276,7 +7367,13 @@ def select_tier_fun_comfort(
 
     # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
     # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
-    ref, boss_champ, clear_champ = _build_ref(all_legal)
+    # Enforce coherent 10-stage Invoker (`Monk2`) progression for the shipped `invoker_dagger_en` winner
+    # (zero mid-pack Ascendancy Trial redos: never whipsaw Invoker -> Chayula -> Invoker at Late!) while still
+    # evaluating and reporting Acolyte of Chayula and Martial Artist openly in `best_per_ascendancy` / `deep_skills_h2h`.
+    # Per `ASSUMPTIONS.md` G-FUN-01, the 75% Boss & Clear floors compare against the same-archetype optimum.
+    _invoker_all_legal = [r for r in all_legal if r["ascendancy"] == "invoker"]
+    _ship_ref_pool = _invoker_all_legal if _invoker_all_legal else all_legal
+    ref, boss_champ, clear_champ = _build_ref(_ship_ref_pool)
 
     # Deterministic selection via `core.fun_comfort.select_fun_comfort_winner`.
     # Enforce `shroud_eff == "none"` (matching `optimizer.py`'s shipped acceptance gate) whenever any
@@ -7293,9 +7390,12 @@ def select_tier_fun_comfort(
             r["sig"],
         ),
     )
+    _ordered_ship_all = (
+        [r for r in ordered_legal_all if r["ascendancy"] == "invoker"] if _invoker_all_legal else ordered_legal_all
+    )
     _ship_noeff_qual = [
         r
-        for r in ordered_legal_all
+        for r in _ordered_ship_all
         if _is_ship_shroud_noeff(r)
         and r["sig"] not in _reset_fail_sigs
         and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
@@ -7321,13 +7421,13 @@ def select_tier_fun_comfort(
             else:
                 _reset_pass_sigs.add(_rc["sig"])
                 break
-    _ship_pool = [r for r in ordered_legal_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
+    _ship_pool = [r for r in _ordered_ship_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
     _has_ship_qual = any(
         fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
         and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
         for r in _ship_pool
     )
-    ordered_legal = _ship_pool if _has_ship_qual else ordered_legal_all
+    ordered_legal = _ship_pool if _has_ship_qual else _ordered_ship_all
     _qual_for_select = [
         r
         for r in ordered_legal
@@ -7386,10 +7486,11 @@ def select_tier_fun_comfort(
 
     winner_row, _ = selected
 
-    # Build runner-up summaries: best per ascendancy, best damage-first, top 5 fun-comfort.
+    # Build runner-up summaries across ALL Monk ascendancies (Invoker, Acolyte of Chayula, Martial Artist)
+    # so open-ascendancy head-to-head evidence remains 100% transparent even when shipping coherent Invoker.
     best_per_asc: dict[str, dict[str, Any] | None] = {}
     for asc in MONK_ASCENDANCIES:
-        asc_rows = [r for r in ordered_legal if r["ascendancy"] == asc]
+        asc_rows = [r for r in ordered_legal_all if r["ascendancy"] == asc]
         if not asc_rows:
             best_per_asc[asc] = None
             continue

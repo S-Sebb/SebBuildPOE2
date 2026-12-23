@@ -732,6 +732,7 @@ def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
     base["extra_spirit_buff"] = "none"
     base["use_wind_dancer"] = False
     base["use_ghost_dance"] = False
+    base["use_mana_remnants"] = False
     base["precision_tier"] = 0
     assert "52448" in set(base["asc_nodes"])  # Stale EE node
     r_ee = opt._eval_endgame_record_on_tmap(base, "early", base.get("travel_map"), detailed=True, skip_diagnostics=True)

@@ -1645,6 +1645,7 @@ def optimize_chase_profile(
             opt_targets=pool[8:40],
             min_jewel_sockets=2 if tier != "chase" else 3,
             jewel_socket_ids=sockets[:8],
+            attribute_nodes=v10.ATTR_NODES,
         )
 
     def _eval(nset: set[str]) -> float:
@@ -2050,20 +2051,22 @@ def _generate_socket_jewel_candidates(
     seen_keys: set[str] = {json.dumps(v7sim.serialize_jewel(out[0][0]), sort_keys=True)}
     if tier.strip().lower() != "early":
         sap_pool = je.load_standard_rare_jewel_pool()["Sapphire"]
-        sustain_mods = []
-        for mk, atype in (("inc_es", "prefix"), ("inc_crit_dmg", "suffix"), ("mana_regen_pct", "suffix")):
-            sp_m = sap_pool[je.canonical_rare_jewel_stat_key(mk)]
-            mv = toh.realistic_roll_value(sp_m.min_val, sp_m.max_val, tier.strip().lower())
-            sustain_mods.append(
-                je.RareJewelMod(mk, mv, atype, roll_quality=je.compute_rare_mod_roll_quality("Sapphire", mk, mv))
-            )
-        sustain_sap = je.recompute_standard_rare_jewel(
-            je.StandardRareJewel("Sapphire", str(socket_nid), tuple(sustain_mods))
-        )
-        skey = json.dumps(v7sim.serialize_jewel(sustain_sap), sort_keys=True)
-        if skey not in seen_keys:
-            seen_keys.add(skey)
-            out.append((sustain_sap, ()))
+        for extra_tpl in (
+            (("inc_es", "prefix"), ("inc_crit_dmg", "suffix"), ("mana_regen_pct", "suffix")),
+            (("inc_es", "prefix"), ("inc_dagger", "prefix"), ("inc_crit_dmg", "suffix")),
+        ):
+            t_mods = []
+            for mk, atype in extra_tpl:
+                sp_m = sap_pool[je.canonical_rare_jewel_stat_key(mk)]
+                mv = toh.realistic_roll_value(sp_m.min_val, sp_m.max_val, tier.strip().lower())
+                t_mods.append(
+                    je.RareJewelMod(mk, mv, atype, roll_quality=je.compute_rare_mod_roll_quality("Sapphire", mk, mv))
+                )
+            t_sap = je.recompute_standard_rare_jewel(je.StandardRareJewel("Sapphire", str(socket_nid), tuple(t_mods)))
+            skey = json.dumps(v7sim.serialize_jewel(t_sap), sort_keys=True)
+            if skey not in seen_keys:
+                seen_keys.add(skey)
+                out.append((t_sap, ()))
     for jw in raw_map.get(str(socket_nid), []):
         key = json.dumps(v7sim.serialize_jewel(jw), sort_keys=True)
         if key in seen_keys:

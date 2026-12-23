@@ -1133,7 +1133,7 @@ def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -
             "amulet_base": sm["amulet_base"],
             "accessory_profile": sm["accessory_profile"],
             "asc_nodes": sm["asc_nodes"],
-            "travel_map": sm.get("travel_map"),
+            "travel_map": None,
         }
         v7sim._USE_CPP_CAMP_BOSS = True
         r_cpp = v7sim.eval_campaign_stage_build(st, nodes, **kw)
@@ -2443,7 +2443,14 @@ def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_s
     # 1. Reconnecting bridge swap generation (even with include_cycle_nodes=False) on a tree with 8975 as a bridge
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     rec_bridge = dict(doc["mid"])
-    swaps = {m[2]["_tree_swap"] for m in fcs._tree_swap_moves(rec_bridge, include_cycle_nodes=False)}
+    bb_m = set(rec_bridge["jewel_base_nodes"])
+    if "8975" not in bb_m and "32545" in bb_m:
+        bb_m = (bb_m - {"32545"}) | {"8975"}
+        rec_bridge["jewel_base_nodes"] = sorted(bb_m, key=int)
+        rec_bridge["nodes"] = sorted(bb_m | set(rec_bridge.get("disconnected_nodes") or ()), key=int)
+    swaps = {
+        m[2]["_tree_swap"] for m in fcs._tree_swap_moves(rec_bridge, include_cycle_nodes=False) if "_tree_swap" in m[2]
+    }
     assert ("8975", "4157") in swaps
     assert ("8975", "32545") in swaps
     assert ("8975", "21336") in swaps

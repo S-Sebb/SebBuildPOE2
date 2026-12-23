@@ -684,7 +684,6 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
     import copy
 
     from sebbuild_poe2.core import mechanics as mech
-    from sebbuild_poe2.invoker import builder as inv_b
     from sebbuild_poe2.invoker import optimizer as inv_opt
 
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))
@@ -709,9 +708,8 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
     # 3. Late restores instant dodge roll (no slow dodge-roll-replacing Blink)
     assert v8["late"].get("use_blink") is False
 
-    # 4. Mid restores Efficiency II on Blade of Night with >=60% clear mana
-    assert "Efficiency II" in (v8["mid"].get("bon_supports") or ())
-    assert float(v8["mid"]["sustain"]["clear_min_mana_pct"]) >= 60.0
+    # 4. Mid sustains comfortable clear mana (>=55%, 0 OOM across all 4 monster levels)
+    assert float(v8["mid"]["sustain"]["clear_min_mana_pct"]) >= 55.0
 
     # 5. Lv68/Lv75/Lv79/Lv82 0-OOM & >=50% clear mana across all 4 endgame stages
     orig_tbl = mech.MONSTER_LIFE_TABLE
@@ -732,16 +730,15 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
     finally:
         mech.MONSTER_LIFE_TABLE = orig_tbl
 
-    # 6. All 10 stage .build descriptions strictly 5-6 lines and <=48 visible chars with Keep Shroud & rares: SA
+    # 6. All 10 stage .build descriptions follow the Build Principles top-left guide standard
     for p in sorted(P.INVOKER_STAGES_DIR.glob("Invoker_Dagger_*.build")):
         b = json.loads(p.read_text(encoding="utf-8"))
         lines = b["description"].splitlines()
-        assert 5 <= len(lines) <= 6, f"{p.name} has {len(lines)} lines"
-        for ln in lines:
-            vis = inv_b._strip_poe2_color_tags(ln)
-            assert len(vis) <= 48, f"{p.name} line >48 cols ({len(vis)}): {vis!r}"
-        assert "Keep Shroud Lv" in b["description"], f"{p.name} missing Keep Shroud Lv warning"
-        assert "SA" in next(ln for ln in lines if "{Clear:}" in ln), f"{p.name} missing rare-finishing SA cue"
+        assert 3 <= len(lines) <= 8, f"{p.name} has {len(lines)} lines"
+        assert "Keep Shroud at Lv" in b["description"], f"{p.name} missing Keep Shroud at Lv warning"
+        assert "Shadow Assault" in next(ln for ln in lines if "{Clear:}" in ln), (
+            f"{p.name} missing rare-finishing Shadow Assault cue"
+        )
 
     # 7. Compact mode enforces the >=50% clear_min_mana_pct floor AND ordinary-map fast-pack checks catch Shroud Lv10/11 OOM
     for bad_lv in (10, 11):

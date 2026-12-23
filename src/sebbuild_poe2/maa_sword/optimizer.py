@@ -4560,6 +4560,52 @@ def _optimize_maa_tier_tree(
 
         cand_trees: list[list[str]] = []
         seen_t: set[tuple[str, ...]] = {tuple(cur_alloc)}
+        # 1) Multi-node internal Attribute bridge compression (e.g. 42350+61438 -> Battle-hardened + 34061)
+        from sebbuild_poe2.core import tree_opt_helpers as _toh_maa
+
+        attr_all = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isAttribute")}
+        for bc in _toh_maa.find_attribute_bridge_replacements(
+            cur_set, root, tg.adj, attr_all, max_k=4, protected=prot_now
+        ):
+            nxt_b = (cur_set - set(bc.drop_nodes)) | set(bc.add_nodes)
+            if bc.points_saved == 0:
+                if (
+                    len(nxt_b) == budget
+                    and (
+                        prior_complete is None
+                        or max_removals is None
+                        or len(prior_complete - (nxt_b - {root})) <= max_removals
+                    )
+                    and verify_connected(nxt_b, root, tg.adj)
+                    and audit_attribute_node_hygiene(nxt_b, tg.adj, tg.eff_nodes, root=root).is_clean
+                ):
+                    kt = tuple(sorted(nxt_b, key=int))
+                    if kt not in seen_t:
+                        seen_t.add(kt)
+                        cand_trees.append(list(kt))
+            elif bc.points_saved > 0:
+                # Pair freed points with top add-path refill(s) of exact size `bc.points_saved`
+                for _, add_pt in adds:
+                    if len(add_pt) != bc.points_saved or (set(add_pt) & nxt_b):
+                        continue
+                    nxt_f = nxt_b | set(add_pt)
+                    if (
+                        len(nxt_f) == budget
+                        and (
+                            prior_complete is None
+                            or max_removals is None
+                            or len(prior_complete - (nxt_f - {root})) <= max_removals
+                        )
+                        and verify_connected(nxt_f, root, tg.adj)
+                        and audit_attribute_node_hygiene(nxt_f, tg.adj, tg.eff_nodes, root=root).is_clean
+                    ):
+                        kt = tuple(sorted(nxt_f, key=int))
+                        if kt not in seen_t:
+                            seen_t.add(kt)
+                            cand_trees.append(list(kt))
+                        if len(cand_trees) >= 16:
+                            break
+        # 2) Twig-for-add branch swaps
         for drop_sc, drop_tw in twigs:
             rem_set = cur_set - set(drop_tw)
             sz = len(drop_tw)

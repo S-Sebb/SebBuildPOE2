@@ -2456,13 +2456,13 @@ def test_deep_audit_r1_engage_separate_armour_leech_clear_rage3_and_true_boss_fl
         ("Engage", ["Rapid Attacks II", "Rage III"], ""),
     ]
     g_dar = B._build_stage_guide_zh(9, sbar_wb_dar, end_r=late, sp_cap=100)
-    assert "滿50榮耀放戰旗" in g_dar and "滿100榮耀放戰旗" not in g_dar
+    assert "滿 50 榮耀放戰旗" in g_dar and "滿 100 榮耀放戰旗" not in g_dar
     sbar_wb_plain = [
         (sk, ["Prolonged Duration II", "Magnified Area II"] if sk == "War Banner" else sups, note)
         for sk, sups, note in sbar_wb_dar
     ]
     g_plain = B._build_stage_guide_zh(9, sbar_wb_plain, end_r=late, sp_cap=100)
-    assert "滿100榮耀放戰旗" in g_plain
+    assert "滿 100 榮耀放戰旗" in g_plain
 
     # Chase `Zerphi's Infamy` on Sandblast must still surface 150-Glory text even when Meginord's Pride is on Worldcutter!
     sbar_chase_zerphi = [
