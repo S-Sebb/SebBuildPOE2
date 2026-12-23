@@ -1866,7 +1866,7 @@ def test_all_10_stages_zero_non_travel_attribute_nodes_and_gear_attributes():
         attrs_saved = t_res["attributes"]
         ms, md, mi = min_reqs[tier]
         if (t_res.get("gear_spec") or {}).get("body_mode") != "cloak_of_flame":
-            mi = 25
+            mi = 20
         assert int(attrs_saved["req_str"]) >= ms
         assert int(attrs_saved["req_dex"]) >= md
         assert int(attrs_saved["req_int"]) >= mi

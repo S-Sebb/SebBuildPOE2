@@ -215,6 +215,7 @@ class _PyJointTirelessImpaleTracker:
         max_stacks: float = 20.0,
         max_states: int = 0,
         impale_magnitude_pct: float = 0.0,
+        fba_phys_taken_inc: float = M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC,
         _shared_pool: _PyJointTirelessImpaleTracker | None = None,
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
@@ -225,6 +226,7 @@ class _PyJointTirelessImpaleTracker:
         self.max_stacks = float(max_stacks)
         self.max_states = int(max_states)
         self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
+        self.fba_phys_taken_inc = float(fba_phys_taken_inc)
         # Interned impale queues: qid 0 is always empty queue () (optionally shared across trackers with same max_stacks)
         if _shared_pool is not None and abs(_shared_pool.max_stacks - self.max_stacks) <= 1e-12:
             self._q_tuples = _shared_pool._q_tuples
@@ -611,9 +613,7 @@ class _PyJointTirelessImpaleTracker:
             code_by_raw = (push_code, 2, push_code, 2, push_code)
 
         ar = float(boss_armour)
-        broken_m = ((1.0 + M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC) if fully_broken_armour else 1.0) * float(
-            phys_taken_mult
-        )
+        broken_m = ((1.0 + self.fba_phys_taken_inc) if fully_broken_armour else 1.0) * float(phys_taken_mult)
         use_nl_ar = (base_extract_phys_hit is not None) and (ar > 0.0) and (not fully_broken_armour)
         use_broken_scale = (base_extract_phys_hit is not None) or return_combined_phys
         cap_leech = float(leech_hit_cap)
@@ -1653,6 +1653,7 @@ class _CppJointTirelessImpaleTracker:
         max_stacks: float = 20.0,
         max_states: int = 0,
         impale_magnitude_pct: float = 0.0,
+        fba_phys_taken_inc: float = M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC,
         _shared_pool: _CppJointTirelessImpaleTracker | None = None,
     ) -> None:
         self.p_mit_imp = max(1e-6, float(p_mit_imp))
@@ -1663,6 +1664,7 @@ class _CppJointTirelessImpaleTracker:
         self.max_stacks = float(max_stacks)
         self.max_states = int(max_states)
         self.impale_store_frac = 0.30 * max(0.0, 1.0 + float(impale_magnitude_pct) / 100.0)
+        self.fba_phys_taken_inc = float(fba_phys_taken_inc)
         self.last_capped_phys = 0.0
         lib = _ACCEL_LIB if _ACCEL_TRIED else _load_impale_accel()
         assert lib is not None
@@ -1685,7 +1687,7 @@ class _CppJointTirelessImpaleTracker:
             self.max_stacks,
             self.max_states,
             self.impale_store_frac,
-            float(M.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC),
+            self.fba_phys_taken_inc,
             1 if _USE_COMPENSATED_SUM else 0,
             shared_ptr,
         )

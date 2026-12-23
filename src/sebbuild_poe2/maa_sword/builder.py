@@ -4863,6 +4863,7 @@ def _build_endgame_blueprint_from_raw(
     maa_v6: v4.V3Blueprint,
     is_v7: bool,
     eff_karui: str,
+    campaign_choices: M.CampaignChoices | None = None,
     chase_atalui_flag: bool = False,
 ) -> v4.V3Blueprint:
     """Reconstruct a replay/export `V3Blueprint` from a saved/candidate stage payload (MAA or Knight, 2H or GB)."""
@@ -5015,6 +5016,10 @@ def _build_endgame_blueprint_from_raw(
         cc2_dist_m=1.25,
         chase_use_atalui=chase_atalui_flag,
         karui_lesson=eff_karui,
+        campaign_choices=v4.resolve_campaign_choices(
+            campaign_choices if campaign_choices is not None else raw_t.get("campaign_choices"),
+            karui_lesson=eff_karui,
+        ),
         clear_cyclone_ws1=bool(raw_t.get("clear_cyclone_ws1", False)),
         wc_supports=tuple(ss["Worldcutter"]) if ss.get("Worldcutter") else None,
         sb_supports=tuple(ss["Sandblast"]) if ss.get("Sandblast") else None,
@@ -5265,31 +5270,59 @@ def _resolve_skill_ws_binding(
     return base
 
 
-def _inject_pob2_campaign_config(pob_xml: str, *, karui_lesson: str = "kaom") -> str:
+def _inject_pob2_campaign_config(
+    pob_xml: str,
+    *,
+    karui_lesson: str = "kaom",
+    campaign_choices: M.CampaignChoices | Mapping[str, object] | None = None,
+) -> str:
     """Emit native PoB2 `<ConfigSet>` quest choice `<Input>` entries alongside `resistancePenalty="-60"`.
 
     PoB2 (`ConfigOptions.lua:75-105`, `Data/QuestRewards.lua`) ALREADY enables fixed campaign rewards by default
     (Beira +10% Cold, Garukhan +10% Light, Blackjaw +10% Fire, Candlemass +20 Life, Silent Hall +5% Mana,
-    Molten Shrine +5% Life, +100 Spirit). Emitting ONLY the 6 multi-option campaign choices via native PoB2
-    `<Input name="quest..." string="..." />` applies tattoos & quest choices EXACTLY ONCE with zero double-counting
+    Molten Shrine +5% Life, +100 Spirit). Emitting ALL 7 selectable campaign choices via native PoB2
+    `<Input name="quest..." string="..." />` applies every choice EXACTLY ONCE with zero double-counting
     and leaves Seven Pillars / Expedition Boons unset (`None`).
     """
+    cc = v4.resolve_campaign_choices(
+        campaign_choices,
+        karui_lesson=(None if campaign_choices is not None else karui_lesson),
+    )
+    medallion_choice = (
+        "30% increased Charm Charges Gained\n\t+1 Charm Slot"
+        if cc.clan_relic == "kabala"
+        else "30% increased Charm Effect Duration\n\t+1 Charm Slot"
+    )
+    venom_choice = {
+        "stone": "25% increased Stun Threshold",
+        "veil": "30% increased Elemental Ailment Threshold",
+        "clarity": "25% increased Mana Regeneration Rate",
+    }[cc.venom_draught]
     karui_choice = (
         "30% increased Global Armour, Evasion and Energy Shield"
-        if str(karui_lesson).strip().lower() == "kaom"
+        if cc.karui_lesson == "kaom"
         else (
             "+15% of Armour also applies to Elemental Damage\n"
             "\tGain Deflection Rating equal to 12% of Evasion Rating\n"
             "\t12% faster start of Energy Shield Recharge"
         )
     )
+    tawhoa_choice = "+5 to Dexterity" if cc.tattoo_tawhoa == "dex" else "+5% to Lightning Resistance"
+    tasalio_choice = "+5 to Intelligence" if cc.tattoo_tasalio == "int" else "+5% to Cold Resistance"
+    ngamahu_choice = "+5 to Strength" if cc.tattoo_ngamahu == "str" else "+5% to Fire Resistance"
+    goddess_choice = (
+        "30% increased Life Recovery from Flasks"
+        if cc.goddess_of_justice == "life_flask"
+        else "30% increased Mana Recovery from Flasks"
+    )
     quest_inputs = (
-        ("questAct 3Venom CryptsVenom Draught", "25% increased Stun Threshold"),
+        ("questAct 2Valley of the TitansMedallion", medallion_choice),
+        ("questAct 3Venom CryptsVenom Draught", venom_choice),
         ("questAct 4Eye of HinekoraTribal Medicine", karui_choice),
-        ("questAct 4Halls Of The DeadTawhoa's Test", "+5% to Lightning Resistance"),
-        ("questAct 4Halls Of The DeadTasalio's Test", "+5% to Cold Resistance"),
-        ("questAct 4Halls Of The DeadNgamahu's Test", "+5% to Fire Resistance"),
-        ("questAct 4Abandoned PrisonGoddess of Justice", "30% increased Life Recovery from Flasks"),
+        ("questAct 4Halls Of The DeadTawhoa's Test", tawhoa_choice),
+        ("questAct 4Halls Of The DeadTasalio's Test", tasalio_choice),
+        ("questAct 4Halls Of The DeadNgamahu's Test", ngamahu_choice),
+        ("questAct 4Abandoned PrisonGoddess of Justice", goddess_choice),
     )
     root = ET.fromstring(pob_xml)
     cfg_set = root.find("./Config/ConfigSet")
@@ -5847,6 +5880,7 @@ def _build_stage_guide_zh(
     end_r: dict | None,
     *,
     karui_act4_zh: str = "",
+    campaign_choices: M.CampaignChoices | Mapping[str, object] | None = None,
     mark_mapping_only: bool = False,
     ready_stance_chain: bool = False,
     sp_used: int | None = None,
@@ -5870,16 +5904,50 @@ def _build_stage_guide_zh(
     lines: list[str] = []
 
     # 1. 任務 (Gold — 第 2、3、4 章 ONLY; verbatim Quest_tw.txt pickable bonus text only, zero quest/zone names)
+    _cc_g = v4.resolve_campaign_choices(
+        campaign_choices if campaign_choices is not None else ((end_r or {}).get("campaign_choices")),
+        karui_lesson=("kaom" if "岡姆" in karui_act4_zh else ("rakiata" if "萊基亞塔" in karui_act4_zh else None)),
+    )
     if snum == 2:
-        lines.append(f"{_CLR_GOLD}{{任務：}}+1 護符欄位、增加 30% 護符充能獲取")
+        _act2_zh = (
+            "+1 護符欄位、增加 30% 護符充能獲取"
+            if _cc_g.clan_relic == "kabala"
+            else "+1 護符欄位、增加 30% 護符效果持續時間"
+        )
+        lines.append(f"{_CLR_GOLD}{{任務：}}{_act2_zh}")
     elif snum == 3:
-        lines.append(f"{_CLR_GOLD}{{任務：}}增加 25% 暈眩門檻")
+        _act3_zh = {
+            "stone": "增加 25% 暈眩門檻",
+            "veil": "增加 30% 元素異常狀態門檻",
+            "clarity": "增加 25% 魔力回復率",
+        }[_cc_g.venom_draught]
+        lines.append(f"{_CLR_GOLD}{{任務：}}{_act3_zh}")
     elif snum == 4:
-        if "岡姆" in karui_act4_zh:
-            karui_b_zh = "增加 30% 全域護甲、閃避和能量護盾"
+        karui_b_zh = (
+            "增加 30% 全域護甲、閃避和能量護盾"
+            if _cc_g.karui_lesson == "kaom"
+            else "+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%"
+        )
+        _res_tats = []
+        _attr_tats = []
+        if _cc_g.tattoo_ngamahu == "fire_res":
+            _res_tats.append("火焰")
         else:
-            karui_b_zh = "+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%"
-        lines.append(f"{_CLR_GOLD}{{任務：}}{karui_b_zh}｜+5% 火焰、冰冷、閃電抗性｜增加 30% 藥劑的生命恢復")
+            _attr_tats.append("+5 力量")
+        if _cc_g.tattoo_tasalio == "cold_res":
+            _res_tats.append("冰冷")
+        else:
+            _attr_tats.append("+5 智慧")
+        if _cc_g.tattoo_tawhoa == "light_res":
+            _res_tats.append("閃電")
+        else:
+            _attr_tats.append("+5 敏捷")
+        _tat_parts = []
+        if _res_tats:
+            _tat_parts.append(f"+5% {'、'.join(_res_tats)}抗性")
+        _tat_parts.extend(_attr_tats)
+        _god_zh = "增加 30% 藥劑的生命恢復" if _cc_g.goddess_of_justice == "life_flask" else "增加 30% 藥劑的魔力恢復"
+        lines.append(f"{_CLR_GOLD}{{任務：}}{karui_b_zh}｜{'、'.join(_tat_parts)}｜{_god_zh}")
 
     # 2. 塗油 & 轉型 (Gold — 終局 ONLY)
     if snum >= 7:
@@ -6418,8 +6486,9 @@ def export_endgame_stage_with_jewels(
             validate=True,
         ),
         karui_lesson=str(sim_result.get("karui_lesson") or "kaom"),
+        campaign_choices=sim_result.get("campaign_choices"),
     )
-    guide_txt = _build_stage_guide_zh(stage_num, sbar, sim_result)
+    guide_txt = _build_stage_guide_zh(stage_num, sbar, sim_result, campaign_choices=sim_result.get("campaign_choices"))
     doc = _build_stage_build_doc(
         snum=stage_num,
         sname=sname,
@@ -6596,6 +6665,7 @@ def sync_endgame_with_monotonic_travel(
     C_raw: dict,
     *,
     karui_lesson: str | None = None,
+    campaign_choices: M.CampaignChoices | Mapping[str, object] | None = None,
     chase_use_atalui: bool | None = None,
     sensitivity: dict | None = None,
     campaign_result: dict | None = None,
@@ -6728,11 +6798,29 @@ def sync_endgame_with_monotonic_travel(
         9: (l_agg, lg_s, lg_d, lg_i),
         10: (c_agg, cg_s, cg_d, cg_i),
     }
+    eff_cc = v4.resolve_campaign_choices(
+        campaign_choices
+        if campaign_choices is not None
+        else (
+            L_raw.get("campaign_choices")
+            or C_raw.get("campaign_choices")
+            or E_raw.get("campaign_choices")
+            or ((campaign_result or {}).get("campaign_choices") if isinstance(campaign_result, dict) else None)
+        ),
+        karui_lesson=(karui_lesson or L_raw.get("karui_lesson") or "rakiata"),
+    )
+    eff_karui = eff_cc.karui_lesson
+    _tat_s = 5.0 if eff_cc.tattoo_ngamahu == "str" else 0.0
+    _tat_d = 5.0 if eff_cc.tattoo_tawhoa == "dex" else 0.0
+    _tat_i = 5.0 if eff_cc.tattoo_tasalio == "int" else 0.0
     plan_inputs = []
     for snum, an in stage_node_seq:
         sbar_tmp = stage_skill_bar(snum, raw_end_by_snum.get(snum), campaign_stage=camp_acts_meta.get(snum))
         gs, gd, gi = calc_global_support_reqs(sbar_tmp)
         ps, pd, pi = calc_per_skill_support_reqs(sbar_tmp, camp_lv_map[snum], snum)
+        _ts_add = _tat_s if snum >= 4 else 0.0
+        _td_add = _tat_d if snum >= 4 else 0.0
+        _ti_add = _tat_i if snum >= 4 else 0.0
         if snum <= 6:
             bs, bd, bi = camp_base_req[snum]
             camp_gs, camp_gd, camp_gi = camp_gear_attrs.get(snum, (0.0, 0.0, 0.0))
@@ -6743,9 +6831,9 @@ def sync_endgame_with_monotonic_travel(
                     max(bs, gs, ps),
                     max(bd, gd, pd),
                     max(bi, gi, pi),
-                    camp_gs,
-                    camp_gd,
-                    camp_gi,
+                    camp_gs + _ts_add,
+                    camp_gd + _td_add,
+                    camp_gi + _ti_add,
                 )
             )
         else:
@@ -6758,9 +6846,9 @@ def sync_endgame_with_monotonic_travel(
                     max(int(t_agg["req_str"]), gs, ps, int(raw_attrs.get("req_str", 0))),
                     max(int(t_agg["req_dex"]), gd, pd, int(raw_attrs.get("req_dex", 0))),
                     max(int(t_agg["req_int"]), gi, pi, int(raw_attrs.get("req_int", 0))),
-                    tg_s,
-                    tg_d,
-                    tg_i,
+                    tg_s + _ts_add,
+                    tg_d + _td_add,
+                    tg_i + _ti_add,
                 )
             )
 
@@ -6820,8 +6908,6 @@ def sync_endgame_with_monotonic_travel(
         stage_ws3_reqs=stage_ws3_reqs,
     )
 
-    eff_karui = str(karui_lesson or L_raw.get("karui_lesson") or "rakiata")
-
     # Authoritatively re-evaluate all 6 campaign acts on the EXACT final exported travel maps, jewels,
     # skill bars, and gear sets — verifying 0 respec (incl. 0 travel flips) across Acts 1–6!
     if camp_acts_meta and camp_items_map:
@@ -6829,7 +6915,7 @@ def sync_endgame_with_monotonic_travel(
 
         if all(camp_acts_meta.get(i, {}).get("skill_setup") for i in range(1, 7)):
             optimize_campaign_mapping(
-                camp_trees, camp_acts_meta, E_raw, tg, ws1_by_stage, ws2_by_stage, travel_maps_by_stage, eff_karui
+                camp_trees, camp_acts_meta, E_raw, tg, ws1_by_stage, ws2_by_stage, travel_maps_by_stage, eff_cc
             )
         for act_i in range(1, 7):
             act_d = camp_acts_meta.get(act_i)
@@ -6878,6 +6964,7 @@ def sync_endgame_with_monotonic_travel(
                 clear_nodes=clear_nodes,
                 jewel_loadout=c_jwls,
                 karui_lesson=eff_karui,
+                campaign_choices=eff_cc,
             )
             assert re_ev["legal"], (
                 f"Synced Act {act_i} failed authoritative replay on exported travel/jewels/gear: {re_ev['rejected_reason']}"
@@ -6912,6 +6999,7 @@ def sync_endgame_with_monotonic_travel(
                     clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
+                    campaign_choices=eff_cc,
                 )
                 w_rows_s.append(
                     {
@@ -6948,6 +7036,7 @@ def sync_endgame_with_monotonic_travel(
                     clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
+                    campaign_choices=eff_cc,
                 )
                 gp_rows_s.append(
                     {
@@ -6991,6 +7080,7 @@ def sync_endgame_with_monotonic_travel(
                     clear_nodes=clear_nodes,
                     jewel_loadout=c_jwls,
                     karui_lesson=eff_karui,
+                    campaign_choices=eff_cc,
                 )
                 reason = ev_ss.get("rejected_reason", "")
                 if (
@@ -7031,6 +7121,7 @@ def sync_endgame_with_monotonic_travel(
             maa_v6=maa_v6,
             is_v7=is_v7,
             eff_karui=eff_karui,
+            campaign_choices=eff_cc,
             chase_atalui_flag=chase_atalui_flag,
         )
 
@@ -7172,6 +7263,7 @@ def sync_endgame_with_monotonic_travel(
         "monotonic_travel_plan": dict(travel_maps_by_stage[6]),
         "act1_travel_plan": dict(travel_maps_by_stage[1]),
         "karui_lesson": eff_karui,
+        "campaign_choices": v4.campaign_choices_to_dict(eff_cc),
         "chase_use_atalui": eff_chase_atalui,
         "E": E,
         "M": M_res,
@@ -7382,6 +7474,7 @@ def main() -> None:
         campaign_result=v4_all.get("campaign_stages"),
     )
     eff_karui = synced["karui_lesson"]
+    eff_cc_main = v4.resolve_campaign_choices(synced.get("campaign_choices"), karui_lesson=eff_karui)
     karui_act4_zh = (
         "萊基亞塔的教誨（15% 護甲套用元素＋12% 閃避偏斜＋12% 加速護盾充能）"
         if eff_karui == "rakiata"
@@ -7760,6 +7853,7 @@ def main() -> None:
                     sbar,
                     end_r,
                     karui_act4_zh=karui_act4_zh,
+                    campaign_choices=eff_cc_main,
                     mark_mapping_only=bool((camp_stage_d or {}).get("skill_setup", {}).get("mark_mapping_only")),
                     ready_stance_chain=bool((camp_stage_d or {}).get("skill_setup", {}).get("ready_stance_chain")),
                     sp_used=sp_used,
@@ -7824,9 +7918,23 @@ def main() -> None:
         f"- 王戰先以套裝 II 技能切到套裝 II，再用{_chase_rot_n}接戰吼與滅世天切（終局前期／中期若串終結連擊 II 須疊 8 連擊）。",
         "",
         "【章節開荒重點（第 1–6 章）】",
-        "- 第 2 章：卡巴拉部落聖物｜一昇選器藝大師（套裝 I 精確／套裝 II 惡意）。",
-        "- 第 3 章：岩石之劇毒藥水（暈眩門檻 +25%）；二昇競技場之血，轉型旋風斬清圖。",
-        "- 第 4 章：岡姆的教誨（+30% 全域防禦）｜三抗刺青各 +5%｜正義女神（藥劑回血 +30%）。",
+        f"- 第 2 章：{'卡巴拉部落聖物（+30% 護符充能）' if eff_cc_main.clan_relic == 'kabala' else '太陽部落聖物（+30% 護符持續）'}｜一昇選器藝大師（套裝 I 精確／套裝 II 惡意）。",
+        (
+            "- 第 3 章："
+            + {
+                "stone": "岩石之劇毒藥水（暈眩門檻 +25%）",
+                "veil": "面紗之劇毒藥水（異常門檻 +30%）",
+                "clarity": "澄明之劇毒藥水（魔力回復率 +25%）",
+            }[eff_cc_main.venom_draught]
+            + "；二昇競技場之血，轉型旋風斬清圖。"
+        ),
+        (
+            f"- 第 4 章：{karui_act4_zh}｜"
+            f"刺青（火={'+5% 火抗' if eff_cc_main.tattoo_ngamahu == 'fire_res' else '+5 力量'}／"
+            f"冰={'+5% 冰抗' if eff_cc_main.tattoo_tasalio == 'cold_res' else '+5 智慧'}／"
+            f"電={'+5% 電抗' if eff_cc_main.tattoo_tawhoa == 'light_res' else '+5 敏捷'}）｜"
+            f"正義女神（{'藥劑回血 +30%' if eff_cc_main.goddess_of_justice == 'life_flask' else '藥劑回魔 +30%'}）。"
+        ),
         "- 第 5 章：神秘藥罈（+5% 生命）｜寶石殼顱骨（+40 精魂）；三昇卡魯神器，解鎖滅世天切（章節免疊連擊，空檔直放）。",
         "- 第 6 章：補齊三抗與雙手劍物理秒傷，零洗點平順接軌終局前期（終局四昇補防禦架勢：誘敵反擊）。",
         "",
@@ -7869,7 +7977,12 @@ def main() -> None:
             "- 狙擊者印記請停在 12 等以控制敏捷需求。",
             "- 若鮮血之捷串連活力 II（40 精魂），總計保留 70 精魂並提供每秒 2% 最大生命回復。",
             "- 若啟用狂戰，未流失盛怒時每層盛怒每秒流失 0.1% 最大生命，請維持物理偷取與生命回復。",
-            "- 終局淨抗性基準：-60% 懲罰 + 15% 章節刺青 = -45% 淨元素抗性，0 遠征祝福。",
+            (
+                f"- 終局淨抗性基準：-60% 懲罰（火/冰/電刺青加成 "
+                f"{'+5%' if eff_cc_main.tattoo_ngamahu == 'fire_res' else '+0%'}/"
+                f"{'+5%' if eff_cc_main.tattoo_tasalio == 'cold_res' else '+0%'}/"
+                f"{'+5%' if eff_cc_main.tattoo_tawhoa == 'light_res' else '+0%'}），0 遠征祝福。"
+            ),
         ]
     )
     pob_notes_zh = "\n".join(pob_notes_lines)
@@ -7964,7 +8077,7 @@ def main() -> None:
                 else:
                     _it_el.text = _new_txt
         pob_xml = ET.tostring(_root_w, encoding="unicode")
-    pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui)
+    pob_xml = _inject_pob2_campaign_config(pob_xml, karui_lesson=eff_karui, campaign_choices=eff_cc_main)
     verify_campaign_xml_zero_ws_reassignments(pob_xml)
     # Hard PoB2 TotalEHP export gate BEFORE live poe.ninja publish or writing outputs!
     want_upload = "--no-upload" not in sys.argv

@@ -39,6 +39,29 @@ v2.BASES.setdefault(
         implicit_effects={},
     ),
 )
+# Register Priority-1 PoE2 1.0 `Lapis Amulet` (`Data/Bases/amulet.lua`: Req Lv 8, +(10-15) to Intelligence)
+v2.BASES.setdefault(
+    "Lapis Amulet",
+    v2.BaseItemDef(
+        base_name="Lapis Amulet",
+        item_class="Amulets",
+        req_lv=8,
+        req_str=0,
+        req_dex=0,
+        req_int=0,
+        base_armour=0.0,
+        base_evasion=0.0,
+        base_es=0.0,
+        base_block=0.0,
+        base_ms_pen=0.0,
+        phys_min=0.0,
+        phys_max=0.0,
+        base_crit=0.0,
+        base_aps=0.0,
+        implicit_lines=("+13 to Intelligence",),
+        implicit_effects={"int": 13.0},
+    ),
+)
 
 
 def exact_phys_max_hit(pool: float, armour: float, phys_as_fire_pct: float, fire_res_pct: float) -> float:
@@ -568,6 +591,8 @@ class MaaGearSpec:
         False  # True -> MAA Manifold Master (`50042`) Set III Dual Greentusk + Engage (3 Frenzy + Parried)
     )
     ws3_warband_sword_base: str = ""  # Dedicated Set III thrown sword for MAA Warband (`Forge`/`Conduit`/`Tempest`; e.g. "Greatsword", "Agnar", "Oro's Sacrifice")
+    amulet_base: str = ""  # Optional rare amulet implicit override: "" | "Amber Amulet" | "Jade Amulet" | "Lapis Amulet" | "Stellar Amulet"
+    gear_attr_suffix: str = ""  # Optional decoupled rare attribute suffix: "" | "<slot>:<str|dex|int|all>" (comma-separated, e.g. "ring1:dex" or "boots:str,ring1:int")
     special_variants: tuple[dict, ...] = ()  # Drop-in hook for `core.special_variants`
 
     def to_dict(self) -> dict:
@@ -594,10 +619,12 @@ class MaaGearSpec:
         cb = ":cb=1" if self.use_cradle_of_blood else ""
         gt = ":ws3gt=1" if self.use_ws3_greentusk else ""
         wb3 = f":ws3wb={self.ws3_warband_sword_base}" if self.ws3_warband_sword_base else ""
+        ab = f":ab={self.amulet_base}" if self.amulet_base else ""
+        gas = f":gas={self.gear_attr_suffix}" if self.gear_attr_suffix else ""
         return (
-            f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}|{self.belt_mode}|"
+            f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}{ab}|{self.belt_mode}|"
             f"{self.sword_base}{ws1}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}{wb3}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}{wb3}{gas}|s={self.sustain_mode}"
         )
 
 
@@ -1830,10 +1857,15 @@ def build_maa_architecture_items(
                 ("of Ruin", (34.0,)),
                 ("of Ferocity", (34.0,)),
             ]
+        _am_base_crit = (
+            spec.amulet_base
+            if spec.amulet_base in ("Amber Amulet", "Jade Amulet", "Lapis Amulet", "Stellar Amulet")
+            else ("Stellar Amulet" if t != "early" else "Amber Amulet")
+        )
         by_slot["Amulet1"] = v2.build_rare(
             "Amulet1",
             "Warlord's Amulet",
-            "Stellar Amulet" if t != "early" else "Amber Amulet",
+            _am_base_crit,
             "Amulets",
             a_specs,
             quality=0,
@@ -2059,9 +2091,136 @@ def build_maa_architecture_items(
             g_agg.get("chaos_res", 0.0),
         )
 
+    # 7b. Parse decoupled rare gear attribute suffixes (`spec.gear_attr_suffix`) BEFORE Step B so ring/belt
+    #     resistance balancing automatically covers any replaced resist suffix WITHOUT cannibalizing Body Runes!
+    _ring_attr_reqs: dict[str, tuple[str, tuple[float, ...]]] = {}
+    if spec.gear_attr_suffix:
+        _slot_alias_pre = {
+            "gloves": ("Gloves1", "Gloves_str"),
+            "boots": ("Boots1", None),
+            "belt": ("Belt1", "Belts"),
+            "amulet": ("Amulet1", "Amulets"),
+        }
+        _attr_aff_by_tier_pre: dict[str, dict[str, tuple[str, tuple[float, ...]]]] = {
+            "early": {
+                "str": ("of the Goliath", (26.0,)),
+                "dex": ("of the Leopard", (26.0,)),
+                "int": ("of the Sage", (26.0,)),
+                "all": ("of the Universe", (20.0,)),
+            },
+            "mid": {
+                "str": ("of the Leviathan", (29.0,)),
+                "dex": ("of the Jaguar", (29.0,)),
+                "int": ("of the Savant", (29.0,)),
+                "all": ("of the Universe", (20.0,)),
+            },
+            "late": {
+                "str": ("of the Titan", (32.0,)),
+                "dex": ("of the Phantom", (32.0,)),
+                "int": ("of the Virtuoso", (32.0,)),
+                "all": ("of the Universe", (20.0,)),
+            },
+            "chase": {
+                "str": ("of the Titan", (32.0,)),
+                "dex": ("of the Phantom", (32.0,)),
+                "int": ("of the Virtuoso", (32.0,)),
+                "all": ("of the Universe", (20.0,)),
+            },
+        }
+        _protected_sufs_pre = {
+            "of the Remora",
+            "of the Locust",
+            "of the Parched",
+            "of Battle",
+            "of Dueling",
+            "of Ferocity",
+            "of Ruin",
+            "of Fury",
+            "of Skill",
+            "of Ease",
+            "of Mastery",
+            "of Disaster",
+            "of Diversion",
+            "of Curvation",
+        }
+        for _tok in [x.strip().lower() for x in spec.gear_attr_suffix.split(",") if x.strip()]:
+            if ":" in _tok:
+                _sl_k, _at_k = _tok.split(":", 1)
+            else:
+                _sl_k, _at_k = "ring1", _tok
+            if _at_k not in ("str", "dex", "int", "all"):
+                continue
+            _aff_nm_p, _aff_vals_p = _attr_aff_by_tier_pre[t][_at_k]
+            if _sl_k in ("ring1", "ring2"):
+                if _at_k != "all":
+                    _ring_attr_reqs[_sl_k] = (_aff_nm_p, _aff_vals_p)
+                continue
+            if _sl_k not in _slot_alias_pre:
+                continue
+            _slot_name, _tbl_cls = _slot_alias_pre[_sl_k]
+            _cur = by_slot.get(_slot_name)
+            if _cur is None or _cur.rarity != "Rare":
+                continue
+            if _tbl_cls is None:
+                _tbl_cls = _cur.affixes[0].table if _cur.affixes else "Boots_str"
+            _tbl_m = v2.load_mod_table(_tbl_cls)
+            if _aff_nm_p not in _tbl_m:
+                continue
+            _cur_affs = list(_cur.affixes)
+            if any(a.mod_name == _aff_nm_p for a in _cur_affs):
+                continue
+            _cur_sufs = [i for i, a in enumerate(_cur_affs) if a.gen == "S"]
+            _rep_specs = [(a.mod_name, tuple(a.values)) for a in _cur_affs]
+            if len(_cur_sufs) < 3:
+                _rep_specs.append((_aff_nm_p, _aff_vals_p))
+            else:
+                _rf_n, _rc_n, _rl_n, _rch_n = _res_totals()
+                _drop_idx: int | None = None
+                _best_drop_score = -1e9
+                for _idx in _cur_sufs:
+                    _a = _cur_affs[_idx]
+                    if _a.mod_name in _protected_sufs_pre:
+                        continue
+                    _fams = set(_a.families)
+                    _v0 = float(_a.values[0]) if _a.values else 0.0
+                    if _fams & {"Strength", "Dexterity", "Intelligence", "AllAttributes"}:
+                        _sc_d = 1000.0
+                    elif "FireResistance" in _fams:
+                        _sc_d = _rf_n - _v0
+                    elif "ColdResistance" in _fams:
+                        _sc_d = _rc_n - _v0
+                    elif "LightningResistance" in _fams:
+                        _sc_d = _rl_n - _v0
+                    elif "AllResistances" in _fams:
+                        _sc_d = min(_rf_n, _rc_n, _rl_n) - _v0 - 5.0
+                    elif "ChaosResistance" in _fams:
+                        _sc_d = _rch_n - _v0 - 10.0
+                    else:
+                        _sc_d = 50.0
+                    if _sc_d > _best_drop_score:
+                        _best_drop_score = _sc_d
+                        _drop_idx = _idx
+                if _drop_idx is None:
+                    continue
+                _rep_specs[_drop_idx] = (_aff_nm_p, _aff_vals_p)
+            try:
+                by_slot[_slot_name] = v2.build_rare(
+                    _cur.slot,
+                    _cur.name,
+                    _cur.base_name,
+                    _tbl_cls,
+                    _rep_specs,
+                    augments=list(_cur.augments),
+                    quality=_cur.quality,
+                    anoint_name=_cur.anoint_name,
+                    tier=t,
+                )
+            except ValueError:
+                pass
+
     rf, rc, rl, rch = _res_totals()
-    # If missing Chaos Res or Ele Res (e.g., Ryslatha's Coil or Mageblood crit_speed dropped Belt Res!), adapt Rings/Boots!
-    if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos:
+    # If missing Chaos Res or Ele Res (or explicit Ring attribute suffix requested), adapt Rings/Boots!
+    if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos or bool(_ring_attr_reqs):
         # Step A: If Blood Price is wearing Perfect Body Rune and Chaos Res < target, swap Helm rune to Soul Core of Tacati (+13% Chaos)
         if (
             spec.helm_mode == "blood_price"
@@ -2072,7 +2231,7 @@ def build_maa_architecture_items(
             rf, rc, rl, rch = _res_totals()
 
         # Step B: Rebuild Ring1 (and Ring2 unless locked to Berek's Grip) adaptively to cover remaining Ele/Chaos shortfalls!
-        if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos:
+        if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos or bool(_ring_attr_reqs):
             # Compute deficits strictly from non-rebuilt slots (`base_other`) so ring bases & suffixes hit exact targets!
             r1_old, r2_old = by_slot["Ring1"], by_slot["Ring2"]
             rebuilt_ring_slots = ("Ring1",) if use_unique_ring2 else ("Ring1", "Ring2")
@@ -2149,6 +2308,10 @@ def build_maa_architecture_items(
                     r2_s.append(("of the Parched", (5.6,)))
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
                     r1_s.append(("of the Locust", (6.5,)))
+            if "ring1" in _ring_attr_reqs and len(r1_s) < 3:
+                r1_s.append(_ring_attr_reqs["ring1"])
+            if "ring2" in _ring_attr_reqs and (not use_unique_ring2) and len(r2_s) < 3:
+                r2_s.append(_ring_attr_reqs["ring2"])
 
             # Greedily fill remaining ring suffixes (up to 3 each) with Chaos / All-Res / Single-Res to hit targets cleanly!
             def _pick_res_suf(

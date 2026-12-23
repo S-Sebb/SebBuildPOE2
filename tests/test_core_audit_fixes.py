@@ -51,7 +51,7 @@ def test_maa_crashing_wave_and_conditional_notables_isolated():
 
     # Hit-recently evasion nodes map to ev_hit_recently (never static inc_evasion)
     assert _nonzero_maa("56493") == {"inc_as": 6.0, "ev_hit_recently": 30.0}  # Agile Succession
-    assert _nonzero_maa("4716") == {"ev_hit_recently": 60.0}  # Afterimage
+    assert _nonzero_maa("4716") == {"ev_hit_recently": 60.0, "ms_penalty_red": 5.0}  # Afterimage
     assert _nonzero_maa("47895") == {"ev_hit_recently": 20.0}  # Evasion Rating on Hit Recently
 
 

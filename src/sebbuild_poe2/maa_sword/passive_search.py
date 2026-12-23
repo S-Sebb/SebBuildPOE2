@@ -1306,7 +1306,7 @@ def search_progression(
         early["weapon_set_2_nodes"],
         tg,
     )
-    lesson = str((pack.get("early") or pack["chase"]).get("karui_lesson", "kaom"))
+    lesson = builder.v4.resolve_campaign_choices(pack.get("early") or pack["chase"])
     campaign = {i: dict(acts[f"act_{i}"]) for i in range(1, 7)}
     builder.optimize_campaign_mapping(
         {i: r["alloc_nodes"] for i, r in campaign.items()},
@@ -1541,7 +1541,7 @@ def polish_progression(
         root = builder.DUELIST_ROOT
         tg = builder.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=builder.ASC_STAGES[8], roots=[root])
         acts = pack["campaign_stages"]["acts"]
-        lesson = str((pack.get("early") or pack["chase"]).get("karui_lesson", "kaom"))
+        lesson = builder.v4.resolve_campaign_choices(pack.get("early") or pack["chase"])
         eg_cache: dict = {}
         camp_cache: dict = {}
         stage_stats: list[dict] = []
@@ -2008,7 +2008,7 @@ def _campaign_loadout_job(job):
 def refine_campaign_loadouts(pack: dict, *, workers: int = 4) -> None:
     """Retune links for every weapon and jewellery pair on both settled weapon sets."""
     acts = pack["campaign_stages"]["acts"]
-    camp_lesson = str((pack.get("early") or pack["chase"]).get("karui_lesson", "kaom"))
+    camp_lesson = builder.v4.resolve_campaign_choices(pack.get("early") or pack["chase"])
     jobs = [
         (i, acts[f"act_{i}"], weapon, profile, camp_lesson)
         for i, spec in campaign_opt.CAMPAIGN_STAGE_SPECS.items()
@@ -2641,10 +2641,12 @@ def retune_campaign_progression(
 
 def replay_progression(pack: dict) -> dict:
     """Replan travel after exchanges and record the actual exported winners."""
+    eff_cc = builder.v4.resolve_campaign_choices(pack.get("early") or pack["chase"])
     synced = builder.sync_endgame_with_monotonic_travel(
         *(pack[t] for t in TIERS),
         campaign_result=pack["campaign_stages"],
-        karui_lesson=str((pack.get("early") or pack["chase"]).get("karui_lesson", "kaom")),
+        karui_lesson=eff_cc.karui_lesson,
+        campaign_choices=eff_cc,
         chase_use_atalui=bool(pack["chase"].get("chase_use_atalui")),
     )
     for tier, key in zip(TIERS, "EMLC"):
@@ -2721,7 +2723,7 @@ def retime_campaign(pack: dict, *, workers: int = 4, both_sets: bool = False) ->
     root = builder.DUELIST_ROOT
     tg = builder.TreeGraph("Duelist", ascendancy_id="Duelist1", asc_nodes=builder.ASC_STAGES[8], roots=[root])
     travel = acts["act_6"]["travel_allocs"]
-    lesson = str((pack.get("early") or pack["chase"]).get("karui_lesson", "kaom"))
+    lesson = builder.v4.resolve_campaign_choices(pack.get("early") or pack["chase"])
 
     original = [acts[f"act_{i}"]["alloc_nodes"] for i in range(1, 7)]
 
