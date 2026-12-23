@@ -1325,11 +1325,16 @@ def test_uruks_smelting_dynamic_armour_break_ramp_and_exclusions(saved_maa_resul
     assert 0.0 < u_part["avg_remaining_armour_to_ttk"] < 8063.0
     assert r_partial["offense"]["std"]["steady_state_dps"] > base["offense"]["std"]["steady_state_dps"]
 
-    # 2. Real Armour Break WITHOUT Exploit Weakness -> respects 15s Fully Broken Armour lock (never instant +20%!)
+    # 2. Real Armour Break WITHOUT Exploit Weakness -> respects 15s base Fully Broken Armour lock
+    # (scaled by passive `armour_break_dur_inc`, e.g. `35739 Crushing Judgement` +25% -> 18.75s; never instant +20%!)
     r_u10 = _sim(dataclasses.replace(bp0, cyc_supports=cyc_u, armour_break_phys_pct=10.0))
     u10 = r_u10["offense"]["std"]["uruk_smelting"]
+    st_u10, _ = eng.parse_v3_passive_stats(
+        list(r_late["alloc_nodes"]) + list(r_late.get("weapon_set_2_nodes") or ()), eng.RAW_NODES
+    )
+    exp_fba_dur = 15.0 * (1.0 + float(st_u10.get("armour_break_dur_inc", 0.0)) / 100.0)
     assert u10["dynamic_ab_active"] is True
-    assert u10["fba_duration_s"] == pytest.approx(15.0, abs=0.05)
+    assert u10["fba_duration_s"] == pytest.approx(exp_fba_dur, abs=0.05)
     assert 1 <= u10["uruk_stacks_at_ttk"] <= 2
     assert 0.0 < u10["avg_uruk_phys_taken_pct_to_ttk"] < 10.0
     assert u10["exploit_weakness_consumes"] == 0

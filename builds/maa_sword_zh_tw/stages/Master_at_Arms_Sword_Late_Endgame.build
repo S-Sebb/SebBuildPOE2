@@ -131,7 +131,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour5",
@@ -201,13 +201,6 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
-      "id": "area_attacks9",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "duelist52",
       "level_interval": [
         1,
@@ -268,7 +261,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed7",
@@ -294,14 +287,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "area_attacks27",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "movement_speed11",
@@ -311,13 +297,6 @@
       ],
       "weapon_set": 1,
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
-      "id": "stun_threshold7",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "melee56",
@@ -423,13 +402,6 @@
       ]
     },
     {
-      "id": "attack_speed4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength86",
       "level_interval": [
         1,
@@ -456,6 +428,13 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
+      "id": "being_surrounded10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "fire57",
       "level_interval": [
         1,
@@ -464,13 +443,6 @@
     },
     {
       "id": "fire55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed33",
       "level_interval": [
         1,
         100
@@ -500,6 +472,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "life_leech3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "duelist93",
       "level_interval": [
         1,
@@ -516,6 +495,13 @@
       ],
       "weapon_set": 2,
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
+      "id": "being_surrounded2",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "strength76",
@@ -540,6 +526,13 @@
       ],
       "weapon_set": 2,
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
+      "id": "fire58",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee25",
@@ -658,13 +651,6 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
-      "id": "attack_speed29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength53",
       "level_interval": [
         1,
@@ -763,6 +749,13 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
+      "id": "life_leech5_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
@@ -785,6 +778,13 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "life_leech14",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "melee18",
@@ -850,7 +850,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attributes30_",
@@ -932,7 +932,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks8",
@@ -963,7 +963,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength80",
@@ -1038,12 +1038,19 @@
       ]
     },
     {
+      "id": "being_surrounded7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength45_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "melee54",
@@ -1141,19 +1148,12 @@
       ]
     },
     {
-      "id": "attack_speed28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength37",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "ranged24",

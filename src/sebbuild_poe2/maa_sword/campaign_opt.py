@@ -3176,7 +3176,8 @@ def evaluate_campaign_act(
     travel_map_override: dict[str, str] | None = None,
     fixed_travel_prefix: dict[str, str] | None = None,
     jewel_loadout: Sequence[je.Jewel] = (),
-    karui_lesson: str = "kaom",
+    karui_lesson: str | M.CampaignChoices = "kaom",
+    campaign_choices: M.CampaignChoices | None = None,
     clear_nodes: Sequence[str] | None = None,
     _mapping_only: bool = False,
 ) -> dict:
@@ -3262,11 +3263,21 @@ def evaluate_campaign_act(
     req_d = max(int(agg["req_dex"]), int(gd), int(pd))
     req_i = max(int(agg["req_int"]), int(gi), int(pi))
 
+    eff_cc = E.resolve_campaign_choices(
+        campaign_choices
+        if campaign_choices is not None
+        else (karui_lesson if isinstance(karui_lesson, M.CampaignChoices) else None),
+        karui_lesson=(karui_lesson if isinstance(karui_lesson, str) else None),
+    )
     # 4. Attributes using either exact exported travel_map_override OR monotonic fixed prefix
     cb_s, cb_d, cb_i = SB.CLASS_BASE_ATTRS["Duelist"]
-    base_tree_s = cb_s + st["str"]
-    base_tree_d = cb_d + st["dex"]
-    base_tree_i = cb_i + st["int"]
+    # Act 4+ Halls of the Dead attribute tattoos (`+5 STR` / `+5 DEX` / `+5 INT` ONLY when chosen instead of resistance!)
+    camp_tat_s = 5.0 if (act_num >= 4 and eff_cc.tattoo_ngamahu == "str") else 0.0
+    camp_tat_d = 5.0 if (act_num >= 4 and eff_cc.tattoo_tawhoa == "dex") else 0.0
+    camp_tat_i = 5.0 if (act_num >= 4 and eff_cc.tattoo_tasalio == "int") else 0.0
+    base_tree_s = cb_s + st["str"] + camp_tat_s
+    base_tree_d = cb_d + st["dex"] + camp_tat_d
+    base_tree_i = cb_i + st["int"] + camp_tat_i
     if travel_map_override is not None:
         tmap = {n: travel_map_override.get(n, "str") for n in tr_nodes}
     else:
@@ -3354,9 +3365,9 @@ def evaluate_campaign_act(
     max_mana = (bs.mana + gg.get("flat_mana", 0.0) + st.get("flat_mana", 0.0)) * (
         1.0 + (st.get("pct_mana", 0.0) + quest_pct_mana) / 100.0
     )
-    kaom_def = 30.0 if (act_num >= 4 and karui_lesson == "kaom") else 0.0
-    rakiata_ar_ele = 15.0 if (act_num >= 4 and karui_lesson == "rakiata") else 0.0
-    rakiata_ev_defl = 12.0 if (act_num >= 4 and karui_lesson == "rakiata") else 0.0
+    kaom_def = 30.0 if (act_num >= 4 and eff_cc.karui_lesson == "kaom") else 0.0
+    rakiata_ar_ele = 15.0 if (act_num >= 4 and eff_cc.karui_lesson == "rakiata") else 0.0
+    rakiata_ev_defl = 12.0 if (act_num >= 4 and eff_cc.karui_lesson == "rakiata") else 0.0
     buff_map = dict(skill_cand["buffs"])
     has_wd = "Wind Dancer" in buff_map
     inc_ar = st["inc_armour"] + asc_ar_ev_pct + kaom_def
@@ -3369,10 +3380,11 @@ def evaluate_campaign_act(
     )
 
     # Exact Act-by-Act PoE2 1.0 quest resistances & Ele Res penalty (`-10%` per completed Act, `Quest_us.txt:45-237`)
+    # Act 4 Halls of the Dead tattoos grant `+5%` res ONLY when the resistance option is chosen (never hardcoded!).
     act_ele_pen = -10.0 * (act_num - 1)
-    q_cold = 10.0 + (5.0 if act_num >= 4 else 0.0)
-    q_light = (10.0 if act_num >= 2 else 0.0) + (5.0 if act_num >= 4 else 0.0)
-    q_fire = (10.0 if act_num >= 3 else 0.0) + (5.0 if act_num >= 4 else 0.0)
+    q_cold = 10.0 + (5.0 if (act_num >= 4 and eff_cc.tattoo_tasalio == "cold_res") else 0.0)
+    q_light = (10.0 if act_num >= 2 else 0.0) + (5.0 if (act_num >= 4 and eff_cc.tattoo_tawhoa == "light_res") else 0.0)
+    q_fire = (10.0 if act_num >= 3 else 0.0) + (5.0 if (act_num >= 4 and eff_cc.tattoo_ngamahu == "fire_res") else 0.0)
     max_f = 75.0 + st["max_fire_res"] + gg.get("max_fire_res", 0.0)
     max_c = 75.0 + st["max_cold_res"] + gg.get("max_cold_res", 0.0)
     max_l = 75.0 + st["max_light_res"] + gg.get("max_light_res", 0.0)
@@ -3828,12 +3840,19 @@ def evaluate_campaign_act(
     c_m_off = c_m_tbl.get((False, False, False, True))
 
     # Pre-compute recovery/flask/mitigation rates so the SINGLE unified boss timeline drives Glory, Banner, DPS & Sustain!
+    camp_venom_mana_regen = 25.0 if (act_num >= 3 and eff_cc.venom_draught == "clarity") else 0.0
     mana_regen_s = (
         max_mana
         * 0.04
         * (
             1.0
-            + (gg.get("inc_mana_regen", 0.0) + st.get("mana_regen_pct", 0.0) + (30.0 if has_clarity1 else 0.0)) / 100.0
+            + (
+                gg.get("inc_mana_regen", 0.0)
+                + st.get("mana_regen_pct", 0.0)
+                + camp_venom_mana_regen
+                + (30.0 if has_clarity1 else 0.0)
+            )
+            / 100.0
         )
     )
     life_regen_s = (
@@ -3850,12 +3869,19 @@ def evaluate_campaign_act(
         1.0
         + (
             gg.get("inc_flask_life_recovery_rate", 0.0)
-            + (30.0 if act_num >= 4 else 0.0)
+            + (30.0 if (act_num >= 4 and eff_cc.goddess_of_justice == "life_flask") else 0.0)
             + (30.0 if has_herbalism1 else 0.0)
         )
         / 100.0
     )
-    m_flask_mult = 1.0 + gg.get("inc_flask_mana_recovery_rate", 0.0) / 100.0
+    m_flask_mult = (
+        1.0
+        + (
+            gg.get("inc_flask_mana_recovery_rate", 0.0)
+            + (30.0 if (act_num >= 4 and eff_cc.goddess_of_justice == "mana_flask") else 0.0)
+        )
+        / 100.0
+    )
     min_ele_res = min(net_fire, net_cold, net_light)
     avg_mit = min(
         0.80,
@@ -6684,7 +6710,8 @@ def optimize_campaign_acts_1_to_6(
     )
     early_complete = (early_alloc | early_ws1) - {DUELIST_ROOT}
     early_asc = list(early_result["asc_nodes"])
-    eff_karui = str(early_result.get("karui_lesson") or "kaom")
+    eff_cc = E.resolve_campaign_choices(early_result)
+    eff_karui: str | M.CampaignChoices = eff_cc
 
     # Helper to build a connected BFS prefix inside `early_set2` for initial gear/skill screening
     def _bfs_skeleton(budget: int, *, allow_sockets: bool) -> list[str]:
@@ -8021,6 +8048,7 @@ def optimize_campaign_acts_1_to_6(
 
     return {
         "acts": per_act_evidence,
+        "campaign_choices": E.campaign_choices_to_dict(eff_cc),
         "chosen_campaign_path": win_path["path_id"],
         "path_comparison": path_comparison_summary,
         "asc_stages": {str(k): v for k, v in asc_stages_by_pts.items()},
