@@ -134,6 +134,7 @@ def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> Non
     chase["use_belmunds_bane"] = True
     chase["use_jagged_edge"] = False
     chase["use_ethereal_knives"] = False
+    chase["use_wb_glory_battery"] = False
     nodes, kw_on = opt._canonical_endgame_eval_kwargs(chase, "chase", detailed=True)
     _r_py_on, r_cpp_on = _eval_py_and_cpp(nodes, kw_on)
 

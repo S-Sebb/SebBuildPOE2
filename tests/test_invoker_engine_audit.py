@@ -1240,8 +1240,8 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
         for a in v7sim.enumerate_invoker_ascendancies()
         if "23587" in a["asc_nodes"]
         and "63713" in a["asc_nodes"]
+        and "52448" in a["asc_nodes"]
         and "8143" not in a["asc_nodes"]
-        and "52448" not in a["asc_nodes"]
         and "64031" not in a["asc_nodes"]
     )
     # Keep Act 6 -> Early -> Mid coherent Invoker (<=10 total respec) with non-Grace Solar Early and Grace Amber Mid.

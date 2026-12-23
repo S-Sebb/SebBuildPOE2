@@ -70,10 +70,45 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
 
 1. **Challenge the winner honestly:** Screen cheap legality/budget failures first, deduplicate equivalent loadouts, and evaluate finalists under the full discrete-event rotation and two-phase [`core/fun_comfort.py`](../src/sebbuild_poe2/core/fun_comfort.py) contract. Report standard boss, high-resistance Expedition boss, and pack clear separately using [ASSUMPTIONS.md](ASSUMPTIONS.md).
 2. **Verify mechanics from Priority-1 datamines:** Consult [DATAMINE_INDEX.md](DATAMINE_INDEX.md), local PoE2DB stat blocks + `1.0.0+` version histories, and GGPK tables before official patch notes or PoB2 calculation scripts.
-3. **In-Game `.build` Guide & PoB `<Notes>` Standard:**
-   - **Compact top-left `.build` description:** Strictly **`<= 6` short visual lines** (`<= 48–50` Latin cols for English, `<= 45` Latin cols for `zh-TW` counting CJK/full-width = 2; enforced in `tests/test_builds_integrity.py`) so nothing wraps awkwardly or clips inside PoE2's BuildPlanner overlay.
-   - **Smart UI-aligned color coding:** **Red = Weapon Set I**, **Green = Weapon Set II**, **Gold = Quest / Spirit / Setup**, **Orange = Boss / Warning** (with Blue/Cyan reserved for Clear in English or Glory/Tips in `zh-TW`), using only valid PoE2 `<rgb(...)>{...}` / `<orange>{...}` markup and zero stray HTML closing tags.
-   - **Zero clutter or simulator jargon:** Never dump redundant full-skill lists or internal simulator terms (`median 75%`, `0-OOM`, `earned Grasp`, `unmodeled`) into player-facing `.build` descriptions or tooltips; pair each pack with clean per-stage PoB2 `<Notes>`.
+3. **In-Game `.build` Top-Left Guide & PoB `<Notes>` Standard:**
+   Every `.build` stage `description` MUST follow this structured row layout (validated in `tests/test_builds_integrity.py`) so players see only high-signal guidance that the BuildPlanner UI does not already display elsewhere:
+   - **Row order (show optional rows ONLY when relevant to that stage):**
+     1. **`Quest:` / `任務：`** *(Gold — **Acts 2, 3, 4 ONLY**, where permanent pickable quest choices exist)*: Write the **complete verbatim in-game bonus text only** (zero quest/zone names, zero non-choice rewards such as `+30/+40 Spirit`, `+20 Life`, `+5% Life`, `+10% Res`, or Ascendancy points). Omit entirely on Acts 1, 5, 6 and Endgame.
+     2. **`Anoint:` / `塗油：`** *(Gold — **Endgame ONLY**)*: Amulet anoint notable name (plus Weapon Mastery I/II on dual-mastery archetypes).
+     3. **`Transition:` / `轉型：`** *(Gold — **Jump stages ONLY**)*: Prerequisites to buy/equip before swapping or respeccing (e.g., `+35 Spirit Solar Amulet before dropping Grace`, `~41 pts respec`).
+     4. **`Clear:` / `清怪：`** *(Light Blue EN / Red zh-TW)*: Mapping loop + how to finish tanky rares.
+     5. **`Boss:` / `打王：`** *(Orange EN / Green zh-TW)*: Boss rotation + exact Glory / Darkness / Combo burst thresholds.
+     6. **`Set I:` / `Set II:` / `Set III:` / `Set I+II:`** *(Red / Green / Gold / Light Blue — **Multi-set stages ONLY**)*: Weapon in each set + **complete, unambiguous assignment of every skill on the bar** so ticking Skills-panel checkboxes has zero guesswork. Omit completely on single-weapon-set stages.
+     7. **`Caution:` / `注意：`** *(Dedicated warning row, Orange/Red)*: Build-breaking pitfalls (e.g., `Keep Shroud at Lv1`, `Never weapon-swap while holding 8 Combo`, `Berserk idle life drain`, `Roll-cancel Worldcutter during slams`).
+   - **Always exclude:** `Spirit:` / `Auras:` / `精魂` reservation lists (already shown in the Skills/Spirit Gems panel), non-choice campaign rewards, single-set weapon lines, gear stat lists (already on item hover tooltips), stray HTML closing tags, and internal simulator jargon (`median 75%`, `0-OOM`, `earned Grasp`, `unmodeled`).
+   - **Canonical examples (EN & zh-TW):**
+     ```text
+     # Single-set campaign stage with pickable quest bonus (Invoker Act 3, EN)
+     Quest: 25% increased Mana Regeneration Rate
+     Clear: Shroud -> Blade of Night; finish rares with Shadow Assault
+     Boss: Shroud -> (Ethereal Knives optional) -> Shadow Assault
+     Caution: Keep Shroud at Lv1 (leveling causes map Mana stalls)
+
+     # Multi-set endgame stage (Invoker Chase, EN)
+     Anoint: Stormbreaker
+     Transition: Buy Chase gear & jewels before respeccing (~63 pts)
+     Clear: Shroud -> Blade of Night; switch to Shadow Assault on tanky rares
+     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault
+     Set I (Dual Hexed Blades): Shadow Assault, Blade of Night
+     Set II (Belmund's Bane): Batwing Brume
+     Set I+II: Shroud, Eclipse, Unbound Avatar, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants
+     Caution: Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)
+
+     # Multi-set endgame stage (Master at Arms Late, zh-TW)
+     塗油：精準果斷｜武器專精：I 毀滅／II 惡意
+     轉型：備妥雙綠牙、潛能之戒與滿抗再洗點進後期
+     清怪：有狂怒球放剔骨，無球用風切突刺補球；難打精英再按套裝 III 綠牙交鋒
+     打王：套裝 III 綠牙交鋒命中 → 切套裝 II 旋風斬滿 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切
+     套裝 I（雙手劍）：剔骨、風切突刺
+     套裝 II（雙手劍）：滅世天切、旋風斬、沙塵斬、煉獄戰吼
+     套裝 III（雙綠牙）：綠牙交鋒｜全套裝：鮮血之捷、戰爭之旗、狂戰
+     注意：集滿連擊後嚴禁切換武器（切武連擊歸零）；滿 50 榮耀放戰旗；狂戰盛怒未流失時會持續扣血
+     ```
 4. **Verify exports before sharing:**
    - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings (item-granted skills bound cleanly), quest choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
    - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, and compliant `<= 6`-line in-game guides.

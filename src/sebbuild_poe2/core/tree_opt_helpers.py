@@ -13,6 +13,7 @@ and future classes) share one canonical implementation of:
 
 from __future__ import annotations
 
+import heapq
 import itertools
 import math
 import random
@@ -38,8 +39,9 @@ def _multi_source_shortest_paths(
     *,
     max_hops: int = 40,
     node_weights: Mapping[str, float] | None = None,
+    attribute_nodes: set[str] | frozenset[str] | None = None,
 ) -> tuple[dict[str, int], dict[str, str | None]]:
-    """Layer-by-layer BFS computing minimum-hop, maximum-weight paths from ``sources`` to all reachable nodes."""
+    """Layer-by-layer BFS (or value-aware Dijkstra when ``attribute_nodes`` is given) from ``sources``."""
     dist_h: dict[str, int] = {s: 0 for s in sources}
     parent: dict[str, str | None] = {s: None for s in sources}
     if max_hops <= 0:
@@ -57,6 +59,38 @@ def _multi_source_shortest_paths(
                     dist_h[v] = nh
                     parent[v] = u
                     dq.append(v)
+        return dist_h, parent
+
+    if attribute_nodes:
+        # Value-aware effective hop cost: pure Attribute nodes cost 1.0, while positive-weight real stat nodes
+        # receive a modest bounded discount down to 0.75 so seed routing naturally prefers real stat arms when
+        # point counts are equal or nearly equal without blindly sacrificing combat value.
+        pos_ws = [float(w) for k, w in node_weights.items() if k not in attribute_nodes and float(w) > 0.0]
+        w_scale = max(pos_ws) if pos_ws else 1.0
+        best_cost: dict[str, tuple[float, int, float]] = {s: (0.0, 0, 0.0) for s in sources}
+        pq: list[tuple[float, int, float, str]] = [(0.0, 0, 0.0, s) for s in _sort_nids(sources)]
+        heapq.heapify(pq)
+        while pq:
+            c, h, neg_w, u = heapq.heappop(pq)
+            if (c, h, neg_w) > best_cost[u]:
+                continue
+            if h >= max_hops:
+                continue
+            nh = h + 1
+            for v in _neighbors(adj, u):
+                wv = float(node_weights.get(v, 0.0))
+                if v in attribute_nodes:
+                    step = 1.0
+                else:
+                    norm_w = max(0.0, min(1.0, wv / w_scale)) if wv > 0.0 else 0.0
+                    step = max(0.75, 1.0 - 0.25 * norm_w)
+                cand = (round(c + step, 9), nh, round(neg_w - wv, 9))
+                prev = best_cost.get(v)
+                if prev is None or cand < prev:
+                    best_cost[v] = cand
+                    dist_h[v] = nh
+                    parent[v] = u
+                    heapq.heappush(pq, (cand[0], cand[1], cand[2], v))
         return dist_h, parent
 
     best_w: dict[str, float] = {s: 0.0 for s in sources}
@@ -105,16 +139,18 @@ def route_steiner_tree(
     min_jewel_sockets: int = 0,
     jewel_socket_ids: Sequence[str | int] = (),
     max_hops: int = 44,
+    attribute_nodes: Iterable[str | int] | None = None,
 ) -> list[str]:
     """Build a compact, 100% connected Steiner tree from ``start_nid`` covering ``target_nids``.
 
     Uses closest-first Steiner insertion with value-aware tie-breaking (``node_weights``, higher = preferred)
-    and per-tree-state multi-source BFS caching. Optionally routes up to ``min_jewel_sockets`` nearest jewel
-    sockets and optional secondary targets within ``point_budget``.
+    and per-tree-state multi-source BFS/Dijkstra caching. Optionally routes up to ``min_jewel_sockets`` nearest
+    jewel sockets and optional secondary targets within ``point_budget``.
 
     Returns sorted regular node IDs (excluding ``start_nid`` root(s)).
     """
     roots = _norm_roots(start_nid)
+    attr_set = frozenset(str(a) for a in attribute_nodes) if attribute_nodes is not None else None
     allocated: set[str] = set(roots)
     bfs_cache: dict[frozenset[str], tuple[dict[str, int], dict[str, str | None]]] = {}
 
@@ -128,7 +164,9 @@ def route_steiner_tree(
         key = frozenset(cur_set)
         cached = bfs_cache.get(key)
         if cached is None:
-            cached = _multi_source_shortest_paths(cur_set, adj, max_hops=max_hops, node_weights=node_weights)
+            cached = _multi_source_shortest_paths(
+                cur_set, adj, max_hops=max_hops, node_weights=node_weights, attribute_nodes=attr_set
+            )
             bfs_cache[key] = cached
         return cached
 
@@ -1552,3 +1590,434 @@ def compete_megalomaniac(
     width = 80 if len(base) == 2 else 24
     checked += probe(itertools.combinations(shortlist[:width], len(base)), screen=False)
     return [j for _, j in ranked if price(j) <= max_price + 1e-8], checked
+
+
+# ===========================================================================
+# 7. Multi-node Attribute-bridge compression & open-bridge bloat audit
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class AttributeBridgeCandidate:
+    """Candidate multi-node internal Attribute bridge replacement."""
+
+    drop_nodes: tuple[str, ...]
+    add_nodes: tuple[str, ...]
+    points_saved: int
+    attr_saved: int
+
+
+def find_attribute_bridge_replacements(
+    nodes: Iterable[str | int],
+    start_nid: str | int | Iterable[str | int],
+    adj: Mapping[str, Iterable[str]],
+    attribute_nodes: Iterable[str | int],
+    *,
+    max_k: int = 4,
+    protected: Iterable[str | int] = (),
+    forbidden: Iterable[str | int] = (),
+    dual_sets: tuple[Iterable[str | int], Iterable[str | int]] | None = None,
+    strictly_shorter_only: bool = False,
+) -> list[AttributeBridgeCandidate]:
+    """Enumerate connected ``1..max_k``-node Attribute bridge cuts with strictly shorter or higher-stat bridges.
+
+    For every connected cluster ``C`` of ``1..max_k`` allocated Attribute nodes (not in ``protected``):
+      * If removing ``C`` keeps the graph connected (1 component), ``C`` is a redundant cycle cluster (``add_nodes=()``).
+      * If removing ``C`` splits the graph into 2 components ``(C0, C1)``, finds the minimum-cost reconnecting bridge
+        ``B`` (disjoint from ``C`` and ``forbidden``) minimizing ``(len(B), attr_count(B))`` with ``len(B) <= len(C)``.
+      * Accepts ``B`` when ``len(B) < len(C)`` (strictly saves passive points) or—unless ``strictly_shorter_only``—
+        when ``len(B) == len(C)`` and ``attr_count(B) < len(C)`` (replaces pure Attribute travel with real stats).
+      * When ``dual_sets=(ws1, ws2)`` is given, verifies that replacing ``C`` with ``B`` keeps BOTH weapon-set trees
+        100% connected to ``start_nid``.
+    """
+    roots = _norm_roots(start_nid)
+    attr_set = {str(a) for a in attribute_nodes}
+    prot = {str(p) for p in protected} | roots
+    forb = {str(f) for f in forbidden}
+    alloc = {str(n) for n in nodes} - roots
+    # Restrict to the connected component reachable from roots (ignores disconnected jewel-radius picks).
+    conn = prog.connected_component(alloc, roots, adj) - roots
+    V = conn | roots
+    attr_in = _sort_nids(n for n in conn if n in attr_set and n not in prot)
+    if not attr_in:
+        return []
+
+    attr_in_set = set(attr_in)
+    clusters: set[frozenset[str]] = {frozenset((a,)) for a in attr_in}
+    frontier: list[frozenset[str]] = list(clusters)
+    for _ in range(2, max(1, int(max_k)) + 1):
+        nxt: set[frozenset[str]] = set()
+        for cl in frontier:
+            for u in cl:
+                for nb in _neighbors(adj, u):
+                    if nb in attr_in_set and nb not in cl:
+                        c2 = cl | {nb}
+                        if c2 not in clusters:
+                            clusters.add(c2)
+                            nxt.add(c2)
+        if not nxt:
+            break
+        frontier = list(nxt)
+
+    dual_pair: tuple[set[str], set[str]] | None = None
+    if dual_sets is not None:
+        w1 = {str(x) for x in dual_sets[0]} - roots
+        w2 = {str(x) for x in dual_sets[1]} - roots
+        dual_pair = (w1, w2)
+
+    out: list[AttributeBridgeCandidate] = []
+    seen_moves: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+
+    for cl in sorted(clusters, key=lambda c: (len(c), _sort_nids(c))):
+        V_no = V - cl
+        vis: set[str] = set()
+        comps: list[set[str]] = []
+        for u in _sort_nids(V_no):
+            if u in vis:
+                continue
+            comp = {u}
+            vis.add(u)
+            q: deque[str] = deque([u])
+            while q:
+                x = q.popleft()
+                for y in _neighbors(adj, x):
+                    if y in V_no and y not in vis:
+                        vis.add(y)
+                        comp.add(y)
+                        q.append(y)
+            comps.append(comp)
+
+        drop_t = tuple(_sort_nids(cl))
+        if len(comps) == 1:
+            if dual_pair is not None:
+                w1, w2 = dual_pair
+                if not (prog.verify_connected(w1 - cl, roots, adj) and prog.verify_connected(w2 - cl, roots, adj)):
+                    continue
+            mv = (drop_t, ())
+            if mv not in seen_moves:
+                seen_moves.add(mv)
+                out.append(AttributeBridgeCandidate(drop_t, (), len(cl), len(cl)))
+            continue
+        if len(comps) != 2:
+            continue
+
+        c0, c1 = comps[0], comps[1]
+        max_cost = len(cl) - 1 if strictly_shorter_only else len(cl)
+        if max_cost < 0:
+            continue
+        pq: list[tuple[int, int, str]] = [(0, 0, u) for u in _sort_nids(c0)]
+        heapq.heapify(pq)
+        best_d: dict[str, tuple[int, int]] = {u: (0, 0) for u in c0}
+        par: dict[str, str | None] = {u: None for u in c0}
+        hit: tuple[int, int, str] | None = None
+        while pq:
+            cost, ac, u = heapq.heappop(pq)
+            if cost > max_cost:
+                break
+            if (cost, ac) > best_d[u]:
+                continue
+            if u in c1:
+                hit = (cost, ac, u)
+                break
+            for v in _neighbors(adj, u):
+                if v in cl or v in c0:
+                    continue
+                if v not in c1 and v in forb:
+                    continue
+                nc = cost + (0 if v in c1 else 1)
+                na = ac + (1 if (v not in c1 and v in attr_set) else 0)
+                if nc <= max_cost:
+                    prev = best_d.get(v)
+                    if prev is None or (nc, na) < prev:
+                        best_d[v] = (nc, na)
+                        par[v] = u
+                        heapq.heappush(pq, (nc, na, v))
+        if hit is None:
+            continue
+        nc, na, u_end = hit
+        if not (nc < len(cl) or (not strictly_shorter_only and nc == len(cl) and na < len(cl))):
+            continue
+        alt_nodes: list[str] = []
+        cur_p = par[u_end]
+        while cur_p is not None and cur_p not in c0:
+            alt_nodes.append(cur_p)
+            cur_p = par[cur_p]
+        alt_t = tuple(_sort_nids(alt_nodes))
+        if dual_pair is not None:
+            w1, w2 = dual_pair
+            add_s = set(alt_t)
+            if not (
+                prog.verify_connected((w1 - cl) | add_s, roots, adj)
+                and prog.verify_connected((w2 - cl) | add_s, roots, adj)
+            ):
+                continue
+        mv = (drop_t, alt_t)
+        if mv not in seen_moves:
+            seen_moves.add(mv)
+            out.append(AttributeBridgeCandidate(drop_t, alt_t, len(cl) - nc, len(cl) - na))
+
+    out.sort(key=lambda c: (-c.points_saved, -c.attr_saved, len(c.drop_nodes), c.drop_nodes, c.add_nodes))
+    return out
+
+
+def audit_open_attribute_bridges(
+    nodes: Iterable[str | int],
+    start_nid: str | int | Iterable[str | int],
+    adj: Mapping[str, Iterable[str]],
+    attribute_nodes: Iterable[str | int],
+    *,
+    max_k: int = 4,
+    protected: Iterable[str | int] = (),
+    forbidden: Iterable[str | int] = (),
+    dual_sets: tuple[Iterable[str | int], Iterable[str | int]] | None = None,
+) -> list[AttributeBridgeCandidate]:
+    """Return every strictly-shorter open Attribute bridge (``points_saved > 0``) on ``nodes``."""
+    return find_attribute_bridge_replacements(
+        nodes,
+        start_nid,
+        adj,
+        attribute_nodes,
+        max_k=max_k,
+        protected=protected,
+        forbidden=forbidden,
+        dual_sets=dual_sets,
+        strictly_shorter_only=True,
+    )
+
+
+def compress_attribute_bridges(
+    nodes: Iterable[str | int],
+    budget: int,
+    start_nid: str | int | Iterable[str | int],
+    adj: Mapping[str, Iterable[str]],
+    attribute_nodes: Iterable[str | int],
+    eval_fn: Callable[[set[str]], tuple[bool, float]],
+    *,
+    protected: Iterable[str | int] = (),
+    disconnected_allowed: Iterable[str | int] = (),
+    forbidden: Iterable[str | int] = (),
+    dual_sets: tuple[Iterable[str | int], Iterable[str | int]] | None = None,
+    max_k: int = 4,
+    max_rounds: int = 12,
+) -> tuple[list[str], list[AttributeBridgeCandidate]]:
+    """Iteratively compress multi-node Attribute bridges and refill freed points strictly monotonically.
+
+    ``eval_fn(candidate_nodes)`` returns ``(is_legal, score)``. A move is accepted only when ``is_legal`` is True
+    and either it strictly frees passive points (which are then greedily refilled on legal non-Attribute frontier
+    nodes up to ``budget``) with ``refilled_score >= base_score``, or it swaps equal points for fewer Attribute nodes
+    with ``new_score >= base_score``.
+    """
+    roots = _norm_roots(start_nid)
+    attr_set = {str(a) for a in attribute_nodes}
+    disc = {str(d) for d in disconnected_allowed}
+    forb = {str(f) for f in forbidden}
+    cur_all = {str(n) for n in nodes} - roots
+    kept_disc = cur_all & disc
+    bb = cur_all - kept_disc
+
+    base_ok, base_sc = eval_fn(set(bb | kept_disc))
+    if not base_ok:
+        return _sort_nids(cur_all), []
+
+    w1_cur = ({str(x) for x in dual_sets[0]} - roots) if dual_sets is not None else None
+    w2_cur = ({str(x) for x in dual_sets[1]} - roots) if dual_sets is not None else None
+    applied: list[AttributeBridgeCandidate] = []
+
+    def _refill_to_budget(cand_bb: set[str], cur_score: float) -> tuple[set[str], float]:
+        filled = set(cand_bb)
+        sc_now = cur_score
+        while len(filled | kept_disc) < budget:
+            V_f = filled | roots
+            frontier = _sort_nids(
+                {
+                    nb
+                    for u in V_f
+                    for nb in _neighbors(adj, u)
+                    if nb not in V_f and nb not in kept_disc and nb not in attr_set and nb not in forb
+                }
+            )
+            best_f: tuple[float, str] | None = None
+            for v in frontier:
+                ok_v, sc_v = eval_fn(filled | kept_disc | {v})
+                if ok_v and (best_f is None or sc_v > best_f[0] + 1e-12):
+                    best_f = (sc_v, v)
+            if best_f is None:
+                break
+            filled.add(best_f[1])
+            sc_now = best_f[0]
+        return filled, sc_now
+
+    for _ in range(max_rounds):
+        ds_now = (w1_cur, w2_cur) if (w1_cur is not None and w2_cur is not None) else None
+        cands = find_attribute_bridge_replacements(
+            bb,
+            roots,
+            adj,
+            attr_set,
+            max_k=max_k,
+            protected=protected,
+            forbidden=forb | kept_disc,
+            dual_sets=ds_now,
+        )
+        if not cands:
+            break
+        best_pick: tuple[tuple[float, int, int], AttributeBridgeCandidate, set[str], float] | None = None
+        for cand in cands:
+            drop_s = set(cand.drop_nodes)
+            add_s = set(cand.add_nodes)
+            nxt_bb = (bb - drop_s) | add_s
+            ok_raw, sc_raw = eval_fn(nxt_bb | kept_disc)
+            if cand.points_saved > 0 and dual_sets is None:
+                # Even if unrefilled `nxt_bb` temporarily dips slightly, try refilling freed points first!
+                ref_bb, _ref_sc = _refill_to_budget(nxt_bb, sc_raw if ok_raw else -1e18)
+                ok_fin, sc_fin = eval_fn(ref_bb | kept_disc)
+                if not ok_fin:
+                    continue
+                if sc_fin < base_sc - 1e-9:
+                    continue
+                rank = (round(sc_fin, 9), cand.points_saved, cand.attr_saved)
+                if best_pick is None or rank > best_pick[0]:
+                    best_pick = (rank, cand, ref_bb, sc_fin)
+            else:
+                if not ok_raw or sc_raw < base_sc - 1e-9:
+                    continue
+                rank = (round(sc_raw, 9), cand.points_saved, cand.attr_saved)
+                if best_pick is None or rank > best_pick[0]:
+                    best_pick = (rank, cand, nxt_bb, sc_raw)
+        if best_pick is None:
+            break
+        _, chosen, new_bb, new_sc = best_pick
+        bb = new_bb
+        base_sc = new_sc
+        if w1_cur is not None and w2_cur is not None:
+            drop_s = set(chosen.drop_nodes)
+            add_s = set(chosen.add_nodes)
+            w1_cur = (w1_cur - drop_s) | add_s
+            w2_cur = (w2_cur - drop_s) | add_s
+        applied.append(chosen)
+
+    return _sort_nids(bb | kept_disc), applied
+
+
+def optimize_tree_clusters_and_stubs(
+    nodes: Iterable[str | int],
+    budget: int,
+    start_nid: str | int | Iterable[str | int],
+    adj: Mapping[str, Iterable[str]],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    attribute_nodes: Iterable[str | int],
+    jewel_nodes: Iterable[str | int],
+    eval_fn: Callable[[set[str]], tuple[bool, float]],
+    *,
+    node_heuristic_fn: Callable[[str], float] | None = None,
+    protected: Iterable[str | int] = (),
+    disconnected_allowed: Iterable[str | int] = (),
+    forbidden: Iterable[str | int] = (),
+    max_k: int = 3,
+    max_rounds: int = 8,
+) -> tuple[list[str], list[tuple[tuple[str, ...], tuple[str, ...]]]]:
+    """Replace 1..max_k stray non-notable leaves with complete 1..max_k-node Notable clusters.
+
+    1-node coordinate ascent gets stuck whenever converting 2-3 stray small-node leaves into a
+    multi-node Notable cluster (e.g. ``small -> Notable``) requires stepping through a weaker
+    bridge node first. This deterministic, strictly monotonic pass enumerates every unallocated
+    Notable within ``max_k`` hops and tests exchanging ``k`` removable stray leaves for that
+    cluster under the real simulator ``eval_fn``.
+    """
+    from itertools import combinations as _combs
+
+    roots = _norm_roots(start_nid)
+    attr_set = {str(a) for a in attribute_nodes}
+    jwl_set = {str(j) for j in jewel_nodes}
+    prot = {str(p) for p in protected} | roots | jwl_set
+    disc = {str(d) for d in disconnected_allowed}
+    forb = {str(f) for f in forbidden}
+    cur_all = {str(n) for n in nodes} - roots
+    kept_disc = cur_all & disc
+    bb = cur_all - kept_disc
+
+    base_ok, base_sc = eval_fn(set(bb | kept_disc))
+    if not base_ok:
+        return _sort_nids(cur_all), []
+
+    moves: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+
+    def _notable_paths(cur_bb: set[str]) -> list[tuple[str, ...]]:
+        full = cur_bb | roots
+        seen = set(full) | kept_disc | forb | jwl_set
+        q: deque[list[str]] = deque()
+        for u in _sort_nids(full):
+            for nb in _neighbors(adj, u):
+                if nb in seen:
+                    continue
+                nd = raw_nodes.get(nb) or {}
+                if nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
+                    continue
+                seen.add(nb)
+                q.append([nb])
+        out: list[tuple[str, ...]] = []
+        while q:
+            p = q.popleft()
+            last = p[-1]
+            if (raw_nodes.get(last) or {}).get("isNotable"):
+                out.append(tuple(p))
+            if len(p) >= max_k:
+                continue
+            for nb in _neighbors(adj, last):
+                if nb in seen:
+                    continue
+                nd2 = raw_nodes.get(nb) or {}
+                if nd2.get("ascendancyName") or nd2.get("isMastery") or nd2.get("isKeystone"):
+                    continue
+                seen.add(nb)
+                q.append([*p, nb])
+        return out
+
+    for _ in range(max_rounds):
+        full = bb | roots
+        strays = [
+            n
+            for n in _sort_nids(bb)
+            if n not in prot
+            and sum(1 for nb in _neighbors(adj, n) if nb in full) <= 1
+            and not (raw_nodes.get(n) or {}).get("isNotable")
+            and not (raw_nodes.get(n) or {}).get("isKeystone")
+        ]
+        if not strays:
+            break
+        if node_heuristic_fn is not None:
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, float(node_heuristic_fn(n)), int(n)))
+        else:
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, int(n)))
+
+        n_paths = _notable_paths(bb)
+        if not n_paths:
+            break
+
+        best_move: tuple[float, tuple[str, ...], tuple[str, ...], set[str]] | None = None
+        for p in n_paths:
+            k = len(p)
+            if k > len(strays):
+                continue
+            # All k-combinations for k<=2 (bounded to weakest 10 strays); weakest 6 strays for k==3
+            pool_s = strays[: (10 if k <= 2 else 6)]
+            for drop_t in _combs(pool_s, k):
+                drop_s = set(drop_t)
+                rem = bb - drop_s
+                # Ensure p[0] still attaches to `rem | roots` after dropping `drop_s`
+                if not any(nb in (rem | roots) for nb in _neighbors(adj, p[0])):
+                    continue
+                nxt = rem | set(p)
+                if len(nxt | kept_disc) != budget:
+                    continue
+                ok_n, sc_n = eval_fn(nxt | kept_disc)
+                if ok_n and sc_n > base_sc + 1e-6 and (best_move is None or sc_n > best_move[0] + 1e-9):
+                    best_move = (sc_n, tuple(_sort_nids(drop_s)), p, nxt)
+        if best_move is None:
+            break
+        new_sc, drop_k, add_k, new_bb = best_move
+        bb = new_bb
+        base_sc = new_sc
+        moves.append((drop_k, add_k))
+
+    return _sort_nids(bb | kept_disc), moves

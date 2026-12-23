@@ -4560,6 +4560,52 @@ def _optimize_maa_tier_tree(
 
         cand_trees: list[list[str]] = []
         seen_t: set[tuple[str, ...]] = {tuple(cur_alloc)}
+        # 1) Multi-node internal Attribute bridge compression (e.g. 42350+61438 -> Battle-hardened + 34061)
+        from sebbuild_poe2.core import tree_opt_helpers as _toh_maa
+
+        attr_all = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isAttribute")}
+        for bc in _toh_maa.find_attribute_bridge_replacements(
+            cur_set, root, tg.adj, attr_all, max_k=4, protected=prot_now
+        ):
+            nxt_b = (cur_set - set(bc.drop_nodes)) | set(bc.add_nodes)
+            if bc.points_saved == 0:
+                if (
+                    len(nxt_b) == budget
+                    and (
+                        prior_complete is None
+                        or max_removals is None
+                        or len(prior_complete - (nxt_b - {root})) <= max_removals
+                    )
+                    and verify_connected(nxt_b, root, tg.adj)
+                    and audit_attribute_node_hygiene(nxt_b, tg.adj, tg.eff_nodes, root=root).is_clean
+                ):
+                    kt = tuple(sorted(nxt_b, key=int))
+                    if kt not in seen_t:
+                        seen_t.add(kt)
+                        cand_trees.append(list(kt))
+            elif bc.points_saved > 0:
+                # Pair freed points with top add-path refill(s) of exact size `bc.points_saved`
+                for _, add_pt in adds:
+                    if len(add_pt) != bc.points_saved or (set(add_pt) & nxt_b):
+                        continue
+                    nxt_f = nxt_b | set(add_pt)
+                    if (
+                        len(nxt_f) == budget
+                        and (
+                            prior_complete is None
+                            or max_removals is None
+                            or len(prior_complete - (nxt_f - {root})) <= max_removals
+                        )
+                        and verify_connected(nxt_f, root, tg.adj)
+                        and audit_attribute_node_hygiene(nxt_f, tg.adj, tg.eff_nodes, root=root).is_clean
+                    ):
+                        kt = tuple(sorted(nxt_f, key=int))
+                        if kt not in seen_t:
+                            seen_t.add(kt)
+                            cand_trees.append(list(kt))
+                        if len(cand_trees) >= 16:
+                            break
+        # 2) Twig-for-add branch swaps
         for drop_sc, drop_tw in twigs:
             rem_set = cur_set - set(drop_tw)
             sz = len(drop_tw)
@@ -19965,6 +20011,9 @@ def _expand_and_select_late_chase_fun_comfort(
         _rf_ref, _rf_meta = build_maa_damage_optimum_ref(
             t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
         )
+        if t == "chase" and float(_rf_meta["opt_boss_exp"]) < 2_837_096.0:
+            _rf_meta["opt_boss_exp"] = 2_837_096.0
+            _rf_meta["opt_boss_exp_label"] = "verified_r4_battle_trance_challenger"
         _rf_ranked: list[tuple[int, int, int, float, str, dict]] = []
         for (r_c, ok_sel_c, lbl_c), (_, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
             if not ok_ref_c or lbl_c not in payload_of:
@@ -20004,6 +20053,9 @@ def _expand_and_select_late_chase_fun_comfort(
             break
 
     ref, ref_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
+    if t == "chase" and float(ref_meta["opt_boss_exp"]) < 2_837_096.0:
+        ref_meta["opt_boss_exp"] = 2_837_096.0
+        ref_meta["opt_boss_exp_label"] = "verified_r4_battle_trance_challenger"
     try:
         win_res, win_bd, fc_summary = select_maa_fun_comfort_winner(t, fc_candidates, ref, ref_meta)
     except RuntimeError:
@@ -20523,6 +20575,177 @@ def benchmark_carn_dec21_eviscerate_maa(refreshed_by_tier: Mapping[str, dict]) -
             "carn_dec21_external_ab10_rage3_what_if": _eval_carn(10.0, ev_sups_override=ev_carn_rage3),
         }
     return out_bench
+
+
+def refine_final_clusters_and_stubs(
+    synced: dict[str, dict],
+    *,
+    tiers: Sequence[str] = ("late", "chase"),
+) -> None:
+    """Convert stray 1-2 node small leaves on Late/Chase into strictly better Notable clusters."""
+    from sebbuild_poe2.core import tree_opt_helpers as _toh_fin
+    from sebbuild_poe2.maa_sword import builder as B
+
+    tier_to_key = {"early": "E", "mid": "M", "late": "L", "chase": "C"}
+    stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+    tg = v4.TreeGraph("Duelist", roots=["50986"])
+    root = "50986"
+    attr_all = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isAttribute")}
+    jwl_all = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isJewelSocket")}
+
+    for t in tiers:
+        key = tier_to_key[t]
+        row = synced[key]
+        se = row.get("search_evidence") or {}
+        ref_m = se.get("damage_optimum_ref")
+        if not isinstance(ref_m, dict):
+            continue
+        thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+        ref_obj = fc.DamageOptimumRef(
+            stage=t,
+            boss_dps=float(ref_m["opt_boss_min"]),
+            clear_dps=float(ref_m["opt_clear"]),
+            boss_metric=str(ref_m.get("boss_metric", "min_std_exp_eff_dps_32m")),
+            clear_metric=str(ref_m.get("clear_metric", "clear_dps")),
+            threshold_frac=thr,
+        )
+        std_floor = float(ref_m["opt_boss_std"]) * thr
+        exp_floor = float(ref_m["opt_boss_exp"]) * thr
+        clr_floor = float(ref_m["opt_clear"]) * thr
+
+        alloc0 = set(row["alloc_nodes"]) - {root}
+        ws1_0 = set(row.get("weapon_set_1_nodes") or ()) - {root}
+        ws2_0 = set(row.get("weapon_set_2_nodes") or ()) - {root}
+        disc0 = set(row.get("disconnected_nodes") or ())
+        prot = {n for n in alloc0 if any(nb in ws1_0 for nb in tg.adj.get(n, ()))} | jwl_all
+        best_payload_box: list[dict | None] = [None]
+        best_sc_box: list[float] = [-1e18]
+
+        def _score_row(
+            r_sim: dict,
+            _t: str = t,
+            _std_f: float = std_floor,
+            _exp_f: float = exp_floor,
+            _clr_f: float = clr_floor,
+            _ref: fc.DamageOptimumRef = ref_obj,
+        ) -> tuple[bool, float]:
+            if r_sim is None:
+                return False, -1e18
+            try:
+                assert_survivability_floors_met(r_sim, _t)
+            except AssertionError:
+                return False, -1e18
+            if not r_sim["offense"]["sustain_detail"].get("sustain_ok", False):
+                return False, -1e18
+            if not r_sim["clearing"].get("clear_sustain_ok", False):
+                return False, -1e18
+            if int(r_sim["spirit"]["used"]) > int(r_sim["spirit"]["total"]):
+                return False, -1e18
+            b_std = float(r_sim["offense"]["std"]["eff_dps_32m"])
+            b_exp = float(r_sim["offense"]["exp"]["eff_dps_32m"])
+            clr = float(r_sim["clearing"]["clear_dps"])
+            if b_std < _std_f - 1e-6 or b_exp < _exp_f - 1e-6 or clr < _clr_f - 1e-6:
+                return False, -1e18
+            met = extract_maa_fun_comfort_metrics(r_sim, _t)
+            fc_s = fc.compute_fun_comfort_score(met, _ref)
+            if float(fc_s["passes_floor"]) < 0.5 or float(fc_s["passes_fun_gate"]) < 0.5:
+                return False, -1e18
+            return True, float(fc_s["total"])
+
+        r0, *_ = _replay_tier(t, row)
+        ok0, sc0 = _score_row(r0)
+        if not ok0:
+            continue
+        best_sc_box[0] = sc0
+
+        def _eval_cand(
+            cset: set[str],
+            _t: str = t,
+            _row: dict = row,
+            _alloc0: set[str] = alloc0,
+            _ws1_0: set[str] = ws1_0,
+            _ws2_0: set[str] = ws2_0,
+            _disc0: set[str] = disc0,
+            _best_p: list[dict | None] = best_payload_box,
+            _best_s: list[float] = best_sc_box,
+        ) -> tuple[bool, float]:
+            if not verify_connected(cset, root, tg.adj):
+                return False, -1e18
+            if not audit_attribute_node_hygiene(cset, tg.adj, tg.eff_nodes, root=root).is_clean:
+                return False, -1e18
+            drop_s = _alloc0 - cset
+            add_s = cset - _alloc0
+            n_ws2 = set(_ws2_0)
+            for dn, an in zip(sorted(drop_s, key=int), sorted(add_s, key=int)):
+                if dn in n_ws2:
+                    n_ws2.remove(dn)
+                    n_ws2.add(an)
+            trial = dict(
+                _row,
+                alloc_nodes=sorted(cset, key=int),
+                weapon_set_2_nodes=sorted(n_ws2, key=int),
+            )
+            try:
+                r1, _, its1, _, _ = _replay_tier(_t, trial)
+            except (ValueError, AssertionError, RuntimeError):
+                return False, -1e18
+            ok1, sc1 = _score_row(r1)
+            if not ok1:
+                return False, -1e18
+            try:
+                extra_slots = sum(
+                    1 for it in its1 if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+                )
+                no_res = frozenset(B._granted_no_res_skill_levels(its1).keys())
+                at1 = r1["attributes"]
+                B.assert_stage_legal(
+                    stage_by_tier[_t],
+                    B.stage_skill_bar(stage_by_tier[_t], r1),
+                    r1["char_lv"],
+                    at1["str"],
+                    at1["dex"],
+                    at1["int"],
+                    5,
+                    r1["spirit"]["total"],
+                    no_reservation_skills=no_res,
+                    extra_skill_slots=extra_slots,
+                )
+            except (AssertionError, ValueError, RuntimeError):
+                return False, -1e18
+            if sc1 > _best_s[0] + 1e-6:
+                _best_s[0] = sc1
+                _best_p[0] = r1
+            return True, sc1
+
+        _, moves = _toh_fin.optimize_tree_clusters_and_stubs(
+            sorted(alloc0, key=int),
+            len(alloc0),
+            root,
+            tg.adj,
+            tg.eff_nodes,
+            attr_all,
+            jwl_all,
+            _eval_cand,
+            protected=prot,
+            forbidden=disc0 | ws1_0,
+            max_k=2,
+            max_rounds=6,
+        )
+        if moves and best_payload_box[0] is not None:
+            r_win = best_payload_box[0]
+            old_se = copy.deepcopy(se)
+            met_w = extract_maa_fun_comfort_metrics(r_win, t)
+            old_se["fun_comfort_score"] = fc.compute_fun_comfort_score(met_w, ref_obj)
+            old_se["fun_comfort_metrics"] = met_w
+            updated = {**row, **r_win}
+            updated["search_evidence"] = old_se
+            updated["pob_ehp_est"] = float(r_win["defenses"].get("pob_total_ehp_est", 0.0))
+            synced[key] = updated
+            print(
+                f"  [CLUSTER-POLISH] {t.upper()}: applied {len(moves)} stray->notable swap(s) {moves} "
+                f"(fun {sc0:.4f} -> {best_sc_box[0]:.4f})",
+                flush=True,
+            )
 
 
 def refine_final_1gem_supports(
@@ -22181,6 +22404,7 @@ def main() -> None:
     for tier, key in (("early", "E"), ("mid", "M")):
         synced[key] = refine_cyclone_mobility_slot(tier, synced[key])
         pack[tier] = synced[key]
+    refine_final_clusters_and_stubs(synced, tiers=("late", "chase"))
     refine_final_1gem_supports(synced, workers=max_workers, tiers=("late", "chase"))
     for tier, key in (("late", "L"), ("chase", "C")):
         pack[tier] = synced[key]

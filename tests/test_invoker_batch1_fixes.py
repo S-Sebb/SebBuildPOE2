@@ -230,20 +230,25 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
     assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
 
-    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out (use Mid so boss isn't freeze-saturated)
+    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out (scale poise so Mid isn't freeze-capped)
+    from sebbuild_poe2.core import mechanics as _mech_frz
+
     mn = list(v8["mid"]["nodes"])
     for fnid in ("53149", "32683"):
         if fnid not in mn:
             mn.append(fnid)
-    r_mid_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    orig_poise = _mech_frz.MONSTER_POISE_THRESHOLD_TABLE
     saved = {k: dict(v7sim.V7_NODE_STATS[k]) for k in ("144", "61246", "64213", "53149", "32683")}
     try:
+        _mech_frz.MONSTER_POISE_THRESHOLD_TABLE = tuple(x * 10 for x in orig_poise)
+        r_mid_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
         for k in saved:
             v7sim.V7_NODE_STATS[k]["freeze_buildup_inc"] = 0.0
         r_no_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
         assert r_mid_frz is not None and r_no_frz is not None
         assert r_mid_frz["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]
     finally:
+        _mech_frz.MONSTER_POISE_THRESHOLD_TABLE = orig_poise
         for k, orig in saved.items():
             v7sim.V7_NODE_STATS[k] = orig
 
@@ -663,10 +668,15 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
         assert "lav75_stress_ok" in r["sustain"]
         assert "lav72_stress_ok" not in r["sustain"]
 
-    # Behavioral check: Lunaris Boosted converts 100% Phys->Cold ONLY on player Ambushing strike, NEVER Shade echoes
+    # Behavioral check (`Keywords.txt:7322-7407, 7820-7826`): Lunaris Boosted converts 100% Phys->Cold on Ambushing
+    # Strikes, including Shade attacks performed while Ambushing (never on non-Ambush attacks).
     p_pl, c_pl, emp_pl = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=True, lunaris_boost=True, is_shade=False)
     assert (p_pl, c_pl, emp_pl) == (0.0, 125.0, True)
     p_sh, c_sh, emp_sh = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=True, lunaris_boost=True, is_shade=True)
-    assert (p_sh, c_sh, emp_sh) == (100.0, 25.0, False)
+    assert (p_sh, c_sh, emp_sh) == (0.0, 125.0, True)
     p_na, c_na, emp_na = v7sim.apply_lunaris_conversion(100.0, 25.0, amb=False, lunaris_boost=True, is_shade=False)
     assert (p_na, c_na, emp_na) == (100.0, 25.0, False)
+    p_sh_na, c_sh_na, emp_sh_na = v7sim.apply_lunaris_conversion(
+        100.0, 25.0, amb=False, lunaris_boost=True, is_shade=True
+    )
+    assert (p_sh_na, c_sh_na, emp_sh_na) == (100.0, 25.0, False)

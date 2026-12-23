@@ -1,19 +1,12 @@
 {
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/31327",
-  "description": "<rgb(255, 210, 100)>{Setup:} +35 Sp Amulet first | Direct Approach\n<rgb(255, 210, 100)>{Spirit:} 135/161 (Grim Bargain, Mana Remnants)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; rares: SA\n<orange>{Boss:} Shroud <75G -> Eclipse(100G,15D)+Unb\n<rgb(235, 90, 80)>{Set I:} Dual daggers | Keep Shroud Lv1",
+  "link": "https://poe.ninja/poe2/pob/317b9",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Direct Approach\n<rgb(255, 210, 100)>{Transition:} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; dropping Grace without +35 Spirit overflows reservations",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold_penetration22",
       "level_interval": [
         1,
         100
@@ -62,14 +55,6 @@
       ]
     },
     {
-      "id": "dexterity4_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
       "id": "lightning40",
       "level_interval": [
         1,
@@ -99,12 +84,11 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence9",
+      "id": "attack25",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "energy_shield37",
@@ -126,7 +110,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence84",
@@ -134,7 +118,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "dexterity41",
@@ -152,12 +136,11 @@
       ]
     },
     {
-      "id": "dexterity3",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "dexterity42",
@@ -201,7 +184,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence66",
@@ -217,7 +200,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "monkchakra2_",
@@ -225,14 +208,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence4",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield16",
@@ -282,10 +257,17 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental41_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals23",
       "level_interval": [
         1,
         100
@@ -297,7 +279,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity44",
@@ -305,7 +287,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed30",
@@ -372,6 +354,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot2003",
@@ -497,6 +486,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "cold28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes26",
       "level_interval": [
         1,
@@ -535,12 +531,19 @@
       ]
     },
     {
+      "id": "attack_speed27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity10",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals15",
@@ -600,6 +603,13 @@
       ]
     },
     {
+      "id": "elemental17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes35",
       "level_interval": [
         1,
@@ -620,7 +630,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_impale19",
@@ -665,27 +675,11 @@
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "criticals12",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "intelligence3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "elemental22",
@@ -707,7 +701,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack27",
@@ -797,6 +791,13 @@
       ]
     },
     {
+      "id": "AscendancyMonk2Notable3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk2Start",
       "level_interval": [
         1,
@@ -804,21 +805,7 @@
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small4",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk2Small6",
+      "id": "AscendancyMonk2Small3",
       "level_interval": [
         1,
         100
@@ -833,6 +820,13 @@
     },
     {
       "id": "AscendancyMonk2Notable7_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk2Small5",
       "level_interval": [
         1,
         100
@@ -922,7 +916,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100

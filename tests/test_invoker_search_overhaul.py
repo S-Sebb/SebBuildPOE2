@@ -1931,26 +1931,28 @@ def test_r2_stage_descriptions_derive_strictly_from_exported_reservations() -> N
             assert "Herald of Ice" not in desc and "HoI" not in desc, (
                 f"Stage {s} description falsely mentions Herald of Ice: {desc}"
             )
-        if "Wind Dancer" not in sbar_names:
+        if "Wind Dancer" not in sbar_names and s != 10:
             assert "Wind Dancer" not in desc and "Wind" not in desc, (
                 f"Stage {s} description falsely mentions Wind Dancer: {desc}"
             )
-        if s >= 7 and "Elemental Conflux" in sbar_names:
-            assert "Conflux" in desc
-        if s >= 7 and "Herald of Ice" in sbar_names:
-            assert "Herald of Ice" in desc or "HoI" in desc
-    # Reserved Wind Dancer appears in the Spirit/Auras line.
-    sd7 = next(sd for sd in pack["stages_data"] if sd["stage"] == 7)
-    sbar_with_wd = [*sd7["sbar"], ("Wind Dancer", ["Blind II"], "test")]
+        assert "{Spirit:}" not in desc and "{Auras:}" not in desc, (
+            f"Stage {s} description must not duplicate Spirit/Auras panel: {desc}"
+        )
+        # Multi-set Chase lists every exported skill explicitly across Set I / Set II / Set I+II
+        if s == 10 and "Elemental Conflux" in sbar_names:
+            assert "Elemental Conflux" in desc
+    # Reserved Wind Dancer appears in multi-set Chase's Set I+II assignment row when exported.
+    sd10 = next(sd for sd in pack["stages_data"] if sd["stage"] == 10)
+    sbar_with_wd = [*sd10["sbar"], ("Wind Dancer", ["Blind II"], "test")]
     desc_with_wd = inv_b.stage_description(
-        7,
+        10,
         respec_counts,
-        res_stage=res_by_stage[7],
+        res_stage=res_by_stage[10],
         stage_transitions=trs,
         sbar=sbar_with_wd,
-        asc_nodes=sd7["asc_nodes"],
+        asc_nodes=sd10["asc_nodes"],
     )
-    assert "Wind" in desc_with_wd
+    assert "Wind Dancer" in next(ln for ln in desc_with_wd.splitlines() if "{Set I+II:}" in ln)
 
 
 def test_r2_canonical_support_key_and_notes_derive_from_supports_list_not_stale_key() -> None:
@@ -4054,10 +4056,13 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
 
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     row = pack["campaign_stage_meta"]["2"]
-    # Strip mana-leech rings, Efficiency I on SA, and Act 2's mana-efficiency branch so it runs dry without flasks, then let ring search recover it.
+    # Strip mana-leech rings, Efficiency I on SA, and Act 2's mana-efficiency leaves (not in Act 1) so it runs dry without flasks, then let ring search recover it.
     row["accessory_profile"] = "flat_ele_dmg"
     row["sa_supports"] = ["Crescendo I", "Rapid Attacks I", "Elemental Armament II"]
-    pack["campaign_nodes"]["2"] = [n for n in pack["campaign_nodes"]["2"] if n not in {"31888", "29408", "34233"}]
+    act1_set = set(pack["campaign_nodes"]["1"])
+    pack["campaign_nodes"]["2"] = [
+        n for n in pack["campaign_nodes"]["2"] if n not in ({"31888", "29408", "34233"} - act1_set)
+    ]
     travel = inv_b.plan_10stage_travel_maps_for_results(pack)[2]
     nodes = pack["campaign_nodes"]["2"]
     lesson = pack["early"]["karui_lesson"]

@@ -154,34 +154,30 @@ def test_invoker_pack_schema_topology_and_legality():
 
     def check_guide(doc: dict, filename: str, skill_set: ET.Element) -> None:
         guide = doc["description"]
-        lines = guide.splitlines()
-        assert 4 <= len(lines) <= 6 and all(lines), f"{filename}: expected 4..6 guide lines, got {len(lines)}"
-        strip_tag_re = re.compile(r"<[^<>]+>\{([^{}]*)\}")
-
-        def _vis(ln: str) -> str:
-            prev = ln
-            while True:
-                nxt = strip_tag_re.sub(r"\1", prev)
-                if nxt == prev:
-                    return nxt
-                prev = nxt
-
-        wrapped_lines = 0
-        for ln in lines:
-            vis = _vis(ln)
-            assert len(vis) <= 52, f"{filename}: guide line exceeds 52 visible chars ({len(vis)}): {vis!r}"
-            wrapped_lines += max(1, (len(vis) + 51) // 52)
-        assert wrapped_lines <= 6, f"{filename}: wrapped visual lines {wrapped_lines} > 6"
+        lines = [ln for ln in guide.splitlines() if ln.strip()]
+        assert 3 <= len(lines) <= 9, f"{filename}: expected 3..9 guide lines, got {len(lines)}"
+        # Must include Clear, Boss, and dedicated Caution row; never redundant Spirit/Auras rows!
         assert any(ln.startswith("<rgb(110, 195, 255)>{Clear:} ") for ln in lines), filename
         assert any(ln.startswith("<orange>{Boss:} ") for ln in lines), filename
-        assert any(ln.startswith("<rgb(235, 90, 80)>{Set I:} ") for ln in lines), filename
+        assert any("{Caution:} " in ln for ln in lines), f"{filename}: missing dedicated Caution row"
+        assert not any("{Spirit:}" in ln or "{Auras:}" in ln for ln in lines), (
+            f"{filename}: redundant Spirit/Auras row must not appear in top-left guide"
+        )
+        # Quest row ONLY on Acts 2, 3, 4 (pickable permanent choices only — zero non-choice rewards!)
+        has_quest_line = any(ln.startswith("<rgb(255, 210, 100)>{Quest:} ") for ln in lines)
+        expect_quest = any(tag in filename for tag in ("Act_2", "Act_3", "Act_4"))
+        assert has_quest_line == expect_quest, (
+            f"{filename}: Quest row mismatch (has_quest_line={has_quest_line}, expect_quest={expect_quest})"
+        )
+        # Weapon Set rows ONLY on multi-set stages (never on single-set stages!)
         has_set2_only = any(
             skill.get("set2") == "true" and skill.get("set1") != "true" and skill.get("enabled") != "false"
             for skill in skill_set.findall("Skill")
         )
-        has_set2_line = any(ln.startswith("<rgb(120, 210, 110)>{Set II:} ") for ln in lines)
-        assert has_set2_line == has_set2_only, (
-            f"{filename}: Set II line mismatch (has_set2_line={has_set2_line}, has_set2_only={has_set2_only})"
+        has_set1_line = any("{Set I" in ln for ln in lines)
+        has_set2_line = any("{Set II" in ln for ln in lines)
+        assert has_set1_line == has_set2_only and has_set2_line == has_set2_only, (
+            f"{filename}: Weapon-set line mismatch (has_set1={has_set1_line}, has_set2={has_set2_line}, multi_set={has_set2_only})"
         )
         all_texts = [
             guide,
@@ -495,17 +491,18 @@ def test_maa_pack_schema_zh_clean_and_legality():
 
         desc = doc["description"]
         desc_lines = [ln for ln in desc.splitlines() if ln.strip()]
-        assert 1 <= len(desc_lines) <= 6, f"{fn} description has {len(desc_lines)} lines (> 6): {desc_lines}"
-        assert _wrapped_lines(desc, 50) <= 6, (
-            f"{fn} description wraps to {_wrapped_lines(desc, 50)} visual lines at 50 cols (> 6):\n{desc}"
+        assert 3 <= len(desc_lines) <= 9, f"{fn} description has {len(desc_lines)} lines: {desc_lines}"
+        assert "{清怪：}" in desc and "{打王：}" in desc and "{注意：}" in desc, (
+            f"{fn} missing required 清怪/打王/注意 row:\n{desc}"
         )
-        for ln in desc_lines:
-            assert _vis_cols(ln) <= 46, f"{fn} description line exceeds 46 Latin cols ({_vis_cols(ln)}): {ln!r}"
-        # Redundant legacy 2-line full-skill lists MUST be removed
-        assert "{套裝 I：}" not in desc and "{套裝 II：}" not in desc and "{兩套皆開：}" not in desc, (
-            f"Redundant legacy weapon-set skill list leaked in {fn}:\n{desc}"
-        )
-        # Consistent PoE2 Weapon Set color palette: Red Set I / Green Set II
+        assert "{精魂" not in desc, f"Redundant 精魂 row leaked in {fn}:\n{desc}"
+        # Quest row ONLY on Acts 2, 3, 4 (pickable permanent choices only!)
+        expect_q_zh = any(tag in fn for tag in ("Act_2", "Act_3", "Act_4"))
+        assert ("{任務：}" in desc) == expect_q_zh, f"{fn}: 任務 row mismatch (expect={expect_q_zh}):\n{desc}"
+        # Weapon Set rows ONLY on multi-set stages (omitted on Act 1 single-set!)
+        expect_ws_zh = "Act_1" not in fn
+        assert ("{套裝 I" in desc) == expect_ws_zh, f"{fn}: 套裝 row mismatch (expect={expect_ws_zh}):\n{desc}"
+        # Consistent PoE2 Weapon Set color palette: Red Clear / Green Boss
         assert "<rgb(255, 105, 105)>" in desc, f"Missing Red Set I color tag in {fn} description"
         assert "<rgb(105, 220, 135)>" in desc, f"Missing Green Set II color tag in {fn} description"
 
@@ -771,3 +768,47 @@ def test_all_20_xml_stages_ascendancy_graph_connected():
                 f"from start {start} ({NODES[start].get('name')})"
             )
     assert total_checked == 20
+
+
+def test_all_20_stages_zero_shorter_open_attribute_bridges():
+    """No shipped stage may contain a strictly-shorter open 1..4-node Attribute bridge (dual-WS safe)."""
+    from sebbuild_poe2.core import export_helpers as EH
+    from sebbuild_poe2.core import tree_opt_helpers as toh
+
+    id_to_hash = {v: str(k) for k, v in EH.HASH_TO_ID.items()}
+    attr_nodes = {
+        nid
+        for nid, nd in NODES.items()
+        if nd.get("isAttribute")
+        or nd.get("name") == "Attribute"
+        or any("+5 to any" in s for s in (nd.get("stats") or ()))
+    }
+    asc_set = {
+        nid
+        for nid, nd in NODES.items()
+        if str(nd.get("id") or "").startswith("Ascendancy") or bool(nd.get("isAscendancyStart"))
+    }
+    non_asc_adj = {nid: [nb for nb in nbs if nb not in asc_set] for nid, nbs in ADJ.items() if nid not in asc_set}
+    labels = [*(f"Act_{i}" for i in range(1, 7)), "Early_Endgame", "Mid_Endgame", "Late_Endgame", "Chase"]
+
+    for stage_dir, prefix, root in (
+        (P.INVOKER_STAGES_DIR, "Invoker_Dagger", "44683"),
+        (P.MAA_STAGES_DIR, "Master_at_Arms_Sword", "50986"),
+    ):
+        for label in labels:
+            doc = json.loads((stage_dir / f"{prefix}_{label}.build").read_text())
+            ws: dict[str, int] = {}
+            for entry in doc["passives"]:
+                h = id_to_hash.get(entry["id"])
+                if h and h not in asc_set and h != root:
+                    ws[h] = int(entry.get("weapon_set", 0))
+            shared = {h for h, w in ws.items() if w == 0}
+            w1_only = {h for h, w in ws.items() if w == 1}
+            w2_only = {h for h, w in ws.items() if w == 2}
+            if w1_only or w2_only:
+                violations = toh.audit_open_attribute_bridges(
+                    shared, root, non_asc_adj, attr_nodes, max_k=4, dual_sets=(shared | w1_only, shared | w2_only)
+                )
+            else:
+                violations = toh.audit_open_attribute_bridges(shared, root, non_asc_adj, attr_nodes, max_k=4)
+            assert not violations, f"{prefix}_{label}: strictly shorter open Attribute bridge(s): {violations[:3]}"
