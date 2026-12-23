@@ -1,7 +1,7 @@
 {
   "name": "Act 3 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/317b9",
+  "link": "https://poe.ninja/poe2/pob/319ab",
   "description": "<rgb(255, 210, 100)>{Quest:} 25% increased Mana Regeneration Rate\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Freezing Mark -> Shroud -> (Ethereal Knives optional) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling causes map Mana stalls)",
   "ascendancy": "Monk2",
   "passives": [

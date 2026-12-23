@@ -1,7 +1,7 @@
 {
   "name": "Chase - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/317b9",
+  "link": "https://poe.ninja/poe2/pob/319ab",
   "description": "<rgb(255, 210, 100)>{Anoint:} Cooked\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~67 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Hexed Blade (OH)):} Shadow Assault, Blade of Night, Whirling Blades\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Unbound Avatar, Eclipse, Shroud, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; cap Herald of Thunder at Lv13 (swap to Wind Dancer for more Evasion)",
   "ascendancy": "Monk2",
   "passives": [
