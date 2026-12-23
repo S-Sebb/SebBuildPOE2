@@ -1249,6 +1249,8 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
 
 def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
     """Replay the exact linked campaign build for search and export."""
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(nodes):
+        return None
     result = evaluate_campaign_links(stage, rec, nodes, tmap, lesson)
     if (
         result
@@ -12438,7 +12440,7 @@ def _refine_early_for_whole_build_budget(
             if "Energy Shield" in st_txt:
                 continue
             trial = cur_set - {n}
-            if _is_connected(trial):
+            if _is_connected(trial) and v10.MONK_GRAPH.satisfies_unlock_constraints(trial):
                 out.append(n)
         # Prefer dropping nodes NOT in Mid so Early -> Mid respec decreases too!
         out.sort(key=lambda n: (1 if n in mid_set else 0, int(n)))
@@ -12553,7 +12555,11 @@ def _refine_early_for_whole_build_budget(
         for u in rems[:10]:
             for v in adds[:10]:
                 cand_t = (cur_t - {u}) | {v}
-                if not _is_connected(cand_t) or not _respec_ok(cand_t):
+                if (
+                    not _is_connected(cand_t)
+                    or not v10.MONK_GRAPH.satisfies_unlock_constraints(cand_t)
+                    or not _respec_ok(cand_t)
+                ):
                     continue
                 t_probe = copy.deepcopy(early_rec)
                 ns = sorted(cand_t, key=int)

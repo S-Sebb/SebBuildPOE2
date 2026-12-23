@@ -6091,6 +6091,8 @@ def eval_v7_build(
     all_nodes = base_nodes + disc_nodes
     if disc_nodes and len(all_nodes) > STAGE_BUDGETS[tier]:
         return None
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(all_nodes):
+        return None
 
     # Validate custom jewels & disconnected unlocks via core.jewel_engine
     jewel_validation: je.LoadoutValidationResult | None = None
@@ -18849,6 +18851,8 @@ def eval_campaign_stage_build(
     lv = int(cfg["level"])
     all_nodes = list(dict.fromkeys(str(n) for n in node_ids))
     if not _allow_over_budget_preview and len(all_nodes) > int(cfg["budget"]):
+        return None
+    if not v10.MONK_GRAPH.satisfies_unlock_constraints(all_nodes):
         return None
 
     # Validate ascendancy tree against exact Act ascendancy point budget

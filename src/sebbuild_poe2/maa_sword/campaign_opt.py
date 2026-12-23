@@ -35,6 +35,7 @@ from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import tree_graph as TG
 from sebbuild_poe2.core import tree_opt_helpers as TOH
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 from sebbuild_poe2.core.sustain_combat import FixedStepLeech
@@ -3191,6 +3192,23 @@ def evaluate_campaign_act(
     """
     spec = CAMPAIGN_STAGE_SPECS[act_num]
     char_lv = int(spec["char_lv"])
+    unmet_main = TG.unmet_regular_unlock_constraints(alloc_nodes, E.RAW_NODES)
+    if unmet_main:
+        details = ",".join(f"{nid}<-{sorted(reqs, key=int)}" for nid, reqs in unmet_main.items())
+        return {
+            "legal": False,
+            "rejected_reason": f"unmet_unlock_constraints:{details}",
+            "objective": -1e9,
+        }
+    if clear_nodes is not None:
+        unmet_clear = TG.unmet_regular_unlock_constraints(clear_nodes, E.RAW_NODES)
+        if unmet_clear:
+            details = ",".join(f"{nid}<-{sorted(reqs, key=int)}" for nid, reqs in unmet_clear.items())
+            return {
+                "legal": False,
+                "rejected_reason": f"unmet_unlock_constraints_set1:{details}",
+                "objective": -1e9,
+            }
     asc_set = set(asc_nodes)
     has_manifold = "50042" in asc_set
     w_attr_red = 20.0 if has_manifold else 0.0

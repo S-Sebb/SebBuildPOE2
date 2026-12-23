@@ -13,6 +13,7 @@ from contextlib import nullcontext
 from itertools import chain, combinations, islice, product
 
 from sebbuild_poe2.core import mechanics as M
+from sebbuild_poe2.core import tree_graph as tg_core
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.maa_sword import builder, campaign_opt, optimizer
 
@@ -80,6 +81,8 @@ def _is_valid_endgame_split(
     for w in (ws1, ws2):
         active = shared | w
         if not optimizer.verify_connected(active, root, adj):
+            return False
+        if not tg_core.satisfies_regular_unlock_constraints(active, raw_nodes):
             return False
         if not optimizer.audit_attribute_node_hygiene(active, adj, raw_nodes, root=root).is_clean:
             return False
@@ -239,6 +242,8 @@ def _multi_node_proposals(
         if len(cand) != len(cur) or cand in seen:
             return
         if not (protected <= cand) or (cand & forbidden):
+            return
+        if not tg.satisfies_unlock_constraints(cand):
             return
         seen.add(cand)
         proposals.append(cand)
@@ -786,6 +791,8 @@ def search_endgame_stage_broad(
                 alloc = (cur_alloc - {drop}) | {add}
                 if not optimizer.verify_connected(alloc, root, tg.adj):
                     continue
+                if not tg.satisfies_unlock_constraints(alloc):
+                    continue
                 if not optimizer.audit_attribute_node_hygiene(alloc, tg.adj, raw_nodes, root=root).is_clean:
                     continue
                 tm = _complete_travel_map(alloc, base_tmap, eff)
@@ -1144,6 +1151,7 @@ def search_campaign_stage_broad(
                 and ss not in top_legal
                 and required <= ss
                 and optimizer.verify_connected(ss, root, tg.adj)
+                and tg.satisfies_unlock_constraints(ss)
                 and optimizer.audit_attribute_node_hygiene(ss, tg.adj, raw_nodes, root=root).is_clean
             ):
                 seed_cands.append((ss, _complete_travel_map(ss, base_tmap, eff)))
@@ -1192,6 +1200,8 @@ def search_campaign_stage_broad(
                 if cand in top_legal:
                     continue
                 if not optimizer.verify_connected(cand, root, tg.adj):
+                    continue
+                if not tg.satisfies_unlock_constraints(cand):
                     continue
                 if not optimizer.audit_attribute_node_hygiene(cand, tg.adj, raw_nodes, root=root).is_clean:
                     continue
@@ -1361,6 +1371,11 @@ def search_progression(
                 shared | s1, root, tg.adj
             ):
                 continue
+            disc_s = set(row.get("disconnected_nodes", ()))
+            if not tg.satisfies_unlock_constraints(shared | s1 | disc_s) or not tg.satisfies_unlock_constraints(
+                shared | s2 | disc_s
+            ):
+                continue
             if any(
                 not optimizer.audit_attribute_node_hygiene(shared | w, tg.adj, builder.RAW_NODES, root=root).is_clean
                 for w in (s1, s2)
@@ -1500,6 +1515,7 @@ def _peel_nested_candidates(
             ok
             and len(cur) == budget
             and optimizer.verify_connected(cur, root, adj)
+            and tg_core.satisfies_regular_unlock_constraints(cur, raw_nodes)
             and optimizer.audit_attribute_node_hygiene(cur, adj, raw_nodes, root=root).is_clean
         ):
             out.add(frozenset(cur))
@@ -2760,7 +2776,10 @@ def retime_campaign(pack: dict, *, workers: int = 4, both_sets: bool = False) ->
             tg.adj,
             original,
             fixed,
-            lambda nodes: optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean,
+            lambda nodes: (
+                optimizer.audit_attribute_node_hygiene(nodes, tg.adj, builder.RAW_NODES, root=root).is_clean
+                and tg.satisfies_unlock_constraints(nodes)
+            ),
             evaluate,
         )
 

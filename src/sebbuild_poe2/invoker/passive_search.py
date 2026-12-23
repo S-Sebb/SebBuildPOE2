@@ -134,7 +134,7 @@ def _proposals(current, required, pool, *, limit):
                 seen.add(frozenset(route))
     valid = []
     for route in seen:
-        if not optimizer.has_attribute_node_bloat(route):
+        if not optimizer.has_attribute_node_bloat(route) and graph.MONK_GRAPH.satisfies_unlock_constraints(route):
             valid.append(sorted(route, key=int))
     return result.count, sorted(valid)
 
@@ -749,6 +749,7 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
         # Losing feasibility on a lone cut is expensive but not forbidden.
         weights[i] = min(1e3, first[2] - rank[2]) + (100 if rank[:2] < first[:2] else 0)
     options = {}
+    disc = set(rec["disconnected_nodes"])
     for ends, breadth in ((targets, width), (freeze, 8 * width)):
         if not ends:
             continue
@@ -756,7 +757,11 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
             base, root, adj, ends, weights, protected=protected, max_hops=max_hops, width=breadth
         ):
             key = frozenset(candidate)
-            if key not in options and not optimizer.has_attribute_node_bloat(candidate):
+            if (
+                key not in options
+                and not optimizer.has_attribute_node_bloat(candidate)
+                and graph.MONK_GRAPH.satisfies_unlock_constraints(candidate | disc)
+            ):
                 options[key] = None
     ranks = screen(options)
     initial = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[stage], detailed=True)
@@ -1622,7 +1627,12 @@ def refine_ice_reliability(pack: dict, *, workers: int = 4, search_profile: str 
             ends = {first} if len(base - keep) == 1 else (set(graph.ADJ[first]) & movable) - base
             for last in sorted(ends, key=int):
                 ns = frozenset(keep | {first, last})
-                if len(ns) != len(base) or ns in seen or optimizer.has_attribute_node_bloat(ns):
+                if (
+                    len(ns) != len(base)
+                    or ns in seen
+                    or optimizer.has_attribute_node_bloat(ns)
+                    or not graph.MONK_GRAPH.satisfies_unlock_constraints(ns | avoid)
+                ):
                     continue
                 seen.add(ns)
                 options.append(dict(row, jewel_base_nodes=sorted(ns, key=int), nodes=sorted(ns | avoid, key=int)))
@@ -1714,7 +1724,7 @@ def _compress_invoker_endgame_bridges(
         ) -> tuple[bool, float]:
             bb = sorted(cset - _disc, key=int)
             full_n = sorted(set(bb) | _disc, key=int)
-            if optimizer.has_attribute_node_bloat(bb):
+            if optimizer.has_attribute_node_bloat(bb) or not graph.MONK_GRAPH.satisfies_unlock_constraints(full_n):
                 return False, -1e9
             trial = dict(_rec, nodes=full_n, jewel_base_nodes=bb)
             pack2 = dict(pack)
@@ -1950,6 +1960,9 @@ def _compress_invoker_campaign_bridges(pack: dict) -> int:
                         ok_all = False
                         break
                     if optimizer.has_attribute_node_bloat(trial_camp[a]):
+                        ok_all = False
+                        break
+                    if not graph.MONK_GRAPH.satisfies_unlock_constraints(trial_camp[a]):
                         ok_all = False
                         break
                 if not ok_all:
@@ -2200,6 +2213,8 @@ def _compress_coupled_early_mid_campaign(pack: dict) -> int:
                     and progression.verify_connected(nm_f, graph.START_ID, graph.ADJ)
                     and not optimizer.has_attribute_node_bloat(ne_f)
                     and not optimizer.has_attribute_node_bloat(nm_f)
+                    and graph.MONK_GRAPH.satisfies_unlock_constraints(ne_f | e_disc)
+                    and graph.MONK_GRAPH.satisfies_unlock_constraints(nm_f | m_disc)
                 ):
                     continue
 
@@ -2265,6 +2280,7 @@ def _compress_coupled_early_mid_campaign(pack: dict) -> int:
                             and (a == 1 or tc_try[a - 1] <= tc_try[a])
                             and progression.verify_connected(tc_try[a], graph.START_ID, graph.ADJ)
                             and not optimizer.has_attribute_node_bloat(tc_try[a])
+                            and graph.MONK_GRAPH.satisfies_unlock_constraints(tc_try[a])
                             for a in range(1, 7)
                         ):
                             trial_camp = tc_try
@@ -2382,8 +2398,10 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
         ) -> tuple[bool, float]:
             bb = sorted(cset - _disc, key=int)
             full_n = sorted(set(bb) | _disc, key=int)
-            if optimizer.has_attribute_node_bloat(bb) or not progression.verify_connected(
-                set(bb), graph.START_ID, graph.ADJ
+            if (
+                optimizer.has_attribute_node_bloat(bb)
+                or not progression.verify_connected(set(bb), graph.START_ID, graph.ADJ)
+                or not graph.MONK_GRAPH.satisfies_unlock_constraints(full_n)
             ):
                 return False, -1e9
             trial = dict(_rec, nodes=full_n, jewel_base_nodes=bb)
@@ -2466,15 +2484,23 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
         def _build_nested_camp_after(
             cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
         ) -> dict[int, set[str]] | None:
-            return trees.propagate_nested_stage_swap(
+            tc = trees.propagate_nested_stage_swap(
                 cur_c,
                 act_i,
                 drop_a,
                 add_a,
                 root=graph.START_ID,
                 adj=graph.ADJ,
-                is_bloat_fn=optimizer.has_attribute_node_bloat,
+                is_bloat_fn=lambda nodes: (
+                    optimizer.has_attribute_node_bloat(nodes)
+                    or not graph.MONK_GRAPH.satisfies_unlock_constraints(nodes)
+                ),
             )
+            if tc is not None and any(
+                not graph.MONK_GRAPH.satisfies_unlock_constraints(tc[a]) for a in range(act_i, 7)
+            ):
+                return None
+            return tc
 
         def _eval_camp_act(cset: set[str], _act_a: int = act_a) -> tuple[bool, float]:
             cur_c = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
@@ -2752,7 +2778,9 @@ def refine_exit_branches(pack: dict, *, workers: int = 4, extend: bool = False) 
                         continue
                 elif not any(nodes <= parent for parent in layers[stage + 1]):
                     continue
-                if not optimizer.has_attribute_node_bloat(nodes):
+                if not optimizer.has_attribute_node_bloat(nodes) and graph.MONK_GRAPH.satisfies_unlock_constraints(
+                    nodes
+                ):
                     candidates.append(nodes)
             # Attribute choices on new connectors are provisional. The finalist
             # must survive the full travel planner and ten-stage replay below.
@@ -2835,7 +2863,9 @@ def refine_campaign_accessories(pack: dict, *, workers: int = 4, finalists: int 
             options = [
                 sorted(route, key=int)
                 for route in trees.connected_allocations(graph.START_ID, graph.ADJ, nodes, domain, required=required)
-                if route & graph.JEWEL_NODES == sockets and not optimizer.has_attribute_node_bloat(route)
+                if route & graph.JEWEL_NODES == sockets
+                and not optimizer.has_attribute_node_bloat(route)
+                and graph.MONK_GRAPH.satisfies_unlock_constraints(route)
             ]
             jobs = []
             for amulet, profile in product(
@@ -3178,17 +3208,24 @@ def search_progression(
             # Permit a later branch to arrive several Acts early. Adjacent
             # interval searches miss gains that require moving two Acts at once.
             domain.intersection_update(pack["campaign_nodes"]["6"])
+        stage_disc = set(row.get("disconnected_nodes", ()))
         layer = []
         for nodes in trees.connected_allocations(
             root, graph.ADJ, base, domain, required=fixed, max_changes=max_changes
         ):
-            if not optimizer.has_attribute_node_bloat(nodes):
+            if not optimizer.has_attribute_node_bloat(nodes) and graph.MONK_GRAPH.satisfies_unlock_constraints(
+                nodes | stage_disc
+            ):
                 layer.append(nodes)
         local = len(layer)
         if start_limit:
             seen = set(layer)
             for nodes in _starting_routes(base, fixed, forbidden, names, start_limit):
-                if nodes not in seen and not optimizer.has_attribute_node_bloat(nodes):
+                if (
+                    nodes not in seen
+                    and not optimizer.has_attribute_node_bloat(nodes)
+                    and graph.MONK_GRAPH.satisfies_unlock_constraints(nodes | stage_disc)
+                ):
                     layer.append(nodes)
         layers.append(layer)
         evidence.append({"structural": len(layer), "extra_starting_routes": len(layer) - local})
@@ -3256,8 +3293,11 @@ def search_progression(
     ):
 
         def valid(stage, nodes):
-            return progression.verify_connected(nodes, root, graph.ADJ) and not optimizer.has_attribute_node_bloat(
-                nodes
+            disc_s = set(rows[stage - 1].get("disconnected_nodes", ()))
+            return (
+                progression.verify_connected(nodes, root, graph.ADJ)
+                and not optimizer.has_attribute_node_bloat(nodes)
+                and graph.MONK_GRAPH.satisfies_unlock_constraints(nodes | disc_s)
             )
 
         for stage, nodes in trees.recombine_exchanges(
@@ -3360,7 +3400,9 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
             graph.ADJ,
             [pack["campaign_nodes"][str(i)] for i in range(1, 7)],
             graph.JEWEL_NODES,
-            lambda nodes: not optimizer.has_attribute_node_bloat(nodes),
+            lambda nodes: (
+                not optimizer.has_attribute_node_bloat(nodes) and graph.MONK_GRAPH.satisfies_unlock_constraints(nodes)
+            ),
             evaluate,
         )
     campaign = {str(i): ids for i, ids in enumerate(chosen, 1)}
@@ -3633,6 +3675,8 @@ def prune_dead_passive_nodes(
             _maps: dict = maps,
             _ref_obj: object = ref_obj,
         ) -> tuple[dict, dict, dict] | None:
+            if not graph.MONK_GRAPH.satisfies_unlock_constraints(set(trial["nodes"])):
+                return None
             if need_tmap_replan:
                 try:
                     planned = builder.plan_10stage_travel_maps_for_results({**pack, tier_k: trial})

@@ -354,6 +354,15 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             continue
         if k == "herald_dmg_inc":
             d["herald_inc_dmg"] += float(v)
+        elif k == "inc_ele_attack":
+            # Temporary compatibility shim until PR B wires inc_ele_attack directly in invoker/sim.py
+            d["inc_ele"] += float(v)
+        elif k == "mana_flask_charges_gained_inc":
+            d["flask_charges_gained_inc"] += float(v)
+        elif k in ("gain_ele_as_cold", "gain_ele_as_fire", "gain_ele_as_lightning"):
+            dst_el = k.split("_as_", 1)[1]
+            for src_el in ("cold", "lightning", "fire"):
+                d[f"gain_{src_el}_as_{dst_el}"] += float(v)
         elif k == "attack_speed_rare_unique_presence":
             d["attack_speed_boss"] += float(v)
         elif k == "inc_cold_while_herald_of_ice":
@@ -417,6 +426,24 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             d["attack_speed"] -= float(v)
         elif k == "downside_reduced_skill_speed":
             d["skill_speed"] -= float(v)
+        elif k == "downside_reduced_spirit_reservation_efficiency_of_skills":
+            d["spirit_res_eff"] -= float(v)
+        elif k == "downside_reduced_area_of_effect":
+            d["inc_aoe"] -= float(v)
+        elif k == "downside_minus_chaos_res":
+            d["chaos_res"] -= float(v)
+        elif k == "downside_minus_fire_res":
+            d["fire_res"] -= float(v)
+        elif k == "downside_minus_cold_res":
+            d["cold_res"] -= float(v)
+        elif k == "downside_minus_lightning_res":
+            d["light_res"] -= float(v)
+        elif k == "downside_minus_all_elemental_res":
+            d["fire_res"] -= float(v)
+            d["cold_res"] -= float(v)
+            d["light_res"] -= float(v)
+        elif k == "downside_damage_bypasses_es_pct":
+            d["damage_bypasses_es_pct"] += float(v)
         elif k == "downside_less_spirit":
             d["less_spirit"] += float(v)
         elif k == "downside_reduced_freeze_duration":
@@ -569,9 +596,18 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 d["mana_on_kill_pct"] += float(m.group(1))
             if (
                 "flask_charges_gained" not in pn.flat_stats
+                and "flask_charges_gained_inc" not in pn.flat_stats
+                and "mana_flask_charges_gained_inc" not in pn.flat_stats
+                and "on kill" not in low
+                and "high alert" not in low
                 and "mana flask" not in low
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased flask charges gained", low))
-            ) or (m := re.search(r"(\d+(?:\.\d+)?)% increased mana flask charges gained", low)):
+            ) or (
+                "mana_flask_charges_gained_inc" not in pn.flat_stats
+                and "on kill" not in low
+                and "high alert" not in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana flask charges gained", low))
+            ):
                 d["flask_charges_gained_inc"] += float(m.group(1))
 
             # Strict Priority-1 PoE2 1.0 downside & conditional isolation (prevent false global credit!)
@@ -617,30 +653,42 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 d["evasion_pct"] = max(0.0, d["evasion_pct"] - float(m.group(1)))
             # Tree 1.0.0, Unexpected Finesse (31189) and the elemental
             # Amplification notables (e.g. 55708). Never apply these globally.
-            if m := re.fullmatch(r"(\d+)% increased accuracy rating while moving", low):
+            if "acc_pct" in pn.flat_stats and (
+                m := re.fullmatch(r"(\d+)% increased accuracy rating while moving", low)
+            ):
                 val = float(m.group(1))
                 d["acc_pct"] -= val
                 d["acc_while_moving"] += val
             if m := re.fullmatch(r"gain (\d+)% of elemental damage as extra (cold|lightning|fire) damage", low):
                 val = float(m.group(1))
                 dst = m.group(2)
-                d["extra_" + ("light" if dst == "lightning" else dst)] -= val
-                for src in ("cold", "lightning", "fire"):
-                    d[f"gain_{src}_as_{dst}"] += val
-            if "while on shocked ground" in low and (
-                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low)
+                if f"gain_ele_as_{dst}" not in pn.flat_stats:
+                    d["extra_" + ("light" if dst == "lightning" else dst)] -= val
+                    for src in ("cold", "lightning", "fire"):
+                        d[f"gain_{src}_as_{dst}"] += val
+            if (
+                "extra_light" in pn.flat_stats
+                and "while on shocked ground" in low
+                and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra lightning", low))
             ):
                 d["extra_light"] -= float(m.group(1))
-            if "while on chilled ground" in low and (
-                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra cold", low)
+            if (
+                "extra_cold" in pn.flat_stats
+                and "while on chilled ground" in low
+                and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra cold", low))
             ):
                 d["extra_cold"] -= float(m.group(1))
-            if "while on ignited ground" in low and (
-                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low)
+            if (
+                "extra_fire" in pn.flat_stats
+                and "while on ignited ground" in low
+                and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low))
             ):
                 d["extra_fire"] -= float(m.group(1))
-            if "empowered attacks" in low and (
-                m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra (cold|lightning|fire)", low)
+            if (
+                pn.has_relevant_stats
+                and "empowered attacks" in low
+                and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra (cold|lightning|fire)", low))
+                and f"emp_extra_{m.group(2)}" not in pn.flat_stats
             ):
                 d[f"emp_extra_{m.group(2)}"] += float(m.group(1))
             if m := re.search(
@@ -649,11 +697,12 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 # Element-to-element gain (Drenched, Ice Storm, Lightning Storm, Climate Change): route to gain_from_type!
                 val = float(m.group(1))
                 src_el, dst_el = m.group(2), m.group(3)
-                d["extra_cold"] = max(0.0, d["extra_cold"] - val)
-                if "against frozen" in low:
-                    d[f"gain_{src_el}_as_{dst_el}_frozen"] += val
-                else:
-                    d[f"gain_{src_el}_as_{dst_el}"] += val
+                target_k = (
+                    f"gain_{src_el}_as_{dst_el}_frozen" if "against frozen" in low else f"gain_{src_el}_as_{dst_el}"
+                )
+                if target_k not in pn.flat_stats:
+                    d["extra_cold"] = max(0.0, d["extra_cold"] - val)
+                    d[target_k] += val
             if "triggered a skill recently" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased damage", low)):
                 d["inc_dmg_triggered_rec"] += float(m.group(1))
             if "if on low mana" in low and (
@@ -696,6 +745,7 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             if (
                 "reduced accuracy rating" in low
                 and "enemies" not in low
+                and "while surrounded" not in low
                 and (m := re.search(r"(\d+(?:\.\d+)?)% reduced accuracy rating", low))
             ):
                 if "while moving" in low:
@@ -770,32 +820,26 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             ):
                 d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
             if (
-                "if you have at least" in low
+                "mana_pct" in pn.flat_stats
+                and "if you have at least" in low
                 and "support gems socketed" in low
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased maximum mana", low))
             ):
                 d["mana_pct"] = max(0.0, d["mana_pct"] - float(m.group(1)))
-            if "of damage taken bypasses energy shield" in low and (
-                m := re.search(r"(\d+(?:\.\d+)?)% of damage taken bypasses energy shield", low)
-            ):
-                d["es_pct"] = max(0.0, d["es_pct"] - float(m.group(1)))
             if "per 1 item energy shield on equipped helmet" in low:
                 d["subterfuge_mask"] = 1.0
-            if "per 8 item armour on equipped helmet" in low:
+            if "per 8 item armour on equipped helmet" in low and "es_pct" in pn.flat_stats:
                 d["es_pct"] = max(0.0, d["es_pct"] - 1.0)
-            if (
-                "defend with" in low
-                and "of armour" in low
-                and "energy shield" in low
-                and (m := re.search(r"defend with (\d+(?:\.\d+)?)% of armour", low))
-            ):
-                d["es_pct"] = max(0.0, d["es_pct"] - float(m.group(1)))
             if "against stunned enemies" in low or "against heavy stunned enemies" in low:
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low):
                     d["crit_multi"] -= float(m.group(1))
                 if m := re.search(r"(\d+(?:\.\d+)?)% increased melee damage", low):
                     d["inc_melee"] -= float(m.group(1))
-            if "while readied" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low)):
+            if (
+                "crit_multi" in pn.flat_stats
+                and "while readied" in low
+                and (m := re.search(r"(\d+(?:\.\d+)?)% increased critical damage bonus", low))
+            ):
                 d["crit_multi"] -= float(m.group(1))
             if "while surrounded" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low)):
                 d["attack_speed"] -= float(m.group(1))
@@ -805,7 +849,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana cost efficiency", low))
             ):
                 d["mana_cost_eff"] -= float(m.group(1))
-            if "consuming heat" in low and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low)):
+            if (
+                "extra_fire" in pn.flat_stats
+                and "consuming heat" in low
+                and (m := re.search(r"gain (\d+(?:\.\d+)?)% of damage as extra fire", low))
+            ):
                 d["extra_fire"] -= float(m.group(1))
             if "stun buildup with critical hits" in low and (
                 m := re.search(r"(\d+(?:\.\d+)?)% more stun buildup with critical hits", low)
@@ -819,7 +867,11 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
             ):
                 # Stationary-only regen does not apply while dashing/moving (credit 50% conservatively)
                 d["mana_regen_pct"] -= 0.5 * float(m.group(1))
-            if "level of all chaos skills" in low and (m := re.search(r"\+?(\d+) to level of all chaos skills", low)):
+            if (
+                "chaos_skill_level_bonus" not in pn.flat_stats
+                and "level of all chaos skills" in low
+                and (m := re.search(r"\+?(\d+) to level of all chaos skills", low))
+            ):
                 d["skill_level_bonus"] -= float(m.group(1))
                 d["chaos_skill_level_bonus"] += float(m.group(1))
             if "used a skill that requires glory in the past 6 seconds" in low and (

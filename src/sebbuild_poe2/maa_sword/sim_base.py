@@ -263,6 +263,8 @@ _CORE_OFFENCE_MAP: dict[str, str] = {
     "inc_cold": "inc_cold",
     "inc_light": "inc_light",
     "inc_ele": "inc_ele",
+    "inc_ele_attack": "inc_ele",
+    "inc_generic_dmg": "inc_generic_dmg",
     "inc_chaos": "inc_chaos",
     "inc_area": "inc_area_dmg",
     "inc_empowered": "inc_empowered",
@@ -638,6 +640,8 @@ def _parse_maa_node_deltas_cached(
             scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - fv
         elif dk == "reduced_area_of_effect":
             scaled["inc_aoe"] = scaled.get("inc_aoe", 0.0) - fv
+        elif dk == "reduced_spirit_reservation_efficiency_of_skills":
+            scaled["spirit_res_eff"] = scaled.get("spirit_res_eff", 0.0) - fv
         elif dk == "reduced_attributes":
             scaled["pct_attr"] = scaled.get("pct_attr", 0.0) - fv
 

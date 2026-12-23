@@ -1323,7 +1323,7 @@ def test_time_lost_rounding_fractional_and_negative_effects_match_pob2(geom: Pas
         return dict(tp.parse_single_node(nid, geom.nodes[nid], tp.INVOKER_DAGGER_PROFILE).flat_stats)
 
     ev_38296 = evaluate_time_lost_effects(tl_38296, {"38296", "26363"}, geom, _inv_stats)
-    assert 0.25 + ev_38296.scaled_stat_deltas["flask_charges_gained"] == pytest.approx(0.2)
+    assert 0.25 + ev_38296.scaled_stat_deltas["life_flask_charges_per_s"] == pytest.approx(0.2)
     assert ev_38296.scaled_stat_deltas["flask_life_rec_inc"] == 4.0  # trunc(25 * 1.18) - 25 = 29 - 25 = +4.0
 
     # Real tree check: socket 344 + node 4970 ("10% increased Life Regeneration rate", "10% increased Mana Regeneration Rate")

@@ -3777,6 +3777,12 @@ def simulate_v3_build_tier(
                     f"{bp.key} ({tier_norm}): disconnected passive node(s) in Set II without authorizing jewel: "
                     f"{unreach_ws2}"
                 )
+        unmet_ws2_fixed = tg.unmet_unlock_constraints(set(alloc_nodes) | set(disc_list))
+        if unmet_ws2_fixed:
+            details_fixed = ", ".join(
+                f"{nid} requires {sorted(reqs, key=int)}" for nid, reqs in unmet_ws2_fixed.items()
+            )
+            raise ValueError(f"{bp.key} ({tier_norm}): unmet passive unlockConstraint(s) in Set II: {details_fixed}")
 
     jewel_validation: je.JewelLoadoutValidation | None = None
     roll_policy_errors: list[str] = []
@@ -3927,6 +3933,14 @@ def simulate_v3_build_tier(
             _check_connected(shared_nodes_set - set(disc_list), "shared tree")
         if ws1_nodes:
             _check_connected(set(ws1_full_nodes) - set(disc_list), "Set I")
+        unmet_ws2_eff = tg.unmet_unlock_constraints(alloc_all_ws2)
+        if unmet_ws2_eff:
+            details_ws2 = ", ".join(f"{nid} requires {sorted(reqs, key=int)}" for nid, reqs in unmet_ws2_eff.items())
+            raise ValueError(f"{bp.key} ({tier_norm}): unmet passive unlockConstraint(s) in Set II: {details_ws2}")
+        unmet_ws1_eff = tg.unmet_unlock_constraints(alloc_all_ws1)
+        if unmet_ws1_eff:
+            details_ws1 = ", ".join(f"{nid} requires {sorted(reqs, key=int)}" for nid, reqs in unmet_ws1_eff.items())
+            raise ValueError(f"{bp.key} ({tier_norm}): unmet passive unlockConstraint(s) in Set I: {details_ws1}")
     tst, travel_nodes = parse_v3_passive_stats(
         alloc_all_ws2, eff_nodes, anoint_node=eff_anoint_nid, hulking_form=bp.hulking_form, is_dw=is_dw
     )

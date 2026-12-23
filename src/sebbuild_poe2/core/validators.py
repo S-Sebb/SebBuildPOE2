@@ -202,7 +202,7 @@ def validate_stage_progression(
         elif snap.max_passives_override is not None and len(regular) > snap.max_passives_override:
             errors.append(f"{snap.stage}: {len(regular)} allocated passives exceeds cap {snap.max_passives_override}")
 
-        # 1b. Tree validity & connectivity
+        # 1b. Tree validity, connectivity & regular unlockConstraint prerequisites
         if tree_graph is not None:
             unknown = sorted(n for n in alloc if n not in tree_graph.eff_nodes)
             if unknown:
@@ -214,6 +214,24 @@ def validate_stage_progression(
                 backbone = (alloc - (disc if allow_disconnected_nodes else set())) | roots
                 if not tree_graph.is_connected(backbone):
                     errors.append(f"{snap.stage}: passive tree is disconnected from class root(s) {sorted(roots)}")
+                unmet = tree_graph.unmet_unlock_constraints(alloc)
+                if unmet:
+                    details = ", ".join(
+                        f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                        for nid, reqs in unmet.items()
+                    )
+                    errors.append(f"{snap.stage}: unmet passive unlockConstraint(s): {details}")
+                if snap.ws1_nodes:
+                    ws1_set = {str(n) for n in snap.ws1_nodes}
+                    ws2_set = {str(n) for n in (snap.ws2_nodes or ())}
+                    ws1_eff = (alloc - ws2_set) | ws1_set
+                    unmet_ws1 = tree_graph.unmet_unlock_constraints(ws1_eff)
+                    if unmet_ws1:
+                        details_ws1 = ", ".join(
+                            f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                            for nid, reqs in unmet_ws1.items()
+                        )
+                        errors.append(f"{snap.stage} (Set I): unmet passive unlockConstraint(s): {details_ws1}")
 
     # 2. Consecutive transition respec verification
     for (prev_snap, prev_reg), (cur_snap, cur_reg) in zip(

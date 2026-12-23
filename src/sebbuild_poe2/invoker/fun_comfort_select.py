@@ -622,6 +622,11 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
     sig = str(task["sig"])
     origin = str(task.get("origin", "pool"))
     report_rejected = bool(task.get("report_rejected", False))
+    cand_all_nodes = {str(n) for n in (rec.get("nodes") or rec.get("jewel_base_nodes") or ())} | {
+        str(n) for n in (rec.get("disconnected_nodes") or ())
+    }
+    if not opt.v10.MONK_GRAPH.satisfies_unlock_constraints(cand_all_nodes):
+        return None
     if task.get("tree_audit") and opt.has_attribute_node_bloat(
         [str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())]
     ):
