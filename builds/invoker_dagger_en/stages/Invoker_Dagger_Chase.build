@@ -1,7 +1,7 @@
 {
   "name": "Chase - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/319ab",
+  "link": "https://poe.ninja/poe2/pob/31c67",
   "description": "<rgb(255, 210, 100)>{Anoint:} Empowering Remnants\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~75 pts; respec Ascendancy to Acolyte of Chayula)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Spectral Kris (MH) + Hexed Blade (OH)):} \n<rgb(120, 210, 110)>{Set II (Same Spectral Kris (MH) + Hexed Blade (OH) locked):} Shadow Assault\n<rgb(110, 195, 255)>{Set I+II:} Blade of Night, Whirling Blades, Blade Vortex, Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
   "ascendancy": "Monk3",
   "passives": [
