@@ -31,6 +31,7 @@ import math
 import re
 from collections.abc import Iterable, Sequence
 
+from sebbuild_poe2.core import campaign_choices as CC
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
@@ -3272,9 +3273,8 @@ def evaluate_campaign_act(
     # 4. Attributes using either exact exported travel_map_override OR monotonic fixed prefix
     cb_s, cb_d, cb_i = SB.CLASS_BASE_ATTRS["Duelist"]
     # Act 4+ Halls of the Dead attribute tattoos (`+5 STR` / `+5 DEX` / `+5 INT` ONLY when chosen instead of resistance!)
-    camp_tat_s = 5.0 if (act_num >= 4 and eff_cc.tattoo_ngamahu == "str") else 0.0
-    camp_tat_d = 5.0 if (act_num >= 4 and eff_cc.tattoo_tawhoa == "dex") else 0.0
-    camp_tat_i = 5.0 if (act_num >= 4 and eff_cc.tattoo_tasalio == "int") else 0.0
+    _tat_s, _tat_d, _tat_i = CC.campaign_tattoo_attribute_bonuses(eff_cc, stage_num=act_num)
+    camp_tat_s, camp_tat_d, camp_tat_i = float(_tat_s), float(_tat_d), float(_tat_i)
     base_tree_s = cb_s + st["str"] + camp_tat_s
     base_tree_d = cb_d + st["dex"] + camp_tat_d
     base_tree_i = cb_i + st["int"] + camp_tat_i
@@ -8048,7 +8048,7 @@ def optimize_campaign_acts_1_to_6(
 
     return {
         "acts": per_act_evidence,
-        "campaign_choices": E.campaign_choices_to_dict(eff_cc),
+        "campaign_choices": CC.campaign_choices_to_dict(eff_cc),
         "chosen_campaign_path": win_path["path_id"],
         "path_comparison": path_comparison_summary,
         "asc_stages": {str(k): v for k, v in asc_stages_by_pts.items()},

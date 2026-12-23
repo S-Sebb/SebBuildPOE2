@@ -16,6 +16,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
+from sebbuild_poe2.core import campaign_choices as CC
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
@@ -1466,46 +1467,15 @@ def resolve_campaign_choices(
     karui_lesson: str | None = None,
 ) -> M.CampaignChoices:
     """Resolve any `CampaignChoices`, persisted JSON dict, or legacy `karui_lesson` string into a validated `CampaignChoices`."""
-    if isinstance(raw_or_choices, M.CampaignChoices):
-        if karui_lesson in ("kaom", "rakiata") and raw_or_choices.karui_lesson != karui_lesson:
-            return M.CampaignChoices(
-                clan_relic=raw_or_choices.clan_relic,
-                venom_draught=raw_or_choices.venom_draught,
-                karui_lesson=karui_lesson,  # type: ignore[arg-type]
-                tattoo_ngamahu=raw_or_choices.tattoo_ngamahu,
-                tattoo_tasalio=raw_or_choices.tattoo_tasalio,
-                tattoo_tawhoa=raw_or_choices.tattoo_tawhoa,
-                goddess_of_justice=raw_or_choices.goddess_of_justice,
-            )
-        return raw_or_choices
-    src = raw_or_choices if isinstance(raw_or_choices, Mapping) else {}
-    if "campaign_choices" in src and isinstance(src["campaign_choices"], Mapping):
-        src = src["campaign_choices"]
-    kl = str(karui_lesson or src.get("karui_lesson") or "kaom").strip().lower()
-    if kl not in ("kaom", "rakiata"):
-        kl = "kaom"
-    return M.CampaignChoices(
-        clan_relic=str(src.get("clan_relic") or "kabala").strip().lower(),  # type: ignore[arg-type]
-        venom_draught=str(src.get("venom_draught") or "stone").strip().lower(),  # type: ignore[arg-type]
-        karui_lesson=kl,  # type: ignore[arg-type]
-        tattoo_ngamahu=str(src.get("tattoo_ngamahu") or "fire_res").strip().lower(),  # type: ignore[arg-type]
-        tattoo_tasalio=str(src.get("tattoo_tasalio") or "cold_res").strip().lower(),  # type: ignore[arg-type]
-        tattoo_tawhoa=str(src.get("tattoo_tawhoa") or "light_res").strip().lower(),  # type: ignore[arg-type]
-        goddess_of_justice=str(src.get("goddess_of_justice") or "life_flask").strip().lower(),  # type: ignore[arg-type]
+    return CC.normalize_campaign_choices(
+        raw_or_choices,
+        karui_lesson=karui_lesson,
+        defaults=CC.MAA_DEFAULT_CAMPAIGN_CHOICES,
+        override_karui_on_instance=True,
     )
 
 
-def campaign_choices_to_dict(cc: M.CampaignChoices) -> dict[str, str]:
-    """Serialize `CampaignChoices` into a deterministic plain dict for JSON persistence."""
-    return {
-        "clan_relic": cc.clan_relic,
-        "venom_draught": cc.venom_draught,
-        "karui_lesson": cc.karui_lesson,
-        "tattoo_ngamahu": cc.tattoo_ngamahu,
-        "tattoo_tasalio": cc.tattoo_tasalio,
-        "tattoo_tawhoa": cc.tattoo_tawhoa,
-        "goddess_of_justice": cc.goddess_of_justice,
-    }
+campaign_choices_to_dict = CC.campaign_choices_to_dict
 
 
 @dataclass
@@ -19742,15 +19712,7 @@ def simulate_v3_build_tier(
         ),
         "armor_mode": bp.armor_mode,
         "karui_lesson": eff_karui_lesson,
-        "campaign_choices": {
-            "clan_relic": camp_choices.clan_relic,
-            "venom_draught": camp_choices.venom_draught,
-            "karui_lesson": camp_choices.karui_lesson,
-            "tattoo_ngamahu": camp_choices.tattoo_ngamahu,
-            "tattoo_tasalio": camp_choices.tattoo_tasalio,
-            "tattoo_tawhoa": camp_choices.tattoo_tawhoa,
-            "goddess_of_justice": camp_choices.goddess_of_justice,
-        },
+        "campaign_choices": CC.campaign_choices_to_dict(camp_choices),
         "chase_use_atalui": bool(bp.chase_use_atalui),
         "cc2_dist_m": bp.cc2_dist_m,
         "boss_all_ws2": bp.boss_all_ws2,

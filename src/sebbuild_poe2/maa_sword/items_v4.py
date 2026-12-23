@@ -6,6 +6,7 @@ import dataclasses
 from functools import lru_cache
 from itertools import combinations
 
+from sebbuild_poe2.core import gear_attributes as GA
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import paths as _P
@@ -39,29 +40,8 @@ v2.BASES.setdefault(
         implicit_effects={},
     ),
 )
-# Register Priority-1 PoE2 1.0 `Lapis Amulet` (`Data/Bases/amulet.lua`: Req Lv 8, +(10-15) to Intelligence)
-v2.BASES.setdefault(
-    "Lapis Amulet",
-    v2.BaseItemDef(
-        base_name="Lapis Amulet",
-        item_class="Amulets",
-        req_lv=8,
-        req_str=0,
-        req_dex=0,
-        req_int=0,
-        base_armour=0.0,
-        base_evasion=0.0,
-        base_es=0.0,
-        base_block=0.0,
-        base_ms_pen=0.0,
-        phys_min=0.0,
-        phys_max=0.0,
-        base_crit=0.0,
-        base_aps=0.0,
-        implicit_lines=("+13 to Intelligence",),
-        implicit_effects={"int": 13.0},
-    ),
-)
+# Register Priority-1 PoE2 1.0 attribute amulet bases (including `Lapis Amulet` +13 INT representative roll) via core.
+GA.register_attribute_amulet_bases(v2.BASES, single_attr_roll=13, all_attr_roll=6, base_cls=v2.BaseItemDef)
 
 
 def exact_phys_max_hit(pool: float, armour: float, phys_as_fire_pct: float, fire_res_pct: float) -> float:
@@ -1857,10 +1837,9 @@ def build_maa_architecture_items(
                 ("of Ruin", (34.0,)),
                 ("of Ferocity", (34.0,)),
             ]
-        _am_base_crit = (
-            spec.amulet_base
-            if spec.amulet_base in ("Amber Amulet", "Jade Amulet", "Lapis Amulet", "Stellar Amulet")
-            else ("Stellar Amulet" if t != "early" else "Amber Amulet")
+        _am_base_crit = GA.resolve_attribute_amulet_base(
+            spec.amulet_base,
+            default=("Stellar Amulet" if t != "early" else "Amber Amulet"),
         )
         by_slot["Amulet1"] = v2.build_rare(
             "Amulet1",
@@ -2091,132 +2070,16 @@ def build_maa_architecture_items(
             g_agg.get("chaos_res", 0.0),
         )
 
-    # 7b. Parse decoupled rare gear attribute suffixes (`spec.gear_attr_suffix`) BEFORE Step B so ring/belt
-    #     resistance balancing automatically covers any replaced resist suffix WITHOUT cannibalizing Body Runes!
-    _ring_attr_reqs: dict[str, tuple[str, tuple[float, ...]]] = {}
-    if spec.gear_attr_suffix:
-        _slot_alias_pre = {
-            "gloves": ("Gloves1", "Gloves_str"),
-            "boots": ("Boots1", None),
-            "belt": ("Belt1", "Belts"),
-            "amulet": ("Amulet1", "Amulets"),
-        }
-        _attr_aff_by_tier_pre: dict[str, dict[str, tuple[str, tuple[float, ...]]]] = {
-            "early": {
-                "str": ("of the Goliath", (26.0,)),
-                "dex": ("of the Leopard", (26.0,)),
-                "int": ("of the Sage", (26.0,)),
-                "all": ("of the Universe", (20.0,)),
-            },
-            "mid": {
-                "str": ("of the Leviathan", (29.0,)),
-                "dex": ("of the Jaguar", (29.0,)),
-                "int": ("of the Savant", (29.0,)),
-                "all": ("of the Universe", (20.0,)),
-            },
-            "late": {
-                "str": ("of the Titan", (32.0,)),
-                "dex": ("of the Phantom", (32.0,)),
-                "int": ("of the Virtuoso", (32.0,)),
-                "all": ("of the Universe", (20.0,)),
-            },
-            "chase": {
-                "str": ("of the Titan", (32.0,)),
-                "dex": ("of the Phantom", (32.0,)),
-                "int": ("of the Virtuoso", (32.0,)),
-                "all": ("of the Universe", (20.0,)),
-            },
-        }
-        _protected_sufs_pre = {
-            "of the Remora",
-            "of the Locust",
-            "of the Parched",
-            "of Battle",
-            "of Dueling",
-            "of Ferocity",
-            "of Ruin",
-            "of Fury",
-            "of Skill",
-            "of Ease",
-            "of Mastery",
-            "of Disaster",
-            "of Diversion",
-            "of Curvation",
-        }
-        for _tok in [x.strip().lower() for x in spec.gear_attr_suffix.split(",") if x.strip()]:
-            if ":" in _tok:
-                _sl_k, _at_k = _tok.split(":", 1)
-            else:
-                _sl_k, _at_k = "ring1", _tok
-            if _at_k not in ("str", "dex", "int", "all"):
-                continue
-            _aff_nm_p, _aff_vals_p = _attr_aff_by_tier_pre[t][_at_k]
-            if _sl_k in ("ring1", "ring2"):
-                if _at_k != "all":
-                    _ring_attr_reqs[_sl_k] = (_aff_nm_p, _aff_vals_p)
-                continue
-            if _sl_k not in _slot_alias_pre:
-                continue
-            _slot_name, _tbl_cls = _slot_alias_pre[_sl_k]
-            _cur = by_slot.get(_slot_name)
-            if _cur is None or _cur.rarity != "Rare":
-                continue
-            if _tbl_cls is None:
-                _tbl_cls = _cur.affixes[0].table if _cur.affixes else "Boots_str"
-            _tbl_m = v2.load_mod_table(_tbl_cls)
-            if _aff_nm_p not in _tbl_m:
-                continue
-            _cur_affs = list(_cur.affixes)
-            if any(a.mod_name == _aff_nm_p for a in _cur_affs):
-                continue
-            _cur_sufs = [i for i, a in enumerate(_cur_affs) if a.gen == "S"]
-            _rep_specs = [(a.mod_name, tuple(a.values)) for a in _cur_affs]
-            if len(_cur_sufs) < 3:
-                _rep_specs.append((_aff_nm_p, _aff_vals_p))
-            else:
-                _rf_n, _rc_n, _rl_n, _rch_n = _res_totals()
-                _drop_idx: int | None = None
-                _best_drop_score = -1e9
-                for _idx in _cur_sufs:
-                    _a = _cur_affs[_idx]
-                    if _a.mod_name in _protected_sufs_pre:
-                        continue
-                    _fams = set(_a.families)
-                    _v0 = float(_a.values[0]) if _a.values else 0.0
-                    if _fams & {"Strength", "Dexterity", "Intelligence", "AllAttributes"}:
-                        _sc_d = 1000.0
-                    elif "FireResistance" in _fams:
-                        _sc_d = _rf_n - _v0
-                    elif "ColdResistance" in _fams:
-                        _sc_d = _rc_n - _v0
-                    elif "LightningResistance" in _fams:
-                        _sc_d = _rl_n - _v0
-                    elif "AllResistances" in _fams:
-                        _sc_d = min(_rf_n, _rc_n, _rl_n) - _v0 - 5.0
-                    elif "ChaosResistance" in _fams:
-                        _sc_d = _rch_n - _v0 - 10.0
-                    else:
-                        _sc_d = 50.0
-                    if _sc_d > _best_drop_score:
-                        _best_drop_score = _sc_d
-                        _drop_idx = _idx
-                if _drop_idx is None:
-                    continue
-                _rep_specs[_drop_idx] = (_aff_nm_p, _aff_vals_p)
-            try:
-                by_slot[_slot_name] = v2.build_rare(
-                    _cur.slot,
-                    _cur.name,
-                    _cur.base_name,
-                    _tbl_cls,
-                    _rep_specs,
-                    augments=list(_cur.augments),
-                    quality=_cur.quality,
-                    anoint_name=_cur.anoint_name,
-                    tier=t,
-                )
-            except ValueError:
-                pass
+    # 7b. Parse & apply decoupled rare gear attribute suffixes (`spec.gear_attr_suffix`) via `core.gear_attributes`
+    #     BEFORE Step B so ring/belt resistance balancing covers any replaced resist suffix WITHOUT cannibalizing Body Runes!
+    _ring_attr_reqs = GA.apply_decoupled_gear_attr_suffixes(
+        by_slot,
+        spec.gear_attr_suffix,
+        tier=t,
+        load_mod_table_fn=v2.load_mod_table,
+        build_rare_fn=v2.build_rare,
+        res_totals_fn=_res_totals,
+    )
 
     rf, rc, rl, rch = _res_totals()
     # If missing Chaos Res or Ele Res (or explicit Ring attribute suffix requested), adapt Rings/Boots!

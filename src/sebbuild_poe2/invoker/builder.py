@@ -22,6 +22,7 @@ from collections import deque
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 
+from sebbuild_poe2.core import campaign_choices as cc_core
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
@@ -260,112 +261,19 @@ def resolve_pack_campaign_choices(
     karui_lesson: str = "kaom",
 ) -> mech.CampaignChoices:
     """Resolve the single character-wide 7-choice PoE2 1.0 campaign reward selection."""
-    raw: Mapping[str, str] | None = None
-    eff_kl = karui_lesson
-    if isinstance(v8_all_or_rec, Mapping):
-        if isinstance(v8_all_or_rec.get("campaign_choices"), Mapping):
-            raw = v8_all_or_rec["campaign_choices"]
-        else:
-            for tk in ("chase", "late", "mid", "early"):
-                sub = v8_all_or_rec.get(tk)
-                if isinstance(sub, Mapping) and isinstance(sub.get("campaign_choices"), Mapping):
-                    raw = sub["campaign_choices"]
-                    break
-        if v8_all_or_rec.get("karui_lesson"):
-            eff_kl = str(v8_all_or_rec["karui_lesson"])
-        elif isinstance(v8_all_or_rec.get("early"), Mapping) and v8_all_or_rec["early"].get("karui_lesson"):
-            eff_kl = str(v8_all_or_rec["early"]["karui_lesson"])
-        elif isinstance(v8_all_or_rec.get("chase"), Mapping) and v8_all_or_rec["chase"].get("karui_lesson"):
-            eff_kl = str(v8_all_or_rec["chase"]["karui_lesson"])
-    return v7sim.normalize_campaign_choices(raw, karui_lesson=eff_kl)
+    return cc_core.resolve_pack_campaign_choices(
+        v8_all_or_rec,
+        karui_lesson=karui_lesson,
+        defaults=cc_core.INVOKER_DEFAULT_CAMPAIGN_CHOICES,
+    )
 
 
-def format_campaign_choices_pob2_inputs(cc: mech.CampaignChoices) -> list[tuple[str, str]]:
-    """Map all 7 selectable PoE2 1.0 campaign rewards to exact Priority-1 PoB2 ``Data/QuestRewards.lua`` `<Input>` strings."""
-    medallion_str = (
-        "30% increased Charm Effect Duration\n\t+1 Charm Slot"
-        if cc.clan_relic == "sun"
-        else "30% increased Charm Charges Gained\n\t+1 Charm Slot"
-    )
-    venom_str = {
-        "stone": "25% increased Stun Threshold",
-        "veil": "30% increased Elemental Ailment Threshold",
-        "clarity": "25% increased Mana Regeneration Rate",
-    }[cc.venom_draught]
-    tribal_med_str = (
-        "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"
-        if cc.karui_lesson == "rakiata"
-        else "30% increased Global Armour, Evasion and Energy Shield"
-    )
-    ngamahu_str = "+5 to Strength" if cc.tattoo_ngamahu == "str" else "+5% to Fire Resistance"
-    tasalio_str = "+5 to Intelligence" if cc.tattoo_tasalio == "int" else "+5% to Cold Resistance"
-    tawhoa_str = "+5 to Dexterity" if cc.tattoo_tawhoa == "dex" else "+5% to Lightning Resistance"
-    goddess_str = (
-        "30% increased Life Recovery from Flasks"
-        if cc.goddess_of_justice == "life_flask"
-        else "30% increased Mana Recovery from Flasks"
-    )
-    return [
-        ("questAct 2Valley of the TitansMedallion", medallion_str),
-        ("questAct 3Venom CryptsVenom Draught", venom_str),
-        ("questAct 4Eye of HinekoraTribal Medicine", tribal_med_str),
-        ("questAct 4Halls Of The DeadNgamahu's Test", ngamahu_str),
-        ("questAct 4Halls Of The DeadTasalio's Test", tasalio_str),
-        ("questAct 4Halls Of The DeadTawhoa's Test", tawhoa_str),
-        ("questAct 4Abandoned PrisonGoddess of Justice", goddess_str),
-    ]
+format_campaign_choices_pob2_inputs = cc_core.format_campaign_choices_pob2_inputs
 
 
 def format_campaign_quest_guide_line(stage: int, cc: mech.CampaignChoices) -> str | None:
     """Format verbatim Act 2–4 quest bonus text for `.build` top-left guides (zero hardcoded rewards)."""
-    if stage == 2:
-        return (
-            "+1 Charm Slot, 30% increased Charm Effect Duration"
-            if cc.clan_relic == "sun"
-            else "+1 Charm Slot, 30% increased Charm Charges gained"
-        )
-    if stage == 3:
-        return {
-            "stone": "25% increased Stun Threshold",
-            "veil": "30% increased Elemental Ailment Threshold",
-            "clarity": "25% increased Mana Regeneration Rate",
-        }[cc.venom_draught]
-    if stage == 4:
-        karui_bonus = (
-            "15% Armour to Ele, 12% EV Deflection, 12% faster ES Recharge"
-            if cc.karui_lesson == "rakiata"
-            else "30% increased Armour, Evasion and Energy Shield"
-        )
-        res_tats: list[str] = []
-        attr_tats: list[str] = []
-        if cc.tattoo_ngamahu == "fire_res":
-            res_tats.append("Fire")
-        else:
-            attr_tats.append("+5 Strength")
-        if cc.tattoo_tasalio == "cold_res":
-            res_tats.append("Cold")
-        else:
-            attr_tats.append("+5 Intelligence")
-        if cc.tattoo_tawhoa == "light_res":
-            res_tats.append("Lightning")
-        else:
-            attr_tats.append("+5 Dexterity")
-        tat_parts: list[str] = []
-        if res_tats:
-            if len(res_tats) == 3:
-                tat_parts.append("+5% Fire, Cold & Lightning Resistance")
-            elif len(res_tats) == 2:
-                tat_parts.append(f"+5% {res_tats[0]} & {res_tats[1]} Resistance")
-            else:
-                tat_parts.append(f"+5% {res_tats[0]} Resistance")
-        tat_parts.extend(attr_tats)
-        goddess_bonus = (
-            "30% increased Life Recovery from Flasks"
-            if cc.goddess_of_justice == "life_flask"
-            else "30% increased Mana Recovery from Flasks"
-        )
-        return f"{karui_bonus} | {', '.join(tat_parts)} | {goddess_bonus}"
-    return None
+    return cc_core.format_campaign_quest_guide_line(stage, cc, locale="en")
 
 
 def calc_stage_attrs(
@@ -2761,33 +2669,7 @@ def format_pob_item(it) -> str:
     return "\n".join(lines)
 
 
-_QUEST_INPUT_ATTR_RE = re.compile(
-    r'(<Input\b[^>]*\bname="quest[^"]*"[^>]*\bstring=")([^"]*)(")',
-)
-
-
-def _restore_pob2_quest_multiline_entities(xml_text: str) -> str:
-    """Restore literal newline/tab characters inside multiline PoB2 quest `<Input>` attributes.
-
-    PoB2's `runtime/lua/xml.lua:9-15` strips numeric XML entities (`&#10;`, `&#09;`) to empty
-    strings when decoding attributes, breaking multiline `Data/QuestRewards.lua` option matches
-    (e.g., Act 2 Medallion and Act 4 Tribal Medicine / Rakiata's Lesson). Applying this narrowly
-    after final `ET.tostring` emits the exact literal `\\n\\t` strings expected by `ctrl.list`.
-    """
-
-    def _repl(match: re.Match[str]) -> str:
-        val = (
-            match.group(2)
-            .replace("&#10;", "\n")
-            .replace("&#x0A;", "\n")
-            .replace("&#x0a;", "\n")
-            .replace("&#09;", "\t")
-            .replace("&#9;", "\t")
-            .replace("&#x09;", "\t")
-        )
-        return f"{match.group(1)}{val}{match.group(3)}"
-
-    return _QUEST_INPUT_ATTR_RE.sub(_repl, xml_text)
+_restore_pob2_quest_multiline_entities = cc_core.restore_pob2_quest_multiline_entities
 
 
 def generate_pob2_xml(

@@ -20,7 +20,9 @@ from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
+from sebbuild_poe2.core import campaign_choices as CC
 from sebbuild_poe2.core import fun_comfort as fc
+from sebbuild_poe2.core import gear_attributes as GA
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
@@ -2245,39 +2247,30 @@ def select_joint_maa_campaign_choices(rows_by_tier: Mapping[str, dict]) -> M.Cam
                 util_tb += 0.0008
         return (n_ok, round(tot_obj, 9), round(util_tb, 9))
 
-    # Stage A: all 16 combinations of (karui_lesson, tattoo_ngamahu, tattoo_tasalio, tattoo_tawhoa)
-    stage_a: list[tuple[tuple[int, float, float], M.CampaignChoices]] = []
-    for kl in ("kaom", "rakiata"):
-        for t_ng in ("fire_res", "str"):
-            for t_ta in ("cold_res", "int"):
-                for t_tw in ("light_res", "dex"):
-                    cc_a = M.CampaignChoices(
-                        karui_lesson=kl,  # type: ignore[arg-type]
-                        tattoo_ngamahu=t_ng,  # type: ignore[arg-type]
-                        tattoo_tasalio=t_ta,  # type: ignore[arg-type]
-                        tattoo_tawhoa=t_tw,  # type: ignore[arg-type]
-                    )
-                    stage_a.append((_eval_cc(cc_a), cc_a))
+    # Stage A: all 16 combinations of (karui_lesson, tattoo_ngamahu, tattoo_tasalio, tattoo_tawhoa) via `core.campaign_choices`
+    stage_a_cands = CC.iter_campaign_choice_candidates(
+        venom_draughts=("stone",),
+        goddess_choices=("life_flask",),
+        clan_relics=("kabala",),
+    )
+    _, _, stage_a = CC.optimize_campaign_choices(stage_a_cands, _eval_cc, return_all=True)
     stage_a.sort(key=lambda kv: kv[0], reverse=True)
     top_a = [cc for _, cc in stage_a[:2]]
 
     # Stage B: all 12 combinations of (venom_draught, goddess_of_justice, clan_relic) on top 2 Stage A winners
-    best_key: tuple[int, float, float] | None = None
-    best_cc = top_a[0]
-    for base_cc in top_a:
-        for vd in ("stone", "veil", "clarity"):
-            for gj in ("life_flask", "mana_flask"):
-                for cr in ("kabala", "sun"):
-                    cc_b = dataclasses.replace(
-                        base_cc,
-                        venom_draught=vd,  # type: ignore[arg-type]
-                        goddess_of_justice=gj,  # type: ignore[arg-type]
-                        clan_relic=cr,  # type: ignore[arg-type]
-                    )
-                    rk = _eval_cc(cc_b)
-                    if best_key is None or rk > best_key:
-                        best_key = rk
-                        best_cc = cc_b
+    stage_b_cands = [
+        dataclasses.replace(
+            base_cc,
+            venom_draught=vd,  # type: ignore[arg-type]
+            goddess_of_justice=gj,  # type: ignore[arg-type]
+            clan_relic=cr,  # type: ignore[arg-type]
+        )
+        for base_cc in top_a
+        for vd in CC.VENOM_DRAUGHT_OPTIONS
+        for gj in CC.GODDESS_OF_JUSTICE_OPTIONS
+        for cr in CC.CLAN_RELIC_OPTIONS
+    ]
+    best_cc, _ = CC.optimize_campaign_choices(stage_b_cands, _eval_cc, initial_best=top_a[0])
     return best_cc
 
 
@@ -4655,145 +4648,34 @@ def _generate_socket_relocation_and_branch_swaps(
     max_socket_hops: int = 4,
     limit: int = 24,
 ) -> list[tuple[set[str], dict[str, str], str]]:
-    """Generate jewel-socket relocations + multi-node whole-branch exchanges cutting redundant travel chains."""
-    s_root = cur_set | {root}
-    all_socks_in_cur = {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket")}
-    keystones_in_cur = {n for n in cur_set if tg.eff_nodes.get(n, {}).get("isKeystone")}
-    hard_prot = protected_non_sockets | keystones_in_cur
+    """Delegate jewel-socket relocations + multi-node whole-branch exchanges to `core.tree_opt_helpers`."""
     attr_all = {nid for nid in tg.eff_nodes if _is_attr_node(nid, tg.eff_nodes)}
-
-    out: list[tuple[set[str], dict[str, str], str]] = []
-    seen_out: set[tuple[frozenset[str], tuple[tuple[str, str], ...]]] = set()
-
-    # Precompute clean removable subtrees cut at each node u
-    subtrees_by_cut: list[tuple[str, set[str], set[str], int]] = []
-    seen_sub: set[frozenset[str]] = set()
-    for u in sorted(cur_set - hard_prot, key=int):
-        rem_g = s_root - {u}
-        vis = {root}
-        q = [root]
-        for x in q:
-            for nb in tg.adj.get(x, ()):
-                if nb in rem_g and nb not in vis:
-                    vis.add(nb)
-                    q.append(nb)
-        sub = (rem_g - vis) | {u}
-        if not (2 <= len(sub) <= max_branch_size) or (sub & hard_prot):
-            continue
-        fsub = frozenset(sub)
-        if fsub in seen_sub:
-            continue
-        seen_sub.add(fsub)
-        socks_in_sub = sub & all_socks_in_cur
-        if socks_in_sub and not socks_in_sub.issubset(removable_sockets):
-            continue
-        if len(socks_in_sub) > 1:
-            continue
-        base_rem = cur_set - sub
-        if not audit_attribute_node_hygiene(base_rem, tg.adj, tg.eff_nodes, root=root).is_clean:
-            continue
-        n_attr_sub = len(sub & attr_all)
-        subtrees_by_cut.append((u, sub, socks_in_sub, n_attr_sub))
-
-    # A) Jewel-socket relocation (cut a branch containing 1 movable socket -> attach a closer socket + pack freed points!)
-    sock_cuts = [row for row in subtrees_by_cut if len(row[2]) == 1]
-    # Prefer cutting branches with the most Attribute travel nodes / largest size
-    sock_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
-    for _u, drop_sub, socks_in_sub, n_attr_drop in sock_cuts:
-        s_old = next(iter(socks_in_sub))
-        base_rem = cur_set - drop_sub
-        # BFS from base_rem up to max_socket_hops to find closer unallocated jewel sockets
-        dist: dict[str, int] = {x: 0 for x in base_rem}
-        parent: dict[str, str | None] = {x: None for x in base_rem}
-        q = sorted(base_rem, key=int)
-        near_socks: list[tuple[int, str, list[str]]] = []
-        for x in q:
-            dx = dist[x]
-            if dx >= max_socket_hops:
-                continue
-            for nb in sorted(tg.adj.get(x, ()), key=int):
-                if nb in dist or nb == root or nb in forbidden or nb == s_old:
-                    continue
-                en = tg.eff_nodes.get(nb, {})
-                if en.get("ascendancyId") or en.get("isKeystone"):
-                    continue
-                dist[nb] = dx + 1
-                parent[nb] = x
-                if en.get("isJewelSocket"):
-                    path: list[str] = []
-                    cur_p: str | None = nb
-                    while cur_p is not None and cur_p not in base_rem:
-                        path.append(cur_p)
-                        cur_p = parent[cur_p]
-                    if len(path) < len(drop_sub):
-                        near_socks.append((len(path), nb, path))
-                else:
-                    q.append(nb)
-        near_socks.sort(key=lambda item: (item[0], int(item[1])))
-        for plen, s_new, spath in near_socks[:3]:
-            after_sock = base_rem | set(spath)
-            if not audit_attribute_node_hygiene(after_sock, tg.adj, tg.eff_nodes, root=root).is_clean:
-                continue
-            rem_pts = budget - len(after_sock)
-            packed = _pack_add_clusters(
-                after_sock,
-                rem_pts,
-                root,
-                tg,
-                has_blood_magic=has_blood_magic,
-                forbidden=forbidden | drop_sub,
-                max_variants=3,
-            )
-            for nxt in packed:
-                if len(nxt) != budget:
-                    continue
-                remap = {s_old: s_new}
-                k_sig = (frozenset(nxt), tuple(sorted(remap.items())))
-                if k_sig not in seen_out:
-                    seen_out.add(k_sig)
-                    out.append(
-                        (
-                            nxt,
-                            remap,
-                            f"relocate_socket:{s_old}->{s_new}(drop={len(drop_sub)}/attr={n_attr_drop},sock_hops={plen})",
-                        )
-                    )
-                    if len(out) >= limit:
-                        return out
-
-    # B) Multi-node non-socket branch exchange (cut a 3..12 node branch with >=2 Attribute travel nodes -> pack denser clusters!)
-    branch_cuts = [row for row in subtrees_by_cut if len(row[2]) == 0 and len(row[1]) >= 3 and row[3] >= 2]
-    branch_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
-    for _u, drop_sub, _, n_attr_drop in branch_cuts[:6]:
-        base_rem = cur_set - drop_sub
-        packed = _pack_add_clusters(
-            base_rem,
-            len(drop_sub),
+    jewel_all = {nid for nid, en in tg.eff_nodes.items() if en.get("isJewelSocket")}
+    return TOH.generate_socket_relocation_and_branch_swaps(
+        cur_set,
+        budget,
+        root=root,
+        adj=tg.adj,
+        nodes_meta=tg.eff_nodes,
+        attr_nodes=attr_all,
+        jewel_nodes=jewel_all,
+        pack_fn=lambda base_s, rem_pts, blocked: _pack_add_clusters(
+            base_s,
+            rem_pts,
             root,
             tg,
             has_blood_magic=has_blood_magic,
-            forbidden=forbidden | drop_sub,
+            forbidden=blocked,
             max_variants=3,
-        )
-        for nxt in packed:
-            if len(nxt) != budget:
-                continue
-            n_attr_new = len((nxt - base_rem) & attr_all)
-            if n_attr_new >= n_attr_drop:
-                continue
-            k_sig = (frozenset(nxt), ())
-            if k_sig not in seen_out:
-                seen_out.add(k_sig)
-                out.append(
-                    (
-                        nxt,
-                        {},
-                        f"branch_exchange:drop={len(drop_sub)}(attr={n_attr_drop}->{n_attr_new})",
-                    )
-                )
-                if len(out) >= limit:
-                    return out
-    return out
+        ),
+        protected_non_sockets=protected_non_sockets,
+        removable_sockets=removable_sockets,
+        forbidden=forbidden,
+        max_branch_size=max_branch_size,
+        max_socket_hops=max_socket_hops,
+        limit=limit,
+        unlock_constraint_fn=tg.satisfies_unlock_constraints,
+    )
 
 
 def _optimize_maa_tier_tree(
@@ -21360,7 +21242,7 @@ def refine_final_clusters_and_stubs(
         gs_cur = dict(row.get("gear_spec") or {})
         attr_trial_specs: list[tuple[str, dict]] = []
         if str(gs_cur.get("amulet_mode") or "") == "rare_melee_crit":
-            for ab_cand in ("Amber Amulet", "Jade Amulet", "Lapis Amulet", "Stellar Amulet"):
+            for ab_cand in GA.ATTRIBUTE_AMULET_BASE_NAMES:
                 if ab_cand != str(gs_cur.get("amulet_base") or ""):
                     attr_trial_specs.append((f"amulet_base:{ab_cand}", {**gs_cur, "amulet_base": ab_cand}))
         for gas_cand in (

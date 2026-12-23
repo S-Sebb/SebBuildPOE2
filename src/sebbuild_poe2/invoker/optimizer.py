@@ -26,6 +26,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from sebbuild_poe2.core import campaign_choices as cc_core
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
@@ -1179,70 +1180,68 @@ def select_joint_campaign_choices(
     if not present_tiers:
         return v7sim.campaign_choices_to_dict(v7sim.normalize_campaign_choices(None))
 
-    # Stage 1: Exact joint evaluation of all combat/legality-coupled choices:
+    # Stage 1: Exact joint evaluation of all combat/legality-coupled choices via `core.campaign_choices`:
     # karui_lesson (2) x 3 Tattoos (8) x venom (clarity vs non-clarity, 2) x goddess (mana_flask vs life_flask, 2).
-    best_core: tuple[int, float, int, float] = (-1, -1e18, -1, -1e18)
-    best_cc = v7sim.normalize_campaign_choices(
+    init_cc = v7sim.normalize_campaign_choices(
         nested.get("campaign_choices") or nested[present_tiers[0]].get("campaign_choices"),
         karui_lesson=str(nested[present_tiers[0]].get("karui_lesson") or lessons[0]),
     )
-    best_evals: dict[str, dict] = {}
-    for kl in lessons:
-        for t_ng in ("str", "fire_res"):
-            for t_ta in ("int", "cold_res"):
-                for t_tw in ("dex", "light_res"):
-                    for vd in ("clarity", "veil"):
-                        for gj in ("mana_flask", "life_flask"):
-                            cc_try = _mech.CampaignChoices(
-                                clan_relic="kabala",
-                                venom_draught=vd,  # type: ignore[arg-type]
-                                karui_lesson=kl,  # type: ignore[arg-type]
-                                tattoo_ngamahu=t_ng,  # type: ignore[arg-type]
-                                tattoo_tasalio=t_ta,  # type: ignore[arg-type]
-                                tattoo_tawhoa=t_tw,  # type: ignore[arg-type]
-                                goddess_of_justice=gj,  # type: ignore[arg-type]
-                            )
-                            cc_dict = v7sim.campaign_choices_to_dict(cc_try)
-                            ok_cnt = 0
-                            tot_sc = 0.0
-                            tot_min_mana = 0.0
-                            evs_cur: dict[str, dict] = {}
-                            for tk in present_tiers:
-                                rec = nested[tk]
-                                if not rec.get("nodes"):
-                                    continue
-                                try:
-                                    ev = _eval_endgame_record_on_tmap(
-                                        dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
-                                        tk,
-                                        None,
-                                        detailed=False,
-                                        skip_diagnostics=True,
-                                    )
-                                except TypeError:
-                                    ev = _eval_endgame_record_on_tmap(
-                                        dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
-                                        tk,
-                                        None,
-                                        detailed=False,
-                                    )
-                                if ev is not None:
-                                    evs_cur[tk] = ev
-                                    if passes_hard_acceptance(ev, tk):
-                                        ok_cnt += 1
-                                    tot_sc += float(ev["score"])
-                                    sust = ev.get("sustain") or {}
-                                    tot_min_mana += float(sust.get("min_mana_pct", 0.0)) + float(
-                                        sust.get("clear_min_mana_pct", 0.0)
-                                    )
-                                else:
-                                    tot_sc -= 1000.0
-                            n_attr_tats = int(t_ng == "str") + int(t_ta == "int") + int(t_tw == "dex")
-                            key = (ok_cnt, round(tot_sc, 4), n_attr_tats, round(tot_min_mana, 2))
-                            if key > best_core:
-                                best_core = key
-                                best_cc = cc_try
-                                best_evals = evs_cur
+    evals_by_cc: dict[_mech.CampaignChoices, dict[str, dict]] = {}
+
+    def _eval_core_cc(cc_try: _mech.CampaignChoices) -> tuple[int, float, int, float]:
+        cc_dict = cc_core.campaign_choices_to_dict(cc_try)
+        kl = cc_try.karui_lesson
+        ok_cnt = 0
+        tot_sc = 0.0
+        tot_min_mana = 0.0
+        evs_cur: dict[str, dict] = {}
+        for tk in present_tiers:
+            rec = nested[tk]
+            if not rec.get("nodes"):
+                continue
+            try:
+                ev = _eval_endgame_record_on_tmap(
+                    dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
+                    tk,
+                    None,
+                    detailed=False,
+                    skip_diagnostics=True,
+                )
+            except TypeError:
+                ev = _eval_endgame_record_on_tmap(
+                    dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
+                    tk,
+                    None,
+                    detailed=False,
+                )
+            if ev is not None:
+                evs_cur[tk] = ev
+                if passes_hard_acceptance(ev, tk):
+                    ok_cnt += 1
+                tot_sc += float(ev["score"])
+                sust = ev.get("sustain") or {}
+                tot_min_mana += float(sust.get("min_mana_pct", 0.0)) + float(sust.get("clear_min_mana_pct", 0.0))
+            else:
+                tot_sc -= 1000.0
+        evals_by_cc[cc_try] = evs_cur
+        n_attr_tats = (
+            int(cc_try.tattoo_ngamahu == "str")
+            + int(cc_try.tattoo_tasalio == "int")
+            + int(cc_try.tattoo_tawhoa == "dex")
+        )
+        return (ok_cnt, round(tot_sc, 4), n_attr_tats, round(tot_min_mana, 2))
+
+    core_cands = cc_core.iter_campaign_choice_candidates(
+        karui_lessons=lessons,
+        tattoo_ngamahu=("str", "fire_res"),
+        tattoo_tasalio=("int", "cold_res"),
+        tattoo_tawhoa=("dex", "light_res"),
+        venom_draughts=("clarity", "veil"),
+        goddess_choices=("mana_flask", "life_flask"),
+        clan_relics=("kabala",),
+    )
+    best_cc, _ = cc_core.optimize_campaign_choices(core_cands, _eval_core_cc, initial_best=init_cc)
+    best_evals = evals_by_cc.get(best_cc, {})
 
     # Stage 2: Honest non-DPS utility resolution for `venom_draught` (`stone` vs `veil` when `clarity` is not needed)
     # and `clan_relic` (`kabala` vs `sun`) + `goddess_of_justice` tie-break.

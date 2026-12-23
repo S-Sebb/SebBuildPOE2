@@ -12,6 +12,7 @@ import re
 from collections import defaultdict
 
 from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import passive_stat_bridge as psb
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import sustain_combat as sc
 from sebbuild_poe2.core import tree_parser as tp
@@ -333,12 +334,90 @@ EE_MANA: dict[int, int] = {
 }
 
 
-# ===== CENTRALIZED NODE STAT ADAPTER (wired to core.tree_parser) =====
+# ===== CENTRALIZED NODE STAT ADAPTER (wired to core.tree_parser + core.passive_stat_bridge) =====
 _PARSED_INVOKER_TREE = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
+
+_INVOKER_KEY_RENAMES: dict[str, str] = {
+    "pct_str": "str_pct",
+    "pct_dex": "dex_pct",
+    "pct_int": "int_pct",
+    "herald_dmg_inc": "herald_inc_dmg",
+    "mana_flask_charges_gained_inc": "flask_charges_gained_inc",
+    "flask_charges_gained": "flask_charges_gained_inc",
+    "attack_speed_rare_unique_presence": "attack_speed_boss",
+    "inc_cold_while_herald_of_ice": "hoi_inc_cold",
+    "inc_fire_while_herald_of_ash": "hoa_inc_fire",
+    "inc_light_while_herald_of_thunder": "hot_inc_light",
+    "inc_chaos_while_herald_of_plague": "hop_inc_chaos",
+    "inc_phys_while_herald_of_blood": "hob_inc_phys",
+    "inc_dmg_recent_crit_8s": "inc_dmg_crit_8s",
+    "chaos_inoculation_life_1": "chaos_inoculation",
+    "body_es_pct": "body_es_inc",
+    "helm_es_pct": "helm_es_inc",
+    "body_ev_pct": "body_ev_inc",
+    "evasion_if_hit_enemy_recently": "ev_hit_recently",
+    "evasion_if_hit_recently": "ev_been_hit_rec",
+    "evasion_if_not_hit_recently": "ev_not_been_hit_rec",
+    "evasion_while_sprinting": "ev_while_sprinting",
+    "move_speed_while_sprinting": "move_speed_sprinting",
+    "move_speed_in_stealth": "move_speed_stealth",
+}
+
+_INVOKER_MULTI_TARGET_KEYS: dict[str, tuple[tuple[str, float], ...]] = {
+    "pct_attr": (("str_pct", 1.0), ("dex_pct", 1.0), ("int_pct", 1.0)),
+    "gain_ele_as_cold": (("gain_cold_as_cold", 1.0), ("gain_lightning_as_cold", 1.0), ("gain_fire_as_cold", 1.0)),
+    "gain_ele_as_fire": (("gain_cold_as_fire", 1.0), ("gain_lightning_as_fire", 1.0), ("gain_fire_as_fire", 1.0)),
+    "gain_ele_as_lightning": (
+        ("gain_cold_as_lightning", 1.0),
+        ("gain_lightning_as_lightning", 1.0),
+        ("gain_fire_as_lightning", 1.0),
+    ),
+    "mana_regen_pct_while_stationary": (("mana_regen_pct", 0.5),),
+    "mana_regen_pct_while_moving": (("mana_regen_pct", 0.5),),
+    "shade_life_inc": (("shade_life_inc", 1.0), ("shade_life_pct", 1.0)),
+    "more_max_light_dmg": (("more_max_light", 1.0), ("more_max_light_dmg", 1.0)),
+}
+
+_INVOKER_SKIP_KEYS: frozenset[str] = frozenset({"travel_attr_choice", "killer_instinct", "barbaric_strength"})
+
+_INVOKER_ALLOWED_DOWNSIDES: frozenset[str] = frozenset(
+    {
+        "reduced_mana_regeneration_rate_while_stationary",
+        "reduced_critical_hit_chance",
+        "reduced_damage",
+        "mana_cost_inc",
+        "reduced_maximum_mana",
+        "reduced_maximum_life",
+        "reduced_evasion_rating",
+        "reduced_maximum_energy_shield",
+        "reduced_attack_speed",
+        "reduced_skill_speed",
+        "reduced_spirit_reservation_efficiency_of_skills",
+        "reduced_area_of_effect",
+        "minus_chaos_res",
+        "minus_fire_res",
+        "minus_cold_res",
+        "minus_lightning_res",
+        "minus_all_elemental_res",
+        "damage_bypasses_es_pct",
+        "slower_es_recharge_start",
+        "reduced_energy_shield_recharge_rate",
+        "reduced_life_regeneration_rate",
+        "deflect_dr_penalty",
+        "ms_penalty_inc",
+        "reduced_skill_effect_duration",
+        "less_spirit",
+        "reduced_freeze_duration",
+    }
+)
+
+_INVOKER_DOWNSIDE_OVERRIDES: dict[str, tuple[tuple[str, float], ...]] = {
+    "reduced_mana_regeneration_rate_while_stationary": (("mana_regen_pct", -0.5),),
+}
 
 
 def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
-    """Convert ``core.tree_parser`` output into Invoker combat-sim stat dict with exact conditional distinctions."""
+    """Convert ``core.tree_parser`` output into Invoker combat-sim stat dict via ``core.passive_stat_bridge``."""
     d: dict[str, float] = defaultdict(float)
     nm = str(node.get("name", ""))
     if nm in SPELL_ONLY_BANNED:
@@ -349,136 +428,24 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
         if (nid and nid in _PARSED_INVOKER_TREE)
         else tp.parse_single_node(nid or str(node.get("skill", "")), node, tp.INVOKER_DAGGER_PROFILE)
     )
-    for k, v in pn.flat_stats.items():
-        if k == "travel_attr_choice":
-            continue
-        if k == "pct_str":
-            d["str_pct"] += float(v)
-        elif k == "pct_dex":
-            d["dex_pct"] += float(v)
-        elif k == "pct_int":
-            d["int_pct"] += float(v)
-        elif k == "pct_attr":
-            d["str_pct"] += float(v)
-            d["dex_pct"] += float(v)
-            d["int_pct"] += float(v)
-        elif k == "herald_dmg_inc":
-            d["herald_inc_dmg"] += float(v)
-        elif k == "inc_ele_attack":
-            d["inc_ele_attack"] += float(v)
-        elif k in ("mana_flask_charges_gained_inc", "flask_charges_gained"):
-            d["flask_charges_gained_inc"] += float(v)
-        elif k in ("gain_ele_as_cold", "gain_ele_as_fire", "gain_ele_as_lightning"):
-            dst_el = k.split("_as_", 1)[1]
-            for src_el in ("cold", "lightning", "fire"):
-                d[f"gain_{src_el}_as_{dst_el}"] += float(v)
-        elif k == "attack_speed_rare_unique_presence":
-            d["attack_speed_boss"] += float(v)
-        elif k == "inc_cold_while_herald_of_ice":
-            d["hoi_inc_cold"] += float(v)
-        elif k == "inc_fire_while_herald_of_ash":
-            d["hoa_inc_fire"] += float(v)
-        elif k == "inc_light_while_herald_of_thunder":
-            d["hot_inc_light"] += float(v)
-        elif k == "inc_chaos_while_herald_of_plague":
-            d["hop_inc_chaos"] += float(v)
-        elif k == "inc_phys_while_herald_of_blood":
-            d["hob_inc_phys"] += float(v)
-        elif k == "bleed_chance":
-            d["bleed_chance"] += float(v)
-        elif k == "inc_dmg_recent_crit_8s":
-            d["inc_dmg_crit_8s"] += float(v)
-        elif k == "chaos_inoculation_life_1":
-            d["chaos_inoculation"] = 1.0
-        elif k == "body_es_pct":
-            d["body_es_inc"] += float(v)
-        elif k == "helm_es_pct":
-            d["helm_es_inc"] += float(v)
-        elif k == "body_ev_pct":
-            d["body_ev_inc"] += float(v)
-        elif k == "evasion_if_hit_enemy_recently":
-            d["ev_hit_recently"] += float(v)
-        elif k in ("mana_regen_pct_while_stationary", "mana_regen_pct_while_moving"):
-            # Preserve 50% stationary/moving credit until invoker/sim.py consumes these conditional keys directly.
-            d["mana_regen_pct"] += 0.5 * float(v)
-        elif k == "downside_reduced_mana_regeneration_rate_while_stationary":
-            d["mana_regen_pct"] -= 0.5 * float(v)
-        elif k == "evasion_if_hit_recently":
-            d["ev_been_hit_rec"] += float(v)
-        elif k == "evasion_if_not_hit_recently":
-            d["ev_not_been_hit_rec"] += float(v)
-        elif k == "evasion_while_sprinting":
-            d["ev_while_sprinting"] += float(v)
-        elif k == "move_speed_while_sprinting":
-            d["move_speed_sprinting"] += float(v)
-        elif k == "move_speed_while_has_es":
-            d["move_speed_while_has_es"] += float(v)
-        elif k == "move_speed_in_stealth":
-            d["move_speed_stealth"] += float(v)
-        elif k == "shade_life_inc":
-            d["shade_life_inc"] += float(v)
-            d["shade_life_pct"] += float(v)
-        elif k == "downside_reduced_critical_hit_chance":
-            d["crit_chance_inc"] -= float(v)
-        elif k == "downside_reduced_damage":
-            d["inc_generic_dmg"] -= float(v)
-        elif k == "downside_mana_cost_inc":
-            d["mana_cost_inc"] += float(v)
-        elif k == "downside_reduced_maximum_mana":
-            d["mana_pct"] -= float(v)
-        elif k == "downside_reduced_maximum_life":
-            d["life_pct"] -= float(v)
-        elif k == "downside_reduced_evasion_rating":
-            if nm not in ("...and Protect me from Harm", "Escape Strategy", "Careful Consideration"):
-                d["evasion_pct"] -= float(v)
-        elif k == "downside_reduced_maximum_energy_shield":
-            d["es_pct"] -= float(v)
-        elif k == "downside_reduced_attack_speed":
-            d["attack_speed"] -= float(v)
-        elif k == "downside_reduced_skill_speed":
-            d["skill_speed"] -= float(v)
-        elif k == "downside_reduced_spirit_reservation_efficiency_of_skills":
-            d["spirit_res_eff"] -= float(v)
-        elif k == "downside_reduced_area_of_effect":
-            d["inc_aoe"] -= float(v)
-        elif k == "downside_minus_chaos_res":
-            d["chaos_res"] -= float(v)
-        elif k == "downside_minus_fire_res":
-            d["fire_res"] -= float(v)
-        elif k == "downside_minus_cold_res":
-            d["cold_res"] -= float(v)
-        elif k == "downside_minus_lightning_res":
-            d["light_res"] -= float(v)
-        elif k == "downside_minus_all_elemental_res":
-            d["fire_res"] -= float(v)
-            d["cold_res"] -= float(v)
-            d["light_res"] -= float(v)
-        elif k == "downside_damage_bypasses_es_pct":
-            d["damage_bypasses_es_pct"] += float(v)
-        elif k == "downside_slower_es_recharge_start":
-            d["slower_es_recharge_start"] += float(v)
-        elif k == "downside_reduced_energy_shield_recharge_rate":
-            d["es_recharge_rate"] -= float(v)
-        elif k == "downside_reduced_life_regeneration_rate":
-            d["inc_life_regen_rate"] -= float(v)
-        elif k == "downside_deflect_dr_penalty":
-            d["deflect_prevent_pct"] -= float(v)
-        elif k == "more_max_light_dmg":
-            d["more_max_light"] += float(v)
-            d["more_max_light_dmg"] += float(v)
-        elif k == "downside_ms_penalty_inc":
-            d["ms_penalty_inc"] += float(v)
-        elif k == "downside_reduced_skill_effect_duration":
-            d["skill_dur_inc"] -= float(v)
-        elif k == "downside_less_spirit":
-            d["less_spirit"] += float(v)
-        elif k == "downside_reduced_freeze_duration":
-            if nm != "Warm the Heart":
-                d["freeze_dur_inc"] -= float(v)
-        elif k in ("killer_instinct", "barbaric_strength"):
-            continue
-        elif not k.startswith("downside_"):
-            d[k] += float(v)
+    skip_ds: set[str] = set()
+    if nm in ("...and Protect me from Harm", "Escape Strategy", "Careful Consideration"):
+        skip_ds.add("reduced_evasion_rating")
+    if nm == "Warm the Heart":
+        skip_ds.add("reduced_freeze_duration")
+
+    psb.project_parsed_node_flat_stats(
+        pn,
+        d,
+        key_renames=_INVOKER_KEY_RENAMES,
+        multi_target_keys=_INVOKER_MULTI_TARGET_KEYS,
+        skip_keys=_INVOKER_SKIP_KEYS,
+        downside_rule_overrides=_INVOKER_DOWNSIDE_OVERRIDES,
+        allowed_downsides=_INVOKER_ALLOWED_DOWNSIDES,
+        skip_downsides=frozenset(skip_ds),
+    )
+    if "chaos_inoculation_life_1" in pn.flat_stats:
+        d["chaos_inoculation"] = 1.0
 
     # Fine-grained combat-conditional & slot-local refinements so the dynamic time-stepped combat sim
     # never conflates conditional/slot-local modifiers with unconditional global pools.

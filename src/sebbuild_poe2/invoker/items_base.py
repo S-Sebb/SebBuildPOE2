@@ -9,35 +9,14 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Sequence
 
+from sebbuild_poe2.core import gear_attributes as ga
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core.item_model import AugmentDef, BaseItemDef, LiteralItem, build_unique
 
-# Register Priority-1 PoE2 1.0 `Lapis Amulet` (`Data/Bases/amulet.lua:38-44`: req lv 8, `+(10-15) to Intelligence`,
-# matching `Amber Amulet`'s `+14` representative roll) without modifying `core/`.
-im.BASES.setdefault(
-    "Lapis Amulet",
-    BaseItemDef(
-        base_name="Lapis Amulet",
-        item_class="Amulets",
-        req_lv=8,
-        req_str=0,
-        req_dex=0,
-        req_int=0,
-        base_armour=0.0,
-        base_evasion=0.0,
-        base_es=0.0,
-        base_block=0.0,
-        base_ms_pen=0.0,
-        phys_min=0.0,
-        phys_max=0.0,
-        base_crit=0.0,
-        base_aps=0.0,
-        implicit_lines=("+14 to Intelligence",),
-        implicit_effects={"int": 14.0},
-    ),
-)
+# Ensure all Priority-1 PoE2 1.0 attribute amulet bases (`Amber`/`Jade`/`Lapis`/`Stellar`) are registered via core.
+ga.register_attribute_amulet_bases(im.BASES, single_attr_roll=14, all_attr_roll=6, base_cls=BaseItemDef)
 
 __all__ = [
     "ANOINT_IDS",
@@ -444,33 +423,16 @@ def _dagger_specs(
 
 
 VALID_RING_MANA_TAGS: frozenset[str] = frozenset({"", "regen", "leech", "double_leech", "glove_leech"})
-VALID_GEAR_ATTR_SUFFIX_TAGS: frozenset[str] = frozenset(
-    {"int_ring", "int_gloves", "int_amulet", "int_body", "dex_gloves", "str_gloves"}
-)
+VALID_GEAR_ATTR_SUFFIX_TAGS: frozenset[str] = ga.VALID_GEAR_ATTR_SUFFIX_TAGS
 
 
 def split_gear_profile(profile: str) -> tuple[str, str, frozenset[str]]:
     """Separate ``base`` preset, optional ring mana suffix, and orthogonal ``+attr`` suffix modifiers."""
-    parts = [p.strip().lower() for p in (profile or "balanced").split("+") if p.strip()]
-    if not parts:
-        return "balanced", "", frozenset()
-    base = parts[0]
-    rings = ""
-    attrs: set[str] = set()
-    for tag in parts[1:]:
-        if tag in VALID_RING_MANA_TAGS and tag:
-            if rings:
-                raise ValueError(f"Duplicate ring suffix choice in {profile!r}")
-            rings = tag
-        elif tag in VALID_GEAR_ATTR_SUFFIX_TAGS:
-            attrs.add(tag)
-        else:
-            raise ValueError(f"Unknown gear suffix modifier {tag!r} in {profile!r}")
-    if "dex_gloves" in attrs and "int_gloves" in attrs:
-        raise ValueError(f"Conflicting glove attribute tags in {profile!r}")
-    if "str_gloves" in attrs and ("int_gloves" in attrs or "dex_gloves" in attrs):
-        raise ValueError(f"Conflicting glove attribute tags in {profile!r}")
-    return base, rings, frozenset(attrs)
+    return ga.split_gear_profile_with_attrs(
+        profile,
+        valid_ring_tags=VALID_RING_MANA_TAGS,
+        valid_attr_tags=VALID_GEAR_ATTR_SUFFIX_TAGS,
+    )
 
 
 def split_ring_profile(profile: str) -> tuple[str, str]:
@@ -980,11 +942,7 @@ def build_dagger_loadout(
     )
 
     # 6. Amulet: Starter Rare Amber/Lapis/Stellar/Solar (Early) / Hinekora's Sight / Rare Solar, Amber, Lapis, or Stellar
-    _rare_am_base = {
-        "lapis": "Lapis Amulet",
-        "stellar": "Stellar Amulet",
-        "solar": "Solar Amulet",
-    }.get(am_mode, "Amber Amulet")
+    _rare_am_base = ga.resolve_attribute_amulet_base(am_mode, default="Amber Amulet", allow_solar=True)
     if is_early:
         if eff_solar:
             am_base, am_name = "Solar Amulet", "Starter Solar Pendant"
@@ -1609,18 +1567,31 @@ _PREFERRED_CAMPAIGN_DAGGERS: dict[int, tuple[str, ...]] = {
     6: ("Cinquedea", "Charged Dirk", "Parrying Dagger", "Phantom Kris"),
 }
 
-# Exact Priority-1 amulet bases (`Data/Bases/amulet.lua`)
+# Exact Priority-1 amulet bases (`Data/Bases/amulet.lua`, attribute bases sourced from `core.gear_attributes`)
 CAMPAIGN_AMULET_BASES: dict[str, dict] = {
     "Azure Amulet": {
         "req_lv": 0,
         "imp_line": "25% increased Mana Regeneration Rate",
         "stats": {"mana_regen_pct": 25.0},
     },
-    "Amber Amulet": {"req_lv": 8, "imp_line": "+14 to Strength", "stats": {"str": 14.0}},
-    "Jade Amulet": {"req_lv": 8, "imp_line": "+14 to Dexterity", "stats": {"dex": 14.0}},
-    "Lapis Amulet": {"req_lv": 8, "imp_line": "+14 to Intelligence", "stats": {"int": 14.0}},
+    **{
+        spec.base_name: {
+            "req_lv": spec.req_lv,
+            "imp_line": spec.implicit_line(),
+            "stats": spec.implicit_effects(),
+        }
+        for spec in (
+            ga.ATTRIBUTE_AMULET_BASES["amber"],
+            ga.ATTRIBUTE_AMULET_BASES["jade"],
+            ga.ATTRIBUTE_AMULET_BASES["lapis"],
+        )
+    },
     "Lunar Amulet": {"req_lv": 14, "imp_line": "+25 to maximum Energy Shield", "stats": {"flat_es": 25.0}},
-    "Stellar Amulet": {"req_lv": 24, "imp_line": "+6 to all Attributes", "stats": {"str": 6.0, "dex": 6.0, "int": 6.0}},
+    "Stellar Amulet": {
+        "req_lv": ga.ATTRIBUTE_AMULET_BASES["stellar"].req_lv,
+        "imp_line": ga.ATTRIBUTE_AMULET_BASES["stellar"].implicit_line(),
+        "stats": ga.ATTRIBUTE_AMULET_BASES["stellar"].implicit_effects(),
+    },
     "Solar Amulet": {"req_lv": 30, "imp_line": "+13 to Spirit", "stats": {"spirit": 13.0}},
 }
 

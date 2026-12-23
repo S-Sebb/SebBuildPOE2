@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from sebbuild_poe2.core import campaign_choices as cc_core
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
@@ -5594,36 +5595,14 @@ def normalize_campaign_choices(
     karui_lesson: Literal["rakiata", "kaom"] = "kaom",
 ) -> mech.CampaignChoices:
     """Resolve an optional dict or ``CampaignChoices`` into a validated PoE2 1.0 ``CampaignChoices``."""
-    if isinstance(campaign_choices, mech.CampaignChoices):
-        return campaign_choices
-    if isinstance(campaign_choices, Mapping) and campaign_choices:
-        return mech.CampaignChoices(
-            clan_relic=str(campaign_choices.get("clan_relic", "kabala")),  # type: ignore[arg-type]
-            venom_draught=str(campaign_choices.get("venom_draught", "clarity")),  # type: ignore[arg-type]
-            karui_lesson=str(campaign_choices.get("karui_lesson", karui_lesson)),  # type: ignore[arg-type]
-            tattoo_ngamahu=str(campaign_choices.get("tattoo_ngamahu", "fire_res")),  # type: ignore[arg-type]
-            tattoo_tasalio=str(campaign_choices.get("tattoo_tasalio", "cold_res")),  # type: ignore[arg-type]
-            tattoo_tawhoa=str(campaign_choices.get("tattoo_tawhoa", "light_res")),  # type: ignore[arg-type]
-            goddess_of_justice=str(campaign_choices.get("goddess_of_justice", "mana_flask")),  # type: ignore[arg-type]
-        )
-    return mech.CampaignChoices(
+    return cc_core.normalize_campaign_choices(
+        campaign_choices,
         karui_lesson=karui_lesson,
-        venom_draught="clarity",
-        goddess_of_justice="mana_flask",
+        defaults=cc_core.INVOKER_DEFAULT_CAMPAIGN_CHOICES,
     )
 
 
-def campaign_choices_to_dict(choices: mech.CampaignChoices) -> dict[str, str]:
-    """Serialize all 7 PoE2 1.0 campaign choices to a deterministic JSON-safe dictionary."""
-    return {
-        "clan_relic": choices.clan_relic,
-        "venom_draught": choices.venom_draught,
-        "karui_lesson": choices.karui_lesson,
-        "tattoo_ngamahu": choices.tattoo_ngamahu,
-        "tattoo_tasalio": choices.tattoo_tasalio,
-        "tattoo_tawhoa": choices.tattoo_tawhoa,
-        "goddess_of_justice": choices.goddess_of_justice,
-    }
+campaign_choices_to_dict = cc_core.campaign_choices_to_dict
 
 
 def estimate_pob_default_total_ehp(
