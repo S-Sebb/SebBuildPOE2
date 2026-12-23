@@ -30,7 +30,7 @@ version = { file = "VERSION" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-sebbuild_poe2 = ["search/_tree_knapsack.cpp", "maa_sword/_impale_stream_accel.cpp", "invoker/_combat_accel.cpp"]
+sebbuild_poe2 = ["core/_exact_tree_dp.cpp", "search/_tree_knapsack.cpp", "maa_sword/_impale_stream_accel.cpp", "invoker/_combat_accel.cpp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

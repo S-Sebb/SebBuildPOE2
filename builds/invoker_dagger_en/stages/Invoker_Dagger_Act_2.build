@@ -1,10 +1,17 @@
 {
-  "name": "Act 2 - Invoker Dagger",
-  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "name": "Act 2 - Acolyte of Chayula Dagger",
+  "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/319ab",
-  "description": "<rgb(255, 210, 100)>{Quest:} +1 Charm Slot, 30% increased Charm Charges gained\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; get 2x Leech rings before Act 3",
-  "ascendancy": "Monk2",
+  "description": "<rgb(255, 210, 100)>{Quest:} +1 Charm Slot, 30% increased Charm Charges gained\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Freezing Mark -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; get 2x Leech rings before Act 3",
+  "ascendancy": "Monk3",
   "passives": [
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -27,13 +34,6 @@
       ]
     },
     {
-      "id": "attack_damage1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -46,7 +46,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack_speed46",
@@ -61,30 +68,21 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack16",
+      "id": "criticals14",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity11",
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "dexterity5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
       "id": "attack_speed30",
@@ -101,7 +99,14 @@
       ]
     },
     {
-      "id": "cold39__",
+      "id": "mana_regeneration11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration8",
       "level_interval": [
         1,
         100
@@ -123,6 +128,13 @@
     },
     {
       "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -171,15 +183,7 @@
       ]
     },
     {
-      "id": "dexterity10",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack13_",
+      "id": "criticals15",
       "level_interval": [
         1,
         100
@@ -207,20 +211,6 @@
       ]
     },
     {
-      "id": "cold29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -240,7 +230,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack27",
@@ -255,24 +245,31 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "AscendancyMonk2Start",
+      "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Notable4",
+      "id": "AscendancyMonk3Start",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "AscendancyMonk2Small4",
+      "id": "AscendancyMonk3Small9",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "AscendancyMonk3Notable9",
       "level_interval": [
         1,
         100
@@ -296,14 +293,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
@@ -343,6 +340,30 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemEtherealKnives",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<orange>{OPTIONAL STEALTH OPENER (~2-5% boss DPS):} Cast inside Shroud without breaking Stealth for Chaos AoE Spectral Impales; safe to skip if you prefer fewer buttons.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemShroud",
       "level_interval": [
         1,
@@ -374,12 +395,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemElementalWeakness",
+      "id": "Metadata/Items/Gem/SkillGemFreezingMark",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS CURSE:} Applies after 1.5s delay to lower Boss Elemental Resistances; refresh every ~8s. Omit on Act 2 if missing a physical mana-leech ring.",
+      "additional_text": "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage. Omit on Act 2 if missing a physical mana-leech ring.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemInspiration",
@@ -391,12 +412,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
+      "id": "Metadata/Items/Gem/SkillGemHeraldOfChayula",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Shattering Frozen enemies triggers a Cold AoE explosion.",
+      "additional_text": "<rgb(255, 210, 100)>{0 SPIRIT:} Attack hits inflict Decay; kills and Dreamer's Wrath chain Chaos explosions.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
@@ -404,22 +425,17 @@
             1,
             100
           ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT:} Extracting Impales grants flat Physical damage shards to Melee Attacks.",
+      "support_skills": []
     }
   ],
   "inventory_slots": [
@@ -491,7 +507,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Lapis Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Stellar Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",
@@ -501,7 +517,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Physical Attack Mana Leech (pair with Ring 2 leech), flat attack damage, Life, resistances."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring \u2014 Life, Flat Attack dmg, Mana Regen, Dex."
     },
     {
       "inventory_id": "Ring2",
@@ -511,7 +527,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Physical Attack Mana Leech (2nd leech ring \u2014 omit boss Mark/Ele Weakness if missing a leech ring), flat damage, Life."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen, Int."
     },
     {
       "inventory_id": "Belt1",

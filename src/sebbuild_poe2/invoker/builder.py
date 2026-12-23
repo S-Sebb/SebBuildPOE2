@@ -618,6 +618,7 @@ def _plan_endgame_travel_maps(
     anoint_by_stage: dict[int, str | None] | None = None,
     camp6_asc_nodes: Sequence[str] | None = None,
     campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
+    check_pool_floor: bool = True,
 ) -> dict[int, dict[str, str]]:
     """Plan endgame travel maps (Stages 7-10) respecting zero self-equip gaps and respec caps."""
     endgame_reqs: dict[int, tuple[int, int, int]] = {}
@@ -863,6 +864,166 @@ def _plan_endgame_travel_maps(
                     break
 
     out_maps: dict[int, dict[str, str]] = {7: tm7, 8: tm8, 9: tm9, 10: tm10}
+
+    # Ensure every non-CI endgame stage clears its hard defense pool floor (`DEFENSE_POOL_FLOOR[tier]`)
+    # by converting surplus `int`/`dex` travel nodes to `str` (+5 STR = +10 Life) when needed, while
+    # respecting attribute requirements and Act 6->Early / Early->Mid 10-point respec budgets.
+    _cc_obj = v7sim.normalize_campaign_choices(campaign_choices) if campaign_choices is not None else None
+
+    def _stage_pool_ok(
+        s_idx_p: int,
+        tier_p: str,
+        r_p: dict,
+        vk_p: str,
+        kw_p: dict,
+        sup_p: str,
+        cand_tm: dict[str, str],
+    ) -> bool:
+        ev_p = v7sim.eval_v7_build(
+            stages_nodes[s_idx_p],
+            vk_p,
+            tier_p,
+            sup_p,
+            detailed=False,
+            _skip_uptimes=True,
+            skip_diagnostics=True,
+            travel_map=cand_tm,
+            enforce_pool_floor=False,
+            jewel_loadout=custom_jewels_by_stage.get(s_idx_p) or None,
+            disconnected_nodes=disc_nodes_by_stage.get(s_idx_p) or None,
+            amulet_anoint=an_map.get(s_idx_p, "Celestial Concoction"),
+            karui_lesson=_cc_obj.karui_lesson if _cc_obj is not None else str(r_p.get("karui_lesson") or "kaom"),
+            campaign_choices=_cc_obj,
+            ee_support_profile=str(r_p.get("ee_support_profile") or "ee_nova_5link"),
+            ee_quality=0,
+            asc_overrides=r_p.get("asc_overrides"),
+            use_solar_amulet=kw_p["use_solar_amulet"],
+            weapon_base=kw_p["weapon_base"],
+            oh_weapon_base=kw_p.get("oh_weapon_base"),
+            ring_polcirkeln=bool(kw_p.get("ring_polcirkeln", False)),
+            extra_spirit_buff=kw_p["extra_spirit_buff"],
+            gear_suffix_profile=kw_p["gear_suffix_profile"],
+            sa_supports_override=kw_p["sa_supports_override"],
+            utility_supports=kw_p["utility_supports"],
+            herald_mode=kw_p["herald_mode"],
+            use_wind_dancer=kw_p["use_wind_dancer"],
+            use_ghost_dance=kw_p["use_ghost_dance"],
+            clarity_tier=kw_p["clarity_tier"],
+            precision_tier=kw_p["precision_tier"],
+            use_her_decl=kw_p["use_her_decl"],
+            use_cloak=kw_p["use_cloak"],
+            weapon_style=kw_p["weapon_style"],
+            amulet_mode=kw_p["amulet_mode"],
+            rune_profile=kw_p["rune_profile"],
+            mageblood_preset=kw_p["mageblood_preset"],
+            special_variant=kw_p["special_variant"],
+            special_variant_removed_affix_index=kw_p["special_variant_removed_affix_index"],
+            use_lavianga=kw_p["use_lavianga"],
+            utility_gem_lv_cap=kw_p["utility_gem_lv_cap"],
+            shroud_gem_lv_cap=kw_p.get("shroud_gem_lv_cap"),
+            clear_skill_mode=kw_p["clear_skill_mode"],
+            bon_supports_override=kw_p["bon_supports_override"],
+            bon_quality=kw_p["bon_quality"],
+            ascendancy=kw_p.get("ascendancy"),
+            asc_nodes_override=kw_p.get("asc_nodes_override"),
+            belt_cowards_legacy=bool(kw_p.get("belt_cowards_legacy", False)),
+            fists_preset=kw_p.get("fists_preset"),
+            use_jagged_edge=bool(kw_p.get("use_jagged_edge", False)),
+            use_rune_of_renown=kw_p.get("use_rune_of_renown"),
+            use_despair=bool(kw_p.get("use_despair", False)),
+            use_blink=bool(kw_p.get("use_blink", False)),
+            blink_level=kw_p.get("blink_level"),
+            blink_quality=int(kw_p.get("blink_quality", 20)),
+            blink_support_mode=str(kw_p.get("blink_support_mode") or "none"),  # type: ignore[arg-type]
+            use_blasphemy_curse=bool(kw_p.get("use_blasphemy_curse", False)),
+            blasphemy_curse=kw_p.get("blasphemy_curse"),
+            blasphemy_quality=int(kw_p.get("blasphemy_quality", 20)),
+            body_mode_override=kw_p.get("body_mode_override"),
+            helm_mode_override=kw_p.get("helm_mode_override"),
+            boots_mode=str(kw_p.get("boots_mode") or "rare"),
+            belt_mode=str(kw_p.get("belt_mode") or "default"),
+            ring_original_sin=bool(kw_p.get("ring_original_sin", False)),
+            ring_blackflame=bool(kw_p.get("ring_blackflame", False)),
+            use_belmunds_bane=bool(kw_p.get("use_belmunds_bane", False)),
+            meta_trigger_mode=str(kw_p.get("meta_trigger_mode") or "none"),  # type: ignore[arg-type]
+            meta_comet_supports=kw_p.get("meta_comet_supports"),
+            use_volatile_shades=bool(kw_p.get("use_volatile_shades", False)),
+            use_frozen_spite=bool(kw_p.get("use_frozen_spite", False)),
+            lucid_flame=str(kw_p.get("lucid_flame") or "purple"),  # type: ignore[arg-type]
+            threads_of_chaos=str(kw_p.get("threads_of_chaos") or "none"),  # type: ignore[arg-type]
+            archon_quality=0,
+            itb_supports=kw_p.get("itb_supports"),
+            archon_supports=kw_p.get("archon_supports"),
+            use_withering_presence=bool(kw_p.get("use_withering_presence", False)),
+            withering_presence_prolonged=bool(kw_p.get("withering_presence_prolonged", False)),
+            use_mana_remnants=bool(kw_p.get("use_mana_remnants", False)),
+            mana_remnants_supports=kw_p.get("mana_remnants_supports"),
+            boss_skill_mode=str(kw_p.get("boss_skill_mode") or "shadow_assault"),
+            use_wb_glory_battery=bool(kw_p.get("use_wb_glory_battery", False)),
+            use_blade_vortex=bool(kw_p.get("use_blade_vortex", False)),
+            use_hoc_decay_support=bool(kw_p.get("use_hoc_decay_support", True)),
+            use_ethereal_knives=bool(kw_p.get("use_ethereal_knives", False)),
+            use_shadow_extraction=bool(kw_p.get("use_shadow_extraction", False)),
+            use_hollow_form=bool(kw_p.get("use_hollow_form", False)),
+        )
+        return ev_p is not None and v7sim.meets_defense_pool_floor(ev_p, tier_p)
+
+    for s_idx, tier_name in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        if not check_pool_floor:
+            break
+        r_s = opt_by_stage[s_idx]
+        vk_s = str(r_s.get("variant") or ("v8_ele_early" if tier_name == "early" else "v8_ele_honed"))
+        vcfg_s = v7sim.V7_VARIANTS.get(vk_s, v7sim.V7_VARIANTS["v8_ele_honed"])
+        kw_s = _extract_endgame_stage_kwargs(r_s, tier_name, vcfg_s)
+        if kw_s.get("is_ci"):
+            continue
+        sup_s = str(r_s.get("supports") or "")
+        sup_eff = (
+            sup_s
+            if sup_s in v7sim.V7_SUPPORT_PROFILES
+            else (
+                "v8_eff2_cc2_ea2_rapid2_ib2" if tier_name in ("early", "mid") else "v8_late_eff2_cc2_vorana_ea2_rapid2"
+            )
+        )
+        if not _stage_pool_ok(s_idx, tier_name, r_s, vk_s, kw_s, sup_eff, out_maps[s_idx]):
+            req_s_i, req_d_i, req_i_i = endgame_reqs[s_idx]
+            prev_ref = camp6_map if s_idx == 7 else out_maps[s_idx - 1]
+            s_attr_i = sorted(set(stages_nodes[s_idx]) & v10.ATTR_NODES, key=int)
+            # Prefer flipping nodes not in `prev_ref` first (zero respec flips!), then `dex` before `int`.
+            cand_order = sorted(
+                (n for n in s_attr_i if out_maps[s_idx].get(n) != "str"),
+                key=lambda n: (n in prev_ref, out_maps[s_idx].get(n) != "dex", int(n)),
+            )
+            max_flips_i = (
+                max(0, 10 - rem_6_7 - asc_rem_6_7)
+                if s_idx == 7
+                else (max(0, 10 - rem_7_8 - asc_rem_7_8) if s_idx == 8 else None)
+            )
+            shared_prev = set(s_attr_i) & set(prev_ref.keys())
+            for cand_n in cand_order:
+                tm_try = dict(out_maps[s_idx])
+                tm_try[cand_n] = "str"
+                if max_flips_i is not None:
+                    flips_now = sum(1 for n in shared_prev if prev_ref.get(n) != tm_try.get(n))
+                    if flips_now > max_flips_i:
+                        continue
+                ts_c, td_c, ti_c = calc_stage_attrs(
+                    stages_nodes[s_idx],
+                    tm_try,
+                    stage_meta[s_idx][6],
+                    asc_nodes=asc_by_stage[s_idx],
+                    custom_jewels=custom_jewels_by_stage.get(s_idx),
+                    disconnected_nodes=disc_nodes_by_stage.get(s_idx),
+                    amulet_anoint=an_map.get(s_idx, "Celestial Concoction"),
+                    campaign_choices=campaign_choices,
+                    stage_num=s_idx,
+                )
+                if ts_c < req_s_i or td_c < req_d_i or ti_c < req_i_i:
+                    continue
+                out_maps[s_idx] = tm_try
+                if _stage_pool_ok(s_idx, tier_name, r_s, vk_s, kw_s, sup_eff, out_maps[s_idx]):
+                    break
+
     for s_idx in (7, 8, 9, 10):
         ts, td, ti = calc_stage_attrs(
             stages_nodes[s_idx],
@@ -1743,20 +1904,41 @@ def stage_description(
 
     # 2. Anoint & Transition (Gold — Endgame ONLY)
     nodes_set = set(asc_nodes) if asc_nodes is not None else _resolve_stage_asc_set(stage, res_stage or campaign_meta)
+    stage_asc = v7sim.infer_ascendancy_from_nodes(nodes_set, (res_stage or {}).get("asc_overrides"))
     has_grace = "8143" in nodes_set or bool((res_stage or {}).get("use_grace"))
     if stage >= 7:
         anoint = str((res_stage or {}).get("amulet_anoint") or "").strip()
         if anoint:
             lines.append(f"{_GUIDE_C_GOLD}{{Anoint:}} {anoint}")
         tr_tot = int((stage_transitions or {}).get(stage, {}).get("total", respec_counts.get(stage, 0)))
-        if stage == 8 and not has_grace:
+        if stage == 8 and not has_grace and bool((res_stage or {}).get("use_solar_amulet")):
             lines.append(
                 f"{_GUIDE_C_GOLD}{{Transition:}} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace"
             )
         elif stage == 9 and tr_tot > 0:
-            lines.append(f"{_GUIDE_C_GOLD}{{Transition:}} Buy Late gear & jewels before respeccing (~{tr_tot} pts)")
+            asc_note = ""
+            if (stage_transitions or {}).get(stage, {}).get("asc_removed", 0) >= 8:
+                asc_lbl = (
+                    "Invoker"
+                    if stage_asc == "invoker"
+                    else ("Acolyte of Chayula" if stage_asc == "acolyte_of_chayula" else "Martial Artist")
+                )
+                asc_note = f"; respec Ascendancy to {asc_lbl}"
+            lines.append(
+                f"{_GUIDE_C_GOLD}{{Transition:}} Buy Late gear & jewels before respeccing (~{tr_tot} pts{asc_note})"
+            )
         elif stage == 10 and tr_tot > 0:
-            lines.append(f"{_GUIDE_C_GOLD}{{Transition:}} Buy Chase gear & jewels before respeccing (~{tr_tot} pts)")
+            asc_note = ""
+            if (stage_transitions or {}).get(stage, {}).get("asc_removed", 0) >= 8:
+                asc_lbl = (
+                    "Invoker"
+                    if stage_asc == "invoker"
+                    else ("Acolyte of Chayula" if stage_asc == "acolyte_of_chayula" else "Martial Artist")
+                )
+                asc_note = f"; respec Ascendancy to {asc_lbl}"
+            lines.append(
+                f"{_GUIDE_C_GOLD}{{Transition:}} Buy Chase gear & jewels before respeccing (~{tr_tot} pts{asc_note})"
+            )
 
     # 3. Clear (Light Blue)
     has_mom = "Momentum" in skills.get(clear, ())
@@ -3356,6 +3538,7 @@ def _align_campaign_endgame_travel_maps(
     anoint_by_stage: dict[int, str | None] | None = None,
     camp6_asc_nodes: Sequence[str] | None = None,
     campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
+    check_pool_floor: bool = True,
 ) -> dict[int, dict[str, str]]:
     """Plan 10-stage travel maps (Acts 1-6 + Early/Mid/Late/Chase) with backward zero-flip alignment."""
     eff_camp_gear_attrs = dict(camp_gear_attrs)

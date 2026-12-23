@@ -125,10 +125,10 @@ def test_fix1_shadow_assault_locked_shade_dash_and_wide_scattered_honest_penalty
     Concentrated Area pays honest narrow-line penalty vs Blade of Night wide AoE on wide-scattered packs,
     and Python/C++ match bit-for-bit.
     """
-    chase = _load_tier("chase")
+    late = _load_tier("late")
     # Disable Trampletoe overkill explosions & Elemental Expression so we isolate pure narrow-line SA vs wide BoN!
     _base_no_splash = fcs._apply_patch(
-        chase,
+        late,
         {
             "boots_mode": "rare",
             "ascendancy": "invoker",
@@ -186,8 +186,8 @@ def test_fix1_shadow_assault_locked_shade_dash_and_wide_scattered_honest_penalty
         },
     )
 
-    r_bon = opt._eval_endgame_record_on_tmap(bon_rec, "chase", detailed=True, skip_diagnostics=False)
-    r_sa = opt._eval_endgame_record_on_tmap(sa_conc_rec, "chase", detailed=True, skip_diagnostics=False)
+    r_bon = opt._eval_endgame_record_on_tmap(bon_rec, "late", detailed=True, skip_diagnostics=False)
+    r_sa = opt._eval_endgame_record_on_tmap(sa_conc_rec, "late", detailed=True, skip_diagnostics=False)
     assert r_bon is not None and r_sa is not None
 
     cl_bon = r_bon["clearing"]
@@ -203,7 +203,7 @@ def test_fix1_shadow_assault_locked_shade_dash_and_wide_scattered_honest_penalty
     # Bit-exact Python vs C++ parity on locked Shade Dash SA & wide-scattered BoN
     if ca._load_combat_accel() is not None:
         for lbl, rec_p in (("sa_conc", sa_conc_rec), ("bon_wide", bon_rec)):
-            nodes_p, kw_p = opt._canonical_endgame_eval_kwargs(rec_p, "chase", detailed=True, skip_diagnostics=False)
+            nodes_p, kw_p = opt._canonical_endgame_eval_kwargs(rec_p, "late", detailed=True, skip_diagnostics=False)
             sim._USE_CPP_PACK_CLEAR = False
             sim._USE_CPP_BOSS_LOOP = False
             try:
@@ -1142,18 +1142,24 @@ def test_r2_blade_vortex_channel_mana_scales_with_attack_speed() -> None:
 
 
 def test_r2_coherent_single_ascendancy_all_stages_zero_flips() -> None:
-    """R2 Blocker #1: All 9 ascended stages (Acts 2-6, Early, Mid, Late, Chase) share the single coherent
-    winning ascendancy (Invoker, Monk2) with zero travel flips through Mid.
+    """R2 Blocker #1: Campaign Acts 2-6, Early, and Mid share one coherent winning ascendancy with
+    zero travel flips Act 6->Early and Early->Mid, while Late/Chase legally optimize ascendancy on
+    unlimited-respec tiers.
     """
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
-    for tier in ("early", "mid", "late", "chase"):
-        rec = pack[tier]
-        cls = sim.infer_ascendancy_from_nodes(rec.get("asc_nodes"), rec.get("asc_overrides"))
-        assert cls == "invoker", f"{tier} ascendancy={cls}, expected coherent invoker"
+    early_cls = sim.infer_ascendancy_from_nodes(pack["early"].get("asc_nodes"), pack["early"].get("asc_overrides"))
+    mid_cls = sim.infer_ascendancy_from_nodes(pack["mid"].get("asc_nodes"), pack["mid"].get("asc_overrides"))
+    assert early_cls == mid_cls in sim.MONK_ASCENDANCIES, (
+        f"Early ({early_cls}) and Mid ({mid_cls}) must share one coherent ascendancy"
+    )
     for act in range(2, 7):
         cm = pack["campaign_stage_meta"][str(act)]
         cls = sim.infer_ascendancy_from_nodes(cm.get("asc_nodes"), cm.get("asc_overrides"))
-        assert cls == "invoker", f"Act {act} ascendancy={cls}, expected coherent invoker"
+        assert cls == early_cls, f"Act {act} ascendancy={cls}, expected coherent {early_cls}"
+    for tier in ("late", "chase"):
+        rec = pack[tier]
+        cls = sim.infer_ascendancy_from_nodes(rec.get("asc_nodes"), rec.get("asc_overrides"))
+        assert cls in sim.MONK_ASCENDANCIES, f"{tier} invalid ascendancy={cls}"
 
     audit = pack.get("_transition_respec_audit") or {}
     assert audit["act6_to_early"]["travel_flips"] == 0

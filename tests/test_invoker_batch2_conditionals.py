@@ -230,7 +230,7 @@ def test_disorientation_and_distracted_target_zero_without_blind_and_scales_with
 
     # Full sim verification on Early (deterministic without Unbound phase shifts)
     v8 = _v8_nested()
-    early_nodes = list(v8["early"]["nodes"])
+    early_nodes = [n for n in v8["early"]["nodes"] if n not in {"38459", "32721", "34473"}]
 
     r_base_0 = v7sim.eval_v7_build(
         early_nodes,
@@ -320,7 +320,7 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
     v8 = _v8_nested()
     # Use high-cost non-Efficiency stress profile for Low-Mana toggle test so 100% Lavianga roll genuinely hits Low Mana
     chase_sup = "v8_chase_cc2_vorana_ea2_rig2_ib2"
-    chase_nodes_no_chakra = [n for n in v8["chase"]["nodes"] if n != "29306"]
+    chase_nodes_no_chakra = [n for n in v8["chase"]["nodes"] if n not in {"29306", "56349", "34473"}]
     r_base = v7sim.eval_v7_build(
         chase_nodes_no_chakra,
         "v8_ele_honed",
@@ -547,7 +547,7 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
 
     # Early tier (regular Ultimate Mana Flask, use_lavianga=False): Lavianga rate is 0.0, while actively drinking
     # the regular Mana Flask activates Altered Brain Chemistry's +40% flask recovery and +10% 8s recovery rate!
-    early_nodes = [n for n in v8["early"]["nodes"] if str(n) != "48974"]
+    early_nodes = [n for n in v8["early"]["nodes"] if str(n) not in {"48974", "34473"}]
     r_e0 = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_e_abc = v7sim.eval_v7_build(
         early_nodes + ["48974"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
@@ -591,7 +591,7 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
 
     v8 = _v8_nested()
     # Use the lower-damage Early setup so the boss is not already freeze-saturated.
-    early_nodes = [n for n in v8["early"]["nodes"] if n != "48658"]
+    early_nodes = [n for n in v8["early"]["nodes"] if n not in {"48658", "34473"}]
     r_base = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_shat = v7sim.eval_v7_build(
         early_nodes + ["48658"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
@@ -656,7 +656,7 @@ def test_killer_instinct_agile_succession_and_dizzying_sweep():
     # max-HP living enemies, so extra damage can dip the central rare below the outer whites' HP
     # earlier and trigger extra cross-pack walks (+1.005s) while still dealing strictly more pack
     # damage; assert exact AoE, ambush hit, surviving pack HP, dense clear DPS, and boss DPS.
-    early_no_dz = [n for n in v8["early"]["nodes"] if n != "1420"]
+    early_no_dz = [n for n in v8["early"]["nodes"] if n not in {"1420", "34473"}]
     r_no_dz = v7sim.eval_v7_build(early_no_dz, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_dz = v7sim.eval_v7_build(
         early_no_dz + ["1420"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
@@ -779,7 +779,21 @@ def test_invoker_consumer_presence_as_while_herald_and_tag_gated_speed():
     base_nodes = [
         n
         for n in v8["early"]["nodes"]
-        if n not in {"41171", "37767", "6596", "28835", "56847", "5088", "16596", "49537", "13576", "2653", "30896"}
+        if n
+        not in {
+            "41171",
+            "37767",
+            "6596",
+            "28835",
+            "56847",
+            "5088",
+            "16596",
+            "49537",
+            "13576",
+            "2653",
+            "30896",
+            "34473",
+        }
     ]
     sup = "v8_eff2_cc2_ea2_rapid2_ib2"
 
@@ -846,7 +860,7 @@ def test_invoker_apocalypse_38398_reduced_damage_and_herald_base_crit():
     assert v10.parse_node_stats(v10.RAW_NODES["48160"], "48160").get("inc_generic_dmg", 0.0) == -10.0
 
     v8 = _v8_nested()
-    base_nodes = [n for n in v8["early"]["nodes"] if n not in {"38398", "63243", "48160"}]
+    base_nodes = [n for n in v8["early"]["nodes"] if n not in {"38398", "63243", "48160", "34473"}]
     sup = "v8_eff2_cc2_ea2_rapid2_ib2"
 
     def _ev(nodes: list[str], *, use_hoi: bool = True) -> dict:

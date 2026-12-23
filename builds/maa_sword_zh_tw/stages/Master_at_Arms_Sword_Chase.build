@@ -43,15 +43,6 @@
       ]
     },
     {
-      "id": "projectiles19",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "attributes72",
       "level_interval": [
         1,
@@ -92,11 +83,13 @@
       ]
     },
     {
-      "id": "fire2",
+      "id": "melee43",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks10",
@@ -118,10 +111,17 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "armour5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_and_evasion10",
       "level_interval": [
         1,
         100
@@ -141,13 +141,6 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "warcries14_",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "rage41",
@@ -170,13 +163,6 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "fire30",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "two_handed17",
@@ -217,21 +203,26 @@
       "additional_text": "<green>{珠寶：}時光遺落綠寶石珠寶（時光遺落綠寶石）\n半徑內小型天賦效果提高 22%\n半徑內小型天賦額外賦予：穿刺效果強度提高 2%\n半徑內小型天賦額外賦予：攻擊傷害提高 2%\n半徑內核心天賦額外賦予：暴擊傷害加成提高 8%"
     },
     {
-      "id": "projectiles21_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "strength78_",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "two_handed15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour28_",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "armour_break28",
@@ -253,7 +244,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed7",
@@ -268,7 +259,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "criticals70",
@@ -279,6 +270,13 @@
     },
     {
       "id": "armour_and_evasion48",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour9",
       "level_interval": [
         1,
         100
@@ -317,13 +315,6 @@
       ]
     },
     {
-      "id": "warcries2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength11",
       "level_interval": [
         1,
@@ -333,6 +324,15 @@
     },
     {
       "id": "being_surrounded14",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+    },
+    {
+      "id": "melee40",
       "level_interval": [
         1,
         100
@@ -623,6 +623,15 @@
       "additional_text": "選擇智慧（+5 智慧）"
     },
     {
+      "id": "aftershock12",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
+    },
+    {
       "id": "melee28",
       "level_interval": [
         1,
@@ -643,6 +652,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "duelist101",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "area_attacks6__",
@@ -681,15 +699,6 @@
       ]
     },
     {
-      "id": "duelist_mercenary_notable2",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "melee55",
       "level_interval": [
         1,
@@ -714,6 +723,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "armour_and_evasion20_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "being_surrounded15",
       "level_interval": [
         1,
@@ -721,13 +737,6 @@
       ],
       "weapon_set": 1,
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
-      "id": "fire1_",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "strength54",
@@ -739,13 +748,6 @@
     },
     {
       "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "warcries4",
       "level_interval": [
         1,
         100
@@ -767,21 +769,12 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "projectiles20",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1,
-      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（剔骨與風切突刺）：}使用套裝 I 天賦點配置。"
-    },
-    {
       "id": "attributes65",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "strength40_",
@@ -828,7 +821,7 @@
       ]
     },
     {
-      "id": "area_attacks24",
+      "id": "armour_break38",
       "level_interval": [
         1,
         100
@@ -840,7 +833,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour_and_evasion13",
@@ -871,7 +864,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist106_",
@@ -924,7 +917,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "melee54",
@@ -976,13 +969,11 @@
       ]
     },
     {
-      "id": "attack_speed28",
+      "id": "fire31",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2,
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+      ]
     },
     {
       "id": "life_regeneration11",
@@ -1006,6 +997,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "armour36",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "armour_and_evasion50",
@@ -1117,7 +1117,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（21 等 20% 品質，瓦爾腐化）：}疊滿 8 連擊接戰吼爆發並觸發惡意穿刺。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -1138,7 +1138,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
           "level_interval": [
             1,
             100
@@ -1449,7 +1449,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100

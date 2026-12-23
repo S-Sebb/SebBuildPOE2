@@ -56,7 +56,6 @@ def test_all_7_campaign_choices_pob2_xml_and_guide_lines() -> None:
 
 def test_campaign_choices_stat_tattoos_and_venom_draught_in_sim() -> None:
     pack = _saved_pack()
-    rec_chase = copy.deepcopy(pack["chase"])
     cc_res = mech.CampaignChoices(
         clan_relic="kabala",
         venom_draught="clarity",
@@ -75,16 +74,21 @@ def test_campaign_choices_stat_tattoos_and_venom_draught_in_sim() -> None:
         tattoo_tawhoa="dex",
         goddess_of_justice="mana_flask",
     )
+    rec_late_bal = {
+        **pack["late"],
+        "gear_suffix_profile": "balanced",
+        "travel_map": None,
+    }
     r_res = opt._eval_endgame_record_on_tmap(
-        {**rec_chase, "campaign_choices": v7sim.campaign_choices_to_dict(cc_res)},
-        "chase",
+        {**rec_late_bal, "campaign_choices": v7sim.campaign_choices_to_dict(cc_res)},
+        "late",
         travel_map=None,
         detailed=True,
         skip_diagnostics=True,
     )
     r_attr = opt._eval_endgame_record_on_tmap(
-        {**rec_chase, "campaign_choices": v7sim.campaign_choices_to_dict(cc_attr)},
-        "chase",
+        {**rec_late_bal, "campaign_choices": v7sim.campaign_choices_to_dict(cc_attr)},
+        "late",
         travel_map=None,
         detailed=True,
         skip_diagnostics=True,
@@ -167,10 +171,10 @@ def test_non_grace_ee_with_rare_garb_spirit_and_solar_amulet_legal() -> None:
     assert res["spirit"]["avail"] >= 220
     assert res["offense"]["ee_boss_dps"] > 0
     # Strictly rejected when combined with Lead me through Grace!
-    trial_grace = copy.deepcopy(pack["chase"])
+    trial_grace = copy.deepcopy(pack["late"])
     trial_grace["body_mode_override"] = "rare_garb_spirit"
     assert (
-        opt._eval_endgame_record_on_tmap(trial_grace, "chase", travel_map=None, detailed=False, skip_diagnostics=True)
+        opt._eval_endgame_record_on_tmap(trial_grace, "late", travel_map=None, detailed=False, skip_diagnostics=True)
         is None
     )
 

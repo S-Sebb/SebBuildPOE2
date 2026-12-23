@@ -222,7 +222,20 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
     jobs = []
     for n in range(1, 7):
         row = meta[str(n)]
-        modes = ("none", "ice", "ash", "thunder") if n <= 2 else ("ice", "ash", "thunder")
+        _asc_n = {str(x) for x in (row.get("asc_nodes") or ())}
+        _is_cha_n = (
+            sim.infer_ascendancy_from_nodes(row.get("asc_nodes"), row.get("asc_overrides")) == "acolyte_of_chayula"
+        )
+        _base_modes = ("none", "ice", "ash", "thunder") if (n <= 2 or _is_cha_n) else ("ice", "ash", "thunder")
+        modes = tuple(
+            dict.fromkeys(
+                (
+                    *(("chayula",) if "34817" in _asc_n else ()),
+                    row.get("herald_mode") or "none",
+                    *_base_modes,
+                )
+            )
+        )
         options = sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[n]
         candidates = [(row["herald_mode"], tuple(row["bon_supports"]))]
         for links in combinations(options, len(row["bon_supports"])):
@@ -284,44 +297,75 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
             sa_opts = sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage]
             sa_len = len(base_row["sa_supports"])
             fb_jobs = []
+            _asc_fb = {str(x) for x in (base_row.get("asc_nodes") or ())}
+            _is_cha_fb = (
+                sim.infer_ascendancy_from_nodes(base_row.get("asc_nodes"), base_row.get("asc_overrides"))
+                == "acolyte_of_chayula"
+            )
+            _fb_modes = tuple(
+                dict.fromkeys(
+                    (
+                        *(("chayula",) if "34817" in _asc_fb else ()),
+                        base_row.get("herald_mode") or "none",
+                        *(
+                            ("none", "ice", "ash", "thunder")
+                            if (stage <= 2 or _is_cha_fb)
+                            else ("ice", "ash", "thunder")
+                        ),
+                    )
+                )
+            )
             for sa_links in combinations(sa_opts, sa_len):
-                if set(sa_links) == set(base_row["sa_supports"]):
-                    continue
-                for mode in ("none", "ice", "ash", "thunder") if stage <= 2 else ("ice", "ash", "thunder"):
-                    rec = dict(base_row, sa_supports=list(sa_links), herald_mode=mode)
-                    fb_jobs.append((stage, rec, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
+                for mode in _fb_modes:
+                    for cl_t in (int(base_row.get("clarity_tier", 0)), 1, 0):
+                        for wd_t in (bool(base_row.get("use_wind_dancer", True)), False):
+                            rec = dict(
+                                base_row,
+                                sa_supports=list(sa_links),
+                                herald_mode=mode,
+                                clarity_tier=cl_t,
+                                use_wind_dancer=wd_t,
+                            )
+                            fb_jobs.append((stage, rec, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
             if workers > 1 and fb_jobs:
                 with _pool_ctx(workers) as executor:
                     fb_results = list(executor.map(_replay, fb_jobs, chunksize=8))
             else:
                 fb_results = list(map(_replay, fb_jobs))
             fb_cands = [(sc, job[1]) for sc, job in zip(fb_results, fb_jobs) if sc is not None]
-            for score, row in sorted(fb_cands, key=lambda pair: pair[0], reverse=True):
-                trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
-                try:
-                    if builder.plan_10stage_travel_maps_for_results(trial) != maps:
+            for strict_maps in (True, False):
+                if picked_stage:
+                    break
+                for score, row in sorted(fb_cands, key=lambda pair: pair[0], reverse=True):
+                    trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
+                    try:
+                        new_maps = builder.plan_10stage_travel_maps_for_results(trial)
+                    except (AssertionError, ValueError, RuntimeError):
                         continue
-                except (AssertionError, ValueError, RuntimeError):
-                    continue
-                selected = optimizer.replay_campaign_clear(
-                    stage, row, pack["campaign_nodes"][str(stage)], maps[stage], lesson
-                )
-                if not selected or selected["score"] != score:
-                    raise ValueError(f"Campaign link fallback winner failed replay in Act {stage}")
-                meta[str(stage)] = {**row, **selected}
-                pack["search_evidence"].setdefault(f"act_{stage}", {})["clear_link_search"] = {
-                    "replayed": sum(job[0] == stage for job in jobs) + len(fb_jobs),
-                    "passed_on_input_map": len(fb_cands),
-                    "qualified_ice": sum(r["herald_mode"] == "ice" for _, r in fb_cands),
-                    "weapon": row["dagger_base"],
-                    "style": row["weapon_style"],
-                    "score": score,
-                    "herald": row["herald_mode"],
-                    "supports": row["bon_supports"],
-                    "sa_supports_recovered": row["sa_supports"],
-                }
-                picked_stage = True
-                break
+                    if strict_maps and new_maps != maps:
+                        continue
+                    selected = optimizer.replay_campaign_clear(
+                        stage, row, pack["campaign_nodes"][str(stage)], new_maps[stage], lesson
+                    )
+                    if not selected:
+                        continue
+                    if strict_maps and selected["score"] != score:
+                        continue
+                    maps = new_maps
+                    meta[str(stage)] = {**row, **selected}
+                    pack["search_evidence"].setdefault(f"act_{stage}", {})["clear_link_search"] = {
+                        "replayed": sum(job[0] == stage for job in jobs) + len(fb_jobs),
+                        "passed_on_input_map": len(fb_cands),
+                        "qualified_ice": sum(r["herald_mode"] == "ice" for _, r in fb_cands),
+                        "weapon": row["dagger_base"],
+                        "style": row["weapon_style"],
+                        "score": selected["score"],
+                        "herald": row["herald_mode"],
+                        "supports": row["bon_supports"],
+                        "sa_supports_recovered": row["sa_supports"],
+                    }
+                    picked_stage = True
+                    break
         if not picked_stage:
             raise ValueError(f"No reliable clear configuration for Act {stage} on the settled route")
 
@@ -625,7 +669,12 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
     ]
     slots = len(row.get("bon_supports") or ()) or (4 if stage <= 8 else 5)
     jobs = []
-    for mode in ("ice", "ash", "thunder", "blood", "none"):
+    _rc_modes = (
+        ("chayula", "ice", "ash", "thunder", "blood", "none")
+        if "34817" in {str(x) for x in (row.get("asc_nodes") or ())}
+        else ("ice", "ash", "thunder", "blood", "none")
+    )
+    for mode in _rc_modes:
         utility = dict(row.get("utility_supports") or {})
         if mode == "none":
             utility.pop("herald_supports", None)
@@ -649,7 +698,12 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
                 bon_supports_override=links,
             )
             jobs.append((tier, trial, maps[stage]))
-    for mode in ("ice", "ash", "thunder", "blood", "none"):
+    _rc_modes = (
+        ("chayula", "ice", "ash", "thunder", "blood", "none")
+        if "34817" in {str(x) for x in (row.get("asc_nodes") or ())}
+        else ("ice", "ash", "thunder", "blood", "none")
+    )
+    for mode in _rc_modes:
         utility = dict(row.get("utility_supports") or {})
         if mode == "none":
             utility.pop("herald_supports", None)

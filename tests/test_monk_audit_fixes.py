@@ -502,15 +502,29 @@ def test_volatile_shades_spatial_at_pack_and_honest_clear_share_gate() -> None:
     assert "volatile_shades" not in m.verified_auto_trigger_sources
     assert "volatile_shades" not in m.verified_other_fun_sources
     # On fast-clearing Chase packs (<=3 swings/pack), off-pack Shroud / Pack N-1 Shades never detonate on Pack N (0 procs).
-    chase_rec, chase_tmap = _load_stage_rec("chase")
+    chase_rec, _chase_tmap = _load_stage_rec("chase")
     r_chase_shroud = inv_opt._eval_endgame_record_on_tmap(
         {
             **chase_rec,
             "clear_skill_mode": "blade_of_night",
+            "bon_supports": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II",
+                "Chaos Attunement",
+                "Execute II",
+            ],
+            "bon_supports_override": [
+                "Magnified Area II",
+                "Close Combat II",
+                "Rapid Attacks II",
+                "Chaos Attunement",
+                "Execute II",
+            ],
             "use_volatile_shades": True,
         },
         "chase",
-        chase_tmap,
+        None,
         detailed=True,
         skip_diagnostics=True,
     )

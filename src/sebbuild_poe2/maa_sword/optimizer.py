@@ -17,10 +17,11 @@ import sys
 import tempfile
 import time
 from collections import Counter, deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from sebbuild_poe2.core import campaign_choices as CC
+from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import gear_attributes as GA
 from sebbuild_poe2.core import gem_meta as GM
@@ -7928,6 +7929,11 @@ def _screen_arch_worker(args: tuple) -> tuple[int, tuple[int, int, float], dict 
                 for _sd_a in (seed_attr, seed_alloc):
                     for _gas_try in (
                         "",
+                        "ring1:all",
+                        "boots:all",
+                        "ring2:all",
+                        "ring1:dex,boots:int",
+                        "ring1:int,boots:dex",
                         "ring2:int",
                         "ring1:int",
                         "ring2:dex",
@@ -12152,6 +12158,8 @@ def _replay_tier(
     marginal_probe: bool = False,
     ehp_only_probe: bool = False,
     ws1_clear_probe: bool = False,
+    extra_passive_stats: Mapping[str, float] | None = None,
+    relax_attributes: bool = False,
 ):
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -12348,8 +12356,314 @@ def _replay_tier(
         _allow_disconnected_probe=marginal_probe,
         _ehp_only_probe=ehp_only_probe,
         _ws1_clear_probe=ws1_clear_probe,
+        extra_passive_stats=extra_passive_stats,
+        relax_attributes=relax_attributes,
     )
     return r_chk, bp_rep, items, jwls, disc
+
+
+MAA_COMBINED_GEAR_ATTR_PROFILES: tuple[str, ...] = (
+    "",
+    "ring1:all",
+    "boots:all",
+    "ring2:all",
+    "ring1:dex,boots:int",
+    "ring1:int,boots:dex",
+    "ring1:dex",
+    "ring1:int",
+    "ring1:str",
+    "ring2:dex",
+    "ring2:int",
+    "gloves:dex",
+    "boots:dex",
+    "boots:str",
+    "ring1:int,gloves:dex",
+    "ring2:int,gloves:dex",
+)
+
+
+@functools.lru_cache(maxsize=8)
+def _maa_all_node_stats(
+    asc_nodes: tuple[str, ...],
+    *,
+    is_dw: bool = False,
+    giants_blood: bool = False,
+    hulking_form: bool = False,
+) -> dict[str, dict[str, float]]:
+    """Extract per-node non-zero passive stat deltas for ALL reachable Duelist nodes."""
+    eff = v4.duelist_passive_nodes(asc_nodes)
+    out: dict[str, dict[str, float]] = {}
+    for nid in eff:
+        st, _ = v4.parse_v3_passive_stats(
+            [nid],
+            eff,
+            anoint_node=None,
+            hulking_form=hulking_form,
+            is_dw=is_dw,
+            giants_blood=giants_blood,
+        )
+        nz = {k: float(v) for k, v in st.items() if abs(float(v)) > 1e-12}
+        if nz:
+            out[nid] = nz
+    return out
+
+
+def solve_maa_passive_tree_global(
+    tier: str,
+    row: dict,
+    tg: v4.TreeGraph,
+    *,
+    root: str = "50986",
+    score_fn: Callable[[dict], tuple[bool, float]] | None = None,
+    validate_fn: Callable[[dict, Sequence[object]], bool] | None = None,
+    early_respec_ref: set[str] | None = None,
+    max_early_respec: int = 8,
+    max_iters: int = 3,
+    pareto_profile: str = "fast",
+    do_local_polish: bool = True,
+    polish_max_rounds: int = 5,
+    seed: int = 2026,
+) -> tuple[dict, float, dict] | None:
+    """Run ``core.exact_tree_solver`` globally over ALL ~4,282 reachable Duelist nodes with combined DEX+INT gear attrs.
+
+    Optimizes the shared tree while keeping WS1/WS2 anchors connected, remapping non-pinned jewel sockets,
+    and competing decoupled gear attribute profiles (including ``ring1:all``, ``boots:all``,
+    ``ring1:dex,boots:int``, ``ring1:int,boots:dex``) directly on MAA's real combat simulator.
+    """
+    t = str(tier).strip().lower()
+    alloc0 = set(row["alloc_nodes"]) - {root}
+    ws1_0 = set(row.get("weapon_set_1_nodes") or ()) - {root}
+    ws2_0 = set(row.get("weapon_set_2_nodes") or ()) - {root}
+    disc0 = set(row.get("disconnected_nodes") or ())
+    shared0 = alloc0 - ws2_0
+    if not shared0:
+        return None
+
+    jwl_all = {nid for nid, nd in tg.eff_nodes.items() if nd.get("isJewelSocket")}
+    attr_all = {nid for nid in tg.eff_nodes if _is_attr_node(nid, tg.eff_nodes)}
+    cur_socks_shared = sorted((shared0 & jwl_all), key=int)
+    n_socks_target = len(cur_socks_shared)
+
+    pinned_socks: set[str] = set()
+    for jd in (row.get("jewel_summary") or {}).get("jewels") or ():
+        if isinstance(jd, dict):
+            fam = str(jd.get("family") or "").strip().lower()
+            if disc0 and fam in ("controlled_metamorphosis", "from_nothing"):
+                pinned_socks.add(str(jd.get("socket_nid") or ""))
+
+    # Keep only WS1/WS2 bridge anchors + Blood Magic keystone + pinned disconnected-radius sockets required.
+    ws_anchors: set[str] = set()
+    for wset in (ws1_0, ws2_0):
+        if not wset:
+            continue
+        anchors = [n for n in sorted(shared0, key=int) if any(nb in wset for nb in tg.adj.get(n, ()))]
+        if anchors:
+            ws_anchors.add(anchors[0])
+    req_nodes = set(pinned_socks) | ws_anchors
+    for n in shared0:
+        if tg.eff_nodes.get(n, {}).get("isKeystone"):
+            req_nodes.add(n)
+
+    forb_nodes = set(disc0) | ws1_0 | ws2_0
+    an_nid = str(row.get("anoint_node") or "")
+    if an_nid and an_nid not in req_nodes:
+        forb_nodes.add(an_nid)
+
+    asc_tup = tuple(sorted(str(x) for x in (row.get("asc_nodes") or ())))
+    is_dw = str(row.get("weapon_mode") or "") in ("crit_dw", "crit_dw_2h")
+    gb_on = bool(row.get("giants_blood", False))
+    node_stats = _maa_all_node_stats(asc_tup, is_dw=is_dw, giants_blood=gb_on, hulking_form=False)
+
+    gs_cur = dict(row.get("gear_spec") or {})
+    base_gas = str(gs_cur.get("gear_attr_suffix") or "")
+    gas_trials = tuple(
+        dict.fromkeys(
+            [
+                base_gas,
+                "",
+                "ring1:all",
+                "boots:all",
+                "ring1:dex,boots:int",
+                "ring1:int,boots:dex",
+                "ring1:dex",
+                "ring1:int",
+                "ring2:int",
+                "ring2:dex",
+            ]
+        )
+    )
+    am_bases = (
+        tuple(dict.fromkeys([str(gs_cur.get("amulet_base") or "Amber Amulet"), *GA.ATTRIBUTE_AMULET_BASE_NAMES]))
+        if str(gs_cur.get("amulet_mode") or "") == "rare_melee_crit"
+        else (str(gs_cur.get("amulet_base") or ""),)
+    )
+
+    def _remap_sockets_for(cand_shared: set[str]) -> tuple[dict | None, bool]:
+        new_socks = sorted((cand_shared & jwl_all), key=int)
+        if len(new_socks) != n_socks_target:
+            return None, False
+        if new_socks == cur_socks_shared:
+            return None, True
+        old_free = [s for s in cur_socks_shared if s not in pinned_socks]
+        new_free = [s for s in new_socks if s not in pinned_socks]
+        if len(old_free) != len(new_free):
+            return None, False
+        remap = {o: n for o, n in zip(old_free, new_free, strict=True) if o != n}
+        return _remap_jewel_summary_sockets(row, remap), True
+
+    def _eval_tree_real(nodes: list[str]) -> tuple[float, dict] | None:
+        cand_sh = set(nodes)
+        cand_s2 = cand_sh | ws2_0
+        cand_s1 = cand_sh | ws1_0
+        if early_respec_ref is not None and len(early_respec_ref - (cand_s2 | disc0)) > max_early_respec:
+            return None
+        if not verify_connected(cand_s2, root, tg.adj):
+            return None
+        if not audit_attribute_node_hygiene(cand_s2, tg.adj, tg.eff_nodes, root=root).is_clean:
+            return None
+        if ws1_0 and (
+            not verify_connected(cand_s1, root, tg.adj)
+            or not audit_attribute_node_hygiene(cand_s1, tg.adj, tg.eff_nodes, root=root).is_clean
+        ):
+            return None
+        remapped_jsum, sock_ok = _remap_sockets_for(cand_sh)
+        if not sock_ok:
+            return None
+
+        best_pair: tuple[float, dict] | None = None
+        n_attr_c = len(cand_s2 & attr_all)
+        # Fast-screen base gear first; probe combined DEX+INT profiles immediately when base hits an attribute
+        # shortfall OR when the tree is notably leaner (fewer attr nodes -> needs gear attr suffix to unlock!).
+        gs_cands: list[dict] = [gs_cur]
+        for gas_c in gas_trials:
+            if gas_c != base_gas:
+                gs_cands.append({**gs_cur, "gear_attr_suffix": gas_c})
+        for ab_c in am_bases:
+            if ab_c and ab_c != str(gs_cur.get("amulet_base") or ""):
+                gs_cands.append({**gs_cur, "amulet_base": ab_c})
+
+        base_passed = False
+        for gs_i, gs_try in enumerate(gs_cands):
+            if base_passed and gs_i >= 2:
+                break
+            trial = dict(
+                row,
+                alloc_nodes=sorted(cand_s2, key=int),
+                weapon_set_2_nodes=sorted(ws2_0, key=int),
+                weapon_set_1_nodes=sorted(ws1_0, key=int),
+                gear_spec=gs_try,
+                travel_allocs=None,
+            )
+            if remapped_jsum is not None:
+                trial["jewel_summary"] = remapped_jsum
+            try:
+                r_try, _, its_try, _, _ = _replay_tier(t, trial, impale_max_states=40)
+            except (AssertionError, ValueError, RuntimeError):
+                continue
+            if validate_fn is not None and not validate_fn(r_try, its_try):
+                continue
+            if score_fn is not None:
+                ok_s, sc_s = score_fn(r_try)
+                if not ok_s:
+                    continue
+            else:
+                if not meets_all_tier_gates(r_try, t, use_search_margin=False):
+                    continue
+                sc_s = float(_eval_rank_key(r_try, t)[-1])
+            # Gentle tie-break rewarding cleaner trees (fewer Attribute travel nodes) at equal/higher score
+            obj_val = sc_s - 0.0012 * float(n_attr_c)
+            if best_pair is None or obj_val > best_pair[0]:
+                merged = {**row, **r_try, "gear_spec": gs_try}
+                if remapped_jsum is not None:
+                    merged["jewel_summary"] = remapped_jsum
+                best_pair = (obj_val, {"row": merged, "raw_score": sc_s, "n_attr": n_attr_c})
+            if gs_i == 0:
+                base_passed = True
+            elif best_pair is not None:
+                # First legal combined DEX+INT recovery found -> stop probing extra fallback suffixes!
+                break
+        return best_pair
+
+    def _make_delta_eval(center_nodes: list[str]):
+        c_sh = set(center_nodes) if center_nodes else set(shared0)
+        c_s2 = c_sh | ws2_0
+        base_payload = dict(
+            row,
+            alloc_nodes=sorted(c_s2, key=int),
+            weapon_set_2_nodes=sorted(ws2_0, key=int),
+            weapon_set_1_nodes=sorted(ws1_0, key=int),
+            travel_allocs=None,
+        )
+
+        def _delta_fn(deltas: Mapping[str, float]) -> dict[str, float] | None:
+            try:
+                r_d, *_ = _replay_tier(
+                    t,
+                    base_payload,
+                    impale_max_states=40,
+                    extra_passive_stats=deltas if deltas else None,
+                    relax_attributes=True,
+                )
+            except (AssertionError, ValueError, RuntimeError):
+                return None
+            boss = float(r_d["offense"]["exp"]["eff_dps_32m"])
+            clr = float(r_d["clearing"]["clear_dps"])
+            defs = r_d["defenses"]
+            pool = float(defs.get("life", 0.0)) + float(defs.get("es", 0.0))
+            ehp = float(defs.get("pob_total_ehp_est", pool))
+            s_ok = bool(r_d["offense"]["sustain_detail"].get("sustain_ok", False))
+            c_ok = bool(r_d["clearing"].get("clear_sustain_ok", False))
+            mana = (0.5 if s_ok else -0.5) + (0.5 if c_ok else -0.5)
+            return {"boss": boss, "clear": clr, "pool": pool, "ehp": ehp, "mana": mana}
+
+        return _delta_fn
+
+    try:
+        sol = ets.solve_global_passive_tree(
+            tg,
+            root,
+            len(shared0),
+            node_stats,
+            _eval_tree_real,
+            _make_delta_eval,
+            initial_nodes=sorted(shared0, key=int),
+            required_nodes=req_nodes,
+            forbidden_nodes=forb_nodes,
+            max_sockets=n_socks_target,
+            min_sockets=n_socks_target,
+            w_clear=0.35,
+            max_iters=max_iters,
+            pareto_profile=pareto_profile,
+            max_real_evals_per_iter=24,
+            do_local_polish=do_local_polish,
+            polish_max_rounds=polish_max_rounds,
+            polish_branch_swaps=True,
+            polish_max_1for1_evals=100,
+            polish_max_branch_evals=32,
+            seed=seed,
+        )
+    except (ValueError, RuntimeError, KeyError, AssertionError):
+        return None
+    win_row_pre = (sol.meta or {}).get("row")
+    if win_row_pre is None:
+        return None
+    # Exact full-precision (`impale_max_states=160`) replay + verification of the winning tree & gear!
+    try:
+        r_fin, _, its_fin, _, _ = _replay_tier(t, win_row_pre, impale_max_states=160)
+    except (AssertionError, ValueError, RuntimeError):
+        return None
+    if validate_fn is not None and not validate_fn(r_fin, its_fin):
+        return None
+    if score_fn is not None:
+        ok_f, sc_f = score_fn(r_fin)
+        if not ok_f:
+            return None
+    else:
+        if not meets_all_tier_gates(r_fin, t, use_search_margin=False):
+            return None
+        sc_f = float(_eval_rank_key(r_fin, t)[-1])
+    win_row = {**win_row_pre, **r_fin}
+    return win_row, float(sc_f), sol.stats
 
 
 def _verify_cached_tier_winner(tier: str, payload: dict) -> tuple[bool, str]:
@@ -21119,6 +21433,48 @@ def refine_final_clusters_and_stubs(
         if not ok0:
             continue
 
+        # PASS 0: Exact Global Passive Tree Solver (`core.exact_tree_solver`) over ALL ~4,282 reachable Duelist nodes
+        # with combined DEX+INT decoupled gear attribute profiles and jewel socket remapping!
+        _early_ref_set = (
+            (set(synced["early"]["alloc_nodes"]) | set(synced["early"].get("disconnected_nodes") or ()))
+            if t == "mid" and isinstance(synced.get("early"), Mapping)
+            else None
+        )
+        _gsol_m = solve_maa_passive_tree_global(
+            t,
+            row,
+            tg,
+            root=root,
+            score_fn=_score_row,
+            validate_fn=_validate_stage_legal,
+            early_respec_ref=_early_ref_set,
+            max_early_respec=8,
+            max_iters=3 if t in ("late", "chase") else 2,
+            pareto_profile="standard" if t in ("late", "chase") else "fast",
+            do_local_polish=True,
+            polish_max_rounds=6 if t in ("late", "chase") else 4,
+            seed=2026 + stage_by_tier[t],
+        )
+        if _gsol_m is not None:
+            _grow_m, _gsc_m, _gstats_m = _gsol_m
+            _old_attr_m = len((set(row["alloc_nodes"]) - {root}) & attr_all)
+            _new_attr_m = len((set(_grow_m["alloc_nodes"]) - {root}) & attr_all)
+            if (_gsc_m > sc0 + 1e-4) or (_new_attr_m < _old_attr_m and _gsc_m >= sc0 - 0.002):
+                old_se_g = copy.deepcopy(se)
+                met_gm = extract_maa_fun_comfort_metrics(_grow_m, t)
+                old_se_g["fun_comfort_score"] = fc.compute_fun_comfort_score(met_gm, ref_obj)
+                old_se_g["fun_comfort_metrics"] = met_gm
+                _grow_m["search_evidence"] = old_se_g
+                _grow_m["pob_ehp_est"] = float(_grow_m["defenses"].get("pob_total_ehp_est", 0.0))
+                synced[key] = _grow_m
+                row = _grow_m
+                sc0 = _gsc_m
+                print(
+                    f"  [EXACT-GLOBAL-DP] {t.upper()}: upgraded tree "
+                    f"(attrs {_old_attr_m}->{_new_attr_m}, fun={sc0:.4f}, gas={(_grow_m.get('gear_spec') or {}).get('gear_attr_suffix', '')!r})",
+                    flush=True,
+                )
+
         # PASS 1: Jewel-socket relocation + multi-node whole-branch exchange (converge up to 3 rounds!)
         # Non-radius jewels (`standard_rare`, `prism_of_belief`, `heart_of_the_well`, `megalomaniac`, `flesh_crucible`)
         # AND radius jewels (`time_lost`, `against_the_darkness`) are movable to nearer sockets (`24912` etc.) with
@@ -21245,17 +21601,7 @@ def refine_final_clusters_and_stubs(
             for ab_cand in GA.ATTRIBUTE_AMULET_BASE_NAMES:
                 if ab_cand != str(gs_cur.get("amulet_base") or ""):
                     attr_trial_specs.append((f"amulet_base:{ab_cand}", {**gs_cur, "amulet_base": ab_cand}))
-        for gas_cand in (
-            "",
-            "ring1:dex",
-            "ring1:int",
-            "ring1:str",
-            "ring2:dex",
-            "ring2:int",
-            "gloves:dex",
-            "boots:dex",
-            "boots:str",
-        ):
+        for gas_cand in MAA_COMBINED_GEAR_ATTR_PROFILES:
             if gas_cand != str(gs_cur.get("gear_attr_suffix") or ""):
                 attr_trial_specs.append((f"gear_attr:{gas_cand or 'none'}", {**gs_cur, "gear_attr_suffix": gas_cand}))
         best_gas: tuple[float, dict, str] | None = None

@@ -159,6 +159,9 @@ def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
     """Herald of Ash deals Fire overkill damage; Lightning/Cold Attunement give 50% less Fire damage."""
     nested = _load_nested()
     mid = dict(nested["mid"])
+    mid["nodes"] = [n for n in mid["nodes"] if n not in {"34473", "59451"}]
+    if "jewel_base_nodes" in mid:
+        mid["jewel_base_nodes"] = [n for n in mid["jewel_base_nodes"] if n not in {"34473", "59451"}]
     mid["ascendancy"] = "invoker"
     mid["asc_nodes"] = ["9994", "23415", "8143"]
     mid["asc_overrides"] = {"use_grace": True}
@@ -372,16 +375,16 @@ def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
 
     # When use_blade_vortex=True on an Invoker boss_skill_mode=0 + non-WB clear build, BV is never cast -> 0 visual credit!
     nested = _load_nested()
-    chase = dict(nested["chase"])
-    chase["use_blade_vortex"] = True
-    chase["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
-    chase["use_blasphemy_curse"] = False
-    chase["blasphemy_curse"] = None
-    chase["use_mana_remnants"] = False
-    chase["clear_skill_mode"] = "blade_of_night"
-    chase["boss_skill_mode"] = "shadow_assault"
-    chase.pop("travel_map", None)
-    nodes, kw = opt._canonical_endgame_eval_kwargs(chase, "chase", detailed=True)
+    late = dict(nested["late"])
+    late["use_blade_vortex"] = True
+    late["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
+    late["use_blasphemy_curse"] = False
+    late["blasphemy_curse"] = None
+    late["use_mana_remnants"] = False
+    late["clear_skill_mode"] = "blade_of_night"
+    late["boss_skill_mode"] = "shadow_assault"
+    late.pop("travel_map", None)
+    nodes, kw = opt._canonical_endgame_eval_kwargs(late, "late", detailed=True)
     res = v7sim.eval_v7_build(nodes, **kw)
     assert res is not None
     assert "blade_vortex" not in (res.get("flashiness_sources") or ())

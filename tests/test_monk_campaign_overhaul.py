@@ -262,11 +262,14 @@ def test_r5_fixes_isolated_skill_supports_stealth_ek_extraction_and_bv_tooltip()
     assert r_cpp["paid_casts"]["ethereal_knives"] == r_py["paid_casts"]["ethereal_knives"]
 
     # Act 1 clear has ZERO EK casts -> toggling use_ethereal_knives must leave Act 1 clear_dps completely unchanged!
+    data = json.loads(RESULTS_JSON.read_text(encoding="utf-8"))
+    a1_meta = data["v8_2_nested"]["campaign_stage_meta"]["1"]
     a1_ek = sim.eval_campaign_stage_build(
         1,
         cnodes["1"],
-        sa_supports=("Cold Attunement", "Efficiency I"),
-        bon_supports=("Magnified Area I", "Efficiency I"),
+        sa_supports=a1_meta["sa_supports"],
+        bon_supports=a1_meta["bon_supports"],
+        amulet_base=a1_meta.get("amulet_base"),
         herald_mode="none",
         clear_skill_mode="blade_of_night",
         use_ethereal_knives=True,
@@ -277,8 +280,9 @@ def test_r5_fixes_isolated_skill_supports_stealth_ek_extraction_and_bv_tooltip()
     a1_no_ek = sim.eval_campaign_stage_build(
         1,
         cnodes["1"],
-        sa_supports=("Cold Attunement", "Efficiency I"),
-        bon_supports=("Magnified Area I", "Efficiency I"),
+        sa_supports=a1_meta["sa_supports"],
+        bon_supports=a1_meta["bon_supports"],
+        amulet_base=a1_meta.get("amulet_base"),
         herald_mode="none",
         clear_skill_mode="blade_of_night",
         use_ethereal_knives=False,
@@ -291,9 +295,9 @@ def test_r5_fixes_isolated_skill_supports_stealth_ek_extraction_and_bv_tooltip()
 
     # 3. Claude nit: Endgame Blade Vortex tooltip only mentions Herald of Chayula Decay when HoC is on the bar!
     data = json.loads(RESULTS_JSON.read_text(encoding="utf-8"))
-    chase_inv = dict(data["v8_2_nested"]["chase"])
+    chase_inv = dict(data["v8_2_nested"]["late"])
     chase_inv["use_blade_vortex"] = True
-    sbar_inv = builder.stage_skill_bar(10, res_stage=chase_inv)
+    sbar_inv = builder.stage_skill_bar(9, res_stage=chase_inv)
     bv_note_inv = next(note for sk, _, note in sbar_inv if sk == "Blade Vortex")
     assert "Herald of Chayula" not in bv_note_inv
 

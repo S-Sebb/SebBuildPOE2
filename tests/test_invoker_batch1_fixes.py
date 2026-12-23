@@ -241,7 +241,7 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out (scale poise so Mid isn't freeze-capped)
     from sebbuild_poe2.core import mechanics as _mech_frz
 
-    mn = list(v8["mid"]["nodes"])
+    mn = [n for n in v8["mid"]["nodes"] if n != "34473"]
     for fnid in ("53149", "32683"):
         if fnid not in mn:
             mn.append(fnid)
@@ -406,12 +406,22 @@ def test_campaign_xml_daggers_ilvl_legality_and_engraved_knife_implicit():
 
 def test_honest_ailment_and_unbound_fury_math():
     v8 = _v8_nested()
-    r_mid = v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    r_mid = v7sim.eval_v7_build(
+        [n for n in v8["mid"]["nodes"] if n not in {"34473", "59451"}],
+        "v8_ele_honed",
+        "mid",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+    )
     r_late = v7sim.eval_v7_build(
         v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_eff2_cc2_vorana_ea2_rapid2", detailed=True
     )
     r_chase = v7sim.eval_v7_build(
-        v8["chase"]["nodes"], "v8_ele_honed", "chase", "v8_chase_eff2_cc2_vorana_ea2_rig2", detailed=True
+        v8["late"]["nodes"],
+        "v8_ele_honed",
+        "chase",
+        "v8_late_eff2_cc2_vorana_ea2_rapid2",
+        detailed=True,
     )
     assert r_mid and r_late and r_chase
 
@@ -672,7 +682,7 @@ def test_minors_lavianga_75_act6_boots_shroud_tooltips_no_lav72_and_lunaris():
         ("late", "v8_ele_honed", "v8_late_cc2_vorana_ea2_rapid2_ib2"),
         ("chase", "v8_ele_honed", "v8_chase_cc2_vorana_ea2_rig2_ib2"),
     ]:
-        r = v7sim.eval_v7_build(v8[tier]["nodes"], vk, tier, spk, detailed=True)
+        r = v7sim.eval_v7_build([n for n in v8[tier]["nodes"] if n != "34473"], vk, tier, spk, detailed=True)
         assert r is not None
         assert "lav75_stress_ok" in r["sustain"]
         assert "lav72_stress_ok" not in r["sustain"]

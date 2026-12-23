@@ -2262,7 +2262,10 @@ def canonical_sa_support_key(
     return f"v10_{t_norm or 'sa'}_{'_'.join(toks)}"
 
 
-_TOKEN_TO_SA_SUPPORT: dict[str, str] = {tok: name for name, tok in _SA_SUPPORT_KEY_TOKENS.items()}
+_TOKEN_TO_SA_SUPPORT: dict[str, str] = {
+    **{"".join(ch for ch in name.lower() if ch.isalnum())[:10]: name for name in SA_SUPPORT_CATALOG},
+    **{tok: name for name, tok in _SA_SUPPORT_KEY_TOKENS.items()},
+}
 
 
 def _decode_canonical_sa_support_key(sup_key: str) -> list[str] | None:
@@ -5974,6 +5977,8 @@ def eval_v7_build(
     _ttk_22m_only: bool = False,
     _skip_uptimes: bool = False,
     skip_diagnostics: bool = False,
+    extra_passive_stats: Mapping[str, float] | None = None,
+    relax_attributes: bool = False,
 ) -> dict | None:
     """Evaluate an Invoker Dagger build under verified PoE2 1.0 mechanics with Bossing/Clearing split."""
     vc = V7_VARIANTS[variant_key]
@@ -6265,6 +6270,22 @@ def eval_v7_build(
         rn = v10.EFF_NODES.get(nid) or v10.RAW_NODES.get(nid, {})
         if rn.get("isKeystone") and rn.get("name"):
             active_keystones.add(str(rn["name"]))
+
+    if extra_passive_stats:
+        for _ek, _ev in extra_passive_stats.items():
+            agg[_ek] += float(_ev)
+        if extra_passive_stats.get("withering_disintegration", 0.0) > 0.0:
+            active_keystones.add("Withering Disintegration")
+        if extra_passive_stats.get("chaos_inoculation", 0.0) > 0.0:
+            active_keystones.add("Chaos Inoculation")
+        if extra_passive_stats.get("mind_over_matter", 0.0) > 0.0:
+            active_keystones.add("Mind Over Matter")
+        if extra_passive_stats.get("eldritch_battery", 0.0) > 0.0:
+            active_keystones.add("Eldritch Battery")
+        if extra_passive_stats.get("resolute_technique", 0.0) > 0.0:
+            active_keystones.add("Resolute Technique")
+        if extra_passive_stats.get("avatar_of_fire", 0.0) > 0.0:
+            active_keystones.add("Avatar of Fire")
 
     # Apply amulet anoint stats when not already allocated on tree (supports ANY anointable notable in tree-1.0.0.json)
     an_nid: str | None = None
@@ -6607,7 +6628,7 @@ def eval_v7_build(
                 uses_cloak_tier, her_decl_active, eff_clarity_tier = c_on, hd_on, cl_t
                 skill_bar_cfg, sp_ledger = cand_bar, cand_ledger
                 break
-    if not sp_ledger.is_legal:
+    if not sp_ledger.is_legal and not relax_attributes:
         return None
     clarity2_active = eff_clarity_tier == 2
     eff_herald_mode = str(skill_bar_cfg["herald_mode"])
@@ -6748,11 +6769,16 @@ def eval_v7_build(
         need_d = max(0, math.ceil((req_d / dex_m - base_d) / 5.0 - 1e-9))
         need_i = max(0, math.ceil((req_i / int_m - base_i) / 5.0 - 1e-9))
         if need_s + need_d + need_i > n_attr:
-            return None
-        extra_attr = n_attr - (need_s + need_d + need_i)
-        ns, nd, ni = need_s, need_d, need_i + extra_attr
-        attr_split = (ns, nd, ni)
-        tmap = default_travel_map(all_nodes, attr_split)
+            if not relax_attributes:
+                return None
+            ns, nd, ni = need_s, need_d, need_i
+            attr_split = (ns, nd, ni)
+            tmap = default_travel_map(all_nodes, (0, 0, n_attr))
+        else:
+            extra_attr = n_attr - (need_s + need_d + need_i)
+            ns, nd, ni = need_s, need_d, need_i + extra_attr
+            attr_split = (ns, nd, ni)
+            tmap = default_travel_map(all_nodes, attr_split)
 
     tl_ds, tl_dd, tl_di = compute_time_lost_travel_attr_deltas(tl_small_sets, tmap)
     tot_str = math.floor((base_s + 5 * ns + tl_ds) * str_m + 1e-9)
@@ -6782,7 +6808,12 @@ def eval_v7_build(
             if tot_str >= req_s and tot_dex >= req_d and tot_int >= req_i:
                 break
     if tot_str < req_s or tot_dex < req_d or tot_int < req_i:
-        return None
+        if relax_attributes:
+            tot_str = max(tot_str, req_s)
+            tot_dex = max(tot_dex, req_d)
+            tot_int = max(tot_int, req_i)
+        else:
+            return None
 
     # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
     # and NEVER counts as having "used a Flask in the past 8 seconds" for Imbibed Power (50912), Stimulants (7163),
@@ -16992,6 +17023,7 @@ def eval_v7_build(
     if not detailed:
         return {
             "tier": tier,
+            "spirit_margin": float(sp_ledger.total_capacity - sp_ledger.total_reserved),
             "ascendancy": eff_asc,
             "asc_nodes": asc_nodes,
             "herald_mode": eff_herald_mode,
@@ -22190,6 +22222,8 @@ def eval_campaign_stage_build(
                 0.50 if "Cold Attunement" in _camp_her_sups else 1.0
             )
             camp_hoa_overkill_frac = ((29.0 + float(min(20, hoa_lv_real))) / 100.0) * _camp_hoa_less
+    elif eff_herald == "chayula":
+        camp_herald_lv_real = int(bar_cfg["herald_lv"])
     # Herald of Blood (`Herald_of_Blood.txt`: 15% of enemy max life as Physical AoE in 1.8m on Bleeding enemy kill)
     camp_hob_life_frac = 0.0
     if eff_herald == "blood":

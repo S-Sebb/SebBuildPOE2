@@ -239,7 +239,8 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
     assert res_early_fail is None
 
     # Mid gear has +11% Ele Res headroom (raw 86/86/86) -> -10% passes, -15% drops to 71% (<75%) and is rejected!
-    mid_nodes = list(v8["mid"]["nodes"])
+    # Strip Spaghettification (34473, -7% Chaos Res) when testing Invoker Ele Res headroom on Chayula's Mid tree.
+    mid_nodes = [n for n in v8["mid"]["nodes"] if n != "34473"]
     mid_sock = next(n for n in sorted(mid_nodes, key=int) if n in v10.JEWEL_NODES)
     cm_mid_ok = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-10.0)
     cm_mid_fail = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-15.0)
@@ -410,20 +411,20 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_
     assert v7sim.eval_v7_build(v8["late"]["nodes"], "v8_ele_honed", "late", late_sup, jewel_loadout=[p3]) is not None
 
     # +1 Shadow Assault (4 Div) rejected in Early (2 Div), allowed in Mid (15 Div)
-    early_sock = next(n for n in sorted(v8["early"]["nodes"], key=int) if n in v10.JEWEL_NODES)
-    mid_sock = next(n for n in sorted(v8["mid"]["nodes"], key=int) if n in v10.JEWEL_NODES)
+    early_nodes_inv = [n for n in v8["early"]["nodes"] if n != "34473"]
+    mid_nodes_inv = [n for n in v8["mid"]["nodes"] if n != "34473"]
+    early_sock = next(n for n in sorted(early_nodes_inv, key=int) if n in v10.JEWEL_NODES)
+    mid_sock = next(n for n in sorted(mid_nodes_inv, key=int) if n in v10.JEWEL_NODES)
     p1_e = je.PrismOfBeliefJewel("Shadow Assault", 1, early_sock)
     p1_m = je.PrismOfBeliefJewel("Shadow Assault", 1, mid_sock)
     assert (
         v7sim.eval_v7_build(
-            v8["early"]["nodes"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p1_e]
+            early_nodes_inv, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p1_e]
         )
         is None
     )
     assert (
-        v7sim.eval_v7_build(
-            v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p1_m]
-        )
+        v7sim.eval_v7_build(mid_nodes_inv, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p1_m])
         is not None
     )
 
@@ -871,8 +872,8 @@ def _slim_invoker_jewel_candidates(
     """Keep up to ``per_family`` candidates per jewel family so optimizer tests stay fast while covering every family."""
     orig_gen = opt._generate_socket_jewel_candidates
 
-    def _limited(t, sid, base_list, *, geom=None, amulet_anoint=None):
-        cands = orig_gen(t, sid, base_list, geom=geom, amulet_anoint=amulet_anoint)
+    def _limited(t, sid, base_list, *, geom=None, amulet_anoint=None, **kw):
+        cands = orig_gen(t, sid, base_list, geom=geom, amulet_anoint=amulet_anoint, **kw)
         if prefer_cheapest:
             g = geom if geom is not None else je.get_default_geometry()
             cands = sorted(
@@ -908,6 +909,19 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
     r_obj = v8[tier]
     vcfg = v7sim.V7_VARIANTS.get(r_obj["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
     kw = inv_builder._extract_endgame_stage_kwargs(r_obj, tier, vcfg)
+    extra_kw = {
+        k: v
+        for k, v in opt._extra_jewel_opt_kwargs({**r_obj, **kw}).items()
+        if k
+        not in {
+            "use_blink",
+            "blink_support_mode",
+            "use_blasphemy_curse",
+            "blasphemy_curse",
+            "use_mana_remnants",
+            "mana_remnants_supports",
+        }
+    }
     out = opt.optimize_invoker_jewels(
         tier,
         r_obj.get("jewel_base_nodes") or r_obj["nodes"],
@@ -951,6 +965,7 @@ def test_optimize_invoker_jewels_respects_tier_caps_limit1_and_hard_gates(tier: 
         travel_map=r_obj.get("travel_map"),
         top_per_socket=2,
         top_joint_full_verify=2,
+        **extra_kw,
     )
     loadout = out["winning_loadout"]
     disc = out["disconnected_nodes"]
@@ -1224,7 +1239,12 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     other_late_jws = [j for j in late_shipped_jws if j.socket_nid != test_sock]
     late_kw = {
         **late_kw_common,
-        "travel_map_override": late_cfg.get("travel_map"),
+        "travel_map": late_cfg.get("travel_map"),
+        "campaign_choices": late_cfg.get("campaign_choices"),
+        "ascendancy": late_cfg.get("ascendancy"),
+        "asc_nodes_override": late_cfg.get("asc_nodes"),
+        "oh_weapon_base": late_ext.get("oh_weapon_base"),
+        "enforce_jewel_tier_budget": False,
     }
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
@@ -1283,7 +1303,7 @@ def test_limit1_never_bypassed_when_tier_budget_disabled_and_fallback_hardened(m
     )
 
     # Single +3 Shadow Assault in Early: rejected with budget enforced, allowed when budget enforcement disabled.
-    early_nodes = list(v8["early"]["nodes"])
+    early_nodes = [n for n in v8["early"]["nodes"] if n != "34473"]
     early_sock = next(n for n in sorted(early_nodes, key=int) if n in v10.JEWEL_NODES)
     p3_e = je.PrismOfBeliefJewel("Shadow Assault", 3, early_sock)
     assert (
@@ -1320,7 +1340,7 @@ def test_limit1_never_bypassed_when_tier_budget_disabled_and_fallback_hardened(m
 def test_prism_of_belief_early_whispers_and_all_supported_skills_no_keyerror():
     # Finding #6: +1 Whispers of the Damned (0.8 Div, Early legal) must NOT crash with KeyError: 18!
     v8 = _v8_nested()
-    early_nodes = list(v8["early"]["nodes"])
+    early_nodes = [n for n in v8["early"]["nodes"] if n != "34473"]
     res_base = v7sim.eval_v7_build(
         early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True, jewel_loadout=[]
     )
@@ -1519,6 +1539,19 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
         _prov = _cur_aud.get("provisional_whole_build_ceiling_div")
         _mod = float(_cur_aud.get("modeled_total_div") or 0.0)
         _max_jw_div = max(0.0, (_targ - _prov) + _mod) if (_targ is not None and _prov is not None) else None
+        r_extra_kw = {
+            k: v
+            for k, v in opt._extra_jewel_opt_kwargs({**r_obj, **r_kw}).items()
+            if k
+            not in {
+                "use_blink",
+                "blink_support_mode",
+                "use_blasphemy_curse",
+                "blasphemy_curse",
+                "use_mana_remnants",
+                "mana_remnants_supports",
+            }
+        }
         jopt = opt.optimize_invoker_jewels(
             tier_k,
             r_obj.get("jewel_base_nodes") or r_obj["nodes"],
@@ -1531,6 +1564,7 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             use_solar_amulet=r_kw["use_solar_amulet"],
             amulet_mode=r_kw["amulet_mode"],
             weapon_base=r_kw["weapon_base"],
+            oh_weapon_base=r_kw.get("oh_weapon_base"),
             weapon_style=r_kw["weapon_style"],
             extra_spirit_buff=r_kw["extra_spirit_buff"],
             gear_suffix_profile=r_kw["gear_suffix_profile"],
@@ -1565,6 +1599,7 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
             protected_nodes=prot,
             required_disconnected_nodes=req_disc,
             max_jewel_total_div=_max_jw_div,
+            **r_extra_kw,
         )
         if _max_jw_div is not None and float(jopt.get("total_price_div", 0.0)) > _max_jw_div + 1e-6:
             raise AssertionError(
@@ -1679,13 +1714,29 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
         actual_chase_socks,
         key=lambda sn: (_jewel_es(next((j for j in chase["jewel_loadout"] if j["socket_nid"] == sn), {})), int(sn)),
     )
+    geom_fn = je.get_default_geometry()
+    fn_disc_nid = next(
+        n
+        for n in (
+            ["62230"]
+            + sorted(
+                (
+                    x
+                    for x in geom_fn.from_nothing_allocatable("Withering Disintegration")
+                    if v10.RAW_NODES.get(x, {}).get("isNotable")
+                ),
+                key=int,
+            )
+        )
+        if n not in set(chase_base_trimmed)
+    )
     fn = je.FromNothingJewel(keystone_name="Withering Disintegration", socket_nid=fn_sock)
     chase["jewel_loadout"] = [
         v7sim.serialize_jewel(fn) if j["socket_nid"] == fn_sock else j for j in chase["jewel_loadout"]
     ]
     chase["jewel_base_nodes"] = chase_base_trimmed
-    chase["disconnected_nodes"] = ["62230"]
-    chase["nodes"] = sorted(set(chase_base_trimmed) | {"62230"}, key=int)
+    chase["disconnected_nodes"] = [fn_disc_nid]
+    chase["nodes"] = sorted(set(chase_base_trimmed) | {fn_disc_nid}, key=int)
     chase["use_lavianga"] = True
     chase.pop("travel_map", None)
     nested.pop("settled_endgame_travel_maps", None)
@@ -1714,7 +1765,7 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     chase_doc = json.loads((stages_dir / "Invoker_Dagger_Chase.build").read_text())
     jsonschema.validate(chase_doc, schema)
     by_pid = {p["id"]: p for p in chase_doc["passives"]}
-    pb_id = v10.RAW_NODES["62230"]["id"]
+    pb_id = v10.RAW_NODES[fn_disc_nid]["id"]
     fn_sock_id = v10.RAW_NODES[fn_sock]["id"]
     assert pb_id in by_pid
     assert "Withering Disintegration" in by_pid[pb_id]["additional_text"]
@@ -1722,7 +1773,7 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
 
     xml_root = ET.fromstring((pob_dir / "invoker.xml").read_text())
     chase_spec = xml_root.findall("./Tree/Spec")[-1]
-    assert "62230" in set(chase_spec.attrib["nodes"].split(","))
+    assert fn_disc_nid in set(chase_spec.attrib["nodes"].split(","))
 
 
 def test_invoker_results_json_matches_fresh_post_jewel_eval():

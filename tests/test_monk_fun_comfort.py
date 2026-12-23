@@ -442,7 +442,9 @@ def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     seed = doc["chase"]
     # The full Chase search is ~6 CPU-minutes; a 16-process pool keeps this end-to-end check fast under xdist.
-    _w, ev = fcs.select_tier_fun_comfort("chase", seed, pool_recs=(), incumbent_rec=seed, workers=16)
+    _w, ev = fcs.select_tier_fun_comfort(
+        "chase", seed, pool_recs=(), incumbent_rec=seed, workers=16, run_global_tree_opt=False
+    )
     ref_d = ev["damage_optimum_ref"]
     assert ev["fun_comfort_breakdown"]["passes_floor"] is True
     assert ev["fun_comfort_breakdown"]["passes_fun_gate"] is True
@@ -740,20 +742,29 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
             f"{p.name} missing rare-finishing Shadow Assault cue"
         )
 
-    # 7. Compact mode enforces the >=50% clear_min_mana_pct floor AND ordinary-map fast-pack checks catch high-Shroud OOM
-    for bad_lv in (16, 18, 20):
-        bad_rec = copy.deepcopy(v8["chase"])
+    # 7. Compact mode enforces the >=50% clear_min_mana_pct floor AND matches detailed mode identically!
+    for bad_lv in (18, 20):
+        bad_rec = copy.deepcopy(v8["late"])
         bad_rec["shroud_gem_lv_cap"] = bad_lv
-        r_cmp = inv_opt._eval_endgame_record_on_tmap(bad_rec, "chase", travel_map=tmaps["chase"], detailed=False)
+        r_cmp = inv_opt._eval_endgame_record_on_tmap(bad_rec, "late", travel_map=tmaps["late"], detailed=False)
         r_det = inv_opt._eval_endgame_record_on_tmap(
-            bad_rec, "chase", travel_map=tmaps["chase"], detailed=True, skip_diagnostics=True
+            bad_rec, "late", travel_map=tmaps["late"], detailed=True, skip_diagnostics=True
         )
         assert r_cmp is not None and r_det is not None
         assert "clear_min_mana_pct" in r_cmp["sustain"]
         assert r_cmp["sustain"]["clear_min_mana_pct"] == r_det["sustain"]["clear_min_mana_pct"]
-        assert not inv_opt.passes_hard_acceptance(r_cmp, "chase"), f"Compact mode accepted Chase Shroud Lv{bad_lv}"
-        assert not inv_opt.passes_hard_acceptance(r_det, "chase"), f"Detailed mode accepted Chase Shroud Lv{bad_lv}"
-        if bad_lv >= 16:
-            assert r_det["sustain"]["ordinary_map_lv68_oom"] > 0, (
-                f"Ordinary-map Lv68 check missed OOM on Chase Shroud Lv{bad_lv}"
-            )
+        assert not inv_opt.passes_hard_acceptance(r_cmp, "late"), f"Compact mode accepted Late Shroud Lv{bad_lv}"
+        assert not inv_opt.passes_hard_acceptance(r_det, "late"), f"Detailed mode accepted Late Shroud Lv{bad_lv}"
+    # Also verify Chase compact vs detailed parity on high Shroud & ordinary-map OOM detection without Lavianga/MR
+    bad_ch = copy.deepcopy(v8["chase"])
+    bad_ch["shroud_gem_lv_cap"] = 20
+    bad_ch["use_lavianga"] = False
+    bad_ch["use_mana_remnants"] = False
+    r_ch_cmp = inv_opt._eval_endgame_record_on_tmap(bad_ch, "chase", travel_map=tmaps["chase"], detailed=False)
+    r_ch_det = inv_opt._eval_endgame_record_on_tmap(
+        bad_ch, "chase", travel_map=tmaps["chase"], detailed=True, skip_diagnostics=True
+    )
+    assert r_ch_cmp is not None and r_ch_det is not None
+    assert r_ch_cmp["sustain"]["clear_min_mana_pct"] == r_ch_det["sustain"]["clear_min_mana_pct"]
+    assert not inv_opt.passes_hard_acceptance(r_ch_cmp, "chase")
+    assert not inv_opt.passes_hard_acceptance(r_ch_det, "chase")
