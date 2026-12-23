@@ -1,33 +1,34 @@
 # Path of Exile 2 Build Design Principles
 
-SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0`
+SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0` · Audited against `main @ 4cfd836`
 
-**Choose the strongest build a player can consistently use.** First check the requested archetype, stage legality (including PoE2 1.0's hard base 9 Skill Gem Slot cap, 90/90 GGPK Lineage `Limit: 1`, and per-skill `gemFamily` exclusion), budget, sustain, and survival. Among qualifying builds, apply the two-phase fun & comfort contract (`>= 75%` of damage-first boss and clear refs separately, `>= 5 / 7` fun criteria) to balance sustained boss damage, pack coverage, movement, and real gameplay feel.
+**Choose the strongest build a player can consistently use.** First check the requested archetype, stage legality (including PoE2 1.0's hard base 9 Skill Gem Slot cap, 90/90 GGPK Lineage `Limit: 1`, per-skill `gemFamily` exclusion, and all `15` regular `unlockConstraint` gated passive nodes), budget, sustain, and survival. Optimize every passive tree globally across all `4,282` reachable nodes via [`core/exact_tree_solver.py`](../src/sebbuild_poe2/core/exact_tree_solver.py) (`O(N·B)` C++17 DP + smooth real-simulator log-Jacobian + cyclic union recombination + exhaustive nonlinear local polish), optimize all 7 PoE2 1.0 campaign rewards via [`core/campaign_choices.py`](../src/sebbuild_poe2/core/campaign_choices.py), and solve attribute requirements via [`core/gear_attributes.py`](../src/sebbuild_poe2/core/gear_attributes.py) before spending passive points on attribute travel. Among qualifying builds, apply the two-phase fun & comfort contract (`>= 75%` of damage-first boss and clear refs separately, `>= 5 / 7` fun criteria) to balance sustained boss damage, pack coverage, movement, and real gameplay feel.
 
-## 1. Preserve the Playstyle
+## 1. Preserve the Playstyle & Evaluate Ascendancies on Equal Footing
 
 | Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
-| [Invoker Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) | Coherent Invoker (`Monk2`) daggers across all 10 stages: monotonic `Shroud Lv1`, `<= 9` endgame skill gem slots (`0` Unset Rings), wide `Blade of Night` + `Grasp of Darkness` clearing (`Mana Remnants` + `Blazing Critical` + Late `Ancestral Call II`), and `Shadow Assault` + `Eclipse` + `Whirling Blades` Glory-battery bossing (`3` boss buttons Early, `4` Mid/Late/Chase; `Whispers of the Damned` omitted). | Show 60-pack steady-state & Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), canonical `swings_per_pack`, bit-exact Shade Ambushing parity, and `Shroud <75G → Eclipse(100G,15D) → Shadow Assault` boss cadence. |
-| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`Rending Dash` restored on Late, `1` `Unset Ring` `潛能之戒` Late & Chase) with rare/boss-only WS3 Dual Greentusk `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `eng_casts == 0` on ordinary trash packs (`3` on `tough_rare`), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, and `0` travel flips across all 9 transitions. |
+| [Monk Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) ([poe.ninja `31c67`](https://poe.ninja/poe2/pob/31c67)) | Equal-footing Monk dagger progression across all 10 stages: coherent **`Acolyte of Chayula`** Acts 1–Mid (`Withering Disintegration` Act 4+, `Blade of Night` + `Shadow Assault` + `Archon of Chayula`), **`Invoker`** Late (`25D` cap: `Blade of Night` + `Mana Remnants` + `Blasphemy(EW)` + `Whirling Blades`), and **`CI Acolyte of Chayula`** Chase (`Original Sin` + `Withering Disintegration` + `Whirling Blades` + `Blade Vortex` + `Withering Presence`, `182.98` fun `7/7`, `36,598.80` live PoB2 EHP); monotonic `Shroud Lv1` and `<= 9` socketed skill gem slots (`0` Unset Rings) across all 10 stages. | Verify 60-pack steady-state & Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), bit-exact Shade Ambushing parity, zero Acolyte handicaps (full Chaos/Wither/Remnant tree, `Original Sin`, `Withering Presence`), `0` attr leaves, and explicit Trial respec transitions (`Mid → Late`, `Late → Chase`). |
+| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) ([poe.ninja `31c68`](https://poe.ninja/poe2/pob/31c68)) | Coherent Master at Arms (`Duelist1`) 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`1` `Unset Ring` `潛能之戒` Late & Chase) with rare/boss-only WS3 Dual Greentusk `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `eng_casts == 0` on ordinary trash packs (`3` on `tough_rare`), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, `0` attr leaves, and `0` travel flips across all 9 transitions. |
 
-Use legal leveling substitutes until required skills and ascendancy nodes unlock. Keep one coherent ascendancy across Acts 2–Chase rather than forcing mid-pack Trial redos unless a build brief explicitly asks for an ascendancy swap.
+Use legal leveling substitutes until required skills and ascendancy nodes unlock. Keep campaign through Mid on one coherent ascendancy (`0` Trial redos through Mid); only allow an ascendancy swap at major Endgame budget tiers (`Mid → Late` or `Late → Chase`) when equal-footing global optimization proves a decisive win on boss, clear, survivability, and fun — and document the Trial respec explicitly in the stage `Transition:` guide.
 
+- **Never handicap rival ascendancies:** Every candidate ascendancy in an open search must receive its own full jewel optimization, weapon/unique conversions (e.g., `Original Sin` + `Withering Disintegration` + `Withering Presence` for Acolyte of Chayula), Spirit allocation, and exact global passive-tree solve.
 - **Keep mapping simple.** Report repeated clearing inputs, boss opener, and recurring boss inputs separately. Distinguish automatic triggers and persistent Spirit reservations from manual presses.
 - **Count coverage once & measure movement in combat.** Evaluate pack clear over realistic multi-geometry 60-pack steady-state timelines (Standard / Spread / Wide-Scattered) or chronological multi-scenario replays rather than tight single-point dummies. For channel-while-moving skills like `Cyclone`, weight sustained map movement speed (`0.70 * spin_ms + 0.30 * walk_ms`) instead of crediting boot walking speed alone.
 
 ## 2. Caution Points & Playability Principles
 
-1. **Do not force `Blink`:** Never sacrifice `60` Spirit and PoE2's **0-CD Dodge Roll** for a slow or short-distance `Blink` when the build already has fast travel or teleporting skills (`Shadow Assault` / `Blade of Night` / `Batwing Brume`, `Rending Dash`, `Eviscerate`). Only stack `Blink` alongside another travel skill when `Blink` is genuinely snappy (`<= 1.80s` CD). Both shipped builds run `use_blink=False`.
+1. **Do not force `Blink`:** Never sacrifice `60` Spirit and PoE2's **0-CD Dodge Roll** for a slow or short-distance `Blink` when the build already has fast travel or teleporting skills (`Shadow Assault` / `Blade of Night` / `Whirling Blades`, `Rending Dash`, `Eviscerate`). Only stack `Blink` alongside another travel skill when `Blink` is genuinely snappy (`<= 1.80s` CD). Both shipped builds run `use_blink=False`.
 2. **Dash-first ordinary mapping & rare/boss-only WS3 swaps:** Keep ordinary trash-pack mapping snappy and weapon-swap-free (`Rending Dash → Eviscerate`, `eng_casts == 0` on ordinary packs). Reserve close-range weapon-swap `Engage` (WS3 Dual Greentusk for `4.0s` / `3.75s` usable Parried + 3 Frenzy) strictly for tough rares and bosses.
 3. **Protect boss Combo with Set II-only `Cyclone`:** On `Eviscerate` endgame bars that pair WS3 `Engage` with `Cyclone → Worldcutter` bossing, bind `Cyclone` deterministically to **Set II only** (`set1="false" set2="true"`) so transitioning out of WS3 into `Cyclone` lands on Set II and never wipes Combo (`Keywords.txt:2594`) before `Worldcutter`.
-4. **Protect clear AoE, boss channel safety & minimize `Efficiency II`:** Never socket `Concentrated Area` on your primary clearing skill (`Blade of Night`, `Cyclone`, `Eviscerate`). On channeled boss finishers (`Worldcutter`), pay honest moving-boss AoE coverage and `Light Stun` interrupt costs in the simulator. Keep `Shroud` monotonically at `Lv1` and use `Mana Remnants` so `Efficiency II` is minimized (only where genuinely needed for the `>= 50%` clear min mana floor, e.g., Mid `BoN`, with `0` Efficiency supports on Late Invoker).
+4. **Protect clear AoE, boss channel safety & minimize `Efficiency II`:** Never socket `Concentrated Area` on your primary clearing skill (`Blade of Night`, `Cyclone`, `Eviscerate`). On channeled boss finishers (`Worldcutter`), pay honest moving-boss AoE coverage and `Light Stun` interrupt costs in the simulator. Keep `Shroud` monotonically at `Lv1` and use `Mana Remnants` / `Into the Breach` so `Efficiency II` is minimized (`0` Efficiency supports on Late Invoker).
 5. **Gate flashy/meta trigger credit on real measured impact:** Meta triggers (`CoC`/`CoEA Comet`, `Volatile Shades`, etc.) earn **zero** visual, trigger, or fun credit unless they pass strict measured impact thresholds (`>= 5%` boss DPS share OR `>= 4` clear procs with `>= 5%` clear share for Comet; `>= 4` procs across standard+spread and `>= 8%` clear share for Volatile Shades)—zero unscaled spell gimmicks.
-6. **Verify gameplay feel across all 10 stages (per build pack):** Eliminate dead campaign skills and pointless detours (no Act 4 Invoker `Eclipse` detour, no Act 5→6 Ghost Dance whipsaw, Act 1 MAA `Rending Dash` Lv14 mobility, Acts 5–6 MAA `Cyclone` `[Mobility, Momentum, Rage III, Pin]`), enforce `0` travel-attribute flips (`0` across all 9 MAA transitions; `0` `Act 1 → Mid` on Invoker), and bind item-granted skills cleanly in PoB2 XML (`0` headless PoB2 warnings across all 10 stages).
+6. **Verify gameplay feel & tree hygiene across all 10 stages (per build pack):** Eliminate dead campaign skills, pointless detours, and attribute snakes (`0` attr leaves, `0` shorter open Attribute bridges across all 20 stages, `0` travel flips across all 9 MAA transitions and `Act 1 → Mid` on Monk), solve attribute requirements with decoupled rare gear suffixes (`core/gear_attributes.py`), and bind item-granted / Ascendancy skills cleanly in PoB2 XML (`0` headless PoB2 warnings across all 10 stages).
 
 ## 3. Qualify Survival and Sustain
 
-Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final 10-stage XML using headless PoB2 **`v0.26.0`**, default **Average** luck (`EHPUnluckyWorstOf=1`), and **Pinnacle** boss settings (`resistancePenalty=-60`, native quest inputs only; both WS2 boss and WS1 clear gated on dual-set MAA).
+Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final 10-stage XML using headless PoB2 **`v0.26.0`**, default **Average** luck (`EHPUnluckyWorstOf=1`), and **Pinnacle** boss settings (`resistancePenalty=-60`, native quest `<Input>` tags from `core/campaign_choices.py` only; both WS2 boss and WS1 clear gated on dual-set MAA).
 
 | Stage | Required Live Unrounded `TotalEHP` |
 | --- | --- |
@@ -36,12 +37,12 @@ Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the fi
 | Chase (Stage 10) | Strictly above `15,000` (exactly `15,000` fails) |
 
 - **Check landed hits & flasks accurately:** Report static Physical, Elemental, and Chaos Max Hits at `0%` avoidance and `0` temporary buffers (`Guard`, `Overflow`, `Wind Dancer`). Export verbatim PoE2 1.0 GGPK flask lines (`Seething Ultimate Life Flask`: `50% reduced Amount Recovered`, `Instant Recovery`, 20Q). Check resource troughs after skill costs and drains (including `Blood Price` Blood Magic + `Berserk` life drain).
-- **Simulate the complete steady-state rotation:** Track Mana/Life, Rage (including `0.50s` ICD and WS3 clamping), Glory (including `Keywords.txt:4444` active-instance lockouts), Frenzy, leech limits (`40K` cap, single active instance, Lv82 Pinnacle leech resistance), and finite flask charges causally across **60-pack steady-state** and **Lv68/75 fast-pack** mapping (`>= 50%` Invoker clear min mana floor across all 3 layouts and all 3 Shroud reset modes) and sustained boss fights. Reject OOM casts and self-kills.
-- **Earn conditional damage:** Every ailment, Freeze, Combo, Rage, Parried, Armour Break, or overkill bonus must be generated causally in the timeline; zero credit for untracked conditionals.
+- **Simulate the complete steady-state rotation:** Track Mana/Life, Rage (including `0.50s` ICD and WS3 clamping), Glory (including `Keywords.txt:4444` active-instance lockouts), Frenzy, leech limits (`40K` cap, single active instance, Lv82 Pinnacle leech resistance), and finite flask charges causally across **60-pack steady-state** and **Lv68/75 fast-pack** mapping (`>= 50%` Monk clear min mana floor across all 3 layouts and all 3 Shroud reset modes) and sustained boss fights. Reject OOM casts and self-kills.
+- **Earn conditional damage:** Every ailment, Wither stack, Freeze, Combo, Rage, Parried, Armour Break, or overkill bonus must be generated causally in the timeline; zero credit for untracked conditionals.
 
 ## 4. Plan All Ten Stages & Enforce Skill Gem / Lineage Legality
 
-Optimize every act with legal gear, skill bars, quest rewards, passives, and flasks, then recheck each stage on the exact exported choices via [`core/progression.py`](../src/sebbuild_poe2/core/progression.py), [`core/gem_meta.py`](../src/sebbuild_poe2/core/gem_meta.py), [`core/support_families.py`](../src/sebbuild_poe2/core/support_families.py), and [`core/validators.py`](../src/sebbuild_poe2/core/validators.py).
+Optimize every act with legal gear, skill bars, 7-choice quest rewards (`core/campaign_choices.py`), exact global passive trees (`core/exact_tree_solver.py`), and flasks, then recheck each stage on the exact exported choices via [`core/progression.py`](../src/sebbuild_poe2/core/progression.py), [`core/gem_meta.py`](../src/sebbuild_poe2/core/gem_meta.py), [`core/support_families.py`](../src/sebbuild_poe2/core/support_families.py), and [`core/validators.py`](../src/sebbuild_poe2/core/validators.py).
 
 | Transition | Respec Allowance |
 | --- | --- |
@@ -49,9 +50,9 @@ Optimize every act with legal gear, skill bars, quest rewards, passives, and fla
 | `Act 6 → Early` and `Early → Mid` | At most `10` total respec points (`removals + travel flips`) |
 | `Mid → Late` and `Late → Chase` | No project cap |
 
-- **Hard Base 9 Skill Gem Slots Budget (`BASE_SKILL_GEM_SLOTS = 9`):** Every character starts with `9` Skill Gem slots (`CalcSetup.lua:1026`, `CalcPerform.lua:3946`, `Classes/SkillsTab.lua:1899-1941`). Ascendancy- and item/weapon-granted skills are free (bound via `source="Item:..."` in PoB2 XML), Meta-socketed child gems (such as a Curse inside `Blasphemy`) share 1 slot with their host, each equipped `Unset Ring` grants `+1` (`Data/Bases/ring.lua:97`), and Gemling Legionnaire `Augmented Flesh` grants `+2` (`TreeData/1_0/tree.lua:58488`).
+- **Hard Base 9 Skill Gem Slots Budget (`BASE_SKILL_GEM_SLOTS = 9`):** Every character starts with `9` Skill Gem slots (`CalcSetup.lua:1026`, `CalcPerform.lua:3946`, `Classes/SkillsTab.lua:1899-1941`). Ascendancy- and item/weapon-granted skills are free (bound via `source="Item:..."` when item-granted in PoB2 XML), Meta-socketed child gems (such as a Curse inside `Blasphemy`) share 1 slot with their host, each equipped `Unset Ring` grants `+1` (`Data/Bases/ring.lua:97`), and Gemling Legionnaire `Augmented Flesh` grants `+2` (`TreeData/1_0/tree.lua:58488`).
 - **90/90 GGPK Lineage `Limit: 1` & Per-Skill `gemFamily` Exclusion:** Every Lineage support in PoE2 1.0 (`90/90` `is_lineage=True` in `core/gem_meta.py`) is limited to `1` copy per distinct Lineage name across the entire character (`Keywords.txt:1924`), and no skill host may socket two supports sharing a GGPK `gemFamily`.
-- **Full tree & gear legality:** Apply class `overridePairs` from [`tree-1.0.0.json`](../data/reference/tree-1.0.0.json) before routing. Check connectivity on every active weapon set, jewel-enabled disconnected node costs, zero self-equipping attribute chains, global support attribute caps, resistance penalties, and host-grouped Spirit reservations.
+- **Full tree & gear legality:** Apply class `overridePairs` from [`tree-1.0.0.json`](../data/reference/tree-1.0.0.json) before routing. Enforce all `15` regular `unlockConstraint` gated nodes (`TreeGraph.unlock_prereqs`), connectivity on every active weapon set, jewel-enabled disconnected node costs, zero self-equipping attribute chains, global support attribute caps, resistance penalties, and host-grouped Spirit reservations.
 
 ## 5. Price the Gear a Player Will Equip
 
@@ -64,52 +65,52 @@ Published Mid and Late builds target **`6 Div`** and **`25 Div`** respectively f
 | Late (`Lv95`) | `<= 25 Div` total | Realistic T2/T3 rolls; `Lv20` base gems, affordable Lineage supports, `<= 3`-mod rares |
 | Chase (`Lv98`) | `500+ Div` | Selective high-tier rolls, `Lv21` corrupted gems, premium supports, chase uniques/jewels |
 
-Use identical literal items for simulation and export, enforcing [`core/roll_policy.py`](../src/sebbuild_poe2/core/roll_policy.py), [`core/jewel_engine.py`](../src/sebbuild_poe2/core/jewel_engine.py), and [`core/special_variants.py`](../src/sebbuild_poe2/core/special_variants.py). Act 1 uses `0` jewels; Acts 2–6 allow 1-desired-mod rare jewels on allocated sockets.
+Use identical literal items for simulation and export, enforcing [`core/roll_policy.py`](../src/sebbuild_poe2/core/roll_policy.py), [`core/gear_attributes.py`](../src/sebbuild_poe2/core/gear_attributes.py), [`core/jewel_engine.py`](../src/sebbuild_poe2/core/jewel_engine.py), and [`core/special_variants.py`](../src/sebbuild_poe2/core/special_variants.py). Act 1 uses `0` jewels; Acts 2–6 allow 1-desired-mod rare jewels on allocated sockets.
 
 ## 6. Search, Verify & Export (Including In-Game `.build` Guide Standard)
 
-1. **Challenge the winner honestly:** Screen cheap legality/budget failures first, deduplicate equivalent loadouts, and evaluate finalists under the full discrete-event rotation and two-phase [`core/fun_comfort.py`](../src/sebbuild_poe2/core/fun_comfort.py) contract. Report standard boss, high-resistance Expedition boss, and pack clear separately using [ASSUMPTIONS.md](ASSUMPTIONS.md).
+1. **Challenge the winner honestly:** Screen cheap legality/budget failures first, solve passive trees globally over all `4,282` reachable nodes via `core/exact_tree_solver.py`, deduplicate equivalent loadouts, and evaluate finalists under the full discrete-event rotation and two-phase [`core/fun_comfort.py`](../src/sebbuild_poe2/core/fun_comfort.py) contract. Report standard boss, high-resistance Expedition boss, and pack clear separately using [ASSUMPTIONS.md](ASSUMPTIONS.md).
 2. **Verify mechanics from Priority-1 datamines:** Consult [DATAMINE_INDEX.md](DATAMINE_INDEX.md), local PoE2DB stat blocks + `1.0.0+` version histories, and GGPK tables before official patch notes or PoB2 calculation scripts.
 3. **In-Game `.build` Top-Left Guide & PoB `<Notes>` Standard:**
    Every `.build` stage `description` MUST follow this structured row layout (validated in `tests/test_builds_integrity.py`) so players see only high-signal guidance that the BuildPlanner UI does not already display elsewhere:
    - **Row order (show optional rows ONLY when relevant to that stage):**
-     1. **`Quest:` / `任務：`** *(Gold — **Acts 2, 3, 4 ONLY**, where permanent pickable quest choices exist)*: Write the **complete verbatim in-game bonus text only** (zero quest/zone names, zero non-choice rewards such as `+30/+40 Spirit`, `+20 Life`, `+5% Life`, `+10% Res`, or Ascendancy points). Omit entirely on Acts 1, 5, 6 and Endgame.
+     1. **`Quest:` / `任務：`** *(Gold — **Acts 2, 3, 4 ONLY**, where permanent pickable quest choices exist; generated directly by `core/campaign_choices.py`)*: Write the **complete verbatim in-game bonus text only** (zero quest/zone names, zero non-choice rewards such as `+30/+40 Spirit`, `+20 Life`, `+5% Life`, `+10% Res`, or Ascendancy points). Omit entirely on Acts 1, 5, 6 and Endgame.
      2. **`Anoint:` / `塗油：`** *(Gold — **Endgame ONLY**)*: Amulet anoint notable name (plus Weapon Mastery I/II on dual-mastery archetypes).
-     3. **`Transition:` / `轉型：`** *(Gold — **Jump stages ONLY**)*: Prerequisites to buy/equip before swapping or respeccing (e.g., `+35 Spirit Solar Amulet before dropping Grace`, `~41 pts respec`).
+     3. **`Transition:` / `轉型：`** *(Gold — **Jump stages ONLY**)*: Prerequisites to buy/equip before swapping or respeccing (including any Ascendancy Trial respec and approximate point count).
      4. **`Clear:` / `清怪：`** *(Light Blue EN / Red zh-TW)*: Mapping loop + how to finish tanky rares.
      5. **`Boss:` / `打王：`** *(Orange EN / Green zh-TW)*: Boss rotation + exact Glory / Darkness / Combo burst thresholds.
      6. **`Set I:` / `Set II:` / `Set III:` / `Set I+II:`** *(Red / Green / Gold / Light Blue — **Multi-set stages ONLY**)*: Weapon in each set + **complete, unambiguous assignment of every skill on the bar** so ticking Skills-panel checkboxes has zero guesswork. Omit completely on single-weapon-set stages.
      7. **`Caution:` / `注意：`** *(Dedicated warning row, Orange/Red)*: Build-breaking pitfalls (e.g., `Keep Shroud at Lv1`, `Never weapon-swap while holding 8 Combo`, `Berserk idle life drain`, `Roll-cancel Worldcutter during slams`).
    - **Always exclude:** `Spirit:` / `Auras:` / `精魂` reservation lists (already shown in the Skills/Spirit Gems panel), non-choice campaign rewards, single-set weapon lines, gear stat lists (already on item hover tooltips), stray HTML closing tags, and internal simulator jargon (`median 75%`, `0-OOM`, `earned Grasp`, `unmodeled`).
-   - **Canonical examples (EN & zh-TW):**
+   - **Canonical examples (EN & zh-TW from committed `main @ 4cfd836` `.build` packs):**
      ```text
-     # Single-set campaign stage with pickable quest bonus (Invoker Act 3, EN)
+     # Single-set campaign stage with pickable quest bonus (Monk Act 3, EN)
      Quest: 25% increased Mana Regeneration Rate
      Clear: Shroud -> Blade of Night; finish rares with Shadow Assault
-     Boss: Shroud -> (Ethereal Knives optional) -> Shadow Assault
+     Boss: Freezing Mark -> Shroud -> (Ethereal Knives optional) -> Shadow Assault
      Caution: Keep Shroud at Lv1 (leveling causes map Mana stalls)
 
-     # Multi-set endgame stage (Invoker Chase, EN)
-     Anoint: Stormbreaker
-     Transition: Buy Chase gear & jewels before respeccing (~57 pts)
-     Clear: Shroud -> Blade of Night; switch to Shadow Assault on tanky rares
-     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault (Whirling Blades for Glory)
-     Set I (Dual Hexed Blades): Shadow Assault, Blade of Night, Whirling Blades
-     Set II (Belmund's Bane): Batwing Brume
-     Set I+II: Shroud, Eclipse, Unbound Avatar, Grim Bargain, Herald of Thunder, Elemental Conflux, Mana Remnants
-     Caution: Keep Shroud at Lv1; cap Herald of Thunder at Lv12 (swap to Wind Dancer for more Evasion)
+     # Multi-set endgame stage (Monk Chase — CI Acolyte of Chayula, EN)
+     Anoint: Empowering Remnants
+     Transition: Buy Chase gear & jewels before respeccing (~75 pts; respec Ascendancy to Acolyte of Chayula)
+     Clear: Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares
+     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault
+     Set I (Spectral Kris (MH) + Hexed Blade (OH)):
+     Set II (Same Spectral Kris (MH) + Hexed Blade (OH) locked): Shadow Assault
+     Set I+II: Blade of Night, Whirling Blades, Blade Vortex, Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Withering Presence, Mana Remnants
+     Caution: Keep Shroud at Lv1
 
      # Multi-set endgame stage (Master at Arms Late, zh-TW)
      塗油：精準果斷｜武器專精：I 毀滅／II 惡意
-     轉型：備妥雙綠牙、潛能之戒與滿抗再洗點進後期
+     轉型：備妥雙綠牙、潛能之戒與滿抗再洗點轉入後期
      清怪：有狂怒球放剔骨，無球用風切突刺補球；難打精英再按套裝 III 綠牙交鋒
      打王：套裝 III 綠牙交鋒命中 → 切套裝 II 旋風斬滿 8 連擊 → 沙塵斬 → 煉獄戰吼 → 滅世天切
-     套裝 I（雙手劍）：剔骨、風切突刺
+     套裝 I（雙手劍）：風切突刺、剔骨
      套裝 II（雙手劍）：滅世天切、旋風斬、沙塵斬、煉獄戰吼
-     套裝 III（雙綠牙）：綠牙交鋒｜全套裝：鮮血之捷、戰爭之旗、狂戰
+     套裝 III（雙綠牙）：交鋒｜全套裝：鮮血之捷、戰爭之旗、狂戰
      注意：集滿連擊後嚴禁切換武器（切武連擊歸零）；滿 50 榮耀放戰旗；狂戰盛怒未流失時會持續扣血
      ```
 4. **Verify exports before sharing:**
-   - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings (item-granted skills bound cleanly), quest choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
+   - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings, all 7 quest `<Input>` choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
    - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, compliant in-game guides, and shared [`core/stage_pack.py`](../src/sebbuild_poe2/core/stage_pack.py) cross-pack invariant audits.
-   - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs.
+   - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs (`main @ 4cfd836` is published live at `31c67` and `31c68`).
