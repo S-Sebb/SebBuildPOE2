@@ -2075,3 +2075,435 @@ def propagate_nested_stage_swap(
             return None
         prev_k = k
     return tc
+
+
+# ===========================================================================
+# 9. Shared Jewel-Socket Relocation & Attribute-Snake Branch-Exchange Primitives
+# ===========================================================================
+
+
+def remap_jewel_loadout_sockets(
+    jewel_loadout: Sequence[Mapping[str, object]] | None,
+    old_base: set[str],
+    new_base: set[str],
+    *,
+    jewel_nodes: set[str] | frozenset[str],
+    has_disconnected: bool = False,
+    radius_validator: Callable[[Mapping[str, object], str, str], bool] | None = None,
+) -> list[dict] | None:
+    """Remap occupied jewel sockets when a branch/socket exchange relocates sockets cleanly.
+
+    Returns ``None`` if socket counts differ, a ``controlled_metamorphosis`` socket required by
+    ``disconnected_nodes`` would be dropped, or ``radius_validator(jewel, old_sock, new_sock)`` rejects
+    a moved radius jewel.
+    """
+    import copy
+
+    jws = [copy.deepcopy(dict(jw)) if isinstance(jw, Mapping) else copy.deepcopy(jw) for jw in (jewel_loadout or ())]
+    old_socks = old_base & set(jewel_nodes)
+    new_socks = new_base & set(jewel_nodes)
+    dropped = sorted(old_socks - new_socks, key=int)
+    added = sorted(new_socks - old_socks, key=int)
+    if not dropped and not added:
+        return jws
+    if len(dropped) != len(added):
+        return None
+    if has_disconnected:
+        for jw in jws:
+            if (
+                isinstance(jw, dict)
+                and str(jw.get("family") or "") == "controlled_metamorphosis"
+                and str(jw.get("socket_nid") or "") in dropped
+            ):
+                return None
+    mapping = dict(zip(dropped, added, strict=True))
+    for jw in jws:
+        if isinstance(jw, dict):
+            old_sid = str(jw.get("socket_nid") or "")
+            if old_sid in mapping:
+                new_sid = mapping[old_sid]
+                if radius_validator is not None and not radius_validator(jw, old_sid, new_sid):
+                    return None
+                jw["socket_nid"] = new_sid
+    return jws
+
+
+def peel_socket_tail(
+    base: set[str],
+    old_sock: str,
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    jewel_nodes: set[str] | frozenset[str],
+    attr_nodes: set[str] | frozenset[str],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    is_empty_node_fn: Callable[[str], bool] | None = None,
+    peel_mode: Literal["travel", "branch"] = "travel",
+) -> set[str]:
+    """Remove ``old_sock`` and ONLY its dedicated upstream branch from ``base`` (never unrelated leaves).
+
+    - ``peel_mode="travel"``: walk upstream from ``old_sock``, peeling newly-orphaned Attribute/empty nodes.
+    - ``peel_mode="branch"``: walk upstream from ``old_sock``, peeling the entire dedicated degree-1 spur up
+      to the first junction.
+    """
+    rest = set(base) - {old_sock}
+    frontier = [nb for nb in adj.get(old_sock, ()) if nb in rest]
+    while frontier:
+        nxt_f: list[str] = []
+        full_r = rest | {root}
+        for u in frontier:
+            if u not in rest or u in jewel_nodes or u == root:
+                continue
+            nd = raw_nodes.get(u) or {}
+            if nd.get("isKeystone") or nd.get("ascendancyName") or nd.get("ascendancyId"):
+                continue
+            deg = sum(1 for w in adj.get(u, ()) if w in full_r)
+            if deg > 1:
+                continue
+            is_empty = is_empty_node_fn(u) if is_empty_node_fn is not None else (not nd.get("stats"))
+            if peel_mode == "branch" or u in attr_nodes or is_empty:
+                rest.remove(u)
+                nxt_f.extend(w for w in adj.get(u, ()) if w in rest)
+        frontier = nxt_f
+    return rest
+
+
+def find_attr_snake_cuts(
+    base: set[str],
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    attr_nodes: set[str] | frozenset[str],
+    jewel_nodes: set[str] | frozenset[str],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    locked_sockets: set[str] | frozenset[str] = frozenset(),
+    min_tail: int = 5,
+    max_tail: int = 18,
+    min_attr: int = 4,
+    limit: int = 6,
+) -> list[tuple[set[str], list[str]]]:
+    """Find heavy Attribute travel snakes (cut-bridges) containing <= 1 unlocked jewel socket.
+
+    Returns ``[(rest_set, dropped_sockets), ...]`` sorted by ``(n_attr_dropped, len_dropped)`` descending
+    so multi-node Attribute travel snakes are cut atomically.
+    """
+    out: list[tuple[int, int, set[str], list[str]]] = []
+    seen_tails: set[frozenset[str]] = set()
+    for a in sorted(base & set(attr_nodes), key=int):
+        rest_try = base - {a}
+        seen = {root}
+        stack = [root]
+        while stack:
+            u = stack.pop()
+            for w in adj.get(u, ()):
+                if w in rest_try and w not in seen:
+                    seen.add(w)
+                    stack.append(w)
+        tail = base - seen
+        if not (min_tail <= len(tail) <= max_tail):
+            continue
+        t_socks = sorted(tail & set(jewel_nodes), key=int)
+        if len(t_socks) > 1 or (set(t_socks) & set(locked_sockets)):
+            continue
+        if any((raw_nodes.get(x) or {}).get("isKeystone") for x in tail):
+            continue
+        n_attr_t = sum(1 for x in tail if x in attr_nodes)
+        if n_attr_t < min_attr:
+            continue
+        fk = frozenset(tail)
+        if fk in seen_tails:
+            continue
+        seen_tails.add(fk)
+        out.append((n_attr_t, len(tail), base - tail, t_socks))
+    out.sort(key=lambda x: (-x[0], -x[1]))
+    return [(r, s) for _, _, r, s in out[:limit]]
+
+
+def find_removable_branch_subtrees(
+    cur_set: set[str],
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    nodes_meta: Mapping[str, Mapping[str, object]],
+    attr_nodes: set[str] | frozenset[str],
+    jewel_nodes: set[str] | frozenset[str],
+    protected_non_sockets: set[str] | frozenset[str] = frozenset(),
+    removable_sockets: set[str] | frozenset[str] = frozenset(),
+    min_size: int = 2,
+    max_size: int = 12,
+    require_clean_hygiene: bool = True,
+) -> list[tuple[str, set[str], set[str], int]]:
+    """Enumerate clean removable subtrees cut at any non-protected node ``u`` with <= 1 movable socket.
+
+    Returns ``[(cut_node, subtree_nodes, sockets_in_subtree, n_attr_in_subtree), ...]``.
+    """
+    from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene
+
+    s_root = cur_set | {root}
+    all_socks_in_cur = cur_set & set(jewel_nodes)
+    keystones_in_cur = {n for n in cur_set if (nodes_meta.get(n) or {}).get("isKeystone")}
+    hard_prot = set(protected_non_sockets) | keystones_in_cur
+    attr_set = set(attr_nodes)
+    rem_socks = set(removable_sockets)
+
+    subtrees_by_cut: list[tuple[str, set[str], set[str], int]] = []
+    seen_sub: set[frozenset[str]] = set()
+    for u in sorted(cur_set - hard_prot, key=int):
+        rem_g = s_root - {u}
+        vis = {root}
+        q = [root]
+        for x in q:
+            for nb in adj.get(x, ()):
+                if nb in rem_g and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        sub = (rem_g - vis) | {u}
+        if not (min_size <= len(sub) <= max_size) or (sub & hard_prot):
+            continue
+        fsub = frozenset(sub)
+        if fsub in seen_sub:
+            continue
+        seen_sub.add(fsub)
+        socks_in_sub = sub & all_socks_in_cur
+        if socks_in_sub and not socks_in_sub.issubset(rem_socks):
+            continue
+        if len(socks_in_sub) > 1:
+            continue
+        base_rem = cur_set - sub
+        if require_clean_hygiene and not audit_attribute_node_hygiene(base_rem, adj, nodes_meta, root=root).is_clean:
+            continue
+        n_attr_sub = len(sub & attr_set)
+        subtrees_by_cut.append((u, sub, socks_in_sub, n_attr_sub))
+    return subtrees_by_cut
+
+
+def find_leaf_spurs(
+    base: set[str],
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    jewel_nodes: set[str] | frozenset[str],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    min_len: int = 3,
+    max_len: int = 7,
+) -> list[set[str]]:
+    """Extract linear non-jewel, non-keystone degree-1 spurs of length ``min_len..max_len`` from ``base``."""
+    full = base | {root}
+    deg = {n: sum(1 for w in adj.get(n, ()) if w in full) for n in base}
+    spur_roots = [
+        n
+        for n in sorted(base, key=int)
+        if deg[n] == 1 and n not in jewel_nodes and n != root and not (raw_nodes.get(n) or {}).get("isKeystone")
+    ]
+    spurs: list[set[str]] = []
+    seen_spurs: set[frozenset[str]] = set()
+    for leaf in spur_roots:
+        chain: set[str] = {leaf}
+        cur = leaf
+        while len(chain) < max_len:
+            nbs = [w for w in adj.get(cur, ()) if w in base and w not in chain]
+            if len(nbs) != 1:
+                break
+            nxt = nbs[0]
+            if (
+                nxt in jewel_nodes
+                or nxt == root
+                or (raw_nodes.get(nxt) or {}).get("isKeystone")
+                or deg.get(nxt, 0) != 2
+            ):
+                break
+            chain.add(nxt)
+            cur = nxt
+        if len(chain) >= min_len:
+            fk = frozenset(chain)
+            if fk not in seen_spurs:
+                seen_spurs.add(fk)
+                spurs.append(chain)
+    return spurs
+
+
+def bfs_shortest_paths_to_targets(
+    base_nodes: set[str],
+    target_ids: set[str],
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    nodes_meta: Mapping[str, Mapping[str, object]],
+    jewel_nodes: set[str] | frozenset[str] = frozenset(),
+    forbidden: set[str] | frozenset[str] = frozenset(),
+    max_hops: int = 8,
+    include_root: bool = True,
+    allow_target_jewel: bool = False,
+    allow_node_fn: Callable[[str], bool] | None = None,
+) -> dict[str, list[str]]:
+    """Multi-source BFS shortest paths from ``base_nodes`` (optionally ``| {root}``) to ``target_ids``.
+
+    Never traverses ascendancy, keystone, mastery, forbidden, or intermediate jewel-socket nodes.
+    """
+    if not target_ids or max_hops <= 0:
+        return {}
+    sources = (base_nodes | {root}) if include_root else set(base_nodes)
+    parent: dict[str, str | None] = {u: None for u in sources}
+    depth: dict[str, int] = {u: 0 for u in sources}
+    q: deque[str] = deque(sorted(sources, key=int))
+    found: dict[str, list[str]] = {}
+    while q and len(found) < len(target_ids):
+        u = q.popleft()
+        du = depth[u]
+        if du >= max_hops:
+            continue
+        for nb in sorted(adj.get(u, ()), key=int):
+            if nb in parent or nb in forbidden or nb == root:
+                continue
+            nd = nodes_meta.get(nb) or {}
+            if nd.get("ascendancyName") or nd.get("ascendancyId") or nd.get("isKeystone") or nd.get("isMastery"):
+                continue
+            is_tgt = nb in target_ids
+            if not is_tgt:
+                if nb in jewel_nodes:
+                    continue
+                if allow_node_fn is not None and not allow_node_fn(nb):
+                    continue
+            elif not allow_target_jewel and nb in jewel_nodes:
+                continue
+            parent[nb] = u
+            depth[nb] = du + 1
+            if is_tgt:
+                path: list[str] = []
+                cur_p: str | None = nb
+                while cur_p is not None and cur_p not in sources:
+                    path.append(cur_p)
+                    cur_p = parent[cur_p]
+                path.reverse()
+                found[nb] = path
+            if nb not in jewel_nodes:
+                q.append(nb)
+    return found
+
+
+def generate_socket_relocation_and_branch_swaps(
+    cur_set: set[str],
+    budget: int,
+    *,
+    root: str,
+    adj: Mapping[str, Iterable[str]],
+    nodes_meta: Mapping[str, Mapping[str, object]],
+    attr_nodes: set[str] | frozenset[str],
+    jewel_nodes: set[str] | frozenset[str],
+    pack_fn: Callable[[set[str], int, frozenset[str]], Sequence[set[str]]],
+    protected_non_sockets: set[str] | frozenset[str] = frozenset(),
+    removable_sockets: set[str] | frozenset[str] = frozenset(),
+    forbidden: frozenset[str] = frozenset(),
+    max_branch_size: int = 12,
+    max_socket_hops: int = 4,
+    limit: int = 24,
+    radius_validator: Callable[[str, str], bool] | None = None,
+    unlock_constraint_fn: Callable[[set[str]], bool] | None = None,
+) -> list[tuple[set[str], dict[str, str], str]]:
+    """Shared jewel-socket relocation + multi-node Attribute-branch exchange generator.
+
+    Combines:
+      A) Cutting a clean branch containing 1 movable socket, finding closer unallocated sockets via BFS
+         (with optional ``radius_validator(s_old, s_new)``), enforcing Attribute-node hygiene and optional
+         ``unlockConstraint`` legality, and packing freed points via ``pack_fn(after_sock, rem_pts, blocked)``.
+      B) Cutting a 3..``max_branch_size`` non-socket branch containing >=2 Attribute travel nodes and
+         repacking strictly fewer Attribute nodes via ``pack_fn``.
+    """
+    from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene
+
+    attr_set = set(attr_nodes)
+    jewel_set = set(jewel_nodes)
+    out: list[tuple[set[str], dict[str, str], str]] = []
+    seen_out: set[tuple[frozenset[str], tuple[tuple[str, str], ...]]] = set()
+
+    subtrees_by_cut = find_removable_branch_subtrees(
+        cur_set,
+        root=root,
+        adj=adj,
+        nodes_meta=nodes_meta,
+        attr_nodes=attr_set,
+        jewel_nodes=jewel_set,
+        protected_non_sockets=protected_non_sockets,
+        removable_sockets=removable_sockets,
+        min_size=2,
+        max_size=max_branch_size,
+        require_clean_hygiene=True,
+    )
+
+    # A) Jewel-socket relocation
+    sock_cuts = [row for row in subtrees_by_cut if len(row[2]) == 1]
+    sock_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
+    for _u, drop_sub, socks_in_sub, n_attr_drop in sock_cuts:
+        s_old = next(iter(socks_in_sub))
+        base_rem = cur_set - drop_sub
+        open_socks = {s for s in jewel_set if s not in base_rem and s != s_old and s not in forbidden}
+        sock_paths_map = bfs_shortest_paths_to_targets(
+            base_rem,
+            open_socks,
+            root=root,
+            adj=adj,
+            nodes_meta=nodes_meta,
+            jewel_nodes=jewel_set,
+            forbidden=forbidden | {s_old},
+            max_hops=max_socket_hops,
+            include_root=False,
+            allow_target_jewel=True,
+        )
+        near_socks: list[tuple[int, str, list[str]]] = [
+            (len(path), s_new, path)
+            for s_new, path in sock_paths_map.items()
+            if len(path) < len(drop_sub) and (radius_validator is None or radius_validator(s_old, s_new))
+        ]
+        near_socks.sort(key=lambda item: (item[0], int(item[1])))
+        for plen, s_new, spath in near_socks[:3]:
+            after_sock = base_rem | set(spath)
+            if not audit_attribute_node_hygiene(after_sock, adj, nodes_meta, root=root).is_clean:
+                continue
+            rem_pts = budget - len(after_sock)
+            packed = pack_fn(after_sock, rem_pts, forbidden | frozenset(drop_sub))
+            for nxt in packed:
+                if len(nxt) != budget:
+                    continue
+                if unlock_constraint_fn is not None and not unlock_constraint_fn(nxt):
+                    continue
+                remap = {s_old: s_new}
+                k_sig = (frozenset(nxt), tuple(sorted(remap.items())))
+                if k_sig not in seen_out:
+                    seen_out.add(k_sig)
+                    out.append(
+                        (
+                            nxt,
+                            remap,
+                            f"relocate_socket:{s_old}->{s_new}(drop={len(drop_sub)}/attr={n_attr_drop},sock_hops={plen})",
+                        )
+                    )
+                    if len(out) >= limit:
+                        return out
+
+    # B) Multi-node non-socket Attribute-branch exchange
+    branch_cuts = [row for row in subtrees_by_cut if len(row[2]) == 0 and len(row[1]) >= 3 and row[3] >= 2]
+    branch_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
+    for _u, drop_sub, _, n_attr_drop in branch_cuts[:6]:
+        base_rem = cur_set - drop_sub
+        packed = pack_fn(base_rem, len(drop_sub), forbidden | frozenset(drop_sub))
+        for nxt in packed:
+            if len(nxt) != budget:
+                continue
+            if unlock_constraint_fn is not None and not unlock_constraint_fn(nxt):
+                continue
+            n_attr_new = len((nxt - base_rem) & attr_set)
+            if n_attr_new >= n_attr_drop:
+                continue
+            k_sig = (frozenset(nxt), ())
+            if k_sig not in seen_out:
+                seen_out.add(k_sig)
+                out.append(
+                    (
+                        nxt,
+                        {},
+                        f"branch_exchange:drop={len(drop_sub)}(attr={n_attr_drop}->{n_attr_new})",
+                    )
+                )
+                if len(out) >= limit:
+                    return out
+    return out

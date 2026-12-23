@@ -18,6 +18,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping, Sequence
 
+from sebbuild_poe2.core import campaign_choices as CC
 from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
@@ -5276,79 +5277,17 @@ def _inject_pob2_campaign_config(
     karui_lesson: str = "kaom",
     campaign_choices: M.CampaignChoices | Mapping[str, object] | None = None,
 ) -> str:
-    """Emit native PoB2 `<ConfigSet>` quest choice `<Input>` entries alongside `resistancePenalty="-60"`.
-
-    PoB2 (`ConfigOptions.lua:75-105`, `Data/QuestRewards.lua`) ALREADY enables fixed campaign rewards by default
-    (Beira +10% Cold, Garukhan +10% Light, Blackjaw +10% Fire, Candlemass +20 Life, Silent Hall +5% Mana,
-    Molten Shrine +5% Life, +100 Spirit). Emitting ALL 7 selectable campaign choices via native PoB2
-    `<Input name="quest..." string="..." />` applies every choice EXACTLY ONCE with zero double-counting
-    and leaves Seven Pillars / Expedition Boons unset (`None`).
-    """
+    """Emit native PoB2 `<ConfigSet>` quest choice `<Input>` entries alongside `resistancePenalty="-60"`."""
     cc = v4.resolve_campaign_choices(
         campaign_choices,
         karui_lesson=(None if campaign_choices is not None else karui_lesson),
     )
-    medallion_choice = (
-        "30% increased Charm Charges Gained\n\t+1 Charm Slot"
-        if cc.clan_relic == "kabala"
-        else "30% increased Charm Effect Duration\n\t+1 Charm Slot"
+    return CC.inject_pob2_campaign_config_xml(
+        pob_xml,
+        cc,
+        tattoo_order=("tawhoa", "tasalio", "ngamahu"),
+        overwrite_existing=False,
     )
-    venom_choice = {
-        "stone": "25% increased Stun Threshold",
-        "veil": "30% increased Elemental Ailment Threshold",
-        "clarity": "25% increased Mana Regeneration Rate",
-    }[cc.venom_draught]
-    karui_choice = (
-        "30% increased Global Armour, Evasion and Energy Shield"
-        if cc.karui_lesson == "kaom"
-        else (
-            "+15% of Armour also applies to Elemental Damage\n"
-            "\tGain Deflection Rating equal to 12% of Evasion Rating\n"
-            "\t12% faster start of Energy Shield Recharge"
-        )
-    )
-    tawhoa_choice = "+5 to Dexterity" if cc.tattoo_tawhoa == "dex" else "+5% to Lightning Resistance"
-    tasalio_choice = "+5 to Intelligence" if cc.tattoo_tasalio == "int" else "+5% to Cold Resistance"
-    ngamahu_choice = "+5 to Strength" if cc.tattoo_ngamahu == "str" else "+5% to Fire Resistance"
-    goddess_choice = (
-        "30% increased Life Recovery from Flasks"
-        if cc.goddess_of_justice == "life_flask"
-        else "30% increased Mana Recovery from Flasks"
-    )
-    quest_inputs = (
-        ("questAct 2Valley of the TitansMedallion", medallion_choice),
-        ("questAct 3Venom CryptsVenom Draught", venom_choice),
-        ("questAct 4Eye of HinekoraTribal Medicine", karui_choice),
-        ("questAct 4Halls Of The DeadTawhoa's Test", tawhoa_choice),
-        ("questAct 4Halls Of The DeadTasalio's Test", tasalio_choice),
-        ("questAct 4Halls Of The DeadNgamahu's Test", ngamahu_choice),
-        ("questAct 4Abandoned PrisonGoddess of Justice", goddess_choice),
-    )
-    root = ET.fromstring(pob_xml)
-    cfg_set = root.find("./Config/ConfigSet")
-    if cfg_set is not None:
-        existing_names = {el.attrib.get("name") for el in cfg_set.findall("Input")}
-        for qname, qval in quest_inputs:
-            if qname not in existing_names:
-                ET.SubElement(cfg_set, "Input", name=qname, string=qval)
-    xml_out = ET.tostring(root, encoding="unicode")
-    # PoB2 `runtime/lua/xml.lua:9-15` strips numeric XML entities (`&#10;`, `&#09;`, `&#9;`), which breaks
-    # multiline quest option matching against `Data/QuestRewards.lua:65,167` `ctrl.list`. Restore literal
-    # `\n` and `\t` strictly inside `<Input name="quest..." ... />` tags after final ET serialization.
-    xml_out = re.sub(
-        r'(<Input\b[^>]*\bname="quest[^"]*"[^>]*/>)',
-        lambda m: (
-            m.group(1)
-            .replace("&#10;", "\n")
-            .replace("&#x0a;", "\n")
-            .replace("&#x0A;", "\n")
-            .replace("&#09;", "\t")
-            .replace("&#9;", "\t")
-            .replace("&#x09;", "\t")
-        ),
-        xml_out,
-    )
-    return xml_out
 
 
 _MAA_WS1_MASTERY_NIDS: tuple[str, ...] = ("49122", "32805")
@@ -5908,46 +5847,9 @@ def _build_stage_guide_zh(
         campaign_choices if campaign_choices is not None else ((end_r or {}).get("campaign_choices")),
         karui_lesson=("kaom" if "岡姆" in karui_act4_zh else ("rakiata" if "萊基亞塔" in karui_act4_zh else None)),
     )
-    if snum == 2:
-        _act2_zh = (
-            "+1 護符欄位、增加 30% 護符充能獲取"
-            if _cc_g.clan_relic == "kabala"
-            else "+1 護符欄位、增加 30% 護符效果持續時間"
-        )
-        lines.append(f"{_CLR_GOLD}{{任務：}}{_act2_zh}")
-    elif snum == 3:
-        _act3_zh = {
-            "stone": "增加 25% 暈眩門檻",
-            "veil": "增加 30% 元素異常狀態門檻",
-            "clarity": "增加 25% 魔力回復率",
-        }[_cc_g.venom_draught]
-        lines.append(f"{_CLR_GOLD}{{任務：}}{_act3_zh}")
-    elif snum == 4:
-        karui_b_zh = (
-            "增加 30% 全域護甲、閃避和能量護盾"
-            if _cc_g.karui_lesson == "kaom"
-            else "+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%"
-        )
-        _res_tats = []
-        _attr_tats = []
-        if _cc_g.tattoo_ngamahu == "fire_res":
-            _res_tats.append("火焰")
-        else:
-            _attr_tats.append("+5 力量")
-        if _cc_g.tattoo_tasalio == "cold_res":
-            _res_tats.append("冰冷")
-        else:
-            _attr_tats.append("+5 智慧")
-        if _cc_g.tattoo_tawhoa == "light_res":
-            _res_tats.append("閃電")
-        else:
-            _attr_tats.append("+5 敏捷")
-        _tat_parts = []
-        if _res_tats:
-            _tat_parts.append(f"+5% {'、'.join(_res_tats)}抗性")
-        _tat_parts.extend(_attr_tats)
-        _god_zh = "增加 30% 藥劑的生命恢復" if _cc_g.goddess_of_justice == "life_flask" else "增加 30% 藥劑的魔力恢復"
-        lines.append(f"{_CLR_GOLD}{{任務：}}{karui_b_zh}｜{'、'.join(_tat_parts)}｜{_god_zh}")
+    _quest_zh = CC.format_campaign_quest_guide_line(snum, _cc_g, locale="zh-TW")
+    if _quest_zh:
+        lines.append(f"{_CLR_GOLD}{{任務：}}{_quest_zh}")
 
     # 2. 塗油 & 轉型 (Gold — 終局 ONLY)
     if snum >= 7:
@@ -6810,9 +6712,8 @@ def sync_endgame_with_monotonic_travel(
         karui_lesson=(karui_lesson or L_raw.get("karui_lesson") or "rakiata"),
     )
     eff_karui = eff_cc.karui_lesson
-    _tat_s = 5.0 if eff_cc.tattoo_ngamahu == "str" else 0.0
-    _tat_d = 5.0 if eff_cc.tattoo_tawhoa == "dex" else 0.0
-    _tat_i = 5.0 if eff_cc.tattoo_tasalio == "int" else 0.0
+    _tat_s_i, _tat_d_i, _tat_i_i = CC.campaign_tattoo_attribute_bonuses(eff_cc)
+    _tat_s, _tat_d, _tat_i = float(_tat_s_i), float(_tat_d_i), float(_tat_i_i)
     plan_inputs = []
     for snum, an in stage_node_seq:
         sbar_tmp = stage_skill_bar(snum, raw_end_by_snum.get(snum), campaign_stage=camp_acts_meta.get(snum))

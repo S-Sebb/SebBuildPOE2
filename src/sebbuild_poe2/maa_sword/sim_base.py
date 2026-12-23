@@ -14,6 +14,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 
+from sebbuild_poe2.core import passive_stat_bridge as psb
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import tree_parser as tp
 
@@ -25,20 +26,8 @@ RAW_TREE: dict = tp.load_tree_data()
 RAW_NODES: dict[str, dict] = {str(k): v for k, v in RAW_TREE["nodes"].items() if str(k).isdigit()}
 _clean_stat_text = tp.clean_stat_text
 
-CLASS_BASE_ATTRS: dict[str, tuple[int, int, int]] = {
-    c["name"]: (int(c["base_str"]), int(c["base_dex"]), int(c["base_int"])) for c in RAW_TREE["classes"]
-}
-CLASS_START_NODE: dict[str, str] = {
-    "Warrior": "47175",
-    "Ranger": "50459",
-    "Witch": "54447",
-    "Mercenary": "50986",
-    "Duelist": "50986",
-    "Monk": "44683",
-    "Huntress": "50459",
-    "Sorceress": "54447",
-    "Druid": "47175",
-}
+CLASS_BASE_ATTRS: dict[str, tuple[int, int, int]] = psb.build_class_base_attrs(RAW_TREE)
+CLASS_START_NODE: dict[str, str] = psb.CLASS_START_NODE
 
 
 # Verbatim PoE2 1.0 Infernal Cry base Mana cost per level (GGPK `Data/Skills/act_str.lua:7719-7755`)
@@ -451,297 +440,81 @@ _BASE_STAT_KEYS: tuple[str, ...] = (
     "unwavering_stance",
 )
 
-# Direct 1:1 mappings from core.tree_parser bucket keys -> MAA flat stat dict keys
-_CORE_OFFENCE_MAP: dict[str, str] = {
-    "inc_attack": "inc_attack",
-    "inc_melee": "inc_melee",
-    "inc_sword": "inc_sword",
-    "inc_2h": "inc_2h",
-    "inc_phys": "inc_phys",
-    "inc_phys_per_10_rage": "inc_phys_per_10_rage",
-    "fire_dmg_pct_per_rage": "fire_dmg_pct_per_rage",
-    "inc_fire": "inc_fire",
-    "inc_cold": "inc_cold",
-    "inc_light": "inc_light",
-    "inc_ele": "inc_ele",
-    "inc_ele_attack": "inc_ele_attack",
-    "inc_generic_dmg": "inc_generic_dmg",
-    "inc_dmg_per_5_lowest_attr": "inc_dmg_per_5_lowest_attr",
-    "inc_dmg_per_15_str": "inc_dmg_per_15_str",
-    "inc_chaos": "inc_chaos",
+# MAA-specific stat-key renames on top of `core.passive_stat_bridge.COMMON_BUCKET_KEY_MAPS`
+_MAA_KEY_RENAMES: dict[str, str] = {
     "inc_area": "inc_area_dmg",
-    "inc_empowered": "inc_empowered",
     "inc_dmg_channelling": "inc_channel_dmg",
     "channelling_skill_speed": "inc_channel_skill_speed",
     "attack_speed": "inc_as",
     "skill_speed": "inc_skill_speed",
-    "warcry_speed": "warcry_speed",
-    "warcry_extra_empower": "warcry_extra_empower",
-    "warcry_empower_chance": "warcry_empower_chance",
-    "warcry_min_power": "warcry_min_power",
     "crit_chance_inc": "inc_crit",
     "acc_pct": "inc_acc",
     "acc_flat": "flat_acc",
-    "acc_equal_to_str": "acc_equal_to_str",
-    "acc_equal_to_int": "acc_equal_to_int",
-    "frenzy_dmg_8s": "frenzy_dmg_8s",
-    "frenzy_speed_8s": "frenzy_speed_8s",
-    "dmg_per_recent_warcry": "dmg_per_recent_warcry",
-    "max_rage": "max_rage",
-    "rage_on_melee_hit": "rage_on_melee_hit",
-    "rage_fill_chance_on_hit": "rage_fill_chance_on_hit",
-    "bleed_faster_pct": "bleed_faster_pct",
-    "inc_bleed_dur": "inc_bleed_dur",
-    "aggravate_old_bleed": "aggravate_old_bleed",
-    "ignite_mag_inc": "ignite_mag_inc",
-    "ignite_faster_pct": "ignite_faster_pct",
-    "flammability_mag_inc": "flammability_mag_inc",
-    "ailment_chance_inc": "ailment_chance_inc",
-    "ailment_mag_vs_marked": "ailment_mag_vs_marked",
-    "dmg_per_ele_ailment": "dmg_per_ele_ailment",
-    "inc_dmg_vs_maimed": "inc_dmg_vs_maimed",
-    "inc_dmg_vs_immobilised": "inc_dmg_vs_immobilised",
-    "inc_atk_while_moving": "inc_atk_while_moving",
-    "inc_atk_while_surrounded": "inc_atk_while_surrounded",
-    "inc_dmg_recent_trigger": "inc_dmg_recent_trigger",
-    "inc_dmg_per_combo_consumed": "inc_dmg_per_combo_consumed",
-    "combo_extra_gain_chance": "combo_extra_gain_chance",
-    "inc_atk_per_glory_consumed": "inc_atk_per_glory_consumed",
-    "banner_aura_mag_inc": "banner_aura_mag_inc",
-    "herald_dmg_inc": "herald_dmg_inc",
-    "herald_crit_chance": "herald_crit_chance",
-    "marked_enemy_dmg_taken_inc": "marked_enemy_dmg_taken_inc",
-    "fully_broken_armour_effect_inc": "fully_broken_armour_effect_inc",
     "broken_armour_ele_taken": "fba_increases_fire_taken",
-    "max_impales_add": "max_impales_add",
-    "impale_extra_extract_chance": "impale_extra_extract_chance",
-    "pen_ele": "pen_ele",
-    "pen_fire": "pen_fire",
-    "pen_cold": "pen_cold",
-    "pen_light": "pen_light",
-    "onslaught_on_flask": "onslaught_on_flask",
-    "lucky_hit_dmg_chance": "lucky_hit_dmg_chance",
-    "ready_stance_echo_chance": "ready_stance_echo_chance",
-    "skill_quality_bonus": "skill_quality_bonus",
-    "stun_buildup_inc": "stun_buildup_inc",
-    "immob_buildup_inc": "immob_buildup_inc",
-    "intimidate_on_immobilise_dur": "intimidate_on_immobilise_dur",
-    "intimidate_effect_inc": "intimidate_effect_inc",
     "extra_phys": "extra_phys_all",
-    "extra_fire_all": "extra_fire_all",
-    "extra_cold_all": "extra_cold_all",
-    "extra_light_all": "extra_light_all",
-    "extra_chaos": "extra_chaos",
     "extra_fire": "extra_fire_all",
     "extra_cold": "extra_cold_all",
     "extra_light": "extra_light_all",
     "extra_phys_fire": "extra_fire_from_phys",
     "extra_phys_light": "extra_light_from_phys",
     "extra_phys_chaos": "extra_chaos_from_phys",
-    "gain_ele_as_fire": "gain_ele_as_fire",
-    "gain_ele_as_cold": "gain_ele_as_cold",
-    "gain_ele_as_lightning": "gain_ele_as_lightning",
-    "gain_lightning_as_cold": "gain_lightning_as_cold",
-    "gain_cold_as_lightning": "gain_cold_as_lightning",
-    "gain_cold_as_fire": "gain_cold_as_fire",
-    "gain_fire_as_cold": "gain_fire_as_cold",
-    "gain_fire_as_lightning": "gain_fire_as_lightning",
-    "gain_lightning_as_fire": "gain_lightning_as_fire",
-    "flat_atk_phys_min": "flat_atk_phys_min",
-    "flat_atk_phys_max": "flat_atk_phys_max",
-    "flat_atk_cold_min": "flat_atk_cold_min",
-    "flat_atk_cold_max": "flat_atk_cold_max",
-    "flat_atk_fire_min": "flat_atk_fire_min",
-    "flat_atk_fire_max": "flat_atk_fire_max",
-    "flat_atk_light_min": "flat_atk_light_min",
-    "flat_atk_light_max": "flat_atk_light_max",
-    "flat_atk_chaos_min": "flat_atk_chaos_min",
-    "flat_atk_chaos_max": "flat_atk_chaos_max",
-}
-
-_CORE_BOSS_MAP: dict[str, str] = {
     "cm_boss": "boss_only_crit_dmg",
     "inc_hit_boss": "boss_only_dmg",
     "dmg_vs_rare_unique": "boss_only_dmg",
-    "low_life_enemy_hit_dmg": "low_life_enemy_hit_dmg",
-    "low_life_enemy_crit_dmg": "low_life_enemy_crit_dmg",
-    "glory_per_s_rare_unique": "glory_per_s_rare_unique",
-    "ailment_chance_vs_rare_unique": "ailment_chance_vs_rare_unique",
-    "culling_vs_marked": "culling_vs_marked",
-}
-
-_CORE_CLEAR_MAP: dict[str, str] = {
-    "killed_recently_as": "killed_recently_as",
-    "killed_recently_as_per_kill": "killed_recently_as_per_kill",
-    "killed_recently_as_cap": "killed_recently_as_cap",
-    "killed_recently_ms": "killed_recently_ms",
-    "killed_recently_dmg": "killed_recently_dmg",
-    "killed_recently_aoe": "killed_recently_aoe",
-    "killed_recently_aoe_per_kill": "killed_recently_aoe_per_kill",
-    "killed_recently_aoe_cap": "killed_recently_aoe_cap",
-    "strike_splash": "strike_splash",
-    "opening_blow_dmg": "opening_blow_dmg",
     "mana_on_kill": "mana_on_kill_pct",
-}
-
-_CORE_CONDITIONAL_MAP: dict[str, str] = {
-    "inc_dmg_while_herald": "inc_dmg_while_herald",
-    "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
-    "evasion_if_hit_enemy_recently": "ev_hit_recently",
-    "evasion_if_hit_recently": "ev_been_hit_rec",
-    "armour_if_melee_hit_recently": "armour_if_melee_hit_recently",
-    "evasion_while_moving": "evasion_while_moving",
-    "deflect_rating_while_moving": "deflect_rating_while_moving",
-    "acc_while_moving": "acc_while_moving",
-    "mana_regen_pct_while_moving": "mana_regen_pct_while_moving",
-    "inc_life_regen_rate_while_moving": "inc_life_regen_rate_while_moving",
-    "life_recoup_while_channelling_pct": "life_recoup_while_channelling_pct",
     "crit_multi_while_readied": "readied_crit_dmg",
-    "extra_phys_while_readied": "extra_phys_while_readied",
-    "aoe_while_readied": "aoe_while_readied",
-    "ms_penalty_red_while_readied": "ms_penalty_red_while_readied",
-    "extra_fire_consumed_frenzy": "extra_fire_consumed_frenzy",
-    "extra_light_consumed_frenzy": "extra_light_consumed_frenzy",
-    "extra_cold_consumed_frenzy": "extra_cold_consumed_frenzy",
-    "emp_extra_phys_fire": "emp_extra_phys_fire",
-    "emp_extra_cold": "emp_extra_cold",
-    "crit_dmg_vs_broken_armour": "crit_dmg_vs_broken_armour",
-    "impale_mag_per_extracted_8s": "impale_mag_per_extracted_8s",
-    "rage_on_melee_hit_frenzy_recent": "rage_on_melee_hit_frenzy_recent",
-    "rage_on_life_flask": "rage_on_life_flask",
-    "inc_dmg_while_leeching": "inc_dmg_while_leeching",
-    "ar_ev_while_leeching": "ar_ev_while_leeching",
-    "attack_speed_while_leeching": "attack_speed_while_leeching",
-    "as_per_enemy_within_2m": "as_per_enemy_within_2m",
-    "move_speed_if_mark_recent": "move_speed_if_mark_recent",
-    "aoe_if_stunned_recently": "aoe_if_stunned_recently",
-    "cannot_be_light_stunned_if_stunned_recently": "cannot_be_light_stunned_if_stunned_recently",
-    "max_fire_res_if_supports": "max_fire_res_if_supports",
-    "max_cold_res_if_supports": "max_cold_res_if_supports",
-    "max_light_res_if_supports": "max_light_res_if_supports",
-    "life_pct_if_red_supports": "life_pct_if_red_supports",
-    "mana_pct_if_blue_supports": "mana_pct_if_blue_supports",
-    "move_speed_if_green_supports": "move_speed_if_green_supports",
-    "celestial_concoction": "celestial_concoction",
-}
-
-_CORE_DEFENCE_MAP: dict[str, str] = {
     "life_flat": "flat_life",
     "life_pct": "pct_life",
-    "life_per_dex": "life_per_dex",
     "armour_flat": "flat_armour",
     "armour_pct": "inc_armour",
-    "armour_pct_per_rage": "armour_pct_per_rage",
-    "armour_if_not_hit_recently": "armour_not_been_hit_rec",
     "evasion_flat": "flat_evasion",
     "evasion_pct": "inc_evasion",
-    "evasion_pct_per_10_int": "evasion_pct_per_10_int",
-    "evasion_pct_per_rage": "evasion_pct_per_rage",
     "es_flat": "flat_es",
     "es_pct": "inc_es",
-    "life_to_es_conv_pct": "life_to_es_conv_pct",
-    "ev_to_deflect": "ev_to_deflect",
-    "deflect_rating_inc": "deflect_rating_inc",
-    "deflect_prevent_pct": "deflect_prevent_pct",
-    "deflect_crit_prevent_pct": "deflect_crit_prevent_pct",
-    "reduced_crit_dmg_taken": "reduced_crit_dmg_taken",
-    "enemy_hit_damage_unlucky_chance": "enemy_hit_damage_unlucky_chance",
-    "armour_to_ele": "armour_to_ele",
-    "armour_to_fire": "armour_to_fire",
-    "armour_to_cold": "armour_to_cold",
-    "armour_to_light": "armour_to_light",
-    "armour_to_chaos": "armour_to_chaos",
-    "phys_taken_as_fire": "phys_taken_as_fire",
-    "phys_taken_as_cold": "phys_taken_as_cold",
-    "phys_taken_as_light": "phys_taken_as_light",
-    "phys_taken_as_chaos": "phys_taken_as_chaos",
-    "phys_taken_as_random_ele_pct": "phys_taken_as_random_ele_pct",
-    "ev_as_extra_armour": "ev_as_extra_armour",
-    "armour_per_boots_es": "armour_per_boots_es",
-    "ev_per_glove_armour": "ev_per_glove_armour",
-    "heavy_armour_str_req_pct": "heavy_armour_str_req_pct",
-    "es_to_stun_threshold": "es_to_stun_threshold",
-    "stun_thresh_full_life": "stun_thresh_full_life",
-    "warcry_debilitate": "warcry_debilitate",
-    "marked_enemy_acc_red": "marked_enemy_acc_red",
-    "marked_enemies_no_crit": "marked_enemies_no_crit",
-    "fire_res": "fire_res",
-    "cold_res": "cold_res",
-    "light_res": "light_res",
-    "chaos_res": "chaos_res",
-    "max_fire_res": "max_fire_res",
-    "max_cold_res": "max_cold_res",
-    "max_light_res": "max_light_res",
-    "max_chaos_res": "max_chaos_res",
-}
-
-_CORE_SUSTAIN_MAP: dict[str, str] = {
     "mana_flat": "flat_mana",
     "mana_pct": "pct_mana",
-    "mana_regen_pct": "mana_regen_pct",
-    "mana_recovery_inc": "mana_recovery_inc",
-    "life_regen_flat": "life_regen_flat",
-    "mana_cost_eff": "mana_cost_eff",
-    "mark_mana_cost_eff": "mark_mana_cost_eff",
-    "cost_efficiency": "cost_efficiency",
-    "attack_cost_efficiency": "attack_cost_efficiency",
-    "mana_cost_converted_to_life": "mana_cost_converted_to_life",
-    "spirit_res_eff": "spirit_res_eff",
-    "inc_spirit": "inc_spirit",
-    "herald_res_eff": "herald_res_eff",
-    "life_recoup_pct": "life_recoup_pct",
-    "ele_life_recoup_pct": "ele_life_recoup_pct",
-    "phys_life_recoup_pct": "phys_life_recoup_pct",
-    "phys_prevented_life_recoup_pct": "phys_prevented_life_recoup_pct",
-    "mana_recoup_pct": "mana_recoup_pct",
-    "es_recoup_pct": "es_recoup_pct",
-    "deflected_recoup_life": "deflected_recoup_life",
-    "recoup_speed_pct": "recoup_speed_pct",
-    "faster_es_recharge_start": "faster_es_recharge_start",
     "flask_life_rec_inc": "inc_flask_life_recovery_rate",
-    "flask_duration_inc": "flask_duration_inc",
-    "flask_no_consume_chance": "flask_no_consume_chance",
-    "mana_flask_charges_per_s": "mana_flask_charges_per_s",
-    "life_flask_charges_per_s": "life_flask_charges_per_s",
-    "mana_flask_charges_gained_inc": "mana_flask_charges_gained_inc",
-}
-
-_CORE_UTILITY_MAP: dict[str, str] = {
     "move_speed": "inc_ms",
-    "ms_penalty_red": "ms_penalty_red",
-    "inc_aoe": "inc_aoe",
-    "herald_aoe_inc": "herald_aoe_inc",
-    "warcry_aoe_inc": "warcry_aoe_inc",
     "cdr_inc": "inc_cdr",
-    "warcry_cdr": "warcry_cdr",
     "skill_dur_inc": "inc_skill_dur",
-    "buff_slower_expiry": "buff_slower_expiry",
-    "armour_break_dur_inc": "armour_break_dur_inc",
-    "glory_gen_inc": "glory_gen_inc",
-    "glory_no_consume_chance": "glory_no_consume_chance",
-    "aura_magnitude_inc": "aura_magnitude_inc",
-    "banner_glory_refund_pct": "banner_glory_refund_pct",
-    "charge_retain_chance_pct": "charge_retain_chance_pct",
-    "charge_duration_inc": "charge_duration_inc",
-    "frenzy_extra_gain_chance": "frenzy_extra_gain_chance",
-    "thaumaturgical_dynamism": "thaumaturgical_dynamism",
-    "extra_skill_slots": "extra_skill_slots",
 }
 
-_CORE_ATTR_MAP: dict[str, str] = {
-    "str": "str",
-    "dex": "dex",
-    "int": "int",
-    "pct_attr": "pct_attr",
-    "pct_str": "pct_str",
-    "pct_dex": "pct_dex",
-    "pct_int": "pct_int",
+_MAA_ALLOWED_DOWNSIDES: frozenset[str] = frozenset(
+    {
+        "life_cost_inc",
+        "mana_cost_inc",
+        "minus_chaos_res",
+        "minus_all_elemental_res",
+        "reduced_attack_speed",
+        "reduced_skill_speed",
+        "reduced_movement_speed",
+        "ms_penalty_inc",
+        "reduced_critical_hit_chance",
+        "reduced_damage",
+        "reduced_armour",
+        "reduced_armour_and_evasion_rating",
+        "reduced_armour_evasion_and_energy_shield",
+        "reduced_maximum_life",
+        "reduced_maximum_mana",
+        "reduced_maximum_energy_shield",
+        "reduced_accuracy_rating",
+        "reduced_accuracy_rating_while_moving",
+        "reduced_area_of_effect",
+        "reduced_skill_effect_duration",
+        "reduced_spirit_reservation_efficiency_of_skills",
+        "reduced_attributes",
+        "deflect_dr_penalty",
+        "slower_life_leech_pct",
+        "damage_bypasses_es_pct",
+    }
+)
+
+_MAA_DOWNSIDE_OVERRIDES: dict[str, tuple[tuple[str, float], ...]] = {
+    "ms_penalty_inc": (("ms_penalty_red", -1.0),),
 }
 
 _NAMED_FLAGS: dict[str, str] = {
-    "Subterfuge Mask": "subterfuge_mask",
-    "Spectral Ward": "spectral_ward",
-    "Unwavering Stance": "unwavering_stance",
+    **psb.COMMON_NAMED_FLAGS,
     "Spirit of Daresso": "spirit_of_daresso",
     "Champion of Theopolis": "champ_theopolis",
     "Champion of Sarn": "champ_sarn",
@@ -1021,20 +794,13 @@ def _parse_maa_node_deltas_cached(
     scaled: dict[str, float] = {}
     unscaled: dict[str, float] = {}
 
-    for src_bucket, mapping in (
-        (pn.offence, _CORE_OFFENCE_MAP),
-        (pn.boss, _CORE_BOSS_MAP),
-        (pn.clear, _CORE_CLEAR_MAP),
-        (pn.conditionals, _CORE_CONDITIONAL_MAP),
-        (pn.defence, _CORE_DEFENCE_MAP),
-        (pn.sustain, _CORE_SUSTAIN_MAP),
-        (pn.utility, _CORE_UTILITY_MAP),
-        (pn.attributes, _CORE_ATTR_MAP),
-    ):
-        for ck, cv in src_bucket.items():
-            dst = mapping.get(ck)
-            if dst is not None:
-                scaled[dst] = scaled.get(dst, 0.0) + float(cv)
+    psb.project_parsed_node_buckets(
+        pn,
+        scaled,
+        key_renames=_MAA_KEY_RENAMES,
+        downside_rule_overrides=_MAA_DOWNSIDE_OVERRIDES,
+        allowed_downsides=_MAA_ALLOWED_DOWNSIDES,
+    )
 
     if (
         pn.defence.get("defend_with_armour_chance_pct", 0.0) > 0.0
@@ -1050,63 +816,6 @@ def _parse_maa_node_deltas_cached(
 
     if "self_blind_on_blind_hit" in pn.downsides:
         flags.append("self_blind_on_blind_hit")
-    for dk, dv in pn.downsides.items():
-        fv = float(dv)
-        if dk == "life_cost_inc":
-            scaled["life_cost_inc"] = scaled.get("life_cost_inc", 0.0) + fv
-        elif dk == "mana_cost_inc":
-            scaled["mana_cost_inc"] = scaled.get("mana_cost_inc", 0.0) + fv
-        elif dk == "minus_chaos_res":
-            scaled["chaos_res"] = scaled.get("chaos_res", 0.0) - fv
-        elif dk == "minus_all_elemental_res":
-            scaled["fire_res"] = scaled.get("fire_res", 0.0) - fv
-            scaled["cold_res"] = scaled.get("cold_res", 0.0) - fv
-            scaled["light_res"] = scaled.get("light_res", 0.0) - fv
-        elif dk == "reduced_attack_speed":
-            scaled["inc_as"] = scaled.get("inc_as", 0.0) - fv
-        elif dk == "reduced_skill_speed":
-            scaled["inc_skill_speed"] = scaled.get("inc_skill_speed", 0.0) - fv
-        elif dk == "reduced_movement_speed":
-            scaled["inc_ms"] = scaled.get("inc_ms", 0.0) - fv
-        elif dk == "ms_penalty_inc":
-            scaled["ms_penalty_red"] = scaled.get("ms_penalty_red", 0.0) - fv
-        elif dk == "reduced_critical_hit_chance":
-            scaled["inc_crit"] = scaled.get("inc_crit", 0.0) - fv
-        elif dk == "reduced_damage":
-            scaled["inc_generic_dmg"] = scaled.get("inc_generic_dmg", 0.0) - fv
-        elif dk == "reduced_armour":
-            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
-        elif dk == "reduced_armour_and_evasion_rating":
-            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
-            scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - fv
-        elif dk == "reduced_armour_evasion_and_energy_shield":
-            scaled["inc_armour"] = scaled.get("inc_armour", 0.0) - fv
-            scaled["inc_evasion"] = scaled.get("inc_evasion", 0.0) - fv
-            scaled["inc_es"] = scaled.get("inc_es", 0.0) - fv
-        elif dk == "reduced_maximum_life":
-            scaled["pct_life"] = scaled.get("pct_life", 0.0) - fv
-        elif dk == "reduced_maximum_mana":
-            scaled["pct_mana"] = scaled.get("pct_mana", 0.0) - fv
-        elif dk == "reduced_maximum_energy_shield":
-            scaled["inc_es"] = scaled.get("inc_es", 0.0) - fv
-        elif dk == "reduced_accuracy_rating":
-            scaled["inc_acc"] = scaled.get("inc_acc", 0.0) - fv
-        elif dk == "reduced_accuracy_rating_while_moving":
-            scaled["acc_while_moving"] = scaled.get("acc_while_moving", 0.0) - fv
-        elif dk == "reduced_area_of_effect":
-            scaled["inc_aoe"] = scaled.get("inc_aoe", 0.0) - fv
-        elif dk == "reduced_skill_effect_duration":
-            scaled["inc_skill_dur"] = scaled.get("inc_skill_dur", 0.0) - fv
-        elif dk == "reduced_spirit_reservation_efficiency_of_skills":
-            scaled["spirit_res_eff"] = scaled.get("spirit_res_eff", 0.0) - fv
-        elif dk == "reduced_attributes":
-            scaled["pct_attr"] = scaled.get("pct_attr", 0.0) - fv
-        elif dk == "deflect_dr_penalty":
-            scaled["deflect_prevent_pct"] = scaled.get("deflect_prevent_pct", 0.0) - fv
-        elif dk == "slower_life_leech_pct":
-            scaled["life_leech_speed_pct"] = scaled.get("life_leech_speed_pct", 0.0) - fv
-        elif dk == "damage_bypasses_es_pct":
-            scaled["damage_bypasses_es_pct"] = scaled.get("damage_bypasses_es_pct", 0.0) + fv
 
     for raw_line in stats:
         for s in tp.split_stat_clauses(raw_line):
@@ -1425,51 +1134,15 @@ def parse_passive_stats(
     is_dw: bool = False,
     giants_blood: bool = False,
 ) -> tuple[dict[str, float], list[str]]:
-    """Parse allocated passive nodes via cached `core.tree_parser` with strict MAA conditional isolation."""
-    st: dict[str, float] = _BASE_STAT_TEMPLATE.copy()
-    travel_nodes: list[str] = []
-
-    all_nids = [str(n) for n in alloc_nodes]
-    if anoint_node and str(anoint_node) not in all_nids and str(anoint_node) in nodes:
-        all_nids.append(str(anoint_node))
-
-    nodes_get = nodes.get
-    raw_get = RAW_NODES.get
-    classify = tp.classify_node_kind
-    parse_cached = _parse_maa_node_deltas_cached
-
-    for nid in all_nids:
-        nd = nodes_get(nid)
-        if nd is None:
-            nd = raw_get(nid)
-            if nd is None:
-                continue
-        raw_stats = nd.get("stats")
-        stats_t = tuple(str(r) for r in raw_stats) if raw_stats else ()
-        is_travel, is_small_kind, flags, scaled, unscaled = parse_cached(
-            nid,
-            classify(nd),
-            str(nd.get("name", "")),
-            stats_t,
-            is_dw,
-            giants_blood,
-        )
-        if is_travel:
-            travel_nodes.append(nid)
-            continue
-
-        for fk in flags:
-            st[fk] = 1.0
-
-        if hulking_form and is_small_kind and nid != anoint_node:
-            for k, v in scaled:
-                st[k] += v * 1.5
-        else:
-            for k, v in scaled:
-                st[k] += v
-
-        if unscaled:
-            for k, v in unscaled:
-                st[k] += v
-
-    return st, travel_nodes
+    """Parse allocated passive nodes via cached `core.tree_parser` + `core.passive_stat_bridge`."""
+    return psb.aggregate_passive_node_deltas(
+        alloc_nodes,
+        nodes,
+        raw_nodes=RAW_NODES,
+        parse_node_fn=lambda nid, kind, name, stats_t: _parse_maa_node_deltas_cached(
+            nid, kind, name, stats_t, is_dw, giants_blood
+        ),
+        base_template=_BASE_STAT_TEMPLATE,
+        anoint_node=anoint_node,
+        small_node_mult=1.5 if hulking_form else 1.0,
+    )

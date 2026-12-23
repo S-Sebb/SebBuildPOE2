@@ -709,104 +709,46 @@ def _remap_jewel_loadout_sockets(
     *,
     has_disconnected: bool = False,
 ) -> list[dict] | None:
-    """Remap occupied jewel sockets when a branch/socket exchange moves sockets cleanly.
-
-    Returns ``None`` if socket counts differ or a ``controlled_metamorphosis`` socket required by
-    ``disconnected_nodes`` would be dropped. Radius jewels (``time_lost``, ``against_the_darkness``)
-    re-evaluate dynamically on their new socket inside ``eval_v7_build``.
-    """
-    jws = copy.deepcopy(list(jewel_loadout or ()))
-    old_socks = old_base & graph.JEWEL_NODES
-    new_socks = new_base & graph.JEWEL_NODES
-    dropped = sorted(old_socks - new_socks, key=int)
-    added = sorted(new_socks - old_socks, key=int)
-    if not dropped and not added:
-        return jws
-    if len(dropped) != len(added):
-        return None
-    if has_disconnected:
-        for jw in jws:
-            if (
-                isinstance(jw, dict)
-                and str(jw.get("family") or "") == "controlled_metamorphosis"
-                and str(jw.get("socket_nid") or "") in dropped
-            ):
-                return None
-    mapping = dict(zip(dropped, added, strict=True))
-    for jw in jws:
-        if isinstance(jw, dict) and str(jw.get("socket_nid") or "") in mapping:
-            jw["socket_nid"] = mapping[str(jw["socket_nid"])]
-    return jws
+    """Remap occupied jewel sockets via ``core.tree_opt_helpers.remap_jewel_loadout_sockets``."""
+    return trees.remap_jewel_loadout_sockets(
+        jewel_loadout,
+        old_base,
+        new_base,
+        jewel_nodes=graph.JEWEL_NODES,
+        has_disconnected=has_disconnected,
+    )
 
 
 def _peel_socket_tail(base: set[str], old_sock: str, *, peel_mode: str = "travel") -> set[str]:
-    """Remove ``old_sock`` and ONLY its dedicated upstream branch from ``base`` (never unrelated leaves).
-
-    - ``peel_mode="travel"``: walk upstream from ``old_sock``, peeling newly-orphaned Attribute/empty nodes.
-    - ``peel_mode="branch"``: walk upstream from ``old_sock``, peeling the entire dedicated degree-1 spur up to
-      the first junction (e.g. removing the 8-node dedicated branch behind ``31683`` without touching other leaves!).
-    """
-    rest = set(base) - {old_sock}
-    frontier = [nb for nb in graph.ADJ.get(old_sock, ()) if nb in rest]
-    while frontier:
-        nxt_f: list[str] = []
-        full_r = rest | {graph.START_ID}
-        for u in frontier:
-            if u not in rest or u in graph.JEWEL_NODES or u == graph.START_ID:
-                continue
-            nd = graph.RAW_NODES.get(u) or {}
-            if nd.get("isKeystone") or nd.get("ascendancyName"):
-                continue
-            deg = sum(1 for w in graph.ADJ.get(u, ()) if w in full_r)
-            if deg > 1:
-                continue
-            if peel_mode == "branch" or u in graph.ATTR_NODES or not (sim.V7_NODE_STATS.get(u) or {}):
-                rest.remove(u)
-                nxt_f.extend(w for w in graph.ADJ.get(u, ()) if w in rest)
-        frontier = nxt_f
-    return rest
+    """Remove ``old_sock`` and its dedicated upstream branch via ``core.tree_opt_helpers.peel_socket_tail``."""
+    return trees.peel_socket_tail(
+        base,
+        old_sock,
+        root=graph.START_ID,
+        adj=graph.ADJ,
+        jewel_nodes=graph.JEWEL_NODES,
+        attr_nodes=graph.ATTR_NODES,
+        raw_nodes=graph.RAW_NODES,
+        is_empty_node_fn=lambda u: not (sim.V7_NODE_STATS.get(u) or {}),
+        peel_mode="branch" if peel_mode == "branch" else "travel",
+    )
 
 
 def _find_attr_snake_cuts(
     base: set[str], locked_sockets: set[str], *, max_tail: int = 18, min_attr: int = 4
 ) -> list[tuple[set[str], list[str]]]:
-    """Find heavy Attribute travel snakes (cut-bridges) containing <= 1 unlocked jewel socket.
-
-    Returns ``[(rest_set, dropped_sockets), ...]`` sorted by ``(n_attr_dropped, len_dropped)`` descending
-    so multi-node snakes like Chase's 16-node ``13411..31683`` (8 Attribute nodes + 1 socket) are cut atomically.
-    """
-    root = graph.START_ID
-    adj = graph.ADJ
-    out: list[tuple[int, int, set[str], list[str]]] = []
-    seen_tails: set[frozenset[str]] = set()
-    for a in sorted(base & graph.ATTR_NODES, key=int):
-        rest_try = base - {a}
-        seen = {root}
-        stack = [root]
-        while stack:
-            u = stack.pop()
-            for w in adj.get(u, ()):
-                if w in rest_try and w not in seen:
-                    seen.add(w)
-                    stack.append(w)
-        tail = base - seen
-        if not (5 <= len(tail) <= max_tail):
-            continue
-        t_socks = sorted(tail & graph.JEWEL_NODES, key=int)
-        if len(t_socks) > 1 or (set(t_socks) & locked_sockets):
-            continue
-        if any((graph.RAW_NODES.get(x) or {}).get("isKeystone") for x in tail):
-            continue
-        n_attr_t = sum(1 for x in tail if x in graph.ATTR_NODES)
-        if n_attr_t < min_attr:
-            continue
-        fk = frozenset(tail)
-        if fk in seen_tails:
-            continue
-        seen_tails.add(fk)
-        out.append((n_attr_t, len(tail), base - tail, t_socks))
-    out.sort(key=lambda x: (-x[0], -x[1]))
-    return [(r, s) for _, _, r, s in out[:6]]
+    """Find heavy Attribute travel snakes via ``core.tree_opt_helpers.find_attr_snake_cuts``."""
+    return trees.find_attr_snake_cuts(
+        base,
+        root=graph.START_ID,
+        adj=graph.ADJ,
+        attr_nodes=graph.ATTR_NODES,
+        jewel_nodes=graph.JEWEL_NODES,
+        raw_nodes=graph.RAW_NODES,
+        locked_sockets=locked_sockets,
+        max_tail=max_tail,
+        min_attr=min_attr,
+    )
 
 
 def _generate_socket_relocation_candidates(
@@ -869,44 +811,19 @@ def _generate_socket_relocation_candidates(
     def _shortest_paths_to_many(
         cur_set: set[str], target_ids: set[str], forbidden: set[str], max_len: int, *, allow_target_jewel: bool = False
     ) -> dict[str, list[str]]:
-        from collections import deque
-
-        if not target_ids or max_len <= 0:
-            return {}
-        full_c = cur_set | {root}
-        parent: dict[str, str | None] = {u: None for u in full_c}
-        depth: dict[str, int] = {u: 0 for u in full_c}
-        q: deque[str] = deque(sorted(full_c, key=int))
-        found: dict[str, list[str]] = {}
-        while q and len(found) < len(target_ids):
-            u = q.popleft()
-            du = depth[u]
-            if du >= max_len:
-                continue
-            for nb in graph.ADJ.get(u, ()):
-                if nb in parent or nb in forbidden or nb in disc or nb == root:
-                    continue
-                nd = graph.RAW_NODES.get(nb) or {}
-                if nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery"):
-                    continue
-                is_tgt = nb in target_ids
-                if not is_tgt and (nb in graph.JEWEL_NODES or _is_dead_category_node(nb, rec)):
-                    continue
-                if is_tgt and not allow_target_jewel and nb in graph.JEWEL_NODES:
-                    continue
-                parent[nb] = u
-                depth[nb] = du + 1
-                if is_tgt:
-                    path: list[str] = []
-                    cur_p: str | None = nb
-                    while cur_p is not None and cur_p not in full_c:
-                        path.append(cur_p)
-                        cur_p = parent[cur_p]
-                    path.reverse()
-                    found[nb] = path
-                if nb not in graph.JEWEL_NODES:
-                    q.append(nb)
-        return found
+        return trees.bfs_shortest_paths_to_targets(
+            cur_set,
+            target_ids,
+            root=root,
+            adj=graph.ADJ,
+            nodes_meta=graph.RAW_NODES,
+            jewel_nodes=graph.JEWEL_NODES,
+            forbidden=forbidden | disc,
+            max_hops=max_len,
+            include_root=True,
+            allow_target_jewel=allow_target_jewel,
+            allow_node_fn=lambda nb: not _is_dead_category_node(nb, rec),
+        )
 
     out: list[tuple[frozenset[str], list[dict]]] = []
     seen_keys: set[frozenset[str]] = set()

@@ -4212,39 +4212,17 @@ def _tree_socket_and_branch_exchange_moves(
                     )
                 )
 
-    # 2. Whole-branch multi-node non-jewel spur exchange (prune a 3..7 node attribute/weak spur -> reinvest in notables)
+    # 2. Whole-branch multi-node non-jewel spur exchange via `core.tree_opt_helpers.find_leaf_spurs`
     adj = v10.ADJ
-    full = base | {root}
-    deg = {n: sum(1 for w in adj.get(n, ()) if w in full) for n in base}
-    spur_roots = [
-        n
-        for n in sorted(base, key=int)
-        if deg[n] == 1 and n not in v10.JEWEL_NODES and n != root and not (v10.RAW_NODES.get(n) or {}).get("isKeystone")
-    ]
-    spurs: list[set[str]] = []
-    seen_spurs: set[frozenset[str]] = set()
-    for leaf in spur_roots:
-        chain: set[str] = {leaf}
-        cur = leaf
-        while len(chain) < 7:
-            nbs = [w for w in adj.get(cur, ()) if w in base and w not in chain]
-            if len(nbs) != 1:
-                break
-            nxt = nbs[0]
-            if (
-                nxt in v10.JEWEL_NODES
-                or nxt == root
-                or (v10.RAW_NODES.get(nxt) or {}).get("isKeystone")
-                or deg.get(nxt, 0) != 2
-            ):
-                break
-            chain.add(nxt)
-            cur = nxt
-        if len(chain) >= 3:
-            fk = frozenset(chain)
-            if fk not in seen_spurs:
-                seen_spurs.add(fk)
-                spurs.append(chain)
+    spurs = toh.find_leaf_spurs(
+        base,
+        root=root,
+        adj=adj,
+        jewel_nodes=v10.JEWEL_NODES,
+        raw_nodes=v10.RAW_NODES,
+        min_len=3,
+        max_len=7,
+    )
     # Prioritize spurs with highest Attribute-node share or lowest average heuristic
     spurs.sort(
         key=lambda sp_s: (
@@ -4301,34 +4279,21 @@ def _tree_socket_and_branch_exchange_moves(
                         {"_tree_replace_nodes": tuple(sorted(ns, key=int))},
                     )
                 )
-        # Also try routing directly to a top unallocated notable within `freed` hops
+        # Also try routing directly to a top unallocated notable within `freed` hops via `core.tree_opt_helpers`
+        pt_map = toh.bfs_shortest_paths_to_targets(
+            rest,
+            {t for t in top_tgts[:2] if t not in rest},
+            root=root,
+            adj=adj,
+            nodes_meta=v10.RAW_NODES,
+            jewel_nodes=v10.JEWEL_NODES,
+            forbidden=disc | spur,
+            max_hops=freed,
+            include_root=True,
+            allow_target_jewel=False,
+        )
         for t_idx, tgt in enumerate(top_tgts[:2]):
-            if tgt in rest:
-                continue
-            from collections import deque
-
-            full_r = rest | {root}
-            q: deque[tuple[str, list[str]]] = deque((u, []) for u in sorted(full_r, key=int))
-            vis = set(full_r)
-            path_t: list[str] | None = None
-            while q:
-                u, p_cur = q.popleft()
-                if len(p_cur) >= freed:
-                    continue
-                for nb in sorted(adj.get(u, ()), key=int):
-                    if nb in vis or nb in disc or nb in spur or nb == root:
-                        continue
-                    nd = v10.RAW_NODES.get(nb) or {}
-                    if nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery") or nb in v10.JEWEL_NODES:
-                        continue
-                    nxt = [*p_cur, nb]
-                    if nb == tgt:
-                        path_t = nxt
-                        break
-                    vis.add(nb)
-                    q.append((nb, nxt))
-                if path_t is not None:
-                    break
+            path_t = pt_map.get(tgt)
             if path_t is None or len(path_t) > freed:
                 continue
             ns = rest | set(path_t)
