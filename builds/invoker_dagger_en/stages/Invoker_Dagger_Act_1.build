@@ -1,19 +1,19 @@
 {
-  "name": "Act 1 - Invoker Dagger",
-  "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
+  "name": "Act 1 - Acolyte of Chayula Dagger",
+  "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/319ab",
   "description": "<rgb(110, 195, 255)>{Clear:} Dagger Stab Lv1-5, Blade of Night Lv6+; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault (Lv14+)\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling spikes Mana cost without adding stealth damage)",
-  "ascendancy": "Monk2",
+  "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "criticals11",
+      "id": "criticals42",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_damage1",
+      "id": "criticals11",
       "level_interval": [
         1,
         100
@@ -27,20 +27,25 @@
       ]
     },
     {
-      "id": "attributes28",
+      "id": "criticals43_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
-      "id": "intelligence7",
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
+      ]
+    },
+    {
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack42",
@@ -64,14 +69,14 @@
       ]
     },
     {
-      "id": "attack45",
+      "id": "attack_speed37",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack24",
+      "id": "attack45",
       "level_interval": [
         1,
         100
@@ -85,14 +90,14 @@
       ]
     },
     {
-      "id": "attack22",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "criticals15",
       "level_interval": [
         1,
         100
@@ -125,14 +130,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "intelligence10",
@@ -140,7 +138,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     }
   ],
   "skills": [
@@ -283,7 +281,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Skinning Knife \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Simple Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -293,7 +291,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Skinning Knife \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Simple Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -343,7 +341,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Amber Amulet \u2014 attributes for gems, Life, Mana regen."
+      "additional_text": "<rgb(255, 210, 100)>{AMULET:} Azure Amulet \u2014 attributes for gems, Life, Mana regen."
     },
     {
       "inventory_id": "Ring1",

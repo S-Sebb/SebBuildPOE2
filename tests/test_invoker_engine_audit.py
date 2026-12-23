@@ -143,7 +143,7 @@ def test_hinekoras_sight_and_additive_inevitable_crit_formula():
     assert ce_miss.damage_multiplier < ce.damage_multiplier
 
     # End-to-end eval uses Hinekora's Sight Inevitable Crits on Mid/Late/Chase
-    mid_nodes = list(_v8_nested()["mid"]["nodes"])
+    mid_nodes = [n for n in _v8_nested()["mid"]["nodes"] if n != "34473"]
     r_mid = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     assert r_mid is not None and r_mid["offense"]["inev_crit"] is True
 
@@ -154,7 +154,7 @@ def test_hinekoras_sight_and_additive_inevitable_crit_formula():
 
 
 def test_elemental_expression_5type_damage_supports_competition_and_ailments(monkeypatch: pytest.MonkeyPatch):
-    cn = list(_v8_nested()["chase"]["nodes"])
+    cn = [n for n in _v8_nested()["chase"]["nodes"] if n not in {"56349", "34473"}]
 
     # 3a. Open Ascendancy competition: all v10_* presets evaluate cleanly without hardcoded use_ee=False lock!
     for preset in ("v10_ee_unbound", "v10_ee_sunder", "v10_ee_protect", "v10_protect_unbound", "v10_thunder_ee"):
@@ -730,7 +730,7 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
 
 def test_review4_whispers_all_damage_power_cap_and_mana_cost(monkeypatch: pytest.MonkeyPatch):
     """Fix #4: Whispers grants extra Chaos from ALL damage (not phys-only), caps at min(5, power//10), & spends Mana."""
-    cn = list(_v8_nested()["chase"]["nodes"])
+    cn = [n for n in _v8_nested()["chase"]["nodes"] if n not in {"55149", "34473"}]
 
     # 4a. Power scaling & cap at 5 (`Whispers_of_the_Damned.txt:22`, `Keywords.txt:952`)
     r_p0 = v7sim.eval_v7_build(
@@ -792,10 +792,10 @@ def test_review5_ee_gem_level_matches_poe2db_per_tier():
     """Fix #5: Elemental Expression gem level respects PoE2DB req_lv (Early Lv75->17, Mid Lv85->19, Late/Chase->20)."""
     v8 = _v8_nested()
     expected = [
-        ("early", v8["early"]["nodes"], "v8_eff2_cc2_ea2_rapid2_ib2", 17),
-        ("mid", v8["mid"]["nodes"], "v8_eff2_cc2_ea2_rapid2_ib2", 19),
+        ("early", [n for n in v8["early"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2", 17),
+        ("mid", [n for n in v8["mid"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2", 19),
         ("late", v8["late"]["nodes"], "v8_late_eff2_cc2_vorana_ea2_rapid2", 20),
-        ("chase", v8["chase"]["nodes"], "v8_chase_eff2_cc2_vorana_ea2_rig2", 20),
+        ("chase", [n for n in v8["chase"]["nodes"] if n != "34473"], "v8_chase_eff2_cc2_vorana_ea2_rig2", 20),
     ]
     for tier, nodes, spk, exp_lv in expected:
         r = v7sim.eval_v7_build(list(nodes), "v10_ee_sunder", tier, spk, detailed=True)
@@ -805,7 +805,7 @@ def test_review5_ee_gem_level_matches_poe2db_per_tier():
 
 def test_review6_cold_attunement_does_not_leak_from_sa_to_ee(monkeypatch: pytest.MonkeyPatch):
     """Fix #6: Shadow Assault's Cold Attunement (+25% Extra Cold) MUST NOT leak into Elemental Expression."""
-    en = list(_v8_nested()["early"]["nodes"])
+    en = [n for n in _v8_nested()["early"]["nodes"] if n != "34473"]
     tree_ec = sum(v7sim.get_invoker_node_stats(n).get("extra_cold", 0.0) for n in en) / 100.0
     ee_cold_gains: list[float] = []
     sa_cold_gains: list[float] = []
@@ -852,7 +852,7 @@ def test_review7_ee_probabilistic_cooldown_tracking():
     assert v7sim.step_ee_cooldown_prob(det_events, 0.25, 0.25, 1.0) == pytest.approx(1.0)
 
     # Non-Hinekora Early build (<100% hit/crit) produces non-zero EE Boss DPS cleanly
-    en = list(_v8_nested()["early"]["nodes"])
+    en = [n for n in _v8_nested()["early"]["nodes"] if n != "34473"]
     r_e = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     assert r_e is not None and r_e["offense"]["ee_boss_dps"] > 0
 
@@ -892,7 +892,7 @@ def test_review9_optimizer_competes_all_ascendancies_tiers_and_ee_profiles():
     v8 = _v8_nested()
     # Compete across Mid & Chase with multiple variants and all 3 EE support profiles
     mid_ranked = opt.compete_ascendancy_and_ee_profiles(
-        list(v8["mid"]["nodes"]),
+        [n for n in v8["mid"]["nodes"] if n != "34473"],
         "mid",
         variants=("v8_ele_honed", "v10_ee_sunder", "v10_thunder_ee"),
         sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
@@ -925,8 +925,8 @@ def test_r2_ee_hit_chance_not_double_counted_for_non_inevitable(monkeypatch: pyt
     to trigger Elemental Expression is `P(hit AND crit) = hit_chance * effective_crit_chance = raw_crit * hit^2`.
     Inevitable crits skip the crit/confirmation roll (`effective_crit_chance = 1.0`), giving `P(hit AND crit) = hit`.
     """
-    en = list(_v8_nested()["early"]["nodes"])
-    cn = list(_v8_nested()["chase"]["nodes"])
+    en = [n for n in _v8_nested()["early"]["nodes"] if n != "34473"]
+    cn = [n for n in _v8_nested()["chase"]["nodes"] if n != "34473"]
     forced_hit = 0.80
     monkeypatch.setattr(mech, "player_hit_chance", lambda *a, **k: forced_hit)
 
@@ -992,7 +992,7 @@ def test_r2_dynamic_enumeration_of_all_31_invoker_ascendancies():
         ("chase", "v8_chase_eff2_cc2_vorana_ea2_rig2"),
     ):
         r = v7sim.eval_v7_build(
-            list(v8[tier]["nodes"]),
+            [n for n in v8[tier]["nodes"] if n != "34473"],
             "v8_ele_early" if tier == "early" else "v8_ele_honed",
             tier,
             spk,
@@ -1021,9 +1021,9 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
     """R2 Fix #3: Stage descriptions, skill notes & PoB2 XML <Notes> MUST derive dynamically from selected asc_nodes."""
     v8 = _v8_nested()
     stage_tiers = [
-        (8, "mid", list(v8["mid"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
+        (8, "mid", [n for n in v8["mid"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2"),
         (9, "late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2"),
-        (10, "chase", list(v8["chase"]["nodes"]), "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+        (10, "chase", [n for n in v8["chase"]["nodes"] if n != "34473"], "v8_chase_eff2_cc2_vorana_ea2_rig2"),
     ]
     respec_dummy = {7: 0, 8: 0, 9: 0, 10: 0}
 
@@ -1101,10 +1101,10 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
     and Mid/Late/Chase non-Grace Solar Amulet builds preserve Clarity II when Spirit allows (162 <= 163)."""
     v8 = _v8_nested()
     tier_specs = [
-        ("early", list(v8["early"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
-        ("mid", list(v8["mid"]["nodes"]), "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("early", [n for n in v8["early"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2"),
+        ("mid", [n for n in v8["mid"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2"),
         ("late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2"),
-        ("chase", list(v8["chase"]["nodes"]), "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+        ("chase", [n for n in v8["chase"]["nodes"] if n != "34473"], "v8_chase_eff2_cc2_vorana_ea2_rig2"),
     ]
     for tier, nodes, spk in tier_specs:
         ranked = opt.compete_ascendancy_and_ee_profiles(
@@ -1142,7 +1142,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
     # when equipment+campaign Spirit cannot fund Clarity II (Early 145 <= 153, Mid 145 <= 161 < 162)
     no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"] and not a["use_ee"])
     r_early = v7sim.eval_v7_build(
-        list(v8["early"]["nodes"]),
+        [n for n in v8["early"]["nodes"] if n not in {"52971", "34473"}],
         "v8_ele_early",
         "early",
         "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1153,7 +1153,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
     )
     r_mid = v7sim.eval_v7_build(
         # Isolate the zero-reservation-efficiency boundary from The Soul Meridian.
-        [n for n in v8["mid"]["nodes"] if n != "52971"],
+        [n for n in v8["mid"]["nodes"] if n not in {"52971", "34473"}],
         "v8_ele_honed",
         "mid",
         "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1163,7 +1163,7 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         weapon_base=v8["mid"].get("weapon_base"),
     )
     r_chase = v7sim.eval_v7_build(
-        list(v8["chase"]["nodes"]),
+        [n for n in v8["chase"]["nodes"] if n != "34473"],
         "v8_ele_honed",
         "chase",
         "v8_chase_eff2_cc2_vorana_ea2_rig2",
@@ -1186,7 +1186,7 @@ def test_r3_builder_exports_gate_clarity2_and_her_decl_on_spirit_flags():
     v8 = _v8_nested()
     no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"])
     r_early = v7sim.eval_v7_build(
-        list(v8["early"]["nodes"]),
+        [n for n in v8["early"]["nodes"] if n not in {"52971", "34473"}],
         "v8_ele_early",
         "early",
         "v8_eff2_cc2_ea2_rapid2_ib2",
@@ -1292,9 +1292,17 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
         and v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0) == 0
         and sum(1 for nb in (*v10.RAW_NODES[n].get("out", ()), *v10.RAW_NODES[n].get("in", ())) if nb in _e_set) == 1
     )
-    _e_new = sorted((_e_set - {_e_leaf}) | {_adj_es}, key=int)
+    _e_new = sorted((_e_set - {_e_leaf, "34473"}) | {_adj_es}, key=int)
     early_opt["nodes"] = _e_new
     early_opt["jewel_base_nodes"] = _e_new
+    early_opt.pop("travel_map", None)
+    raw["v8_2_nested"].pop("settled_endgame_travel_maps", None)
+    # Keep Early -> Mid connected with <=10 respec when mutating Early/Mid from Chayula to Invoker.
+    mid_opt = raw["v8_2_nested"]["mid"]
+    mid_opt["nodes"] = list(_e_new)
+    mid_opt["jewel_base_nodes"] = list(_e_new)
+    mid_opt["disconnected_nodes"] = []
+    mid_opt.pop("travel_map", None)
     early_opt["use_lavianga"] = False
     early_opt["clear_skill_mode"] = "shadow_assault"
     early_opt["bon_supports"] = []
@@ -1454,13 +1462,22 @@ def test_pr23_darkness_30_grim_bargain_dialla_25q_and_tree_valuation_fixes():
     ch = v8["chase"]
     cn = list(ch["nodes"])
 
-    # 1. Darkness = 30 base + tree max_darkness; Chase Grim Bargain Lv22 / 25Q (Dialla's +1 Lv, +5% Q)
+    # 1. Darkness = 30 base + tree max_darkness + weapon implicit max_darkness (e.g. Spectral Kris +7);
+    #    Chase Grim Bargain Lv22 / 25Q (Dialla's +1 Lv, +5% Q)
     assert ch["offense"]["grim_lv"] == 22
     assert ch["offense"]["grim_quality"] == 25
-    assert ch["offense"]["max_dark"] == 30 + int(
+    ch_gear_dark = int(
+        sum(
+            it.computed_global.get("max_darkness", 0.0)
+            for it in v7it.build_v7_dagger_loadout(
+                "chase", weapon_base=ch.get("weapon_base"), oh_weapon_base=ch.get("oh_weapon_base")
+            )
+        )
+    )
+    assert ch["offense"]["max_dark"] == 30 + ch_gear_dark + int(
         sum(v7sim.get_invoker_node_stats(n).get("max_darkness", 0.0) for n in cn)
     )
-    assert 30 <= ch["offense"]["max_dark"] <= 50
+    assert 30 <= ch["offense"]["max_dark"] <= 55
     # Adding A Debt to Darkness (47569, +5 Max Darkness) raises max_dark by +5
     cn_no_debt = [n for n in cn if n != "47569"]
     r_no_debt = v7sim.eval_v7_build(
@@ -1749,10 +1766,10 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     assert links["invoker_dagger_v10_10stage"] == links["invoker_dagger_v71_10stage"] == links["invoker"]
 
     # #3: Real datamined Herald of Ice explosion is positive and excludes inc_melee (`attack is not melee override [1]`)
-    # Evaluated on the shipped Chase with Herald of Ice equipped (optional Spirit buff freed for it).
+    # Evaluated on the shipped Late Invoker with Herald of Ice equipped (optional Spirit buff freed for it).
     v8 = _v8_nested()
     r_hoi = opt._eval_endgame_record_on_tmap(
-        dict(v8["chase"], herald_mode="ice", extra_spirit_buff="none"), "chase", None, skip_diagnostics=True
+        dict(v8["late"], herald_mode="ice", extra_spirit_buff="none"), "late", None, skip_diagnostics=True
     )
     assert r_hoi is not None
     assert r_hoi["clearing"]["herald_ice_hit"] > 10_000.0
@@ -1931,8 +1948,12 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
     assert 200 <= delta_es <= 420, f"Expected additive Body ES delta ~330, got {delta_es} (double-dip regression!)"
 
     # 5. Multiplicative BASE movement penalty (`Item.lua:2783-2784`, `CalcDefence.lua:1893`): (1 - 0.03) * (1 + inc_ms) - 1
-    mid_tree_ms = sum(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) for n in v8["mid"]["nodes"])
-    early_tree_ms = sum(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) for n in v8["early"]["nodes"])
+    mid_tree_ms = sum(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) for n in v8["mid"]["nodes"]) + 0.50 * sum(
+        v7sim.V7_NODE_STATS.get(n, {}).get("move_speed_stealth", 0.0) for n in v8["mid"]["nodes"]
+    )
+    early_tree_ms = sum(
+        v7sim.V7_NODE_STATS.get(n, {}).get("move_speed", 0.0) for n in v8["early"]["nodes"]
+    ) + 0.50 * sum(v7sim.V7_NODE_STATS.get(n, {}).get("move_speed_stealth", 0.0) for n in v8["early"]["nodes"])
     exp_mid_ms = round(((1.0 - 0.03) * (1.0 + (35.0 + mid_tree_ms) / 100.0) - 1.0) * 100.0, 1)
     exp_early_ms = round(((1.0 - 0.03) * (1.0 + (30.0 + early_tree_ms) / 100.0) - 1.0) * 100.0, 1)
     assert v8["mid"]["offense"]["move_speed_pct"] == pytest.approx(exp_mid_ms, abs=0.2)
@@ -2034,7 +2055,13 @@ def test_round3_pob2_parity_eclipse_clear_confluence_and_gear_fixes():
         "use_lavianga": mid_ext["use_lavianga"],
         "use_mana_remnants": bool(mid_ext.get("use_mana_remnants", False)),
         "mana_remnants_supports": mid_ext.get("mana_remnants_supports"),
-        "travel_map_override": mid.get("travel_map"),
+        "ascendancy": mid.get("ascendancy"),
+        "asc_nodes_override": mid.get("asc_nodes"),
+        "campaign_choices": mid.get("campaign_choices"),
+        "use_despair": bool(mid.get("use_despair", False)),
+        "itb_supports": mid.get("itb_supports"),
+        "archon_supports": mid.get("archon_supports"),
+        "travel_map": mid.get("travel_map"),
         "jewel_loadout": mid_jws,
         "enforce_pool_floor": False,
     }

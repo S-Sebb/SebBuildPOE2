@@ -77,6 +77,8 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["clarity_tier"] = 0
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
+    rec["use_mana_remnants"] = False
+    rec.pop("travel_map", None)
     return rec
 
 
@@ -725,6 +727,10 @@ def test_campaign_unbound_connector_stays_fixed_and_no_disconnected_generated() 
 def test_apply_ascendancy_to_record_clears_stale_nodes() -> None:
     """Item #3: stale asc_nodes never win over changed asc_overrides."""
     base = _load_saved_tier("early")
+    base["nodes"] = [n for n in base["nodes"] if n != "34473"]
+    if "jewel_base_nodes" in base:
+        base["jewel_base_nodes"] = [n for n in base["jewel_base_nodes"] if n != "34473"]
+    base.pop("travel_map", None)
     ee_spec = next(
         a for a in opt.ENUMERATED_ASCENDANCIES if "52448" in a["asc_nodes"] and a["asc_overrides"].get("use_grace")
     )
@@ -798,6 +804,7 @@ def test_open_search_pool_prescreen_and_new_options() -> None:
         "ascendancy": "invoker",
         "asc_nodes": ["9994", "23415", "8143"],
         "asc_overrides": {"use_grace": True},
+        "ring_original_sin": False,
     }
     patches_inv = opt._iter_monk_open_option_patches(inv_base)
     keys_inv = {k for p in patches_inv for k in p}
@@ -1062,6 +1069,7 @@ def test_kept_herald_gate_enforced_while_heralds_remain_optional() -> None:
         # When all shipped tiers genuinely choose herald_mode='none', evaluate the pinned passing Herald of Ice fixture.
         fx_path = Path(__file__).resolve().parent / "fixtures" / "monk_chase_herald_ice_embitter.json"
         rec_fx = json.loads(fx_path.read_text(encoding="utf-8"))
+        rec_fx["shroud_gem_lv_cap"] = 1
         r_ice = opt._eval_endgame_record_on_tmap(
             rec_fx, "chase", rec_fx.get("travel_map"), detailed=True, skip_diagnostics=True
         )
@@ -1103,9 +1111,16 @@ def test_production_campaign_replays_preserve_clear_mode_bon_and_karui() -> None
     v8["early"]["karui_lesson"] = "rakiata"
     m4 = v8["campaign_stage_meta"]["4"]
     m4["clear_skill_mode"] = "shadow_assault"
+    m4["sa_supports"] = ["Cold Attunement" if s == "Concentrated Area" else s for s in m4["sa_supports"]]
     m4["bon_supports"] = []
     tmaps = builder.plan_10stage_travel_maps_for_results(v8)
-    expected = opt.evaluate_campaign_links(4, m4, v8["campaign_nodes"]["4"], tmaps[4], "rakiata", enforce_sustain=False)
+    cc_r = sim.normalize_campaign_choices(
+        {**sim.campaign_choices_to_dict(builder.resolve_pack_campaign_choices(v8)), "karui_lesson": "rakiata"},
+        karui_lesson="rakiata",
+    )
+    expected = opt.evaluate_campaign_links(
+        4, m4, v8["campaign_nodes"]["4"], tmaps[4], "rakiata", enforce_sustain=False, campaign_choices=cc_r
+    )
     assert expected is not None
     snap = opt.evaluate_incumbent_snapshot(v8)
     assert snap["act_4"]["valid"] is True

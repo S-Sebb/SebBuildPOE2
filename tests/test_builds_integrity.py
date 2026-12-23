@@ -315,6 +315,32 @@ def test_invoker_pack_schema_topology_and_legality():
                         f"Illegal support {sup['id']} ({sup_nm}) on {sid} in {fn}"
                     )
                 continue
+            if sid == "Metadata/Items/Gem/SkillGemWitheringPresence":
+                from sebbuild_poe2.core import gem_meta as _gm
+
+                _wp_allowed = {
+                    "Prolonged Duration I",
+                    "Prolonged Duration II",
+                    "Clarity I",
+                    "Clarity II",
+                    "Vitality I",
+                    "Vitality II",
+                    "Precision I",
+                    "Precision II",
+                    "Cannibalism I",
+                    "Cannibalism II",
+                    "Herbalism I",
+                    "Herbalism II",
+                }
+                _meta_by_id = {
+                    mid: gm_entry.name
+                    for gm_entry in _gm.load_all_gem_meta().values()
+                    for mid in gm_entry.all_metadata_ids
+                }
+                for sup in sk["support_skills"]:
+                    sup_nm = _meta_by_id.get(sup["id"], id_to_sup_name.get(sup["id"], ""))
+                    assert sup_nm in _wp_allowed, f"Illegal support {sup['id']} ({sup_nm}) on {sid} in {fn}"
+                continue
             sfile = (
                 P.POE2DB_DIR / "Dagger_Stab.txt"
                 if sid == "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"

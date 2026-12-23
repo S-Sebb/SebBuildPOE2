@@ -834,6 +834,81 @@ def search_endgame_stage_broad(
     try:
         executor = exec_ctx.__enter__() if exec_ctx is not None else None
 
+        # Phase 0b: Inject exact global C++17 DP tree topologies over ALL ~4,282 Duelist nodes via `core.exact_tree_solver`!
+        if allow_ws_resize and max_rounds >= 2 and not slow_tier:
+            from sebbuild_poe2.core import exact_tree_solver as _ets_m
+
+            try:
+                _cur_sh_set = set(cur_sh)
+                _req_m = set(filled_js) | set(prot_extra) | {n for n in _cur_sh_set if eff.get(n, {}).get("isKeystone")}
+                for _wset_m in (cur_ws1, cur_ws2):
+                    if _wset_m:
+                        _ancs = [
+                            n for n in sorted(_cur_sh_set, key=int) if any(nb in _wset_m for nb in tg.adj.get(n, ()))
+                        ]
+                        if _ancs:
+                            _req_m.add(_ancs[0])
+                _forb_m = set(cur_ws1) | set(cur_ws2) | {str(n) for n in (row.get("disconnected_nodes") or ())}
+                _ig_m = _ets_m.IndexedTreeGraph.from_tree_graph(tg, root, forbidden_nodes=_forb_m)
+                _w_m = [
+                    float(optimizer._score_maa_passive_node(nid, eff, has_blood_magic=has_bm))
+                    for nid in _ig_m.idx_to_nid
+                ]
+                _req_mask_m = [
+                    1 if (_ig_m.idx_to_nid[i] in _req_m or i == _ig_m.root_idx) else 0 for i in range(_ig_m.n)
+                ]
+                _dp_cands_m: list[tuple[frozenset[str], frozenset[str], frozenset[str], dict[str, str]]] = []
+                _seen_dp_m: set[frozenset[str]] = {frozenset(_cur_sh_set)}
+                _w_map_m = {_ig_m.idx_to_nid[i]: _w_m[i] for i in range(_ig_m.n)}
+                for _mode_m in ("bfs", "prize_mild", "prize_strong"):
+                    _ord_m, _par_m = _ets_m.build_spanning_tree(_ig_m, mode=_mode_m, node_scores=_w_m)
+                    _res_m = _ets_m.solve_tree_knapsack_exact(
+                        _ord_m, _par_m, _w_m, len(_cur_sh_set) + 1, req=_req_mask_m
+                    )
+                    if _res_m is None:
+                        continue
+                    _raw_m = [_ig_m.idx_to_nid[i] for i in _res_m[0] if i != _ig_m.root_idx]
+                    _rep_m = _ets_m.repair_tree_hygiene(
+                        _raw_m, tg, root, len(_cur_sh_set), _w_map_m, required_nodes=_req_m, forbidden_nodes=_forb_m
+                    )
+                    if _rep_m is None:
+                        continue
+                    _sh_fs = frozenset(_rep_m)
+                    if _sh_fs in _seen_dp_m:
+                        continue
+                    _seen_dp_m.add(_sh_fs)
+                    if _is_valid_endgame_split(
+                        set(_sh_fs),
+                        set(cur_ws1),
+                        set(cur_ws2),
+                        root,
+                        tg.adj,
+                        raw_nodes,
+                        max_ws=max_ws,
+                        has_blood_magic=has_bm,
+                    ):
+                        _tm_m = _complete_travel_map(set(_sh_fs) | set(cur_ws2), cur_tmap, eff)
+                        _dp_cands_m.append((_sh_fs, frozenset(cur_ws1), frozenset(cur_ws2), _tm_m))
+                if _dp_cands_m:
+                    _kjobs_dp = [
+                        (_sig_key(sh, w1, w2, tm), (tier, _payload(sh, w1, w2, tm))) for sh, w1, w2, tm in _dp_cands_m
+                    ]
+                    _sc_dp, _ns_dp = _eval_batch(
+                        _score_endgame_job, _kjobs_dp, sim_cache, executor, slow_hint=slow_tier
+                    )
+                    new_sims += _ns_dp
+                    for (sh, w1, w2, tm), sc in zip(_dp_cands_m, _sc_dp, strict=True):
+                        if sc is None:
+                            continue
+                        prev = top_legal.get((sh, w1, w2))
+                        if prev is None or sc > prev[0]:
+                            top_legal[(sh, w1, w2)] = (sc, tm)
+                        if sc > best_score + 1e-7:
+                            best_score = sc
+                            cur_sh, cur_ws1, cur_ws2, cur_tmap = set(sh), set(w1), set(w2), tm
+            except (ValueError, RuntimeError, KeyError, AssertionError):
+                pass
+
         # Phase 0: WS resize & split exploration on current alloc.
         if allow_ws_resize:
             splits = _generate_ws_resize_candidates(

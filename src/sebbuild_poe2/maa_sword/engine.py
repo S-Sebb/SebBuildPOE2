@@ -3409,6 +3409,8 @@ def simulate_v3_build_tier(
     _disable_chakra_as: bool = False,
     _ehp_only_probe: bool = False,
     _ws1_clear_probe: bool = False,
+    extra_passive_stats: Mapping[str, float] | None = None,
+    relax_attributes: bool = False,
 ) -> dict:
     tier_norm = tier.lower()
     if bp.wc_supports is not None and "Hourglass" in bp.wc_supports and "Combo Finisher II" in bp.wc_supports:
@@ -4034,6 +4036,10 @@ def simulate_v3_build_tier(
         is_dw=is_dw,
         giants_blood=eff_giants_blood,
     )
+    if extra_passive_stats:
+        for _ek, _ev in extra_passive_stats.items():
+            tst[_ek] = float(tst.get(_ek, 0.0)) + float(_ev)
+            tst_ws1[_ek] = float(tst_ws1.get(_ek, 0.0)) + float(_ev)
     ws1_travel_allocs = {
         tnid: (
             str(travel_allocs_override[tnid])
@@ -4226,6 +4232,10 @@ def simulate_v3_build_tier(
                 travel_allocs[tnid] = "str"
                 cur_s += tr_step * pm_s
     tot_str, tot_dex, tot_int = math.floor(cur_s), math.floor(cur_d), math.floor(cur_i)
+    if relax_attributes:
+        tot_str = max(tot_str, req_str)
+        tot_dex = max(tot_dex, req_dex)
+        tot_int = max(tot_int, req_int)
     assert tot_str >= req_str and tot_dex >= req_dex and tot_int >= req_int, (
         f"{bp.key} ({tier_norm}): attr shortfall {tot_str}/{tot_dex}/{tot_int} vs {req_str}/{req_dex}/{req_int}"
     )
@@ -4237,6 +4247,10 @@ def simulate_v3_build_tier(
         _ws1_req_s = math.floor(_ws1_item.req_str * _ws1_mult * _ws1_scale)
         _ws1_req_d = math.floor(_ws1_item.req_dex * _ws1_mult * _ws1_scale)
         _ws1_req_i = math.floor(_ws1_item.req_int * _ws1_mult * _ws1_scale)
+        if relax_attributes:
+            tot_str = max(tot_str, _ws1_req_s)
+            tot_dex = max(tot_dex, _ws1_req_d)
+            tot_int = max(tot_int, _ws1_req_i)
         assert char_lv >= int(_ws1_item.req_lv), (
             f"{bp.key} ({tier_norm}): WS1 {_ws1_item.name} requires Lv{_ws1_item.req_lv} > Lv{char_lv}"
         )

@@ -453,10 +453,16 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
     a4_meta = doc["campaign_stage_meta"]["4"]
 
     # 1. Exact Python <-> C++ parity on campaign pack sim (both Blade of Night AND Shadow Assault capsule!)
+    a4_cc = inv_b.resolve_pack_campaign_choices(doc)
     for mode in ("blade_of_night", "shadow_assault"):
+        _sa_mode = (
+            ["Cold Attunement" if s == "Concentrated Area" else s for s in a4_meta.get("sa_supports") or ()]
+            if mode == "shadow_assault"
+            else a4_meta.get("sa_supports")
+        )
         _a4_kw = {
             "asc_nodes": a4_meta.get("asc_nodes"),
-            "sa_supports": a4_meta.get("sa_supports"),
+            "sa_supports": _sa_mode,
             "bon_supports": a4_meta.get("bon_supports") or None,  # SA-cleared acts store [] -> Act default BoN links
             "clear_skill_mode": mode,
             "travel_map": a4_meta.get("travel_map"),
@@ -477,6 +483,7 @@ def test_campaign_realistic_pack_spacing_and_sa_capsule_vs_bon_swathe_cpp_parity
             "dagger_base": a4_meta.get("dagger_base"),
             "weapon_style": a4_meta.get("weapon_style"),
             "accessory_profile": a4_meta.get("accessory_profile"),
+            "campaign_choices": a4_cc,
         }
         monkeypatch.setattr(sim, "_USE_CPP_CAMP_PACK", False)
         r_py = sim.eval_campaign_stage_build(4, a4_nodes, **_a4_kw)
@@ -871,7 +878,7 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         detailed=True,
     )
     r_ch_hh = opt._eval_endgame_record_on_tmap(
-        dict(ch_hh_base, belt_mode="headhunter"),
+        dict(ch_hh_base, belt_mode="headhunter", gear_suffix_profile="balanced", ring_original_sin=False),
         "chase",
         travel_map=None,
         detailed=True,
@@ -954,7 +961,15 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
         assert any("unpriced chase" in str(n).lower() for n in aud_am.get("uncertainty_notes", []))
 
     r_portent = opt._eval_endgame_record_on_tmap(
-        dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=None, use_solar_amulet=False),
+        dict(
+            chase,
+            amulet_mode="portent_blink",
+            use_blink=True,
+            blink_level=None,
+            use_solar_amulet=False,
+            use_withering_presence=False,
+            gear_suffix_profile="balanced",
+        ),
         "chase",
         travel_map=None,
         detailed=True,
@@ -963,7 +978,15 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
     assert r_portent["use_blink"] is True
     # Portent grants 0-Spirit Blink!
     r_portent_noblink = opt._eval_endgame_record_on_tmap(
-        dict(chase, amulet_mode="portent_blink", use_blink=False, blink_level=None, use_solar_amulet=False),
+        dict(
+            chase,
+            amulet_mode="portent_blink",
+            use_blink=False,
+            blink_level=None,
+            use_solar_amulet=False,
+            use_withering_presence=False,
+            gear_suffix_profile="balanced",
+        ),
         "chase",
         travel_map=None,
         detailed=True,
@@ -1116,7 +1139,15 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
 
     # Portent Blink: 0% Q (no +10% 20Q CDR), Lv18 (137 INT), 0 Spirit in .build note
     r_port = opt._eval_endgame_record_on_tmap(
-        dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=None, use_solar_amulet=False),
+        dict(
+            chase,
+            amulet_mode="portent_blink",
+            use_blink=True,
+            blink_level=None,
+            use_solar_amulet=False,
+            use_withering_presence=False,
+            gear_suffix_profile="balanced",
+        ),
         "chase",
         travel_map=None,
         detailed=True,
@@ -1214,7 +1245,15 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     # Round-2 regressions:
     # (A) Portent Blink (Lv18, 137 INT) & Absent CoEA (Lv14, 103 INT) stay consistent at 156 INT even with blink_level=20!
     r_port_20 = opt._eval_endgame_record_on_tmap(
-        dict(chase, amulet_mode="portent_blink", use_blink=True, blink_level=20, use_solar_amulet=False),
+        dict(
+            chase,
+            amulet_mode="portent_blink",
+            use_blink=True,
+            blink_level=20,
+            use_solar_amulet=False,
+            use_withering_presence=False,
+            gear_suffix_profile="balanced",
+        ),
         "chase",
         travel_map=None,
         detailed=True,
@@ -1306,6 +1345,9 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             chase,
             amulet_mode="absent_coea",
             use_solar_amulet=False,
+            use_withering_presence=False,
+            ring_original_sin=False,
+            gear_suffix_profile="balanced",
             meta_trigger_mode="coea_comet",
             meta_comet_supports=mc_4,
             sa_supports_override=mc_sa,
@@ -1324,6 +1366,9 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             chase,
             amulet_mode="absent_coea",
             use_solar_amulet=False,
+            use_withering_presence=False,
+            ring_original_sin=False,
+            gear_suffix_profile="balanced",
             meta_trigger_mode="coea_comet",
             meta_comet_supports=mc_5,
             sa_supports_override=mc_sa,

@@ -6435,6 +6435,123 @@ def _generate_unique_gear_repair_tasks(
     return tasks
 
 
+def _global_tree_and_jewel_opt_worker(task: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Run blank-slate / warm-start ``core.exact_tree_solver`` + full ``optimize_invoker_jewels_for_record`` on one candidate.
+
+    100% equal-footing across Invoker, Acolyte of Chayula, and Martial Artist over ALL ~4,282 reachable Monk nodes!
+    """
+    from sebbuild_poe2.invoker import builder as _inv_b
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    t = str(task["tier"]).strip().lower()
+    tag = str(task["tag"])
+    rec = copy.deepcopy(task["rec"])
+    blank_slate = bool(task.get("blank_slate", True))
+    max_iters = int(task.get("max_iters", 4))
+    pareto_profile = str(task.get("pareto_profile", "standard"))
+    polish_rounds = int(task.get("polish_rounds", 8))
+    polish_branch = bool(task.get("polish_branch", True))
+    w_clear = float(task.get("w_clear", 0.30))
+    req_nodes = tuple(str(x) for x in (task.get("required_nodes") or ()))
+    max_jw_div = opt.WHOLE_BUILD_JEWEL_SUBBUDGET_DIV.get(t)
+
+    vk = str(rec.get("variant") or ("v8_ele_early" if t == "early" else "v8_ele_honed"))
+    vcfg = v7sim.V7_VARIANTS.get(vk, v7sim.V7_VARIANTS["v8_ele_honed"])
+    kw = _inv_b._extract_endgame_stage_kwargs(rec, t, vcfg)
+
+    cfg: dict[str, Any] = {
+        **rec,
+        **kw,
+        "tier": t,
+        "sup": str(rec.get("supports") or opt.DEFAULT_SUP_BY_TIER[t]),
+        "anoint": rec.get("amulet_anoint") or ("Patient Barrier" if t == "early" else "Celestial Concoction"),
+        "karui": str(rec.get("karui_lesson") or "kaom"),
+        "ee_prof": rec.get("ee_support_profile"),
+        "use_solar": bool(kw["use_solar_amulet"]),
+        "buff": kw["extra_spirit_buff"],
+    }
+    base_gp = str(cfg.get("gear_suffix_profile") or "balanced")
+    gp_opts = [base_gp]
+    if "+" not in base_gp:
+        gp_opts.extend([f"{base_gp}+int_ring", f"{base_gp}+int_gloves", f"{base_gp}+dex_gloves"])
+
+    init_n = None if blank_slate else list(rec.get("jewel_base_nodes") or rec.get("nodes") or ())
+    out_cands: list[tuple[str, dict[str, Any]]] = []
+    try:
+        nodes, r_sol, s_stats = opt.solve_invoker_passive_tree_global(
+            t,
+            cfg,
+            initial_nodes=init_n,
+            required_nodes=req_nodes,
+            max_iters=max_iters,
+            pareto_profile=pareto_profile,
+            do_local_polish=True,
+            polish_max_rounds=polish_rounds,
+            polish_branch_swaps=polish_branch,
+            gear_attr_profiles=gp_opts,
+            w_clear=w_clear,
+            seed=2026 + sum(ord(c) for c in tag),
+        )
+    except (ValueError, RuntimeError, KeyError, AssertionError):
+        return []
+    if not nodes or r_sol is None:
+        return []
+
+    win_gp = str(s_stats.get("gear_suffix_profile") or base_gp)
+    rec_tree = _apply_patch(
+        rec,
+        {
+            "nodes": list(nodes),
+            "jewel_base_nodes": list(nodes),
+            "disconnected_nodes": [],
+            "gear_suffix_profile": win_gp,
+            "jewel_loadout": [v7sim.serialize_jewel(j) for j in opt._dynamic_baseline_jewels(t, nodes)],
+        },
+    )
+    out_cands.append((f"{tag}_tree", rec_tree))
+
+    # Full 9-family jewel optimization (including Chaos jewels for Chayula!) on the globally optimal tree
+    try:
+        jw_opt = opt.optimize_invoker_jewels_for_record(
+            t,
+            rec_tree,
+            base_nodes=nodes,
+            max_jewel_total_div=max_jw_div,
+            top_per_socket=6,
+            top_joint_full_verify=8,
+        )
+    except (ValueError, RuntimeError, KeyError, AssertionError):
+        jw_opt = None
+    if jw_opt is not None:
+        jw_base = sorted(jw_opt["base_nodes"], key=int)
+        jw_disc = sorted(jw_opt["disconnected_nodes"], key=int)
+        rec_jw = _apply_patch(
+            rec_tree,
+            {
+                "nodes": sorted(set(jw_base) | set(jw_disc), key=int),
+                "jewel_base_nodes": jw_base,
+                "disconnected_nodes": jw_disc,
+                "jewel_loadout": list(jw_opt["serialized_loadout"]),
+                "jewel_cost_div": round(float(jw_opt["total_price_div"]), 4),
+            },
+        )
+        out_cands.append((f"{tag}_tree_jw", rec_jw))
+        # Quick non-overlapping anoint polish on the exact (tree + jewels)
+        an_cur = str(rec_jw.get("amulet_anoint") or "")
+        used_n = set(jw_base) | set(jw_disc)
+        if v7sim._resolve_anoint_nid(an_cur) in used_n:
+            best_an, _ = opt._pick_best_non_overlapping_anoint(
+                t,
+                jw_base,
+                {**cfg, "gear_suffix_profile": win_gp},
+                jewel_loadout=jw_opt["winning_loadout"],
+                disconnected_nodes=jw_disc,
+            )
+            if best_an and best_an != an_cur:
+                out_cands.append((f"{tag}_tree_jw_an", _apply_patch(rec_jw, {"amulet_anoint": best_an})))
+    return out_cands
+
+
 def select_tier_fun_comfort(
     tier: str,
     primary_rec: dict[str, Any],
@@ -6444,6 +6561,7 @@ def select_tier_fun_comfort(
     workers: int = 1,
     mid_ceiling_div: float | None = None,
     prior_champion_recs: Sequence[dict[str, Any]] = (),
+    run_global_tree_opt: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run two-phase fair ``fun_comfort`` selection for ``late`` or ``chase``.
 
@@ -6687,6 +6805,80 @@ def select_tier_fun_comfort(
             max_frontier_per_objective=1,
             tree_swaps_start_round=1,
         )
+
+        # Pass 1c: Equal-Footing Global Exact Tree Solver + Full Jewel Optimization across ALL 3 Ascendancies!
+        # Runs blank-slate `core.exact_tree_solver` over 100% of ALL 4,282 reachable nodes + full 9-family
+        # `optimize_invoker_jewels_for_record` on top Invoker, Acolyte of Chayula (Original Sin & Despair/Hybrid),
+        # and Martial Artist candidates so NO ascendancy is ever trapped by a suboptimal seed or snake tree!
+        if run_global_tree_opt and (n_pool_w > 1 or len(all_legal) >= 5):
+            _gopt_tasks: list[dict[str, Any]] = []
+            _gopt_seen: set[tuple[str, bool, tuple[str, ...]]] = set()
+            _g_prof = "standard" if n_pool_w > 1 else "fast"
+            _g_iters = 4 if n_pool_w > 1 else 2
+            _g_polish = 8 if n_pool_w > 1 else 3
+            for _asc_g in MONK_ASCENDANCIES:
+                _asc_rows_g = [r for r in all_legal if r["ascendancy"] == _asc_g]
+                if not _asc_rows_g:
+                    continue
+                _top_b_g = max(_asc_rows_g, key=lambda r: (r["metrics"].boss_dps, r["metrics"].clear_dps))
+                _top_c_g = max(_asc_rows_g, key=lambda r: (r["metrics"].clear_dps, r["metrics"].boss_dps))
+                _picks_g: list[tuple[str, dict[str, Any], tuple[str, ...]]] = [
+                    (
+                        f"gopt_{_asc_g[:3]}_boss",
+                        _top_b_g,
+                        ("59451",) if _top_b_g["rec"].get("ring_original_sin") else (),
+                    ),
+                ]
+                if _top_c_g["sig"] != _top_b_g["sig"]:
+                    _picks_g.append(
+                        (
+                            f"gopt_{_asc_g[:3]}_clear",
+                            _top_c_g,
+                            ("59451",) if _top_c_g["rec"].get("ring_original_sin") else (),
+                        )
+                    )
+                if _asc_g == "acolyte_of_chayula":
+                    # Also ensure BOTH Original Sin + Withering Disintegration AND Despair/Non-OSin compete globally!
+                    _alt_osin_flag = not bool(_top_b_g["rec"].get("ring_original_sin", False))
+                    _alt_cha = [
+                        r for r in _asc_rows_g if bool(r["rec"].get("ring_original_sin", False)) == _alt_osin_flag
+                    ]
+                    if _alt_cha:
+                        _top_alt = max(_alt_cha, key=lambda r: (r["metrics"].boss_dps, r["metrics"].clear_dps))
+                        _picks_g.append(
+                            (
+                                "gopt_cha_alt",
+                                _top_alt,
+                                ("59451",) if _alt_osin_flag else (),
+                            )
+                        )
+                for _tg_lbl, _row_g, _req_g in _picks_g:
+                    _gk = (_row_g["sig"], True, _req_g)
+                    if _gk in _gopt_seen:
+                        continue
+                    _gopt_seen.add(_gk)
+                    _gopt_tasks.append(
+                        {
+                            "tier": t,
+                            "tag": _tg_lbl,
+                            "rec": _row_g["rec"],
+                            "blank_slate": True,
+                            "required_nodes": _req_g,
+                            "max_iters": _g_iters,
+                            "pareto_profile": _g_prof,
+                            "polish_rounds": _g_polish,
+                            "polish_branch": n_pool_w > 1,
+                            "w_clear": 0.45 if "clear" in _tg_lbl else 0.25,
+                        }
+                    )
+            if _gopt_tasks:
+                if shared_ex is not None and len(_gopt_tasks) > 1:
+                    _gopt_nested = list(shared_ex.map(_global_tree_and_jewel_opt_worker, _gopt_tasks))
+                else:
+                    _gopt_nested = [_global_tree_and_jewel_opt_worker(tk_g) for tk_g in _gopt_tasks]
+                _gopt_cands = [pair for chunk in _gopt_nested for pair in chunk]
+                if _gopt_cands:
+                    _eval_into_pool(_gopt_cands)
 
         # Pass 2: Rich Comfort & Fun candidate sweep across top diverse seeds (all 3 ascendancies).
         p2_seeds = _pick_diverse_seeds(all_legal, max_seeds=6)
@@ -7657,6 +7849,67 @@ def select_tier_fun_comfort(
             return ok_rs
 
         _ascent_verify_reference_champions("ref_post_margin")
+
+        # Pass 4: Equal-Footing Global Exact Tree Solver + Full Jewel Optimization on the top fun-comfort
+        # finalists of Invoker, Acolyte of Chayula, and Martial Artist BEFORE final fixed-point convergence!
+        if run_global_tree_opt and n_pool_w > 1:
+            _ref_pre_g4 = _live_ref()
+            _g4_tasks: list[dict[str, Any]] = []
+            _g4_seen: set[str] = set()
+            for _asc_g4 in MONK_ASCENDANCIES:
+                _asc_rows_g4 = [r for r in all_legal if r["ascendancy"] == _asc_g4 and r["sig"] not in _reset_fail_sigs]
+                if not _asc_rows_g4:
+                    continue
+                _asc_qual_g4 = [
+                    r
+                    for r in _asc_rows_g4
+                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_pre_g4)
+                    and fc.compute_fun_comfort_score(r["metrics"], _ref_pre_g4)["passes_fun_gate"] >= 0.5
+                ]
+                _pool_pick = _asc_qual_g4 if _asc_qual_g4 else _asc_rows_g4
+                _best_g4 = max(_pool_pick, key=lambda r: _invoker_rank_key(r, _ref_pre_g4))
+                if _best_g4["sig"] in _g4_seen:
+                    continue
+                _g4_seen.add(_best_g4["sig"])
+                _req_g4 = ("59451",) if _best_g4["rec"].get("ring_original_sin") else ()
+                _g4_tasks.append(
+                    {
+                        "tier": t,
+                        "tag": f"gopt_fin_{_asc_g4[:3]}_blank",
+                        "rec": _best_g4["rec"],
+                        "blank_slate": True,
+                        "required_nodes": _req_g4,
+                        "max_iters": 4,
+                        "pareto_profile": "full",
+                        "polish_rounds": 10,
+                        "polish_branch": True,
+                        "w_clear": 0.35,
+                    }
+                )
+                _g4_tasks.append(
+                    {
+                        "tier": t,
+                        "tag": f"gopt_fin_{_asc_g4[:3]}_warm",
+                        "rec": _best_g4["rec"],
+                        "blank_slate": False,
+                        "required_nodes": _req_g4,
+                        "max_iters": 3,
+                        "pareto_profile": "standard",
+                        "polish_rounds": 10,
+                        "polish_branch": True,
+                        "w_clear": 0.35,
+                    }
+                )
+            if _g4_tasks:
+                if shared_ex is not None and len(_g4_tasks) > 1:
+                    _g4_nested = list(shared_ex.map(_global_tree_and_jewel_opt_worker, _g4_tasks))
+                else:
+                    _g4_nested = [_global_tree_and_jewel_opt_worker(tk_g) for tk_g in _g4_tasks]
+                _g4_cands = [pair for chunk in _g4_nested for pair in chunk]
+                if _g4_cands:
+                    _eval_into_pool(_g4_cands)
+                    _ascent_verify_reference_champions("ref_post_gopt4")
+
         _conv_converged = False
         for _conv_it in range(12):
             _ref_conv = _live_ref()
@@ -7721,10 +7974,11 @@ def select_tier_fun_comfort(
                 if _cr["sig"] not in _conv_seen:
                     _conv_seen.add(_cr["sig"])
                     _conv_starts.append((_cr, "fun_score"))
-            _inv_conv = [r for r in _conv_qual if r["ascendancy"] == "invoker"]
-            if _inv_conv and _inv_conv[0]["sig"] not in _conv_seen:
-                _conv_seen.add(_inv_conv[0]["sig"])
-                _conv_starts.append((_inv_conv[0], "fun_score"))
+            for _asc_c in ("invoker", "acolyte_of_chayula", "martial_artist"):
+                _asc_conv = [r for r in _conv_qual if r["ascendancy"] == _asc_c]
+                if _asc_conv and _asc_conv[0]["sig"] not in _conv_seen:
+                    _conv_seen.add(_asc_conv[0]["sig"])
+                    _conv_starts.append((_asc_conv[0], "fun_score"))
             for _nfr in _near_floor_hi_fun[:1]:
                 if _nfr["sig"] not in _conv_seen and (
                     not _conv_qual or _invoker_fun_total(_nfr, _ref_conv) > _invoker_fun_total(_conv_qual[0], _ref_conv)
@@ -7830,15 +8084,10 @@ def select_tier_fun_comfort(
                 f"select_tier_fun_comfort({t}): final convergence loop did not reach a fixed point within 12 iterations!"
             )
 
-    # Final DamageOptimumRef across ALL legal candidates evaluated (Pass 1 + 1b + Pass 2 + polish + Pass 3).
-    # Guarantees opt_boss_dps and opt_clear_dps are strictly the true observed legal maxima.
-    # Enforce coherent 10-stage Invoker (`Monk2`) progression for the shipped `invoker_dagger_en` winner
-    # (zero mid-pack Ascendancy Trial redos: never whipsaw Invoker -> Chayula -> Invoker at Late!) while still
-    # evaluating and reporting Acolyte of Chayula and Martial Artist openly in `best_per_ascendancy` / `deep_skills_h2h`.
-    # Per `ASSUMPTIONS.md` G-FUN-01, the 75% Boss & Clear floors compare against the same-archetype optimum.
-    _invoker_all_legal = [r for r in all_legal if r["ascendancy"] == "invoker"]
-    _ship_ref_pool = _invoker_all_legal if _invoker_all_legal else all_legal
-    ref, boss_champ, clear_champ = _build_ref(_ship_ref_pool)
+    # Final DamageOptimumRef across ALL legal Monk candidates evaluated (100% open & equal-footing across
+    # Invoker, Acolyte of Chayula, and Martial Artist — ZERO ascendancy favouritism!).
+    ref_global, boss_champ_g, clear_champ_g = _build_ref(all_legal)
+    ref, boss_champ, clear_champ = ref_global, boss_champ_g, clear_champ_g
 
     # Deterministic selection via `core.fun_comfort.select_fun_comfort_winner`.
     # Enforce `shroud_eff == "none"` (matching `optimizer.py`'s shipped acceptance gate) whenever any
@@ -7855,51 +8104,86 @@ def select_tier_fun_comfort(
             r["sig"],
         ),
     )
-    _ordered_ship_all = (
-        [r for r in ordered_legal_all if r["ascendancy"] == "invoker"] if _invoker_all_legal else ordered_legal_all
-    )
-    _ship_noeff_qual = [
-        r
-        for r in _ordered_ship_all
-        if _is_ship_shroud_noeff(r)
-        and r["sig"] not in _reset_fail_sigs
-        and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
-        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
-    ]
-    # Verify all 3 Shroud reset modes on the top qualifying `shroud_eff == "none"` finalists so the
-    # selected winner is guaranteed to pass `optimizer.py`'s full `shroud_reset_sensitivity` gate!
-    if _ship_noeff_qual:
-        _top_check = sorted(
-            _ship_noeff_qual,
-            key=lambda r: _invoker_rank_key(r, ref),
+
+    def _select_from_pool(
+        pool_rows: list[dict[str, Any]], ref_use: fc.DamageOptimumRef
+    ) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[dict[str, Any]]]:
+        noeff_q = [
+            r
+            for r in pool_rows
+            if _is_ship_shroud_noeff(r)
+            and r["sig"] not in _reset_fail_sigs
+            and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+            and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
+        ]
+        if noeff_q:
+            for _rc in sorted(noeff_q, key=lambda r: _invoker_rank_key(r, ref_use), reverse=True)[:12]:
+                if _rc["sig"] in _reset_pass_sigs:
+                    break
+                _r_full = opt._eval_endgame_record_on_tmap(
+                    _rc["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
+                )
+                _sens_full = ((_r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
+                if _r_full is None or not all(v.get("sustain_ok", True) for v in _sens_full.values()):
+                    _reset_fail_sigs.add(_rc["sig"])
+                else:
+                    _reset_pass_sigs.add(_rc["sig"])
+                    break
+        ship_p = [r for r in pool_rows if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
+        has_q = any(
+            fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+            and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
+            for r in ship_p
+        )
+        eff_p = ship_p if has_q else pool_rows
+        qual = sorted(
+            (
+                r
+                for r in eff_p
+                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+                and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
+            ),
+            key=lambda r: _invoker_rank_key(r, ref_use),
             reverse=True,
-        )[:12]
-        for _rc in _top_check:
-            if _rc["sig"] in _reset_pass_sigs:
-                break
-            _r_full = opt._eval_endgame_record_on_tmap(
-                _rc["rec"], t, travel_map=None, detailed=True, skip_diagnostics=False
-            )
-            _sens_full = ((_r_full or {}).get("clearing") or {}).get("shroud_reset_sensitivity") or {}
-            if _r_full is None or not all(v.get("sustain_ok", True) for v in _sens_full.values()):
-                _reset_fail_sigs.add(_rc["sig"])
-            else:
-                _reset_pass_sigs.add(_rc["sig"])
-                break
-    _ship_pool = [r for r in _ordered_ship_all if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
-    _has_ship_qual = any(
-        fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
-        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
-        for r in _ship_pool
-    )
-    ordered_legal = _ship_pool if _has_ship_qual else _ordered_ship_all
-    _qual_for_select = [
-        r
-        for r in ordered_legal
-        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
-        and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
-    ]
-    selected = (max(_qual_for_select, key=lambda r: _invoker_rank_key(r, ref)), None) if _qual_for_select else None
+        )
+        return (qual[0] if qual else None), eff_p, qual
+
+    win_global, ordered_legal, _qual_for_select = _select_from_pool(ordered_legal_all, ref_global)
+    selected = (win_global, None) if win_global is not None else None
+
+    # Per-ascendancy qualification (G-FUN-01 same-archetype 75%/75% floor) whenever cross-ascendancy pure-Boss
+    # and pure-Clear peaks belong to DIFFERENT ascendancies (chimera floor that no single ascendancy can satisfy).
+    # All qualifying ascendancy champions still compete head-to-head on 100% EQUAL FOOTING against `ref_global`!
+    per_asc_qual_pools: dict[str, list[dict[str, Any]]] = {asc: [] for asc in MONK_ASCENDANCIES}
+    per_asc_refs: dict[str, tuple[fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]] = {}
+    for _asc_k in MONK_ASCENDANCIES:
+        _a_rows = [r for r in ordered_legal_all if r["ascendancy"] == _asc_k]
+        if not _a_rows:
+            continue
+        _ra, _bca, _cca = _build_ref(_a_rows)
+        per_asc_refs[_asc_k] = (_ra, _bca, _cca)
+        _, _, _qa = _select_from_pool(_a_rows, _ra)
+        per_asc_qual_pools[_asc_k] = _qa
+
+    if selected is None and boss_champ_g["ascendancy"] != clear_champ_g["ascendancy"]:
+        _asc_champs: list[tuple[float, str, dict[str, Any], fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]] = []
+        for _asc_k, _qa in per_asc_qual_pools.items():
+            if not _qa:
+                continue
+            _ch_a = _qa[0]
+            _ra, _bca, _cca = per_asc_refs[_asc_k]
+            # Equal-footing head-to-head score against the unified global reference (`ref_global`)!
+            _h2h_sc = float(
+                fc.compute_fun_comfort_score(_ch_a["metrics"], ref_global)["total"]
+            ) + _invoker_playfeel_delta(_ch_a)
+            _asc_champs.append((_h2h_sc, _asc_k, _ch_a, _ra, _bca, _cca))
+        if _asc_champs:
+            _asc_champs.sort(key=lambda x: (-x[0], x[1]))
+            _, _win_asc_k, _win_ch, _win_ra, _win_bca, _win_cca = _asc_champs[0]
+            selected = (_win_ch, None)
+            ref, boss_champ, clear_champ = _win_ra, _win_bca, _win_cca
+            ordered_legal = [r for r in ordered_legal_all if r["ascendancy"] == _win_asc_k]
+            _qual_for_select = list(per_asc_qual_pools[_win_asc_k])
     if selected is None:
         floor_passers = [
             r for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
@@ -7952,15 +8236,16 @@ def select_tier_fun_comfort(
     winner_row, _ = selected
 
     # Build runner-up summaries across ALL Monk ascendancies (Invoker, Acolyte of Chayula, Martial Artist)
-    # so open-ascendancy head-to-head evidence remains 100% transparent even when shipping coherent Invoker.
+    # reporting each ascendancy's best qualifying champion (and global cross-ascendancy ref transparently!).
     best_per_asc: dict[str, dict[str, Any] | None] = {}
     for asc in MONK_ASCENDANCIES:
         asc_rows = [r for r in ordered_legal_all if r["ascendancy"] == asc]
         if not asc_rows:
             best_per_asc[asc] = None
             continue
-        best_r = max(asc_rows, key=lambda r: _invoker_rank_key(r, ref))
-        best_per_asc[asc] = _summarize_candidate(best_r, ref)
+        _qa_asc = per_asc_qual_pools.get(asc) or []
+        best_r = _qa_asc[0] if _qa_asc else max(asc_rows, key=lambda r: _invoker_rank_key(r, ref_global))
+        best_per_asc[asc] = _summarize_candidate(best_r, ref_global)
 
     best_dmg_row = max(ordered_legal, key=lambda r: (r["score"], r["metrics"].boss_dps))
     all_qualifying = sorted(
@@ -8077,23 +8362,52 @@ def select_tier_fun_comfort(
                 ]
             )
         ],
+        "_damage_optimum_ref_by_asc": {
+            asc: {
+                "stage": per_asc_refs[asc][0].stage,
+                "boss_dps": round(per_asc_refs[asc][0].boss_dps),
+                "clear_dps": round(per_asc_refs[asc][0].clear_dps),
+                "boss_metric": per_asc_refs[asc][0].boss_metric,
+                "clear_metric": per_asc_refs[asc][0].clear_metric,
+                "threshold_frac": float(per_asc_refs[asc][0].threshold_frac),
+                "boss_champion": _summarize_candidate(per_asc_refs[asc][1], per_asc_refs[asc][0]),
+                "clear_champion": _summarize_candidate(per_asc_refs[asc][2], per_asc_refs[asc][0]),
+                "champion_recs": [
+                    copy.deepcopy(per_asc_refs[asc][1]["rec"]),
+                    copy.deepcopy(per_asc_refs[asc][2]["rec"]),
+                ],
+                "incumbent_baseline": (
+                    _summarize_candidate(inc_row, per_asc_refs[asc][0]) if inc_row is not None else None
+                ),
+                "total_legal_candidates_evaluated": sum(1 for r in ordered_legal_all if r["ascendancy"] == asc),
+                "qualifying_candidates_count": len(per_asc_qual_pools.get(asc) or ()),
+                "ascendancy_coverage": class_stats,
+            }
+            for asc in MONK_ASCENDANCIES
+            if asc in per_asc_refs
+        },
         "_ranked_recs_by_asc": {
             asc: [
                 copy.deepcopy(r["rec"])
                 for r in (
-                    [x for x in all_qualifying if x["ascendancy"] == asc][:15]
+                    (per_asc_qual_pools.get(asc) or [x for x in all_qualifying if x["ascendancy"] == asc])[:15]
                     + [
                         x
                         for x in sorted(
                             (
                                 y
-                                for y in all_qualifying
-                                if y["ascendancy"] == asc and float(y.get("clear_min_mana_pct", 0.0)) >= 50.0
+                                for y in (
+                                    per_asc_qual_pools.get(asc) or [z for z in all_qualifying if z["ascendancy"] == asc]
+                                )
+                                if float(y.get("clear_min_mana_pct", 0.0)) >= 50.0
                             ),
-                            key=lambda y: _invoker_rank_key(y, ref),
+                            key=lambda y: _invoker_rank_key(y, (per_asc_refs[asc][0] if asc in per_asc_refs else ref)),
                             reverse=True,
                         )[:10]
-                        if x not in [z for z in all_qualifying if z["ascendancy"] == asc][:15]
+                        if x
+                        not in (per_asc_qual_pools.get(asc) or [z for z in all_qualifying if z["ascendancy"] == asc])[
+                            :15
+                        ]
                     ]
                 )
             ]

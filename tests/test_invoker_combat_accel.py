@@ -129,11 +129,17 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
 
     # Exercise all 6 campaign acts + clear/herald variants (use raw evaluate_campaign_links so
     # gate-failing variants never collapse into vacuous None == None comparisons).
+    pack_cc = inv_b.resolve_pack_campaign_choices(doc)
     counts["camp_boss"] = counts["camp_pack"] = 0
     _set_all_flags(monkeypatch, False)
     py_camp = {
         s: inv_opt.evaluate_campaign_links(
-            s, doc["campaign_stage_meta"][str(s)], doc["campaign_nodes"][str(s)], tmaps[s], lesson
+            s,
+            doc["campaign_stage_meta"][str(s)],
+            doc["campaign_nodes"][str(s)],
+            tmaps[s],
+            lesson,
+            campaign_choices=pack_cc,
         )
         for s in range(1, 7)
     }
@@ -141,7 +147,12 @@ def test_invoker_cpp_bit_exact_all_10_stages_and_variants(monkeypatch: pytest.Mo
     _set_all_flags(monkeypatch, True)
     cpp_camp = {
         s: inv_opt.evaluate_campaign_links(
-            s, doc["campaign_stage_meta"][str(s)], doc["campaign_nodes"][str(s)], tmaps[s], lesson
+            s,
+            doc["campaign_stage_meta"][str(s)],
+            doc["campaign_nodes"][str(s)],
+            tmaps[s],
+            lesson,
+            campaign_choices=pack_cc,
         )
         for s in range(1, 7)
     }
@@ -716,9 +727,25 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
         pytest.skip("g++ / C++ combat accelerator unavailable")
 
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
-    tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_chase = copy.deepcopy(doc["chase"])
+    base_chase["ascendancy"] = "invoker"
+    base_chase["asc_nodes"] = list(doc["late"]["asc_nodes"])
+    base_chase["asc_overrides"] = dict(doc["late"]["asc_overrides"])
+    base_chase["use_withering_presence"] = False
     base_chase["use_mana_remnants"] = False
+    base_chase["ring_original_sin"] = False
+    base_chase["clear_skill_mode"] = "blade_of_night"
+    base_chase["bon_supports"] = [
+        "Magnified Area II",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Rapid Attacks II",
+        "Execute II",
+    ]
+    base_chase["bon_supports_override"] = list(base_chase["bon_supports"])
+    base_chase["nodes"] = [n for n in base_chase["nodes"] if n not in {"34473", "59451"}]
+    base_chase["jewel_base_nodes"] = [n for n in base_chase["jewel_base_nodes"] if n not in {"34473", "59451"}]
+    base_chase.pop("travel_map", None)
     # Strip Oisin's Oath from Blade of Night if shipped there so testing it on Shadow Assault respects Lineage Limit: 1.
     for _bk in ("bon_supports", "bon_supports_override"):
         if base_chase.get(_bk) and "Oisin's Oath" in base_chase[_bk]:
@@ -726,9 +753,9 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
 
     def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
         _set_all_flags(monkeypatch, False)
-        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+        r_py = inv_opt._eval_endgame_record_on_tmap(rec, "chase", None, detailed=True, skip_diagnostics=False)
         _set_all_flags(monkeypatch, True)
-        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "chase", tmaps[10], detailed=True, skip_diagnostics=False)
+        r_cpp = inv_opt._eval_endgame_record_on_tmap(rec, "chase", None, detailed=True, skip_diagnostics=False)
         assert r_py is not None and r_cpp is not None, f"{label}: eval returned None"
         _assert_bit_exact(r_py, r_cpp, label)
         return r_py
@@ -1106,6 +1133,7 @@ def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -
     v8 = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
 
     # 1. Bit-exact Python vs C++17 parity on Acts 3, 5 & 6 with Elemental Weakness active
+    pack_cc = inv_b.resolve_pack_campaign_choices(v8)
     for st in (3, 5, 6):
         sm = v8["campaign_stage_meta"][str(st)]
         nodes = v8["campaign_nodes"][str(st)]
@@ -1130,10 +1158,11 @@ def test_campaign_elemental_weakness_1_5s_delay_and_finite_window_cpp_parity() -
             "boss_debuff_skill": "elemental_weakness",
             "dagger_base": sm["dagger_base"],
             "weapon_style": sm["weapon_style"],
-            "amulet_base": sm["amulet_base"],
+            "amulet_base": "Lapis Amulet" if st == 3 else sm["amulet_base"],
             "accessory_profile": sm["accessory_profile"],
             "asc_nodes": sm["asc_nodes"],
-            "travel_map": None,
+            "travel_map": None if st == 3 else sm.get("travel_map"),
+            "campaign_choices": pack_cc,
         }
         v7sim._USE_CPP_CAMP_BOSS = True
         r_cpp = v7sim.eval_campaign_stage_build(st, nodes, **kw)
@@ -2006,13 +2035,17 @@ def test_deep_audit_12pack_sustain_scattered_oom_and_mana_remnants_prob_cd(monke
         mp_mr.setattr(
             _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 500 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
-        rec_mr = {**doc["mid"], "use_mana_remnants": True, "mana_remnants_supports": None}
+        rec_mr = {
+            **doc["late"],
+            "use_mana_remnants": True,
+            "mana_remnants_supports": None,
+        }
         _set_all_flags(monkeypatch, False)
-        rm_py = inv_opt._eval_endgame_record_on_tmap(rec_mr, "mid", tmaps[8], detailed=True, skip_diagnostics=False)
+        rm_py = inv_opt._eval_endgame_record_on_tmap(rec_mr, "late", tmaps[9], detailed=True, skip_diagnostics=False)
         _set_all_flags(monkeypatch, True)
-        rm_cpp = inv_opt._eval_endgame_record_on_tmap(rec_mr, "mid", tmaps[8], detailed=True, skip_diagnostics=False)
+        rm_cpp = inv_opt._eval_endgame_record_on_tmap(rec_mr, "late", tmaps[9], detailed=True, skip_diagnostics=False)
         assert rm_py and rm_cpp
-        _assert_bit_exact(rm_py, rm_cpp, "mana_remnants_probabilistic_cd_mid")
+        _assert_bit_exact(rm_py, rm_cpp, "mana_remnants_probabilistic_cd_late")
         assert rm_cpp["sustain"]["boss_remnant_norm_mps"] > 0.0 or rm_cpp["sustain"]["boss_remnant_ecl_mps"] > 0.0
 
 
@@ -2067,19 +2100,19 @@ def test_deep_audit_all_five_conditional_passives_and_parity(monkeypatch):
 
     # 5. Chakra of Thought Clear independence: forcing Clear Low Mana drops Clear uptime without altering Boss uptime!
     rec_lo_cl = {
-        **doc["chase"],
-        "nodes": sorted(set(doc["chase"]["nodes"]) | {"29306"}, key=int),
-        "jewel_base_nodes": sorted(set(doc["chase"]["nodes"]) | {"29306"}, key=int),
+        **doc["late"],
+        "nodes": sorted(set(doc["late"]["nodes"]) | {"29306"}, key=int),
+        "jewel_base_nodes": sorted(set(doc["late"]["nodes"]) | {"29306"}, key=int),
         "use_volatile_shades": True,
         "shroud_gem_lv_cap": None,
         "utility_supports": {
-            **dict(doc["chase"].get("utility_supports") or {}),
+            **dict(doc["late"].get("utility_supports") or {}),
             "shroud_eff": "none",
             "shroud_cdr": True,
         },
     }
     _set_all_flags(monkeypatch, True)
-    r_ch = inv_opt._eval_endgame_record_on_tmap(rec_lo_cl, "chase", tmaps[10], detailed=True)
+    r_ch = inv_opt._eval_endgame_record_on_tmap(rec_lo_cl, "late", tmaps[9], detailed=True)
     assert r_ch is not None
     assert r_ch["conditional_uptimes"]["chakra_as_uptime"] == 1.0
     assert r_ch["conditional_uptimes"]["chakra_as_uptime_clear"] < 1.0
@@ -2283,7 +2316,13 @@ def test_round1_review_60pack_sustain_preemptive_harmonic_empty_replay_and_shock
 
     # 3. Harmonic Generator (40480) + Shock damage-taken multiplier in Clear (surviving mobs under 5x HP, 0.0 parity).
     bon_shock = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Efficiency II", "Ice Bite II"]
-    ch_sh = {**ch_base, "bon_supports": list(bon_shock), "bon_supports_override": list(bon_shock)}
+    ch_sh = {
+        **ch_base,
+        "ring_original_sin": False,
+        "clear_skill_mode": "blade_of_night",
+        "bon_supports": list(bon_shock),
+        "bon_supports_override": list(bon_shock),
+    }
     with monkeypatch.context() as mp_hg:
         mp_hg.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 5 for x in _mech.MONSTER_LIFE_TABLE))
         r_hg0 = _run_both(ch_sh, "chase", 10, "round1_clear_shock_no_hg")
@@ -2404,10 +2443,18 @@ def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.M
                 f"{tier} {lbl} shroud_reset_sensitivity diff"
             )
 
-    # 2. Slowly-draining build (Chase uncapped Shroud without Oisin's Oath): must NOT false-exit and MUST catch OOM!
+    # 2. Slowly-draining build (Late uncapped Shroud without Oisin's Oath): must NOT false-exit and MUST catch OOM!
     draining = {
-        **doc["chase"],
+        **doc["late"],
         "shroud_gem_lv_cap": None,
+        "use_mana_remnants": False,
+        "use_lavianga": False,
+        "clarity_tier": 0,
+        "utility_supports": {
+            **dict(doc["late"].get("utility_supports") or {}),
+            "shroud_eff": "none",
+            "shroud_cdr": True,
+        },
         "bon_supports": [
             "Magnified Area II",
             "Elemental Armament II",
@@ -2428,7 +2475,7 @@ def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.M
         with monkeypatch.context() as mp:
             _set_all_flags(mp, use_cpp)
             mp.setattr(v7sim, "_DISABLE_PACK_CLEAR_FP_EXIT", disable_fp)
-            res = inv_opt._eval_endgame_record_on_tmap(draining, "chase", tmaps[10], detailed=True)
+            res = inv_opt._eval_endgame_record_on_tmap(draining, "late", tmaps[9], detailed=True)
         assert res is not None
         drain_res[lbl] = res
     assert drain_res["cpp_bf"]["sustain"]["clear_oom_events"] > 0
@@ -2645,11 +2692,16 @@ def test_shade_attacks_count_as_ambushing_when_ambushing_and_cpp_parity(monkeypa
     assert r_py is not None and r_cpp is not None
     _assert_bit_exact(r_py, r_cpp, "chase_shade_ambush_parity")
     # Adding Ambush Damage notable (Silent Steps, +40% Ambush Crit Damage Bonus) must strictly increase Shade boss DPS
+    ss_nid = v7sim._resolve_anoint_nid("Silent Steps")
+    base_no_ss = copy.deepcopy(base_chase)
+    if ss_nid is not None:
+        base_no_ss["nodes"] = [n for n in base_no_ss["nodes"] if n != ss_nid]
+        base_no_ss["jewel_base_nodes"] = [n for n in base_no_ss["jewel_base_nodes"] if n != ss_nid]
     r_ss_base = inv_opt._eval_endgame_record_on_tmap(
-        {**base_chase, "amulet_anoint": "Throatseeker"}, "chase", tmaps[10], detailed=True, skip_diagnostics=True
+        {**base_no_ss, "amulet_anoint": "Throatseeker"}, "chase", tmaps[10], detailed=True, skip_diagnostics=True
     )
     r_ss_amb = inv_opt._eval_endgame_record_on_tmap(
-        {**base_chase, "amulet_anoint": "Silent Steps"}, "chase", tmaps[10], detailed=True, skip_diagnostics=True
+        {**base_no_ss, "amulet_anoint": "Silent Steps"}, "chase", tmaps[10], detailed=True, skip_diagnostics=True
     )
     assert r_ss_base is not None and r_ss_amb is not None
     assert r_ss_amb["offense"]["shade_echo_boss_dps"] > r_ss_base["offense"]["shade_echo_boss_dps"]

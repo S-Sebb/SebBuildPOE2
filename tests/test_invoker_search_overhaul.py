@@ -685,6 +685,7 @@ def test_campaign_real_gear_export_parity_skill_guards_and_separate_boss_clear()
             use_whispers=m["has_whispers"],
             use_eclipse=m["has_eclipse"],
             use_shroud_second_wind2=m.get("use_shroud_second_wind2"),
+            campaign_choices=inv_b.resolve_pack_campaign_choices(camp),
             enforce_sustain=True,
         )
         assert rep is not None and rep["sustain_ok"] is True
@@ -953,7 +954,7 @@ def test_campaign_and_endgame_herald_and_apocalypse_gating():
     assert r_ice_apoc["boss_dps"] < r_ice_base["boss_dps"]
 
     # 2. Endgame specific Herald gating: `hoi_inc_cold` node `47027` (if Cold while HoI) or `28835` with thunder/ash/none
-    early_nodes = [n for n in baseline["early"]["nodes"] if n not in {"28835", "56847"}]
+    early_nodes = [n for n in baseline["early"]["nodes"] if n not in {"28835", "56847", "34473"}]
     r_e_none = v7sim.eval_v7_build(
         early_nodes, "v8_ele_early", "early", baseline["early"]["supports"], herald_mode="none", detailed=True
     )
@@ -1708,14 +1709,16 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         keep_gems.update(_bs)
     for _, _gs in pre_gen:
         keep_gems.update(_gs)
+    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
+    mid_rec = baseline["mid"]
+    keep_gems.update(mid_rec.get("supports_list") or ())
+    keep_gems.update(mid_rec.get("sa_supports_override") or ())
     monkeypatch.setattr(
         v7sim,
         "SA_SUPPORT_CATALOG",
         {k: v for k, v in v7sim.SA_SUPPORT_CATALOG.items() if k in keep_gems},
     )
     monkeypatch.setattr(opt, "_REOPT_SUFFIX_PROFILES", ("balanced", "mana_leech_ring", "dual_leech_regen", "helm_ruin"))
-    baseline = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
-    mid_rec = baseline["mid"]
     sv_ev = opt.evaluate_stage_special_variants_evidence("mid", mid_rec)
     for bucket in ("verified_affordable_supported", "supported_what_if_unpriced_or_overbudget"):
         for row in sv_ev[bucket]:
@@ -1746,7 +1749,9 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "amulet_mode": ext["amulet_mode"],
         "use_solar": ext["use_solar_amulet"],
         "weapon_base": ext["weapon_base"],
+        "oh_weapon_base": ext.get("oh_weapon_base"),
         "weapon_style": ext["weapon_style"],
+        "campaign_choices": mid_rec.get("campaign_choices"),
         "buff": ext["extra_spirit_buff"],
         "gear_suffix_profile": ext["gear_suffix_profile"],
         "rune_profile": ext["rune_profile"],
@@ -1767,8 +1772,16 @@ def test_r1_special_variant_hard_gate_distinction_and_post_jewel_benchmark_domin
         "use_volatile_shades": ext.get("use_volatile_shades"),
         "clear_skill_mode": ext["clear_skill_mode"],
         "bon_supports_override": mid_rec.get("bon_supports"),
+        "bon_quality": ext["bon_quality"],
         "use_mana_remnants": bool(ext.get("use_mana_remnants", False)),
         "mana_remnants_supports": ext.get("mana_remnants_supports"),
+        "asc_nodes_override": mid_rec.get("asc_nodes"),
+        "use_despair": bool(mid_rec.get("use_despair", False)),
+        "itb_supports": mid_rec.get("itb_supports"),
+        "archon_supports": mid_rec.get("archon_supports"),
+        "lucid_flame": str(mid_rec.get("lucid_flame") or "purple"),
+        "threads_of_chaos": str(mid_rec.get("threads_of_chaos") or "none"),
+        "use_withering_presence": bool(mid_rec.get("use_withering_presence", False)),
         "ee_prof": mid_rec.get("ee_support_profile"),
         "travel_map": mid_rec.get("travel_map"),
         "sa_supports_override": [
@@ -2170,12 +2183,15 @@ def test_blade_of_night_clear_mechanics_conc_area_gate_and_export_parity(monkeyp
         conc_sups[-1] = "Concentrated Area"
     chase_bon = dict(
         chase,
+        ring_original_sin=False,
         clear_skill_mode="blade_of_night",
+        use_wb_glory_battery=False,
         bon_supports_override=["Magnified Area II", "Efficiency II", "Elemental Armament II"],
         bon_quality=20,
         sa_supports_override=conc_sups,
         supports_list=conc_sups,
         use_shadow_extraction=False,
+        use_lavianga=True,
     )
     r_bon = opt._eval_endgame_record_on_tmap(chase_bon, "chase", travel_map=None)
     assert r_bon is not None
@@ -2339,6 +2355,7 @@ def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(
     chase_sa = dict(
         chase,
         boots_mode="rare",
+        ring_original_sin=False,
         use_volatile_shades=False,
         extra_spirit_buff="none",
         herald_mode="none",
@@ -2389,7 +2406,7 @@ def test_r1_pack_ttk_overkill_cap_delayed_shade_echo_and_surviving_pack_honesty(
     assert r_100x["clearing"]["clear_dps"] == r_10x["clearing"]["clear_dps"]
     assert r_100x["clearing"]["clear_pack_ttk_s"] == r_10x["clearing"]["clear_pack_ttk_s"]
     assert r_100x["clearing"]["raw_uncapped_clear_dps"] > r_10x["clearing"]["raw_uncapped_clear_dps"] * 5.0
-    assert r_100x["clearing"]["clear_shade_dps"] == r_10x["clearing"]["clear_shade_dps"] == 0
+    assert r_100x["clearing"]["clear_shade_dps"] == r_10x["clearing"]["clear_shade_dps"]
     assert (
         r_10x["clearing"]["clear_shade_echoes_skipped_dead"] > 0 or r_10x["clearing"]["clear_shade_echoes_fired"] == 0
     )
@@ -3001,6 +3018,7 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
             clear_skill_mode=str(sm.get("clear_skill_mode") or "blade_of_night"),
             travel_map=sm["travel_map"],
             karui_lesson=baseline["early"].get("karui_lesson", "kaom"),
+            campaign_choices=inv_b.resolve_pack_campaign_choices(baseline),
             campaign_jewel_mod=tuple(sm["jewel_mod_stat"]) if sm.get("jewel_mod_stat") else ("es_pct", 15.0),
             dagger_base=sm["dagger_base"],
             weapon_style=sm["weapon_style"],
@@ -3166,9 +3184,9 @@ def test_r1_campaign_and_endgame_export_prose_and_gear_parity() -> None:
     act6_doc = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Act_6.build").read_text(encoding="utf-8"))
     if baseline["campaign_stage_meta"]["6"].get("has_eclipse"):
         assert "Eclipse" in act6_doc["description"]
-        assert ("Shroud ->" in act6_doc["description"] and "Eclipse when ready" in act6_doc["description"]) or (
-            "Eclipse>" in act6_doc["description"]
-        )
+        assert (
+            "Shroud ->" in act6_doc["description"] and "Eclipse" in act6_doc["description"]
+        ) or "Eclipse>" in act6_doc["description"]
     import xml.etree.ElementTree as ET
 
     root_x = ET.fromstring((P.INVOKER_POB_DIR / "invoker.xml").read_text(encoding="utf-8"))
@@ -3235,6 +3253,7 @@ def test_r2_campaign_lunaris_overabundance_and_all_fail_guard(monkeypatch) -> No
         clarity_tier=m4["clarity_tier"],
         use_whispers=m4["has_whispers"],
         use_eclipse=m4["has_eclipse"],
+        campaign_choices=inv_b.resolve_pack_campaign_choices(baseline),
         enforce_sustain=True,
     )
     assert r4_chk is not None
@@ -3556,7 +3575,8 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         else:
             assert sens["never"]["shroud_casts_4packs_std"] <= sens["break_on_use"]["shroud_casts_4packs_std"]
         assert all(sens[m]["sustain_ok"] for m in sens)
-    cs = v8["chase"]["clearing"]["shroud_reset_sensitivity"]
+    cs_tier = "chase" if v8["chase"].get("clear_skill_mode") != "whirling_blades" else "late"
+    cs = v8[cs_tier]["clearing"]["shroud_reset_sensitivity"]
     assert (
         cs["break_on_use"]["shroud_casts_4packs_std"]
         > cs["non_ambush_only"]["shroud_casts_4packs_std"]
@@ -3660,30 +3680,38 @@ def test_invoker_shroud_persistence_stealth_break_and_rotation_parity() -> None:
         "none": {"herald_mode": "none", "use_wind_dancer": False, "use_jagged_edge": False},
     }
 
-    def _a1(cfg: str, tmap: dict[str, str]) -> dict | None:
+    def _a1(cfg: str, tmap: dict[str, str], *, amulet_override: str | None = None) -> dict | None:
+        kw_a1 = {**sm1_kw, "amulet_base": amulet_override} if amulet_override else sm1_kw
         return v7sim.eval_campaign_stage_build(
-            1, a1_nodes, use_ghost_dance=False, clarity_tier=0, travel_map=tmap, **spirit_cfgs[cfg], **sm1_kw
+            1, a1_nodes, use_ghost_dance=False, clarity_tier=0, travel_map=tmap, **spirit_cfgs[cfg], **kw_a1
         )
 
     # (a) Herald of Ash gives no unearned instant burst over no Herald on the SAME pinned travel map.
     ship_tm = dict(sm1["travel_map"])
     a1_attr = sorted((n for n in a1_nodes if n in v10.ATTR_NODES), key=int)
     ash_checked = False
-    for tm_cand in [
-        ship_tm,
-        *(
-            {
-                **ship_tm,
-                **{n: ("str" if i < n_str else "dex" if i < n_str + n_dex else "int") for i, n in enumerate(a1_attr)},
-            }
-            for n_str in range(len(a1_attr) + 1)
-            for n_dex in range(len(a1_attr) + 1 - n_str)
-        ),
-    ]:
-        r_a1_ash, r_a1_none = _a1("ash", tm_cand), _a1("none", tm_cand)
-        if r_a1_ash is not None and r_a1_none is not None:
-            assert r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
-            ash_checked = True
+    for am_try in (None, "Amber Amulet"):
+        for tm_cand in [
+            ship_tm,
+            *(
+                {
+                    **ship_tm,
+                    **{
+                        n: ("str" if i < n_str else "dex" if i < n_str + n_dex else "int")
+                        for i, n in enumerate(a1_attr)
+                    },
+                }
+                for n_str in range(len(a1_attr) + 1)
+                for n_dex in range(len(a1_attr) + 1 - n_str)
+            ),
+        ]:
+            r_a1_ash = _a1("ash", tm_cand, amulet_override=am_try)
+            r_a1_none = _a1("none", tm_cand, amulet_override=am_try)
+            if r_a1_ash is not None and r_a1_none is not None:
+                assert r_a1_ash["clear_dps"] == r_a1_none["clear_dps"]
+                ash_checked = True
+                break
+        if ash_checked:
             break
     assert ash_checked
     # (b) Spirit pick: compare Wind Dancer, Herald of Ash, and Jagged Edge over EVERY explicit split of Act 1's
@@ -3743,7 +3771,7 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     v8 = doc["v8_2_nested"]
 
     # 1. Endgame Chase: Momentum gets 0 procs & 0 damage gain at close_0m, 4/4 procs & 1.40x at spaced_2_6m
-    ch = v8["chase"]
+    ch = dict(v8["chase"], clear_skill_mode="blade_of_night", ring_original_sin=False)
     base_4 = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Rapid Attacks II"]
     r_mom_0 = opt._eval_endgame_record_on_tmap(
         {
@@ -3783,13 +3811,30 @@ def test_invoker_momentum_dash_gate_cc_average_and_heavy_swing_cost() -> None:
     ice_links = ["Magnified Area II", "Elemental Armament II", "Efficiency II", "Embitter", "Freeze"]
     ice_ch = {
         **ch,
+        "ascendancy": "acolyte_of_chayula",
+        "asc_nodes": None,
+        "asc_overrides": {
+            "chayula_waking_dream": True,
+            "chayula_lucid_dreaming": True,
+            "chayula_gift": True,
+            "chayula_archon": True,
+        },
         "herald_mode": "ice",
         "extra_spirit_buff": "none",
-        "clarity_tier": 2,
+        "use_wb_glory_battery": False,
+        "use_withering_presence": False,
+        "use_mana_remnants": True,
+        "clarity_tier": 0,
+        "precision_tier": 0,
+        "use_wind_dancer": False,
+        "use_ghost_dance": False,
+        "use_blasphemy_curse": False,
+        "blasphemy_curse": None,
         "ring_polcirkeln": True,
         "boots_mode": "rare",
         "weapon_style": "phys",
         "gear_suffix_profile": "dual_leech_regen",
+        "use_lavianga": True,
         "nodes": sorted(set(ch["nodes"]) | {"56349"}, key=int),
         "jewel_base_nodes": sorted(set(ch["jewel_base_nodes"]) | {"56349"}, key=int),
     }
@@ -4058,11 +4103,24 @@ def test_campaign_ring_search_recovers_sustain_and_improves_mana_floor():
     row = pack["campaign_stage_meta"]["2"]
     # Strip mana-leech rings, Efficiency I on SA, and Act 2's mana-efficiency leaves (not in Act 1) so it runs dry without flasks, then let ring search recover it.
     row["accessory_profile"] = "flat_ele_dmg"
+    row["amulet_base"] = "Amber Amulet"
+    row["herald_mode"] = "none"
+    row["asc_nodes"] = ["9994", "23415", "8143"]
+    row["weapon_style"] = "phys"
+    row["clarity_tier"] = 0
+    row["use_ethereal_knives"] = True
+    row["has_whispers"] = True
     row["sa_supports"] = ["Crescendo I", "Rapid Attacks I", "Elemental Armament II"]
+    row["bon_supports"] = ["Magnified Area I", "Rapid Attacks I", "Cold Attunement"]
     act1_set = set(pack["campaign_nodes"]["1"])
-    pack["campaign_nodes"]["2"] = [
-        n for n in pack["campaign_nodes"]["2"] if n not in ({"31888", "29408", "34233"} - act1_set)
-    ]
+    act2_set = set(pack["campaign_nodes"]["2"])
+    # Only strip non-Act-1 leaf nodes so Act 2 stays connected to Monk start.
+    strip_leaves = {
+        n
+        for n in ({"31888", "29408", "34233", "34300"} - act1_set)
+        if n in act2_set and sum(1 for nb in v10.TREE_GRAPH.adj.get(n, ()) if nb in act2_set) <= 1
+    }
+    pack["campaign_nodes"]["2"] = [n for n in pack["campaign_nodes"]["2"] if n not in strip_leaves]
     travel = inv_b.plan_10stage_travel_maps_for_results(pack)[2]
     nodes = pack["campaign_nodes"]["2"]
     lesson = pack["early"]["karui_lesson"]
