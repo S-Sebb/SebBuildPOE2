@@ -495,6 +495,8 @@ def _apply_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict[str, 
         out["amulet_mode"] = "amber"
         out["use_solar_amulet"] = False
         out["use_solar"] = False
+    if _out_has_grace and str(out.get("body_mode_override") or "").strip().lower() == "rare_garb_spirit":
+        out["body_mode_override"] = "rare_garb"
     if "herald_mode" in patch:
         new_hm = str(out.get("herald_mode") or "none").strip().lower()
         us = dict(out.get("utility_supports") or {})
@@ -926,6 +928,12 @@ def _build_chayula_decay_tree(base_rec: Mapping[str, Any]) -> list[str] | None:
             if n not in protected and sum(1 for nb in v10.ADJ.get(n, ()) if str(nb) in working_full) <= 1
         ]
         if not leaves:
+            leaves = [
+                n
+                for n in sorted(working, key=int)
+                if n not in protected and _connected_from_root(working - {n}, v10.START_ID, v10.ADJ)
+            ]
+        if not leaves:
             return None
 
         def _prune_key(nid: str) -> tuple[int, int, int, int]:
@@ -948,6 +956,66 @@ def _build_chayula_decay_tree(base_rec: Mapping[str, Any]) -> list[str] | None:
     ordered = sorted(working, key=int)
     if not _connected_from_root(working, v10.START_ID, v10.ADJ):
         return None
+    for _ in range(12):
+        dead, cyc, emp = opt.audit_attribute_node_bloat(ordered)
+        bloat_nodes = [n for n in (*dead, *cyc, *emp) if n in working and n not in set(v10.JEWEL_NODES)]
+        if not bloat_nodes:
+            break
+        dropped_nids: set[str] = set()
+        for bn in bloat_nodes:
+            if bn not in working:
+                continue
+            rem = working - {bn}
+            # Find nodes still reachable from START_ID without bn
+            seen_r = {v10.START_ID}
+            stk_r = [v10.START_ID]
+            while stk_r:
+                cur_r = stk_r.pop()
+                for nb_r in v10.ADJ.get(cur_r, ()):
+                    nbs_r = str(nb_r)
+                    if nbs_r in rem and nbs_r not in seen_r:
+                        seen_r.add(nbs_r)
+                        stk_r.append(nbs_r)
+            lost = (working - seen_r) | {bn}
+            if not (lost & set(v10.JEWEL_NODES)) and "59451" not in lost and len(lost) <= 8:
+                working -= lost
+                working_full -= lost
+                dropped_nids = lost
+                break
+        if not dropped_nids:
+            break
+        # Refill exact count of non-attribute adjacent nodes (preferring ES/Chaos/Crit/Attack Speed)
+        for _rf in range(len(dropped_nids)):
+            refills = sorted(
+                {
+                    str(nb)
+                    for u in working_full
+                    for nb in v10.ADJ.get(u, ())
+                    if str(nb) not in working
+                    and str(nb) not in disc
+                    and str(nb) != v10.START_ID
+                    and str(nb) not in v10.ATTR_NODES
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("ascendancyName")
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("isMastery")
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("isKeystone")
+                },
+                key=lambda x: (
+                    -(
+                        float(v7sim.V7_NODE_STATS.get(x, {}).get("es_pct", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("inc_chaos", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("crit_multi", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("crit_chance_inc", 0.0))
+                        + 2.0 * float(v7sim.V7_NODE_STATS.get(x, {}).get("attack_speed", 0.0))
+                    ),
+                    int(x),
+                ),
+            )
+            if not refills:
+                return None
+            rn = refills[0]
+            working.add(rn)
+            working_full.add(rn)
+        ordered = sorted(working, key=int)
     dead, cyc, emp = opt.audit_attribute_node_bloat(ordered)
     if dead or cyc or emp:
         return None
@@ -1059,6 +1127,12 @@ def _build_chayula_chaos_tree(
             if n not in protected and sum(1 for nb in v10.ADJ.get(n, ()) if str(nb) in working_full) <= 1
         ]
         if not leaves:
+            leaves = [
+                n
+                for n in sorted(working, key=int)
+                if n not in protected and _connected_from_root(working - {n}, v10.START_ID, v10.ADJ)
+            ]
+        if not leaves:
             return None
 
         def _prune_key(nid: str) -> tuple[int, int, int, int, int]:
@@ -1136,6 +1210,66 @@ def _build_chayula_chaos_tree(
     ordered = sorted(working, key=int)
     if not _connected_from_root(working, v10.START_ID, v10.ADJ):
         return None
+    for _ in range(12):
+        dead, cyc, emp = opt.audit_attribute_node_bloat(ordered)
+        bloat_nodes = [n for n in (*dead, *cyc, *emp) if n in working and n not in set(v10.JEWEL_NODES)]
+        if not bloat_nodes:
+            break
+        dropped_nids: set[str] = set()
+        for bn in bloat_nodes:
+            if bn not in working:
+                continue
+            rem = working - {bn}
+            # Find nodes still reachable from START_ID without bn
+            seen_r = {v10.START_ID}
+            stk_r = [v10.START_ID]
+            while stk_r:
+                cur_r = stk_r.pop()
+                for nb_r in v10.ADJ.get(cur_r, ()):
+                    nbs_r = str(nb_r)
+                    if nbs_r in rem and nbs_r not in seen_r:
+                        seen_r.add(nbs_r)
+                        stk_r.append(nbs_r)
+            lost = (working - seen_r) | {bn}
+            if not (lost & set(v10.JEWEL_NODES)) and "59451" not in lost and len(lost) <= 8:
+                working -= lost
+                working_full -= lost
+                dropped_nids = lost
+                break
+        if not dropped_nids:
+            break
+        # Refill exact count of non-attribute adjacent nodes (preferring ES/Chaos/Crit/Attack Speed)
+        for _rf in range(len(dropped_nids)):
+            refills = sorted(
+                {
+                    str(nb)
+                    for u in working_full
+                    for nb in v10.ADJ.get(u, ())
+                    if str(nb) not in working
+                    and str(nb) not in disc
+                    and str(nb) != v10.START_ID
+                    and str(nb) not in v10.ATTR_NODES
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("ascendancyName")
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("isMastery")
+                    and not (v10.RAW_NODES.get(str(nb)) or {}).get("isKeystone")
+                },
+                key=lambda x: (
+                    -(
+                        float(v7sim.V7_NODE_STATS.get(x, {}).get("es_pct", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("inc_chaos", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("crit_multi", 0.0))
+                        + float(v7sim.V7_NODE_STATS.get(x, {}).get("crit_chance_inc", 0.0))
+                        + 2.0 * float(v7sim.V7_NODE_STATS.get(x, {}).get("attack_speed", 0.0))
+                    ),
+                    int(x),
+                ),
+            )
+            if not refills:
+                return None
+            rn = refills[0]
+            working.add(rn)
+            working_full.add(rn)
+        ordered = sorted(working, key=int)
     dead, cyc, emp = opt.audit_attribute_node_bloat(ordered)
     if dead or cyc or emp:
         return None
@@ -1186,18 +1320,24 @@ def _generate_deep_skill_archetype_seeds(
         ("bliz_sun_th_unb", "asc_blizzard_sunder_thunder_unbound"),
         ("grace_sun_th_unb", "asc_grace_sunder_thunder_unbound"),
         ("ee_grace_sun_th", "asc_ee_grace_sunder_thunder"),
+        ("ee_sun_th_unb", "asc_ee_sunder_thunder_unbound"),
+        ("bliz_ee_sun_unb", "asc_blizzard_ee_sunder_unbound"),
     ):
         _a_inv = asc_by_key.get(_inv_key)
         if _a_inv is None:
             continue
         _inv_uses_grace = bool((_a_inv.get("asc_overrides") or {}).get("use_grace"))
+        _inv_has_ee = bool((_a_inv.get("asc_overrides") or {}).get("use_ee"))
         _inv_tr = _apply_patch(
             _with_asc(base_rec, _a_inv),
             {
                 "weapon_style": "triple_ele",
                 "amulet_mode": "amber" if _inv_uses_grace else "solar",
+                "body_mode_override": "rare_garb" if _inv_uses_grace else "rare_garb_spirit",
+                **({"gear_suffix_profile": "helm_ruin+int_ring"} if not _inv_uses_grace else {}),
                 "extra_spirit_buff": "elemental_conflux",
-                "herald_mode": "ash" if _inv_uses_grace else "none",
+                "herald_mode": "ash" if _inv_uses_grace else "ice",
+                **({"ee_support_profile": "ee_focus_cc2_eff_5link"} if _inv_has_ee else {}),
                 "use_despair": False,
                 "ring_original_sin": False,
                 "ring_blackflame": False,
@@ -1230,6 +1370,30 @@ def _generate_deep_skill_archetype_seeds(
                 _apply_patch(_inv_tr, {"use_wb_glory_battery": True, "clear_skill_mode": "blade_of_night"}),
             )
         )
+        if not _inv_uses_grace:
+            # Also seed non-Grace with rare_garb_spirit + Solar + Blink (222 Spirit fits Conflux + Herald + Blink!)
+            out.append(
+                (
+                    f"p0_invoker_native_{_inv_lbl}_spirit_blink",
+                    _apply_patch(
+                        _inv_tr,
+                        {
+                            "body_mode_override": "rare_garb_spirit",
+                            "amulet_mode": "solar",
+                            "use_blink": True,
+                            "blink_support_mode": "cdr2",
+                            "use_wind_dancer": False,
+                            "use_her_decl": False,
+                        },
+                    ),
+                )
+            )
+            out.append(
+                (
+                    f"p0_invoker_native_{_inv_lbl}_garb_solar",
+                    _apply_patch(_inv_tr, {"body_mode_override": "rare_garb", "herald_mode": "none"}),
+                )
+            )
     inv_primary = inv_seed_bases[0][1] if inv_seed_bases else base_rec
     # Lineage support head-to-head seeds: Breachlord's Rift (Late & Chase, Cold Freeze without Elemental Focus)
     # and Oisin's Oath (Chase-only Elemental Mana Leech paired with real % mana leech gear, zero free leech!).
@@ -1470,6 +1634,7 @@ def _generate_deep_skill_archetype_seeds(
         # seeds pass acceptance cleanly and enter Pass 1b full-depth coordinate ascent!
         c_base["clarity_tier"] = 2
         c_base["gear_suffix_profile"] = "dual_leech_regen"
+        c_base["use_lavianga"] = False
         tree_patch = {"nodes": decay_tree, "jewel_base_nodes": decay_tree} if decay_tree is not None else {}
         chaos_tree_patch = {"nodes": chaos_tree, "jewel_base_nodes": chaos_tree} if chaos_tree is not None else {}
         hyb_tree_patch = (
@@ -1678,29 +1843,31 @@ def _generate_deep_skill_archetype_seeds(
                 )
         # 2c. Core Acolyte of Decay rotation: WB + Blade Vortex + EK + Dreamer's Wrath + Despair (only on 34817)
         if "34817" in req_nots:
-            out.append(
-                (
-                    f"p0_chayula_{c_lbl}_wb",
-                    _apply_patch(
-                        c_base,
-                        {
-                            **tree_patch,
-                            "amulet_mode": "solar",
-                            "herald_mode": "none",
-                            "extra_spirit_buff": "none",
-                            "use_wind_dancer": False,
-                            "use_her_decl": False,
-                            "boss_skill_mode": "chayula_decay_bv_wb",
-                            "clear_skill_mode": "whirling_blades",
-                            "use_wb_glory_battery": True,
-                            "use_blade_vortex": True,
-                            "use_ethereal_knives": True,
-                            "use_despair": True,
-                            "use_belmunds_bane": (tier == "chase"),
-                        },
-                    ),
+            for _wb_suf, _wb_an in (("", {}), ("_pb", {"amulet_anoint": "Patient Barrier"})):
+                out.append(
+                    (
+                        f"p0_chayula_{c_lbl}_wb{_wb_suf}",
+                        _apply_patch(
+                            c_base,
+                            {
+                                **tree_patch,
+                                **_wb_an,
+                                "amulet_mode": "solar",
+                                "herald_mode": "none",
+                                "extra_spirit_buff": "none",
+                                "use_wind_dancer": False,
+                                "use_her_decl": False,
+                                "boss_skill_mode": "chayula_decay_bv_wb",
+                                "clear_skill_mode": "whirling_blades",
+                                "use_wb_glory_battery": True,
+                                "use_blade_vortex": True,
+                                "use_ethereal_knives": True,
+                                "use_despair": True,
+                                "use_belmunds_bane": (tier == "chase"),
+                            },
+                        ),
+                    )
                 )
-            )
 
     # 3. P1 — Martial Artist (rare_garb pool-safe seeds + Coming Calamity variants so MA passes acceptance cleanly!)
     ma_targets = [
@@ -2201,6 +2368,15 @@ def _ensure_all_three_ascendancy_bases(
             out.append((f"asc_prescreen_neutral:{asc_cls}:{asc_d['key']}", tr_neut))
             tr_sol = _apply_patch(tr_neut, {"amulet_mode": "solar", "extra_spirit_buff": "none"})
             out.append((f"asc_prescreen_solar:{asc_cls}:{asc_d['key']}", tr_sol))
+            tr_sp = _apply_patch(
+                tr_neut,
+                {
+                    "amulet_mode": "solar",
+                    "body_mode_override": "rare_garb_spirit",
+                    "extra_spirit_buff": "elemental_conflux",
+                },
+            )
+            out.append((f"asc_prescreen_spirit_body:{asc_cls}:{asc_d['key']}", tr_sp))
     out.extend(_generate_deep_skill_archetype_seeds(tier, base_rec, all_ascs))
     return out
 
@@ -2237,8 +2413,19 @@ def _generate_damage_sweep_variants(tier: str, seed_rec: dict[str, Any], tag: st
                 )
         for hm in heralds:
             out.append((f"{b_tag}:dmg_herald_{hm}", _apply_patch(b_rec, {"herald_mode": hm})))
-        for am in ("amber", "hinekora") if _rec_uses_grace else ("amber", "solar", "hinekora"):
+        for am in (
+            ("amber", "lapis", "stellar", "hinekora")
+            if _rec_uses_grace
+            else ("amber", "lapis", "stellar", "solar", "hinekora")
+        ):
             out.append((f"{b_tag}:dmg_am_{am}", _apply_patch(b_rec, {"amulet_mode": am})))
+        if not _rec_uses_grace:
+            out.append(
+                (
+                    f"{b_tag}:dmg_body_spirit_solar",
+                    _apply_patch(b_rec, {"body_mode_override": "rare_garb_spirit", "amulet_mode": "solar"}),
+                )
+            )
     for csm in ("blade_of_night", "shadow_assault", "whirling_blades"):
         out.append((f"{tag}:dmg_csm_{csm}", _apply_patch(seed_rec, {"clear_skill_mode": csm})))
     for wb_bat in (True, False):
@@ -2869,8 +3056,17 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         if ws != _cur_ws:
             out.append(("wstyle", f"ws_{ws}", {"weapon_style": ws}))
     _has_grace_m = opt._record_uses_grace(rec)
-    for am in ("amber", "hinekora") if _has_grace_m else ("amber", "solar", "hinekora"):
+    for am in (
+        ("amber", "lapis", "stellar", "hinekora")
+        if _has_grace_m
+        else ("amber", "lapis", "stellar", "solar", "hinekora")
+    ):
         out.append(("amulet", f"am_{am}", {"amulet_mode": am}))
+    if not _has_grace_m:
+        _cur_bm = str(rec.get("body_mode_override") or "rare_garb").strip().lower()
+        for b_opt in ("rare_garb", "rare_garb_spirit"):
+            if b_opt != _cur_bm:
+                out.append(("body", f"body_{b_opt}", {"body_mode_override": b_opt}))
     for bm in _JOINT_BOOTS_MODES:
         out.append(("boots", f"boots_{bm}", {"boots_mode": bm}))
     if tier == "chase":
@@ -3898,6 +4094,277 @@ def _tree_pair_extension_moves(
 _TREE_AUDIT_KEY = "_fcs_tree_audit"
 
 
+def _tree_socket_and_branch_exchange_moves(
+    rec: Mapping[str, Any], *, objective: str = "boss"
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Multi-node jewel-socket relocations & whole-branch exchanges so coordinate ascent escapes travel snakes."""
+    from sebbuild_poe2.invoker import optimizer as opt
+    from sebbuild_poe2.invoker import passive_search as ps
+
+    v10 = opt.v10
+    base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
+    if len(base) < 10:
+        return []
+    disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+    root = v10.START_ID
+    granted = {str(rec.get("amulet_anoint") or "")}
+    for jw in rec.get("jewel_loadout") or ():
+        if isinstance(jw, Mapping):
+            granted.update(str(x) for x in (jw.get("notables") or ()))
+
+    targets: set[str] = set()
+    for nid, nd in v10.EFF_NODES.items():
+        if nid in base or nid in disc or nid == root:
+            continue
+        if (
+            nid in v10.VALID
+            and nd.get("isNotable")
+            and not nd.get("isMastery")
+            and not nd.get("isKeystone")
+            and not nd.get("ascendancyName")
+            and str(nd.get("name") or "") not in granted
+        ):
+            targets.add(nid)
+
+    out: list[tuple[str, str, dict[str, Any]]] = []
+    seen_sets: set[frozenset[str]] = {frozenset(base)}
+
+    # 1. Jewel-socket relocation + travel-snake pruning (e.g., 8-node snake to 31683 -> 0-travel 25809/22613!)
+    cur_attr_n = sum(1 for n in base if n in v10.ATTR_NODES)
+    cur_gp = str(rec.get("gear_suffix_profile") or "balanced").strip().lower()
+    cur_am = str(rec.get("amulet_mode") or "amber").strip().lower()
+    _gp_base = cur_gp.split("+", 1)[0]
+    sock_cands = ps._generate_socket_relocation_candidates(
+        dict(rec), base, targets, max_socket_hops=6, max_per_socket=4
+    )
+    for idx_s, (cand_set, cand_jws) in enumerate(sock_cands[:10]):
+        if cand_set in seen_sets:
+            continue
+        seen_sets.add(cand_set)
+        old_s = sorted((base - cand_set) & v10.JEWEL_NODES, key=int)
+        new_s = sorted((cand_set - base) & v10.JEWEL_NODES, key=int)
+        lbl = f"sock_reloc_{'_'.join(old_s)}_to_{'_'.join(new_s)}_{idx_s}"
+        sorted_c = tuple(sorted(cand_set, key=int))
+        out.append(
+            (
+                "tree_branch",
+                lbl,
+                {
+                    "_tree_replace_nodes": sorted_c,
+                    "jewel_loadout": cand_jws,
+                },
+            )
+        )
+        # Coupled saddle-point escape: when relocating a socket or cutting a snake drops Attribute travel nodes,
+        # pair it with decoupled gear +INT suffixes that PRESERVE Ring2's +30 DEX (`+int_gloves`, `+int_amulet`,
+        # `+int_gloves+int_amulet` + `lapis`/`stellar`) so INT-capped builds can immediately drop the travel snake!
+        new_attr_n = sum(1 for n in cand_set if n in v10.ATTR_NODES)
+        if new_attr_n < cur_attr_n and _gp_base in ("helm_ruin", "helm_crit", "balanced"):
+            am_lapis_patch = {"amulet_mode": "lapis"} if cur_am == "amber" else {}
+            am_stellar_patch = {"amulet_mode": "stellar"} if cur_am == "amber" else {}
+            out.append(
+                (
+                    "tree_branch",
+                    f"{lbl}_intgl_lapis",
+                    {
+                        "_tree_replace_nodes": sorted_c,
+                        "jewel_loadout": cand_jws,
+                        "gear_suffix_profile": f"{_gp_base}+int_gloves",
+                        **am_lapis_patch,
+                    },
+                )
+            )
+            out.append(
+                (
+                    "tree_branch",
+                    f"{lbl}_intam_lapis",
+                    {
+                        "_tree_replace_nodes": sorted_c,
+                        "jewel_loadout": cand_jws,
+                        "gear_suffix_profile": f"{_gp_base}+int_amulet",
+                        **am_lapis_patch,
+                    },
+                )
+            )
+            if cur_attr_n - new_attr_n >= 4:
+                out.append(
+                    (
+                        "tree_branch",
+                        f"{lbl}_intglam_lapis",
+                        {
+                            "_tree_replace_nodes": sorted_c,
+                            "jewel_loadout": cand_jws,
+                            "gear_suffix_profile": f"{_gp_base}+int_gloves+int_amulet",
+                            **am_lapis_patch,
+                        },
+                    )
+                )
+                out.append(
+                    (
+                        "tree_branch",
+                        f"{lbl}_intgl_stellar",
+                        {
+                            "_tree_replace_nodes": sorted_c,
+                            "jewel_loadout": cand_jws,
+                            "gear_suffix_profile": f"{_gp_base}+int_gloves",
+                            **am_stellar_patch,
+                        },
+                    )
+                )
+
+    # 2. Whole-branch multi-node non-jewel spur exchange (prune a 3..7 node attribute/weak spur -> reinvest in notables)
+    adj = v10.ADJ
+    full = base | {root}
+    deg = {n: sum(1 for w in adj.get(n, ()) if w in full) for n in base}
+    spur_roots = [
+        n
+        for n in sorted(base, key=int)
+        if deg[n] == 1 and n not in v10.JEWEL_NODES and n != root and not (v10.RAW_NODES.get(n) or {}).get("isKeystone")
+    ]
+    spurs: list[set[str]] = []
+    seen_spurs: set[frozenset[str]] = set()
+    for leaf in spur_roots:
+        chain: set[str] = {leaf}
+        cur = leaf
+        while len(chain) < 7:
+            nbs = [w for w in adj.get(cur, ()) if w in base and w not in chain]
+            if len(nbs) != 1:
+                break
+            nxt = nbs[0]
+            if (
+                nxt in v10.JEWEL_NODES
+                or nxt == root
+                or (v10.RAW_NODES.get(nxt) or {}).get("isKeystone")
+                or deg.get(nxt, 0) != 2
+            ):
+                break
+            chain.add(nxt)
+            cur = nxt
+        if len(chain) >= 3:
+            fk = frozenset(chain)
+            if fk not in seen_spurs:
+                seen_spurs.add(fk)
+                spurs.append(chain)
+    # Prioritize spurs with highest Attribute-node share or lowest average heuristic
+    spurs.sort(
+        key=lambda sp_s: (
+            -sum(1 for x in sp_s if x in v10.ATTR_NODES) / len(sp_s),
+            sum(opt._invoker_node_heuristic(x) for x in sp_s) / len(sp_s),
+        )
+    )
+    top_tgts = sorted(targets, key=lambda n: (-opt._invoker_node_heuristic(n), int(n)))[:6]
+    for sp_idx, spur in enumerate(spurs[:2]):
+        rest = base - spur
+        if not _connected_from_root(rest, root, adj):
+            continue
+        freed = len(spur)
+        # Reinvest freed points into top frontier nodes (objective-aligned) or shortest path to top unallocated notables
+        for mode_i, def_bias in ((0, False), (1, objective == "fun")):
+            ns = set(rest)
+            for _ in range(freed):
+                full_c = ns | {root}
+                cands_f = [
+                    nb
+                    for u in full_c
+                    for nb in adj.get(u, ())
+                    if nb not in full_c
+                    and nb not in disc
+                    and nb not in spur
+                    and nb not in v10.ATTR_NODES
+                    and nb not in v10.JEWEL_NODES
+                    and (v10.RAW_NODES.get(nb) or {}).get("stats")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("isKeystone")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("isMastery")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                    and str((v10.RAW_NODES.get(nb) or {}).get("name") or "") not in granted
+                    and not ps._is_dead_category_node(nb, dict(rec))
+                ]
+                if not cands_f:
+                    break
+
+                def _sc_f(nid_f: str, _db: bool = def_bias) -> float:
+                    h = float(opt._invoker_node_heuristic(nid_f))
+                    if _db:
+                        st = v7sim.V7_NODE_STATS.get(nid_f) or {}
+                        h += 3.0 * float(st.get("es_pct", 0.0) or 0.0) + 15.0 * float(st.get("move_speed", 0.0) or 0.0)
+                    return h
+
+                best_nb = max(set(cands_f), key=lambda x: (_sc_f(x), -int(x)))
+                ns.add(best_nb)
+            fk_ns = frozenset(ns)
+            if len(ns) == len(base) and fk_ns not in seen_sets:
+                seen_sets.add(fk_ns)
+                out.append(
+                    (
+                        "tree_branch",
+                        f"branch_ex_{sp_idx}_m{mode_i}",
+                        {"_tree_replace_nodes": tuple(sorted(ns, key=int))},
+                    )
+                )
+        # Also try routing directly to a top unallocated notable within `freed` hops
+        for t_idx, tgt in enumerate(top_tgts[:2]):
+            if tgt in rest:
+                continue
+            from collections import deque
+
+            full_r = rest | {root}
+            q: deque[tuple[str, list[str]]] = deque((u, []) for u in sorted(full_r, key=int))
+            vis = set(full_r)
+            path_t: list[str] | None = None
+            while q:
+                u, p_cur = q.popleft()
+                if len(p_cur) >= freed:
+                    continue
+                for nb in sorted(adj.get(u, ()), key=int):
+                    if nb in vis or nb in disc or nb in spur or nb == root:
+                        continue
+                    nd = v10.RAW_NODES.get(nb) or {}
+                    if nd.get("ascendancyName") or nd.get("isKeystone") or nd.get("isMastery") or nb in v10.JEWEL_NODES:
+                        continue
+                    nxt = [*p_cur, nb]
+                    if nb == tgt:
+                        path_t = nxt
+                        break
+                    vis.add(nb)
+                    q.append((nb, nxt))
+                if path_t is not None:
+                    break
+            if path_t is None or len(path_t) > freed:
+                continue
+            ns = rest | set(path_t)
+            while len(ns) < len(base):
+                full_c = ns | {root}
+                cands_f = [
+                    nb
+                    for u in full_c
+                    for nb in adj.get(u, ())
+                    if nb not in full_c
+                    and nb not in disc
+                    and nb not in spur
+                    and nb not in v10.ATTR_NODES
+                    and nb not in v10.JEWEL_NODES
+                    and (v10.RAW_NODES.get(nb) or {}).get("stats")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("isKeystone")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("isMastery")
+                    and not (v10.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                    and not ps._is_dead_category_node(nb, dict(rec))
+                ]
+                if not cands_f:
+                    break
+                ns.add(max(set(cands_f), key=lambda x: (opt._invoker_node_heuristic(x), -int(x))))
+            fk_ns = frozenset(ns)
+            if len(ns) == len(base) and fk_ns not in seen_sets:
+                seen_sets.add(fk_ns)
+                out.append(
+                    (
+                        "tree_branch",
+                        f"branch_tgt_{sp_idx}_{t_idx}_{tgt}",
+                        {"_tree_replace_nodes": tuple(sorted(ns, key=int))},
+                    )
+                )
+    return out
+
+
 def _connected_from_root(nodes: set[str], root: str, adj: Mapping[str, Any]) -> bool:
     """Order-free BFS: ``True`` iff every node in ``nodes`` is reachable from ``root`` inside ``nodes | {root}``."""
     full = nodes | {root}
@@ -3920,11 +4387,16 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
     swaps = list(patch.get("_tree_swaps") or ())
     if "_tree_swap" in patch:
         swaps.append(patch["_tree_swap"])
+    replace_nodes = patch.get("_tree_replace_nodes")
     jw_keys = sorted(k for k in patch if k.startswith(_JEWEL_TEMPLATE_KEY))
-    plain = {k: v for k, v in patch.items() if k not in ("_tree_swap", "_tree_swaps") and k not in jw_keys}
+    plain = {
+        k: v
+        for k, v in patch.items()
+        if k not in ("_tree_swap", "_tree_swaps", "_tree_replace_nodes") and k not in jw_keys
+    }
     if jw_keys:
         # Uniform template first, then per-socket ones (``_jewel_template@<socket>``) in socket order.
-        new_jws: list[dict[str, Any]] | None = list(rec.get("jewel_loadout") or ())
+        new_jws: list[dict[str, Any]] | None = list(plain.get("jewel_loadout") or rec.get("jewel_loadout") or ())
         any_change = False
         for jk in jw_keys:
             jw_base, jw_mods = patch[jk]
@@ -3935,7 +4407,16 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
         if not any_change:
             return None
         plain["jewel_loadout"] = new_jws
-    if swaps:
+    if replace_nodes is not None:
+        if swaps:
+            return None
+        new = {str(n) for n in replace_nodes}
+        if not _connected_from_root(new, opt.v10.START_ID, opt.v10.ADJ):
+            return None
+        disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+        plain["jewel_base_nodes"] = sorted(new, key=int)
+        plain["nodes"] = sorted(new | disc, key=int)
+    elif swaps:
         base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
         new = set(base)
         for rem, add in swaps:
@@ -3964,7 +4445,7 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
         plain["nodes"] = sorted(new | disc, key=int)
     out = _apply_patch(rec, plain)
     out.pop("travel_map", None)
-    if swaps:
+    if swaps or replace_nodes is not None:
         out[_TREE_AUDIT_KEY] = True
     return out
 
@@ -4114,6 +4595,11 @@ def _joint_coordinate_ascent(
                     if (do_tree and include_pair_extensions)
                     else ()
                 ),
+                *(
+                    _tree_socket_and_branch_exchange_moves(f_row["rec"], objective=_obj)
+                    if (do_tree and include_pair_extensions and rnd == tree_swaps_start_round)
+                    else ()
+                ),
             ]
             front_moves.append(moves)
             for grp, lbl, patch in moves:
@@ -4146,11 +4632,19 @@ def _joint_coordinate_ascent(
             for _, _, grp, patch in lst:
                 if grp in used:
                     continue
+                if "_tree_replace_nodes" in patch and (
+                    "_tree_replace_nodes" in acc or "_tree_swap" in acc or "_tree_swaps" in acc
+                ):
+                    continue
                 if "_tree_swap" in patch:
+                    if "_tree_replace_nodes" in acc:
+                        continue
                     if patch["_tree_swap"][1] in used_adds:
                         continue
                     used_adds.add(patch["_tree_swap"][1])
                 if "_tree_swaps" in patch:
+                    if "_tree_replace_nodes" in acc:
+                        continue
                     if any(a in used_adds for _, a in patch["_tree_swaps"]):
                         continue
                     for _, a in patch["_tree_swaps"]:
@@ -4183,6 +4677,7 @@ def _joint_coordinate_ascent(
                     and meta[rj["origin"]][0] == f_idx
                     and "_tree_swap" not in meta[rj["origin"]][2]
                     and "_tree_swaps" not in meta[rj["origin"]][2]
+                    and "_tree_replace_nodes" not in meta[rj["origin"]][2]
                 ),
                 key=lambda x: (-x[0], x[1], x[2]),
             )

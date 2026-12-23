@@ -215,11 +215,16 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
     r_off = sim.eval_v7_build(nodes_with_flask, use_lavianga=False, **common_kw)
     assert r_on is not None and r_off is not None
     d_on, d_off = r_on["monk_open_diag"], r_off["monk_open_diag"]
-    assert d_on["flask_ele_atk_8s"] == 0.0 and d_off["flask_ele_atk_8s"] == 0.0
-    assert d_on["flask_as_8s"] == 0.0 and d_off["flask_as_8s"] == 0.0
-    assert d_on["flask_mom_8s"] == 0.0 and d_off["flask_mom_8s"] == 0.0
-    assert r_on["defenses"]["mom_pool_static"] == r_off["defenses"]["mom_pool_static"]
-    assert r_on["offense"]["sustained_boss_dps"] == r_off["offense"]["sustained_boss_dps"]
+    # Lavianga's Spirits (`use_lavianga=True`, "This Flask cannot be Used") MUST keep all 8s-flask passives at 0.0!
+    assert d_on["flask_ele_atk_8s"] == 0.0
+    assert d_on["flask_as_8s"] == 0.0
+    assert d_on["flask_mom_8s"] == 0.0
+    # Regular Ultimate Mana Flask (`use_lavianga=False`) actively drinks and triggers 8s-flask passives!
+    assert d_off["flask_ele_atk_8s"] == 50.0
+    assert d_off["flask_as_8s"] == 16.0
+    assert d_off["flask_mom_8s"] == 20.0
+    assert r_off["defenses"]["mom_pool_static"] > r_on["defenses"]["mom_pool_static"]
+    assert r_off["offense"]["sustained_boss_dps"] > r_on["offense"]["sustained_boss_dps"]
 
 
 def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:

@@ -2,7 +2,7 @@
   "name": "Act 4 - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/317b9",
-  "description": "<rgb(255, 210, 100)>{Quest:} 30% increased Armour, Evasion and Energy Shield | +5% Fire, Cold & Lightning Resistance | 30% increased Mana Recovery from Flasks\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; skip Eclipse until Endgame",
+  "description": "<rgb(255, 210, 100)>{Quest:} 30% increased Armour, Evasion and Energy Shield | +5% Cold & Lightning Resistance, +5 Strength | 30% increased Mana Recovery from Flasks\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Elemental Weakness -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; skip Eclipse until Endgame",
   "ascendancy": "Monk2",
   "passives": [
     {

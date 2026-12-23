@@ -342,6 +342,17 @@ def _eval_with_non_grace_fallback(trial: dict, asc_d: Mapping[str, object], eval
         rt = eval_fn(tr_sol)
         if rt is not None:
             return rt, tr_sol
+    if trial.get("body_mode_override") != "rare_garb_spirit":
+        tr_sp = dict(
+            trial,
+            amulet_mode="solar",
+            use_solar_amulet=True,
+            use_solar=True,
+            body_mode_override="rare_garb_spirit",
+        )
+        rt = eval_fn(tr_sp)
+        if rt is not None:
+            return rt, tr_sp
     for drop_gd in (False, True):
         tr_neu = make_neutral_non_grace_loadout(trial, drop_ghost_dance=drop_gd)
         rt = eval_fn(tr_neu)
@@ -605,6 +616,17 @@ CANDIDATE_GEAR_SUFFIX_PROFILES: tuple[str, ...] = (
     "balanced",
     "helm_crit",
     "helm_ruin",
+    "helm_ruin+int_ring",
+    "helm_ruin+int_gloves",
+    "helm_ruin+int_amulet",
+    "helm_ruin+int_gloves+int_amulet",
+    "helm_ruin+int_ring+int_gloves",
+    "helm_ruin+int_ring+int_amulet",
+    "balanced+int_gloves",
+    "balanced+int_amulet",
+    "balanced+int_gloves+int_amulet",
+    "helm_crit+int_ring",
+    "helm_crit+int_gloves",
     "mana_leech_ring",
     "mana_leech_gloves",
     "helm_crit_leech",
@@ -1131,43 +1153,146 @@ def _endgame_rank_key(res: dict | None, tier: str, *, include_flash_bonus: bool 
     return (hard_ok, kept_herald_ok, float(res["score"]) + bonus)
 
 
+def select_joint_campaign_choices(
+    nested: dict,
+    *,
+    lessons: Sequence[str] = ("kaom", "rakiata"),
+) -> dict[str, str]:
+    """Optimize ALL 7 selectable PoE2 1.0 campaign rewards jointly across Early/Mid/Late/Chase.
+
+    Evaluates every legal combination of:
+      - ``karui_lesson`` (``kaom`` vs ``rakiata``)
+      - ``tattoo_ngamahu`` (``fire_res`` vs ``str``)
+      - ``tattoo_tasalio`` (``cold_res`` vs ``int``)
+      - ``tattoo_tawhoa`` (``light_res`` vs ``dex``)
+      - ``venom_draught`` (``clarity`` vs ``stone`` vs ``veil``)
+      - ``goddess_of_justice`` (``mana_flask`` vs ``life_flask``)
+      - ``clan_relic`` (``kabala`` vs ``sun``)
+
+    Updates ``nested["campaign_choices"]``, ``nested[tk]["campaign_choices"]``, and
+    ``nested[tk]["karui_lesson"]`` consistently across all 4 endgame tiers.
+    """
+    from sebbuild_poe2.core import mechanics as _mech
+
+    tiers = ("early", "mid", "late", "chase")
+    present_tiers = [tk for tk in tiers if isinstance(nested.get(tk), dict)]
+    if not present_tiers:
+        return v7sim.campaign_choices_to_dict(v7sim.normalize_campaign_choices(None))
+
+    # Stage 1: Exact joint evaluation of all combat/legality-coupled choices:
+    # karui_lesson (2) x 3 Tattoos (8) x venom (clarity vs non-clarity, 2) x goddess (mana_flask vs life_flask, 2).
+    best_core: tuple[int, float, int, float] = (-1, -1e18, -1, -1e18)
+    best_cc = v7sim.normalize_campaign_choices(
+        nested.get("campaign_choices") or nested[present_tiers[0]].get("campaign_choices"),
+        karui_lesson=str(nested[present_tiers[0]].get("karui_lesson") or lessons[0]),
+    )
+    best_evals: dict[str, dict] = {}
+    for kl in lessons:
+        for t_ng in ("str", "fire_res"):
+            for t_ta in ("int", "cold_res"):
+                for t_tw in ("dex", "light_res"):
+                    for vd in ("clarity", "veil"):
+                        for gj in ("mana_flask", "life_flask"):
+                            cc_try = _mech.CampaignChoices(
+                                clan_relic="kabala",
+                                venom_draught=vd,  # type: ignore[arg-type]
+                                karui_lesson=kl,  # type: ignore[arg-type]
+                                tattoo_ngamahu=t_ng,  # type: ignore[arg-type]
+                                tattoo_tasalio=t_ta,  # type: ignore[arg-type]
+                                tattoo_tawhoa=t_tw,  # type: ignore[arg-type]
+                                goddess_of_justice=gj,  # type: ignore[arg-type]
+                            )
+                            cc_dict = v7sim.campaign_choices_to_dict(cc_try)
+                            ok_cnt = 0
+                            tot_sc = 0.0
+                            tot_min_mana = 0.0
+                            evs_cur: dict[str, dict] = {}
+                            for tk in present_tiers:
+                                rec = nested[tk]
+                                if not rec.get("nodes"):
+                                    continue
+                                try:
+                                    ev = _eval_endgame_record_on_tmap(
+                                        dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
+                                        tk,
+                                        None,
+                                        detailed=False,
+                                        skip_diagnostics=True,
+                                    )
+                                except TypeError:
+                                    ev = _eval_endgame_record_on_tmap(
+                                        dict(rec, karui_lesson=kl, campaign_choices=cc_dict),
+                                        tk,
+                                        None,
+                                        detailed=False,
+                                    )
+                                if ev is not None:
+                                    evs_cur[tk] = ev
+                                    if passes_hard_acceptance(ev, tk):
+                                        ok_cnt += 1
+                                    tot_sc += float(ev["score"])
+                                    sust = ev.get("sustain") or {}
+                                    tot_min_mana += float(sust.get("min_mana_pct", 0.0)) + float(
+                                        sust.get("clear_min_mana_pct", 0.0)
+                                    )
+                                else:
+                                    tot_sc -= 1000.0
+                            n_attr_tats = int(t_ng == "str") + int(t_ta == "int") + int(t_tw == "dex")
+                            key = (ok_cnt, round(tot_sc, 4), n_attr_tats, round(tot_min_mana, 2))
+                            if key > best_core:
+                                best_core = key
+                                best_cc = cc_try
+                                best_evals = evs_cur
+
+    # Stage 2: Honest non-DPS utility resolution for `venom_draught` (`stone` vs `veil` when `clarity` is not needed)
+    # and `clan_relic` (`kabala` vs `sun`) + `goddess_of_justice` tie-break.
+    final_vd = best_cc.venom_draught
+    if final_vd != "clarity":
+        # When mana does not need Clarity (+25% Mana Regen), pick Stun Threshold (`stone`) for low-Life/EV-ES or
+        # Ele Ailment Threshold (`veil`) if Life is high / CI (CI has 1 Life -> Stun Threshold scales with ES via passives
+        # while Freeze/Shock on CI is critical!).
+        any_ci = any(
+            bool((best_evals.get(tk) or {}).get("defenses", {}).get("chaos_inoculation")) for tk in present_tiers
+        )
+        avg_life = sum(
+            float((best_evals.get(tk) or {}).get("defenses", {}).get("life", 1500.0)) for tk in present_tiers
+        ) / max(1, len(present_tiers))
+        final_vd = "veil" if (any_ci or avg_life >= 2200.0) else "stone"
+
+    # Clan Relic: `kabala` (+30% Charm Charges Gained) helps non-Mageblood stages (Early/Mid/Late); `sun` (+30% Charm Duration)
+    # wins if Chase/Late rely on long-duration Charm uptime without charge pressure.
+    non_mb_tiers = sum(
+        1
+        for tk in present_tiers
+        if tk != "chase" or str(nested[tk].get("belt_mode") or "default").strip().lower() != "default"
+    )
+    final_relic = "kabala" if non_mb_tiers >= 2 else "sun"
+
+    best_cc = _mech.CampaignChoices(
+        clan_relic=final_relic,  # type: ignore[arg-type]
+        venom_draught=final_vd,  # type: ignore[arg-type]
+        karui_lesson=best_cc.karui_lesson,
+        tattoo_ngamahu=best_cc.tattoo_ngamahu,
+        tattoo_tasalio=best_cc.tattoo_tasalio,
+        tattoo_tawhoa=best_cc.tattoo_tawhoa,
+        goddess_of_justice=best_cc.goddess_of_justice,
+    )
+    cc_out = v7sim.campaign_choices_to_dict(best_cc)
+    nested["campaign_choices"] = dict(cc_out)
+    for tk in present_tiers:
+        nested[tk]["campaign_choices"] = dict(cc_out)
+        nested[tk]["karui_lesson"] = best_cc.karui_lesson
+    return cc_out
+
+
 def select_joint_karui_lesson(
     nested: dict,
     *,
     lessons: Sequence[str] = ("kaom", "rakiata"),
 ) -> str:
-    """Pick ONE Act 4 Karui Lesson jointly across Early/Mid/Late/Chase (`Quest_us.txt:720-736, 1064-1068`).
-
-    Kaom's Lesson vs Rakiata's Lesson is a one-time quest blessing (not swappable per tier).
-    Updates `nested[tk]["karui_lesson"]` to the single winning lesson when tiers disagree.
-    """
-    tiers = ("early", "mid", "late", "chase")
-    best_lesson = str(lessons[0])
-    best_key: tuple[int, int, float] = (-1, -1, -1e18)
-    for kl in lessons:
-        ok_cnt = 0
-        tot_sc = 0.0
-        for tk in tiers:
-            rec = nested.get(tk)
-            if not isinstance(rec, dict):
-                continue
-            ev = _eval_endgame_record_on_tmap(
-                dict(rec, karui_lesson=kl), tk, rec.get("travel_map"), detailed=False, skip_diagnostics=True
-            )
-            if ev is not None:
-                if passes_hard_acceptance(ev, tk):
-                    ok_cnt += 1
-                tot_sc += float(ev["score"])
-            else:
-                tot_sc -= 1000.0
-        key = (ok_cnt, 0, tot_sc)
-        if key > best_key:
-            best_key = key
-            best_lesson = str(kl)
-    for tk in tiers:
-        if isinstance(nested.get(tk), dict):
-            nested[tk]["karui_lesson"] = best_lesson
-    return best_lesson
+    """Pick ONE Act 4 Karui Lesson (and full 7-choice campaign reward set) jointly across Early/Mid/Late/Chase."""
+    cc_out = select_joint_campaign_choices(nested, lessons=lessons)
+    return str(cc_out["karui_lesson"])
 
 
 def passes_campaign_flashy_herald_gate(res: dict | None, *, require_herald: bool = False) -> bool:
@@ -1219,7 +1344,7 @@ def passes_campaign_kept_herald_gate(res: dict | None) -> bool:
     return passes_campaign_flashy_herald_gate(res, require_herald=False)
 
 
-def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain: bool = False):
+def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain: bool = False, campaign_choices=None):
     """Replay a campaign stage record with all persisted winner fields (shared across search, snapshots, and export)."""
     return v7sim.eval_campaign_stage_build(
         stage,
@@ -1238,6 +1363,7 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
         use_shroud_second_wind2=rec.get("use_shroud_second_wind2"),
         travel_map=tmap,
         karui_lesson=lesson,
+        campaign_choices=campaign_choices,
         use_whispers=rec.get("has_whispers"),
         use_eclipse=rec.get("has_eclipse"),
         clear_skill_mode=str(rec.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
@@ -1247,11 +1373,11 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
     )
 
 
-def replay_campaign_clear(stage, rec, nodes, tmap, lesson):
+def replay_campaign_clear(stage, rec, nodes, tmap, lesson, *, campaign_choices=None):
     """Replay the exact linked campaign build for search and export."""
     if not v10.MONK_GRAPH.satisfies_unlock_constraints(nodes):
         return None
-    result = evaluate_campaign_links(stage, rec, nodes, tmap, lesson)
+    result = evaluate_campaign_links(stage, rec, nodes, tmap, lesson, campaign_choices=campaign_choices)
     if (
         result
         and result["sustain_ok"]
@@ -1945,8 +2071,6 @@ def _invoker_jewel_profile(tier: str, base_nodes: Sequence[str], geom: je.Passiv
             "Resonance",
             "Chaos Inoculation",
             "Mind Over Matter",
-            "Ghost Reaver",
-            "Acrobatics",
             "Arcane Archery",
             "Embrace the Night",
             "Eternal Youth",
@@ -2105,6 +2229,7 @@ def optimize_invoker_jewels(
     asc_overrides: dict[str, bool] | None = None,
     use_solar_amulet: bool | None = None,
     karui_lesson: str = "rakiata",
+    campaign_choices: dict | None = None,
     ee_support_profile: str | None = None,
     ee_quality: int = 0,
     travel_map: dict[str, str] | None = None,
@@ -2162,6 +2287,7 @@ def optimize_invoker_jewels(
         "asc_overrides": asc_overrides,
         "use_solar_amulet": use_solar_amulet,
         "karui_lesson": karui_lesson,
+        "campaign_choices": campaign_choices,
         "ee_support_profile": ee_support_profile,
         "ee_quality": ee_quality,
         "weapon_base": weapon_base,
@@ -4075,7 +4201,11 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
     w_style = str(cfg.get("weapon_style", "triple_ele"))
     use_grace = _record_uses_grace(cfg)
     use_ee = bool(cfg.get("use_ee", False))
-    am_opts = ("amber", "solar") if tier == "early" else ("hinekora", "solar", "amber")
+    am_opts = (
+        ("amber", "lapis", "stellar", "solar")
+        if tier == "early"
+        else ("hinekora", "solar", "amber", "lapis", "stellar")
+    )
     suffix_opts = (
         (
             "mana_leech_ring",
@@ -4085,12 +4215,25 @@ def _worker_refine_config_pack(task: dict) -> dict | None:
             "balanced",
             "helm_crit",
             "helm_ruin",
+            "helm_ruin+int_ring",
+            "helm_ruin+int_gloves",
         )
         if w_style == "phys"
-        else ("balanced", "helm_crit", "helm_ruin", "mana_leech_ring", "mana_leech_gloves", "dual_leech_regen")
+        else (
+            "balanced",
+            "helm_crit",
+            "helm_ruin",
+            "helm_ruin+int_ring",
+            "helm_ruin+int_gloves",
+            "helm_ruin+int_amulet",
+            "helm_ruin+int_ring+int_gloves",
+            "mana_leech_ring",
+            "mana_leech_gloves",
+            "dual_leech_regen",
+        )
     )
     if tier == "chase":
-        suffix_opts = (*suffix_opts, "int_body")
+        suffix_opts = (*suffix_opts, "int_body", "helm_ruin+int_ring+int_amulet")
     rune_opts = (
         ("phys_iron", "default", "budget_ele", "fenumus", "sirrius", "life_runes")
         if w_style == "phys"
@@ -8716,6 +8859,10 @@ def _build_diverse_arch_seeds(
         and a["asc_overrides"]["use_sunder"]
         and a["asc_overrides"]["use_thunder"]
     )
+    asc_ee_unbound_nograce = next(
+        (a for a in ENUMERATED_ASCENDANCIES if a["key"] == "asc_ee_sunder_thunder_unbound"),
+        None,
+    )
     default_seed_asc = asc_ee if REQUIRE_EE_NO_UNBOUND else asc_unbound_grace
     alt_ee_seed_asc = asc_ee_nograce if REQUIRE_EE_NO_UNBOUND else asc_ee
     chayula_seed_asc: dict | None = None
@@ -8779,6 +8926,26 @@ def _build_diverse_arch_seeds(
                     "target_sockets": 2,
                     "is_ci": False,
                 },
+                *(
+                    [
+                        {
+                            "tier": tk,
+                            "seed_key": "seed_ee_nograce_spirit",
+                            "arch_cfg": {
+                                **base_ele,
+                                "asc_overrides": dict(asc_ee_unbound_nograce["asc_overrides"]),
+                                "amulet_mode": "solar",
+                                "use_solar": True,
+                                "body_mode_override": "rare_garb_spirit",
+                                "ee_prof": "ee_focus_cc2_eff_5link",
+                            },
+                            "target_sockets": 2,
+                            "is_ci": False,
+                        }
+                    ]
+                    if (asc_ee_unbound_nograce is not None and tk != "early")
+                    else []
+                ),
                 {
                     "tier": tk,
                     "seed_key": "seed_phys_leech",
@@ -8960,6 +9127,7 @@ def evaluate_stage_special_variants_evidence(
             "disconnected_nodes": disc_nodes,
             "amulet_anoint": anoint_name,
             "karui_lesson": str(winner_rec.get("karui_lesson", "kaom")),
+            "campaign_choices": winner_rec.get("campaign_choices"),
             "asc_overrides": winner_rec.get("asc_overrides"),
             "use_solar_amulet": kw["use_solar_amulet"],
             "amulet_mode": kw["amulet_mode"],
@@ -11345,6 +11513,7 @@ def _canonical_endgame_eval_kwargs(
         "disconnected_nodes": disc,
         "amulet_anoint": rec.get("amulet_anoint"),
         "karui_lesson": str(rec.get("karui_lesson", "kaom")),
+        "campaign_choices": rec.get("campaign_choices"),
         "asc_overrides": rec.get("asc_overrides"),
         "use_solar_amulet": kw["use_solar_amulet"],
         "amulet_mode": kw["amulet_mode"],
@@ -11523,6 +11692,7 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "use_solar_amulet": bool(rec.get("use_solar_amulet", False)),
         "amulet_anoint": rec.get("amulet_anoint"),
         "karui_lesson": str(rec.get("karui_lesson") or "kaom"),
+        "campaign_choices": dict(rec["campaign_choices"]) if isinstance(rec.get("campaign_choices"), Mapping) else None,
         "weapon_base": rec.get("weapon_base"),
         "oh_weapon_base": rec.get("oh_weapon_base"),
         "ring_polcirkeln": bool(rec.get("ring_polcirkeln", False)),
@@ -11733,6 +11903,7 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "rune_profile",
             "gear_suffix_profile",
             "amulet_anoint",
+            "campaign_choices",
             "clear_skill_mode",
             "bon_supports_override",
             "bon_quality",
@@ -11940,6 +12111,7 @@ def _refine_mid_for_whole_build_budget(
                 geom=geom,
                 amulet_anoint=cand_base.get("amulet_anoint"),
                 karui_lesson=str(cand_base.get("karui_lesson", "kaom")),
+                campaign_choices=cand_base.get("campaign_choices"),
                 asc_overrides=cand_base.get("asc_overrides"),
                 use_solar_amulet=kw["use_solar_amulet"],
                 amulet_mode=kw["amulet_mode"],
@@ -12852,6 +13024,7 @@ def _refine_late_for_whole_build_budget(
                 geom=geom,
                 amulet_anoint=cand_base.get("amulet_anoint"),
                 karui_lesson=str(cand_base.get("karui_lesson", "kaom")),
+                campaign_choices=cand_base.get("campaign_choices"),
                 asc_overrides=cand_base.get("asc_overrides"),
                 use_solar_amulet=kw["use_solar_amulet"],
                 amulet_mode=kw["amulet_mode"],
@@ -13459,6 +13632,7 @@ def _polish_chase_winner(
                 geom=geom,
                 amulet_anoint=cur.get("amulet_anoint"),
                 karui_lesson=str(cur.get("karui_lesson", "kaom")),
+                campaign_choices=cur.get("campaign_choices"),
                 asc_overrides=cur.get("asc_overrides"),
                 use_solar_amulet=kw["use_solar_amulet"],
                 amulet_mode=kw["amulet_mode"],
@@ -14201,6 +14375,15 @@ def refine_pack_for_whole_build_budgets(
 
     from sebbuild_poe2.invoker.passive_search import prune_dead_passive_nodes, refine_trees, resolve_search_profile
 
+    # Optimize all 7 selectable PoE2 1.0 campaign rewards before tree refinement and fun_comfort so
+    # passive search, travel planning, and fun_comfort can leverage optimal Tattoos / Karui / Venom / Goddess.
+    _cc_pre = select_joint_campaign_choices(out)
+    for _pool_list in (late_refined_pool, pools["late"], chase_pool_all):
+        for _p_rec in _pool_list:
+            if isinstance(_p_rec, dict):
+                _p_rec["campaign_choices"] = dict(_cc_pre)
+                _p_rec["karui_lesson"] = str(_cc_pre["karui_lesson"])
+
     sp_name, _ = resolve_search_profile(search_profile)
     _t_rt = time.time()
     refine_trees(out, workers=n_ref_w, search_profile=sp_name)
@@ -14225,6 +14408,10 @@ def refine_pack_for_whole_build_budgets(
     )
     inc_late_fc = incumbent_nested.get("late") if isinstance(incumbent_nested, Mapping) else None
     inc_chase_fc = incumbent_nested.get("chase") if isinstance(incumbent_nested, Mapping) else None
+    if isinstance(inc_late_fc, dict):
+        inc_late_fc = {**inc_late_fc, "campaign_choices": dict(_cc_pre), "karui_lesson": str(_cc_pre["karui_lesson"])}
+    if isinstance(inc_chase_fc, dict):
+        inc_chase_fc = {**inc_chase_fc, "campaign_choices": dict(_cc_pre), "karui_lesson": str(_cc_pre["karui_lesson"])}
 
     def _prior_fc_champions(tk_c: str) -> list[dict]:
         se_inc = incumbent_nested.get("search_evidence") if isinstance(incumbent_nested, Mapping) else None
@@ -14296,15 +14483,25 @@ def refine_pack_for_whole_build_budgets(
     }
     prune_dead_passive_nodes(out, workers=n_ref_w, tiers=("late", "chase"), fc_refs=_fc_ref_objs)
 
+    # Re-optimize all 7 selectable PoE2 1.0 campaign choices on the settled post-fun_comfort builds.
+    _cc_fin = select_joint_campaign_choices(out)
+
     # 5. Re-plan exact 10-stage travel maps so attribute flips are synchronized across Act 1..Chase
     final_tmaps = _inv_b.plan_10stage_travel_maps_for_results(out)
     out["settled_endgame_travel_maps"] = {t: final_tmaps[i] for i, t in enumerate(("early", "mid", "late", "chase"), 7)}
     camp_meta = out.get("campaign_stage_meta") or {}
-    early_karui_fin = str(out["early"].get("karui_lesson") or "kaom")
+    early_karui_fin = str(_cc_fin["karui_lesson"])
     for st_i in range(1, 7):
         sk = str(st_i)
         sm = camp_meta[sk]
-        rc_rep = replay_campaign_clear(st_i, sm, out["campaign_nodes"][sk], final_tmaps[st_i], early_karui_fin)
+        rc_rep = replay_campaign_clear(
+            st_i,
+            sm,
+            out["campaign_nodes"][sk],
+            final_tmaps[st_i],
+            early_karui_fin,
+            campaign_choices=_cc_fin,
+        )
         if rc_rep is None:
             raise RuntimeError(f"Rebuilt Campaign Act {st_i} failed settled travel-map or clear replay!")
         sm.update(rc_rep)
@@ -17102,12 +17299,22 @@ def optimize_full_v10_pack(
     )
     camp_nodes = new_nested.get("campaign_nodes", camp_nodes)
     camp_jewels = new_nested.get("campaign_jewels", camp_jewels)
-    # `Quest_us.txt:720-736, 1064-1068`: Kaom's vs Rakiata's Lesson is a one-time Act 4 quest choice.
-    _early_lesson_before = str(new_nested["early"].get("karui_lesson") or "kaom")
-    _tier_lessons = {str(new_nested[tk].get("karui_lesson") or "kaom") for tk in ("early", "mid", "late", "chase")}
-    if len(_tier_lessons) > 1:
-        _joint_kl = select_joint_karui_lesson(new_nested)
-        if _joint_kl != _early_lesson_before:
+    # Optimize ALL 7 selectable PoE2 1.0 campaign rewards jointly across Early/Mid/Late/Chase (`CampaignChoices`)
+    # so Tattoos, Karui Lesson, Venom Draught, Goddess of Justice, and Clan Relic are NEVER hardcoded!
+    _has_real_trees = all(
+        isinstance(new_nested.get(tk), dict) and len(new_nested[tk].get("nodes") or ()) >= 20
+        for tk in ("early", "mid", "late", "chase")
+    )
+    if _has_real_trees:
+        _prev_cc = v7sim.campaign_choices_to_dict(
+            v7sim.normalize_campaign_choices(
+                new_nested.get("campaign_choices") or new_nested["early"].get("campaign_choices"),
+                karui_lesson=str(new_nested["early"].get("karui_lesson") or "kaom"),
+            )
+        )
+        _joint_cc = select_joint_campaign_choices(new_nested)
+        _joint_kl = str(_joint_cc["karui_lesson"])
+        if _joint_cc != _prev_cc:
             _er_j = new_nested["early"]
             _camp_sync = optimize_campaign_stages(
                 list(_er_j.get("jewel_base_nodes", _er_j["nodes"])),
@@ -17124,10 +17331,19 @@ def optimize_full_v10_pack(
             new_nested["campaign_jewels"] = camp_jewels
             new_nested["campaign_stage_meta"] = _camp_sync["campaign_stage_meta"]
             new_nested["campaign_evidence"] = _camp_sync["campaign_evidence"]
+            try:
+                from sebbuild_poe2.invoker import builder as _inv_b_cc
+
+                _cc_tmaps = _inv_b_cc.plan_10stage_travel_maps_for_results(new_nested)
+                for _st_cc, _tk_cc in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+                    new_nested[_tk_cc]["travel_map"] = dict(_cc_tmaps[_st_cc])
+            except (AssertionError, ValueError, RuntimeError):
+                pass
     for tk in ("early", "mid", "late", "chase"):
         rec_fin = new_nested[tk]
         r_sync = _eval_endgame_record_on_tmap(rec_fin, tk, travel_map=rec_fin.get("travel_map"))
         if r_sync is not None:
+            _sync_endgame_record_metrics(rec_fin, r_sync, tk, travel_map=rec_fin.get("travel_map"))
             winners[tk]["res"] = r_sync
             winners[tk]["score"] = float(r_sync["score"])
             winners[tk]["nodes"] = list(rec_fin["nodes"])

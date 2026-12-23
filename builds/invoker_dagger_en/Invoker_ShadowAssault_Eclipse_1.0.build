@@ -2,11 +2,18 @@
   "name": "Invoker Dagger (Late Summary)",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/317b9",
-  "description": "<rgb(255, 210, 100)>{Anoint:} All For One\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~40 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Blasphemy applies Elemental Weakness automatically",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Colossal Weapon\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~55 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Blasphemy applies Elemental Weakness automatically",
   "ascendancy": "Monk2",
   "passives": [
     {
       "id": "elemental27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals45",
       "level_interval": [
         1,
         100
@@ -21,13 +28,6 @@
     },
     {
       "id": "area_attacks58",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
         100
@@ -63,7 +63,7 @@
       ]
     },
     {
-      "id": "intelligence81",
+      "id": "intelligence64",
       "level_interval": [
         1,
         100
@@ -71,12 +71,18 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "intelligence64",
+      "id": "criticals13",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
+    },
+    {
+      "id": "criticals18",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "monkchakra1",
@@ -100,7 +106,14 @@
       ]
     },
     {
-      "id": "criticals47",
+      "id": "evasion_and_energy_shield20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals44",
       "level_interval": [
         1,
         100
@@ -108,6 +121,13 @@
     },
     {
       "id": "attack_speed25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield23",
       "level_interval": [
         1,
         100
@@ -137,7 +157,35 @@
       ]
     },
     {
+      "id": "evasion_and_energy_shield10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning43",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals43_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals50",
       "level_interval": [
         1,
         100
@@ -149,7 +197,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity48",
@@ -157,7 +205,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dexterity42",
@@ -180,7 +228,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield27",
@@ -221,21 +269,7 @@
       ]
     },
     {
-      "id": "monkchakra2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "monkchakra3",
       "level_interval": [
         1,
         100
@@ -264,6 +298,13 @@
     },
     {
       "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals29",
       "level_interval": [
         1,
         100
@@ -299,6 +340,14 @@
       ]
     },
     {
+      "id": "attributes56",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "dexterity44",
       "level_interval": [
         1,
@@ -312,6 +361,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot2004",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n6% of Damage is taken from Mana before Life"
     },
     {
       "id": "attack_speed30",
@@ -350,6 +407,13 @@
       ]
     },
     {
+      "id": "unarmed11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "monkchakra6",
       "level_interval": [
         1,
@@ -357,26 +421,11 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield4",
+      "id": "evasion_and_energy_shield12_",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "mana_regeneration11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attributes40",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot1963",
@@ -384,14 +433,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n16% increased maximum Energy Shield"
-    },
-    {
-      "id": "mana_regeneration8",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
     },
     {
       "id": "attributes22_",
@@ -409,26 +451,19 @@
       ]
     },
     {
-      "id": "attack_speed47",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "jewel_slot2003",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n16% increased maximum Energy Shield"
-    },
-    {
       "id": "cold39__",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "dexterity39",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield24",
@@ -460,13 +495,6 @@
       ]
     },
     {
-      "id": "mana_regeneration17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals10",
       "level_interval": [
         1,
@@ -475,13 +503,6 @@
     },
     {
       "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
       "level_interval": [
         1,
         100
@@ -500,21 +521,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "attack24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "jewel_slot2001",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
     },
     {
       "id": "criticals17",
@@ -583,14 +589,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attributes39",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "attack22",
       "level_interval": [
         1,
@@ -599,6 +597,13 @@
     },
     {
       "id": "attack_speed27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed57",
       "level_interval": [
         1,
         100
@@ -676,13 +681,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "mana_flasks10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -712,14 +710,28 @@
       ]
     },
     {
-      "id": "energy_shield_recovery13",
+      "id": "monkchakra4",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_impale24",
+      "id": "attack_speed58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "energy_shield_recovery13",
       "level_interval": [
         1,
         100
@@ -740,6 +752,14 @@
       ]
     },
     {
+      "id": "jewel_slot2002_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n6% of Damage is taken from Mana before Life"
+    },
+    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -747,22 +767,14 @@
       ]
     },
     {
-      "id": "mana_flasks8",
+      "id": "criticals12",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "intelligence5",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "criticals12",
+      "id": "evasion_and_energy_shield25",
       "level_interval": [
         1,
         100
@@ -777,7 +789,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "attack27",
+      "id": "attack_speed60_",
       "level_interval": [
         1,
         100
@@ -805,14 +817,6 @@
       ]
     },
     {
-      "id": "intelligence19",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "intelligence10",
       "level_interval": [
         1,
@@ -828,7 +832,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield17",
+      "id": "monkchakra5",
       "level_interval": [
         1,
         100
@@ -836,13 +840,6 @@
     },
     {
       "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_flasks4_",
       "level_interval": [
         1,
         100
@@ -933,7 +930,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS & RARE FINISHER:} Triple-Ele Hexed Blades (17.5% base crit); sustained by Mana Remnants + Mana regen gear + Clarity II + Act 3 Clarity + Ultimate Mana Flask of the Sylvan. Tap Blade of Night for packs; hold Shadow Assault to melt surviving rares & bosses.",
+      "additional_text": "<orange>{BOSS & RARE FINISHER:} Triple-Ele Ornate Knife (MH, Lucky Ambush) + Hexed Blade (OH, 17.5% base crit); sustained by Mana Remnants + Mana regen gear + Clarity II + Act 3 Clarity + Ultimate Mana Flask of the Sylvan. Tap Blade of Night for packs; hold Shadow Assault to melt surviving rares & bosses.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
@@ -978,7 +975,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed. Ancestral Call II summons 2 spirit echoes every 3s for wider pack clear.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (20% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -1009,7 +1006,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemAncestralCallTwo",
+          "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
           "level_interval": [
             1,
             100
@@ -1113,13 +1110,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemBlazingCritical",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemVolatileShades",
           "level_interval": [
             1,
             100
@@ -1254,7 +1244,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Ornate Knife (Req Lv77) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",
@@ -1314,7 +1304,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: All For One | High ES, Life, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Amber Amulet (Req Lv8) \u2014 Anoint: Colossal Weapon | High ES, Life, +Melee Skills, Int"
     },
     {
       "inventory_id": "Ring1",

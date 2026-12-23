@@ -364,6 +364,15 @@ class BossLoopInput(ctypes.Structure):
         ("boss_open_amb_m", ctypes.c_double),
         ("boss_open_ss_norm_m", ctypes.c_double),
         ("boss_open_ss_amb_m", ctypes.c_double),
+        ("create_chilled_ground_on_freeze", ctypes.c_int32),
+        ("create_shocked_ground_on_shock", ctypes.c_int32),
+        ("ignite_chance_mult", ctypes.c_double),
+        ("w_chilled", ctypes.c_double),
+        ("w_shocked", ctypes.c_double),
+        ("w_frozen", ctypes.c_double),
+        ("w_ignited", ctypes.c_double),
+        ("p_lucky_other", ctypes.c_double),
+        ("p_lucky_light", ctypes.c_double),
     ]
 
 

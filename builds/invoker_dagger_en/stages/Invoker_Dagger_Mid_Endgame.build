@@ -2,7 +2,7 @@
   "name": "Mid - Invoker Dagger",
   "author": "PoE2 1.0 Invoker Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/317b9",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Direct Approach\n<rgb(255, 210, 100)>{Transition:} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; dropping Grace without +35 Spirit overflows reservations",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Unyielding\n<rgb(255, 210, 100)>{Transition:} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) + Unbound Avatar -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; dropping Grace without +35 Spirit overflows reservations",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -28,6 +28,13 @@
     },
     {
       "id": "witch_sorceress_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals11",
       "level_interval": [
         1,
         100
@@ -118,7 +125,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dexterity41",
@@ -210,13 +217,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "monkchakra3",
       "level_interval": [
         1,
@@ -246,6 +246,13 @@
     },
     {
       "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
@@ -368,7 +375,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased Critical Damage Bonus\n10% increased Damage with Daggers\n15% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased Critical Damage Bonus\n10% increased Damage with Daggers\n10% increased Elemental Damage"
     },
     {
       "id": "cold39__",
@@ -486,19 +493,19 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "cold28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes26",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "criticals37",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity43",
@@ -515,13 +522,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack22",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "evasion_and_energy_shield8",
@@ -582,7 +582,7 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "shadow_monk_notable2",
+      "id": "energy_shield12",
       "level_interval": [
         1,
         100
@@ -1208,7 +1208,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Requires +35 Spirit on Amulet/gear BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes. Anoint: Direct Approach."
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Requires +35 Spirit on Amulet/gear BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes. Anoint: Unyielding."
     },
     {
       "inventory_id": "Ring1",

@@ -327,7 +327,7 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
         "chase",
         chase_sup,
         detailed=True,
-        lavianga_roll_pct=60.0,
+        lavianga_roll_pct=40.0,
         amulet_anoint="Celestial Concoction",
     )
     r_ch_hi = v7sim.eval_v7_build(
@@ -336,7 +336,7 @@ def test_chakra_of_thought_toggles_as_on_low_mana_and_applies_capped_mom():
         "chase",
         chase_sup,
         detailed=True,
-        lavianga_roll_pct=60.0,
+        lavianga_roll_pct=40.0,
         amulet_anoint="Celestial Concoction",
     )
     # 100% Lavianga roll zeroes flask mana recovery so Mana collapses below 35% (Low Mana!)
@@ -545,16 +545,17 @@ def test_combat_alchemy_and_altered_brain_chemistry_boost_lavianga_recovery():
     assert r_abc["sustain"]["rec_norm"] > r_ca["sustain"]["rec_norm"] > r_base["sustain"]["rec_norm"]
     assert r_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
 
-    # Early tier (zero-flask sustain): flask mana recovery adds 0.0 Mana/s
-    early_nodes = list(v8["early"]["nodes"])
+    # Early tier (regular Ultimate Mana Flask, use_lavianga=False): Lavianga rate is 0.0, while actively drinking
+    # the regular Mana Flask activates Altered Brain Chemistry's +40% flask recovery and +10% 8s recovery rate!
+    early_nodes = [n for n in v8["early"]["nodes"] if str(n) != "48974"]
     r_e0 = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_e_abc = v7sim.eval_v7_build(
         early_nodes + ["48974"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_e0 and r_e_abc
-    assert r_e_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 0.0
+    assert r_e_abc["conditional_uptimes"]["altered_brain_used_flask_uptime"] == 1.0
     assert r_e_abc["sustain"]["lav_norm"] == 0.0
-    assert r_e_abc["sustain"]["rec_norm"] == r_e0["sustain"]["rec_norm"]
+    assert r_e_abc["sustain"]["rec_norm"] > r_e0["sustain"]["rec_norm"]
 
 
 # ---------------------------------------------------------------------------
@@ -894,10 +895,16 @@ def test_distilled_power_not_triggered_by_unusable_laviangas_spirits():
             dict(chase, jewel_base_nodes=sorted(nodes, key=int), use_lavianga=active), "chase", chase["travel_map"]
         )
         assert result is not None
-        assert result["conditional_uptimes"]["distilled_power_uptime"] == 0.0
+        if active:
+            assert result["conditional_uptimes"]["distilled_power_uptime"] == 0.0
+        elif allocated:
+            assert result["conditional_uptimes"]["distilled_power_uptime"] == 1.0
         return result["sustain"]
 
-    for active in (False, True):
-        base, node = replay(active, False), replay(active, True)
-        for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost", "ecl_cost", "whisp_cost"):
-            assert node[key] == base[key]
+    # Lavianga's Spirits (`active=True`, "This Flask cannot be Used"): 4544 grants zero attack cost reduction!
+    base_lav, node_lav = replay(True, False), replay(True, True)
+    for key in ("sa_cost", "bon_cost", "shroud_cost", "ee_cost", "ecl_cost", "whisp_cost"):
+        assert node_lav[key] == base_lav[key]
+    # Regular Ultimate Mana Flask (`active=False`): 4544 reduces attack mana cost!
+    base_reg, node_reg = replay(False, False), replay(False, True)
+    assert node_reg["sa_cost"] < base_reg["sa_cost"]
