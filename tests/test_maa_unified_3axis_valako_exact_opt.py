@@ -168,13 +168,19 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
     assert vr_b["combo_belt_active"] is True
     assert vr_b["has_bijouborne"] is True
     assert vr_b["eff_charm_duration_s"] < 3.0  # Bijouborne cuts 4.0s duration!
-    assert vr_b["map_frenzy_per_s"] > 0.25
+    # Steady-state 20/40 charge ledger (`Misc.lua:391` 50% Monster Power + Bijouborne/Valako inc charges gained):
+    assert 0.05 < vr_b["map_frenzy_per_s"] < 0.15
+    assert vr_b["boss_max_triggers"] == pytest.approx(2.0)
+    ev_sc_b = (r_bijou.get("clearing") or {}).get("map_scenarios") or {}
+    if isinstance(ev_sc_b.get("tough_rare"), dict):
+        # Cold steady-state charge ledger: 0 kills on lone tough_rare -> 0 free Valako's Roar triggers!
+        assert int(ev_sc_b["tough_rare"].get("vr_triggers", 0)) == 0
     assert cr_b["active"] is True
     assert 17.5 <= cr_b["boss_inc_skill_speed_pct"] <= 19.5
     assert "valako_roar_frenzy_engine" in r_bijou["flashiness"]["verified_other_fun_sources"]
     assert "valako_charge_bolts" not in r_bijou["flashiness"]["verified_other_fun_sources"]
 
-    # 3. Real Lightning Coil + Valako's Roar + Zerphi's Genesis (higher solo-boss Frenzy sustain via Life Flask -> Charm!)
+    # 3. Real Lightning Coil + Valako's Roar + Zerphi's Genesis (exact 50% Life Flask -> Charm = 5.0 triggers, NOT 8.0!)
     p_zerphi = opt._make_fc_variant_payload(
         chase,
         gs_override={
@@ -194,12 +200,16 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
     vr_z = r_zerphi["combat_defenses"]["valako_roar_engine"]
     assert vr_z["active"] is True
     assert vr_z["has_zerphis_genesis"] is True
+    assert vr_z["boss_max_triggers"] == pytest.approx(5.0)  # 2 base + (120 * 0.50) / 20 = 5.0!
     assert vr_z["boss_frenzy_per_s"] > vr_b["boss_frenzy_per_s"]  # Zerphi sustains solo-boss Valako's Roar!
     assert "valako_roar_frenzy_engine" in r_zerphi["flashiness"]["verified_other_fun_sources"]
 
-    # 4. Real Valako's Roar + Bijouborne export cleanly to PoB2 XML & zh-TW .build!
+    # 4. Real Valako's Roar (0% Quality -> 4.0s duration matching engine!) + Bijouborne export cleanly!
+    vr_txt = v4s.make_valakos_roar_pob_text("chase")
+    assert "Quality: 0" in vr_txt
     doc_b, xml_b = B.export_endgame_stage_with_jewels(10, {**p_bijou, **r_bijou}, its_bijou)
     assert "Valako's Roar" in xml_b
+    assert "Quality: 0" in xml_b
     assert "Bijouborne" in xml_b
     assert "瓦拉庫的咆哮" in json.dumps(doc_b, ensure_ascii=False)
     assert "珠光之源" in json.dumps(doc_b, ensure_ascii=False)
@@ -207,3 +217,41 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
     assert "valako_roar_frenzy_engine" in fc.ALLOWED_OTHER_FUN_SOURCES
     assert v4s.make_bijouborne("chase").base_name == "Double Belt"
     assert v4s.make_zerphis_genesis("chase").base_name == "Heavy Belt"
+
+
+def test_reconnecting_bridge_1for1_passive_swap_discovered(saved_maa_results: dict) -> None:
+    """`_generate_exhaustive_1for1_tree_swaps` discovers articulation/bridge 1-for-1 swaps that reconnect the tree."""
+    tg = v4.TreeGraph("Duelist", roots=["50986"])
+    chase = saved_maa_results["chase"]
+    s2 = set(chase["alloc_nodes"]) - {"50986"}
+    w2 = set(chase.get("weapon_set_2_nodes") or ()) - {"50986"}
+    sh = s2 - w2
+    cands = opt._generate_exhaustive_1for1_tree_swaps(
+        chase,
+        tg,
+        root="50986",
+        has_blood_magic=True,
+    )
+    # Verify at least one articulation-node bridge swap (where dropping drop_n alone disconnects sh,
+    # yet adding add_n reconnects it!) is present in cands when such a bridge exists on the tree.
+    bridge_swaps = []
+    for tag, _ns2, _nw1, _nw2 in cands:
+        if tag.startswith("sh:"):
+            dn = tag[3:].split("->", 1)[0]
+            if not opt.verify_connected(sh - {dn}, "50986", tg.adj):
+                bridge_swaps.append(tag)
+    assert len(bridge_swaps) >= 1, "Expected reconnecting bridge 1-for-1 swaps to be generated!"
+
+
+def test_early_mid_4link_cap_and_no_dead_fan_the_flames_on_late_eviscerate(saved_maa_results: dict) -> None:
+    """Early/Mid active skills stay <=4 links and Late Eviscerate Cyclone carries no dead `Fan The Flames II`."""
+    for tier in ("early", "mid"):
+        ss = saved_maa_results[tier].get("searched_supports") or {}
+        for sk, sups in ss.items():
+            if sups:
+                assert len(sups) <= 4, f"{tier} {sk} exceeded 4-link cap: {sups}"
+    late = saved_maa_results["late"]
+    if str(late.get("clear_skill_mode") or "").lower() == "eviscerate":
+        cyc_sups = (late.get("searched_supports") or {}).get("Cyclone") or ()
+        assert "Fan The Flames II" not in cyc_sups
+        assert "Fan The Flames I" not in cyc_sups

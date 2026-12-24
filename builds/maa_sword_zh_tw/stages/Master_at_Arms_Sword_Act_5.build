@@ -35,13 +35,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "deflect19",
       "level_interval": [
         1,
@@ -72,6 +65,13 @@
     },
     {
       "id": "deflect18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks11",
       "level_interval": [
         1,
         100
@@ -421,13 +421,6 @@
       ]
     },
     {
-      "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "warcries4",
       "level_interval": [
         1,
@@ -493,6 +486,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "melee21",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "strength83",
@@ -679,7 +679,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（章節免連擊）：}王停手空檔煉獄戰吼後蓄滿三段釋放，危險先翻滾取消。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -693,7 +693,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100

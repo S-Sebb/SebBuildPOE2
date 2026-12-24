@@ -282,13 +282,6 @@
       ]
     },
     {
-      "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "warcries4",
       "level_interval": [
         1,
@@ -354,6 +347,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "melee21",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "dexterity29",
@@ -518,7 +518,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100

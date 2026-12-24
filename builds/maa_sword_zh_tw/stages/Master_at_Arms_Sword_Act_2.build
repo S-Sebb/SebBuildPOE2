@@ -179,13 +179,6 @@
       ]
     },
     {
-      "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed5_",
       "level_interval": [
         1,
@@ -225,6 +218,13 @@
     },
     {
       "id": "two_handed20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee21",
       "level_interval": [
         1,
         100

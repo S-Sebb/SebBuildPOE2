@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 終局前期",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/31fc2",
-  "description": "<rgb(255, 220, 110)>{塗油：}迅速打斷｜武器專精：I 精確／II 惡意\n<rgb(255, 105, 105)>{清怪：}風切突刺 → 旋風斬（有狂怒球開浴血血波）\n<rgb(105, 220, 135)>{打王：}狙擊者印記 → 旋風斬滿 8 連擊 → 沙塵斬／浴血之刃 → 煉獄戰吼 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記｜<rgb(170, 205, 235)>{I+II：}旋風斬、浴血之刃、鮮血之捷、狂戰\n<orange>{注意：}狂戰盛怒未流失時會持續扣血，保持進戰吸血；放天切前確認滿 8 連擊與戰吼",
+  "description": "<rgb(255, 220, 110)>{塗油：}迅速打斷｜武器專精：I 精確／II 惡意\n<rgb(255, 105, 105)>{清怪：}風切突刺 → 旋風斬（有狂怒球開浴血血波）\n<rgb(105, 220, 135)>{打王：}狙擊者印記 → 沙塵斬／浴血之刃 → 煉獄戰吼 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、沙塵斬、煉獄戰吼、狙擊者印記｜<rgb(170, 205, 235)>{I+II：}旋風斬、浴血之刃、鮮血之捷、狂戰\n<orange>{注意：}狂戰盛怒未流失時會持續扣血，保持進戰吸血",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -937,17 +937,17 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（4 輔助）：}與旋風斬同鎖套裝 II 保 8 連擊後爆發。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{打王終結（4 輔助）：}與旋風斬同鎖套裝 II 接戰吼爆發。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemComboFinisherTwo",
+          "id": "Metadata/Items/Gem/SupportGemCulminationTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -961,7 +961,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
           "level_interval": [
             1,
             100
@@ -975,7 +975,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{清怪／王戰銜接：}刷圖按住旋轉吃套裝 I「精確（降移動施放懲罰 20%）」；王戰鎖套裝 II 看連擊數滿 8 再放滅世天切並拔出穿刺。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{清怪／王戰銜接：}刷圖按住旋轉吃套裝 I「精確（降移動施放懲罰 20%）」；王戰鎖套裝 II 持續輸出並拔出穿刺。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
@@ -985,7 +985,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
@@ -1051,7 +1051,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤）：}滅世天切前施放；串永續充能 25% 不耗球。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤）：}滅世天切前施放。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1068,7 +1068,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
@@ -1092,14 +1092,14 @@
       "additional_text": "<rgb(255, 105, 105)>{【套裝 I】}<rgb(255, 105, 105)>{位移清怪＋回球：}穿怪銜接，斬殺獲狂怒球（普／魔 1、稀有 2）維持循環。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemInspirationTwo",
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -1113,7 +1113,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -1165,7 +1165,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{印記回球（停在 12 等控敏捷）：}打王第一鍵，施放切套裝 II 再疊 8 連擊；暴擊獲球（普 1／稀 2／傳奇 3）。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{印記回球（停在 12 等控敏捷）：}打王第一鍵，施放切套裝 II 再銜接輸出；暴擊獲球（普 1／稀 2／傳奇 3）。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",

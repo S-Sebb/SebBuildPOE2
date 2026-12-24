@@ -22503,38 +22503,73 @@ def _generate_exhaustive_1for1_tree_swaps(
         seen.add(sig)
         out.append((tag, list(k_s2), list(k_w1), list(k_w2)))
 
-    # 1. Shared 1-for-1 swaps (every removable shared node x every legal frontier neighbor of shared_after_drop)
+    def _legal_1for1_add_candidates(base_set: set[str], drop_n: str) -> set[str]:
+        """Return EVERY legal `add_n` such that `(base_set - {drop_n}) | {add_n}` is connected to `root`.
+
+        Handles both non-articulation drops (all legal frontier neighbors) AND articulation/bridge drops
+        (exact O(deg) intersection of legal neighbors across all disconnected components — catches reconnecting
+        bridge 1-for-1 swaps like `7628 -> 10247` without O(N^2) overhead!).
+        """
+        rem = base_set - {drop_n}
+        all_nodes = rem | {root}
+        visited: set[str] = set()
+        comps: list[set[str]] = []
+        for start in all_nodes:
+            if start in visited:
+                continue
+            comp: set[str] = set()
+            stack = [start]
+            visited.add(start)
+            while stack:
+                u = stack.pop()
+                comp.add(u)
+                for nb in tg.adj.get(u, ()):
+                    if nb in all_nodes and nb not in visited:
+                        visited.add(nb)
+                        stack.append(nb)
+            comps.append(comp)
+        if len(comps) == 1:
+            return {nb for u in all_nodes for nb in tg.adj.get(u, ()) if _can_add(nb)}
+        bridge_cands: set[str] | None = None
+        for comp in comps:
+            nbrs = {nb for u in comp for nb in tg.adj.get(u, ()) if _can_add(nb)}
+            bridge_cands = nbrs if bridge_cands is None else (bridge_cands & nbrs)
+            if not bridge_cands:
+                return set()
+        return bridge_cands or set()
+
+    # 1. Shared 1-for-1 swaps (every removable shared node x every legal reconnecting/frontier add_n)
     sh_prot = filled_socks | {n for n in shared0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
     for drop_n in sorted(shared0 - sh_prot, key=int):
         rem_sh = shared0 - {drop_n}
-        if not verify_connected(rem_sh, root, tg.adj):
+        cand_sh = _legal_1for1_add_candidates(shared0, drop_n)
+        if not cand_sh:
             continue
-        if ws1_0 and not verify_connected(rem_sh | ws1_0, root, tg.adj):
-            continue
-        if ws2_0 and not verify_connected(rem_sh | ws2_0, root, tg.adj):
-            continue
-        front_sh = {nb for u in (rem_sh | {root}) for nb in tg.adj.get(u, ()) if _can_add(nb)}
-        for add_n in sorted(front_sh, key=int):
+        if ws1_0:
+            cand_sh &= _legal_1for1_add_candidates(shared0 | ws1_0, drop_n)
+            if not cand_sh:
+                continue
+        if ws2_0:
+            cand_sh &= _legal_1for1_add_candidates(shared0 | ws2_0, drop_n)
+            if not cand_sh:
+                continue
+        for add_n in sorted(cand_sh, key=int):
             _try_push(f"sh:{drop_n}->{add_n}", rem_sh | {add_n}, ws1_0, ws2_0)
 
-    # 2. WS1 1-for-1 swaps (every removable WS1 node x every legal frontier neighbor of shared | ws1_after_drop)
+    # 2. WS1 1-for-1 swaps (every removable WS1 node x every legal reconnecting/frontier add_n)
     w1_prot = filled_socks | {n for n in ws1_0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
     for drop_n in sorted(ws1_0 - w1_prot, key=int):
         rem_w1 = ws1_0 - {drop_n}
-        if not verify_connected(shared0 | rem_w1, root, tg.adj):
-            continue
-        front_w1 = {nb for u in (shared0 | rem_w1 | {root}) for nb in tg.adj.get(u, ()) if _can_add(nb)}
-        for add_n in sorted(front_w1, key=int):
+        cand_w1 = _legal_1for1_add_candidates(shared0 | ws1_0, drop_n)
+        for add_n in sorted(cand_w1, key=int):
             _try_push(f"ws1:{drop_n}->{add_n}", shared0, rem_w1 | {add_n}, ws2_0)
 
-    # 3. WS2 1-for-1 swaps (every removable WS2 node x every legal frontier neighbor of shared | ws2_after_drop)
+    # 3. WS2 1-for-1 swaps (every removable WS2 node x every legal reconnecting/frontier add_n)
     w2_prot = filled_socks | {n for n in ws2_0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
     for drop_n in sorted(ws2_0 - w2_prot, key=int):
         rem_w2 = ws2_0 - {drop_n}
-        if not verify_connected(shared0 | rem_w2, root, tg.adj):
-            continue
-        front_w2 = {nb for u in (shared0 | rem_w2 | {root}) for nb in tg.adj.get(u, ()) if _can_add(nb)}
-        for add_n in sorted(front_w2, key=int):
+        cand_w2 = _legal_1for1_add_candidates(shared0 | ws2_0, drop_n)
+        for add_n in sorted(cand_w2, key=int):
             _try_push(f"ws2:{drop_n}->{add_n}", shared0, ws1_0, rem_w2 | {add_n})
 
     return out
@@ -22796,25 +22831,27 @@ def converge_maa_endgame_trees_exact(
                 for tag, n_alloc, n_w1, n_w2 in cands:
                     _n_alloc_set = set(n_alloc)
                     _n_w1_set = set(n_w1)
-                    # Preserve settled monotonic travel map on unchanged nodes (apples-to-apples comparison on ALL tiers!)
+                    # Preserve settled monotonic travel map on ALL unchanged nodes (never discard `_cur_tm` when
+                    # adding 1 new attribute node, which would cause phantom travel flips away from the prior stage!).
                     _cur_tm = cur_full.get("travel_allocs") or {}
                     _cur_w1_tm = cur_full.get("ws1_travel_allocs") or {}
-                    _kept_tm = (
-                        {k: v for k, v in _cur_tm.items() if k in _n_alloc_set}
-                        if (
-                            _cur_tm
-                            and all((k in _cur_tm) or (not _is_attr_node(k, tg.eff_nodes)) for k in _n_alloc_set)
-                        )
-                        else None
-                    )
-                    _kept_w1_tm = (
-                        {k: v for k, v in _cur_w1_tm.items() if k in _n_w1_set}
-                        if (
-                            _cur_w1_tm
-                            and all((k in _cur_w1_tm) or (not _is_attr_node(k, tg.eff_nodes)) for k in _n_w1_set)
-                        )
-                        else None
-                    )
+                    _prev_stage_tm = dict(tmaps_all.get(stage_by_tier[t] - 1) or {})
+                    if _cur_tm:
+                        _kept_tm: dict[str, str] | None = {k: v for k, v in _cur_tm.items() if k in _n_alloc_set}
+                        _drop_tr_v = next((_cur_tm[k] for k in _cur_tm if k not in _n_alloc_set), None)
+                        for _kn in _n_alloc_set:
+                            if _kn not in _kept_tm and _is_attr_node(_kn, tg.eff_nodes):
+                                _kept_tm[_kn] = _prev_stage_tm.get(_kn) or _drop_tr_v or "str"
+                    else:
+                        _kept_tm = None
+                    if _cur_w1_tm:
+                        _kept_w1_tm: dict[str, str] | None = {k: v for k, v in _cur_w1_tm.items() if k in _n_w1_set}
+                        _drop_w1_v = next((_cur_w1_tm[k] for k in _cur_w1_tm if k not in _n_w1_set), None)
+                        for _kn in _n_w1_set:
+                            if _kn not in _kept_w1_tm and _is_attr_node(_kn, tg.eff_nodes):
+                                _kept_w1_tm[_kn] = _prev_stage_tm.get(_kn) or _drop_w1_v or "str"
+                    else:
+                        _kept_w1_tm = None
                     p_try = dict(
                         cur_full,
                         alloc_nodes=n_alloc,
@@ -22896,9 +22933,12 @@ def converge_maa_endgame_trees_exact(
                 old_se_c = copy.deepcopy(cur.get("search_evidence") or {})
                 if use_fc and ref_obj is not None:
                     met_w = extract_maa_fun_comfort_metrics(win_row, t)
-                    old_se_c["fun_comfort_score"] = fc.compute_fun_comfort_score(met_w, ref_obj)
-                    old_se_c["fun_comfort_breakdown"] = old_se_c["fun_comfort_score"]
-                    old_se_c["fun_comfort_metrics"] = met_w
+                    _bd_w = fc.compute_fun_comfort_score(met_w, ref_obj)
+                    _bd_w["std_ratio"] = _bd_w["boss_ratio"]
+                    _bd_w["exp_ratio"] = _bd_w["boss_ratio"]
+                    old_se_c["fun_comfort_score"] = _bd_w
+                    old_se_c["fun_comfort_breakdown"] = _bd_w
+                    old_se_c["fun_comfort_metrics"] = dataclasses.asdict(met_w)
                 win_row["search_evidence"] = old_se_c
                 win_row["pob_ehp_est"] = float(win_row["defenses"].get("pob_total_ehp_est", 0.0))
                 cur = win_row
@@ -22948,15 +22988,19 @@ def refine_final_1gem_supports(
     max_iters: int = 15,
     skills: Sequence[str] | None = None,
     enable_2swap: bool = True,
-    two_swap_top_m: int = 12,
-    time_budget_s: float | None = 180.0,
-) -> None:
+    two_swap_top_m: int | None = None,
+    time_budget_s: float | None = None,
+) -> int:
     """Post-sync exhaustive exact 1-swap + 2-swap support gem optimizer (`core.support_search.optimize_skill_supports_2swap`)
     with LOCKED `travel_allocs` + `ws1_travel_allocs` across active MAA skills so 0 improving 1-swap AND 0 improving
     2-swap support moves remain.
 
-    - Late/Chase: maximizes exact `fun_comfort` score (passing 3-axis 75% damage floors, 5/7 fun gate, & budget).
-    - Early/Mid: maximizes exact unified 35/30/35 `_maa_loadout_objective` (0 Lineage gems, passing floors & sustain).
+    - Early/Mid: capped at **4 links** (`max_sockets=4`, matching `optimizer.py:1021,1390`), 0 Lineage gems, universal
+      whole-build budget gate, maximizing exact unified 35/30/35 `_maa_loadout_objective`.
+    - Late/Chase: **5 links** (`max_sockets=5`), universal whole-build budget gate, maximizing exact `fun_comfort`
+      score (passing 3-axis 75% damage floors & 5/7 fun gate).
+    - Full candidate pool in 2-swap (`two_swap_top_m=None` -> `len(cand_pool)`), no premature shared cutoff, and
+      NEVER reports `"verified 0 better"` if an explicit `time_budget_s` expired.
     """
     from sebbuild_poe2.maa_sword import builder as B
 
@@ -22964,8 +23008,10 @@ def refine_final_1gem_supports(
     stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
     skills_filter = set(skills) if skills is not None else None
     t_all_start = time.time()
+    total_steps_all = 0
 
     def _run_with_pool(pool: concurrent.futures.ProcessPoolExecutor | None) -> None:
+        nonlocal total_steps_all
         for t in tiers:
             k_sync = tier_to_key[t]
             cur = synced[k_sync]
@@ -22976,6 +23022,7 @@ def refine_final_1gem_supports(
             locked_travel = dict(cur.get("travel_allocs") or {})
             locked_ws1_travel = dict(cur.get("ws1_travel_allocs") or {})
             allow_lineage = t in ("late", "chase")
+            max_sockets_tier = 4 if t in ("early", "mid") else 5
 
             def _extra_skill_slots_for(row_d: Mapping[str, object], _t: str = t) -> int:
                 """Derive Unset Ring extra Skill Gem Slots identically to `builder.py:6347-6357`."""
@@ -23047,16 +23094,21 @@ def refine_final_1gem_supports(
                 return act
 
             total_steps = 0
+            timed_out = False
             for _outer in range(max(1, int(max_iters))):
                 if time_budget_s is not None and (time.time() - t_all_start) > time_budget_s:
+                    timed_out = True
                     break
                 improved_outer = False
                 active_skills = _active_skills_for(cur)
+                _clear_mode_cur = str(cur.get("clear_skill_mode") or "cyclone").strip().lower()
                 for sk in active_skills:
                     if time_budget_s is not None and (time.time() - t_all_start) > time_budget_s:
+                        timed_out = True
                         break
                     ss_cur = dict(cur.get("searched_supports") or {})
-                    init_bar = tuple(ss_cur.get(sk) or ())
+                    orig_bar = tuple(ss_cur.get(sk) or ())
+                    init_bar = orig_bar
                     if not init_bar and sk == "Engage":
                         init_bar = ("Rapid Attacks II",)
                     other_bars = [tuple(v or ()) for k_o, v in ss_cur.items() if k_o != sk and k_o in active_skills]
@@ -23078,6 +23130,12 @@ def refine_final_1gem_supports(
                             forb_sk.add("Open Wound")
                             if "Open Wound" in init_bar:
                                 init_bar = tuple(g for g in init_bar if g != "Open Wound")
+                    if sk == "Cyclone" and _clear_mode_cur != "cyclone":
+                        # On Eviscerate/Infernal Step builds, Cyclone is a Set II boss/fallback skill, NOT the Ignite-cone
+                        # clear skill -> `Fan The Flames I/II` adds 0 boss/clear/fun value; forbid & strip dead gem!
+                        forb_sk.update({"Fan The Flames I", "Fan The Flames II"})
+                        if any(g in ("Fan The Flames I", "Fan The Flames II") for g in init_bar):
+                            init_bar = tuple(g for g in init_bar if g not in ("Fan The Flames I", "Fan The Flames II"))
                     cand_pool = core_sup_search.legal_support_pool_for_skill(
                         sk,
                         raw_pool,
@@ -23099,7 +23157,8 @@ def refine_final_1gem_supports(
                         _locked_travel: dict[str, str] = locked_travel,
                         _locked_ws1_travel: dict[str, str] = locked_ws1_travel,
                         _use_fc: bool = use_fc,
-                        _inc_no_res: set[str] = _inc_no_res,
+                        _max_sock: int = max_sockets_tier,
+                        _inc_no_res: frozenset[str] = _inc_no_res,
                         _inc_extra_slots: int = _inc_extra_slots,
                         _ref_m: dict | None = ref_m,
                         _init_bar: tuple[str, ...] = init_bar,
@@ -23109,7 +23168,7 @@ def refine_final_1gem_supports(
                         batch_jobs: list[tuple[int, str, dict]] = []
                         for bi, bar_t in enumerate(bars):
                             bar_l = list(bar_t)
-                            if not _support_bar_legality_ok(_sk, bar_l):
+                            if len(bar_l) > _max_sock or not _support_bar_legality_ok(_sk, bar_l):
                                 continue
                             _p_c = _make_fc_variant_payload(_cur, ss_override={_sk: bar_l}, drop_travel=False)
                             _p_c["travel_allocs"] = dict(_locked_travel)
@@ -23125,7 +23184,8 @@ def refine_final_1gem_supports(
                             if _res_e is None or _err_e:
                                 continue
                             _res_e.pop("_ws1_ehp_search_est", None)
-                            if _use_fc and not _is_maa_fc_hard_ok(_t, _res_e, _led_e, use_search_margin=False):
+                            # Enforce universal whole-build budget gate + survivability/sustain/slots on ALL 4 tiers!
+                            if not _is_maa_fc_hard_ok(_t, _res_e, _led_e, use_search_margin=False):
                                 continue
                             if dict(_res_e.get("travel_allocs") or {}) != _locked_travel:
                                 continue
@@ -23181,36 +23241,43 @@ def refine_final_1gem_supports(
                         return _batch_fn([bar_t])[0]
 
                     min_sock_sk = 0 if sk in ("War Banner", "Engage", "Rending Dash", "Infernal Cry") else 1
+                    eff_top_m = max(len(cand_pool), 1) if two_swap_top_m is None else int(two_swap_top_m)
                     try:
                         sres = core_sup_search.optimize_skill_supports_2swap(
                             sk,
                             init_bar,
                             cand_pool,
                             _eval_one_bar,
-                            max_sockets=5,
+                            max_sockets=max_sockets_tier,
                             min_sockets=min_sock_sk,
                             locked_supports=locked_sk,
                             other_skills_supports=other_bars,
                             eval_batch_fn=_eval_bars_batch,
                             enable_2swap=bool(enable_2swap),
-                            two_swap_top_m=int(two_swap_top_m),
-                            max_rounds=6,
+                            two_swap_top_m=eff_top_m,
+                            max_rounds=8,
                             tol=1e-6,
                             allow_drop=True,
                         )
                     except RuntimeError:
                         continue
 
-                    if sres.supports != init_bar and isinstance(sres.meta, dict) and sres.meta.get("res") is not None:
+                    if sres.supports != orig_bar and isinstance(sres.meta, dict) and sres.meta.get("res") is not None:
                         _win_res = sres.meta["res"]
                         _win_led = sres.meta.get("ledger")
                         _win_bd = sres.meta.get("bd") or {}
                         _old_se = dict(cur.get("search_evidence") or {})
                         if use_fc and isinstance(ref_m, dict):
+                            _win_bd_out = dict(_win_bd)
+                            if "boss_ratio" in _win_bd_out:
+                                _win_bd_out.setdefault("std_ratio", _win_bd_out["boss_ratio"])
+                                _win_bd_out.setdefault("exp_ratio", _win_bd_out["boss_ratio"])
                             _old_se["damage_optimum_ref"] = ref_m
-                            _old_se["fun_comfort_breakdown"] = _win_bd
-                            _old_se["fun_comfort_score"] = _win_bd
-                            _old_se["fun_comfort_metrics"] = extract_maa_fun_comfort_metrics(_win_res, t)
+                            _old_se["fun_comfort_breakdown"] = _win_bd_out
+                            _old_se["fun_comfort_score"] = _win_bd_out
+                            _old_se["fun_comfort_metrics"] = dataclasses.asdict(
+                                extract_maa_fun_comfort_metrics(_win_res, t)
+                            )
                         if _win_led:
                             _old_se["whole_build_cost_ledger"] = _win_led
                         _old_se["exported_utility_links"] = {
@@ -23224,9 +23291,10 @@ def refine_final_1gem_supports(
                         cur = _updated
                         synced[k_sync] = cur
                         total_steps += 1
+                        total_steps_all += 1
                         improved_outer = True
                         print(
-                            f"  [{t.upper():5s}] Exact 1+2-swap support upgrade on {sk}: {list(init_bar)} -> {list(sres.supports)} "
+                            f"  [{t.upper():5s}] Exact 1+2-swap support upgrade on {sk}: {list(orig_bar)} -> {list(sres.supports)} "
                             f"(1sw={sres.swaps_1}, 2sw={sres.swaps_2}, score={sres.score:.4f}, "
                             f"std={_win_res['offense']['std']['eff_dps_32m']:.0f}, "
                             f"clr={_win_res['clearing']['clear_dps']:.0f}, "
@@ -23235,7 +23303,13 @@ def refine_final_1gem_supports(
                         )
                 if not improved_outer:
                     break
-            if total_steps == 0:
+            if timed_out:
+                print(
+                    f"  [{t.upper():5s}] Exact 1+2-swap support sweep INCOMPLETE (time_budget_s={time_budget_s}s expired; "
+                    f"steps={total_steps}).",
+                    flush=True,
+                )
+            elif total_steps == 0:
                 print(
                     f"  [{t.upper():5s}] Exact 1+2-swap support sweep verified 0 better legal moves across {active_skills}!",
                     flush=True,
@@ -23246,6 +23320,7 @@ def refine_final_1gem_supports(
             _run_with_pool(pool)
     else:
         _run_with_pool(None)
+    return total_steps_all
 
 
 def main() -> None:
@@ -24776,25 +24851,30 @@ def main() -> None:
             for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
                 pack[tier] = synced[key]
             _eliminate_late_chase_flips_inplace()
-    converge_maa_endgame_trees_exact(synced, workers=max_workers, tiers=("early", "mid", "late", "chase"))
-    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-        pack[tier] = synced[key]
-    synced = passive_search.replay_progression(pack)
-    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-        pack[tier] = synced[key]
-    _eliminate_late_chase_flips_inplace()
-    refine_final_1gem_supports(
-        synced,
-        workers=max_workers,
-        tiers=("early", "mid", "late", "chase"),
-        enable_2swap=True,
-    )
-    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-        pack[tier] = synced[key]
-    # Confirm exact 1-for-1 passive convergence once more after any support upgrades so tree & supports are at joint fixed point!
-    converge_maa_endgame_trees_exact(synced, workers=max_workers, tiers=("early", "mid", "late", "chase"), max_rounds=4)
-    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
-        pack[tier] = synced[key]
+    # Co-converge passive trees (incl. reconnecting bridge swaps) + exact 1+2-swap supports until literal fixed point!
+    for _fp_it in range(10):
+        _t_stats = converge_maa_endgame_trees_exact(
+            synced, workers=max_workers, tiers=("early", "mid", "late", "chase"), max_rounds=25
+        )
+        _t_swaps = sum(int((_t_stats.get(t_k) or {}).get("swaps", 0)) for t_k in ("early", "mid", "late", "chase"))
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        synced = passive_search.replay_progression(pack)
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        _eliminate_late_chase_flips_inplace()
+        _s_swaps = refine_final_1gem_supports(
+            synced,
+            workers=max_workers,
+            tiers=("early", "mid", "late", "chase"),
+            enable_2swap=True,
+            two_swap_top_m=None,
+            time_budget_s=None,
+        )
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        if _t_swaps == 0 and _s_swaps == 0:
+            break
     synced = passive_search.replay_progression(pack)
     for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
         pack[tier] = synced[key]

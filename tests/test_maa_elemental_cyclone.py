@@ -64,6 +64,7 @@ def test_blade_conduit_lv9_datamine_cost_interruption_and_no_melee_empower_consu
         use_sand_scour=False,
         use_smark=False,
         use_slicing_winds=False,
+        cyc_supports=("Momentum", "Efficiency II", "Rage III", "Close Combat II"),
         spirit_preset="hob_berserk_vit2",
         formative_years="pit_fighter",
     )
@@ -995,7 +996,9 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
         row = saved[tier]
         assert row["clear_cyclone_ws1"] is True
-        assert {"Combo Finisher II", "Meginord's Pride"} & set(row["searched_supports"]["Worldcutter"])
+        assert {"Combo Finisher II", "Culmination II", "Meginord's Pride"} & set(
+            row["searched_supports"]["Worldcutter"]
+        )
         if row.get("clear_skill_mode", "cyclone") == "cyclone":
             assert row["clearing"]["map_charge_route"] == "rd_kill"
             assert row["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"

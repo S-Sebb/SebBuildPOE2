@@ -192,6 +192,14 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
+      "id": "attributes50",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
       "id": "being_surrounded6",
       "level_interval": [
         1,
@@ -866,7 +874,7 @@
         100
       ],
       "weapon_set": 1,
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "criticals74",
@@ -915,13 +923,6 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "area_attacks8",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "strength83",
@@ -1356,13 +1357,6 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemFanTheFlamesTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
           "level_interval": [
             1,
@@ -1371,6 +1365,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100

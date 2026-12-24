@@ -43,13 +43,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "area_attacks10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "deflect19",
       "level_interval": [
         1,
@@ -80,6 +73,13 @@
     },
     {
       "id": "deflect18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks11",
       "level_interval": [
         1,
         100
@@ -451,13 +451,6 @@
     },
     {
       "id": "armour_and_evasion28",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "two_handed14",
       "level_interval": [
         1,
         100

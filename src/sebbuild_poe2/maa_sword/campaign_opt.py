@@ -5528,6 +5528,7 @@ def _optimize_act_skill_links(
     karui_lesson: str = "kaom",
     clear_nodes: Sequence[str] | None = None,
     max_passes: int = 2,
+    enable_2swap: bool = False,
 ) -> tuple[dict, dict, list[dict]]:
     """Independently optimize `main_clear` & `main_boss` support links per Act within stage Tier/Level/Mana/Spirit legality.
 
@@ -5543,7 +5544,11 @@ def _optimize_act_skill_links(
     base_cand = _strip_campaign_combo_finisher(act_num, base_cand, max_tier)
 
     def _is_legal_cand(cand: dict) -> bool:
-        if act_num >= 3 and cand["main_boss"][0] == "Worldcutter" and "Concentrated Area" in cand["main_boss"][1]:
+        if (
+            act_num >= 3
+            and cand["main_boss"][0] == "Worldcutter"
+            and ("Concentrated Area" in cand["main_boss"][1] or "Heavy Swing" in cand["main_boss"][1])
+        ):
             return False
         bar = _skill_cand_to_bar(cand)
         for _, slist in bar:
@@ -5666,6 +5671,8 @@ def _optimize_act_skill_links(
         if sn == "Momentum" and sk_nm != "Cyclone":
             return False
         if sn == "Mobility" and sk_nm != "Cyclone":
+            return False
+        if act_num >= 3 and sk_nm == "Worldcutter" and sn == "Heavy Swing":
             return False
         return not (sn == "Pin" and not any(bk == "Combat Frenzy" for bk, _ in best_cand["buffs"]))
 
@@ -6105,6 +6112,99 @@ def _optimize_act_skill_links(
                     "objective": best_ev["objective"],
                 }
             )
+
+    if enable_2swap and best_ev.get("legal"):
+        from sebbuild_poe2.core import support_search as core_sup_search
+
+        for _outer_2s in range(6):
+            _changed_2s = False
+            _targets_2s = (
+                [("shared", best_cand["main_boss"][0], shared_pool)]
+                if shared_boss_clear
+                else [
+                    ("main_clear", best_cand["main_clear"][0], clr_pool),
+                    ("main_boss", best_cand["main_boss"][0], boss_pool),
+                ]
+            )
+            for _role_k, _sk_nm, _raw_p in _targets_2s:
+                _init_t = tuple(best_cand["main_boss"][1] if _role_k != "main_clear" else best_cand["main_clear"][1])
+                _legal_p = [
+                    s
+                    for s in _raw_p
+                    if _sup_allowed_on_skill(_sk_nm, s, _init_t)
+                    and not (act_num >= 3 and _sk_nm == "Worldcutter" and s == "Concentrated Area")
+                ]
+
+                def _eval_camp_bar(
+                    bar_t: tuple[str, ...],
+                    _rk: str = _role_k,
+                    _sk: str = _sk_nm,
+                    _bc: dict = best_cand,
+                ) -> tuple[float, dict] | None:
+                    if len(bar_t) > cap or any(not _sup_allowed_on_skill(_sk, s, bar_t) for s in bar_t):
+                        return None
+                    if _rk == "shared":
+                        _ct = dict(
+                            _bc,
+                            main_boss=(_sk, bar_t),
+                            main_clear=(_sk, bar_t),
+                            id=f"{base_cand['id']}__opt",
+                        )
+                    elif _rk == "main_clear":
+                        _ct = dict(_bc, main_clear=(_sk, bar_t), id=f"{base_cand['id']}__opt")
+                    else:
+                        _ct = dict(_bc, main_boss=(_sk, bar_t), id=f"{base_cand['id']}__opt")
+                    if not _is_legal_cand(_ct):
+                        return None
+                    _ev_c = evaluate_campaign_act(
+                        act_num,
+                        alloc_nodes,
+                        weapon_base,
+                        gear_profile,
+                        _ct,
+                        asc_nodes,
+                        travel_map_override=travel_map_override,
+                        clear_nodes=clear_nodes,
+                        jewel_loadout=jewel_loadout,
+                        karui_lesson=karui_lesson,
+                    )
+                    if not _ev_c.get("legal"):
+                        return None
+                    return float(_ev_c["objective"]), {"cand": _ct, "ev": _ev_c}
+
+                try:
+                    _sr = core_sup_search.optimize_skill_supports_2swap(
+                        _sk_nm,
+                        _init_t,
+                        _legal_p,
+                        _eval_camp_bar,
+                        max_sockets=cap,
+                        min_sockets=min(len(_init_t), cap),
+                        enable_2swap=True,
+                        two_swap_top_m=max(len(_legal_p), 1),
+                        max_rounds=8,
+                        tol=1e-6,
+                        allow_drop=False,
+                    )
+                except RuntimeError:
+                    continue
+                if _sr.supports != _init_t and _sr.meta.get("cand") is not None:
+                    best_cand = _sr.meta["cand"]
+                    best_ev = _sr.meta["ev"]
+                    _changed_2s = True
+                    tested_rows.append(
+                        {
+                            "slot": f"2swap_{_role_k}:{list(_init_t)}->{list(_sr.supports)}",
+                            "main_clear": list(best_cand["main_clear"][1]),
+                            "main_boss": list(best_cand["main_boss"][1]),
+                            "boss_dps": best_ev["boss_dps"],
+                            "clear_dps": best_ev["clear_dps"],
+                            "eff_ms_pct": best_ev["eff_ms_pct"],
+                            "objective": best_ev["objective"],
+                        }
+                    )
+            if not _changed_2s:
+                break
 
     if (
         best_cand["main_boss"][1] == tuple(base_cand["main_boss"][1])
@@ -7830,166 +7930,280 @@ def optimize_campaign_acts_1_to_6(
             except (AssertionError, ValueError):
                 pass
 
-    # Exhaustive uncapped 1-for-1 campaign convergence across Acts 1-6 (both single-Act reorders AND suffix-propagating
-    # frontier swaps), strictly preserving 0 campaign respec, 0 travel flips, attribute hygiene, and Act 6 -> Early <= 10!
-    for _c_rnd in range(25):
-        _cur_sets_ex = {a: set(act_trees[a]) - {_camp_root} for a in range(1, 7)}
-        _base_objs_ex: dict[int, float] = {}
-        for _a_b in range(1, 7):
-            _ev_b0 = evaluate_campaign_act(
-                _a_b,
-                act_trees[_a_b],
-                final_weapons[_a_b],
-                final_profiles[_a_b],
-                final_skills[_a_b],
-                final_asc[_a_b],
-                travel_map_override=monotonic_tmaps[_a_b],
-                jewel_loadout=final_jewels[_a_b],
-                karui_lesson=eff_karui,
-            )
-            _base_objs_ex[_a_b] = float(_ev_b0["objective"]) if _ev_b0.get("legal") else -1e9
-        _best_camp_move: tuple[float, dict[int, list[str]], dict[int, dict[str, str]], str] | None = None
+    def _legal_1for1_camp_add_candidates(base_set: set[str], drop_n: str, cand_universe: set[str]) -> list[str]:
+        """Return every `add_n in cand_universe` such that `(base_set - {drop_n}) | {add_n}` is connected to `_camp_root`.
 
-        for _act_k in range(1, 7):
-            _prev_set = _cur_sets_ex[_act_k - 1] if _act_k > 1 else set()
-            _cur_k = _cur_sets_ex[_act_k]
-            _drop_cands = sorted(
-                (n for n in (_cur_k - _prev_set) if not tg.eff_nodes.get(n, {}).get("isJewelSocket")),
+        Handles both non-articulation drops AND reconnecting bridge drops (O(deg) component-neighbor intersection!).
+        """
+        rem = base_set - {drop_n}
+        all_nodes = rem | {_camp_root}
+        visited: set[str] = set()
+        comps: list[set[str]] = []
+        for start in all_nodes:
+            if start in visited:
+                continue
+            comp: set[str] = set()
+            stack = [start]
+            visited.add(start)
+            while stack:
+                u = stack.pop()
+                comp.add(u)
+                for nb in tg.adj.get(u, ()):
+                    if nb in all_nodes and nb not in visited:
+                        visited.add(nb)
+                        stack.append(nb)
+            comps.append(comp)
+        if len(comps) == 1:
+            return sorted(
+                {nb for u in all_nodes for nb in tg.adj.get(u, ()) if nb in cand_universe},
                 key=int,
             )
-            # Candidate additions: (a) single-Act reorder from Act k+1 \ Act k, AND (b) suffix-propagating frontier
-            _next_only = (_cur_sets_ex[_act_k + 1] - _cur_k) if _act_k < 6 else set()
-            _front_k = {
-                nb
-                for u in (_cur_k | {_camp_root})
-                for nb in tg.adj.get(u, ())
-                if nb != _camp_root
-                and nb not in _cur_k
-                and nb not in core_scoring.BANNED_PLAYFEEL_KEYSTONES
-                and nb in tg.eff_nodes
-                and not (E.RAW_NODES.get(nb) or {}).get("ascendancyName")
-                and not (E.RAW_NODES.get(nb) or {}).get("isMastery")
-                and not (E.RAW_NODES.get(nb) or {}).get("isKeystone")
-                and not (E.RAW_NODES.get(nb) or {}).get("isJewelSocket")
-                and bool((E.RAW_NODES.get(nb) or {}).get("stats"))
-            }
-            for _dn in _drop_cands:
-                _rem_k = _cur_k - {_dn}
-                if not opt.verify_connected(_rem_k, _camp_root, tg.adj):
-                    continue
-                # (a) Single-Act reorder (`_an` already in Act k+1; leaves Acts > k unchanged -> strictly 0 respec!)
-                for _an in sorted(_next_only, key=int):
-                    if not any(nb in (_rem_k | {_camp_root}) for nb in tg.adj.get(_an, ())):
-                        continue
-                    _nk = _rem_k | {_an}
-                    if not opt.verify_connected(_nk, _camp_root, tg.adj):
-                        continue
-                    if not opt.audit_attribute_node_hygiene(_nk, tg.adj, tg.eff_nodes, root=_camp_root).is_clean:
-                        continue
-                    _tc_ro = {a: list(act_trees[a]) for a in range(1, 7)}
-                    _tc_ro[_act_k] = sorted(_nk, key=int)
-                    try:
-                        _tm_ro, _w1_ro, _w2_ro, _ = _settle_joint_campaign_travel(
-                            _tc_ro, final_items, final_skills, final_asc, final_jewels
-                        )
-                    except (AssertionError, ValueError):
-                        continue
-                    if any(
-                        M.measure_stage_respec(
-                            _tc_ro[a_r - 1], _tc_ro[a_r], prev_travel=_tm_ro[a_r - 1], next_travel=_tm_ro[a_r]
-                        ).respec_points
-                        != 0
-                        for a_r in range(2, 7)
-                    ):
-                        continue
-                    if not all(
-                        _both_ws_hygiene_clean(
-                            _tc_ro[a_r], _w1_ro[a_r] if a_r >= 2 else (), _w2_ro[a_r] if a_r >= 2 else (), tg, opt
-                        )[0]
-                        for a_r in range(1, 7)
-                    ):
-                        continue
-                    _ev_ro = evaluate_campaign_act(
-                        _act_k,
-                        _tc_ro[_act_k],
-                        final_weapons[_act_k],
-                        final_profiles[_act_k],
-                        final_skills[_act_k],
-                        final_asc[_act_k],
-                        travel_map_override=_tm_ro[_act_k],
-                        jewel_loadout=final_jewels[_act_k],
-                        karui_lesson=eff_karui,
-                    )
-                    if not _ev_ro.get("legal"):
-                        continue
-                    _delta_ro = float(_ev_ro["objective"]) - _base_objs_ex[_act_k]
-                    if _delta_ro > 1e-6 and (_best_camp_move is None or _delta_ro > _best_camp_move[0]):
-                        _best_camp_move = (_delta_ro, _tc_ro, _tm_ro, f"act{_act_k}_reorder:{_dn}->{_an}")
+        bridge_cands: set[str] | None = None
+        for comp in comps:
+            nbrs = {nb for u in comp for nb in tg.adj.get(u, ()) if nb in cand_universe}
+            bridge_cands = nbrs if bridge_cands is None else (bridge_cands & nbrs)
+            if not bridge_cands:
+                return []
+        return sorted(bridge_cands or (), key=int)
 
-                # (b) Suffix-propagating frontier swap (`drop _dn`, `add _an` across Acts k..6)
-                for _an in sorted(_front_k - _next_only, key=int):
-                    if not any(nb in (_rem_k | {_camp_root}) for nb in tg.adj.get(_an, ())):
+    # Exhaustive uncapped co-convergence across Acts 1-6:
+    # (1) Exact 1-for-1 passive swaps INCLUDING reconnecting bridges (both single-Act reorders AND suffix-propagating swaps),
+    # (2) Exact 1-swap + 2-swap support optimization on main_clear & main_boss for ALL 6 acts,
+    # strictly preserving 0 campaign respec, 0 travel flips, attribute hygiene, and Act 6 -> Early <= 10!
+    for _c_outer in range(10):
+        _outer_changed = False
+        for _c_rnd in range(25):
+            _cur_sets_ex = {a: set(act_trees[a]) - {_camp_root} for a in range(1, 7)}
+            _base_objs_ex: dict[int, float] = {}
+            for _a_b in range(1, 7):
+                _ev_b0 = evaluate_campaign_act(
+                    _a_b,
+                    act_trees[_a_b],
+                    final_weapons[_a_b],
+                    final_profiles[_a_b],
+                    final_skills[_a_b],
+                    final_asc[_a_b],
+                    travel_map_override=monotonic_tmaps[_a_b],
+                    jewel_loadout=final_jewels[_a_b],
+                    karui_lesson=eff_karui,
+                )
+                _base_objs_ex[_a_b] = float(_ev_b0["objective"]) if _ev_b0.get("legal") else -1e9
+            _best_camp_move: tuple[float, dict[int, list[str]], dict[int, dict[str, str]], str] | None = None
+
+            for _act_k in range(1, 7):
+                _prev_set = _cur_sets_ex[_act_k - 1] if _act_k > 1 else set()
+                _cur_k = _cur_sets_ex[_act_k]
+                _drop_cands = sorted(
+                    (n for n in (_cur_k - _prev_set) if not tg.eff_nodes.get(n, {}).get("isJewelSocket")),
+                    key=int,
+                )
+                # Candidate additions: (a) single-Act reorder from Act k+1 \ Act k, AND (b) suffix-propagating frontier
+                _next_only = (_cur_sets_ex[_act_k + 1] - _cur_k) if _act_k < 6 else set()
+                _front_k = {
+                    nb
+                    for u in (_cur_k | {_camp_root})
+                    for nb in tg.adj.get(u, ())
+                    if nb != _camp_root
+                    and nb not in _cur_k
+                    and nb not in core_scoring.BANNED_PLAYFEEL_KEYSTONES
+                    and nb in tg.eff_nodes
+                    and not (E.RAW_NODES.get(nb) or {}).get("ascendancyName")
+                    and not (E.RAW_NODES.get(nb) or {}).get("isMastery")
+                    and not (E.RAW_NODES.get(nb) or {}).get("isKeystone")
+                    and not (E.RAW_NODES.get(nb) or {}).get("isJewelSocket")
+                    and bool((E.RAW_NODES.get(nb) or {}).get("stats"))
+                }
+                _cand_univ_k = _next_only | _front_k
+                for _dn in _drop_cands:
+                    _rem_k = _cur_k - {_dn}
+                    _legal_adds_k = _legal_1for1_camp_add_candidates(_cur_k, _dn, _cand_univ_k)
+                    if not _legal_adds_k:
                         continue
-                    _tc_sf_sets = _build_nested_maa_camp(_cur_sets_ex, _act_k, {_dn}, {_an})
-                    if _tc_sf_sets is None:
-                        continue
-                    _tc_sf = {a: sorted(_tc_sf_sets[a], key=int) for a in range(1, 7)}
-                    if (
-                        M.measure_stage_respec(_tc_sf[6], early_complete).respec_points > 10
-                        or M.measure_stage_respec(_tc_sf[6], early_set2_full).respec_points > 10
-                    ):
-                        continue
-                    try:
-                        _tm_sf, _w1_sf, _w2_sf, _ = _settle_joint_campaign_travel(
-                            _tc_sf, final_items, final_skills, final_asc, final_jewels
-                        )
-                    except (AssertionError, ValueError):
-                        continue
-                    if any(
-                        M.measure_stage_respec(
-                            _tc_sf[a_r - 1], _tc_sf[a_r], prev_travel=_tm_sf[a_r - 1], next_travel=_tm_sf[a_r]
-                        ).respec_points
-                        != 0
-                        for a_r in range(2, 7)
-                    ):
-                        continue
-                    if not all(
-                        _both_ws_hygiene_clean(
-                            _tc_sf[a_r], _w1_sf[a_r] if a_r >= 2 else (), _w2_sf[a_r] if a_r >= 2 else (), tg, opt
-                        )[0]
-                        for a_r in range(1, 7)
-                    ):
-                        continue
-                    _tot_new_sf = 0.0
-                    _tot_old_sf = 0.0
-                    _all_ok_sf = True
-                    for a_r in range(_act_k, 7):
-                        _ev_sf = evaluate_campaign_act(
-                            a_r,
-                            _tc_sf[a_r],
-                            final_weapons[a_r],
-                            final_profiles[a_r],
-                            final_skills[a_r],
-                            final_asc[a_r],
-                            travel_map_override=_tm_sf[a_r],
-                            jewel_loadout=final_jewels[a_r],
+                    # (a) Single-Act reorder (`_an` already in Act k+1; leaves Acts > k unchanged -> strictly 0 respec!)
+                    for _an in _legal_adds_k:
+                        if _an not in _next_only:
+                            continue
+                        _nk = _rem_k | {_an}
+                        if not opt.verify_connected(_nk, _camp_root, tg.adj):
+                            continue
+                        if not opt.audit_attribute_node_hygiene(_nk, tg.adj, tg.eff_nodes, root=_camp_root).is_clean:
+                            continue
+                        _tc_ro = {a: list(act_trees[a]) for a in range(1, 7)}
+                        _tc_ro[_act_k] = sorted(_nk, key=int)
+                        try:
+                            _tm_ro, _w1_ro, _w2_ro, _ = _settle_joint_campaign_travel(
+                                _tc_ro, final_items, final_skills, final_asc, final_jewels
+                            )
+                        except (AssertionError, ValueError):
+                            continue
+                        if any(
+                            M.measure_stage_respec(
+                                _tc_ro[a_r - 1], _tc_ro[a_r], prev_travel=_tm_ro[a_r - 1], next_travel=_tm_ro[a_r]
+                            ).respec_points
+                            != 0
+                            for a_r in range(2, 7)
+                        ):
+                            continue
+                        if not all(
+                            _both_ws_hygiene_clean(
+                                _tc_ro[a_r], _w1_ro[a_r] if a_r >= 2 else (), _w2_ro[a_r] if a_r >= 2 else (), tg, opt
+                            )[0]
+                            for a_r in range(1, 7)
+                        ):
+                            continue
+                        _ev_ro = evaluate_campaign_act(
+                            _act_k,
+                            _tc_ro[_act_k],
+                            final_weapons[_act_k],
+                            final_profiles[_act_k],
+                            final_skills[_act_k],
+                            final_asc[_act_k],
+                            travel_map_override=_tm_ro[_act_k],
+                            jewel_loadout=final_jewels[_act_k],
                             karui_lesson=eff_karui,
                         )
-                        if not _ev_sf.get("legal"):
-                            _all_ok_sf = False
-                            break
-                        _tot_new_sf += float(_ev_sf["objective"])
-                        _tot_old_sf += _base_objs_ex[a_r]
-                    if not _all_ok_sf:
-                        continue
-                    _delta_sf = _tot_new_sf - _tot_old_sf
-                    if _delta_sf > 1e-6 and (_best_camp_move is None or _delta_sf > _best_camp_move[0]):
-                        _best_camp_move = (_delta_sf, _tc_sf, _tm_sf, f"act{_act_k}..6_swap:{_dn}->{_an}")
+                        if not _ev_ro.get("legal"):
+                            continue
+                        _delta_ro = float(_ev_ro["objective"]) - _base_objs_ex[_act_k]
+                        if _delta_ro > 1e-6 and (_best_camp_move is None or _delta_ro > _best_camp_move[0]):
+                            _best_camp_move = (_delta_ro, _tc_ro, _tm_ro, f"act{_act_k}_reorder:{_dn}->{_an}")
 
-        if _best_camp_move is None:
+                    # (b) Suffix-propagating frontier swap (`drop _dn`, `add _an` across Acts k..6, incl. reconnecting bridges!)
+                    for _an in _legal_adds_k:
+                        if _an in _next_only:
+                            continue
+                        _tc_sf_sets = _build_nested_maa_camp(_cur_sets_ex, _act_k, {_dn}, {_an})
+                        if _tc_sf_sets is None:
+                            continue
+                        _tc_sf = {a: sorted(_tc_sf_sets[a], key=int) for a in range(1, 7)}
+                        if (
+                            M.measure_stage_respec(_tc_sf[6], early_complete).respec_points > 10
+                            or M.measure_stage_respec(_tc_sf[6], early_set2_full).respec_points > 10
+                        ):
+                            continue
+                        try:
+                            _tm_sf, _w1_sf, _w2_sf, _ = _settle_joint_campaign_travel(
+                                _tc_sf, final_items, final_skills, final_asc, final_jewels
+                            )
+                        except (AssertionError, ValueError):
+                            continue
+                        if any(
+                            M.measure_stage_respec(
+                                _tc_sf[a_r - 1], _tc_sf[a_r], prev_travel=_tm_sf[a_r - 1], next_travel=_tm_sf[a_r]
+                            ).respec_points
+                            != 0
+                            for a_r in range(2, 7)
+                        ):
+                            continue
+                        if not all(
+                            _both_ws_hygiene_clean(
+                                _tc_sf[a_r], _w1_sf[a_r] if a_r >= 2 else (), _w2_sf[a_r] if a_r >= 2 else (), tg, opt
+                            )[0]
+                            for a_r in range(1, 7)
+                        ):
+                            continue
+                        _tot_new_sf = 0.0
+                        _tot_old_sf = 0.0
+                        _all_ok_sf = True
+                        for a_r in range(_act_k, 7):
+                            _ev_sf = evaluate_campaign_act(
+                                a_r,
+                                _tc_sf[a_r],
+                                final_weapons[a_r],
+                                final_profiles[a_r],
+                                final_skills[a_r],
+                                final_asc[a_r],
+                                travel_map_override=_tm_sf[a_r],
+                                jewel_loadout=final_jewels[a_r],
+                                karui_lesson=eff_karui,
+                            )
+                            if not _ev_sf.get("legal"):
+                                _all_ok_sf = False
+                                break
+                            _tot_new_sf += float(_ev_sf["objective"])
+                            _tot_old_sf += _base_objs_ex[a_r]
+                        if not _all_ok_sf:
+                            continue
+                        _delta_sf = _tot_new_sf - _tot_old_sf
+                        if _delta_sf > 1e-6 and (_best_camp_move is None or _delta_sf > _best_camp_move[0]):
+                            _best_camp_move = (_delta_sf, _tc_sf, _tm_sf, f"act{_act_k}..6_swap:{_dn}->{_an}")
+
+            if _best_camp_move is None:
+                break
+            _, act_trees, monotonic_tmaps, _cm_lbl = _best_camp_move
+            _outer_changed = True
+            print(f"  [CAMP-EXACT-1FOR1] round {_c_rnd + 1}: {_cm_lbl} (+{_best_camp_move[0]:.4f})", flush=True)
+
+        # Exact 1-swap + 2-swap support optimization across ALL 6 campaign acts on locked monotonic travel!
+        for _act_s in range(1, 7):
+            _old_sk = final_skills[_act_s]
+            _opt_sk, _opt_ev, _ = _optimize_act_skill_links(
+                _act_s,
+                _old_sk,
+                act_trees[_act_s],
+                final_weapons[_act_s],
+                final_profiles[_act_s],
+                final_asc[_act_s],
+                jewel_loadout=final_jewels[_act_s],
+                travel_map_override=monotonic_tmaps[_act_s],
+                karui_lesson=eff_karui,
+                max_passes=6,
+                enable_2swap=True,
+            )
+            if _opt_ev.get("legal") and (
+                tuple(_opt_sk["main_clear"][1]) != tuple(_old_sk["main_clear"][1])
+                or tuple(_opt_sk["main_boss"][1]) != tuple(_old_sk["main_boss"][1])
+            ):
+                _try_skills = dict(final_skills)
+                _try_skills[_act_s] = _opt_sk
+                try:
+                    _tm_sk, _w1_sk, _w2_sk, _ = _settle_joint_campaign_travel(
+                        act_trees, final_items, _try_skills, final_asc, final_jewels
+                    )
+                except (AssertionError, ValueError):
+                    continue
+                if any(
+                    M.measure_stage_respec(
+                        act_trees[a_r - 1], act_trees[a_r], prev_travel=_tm_sk[a_r - 1], next_travel=_tm_sk[a_r]
+                    ).respec_points
+                    != 0
+                    for a_r in range(2, 7)
+                ):
+                    continue
+                _ev_old_sk = evaluate_campaign_act(
+                    _act_s,
+                    act_trees[_act_s],
+                    final_weapons[_act_s],
+                    final_profiles[_act_s],
+                    _old_sk,
+                    final_asc[_act_s],
+                    travel_map_override=monotonic_tmaps[_act_s],
+                    jewel_loadout=final_jewels[_act_s],
+                    karui_lesson=eff_karui,
+                )
+                _ev_new_sk = evaluate_campaign_act(
+                    _act_s,
+                    act_trees[_act_s],
+                    final_weapons[_act_s],
+                    final_profiles[_act_s],
+                    _opt_sk,
+                    final_asc[_act_s],
+                    travel_map_override=_tm_sk[_act_s],
+                    jewel_loadout=final_jewels[_act_s],
+                    karui_lesson=eff_karui,
+                )
+                if _ev_new_sk.get("legal") and float(_ev_new_sk["objective"]) > float(_ev_old_sk["objective"]) + 1e-6:
+                    final_skills[_act_s] = _opt_sk
+                    monotonic_tmaps = _tm_sk
+                    _outer_changed = True
+                    print(
+                        f"  [CAMP-EXACT-2SWAP] Act {_act_s}: clear={list(_old_sk['main_clear'][1])}->{list(_opt_sk['main_clear'][1])}, "
+                        f"boss={list(_old_sk['main_boss'][1])}->{list(_opt_sk['main_boss'][1])} "
+                        f"(obj {float(_ev_old_sk['objective']):.4f}->{float(_ev_new_sk['objective']):.4f})",
+                        flush=True,
+                    )
+        if not _outer_changed:
             break
-        _, act_trees, monotonic_tmaps, _cm_lbl = _best_camp_move
-        print(f"  [CAMP-EXACT-1FOR1] round {_c_rnd + 1}: {_cm_lbl} (+{_best_camp_move[0]:.4f})", flush=True)
 
     for act_i in range(1, 7):
         socks_now = [n for n in act_trees[act_i] if tg.eff_nodes.get(n, {}).get("isJewelSocket")]

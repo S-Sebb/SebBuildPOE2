@@ -886,12 +886,15 @@ def make_zerphis_genesis(tier: str) -> v2.LiteralItem:
 
 
 def make_valakos_roar_pob_text(tier: str, *, ilvl: int = 80) -> str:
-    """PoE2 1.0 `Valako's Roar` Unique Topaz Charm (`poe2db.tw/us/Valakos_Roar`: Grants a Frenzy Charge on use)."""
+    """PoE2 1.0 `Valako's Roar` Unique Topaz Charm (`poe2db.tw/us/Valakos_Roar`: Grants a Frenzy Charge on use).
+
+    Exported at 0% quality (`4.0s` base duration per `Data/Bases/flask.lua:96-103`) because Charm Quality
+    lengthens duration (`4.8s` at 20Q), slowing Frenzy Charge re-triggers and mismatching `engine.py`'s `4.0s`.
+    """
     t = tier.strip().lower()
     chg_inc = {"early": 35, "mid": 35, "late": 36, "chase": 38}.get(t, 35)
-    qual = 20 if t in ("early", "mid", "late", "chase") else 0
     return (
-        f"Rarity: UNIQUE\nValako's Roar\nTopaz Charm\nQuality: {qual}\nItem Level: {max(5, int(ilvl))}\n"
+        f"Rarity: UNIQUE\nValako's Roar\nTopaz Charm\nQuality: 0\nItem Level: {max(5, int(ilvl))}\n"
         "Implicits: 1\nUsed when you take Lightning damage from a Hit\n"
         f"{chg_inc}% increased Charges gained\n"
         "Grants a Frenzy Charge on use"
