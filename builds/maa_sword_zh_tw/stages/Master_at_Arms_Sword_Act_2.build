@@ -6,7 +6,7 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -28,27 +28,11 @@
       ]
     },
     {
-      "id": "strength35",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
       "id": "projectiles21_",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "strength41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "armour_break28",
@@ -58,11 +42,12 @@
       ]
     },
     {
-      "id": "attack_speed14",
+      "id": "dexterity70",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed7",
@@ -72,22 +57,21 @@
       ]
     },
     {
-      "id": "strength21",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "melee56",
+      "id": "melee23_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "armour_break29",
+      "id": "attack11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack10",
       "level_interval": [
         1,
         100
@@ -115,7 +99,7 @@
       ]
     },
     {
-      "id": "strength19",
+      "id": "dexterity66",
       "level_interval": [
         1,
         100
@@ -131,12 +115,11 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "strength32",
+      "id": "attack7",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
     },
     {
       "id": "two_handed6",
@@ -146,19 +129,18 @@
       ]
     },
     {
-      "id": "two_handed1",
+      "id": "projectiles28_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength22",
+      "id": "melee37_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
     },
     {
       "id": "strength39_",
@@ -169,22 +151,21 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "strength34",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "armour_break37",
+      "id": "fire56",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "fire56",
+      "id": "melee24_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles4__",
       "level_interval": [
         1,
         100
@@ -198,7 +179,7 @@
       ]
     },
     {
-      "id": "melee55",
+      "id": "two_handed14",
       "level_interval": [
         1,
         100
@@ -212,7 +193,22 @@
       ]
     },
     {
+      "id": "projectiles20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength40_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "dexterity30_",
       "level_interval": [
         1,
         100
@@ -235,41 +231,43 @@
       ]
     },
     {
-      "id": "strength42",
+      "id": "dexterity29",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "attack_speed1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength33_",
+      "id": "dexterity69",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "melee19",
+      "id": "dexterity28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles18",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "strength37",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "AscendancyDuelist1Start",
@@ -352,13 +350,6 @@
       "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 105, 105)>{清怪主力：}小怪群可直接放充能斬；大群按住浴血之刃進準備姿態再放，射出 5 道連鎖投射物。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
@@ -366,7 +357,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemRage",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
           "level_interval": [
             1,
             100

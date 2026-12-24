@@ -6,21 +6,14 @@
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "attack_speed2_",
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "marauder_brute_notable1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks20",
+      "id": "deflect19",
       "level_interval": [
         1,
         100
@@ -35,6 +28,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "warcries14_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "two_handed17",
       "level_interval": [
         1,
@@ -42,19 +42,25 @@
       ]
     },
     {
-      "id": "attack_speed54",
+      "id": "deflect18",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength35",
+      "id": "being_surrounded6",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      ]
+    },
+    {
+      "id": "being_surrounded5",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot1986",
@@ -72,14 +78,6 @@
       ]
     },
     {
-      "id": "strength41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
       "id": "armour_break28",
       "level_interval": [
         1,
@@ -94,6 +92,14 @@
       ]
     },
     {
+      "id": "dexterity70",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
       "id": "two_handed7",
       "level_interval": [
         1,
@@ -101,7 +107,7 @@
       ]
     },
     {
-      "id": "strength21",
+      "id": "strength27",
       "level_interval": [
         1,
         100
@@ -109,7 +115,7 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attributes48",
+      "id": "strength87",
       "level_interval": [
         1,
         100
@@ -117,35 +123,35 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "slow_attacks2_",
+      "id": "melee23_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "slow_attacks10",
+      "id": "attack11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee56",
+      "id": "ranged25",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks25_",
+      "id": "warcries2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals63",
+      "id": "enemies_on_low_life14",
       "level_interval": [
         1,
         100
@@ -159,14 +165,36 @@
       ]
     },
     {
-      "id": "strength102",
+      "id": "attack_speed4",
       "level_interval": [
         1,
         100
       ]
     },
     {
+      "id": "attack10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
       "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "being_surrounded10",
       "level_interval": [
         1,
         100
@@ -187,40 +215,19 @@
       ]
     },
     {
-      "id": "warcries24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals61",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed53",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength19",
+      "id": "dexterity66",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "attack_speed33",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "strength36",
@@ -231,12 +238,19 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "strength32",
+      "id": "attack7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength76",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇智慧（+5 智慧）"
     },
     {
       "id": "two_handed6",
@@ -246,36 +260,44 @@
       ]
     },
     {
-      "id": "two_handed1",
+      "id": "deflect22",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "slow_attacks3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength22",
+      "id": "strength79",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "warcries19_",
+      "id": "attributes44",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "attack_speed29",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed55",
+      "id": "projectiles28_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee37_",
       "level_interval": [
         1,
         100
@@ -290,19 +312,27 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "armour20",
+      "id": "deflect17",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "strength34",
+      "id": "dexterity65_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "jewel_slot1985",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
     },
     {
       "id": "armour_break37",
@@ -319,7 +349,14 @@
       ]
     },
     {
-      "id": "criticals62",
+      "id": "melee24_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles4__",
       "level_interval": [
         1,
         100
@@ -333,28 +370,14 @@
       ]
     },
     {
-      "id": "slow_attacks5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "warcries4",
       "level_interval": [
         1,
         100
@@ -375,7 +398,22 @@
       ]
     },
     {
+      "id": "projectiles20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength40_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "dexterity30_",
       "level_interval": [
         1,
         100
@@ -398,48 +436,20 @@
       ]
     },
     {
-      "id": "strength42",
+      "id": "attributes64",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "attack_speed1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength58",
+      "id": "dexterity29",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
-    },
-    {
-      "id": "area_attacks24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength105",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "area_attacks22",
@@ -449,14 +459,44 @@
       ]
     },
     {
-      "id": "criticals64",
+      "id": "being_surrounded7",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attributes32",
+      "id": "dexterity69",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "dexterity28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength37",
       "level_interval": [
         1,
         100
@@ -464,51 +504,14 @@
       "additional_text": "選擇智慧（+5 智慧）"
     },
     {
-      "id": "area_attacks32",
+      "id": "ranged24",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "armour_and_evasion2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength106",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength33_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "warcries23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "strength68",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "melee19",
+      "id": "ranged22",
       "level_interval": [
         1,
         100

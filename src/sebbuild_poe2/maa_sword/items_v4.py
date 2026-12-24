@@ -543,7 +543,7 @@ class MaaGearSpec:
     helm_rune: str = "auto"  # "auto" | "Quipolatl's Soul Core of Flow" | "Perfect Body Rune" | "Greater Body Rune" | "Soul Core of Tacati"
     body_mode: str = "cloak_of_flame"  # "cloak_of_flame" | "rare_armour" | "warlord_cuirass" | "edyrns_tusks" | "lightning_coil" | "temporalis"
     amulet_mode: str = "hinekora"  # "hinekora" | "rare_melee_spirit" | "rare_melee_spirit_attr" | "rare_melee_crit" | "beacon_of_azis" | "choir_of_the_storm" | "portent_blink" | "lament_hob" | "absent_coc"
-    belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "headhunter" | "meginords_girdle" | "mageblood_*"
+    belt_mode: str = "rare_heavy"  # "rare_heavy" | "rare_heavy_armour_str" | "ryslatha" | "soul_tether" | "headhunter" | "meginords_girdle" | "bijouborne" | "zerphis_genesis" | "mageblood_*"
     sword_base: str = "Greatsword"  # "Greatsword" | "Flamberge" | "Holy Longsword" | "Balanced Longsword" | "Khanda" | "Hungering Longsword" | "Lithe Blade" | "Sable Edge" | "Oro's Sacrifice"
     ws1_sword_base: str = ""  # Optional WS1 clear 2H Sword swap (e.g. "Oro's Sacrifice" for Infernal Step WS1 + Rare Greatsword WS2 Worldcutter)
     sword_suffixes: str = "berserk_ruin"  # "berserk_ruin" | "berserk_infamy" | "berserk_ferocity" | "infamy_ruin" | "infamy_ferocity" | "ruin_ferocity"
@@ -567,6 +567,9 @@ class MaaGearSpec:
     offhand_sword_base: str = ""  # Optional override for offhand 2H sword base (empty -> sword_base or "Greatsword")
     use_laviangas: bool = False  # True -> equip Lavianga's Spirits on Mana builds (counts as constant Mana Flask use)
     use_cradle_of_blood: bool = False  # True -> equip Cradle of Blood Mana Flask on Blood Magic builds (Bloodwell buff)
+    use_valakos_roar: bool = (
+        False  # True -> equip Valako's Roar Unique Topaz Charm (Frenzy Charge on Lightning Hit taken)
+    )
     use_ws3_greentusk: bool = (
         False  # True -> MAA Manifold Master (`50042`) Set III Dual Greentusk + Engage (3 Frenzy + Parried)
     )
@@ -597,6 +600,7 @@ class MaaGearSpec:
         r2 = f":r2={self.ring2_mode}" if self.ring2_mode != "rare" else ""
         ws1 = f":ws1={self.ws1_sword_base}" if self.ws1_sword_base else ""
         cb = ":cb=1" if self.use_cradle_of_blood else ""
+        vr = ":vr=1" if self.use_valakos_roar else ""
         gt = ":ws3gt=1" if self.use_ws3_greentusk else ""
         wb3 = f":ws3wb={self.ws3_warband_sword_base}" if self.ws3_warband_sword_base else ""
         ab = f":ab={self.amulet_base}" if self.amulet_base else ""
@@ -604,7 +608,7 @@ class MaaGearSpec:
         return (
             f"{self.helm_mode}{hr}|{self.body_mode}|{self.amulet_mode}{ab}|{self.belt_mode}|"
             f"{self.sword_base}{ws1}:{self.sword_suffixes}:{self.weapon_runes}|"
-            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{gt}{wb3}{gas}|s={self.sustain_mode}"
+            f"g={self.gloves_rune}{gm}:gc={int(self.gloves_crit)}{bt}{br}{r2}{cb}{vr}{gt}{wb3}{gas}|s={self.sustain_mode}"
         )
 
 
@@ -829,6 +833,68 @@ def make_lightning_coil(tier: str) -> v2.LiteralItem:
         ],
         augments=[aug, aug],
         quality=20,
+    )
+
+
+def make_bijouborne(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Bijouborne` (`Belts.txt:489-533`: Lv11 Cast on Charm Use, +2 Charm Slots, reduced Charm Duration)."""
+    t = tier.strip().lower()
+    mana = {"early": 75, "mid": 75, "late": 80, "chase": 90}[t]
+    dur_red = {"early": 30, "mid": 30, "late": 38, "chase": 46}[t]
+    dex = {"early": 20, "mid": 20, "late": 21, "chase": 23}[t]
+    chg_exp = {"early": 25, "mid": 25, "late": 26, "chase": 28}[t]
+    return v2.build_unique(
+        "Belt1",
+        "Bijouborne",
+        "Double Belt",
+        65,
+        [
+            "Grants Skill: Level 11 Cast on Charm Use",
+            f"+{mana} to maximum Mana",
+            f"{dur_red}% reduced Charm Effect Duration",
+            f"+{dex} to Dexterity",
+            "Has +2 Charm Slots",
+            f"{chg_exp}% increased Charm Charges gained",
+        ],
+        quality=0,
+        req_lv_override=44,
+    )
+
+
+def make_zerphis_genesis(tier: str) -> v2.LiteralItem:
+    """PoE2 1.0 `Zerphi's Genesis` (`Belts.txt:606-640`, `Zerphis_Genesis.txt`: 50% Life Flask <-> Charm Charges)."""
+    t = tier.strip().lower()
+    str_v = {"early": 20, "mid": 20, "late": 22, "chase": 26}[t]
+    charms = 2 if t == "chase" else 1
+    return v2.build_unique(
+        "Belt1",
+        "Zerphi's Genesis",
+        "Heavy Belt",
+        65,
+        [
+            f"Has {charms} Charm Slot" + ("s" if charms > 1 else ""),
+            "50% of Charges consumed by used Charms are granted to your Life Flasks",
+            "50% of Charges consumed by used Life Flasks are granted to your Charms",
+            "35% increased Corrupted Charms effect duration",
+            f"+{str_v} to Strength",
+            "Skills from Corrupted Gems have 20% increased Cost Efficiency during any Flask Effect",
+            "Corrupted Blood cannot be inflicted on you",
+        ],
+        quality=0,
+        req_lv_override=56,
+    )
+
+
+def make_valakos_roar_pob_text(tier: str, *, ilvl: int = 80) -> str:
+    """PoE2 1.0 `Valako's Roar` Unique Topaz Charm (`poe2db.tw/us/Valakos_Roar`: Grants a Frenzy Charge on use)."""
+    t = tier.strip().lower()
+    chg_inc = {"early": 35, "mid": 35, "late": 36, "chase": 38}.get(t, 35)
+    qual = 20 if t in ("early", "mid", "late", "chase") else 0
+    return (
+        f"Rarity: UNIQUE\nValako's Roar\nTopaz Charm\nQuality: {qual}\nItem Level: {max(5, int(ilvl))}\n"
+        "Implicits: 1\nUsed when you take Lightning damage from a Hit\n"
+        f"{chg_inc}% increased Charges gained\n"
+        "Grants a Frenzy Charge on use"
     )
 
 
@@ -1859,6 +1925,10 @@ def build_maa_architecture_items(
         by_slot["Belt1"] = make_soul_tether(t)
     elif spec.belt_mode == "meginords_girdle":
         by_slot["Belt1"] = make_meginords_girdle(t)
+    elif spec.belt_mode == "bijouborne":
+        by_slot["Belt1"] = make_bijouborne(t)
+    elif spec.belt_mode == "zerphis_genesis":
+        by_slot["Belt1"] = make_zerphis_genesis(t)
     elif spec.belt_mode == "headhunter" and t == "chase":
         by_slot["Belt1"] = make_headhunter(t)
     elif spec.belt_mode.startswith("mageblood_") and t == "chase":
@@ -2270,8 +2340,8 @@ def build_maa_architecture_items(
             or spec.body_mode in ("lightning_coil", "edyrns_tusks", "temporalis")
             or spec.gloves_mode in ("atziris_acuity", "masters_reach")
             or spec.amulet_mode in ("choir_of_the_storm", "portent_blink", "lament_hob", "absent_coc")
-            or spec.ring2_mode in ("venopuncture", "bereks_respite")
-            or spec.belt_mode in ("headhunter", "meginords_girdle")
+            or spec.ring2_mode in ("venopuncture", "bereks_respite", "bereks_grip")
+            or spec.belt_mode in ("headhunter", "meginords_girdle", "bijouborne", "zerphis_genesis")
         )
         rf, rc, rl, rch = _res_totals()
         if (
@@ -2332,6 +2402,306 @@ def build_maa_architecture_items(
             except ValueError:
                 by_slot["Belt1"] = bl_old
 
+        # Step B2b: When a unique Belt (`Bijouborne`/`Zerphi's Genesis`/`Headhunter`/`Meginord's Girdle`) or
+        # `Berek's Grip` still leaves Ele/Chaos Res short, adapt rare Boots1 suffixes cleanly without clobbering
+        # Mageblood setups or explicit `gear_attr_suffix` slots!
+        _uses_unique_belt = spec.belt_mode in ("headhunter", "meginords_girdle", "bijouborne", "zerphis_genesis")
+        _explicit_gas_slots = {
+            part.split(":")[0].strip().lower() for part in (spec.gear_attr_suffix or "").split(",") if ":" in part
+        }
+        rf, rc, rl, rch = _res_totals()
+        if (
+            (_uses_unique_belt or spec.ring2_mode == "bereks_grip")
+            and "boots" not in _explicit_gas_slots
+            and (rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos)
+            and "Boots1" in by_slot
+            and by_slot["Boots1"].rarity == "Rare"
+        ):
+            bt_old = by_slot["Boots1"]
+            bt_oth = [it for sl, it in by_slot.items() if sl != "Boots1"]
+            g_bt = v2.aggregate_gear(bt_oth, giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)["global"]
+            bt_prefixes = [(a.mod_name, a.values) for a in bt_old.affixes if a.gen == "P"]
+            bt_f = target_ele - g_bt.get("fire_res", 0.0)
+            bt_c = target_ele - g_bt.get("cold_res", 0.0)
+            bt_l = target_ele - g_bt.get("light_res", 0.0)
+            bt_ch = target_chaos - g_bt.get("chaos_res", 0.0)
+            bt_s: list[tuple[str, tuple[float, ...]]] = []
+            bt_used: set[str] = set()
+            for _ in range(3):
+                if bt_ch > 35.0 and "chaos" not in bt_used:
+                    bt_used.add("chaos")
+                    bt_s.append(("of Expulsion", (19.0,)) if t == "early" else ("of Exile", (23.0,)))
+                    bt_ch -= 19.0 if t == "early" else 23.0
+                else:
+                    defs_b = [
+                        (bt_f, "fire", ("of the Volcano", (35.0,)) if t == "early" else ("of Magma", (40.0,))),
+                        (bt_c, "cold", ("of the Polar Bear", (35.0,)) if t == "early" else ("of the Ice", (40.0,))),
+                        (
+                            bt_l,
+                            "light",
+                            ("of the Maelstrom", (35.0,)) if t == "early" else ("of the Lightning", (40.0,)),
+                        ),
+                    ]
+                    defs_b = [x for x in defs_b if x[1] not in bt_used]
+                    defs_b.sort(key=lambda x: x[0], reverse=True)
+                    if defs_b and defs_b[0][0] > 0.0:
+                        _, ek, spec_e = defs_b[0]
+                        bt_used.add(ek)
+                        bt_s.append(spec_e)
+                        _dv_b = 35.0 if t == "early" else 40.0
+                        if ek == "fire":
+                            bt_f -= _dv_b
+                        elif ek == "cold":
+                            bt_c -= _dv_b
+                        else:
+                            bt_l -= _dv_b
+                    elif bt_ch > 0.0 and "chaos" not in bt_used:
+                        bt_used.add("chaos")
+                        bt_s.append(("of Expulsion", (19.0,)) if t == "early" else ("of Exile", (23.0,)))
+                        bt_ch -= 19.0 if t == "early" else 23.0
+            try:
+                if bt_s:
+                    bt_tbl = bt_old.affixes[0].table if bt_old.affixes else "Boots_str"
+                    by_slot["Boots1"] = v2.build_rare(
+                        "Boots1",
+                        bt_old.name,
+                        bt_old.base_name,
+                        bt_tbl,
+                        [*bt_prefixes, *bt_s],
+                        augments=list(bt_old.augments),
+                        quality=bt_old.quality,
+                        tier=t,
+                    )
+                    nf, nc, nl, nch = _res_totals()
+                    if min(nf, nc, nl) < min(rf, rc, rl) and nch <= rch:
+                        by_slot["Boots1"] = bt_old
+            except ValueError:
+                by_slot["Boots1"] = bt_old
+
+        # Step B2c: If unique Body + unique Belt still leaves Ele Res short, swap any attribute-only suffix on
+        # rare Gloves1 (preserving +Melee Skills / Attack Speed / Crit / Leech AND explicit `gear_attr_suffix`!).
+        rf, rc, rl, rch = _res_totals()
+        if (
+            _uses_unique_belt
+            and "gloves" not in _explicit_gas_slots
+            and (rf < target_ele or rc < target_ele or rl < target_ele)
+            and "Gloves1" in by_slot
+            and by_slot["Gloves1"].rarity == "Rare"
+        ):
+            gl_old = by_slot["Gloves1"]
+            gl_tbl = gl_old.affixes[0].table if gl_old.affixes else "Gloves_str"
+            gl_pre = [(a.mod_name, a.values) for a in gl_old.affixes if a.gen == "P"]
+            gl_suf = [(a.mod_name, a.values) for a in gl_old.affixes if a.gen == "S"]
+            _attr_suf_names = {
+                "of the Titan",
+                "of the Leviathan",
+                "of the Gorilla",
+                "of the Phantom",
+                "of the Falcon",
+                "of the Lynx",
+                "of the Genius",
+                "of the Philosopher",
+                "of the Virtuoso",
+            }
+            attr_idx = next((i for i, (nm, _) in enumerate(gl_suf) if nm in _attr_suf_names), None)
+            if attr_idx is not None:
+                _gl_defs = [
+                    (target_ele - rf, ("of Magma", (40.0,))),
+                    (target_ele - rc, ("of the Ice", (40.0,))),
+                    (target_ele - rl, ("of the Lightning", (40.0,))),
+                ]
+                _gl_defs.sort(key=lambda x: x[0], reverse=True)
+                _rep_g = next((sp for dv, sp in _gl_defs if dv > 0.0 and sp[0] not in {nm for nm, _ in gl_suf}), None)
+                if _rep_g is not None:
+                    new_gl_suf = list(gl_suf)
+                    new_gl_suf[attr_idx] = _rep_g
+                    try:
+                        by_slot["Gloves1"] = v2.build_rare(
+                            "Gloves1",
+                            gl_old.name,
+                            gl_old.base_name,
+                            gl_tbl,
+                            [*gl_pre, *new_gl_suf],
+                            augments=list(gl_old.augments),
+                            quality=gl_old.quality,
+                            tier=t,
+                        )
+                    except ValueError:
+                        by_slot["Gloves1"] = gl_old
+
+        # Step B2c2: If still short on Ele Res with unique Body + unique Belt and Amulet1 is Rare,
+        # replace an attribute suffix (`of the Universe`/etc.) on Amulet1 with All Elemental Resistances (`of Variegation`)!
+        rf, rc, rl, rch = _res_totals()
+        if (
+            _uses_unique_belt
+            and "amulet" not in _explicit_gas_slots
+            and (rf < target_ele or rc < target_ele or rl < target_ele)
+            and "Amulet1" in by_slot
+            and by_slot["Amulet1"].rarity == "Rare"
+        ):
+            am_old = by_slot["Amulet1"]
+            am_pre = [(a.mod_name, a.values) for a in am_old.affixes if a.gen == "P"]
+            am_suf = [(a.mod_name, a.values) for a in am_old.affixes if a.gen == "S"]
+            _am_attr_idx = next(
+                (
+                    i
+                    for i, (nm, _) in enumerate(am_suf)
+                    if nm
+                    in (
+                        "of the Universe",
+                        "of the Heavens",
+                        "of the Sky",
+                        "of the Titan",
+                        "of the Phantom",
+                        "of the Genius",
+                    )
+                ),
+                None,
+            )
+            if _am_attr_idx is not None and "of Variegation" not in {nm for nm, _ in am_suf}:
+                new_am_suf = list(am_suf)
+                new_am_suf[_am_attr_idx] = ("of Variegation", (14.0,))
+                try:
+                    by_slot["Amulet1"] = v2.build_rare(
+                        "Amulet1",
+                        am_old.name,
+                        am_old.base_name,
+                        "Amulets",
+                        [*am_pre, *new_am_suf],
+                        quality=am_old.quality,
+                        anoint_name=am_old.anoint_name,
+                        tier=t,
+                    )
+                except ValueError:
+                    by_slot["Amulet1"] = am_old
+
+        # Step B2d: If still short on Ele Res while Chaos Res is overcapped (or 1-2% shy of Blood Price 86% cap so
+        # Step C wouldn't burn a second armour rune socket on Tacati!), balance Ring1/Ring2 cleanly!
+        _ch_floor_eff = target_chaos
+        rf, rc, rl, rch = _res_totals()
+        if (
+            _uses_unique_belt
+            and (rf < target_ele or rc < target_ele or rl < target_ele)
+            and need_bm_chaos
+            and 71.0 <= rch < _ch_floor_eff
+            and "Ring1" in by_slot
+            and by_slot["Ring1"].rarity == "Rare"
+        ):
+            r1_old = by_slot["Ring1"]
+            r1_pre = [(a.mod_name, a.values) for a in r1_old.affixes if a.gen == "P"]
+            r1_suf = [(a.mod_name, a.values) for a in r1_old.affixes if a.gen == "S"]
+            if any(nm == "of the Remora" for nm, _ in r1_suf) and any(nm == "of Exile" for nm, _ in r1_suf):
+                r1_suf_b = [
+                    ("of the Locust", (6.9,))
+                    if nm == "of the Remora"
+                    else (("of Bameth", (25.0,)) if nm == "of Exile" else (nm, vl))
+                    for nm, vl in r1_suf
+                ]
+                try:
+                    by_slot["Ring1"] = v2.build_rare(
+                        "Ring1",
+                        r1_old.name,
+                        r1_old.base_name,
+                        "Rings",
+                        [*r1_pre, *r1_suf_b],
+                        quality=r1_old.quality,
+                        tier=t,
+                    )
+                except ValueError:
+                    by_slot["Ring1"] = r1_old
+        rf, rc, rl, rch = _res_totals()
+        if (
+            _uses_unique_belt
+            and (rf < target_ele or rc < target_ele or rl < target_ele)
+            and rch >= _ch_floor_eff + 15.0
+        ):
+            for r_slot in ("Ring2", "Ring1"):
+                rf, rc, rl, rch = _res_totals()
+                if rf >= target_ele and rc >= target_ele and rl >= target_ele:
+                    break
+                r_old = by_slot.get(r_slot)
+                if r_old is None or r_old.rarity != "Rare":
+                    continue
+                r_pre = [(a.mod_name, a.values) for a in r_old.affixes if a.gen == "P"]
+                r_suf = [(a.mod_name, a.values) for a in r_old.affixes if a.gen == "S"]
+                ch_idx = next(
+                    (i for i, (nm, _) in enumerate(r_suf) if nm in ("of Bameth", "of Exile", "of Expulsion")),
+                    None,
+                )
+                if ch_idx is None:
+                    continue
+                if rch - r_suf[ch_idx][1][0] < _ch_floor_eff:
+                    continue
+                _el_defs = [
+                    (target_ele - rf, ("of Magma", (40.0,))),
+                    (target_ele - rc, ("of the Ice", (40.0,))),
+                    (target_ele - rl, ("of the Lightning", (40.0,))),
+                ]
+                _el_defs.sort(key=lambda x: x[0], reverse=True)
+                _rep_s = next(
+                    (sp for dv, sp in _el_defs if dv > 0.0 and sp[0] not in {nm for nm, _ in r_suf}),
+                    None,
+                )
+                if _rep_s is None:
+                    continue
+                new_r_suf = list(r_suf)
+                new_r_suf[ch_idx] = _rep_s
+                new_r_base = (
+                    "Prismatic Ring"
+                    if (r_old.base_name == "Amethyst Ring" and rch - r_suf[ch_idx][1][0] - 11.0 >= _ch_floor_eff)
+                    else r_old.base_name
+                )
+                try:
+                    by_slot[r_slot] = v2.build_rare(
+                        r_slot, r_old.name, new_r_base, "Rings", [*r_pre, *new_r_suf], quality=r_old.quality, tier=t
+                    )
+                except ValueError:
+                    by_slot[r_slot] = r_old
+
+        # Step B2e: Before burning armour rune sockets in Step C, if any Ele Res is still short while Rare Belt1
+        # holds a single-element suffix that is heavily overcapped (>= target_ele + 35), swap that overcapped
+        # element suffix to the most deficient element (e.g. Late + Berek's Grip: Light 159% -> Fire 93% -> 133%!).
+        rf, rc, rl, rch = _res_totals()
+        if (
+            _uses_new_res_unique
+            and (rf < target_ele or rc < target_ele or rl < target_ele)
+            and "Belt1" in by_slot
+            and by_slot["Belt1"].rarity == "Rare"
+        ):
+            bl_old2 = by_slot["Belt1"]
+            bl_pre2 = [(a.mod_name, a.values) for a in bl_old2.affixes if a.gen == "P"]
+            bl_suf2 = [(a.mod_name, a.values) for a in bl_old2.affixes if a.gen == "S"]
+            _ov_map = [
+                (rf - target_ele, {"of the Volcano", "of Magma", "of Tzteosh"}),
+                (rc - target_ele, {"of the Polar Bear", "of the Ice", "of the Yeti"}),
+                (rl - target_ele, {"of the Maelstrom", "of the Lightning", "of Ephij"}),
+            ]
+            _ov_map.sort(key=lambda x: x[0], reverse=True)
+            _def_map = [
+                (target_ele - rf, ("of the Volcano", (35.0,)) if t == "early" else ("of Magma", (40.0,))),
+                (target_ele - rc, ("of the Polar Bear", (35.0,)) if t == "early" else ("of the Ice", (40.0,))),
+                (target_ele - rl, ("of the Maelstrom", (35.0,)) if t == "early" else ("of the Lightning", (40.0,))),
+            ]
+            _def_map.sort(key=lambda x: x[0], reverse=True)
+            if _ov_map[0][0] >= 35.0 and _def_map[0][0] > 0.0:
+                _ov_idx = next((i for i, (nm, _) in enumerate(bl_suf2) if nm in _ov_map[0][1]), None)
+                _rep_el = next((sp for dv, sp in _def_map if dv > 0.0 and sp[0] not in {nm for nm, _ in bl_suf2}), None)
+                if _ov_idx is not None and _rep_el is not None:
+                    _nsuf2 = list(bl_suf2)
+                    _nsuf2[_ov_idx] = _rep_el
+                    try:
+                        by_slot["Belt1"] = v2.build_rare(
+                            "Belt1",
+                            bl_old2.name,
+                            bl_old2.base_name,
+                            "Belts",
+                            [*bl_pre2, *_nsuf2],
+                            quality=bl_old2.quality,
+                            tier=t,
+                        )
+                    except ValueError:
+                        by_slot["Belt1"] = bl_old2
+
         # Step C: If still short on any Ele Res (e.g., Ryslatha's Coil or Chase crit_speed Mageblood dropped Belt Res!),
         # swap individual armour runes — protecting explicitly requested Boots/Helm runes.
         rf, rc, rl, rch = _res_totals()
@@ -2344,34 +2714,35 @@ def build_maa_architecture_items(
         ) + tuple(
             s for s in ("Helm1", "Boots1") if (s == "Boots1" and _protect_boots) or (s == "Helm1" and _protect_helm)
         )
-        for slot_k in step_c_slots:
-            cur_it = by_slot[slot_k]
-            if not cur_it.augments:
-                continue
-            for aug_idx in range(len(cur_it.augments)):
-                if rf >= target_ele and rc >= target_ele and rl >= target_ele and rch >= target_chaos:
-                    break
+        for _c_pass in range(2):
+            for slot_k in step_c_slots:
                 cur_it = by_slot[slot_k]
-                rune_pick = None
-                if rch < target_chaos:
-                    rune_pick = "Soul Core of Tacati"
-                elif rf < target_ele and rf <= rc and rf <= rl:
-                    rune_pick = "Perfect Desert Rune"
-                elif rc < target_ele and rc <= rl:
-                    rune_pick = "Perfect Glacial Rune"
-                elif rl < target_ele:
-                    rune_pick = "Perfect Storm Rune"
-                if rune_pick and rune_pick in v2.AUGMENTS and cur_it.augments[aug_idx] != rune_pick:
-                    new_augs = list(cur_it.augments)
-                    new_augs[aug_idx] = rune_pick
-                    cand_it = v2.finalize_item(dataclasses.replace(cur_it, augments=new_augs))
-                    old_it = by_slot[slot_k]
-                    by_slot[slot_k] = cand_it
-                    nf, nc, nl, nch = _res_totals()
-                    if (nch < target_chaos and rch >= target_chaos) or (min(nf, nc, nl) < min(rf, rc, rl)):
-                        by_slot[slot_k] = old_it
-                    else:
-                        rf, rc, rl, rch = nf, nc, nl, nch
+                if not cur_it.augments:
+                    continue
+                for aug_idx in range(len(cur_it.augments)):
+                    if rf >= target_ele and rc >= target_ele and rl >= target_ele and rch >= _ch_floor_eff:
+                        break
+                    cur_it = by_slot[slot_k]
+                    rune_pick = None
+                    if rch < _ch_floor_eff:
+                        rune_pick = "Soul Core of Tacati"
+                    elif rf < target_ele and rf <= rc and rf <= rl:
+                        rune_pick = "Perfect Desert Rune"
+                    elif rc < target_ele and rc <= rl:
+                        rune_pick = "Perfect Glacial Rune"
+                    elif rl < target_ele:
+                        rune_pick = "Perfect Storm Rune"
+                    if rune_pick and rune_pick in v2.AUGMENTS and cur_it.augments[aug_idx] != rune_pick:
+                        new_augs = list(cur_it.augments)
+                        new_augs[aug_idx] = rune_pick
+                        cand_it = v2.finalize_item(dataclasses.replace(cur_it, augments=new_augs))
+                        old_it = by_slot[slot_k]
+                        by_slot[slot_k] = cand_it
+                        nf, nc, nl, nch = _res_totals()
+                        if (nch < _ch_floor_eff and rch >= _ch_floor_eff) or (min(nf, nc, nl) < min(rf, rc, rl)):
+                            by_slot[slot_k] = old_it
+                        else:
+                            rf, rc, rl, rch = nf, nc, nl, nch
 
     # Keep stable canonical slot ordering
     ordered_slots = [

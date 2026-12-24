@@ -516,6 +516,13 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("Has 1 Charm Slot", "+160 to Armour"),
         implicit_effects={"global_flat_ar": 160.0},
     ),
+    "Double Belt": BaseItemDef(
+        "Double Belt",
+        "Belts",
+        44,
+        implicit_lines=("Has 1 Charm Slot", "25% increased Charm Charges gained"),
+        implicit_effects={"charm_charges_gained_pct": 25.0},
+    ),
     # Verified Priority-1 GGPK PoE2 1.0 bases for flashy/speed uniques & special Chase bases
     "Tethering Bands": BaseItemDef(
         "Tethering Bands",
@@ -919,6 +926,35 @@ def _parse_single_line_into_effects(
         return
     if s == "Grants Skill: Level 12 Valako's Charge":
         glob["has_valakos_charge"] = 1.0
+        return
+    if s == "Grants Skill: Level 11 Cast on Charm Use":
+        glob["has_cast_on_charm_use"] = 1.0
+        return
+    if m := re.fullmatch(r"Has \+(\d+) Charm Slots?", s, re.IGNORECASE):
+        glob["extra_charm_slots"] = glob.get("extra_charm_slots", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Charm Charges gained", s, re.IGNORECASE):
+        glob["charm_charges_gained_pct"] = glob.get("charm_charges_gained_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Charm Effect Duration", s, re.IGNORECASE):
+        glob["charm_duration_red_pct"] = glob.get("charm_duration_red_pct", 0.0) + float(m.group(1))
+        return
+    if s == "50% of Charges consumed by used Life Flasks are granted to your Charms":
+        glob["zerphi_life_flask_to_charm_pct"] = 50.0
+        return
+    if s == "50% of Charges consumed by used Charms are granted to your Life Flasks":
+        glob["zerphi_charm_to_life_flask_pct"] = 50.0
+        return
+    if s == "Corrupted Blood cannot be inflicted on you":
+        glob["corrupted_blood_immune"] = 1.0
+        return
+    if re.fullmatch(r"\d+(?:\.\d+)?% increased Corrupted Charms effect duration", s, re.IGNORECASE):
+        return
+    if re.fullmatch(
+        r"Skills from Corrupted Gems have \d+(?:\.\d+)?% increased Cost Efficiency during any Flask Effect",
+        s,
+        re.IGNORECASE,
+    ):
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Physical damage from Hits taken as Lightning damage", s, re.IGNORECASE):
         glob["phys_taken_as_light"] = glob.get("phys_taken_as_light", 0.0) + float(m.group(1))

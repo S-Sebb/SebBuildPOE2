@@ -1296,7 +1296,18 @@ def test_campaign_clear_and_boss_use_their_own_exported_passives():
         # When all campaign acts share their optimal nodes (0 WS1/WS2 split needed), verify a synthetic split differs.
         row6 = saved["campaign_stages"]["acts"]["act_6"]
         boss6 = list(row6["alloc_nodes"])
-        clear6 = [n for n in boss6 if n != boss6[-1]]
+        drop_dps_n = next(
+            (
+                n
+                for n in reversed(boss6)
+                if (B.RAW_NODES.get(n) or {}).get("isNotable")
+                and any(
+                    k in str((B.RAW_NODES.get(n) or {}).get("stats")) for k in ("Damage", "Attack Speed", "Critical")
+                )
+            ),
+            boss6[-1],
+        )
+        clear6 = [n for n in boss6 if n != drop_dps_n]
         r_b = co.evaluate_campaign_act(
             6,
             boss6,

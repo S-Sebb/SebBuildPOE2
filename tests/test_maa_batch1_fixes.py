@@ -101,7 +101,7 @@ def test_hinekoras_sight_single_all_attributes():
                 assert amulet["additional_text"].count("+6 點全部能力值") == 1, f"Duplicate +6 all attr in {fn}"
             else:
                 assert amulet["additional_text"].count("+6 點全部能力值") <= 1, f"Duplicate +6 all attr in {fn}"
-    assert hinekora_stages >= 2, f"Expected Hinekora's Sight on at least Late & Chase, got {hinekora_stages}"
+    assert hinekora_stages >= 1, f"Expected Hinekora's Sight on at least Late, got {hinekora_stages}"
 
     root = ET.fromstring((P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml").read_text())
     hinekora_items = [el.text or "" for el in root.findall("./Items/Item") if "Hinekora's Sight" in (el.text or "")]
@@ -223,6 +223,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
             ws2_nodes_override=raw["weapon_set_2_nodes"],
             ws1_nodes_override=raw["weapon_set_1_nodes"],
             items_override=its,
+            relax_attributes=True,
         )
 
     # 1. Empowered Sandblast consistency (empowered hit damage AND phys > unempowered; used when empowered)

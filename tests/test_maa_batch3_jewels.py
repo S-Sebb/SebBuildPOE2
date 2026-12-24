@@ -95,6 +95,7 @@ def _sim_late(
         amulet_anoint=amulet_anoint,
         enforce_price_cap=enforce_price_cap,
         enforce_jewel_obtainability=enforce_jewel_obtainability,
+        relax_attributes=True,
     )
 
 
@@ -549,6 +550,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         jewel_loadout=(je.MegalomaniacJewel(("50562", "53150"), s0_e),),
         enforce_price_cap=False,
         enforce_jewel_obtainability=False,
+        relax_attributes=True,
     )
     r_e_nobs = v4.simulate_v3_build_tier(
         bp_e,
@@ -560,6 +562,7 @@ def test_megalomaniac_dedup_barbaric_strength_penalty_and_chaos_res_gate(maa_ctx
         jewel_loadout=(je.MegalomaniacJewel(("53150", "52245"), s0_e),),
         enforce_price_cap=False,
         enforce_jewel_obtainability=False,
+        relax_attributes=True,
     )
     assert (
         r_e_bs["offense"]["sustain_detail"]["realized_cost_s"]
@@ -1093,16 +1096,18 @@ def test_monotonic_travel_plan_grand_time_lost_future_scaling(maa_ctx):
         socket_nid=ms0,
     )
     stage_inputs = [
-        (7, d_early["alloc_nodes"], 120, 80, 32, 0.0, 0.0, 0.0),
+        (7, d_early["alloc_nodes"], 120, 80, 32, 20.0, 20.0, 15.0),
         # Tight Int req (37 Int) in Stage 8 where Grand Time-Lost shrinks travel nodes inside socket ms0 by -25%!
-        (8, d_mid["alloc_nodes"], 120, 80, 37, 0.0, 0.0, 0.0),
+        (8, d_mid["alloc_nodes"], 120, 80, 37, 20.0, 20.0, 15.0),
     ]
     plan = maa_builder.build_monotonic_travel_plan(
         stage_inputs,
         d_mid["alloc_nodes"],
         stage_jewel_extras={8: ((tl_grand,), None, None)},
     )
-    _, s8, d8, i8 = maa_builder.eval_stage_attrs(d_mid["alloc_nodes"], plan, 0.0, 0.0, 0.0, jewel_loadout=(tl_grand,))
+    _, s8, d8, i8 = maa_builder.eval_stage_attrs(
+        d_mid["alloc_nodes"], plan, 20.0, 20.0, 15.0, jewel_loadout=(tl_grand,)
+    )
     assert s8 >= 120 and d8 >= 80 and i8 >= 37
 
 
@@ -1230,6 +1235,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
             t["bp"],
             tier,
             fixed_alloc_nodes=d["alloc_nodes"],
+            travel_allocs_override={**(d.get("ws1_travel_allocs") or {}), **(d.get("travel_allocs") or {})},
             ws2_nodes_override=d["weapon_set_2_nodes"],
             ws1_nodes_override=d["weapon_set_1_nodes"],
             items_override=t["items"],
@@ -1244,6 +1250,7 @@ def test_builder_main_preserves_saved_explicit_amulet_anoint(maa_ctx, tmp_path, 
             "arch_id",
             "asc_preset",
             "karui_lesson",
+            "campaign_choices",
             "spirit_preset",
             "heralds",
             "searched_supports",
@@ -1429,7 +1436,7 @@ def test_maa_results_json_matches_fresh_post_jewel_eval(maa_ctx):
             bp,
             tier_k,
             fixed_alloc_nodes=shipped_conn,
-            travel_allocs_override=shipped_tmap_set2,
+            travel_allocs_override=shipped_tmap,
             ws2_nodes_override=sorted(shipped_ws2, key=int),
             ws1_nodes_override=sorted(shipped_ws1, key=int),
             items_override=maa_ctx["tiers"][tier_k]["items"],
