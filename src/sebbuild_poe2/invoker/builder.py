@@ -1773,6 +1773,8 @@ def _skill_weapon_sets(
     sk_name: str,
     sups: Sequence[str],
     sbar_names: set[str],
+    *,
+    has_ws_split: bool = False,
 ) -> frozenset[int]:
     if sk_name == "Batwing Brume":
         return frozenset({2})
@@ -1786,6 +1788,12 @@ def _skill_weapon_sets(
         "Dagger Stab",
     ):
         return frozenset({1})
+    if has_ws_split:
+        if sk_name in ("Whirling Blades", "Blade of Night"):
+            return frozenset({1})
+        if sk_name in ("Shadow Assault", "Eclipse", "Whispers of the Damned", "Blade Vortex", "Dagger Stab"):
+            return frozenset({2})
+        return frozenset({1, 2})
     if stage == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups:
         return frozenset({2})
     if (
@@ -1878,8 +1886,12 @@ def stage_description(
         sbar = stage_skill_bar(stage, res_stage=res_stage, campaign_meta=campaign_meta)
     skills = {name: supports for name, supports, _ in sbar}
     names = set(skills)
-    sets = {name: _skill_weapon_sets(stage, name, supports, names) for name, supports in skills.items()}
     src_meta = campaign_meta or res_stage or {}
+    _has_ws_desc = bool(src_meta.get("weapon_set_1_nodes") or src_meta.get("weapon_set_2_nodes"))
+    sets = {
+        name: _skill_weapon_sets(stage, name, supports, names, has_ws_split=_has_ws_desc)
+        for name, supports in skills.items()
+    }
     _clear_m_desc = str(src_meta.get("clear_skill_mode") or "").strip().lower()
     if _clear_m_desc == "whirling_blades" and "Whirling Blades" in names:
         clear = "Whirling Blades"
@@ -2834,6 +2846,8 @@ def build_stage_passives_with_jewels(
     custom_jewels: Sequence[je.Jewel],
     *,
     disconnected_nodes: Sequence[str] = (),
+    ws1_nodes: Sequence[str] = (),
+    ws2_nodes: Sequence[str] = (),
     geom: je.PassiveTreeGeometry | None = None,
 ) -> list[dict]:
     return se.build_stage_passives_with_jewels(
@@ -2842,6 +2856,8 @@ def build_stage_passives_with_jewels(
         travel_map,
         custom_jewels,
         disconnected_nodes=disconnected_nodes,
+        ws1_nodes=ws1_nodes,
+        ws2_nodes=ws2_nodes,
         rare_name_prefix="Invoker",
         geom=geom,
     )
@@ -3036,7 +3052,13 @@ def generate_pob2_xml(
                         s_cap = skill_level_cap(s, sn, utility_gem_lv_cap=sd.get("utility_gem_lv_cap"))
                         sup_lv_ov[sn] = max_legal_gem_lv(sn, sd["char_lv"], *sd["attrs"], cap_override=s_cap)
                         sup_q_ov[sn] = 20 if s >= 7 else 0
-            ws_bind = _skill_weapon_sets(s, sk_name, sups, sbar_names_xml)
+            ws_bind = _skill_weapon_sets(
+                s,
+                sk_name,
+                sups,
+                sbar_names_xml,
+                has_ws_split=bool(sd.get("ws1_nodes")),
+            )
             skills_specs.append(
                 se.PobSkillSpec(
                     name=sk_name,
@@ -3200,6 +3222,18 @@ def generate_pob2_xml(
             "Flask 1",
             "Flask 2",
         )
+        ws1_s = list(sd.get("ws1_nodes") or ())
+        ws2_s = list(sd.get("ws2_nodes") or ())
+        if (
+            ws1_s
+            and "Weapon 1" in items_by_slot
+            and "Weapon 2" in items_by_slot
+            and "Weapon 1 Swap" not in items_by_slot
+            and "Weapon 2 Swap" not in items_by_slot
+        ):
+            # PoE2 1.0+ Weapon Locking: lock the EXACT same dual daggers to Set I & Set II (0 extra currency cost!).
+            items_by_slot["Weapon 1 Swap"] = items_by_slot["Weapon 1"]
+            items_by_slot["Weapon 2 Swap"] = items_by_slot["Weapon 2"]
         missing_slots = [sl for sl in req_xml_slots if sl not in items_by_slot]
         has_ws1 = "Weapon 1" in items_by_slot and "Weapon 2" in items_by_slot
         has_ws2 = "Weapon 1 Swap" in items_by_slot and "Weapon 2 Swap" in items_by_slot
@@ -3209,7 +3243,8 @@ def generate_pob2_xml(
             raise RuntimeError(f"Stage {s} ({sd['name']}) XML export missing required slots: {missing_slots}")
 
         disc_s = sd.get("disconnected_nodes") or ()
-        all_nodes = sorted(set(sd["reg_nodes"]) | set(disc_s) | set(sd["asc_nodes"]), key=int)
+        all_reg_union = set(sd["reg_nodes"]) | set(ws1_s) | set(ws2_s)
+        all_nodes = sorted(all_reg_union | set(disc_s) | set(sd["asc_nodes"]), key=int)
         reg_total = len(set(sd["reg_nodes"]) | set(disc_s))
         _st_asc_key = (
             v7sim.infer_ascendancy_from_nodes(sd["asc_nodes"]) if sd["asc_nodes"] else _empty_stage_asc_fallback
@@ -3228,11 +3263,13 @@ def generate_pob2_xml(
                 ascend_class_id=_st_asc_id,
                 nodes=all_nodes,
                 skills=skills_specs,
-                travel_map={n: sd["travel_map"][n] for n in sd["reg_nodes"] if n in v10.ATTR_NODES},
+                travel_map={n: sd["travel_map"][n] for n in all_reg_union if n in v10.ATTR_NODES},
+                ws1_nodes=ws1_s,
+                ws2_nodes=ws2_s,
                 items_by_slot=items_by_slot,
                 jewels=tuple(custom_jewels),
-                # Open on Weapon Set II only when a dagger attack is bound there alone (Rigwald SA). A Set-II-only
-                # utility such as Belmund's Bane's Batwing Brume must not open PoB2 on a set the attacks skip.
+                # Open on Weapon Set II when Shadow Assault (main socket group) is bound to Set II (split or Rigwald).
+                # A Set-II-only utility such as Belmund's Bane's Batwing Brume must not open PoB2 on a set attacks skip.
                 use_second_weapon_set=any(
                     sk.weapon_sets == frozenset({2}) and sk.name in ("Shadow Assault", "Blade of Night", "Dagger Stab")
                     for sk in skills_specs
@@ -3500,6 +3537,8 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "utility_supports": r_opt.get("utility_supports"),
         "sa_supports_override": sa_override,
         "use_weapon_set_2": (tier_name == "chase" and has_rigwald),
+        "ws1_nodes": tuple(str(n) for n in (r_opt.get("weapon_set_1_nodes") or ())),
+        "ws2_nodes": tuple(str(n) for n in (r_opt.get("weapon_set_2_nodes") or ())),
         "use_lavianga": (not is_early_t) if r_opt.get("use_lavianga") is None else bool(r_opt.get("use_lavianga")),
         "utility_gem_lv_cap": r_opt.get("utility_gem_lv_cap"),
         "shroud_gem_lv_cap": r_opt.get("shroud_gem_lv_cap"),
@@ -3729,6 +3768,82 @@ def _align_campaign_endgame_travel_maps(
     return travel_maps
 
 
+def _fill_ws1_travel_nodes_in_maps(
+    travel_maps: dict[int, dict[str, str]],
+    stages_nodes: Mapping[int, Sequence[str]],
+    ws1_by_stage: Mapping[int, Sequence[str]],
+    ws2_by_stage: Mapping[int, Sequence[str]],
+    *,
+    stage_reqs: Mapping[int, tuple[int, int, int]] | None = None,
+    stage_gear_attrs: Mapping[int, tuple[int, int, int]] | None = None,
+    asc_by_stage: Mapping[int, Sequence[str]] | None = None,
+    custom_jewels_by_stage: Mapping[int, Sequence[je.Jewel]] | None = None,
+    disc_nodes_by_stage: Mapping[int, Sequence[str]] | None = None,
+    anoint_by_stage: Mapping[int, str] | None = None,
+    campaign_choices: mech.CampaignChoices | None = None,
+) -> dict[int, dict[str, str]]:
+    """Assign legal Str/Dex/Int choices to any travel attribute nodes inside `ws1_nodes` across all 10 stages.
+
+    Shared travel nodes retain their exact `travel_maps[s]` assignment (0 extra respecs); WS1-exclusive
+    travel nodes are greedily allocated to satisfy Set I attribute requirements first, then Dex/Int.
+    """
+    out: dict[int, dict[str, str]] = {s: dict(tm) for s, tm in travel_maps.items()}
+    for s in range(1, 11):
+        w1 = [str(n) for n in (ws1_by_stage.get(s) or ())]
+        w2 = {str(n) for n in (ws2_by_stage.get(s) or ())}
+        if not w1:
+            continue
+        tm = out[s]
+        ws1_attr_nodes = [n for n in sorted(w1, key=int) if n in v10.ATTR_NODES]
+        if not ws1_attr_nodes:
+            continue
+        # Preserve prior stage's WS1 travel choice if already allocated in stage s-1 (0 respec across Acts 2..6!).
+        prev_tm = out.get(s - 1) if s > 1 else None
+        prev_w1 = {str(n) for n in (ws1_by_stage.get(s - 1) or ())} if s > 1 else set()
+        ws1_eff = sorted((set(stages_nodes[s]) - w2) | set(w1), key=int)
+        for nid in ws1_attr_nodes:
+            if nid in prev_w1 and prev_tm and nid in prev_tm:
+                tm[nid] = prev_tm[nid]
+            elif nid not in tm:
+                tm[nid] = "dex"
+        if stage_reqs is not None and s in stage_reqs and stage_gear_attrs is not None and s in stage_gear_attrs:
+            req_s, req_d, req_i = stage_reqs[s]
+            g_attrs = stage_gear_attrs[s]
+            asc_s = (asc_by_stage or {}).get(s, ())
+            jws_s = (custom_jewels_by_stage or {}).get(s)
+            disc_s = (disc_nodes_by_stage or {}).get(s)
+            an_s = (anoint_by_stage or {}).get(s) if s >= 7 else None
+            # Only flip newly introduced WS1 travel nodes (never touch shared or inherited prev_w1 nodes!)
+            free_ws1_attr = [n for n in ws1_attr_nodes if n not in prev_w1]
+            for _ in range(len(free_ws1_attr) * 2 + 4):
+                cs, cd, ci = calc_stage_attrs(
+                    ws1_eff,
+                    tm,
+                    g_attrs,
+                    asc_nodes=asc_s,
+                    custom_jewels=jws_s,
+                    disconnected_nodes=disc_s,
+                    amulet_anoint=an_s,
+                    campaign_choices=campaign_choices,
+                    stage_num=s,
+                )
+                deficits = [("str", req_s - cs), ("dex", req_d - cd), ("int", req_i - ci)]
+                worst_attr, worst_def = max(deficits, key=lambda kv: kv[1])
+                if worst_def <= 0:
+                    break
+                # Pick a free WS1 travel node currently giving an attribute with the highest surplus
+                surplus = {"str": cs - req_s, "dex": cd - req_d, "int": ci - req_i}
+                cand_n = max(
+                    (n for n in free_ws1_attr if tm.get(n) != worst_attr),
+                    key=lambda n: surplus.get(tm.get(n, "dex"), 0),
+                    default=None,
+                )
+                if cand_n is None:
+                    break
+                tm[cand_n] = worst_attr
+    return out
+
+
 def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, str]]:
     """Compute the exact 10-stage travel maps (Acts 1–6 + Early/Mid/Late/Chase) for a ``v8_2_nested`` payload.
 
@@ -3799,7 +3914,7 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
     camp_reqs, camp_gear_attrs = compute_campaign_stage_reqs_and_gear(camp_stage_meta)
     camp6_asc_for_plan = (camp_stage_meta.get("6") or {}).get("asc_nodes")
     pack_cc = resolve_pack_campaign_choices(v8_all)
-    return _align_campaign_endgame_travel_maps(
+    tmaps_out = _align_campaign_endgame_travel_maps(
         stages_nodes,
         camp_reqs,
         camp_gear_attrs,
@@ -3812,6 +3927,42 @@ def plan_10stage_travel_maps_for_results(v8_all: dict) -> dict[int, dict[str, st
         camp6_asc_nodes=camp6_asc_for_plan,
         campaign_choices=pack_cc,
     )
+    ws1_map: dict[int, list[str]] = {
+        s: sorted((str(n) for n in ((camp_stage_meta.get(str(s)) or {}).get("weapon_set_1_nodes") or ())), key=int)
+        for s in range(1, 7)
+    }
+    ws2_map: dict[int, list[str]] = {
+        s: sorted((str(n) for n in ((camp_stage_meta.get(str(s)) or {}).get("weapon_set_2_nodes") or ())), key=int)
+        for s in range(1, 7)
+    }
+    for st_i, r_opt in opt_by_stage.items():
+        ws1_map[st_i] = sorted((str(n) for n in (r_opt.get("weapon_set_1_nodes") or ())), key=int)
+        ws2_map[st_i] = sorted((str(n) for n in (r_opt.get("weapon_set_2_nodes") or ())), key=int)
+    if any(ws1_map.values()):
+        stage_reqs_all: dict[int, tuple[int, int, int]] = dict(camp_reqs)
+        stage_gattrs_all: dict[int, tuple[int, int, int]] = dict(camp_gear_attrs)
+        asc_all: dict[int, list[str]] = {
+            s: list((camp_stage_meta.get(str(s)) or {}).get("asc_nodes") or ()) for s in range(1, 7)
+        }
+        for st_i, r_opt in opt_by_stage.items():
+            ra = r_opt.get("attrs") or {}
+            stage_reqs_all[st_i] = (int(ra.get("req_s", 0)), int(ra.get("req_d", 0)), int(ra.get("req_i", 0)))
+            stage_gattrs_all[st_i] = stage_meta[st_i][6]
+            asc_all[st_i] = list(r_opt.get("asc_nodes") or ())
+        tmaps_out = _fill_ws1_travel_nodes_in_maps(
+            tmaps_out,
+            stages_nodes,
+            ws1_map,
+            ws2_map,
+            stage_reqs=stage_reqs_all,
+            stage_gear_attrs=stage_gattrs_all,
+            asc_by_stage=asc_all,
+            custom_jewels_by_stage=custom_jewels_by_stage,
+            disc_nodes_by_stage=disc_nodes_by_stage,
+            anoint_by_stage=anoint_by_stage,
+            campaign_choices=pack_cc,
+        )
+    return tmaps_out
 
 
 @lru_cache(maxsize=2048)
@@ -4012,6 +4163,8 @@ def audit_stage_budget_from_record(
             use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),
+            ws1_nodes=tuple(str(n) for n in (rec.get("weapon_set_1_nodes") or ())),
+            ws2_nodes=tuple(str(n) for n in (rec.get("weapon_set_2_nodes") or ())),
         )
     sbar = stage_skill_bar(st_i, res_stage=r_ev)
     attrs_d = (r_ev or {}).get("attrs") or {}
@@ -4236,11 +4389,41 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         )
         assert not camp_j_errs, f"Act {s} campaign jewel legality violation: {camp_j_errs}"
 
+    ws1_nodes_by_stage: dict[int, list[str]] = {
+        s: sorted((str(n) for n in ((camp_stage_meta.get(str(s)) or {}).get("weapon_set_1_nodes") or ())), key=int)
+        for s in range(1, 7)
+    }
+    ws2_nodes_by_stage: dict[int, list[str]] = {
+        s: sorted((str(n) for n in ((camp_stage_meta.get(str(s)) or {}).get("weapon_set_2_nodes") or ())), key=int)
+        for s in range(1, 7)
+    }
+    for st_i, r_opt in ((7, res_early_opt), (8, res_mid_opt), (9, res_late_opt), (10, res_chase_opt)):
+        ws1_nodes_by_stage[st_i] = sorted((str(n) for n in (r_opt.get("weapon_set_1_nodes") or ())), key=int)
+        ws2_nodes_by_stage[st_i] = sorted((str(n) for n in (r_opt.get("weapon_set_2_nodes") or ())), key=int)
+
     for s in range(1, 11):
         verify_connected(stages_nodes[s])
         dead, cycles, empty = opt.audit_attribute_node_bloat(stages_nodes[s])
         if dead or cycles or empty:
             raise ValueError(f"Stage {s} has unfinished or redundant travel: {dead=}, {cycles=}, {empty=}")
+        if ws1_nodes_by_stage[s] or ws2_nodes_by_stage[s]:
+            _ws_ok, _ws_err = v7sim.validate_monk_ws_split(
+                stages_nodes[s],
+                ws1_nodes_by_stage[s],
+                ws2_nodes_by_stage[s],
+                max_ws_pts=v7sim.MONK_WS_POINT_CAPS[s],
+                disconnected_nodes=disc_nodes_by_stage.get(s, ()),
+                use_belmunds_bane=bool(stage_kwargs[s].get("use_belmunds_bane", False)) if s >= 7 else False,
+                check_hygiene=True,
+            )
+            assert _ws_ok, f"Stage {s} illegal Weapon Set split: {_ws_err}"
+            ws1_eff_s = sorted(
+                (set(stages_nodes[s]) - set(ws2_nodes_by_stage[s])) | set(ws1_nodes_by_stage[s]), key=int
+            )
+            verify_connected(ws1_eff_s)
+            d1, c1, e1 = opt.audit_attribute_node_bloat(ws1_eff_s)
+            if d1 or c1 or e1:
+                raise ValueError(f"Stage {s} (Set I) has unfinished or redundant travel: {d1=}, {c1=}, {e1=}")
         disc_s = disc_nodes_by_stage.get(s, [])
         if disc_s:
             assert geom_builder is not None
@@ -4268,6 +4451,30 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         camp6_asc_nodes=camp6_asc_for_plan,
         campaign_choices=pack_cc,
     )
+    if any(ws1_nodes_by_stage.values()):
+        _reqs_ws: dict[int, tuple[int, int, int]] = dict(camp_reqs)
+        _gattrs_ws: dict[int, tuple[int, int, int]] = dict(camp_gear_attrs)
+        _asc_ws: dict[int, list[str]] = {
+            s: list((camp_stage_meta.get(str(s)) or {}).get("asc_nodes") or ()) for s in range(1, 7)
+        }
+        for st_i, r_opt in opt_by_stage.items():
+            ra = r_opt.get("attrs") or {}
+            _reqs_ws[st_i] = (int(ra.get("req_s", 0)), int(ra.get("req_d", 0)), int(ra.get("req_i", 0)))
+            _gattrs_ws[st_i] = stage_meta[st_i][6]
+            _asc_ws[st_i] = list(r_opt.get("asc_nodes") or ())
+        travel_maps = _fill_ws1_travel_nodes_in_maps(
+            travel_maps,
+            stages_nodes,
+            ws1_nodes_by_stage,
+            ws2_nodes_by_stage,
+            stage_reqs=_reqs_ws,
+            stage_gear_attrs=_gattrs_ws,
+            asc_by_stage=_asc_ws,
+            custom_jewels_by_stage=custom_jewels_by_stage,
+            disc_nodes_by_stage=disc_nodes_by_stage,
+            anoint_by_stage=anoint_by_stage,
+            campaign_choices=pack_cc,
+        )
 
     for stage in range(1, 7):
         if not opt.replay_campaign_clear(
@@ -4297,8 +4504,14 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
         val.StageTreeSnapshot(
             stage=stage_canon[s],
             allocated_nodes=frozenset(stages_nodes[s]) | frozenset(disc_nodes_by_stage.get(s, ())),
-            travel_attrs={n: travel_maps[s][n] for n in stages_nodes[s] if n in v10.ATTR_NODES},
+            travel_attrs={
+                n: travel_maps[s][n]
+                for n in (set(stages_nodes[s]) | set(ws1_nodes_by_stage[s]) | set(ws2_nodes_by_stage[s]))
+                if n in v10.ATTR_NODES
+            },
             disconnected_nodes=frozenset(disc_nodes_by_stage.get(s, ())),
+            ws1_nodes=frozenset(ws1_nodes_by_stage[s]) if ws1_nodes_by_stage[s] else None,
+            ws2_nodes=frozenset(ws2_nodes_by_stage[s]) if ws2_nodes_by_stage[s] else None,
         )
         for s in range(1, 11)
     ]
@@ -4432,6 +4645,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),
+            ws1_nodes=ws1_nodes_by_stage[st_i],
+            ws2_nodes=ws2_nodes_by_stage[st_i],
         )
         assert_endgame_defense_floor(tier_k, rr)
         if not opt.passes_endgame_ascendancy_policy(rr):
@@ -4592,6 +4807,51 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_soul_springs=bool("63236" in asc_nodes or (res_by_stage.get(s) or {}).get("use_soul_springs", False)),
         )
         assert_no_self_equip_gaps(s, char_lv, (tot_s, tot_d, tot_i), items_list=items_by_stage.get(s))
+        if ws1_nodes_by_stage[s]:
+            ws1_eff_s = sorted((set(reg_nodes) - set(ws2_nodes_by_stage[s])) | set(ws1_nodes_by_stage[s]), key=int)
+            w1_s, w1_d, w1_i = calc_stage_attrs(
+                ws1_eff_s,
+                tmap,
+                g_attrs,
+                asc_nodes=asc_nodes,
+                custom_jewels=custom_jewels_by_stage.get(s),
+                disconnected_nodes=disc_nodes_by_stage.get(s),
+                amulet_anoint=anoint_by_stage[s] if s >= 7 else None,
+                campaign_choices=pack_cc,
+                stage_num=s,
+            )
+            assert_stage_legal(
+                s,
+                sbar,
+                w1_s,
+                w1_d,
+                w1_i,
+                stage_meta=stage_meta,
+                ee_quality=ee_q_stage,
+                bon_quality=int((res_by_stage.get(s) or {}).get("bon_quality", 20)),
+                archon_quality=0,
+                blink_level=(
+                    int((res_by_stage.get(s) or {})["blink_level"])
+                    if (res_by_stage.get(s) or {}).get("blink_level") is not None
+                    and int((res_by_stage.get(s) or {})["blink_level"]) >= 8
+                    else None
+                ),
+                blink_quality=int((res_by_stage.get(s) or {}).get("blink_quality", 20)),
+                blasphemy_quality=int((res_by_stage.get(s) or {}).get("blasphemy_quality", 20)),
+                all_skill_quality_bonus=int(
+                    ((res_by_stage.get(s) or {}).get("monk_open_diag") or {}).get("fists_all_skill_qual", 0)
+                ),
+                global_inc_res_eff_pct=float(
+                    ((res_by_stage.get(s) or {}).get("spirit") or {}).get("global_inc_res_eff_pct", 0.0)
+                ),
+                utility_gem_lv_cap=(res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
+                shroud_gem_lv_cap=(res_by_stage.get(s) or {}).get("shroud_gem_lv_cap"),
+                amulet_mode=(res_by_stage.get(s) or {}).get("amulet_mode"),
+                use_soul_springs=bool(
+                    "63236" in asc_nodes or (res_by_stage.get(s) or {}).get("use_soul_springs", False)
+                ),
+            )
+            assert_no_self_equip_gaps(s, char_lv, (w1_s, w1_d, w1_i), items_list=items_by_stage.get(s))
         stages_data.append(
             {
                 "stage": s,
@@ -4600,6 +4860,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "char_lv": char_lv,
                 "asc_nodes": asc_nodes,
                 "reg_nodes": reg_nodes,
+                "ws1_nodes": ws1_nodes_by_stage[s],
+                "ws2_nodes": ws2_nodes_by_stage[s],
                 "disconnected_nodes": disc_nodes_by_stage.get(s, []),
                 "custom_jewels": custom_jewels_by_stage.get(s, []),
                 "travel_map": tmap,
@@ -4728,33 +4990,90 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
 
 
 def compute_stage_transitions(stages_data: list[dict]) -> dict[int, dict[str, int]]:
-    """Compute complete stage-to-stage respec accounting (reg removals + travel flips + asc removals)."""
+    """Compute complete stage-to-stage respec accounting (reg removals + travel flips + asc removals + WS reassignments)."""
     stage_transitions: dict[int, dict[str, int]] = {}
     for idx_t in range(1, len(stages_data)):
         prev_sd = stages_data[idx_t - 1]
         cur_sd = stages_data[idx_t]
         prev_reg = set(prev_sd["reg_nodes"]) | set(prev_sd.get("disconnected_nodes") or ())
         cur_reg = set(cur_sd["reg_nodes"]) | set(cur_sd.get("disconnected_nodes") or ())
+        prev_ws1 = set(prev_sd.get("ws1_nodes") or ())
+        prev_ws2 = set(prev_sd.get("ws2_nodes") or ())
+        cur_ws1 = set(cur_sd.get("ws1_nodes") or ())
+        cur_ws2 = set(cur_sd.get("ws2_nodes") or ())
         prev_asc = set(prev_sd["asc_nodes"])
         cur_asc = set(cur_sd["asc_nodes"])
         prev_tm = prev_sd["travel_map"]
         cur_tm = cur_sd["travel_map"]
-        shared_attrs = (set(prev_sd["reg_nodes"]) & set(cur_sd["reg_nodes"])) & v10.ATTR_NODES
-        t_flips = sum(1 for nid in shared_attrs if prev_tm.get(nid) != cur_tm.get(nid))
-        reg_rem = len(prev_reg - cur_reg)
-        asc_rem = len(prev_asc - cur_asc)
+        rep = mech.measure_stage_respec(
+            prev_reg,
+            cur_reg,
+            {n: prev_tm[n] for n in (prev_reg | prev_ws1 | prev_ws2) if n in v10.ATTR_NODES and n in prev_tm},
+            {n: cur_tm[n] for n in (cur_reg | cur_ws1 | cur_ws2) if n in v10.ATTR_NODES and n in cur_tm},
+            prev_asc_nodes=prev_asc,
+            next_asc_nodes=cur_asc,
+            prev_ws1_nodes=prev_ws1 if (prev_ws1 or prev_ws2) else None,
+            prev_ws2_nodes=prev_ws2 if (prev_ws1 or prev_ws2) else None,
+            next_ws1_nodes=cur_ws1 if (cur_ws1 or cur_ws2) else None,
+            next_ws2_nodes=cur_ws2 if (cur_ws1 or cur_ws2) else None,
+        )
         stage_transitions[cur_sd["stage"]] = {
-            "reg_removed": reg_rem,
-            "travel_flips": t_flips,
-            "asc_removed": asc_rem,
-            "total": reg_rem + t_flips + asc_rem,
+            "reg_removed": len(rep.removed_nodes),
+            "travel_flips": len(rep.travel_flips),
+            "asc_removed": len(rep.asc_removed_nodes),
+            "ws_reassignments": rep.ws_transfer_count + rep.ws_swap_count,
+            "total": rep.respec_points,
         }
     return stage_transitions
+
+
+def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, bool]:
+    """Return a copy of `xml_text` with `useSecondWeaponSet` flipped on Late (9) & Chase (10) specs that split WS1/WS2.
+
+    Uses targeted tag replacement rather than `ET.tostring` so XML character entities (e.g. `&#10;`) stay byte-identical.
+    """
+    root = ET.fromstring(xml_text)
+    specs = root.findall("./Tree/Spec")
+    split_ids: set[str] = set()
+    for idx_s in (9, 10):
+        if idx_s <= len(specs):
+            sp_el = specs[idx_s - 1]
+            if sp_el.find("WeaponSet1") is not None or sp_el.find("WeaponSet2") is not None:
+                split_ids.add(str(idx_s))
+    if not split_ids:
+        return xml_text, False
+
+    def _toggle_attr(tag_str: str) -> str:
+        if 'useSecondWeaponSet="true"' in tag_str:
+            return tag_str.replace('useSecondWeaponSet="true"', 'useSecondWeaponSet="false"', 1)
+        if 'useSecondWeaponSet="false"' in tag_str:
+            return tag_str.replace('useSecondWeaponSet="false"', 'useSecondWeaponSet="true"', 1)
+        return tag_str[:-1] + ' useSecondWeaponSet="true">'
+
+    out = xml_text
+    if "10" in split_ids:
+        out = re.sub(r"<Items\b[^>]*>", lambda m: _toggle_attr(m.group(0)), out, count=1)
+    for sid in sorted(split_ids):
+        out = re.sub(
+            rf'<ItemSet\b[^>]*\bid="{sid}"[^>]*>',
+            lambda m: _toggle_attr(m.group(0)),
+            out,
+            count=1,
+        )
+    return out, True
 
 
 def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str:
     """Populate the active Chase display cache from the same PoB measurement used for release."""
     measured = ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=results_doc, upload=upload)
+    if ehp_gate.has_live_pob_ehp_env():
+        flipped_xml, has_split = _flip_xml_weapon_set_for_ehp_check(xml_text)
+        if has_split:
+            alt_measured = ehp_gate.assert_pob_ehp(flipped_xml)
+            print(
+                f"[POB-EHP] Dual Weapon-Set verified! Active={measured} | Opposite={alt_measured}",
+                flush=True,
+            )
     root = ET.fromstring(xml_text)
     build = root.find("Build")
     skills = root.find("Skills")
@@ -4830,6 +5149,8 @@ def main() -> None:
             sd["travel_map"],
             custom_jws,
             disconnected_nodes=disc_s,
+            ws1_nodes=sd.get("ws1_nodes") or (),
+            ws2_nodes=sd.get("ws2_nodes") or (),
         )
         desc = stage_description(
             s,

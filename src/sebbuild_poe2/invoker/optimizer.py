@@ -1370,6 +1370,8 @@ def evaluate_campaign_links(stage, rec, nodes, tmap, lesson, *, enforce_sustain:
         clear_skill_mode=str(rec.get("clear_skill_mode") or "blade_of_night"),  # type: ignore[arg-type]
         campaign_jewel_mod=campaign_jewel_stat(rec),
         enforce_sustain=enforce_sustain,
+        ws1_nodes=tuple(str(n) for n in (rec.get("weapon_set_1_nodes") or ())),
+        ws2_nodes=tuple(str(n) for n in (rec.get("weapon_set_2_nodes") or ())),
         **_campaign_extra_skill_kwargs(rec),  # type: ignore[arg-type]
     )
 
@@ -12097,6 +12099,8 @@ def _canonical_endgame_eval_kwargs(
         "use_ethereal_knives": bool(kw.get("use_ethereal_knives", False)),
         "use_shadow_extraction": bool(kw.get("use_shadow_extraction", False)),
         "use_hollow_form": bool(kw.get("use_hollow_form", False)),
+        "ws1_nodes": tuple(str(n) for n in (rec.get("weapon_set_1_nodes") or ())),
+        "ws2_nodes": tuple(str(n) for n in (rec.get("weapon_set_2_nodes") or ())),
     }
 
 
@@ -12390,6 +12394,8 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "jewel_base_nodes",
             "jewel_loadout",
             "disconnected_nodes",
+            "weapon_set_1_nodes",
+            "weapon_set_2_nodes",
             "ascendancy_key",
             "asc_overrides",
             "special_variant_price_div",

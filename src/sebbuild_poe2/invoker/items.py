@@ -1536,6 +1536,138 @@ def make_belmunds_bane(*, slot: str = "Weapon2") -> LiteralItem:
     )
 
 
+def make_winters_bite(*, slot: str = "Offhand1", runeforged: bool = True) -> LiteralItem:
+    """PoE2 1.0/1.0.1 ``Winter's Bite`` (``data/poe2db_1.0/Winters_Bite.txt``).
+
+    Priority-1 verified stats (incl. 1.0.1 version history):
+      - Base Glass Shank (Req Lv 1): No Physical Damage, Adds (8-10) to (15-18) Cold Damage, 15% Crit, 1.85 APS.
+      - Runeforged Glass Shank (Req Lv 50, 58 Dex, 41 Int): base Cold Damage 30-56 (100% base damage is cold)
+        + Adds (8-10) to (15-18) Cold -> midpoint 39.0-72.5 base, Q20% -> 46.8-87.0 Cold (123.8 DPS), 15% Crit, 1.85 APS.
+      - Hits with this Weapon Impale Frozen Enemies 5 times (LOCAL).
+      - Treat Cold Damage as though it was Physical for determining Impale Magnitude (GLOBAL; 0 Cold under Original Sin!).
+      - Freezes targets with Opening Blows, no more than once per enemy (1.0.1 nerf!).
+      - (50-40)% less Freeze Duration on Enemies (midpoint 45% less).
+    """
+    add_lo = 9.0
+    add_hi = 17.0
+    less_frz = 45.0
+    errs = rp.validate_unique_rolls(
+        "Winter's Bite",
+        (
+            rp.UniqueRoll("add_cold_min", add_lo, 8.0, 10.0),
+            rp.UniqueRoll("add_cold_max", add_hi, 15.0, 18.0),
+            rp.UniqueRoll("less_freeze_dur", less_frz, 40.0, 50.0),
+        ),
+        tier="late",
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    base_c_lo = 30.0 if runeforged else 0.0
+    base_c_hi = 56.0 if runeforged else 0.0
+    c_min = round((base_c_lo + add_lo) * 1.20, 1)
+    c_max = round((base_c_hi + add_hi) * 1.20, 1)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Winter's Bite",
+        base_name="Runeforged Glass Shank" if runeforged else "Glass Shank",
+        ilvl=50 if runeforged else 1,
+        quality=20,
+        augments=[],
+        unique_lines=[
+            "No Physical Damage",
+            f"Adds {round(add_lo)} to {round(add_hi)} Cold Damage",
+            "Hits with this Weapon Impale Frozen Enemies 5 times",
+            "Treat Cold Damage as though it was Physical for determining Impale Magnitude",
+            "Freezes targets with Opening Blows, no more than once per enemy",
+            f"{round(less_frz)}% less Freeze Duration on Enemies",
+        ],
+        computed_local={
+            "phys_min": 0.0,
+            "phys_max": 0.0,
+            "cold_min": c_min,
+            "cold_max": c_max,
+            "aps": 1.85,
+            "crit_chance": 15.0,
+        },
+        computed_global={
+            "winters_bite": 1.0,
+            "cold_damage_can_impale": 1.0,
+            "winters_bite_less_freeze_dur_pct": less_frz,
+        },
+        req_lv=50 if runeforged else 1,
+        req_dex=58 if runeforged else 0,
+        req_int=41 if runeforged else 0,
+        implicit_lines_override=(),
+        implicit_effects_override={},
+        notes="Priority-1 Winter's Bite (1.0.1): 1x Opening Blow Freeze, 5x Impales vs Frozen, Cold counts as Phys for Impale.",
+    )
+
+
+def make_benevolence(*, slot: str = "Weapon2", tier: str = "late") -> LiteralItem:
+    """PoE2 1.0 ``Benevolence`` (``data/poe2db_1.0/Benevolence.txt``, Commander Sword, One Hand Sword, Req Lv 54).
+
+    Priority-1 verified stats (`Benevolence.txt:36-120`, `Keywords.txt:4880`, GGPK `other.lua:38583-38790`):
+      - One Hand Sword (NOT a Dagger! Cannot use Shadow Assault / Whirling Blades / Blade of Night with it).
+      - Base 40-54 Phys (Q20% -> 48.0-64.8), Adds 144 to 295 Chaos Damage, 5% + 10.74% = 15.74% Crit, 1.45 APS.
+      - Grants Skill: Level 13 Tear Through Reality (up to Lv 20 at ilvl 81+, 4s CD, 47% AS, +100% Gain as Fire, 100% Phys->Chaos).
+      - (200-300)% increased Magnitude of Ignite inflicted with this weapon (LOCAL, midpoint 250%).
+      - Chaos Incarnate: 100% Attack Damage -> Chaos; Chaos contributes to Flammability & Ignite; Ignite deals Chaos Damage.
+      - Incompatible with Withering Disintegration (59451: "You deal no Damage over Time").
+    """
+    ig_mag = 250.0
+    rally_pct = 11.0
+    errs = rp.validate_unique_rolls(
+        "Benevolence",
+        (
+            rp.UniqueRoll("ignite_mag", ig_mag, 200.0, 300.0),
+            rp.UniqueRoll("rally_pct", rally_pct, 10.0, 12.0),
+        ),
+        tier=tier,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    t = tier.strip().lower()
+    ttr_lv = 20 if t in ("late", "chase") else (18 if t == "mid" else 15)
+    return LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name="Benevolence",
+        base_name="Commander Sword",
+        ilvl=82 if t in ("late", "chase") else 70,
+        quality=20,
+        augments=[],
+        unique_lines=[
+            f"Grants Skill: Level {ttr_lv} Tear Through Reality",
+            f"Rallies for {round(rally_pct)}% of Weapon Damage",
+            f"{round(ig_mag)}% increased Magnitude of Ignite inflicted with this weapon",
+            "Chaos Incarnate",
+            "+10.74% to Critical Hit Chance",
+            "Adds 144 to 295 Chaos damage",
+        ],
+        computed_local={
+            "phys_min": round(40.0 * 1.20, 1),
+            "phys_max": round(54.0 * 1.20, 1),
+            "chaos_min": 144.0,
+            "chaos_max": 295.0,
+            "aps": 1.45,
+            "crit_chance": 15.74,
+        },
+        computed_global={
+            "benevolence": 1.0,
+            "chaos_incarnate": 1.0,
+            "benevolence_ignite_mag_inc": ig_mag,
+            "benevolence_ttr_lv": float(ttr_lv),
+        },
+        req_lv=54,
+        req_str=44,
+        req_dex=62,
+        implicit_lines_override=(),
+        implicit_effects_override={},
+        notes="Priority-1 Benevolence (Commander Sword): Chaos Incarnate + Tear Through Reality Chaos-Ignite weapon.",
+    )
+
+
 def _apply_helm_quipolatl_flow(helm: LiteralItem) -> LiteralItem:
     """Replace Helm1's rune socket with ``Quipolatl's Soul Core of Flow`` (+8% CDR, +8% Skill Effect Duration)."""
     # Strip replaced armour runes via `item_model.finalize_item` so local ES/EV/AR drops by the exact

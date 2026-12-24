@@ -2,7 +2,7 @@
   "name": "Early - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/32199",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Despair -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Stealth pauses cooldowns, so stop casting Shroud at 75+ Glory",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Despair -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Blade of Night\n<rgb(120, 210, 110)>{Set II (Same Hexed Blades locked):} Shadow Assault, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Archon of Chayula, Shroud, Grim Bargain, Attrition, Despair\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Stealth pauses cooldowns, so stop casting Shroud at 75+ Glory",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -94,19 +94,19 @@
       ]
     },
     {
+      "id": "attack_damage1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence79",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack25",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "intelligence60",
@@ -242,6 +242,14 @@
       ]
     },
     {
+      "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
@@ -294,6 +302,13 @@
       ]
     },
     {
+      "id": "criticals9",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "mana_regeneration11",
       "level_interval": [
         1,
@@ -334,7 +349,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "attack_speed37",
@@ -457,14 +473,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "attributes25",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack22",
@@ -618,6 +626,14 @@
       ]
     },
     {
+      "id": "area_attacks52",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -637,7 +653,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "chaos20_",

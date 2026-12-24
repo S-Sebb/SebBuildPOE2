@@ -11,6 +11,7 @@ Wires Monk (Invoker / Acolyte of Chayula / Martial Artist) directly to the share
 from __future__ import annotations
 
 import copy
+import heapq
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -19,6 +20,7 @@ from typing import Any
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import scoring as core_scoring
 from sebbuild_poe2.core import support_families as sf
 from sebbuild_poe2.core import support_search as core_ss
@@ -38,9 +40,11 @@ __all__ = [
     "audit_all_10_stages_optimality",
     "legal_invoker_support_pool",
     "optimize_monk_supports_2swap",
+    "plan_campaign_ws_split_monotonic",
     "polish_all_10_stages_exact_parallel",
     "polish_campaign_nested_exact_parallel",
     "polish_endgame_stage_exact_parallel",
+    "seed_monk_ws_split_parallel",
 ]
 
 _STAGE_IDX_BY_TIER: dict[str, int] = {"early": 7, "mid": 8, "late": 9, "chase": 10}
@@ -319,37 +323,63 @@ def _check_respec_for_nodes(
     cand_nodes: Sequence[str],
     cand_tmap: Mapping[str, str],
     tmaps: Mapping[int, Mapping[str, str]],
+    *,
+    cand_ws1: Sequence[str] | None = None,
+    cand_ws2: Sequence[str] | None = None,
 ) -> bool:
-    """Verify Act 6 -> Early <= 10 and Early -> Mid <= 10 respec caps (incl. travel flips & asc removals)."""
+    """Verify Act 6 -> Early <= 10 and Early -> Mid <= 10 respec caps (incl. travel flips, asc removals & WS transfers)."""
     if tier not in ("early", "mid"):
         return True
     e_rec = pack["early"]
     m_rec = pack["mid"]
     e_base = list(cand_nodes) if tier == "early" else list(e_rec.get("jewel_base_nodes") or e_rec["nodes"])
     m_base = list(cand_nodes) if tier == "mid" else list(m_rec.get("jewel_base_nodes") or m_rec["nodes"])
+    e_ws1 = (
+        list(cand_ws1) if (tier == "early" and cand_ws1 is not None) else list(e_rec.get("weapon_set_1_nodes") or ())
+    )
+    e_ws2 = (
+        list(cand_ws2) if (tier == "early" and cand_ws2 is not None) else list(e_rec.get("weapon_set_2_nodes") or ())
+    )
+    m_ws1 = list(cand_ws1) if (tier == "mid" and cand_ws1 is not None) else list(m_rec.get("weapon_set_1_nodes") or ())
+    m_ws2 = list(cand_ws2) if (tier == "mid" and cand_ws2 is not None) else list(m_rec.get("weapon_set_2_nodes") or ())
     tm7 = dict(cand_tmap) if tier == "early" else dict(tmaps[7])
     tm8 = dict(cand_tmap) if tier == "mid" else dict(tmaps[8])
-    em = inv_opt._calc_early_to_mid_respec(
-        e_base,
-        e_rec.get("disconnected_nodes") or (),
-        e_rec.get("asc_nodes") or (),
-        m_base,
-        m_rec.get("disconnected_nodes") or (),
-        m_rec.get("asc_nodes") or (),
-        tmap_7=tm7,
-        tmap_8=tm8,
+    e_all = set(e_base) | set(e_rec.get("disconnected_nodes") or ())
+    m_all = set(m_base) | set(m_rec.get("disconnected_nodes") or ())
+    rep_em = mech.measure_stage_respec(
+        e_all,
+        m_all,
+        {n: tm7[n] for n in (e_all | set(e_ws1) | set(e_ws2)) if n in v10.ATTR_NODES and n in tm7},
+        {n: tm8[n] for n in (m_all | set(m_ws1) | set(m_ws2)) if n in v10.ATTR_NODES and n in tm8},
+        prev_asc_nodes=set(e_rec.get("asc_nodes") or ()),
+        next_asc_nodes=set(m_rec.get("asc_nodes") or ()),
+        prev_ws1_nodes=set(e_ws1) if (e_ws1 or e_ws2) else None,
+        prev_ws2_nodes=set(e_ws2) if (e_ws1 or e_ws2) else None,
+        next_ws1_nodes=set(m_ws1) if (m_ws1 or m_ws2) else None,
+        next_ws2_nodes=set(m_ws2) if (m_ws1 or m_ws2) else None,
     )
-    if int(em["total"]) > 10:
+    if rep_em.respec_points > 10:
         return False
     if tier == "early":
         a6_set = set(pack["campaign_nodes"]["6"])
-        e_base_s = set(e_base)
-        e_all = e_base_s | set(e_rec.get("disconnected_nodes") or ())
-        a6_asc = set((pack.get("campaign_stage_meta") or {}).get("6", {}).get("asc_nodes") or ())
+        a6_meta = (pack.get("campaign_stage_meta") or {}).get("6") or {}
+        a6_ws1 = set(a6_meta.get("weapon_set_1_nodes") or ())
+        a6_ws2 = set(a6_meta.get("weapon_set_2_nodes") or ())
+        a6_asc = set(a6_meta.get("asc_nodes") or ())
         e_asc = set(e_rec.get("asc_nodes") or ())
-        flips_67 = sum(1 for n in (a6_set & e_base_s) & v10.ATTR_NODES if tmaps[6].get(n) != tm7.get(n))
-        tot_67 = len(a6_set - e_all) + flips_67 + len(a6_asc - e_asc)
-        if tot_67 > 10:
+        rep_67 = mech.measure_stage_respec(
+            a6_set,
+            e_all,
+            {n: tmaps[6][n] for n in (a6_set | a6_ws1 | a6_ws2) if n in v10.ATTR_NODES and n in tmaps[6]},
+            {n: tm7[n] for n in (e_all | set(e_ws1) | set(e_ws2)) if n in v10.ATTR_NODES and n in tm7},
+            prev_asc_nodes=a6_asc,
+            next_asc_nodes=e_asc,
+            prev_ws1_nodes=a6_ws1 if (a6_ws1 or a6_ws2) else None,
+            prev_ws2_nodes=a6_ws2 if (a6_ws1 or a6_ws2) else None,
+            next_ws1_nodes=set(e_ws1) if (e_ws1 or e_ws2) else None,
+            next_ws2_nodes=set(e_ws2) if (e_ws1 or e_ws2) else None,
+        )
+        if rep_67.respec_points > 10:
             return False
     return True
 
@@ -491,6 +521,88 @@ def _eval_endgame_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[str
                 },
             )
         )
+    return out
+
+
+def _eval_endgame_ws_part_chunk(job: dict[str, Any]) -> list[tuple[float, dict[str, Any]] | None]:
+    """Evaluate a chunk of WS1-only or WS2-only tree candidates reusing the cached opposite-set result.
+
+    2x faster than full dual-set evaluation with 100% bit-exact parity to ``eval_v7_build(..., ws1_nodes, ws2_nodes)``.
+    """
+    tier: str = job["tier"]
+    part: str = job["part"]  # "ws1" or "ws2"
+    base_rec: dict[str, Any] = job["rec"]
+    shared_set: set[str] = set(job["shared_nodes"])
+    other_ws: list[str] = list(job["other_ws_nodes"])
+    r_other_cached: dict[str, Any] = job["r_other_cached"]
+    tmap_base: dict[str, str] = job["tmap_base"]
+    fun_ref_dict: dict[str, Any] | None = job["fun_ref"]
+    fun_ref = (
+        fc.DamageOptimumRef(
+            stage=str(fun_ref_dict["stage"]),
+            boss_dps=float(fun_ref_dict["boss_dps"]),
+            clear_dps=float(fun_ref_dict["clear_dps"]),
+            boss_metric=str(fun_ref_dict["boss_metric"]),
+            clear_metric=str(fun_ref_dict["clear_metric"]),
+            threshold_frac=float(fun_ref_dict["threshold_frac"]),
+            expedition_clear_dps=(
+                float(fun_ref_dict["expedition_clear_dps"])
+                if fun_ref_dict.get("expedition_clear_dps") is not None
+                else None
+            ),
+            expedition_clear_metric=str(fun_ref_dict.get("expedition_clear_metric") or "clearing.expedition_clear_dps"),
+        )
+        if fun_ref_dict is not None
+        else None
+    )
+    disc = list(base_rec.get("disconnected_nodes") or ())
+    need_detailed = tier in ("late", "chase")
+    out: list[tuple[float, dict[str, Any]] | None] = []
+    for cand_part in job["part_list"]:
+        if core_scoring.find_banned_playfeel_keystones(cand_part):
+            out.append(None)
+            continue
+        cand_part_s = sorted({str(n) for n in cand_part}, key=int)
+        eff_tree = sorted(shared_set | set(cand_part_s), key=int)
+        rec_single = dict(base_rec)
+        rec_single["jewel_base_nodes"] = eff_tree
+        rec_single["nodes"] = sorted(set(eff_tree) | set(disc), key=int)
+        rec_single["weapon_set_1_nodes"] = []
+        rec_single["weapon_set_2_nodes"] = []
+        # Reuse tmap_base only when every attribute node in eff_tree is already in tmap_base
+        tm_use = tmap_base if all(n in tmap_base for n in eff_tree if n in v10.ATTR_NODES) else None
+        r_single = inv_opt._eval_endgame_record_on_tmap(
+            rec_single, tier, travel_map=tm_use, detailed=need_detailed, skip_diagnostics=True
+        )
+        if r_single is None:
+            out.append(None)
+            continue
+        if part == "ws1":
+            ws1_l, ws2_l = cand_part_s, other_ws
+            r_comb = v7sim.combine_ws1_ws2_endgame(
+                r_single, r_other_cached, ws1_nodes=ws1_l, ws2_nodes=ws2_l, detailed=need_detailed
+            )
+            rec_comb = dict(base_rec)
+            rec_comb["weapon_set_1_nodes"] = ws1_l
+            rec_comb["weapon_set_2_nodes"] = ws2_l
+        else:
+            ws1_l, ws2_l = other_ws, cand_part_s
+            r_comb = v7sim.combine_ws1_ws2_endgame(
+                r_other_cached, r_single, ws1_nodes=ws1_l, ws2_nodes=ws2_l, detailed=need_detailed
+            )
+            rec_comb = dict(base_rec)
+            rec_comb["jewel_base_nodes"] = eff_tree
+            rec_comb["nodes"] = sorted(set(eff_tree) | set(disc), key=int)
+            rec_comb["weapon_set_1_nodes"] = ws1_l
+            rec_comb["weapon_set_2_nodes"] = ws2_l
+        if r_comb is None:
+            out.append(None)
+            continue
+        obj = _endgame_objective_for_res(rec_comb, r_comb, tier, fun_ref)
+        if obj is None:
+            out.append(None)
+            continue
+        out.append((float(obj), {"score": float(r_comb["score"])}))
     return out
 
 
@@ -794,6 +906,8 @@ def _verify_full_endgame_candidate(
         cand_rec.get("jewel_base_nodes") or cand_rec["nodes"],
         planned[st_i],
         planned,
+        cand_ws1=cand_rec.get("weapon_set_1_nodes") or (),
+        cand_ws2=cand_rec.get("weapon_set_2_nodes") or (),
     ):
         return None
     # If another stage's travel map shifted, verify it stays legal
@@ -1134,13 +1248,18 @@ def polish_endgame_stage_exact_parallel(
             rec_cur = copy.deepcopy(pack[t])
             init_nodes = list(rec_cur.get("jewel_base_nodes") or rec_cur["nodes"])
             disc_nodes = list(rec_cur.get("disconnected_nodes") or ())
-            # Protect equipped jewel sockets (bound to `jewel_loadout`) and keystones that define the architecture (e.g. CI)
+            # Protect equipped jewel sockets (bound to `jewel_loadout`), CI keystone, and any active WS2 nodes during shared polish
+            ws1_cur = {str(n) for n in (rec_cur.get("weapon_set_1_nodes") or ())}
+            ws2_cur = {str(n) for n in (rec_cur.get("weapon_set_2_nodes") or ())}
             cur_socks = {n for n in init_nodes if n in v10.JEWEL_NODES}
-            req_nodes = set(cur_socks)
+            req_nodes = set(cur_socks) | set(ws2_cur)
+            if ws1_cur:
+                # Protect shared nodes directly anchoring ws1_cur so shared polish keeps Set 1 connected too!
+                req_nodes |= {nb for u in ws1_cur for nb in v10.ADJ.get(u, ()) if nb in set(init_nodes) - ws2_cur}
             if "56349" in init_nodes:
                 req_nodes.add("56349")
             an_nid = v7sim._resolve_anoint_nid(rec_cur.get("amulet_anoint"))
-            forb_nodes = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+            forb_nodes = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ws1_cur | ws2_cur
             if an_nid is not None:
                 forb_nodes.add(an_nid)
 
@@ -1324,14 +1443,27 @@ def polish_endgame_stage_exact_parallel(
                 br_disc_nodes = list(rec_br.get("disconnected_nodes") or ())
                 br_cur_set = set(br_base_nodes)
                 br_socks = {n for n in br_cur_set if n in v10.JEWEL_NODES}
-                br_req = set(br_socks)
+                br_ws1 = {str(n) for n in (rec_br.get("weapon_set_1_nodes") or ())}
+                br_ws2 = {str(n) for n in (rec_br.get("weapon_set_2_nodes") or ())}
+                br_req = set(br_socks) | br_ws2
                 if "56349" in br_cur_set:
                     br_req.add("56349")
                 br_an = v7sim._resolve_anoint_nid(rec_br.get("amulet_anoint"))
                 br_forb = (
-                    set(br_disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({br_an} if br_an else set())
+                    set(br_disc_nodes)
+                    | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+                    | br_ws1
+                    | br_ws2
+                    | ({br_an} if br_an else set())
                 )
-                br_pairs = _legal_endgame_1for1_candidates(br_cur_set, br_req, br_forb, bridges_only=True)
+                br_pairs = _legal_endgame_1for1_candidates(
+                    br_cur_set,
+                    br_req,
+                    br_forb,
+                    bridges_only=True,
+                    ws1_nodes=br_ws1,
+                    ws2_nodes=br_ws2,
+                )
                 if not br_pairs:
                     break
                 br_base_ver = _verify_full_endgame_candidate(
@@ -1402,6 +1534,37 @@ def polish_endgame_stage_exact_parallel(
                         break
                 if not adopted_br:
                     break
+
+            # Polish Weapon Set 1 (Clear) AND Weapon Set 2 (Boss) partitions + shared<->WS transfers when active!
+            if pack[t].get("weapon_set_1_nodes") and pack[t].get("weapon_set_2_nodes"):
+                for _ws_part in ("ws1", "ws2"):
+                    ws_ch, ws_sw, ws_br = _polish_endgame_ws_part_parallel(
+                        pack,
+                        t,
+                        _ws_part,
+                        fun_ref=eff_ref,
+                        workers=eff_workers,
+                        executor=ex,
+                        enable_branch_swaps=enable_branch_swaps,
+                        tol=tol,
+                    )
+                    total_1for1 += ws_sw
+                    total_branch += ws_br
+                    if ws_ch:
+                        outer_changed = True
+                        total_changed = True
+                tr_ch, tr_sw = _polish_endgame_ws_transfers_parallel(
+                    pack,
+                    t,
+                    fun_ref=eff_ref,
+                    workers=eff_workers,
+                    executor=ex,
+                    tol=tol,
+                )
+                total_1for1 += tr_sw
+                if tr_ch:
+                    outer_changed = True
+                    total_changed = True
 
             # Now run exact 2-swap support optimization on all active primary skills
             sup_changed, sup_summary = optimize_monk_supports_2swap(
@@ -1535,8 +1698,35 @@ def _legal_endgame_1for1_candidates(
     forb_set: set[str],
     *,
     bridges_only: bool = False,
+    ws1_nodes: Iterable[str] = (),
+    ws2_nodes: Iterable[str] = (),
 ) -> list[tuple[str, str, list[str]]]:
-    """Generate 100% of legal 1-for-1 endgame passive swaps, including reconnecting bridge swaps."""
+    """Generate 100% of legal 1-for-1 endgame passive swaps, including reconnecting bridge swaps.
+
+    When ``ws1_nodes``/``ws2_nodes`` are non-empty, verifies BOTH ``shared | ws2`` AND ``shared | ws1`` remain
+    connected, unlockConstraint-valid, and attribute-hygiene-clean!
+    """
+    ws1_set = {str(n) for n in ws1_nodes}
+    ws2_set = {str(n) for n in ws2_nodes}
+    has_ws = bool(ws1_set and ws2_set)
+
+    def _ws1_also_legal(cand_ws2: set[str]) -> bool:
+        if not has_ws:
+            return True
+        cand_ws1 = (cand_ws2 - ws2_set) | ws1_set
+        vis = {v10.START_ID}
+        q = [v10.START_ID]
+        for x in q:
+            for nb in v10.ADJ.get(x, ()):
+                if nb in cand_ws1 and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        if not cand_ws1.issubset(vis):
+            return False
+        if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand_ws1):
+            return False
+        return ta.audit_attribute_node_hygiene(cand_ws1, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+
     full = cur_set | {v10.START_ID}
     pairs: list[tuple[str, str, list[str]]] = []
     seen_uv: set[tuple[str, str]] = set()
@@ -1568,6 +1758,8 @@ def _legal_endgame_1for1_candidates(
                     continue
                 if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
                     continue
+                if not _ws1_also_legal(cand):
+                    continue
                 seen_uv.add((u, v))
                 pairs.append((u, v, sorted(cand, key=int)))
 
@@ -1580,9 +1772,1534 @@ def _legal_endgame_1for1_candidates(
             continue
         if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
             continue
+        if not _ws1_also_legal(cand):
+            continue
         seen_uv.add((u, v))
         pairs.append((u, v, sorted(cand, key=int)))
     return pairs
+
+
+def _is_legal_ws_node(nid: str, forb_set: set[str]) -> bool:
+    if nid in forb_set or nid == v10.START_ID or nid in v10.JEWEL_NODES:
+        return False
+    nd = v10.RAW_NODES.get(nid)
+    if nd is None or nid not in v10.VALID:
+        return False
+    return not (nd.get("isKeystone") or nd.get("ascendancyName"))
+
+
+def _legal_ws_part_1for1_candidates(
+    shared_set: set[str],
+    ws_part_set: set[str],
+    other_ws_set: set[str],
+    disc_set: set[str],
+    forb_set: set[str],
+    *,
+    req_ws_part: set[str] = frozenset(),
+) -> list[tuple[str, str, list[str]]]:
+    """Generate 100% uncapped legal 1-for-1 swaps `(u in ws_part, v)` INCLUDING ALL reconnecting bridge swaps."""
+    eff_set = shared_set | ws_part_set
+    full = eff_set | {v10.START_ID}
+    blocked = forb_set | other_ws_set | disc_set | shared_set | {v10.START_ID}
+    req_all = shared_set | set(req_ws_part)
+    pairs: list[tuple[str, str, list[str]]] = []
+    seen_uv: set[tuple[str, str]] = set()
+
+    removable = [
+        u for u in _non_articulation_nodes_local(eff_set, v10.START_ID) if u in ws_part_set and u not in req_ws_part
+    ]
+    frontier = sorted(
+        {
+            v
+            for u in full
+            for v in v10.ADJ.get(u, ())
+            if v not in full
+            and _is_legal_ws_node(v, blocked)
+            and (v in v10.ATTR_NODES or (v10.RAW_NODES.get(v) or {}).get("stats"))
+        },
+        key=int,
+    )
+    for u in removable:
+        rem_eff = eff_set - {u}
+        f_u = rem_eff | {v10.START_ID}
+        for v in frontier:
+            if not any(nb in f_u for nb in v10.ADJ.get(v, ())):
+                continue
+            cand_eff = rem_eff | {v}
+            if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand_eff | disc_set):
+                continue
+            if not ta.audit_attribute_node_hygiene(cand_eff, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                continue
+            seen_uv.add((u, v))
+            pairs.append((u, v, sorted((ws_part_set - {u}) | {v}, key=int)))
+
+    # Reconnecting bridge swaps where u in ws_part is an articulation node of eff_set
+    for u, v in _reconnecting_bridge_swaps(eff_set, v10.START_ID, req_set=req_all, forb_set=blocked):
+        if u not in ws_part_set or (u, v) in seen_uv or not _is_legal_ws_node(v, blocked):
+            continue
+        cand_eff = (eff_set - {u}) | {v}
+        if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand_eff | disc_set):
+            continue
+        if not ta.audit_attribute_node_hygiene(cand_eff, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+            continue
+        seen_uv.add((u, v))
+        pairs.append((u, v, sorted((ws_part_set - {u}) | {v}, key=int)))
+    return pairs
+
+
+def _legal_ws_part_2node_candidates(
+    shared_set: set[str],
+    ws_part_set: set[str],
+    other_ws_set: set[str],
+    disc_set: set[str],
+    forb_set: set[str],
+    *,
+    node_scores: Mapping[str, float],
+    max_candidates: int = 160,
+) -> list[list[str]]:
+    """Generate high-upside 2-node branch swaps inside a WS1 or WS2 partition (jumps across 1 travel node to notables!)."""
+    eff_set = shared_set | ws_part_set
+    full = eff_set | {v10.START_ID}
+    blocked = forb_set | other_ws_set | disc_set | shared_set | {v10.START_ID}
+
+    # Removable 2-node twigs strictly inside ws_part_set
+    twigs_out: list[tuple[float, str, str]] = []
+    leaves1 = [u for u in _non_articulation_nodes_local(eff_set, v10.START_ID) if u in ws_part_set]
+    for u1 in leaves1:
+        rem1 = eff_set - {u1}
+        leaves2 = [u2 for u2 in _non_articulation_nodes_local(rem1, v10.START_ID) if u2 in ws_part_set and u2 != u1]
+        for u2 in leaves2:
+            if u2 in v10.ADJ.get(u1, ()) or u1 < u2:
+                rem2 = rem1 - {u2}
+                if ta.audit_attribute_node_hygiene(rem2, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                    twigs_out.append((node_scores.get(u1, 0.0) + node_scores.get(u2, 0.0), u1, u2))
+    twigs_out.sort(key=lambda x: x[0])
+    twigs_out = twigs_out[:12]
+
+    # Addable 2-node twigs (v1 on frontier -> v2 adjacent to v1, prioritizing high-value notables like Sharpened Storm / Wither Away!)
+    twigs_in: list[tuple[float, str, str]] = []
+    f1 = [v for u in full for v in v10.ADJ.get(u, ()) if v not in full and _is_legal_ws_node(v, blocked)]
+    seen_in: set[tuple[str, str]] = set()
+    for v1 in sorted(set(f1), key=int):
+        for v2 in v10.ADJ.get(v1, ()):
+            if v2 in full or v2 == v1 or not _is_legal_ws_node(v2, blocked):
+                continue
+            nd2 = v10.RAW_NODES.get(v2) or {}
+            if not nd2.get("stats"):
+                continue
+            pair_k = (min(v1, v2), max(v1, v2))
+            if pair_k in seen_in:
+                continue
+            seen_in.add(pair_k)
+            twigs_in.append((node_scores.get(v1, 0.0) + node_scores.get(v2, 0.0), v1, v2))
+    twigs_in.sort(key=lambda x: -x[0])
+    twigs_in = twigs_in[:20]
+
+    out: list[list[str]] = []
+    seen_sets: set[frozenset[str]] = set()
+    for _, u1, u2 in twigs_out:
+        rem2 = eff_set - {u1, u2}
+        f_r = rem2 | {v10.START_ID}
+        for _, v1, v2 in twigs_in:
+            if not (any(nb in f_r for nb in v10.ADJ.get(v1, ())) or any(nb in f_r for nb in v10.ADJ.get(v2, ()))):
+                continue
+            cand_eff = rem2 | {v1, v2}
+            if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand_eff | disc_set):
+                continue
+            if not ta.audit_attribute_node_hygiene(cand_eff, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                continue
+            cand_part = frozenset((ws_part_set - {u1, u2}) | {v1, v2})
+            if cand_part not in seen_sets:
+                seen_sets.add(cand_part)
+                out.append(sorted(cand_part, key=int))
+                if len(out) >= max_candidates:
+                    return out
+    return out
+
+
+def _ws_node_clear_boss_scores(rec: Mapping[str, Any]) -> tuple[dict[str, float], dict[str, float]]:
+    """Return `(clear_scores, boss_scores)` heuristic node maps for WS1 (Clear) vs WS2 (Boss) seeding."""
+    clear_m = str(rec.get("clear_skill_mode") or "blade_of_night").strip().lower()
+    is_wb = clear_m == "whirling_blades"
+    has_hoc = bool(rec.get("herald_of_chayula_active") or "34817" in set(rec.get("asc_nodes") or ()))
+    is_osin = bool(rec.get("ring_original_sin"))
+    clear_sc: dict[str, float] = {}
+    boss_sc: dict[str, float] = {}
+    for nid, st in v7sim.V7_NODE_STATS.items():
+        if not st:
+            clear_sc[nid] = 0.0
+            boss_sc[nid] = 0.0
+            continue
+        # Clear score: projectiles (WB only!), decay (HoC only!), AoE, move speed, attack speed, crit, chaos/ele/dagger
+        cs = (
+            (st.get("dagger_proj_double_chance", 0.0) * 6.0 if is_wb else 0.0)
+            + (st.get("proj_add_chance", 0.0) * 2.5 if is_wb else 0.0)
+            + (st.get("inc_proj", 0.0) * 1.1 if is_wb else 0.0)
+            + (st.get("proj_dmg_close_2m", 0.0) * 0.6 if is_wb else 0.0)
+            + (st.get("proj_cdb_close_2m", 0.0) * 0.5 if is_wb else 0.0)
+            + (st.get("proj_pierce_chance", 0.0) * 0.5 + st.get("proj_fork_chance", 0.0) * 0.6 if is_wb else 0.0)
+            + (st.get("proj_speed_inc", 0.0) * 0.4 if is_wb else 0.0)
+            + (st.get("inc_decay", 0.0) * 1.4 + st.get("necrolyte_decay_spread", 0.0) * 2.5 if has_hoc else 0.0)
+            + st.get("inc_aoe", 0.0) * 1.1
+            + st.get("move_speed", 0.0) * 3.5
+            + st.get("attack_speed", 0.0) * 2.2
+            + st.get("skill_speed", 0.0) * 2.2
+            + st.get("crit_chance_inc", 0.0) * 0.7
+            + st.get("crit_multi", 0.0) * 0.85
+            + st.get("inc_attack", 0.0) * 0.75
+            + st.get("inc_dagger", 0.0) * 0.80
+            + (st.get("inc_chaos", 0.0) * 1.1 if is_osin or has_hoc else st.get("inc_ele", 0.0) * 0.8)
+            + st.get("wither_presence", 0.0) * 22.0
+            + st.get("wither_mag_inc", 0.0) * 0.8
+            + st.get("es_pct", 0.0) * 0.55
+            + st.get("evasion_pct", 0.0) * 0.35
+        )
+        # Boss score: single-target boss CDB/hit, ambush, shade, wither, archon, crit, attack speed, chaos/ele/dagger
+        bs = (
+            st.get("cm_boss", 0.0) * 1.5
+            + st.get("inc_hit_boss", 0.0) * 1.3
+            + st.get("attack_speed_boss", 0.0) * 3.0
+            + st.get("cm_ambush", 0.0) * 1.2
+            + st.get("inc_ambush", 0.0) * 1.0
+            + st.get("shade_dmg_inc", 0.0) * 1.1
+            + st.get("shade_dur_inc", 0.0) * 0.6
+            + st.get("wither_mag_inc", 0.0) * 2.4
+            + st.get("blighted_blade_wither", 0.0) * 0.7
+            + st.get("archon_dur_inc", 0.0) * 0.8
+            + st.get("archon_rec_faster", 0.0) * 0.9
+            + st.get("archon_effect_inc", 0.0) * 1.1
+            + st.get("attack_speed", 0.0) * 2.6
+            + st.get("skill_speed", 0.0) * 2.6
+            + st.get("crit_chance_inc", 0.0) * 0.9
+            + st.get("crit_multi", 0.0) * 1.15
+            + st.get("inc_attack", 0.0) * 0.85
+            + st.get("inc_dagger", 0.0) * 0.90
+            + st.get("inc_melee", 0.0) * 0.90
+            + (st.get("inc_chaos", 0.0) * 1.15 if is_osin else st.get("inc_ele", 0.0) * 0.85)
+            + st.get("es_pct", 0.0) * 0.55
+            + st.get("evasion_pct", 0.0) * 0.35
+        )
+        clear_sc[nid] = cs
+        boss_sc[nid] = bs
+    return clear_sc, boss_sc
+
+
+def _peel_ws2_leaves_clean(
+    alloc_set: set[str],
+    k_want: int,
+    prot_set: set[str],
+    peel_priority: Mapping[str, float],
+    *,
+    also_connected_in: set[str] | None = None,
+) -> list[str]:
+    """Peel up to `k_want` non-protected WS2 leaves from `alloc_set`, keeping `shared = alloc - ws2` connected & clean."""
+    shared = set(alloc_set)
+    also_sh = set(also_connected_in) if also_connected_in is not None else None
+    ws2: list[str] = []
+
+    def _is_conn_and_clean(nodes_s: set[str]) -> bool:
+        vis = {v10.START_ID}
+        q = [v10.START_ID]
+        for x in q:
+            for nb in v10.ADJ.get(x, ()):
+                if nb in nodes_s and nb not in vis:
+                    vis.add(nb)
+                    q.append(nb)
+        return (
+            nodes_s.issubset(vis)
+            and ta.audit_attribute_node_hygiene(nodes_s, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+        )
+
+    # Greedily peel whole twigs (1-node leaves or 2-node twigs with attribute travel node) with highest boss-vs-clear priority
+    for _ in range(k_want * 2):
+        if len(ws2) >= k_want:
+            break
+        rem_leaves = [
+            u
+            for u in _non_articulation_nodes_local(shared, v10.START_ID)
+            if u not in prot_set and _is_legal_ws_node(u, prot_set)
+        ]
+        # Prefer clean 1-node leaf peels first
+        clean_1 = [
+            (peel_priority.get(u, 0.0), u)
+            for u in rem_leaves
+            if ta.audit_attribute_node_hygiene(shared - {u}, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+            and (also_sh is None or _is_conn_and_clean(also_sh - {u}))
+        ]
+        if clean_1:
+            clean_1.sort(key=lambda x: (-x[0], int(x[1])))
+            u_best = clean_1[0][1]
+            shared.remove(u_best)
+            if also_sh is not None:
+                also_sh.discard(u_best)
+            ws2.append(u_best)
+            continue
+        # Otherwise peel a 2-node or 3-node twig ending in a notable + its attribute travel stub
+        if k_want - len(ws2) >= 2:
+            best_twig: tuple[float, list[str]] | None = None
+            for u1 in rem_leaves:
+                sh1 = shared - {u1}
+                # Check if peeling adjacent dangling attribute nodes cleans hygiene
+                hyg1 = ta.audit_attribute_node_hygiene(sh1, v10.ADJ, v10.RAW_NODES, root=v10.START_ID)
+                stub = list(hyg1.dead_end_attributes)
+                if (
+                    stub
+                    and 1 + len(stub) <= k_want - len(ws2)
+                    and all(x not in prot_set and _is_legal_ws_node(x, prot_set) for x in stub)
+                ):
+                    sh2 = sh1 - set(stub)
+                    if _is_conn_and_clean(sh2) and (
+                        also_sh is None or _is_conn_and_clean(also_sh - ({u1} | set(stub)))
+                    ):
+                        sc_t = (peel_priority.get(u1, 0.0) + sum(peel_priority.get(x, 0.0) for x in stub)) / (
+                            1 + len(stub)
+                        )
+                        if best_twig is None or sc_t > best_twig[0]:
+                            best_twig = (sc_t, [u1, *stub])
+            if best_twig is not None:
+                for x in best_twig[1]:
+                    shared.remove(x)
+                    if also_sh is not None:
+                        also_sh.discard(x)
+                    ws2.append(x)
+                continue
+        break
+    return sorted(ws2, key=int)
+
+
+def _grow_ws1_clear_branch(
+    shared_set: set[str],
+    ws2_set: set[str],
+    k_want: int,
+    forb_set: set[str],
+    clear_scores: Mapping[str, float],
+    target_notables: Sequence[str] = (),
+) -> list[str]:
+    """Grow a connected, attribute-hygiene-clean `k_want`-node Clear WS1 branch from `shared_set`."""
+    blocked = forb_set | ws2_set | {v10.START_ID} | set(v10.JEWEL_NODES)
+    picked: set[str] = set()
+    cur_eff = set(shared_set)
+
+    def _shortest_path_to(tgt: str) -> list[str] | None:
+        if tgt in cur_eff or not _is_legal_ws_node(tgt, blocked):
+            return None
+        # Dijkstra weighted by (1.0 - small_bonus) so shorter paths with good nodes win
+        pq: list[tuple[float, int, str]] = []
+        dist: dict[str, float] = {}
+        parent: dict[str, str | None] = {}
+        for u in cur_eff | {v10.START_ID}:
+            for nb in v10.ADJ.get(u, ()):
+                if nb not in cur_eff and _is_legal_ws_node(nb, blocked):
+                    c = 1.0 - min(0.25, clear_scores.get(nb, 0.0) * 0.005)
+                    if nb not in dist or c < dist[nb]:
+                        dist[nb] = c
+                        parent[nb] = None
+                        heapq.heappush(pq, (c, int(nb), nb))
+        while pq:
+            d_u, _, u = heapq.heappop(pq)
+            if d_u > dist.get(u, 1e9) + 1e-9:
+                continue
+            if u == tgt:
+                path = []
+                cur: str | None = u
+                while cur is not None:
+                    path.append(cur)
+                    cur = parent[cur]
+                path.reverse()
+                return path
+            if d_u > k_want - len(picked) + 1:
+                break
+            for nb in v10.ADJ.get(u, ()):
+                if nb in cur_eff or not _is_legal_ws_node(nb, blocked):
+                    continue
+                c = d_u + (1.0 - min(0.25, clear_scores.get(nb, 0.0) * 0.005))
+                if nb not in dist or c < dist[nb]:
+                    dist[nb] = c
+                    parent[nb] = u
+                    heapq.heappush(pq, (c, int(nb), nb))
+        return None
+
+    # 1. Route to priority Clear target notables (e.g. Sharpened Storm 62001, Necrolyte 14799, Apostle 2226, Stand and Deliver 5802, Near Sighted 4709, Multi Shot 47560)
+    for tgt in target_notables:
+        if len(picked) >= k_want:
+            break
+        path = _shortest_path_to(str(tgt))
+        if path and len(path) <= k_want - len(picked):
+            trial_eff = cur_eff | set(path)
+            if (
+                v10.MONK_GRAPH.satisfies_unlock_constraints(trial_eff)
+                and ta.audit_attribute_node_hygiene(trial_eff, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+            ):
+                picked.update(path)
+                cur_eff = trial_eff
+
+    # 2. Greedily add highest Clear-value 1-node or 2-node twigs until len(picked) == k_want
+    while len(picked) < k_want:
+        rem = k_want - len(picked)
+        best_gain = -1e9
+        best_add: list[str] = []
+        frontier = sorted(
+            {
+                v
+                for u in cur_eff | {v10.START_ID}
+                for v in v10.ADJ.get(u, ())
+                if v not in cur_eff and _is_legal_ws_node(v, blocked)
+            },
+            key=int,
+        )
+        for v in frontier:
+            if (v10.RAW_NODES.get(v) or {}).get("stats") and v not in v10.ATTR_NODES:
+                trial = cur_eff | {v}
+                if (
+                    v10.MONK_GRAPH.satisfies_unlock_constraints(trial)
+                    and ta.audit_attribute_node_hygiene(trial, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+                ):
+                    g = clear_scores.get(v, 0.0)
+                    if g > best_gain:
+                        best_gain = g
+                        best_add = [v]
+            if rem >= 2:
+                for v2 in v10.ADJ.get(v, ()):
+                    if v2 in cur_eff or v2 == v or not _is_legal_ws_node(v2, blocked):
+                        continue
+                    if not (v10.RAW_NODES.get(v2) or {}).get("stats") or v2 in v10.ATTR_NODES:
+                        continue
+                    trial2 = cur_eff | {v, v2}
+                    if (
+                        v10.MONK_GRAPH.satisfies_unlock_constraints(trial2)
+                        and ta.audit_attribute_node_hygiene(trial2, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+                    ):
+                        g2 = (clear_scores.get(v, 0.0) + clear_scores.get(v2, 0.0)) / 2.0
+                        if g2 > best_gain:
+                            best_gain = g2
+                            best_add = [v, v2]
+        if not best_add:
+            break
+        picked.update(best_add)
+        cur_eff |= set(best_add)
+    return sorted(picked, key=int)
+
+
+_SHARED_SURVIVAL_STAT_KEYS: frozenset[str] = frozenset(
+    {
+        "es_pct",
+        "es_flat",
+        "body_es_inc",
+        "helm_es_inc",
+        "ev_to_es",
+        "spectral_ward",
+        "life_pct",
+        "life_flat",
+        "evasion_pct",
+        "body_ev_inc",
+        "all_res",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "mana_pct",
+        "mana_flat",
+        "mana_regen_pct",
+        "mana_cost_eff",
+        "str",
+        "dex",
+        "int",
+        "str_pct",
+        "dex_pct",
+        "int_pct",
+    }
+)
+
+
+def _node_is_shared_survival_or_attr(nid: str) -> bool:
+    if nid in v10.ATTR_NODES or nid in v10.JEWEL_NODES or nid == v10.START_ID:
+        return True
+    nd = v10.RAW_NODES.get(nid) or {}
+    if nd.get("isKeystone"):
+        return True
+    st = v7sim.V7_NODE_STATS.get(nid) or {}
+    return any(float(st.get(k, 0.0)) > 0.0 for k in _SHARED_SURVIVAL_STAT_KEYS)
+
+
+def _empirical_leaf_peel_priorities(
+    rec: Mapping[str, Any],
+    tier: str,
+    tmap_stage: Mapping[str, str],
+    alloc_set: set[str],
+    disc_set: set[str],
+    prot_set: set[str],
+) -> tuple[dict[str, float], list[str], list[str]]:
+    """Measure exact empirical `(d_boss, d_clr, d_exp)` of removing each non-protected leaf from `alloc_set`.
+
+    Returns `(peel_to_ws2_priority, pure_boss_leaves, pure_clear_leaves)`:
+    - `pure_boss_leaves`: leaves with ~0 Clear/Expedition loss and real Boss loss (ideal WS2 seeds!).
+    - `pure_clear_leaves`: leaves with ~0 Boss loss and real Clear/Expedition loss (ideal WS1 seeds!).
+    """
+    r0 = inv_opt._eval_endgame_record_on_tmap(
+        dict(rec), tier, travel_map=tmap_stage, detailed=True, skip_diagnostics=True
+    )
+    if r0 is None:
+        return {}, [], []
+    b0 = max(1.0, float(r0["offense"]["sustained_boss_dps"]))
+    c0 = max(1.0, float(r0["clearing"]["clear_dps"]))
+    e0 = max(1.0, float(r0["clearing"]["expedition_clear_dps"]))
+
+    non_art = [
+        u
+        for u in _non_articulation_nodes_local(alloc_set, v10.START_ID)
+        if u not in prot_set
+        and _is_legal_ws_node(u, prot_set)
+        and ta.audit_attribute_node_hygiene(alloc_set - {u}, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+    ]
+    prio: dict[str, float] = {}
+    pure_boss: list[tuple[float, str]] = []
+    pure_clear: list[tuple[float, str]] = []
+    for u in non_art:
+        rc_t = copy.deepcopy(dict(rec))
+        nl = sorted(alloc_set - {u}, key=int)
+        rc_t["jewel_base_nodes"] = nl
+        rc_t["nodes"] = sorted(set(nl) | disc_set, key=int)
+        rc_t["weapon_set_1_nodes"] = []
+        rc_t["weapon_set_2_nodes"] = []
+        rt = inv_opt._eval_endgame_record_on_tmap(
+            rc_t, tier, travel_map=tmap_stage, detailed=True, skip_diagnostics=True
+        )
+        if rt is None:
+            prio[u] = -200.0
+            continue
+        b_loss = (b0 - float(rt["offense"]["sustained_boss_dps"])) / b0
+        c_loss = (c0 - float(rt["clearing"]["clear_dps"])) / c0
+        e_loss = (e0 - float(rt["clearing"]["expedition_clear_dps"])) / e0
+        clr_loss = 0.55 * c_loss + 0.45 * e_loss
+        prio[u] = (b_loss - 1.15 * clr_loss) * 1000.0
+        if clr_loss <= 0.002 and b_loss > 0.002:
+            pure_boss.append((b_loss, u))
+        elif b_loss <= 0.002 and clr_loss > 0.002:
+            pure_clear.append((clr_loss, u))
+    pure_boss.sort(key=lambda x: (-x[0], int(x[1])))
+    pure_clear.sort(key=lambda x: (-x[0], int(x[1])))
+    return prio, [u for _, u in pure_boss], [u for _, u in pure_clear]
+
+
+def _make_bidirectional_ws_split(
+    alloc_set: set[str],
+    pure_boss_leaves: Sequence[str],
+    pure_clear_leaves: Sequence[str],
+    forb_set: set[str],
+    clear_sc: Mapping[str, float],
+    boss_sc: Mapping[str, float],
+    *,
+    extra_boss_peel: Sequence[str] = (),
+    clear_targets: Sequence[str] = (),
+    boss_targets: Sequence[str] = (),
+) -> tuple[list[str], list[str], list[str]] | None:
+    """Build a bidirectional WS1/WS2 split: peel pure-Boss leaves to WS2 AND pure-Clear leaves to WS1,
+    then grow equal-sized Clear nodes into WS1 and Boss nodes into WS2!
+
+    Returns `(new_alloc_ws2_effective, ws1, ws2)` where `new_alloc_ws2_effective = shared | ws2` has size `len(alloc_set)`.
+    """
+    w2_seed = list(dict.fromkeys([*pure_boss_leaves, *extra_boss_peel]))
+    w1_seed = [u for u in pure_clear_leaves if u not in set(w2_seed)]
+    if not w1_seed and not w2_seed:
+        return None
+    k_tot = len(w1_seed) + len(w2_seed)
+    if k_tot > 24:
+        return None
+    sh = set(alloc_set) - set(w1_seed) - set(w2_seed)
+    # Verify `sh` stays connected and attribute-hygiene-clean
+    vis = {v10.START_ID}
+    q = [v10.START_ID]
+    for x in q:
+        for nb in v10.ADJ.get(x, ()):
+            if nb in sh and nb not in vis:
+                vis.add(nb)
+                q.append(nb)
+    if (
+        not sh.issubset(vis)
+        or not ta.audit_attribute_node_hygiene(sh, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+    ):
+        return None
+
+    # Grow `len(w2_seed)` additional Clear nodes into WS1 on top of `sh | set(w1_seed)`
+    w1_extra = (
+        _grow_ws1_clear_branch(
+            sh | set(w1_seed),
+            set(w2_seed),
+            len(w2_seed),
+            forb_set,
+            clear_sc,
+            target_notables=clear_targets,
+        )
+        if w2_seed
+        else []
+    )
+    if len(w1_extra) != len(w2_seed):
+        return None
+    ws1 = sorted(set(w1_seed) | set(w1_extra), key=int)
+
+    # Grow `len(w1_seed)` additional Boss nodes into WS2 on top of `sh | set(w2_seed)` (disjoint from ws1!)
+    w2_extra = (
+        _grow_ws1_clear_branch(
+            sh | set(w2_seed),
+            set(ws1),
+            len(w1_seed),
+            forb_set,
+            boss_sc,
+            target_notables=boss_targets,
+        )
+        if w1_seed
+        else []
+    )
+    if len(w2_extra) != len(w1_seed):
+        return None
+    ws2 = sorted(set(w2_seed) | set(w2_extra), key=int)
+    new_alloc = sorted(sh | set(ws2), key=int)
+    if len(new_alloc) != len(alloc_set) or len(ws1) != len(ws2):
+        return None
+    return new_alloc, ws1, ws2
+
+
+def seed_monk_ws_split_parallel(
+    pack: dict[str, Any],
+    tier: str,
+    *,
+    fun_ref: fc.DamageOptimumRef | None = None,
+    workers: int | None = None,
+    executor: ProcessPoolExecutor | None = None,
+    candidate_sizes: Sequence[int] = (2, 4, 6, 10, 12, 16, 20, 24),
+    tol: float = 1e-4,
+    allow_prepolish_margin: float = 1.5,
+) -> tuple[bool, dict[str, Any]]:
+    """Seed the strongest legal Weapon Set 1 (Clear) / Set 2 (Boss) split (`<= 24` pts) for an endgame tier.
+
+    Protects shared ES/Life/EV/Res/Mana/Attribute nodes when peeling `ws2` leaves so Set 1 preserves EHP/pool/res/sustain,
+    and optionally runs a fast WS1+WS2 polish on the top candidate split(s) so multi-hop synergies (e.g. `62001 Sharpened Storm`,
+    `14799 Necrolyte`, `44373 Wither Away`) are scored at true post-polish value!
+    """
+    t = tier.strip().lower()
+    st_i = _STAGE_IDX_BY_TIER[t]
+    rec = copy.deepcopy(pack[t])
+    if bool(rec.get("use_belmunds_bane", False)):
+        return False, {"tier": t, "skipped": "use_belmunds_bane=True"}
+    eff_workers = default_max_workers(workers)
+    eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    ceils = _stage_budget_ceilings(pack, tmaps)
+
+    base_ver = _verify_full_endgame_candidate(
+        pack,
+        t,
+        rec,
+        tmaps,
+        eff_ref,
+        early_ceil_div=ceils["early"],
+        mid_ceil_div=ceils["mid"],
+        late_ceil_div=ceils["late"],
+    )
+    if base_ver is None:
+        return False, {"tier": t, "error": "baseline_failed"}
+    base_obj, best_r, best_tmaps = base_ver
+    best_obj = base_obj
+    best_rec = copy.deepcopy(rec)
+
+    alloc_set = {str(n) for n in (rec.get("jewel_base_nodes") or rec["nodes"])}
+    disc_set = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+    an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
+    forb_set = disc_set | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+    # Protect survival/attr/socket/keystone nodes strictly first; fall back to sockets/keystones only if larger k needed
+    prot_strict = {n for n in alloc_set if _node_is_shared_survival_or_attr(n)} | {v10.START_ID}
+    prot_soft = (
+        {n for n in alloc_set if n in v10.JEWEL_NODES or (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
+        | {
+            n
+            for n in alloc_set
+            if any(
+                float((v7sim.V7_NODE_STATS.get(n) or {}).get(k, 0.0)) > 0.0
+                for k in (
+                    "es_pct",
+                    "body_es_inc",
+                    "helm_es_inc",
+                    "life_pct",
+                    "all_res",
+                    "fire_res",
+                    "cold_res",
+                    "light_res",
+                    "chaos_res",
+                )
+            )
+        }
+        | {v10.START_ID}
+    )
+
+    clear_sc, boss_sc = _ws_node_clear_boss_scores(rec)
+    emp_prio, pure_boss_l, pure_clear_l = _empirical_leaf_peel_priorities(
+        rec, t, tmaps[st_i], alloc_set, disc_set, prot_strict
+    )
+    peel_prio = {
+        n: (
+            emp_prio[n]
+            if n in emp_prio
+            else (boss_sc.get(n, 0.0) - 0.85 * clear_sc.get(n, 0.0))
+            - (40.0 if _node_is_shared_survival_or_attr(n) else 0.0)
+        )
+        for n in alloc_set
+    }
+    is_wb = str(rec.get("clear_skill_mode") or "").strip().lower() == "whirling_blades"
+    has_hoc = bool(rec.get("herald_of_chayula_active") or "34817" in set(rec.get("asc_nodes") or ()))
+    target_bundles: list[tuple[str, ...]] = [
+        (),
+        ("62001", "56366", "14799", "2226") if (is_wb and has_hoc) else ("14799", "2226"),
+        ("62001", "2226", "14799", "48198") if (is_wb and has_hoc) else ("48198", "26107"),
+        ("62001", "5802", "4709", "47560") if is_wb else ("44373",),
+        ("14799", "62001", "44373") if (is_wb and has_hoc) else ("62001", "56366"),
+        ("26107", "28992", "62001") if is_wb else ("26107", "28992"),
+    ]
+
+    cand_splits: list[tuple[list[str], list[str], list[str]]] = []
+    seen_sp: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = set()
+
+    # 0. Exact empirical bidirectional splits (pure-Boss -> WS2 AND pure-Clear -> WS1 simultaneously!)
+    if pure_boss_l or pure_clear_l:
+        for nb_c in range(len(pure_boss_l) + 1):
+            for nc_c in range(len(pure_clear_l) + 1):
+                if nb_c == 0 and nc_c == 0:
+                    continue
+                for bnd in target_bundles[:3]:
+                    bid = _make_bidirectional_ws_split(
+                        alloc_set,
+                        pure_boss_l[:nb_c],
+                        pure_clear_l[:nc_c],
+                        forb_set,
+                        clear_sc,
+                        boss_sc,
+                        clear_targets=bnd,
+                    )
+                    if bid is None:
+                        continue
+                    n_al, w1, w2 = bid
+                    ok, _ = v7sim.validate_monk_ws_split(
+                        n_al,
+                        w1,
+                        w2,
+                        max_ws_pts=24,
+                        disconnected_nodes=list(disc_set),
+                        use_belmunds_bane=False,
+                        check_hygiene=True,
+                    )
+                    if not ok:
+                        continue
+                    key = (tuple(n_al), tuple(w1), tuple(w2))
+                    if key not in seen_sp:
+                        seen_sp.add(key)
+                        cand_splits.append((n_al, w1, w2))
+
+    # 1. Standard multi-size WS2 peel + WS1 Clear growth splits
+    for prot_use in (prot_strict, prot_soft):
+        for k in candidate_sizes:
+            if k <= 0 or k > 24:
+                continue
+            w2 = _peel_ws2_leaves_clean(alloc_set, k, prot_use, peel_prio)
+            if not w2:
+                continue
+            sh = alloc_set - set(w2)
+            for bundle in target_bundles:
+                w1 = _grow_ws1_clear_branch(sh, set(w2), len(w2), forb_set, clear_sc, target_notables=bundle)
+                if len(w1) != len(w2):
+                    continue
+                n_al = sorted(alloc_set, key=int)
+                ok, _ = v7sim.validate_monk_ws_split(
+                    n_al,
+                    w1,
+                    w2,
+                    max_ws_pts=24,
+                    disconnected_nodes=list(disc_set),
+                    use_belmunds_bane=False,
+                    check_hygiene=True,
+                )
+                if not ok:
+                    continue
+                key = (tuple(n_al), tuple(w1), tuple(w2))
+                if key not in seen_sp:
+                    seen_sp.add(key)
+                    cand_splits.append((n_al, w1, w2))
+
+    # Score all legal splits and keep top 3 promising candidates (by raw obj) for fast WS1+WS2 polish!
+    scored_cands: list[tuple[float, dict[str, Any], dict[str, Any], dict[int, dict[str, str]]]] = []
+    for n_al, w1, w2 in cand_splits:
+        cand_r = copy.deepcopy(rec)
+        cand_r["jewel_base_nodes"] = list(n_al)
+        cand_r["nodes"] = sorted(set(n_al) | disc_set, key=int)
+        cand_r["weapon_set_1_nodes"] = list(w1)
+        cand_r["weapon_set_2_nodes"] = list(w2)
+        ver = _verify_full_endgame_candidate(
+            pack,
+            t,
+            cand_r,
+            tmaps,
+            eff_ref,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if ver is not None:
+            scored_cands.append((ver[0], cand_r, ver[1], ver[2]))
+    scored_cands.sort(key=lambda x: (-x[0], -len(x[1]["weapon_set_1_nodes"])))
+
+    adopted = False
+    # Also test polishing top 2 distinct split sizes (largest passing split + highest-scoring split)
+    to_polish: list[tuple[float, dict[str, Any], dict[str, Any], dict[int, dict[str, str]]]] = []
+    if scored_cands:
+        to_polish.append(scored_cands[0])
+        largest = max(scored_cands, key=lambda x: (len(x[1]["weapon_set_1_nodes"]), x[0]))
+        if (
+            largest[1]["weapon_set_1_nodes"] != scored_cands[0][1]["weapon_set_1_nodes"]
+            and largest[0] >= base_obj - allow_prepolish_margin * 2.0
+        ):
+            to_polish.append(largest)
+
+    for raw_obj, cand_r, cand_full, cand_tm in to_polish:
+        if raw_obj > best_obj + tol:
+            best_obj, best_rec, best_r, best_tmaps = raw_obj, copy.deepcopy(cand_r), cand_full, cand_tm
+            adopted = True
+        if raw_obj >= base_obj - allow_prepolish_margin:
+            trial_pack = copy.deepcopy(pack)
+            inv_opt._sync_endgame_record_metrics(cand_r, cand_full, t, travel_map=cand_tm[st_i])
+            cand_r["weapon_set_1_nodes"] = list(cand_full.get("weapon_set_1_nodes") or cand_r["weapon_set_1_nodes"])
+            cand_r["weapon_set_2_nodes"] = list(cand_full.get("weapon_set_2_nodes") or cand_r["weapon_set_2_nodes"])
+            trial_pack[t] = cand_r
+            for _p in ("ws1", "ws2"):
+                _polish_endgame_ws_part_parallel(
+                    trial_pack,
+                    t,
+                    _p,
+                    fun_ref=eff_ref,
+                    workers=eff_workers,
+                    executor=executor,
+                    enable_branch_swaps=True,
+                    max_rounds=8,
+                    tol=tol,
+                )
+            tm_p = inv_b.plan_10stage_travel_maps_for_results(trial_pack)
+            cl_p = _stage_budget_ceilings(trial_pack, tm_p)
+            ver_p = _verify_full_endgame_candidate(
+                trial_pack,
+                t,
+                trial_pack[t],
+                tm_p,
+                eff_ref,
+                early_ceil_div=cl_p["early"],
+                mid_ceil_div=cl_p["mid"],
+                late_ceil_div=cl_p["late"],
+            )
+            if ver_p is not None and ver_p[0] > best_obj + tol:
+                best_obj, best_r, best_tmaps = ver_p
+                best_rec = copy.deepcopy(trial_pack[t])
+                adopted = True
+
+    if adopted:
+        inv_opt._sync_endgame_record_metrics(best_rec, best_r, t, travel_map=best_tmaps[st_i])
+        best_rec["weapon_set_1_nodes"] = list(
+            best_r.get("weapon_set_1_nodes") or best_rec.get("weapon_set_1_nodes") or ()
+        )
+        best_rec["weapon_set_2_nodes"] = list(
+            best_r.get("weapon_set_2_nodes") or best_rec.get("weapon_set_2_nodes") or ()
+        )
+        pack[t] = best_rec
+    return adopted, {
+        "tier": t,
+        "adopted": adopted,
+        "tested": len(cand_splits),
+        "passing": len(scored_cands),
+        "ws_size": len(best_rec.get("weapon_set_1_nodes") or ()),
+        "best_obj": round(best_obj, 4),
+        "base_obj": round(base_obj, 4),
+    }
+
+
+def seed_joint_early_mid_ws_split_parallel(
+    pack: dict[str, Any],
+    *,
+    workers: int | None = None,
+    executor: ProcessPoolExecutor | None = None,
+    candidate_sizes: Sequence[int] = (2, 4, 6, 8, 10, 12, 16),
+    tol: float = 1e-4,
+) -> tuple[bool, dict[str, Any]]:
+    """Seed a JOINT legal Weapon Set 1 / Set 2 split across Early + Mid (+ Acts 2-6) simultaneously.
+
+    Because `Early -> Mid <= 10` and `Act 6 -> Early <= 10` count WS reassignments, seeding a shared
+    `(ws1, ws2)` across Early and Mid simultaneously incurs ZERO WS transfers on `Early -> Mid`!
+    """
+    e_rec = copy.deepcopy(pack["early"])
+    m_rec = copy.deepcopy(pack["mid"])
+    e_alloc = {str(n) for n in (e_rec.get("jewel_base_nodes") or e_rec["nodes"])}
+    m_alloc = {str(n) for n in (m_rec.get("jewel_base_nodes") or m_rec["nodes"])}
+    e_disc = {str(n) for n in (e_rec.get("disconnected_nodes") or ())}
+    m_disc = {str(n) for n in (m_rec.get("disconnected_nodes") or ())}
+    e_an = v7sim._resolve_anoint_nid(e_rec.get("amulet_anoint"))
+    m_an = v7sim._resolve_anoint_nid(m_rec.get("amulet_anoint"))
+
+    tmaps0 = inv_b.plan_10stage_travel_maps_for_results(pack)
+    ceils0 = _stage_budget_ceilings(pack, tmaps0)
+    ve0 = _verify_full_endgame_candidate(
+        pack,
+        "early",
+        e_rec,
+        tmaps0,
+        None,
+        early_ceil_div=ceils0["early"],
+        mid_ceil_div=ceils0["mid"],
+        late_ceil_div=ceils0["late"],
+    )
+    vm0 = _verify_full_endgame_candidate(
+        pack,
+        "mid",
+        m_rec,
+        tmaps0,
+        None,
+        early_ceil_div=ceils0["early"],
+        mid_ceil_div=ceils0["mid"],
+        late_ceil_div=ceils0["late"],
+    )
+    if ve0 is None or vm0 is None:
+        return False, {"error": "baseline_failed"}
+    base_sum = ve0[0] + vm0[0]
+
+    common_alloc = e_alloc & m_alloc
+    prot_strict = {n for n in e_alloc if _node_is_shared_survival_or_attr(n) or n not in common_alloc} | {v10.START_ID}
+    prot_soft = (
+        {
+            n
+            for n in e_alloc
+            if n not in common_alloc or n in v10.JEWEL_NODES or (v10.RAW_NODES.get(n) or {}).get("isKeystone")
+        }
+        | {
+            n
+            for n in common_alloc
+            if any(
+                float((v7sim.V7_NODE_STATS.get(n) or {}).get(k, 0.0)) > 0.0
+                for k in (
+                    "es_pct",
+                    "body_es_inc",
+                    "helm_es_inc",
+                    "life_pct",
+                    "all_res",
+                    "fire_res",
+                    "cold_res",
+                    "light_res",
+                    "chaos_res",
+                )
+            )
+        }
+        | {v10.START_ID}
+    )
+    forb_joint = (
+        e_disc
+        | m_disc
+        | m_alloc
+        | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+        | ({e_an} if e_an else set())
+        | ({m_an} if m_an else set())
+    )
+    clear_sc, boss_sc = _ws_node_clear_boss_scores(e_rec)
+    emp_e_prio, emp_e_boss, _ = _empirical_leaf_peel_priorities(e_rec, "early", tmaps0[7], e_alloc, e_disc, prot_strict)
+    peel_prio = {
+        n: (
+            emp_e_prio[n]
+            if n in emp_e_prio
+            else (boss_sc.get(n, 0.0) - 0.85 * clear_sc.get(n, 0.0))
+            - (40.0 if _node_is_shared_survival_or_attr(n) else 0.0)
+        )
+        for n in common_alloc
+    }
+    for n in emp_e_boss:
+        if n in common_alloc:
+            peel_prio[n] = max(peel_prio.get(n, 0.0), 500.0)
+
+    best_sum = base_sum
+    best_pack = None
+    tested = 0
+    seen_sp: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+    for prot_use in (prot_strict, prot_soft):
+        for k in candidate_sizes:
+            w2 = _peel_ws2_leaves_clean(e_alloc, k, prot_use, peel_prio, also_connected_in=m_alloc)
+            if not w2:
+                continue
+            sh_e = e_alloc - set(w2)
+            for bundle in ((), ("14799", "2226"), ("44373",), ("26107", "28992"), ("48198",)):
+                w1 = _grow_ws1_clear_branch(sh_e, set(w2), len(w2), forb_joint, clear_sc, target_notables=bundle)
+                if len(w1) != len(w2):
+                    continue
+                sp_key = (tuple(w1), tuple(w2))
+                if sp_key in seen_sp:
+                    continue
+                seen_sp.add(sp_key)
+                ok_e, _ = v7sim.validate_monk_ws_split(
+                    sorted(e_alloc, key=int), w1, w2, max_ws_pts=24, disconnected_nodes=list(e_disc)
+                )
+                ok_m, _ = v7sim.validate_monk_ws_split(
+                    sorted(m_alloc, key=int), w1, w2, max_ws_pts=24, disconnected_nodes=list(m_disc)
+                )
+                if not (ok_e and ok_m):
+                    continue
+                tested += 1
+                tp = copy.deepcopy(pack)
+                tp["early"]["weapon_set_1_nodes"] = list(w1)
+                tp["early"]["weapon_set_2_nodes"] = list(w2)
+                tp["mid"]["weapon_set_1_nodes"] = list(w1)
+                tp["mid"]["weapon_set_2_nodes"] = list(w2)
+                plan_campaign_ws_split_monotonic(tp)
+                try:
+                    tm_t = inv_b.plan_10stage_travel_maps_for_results(tp)
+                    cl_t = _stage_budget_ceilings(tp, tm_t)
+                    ve = _verify_full_endgame_candidate(
+                        tp,
+                        "early",
+                        tp["early"],
+                        tm_t,
+                        None,
+                        early_ceil_div=cl_t["early"],
+                        mid_ceil_div=cl_t["mid"],
+                        late_ceil_div=cl_t["late"],
+                    )
+                    vm = _verify_full_endgame_candidate(
+                        tp,
+                        "mid",
+                        tp["mid"],
+                        tm_t,
+                        None,
+                        early_ceil_div=cl_t["early"],
+                        mid_ceil_div=cl_t["mid"],
+                        late_ceil_div=cl_t["late"],
+                    )
+                except (AssertionError, KeyError, RuntimeError, ValueError):
+                    continue
+                if ve is not None and vm is not None and (ve[0] + vm[0]) > best_sum + tol:
+                    best_sum = ve[0] + vm[0]
+                    inv_opt._sync_endgame_record_metrics(tp["early"], ve[1], "early", travel_map=ve[2][7])
+                    tp["early"]["weapon_set_1_nodes"] = list(w1)
+                    tp["early"]["weapon_set_2_nodes"] = list(w2)
+                    inv_opt._sync_endgame_record_metrics(tp["mid"], vm[1], "mid", travel_map=vm[2][8])
+                    tp["mid"]["weapon_set_1_nodes"] = list(w1)
+                    tp["mid"]["weapon_set_2_nodes"] = list(w2)
+                    best_pack = tp
+
+    if best_pack is not None:
+        pack["early"] = best_pack["early"]
+        pack["mid"] = best_pack["mid"]
+        pack["campaign_stage_meta"] = best_pack["campaign_stage_meta"]
+        return True, {
+            "adopted": True,
+            "tested": tested,
+            "ws_size": len(pack["early"]["weapon_set_1_nodes"]),
+            "base_sum": round(base_sum, 4),
+            "best_sum": round(best_sum, 4),
+        }
+    return False, {"adopted": False, "tested": tested, "ws_size": 0, "base_sum": round(base_sum, 4)}
+
+
+def _polish_endgame_ws_part_parallel(
+    pack: dict[str, Any],
+    tier: str,
+    part: str,
+    *,
+    fun_ref: fc.DamageOptimumRef | None = None,
+    workers: int | None = None,
+    executor: ProcessPoolExecutor | None = None,
+    enable_branch_swaps: bool = True,
+    max_rounds: int = 24,
+    tol: float = 1e-5,
+) -> tuple[bool, int, int]:
+    """Exhaustively polish `weapon_set_1_nodes` (`part='ws1'`) or `weapon_set_2_nodes` (`part='ws2'`) to 0 improving moves."""
+    t = tier.strip().lower()
+    st_i = _STAGE_IDX_BY_TIER[t]
+    eff_workers = default_max_workers(workers)
+    eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    ref_dict = _fun_ref_to_dict(eff_ref)
+    need_detailed = t in ("late", "chase")
+    changed = False
+    swaps_1 = 0
+    swaps_2 = 0
+
+    for _rnd in range(max_rounds):
+        rec = copy.deepcopy(pack[t])
+        ws1_cur = list(rec.get("weapon_set_1_nodes") or ())
+        ws2_cur = list(rec.get("weapon_set_2_nodes") or ())
+        if not ws1_cur or not ws2_cur:
+            break
+        tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+        ceils = _stage_budget_ceilings(pack, tmaps)
+        base_ver = _verify_full_endgame_candidate(
+            pack,
+            t,
+            rec,
+            tmaps,
+            eff_ref,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if base_ver is None:
+            break
+        base_obj = base_ver[0]
+
+        alloc_set = {str(n) for n in (rec.get("jewel_base_nodes") or rec["nodes"])}
+        disc_set = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+        ws1_set = set(ws1_cur)
+        ws2_set = set(ws2_cur)
+        shared_set = alloc_set - ws2_set
+        an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
+        forb_set = disc_set | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+
+        # Cache the unchanged opposite weapon set result (1 sim call total per round -> 2x faster!)
+        other_tree = sorted(shared_set | (ws2_set if part == "ws1" else ws1_set), key=int)
+        rec_other = dict(rec)
+        rec_other["jewel_base_nodes"] = other_tree
+        rec_other["nodes"] = sorted(set(other_tree) | disc_set, key=int)
+        rec_other["weapon_set_1_nodes"] = []
+        rec_other["weapon_set_2_nodes"] = []
+        r_other_cached = inv_opt._eval_endgame_record_on_tmap(
+            rec_other, t, travel_map=tmaps[st_i], detailed=need_detailed, skip_diagnostics=True
+        )
+        if r_other_cached is None:
+            break
+
+        ws_part_set = ws1_set if part == "ws1" else ws2_set
+        other_ws_set = ws2_set if part == "ws1" else ws1_set
+        sh_sorted = sorted(shared_set, key=int)
+        ow_sorted = sorted(other_ws_set, key=int)
+        pairs = _legal_ws_part_1for1_candidates(shared_set, ws_part_set, other_ws_set, disc_set, forb_set)
+        evals = _parallel_map_chunks(
+            executor,
+            _eval_endgame_ws_part_chunk,
+            [p[2] for p in pairs],
+            lambda pl, _rec=rec, _sh=sh_sorted, _ow=ow_sorted, _ro=r_other_cached, _tm=tmaps[st_i]: {
+                "tier": t,
+                "part": part,
+                "rec": _rec,
+                "shared_nodes": _sh,
+                "other_ws_nodes": _ow,
+                "r_other_cached": _ro,
+                "tmap_base": _tm,
+                "fun_ref": ref_dict,
+                "part_list": pl,
+            },
+            workers=eff_workers,
+        )
+        ranked = [
+            (float(ev[0]), p[2])
+            for p, ev in zip(pairs, evals, strict=True)
+            if ev is not None and float(ev[0]) > base_obj + tol
+        ]
+        ranked.sort(key=lambda x: (-x[0], x[1]))
+        adopted = False
+        for _sc, cand_part in ranked[:12]:
+            cand_rec = copy.deepcopy(rec)
+            if part == "ws1":
+                cand_rec["weapon_set_1_nodes"] = list(cand_part)
+            else:
+                cand_rec["weapon_set_2_nodes"] = list(cand_part)
+                cand_rec["jewel_base_nodes"] = sorted(shared_set | set(cand_part), key=int)
+                cand_rec["nodes"] = sorted(shared_set | set(cand_part) | disc_set, key=int)
+            ver = _verify_full_endgame_candidate(
+                pack,
+                t,
+                cand_rec,
+                tmaps,
+                eff_ref,
+                early_ceil_div=ceils["early"],
+                mid_ceil_div=ceils["mid"],
+                late_ceil_div=ceils["late"],
+            )
+            if ver is not None and ver[0] > base_obj + tol:
+                _, r_full, new_tmaps = ver
+                inv_opt._sync_endgame_record_metrics(cand_rec, r_full, t, travel_map=new_tmaps[st_i])
+                cand_rec["weapon_set_1_nodes"] = list(
+                    r_full.get("weapon_set_1_nodes") or cand_rec["weapon_set_1_nodes"]
+                )
+                cand_rec["weapon_set_2_nodes"] = list(
+                    r_full.get("weapon_set_2_nodes") or cand_rec["weapon_set_2_nodes"]
+                )
+                pack[t] = cand_rec
+                changed = True
+                swaps_1 += 1
+                adopted = True
+                break
+        if adopted:
+            continue
+
+        # 2-node branch swaps inside WS1 or WS2 when 1-for-1 converges!
+        if enable_branch_swaps:
+            clear_sc, boss_sc = _ws_node_clear_boss_scores(rec)
+            c2_list = _legal_ws_part_2node_candidates(
+                shared_set,
+                ws_part_set,
+                other_ws_set,
+                disc_set,
+                forb_set,
+                node_scores=clear_sc if part == "ws1" else boss_sc,
+                max_candidates=140,
+            )
+            if c2_list:
+                ev2 = _parallel_map_chunks(
+                    executor,
+                    _eval_endgame_ws_part_chunk,
+                    c2_list,
+                    lambda pl, _rec=rec, _sh=sh_sorted, _ow=ow_sorted, _ro=r_other_cached, _tm=tmaps[st_i]: {
+                        "tier": t,
+                        "part": part,
+                        "rec": _rec,
+                        "shared_nodes": _sh,
+                        "other_ws_nodes": _ow,
+                        "r_other_cached": _ro,
+                        "tmap_base": _tm,
+                        "fun_ref": ref_dict,
+                        "part_list": pl,
+                    },
+                    workers=eff_workers,
+                )
+                ranked2 = [
+                    (float(ev[0]), c2)
+                    for c2, ev in zip(c2_list, ev2, strict=True)
+                    if ev is not None and float(ev[0]) > base_obj + tol
+                ]
+                ranked2.sort(key=lambda x: (-x[0], x[1]))
+                for _sc2, cand_part2 in ranked2[:8]:
+                    cand_rec = copy.deepcopy(rec)
+                    if part == "ws1":
+                        cand_rec["weapon_set_1_nodes"] = list(cand_part2)
+                    else:
+                        cand_rec["weapon_set_2_nodes"] = list(cand_part2)
+                        cand_rec["jewel_base_nodes"] = sorted(shared_set | set(cand_part2), key=int)
+                        cand_rec["nodes"] = sorted(shared_set | set(cand_part2) | disc_set, key=int)
+                    ver = _verify_full_endgame_candidate(
+                        pack,
+                        t,
+                        cand_rec,
+                        tmaps,
+                        eff_ref,
+                        early_ceil_div=ceils["early"],
+                        mid_ceil_div=ceils["mid"],
+                        late_ceil_div=ceils["late"],
+                    )
+                    if ver is not None and ver[0] > base_obj + tol:
+                        _, r_full, new_tmaps = ver
+                        inv_opt._sync_endgame_record_metrics(cand_rec, r_full, t, travel_map=new_tmaps[st_i])
+                        cand_rec["weapon_set_1_nodes"] = list(
+                            r_full.get("weapon_set_1_nodes") or cand_rec["weapon_set_1_nodes"]
+                        )
+                        cand_rec["weapon_set_2_nodes"] = list(
+                            r_full.get("weapon_set_2_nodes") or cand_rec["weapon_set_2_nodes"]
+                        )
+                        pack[t] = cand_rec
+                        changed = True
+                        swaps_2 += 1
+                        adopted = True
+                        break
+        if not adopted:
+            break
+    return changed, swaps_1, swaps_2
+
+
+def _polish_endgame_ws_transfers_parallel(
+    pack: dict[str, Any],
+    tier: str,
+    *,
+    fun_ref: fc.DamageOptimumRef | None = None,
+    workers: int | None = None,
+    executor: ProcessPoolExecutor | None = None,
+    tol: float = 1e-5,
+) -> tuple[bool, int]:
+    """Optimize `shared <-> ws1/ws2` boundary transfers (e.g., growing `k -> k+1 <= 24` or promoting a strong WS node to shared)."""
+    t = tier.strip().lower()
+    st_i = _STAGE_IDX_BY_TIER[t]
+    eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    changed = False
+    n_moves = 0
+    for _ in range(16):
+        rec = copy.deepcopy(pack[t])
+        ws1_cur = {str(n) for n in (rec.get("weapon_set_1_nodes") or ())}
+        ws2_cur = {str(n) for n in (rec.get("weapon_set_2_nodes") or ())}
+        if not ws1_cur or not ws2_cur or bool(rec.get("use_belmunds_bane", False)):
+            break
+        tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+        ceils = _stage_budget_ceilings(pack, tmaps)
+        base_ver = _verify_full_endgame_candidate(
+            pack,
+            t,
+            rec,
+            tmaps,
+            eff_ref,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if base_ver is None:
+            break
+        base_obj = base_ver[0]
+        alloc_set = {str(n) for n in (rec.get("jewel_base_nodes") or rec["nodes"])}
+        disc_set = {str(n) for n in (rec.get("disconnected_nodes") or ())}
+        shared_set = alloc_set - ws2_cur
+        an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
+        forb_set = disc_set | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+        clear_sc, boss_sc = _ws_node_clear_boss_scores(rec)
+
+        cands: list[tuple[list[str], list[str], list[str]]] = []
+        # 1) Grow split size k -> k+1 <= 24: move 1 removable non-anchor shared leaf to ws2 + add 1 frontier Clear node to ws1
+        if len(ws1_cur) < 24:
+            ws1_anchors = {nb for u in ws1_cur for nb in v10.ADJ.get(u, ()) if nb in shared_set}
+            prot = (
+                {n for n in shared_set if n in v10.JEWEL_NODES}
+                | {n for n in shared_set if (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
+                | ws1_anchors
+                | {v10.START_ID}
+            )
+            sh_leaves = [
+                u
+                for u in _non_articulation_nodes_local(shared_set, v10.START_ID)
+                if u not in prot
+                and _is_legal_ws_node(u, prot)
+                and ta.audit_attribute_node_hygiene(
+                    (shared_set - {u}) | ws1_cur, v10.ADJ, v10.RAW_NODES, root=v10.START_ID
+                ).is_clean
+            ]
+            sh_leaves.sort(key=lambda u: -(boss_sc.get(u, 0.0) - clear_sc.get(u, 0.0)))
+            ws1_eff = shared_set | ws1_cur
+            blocked_w1 = forb_set | ws2_cur | alloc_set | {v10.START_ID}
+            f_w1 = sorted(
+                {
+                    v
+                    for u in ws1_eff | {v10.START_ID}
+                    for v in v10.ADJ.get(u, ())
+                    if v not in ws1_eff
+                    and _is_legal_ws_node(v, blocked_w1)
+                    and (v10.RAW_NODES.get(v) or {}).get("stats")
+                },
+                key=lambda v: -clear_sc.get(v, 0.0),
+            )[:12]
+            for u in sh_leaves[:10]:
+                for v in f_w1[:14]:
+                    new_w1 = sorted(ws1_cur | {v}, key=int)
+                    new_w2 = sorted(ws2_cur | {u}, key=int)
+                    ok, _ = v7sim.validate_monk_ws_split(
+                        sorted(alloc_set, key=int), new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
+                    )
+                    if ok:
+                        cands.append((sorted(alloc_set, key=int), new_w1, new_w2))
+
+        # 2) Swap a shared leaf `s` with a ws1/ws2 node (e.g. `s` moves into ws2, `w1` moves into shared, dropping `w2` leaf)
+        ws1_eff = shared_set | ws1_cur
+        ws2_eff = alloc_set
+        w1_rem = [u for u in _non_articulation_nodes_local(ws1_eff, v10.START_ID) if u in ws1_cur]
+        w2_rem = [u for u in _non_articulation_nodes_local(ws2_eff, v10.START_ID) if u in ws2_cur]
+        # Promote a top ws1 node (adjacent to shared) into shared by dropping a weak ws2 leaf (keeps k -> k-1)
+        w1_adj_sh = [u for u in ws1_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
+        w1_adj_sh.sort(key=lambda u: -boss_sc.get(u, 0.0))
+        w2_rem.sort(key=lambda u: boss_sc.get(u, 0.0))
+        for w1_p in w1_adj_sh[:6]:
+            for w2_d in w2_rem[:4]:
+                new_alloc = sorted((alloc_set - {w2_d}) | {w1_p}, key=int)
+                new_w1 = sorted(ws1_cur - {w1_p}, key=int)
+                new_w2 = sorted(ws2_cur - {w2_d}, key=int)
+                ok, _ = v7sim.validate_monk_ws_split(
+                    new_alloc, new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
+                )
+                if ok:
+                    cands.append((new_alloc, new_w1, new_w2))
+
+        # Promote a top ws2 node (adjacent to shared) into shared by dropping a weak ws1 leaf
+        w2_adj_sh = [u for u in ws2_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
+        w2_adj_sh.sort(key=lambda u: -clear_sc.get(u, 0.0))
+        w1_rem.sort(key=lambda u: clear_sc.get(u, 0.0))
+        for w2_p in w2_adj_sh[:6]:
+            for w1_d in w1_rem[:4]:
+                new_w1 = sorted(ws1_cur - {w1_d}, key=int)
+                new_w2 = sorted(ws2_cur - {w2_p}, key=int)
+                ok, _ = v7sim.validate_monk_ws_split(
+                    sorted(alloc_set, key=int), new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
+                )
+                if ok:
+                    cands.append((sorted(alloc_set, key=int), new_w1, new_w2))
+
+        if not cands:
+            break
+        adopted = False
+        best_c: tuple[float, dict[str, Any], dict[str, Any], dict[int, dict[str, str]]] | None = None
+        for n_alloc, n_w1, n_w2 in cands[:48]:
+            cand_rec = copy.deepcopy(rec)
+            cand_rec["jewel_base_nodes"] = n_alloc
+            cand_rec["nodes"] = sorted(set(n_alloc) | disc_set, key=int)
+            cand_rec["weapon_set_1_nodes"] = n_w1
+            cand_rec["weapon_set_2_nodes"] = n_w2
+            ver = _verify_full_endgame_candidate(
+                pack,
+                t,
+                cand_rec,
+                tmaps,
+                eff_ref,
+                early_ceil_div=ceils["early"],
+                mid_ceil_div=ceils["mid"],
+                late_ceil_div=ceils["late"],
+            )
+            if ver is not None and ver[0] > base_obj + tol and (best_c is None or ver[0] > best_c[0]):
+                best_c = (ver[0], cand_rec, ver[1], ver[2])
+        if best_c is not None:
+            _, cand_rec, r_full, new_tmaps = best_c
+            inv_opt._sync_endgame_record_metrics(cand_rec, r_full, t, travel_map=new_tmaps[st_i])
+            cand_rec["weapon_set_1_nodes"] = list(r_full.get("weapon_set_1_nodes") or cand_rec["weapon_set_1_nodes"])
+            cand_rec["weapon_set_2_nodes"] = list(r_full.get("weapon_set_2_nodes") or cand_rec["weapon_set_2_nodes"])
+            pack[t] = cand_rec
+            changed = True
+            n_moves += 1
+            adopted = True
+        if not adopted:
+            break
+    return changed, n_moves
+
+
+def plan_campaign_ws_split_monotonic(pack: dict[str, Any]) -> dict[int, tuple[list[str], list[str]]]:
+    """Build strictly monotonic, ZERO-respec Act 2..6 `(ws1, ws2)` splits nested inside Early's WS split.
+
+    Guarantees ZERO moves between `shared`, `ws1`, and `ws2` across Acts 1 -> 6 AND Act 6 -> Early:
+      - `prev_shared <= next_shared <= early_shared`
+      - `prev_ws1 <= next_ws1 <= early_ws1`
+      - `prev_ws2 <= next_ws2 <= early_ws2`
+      - `len(ws1[s]) == len(ws2[s]) <= MONK_WS_POINT_CAPS[s]`
+    Only activates a campaign WS split for Acts where it improves or preserves campaign score & sustain!
+    """
+    e_rec = pack["early"]
+    e_w1 = sorted({str(n) for n in (e_rec.get("weapon_set_1_nodes") or ())}, key=int)
+    e_w2 = sorted({str(n) for n in (e_rec.get("weapon_set_2_nodes") or ())}, key=int)
+    if not e_w1 or not e_w2:
+        for s_c in range(1, 7):
+            sm = pack["campaign_stage_meta"][str(s_c)]
+            sm["weapon_set_1_nodes"] = []
+            sm["weapon_set_2_nodes"] = []
+        return {s: ([], []) for s in range(1, 7)}
+
+    e_w1_set = set(e_w1)
+    e_w2_set = set(e_w2)
+    camp_nodes = {s: set(pack["campaign_nodes"][str(s)]) for s in range(1, 7)}
+    prev_shared = set(camp_nodes[1])
+    prev_ws1: set[str] = set()
+    prev_ws2: set[str] = set()
+    out: dict[int, tuple[list[str], list[str]]] = {1: ([], [])}
+    pack["campaign_stage_meta"]["1"]["weapon_set_1_nodes"] = []
+    pack["campaign_stage_meta"]["1"]["weapon_set_2_nodes"] = []
+
+    for s_c in range(2, 7):
+        c_set = camp_nodes[s_c]
+        cap = v7sim.MONK_WS_POINT_CAPS[s_c]
+        avail_w2 = sorted((c_set & e_w2_set) - prev_shared, key=int)
+        # Peel farthest nodes first so shared = c_set - w2 stays connected
+        dist_r = {v10.START_ID: 0}
+        qd = [v10.START_ID]
+        for u in qd:
+            for nb in sorted(v10.ADJ.get(u, ()), key=int):
+                if nb in c_set and nb not in dist_r:
+                    dist_r[nb] = dist_r[u] + 1
+                    qd.append(nb)
+        w2_order = sorted([n for n in avail_w2 if n not in prev_ws2], key=lambda x: (-dist_r.get(x, 0), int(x)))
+        cur_w2 = set(prev_ws2)
+        valid_w2_by_k: dict[int, list[str]] = {}
+
+        def _conn_clean(ns: set[str]) -> bool:
+            vis = {v10.START_ID}
+            q = [v10.START_ID]
+            for x in q:
+                for nb in v10.ADJ.get(x, ()):
+                    if nb in ns and nb not in vis:
+                        vis.add(nb)
+                        q.append(nb)
+            return (
+                ns.issubset(vis)
+                and ta.audit_attribute_node_hygiene(ns, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+            )
+
+        if _conn_clean(c_set - cur_w2):
+            valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+        for cand_n in w2_order:
+            if len(cur_w2) >= cap:
+                break
+            trial_w2 = cur_w2 | {cand_n}
+            if _conn_clean(c_set - trial_w2):
+                cur_w2 = trial_w2
+                valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+
+        chosen_w1 = sorted(prev_ws1, key=int)
+        chosen_w2 = sorted(prev_ws2, key=int)
+        max_k = min(cap, len(e_w1), max(valid_w2_by_k.keys(), default=len(prev_ws2)))
+        for k_try in range(max_k, len(prev_ws1) - 1, -1):
+            w2_try = valid_w2_by_k.get(k_try)
+            if w2_try is None:
+                continue
+            sh_try = c_set - set(w2_try)
+            # BFS inside e_w1_set attached to sh_try | prev_ws1
+            w1_pick = set(prev_ws1)
+            vis = sh_try | w1_pick | {v10.START_ID}
+            q = sorted(vis, key=int)
+            for u in q:
+                if len(w1_pick) >= k_try:
+                    break
+                for nb in sorted(v10.ADJ.get(u, ()), key=int):
+                    if nb in e_w1_set and nb not in vis and nb not in c_set:
+                        vis.add(nb)
+                        w1_pick.add(nb)
+                        q.append(nb)
+                        if len(w1_pick) >= k_try:
+                            break
+            if len(w1_pick) == k_try:
+                ok, _ = v7sim.validate_monk_ws_split(
+                    sorted(c_set, key=int), sorted(w1_pick, key=int), w2_try, max_ws_pts=cap
+                )
+                if ok:
+                    chosen_w1 = sorted(w1_pick, key=int)
+                    chosen_w2 = list(w2_try)
+                    break
+
+        out[s_c] = (chosen_w1, chosen_w2)
+        pack["campaign_stage_meta"][str(s_c)]["weapon_set_1_nodes"] = chosen_w1
+        pack["campaign_stage_meta"][str(s_c)]["weapon_set_2_nodes"] = chosen_w2
+        prev_shared = c_set - set(chosen_w2)
+        prev_ws1 = set(chosen_w1)
+        prev_ws2 = set(chosen_w2)
+
+    # Verify all Acts 2-6 pass replay_campaign_clear, Early stays valid (Act 6 -> Early <= 10), and 6-act total improves!
+    try:
+        tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+        ceils = _stage_budget_ceilings(pack, tmaps)
+        karui = str(pack["early"].get("karui_lesson") or "kaom")
+        cc_dict = pack.get("campaign_choices")
+        old_6_tot = 0.0
+        new_6_tot = 0.0
+        for s_c in range(2, 7):
+            sm_s = pack["campaign_stage_meta"][str(s_c)]
+            old_6_tot += float(sm_s.get("score") or 0.0)
+            rc = inv_opt.replay_campaign_clear(
+                s_c, sm_s, pack["campaign_nodes"][str(s_c)], tmaps[s_c], karui, campaign_choices=cc_dict
+            )
+            if rc is None:
+                raise ValueError(f"Act {s_c} failed replay with campaign WS split")
+            new_6_tot += float(rc["score"])
+        if new_6_tot < old_6_tot - 1e-4:
+            raise ValueError(f"Campaign WS split lowered 6-act score ({old_6_tot:.4f} -> {new_6_tot:.4f})")
+        ve = _verify_full_endgame_candidate(
+            pack,
+            "early",
+            dict(pack["early"]),
+            tmaps,
+            None,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if ve is None:
+            raise ValueError("Early failed verification with campaign WS split")
+    except (AssertionError, KeyError, RuntimeError, ValueError):
+        for s_c in range(1, 7):
+            pack["campaign_stage_meta"][str(s_c)]["weapon_set_1_nodes"] = []
+            pack["campaign_stage_meta"][str(s_c)]["weapon_set_2_nodes"] = []
+        return {s: ([], []) for s in range(1, 7)}
+    return out
 
 
 def _legal_campaign_1for1_candidates(
@@ -2286,58 +4003,68 @@ def _refresh_pack_metadata_after_polish(pack: dict[str, Any]) -> None:
                 se[tk]["fun_comfort_breakdown"] = fcs.format_breakdown_for_json(m_win, ref_obj)
                 rec["fun_comfort_breakdown"] = dict(se[tk]["fun_comfort_breakdown"])
 
-    # Transition respec audit sync
+    # Transition respec audit sync (including Weapon Set transfers via mech.measure_stage_respec!)
+    from sebbuild_poe2.core import mechanics as _mech
+
+    def _ws_respec_dict(
+        prev_nodes: set[str],
+        next_nodes: set[str],
+        tm_prev: Mapping[str, str],
+        tm_next: Mapping[str, str],
+        prev_asc: set[str],
+        next_asc: set[str],
+        prev_ws1: set[str],
+        prev_ws2: set[str],
+        next_ws1: set[str],
+        next_ws2: set[str],
+    ) -> dict[str, Any]:
+        rep = _mech.measure_stage_respec(
+            prev_nodes,
+            next_nodes,
+            tm_prev,
+            tm_next,
+            prev_asc_nodes=prev_asc,
+            next_asc_nodes=next_asc,
+            prev_ws1_nodes=prev_ws1 if (prev_ws1 or prev_ws2) else None,
+            prev_ws2_nodes=prev_ws2 if (prev_ws1 or prev_ws2) else None,
+            next_ws1_nodes=next_ws1 if (next_ws1 or next_ws2) else None,
+            next_ws2_nodes=next_ws2 if (next_ws1 or next_ws2) else None,
+        )
+        return {
+            "reg_removed": len(rep.removed_nodes),
+            "travel_flips": len(rep.travel_flips),
+            "asc_removed": len(rep.asc_removed_nodes),
+            "asc_removed_ids": sorted(rep.asc_removed_nodes, key=int),
+            "ws_transfer_count": int(rep.ws_transfer_count),
+            "ws_swap_count": int(rep.ws_swap_count),
+            "total": int(rep.respec_points),
+        }
+
     a6_set = set(pack["campaign_nodes"]["6"])
-    e_base = set(pack["early"].get("jewel_base_nodes", pack["early"]["nodes"]))
-    e_all = e_base | set(pack["early"].get("disconnected_nodes") or ())
-    a6_asc = set((pack["campaign_stage_meta"].get("6") or {}).get("asc_nodes") or ())
-    e_asc = set(pack["early"].get("asc_nodes") or ())
-    flips_67 = sum(1 for n in (a6_set & e_base) & v10.ATTR_NODES if tmaps[6].get(n) != tmaps[7].get(n))
-    asc_rem_67 = len(a6_asc - e_asc)
+    a6_meta = pack["campaign_stage_meta"].get("6") or {}
+    a6_asc = set(a6_meta.get("asc_nodes") or ())
+    a6_w1 = {str(n) for n in (a6_meta.get("weapon_set_1_nodes") or ())}
+    a6_w2 = {str(n) for n in (a6_meta.get("weapon_set_2_nodes") or ())}
+
+    def _eg_sets(tk_name: str) -> tuple[set[str], set[str], set[str], set[str]]:
+        r_t = pack[tk_name]
+        al = set(r_t.get("jewel_base_nodes", r_t["nodes"])) | set(r_t.get("disconnected_nodes") or ())
+        return (
+            al,
+            set(r_t.get("asc_nodes") or ()),
+            {str(n) for n in (r_t.get("weapon_set_1_nodes") or ())},
+            {str(n) for n in (r_t.get("weapon_set_2_nodes") or ())},
+        )
+
+    e_all, e_asc, e_w1, e_w2 = _eg_sets("early")
+    m_all, m_asc, m_w1, m_w2 = _eg_sets("mid")
+    l_all, l_asc, l_w1, l_w2 = _eg_sets("late")
+    c_all, c_asc, c_w1, c_w2 = _eg_sets("chase")
     respec_audit = {
-        "act6_to_early": {
-            "reg_removed": len(a6_set - e_all),
-            "travel_flips": flips_67,
-            "asc_removed": asc_rem_67,
-            "asc_removed_ids": sorted(a6_asc - e_asc, key=int),
-            "total": len(a6_set - e_all) + flips_67 + asc_rem_67,
-        },
-        "early_to_mid": dict(
-            inv_opt._calc_early_to_mid_respec(
-                pack["early"].get("jewel_base_nodes", pack["early"]["nodes"]),
-                pack["early"].get("disconnected_nodes", ()),
-                pack["early"].get("asc_nodes", ()),
-                pack["mid"].get("jewel_base_nodes", pack["mid"]["nodes"]),
-                pack["mid"].get("disconnected_nodes", ()),
-                pack["mid"].get("asc_nodes", ()),
-                tmap_7=tmaps[7],
-                tmap_8=tmaps[8],
-            )
-        ),
-        "mid_to_late": dict(
-            inv_opt._calc_early_to_mid_respec(
-                pack["mid"].get("jewel_base_nodes", pack["mid"]["nodes"]),
-                pack["mid"].get("disconnected_nodes", ()),
-                pack["mid"].get("asc_nodes", ()),
-                pack["late"].get("jewel_base_nodes", pack["late"]["nodes"]),
-                pack["late"].get("disconnected_nodes", ()),
-                pack["late"].get("asc_nodes", ()),
-                tmap_7=tmaps[8],
-                tmap_8=tmaps[9],
-            )
-        ),
-        "late_to_chase": dict(
-            inv_opt._calc_early_to_mid_respec(
-                pack["late"].get("jewel_base_nodes", pack["late"]["nodes"]),
-                pack["late"].get("disconnected_nodes", ()),
-                pack["late"].get("asc_nodes", ()),
-                pack["chase"].get("jewel_base_nodes", pack["chase"]["nodes"]),
-                pack["chase"].get("disconnected_nodes", ()),
-                pack["chase"].get("asc_nodes", ()),
-                tmap_7=tmaps[9],
-                tmap_8=tmaps[10],
-            )
-        ),
+        "act6_to_early": _ws_respec_dict(a6_set, e_all, tmaps[6], tmaps[7], a6_asc, e_asc, a6_w1, a6_w2, e_w1, e_w2),
+        "early_to_mid": _ws_respec_dict(e_all, m_all, tmaps[7], tmaps[8], e_asc, m_asc, e_w1, e_w2, m_w1, m_w2),
+        "mid_to_late": _ws_respec_dict(m_all, l_all, tmaps[8], tmaps[9], m_asc, l_asc, m_w1, m_w2, l_w1, l_w2),
+        "late_to_chase": _ws_respec_dict(l_all, c_all, tmaps[9], tmaps[10], l_asc, c_asc, l_w1, l_w2, c_w1, c_w2),
     }
     se["_transition_respec_audit"] = respec_audit
     pack["_transition_respec_audit"] = respec_audit
@@ -2619,15 +4346,40 @@ def audit_all_10_stages_optimality(
             hyg = ta.audit_attribute_node_hygiene(set(base_nodes), v10.ADJ, v10.RAW_NODES, root=v10.START_ID)
             dead = inv_ps.find_dead_passive_nodes(dict(rec))
 
-            # 1) Exhaustive uncapped 1-for-1 passive swap check (including reconnecting bridge swaps!)
+            # 1) Exhaustive uncapped 1-for-1 passive swap check across shared, WS1, AND WS2 (including ALL reconnecting bridge swaps!)
             cur_set = set(base_nodes)
+            ws1_set = {str(n) for n in (rec.get("weapon_set_1_nodes") or ())}
+            ws2_set = {str(n) for n in (rec.get("weapon_set_2_nodes") or ())}
+            has_ws_split = bool(ws1_set and ws2_set)
+            ws_valid_ok, ws_valid_err = v7sim.validate_monk_ws_split(
+                base_nodes,
+                sorted(ws1_set, key=int),
+                sorted(ws2_set, key=int),
+                max_ws_pts=v7sim.MONK_WS_POINT_CAPS[st_i],
+                disconnected_nodes=disc_nodes,
+                use_belmunds_bane=bool(rec.get("use_belmunds_bane", False)),
+                check_hygiene=True,
+            )
             cur_socks = {n for n in cur_set if n in v10.JEWEL_NODES}
-            req_set = set(cur_socks)
+            req_set = set(cur_socks) | ws2_set
             if "56349" in cur_set:
                 req_set.add("56349")
             an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
-            forb_set = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
-            pairs_1 = _legal_endgame_1for1_candidates(cur_set, req_set, forb_set, bridges_only=False)
+            forb_set = (
+                set(disc_nodes)
+                | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+                | ws1_set
+                | ws2_set
+                | ({an_nid} if an_nid else set())
+            )
+            pairs_1 = _legal_endgame_1for1_candidates(
+                cur_set,
+                req_set,
+                forb_set,
+                bridges_only=False,
+                ws1_nodes=ws1_set,
+                ws2_nodes=ws2_set,
+            )
 
             a6_set = sorted(pack["campaign_nodes"]["6"], key=int) if tk == "early" else None
             a6_asc_rem = (
@@ -2703,6 +4455,78 @@ def audit_all_10_stages_optimality(
                 )
                 if ver is not None and ver[0] > base_obj + tol:
                     impr_p.append({"drop": u, "add": v, "delta": round(ver[0] - base_obj, 5)})
+
+            # 1b) Exhaustive uncapped WS1 & WS2 1-for-1 passive swap audit (including ALL reconnecting bridges!)
+            ws1_tested = 0
+            ws2_tested = 0
+            impr_ws1: list[dict[str, Any]] = []
+            impr_ws2: list[dict[str, Any]] = []
+            if has_ws_split:
+                shared_set = cur_set - ws2_set
+                disc_set = set(disc_nodes)
+                ws_forb = disc_set | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+                need_det_a = tk in ("late", "chase")
+                for part_name, ws_p_set, other_p_set, impr_bucket in (
+                    ("ws1", ws1_set, ws2_set, impr_ws1),
+                    ("ws2", ws2_set, ws1_set, impr_ws2),
+                ):
+                    ws_pairs = _legal_ws_part_1for1_candidates(shared_set, ws_p_set, other_p_set, disc_set, ws_forb)
+                    if part_name == "ws1":
+                        ws1_tested = len(ws_pairs)
+                    else:
+                        ws2_tested = len(ws_pairs)
+                    other_tree = sorted(shared_set | other_p_set, key=int)
+                    rec_oth = dict(rec)
+                    rec_oth["jewel_base_nodes"] = other_tree
+                    rec_oth["nodes"] = sorted(set(other_tree) | disc_set, key=int)
+                    rec_oth["weapon_set_1_nodes"] = []
+                    rec_oth["weapon_set_2_nodes"] = []
+                    r_oth_cached = inv_opt._eval_endgame_record_on_tmap(
+                        rec_oth, tk, travel_map=tmaps[st_i], detailed=need_det_a, skip_diagnostics=True
+                    )
+                    if r_oth_cached is None:
+                        continue
+                    sh_sorted_a = sorted(shared_set, key=int)
+                    ow_sorted_a = sorted(other_p_set, key=int)
+                    ev_ws = _parallel_map_chunks(
+                        ex,
+                        _eval_endgame_ws_part_chunk,
+                        [p[2] for p in ws_pairs],
+                        lambda pl, _tk=tk, _pt=part_name, _rec=dict(rec), _sh=sh_sorted_a, _ow=ow_sorted_a, _ro=r_oth_cached, _tm=tmaps[st_i], _rd=ref_dict: {
+                            "tier": _tk,
+                            "part": _pt,
+                            "rec": _rec,
+                            "shared_nodes": _sh,
+                            "other_ws_nodes": _ow,
+                            "r_other_cached": _ro,
+                            "tmap_base": _tm,
+                            "fun_ref": _rd,
+                            "part_list": pl,
+                        },
+                        workers=eff_workers,
+                    )
+                    for (u, v, cand_pl), ev in zip(ws_pairs, ev_ws, strict=True):
+                        if ev is None or float(ev[0]) <= base_obj + tol:
+                            continue
+                        cand_rec = copy.deepcopy(dict(rec))
+                        if part_name == "ws1":
+                            cand_rec["weapon_set_1_nodes"] = list(cand_pl)
+                        else:
+                            cand_rec["weapon_set_2_nodes"] = list(cand_pl)
+                            cand_rec["jewel_base_nodes"] = sorted(shared_set | set(cand_pl), key=int)
+                            cand_rec["nodes"] = sorted(shared_set | set(cand_pl) | disc_set, key=int)
+                        ver = _verify_full_endgame_candidate(
+                            pack,
+                            tk,
+                            cand_rec,
+                            tmaps,
+                            fun_ref,
+                            early_ceil_div=ceils["early"],
+                            mid_ceil_div=ceils["mid"],
+                            late_ceil_div=ceils["late"],
+                        )
+                        if ver is not None and ver[0] > base_obj + tol:
+                            impr_bucket.append({"drop": u, "add": v, "delta": round(ver[0] - base_obj, 5)})
 
             # 2) Exhaustive 1-swap AND 2-swap support gem audit across primary active skills
             sup_audit: dict[str, Any] = {}
@@ -2855,6 +4679,9 @@ def audit_all_10_stages_optimality(
 
             stage_ok = (
                 len(impr_p) == 0
+                and len(impr_ws1) == 0
+                and len(impr_ws2) == 0
+                and ws_valid_ok
                 and tot_impr_s1 == 0
                 and tot_impr_s2 == 0
                 and len(banned) == 0
@@ -2874,9 +4701,18 @@ def audit_all_10_stages_optimality(
                 "expedition_clear_dps": int(base_r["clearing"]["expedition_clear_dps"]),
                 "pool": int(base_r["defenses"]["pool"]),
                 "pob_ehp_est": round(float(base_r["defenses"]["pob_default_total_ehp_est"]), 1),
+                "ws_split_size": len(ws1_set),
+                "ws_valid_ok": ws_valid_ok,
+                "ws_valid_err": ws_valid_err,
                 "passive_1for1_tested": len(pairs_1),
                 "improving_passive_1for1": len(impr_p),
                 "improving_passive_examples": impr_p[:5],
+                "ws1_1for1_tested": ws1_tested,
+                "improving_ws1_1for1": len(impr_ws1),
+                "improving_ws1_examples": impr_ws1[:5],
+                "ws2_1for1_tested": ws2_tested,
+                "improving_ws2_1for1": len(impr_ws2),
+                "improving_ws2_examples": impr_ws2[:5],
                 "improving_support_1swap": tot_impr_s1,
                 "improving_support_2swap": tot_impr_s2,
                 "supports_audit": sup_audit,

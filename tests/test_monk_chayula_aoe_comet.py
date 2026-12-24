@@ -329,6 +329,8 @@ def test_fix3_chayula_itb_remnants_wither_archon_osin_parity_and_export() -> Non
             "amulet_mode": "solar",
             # Compensate for Spaghettification (34473) -7% Chaos Res now properly enforced
             "amulet_anoint": "Spiral into Mania",
+            "weapon_set_1_nodes": [],
+            "weapon_set_2_nodes": [],
             "ring_original_sin": True,
             "ring_polcirkeln": False,
             "use_despair": False,

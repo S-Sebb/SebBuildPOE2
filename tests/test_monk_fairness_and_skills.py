@@ -1308,6 +1308,8 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
         dict(
             late,
             clear_skill_mode="blade_of_night",
+            weapon_set_1_nodes=[],
+            weapon_set_2_nodes=[],
             ring_original_sin=False,
             belt_cowards_legacy=False,
             gear_suffix_profile="balanced+dex_gloves",
@@ -1323,6 +1325,8 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
         dict(
             late,
             clear_skill_mode="blade_of_night",
+            weapon_set_1_nodes=[],
+            weapon_set_2_nodes=[],
             ring_original_sin=False,
             belt_cowards_legacy=False,
             gear_suffix_profile="balanced+dex_gloves",
@@ -1338,6 +1342,8 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
         dict(
             late,
             clear_skill_mode="blade_of_night",
+            weapon_set_1_nodes=[],
+            weapon_set_2_nodes=[],
             ring_original_sin=False,
             belt_cowards_legacy=False,
             gear_suffix_profile="balanced+dex_gloves",
