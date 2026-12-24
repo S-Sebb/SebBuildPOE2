@@ -139,6 +139,7 @@ TRAVEL_EFFECT_ID: dict[str, int] = {
 ASC_VARIANT_EFFECTS: dict[str, list[tuple[int, int]]] = {
     "Ranger3": [(16433, 57253)],
     "Duelist1": [(30726, 49529), (57008, 25284)],
+    "Monk3": [(52395, 664)],
 }
 
 TOP5_META = [
