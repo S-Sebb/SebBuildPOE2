@@ -489,14 +489,17 @@ def test_blink_not_double_counted_in_fast_travel_skill() -> None:
     assert m.travel_skill_distance_m == pytest.approx(0.0)
 
 
-def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity() -> None:
+def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity(monkeypatch: pytest.MonkeyPatch) -> None:
     """R1 Blocker #1: Blade Vortex requires paid channeling & real Impale extraction in BOTH endgame clear and
     campaign bosses, with bit-exact Python==C++ parity and zero phantom flashiness when inactive.
     """
+    from sebbuild_poe2.core import mechanics as _mech
+
     pack = opt.load_incumbent_snapshot(P.INVOKER_RESULTS_JSON)
     late = dict(pack["late"])
 
     # 1. Endgame WB+BV clear with real Physical Impales: creates paid blades, deals honest share, Py==C++ bit-exact!
+    # Scale pack HP 2x so the stronger Late clear still takes multi-swing combat and re-channels BV during measured packs.
     wb_bv_rec = fcs._apply_patch(
         late,
         {
@@ -504,18 +507,22 @@ def test_r1_blade_vortex_honest_paid_channeling_and_impale_extraction_parity() -
             "use_blade_vortex": True,
             "weapon_style": "phys",
             "use_wind_dancer": False,
+            "wb_supports_override": ["Rapid Attacks II", "Efficiency II"],
+            "wb_supports": ["Rapid Attacks II", "Efficiency II"],
         },
     )
     nodes_w, kw_w = opt._canonical_endgame_eval_kwargs(wb_bv_rec, "late", detailed=True, skip_diagnostics=True)
     assert ca._load_combat_accel() is not None
-    sim._USE_CPP_PACK_CLEAR = False
-    sim._USE_CPP_BOSS_LOOP = False
-    try:
-        r_py = sim.eval_v7_build(nodes_w, **kw_w)
-    finally:
-        sim._USE_CPP_PACK_CLEAR = True
-        sim._USE_CPP_BOSS_LOOP = True
-    r_cpp = sim.eval_v7_build(nodes_w, **kw_w)
+    with monkeypatch.context() as mp_bv:
+        mp_bv.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 2 for x in _mech.MONSTER_LIFE_TABLE))
+        sim._USE_CPP_PACK_CLEAR = False
+        sim._USE_CPP_BOSS_LOOP = False
+        try:
+            r_py = sim.eval_v7_build(nodes_w, **kw_w)
+        finally:
+            sim._USE_CPP_PACK_CLEAR = True
+            sim._USE_CPP_BOSS_LOOP = True
+        r_cpp = sim.eval_v7_build(nodes_w, **kw_w)
     assert r_py is not None and r_cpp is not None
     _assert_bit_exact(r_py, r_cpp, "r1_wb_bv_clear")
     assert r_cpp["monk_open_diag"]["bv_clear_blades_created"] == r_py["monk_open_diag"]["bv_clear_blades_created"]

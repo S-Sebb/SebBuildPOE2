@@ -73,14 +73,14 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "chaos9",
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "area_attacks44",
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
@@ -93,6 +93,13 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "attack25",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence60",
@@ -186,20 +193,6 @@
       ]
     },
     {
-      "id": "energy_shield44",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "chaos10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals14",
       "level_interval": [
         1,
@@ -215,6 +208,13 @@
     },
     {
       "id": "attack_speed10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -288,6 +288,13 @@
     },
     {
       "id": "attack_speed11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed47",
       "level_interval": [
         1,
         100
@@ -373,13 +380,6 @@
       ]
     },
     {
-      "id": "energy_shield46_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals17",
       "level_interval": [
         1,
@@ -416,6 +416,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "decay4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "remnant17",
       "level_interval": [
         1,
@@ -439,13 +446,6 @@
     },
     {
       "id": "attack_speed27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "chaos7",
       "level_interval": [
         1,
         100
@@ -526,21 +526,7 @@
       ]
     },
     {
-      "id": "intelligence103",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "chaos33_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "energy_shield_recovery13",
       "level_interval": [
         1,
         100
@@ -568,6 +554,13 @@
       ]
     },
     {
+      "id": "shadow_stealth39",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -577,6 +570,13 @@
     },
     {
       "id": "chaos37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "decay3_",
       "level_interval": [
         1,
         100
@@ -626,13 +626,6 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
-      "id": "energy_shield33_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "energy_shield16",
       "level_interval": [
         1,
@@ -641,6 +634,13 @@
     },
     {
       "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_impale23_",
       "level_interval": [
         1,
         100

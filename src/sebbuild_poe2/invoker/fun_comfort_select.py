@@ -30,6 +30,7 @@ from typing import Any
 
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import jewel_engine as je
+from sebbuild_poe2.core import scoring as _core_scoring
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 
@@ -3826,6 +3827,8 @@ def _tree_swap_moves(
                 break
         if cand_adds:
             for add in sorted(cand_adds, key=int):
+                if add in _core_scoring.BANNED_PLAYFEEL_KEYSTONES:
+                    continue
                 nd = v10.RAW_NODES.get(add) or {}
                 if (
                     nd.get("stats")
@@ -3843,7 +3846,13 @@ def _tree_swap_moves(
             for w in adj.get(u, ()):
                 # A newly added Attribute node is never needed for connectivity (``rest`` is already connected), so
                 # it is always dead / cycle Attribute bloat: skip it without running the full bloat scan.
-                if w in rest_full or w == leaf or w in disc or w in v10.ATTR_NODES:
+                if (
+                    w in rest_full
+                    or w == leaf
+                    or w in disc
+                    or w in v10.ATTR_NODES
+                    or w in _core_scoring.BANNED_PLAYFEEL_KEYSTONES
+                ):
                     continue
                 nd = v10.RAW_NODES.get(w) or {}
                 if nd.get("stats") and not nd.get("ascendancyName") and w in opt._SORTED_ADJ_KEYS:
@@ -4465,6 +4474,8 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
         if swaps:
             return None
         new = {str(n) for n in replace_nodes}
+        if _core_scoring.find_banned_playfeel_keystones(new):
+            return None
         if not _connected_from_root(new, opt.v10.START_ID, opt.v10.ADJ):
             return None
         disc = {str(n) for n in (rec.get("disconnected_nodes") or ())}
@@ -4474,7 +4485,7 @@ def _apply_joint_patch(rec: Mapping[str, Any], patch: Mapping[str, Any]) -> dict
         base = {str(n) for n in (rec.get("jewel_base_nodes") or rec.get("nodes") or ())}
         new = set(base)
         for rem, add in swaps:
-            if rem not in new or add in new:
+            if rem not in new or add in new or add in _core_scoring.BANNED_PLAYFEEL_KEYSTONES:
                 return None
             new.discard(rem)
             new.add(add)
@@ -6545,7 +6556,9 @@ def _global_tree_and_jewel_opt_worker(task: dict[str, Any]) -> list[tuple[str, d
     pareto_profile = str(task.get("pareto_profile", "standard"))
     polish_rounds = int(task.get("polish_rounds", 8))
     polish_branch = bool(task.get("polish_branch", True))
-    w_clear = float(task.get("w_clear", 0.30))
+    w_boss = float(task.get("w_boss", _core_scoring.UNIFIED_BOSS_WEIGHT))
+    w_clear = float(task.get("w_clear", _core_scoring.UNIFIED_CLEAR_WEIGHT))
+    w_exp_clear = float(task.get("w_exp_clear", _core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT))
     req_nodes = tuple(str(x) for x in (task.get("required_nodes") or ()))
     max_jw_div = opt.WHOLE_BUILD_JEWEL_SUBBUDGET_DIV.get(t)
 
@@ -6583,7 +6596,9 @@ def _global_tree_and_jewel_opt_worker(task: dict[str, Any]) -> list[tuple[str, d
             polish_max_rounds=polish_rounds,
             polish_branch_swaps=polish_branch,
             gear_attr_profiles=gp_opts,
+            w_boss=w_boss,
             w_clear=w_clear,
+            w_exp_clear=w_exp_clear,
             seed=2026 + sum(ord(c) for c in tag),
         )
     except (ValueError, RuntimeError, KeyError, AssertionError):
@@ -8000,7 +8015,9 @@ def select_tier_fun_comfort(
                         "pareto_profile": "full",
                         "polish_rounds": 10,
                         "polish_branch": True,
-                        "w_clear": 0.35,
+                        "w_boss": _core_scoring.UNIFIED_BOSS_WEIGHT,
+                        "w_clear": _core_scoring.UNIFIED_CLEAR_WEIGHT,
+                        "w_exp_clear": _core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
                     }
                 )
                 _g4_tasks.append(
@@ -8014,7 +8031,9 @@ def select_tier_fun_comfort(
                         "pareto_profile": "standard",
                         "polish_rounds": 10,
                         "polish_branch": True,
-                        "w_clear": 0.35,
+                        "w_boss": _core_scoring.UNIFIED_BOSS_WEIGHT,
+                        "w_clear": _core_scoring.UNIFIED_CLEAR_WEIGHT,
+                        "w_exp_clear": _core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
                     }
                 )
             if _g4_tasks:

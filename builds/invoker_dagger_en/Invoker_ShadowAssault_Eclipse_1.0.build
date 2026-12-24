@@ -2,7 +2,7 @@
   "name": "Acolyte of Chayula Dagger (Late Summary)",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/31fc0",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Beastial Skin\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~33 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~34 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -64,6 +64,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "dagger4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes76",
       "level_interval": [
         1,
@@ -103,6 +110,13 @@
     },
     {
       "id": "shadow_stealth4",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals89",
       "level_interval": [
         1,
         100
@@ -184,13 +198,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -250,13 +257,6 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "chaos2",
       "level_interval": [
         1,
@@ -300,13 +300,6 @@
     },
     {
       "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -488,6 +481,13 @@
     },
     {
       "id": "attack24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "energy_shield46_",
       "level_interval": [
         1,
         100
@@ -1024,7 +1024,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemFork",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
             1,
             100
@@ -1138,7 +1138,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -1422,7 +1422,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Beastial Skin | +Spirit, High ES, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Honed Blade | +Spirit, High ES, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",

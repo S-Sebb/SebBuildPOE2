@@ -1697,9 +1697,26 @@ def test_builder_main_end_to_end_with_disconnected_from_nothing_node(tmp_path, m
     nested = v8_copy["v8_2_nested"]
     chase_nodes = list(nested["chase"]["nodes"])
 
-    # Trim 1 Chase-only leaf while protecting Chase's allocated sockets -> 120 connected base nodes (+1 disconnected = 121)!
+    # Trim 1 non-ES Chase-only leaf while protecting Chase's allocated sockets -> 120 connected base nodes (+1 disconnected = 121)!
     actual_chase_socks = sorted([n for n in chase_nodes if n in v10.JEWEL_NODES], key=int)
-    protected = set(actual_chase_socks)
+    es_nodes = {
+        n
+        for n in chase_nodes
+        if any(
+            float((v7sim.V7_NODE_STATS.get(n) or {}).get(k, 0.0)) > 0.0
+            for k in (
+                "es_pct",
+                "es_flat",
+                "life_pct",
+                "life_flat",
+                "body_es_inc",
+                "helm_es_inc",
+                "spectral_ward",
+                "subterfuge_mask",
+            )
+        )
+    }
+    protected = set(actual_chase_socks) | es_nodes
     chase_base_trimmed = opt._trim_base_leaves_for_disconnected(chase_nodes, 1, protected)
     assert chase_base_trimmed is not None and len(chase_base_trimmed) == len(chase_nodes) - 1
 

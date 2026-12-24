@@ -1601,10 +1601,9 @@ def test_r1_single_count_skill_scoped_aoe_in_clear() -> None:
         ],
     )
     assert r_conc is not None and r_exec is not None
-    # 1. Exact single-count clear_score formula: ONLY movement QoL multiplies clear_dps (NO second AoE exponent!)
-    eff_ms = float(r_conc["clearing"]["move_speed_pct"])
+    # 1. Exact unified clear_score formula (`core.scoring`, 30% Clearing weight at scale=100.0; NO second AoE exponent!)
     cl_dps = float(r_conc["clearing"]["clear_dps"])
-    expected_clear_score = math.log1p(max(0.0, cl_dps * (1.0 + 0.004 * max(0.0, eff_ms))) / 100_000.0) * 65.0
+    expected_clear_score = 100.0 * 0.30 * math.log(max(1.0, cl_dps))
     assert abs(float(r_conc["clearing"]["clear_score"]) - expected_clear_score) < 0.05
     # 2. SA-only Concentrated Area must NOT reduce Elemental Expression per-hit damage or global AoE radius!
     assert abs(float(r_conc["clearing"]["ee_clear_hit"]) - float(r_exec["clearing"]["ee_clear_hit"])) < 1.0
@@ -2328,7 +2327,7 @@ def test_sa_level_scales_above_35_with_prism_of_belief_and_5socket_jewel_diversi
         _sa_sust = ["Efficiency II", *_sa_sust[:4]]
     common_sust = {
         **common,
-        "amulet_anoint": chase.get("amulet_anoint") or "Deep Trance",
+        "amulet_anoint": "Celestial Concoction",
         "sa_supports_override": _sa_sust,
     }
     r_base_s = v7sim.eval_v7_build(base_nodes, jewel_loadout=jws_no_sa_prism, **common_sust)

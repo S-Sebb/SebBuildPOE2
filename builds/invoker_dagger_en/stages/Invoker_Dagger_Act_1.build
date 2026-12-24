@@ -6,14 +6,14 @@
   "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "criticals42",
+      "id": "criticals11",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals11",
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
@@ -49,6 +49,13 @@
     },
     {
       "id": "attack42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed47",
       "level_interval": [
         1,
         100
@@ -112,13 +119,6 @@
     },
     {
       "id": "attack43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals12",
       "level_interval": [
         1,
         100

@@ -2,7 +2,7 @@
   "name": "Chase - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/31fc0",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Spiral into Insanity\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~45 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Crushing Verdict\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~45 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -195,13 +195,6 @@
     },
     {
       "id": "shadow_stealth12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -686,6 +679,13 @@
       ]
     },
     {
+      "id": "decay7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack43",
       "level_interval": [
         1,
@@ -1029,21 +1029,21 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemSupercritical",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemFork",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1157,14 +1157,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -1463,7 +1463,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Spiral into Insanity | +Spirit, High ES, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Crushing Verdict | +Spirit, High ES, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",

@@ -924,6 +924,8 @@ def _plan_endgame_travel_maps(
             clear_skill_mode=kw_p["clear_skill_mode"],
             bon_supports_override=kw_p["bon_supports_override"],
             bon_quality=kw_p["bon_quality"],
+            wb_supports_override=kw_p.get("wb_supports_override"),
+            hoc_supports_override=kw_p.get("hoc_supports_override"),
             ascendancy=kw_p.get("ascendancy"),
             asc_nodes_override=kw_p.get("asc_nodes_override"),
             belt_cowards_legacy=bool(kw_p.get("belt_cowards_legacy", False)),
@@ -1442,6 +1444,8 @@ def stage_skill_bar(
         utility_supports=(res_stage or {}).get("utility_supports"),
         clear_skill_mode=bon_mode_v,
         bon_supports=bon_sups_v if bon_mode_v == "blade_of_night" else None,
+        wb_supports=(res_stage or {}).get("wb_supports_override") or (res_stage or {}).get("wb_supports") or None,
+        hoc_supports=(res_stage or {}).get("hoc_supports_override") or (res_stage or {}).get("hoc_supports") or None,
         use_jagged_edge=bool((res_stage or {}).get("use_jagged_edge", False)),
         use_despair=bool((res_stage or {}).get("use_despair", False)),
         use_blink=bool((res_stage or {}).get("use_blink", False)),
@@ -3522,6 +3526,16 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
             )
         ),
         "bon_quality": int(r_opt.get("bon_quality", (r_opt.get("clearing") or {}).get("bon_quality", 20))),
+        "wb_supports_override": (
+            list(r_opt["wb_supports_override"])
+            if r_opt.get("wb_supports_override")
+            else (list(r_opt["wb_supports"]) if r_opt.get("wb_supports") else None)
+        ),
+        "hoc_supports_override": (
+            list(r_opt["hoc_supports_override"])
+            if r_opt.get("hoc_supports_override")
+            else (list(r_opt["hoc_supports"]) if r_opt.get("hoc_supports") else None)
+        ),
         "ascendancy": v7sim.normalize_monk_ascendancy(r_opt.get("ascendancy"))
         if r_opt.get("ascendancy")
         else v7sim.infer_ascendancy_from_nodes(r_opt.get("asc_nodes"), r_opt.get("asc_overrides")),
@@ -3955,6 +3969,8 @@ def audit_stage_budget_from_record(
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            wb_supports_override=kw.get("wb_supports_override"),
+            hoc_supports_override=kw.get("hoc_supports_override"),
             ascendancy=kw.get("ascendancy"),
             asc_nodes_override=kw.get("asc_nodes_override"),
             belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
@@ -4373,6 +4389,8 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            wb_supports_override=kw.get("wb_supports_override"),
+            hoc_supports_override=kw.get("hoc_supports_override"),
             ascendancy=kw.get("ascendancy"),
             asc_nodes_override=kw.get("asc_nodes_override"),
             belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),

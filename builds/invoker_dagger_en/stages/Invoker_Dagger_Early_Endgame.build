@@ -102,6 +102,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "attack25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence60",
       "level_interval": [
         1,
@@ -142,13 +149,6 @@
     },
     {
       "id": "chaos12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "accuracy1",
       "level_interval": [
         1,
         100
@@ -249,13 +249,6 @@
       ]
     },
     {
-      "id": "accuracy12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1996",
       "level_interval": [
         1,
@@ -322,19 +315,19 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2003",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n15% increased maximum Energy Shield\n15% increased Critical Damage Bonus"
-    },
-    {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals3",
@@ -429,13 +422,6 @@
       ]
     },
     {
-      "id": "accuracy16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "chaos1",
       "level_interval": [
         1,
@@ -503,6 +489,13 @@
     },
     {
       "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals16",
       "level_interval": [
         1,
         100
@@ -683,6 +676,13 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
+      "id": "criticals28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "energy_shield33_",
       "level_interval": [
         1,
@@ -798,14 +798,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
+          "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -851,6 +851,13 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100

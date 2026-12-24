@@ -11,6 +11,7 @@ from dataclasses import replace
 from itertools import chain, combinations, product
 
 from sebbuild_poe2.core import gem_meta, progression
+from sebbuild_poe2.core import scoring as _core_scoring
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.core.parallel import make_process_pool
 from sebbuild_poe2.invoker import builder, items_base, optimizer, sim
@@ -421,7 +422,7 @@ def search_stage(
                         pool.add(i)
         pool.difference_update(rec["disconnected_nodes"])
     fixed = graph.JEWEL_NODES if reroute and stage >= 7 else graph.ATTR_NODES | graph.JEWEL_NODES
-    pool -= fixed - current
+    pool -= (fixed - current) | set(_core_scoring.BANNED_PLAYFEEL_KEYSTONES)
     required |= current & fixed
     required.update(i for i in current if graph.RAW_NODES[i].get("isKeystone"))
     count, candidates = _proposals(current, required, pool, limit=limit)
