@@ -30,6 +30,8 @@ from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as PR
 from sebbuild_poe2.core import roll_policy as RP
+from sebbuild_poe2.core import scoring as core_scoring
+from sebbuild_poe2.core import support_search as core_sup_search
 from sebbuild_poe2.core import tree_audit as TA
 from sebbuild_poe2.core import tree_opt_helpers as TOH
 from sebbuild_poe2.core import tree_parser as TP
@@ -129,6 +131,37 @@ def _dead_ws1_leaf_nodes(has_blood_magic: bool, has_armour_break: bool) -> froze
         if bd.clear_score <= 0.0 and bd.defence_score <= 0.0 and bd.utility_score <= 0.0 and bd.sustain_score <= 0.0:
             dead.add(nid)
     return frozenset(dead)
+
+
+def count_dead_ws1_leaves(
+    shared: Iterable[str],
+    ws1: Iterable[str],
+    adj: dict[str, set[str]] | dict[str, list[str]],
+    eff_nodes: dict[str, dict],
+    *,
+    root: str = "50986",
+    has_armour_break: bool = False,
+    has_blood_magic: bool = True,
+) -> int:
+    """Iteratively peel dead degree-1 WS1 leaves so multi-node dead WS1 branches (e.g. `29558->20827`)
+    decrement monotonically on each 1-for-1 removal until 0 dead WS1 nodes remain."""
+    ws1_set = {str(n) for n in ws1}
+    if not ws1_set:
+        return 0
+    dead_set = _dead_ws1_leaf_nodes(has_blood_magic, has_armour_break)
+    if not (ws1_set & dead_set):
+        return 0
+    active = {str(n) for n in shared} | ws1_set | {root}
+    peeled = 0
+    while True:
+        leaves = [u for u in (ws1_set & dead_set) if sum(1 for nb in adj.get(u, ()) if nb in active) <= 1]
+        if not leaves:
+            break
+        for u in leaves:
+            ws1_set.remove(u)
+            active.discard(u)
+            peeled += 1
+    return peeled
 
 
 def has_dead_ws1_leaf(
@@ -613,7 +646,11 @@ def meets_ehp_qualification(res: dict, tier: str | None = None, *, use_search_ma
 
 
 def meets_all_tier_gates(res: dict, tier: str | None = None, *, use_search_margin: bool = False) -> bool:
-    """True iff `res` clears EVERY original `MAA_SURVIVABILITY_FLOORS` gate AND tier PoB2 TotalEHP qualification."""
+    """True iff `res` clears EVERY original `MAA_SURVIVABILITY_FLOORS` gate, tier PoB2 TotalEHP, & banned-keystone checks."""
+    if core_scoring.find_banned_playfeel_keystones(res.get("alloc_nodes") or ()):
+        return False
+    if core_scoring.find_banned_playfeel_keystones(res.get("weapon_set_1_nodes") or ()):
+        return False
     return meets_survivability_floors(res, tier) and meets_ehp_qualification(
         res, tier, use_search_margin=use_search_margin
     )
@@ -658,50 +695,53 @@ def assert_survivability_floors_met(res: dict, tier: str | None = None) -> None:
         raise ValueError("Survivability floor violation: " + "; ".join(errs))
 
 
-# Explicit documented Boss + Clear + Mobility objective weights (50% Std 50/30 + 50% Exp 75/50!).
-# Excess tankiness above hard floors (`MAA_SURVIVABILITY_FLOORS` + `MAA_POB_EHP_FLOORS`) is NOT rewarded unboundedly:
-# only tiny capped near-tie tiebreakers (<= 0.015 total across all defense axes combined) apply above floors so
-# qualified candidates strictly prioritize Boss DPS, Clear DPS, and Mobility.
+# Canonical unified 3-axis endgame scoring contract (`core/scoring.py`):
+# - **35% Bossing** (Lv82 Pinnacle Boss, 32M HP, 50% Ele Res, 30% Chaos Res; 85% TTK / 15% steady-state)
+# - **30% Clearing** (ordinary T15/T16 map packs: 80% multi-pack + 10% sparse + 10% tough rare, pack bonus once)
+# - **35% Expedition Clearing** (dense waves of 4.0x HP, 1.75x Armour, 75% Ele Res, 50% Chaos Res Runic/Rare waves)
+# - **Strictly capped `<= 0.010` log-DPS defense tiebreaker** above met hard floors (`core.scoring.MAX_DEFENSE_TIEBREAK_LOG`).
 MAA_OBJECTIVE_WEIGHTS: dict[str, float] = {
-    "std_ttk_dps": 0.425,
-    "exp_ttk_dps": 0.425,
-    "std_steady_dps": 0.075,
-    "exp_steady_dps": 0.075,
+    "boss_axis_weight": core_scoring.UNIFIED_BOSS_WEIGHT,
+    "clear_axis_weight": core_scoring.UNIFIED_CLEAR_WEIGHT,
+    "expedition_clear_axis_weight": core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+    "std_ttk_dps": 0.425 * core_scoring.UNIFIED_BOSS_WEIGHT,
+    "exp_ttk_dps": 0.425 * core_scoring.UNIFIED_BOSS_WEIGHT,
+    "std_steady_dps": 0.075 * core_scoring.UNIFIED_BOSS_WEIGHT,
+    "exp_steady_dps": 0.075 * core_scoring.UNIFIED_BOSS_WEIGHT,
     # Opening Worldcutter fully charged one-shot burst (gentle tie/comfort bonus; 50% Std + 50% Exp)
-    "wc_opening_strike_log": 0.06,
-    "pack_clear_dps": 0.16,
+    "wc_opening_strike_log": 0.025,
+    "pack_clear_dps": core_scoring.UNIFIED_CLEAR_WEIGHT,
+    "expedition_clear_dps": core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
     # Search-judgment clear scenario weights (80% multi-pack + 10% sparse + 10% tough rare; sum = 1.0,
-    # preserving overall `pack_clear_dps` = 0.16 clear weight with pack bonus applied ONCE; raw DPS labels stay separate!)
+    # pack bonus applied ONCE; raw DPS labels stay separate!)
     "clear_scenario_multi_w": 0.80,
     "clear_scenario_sparse_w": 0.10,
     "clear_scenario_tough_w": 0.10,
     # Primary Cyclone sustained effective reach proxy (evaluated ONCE here; `engine.py` `map_scenarios`
     # uses the constant unsupported baseline radius proxy `2.2m` in `pack_contact_m` so coverage is
     # never double-counted while still honoring `docs/BUILD_PRINCIPLES.md:17-19`!).
-    "clear_cyc_reach_log": 0.70,
+    "clear_cyc_reach_log": 0.30,
     # Worldcutter moving-boss AoE coverage proxy (smooth [0.85, 1.0] factor scaled strictly to WC's
-    # actual boss DPS share `1 - wc_share * (1 - wc_cov_proxy)`; evaluated ONCE at 1:1 boss-DPS scale).
-    "wc_moving_boss_coverage_log": 1.0,
+    # actual boss DPS share `1 - wc_share * (1 - wc_cov_proxy)`; weighted 1:1 with the 35% Bossing axis).
+    "wc_moving_boss_coverage_log": core_scoring.UNIFIED_BOSS_WEIGHT,
     # Sustained net spinning movement speed (rewards Mobility + Farrul's without shrinking Cyclone reach!)
-    "clear_cyc_ms_pct_linear": 0.0065,
+    "clear_cyc_ms_pct_linear": 0.004,
     # Soft comfort penalty when net spinning movement speed is sluggish (< 0% net spin MS)
     "clear_cyc_ms_neg_penalty": 0.004,
-    "near_tie_life_cap": 0.003,
-    "near_tie_phys_mh_cap": 0.005,
-    "near_tie_ele_mh_cap": 0.003,
-    "near_tie_chaos_mh_cap": 0.001,
-    "near_tie_ehp_cap": 0.003,
+    # Strict total defense tiebreaker cap above met hard floors (`<= 0.010` log-DPS, i.e. <= 1.0% DPS equiv).
+    "max_defense_tiebreak_log": core_scoring.MAX_DEFENSE_TIEBREAK_LOG,
 }
 MAA_MAX_WORKERS: int = 48
 
 
 def _maa_loadout_objective(res: dict) -> float:
-    """Balanced Standard-Boss (50/30) + Expedition-Boss (75/50) TTK + Hard Floors + Clear/MS objective.
+    """Canonical unified 3-axis endgame objective (`core.scoring.compute_unified_endgame_objective`).
 
-    - Explicitly weights **50% Standard Boss (`Std 50/30`) + 50% Expedition Boss (`Exp 75/50`)**
-      (85% TTK DPS / 15% steady-state DPS -> `0.425` each TTK, `0.075` each steady).
-    - Preserves original unpenetrated `MAA_SURVIVABILITY_FLOORS` AND enforces Late (`>= 12000`) / Chase (`> 15000`)
-      PoB2 `TotalEHP` qualification gates without rewarding excess tankiness beyond tiny capped near-tie tiebreakers.
+    - **35% Bossing** (`boss_dps`: 85% TTK DPS / 15% steady-state DPS across Lv82 Pinnacle Boss).
+    - **30% Clearing** (`clear_dps`: ordinary T15/T16 map packs with pack bonus applied ONCE).
+    - **35% Expedition Clearing** (`expedition_clear_dps`: dense waves of 4.0x HP / 1.75x Armour / 75% Ele / 50% Chaos).
+    - **Strictly `<= 0.010` capped defense tiebreaker** above met hard survivability & PoB2 EHP floors,
+      plus honest QoL/reach/moving-boss-coverage/MS tiebreaks and hard floor penalties.
     """
     b = res.get("bossing") or {}
     c = res.get("clearing") or {}
@@ -750,42 +790,45 @@ def _maa_loadout_objective(res: dict) -> float:
         floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
     if f_ehp > 0.0 and est_ehp < f_ehp:
         floor_pen += 8.0 * ((f_ehp - est_ehp) / f_ehp)
-
-    # Tiny capped near-tie defensive tiebreaker ONLY above hard floors (total <= 0.015 -> <= ~1.5% DPS equivalent max!)
-    def _capped_surplus(val: float, fl: float, cap_w: float) -> float:
-        if fl <= 0.0 or val <= fl:
-            return 0.0
-        return cap_w * min(1.0, math.log(val / fl) / 0.15)
+    if core_scoring.find_banned_playfeel_keystones(res.get("alloc_nodes") or ()) or (
+        core_scoring.find_banned_playfeel_keystones(res.get("weapon_set_1_nodes") or ())
+    ):
+        floor_pen += 50.0
 
     w = MAA_OBJECTIVE_WEIGHTS
-    near_tie_def = (
-        _capped_surplus(life, f_life, w["near_tie_life_cap"])
-        + _capped_surplus(phys_mh, f_pmh, w["near_tie_phys_mh_cap"])
-        + _capped_surplus(ele_mh, f_emh, w["near_tie_ele_mh_cap"])
-        + _capped_surplus(chaos_mh, f_cmh, w["near_tie_chaos_mh_cap"])
-        + (_capped_surplus(est_ehp, f_ehp, w["near_tie_ehp_cap"]) if f_ehp > 0.0 else 0.0)
+    # Geometric 3-axis DPS inputs into `core.scoring.compute_unified_endgame_objective` (35% Boss / 30% Clear / 35% ExpClear).
+    boss_dps_axis = math.exp(
+        0.425 * math.log(std_ttk) + 0.425 * math.log(exp_ttk) + 0.075 * math.log(std_st) + 0.075 * math.log(exp_st)
     )
-    neg_ms_pen = w.get("clear_cyc_ms_neg_penalty", 0.0) * max(0.0, -clear_cyc_ms)
-    # Search-judgment log-clear blend (80% multi-pack + 10% sparse + 10% tough rare, pack bonus applied once!)
-    blended_clear_log = (
+    clear_dps_axis = math.exp(
         w.get("clear_scenario_multi_w", 0.80) * math.log(multi_clr)
         + w.get("clear_scenario_sparse_w", 0.10) * math.log(sparse_clr)
         + w.get("clear_scenario_tough_w", 0.10) * math.log(tough_clr)
         + math.log(pack_mult)
     )
-    return (
-        w["std_ttk_dps"] * math.log(std_ttk)
-        + w["exp_ttk_dps"] * math.log(exp_ttk)
-        + w["std_steady_dps"] * math.log(std_st)
-        + w["exp_steady_dps"] * math.log(exp_st)
-        + w.get("wc_opening_strike_log", 0.0) * (0.5 * math.log(std_wc1) + 0.5 * math.log(exp_wc1))
-        + w["pack_clear_dps"] * blended_clear_log
+    exp_clear_raw = max(1.0, float(c.get("expedition_clear_dps") or c.get("clear_dps") or o["clear_dps"]))
+    exp_clear_dps_axis = exp_clear_raw * pack_mult
+
+    def_ratios: list[float] = [life / f_life, phys_mh / f_pmh, ele_mh / f_emh, chaos_mh / f_cmh]
+    if f_ehp > 0.0:
+        def_ratios.append(est_ehp / f_ehp)
+
+    neg_ms_pen = w.get("clear_cyc_ms_neg_penalty", 0.0) * max(0.0, -clear_cyc_ms)
+    qol_bonus = (
+        w.get("wc_opening_strike_log", 0.0) * (0.5 * math.log(std_wc1) + 0.5 * math.log(exp_wc1))
         + w["clear_cyc_reach_log"] * math.log(sust_cyc_reach)
         + w["wc_moving_boss_coverage_log"] * math.log(wc_cov_eff)
         + w["clear_cyc_ms_pct_linear"] * clear_cyc_ms
         - neg_ms_pen
-        + near_tie_def
-        - floor_pen
+    )
+    return core_scoring.compute_unified_endgame_objective(
+        boss_dps_axis,
+        clear_dps_axis,
+        exp_clear_dps_axis,
+        def_headroom_ratios=def_ratios,
+        qol_bonus=qol_bonus,
+        floor_penalty=floor_pen,
+        scale=1.0,
     )
 
 
@@ -5782,6 +5825,10 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "blink_hob_berserk",
         "blink_hot_berserk",
         "wd_wb_berserk_prec1",
+        "hob_wb_cr_berserk",
+        "hob_cr_berserk_vit2",
+        "hob_wb_cr_vit2",
+        "wb_cr_berserk",
         "berserk_vit2",
     ),
     "chase": (
@@ -6022,6 +6069,7 @@ def _build_blueprint_for_arch(tier: str, cand: MaaArchCandidate) -> v4.V3Bluepri
         use_blasphemy=bool(cand.use_blasphemy or ("blasphemy" in _sp_toks)),
         use_coc_comet=bool(cand.use_coc_comet or cand.gear_spec.amulet_mode == "absent_coc"),
         use_cradle_of_blood=bool(cand.gear_spec.use_cradle_of_blood),
+        use_valakos_roar=bool(cand.gear_spec.use_valakos_roar),
         clear_skill_mode=str(cand.clear_skill_mode or "cyclone"),
         ws1_sword_base=str(cand.gear_spec.ws1_sword_base or ""),
         warband_choice=str(cand.warband_choice if cand.warband_choice != "none" else ap.get("warband_choice", "none")),
@@ -8290,6 +8338,9 @@ _SPIRIT_HERALD_MAP: dict[str, tuple[str, ...]] = {
     "hob_wb_vit1": ("Herald of Blood",),
     "hob_wb_berserk_vit1": ("Herald of Blood",),
     "hob_wb_berserk_vit2": ("Herald of Blood",),
+    "hob_wb_cr_berserk": ("Herald of Blood",),
+    "hob_cr_berserk_vit2": ("Herald of Blood",),
+    "hob_wb_cr_vit2": ("Herald of Blood",),
 }
 
 
@@ -12285,6 +12336,7 @@ def _replay_tier(
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or payload.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
         use_cradle_of_blood=bool(payload.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        use_valakos_roar=bool(payload.get("use_valakos_roar", gs_d.get("use_valakos_roar", False))),
         clear_skill_mode=str(payload.get("clear_skill_mode") or "cyclone"),
         ws1_sword_base=str(payload.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
         warband_choice=str(
@@ -12464,10 +12516,10 @@ def solve_maa_passive_tree_global(
             ws_anchors.add(anchors[0])
     req_nodes = set(pinned_socks) | ws_anchors
     for n in shared0:
-        if tg.eff_nodes.get(n, {}).get("isKeystone"):
+        if tg.eff_nodes.get(n, {}).get("isKeystone") and n not in core_scoring.BANNED_PLAYFEEL_KEYSTONES:
             req_nodes.add(n)
 
-    forb_nodes = set(disc0) | ws1_0 | ws2_0
+    forb_nodes = set(disc0) | ws1_0 | ws2_0 | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
     an_nid = str(row.get("anoint_node") or "")
     if an_nid and an_nid not in req_nodes:
         forb_nodes.add(an_nid)
@@ -12618,13 +12670,14 @@ def solve_maa_passive_tree_global(
                 return None
             boss = float(r_d["offense"]["exp"]["eff_dps_32m"])
             clr = float(r_d["clearing"]["clear_dps"])
+            exp_clr = float(r_d["clearing"].get("expedition_clear_dps") or clr)
             defs = r_d["defenses"]
             pool = float(defs.get("life", 0.0)) + float(defs.get("es", 0.0))
             ehp = float(defs.get("pob_total_ehp_est", pool))
             s_ok = bool(r_d["offense"]["sustain_detail"].get("sustain_ok", False))
             c_ok = bool(r_d["clearing"].get("clear_sustain_ok", False))
             mana = (0.5 if s_ok else -0.5) + (0.5 if c_ok else -0.5)
-            return {"boss": boss, "clear": clr, "pool": pool, "ehp": ehp, "mana": mana}
+            return {"boss": boss, "clear": clr, "exp_clear": exp_clr, "pool": pool, "ehp": ehp, "mana": mana}
 
         return _delta_fn
 
@@ -12641,7 +12694,9 @@ def solve_maa_passive_tree_global(
             forbidden_nodes=forb_nodes,
             max_sockets=n_socks_target,
             min_sockets=n_socks_target,
-            w_clear=0.35,
+            w_boss=core_scoring.UNIFIED_BOSS_WEIGHT,
+            w_clear=core_scoring.UNIFIED_CLEAR_WEIGHT,
+            w_exp_clear=core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
             max_iters=max_iters,
             pareto_profile=pareto_profile,
             max_real_evals_per_iter=24,
@@ -15552,6 +15607,7 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
             "clear_skill_mode",
             "ws1_sword_base",
             "use_cradle_of_blood",
+            "use_valakos_roar",
             "warband_choice",
         ):
             if mk in payload:
@@ -15575,8 +15631,8 @@ def _worker_maa_fun_comfort_eval(args: tuple) -> tuple[int, dict | None, dict | 
         if ws1_nodes:
             from sebbuild_poe2.maa_sword import builder as _B
 
-            snum = 9 if tier == "late" else 10
-            clv = 95 if tier == "late" else 98
+            snum = {"early": 7, "mid": 8, "late": 9, "chase": 10}[tier]
+            clv = M.TIER_LEVELS[tier.capitalize()]
             sbar = _B.stage_skill_bar(snum, out_rec)
             gs_req, gd_req, gi_req = _B.calc_global_support_reqs(sbar)
             _w_granted = _B._granted_no_res_skill_levels(items).keys()
@@ -15863,6 +15919,8 @@ def _make_fc_variant_payload(
             ]
         if "use_cradle_of_blood" in gs_override:
             p["use_cradle_of_blood"] = bool(gs_override["use_cradle_of_blood"])
+        if "use_valakos_roar" in gs_override:
+            p["use_valakos_roar"] = bool(gs_override["use_valakos_roar"])
         if "ws1_sword_base" in gs_override:
             p["ws1_sword_base"] = str(gs_override["ws1_sword_base"])
         p["gear_spec"] = gs_d
@@ -17424,6 +17482,7 @@ def _expand_and_select_late_chase_fun_comfort(
                 "clr_mode": p.get("clear_skill_mode", "cyclone"),
                 "wb": p.get("warband_choice", "none"),
                 "cb": bool(gs_d.get("use_cradle_of_blood", False)),
+                "vr": bool(gs_d.get("use_valakos_roar", False)),
                 "ws3gt": bool(gs_d.get("use_ws3_greentusk", False)),
                 "ws3_wb": gs_d.get("ws3_warband_sword_base", ""),
                 "ws1_sw": gs_d.get("ws1_sword_base", ""),
@@ -18243,6 +18302,62 @@ def _expand_and_select_late_chase_fun_comfort(
                 ("ancestral_cry", {"opt_override": {"use_ancestral_cry": True}}),
                 ("edyrns_tusks", {"gs_override": {"body_mode": "edyrns_tusks"}, "drop_travel": True}),
                 ("lightning_coil", {"gs_override": {"body_mode": "lightning_coil"}, "drop_travel": True}),
+                (
+                    "lightning_coil_valako_bijouborne",
+                    {
+                        "gs_override": {
+                            "body_mode": "lightning_coil",
+                            "belt_mode": "bijouborne",
+                            "use_valakos_roar": True,
+                        },
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "lightning_coil_valako_bijouborne_cr",
+                    {
+                        "gs_override": {
+                            "body_mode": "lightning_coil",
+                            "belt_mode": "bijouborne",
+                            "use_valakos_roar": True,
+                        },
+                        "sp_pre": "hob_cr_berserk_vit2",
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "lightning_coil_valako_zerphi",
+                    {
+                        "gs_override": {
+                            "body_mode": "lightning_coil",
+                            "belt_mode": "zerphis_genesis",
+                            "use_valakos_roar": True,
+                        },
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "lightning_coil_valako_zerphi_cr",
+                    {
+                        "gs_override": {
+                            "body_mode": "lightning_coil",
+                            "belt_mode": "zerphis_genesis",
+                            "use_valakos_roar": True,
+                        },
+                        "sp_pre": "hob_cr_berserk_vit2",
+                        "drop_travel": True,
+                    },
+                ),
+                (
+                    "lightning_coil_valako_mb",
+                    {
+                        "gs_override": {
+                            "body_mode": "lightning_coil",
+                            "use_valakos_roar": True,
+                        },
+                        "drop_travel": True,
+                    },
+                ),
                 ("meginords_girdle", {"gs_override": {"belt_mode": "meginords_girdle"}, "drop_travel": True}),
                 (
                     "quipolatl_ancient",
@@ -19212,6 +19327,86 @@ def _expand_and_select_late_chase_fun_comfort(
                                 "gs_override": {
                                     "body_mode": "warlord_cuirass",
                                     "belt_mode": "headhunter",
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_coil_valako_bijouborne",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "gs_override": {
+                                    "body_mode": "lightning_coil",
+                                    "belt_mode": "bijouborne",
+                                    "use_valakos_roar": True,
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_coil_valako_bijouborne_cr",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "sp_pre": "hob_cr_berserk_vit2",
+                                "gs_override": {
+                                    "body_mode": "lightning_coil",
+                                    "belt_mode": "bijouborne",
+                                    "use_valakos_roar": True,
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_coil_valako_zerphi",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "gs_override": {
+                                    "body_mode": "lightning_coil",
+                                    "belt_mode": "zerphis_genesis",
+                                    "use_valakos_roar": True,
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_coil_valako_zerphi_cr",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "sp_pre": "hob_cr_berserk_vit2",
+                                "gs_override": {
+                                    "body_mode": "lightning_coil",
+                                    "belt_mode": "zerphis_genesis",
+                                    "use_valakos_roar": True,
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_coil_valako_mb_cradle",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "gs_override": {
+                                    "body_mode": "lightning_coil",
+                                    "belt_mode": "mageblood_crit_jade_res",
+                                    "use_valakos_roar": True,
+                                    "use_cradle_of_blood": True,
+                                },
+                                "drop_travel": True,
+                            },
+                        ),
+                        (
+                            "evis_cloak_mageblood_cradle",
+                            {
+                                "clear_skill_mode": "eviscerate",
+                                "gs_override": {
+                                    "body_mode": "cloak_of_flame",
+                                    "belt_mode": "mageblood_crit_jade_res",
+                                    "use_valakos_roar": False,
                                     "use_cradle_of_blood": True,
                                 },
                                 "drop_travel": True,
@@ -21886,7 +22081,11 @@ def refine_final_clusters_and_stubs(
             prot_non_sock = (
                 ws1_critical_anchors
                 | ws2_critical_anchors
-                | {n for n in shared_cur if tg.eff_nodes.get(n, {}).get("isKeystone")}
+                | {
+                    n
+                    for n in shared_cur
+                    if tg.eff_nodes.get(n, {}).get("isKeystone") and n not in core_scoring.BANNED_PLAYFEEL_KEYSTONES
+                }
                 | pinned_socks
             )
             has_bm_cur = "Blood Magic" in str((cur_row.get("offense") or {}).get("sustain_type") or "")
@@ -21898,7 +22097,7 @@ def refine_final_clusters_and_stubs(
                 protected_non_sockets=prot_non_sock,
                 removable_sockets=movable_socks,
                 has_blood_magic=has_bm_cur,
-                forbidden=frozenset(disc_cur | ws1_cur | ws2_cur),
+                forbidden=frozenset(disc_cur | ws1_cur | ws2_cur | core_scoring.BANNED_PLAYFEEL_KEYSTONES),
                 max_branch_size=12,
                 max_socket_hops=5,
                 limit=24,
@@ -22061,7 +22260,7 @@ def refine_final_clusters_and_stubs(
             jwl_all,
             _eval_cand,
             protected=prot,
-            forbidden=disc0 | ws1_0,
+            forbidden=disc0 | ws1_0 | core_scoring.BANNED_PLAYFEEL_KEYSTONES,
             max_k=2,
             max_rounds=6,
         )
@@ -22082,32 +22281,748 @@ def refine_final_clusters_and_stubs(
             )
 
 
+def _worker_maa_exact_tree_eval(args: tuple) -> tuple[int, dict | None, str]:
+    """Top-level picklable worker evaluating one candidate passive tree (shared/WS1/WS2) at `impale_max_states`."""
+    idx, tier, payload, impale_max_states = args
+    try:
+        r_sim, _bp_rep, items, _jwls, _disc = _replay_tier(
+            tier, payload, impale_max_states=int(impale_max_states), stress=False
+        )
+        out_rec = dict(r_sim)
+        for mk in (
+            "asc_id",
+            "asc_name",
+            "asc_start",
+            "giants_blood",
+            "weapon_mode",
+            "use_laviangas",
+            "knight_standard",
+            "knight_crusade_mode",
+            "squire_skills",
+            "gear_spec",
+            "arch_id",
+            "asc_preset",
+            "karui_lesson",
+            "spirit_preset",
+            "heralds",
+            "defensive_style",
+            "formative_years",
+            "anoint_name",
+            "chase_use_atalui",
+            "clear_cyclone_ws1",
+            "map_stance_mode",
+            "map_charge_route",
+            "jewel_family_best_scores",
+            "clear_skill_mode",
+            "ws1_sword_base",
+            "use_cradle_of_blood",
+            "use_valakos_roar",
+            "warband_choice",
+            "searched_supports",
+            "cyc_supports",
+            "icry_supports",
+            "bc_supports",
+            "smark_supports",
+            "rd_supports",
+            "eviscerate_supports",
+            "infernal_step_supports",
+            "special_variants_adopted",
+        ):
+            if mk in payload and mk not in out_rec:
+                out_rec[mk] = payload[mk]
+        # Verify Set I (WS1) attribute legality alongside Set II so no swap breaks Set I travel attrs.
+        ws1_nodes = list(out_rec.get("weapon_set_1_nodes") or ())
+        if ws1_nodes:
+            from sebbuild_poe2.maa_sword import builder as _B
+
+            snum = {"early": 7, "mid": 8, "late": 9, "chase": 10}[tier]
+            clv = M.TIER_LEVELS[tier.capitalize()]
+            sbar = _B.stage_skill_bar(snum, out_rec)
+            gs_req, gd_req, gi_req = _B.calc_global_support_reqs(sbar)
+            _w_granted = _B._granted_no_res_skill_levels(items).keys()
+            ps_req, pd_req, pi_req = _B.calc_per_skill_support_reqs(sbar, clv, snum, item_granted_skills=_w_granted)
+            asc_l = out_rec.get("asc_nodes") or ()
+            _aid, _, _ = _B._resolve_duelist_asc_meta(asc_l, out_rec)
+            w_red = 0.0 if _aid == "Duelist2" else (50.0 if ("1718" in asc_l) else 20.0)
+            agg_w = v4.v3items.aggregate_v3_loadout(
+                [it for it in items if not it.slot.startswith("Jewel")],
+                weapon_attr_red_pct=w_red,
+                giants_blood=bool(out_rec.get("giants_blood", False)),
+            )
+            ns = max(int(agg_w["req_str"]), gs_req, ps_req)
+            nd = max(int(agg_w["req_dex"]), gd_req, pd_req)
+            ni = max(int(agg_w["req_int"]), gi_req, pi_req)
+            gg_w = agg_w["global"]
+            alloc_n = list(out_rec["alloc_nodes"])
+            w2_n = set(out_rec.get("weapon_set_2_nodes") or ())
+            ws1_full = sorted((set(alloc_n) - w2_n) | set(ws1_nodes), key=int)
+            tm = dict(out_rec.get("travel_allocs") or {})
+            for tn in ws1_full:
+                tm.setdefault(tn, "str")
+            anoint = str(payload.get("anoint_name") or "")
+            _, s1, d1, i1 = _B.eval_stage_attrs(
+                ws1_full,
+                tm,
+                gg_w.get("str", 0.0),
+                gg_w.get("dex", 0.0),
+                gg_w.get("int", 0.0),
+                jewel_loadout=_jwls,
+                disconnected_nodes=_disc,
+                amulet_anoint=anoint,
+            )
+            if s1 < ns or d1 < nd or i1 < ni:
+                w1_set = set(ws1_nodes)
+                for _ in range(24):
+                    _, s2, d2, i2 = _B.eval_stage_attrs(
+                        alloc_n,
+                        tm,
+                        gg_w.get("str", 0.0),
+                        gg_w.get("dex", 0.0),
+                        gg_w.get("int", 0.0),
+                        jewel_loadout=_jwls,
+                        disconnected_nodes=_disc,
+                        amulet_anoint=anoint,
+                    )
+                    if s1 >= ns and d1 >= nd and i1 >= ni and s2 >= ns and d2 >= nd and i2 >= ni:
+                        break
+                    need_a = "int" if i1 < ni else ("dex" if d1 < nd else "str")
+                    flipped = False
+                    for tn in sorted(w1_set, key=int):
+                        if _is_attr_node(tn, v4.RAW_NODES) and tm.get(tn, "str") != need_a:
+                            tm[tn] = need_a
+                            flipped = True
+                            break
+                    if not flipped:
+                        for tn in sorted(set(ws1_full) - w1_set, key=int):
+                            if _is_attr_node(tn, v4.RAW_NODES) and tm.get(tn, "str") == "str" and s2 - 5 >= ns:
+                                tm[tn] = need_a
+                                flipped = True
+                                break
+                    if not flipped:
+                        break
+                    _, s1, d1, i1 = _B.eval_stage_attrs(
+                        ws1_full,
+                        tm,
+                        gg_w.get("str", 0.0),
+                        gg_w.get("dex", 0.0),
+                        gg_w.get("int", 0.0),
+                        jewel_loadout=_jwls,
+                        disconnected_nodes=_disc,
+                        amulet_anoint=anoint,
+                    )
+                if s1 < ns or d1 < nd or i1 < ni:
+                    return idx, None, f"ws1_attr_gap:{s1}/{d1}/{i1}<{ns}/{nd}/{ni}"
+                out_rec["ws1_travel_allocs"] = {k: v for k, v in tm.items() if k in w1_set}
+        return idx, out_rec, ""
+    except (AssertionError, ValueError, RuntimeError, KeyError) as exc:
+        return idx, None, str(exc)
+
+
+def _generate_exhaustive_1for1_tree_swaps(
+    row: Mapping[str, object],
+    tg: v4.TreeGraph,
+    *,
+    root: str = "50986",
+    has_blood_magic: bool = True,
+) -> list[tuple[str, list[str], list[str], list[str]]]:
+    """Enumerate 100% of legal 1-for-1 passive swaps `(tag, alloc_nodes, ws1_nodes, ws2_nodes)` across
+    `shared`, `WS1`, AND `WS2` (uncapped!), enforcing connectivity, attribute hygiene on BOTH weapon sets,
+    regular `unlockConstraint`, zero `BANNED_PLAYFEEL_KEYSTONES` (`14540`), and zero dead WS1 leaves."""
+    from sebbuild_poe2.core import tree_graph as tg_core
+
+    alloc0 = {str(n) for n in (row.get("alloc_nodes") or ())} - {root}
+    ws1_0 = {str(n) for n in (row.get("weapon_set_1_nodes") or ())} - {root}
+    ws2_0 = {str(n) for n in (row.get("weapon_set_2_nodes") or ())} - {root}
+    disc0 = {str(n) for n in (row.get("disconnected_nodes") or ())}
+    shared0 = alloc0 - ws2_0
+    occupied0 = shared0 | ws1_0 | ws2_0 | disc0 | {root}
+    banned = set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+
+    excl_names: set[str] = set()
+    an_nm = str(row.get("anoint_name") or "").strip()
+    if an_nm:
+        excl_names.add(an_nm)
+    for nm in (row.get("jewel_summary") or {}).get("megalomaniac_granted") or ():  # type: ignore[union-attr]
+        if nm:
+            excl_names.add(str(nm).strip())
+
+    filled_socks: set[str] = set()
+    for jd in (row.get("jewel_summary") or {}).get("jewels") or ():  # type: ignore[union-attr]
+        if isinstance(jd, Mapping) and jd.get("socket_nid"):
+            filled_socks.add(str(jd["socket_nid"]))
+    if not filled_socks:
+        filled_socks = {str(n) for n in (row.get("alloc_jewel_sockets") or ())}
+
+    def _can_add(nid: str) -> bool:
+        if nid in occupied0 or nid in banned or nid not in tg.eff_nodes:
+            return False
+        raw = v4.RAW_NODES.get(nid) or {}
+        if raw.get("ascendancyName") or raw.get("isMastery") or raw.get("isKeystone") or raw.get("isJewelSocket"):
+            return False
+        if not raw.get("stats"):
+            return False
+        return raw.get("name") not in excl_names
+
+    out: list[tuple[str, list[str], list[str], list[str]]] = []
+    seen: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = set()
+    base_dead_ws1 = count_dead_ws1_leaves(
+        shared0, ws1_0, tg.adj, v4.RAW_NODES, root=root, has_blood_magic=has_blood_magic
+    )
+
+    def _try_push(tag: str, n_sh: set[str], n_w1: set[str], n_w2: set[str]) -> None:
+        if (n_sh | n_w1 | n_w2) & banned:
+            return
+        if not verify_connected(n_sh, root, tg.adj):
+            return
+        s2 = n_sh | n_w2
+        s1 = n_sh | n_w1
+        if not verify_connected(s2, root, tg.adj):
+            return
+        if not tg_core.satisfies_regular_unlock_constraints(s2, v4.RAW_NODES):
+            return
+        if not audit_attribute_node_hygiene(s2, tg.adj, tg.eff_nodes, root=root).is_clean:
+            return
+        if n_w1:
+            if not verify_connected(s1, root, tg.adj):
+                return
+            if not tg_core.satisfies_regular_unlock_constraints(s1, v4.RAW_NODES):
+                return
+            if not audit_attribute_node_hygiene(s1, tg.adj, tg.eff_nodes, root=root).is_clean:
+                return
+            c_dead = count_dead_ws1_leaves(n_sh, n_w1, tg.adj, v4.RAW_NODES, root=root, has_blood_magic=has_blood_magic)
+            if base_dead_ws1 == 0 and c_dead > 0:
+                return
+            if base_dead_ws1 > 0 and c_dead > base_dead_ws1:
+                return
+        k_s2 = tuple(sorted(s2, key=int))
+        k_w1 = tuple(sorted(n_w1, key=int))
+        k_w2 = tuple(sorted(n_w2, key=int))
+        sig = (k_s2, k_w1, k_w2)
+        if sig in seen:
+            return
+        seen.add(sig)
+        out.append((tag, list(k_s2), list(k_w1), list(k_w2)))
+
+    def _legal_1for1_add_candidates(base_set: set[str], drop_n: str) -> set[str]:
+        """Return EVERY legal `add_n` such that `(base_set - {drop_n}) | {add_n}` is connected to `root`.
+
+        Handles both non-articulation drops (all legal frontier neighbors) AND articulation/bridge drops
+        (exact O(deg) intersection of legal neighbors across all disconnected components — catches reconnecting
+        bridge 1-for-1 swaps like `7628 -> 10247` without O(N^2) overhead!).
+        """
+        rem = base_set - {drop_n}
+        all_nodes = rem | {root}
+        visited: set[str] = set()
+        comps: list[set[str]] = []
+        for start in all_nodes:
+            if start in visited:
+                continue
+            comp: set[str] = set()
+            stack = [start]
+            visited.add(start)
+            while stack:
+                u = stack.pop()
+                comp.add(u)
+                for nb in tg.adj.get(u, ()):
+                    if nb in all_nodes and nb not in visited:
+                        visited.add(nb)
+                        stack.append(nb)
+            comps.append(comp)
+        if len(comps) == 1:
+            return {nb for u in all_nodes for nb in tg.adj.get(u, ()) if _can_add(nb)}
+        bridge_cands: set[str] | None = None
+        for comp in comps:
+            nbrs = {nb for u in comp for nb in tg.adj.get(u, ()) if _can_add(nb)}
+            bridge_cands = nbrs if bridge_cands is None else (bridge_cands & nbrs)
+            if not bridge_cands:
+                return set()
+        return bridge_cands or set()
+
+    # 1. Shared 1-for-1 swaps (every removable shared node x every legal reconnecting/frontier add_n)
+    sh_prot = filled_socks | {n for n in shared0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
+    for drop_n in sorted(shared0 - sh_prot, key=int):
+        rem_sh = shared0 - {drop_n}
+        cand_sh = _legal_1for1_add_candidates(shared0, drop_n)
+        if not cand_sh:
+            continue
+        if ws1_0:
+            cand_sh &= _legal_1for1_add_candidates(shared0 | ws1_0, drop_n)
+            if not cand_sh:
+                continue
+        if ws2_0:
+            cand_sh &= _legal_1for1_add_candidates(shared0 | ws2_0, drop_n)
+            if not cand_sh:
+                continue
+        for add_n in sorted(cand_sh, key=int):
+            _try_push(f"sh:{drop_n}->{add_n}", rem_sh | {add_n}, ws1_0, ws2_0)
+
+    # 2. WS1 1-for-1 swaps (every removable WS1 node x every legal reconnecting/frontier add_n)
+    w1_prot = filled_socks | {n for n in ws1_0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
+    for drop_n in sorted(ws1_0 - w1_prot, key=int):
+        rem_w1 = ws1_0 - {drop_n}
+        cand_w1 = _legal_1for1_add_candidates(shared0 | ws1_0, drop_n)
+        for add_n in sorted(cand_w1, key=int):
+            _try_push(f"ws1:{drop_n}->{add_n}", shared0, rem_w1 | {add_n}, ws2_0)
+
+    # 3. WS2 1-for-1 swaps (every removable WS2 node x every legal reconnecting/frontier add_n)
+    w2_prot = filled_socks | {n for n in ws2_0 if tg.eff_nodes.get(n, {}).get("isKeystone")}
+    for drop_n in sorted(ws2_0 - w2_prot, key=int):
+        rem_w2 = ws2_0 - {drop_n}
+        cand_w2 = _legal_1for1_add_candidates(shared0 | ws2_0, drop_n)
+        for add_n in sorted(cand_w2, key=int):
+            _try_push(f"ws2:{drop_n}->{add_n}", shared0, ws1_0, rem_w2 | {add_n})
+
+    return out
+
+
+def converge_maa_endgame_trees_exact(
+    synced: dict[str, dict],
+    *,
+    workers: int,
+    tiers: Sequence[str] = ("early", "mid", "late", "chase"),
+    max_rounds: int = 25,
+    time_budget_s_per_tier: float = 180.0,
+) -> dict[str, dict]:
+    """Uncapped parallel exact 1-for-1 passive tree convergence across `shared`, `WS1`, AND `WS2` for ALL 4 endgame stages.
+
+    - Early & Mid: maximizes unified 35/30/35 `_maa_loadout_objective` while strictly respecting `Act 6 -> Early <= 10`
+      and `Early -> Mid <= 10` complete-allocation respec caps (including travel flips and WS reassignments!).
+    - Late & Chase: maximizes fixed-`ref_obj` `fun_comfort` score while strictly preserving all 3 damage floors
+      (Bossing, Clearing, Expedition Clearing >= 75%), `>= 5/7` fun gate, survivability/EHP floors, and budget!
+    - Repeats until 0 strictly improving legal 1-for-1 swaps remain across ALL of `shared`, `WS1`, and `WS2`.
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+
+    tier_to_key = {"early": "E", "mid": "M", "late": "L", "chase": "C"}
+    stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+    tg = v4.TreeGraph("Duelist", roots=["50986"])
+    root = "50986"
+    stats_out: dict[str, dict] = {}
+    tmaps_all = synced.get("travel_maps_by_stage") or {}
+    camp_trees = synced.get("camp_trees") or {}
+    ws1_by_st = synced.get("ws1_by_stage") or {}
+    ws2_by_st = synced.get("ws2_by_stage") or {}
+
+    def _run_with_pool(pool: concurrent.futures.ProcessPoolExecutor | None) -> None:
+        for t in tiers:
+            t_start = time.time()
+            k_sync = tier_to_key[t]
+            cur = synced[k_sync]
+            se = cur.get("search_evidence") or {}
+            ref_m = se.get("damage_optimum_ref") if isinstance(se, Mapping) else None
+            use_fc = t in ("late", "chase") and isinstance(ref_m, dict)
+            ref_obj: fc.DamageOptimumRef | None = None
+            if use_fc and isinstance(ref_m, dict):
+                thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+                ref_obj = fc.DamageOptimumRef(
+                    stage=t,
+                    boss_dps=float(ref_m["opt_boss_std"]),
+                    clear_dps=float(ref_m["opt_clear"]),
+                    expedition_clear_dps=float(ref_m.get("opt_expedition_clear") or ref_m["opt_clear"]),
+                    boss_metric=str(ref_m.get("boss_metric", "eff_dps_32m")),
+                    clear_metric=str(ref_m.get("clear_metric", "clear_dps")),
+                    expedition_clear_metric=str(ref_m.get("expedition_clear_metric", "expedition_clear_dps")),
+                    threshold_frac=thr,
+                )
+
+            def _score_row(
+                r_d: dict, _t: str = t, _use_fc: bool = use_fc, _ref: fc.DamageOptimumRef | None = ref_obj
+            ) -> tuple[bool, float]:
+                if not meets_all_tier_gates(r_d, _t, use_search_margin=False):
+                    return False, -1e18
+                if not (r_d.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
+                    return False, -1e18
+                if not (r_d.get("clearing") or {}).get("clear_sustain_ok", False):
+                    return False, -1e18
+                if int((r_d.get("spirit") or {}).get("used", 999)) > int((r_d.get("spirit") or {}).get("total", 0)):
+                    return False, -1e18
+                if not bool((r_d.get("skill_gem_slots") or {}).get("legal", True)):
+                    return False, -1e18
+                if _use_fc and _ref is not None:
+                    bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_d, _t), _ref)
+                    if float(bd["passes_floor"]) < 0.5 or float(bd["passes_fun_gate"]) < 0.5:
+                        return False, -1e18
+                    return True, float(bd["total"])
+                return True, float(_maa_loadout_objective(r_d))
+
+            def _transition_caps_ok(cand_row: dict, _t: str = t) -> bool:
+                if _t not in ("early", "mid"):
+                    return True
+                c_alloc = set(cand_row["alloc_nodes"])
+                c_w1 = set(cand_row.get("weapon_set_1_nodes") or ())
+                c_w2 = set(cand_row.get("weapon_set_2_nodes") or ())
+                c_disc = set(cand_row.get("disconnected_nodes") or ())
+                c_asc = list(cand_row.get("asc_nodes") or ())
+                c_tm = dict(cand_row.get("travel_allocs") or {})
+                if _t == "early":
+                    # Check Act 6 -> Early <= 10 AND Early -> Mid <= 10
+                    if 6 in camp_trees:
+                        a6_alloc = camp_trees[6]
+                        a6_w1 = ws1_by_st.get(6, ())
+                        a6_w2 = ws2_by_st.get(6, ())
+                        a6_asc = (synced.get("camp_asc_stages") or B.ASC_STAGES)[6]
+                        rep1 = B.measure_complete_stage_respec(
+                            a6_alloc,
+                            c_alloc,
+                            prev_ws1=a6_w1,
+                            next_ws1=c_w1,
+                            next_disc=c_disc,
+                            prev_asc=a6_asc,
+                            next_asc=c_asc,
+                            prev_travel=tmaps_all.get(6),
+                            next_travel=c_tm,
+                        )
+                        ws1_a = _audit_ws_reassignments(a6_alloc, a6_w1, a6_w2, c_alloc, c_w1, c_w2)
+                        comb1 = (
+                            set(rep1.removed_nodes)
+                            | set(rep1.travel_flips)
+                            | {m["node"] for m in ws1_a["ws_reassignments"]}
+                        )
+                        if len(comb1) > 10 or rep1.respec_points > 10:
+                            return False
+                    if "M" in synced:
+                        m_row = synced["M"]
+                        rep2 = B.measure_complete_stage_respec(
+                            c_alloc,
+                            m_row["alloc_nodes"],
+                            prev_ws1=c_w1,
+                            next_ws1=m_row.get("weapon_set_1_nodes") or (),
+                            prev_disc=c_disc,
+                            next_disc=m_row.get("disconnected_nodes") or (),
+                            prev_asc=c_asc,
+                            next_asc=list(m_row.get("asc_nodes") or ()),
+                            prev_travel=c_tm,
+                            next_travel=tmaps_all.get(8) or m_row.get("travel_allocs"),
+                        )
+                        ws2_a = _audit_ws_reassignments(
+                            c_alloc,
+                            c_w1,
+                            c_w2,
+                            m_row["alloc_nodes"],
+                            m_row.get("weapon_set_1_nodes") or (),
+                            m_row.get("weapon_set_2_nodes") or (),
+                        )
+                        comb2 = (
+                            set(rep2.removed_nodes)
+                            | set(rep2.travel_flips)
+                            | {m["node"] for m in ws2_a["ws_reassignments"]}
+                        )
+                        if len(comb2) > 10 or rep2.respec_points > 10:
+                            return False
+                elif _t == "mid" and "E" in synced:
+                    e_row = synced["E"]
+                    rep_em = B.measure_complete_stage_respec(
+                        e_row["alloc_nodes"],
+                        c_alloc,
+                        prev_ws1=e_row.get("weapon_set_1_nodes") or (),
+                        next_ws1=c_w1,
+                        prev_disc=e_row.get("disconnected_nodes") or (),
+                        next_disc=c_disc,
+                        prev_asc=list(e_row.get("asc_nodes") or ()),
+                        next_asc=c_asc,
+                        prev_travel=tmaps_all.get(7) or e_row.get("travel_allocs"),
+                        next_travel=c_tm,
+                    )
+                    ws_em = _audit_ws_reassignments(
+                        e_row["alloc_nodes"],
+                        e_row.get("weapon_set_1_nodes") or (),
+                        e_row.get("weapon_set_2_nodes") or (),
+                        c_alloc,
+                        c_w1,
+                        c_w2,
+                    )
+                    comb_em = (
+                        set(rep_em.removed_nodes)
+                        | set(rep_em.travel_flips)
+                        | {m["node"] for m in ws_em["ws_reassignments"]}
+                    )
+                    if len(comb_em) > 10 or rep_em.respec_points > 10:
+                        return False
+                return True
+
+            _attr_nids_tier = {
+                nid for nid, nd in v4.RAW_NODES.items() if nd.get("name") == "Attribute" or nd.get("isGenericAttribute")
+            }
+
+            def _full_verify_and_score(
+                cand_payload: dict,
+                _t: str = t,
+                _check_bridges: bool = True,
+                _tg: v4.TreeGraph = tg,
+                _anids: set[str] = _attr_nids_tier,
+            ) -> tuple[bool, float, dict | None]:
+                if _check_bridges:
+                    _c_w1 = set(cand_payload.get("weapon_set_1_nodes") or ()) - {root}
+                    _c_w2 = set(cand_payload.get("weapon_set_2_nodes") or ()) - {root}
+                    _c_sh = set(cand_payload.get("alloc_nodes") or ()) - _c_w2 - {root}
+                    if TOH.audit_open_attribute_bridges(
+                        _c_sh,
+                        root,
+                        _tg.adj,
+                        _anids,
+                        max_k=4,
+                        dual_sets=(_c_sh | _c_w1, _c_sh | _c_w2) if (_c_w1 or _c_w2) else None,
+                    ):
+                        return False, -1e18, None
+                try:
+                    r_full, _, its_full, _, _ = _replay_tier(_t, cand_payload, impale_max_states=160, stress=True)
+                except (AssertionError, ValueError, RuntimeError):
+                    return False, -1e18, None
+                merged = {**cand_payload, **r_full}
+                if not _transition_caps_ok(merged, _t):
+                    return False, -1e18, None
+                ok_s, sc_s = _score_row(merged)
+                if not ok_s:
+                    return False, -1e18, None
+                try:
+                    extra_slots = sum(
+                        1 for it in its_full if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+                    )
+                    no_res = frozenset(B._granted_no_res_skill_levels(its_full).keys())
+                    at1 = merged["attributes"]
+                    B.assert_stage_legal(
+                        stage_by_tier[_t],
+                        B.stage_skill_bar(stage_by_tier[_t], merged),
+                        merged["char_lv"],
+                        at1["str"],
+                        at1["dex"],
+                        at1["int"],
+                        5,
+                        merged["spirit"]["total"],
+                        no_reservation_skills=no_res,
+                        extra_skill_slots=extra_slots,
+                    )
+                    if MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(_t) is not None:
+                        _led_v = build_maa_whole_build_cost_ledger(
+                            _t,
+                            merged,
+                            its_full,
+                            (merged.get("gear_spec") or {}).get("special_variants", ()),
+                            anoint_name=str(merged.get("anoint_name") or ""),
+                        )
+                        if not _led_v["within_known_budget_gate"]:
+                            return False, -1e18, None
+                except (AssertionError, ValueError, RuntimeError):
+                    return False, -1e18, None
+                return True, sc_s, merged
+
+            ok0, sc_full0, cur_full = _full_verify_and_score(cur)
+            if not ok0 or cur_full is None:
+                stats_out[t] = {"converged": False, "swaps": 0, "reason": "incumbent_invalid"}
+                continue
+            # Also get fast-precision baseline score (`impale_max_states=48`) for screening delta
+            r_fast0, *_ = _replay_tier(t, cur_full, impale_max_states=48, stress=False)
+            _, sc_fast0 = _score_row({**cur_full, **r_fast0})
+
+            swaps_applied: list[str] = []
+            converged = False
+            total_evals = 0
+            for rnd in range(max_rounds):
+                if time.time() - t_start > time_budget_s_per_tier:
+                    break
+                has_bm = "Blood Magic" in str((cur_full.get("offense") or {}).get("sustain_type") or "")
+                cands = _generate_exhaustive_1for1_tree_swaps(cur_full, tg, root=root, has_blood_magic=has_bm)
+                if not cands:
+                    converged = True
+                    break
+                # Pre-filter respec cap on Early/Mid before launching simulations!
+                batch: list[tuple[int, str, dict, int]] = []
+                cand_meta: list[tuple[str, dict]] = []
+                for tag, n_alloc, n_w1, n_w2 in cands:
+                    _n_alloc_set = set(n_alloc)
+                    _n_w1_set = set(n_w1)
+                    # Preserve settled monotonic travel map on ALL unchanged nodes (never discard `_cur_tm` when
+                    # adding 1 new attribute node, which would cause phantom travel flips away from the prior stage!).
+                    _cur_tm = cur_full.get("travel_allocs") or {}
+                    _cur_w1_tm = cur_full.get("ws1_travel_allocs") or {}
+                    _prev_stage_tm = dict(tmaps_all.get(stage_by_tier[t] - 1) or {})
+                    if _cur_tm:
+                        _kept_tm: dict[str, str] | None = {k: v for k, v in _cur_tm.items() if k in _n_alloc_set}
+                        _drop_tr_v = next((_cur_tm[k] for k in _cur_tm if k not in _n_alloc_set), None)
+                        for _kn in _n_alloc_set:
+                            if _kn not in _kept_tm and _is_attr_node(_kn, tg.eff_nodes):
+                                _kept_tm[_kn] = _prev_stage_tm.get(_kn) or _drop_tr_v or "str"
+                    else:
+                        _kept_tm = None
+                    if _cur_w1_tm:
+                        _kept_w1_tm: dict[str, str] | None = {k: v for k, v in _cur_w1_tm.items() if k in _n_w1_set}
+                        _drop_w1_v = next((_cur_w1_tm[k] for k in _cur_w1_tm if k not in _n_w1_set), None)
+                        for _kn in _n_w1_set:
+                            if _kn not in _kept_w1_tm and _is_attr_node(_kn, tg.eff_nodes):
+                                _kept_w1_tm[_kn] = _prev_stage_tm.get(_kn) or _drop_w1_v or "str"
+                    else:
+                        _kept_w1_tm = None
+                    p_try = dict(
+                        cur_full,
+                        alloc_nodes=n_alloc,
+                        weapon_set_1_nodes=n_w1,
+                        weapon_set_2_nodes=n_w2,
+                        travel_allocs=_kept_tm,
+                        ws1_travel_allocs=_kept_w1_tm,
+                    )
+                    p_try.pop("search_evidence", None)
+                    # Quick node-only respec bound on Early/Mid before running simulator
+                    if t == "early" and 6 in camp_trees and len(set(camp_trees[6]) - (set(n_alloc) | set(n_w1))) > 10:
+                        continue
+                    if (
+                        t == "mid"
+                        and "E" in synced
+                        and len(set(synced["E"]["alloc_nodes"]) - (set(n_alloc) | set(n_w1))) > 10
+                    ):
+                        continue
+                    idx_b = len(batch)
+                    batch.append((idx_b, t, p_try, 48))
+                    cand_meta.append((tag, p_try))
+
+                total_evals += len(batch)
+                if pool is not None and len(batch) > 1:
+                    evals = list(
+                        pool.map(_worker_maa_exact_tree_eval, batch, chunksize=max(1, len(batch) // (workers * 2)))
+                    )
+                else:
+                    evals = [_worker_maa_exact_tree_eval(item) for item in batch]
+
+                # Rank strictly improving candidates on fast screening (OR strictly reducing dead WS1 leaves when base has dead leaves!),
+                # then confirm top-10 at exact 160-state precision!
+                cur_dead_ws1 = count_dead_ws1_leaves(
+                    set(cur_full["alloc_nodes"]) - set(cur_full.get("weapon_set_2_nodes") or ()) - {root},
+                    set(cur_full.get("weapon_set_1_nodes") or ()) - {root},
+                    tg.adj,
+                    v4.RAW_NODES,
+                    root=root,
+                    has_blood_magic=has_bm,
+                )
+                improving_fast: list[tuple[tuple[int, float], str, dict]] = []
+                for idx_e, r_e, err_e in evals:
+                    if r_e is None or err_e:
+                        continue
+                    ok_e, sc_e = _score_row(r_e)
+                    if not ok_e:
+                        continue
+                    tag_e, p_e = cand_meta[idx_e]
+                    cand_dead_e = (
+                        count_dead_ws1_leaves(
+                            set(p_e["alloc_nodes"]) - set(p_e.get("weapon_set_2_nodes") or ()) - {root},
+                            set(p_e.get("weapon_set_1_nodes") or ()) - {root},
+                            tg.adj,
+                            v4.RAW_NODES,
+                            root=root,
+                            has_blood_magic=has_bm,
+                        )
+                        if cur_dead_ws1 > 0
+                        else 0
+                    )
+                    reduces_dead = int(cur_dead_ws1 > 0 and cand_dead_e < cur_dead_ws1)
+                    if reduces_dead or sc_e > sc_fast0 + 1e-6:
+                        improving_fast.append(((reduces_dead, sc_e), tag_e, p_e))
+                improving_fast.sort(key=lambda x: x[0], reverse=True)
+
+                best_win: tuple[tuple[int, float], str, dict] | None = None
+                for (red_d, _), tag_c, p_c in improving_fast[:10]:
+                    ok_f, sc_f, m_f = _full_verify_and_score(p_c)
+                    if ok_f and m_f is not None and (red_d > 0 or sc_f > sc_full0 + 1e-6):
+                        rk_f = (red_d, sc_f)
+                        if best_win is None or rk_f > best_win[0]:
+                            best_win = (rk_f, tag_c, m_f)
+
+                if best_win is None:
+                    converged = True
+                    break
+
+                (_, new_sc_f), win_tag, win_row = best_win
+                old_se_c = copy.deepcopy(cur.get("search_evidence") or {})
+                if use_fc and ref_obj is not None:
+                    met_w = extract_maa_fun_comfort_metrics(win_row, t)
+                    _bd_w = fc.compute_fun_comfort_score(met_w, ref_obj)
+                    _bd_w["std_ratio"] = _bd_w["boss_ratio"]
+                    _bd_w["exp_ratio"] = _bd_w["boss_ratio"]
+                    old_se_c["fun_comfort_score"] = _bd_w
+                    old_se_c["fun_comfort_breakdown"] = _bd_w
+                    old_se_c["fun_comfort_metrics"] = dataclasses.asdict(met_w)
+                win_row["search_evidence"] = old_se_c
+                win_row["pob_ehp_est"] = float(win_row["defenses"].get("pob_total_ehp_est", 0.0))
+                cur = win_row
+                cur_full = win_row
+                synced[k_sync] = cur
+                if stage_by_tier[t] in tmaps_all and win_row.get("travel_allocs"):
+                    tmaps_all[stage_by_tier[t]] = dict(win_row["travel_allocs"])
+                sc_full0 = new_sc_f
+                r_fast0, *_ = _replay_tier(t, cur_full, impale_max_states=48, stress=False)
+                _, sc_fast0 = _score_row({**cur_full, **r_fast0})
+                swaps_applied.append(win_tag)
+                print(
+                    f"  [EXACT-1FOR1] {t.upper():5s} round {rnd + 1}: {win_tag} -> score={sc_full0:.4f} "
+                    f"(std={win_row['offense']['std']['eff_dps_32m']:.0f} "
+                    f"clr={win_row['clearing']['clear_dps']:.0f} "
+                    f"exp_clr={win_row['clearing'].get('expedition_clear_dps', 0):.0f})",
+                    flush=True,
+                )
+
+            stats_out[t] = {
+                "converged": converged,
+                "swaps": len(swaps_applied),
+                "moves": swaps_applied,
+                "evals": total_evals,
+                "elapsed_s": round(time.time() - t_start, 2),
+            }
+            if not swaps_applied:
+                print(
+                    f"  [EXACT-1FOR1] {t.upper():5s}: verified 0 improving legal 1-for-1 swaps across shared+WS1+WS2 "
+                    f"({total_evals} evals in {time.time() - t_start:.1f}s)!",
+                    flush=True,
+                )
+
+    if workers > 1:
+        with make_process_pool(workers) as pool:
+            _run_with_pool(pool)
+    else:
+        _run_with_pool(None)
+    return stats_out
+
+
 def refine_final_1gem_supports(
     synced: dict[str, dict],
     *,
     workers: int,
     tiers: Sequence[str] = ("late", "chase"),
     max_iters: int = 15,
-) -> None:
-    """Post-sync exhaustive legal 1-gem coordinate sweep on finalized Late/Chase winners with LOCKED
-    `travel_allocs` + `ws1_travel_allocs` so post-Pass-2 anoint/sword/0-flip refinements can NEVER leave
-    behind a strictly better legal 1-gem support swap."""
+    skills: Sequence[str] | None = None,
+    enable_2swap: bool = True,
+    two_swap_top_m: int | None = None,
+    time_budget_s: float | None = None,
+) -> int:
+    """Post-sync exhaustive exact 1-swap + 2-swap support gem optimizer (`core.support_search.optimize_skill_supports_2swap`)
+    with LOCKED `travel_allocs` + `ws1_travel_allocs` across active MAA skills so 0 improving 1-swap AND 0 improving
+    2-swap support moves remain.
+
+    - Early/Mid: capped at **4 links** (`max_sockets=4`, matching `optimizer.py:1021,1390`), 0 Lineage gems, universal
+      whole-build budget gate, maximizing exact unified 35/30/35 `_maa_loadout_objective`.
+    - Late/Chase: **5 links** (`max_sockets=5`), universal whole-build budget gate, maximizing exact `fun_comfort`
+      score (passing 3-axis 75% damage floors & 5/7 fun gate).
+    - Full candidate pool in 2-swap (`two_swap_top_m=None` -> `len(cand_pool)`), no premature shared cutoff, and
+      NEVER reports `"verified 0 better"` if an explicit `time_budget_s` expired.
+    """
     from sebbuild_poe2.maa_sword import builder as B
 
     tier_to_key = {"early": "E", "mid": "M", "late": "L", "chase": "C"}
     stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+    skills_filter = set(skills) if skills is not None else None
+    t_all_start = time.time()
+    total_steps_all = 0
 
-    with make_process_pool(workers) as pool:
+    def _run_with_pool(pool: concurrent.futures.ProcessPoolExecutor | None) -> None:
+        nonlocal total_steps_all
         for t in tiers:
             k_sync = tier_to_key[t]
             cur = synced[k_sync]
             se = cur.setdefault("search_evidence", {})
-            ref_m = se.get("damage_optimum_ref")
-            if not isinstance(ref_m, dict):
-                continue
-            thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC))
+            ref_m = se.get("damage_optimum_ref") if isinstance(se, Mapping) else None
+            use_fc = t in ("late", "chase") and isinstance(ref_m, dict)
+            thr = float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC)) if isinstance(ref_m, dict) else 0.75
             locked_travel = dict(cur.get("travel_allocs") or {})
             locked_ws1_travel = dict(cur.get("ws1_travel_allocs") or {})
+            allow_lineage = t in ("late", "chase")
+            max_sockets_tier = 4 if t in ("early", "mid") else 5
 
             def _extra_skill_slots_for(row_d: Mapping[str, object], _t: str = t) -> int:
                 """Derive Unset Ring extra Skill Gem Slots identically to `builder.py:6347-6357`."""
@@ -22124,7 +23039,6 @@ def refine_final_1gem_supports(
                 )
                 return frozenset(B._granted_no_res_skill_levels(items_d).keys())
 
-            # Assert that the incumbent itself passes `B.assert_stage_legal` (never silently swallow incumbent failures!).
             _inc_attrs = cur["attributes"]
             _inc_extra_slots = _extra_skill_slots_for(cur)
             _inc_no_res = _no_res_skills_for(cur)
@@ -22141,7 +23055,8 @@ def refine_final_1gem_supports(
                 extra_skill_slots=_inc_extra_slots,
             )
 
-            def _cur_ref_obj(_rm: dict = ref_m, _t: str = t, _thr: float = thr) -> fc.DamageOptimumRef:
+            def _cur_ref_obj(_rm: dict | None = ref_m, _t: str = t, _thr: float = thr) -> fc.DamageOptimumRef:
+                assert isinstance(_rm, dict)
                 return fc.DamageOptimumRef(
                     stage=_t,
                     boss_dps=float(_rm["opt_boss_std"]),
@@ -22153,114 +23068,259 @@ def refine_final_1gem_supports(
                     threshold_frac=_thr,
                 )
 
-            def _score_row(row_d: dict, _rm: dict = ref_m, _t: str = t, _thr: float = thr) -> tuple[bool, dict]:
-                bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(row_d, _t), _cur_ref_obj(_rm))
-                ok_fl = bd["passes_floor"] >= 0.5 and bd["passes_fun_gate"] >= 0.5
-                return ok_fl, bd
+            def _score_row(row_d: dict, _t: str = t, _use_fc: bool = use_fc) -> tuple[bool, float, dict]:
+                if _use_fc:
+                    bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(row_d, _t), _cur_ref_obj())
+                    ok_fl = bd["passes_floor"] >= 0.5 and bd["passes_fun_gate"] >= 0.5
+                    return ok_fl, float(bd["total"]), bd
+                ok_em = bool(
+                    meets_all_tier_gates(row_d, _t, use_search_margin=False)
+                    and (row_d.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False)
+                    and (row_d.get("clearing") or {}).get("clear_sustain_ok", False)
+                    and int((row_d.get("spirit") or {}).get("used", 999))
+                    <= int((row_d.get("spirit") or {}).get("total", 0))
+                    and bool((row_d.get("skill_gem_slots") or {}).get("legal", True))
+                )
+                return ok_em, float(_maa_loadout_objective(row_d)), {}
+
+            def _active_skills_for(row_d: Mapping[str, object], _t: str = t) -> list[str]:
+                slots_info = row_d.get("skill_gem_slots") or {}
+                socketed = list(slots_info.get("socketed") or ()) if isinstance(slots_info, Mapping) else []
+                if not socketed:
+                    socketed = [sk for sk, _, _ in B.stage_skill_bar(stage_by_tier[_t], dict(row_d))]
+                act = [sk for sk in dict.fromkeys(socketed) if sk in _MAA_EXHAUSTIVE_1GEM_POOLS]
+                if skills_filter is not None:
+                    act = [sk for sk in act if sk in skills_filter]
+                return act
 
             total_steps = 0
-            for _it in range(max_iters):
-                neighbors = _generate_1gem_support_neighbors(t, cur, cur)
-                if not neighbors:
+            timed_out = False
+            for _outer in range(max(1, int(max_iters))):
+                if time_budget_s is not None and (time.time() - t_all_start) > time_budget_s:
+                    timed_out = True
                     break
-                batch: list[tuple[int, str, dict]] = []
-                tags_by_idx: list[str] = []
-                for _i_n, (_m_tag, _m_sk, _m_bar) in enumerate(neighbors):
-                    _p_cand = _make_fc_variant_payload(cur, ss_override={_m_sk: _m_bar}, drop_travel=False)
-                    _p_cand["travel_allocs"] = dict(locked_travel)
-                    _p_cand["ws1_travel_allocs"] = dict(locked_ws1_travel)
-                    batch.append((_i_n, t, _p_cand))
-                    tags_by_idx.append(f"fin1g_{_it}_{_m_tag}")
-                evals = list(pool.map(_worker_maa_fun_comfort_eval, batch, chunksize=4))
-                # Update reference ceilings first if any legal neighbor beats opt_boss/opt_clear!
-                legal_rows: list[tuple[str, dict, dict]] = []
-                for _idx_e, _res_e, _led_e, _err_e in evals:
-                    if _res_e is None or _led_e is None or _err_e:
-                        continue
-                    _res_e.pop("_ws1_ehp_search_est", None)
-                    if not _is_maa_fc_hard_ok(t, _res_e, _led_e, use_search_margin=False):
-                        continue
-                    # Enforce exact travel parity with locked_travel / locked_ws1_travel
-                    if dict(_res_e.get("travel_allocs") or {}) != locked_travel:
-                        continue
-                    if dict(_res_e.get("ws1_travel_allocs") or {}) != locked_ws1_travel:
-                        continue
-                    # Verify full builder legality (gem slot / support category / attribute / Spirit rules)
-                    try:
-                        _attrs_e = _res_e["attributes"]
-                        B.assert_stage_legal(
-                            stage_by_tier[t],
-                            B.stage_skill_bar(stage_by_tier[t], _res_e),
-                            _res_e["char_lv"],
-                            _attrs_e["str"],
-                            _attrs_e["dex"],
-                            _attrs_e["int"],
-                            5,
-                            _res_e["spirit"]["total"],
-                            no_reservation_skills=_inc_no_res,
-                            extra_skill_slots=_inc_extra_slots,
+                improved_outer = False
+                active_skills = _active_skills_for(cur)
+                _clear_mode_cur = str(cur.get("clear_skill_mode") or "cyclone").strip().lower()
+                for sk in active_skills:
+                    if time_budget_s is not None and (time.time() - t_all_start) > time_budget_s:
+                        timed_out = True
+                        break
+                    ss_cur = dict(cur.get("searched_supports") or {})
+                    orig_bar = tuple(ss_cur.get(sk) or ())
+                    init_bar = orig_bar
+                    if not init_bar and sk == "Engage":
+                        init_bar = ("Rapid Attacks II",)
+                    other_bars = [tuple(v or ()) for k_o, v in ss_cur.items() if k_o != sk and k_o in active_skills]
+                    for sk_ex in ("Berserk", "Herald of Blood", "Blink"):
+                        if sk_ex != sk and ss_cur.get(sk_ex):
+                            other_bars.append(tuple(ss_cur[sk_ex]))
+
+                    raw_pool = list(_MAA_EXHAUSTIVE_1GEM_POOLS[sk])
+                    forb_sk = set(_LATE_OVER_CAP_LINEAGE) if t == "late" else set()
+                    if sk == "Sand Scour":
+                        # Sand Scour has NO innate bleed (`act_str.lua:26844`) -> forbid dead Open Wound on 0%-bleed builds!
+                        _ss_bleed_tr = float(
+                            v4.parse_v3_passive_stats(list(cur.get("alloc_nodes") or ()), v4.RAW_NODES)[0].get(
+                                "bleed_chance", 0.0
+                            )
                         )
-                    except (ValueError, AssertionError):
-                        continue
-                    _lbl_e = tags_by_idx[_idx_e]
-                    bv = float(_res_e["offense"]["std"]["eff_dps_32m"])
-                    cv = float(_res_e["clearing"]["clear_dps"])
-                    ecv = float(_res_e["clearing"].get("expedition_clear_dps", cv))
-                    if bv > float(ref_m["opt_boss_std"]):
-                        ref_m["opt_boss_std"] = round(bv, 1)
-                        ref_m["opt_boss_std_label"] = _lbl_e
-                        ref_m["opt_boss_exp"] = round(bv, 1)
-                        ref_m["opt_boss_exp_label"] = _lbl_e
-                        ref_m["opt_boss_min"] = round(bv, 1)
-                        ref_m["opt_boss_min_label"] = _lbl_e
-                    if cv > float(ref_m["opt_clear"]):
-                        ref_m["opt_clear"] = round(cv, 1)
-                        ref_m["opt_clear_label"] = _lbl_e
-                    if ecv > float(ref_m.get("opt_expedition_clear") or 0.0):
-                        ref_m["opt_expedition_clear"] = round(ecv, 1)
-                        ref_m["opt_expedition_clear_label"] = _lbl_e
-                    legal_rows.append((_lbl_e, _res_e, _led_e))
+                        _ss_bleed_gear = float(((cur.get("duelist_mechanics") or {}).get("bleed_chance_pct")) or 0.0)
+                        if _ss_bleed_tr <= 0.0 and _ss_bleed_gear <= 0.0:
+                            forb_sk.add("Open Wound")
+                            if "Open Wound" in init_bar:
+                                init_bar = tuple(g for g in init_bar if g != "Open Wound")
+                    if sk == "Cyclone" and _clear_mode_cur != "cyclone":
+                        # On Eviscerate/Infernal Step builds, Cyclone is a Set II boss/fallback skill, NOT the Ignite-cone
+                        # clear skill -> `Fan The Flames I/II` adds 0 boss/clear/fun value; forbid & strip dead gem!
+                        forb_sk.update({"Fan The Flames I", "Fan The Flames II"})
+                        if any(g in ("Fan The Flames I", "Fan The Flames II") for g in init_bar):
+                            init_bar = tuple(g for g in init_bar if g not in ("Fan The Flames I", "Fan The Flames II"))
+                    cand_pool = core_sup_search.legal_support_pool_for_skill(
+                        sk,
+                        raw_pool,
+                        other_skills_supports=other_bars,
+                        forbidden_supports=forb_sk,
+                        allow_lineage=allow_lineage,
+                    )
+                    locked_sk: tuple[str, ...] = ()
+                    if sk == "Engage" and "Rapid Attacks II" in init_bar:
+                        locked_sk = ("Rapid Attacks II",)
+                    elif sk == "War Banner":
+                        locked_sk = tuple(s for s in ("Magnified Area II", "Prolonged Duration II") if s in init_bar)
 
-                cur_ok, cur_bd = _score_row(cur)
-                best_cand: tuple[float, str, dict, dict, dict] | None = None
-                cur_tot = float(cur_bd["total"]) if cur_ok else -1e9
-                for _lbl_e, _res_e, _led_e in legal_rows:
-                    _ok_c, _bd_c = _score_row(_res_e)
-                    if not _ok_c:
-                        continue
-                    _tot_c = float(_bd_c["total"])
-                    if _tot_c > cur_tot + 1e-6 and (best_cand is None or _tot_c > best_cand[0]):
-                        best_cand = (_tot_c, _lbl_e, _res_e, _led_e, _bd_c)
+                    def _eval_bars_batch(
+                        bars: list[tuple[str, ...]],
+                        _sk: str = sk,
+                        _cur: dict = cur,
+                        _t: str = t,
+                        _locked_travel: dict[str, str] = locked_travel,
+                        _locked_ws1_travel: dict[str, str] = locked_ws1_travel,
+                        _use_fc: bool = use_fc,
+                        _max_sock: int = max_sockets_tier,
+                        _inc_no_res: frozenset[str] = _inc_no_res,
+                        _inc_extra_slots: int = _inc_extra_slots,
+                        _ref_m: dict | None = ref_m,
+                        _init_bar: tuple[str, ...] = init_bar,
+                        _score_fn: Callable[[dict], tuple[bool, float, dict]] = _score_row,
+                    ) -> list[tuple[float, dict] | None]:
+                        out_res: list[tuple[float, dict] | None] = [None] * len(bars)
+                        batch_jobs: list[tuple[int, str, dict]] = []
+                        for bi, bar_t in enumerate(bars):
+                            bar_l = list(bar_t)
+                            if len(bar_l) > _max_sock or not _support_bar_legality_ok(_sk, bar_l):
+                                continue
+                            _p_c = _make_fc_variant_payload(_cur, ss_override={_sk: bar_l}, drop_travel=False)
+                            _p_c["travel_allocs"] = dict(_locked_travel)
+                            _p_c["ws1_travel_allocs"] = dict(_locked_ws1_travel)
+                            batch_jobs.append((bi, _t, _p_c))
+                        if not batch_jobs:
+                            return out_res
+                        if pool is not None and len(batch_jobs) > 1:
+                            ev_rows = list(pool.map(_worker_maa_fun_comfort_eval, batch_jobs, chunksize=4))
+                        else:
+                            ev_rows = [_worker_maa_fun_comfort_eval(j) for j in batch_jobs]
+                        for bi, _res_e, _led_e, _err_e in ev_rows:
+                            if _res_e is None or _err_e:
+                                continue
+                            _res_e.pop("_ws1_ehp_search_est", None)
+                            # Enforce universal whole-build budget gate + survivability/sustain/slots on ALL 4 tiers!
+                            if not _is_maa_fc_hard_ok(_t, _res_e, _led_e, use_search_margin=False):
+                                continue
+                            if dict(_res_e.get("travel_allocs") or {}) != _locked_travel:
+                                continue
+                            if dict(_res_e.get("ws1_travel_allocs") or {}) != _locked_ws1_travel:
+                                continue
+                            try:
+                                _attrs_e = _res_e["attributes"]
+                                B.assert_stage_legal(
+                                    stage_by_tier[_t],
+                                    B.stage_skill_bar(stage_by_tier[_t], _res_e),
+                                    _res_e["char_lv"],
+                                    _attrs_e["str"],
+                                    _attrs_e["dex"],
+                                    _attrs_e["int"],
+                                    5,
+                                    _res_e["spirit"]["total"],
+                                    no_reservation_skills=_inc_no_res,
+                                    extra_skill_slots=_inc_extra_slots,
+                                )
+                            except (ValueError, AssertionError):
+                                continue
+                            if _use_fc and isinstance(_ref_m, dict):
+                                bv = float(_res_e["offense"]["std"]["eff_dps_32m"])
+                                cv = float(_res_e["clearing"]["clear_dps"])
+                                ecv = float(_res_e["clearing"].get("expedition_clear_dps", cv))
+                                if bv > float(_ref_m["opt_boss_std"]):
+                                    _ref_m["opt_boss_std"] = round(bv, 1)
+                                    _ref_m["opt_boss_std_label"] = f"fin2g_{_sk}"
+                                    _ref_m["opt_boss_exp"] = round(bv, 1)
+                                    _ref_m["opt_boss_exp_label"] = f"fin2g_{_sk}"
+                                    _ref_m["opt_boss_min"] = round(bv, 1)
+                                    _ref_m["opt_boss_min_label"] = f"fin2g_{_sk}"
+                                if cv > float(_ref_m["opt_clear"]):
+                                    _ref_m["opt_clear"] = round(cv, 1)
+                                    _ref_m["opt_clear_label"] = f"fin2g_{_sk}"
+                                if ecv > float(_ref_m.get("opt_expedition_clear") or 0.0):
+                                    _ref_m["opt_expedition_clear"] = round(ecv, 1)
+                                    _ref_m["opt_expedition_clear_label"] = f"fin2g_{_sk}"
+                            ok_c, sc_c, bd_c = _score_fn(_res_e)
+                            if not ok_c:
+                                if bar_t == _init_bar:
+                                    out_res[bi] = (-1e6, {"res": _res_e, "ledger": _led_e, "bd": bd_c})
+                                continue
+                            out_res[bi] = (sc_c, {"res": _res_e, "ledger": _led_e, "bd": bd_c})
+                        return out_res
 
-                if best_cand is None:
+                    def _eval_one_bar(
+                        bar_t: tuple[str, ...],
+                        _batch_fn: Callable[
+                            [list[tuple[str, ...]]], list[tuple[float, dict] | None]
+                        ] = _eval_bars_batch,
+                    ) -> tuple[float, dict] | None:
+                        return _batch_fn([bar_t])[0]
+
+                    min_sock_sk = 0 if sk in ("War Banner", "Engage", "Rending Dash", "Infernal Cry") else 1
+                    eff_top_m = max(len(cand_pool), 1) if two_swap_top_m is None else int(two_swap_top_m)
+                    try:
+                        sres = core_sup_search.optimize_skill_supports_2swap(
+                            sk,
+                            init_bar,
+                            cand_pool,
+                            _eval_one_bar,
+                            max_sockets=max_sockets_tier,
+                            min_sockets=min_sock_sk,
+                            locked_supports=locked_sk,
+                            other_skills_supports=other_bars,
+                            eval_batch_fn=_eval_bars_batch,
+                            enable_2swap=bool(enable_2swap),
+                            two_swap_top_m=eff_top_m,
+                            max_rounds=8,
+                            tol=1e-6,
+                            allow_drop=True,
+                        )
+                    except RuntimeError:
+                        continue
+
+                    if sres.supports != orig_bar and isinstance(sres.meta, dict) and sres.meta.get("res") is not None:
+                        _win_res = sres.meta["res"]
+                        _win_led = sres.meta.get("ledger")
+                        _win_bd = sres.meta.get("bd") or {}
+                        _old_se = dict(cur.get("search_evidence") or {})
+                        if use_fc and isinstance(ref_m, dict):
+                            _win_bd_out = dict(_win_bd)
+                            if "boss_ratio" in _win_bd_out:
+                                _win_bd_out.setdefault("std_ratio", _win_bd_out["boss_ratio"])
+                                _win_bd_out.setdefault("exp_ratio", _win_bd_out["boss_ratio"])
+                            _old_se["damage_optimum_ref"] = ref_m
+                            _old_se["fun_comfort_breakdown"] = _win_bd_out
+                            _old_se["fun_comfort_score"] = _win_bd_out
+                            _old_se["fun_comfort_metrics"] = dataclasses.asdict(
+                                extract_maa_fun_comfort_metrics(_win_res, t)
+                            )
+                        if _win_led:
+                            _old_se["whole_build_cost_ledger"] = _win_led
+                        _old_se["exported_utility_links"] = {
+                            name: links
+                            for name, links, _ in B.stage_skill_bar(stage_by_tier[t], _win_res)
+                            if name not in ("Cyclone", "Worldcutter")
+                        }
+                        _updated = {**cur, **_win_res}
+                        _updated["search_evidence"] = _old_se
+                        _updated["pob_ehp_est"] = float(_win_res["defenses"].get("pob_total_ehp_est", 0.0))
+                        cur = _updated
+                        synced[k_sync] = cur
+                        total_steps += 1
+                        total_steps_all += 1
+                        improved_outer = True
+                        print(
+                            f"  [{t.upper():5s}] Exact 1+2-swap support upgrade on {sk}: {list(orig_bar)} -> {list(sres.supports)} "
+                            f"(1sw={sres.swaps_1}, 2sw={sres.swaps_2}, score={sres.score:.4f}, "
+                            f"std={_win_res['offense']['std']['eff_dps_32m']:.0f}, "
+                            f"clr={_win_res['clearing']['clear_dps']:.0f}, "
+                            f"exp_clr={_win_res['clearing'].get('expedition_clear_dps', 0):.0f})",
+                            flush=True,
+                        )
+                if not improved_outer:
                     break
-                _new_tot, _win_lbl, _win_res, _win_led, _win_bd = best_cand
-                _old_se = dict(cur.get("search_evidence") or {})
-                _old_se["damage_optimum_ref"] = ref_m
-                _old_se["fun_comfort_breakdown"] = _win_bd
-                _old_se["fun_comfort_metrics"] = extract_maa_fun_comfort_metrics(_win_res, t)
-                if _win_led:
-                    _old_se["whole_build_cost_ledger"] = _win_led
-                _old_se["exported_utility_links"] = {
-                    name: links
-                    for name, links, _ in B.stage_skill_bar(stage_by_tier[t], _win_res)
-                    if name not in ("Cyclone", "Worldcutter")
-                }
-                _updated = {**cur, **_win_res}
-                _updated["search_evidence"] = _old_se
-                _updated["pob_ehp_est"] = float(_win_res["defenses"].get("pob_total_ehp_est", 0.0))
-                cur = _updated
-                synced[k_sync] = cur
-                total_steps += 1
+            if timed_out:
                 print(
-                    f"  [{t.upper():5s}] Final 1-gem sweep step {total_steps}: {_win_lbl} -> "
-                    f"score={_new_tot:.2f} (std={_win_res['offense']['std']['eff_dps_32m']:.0f} "
-                    f"exp={_win_res['offense']['exp']['eff_dps_32m']:.0f} "
-                    f"clr={_win_res['clearing']['clear_dps']:.0f})",
+                    f"  [{t.upper():5s}] Exact 1+2-swap support sweep INCOMPLETE (time_budget_s={time_budget_s}s expired; "
+                    f"steps={total_steps}).",
                     flush=True,
                 )
-            if total_steps == 0:
-                print(f"  [{t.upper():5s}] Final 1-gem sweep verified 0 better legal 1-gem swaps!", flush=True)
+            elif total_steps == 0:
+                print(
+                    f"  [{t.upper():5s}] Exact 1+2-swap support sweep verified 0 better legal moves across {active_skills}!",
+                    flush=True,
+                )
+
+    if workers > 1:
+        with make_process_pool(workers) as pool:
+            _run_with_pool(pool)
+    else:
+        _run_with_pool(None)
+    return total_steps_all
 
 
 def main() -> None:
@@ -23791,8 +24851,32 @@ def main() -> None:
             for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
                 pack[tier] = synced[key]
             _eliminate_late_chase_flips_inplace()
-    refine_final_1gem_supports(synced, workers=max_workers, tiers=("late", "chase"))
-    for tier, key in (("late", "L"), ("chase", "C")):
+    # Co-converge passive trees (incl. reconnecting bridge swaps) + exact 1+2-swap supports until literal fixed point!
+    for _fp_it in range(10):
+        _t_stats = converge_maa_endgame_trees_exact(
+            synced, workers=max_workers, tiers=("early", "mid", "late", "chase"), max_rounds=25
+        )
+        _t_swaps = sum(int((_t_stats.get(t_k) or {}).get("swaps", 0)) for t_k in ("early", "mid", "late", "chase"))
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        synced = passive_search.replay_progression(pack)
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        _eliminate_late_chase_flips_inplace()
+        _s_swaps = refine_final_1gem_supports(
+            synced,
+            workers=max_workers,
+            tiers=("early", "mid", "late", "chase"),
+            enable_2swap=True,
+            two_swap_top_m=None,
+            time_budget_s=None,
+        )
+        for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
+            pack[tier] = synced[key]
+        if _t_swaps == 0 and _s_swaps == 0:
+            break
+    synced = passive_search.replay_progression(pack)
+    for tier, key in zip(passive_search.TIERS, "EMLC", strict=True):
         pack[tier] = synced[key]
     # Ensure all 4 tiers & campaign_stages share the exact unified 7-choice campaign configuration
     _final_cc = v4.resolve_campaign_choices(

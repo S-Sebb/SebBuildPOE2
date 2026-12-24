@@ -13,6 +13,7 @@ from contextlib import nullcontext
 from itertools import chain, combinations, islice, product
 
 from sebbuild_poe2.core import mechanics as M
+from sebbuild_poe2.core import scoring as core_scoring
 from sebbuild_poe2.core import tree_graph as tg_core
 from sebbuild_poe2.core import tree_opt_helpers as trees
 from sebbuild_poe2.maa_sword import builder, campaign_opt, optimizer
@@ -73,6 +74,8 @@ def _is_valid_endgame_split(
     has_blood_magic: bool = True,
 ) -> bool:
     if len(ws1) != len(ws2) or len(ws1) > max_ws:
+        return False
+    if core_scoring.find_banned_playfeel_keystones(shared | ws1 | ws2):
         return False
     if (ws1 & shared) or (ws1 & ws2) or (ws2 & shared):
         return False
@@ -194,7 +197,7 @@ def _allowed_target_node(
     allow_empty_sockets: bool,
     excluded_names: set[str],
 ) -> bool:
-    if nid == root or nid in forbidden or nid not in eff_nodes:
+    if nid == root or nid in forbidden or nid in core_scoring.BANNED_PLAYFEEL_KEYSTONES or nid not in eff_nodes:
         return False
     raw = raw_nodes.get(nid) or {}
     if raw.get("ascendancyName") or raw.get("isMastery"):
@@ -2136,12 +2139,16 @@ def _preserves_fc_gate(tier: str, base_row: dict, cand_result: dict) -> bool:
     if not optimizer._passes_fc_polish_gate(tier, cand_with_se):
         return False
     thr = float(rm.get("threshold_frac", optimizer.fc.MIN_DAMAGE_FLOOR_FRAC))
+    opt_clr = float(rm["opt_clear"])
+    opt_exp_clr = float(rm.get("opt_expedition_clear") or opt_clr)
     ref_obj = optimizer.fc.DamageOptimumRef(
         stage=tier,
         boss_dps=float(rm["opt_boss_min"]),
-        clear_dps=float(rm["opt_clear"]),
+        clear_dps=opt_clr,
+        expedition_clear_dps=opt_exp_clr,
         boss_metric=str(rm.get("boss_metric", "min_std_exp_eff_dps_32m")),
         clear_metric=str(rm.get("clear_metric", "clear_dps")),
+        expedition_clear_metric=str(rm.get("expedition_clear_metric", "expedition_clear_dps")),
         threshold_frac=thr,
     )
     base_bd = optimizer.fc.compute_fun_comfort_score(optimizer.extract_maa_fun_comfort_metrics(base_row, tier), ref_obj)
@@ -2150,11 +2157,13 @@ def _preserves_fc_gate(tier: str, base_row: dict, cand_result: dict) -> bool:
     )
     # Keep >= 0.755 floor margin when base already had it (or never slip below base ratio) and never lose fun score.
     clr_floor = min(0.755, float(base_bd["clear_ratio"]))
+    exp_clr_floor = min(0.755, float(base_bd["expedition_clear_ratio"]))
     boss_floor = min(0.755, float(base_bd["boss_ratio"]))
     return bool(
         cand_bd["passes_floor"] >= 0.5
         and cand_bd["passes_fun_gate"] >= 0.5
         and float(cand_bd["clear_ratio"]) >= clr_floor - 1e-6
+        and float(cand_bd["expedition_clear_ratio"]) >= exp_clr_floor - 1e-6
         and float(cand_bd["boss_ratio"]) >= boss_floor - 1e-6
         and float(cand_bd["total"]) >= float(base_bd["total"]) - 1e-6
     )

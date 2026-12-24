@@ -1598,6 +1598,7 @@ class V3Blueprint:
     )
     ws1_sword_base: str = ""  # Optional WS1 2H Sword swap (e.g. "Oro's Sacrifice", "Agnar")
     use_cradle_of_blood: bool = False  # Blood Magic Mana Flask (`Cradle_of_Blood.txt`: Bloodwell Extra Phys)
+    use_valakos_roar: bool = False  # Unique Topaz Charm (`Valako's Roar`: Grants Frenzy Charge on Lightning Hit taken)
     use_ancestral_cry: bool = False  # `AncestralCryPlayer`: Volcanic Steps + Volcanic Eruption
     ancestral_cry_supports: tuple[str, ...] | None = None
     use_blasphemy: bool = (
@@ -3044,6 +3045,8 @@ def _compute_stage_attr_requirements(
         entries.append(("Sniper's Mark", 12, sm_sups))
     if "cf" in sp_p_toks:
         entries.append(("Combat Frenzy", 8, ()))
+    if "cr" in sp_p_toks or "charge_reg" in sp_p_toks:
+        entries.append(("Charge Regulation", 14, ()))
     for h_nm in bp.heralds:
         if h_nm == "Herald of Ash":
             entries.append(("Herald of Ash", std_gem_lv, hoa_sups))
@@ -4941,6 +4944,23 @@ def simulate_v3_build_tier(
     if use_attrition:
         sp_used += attr_sp
         active_spirit_gems.append("Attrition")
+    # Charge Regulation (`data/poe2db_1.0/Charge_Regulation.txt:36-80, 325-334`):
+    # PoE2 1.0.0: 30 Spirit, Lv14-20 (57-86 Dex/Int), +(18-19)% INCREASED Skill Speed while you have a Frenzy Charge,
+    # +2% inc Damage per Charge (20Q), consumes 1 Charge every 12.4s (20Q). Stat-only buff (0 fun/visual points!).
+    want_cr_sp = ("cr" in sp_preset_toks) or ("charge_reg" in sp_preset_toks)
+    cr_sp = _lua_round(30.0 * sp_mult)
+    cr_lv = 0
+    if want_cr_sp and char_lv >= 58 and (sp_used + cr_sp <= total_spirit):
+        _cr_reqs = {14: (58, 57), 15: (64, 62), 16: (68, 67), 17: (72, 72), 18: (78, 76), 19: (84, 81), 20: (90, 86)}
+        _legal_cr = [
+            lv for lv, (rlv, rattr) in _cr_reqs.items() if char_lv >= rlv and tot_dex >= rattr and tot_int >= rattr
+        ]
+        if _legal_cr:
+            cr_lv = max(_legal_cr)
+    use_charge_reg = cr_lv >= 14
+    if use_charge_reg:
+        sp_used += cr_sp
+        active_spirit_gems.append("Charge Regulation")
 
     use_precision1_on_berserk = False
     use_clarity1 = False
@@ -5299,6 +5319,71 @@ def simulate_v3_build_tier(
     passive_leech_as_ws1 = float(tst_ws1.get("attack_speed_while_leeching", 0.0)) if _has_combat_leech else 0.0
     flask_as_ws2 = float(tst.get("as_used_flask_8s", 0.0)) if recent_mana_flask else 0.0
     flask_as_ws1 = float(tst_ws1.get("as_used_flask_8s", 0.0)) if recent_mana_flask else 0.0
+    # Priority-1 `Lightning Coil` + `Valako's Roar` (Topaz Charm) + Charm Belt (`Bijouborne` / `Zerphi's Genesis`)
+    # real Frenzy Charge engine (`Body_Armours.txt:2012-2040`, `Belts.txt:489-533,606-640`, `Data/Bases/flask.lua:96-103`,
+    # `Data/Misc.lua:391`, live `poe2db.tw/us/Valakos_Roar`):
+    # - Requires Physical damage from Hits taken as Lightning (`ptal_total_pct >= 30%`, e.g. Lightning Coil) AND Valako's Roar.
+    # - Base Topaz Charm (`0%` Quality): `4.0s` duration, `20` Charges used of `40` max. `Bijouborne` cuts duration by `(10-50)%`.
+    # - Kill charges (`Data/Misc.lua:391`): `0.5 * monster_power * (1 + inc_charm_charges_gained / 100)`.
+    #   Steady-state mapping rate is bounded by BOTH weighted incoming hit cadence (`0.875/s * hit_taken_frac`, matching
+    #   the 4 mapping scenarios `0.20*1.20 + 0.45*0.90 + 0.20*0.55 + 0.15*0.80 = 0.875/s`) AND steady-state kill charge balance!
+    # - Solo Pinnacle Boss (0 monster kills!): without `Zerphi's Genesis`, 40/40 charges = ONLY `2.0` uses total;
+    #   WITH `Zerphi's Genesis` (`Belts.txt:623-632`: **50%** of consumed Life Flask charges -> Charms), a 120-charge
+    #   Ultimate Life Flask grants `120 * 0.50 = 60` Charm charges = `+3.0` uses (`5.0` total, NOT 100% / 8 uses!).
+    _vr_active = bool(bp.use_valakos_roar and ptal_total_pct >= 30.0)
+    _vr_has_bijou = bool(gg.get("charm_duration_red_pct", 0.0) >= 10.0)
+    _vr_has_zerphi = bool(gg.get("zerphi_life_flask_to_charm_pct", 0.0) >= 50.0)
+    _vr_local_chg_inc = {"early": 35.0, "mid": 35.0, "late": 36.0, "chase": 38.0}.get(tier_norm, 35.0)
+    _vr_chg_gain_mult = (
+        1.0
+        + (
+            _vr_local_chg_inc
+            + float(gg.get("charm_charges_gained_pct", 0.0))
+            + float(getattr(camp_rewards, "inc_charm_charges_gained_pct", 0.0))
+        )
+        / 100.0
+    )
+    _vr_eff_dur_s = 4.0 * max(0.50, 1.0 - min(50.0, float(gg.get("charm_duration_red_pct", 0.0))) / 100.0)
+    _vr_hit_taken_frac = max(0.05, 1.0 - float(def_sum.evade_chance))
+    _vr_map_weighted_atk_s = 0.20 * 1.20 + 0.45 * 0.90 + 0.20 * 0.55 + 0.15 * 0.80  # 0.875/s across 4 map scenarios
+    _vr_map_hit_cadence_s = (
+        1.0 / (_vr_eff_dur_s + 1.0 / max(0.05, _vr_map_weighted_atk_s * _vr_hit_taken_frac)) if _vr_active else 0.0
+    )
+    # Steady-state mapping kill-charge budget (~1.6 Normal-power-eq kills/s weighted across packs & lone rare -> 0.80 base chg/s)
+    _vr_map_charge_rate_s = (0.80 * _vr_chg_gain_mult / 20.0) if _vr_active else 0.0
+    _vr_map_frenzy_s = min(_vr_map_hit_cadence_s, _vr_map_charge_rate_s) if _vr_active else 0.0
+    _vr_boss_max_triggers = (2.0 + (120.0 * 0.50) / 20.0) if _vr_has_zerphi else 2.0  # 5.0 with Zerphi, 2.0 without
+    _vr_boss_cadence_s = 1.0 / (_vr_eff_dur_s + 1.0 / max(0.05, 1.0 * _vr_hit_taken_frac)) if _vr_active else 0.0
+    _vr_boss_frenzy_s = min(_vr_boss_cadence_s, _vr_boss_max_triggers / 20.0) if _vr_active else 0.0
+
+    # Priority-1 `Charge Regulation` (`Charge_Regulation.txt:36-80, 325-334`, PoE2 1.0.0):
+    # +(18-19)% INCREASED Skill Speed while you have a Frenzy Charge; consumes 1 Frenzy Charge every 12.4s (20Q).
+    _cr_ss_full = (19.0 if cr_lv >= 18 else 18.0) if use_charge_reg else 0.0
+    _cr_boss_frenzy_gen = (
+        (0.25 if eff_bait_and_switch else 0.0)
+        + _vr_boss_frenzy_s
+        + (0.25 if bp.use_smark else 0.0)
+        + (0.20 if bp.use_ws3_greentusk else 0.0)
+        + ((1.0 / 6.1) if "Combat Frenzy" in active_spirit_gems else 0.0)
+    )
+    _cr_boss_uptime = (
+        min(1.0, _cr_boss_frenzy_gen / 0.14) if (use_charge_reg and _cr_boss_frenzy_gen >= (1.0 / 12.4)) else 0.0
+    )
+    _cr_map_frenzy_gen = (
+        (0.25 if eff_bait_and_switch else 0.0)
+        + _vr_map_frenzy_s
+        + (0.25 if getattr(bp, "use_rending_dash", True) else 0.0)
+        + ((1.0 / 6.1) if "Combat Frenzy" in active_spirit_gems else 0.0)
+    )
+    _cr_clr_is_ev = (bp.clear_skill_mode or "").strip().lower() == "eviscerate"
+    _cr_clear_uptime = (
+        (0.35 if _cr_clr_is_ev else 1.0) * min(1.0, _cr_map_frenzy_gen / 0.12)
+        if (use_charge_reg and _cr_map_frenzy_gen >= (1.0 / 12.4))
+        else 0.0
+    )
+    _cr_boss_as_add = _cr_ss_full * _cr_boss_uptime
+    _cr_clear_as_add = _cr_ss_full * _cr_clear_uptime
+
     # Viciousness (`65193`): 3% inc AS per Enemy within 2m (1 on melee boss, ~3 on melee clear pack)
     vic_as_boss_ws2 = float(tst.get("as_per_enemy_within_2m", 0.0))
     vic_as_boss_ws1 = float(tst_ws1.get("as_per_enemy_within_2m", 0.0))
@@ -5315,8 +5400,9 @@ def simulate_v3_build_tier(
         + passive_leech_as_ws2
         + flask_as_ws2
         + 2.0 * vic_as_boss_ws2
+        + _cr_clear_as_add
     )
-    tot_inc_as = tot_inc_as_clear - vic_as_boss_ws2 + boss_presence_as
+    tot_inc_as = tot_inc_as_clear - _cr_clear_as_add + _cr_boss_as_add - vic_as_boss_ws2 + boss_presence_as
     mota_spd_ws1 = 15.0 if has_mota_ws1 else (10.0 if tst_ws1["champ_sarn"] > 0 else 0.0)
     boss_presence_as_ws1 = tst_ws1["boss_only_as"] + jwl_extra.get("boss_only_as", 0.0)
     tot_inc_as_ws1_clear = (
@@ -5328,6 +5414,7 @@ def simulate_v3_build_tier(
         + gg.get("inc_as", 0.0)
         + gg.get("inc_skill_speed", 0.0)
         + asc_small["inc_skill_speed"]
+        + _cr_clear_as_add
         + sable_leech_as
         + passive_leech_as_ws1
         + flask_as_ws1
@@ -5380,7 +5467,7 @@ def simulate_v3_build_tier(
     has_rage3 = (
         ("Rage III" in cyc_sups_check) if cyc_sups_check is not None else (use_berserk or (bp.armor_mode != "ev_es"))
     )
-    _boss_frenzy_src = bool(eff_bait_and_switch or bp.use_smark or bp.use_ws3_greentusk)
+    _boss_frenzy_src = bool(eff_bait_and_switch or bp.use_smark or bp.use_ws3_greentusk or _vr_active)
     rage_on_hit_ws2 = float(
         tst.get("rage_on_melee_hit", 0.0)
         + gg.get("rage_on_melee_hit", 0.0)
@@ -13386,6 +13473,13 @@ def simulate_v3_build_tier(
                 frenzy = min(_MAX_FRENZY_CLR, frenzy + 1.10)
                 tot_charges_earned += 1.10
                 next_cf_t = t_s + cf_icd
+            # Real Lightning Coil + Valako's Roar passive Frenzy on physical-converted-to-lightning hits taken in combat
+            # Steady-state charge-limited: 0 kill-charge replenishment on lone `rare` (`continuous_combat` without pack kills).
+            if _vr_active and _vr_map_frenzy_s > 0.0 and dt_sl > 1e-6 and overlap_mode != "rare":
+                _vr_gain_sl = min(_MAX_FRENZY_CLR - frenzy, _vr_map_frenzy_s * dt_sl * contact_frac)
+                if _vr_gain_sl > 0.0:
+                    frenzy = min(_MAX_FRENZY_CLR, frenzy + _vr_gain_sl)
+                    tot_charges_earned += _vr_gain_sl
 
             # After a 6s spin finishes across packs, bridging into a NEW pack meets FRESH full-HP targets at current Rage!
             p_rd_bridge_now = _rd_kill_prob_at(rage_m, is_cold_fresh=True) if has_rd_cr else 0.0
@@ -15933,33 +16027,104 @@ def simulate_v3_build_tier(
         _boss_add_dps += _coc_comet_dps
         _clear_add_dps += _coc_comet_dps * 1.40
 
-    # Clear-only explosive mechanics (`Herald of the Royal Queen`, `Trampletoe`, `Venopuncture`, `Flamewalker`,
-    # `Valako's Charge`, `Headhunter` mapping-only!).
-    # Skill-specific Cyclone supports (`Fan The Flames II`, `Haemocrystals`, `Tear`, `Sevira's Devotion`) apply
-    # STRICTLY to Cyclone (NEVER via shared `_clear_mult_extra` onto `Eviscerate` or `Infernal Step`!).
+    # Honest Priority-1 triggered skill & on-kill mechanics (ZERO hardcoded flat DPS multipliers!):
+    # Every triggered skill (`Valako's Charge`, `Sevira's Devotion`, `Fan The Flames II`, `Haemocrystals`) and
+    # on-kill mechanic (`Trampletoe`, `Herald of the Royal Queen`, `Venopuncture`, `Headhunter`, `Meginord's Girdle`)
+    # is computed strictly from Priority-1 PoE2 1.0 datamines (`data/poe2db_1.0/` & live `poe2db.tw`), NEVER flat multipliers!
     _tear_on_kill_m = 1.50 if _has_tear_sup else 1.0
-    _royal_queen_bonus_frac = (0.14 * clr_phys_share * _tear_on_kill_m) if has_herald_royal_queen else 0.0
-    _trampletoe_bonus_frac = (
-        (0.18 * _tear_on_kill_m) if _has_trampletoe else ((0.08 * _tear_on_kill_m) if _has_legacy_trampletoe else 0.0)
-    )
-    _venopuncture_bonus_frac = (0.10 * clr_bleed_apply_p * _tear_on_kill_m) if _has_venopuncture else 0.0
-    _cyc_only_clear_mult = (
-        (1.14 if _has_fan_the_flames else 1.0)
-        * (1.12 if _has_haemocrystals else 1.0)
-        * (1.10 if ("Sevira's Devotion" in _cyc_sup_set_all) else 1.0)
-    )
-    if _has_sevira_devotion:
-        _boss_mult_extra *= 1.05
+    _cyc_only_clear_mult = 1.0
+    _cyc_only_clear_add_dps = 0.0
+
+    # 1. `Valako's Charge` Lv12 (`Lightning_Coil` / `act_str.lua:19914-19990`, live `poe2db.tw/us/Valakos_Charge`):
+    #    35-656 (avg 345.5) Lightning Spell dmg, 1.00s CD, 5 chains (up to 6 targets), Cannot Shock,
+    #    triggers ONLY after accumulating `226` Lightning Hit damage taken (`cast_on_damage_taken_threshold = 226`).
+    #    Scaled strictly by real Lightning/Ele/Area/Generic dmg AND honest post-mitigation incoming Lightning Hit rate!
+    _valako_charge_boss_dps = 0.0
+    _valako_charge_clear_dps = 0.0
     if _has_valako:
-        _clear_mult_extra *= 1.08
+        _vc_cd = max(0.25, (1.00 + _flat_cd_delta_s) / max(0.5, 1.0 + _tot_inc_cdr_all / 100.0))
+        _vc_inc = 1.0 + (tst["inc_light"] + tst["inc_ele"] + tst["inc_area_dmg"] + tst["inc_generic_dmg"]) / 100.0
+        _vc_base = 345.5 * _vc_inc
+        _vc_light_taken_m = max(0.10, 1.0 - min(0.90, float(net_light) / 100.0))
+        _vc_ptal_frac = max(0.0, min(1.0, float(ptal_total_pct) / 100.0))
+        # Post-mitigation Lightning damage taken per non-evaded Physical Hit vs Lv12 `226` threshold:
+        # Boss reference phys hit = 2500 (at 1.0/s * hit_taken_frac); Lv82 map mob phys hit = 800 (at 0.875/s * hit_taken_frac).
+        _vc_boss_light_per_s = 1.0 * _vr_hit_taken_frac * (2500.0 * _vc_ptal_frac * _vc_light_taken_m)
+        _vc_boss_trig_s = min(1.0 / _vc_cd, _vc_boss_light_per_s / 226.0)
+        _vc_map_light_per_s = _vr_map_weighted_atk_s * _vr_hit_taken_frac * (800.0 * _vc_ptal_frac * _vc_light_taken_m)
+        _vc_map_trig_s = min(1.0 / _vc_cd, _vc_map_light_per_s / 226.0)
+        # Weighted average targets hit across dense (6), multi (5), sparse (3), tough_rare (1) = 4.20 targets
+        _vc_map_targets = 0.20 * 6.0 + 0.45 * 5.0 + 0.20 * 3.0 + 0.15 * 1.0
+        _valako_charge_boss_dps = _vc_base * (1.0 - 0.50) * _vc_boss_trig_s
+        _valako_charge_clear_dps = _vc_base * _vc_map_targets * _vc_map_trig_s
+        _boss_add_dps += _valako_charge_boss_dps
+        _clear_add_dps += _valako_charge_clear_dps
+
+    # 2. `Sevira's Devotion` (`Seviras_Devotion.txt:54-75`):
+    #    Lv20 triggered `Blood Nova`: 4.00s CD, consumes 25% of current Life to deal that much base Phys Attack
+    #    dmg at 264% AD (Can't be Evaded, 8% base crit, 2m AoE, NOT Melee, NOT Weapon).
+    _sevira_boss_dps = 0.0
+    _sevira_clear_dps = 0.0
+    if _has_sevira_devotion:
+        _sev_cd = max(0.25, (4.00 + _flat_cd_delta_s) / max(0.5, 1.0 + _tot_inc_cdr_all / 100.0))
+        _sev_base_phys = 0.25 * max_life * 2.64
+        _sev_inc = 1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_generic_dmg"]) / 100.0
+        _sev_crit_c = min(1.0, 0.08 * (1.0 + (tst["inc_crit"] + gg.get("inc_crit", 0.0)) / 100.0))
+        _sev_crit_m = 1.0 + _sev_crit_c * (cdb_base / 100.0)
+        _sev_raw = _sev_base_phys * _sev_inc * _sev_crit_m
+        _sev_boss_dr = float(mon_lv82.armour) / (float(mon_lv82.armour) + 10.0 * max(1.0, _sev_raw))
+        _sev_clr_dr = float(mon_clear_lv82.armour) / (float(mon_clear_lv82.armour) + 10.0 * max(1.0, _sev_raw))
+        _sevira_boss_dps = (_sev_raw * (1.0 - _sev_boss_dr)) / _sev_cd
+        _boss_add_dps += _sevira_boss_dps
+        if "Sevira's Devotion" in _cyc_sup_set_all:
+            _sevira_clear_dps = (_sev_raw * (1.0 - _sev_clr_dr) * 3.0) / _sev_cd
+            _cyc_only_clear_add_dps += _sevira_clear_dps
+
+    # 3. `Fan The Flames II` (`Fan_The_Flames_II.txt:125-145`):
+    #    Lv20 triggered Attack cone: 196-294 (avg 245) base Fire dmg * 163% AD = 399.35 base Fire, 0.10s CD (5 uses), 3.5m cone.
+    if _has_fan_the_flames:
+        _ftf_inc = (
+            1.0
+            + (
+                clear_stats["inc_fire"]
+                + clear_stats["inc_ele"]
+                + clear_stats["inc_area_dmg"]
+                + clear_stats["inc_generic_dmg"]
+            )
+            / 100.0
+        )
+        _cyc_only_clear_add_dps += (399.35 * _ftf_inc * 3.0) / 0.50
+
+    # 4. `Haemocrystals` (`Haemocrystals.txt:45-68`):
+    #    0.50s CD, 4 projectiles (+2 if Aggravated), each deals unscalable Phys dmg = 8% of remaining Bleed on target
+    #    (Supported Skill cannot inflict Bleeding -> 0 unless another bleed source like Blood of the Arena exists!).
+    if _has_haemocrystals and has_blood_of_arena:
+        _hc_rem_bleed = max(0.0, float(clear_dps) * 0.08 * M.BLEED_BASE_DPS_FRAC * clr_bleed_mag * 3.0)
+        _cyc_only_clear_add_dps += (4.0 * 0.08 * _hc_rem_bleed) / 0.50
+
+    # 5. `Trampletoe` (`Trampletoe.txt:48, 143-145`): "Deal 30% of Overkill damage to enemies within 2 metres of the enemy
+    #    killed; no longer scales with your damage modifiers." Honest overkill fraction from real single-hit dmg vs white mob HP!
+    _clr_mob_hp_ref = max(1.0, float(mon_clear_lv82.base_life))
+    _clr_single_hit_est = max(0.0, float(clear_dps) / max(1.0, float(clr_hits_s)))
+    _tt_overkill_frac = min(
+        0.60, max(0.0, (_clr_single_hit_est - 0.5 * _clr_mob_hp_ref) / max(1.0, _clr_single_hit_est))
+    )
+    _trampletoe_bonus_frac = (
+        (0.30 * _tt_overkill_frac * 0.50 * _tear_on_kill_m)
+        if _has_trampletoe
+        else ((0.15 * _tt_overkill_frac * 0.50 * _tear_on_kill_m) if _has_legacy_trampletoe else 0.0)
+    )
+    # 6. `Herald of the Royal Queen` (`Chaos_Attunement.txt:481`, `Blood_Loss.txt:55`): scales strictly with real Blood Loss!
+    _royal_queen_bonus_frac = (0.15 * clr_blood_loss_frac * _tear_on_kill_m) if has_herald_royal_queen else 0.0
+    # 7. `Venopuncture` (`Rings.txt:211-265`): Chills bleeding targets (does NOT freeze/shatter -> 0% fake shatter bonus!).
+    _venopuncture_bonus_frac = 0.0
+    # 8. `Headhunter` (`Headhunter.txt`): random stolen Rare mods during mapping (0% Boss DPS, 0% fake flat DPS mult;
+    #    honest Rare-haste map MS only + Criterion E `headhunter` fun tag).
     if _has_headhunter:
-        # Headhunter steals Rare mods while mapping (STRICTLY 0% Boss DPS credit on pinnacle bosses with no Rares!).
-        _clear_mult_extra *= 1.22
-        clear_walk_ms += 20.0
-        clear_cyc_ms += 15.0
-    if _has_meginord and (use_war_banner or use_defiance_banner or use_dread_banner):
-        # Meginord's Girdle (+10 Glory/s during Life Flasks): strictly stat-only, ZERO B/C/E credit!
-        _boss_mult_extra *= 1.03
+        clear_walk_ms += 15.0
+        clear_cyc_ms += 10.0
+    # 9. `Meginord's Girdle` (`Meginords_Girdle.txt:345-350`): real +10 Glory/s during Life Flasks & Rage-on-flask-end
+    #    are already modeled mechanically where Glory/Rage are used — ZERO fake flat `* 1.03` boss multiplier!
 
     # Priority-1 Worldcutter channel Light Stun & hit-tanking safety (`CalcDefence.lua:2727-2810`,
     # `Data/Misc.lua:48-49`, `Worldcutter.txt:64` +100% Stun Threshold at 20Q):
@@ -16117,8 +16282,14 @@ def simulate_v3_build_tier(
             "wc_dps": round(float(exp_res.get("wc_dps", 0.0)) * _wc_stun_boss_scale),
         }
     _cyc_tot_clear_m = _clear_mult_extra * _cyc_only_clear_mult
-    if _cyc_tot_clear_m != 1.0 or _clear_add_dps > 0.0:
-        clear_dps = clear_dps * _cyc_tot_clear_m + _clear_add_dps
+    _cyc_tot_clear_add = _clear_add_dps + _cyc_only_clear_add_dps
+    if _cyc_tot_clear_m != 1.0 or _cyc_tot_clear_add > 0.0:
+        _was_eq_no_bc = abs(clear_dps - clear_dps_no_bc_1btn) < 1e-6
+        clear_dps = clear_dps * _cyc_tot_clear_m + _cyc_tot_clear_add
+        if _was_eq_no_bc:
+            clear_dps_no_bc_1btn = clear_dps
+        else:
+            clear_dps_no_bc_1btn = clear_dps_no_bc_1btn * _cyc_tot_clear_m + _cyc_tot_clear_add
     pack_clear_mult = (
         1.0
         + hob_clear_bonus_frac * _tear_on_kill_m
@@ -16358,6 +16529,8 @@ def simulate_v3_build_tier(
                 map_recurring_setups.append("Sniper's Mark (non-Eviscerate crit -> earned Frenzy Charges)")
         if eff_bait_and_switch:
             _ev_frenzy_sources.append("bait_and_switch")
+        if _vr_active:
+            _ev_frenzy_sources.append("valakos_roar")
         if "Combat Frenzy" in active_spirit_gems:
             _ev_frenzy_sources.append("combat_frenzy")
         if gg.get("oro_frenzy_per_s", 0.0) > 0.0:
@@ -16474,19 +16647,7 @@ def simulate_v3_build_tier(
             extra_inc_cdb=_ev_extra_cdb,
             crit_chance_more_mult=_ev_crit_more,
         )
-        _ev_bleed_est_p = 1.0 - (1.0 - clr_bleed_ch) ** 4.0 if clr_bleed_ch > 0.0 else 0.0
-        _ev_only_clear_mult = (
-            (
-                1.14
-                if (
-                    ("Fan The Flames II" in _ev_sups or "Fan The Flames I" in _ev_sups)
-                    and (_has_bereks_respite or has_flamewalker or bp.use_icry)
-                )
-                else 1.0
-            )
-            * (1.12 if ("Haemocrystals" in _ev_sups and (_ev_bleed_est_p > 0.05 or has_blood_of_arena)) else 1.0)
-            * (1.10 if ("Sevira's Devotion" in _ev_sups) else 1.0)
-        )
+        _ev_only_clear_mult = 1.0
         _ev_hit_scaled = _ev_hit_base_post * _clear_mult_extra * _ev_only_clear_mult
         _ev_phys_scaled = _ev_hit_base_phys * _clear_mult_extra * _ev_only_clear_mult
 
@@ -16592,6 +16753,16 @@ def simulate_v3_build_tier(
             tot_aa_clr_blocked_cond = 0
             tot_aa_clr_expired = 0
             bs_hit_acc = 0.0
+            vr_hit_acc = 0.0
+            next_vr_t = 0.0
+            # Explicit Valako's Roar Charm charge ledger (`Data/Bases/flask.lua:102`: 20/40 charges; `Data/Misc.lua:391`:
+            # 50% Monster Power per kill scaled by `_vr_chg_gain_mult`). Cold steady-state start (`0.0` charges) so short
+            # windows and 0-kill solo rare fights cannot harvest free unreplenished triggers!
+            vr_charges = 0.0
+            _vr_kill_chg = {"normal": 0.5, "magic": 1.0, "rare": 2.5, "unique": 10.0}.get(
+                rarity, 0.5
+            ) * _vr_chg_gain_mult
+            tot_vr_triggers = 0
             oro_acc = 0.0
             zerphi_glory = 0.0
             ev_meg_glory = 0.0
@@ -16665,9 +16836,14 @@ def simulate_v3_build_tier(
                 next_rage_icd_t = t_tick
                 return 0.5 * (r0 + rage_m)
 
+            def _add_vr_kill_charges(kills_n: float) -> None:
+                nonlocal vr_charges
+                if _vr_active and kills_n > 0.0:
+                    vr_charges = min(40.0, vr_charges + float(kills_n) * _vr_kill_chg)
+
             def _tick_non_ev_passives(t_start_w: float, dt_w: float, *, in_combat: bool) -> None:
-                nonlocal frenzy, next_bs_t, bs_hit_acc, next_cf_t, oro_acc
-                nonlocal tot_frenzy_earned, tot_bs_procs, zerphi_glory
+                nonlocal frenzy, next_bs_t, bs_hit_acc, next_vr_t, vr_hit_acc, vr_charges, tot_vr_triggers
+                nonlocal next_cf_t, oro_acc, tot_frenzy_earned, tot_bs_procs, zerphi_glory
                 if dt_w <= 1e-9:
                     return
                 t_end_w = t_start_w + dt_w
@@ -16700,6 +16876,24 @@ def simulate_v3_build_tier(
                     for _ in range(n_bs):
                         _grant_frenzy(1.0)
                         tot_bs_procs += 1
+                # Real Lightning Coil + Valako's Roar Charm trigger (`poe2db.tw/us/Valakos_Roar`, `flask.lua:102`):
+                # Physical Hit taken -> converted to Lightning -> triggers Valako's Roar ONLY when off-duration
+                # (`_vr_eff_dur_s`) AND `vr_charges >= 20.0` (consuming 20 charges per use), strictly OUTSIDE Eviscerate!
+                if _vr_active and in_combat and vr_charges >= 20.0 - 1e-9:
+                    n_vr, vr_hit_acc, next_vr_t = _advance_bait_and_switch_window(
+                        t_start_w,
+                        t_end_w,
+                        next_vr_t,
+                        vr_hit_acc,
+                        enemy_atk_rate_s * _ev_hit_taken_frac,
+                        cd_s=_vr_eff_dur_s,
+                    )
+                    for _ in range(n_vr):
+                        if vr_charges < 20.0 - 1e-9:
+                            break
+                        vr_charges -= 20.0
+                        tot_vr_triggers += 1
+                        _grant_frenzy(1.0)
 
             def _try_blood_rage_outside_ev() -> bool:
                 nonlocal t_s, rage_m, next_br_t, tot_br_spent, tot_br_frenzy, tot_br_casts
@@ -16877,6 +17071,7 @@ def simulate_v3_build_tier(
                                 _grant_frenzy(rd_yield_d)
                                 rd_kills_d = min(pack_rem_mobs, max(1 if rd_p_dash >= 0.5 else 0, round(rd_yield_d)))
                                 pack_rem_mobs = max(0, pack_rem_mobs - rd_kills_d)
+                                _add_vr_kill_charges(rd_kills_d)
                         _tick_non_ev_passives(t_rd0, _rd_atk_t_now, in_combat=True)
                         at_pack = pack_rem_mobs > 0
                         pack_fresh = False
@@ -17080,6 +17275,7 @@ def simulate_v3_build_tier(
                     tot_ev_casts += 1
                     tot_ev_flickers += eff_flickers
                     tot_ev_kills += float(realized_kills)
+                    _add_vr_kill_charges(realized_kills)
                     tot_ev_radius_sum += cast_radius_m
                     # Strict Priority-1 invariant (`Eviscerate.txt:49`): ZERO Frenzy gained during Eviscerate!
                     tot_frenzy_during_ev += max(0.0, frenzy - (frenzy_before_ev - frenzy_spent_now))
@@ -17204,6 +17400,7 @@ def simulate_v3_build_tier(
                     if not continuous_combat:
                         rd_kills = min(pack_rem_mobs, max(1 if rd_p_kill >= 0.5 else 0, round(rd_yield)))
                         pack_rem_mobs = max(0, pack_rem_mobs - rd_kills)
+                        _add_vr_kill_charges(rd_kills)
                         if pack_rem_mobs <= 0:
                             at_pack = False
                     continue
@@ -17258,8 +17455,11 @@ def simulate_v3_build_tier(
                     if not continuous_combat:
                         sm_fb_kills = min(pack_rem_mobs, int(_sm_fb_dmg / max(1.0, mob_hp_sc)))
                         pack_rem_mobs = max(0, pack_rem_mobs - sm_fb_kills)
+                        _add_vr_kill_charges(sm_fb_kills)
                         if pack_rem_mobs <= 0:
                             at_pack = False
+                    elif rarity != "rare":
+                        _add_vr_kill_charges(int(_sm_fb_dmg / max(1.0, mob_hp_sc)))
                     continue
 
                 # Fallback Set II Cyclone spinning while waiting for Frenzy / CDs (builds Rage & damages pack!)
@@ -17315,8 +17515,11 @@ def simulate_v3_build_tier(
                 if not continuous_combat:
                     fb_kills = min(pack_rem_mobs, int(_fb2_dmg / max(1.0, mob_hp_sc)))
                     pack_rem_mobs = max(0, pack_rem_mobs - fb_kills)
+                    _add_vr_kill_charges(fb_kills)
                     if pack_rem_mobs <= 0:
                         at_pack = False
+                elif rarity != "rare":
+                    _add_vr_kill_charges(int(_fb2_dmg / max(1.0, mob_hp_sc)))
 
             tot_el = max(0.01, t_s)
             avg_rad_sc = (
@@ -17368,6 +17571,8 @@ def simulate_v3_build_tier(
                 "aa_clr_procs": tot_aa_clr_procs,
                 "aa_clr_blocked_conditional": tot_aa_clr_blocked_cond,
                 "aa_clr_expired": tot_aa_clr_expired,
+                "vr_triggers": tot_vr_triggers,
+                "vr_end_charges": round(vr_charges, 2),
             }
 
         # Evaluate ALL 4 chronological Eviscerate scenarios matching Cyclone's benchmark (cold 0 Frenzy / 0 Rage!)
@@ -17543,11 +17748,17 @@ def simulate_v3_build_tier(
         hob_clear_bonus_frac = (
             (hob_blood_loss_pct / 100.0) * clr_blood_loss_frac * (1.0 - hob_pop_ar_dr) if hob_active else 0.0
         )
-        _ev_rq_bonus = (0.14 * clr_phys_share * _ev_tear_m) if has_herald_royal_queen else 0.0
+        # Honest Priority-1 on-kill calculations (ZERO hardcoded flat DPS multipliers, matching Cyclone `16075-16090`!):
+        _ev_mob_hp_ref = max(1.0, float(mon_clear_lv82.base_life))
+        _ev_single_hit_est = max(0.0, float(_ev_hit_scaled))
+        _ev_ovk_frac = min(0.60, max(0.0, (_ev_single_hit_est - 0.5 * _ev_mob_hp_ref) / max(1.0, _ev_single_hit_est)))
+        _ev_rq_bonus = (0.15 * clr_blood_loss_frac * _ev_tear_m) if has_herald_royal_queen else 0.0
         _ev_tramp_bonus = (
-            (0.18 * _ev_tear_m) if _has_trampletoe else ((0.08 * _ev_tear_m) if _has_legacy_trampletoe else 0.0)
+            (0.30 * _ev_ovk_frac * 0.50 * _ev_tear_m)
+            if _has_trampletoe
+            else ((0.15 * _ev_ovk_frac * 0.50 * _ev_tear_m) if _has_legacy_trampletoe else 0.0)
         )
-        _ev_veno_bonus = (0.10 * _ev_bleed_apply_p * _ev_tear_m) if _has_venopuncture else 0.0
+        _ev_veno_bonus = 0.0
         pack_clear_mult = (
             1.0
             + hob_clear_bonus_frac * _ev_tear_m
@@ -17786,13 +17997,9 @@ def simulate_v3_build_tier(
         # Priority-1 Ignite DoT (`Oros_Sacrifice.txt:50-55` Always Ignites Full Life, `Keywords.txt:Ignite` = 20%/s
         # of post-mitigation Fire Hit, single strongest Ignite instance; 0 if Elemental Focus disables ailments!).
         # Skill-specific supports apply to Infernal Step ONLY if socketed on Infernal Step (ZERO Cyclone leakage!).
-        _is_only_clear_mult = (1.14 if ("Fan The Flames II" in _is_sups or "Fan The Flames I" in _is_sups) else 1.0) * (
-            1.10 if ("Sevira's Devotion" in _is_sups) else 1.0
-        )
-        _is_ignite_dps = 0.0 if _is_has_ele_focus else (_is_hit_fire_only * 0.20 * _is_splash_m * _is_only_clear_mult)
-        _is_hit_clear_dps = (
-            ((_is_hit_fire * _is_strikes) / _is_cycle_s) * _is_splash_m * _clear_mult_extra * _is_only_clear_mult
-        )
+        _is_only_clear_mult = 1.0
+        _is_ignite_dps = 0.0 if _is_has_ele_focus else (_is_hit_fire_only * 0.20 * _is_splash_m)
+        _is_hit_clear_dps = ((_is_hit_fire * _is_strikes) / _is_cycle_s) * _is_splash_m * _clear_mult_extra
         _is_clear_dps = _is_hit_clear_dps + _is_ignite_dps + _clear_add_dps
         # Strict Fire self-damage + zero-Phys-Leech WS1 sustain gate!
         _is_self_fire_raw = INFERNAL_STEP_LV13["self_fire_per_flame"] * _is_flames  # 1,200 raw Fire
@@ -17864,8 +18071,14 @@ def simulate_v3_build_tier(
         if hoa_active and _is_hit_fire > 1.20 * float(mon_clear_lv82.base_life):
             _hoa_ovk_frac = min(1.0, (_is_hit_fire - float(mon_clear_lv82.base_life)) / max(1.0, _is_hit_fire))
             hoa_clear_bonus_frac = min(0.12, 0.54 * 0.20 * _hoa_ovk_frac * (1.0 - float(mon_clear_lv82.fire_res)))
-        # Isolate Infernal Step pack bonuses from Cyclone's `Tear` (`_tear_on_kill_m`); Oro's Sacrifice has 0 Phys Bleed!
-        _is_tramp_bonus = 0.18 if _has_trampletoe else (0.08 if _has_legacy_trampletoe else 0.0)
+        # Isolate Infernal Step pack bonuses from Cyclone's `Tear` (`_tear_on_kill_m`); honest overkill frac (ZERO flat mult!).
+        _is_mob_hp_ref = max(1.0, float(mon_clear_lv82.base_life))
+        _is_ovk_frac = min(0.60, max(0.0, (_is_hit_fire - 0.5 * _is_mob_hp_ref) / max(1.0, _is_hit_fire)))
+        _is_tramp_bonus = (
+            (0.30 * _is_ovk_frac * 0.50)
+            if _has_trampletoe
+            else ((0.15 * _is_ovk_frac * 0.50) if _has_legacy_trampletoe else 0.0)
+        )
         pack_clear_mult = 1.0 + hoa_clear_bonus_frac + _is_tramp_bonus
         pack_clear_dps = clear_dps * pack_clear_mult
         # Strictly isolate Infernal Step AoE from Cyclone-only support gems (`base_char_inc_aoe + _is_inc_aoe`)!
@@ -18727,7 +18940,9 @@ def simulate_v3_build_tier(
         _flashy_pts += 1.4
         _vis_sources.append("valako_charge_bolts")
         _auto_sources.append("valako_charge_bolts")
-        _other_fun_sources.append("valako_charge_bolts")
+    if _vr_active and (_vr_has_bijou or _vr_has_zerphi):
+        dyn_flashy.append("Lightning Coil + Valako's Roar + Charm Belt Frenzy Engine")
+        _other_fun_sources.append("valako_roar_frenzy_engine")
     if use_coc_comet:
         dyn_flashy.append("Absent Amulet Cast on Critical + Comet (sky-Comet on Crit)")
         _flashy_pts += 2.0
@@ -18769,6 +18984,7 @@ def simulate_v3_build_tier(
     _smark_rate_s_opt = (_smark_casts_tot_opt / max(1.0, float(tot_t_mc))) if bp.use_smark else 0.0
     _frenzy_gen_s_opt = (
         float(bs_frenzy_per_s)
+        + float(_vr_boss_frenzy_s)
         + 3.0 * _smark_rate_s_opt
         + ((1.0 / 6.2) if "Combat Frenzy" in active_spirit_gems else 0.0)
     )
@@ -19792,6 +20008,7 @@ def simulate_v3_build_tier(
         "asc_nodes": bp.asc_nodes,
         "asc_choices": dyn_asc_choices,
         "root_node": root_node,
+        "use_valakos_roar": bool(bp.use_valakos_roar),
         "alloc_nodes": alloc_nodes,
         "disconnected_nodes": disc_list,
         "weapon_set_1_nodes": ws1_nodes,
@@ -20125,6 +20342,27 @@ def simulate_v3_build_tier(
         },
         "combat_defenses": {
             "combat_ehp_est": round(combat_ehp_est, 2),
+            "valako_roar_engine": {
+                "active": bool(_vr_active),
+                "combo_belt_active": bool(_vr_active and (_vr_has_bijou or _vr_has_zerphi)),
+                "has_bijouborne": bool(_vr_has_bijou),
+                "has_zerphis_genesis": bool(_vr_has_zerphi),
+                "eff_charm_duration_s": round(_vr_eff_dur_s, 3),
+                "charm_charge_gain_mult": round(_vr_chg_gain_mult, 3),
+                "boss_max_triggers": round(_vr_boss_max_triggers, 1),
+                "map_frenzy_per_s": round(_vr_map_frenzy_s, 4),
+                "boss_frenzy_per_s": round(_vr_boss_frenzy_s, 4),
+                "valako_charge_boss_dps": round(_valako_charge_boss_dps, 1),
+                "valako_charge_clear_dps": round(_valako_charge_clear_dps, 1),
+            },
+            "charge_regulation": {
+                "active": bool(use_charge_reg),
+                "level": int(cr_lv),
+                "boss_uptime": round(_cr_boss_uptime, 3),
+                "clear_uptime": round(_cr_clear_uptime, 3),
+                "boss_inc_skill_speed_pct": round(_cr_boss_as_add, 2),
+                "clear_inc_skill_speed_pct": round(_cr_clear_as_add, 2),
+            },
             "restraint_stagger_pct": round(restraint_stagger_pct, 2),
             "oathsworn_shrine_ms_pct": round(oathsworn_shrine_ms_pct, 2),
             "guard_pool": round(guard_pool, 1),

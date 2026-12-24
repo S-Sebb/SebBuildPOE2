@@ -129,6 +129,7 @@ def _stage_level_caps(snum: int) -> dict[str, int]:
     caps: dict[str, int] = {
         "Sniper's Mark": {2: 7, 3: 7, 4: 8, 5: 8, 6: 8}.get(snum, 12),
         "Blade Conduit": 9,
+        "Charge Regulation": 14,
     }
     if snum <= 6:
         caps["Combat Frenzy"] = 8
@@ -1537,7 +1538,14 @@ def plan_per_stage_travel_maps(
     # The optimizer tested these exact choices for sustain. Swapping two
     # attributes can change earlier acts even if final attributes match.
     if preferred_travel:
-        for stages in (snums, camp_snums):
+        _pref_groups = [snums]
+        for _cut in (9, 8):
+            _sub = [s for s in snums if s <= _cut]
+            if _sub and _sub != snums and _sub not in _pref_groups:
+                _pref_groups.append(_sub)
+        if camp_snums and camp_snums not in _pref_groups:
+            _pref_groups.append(camp_snums)
+        for stages in _pref_groups:
             if not stages or not all(
                 set(input_by_snum[i][1]).intersection(maps_by_snum[i]) <= preferred_travel.get(i, {}).keys()
                 for i in stages
@@ -1774,6 +1782,74 @@ def plan_per_stage_travel_maps(
                 continue
             for k in flips_89:
                 if t8[k] in ("dex", "int") and k in w2_9:
+                    # k is a WS2-only travel node in Late (so Late MUST keep k='str'); swap k's dex/int
+                    # uniformly across Acts 1..Mid onto a shared 'str' travel node not in Late's WS2!
+                    pre_late_snums = [s for s in snums if s <= 8]
+                    k_stages = [s for s in pre_late_snums if k in maps_by_snum[s]]
+                    want_k = t8[k]
+                    w2_pre_union = {n for s in k_stages for n in ws2_by_snum.get(s, set())}
+                    w1_pre_union = {n for s in k_stages for n in ws1_by_snum.get(s, set())}
+                    pre_donors = [
+                        d
+                        for d in sorted(t8, key=int)
+                        if d != k
+                        and d not in w2_9
+                        and d not in w2_pre_union
+                        and d not in w1_pre_union
+                        and not (1 in maps_by_snum and d in maps_by_snum[1] and k not in maps_by_snum[1])
+                        and all((k in maps_by_snum[s]) == (d in maps_by_snum[s]) for s in (7, 8) if s in maps_by_snum)
+                        and all(d in maps_by_snum[s] and maps_by_snum[s][d] == "str" for s in k_stages)
+                        and all(maps_by_snum[s][d] == "str" for s in pre_late_snums if d in maps_by_snum[s])
+                    ]
+                    pre_donors.sort(key=lambda d: (0 if d not in t9 else (1 if t9.get(d) == want_k else 2), int(d)))
+                    swapped_pre = False
+                    for d in pre_donors:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in pre_late_snums:
+                            if k in trial[s_i]:
+                                trial[s_i][k] = "str"
+                            if d in trial[s_i]:
+                                trial[s_i][d] = want_k
+                        if _transitions_legal(trial) and all(
+                            _stage_sets_legal(s_i, trial[s_i]) for s_i in pre_late_snums
+                        ):
+                            # Preserve Early/Mid Str totals (never dip Early Life below floor via Time-Lost/jewel radius!)
+                            _str_ok = True
+                            for _s_chk in (7, 8):
+                                if _s_chk in trial:
+                                    _, _an_c, _, _, _, _gs_c, _gd_c, _gi_c = input_by_snum[_s_chk]
+                                    _jl_c, _jd_c, _ja_c = extras.get(_s_chk, (None, None, None))
+                                    _, _s_old, _, _ = eval_stage_attrs(
+                                        _an_c,
+                                        maps_by_snum[_s_chk],
+                                        _gs_c,
+                                        _gd_c,
+                                        _gi_c,
+                                        jewel_loadout=_jl_c,
+                                        disconnected_nodes=_jd_c,
+                                        amulet_anoint=_ja_c,
+                                    )
+                                    _, _s_new, _, _ = eval_stage_attrs(
+                                        _an_c,
+                                        trial[_s_chk],
+                                        _gs_c,
+                                        _gd_c,
+                                        _gi_c,
+                                        jewel_loadout=_jl_c,
+                                        disconnected_nodes=_jd_c,
+                                        amulet_anoint=_ja_c,
+                                    )
+                                    if _s_new < _s_old:
+                                        _str_ok = False
+                                        break
+                            if not _str_ok:
+                                continue
+                            maps_by_snum = trial
+                            progressed_89 = True
+                            swapped_pre = True
+                            break
+                    if swapped_pre:
+                        break
                     continue
                 trial = {s: dict(m) for s, m in maps_by_snum.items()}
                 trial[9][k] = t8[k]
@@ -1861,6 +1937,76 @@ def plan_per_stage_travel_maps(
                             swapped_l = True
                             break
                     if swapped_l:
+                        break
+                # Option 0b: if `k` is pinned across Mid->Late AND also appears in Chase as STR, swap `k` uniformly
+                # across Acts 1..Late onto a shared STR node NOT in Chase (keeps 0 flips across ALL 9 transitions!).
+                if t9[k] in ("dex", "int") and t10[k] == "str" and (k in t8_pin and t8_pin[k] == t9[k]):
+                    pre_c_snums = [s for s in snums if s <= 9]
+                    k_st = [s for s in pre_c_snums if k in maps_by_snum[s]]
+                    want_k = t9[k]
+                    w2_all_pre = {n for s in k_st for n in ws2_by_snum.get(s, set())}
+                    w1_all_pre = {n for s in k_st for n in ws1_by_snum.get(s, set())}
+                    uni_donors = [
+                        d
+                        for d in sorted(t9, key=int)
+                        if d != k
+                        and d not in t10
+                        and d not in w2_all_pre
+                        and d not in w1_all_pre
+                        and all(
+                            (k in maps_by_snum[s]) == (d in maps_by_snum[s]) for s in (7, 8, 9) if s in maps_by_snum
+                        )
+                        and all(d in maps_by_snum[s] and maps_by_snum[s][d] == "str" for s in k_st)
+                        and all(maps_by_snum[s][d] == "str" for s in pre_c_snums if d in maps_by_snum[s])
+                    ]
+                    swapped_u = False
+                    for d in uni_donors:
+                        trial_u = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in pre_c_snums:
+                            if k in trial_u[s_i]:
+                                trial_u[s_i][k] = "str"
+                            if d in trial_u[s_i]:
+                                trial_u[s_i][d] = want_k
+                        if (
+                            _transitions_legal(trial_u)
+                            and all(_stage_sets_legal(s_i, trial_u[s_i]) for s_i in pre_c_snums)
+                            and (not _stage_ws3_legal(9, maps_by_snum[9]) or _stage_ws3_legal(9, trial_u[9]))
+                        ):
+                            _str_ok_u = True
+                            for _s_chk in (7, 8, 9):
+                                if _s_chk in trial_u:
+                                    _, _an_c, _, _, _, _gs_c, _gd_c, _gi_c = input_by_snum[_s_chk]
+                                    _jl_c, _jd_c, _ja_c = extras.get(_s_chk, (None, None, None))
+                                    _, _s_old, _, _ = eval_stage_attrs(
+                                        _an_c,
+                                        maps_by_snum[_s_chk],
+                                        _gs_c,
+                                        _gd_c,
+                                        _gi_c,
+                                        jewel_loadout=_jl_c,
+                                        disconnected_nodes=_jd_c,
+                                        amulet_anoint=_ja_c,
+                                    )
+                                    _, _s_new, _, _ = eval_stage_attrs(
+                                        _an_c,
+                                        trial_u[_s_chk],
+                                        _gs_c,
+                                        _gd_c,
+                                        _gi_c,
+                                        jewel_loadout=_jl_c,
+                                        disconnected_nodes=_jd_c,
+                                        amulet_anoint=_ja_c,
+                                    )
+                                    if _s_new < _s_old:
+                                        _str_ok_u = False
+                                        break
+                            if not _str_ok_u:
+                                continue
+                            maps_by_snum = trial_u
+                            progressed_910 = True
+                            swapped_u = True
+                            break
+                    if swapped_u:
                         break
                 # Option A: align Chase to Late (0 change to Late).
                 trial_c = {s: dict(m) for s, m in maps_by_snum.items()}
@@ -2200,7 +2346,7 @@ def stage_skill_bar(
             "Infernal Cry": f"{_CLR_WS2}{{打王賦能：}}強化{_c_boss_zh}並附加火焰傷害。",
             "Sandblast": f"{_CLR_WS2}{{100 榮耀：}}滿榮耀召喚環繞沙盤持續輸出（運作期間不累積榮耀）。",
             "Sniper's Mark": (
-                f"{_CLR_WS2}{{印記回球（停在 {mark_cap} 等控敏捷）：}}"
+                f"{_CLR_WS2}{{印記回球（上限 {mark_cap} 級，控敏捷）：}}"
                 + (
                     "標記耐打怪，旋風斬暴擊消耗印記即獲狂怒球。"
                     if "Cyclone" in _c_by_sk
@@ -3052,6 +3198,14 @@ def _append_extra_spirit_and_knight_skills(
                 f"{_CLR_GOLD}{{30 精魂：}}對稀有與傳奇敵人隨存在時間累加擊中傷害，長戰斬殺。",
             )
         )
+    if "Charge Regulation" in act_sp and "Charge Regulation" not in existing:
+        bar.append(
+            (
+                "Charge Regulation",
+                list(ss_map.get("Charge Regulation") or ()),
+                f"{_CLR_GOLD}{{30 精魂：}}擁有狂怒球時提供最高 +19% 技能速度（每 12.4 秒消耗 1 顆，搭配瓦拉庫的咆哮護符穩定維持）。",
+            )
+        )
     if "Herald of Ice" in act_sp and "Herald of Ice" not in existing:
         bar.append(
             (
@@ -3369,6 +3523,7 @@ ZH_BASE_MAP = {
     "Greatsword": "宏偉巨劍",
     "Guarded Helm": "守護頭盔",
     "Guardian Greathelm": "守衛巨盔",
+    "Double Belt": "雙層腰帶",
     "Heavy Belt": "重革腰帶",
     "Ornate Belt": "華麗腰帶",
     "Heroic Armour": "英雄護甲",
@@ -3474,6 +3629,7 @@ ZH_UNIQUE_MAP = {
     "Berek's Respite": "貝雷克的火與雷之樂",
     "Birth of Fury": "憤怒的誕生",
     "Blood Price": "血之代價",
+    "Bijouborne": "珠光之源",
     "Choir of the Storm": "暴風之語",
     "Cloak of Flame": "烈炎之袍",
     "Constricting Command": "束縛指令",
@@ -3501,7 +3657,9 @@ ZH_UNIQUE_MAP = {
     "The Coming Calamity": "降臨災厄",
     "The Master's Reach": "主宰之觸",
     "Trampletoe": "踐踏之鞋",
+    "Valako's Roar": "瓦拉庫的咆哮",
     "Venopuncture": "脈絡針刺",
+    "Zerphi's Genesis": "澤佛伊的創世紀",
     "Zerphi's Serape": "澤菲的披肩",
 }
 ZH_KEYSTONE_MAP: dict[str, str] = {
@@ -3795,6 +3953,8 @@ def translate_mod_zh(line: str) -> str:
     exact = {
         "Blood Magic": "祭血術",
         "Cannot be Blinded": "不會被致盲",
+        "50% of Charges consumed by used Charms are granted to your Life Flasks": "使用護符消耗的充能有 50% 給予生命藥劑",
+        "50% of Charges consumed by used Life Flasks are granted to your Charms": "使用生命藥劑消耗的充能有 50% 給予護符",
         "Corrupted": "已汙染",
         "Inevitable Attack Critical Hits": "絕對暴擊",
         "Enemies in your Presence have at least 10% of Life Reserved": "在你存在範圍內的敵人至少擁有 10% 生命保留",
@@ -4125,6 +4285,15 @@ def translate_mod_zh(line: str) -> str:
         (r"^Grants Skill: Level (\d+) Infernal Step$", r"賦予技能：等級 \1 煉獄步伐"),
         (r"^Grants Skill: Level (\d+) Feasting Blade$", r"賦予技能：等級 \1 饗宴之刃"),
         (r"^Grants Skill: Level (\d+) Herald of the Royal Queen$", r"賦予技能：等級 \1 皇家女王之捷"),
+        (r"^Grants Skill: Level (\d+) Cast on Charm Use$", r"賦予技能：等級 \1 護符使用時施放"),
+        (r"^Has \+(\d+) Charm Slots?$", r"擁有 +\1 個護符欄位"),
+        (r"^(\d+(?:\.\d+)?)% increased Charm Charges gained$", r"護符充能獲得增加 \1%"),
+        (r"^(\d+(?:\.\d+)?)% reduced Charm Effect Duration$", r"護符效果持續時間縮短 \1%"),
+        (r"^(\d+(?:\.\d+)?)% increased Corrupted Charms effect duration$", r"已汙染護符效果持續時間增加 \1%"),
+        (
+            r"^Skills from Corrupted Gems have (\d+(?:\.\d+)?)% increased Cost Efficiency during any Flask Effect$",
+            r"任何藥劑效果期間，已汙染寶石技能的消耗效率增加 \1%",
+        ),
         (r"^Grants Skill: Level (\d+) Flamewalker$", r"賦予技能：等級 \1 烈焰行者"),
         (r"^Grants Skill: Level (\d+) Lightning Bolt$", r"賦予技能：等級 \1 閃電箭"),
         (r"^Grants Skill: Level (\d+) Untether$", r"賦予技能：等級 \1 釋放束縛"),
@@ -4358,6 +4527,7 @@ def stage_gear_notes(
     *,
     use_laviangas: bool = False,
     use_cradle_of_blood: bool = False,
+    use_valakos_roar: bool = False,
     has_blood_magic: bool | None = None,
     has_passive_bm: bool = False,
     equipped_skills: frozenset[str] | None = None,
@@ -4595,14 +4765,42 @@ def stage_gear_notes(
     belt_it = by_slot.get("Belt1")
     belt_lines = list(belt_it.get("lines") or ()) if belt_it else []
     belt_charm_slots = 1
+    belt_extra_charms = 0
     for bln in belt_lines:
         m_cs = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", bln, re.IGNORECASE)
         if m_cs:
             belt_charm_slots = max(1, int(m_cs.group(1)))
-    # Act 2 Valley of the Titans Clan Relic permanently grants +1 Charm Slot from Act 2 onward.
-    charm_slots = belt_charm_slots + (1 if stage_num >= 2 else 0)
+        m_ex = re.search(r"Has\s+\+(\d+)\s+Charm\s+Slot", bln, re.IGNORECASE)
+        if m_ex:
+            belt_extra_charms += int(m_ex.group(1))
+    # Act 2 Valley of the Titans Clan Relic permanently grants +1 Charm Slot from Act 2 onward (capped at 3 in PoE2).
+    charm_slots = min(3, belt_charm_slots + belt_extra_charms + (1 if stage_num >= 2 else 0))
     _wc_stun_suffix = "，保護滅世天切蓄力" if stage_num >= 5 else ""
-    if charm_slots >= 3:
+    if use_valakos_roar and stage_num >= 7:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(255, 165, 60)>{護符 1（核心產球引擎）：}瓦拉庫的咆哮（傳奇黃玉護符；配雷語物轉電受擊觸發，每次使用給 1 顆狂怒球＋25% 閃電抗性）。",
+                slot_x=0,
+            )
+        )
+        if charm_slots >= 2:
+            slots.append(
+                SE.make_inventory_slot(
+                    "Charm1",
+                    "<rgb(110, 195, 255)>{護符 2：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。",
+                    slot_x=1,
+                )
+            )
+        if charm_slots >= 3:
+            slots.append(
+                SE.make_inventory_slot(
+                    "Charm1",
+                    f"<rgb(110, 195, 255)>{{護符 3：}}岩石護符（受暈眩時觸發，免疫暈眩 3 秒{_wc_stun_suffix}）。",
+                    slot_x=2,
+                )
+            )
+    elif charm_slots >= 3:
         slots.append(
             SE.make_inventory_slot(
                 "Charm1",
@@ -5028,6 +5226,7 @@ def _build_endgame_blueprint_from_raw(
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or raw_t.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
         use_cradle_of_blood=bool(raw_t.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        use_valakos_roar=bool(raw_t.get("use_valakos_roar", gs_d.get("use_valakos_roar", False))),
         use_cannibalism=bool(raw_t.get("use_cannibalism") or (raw_t.get("spirit") or {}).get("use_cannibalism", False)),
         clear_skill_mode=str(raw_t.get("clear_skill_mode") or "cyclone"),
         ws1_sword_base=str(raw_t.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
@@ -5533,24 +5732,48 @@ def _make_pob_stage_spec(
         # Equip Charms in PoB2 XML matching `.build` guides & Act 2 Clan Relic (+1 Charm Slot) (`Data/Bases/flask.lua`).
         _ch_q = 20 if snum >= 7 else 0
         _ch_ilv = max(12, clv)
-        if clv >= 12:
-            items_by_slot["Charm 1"] = (
-                f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
-                "Implicits: 1\nUsed when you become Frozen"
-            )
+        _use_vr_xml = bool(
+            (end_result or {}).get("use_valakos_roar")
+            or ((end_result or {}).get("gear_spec") or {}).get("use_valakos_roar", False)
+        )
         _belt_txt_pob = items_by_slot.get("Belt", "")
         _m_charm_slots = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", _belt_txt_pob, re.IGNORECASE)
-        _total_charm_slots_pob = (int(_m_charm_slots.group(1)) if _m_charm_slots else 1) + (1 if snum >= 2 else 0)
-        if _total_charm_slots_pob >= 2 and clv >= 8:
-            items_by_slot["Charm 2"] = (
-                f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
-                "Implicits: 1\nUsed when you become Stunned"
+        _m_charm_extra = sum(
+            int(m_e.group(1)) for m_e in re.finditer(r"Has\s+\+(\d+)\s+Charm\s+Slot", _belt_txt_pob, re.IGNORECASE)
+        )
+        _total_charm_slots_pob = min(
+            3, (int(_m_charm_slots.group(1)) if _m_charm_slots else 1) + _m_charm_extra + (1 if snum >= 2 else 0)
+        )
+        if _use_vr_xml and snum >= 7:
+            items_by_slot["Charm 1"] = v4s.make_valakos_roar_pob_text(
+                {7: "early", 8: "mid", 9: "late", 10: "chase"}.get(snum, "chase"), ilvl=_ch_ilv
             )
-        if _total_charm_slots_pob >= 3 and clv >= 18:
-            items_by_slot["Charm 3"] = (
-                f"Rarity: NORMAL\nStaunching Charm\nStaunching Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
-                "Implicits: 1\nUsed when you start Bleeding"
-            )
+            if _total_charm_slots_pob >= 2 and clv >= 12:
+                items_by_slot["Charm 2"] = (
+                    f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                    "Implicits: 1\nUsed when you become Frozen"
+                )
+            if _total_charm_slots_pob >= 3 and clv >= 8:
+                items_by_slot["Charm 3"] = (
+                    f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                    "Implicits: 1\nUsed when you become Stunned"
+                )
+        else:
+            if clv >= 12:
+                items_by_slot["Charm 1"] = (
+                    f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                    "Implicits: 1\nUsed when you become Frozen"
+                )
+            if _total_charm_slots_pob >= 2 and clv >= 8:
+                items_by_slot["Charm 2"] = (
+                    f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                    "Implicits: 1\nUsed when you become Stunned"
+                )
+            if _total_charm_slots_pob >= 3 and clv >= 18:
+                items_by_slot["Charm 3"] = (
+                    f"Rarity: NORMAL\nStaunching Charm\nStaunching Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                    "Implicits: 1\nUsed when you start Bleeding"
+                )
 
     _asc_id_exp, _, _asc_cls_id_exp = _resolve_duelist_asc_meta(asc_nodes, end_result)
     if _asc_id_exp == "Duelist2":
@@ -5804,12 +6027,17 @@ def _build_stage_build_doc(
         or ((end_result or {}).get("gear_spec") or {}).get("use_cradle_of_blood", False)
         or ((end_result or {}).get("cradle_of_blood") or {}).get("active", False)
     )
+    _er_use_vr = bool(
+        (end_result or {}).get("use_valakos_roar")
+        or ((end_result or {}).get("gear_spec") or {}).get("use_valakos_roar", False)
+    )
     _doc_clr_mode = str((end_result or {}).get("clear_skill_mode") or "cyclone").strip().lower()
     inv_slots = stage_gear_notes(
         snum,
         gear_list,
         use_laviangas=_er_use_lav,
         use_cradle_of_blood=_er_use_cradle,
+        use_valakos_roar=_er_use_vr,
         has_blood_magic=_er_has_bm,
         has_passive_bm=_has_passive_bm,
         equipped_skills=sbar_sk_set_doc,
@@ -5998,11 +6226,9 @@ def _build_stage_guide_zh(
         else:
             boss_steps.append("充能斬")
     boss_tail = ""
-    if snum == 2 and "War Banner" in exported:
-        boss_tail = "；滿 100 榮耀放戰爭之旗"
-    elif snum == 4 and "War Banner" in exported and "Sandblast" in exported:
+    if snum == 4 and "War Banner" in exported and "Sandblast" in exported:
         boss_tail = "；戰爭之旗與沙暴衝擊各滿 100 榮耀再放"
-    elif snum in (5, 6) and "War Banner" in exported:
+    elif snum in (2, 3, 5, 6) and "War Banner" in exported:
         boss_tail = "；滿 100 榮耀放戰爭之旗"
     lines.append(f"{_CLR_WS2}{{打王：}}{' → '.join(boss_steps)}{boss_tail}")
 

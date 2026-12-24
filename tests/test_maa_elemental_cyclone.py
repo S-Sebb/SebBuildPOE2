@@ -64,6 +64,7 @@ def test_blade_conduit_lv9_datamine_cost_interruption_and_no_melee_empower_consu
         use_sand_scour=False,
         use_smark=False,
         use_slicing_winds=False,
+        cyc_supports=("Momentum", "Efficiency II", "Rage III", "Close Combat II"),
         spirit_preset="hob_berserk_vit2",
         formative_years="pit_fighter",
     )
@@ -995,7 +996,9 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
     for tier, skills in zip(("early", "mid", "late", "chase"), skill_sets[6:], strict=True):
         row = saved[tier]
         assert row["clear_cyclone_ws1"] is True
-        assert {"Combo Finisher II", "Meginord's Pride"} & set(row["searched_supports"]["Worldcutter"])
+        assert {"Combo Finisher II", "Culmination II", "Meginord's Pride"} & set(
+            row["searched_supports"]["Worldcutter"]
+        )
         if row.get("clear_skill_mode", "cyclone") == "cyclone":
             assert row["clearing"]["map_charge_route"] == "rd_kill"
             assert row["manual_actions"]["rotation_flags"]["map_charge_route"] == "rd_kill"
@@ -1296,7 +1299,18 @@ def test_campaign_clear_and_boss_use_their_own_exported_passives():
         # When all campaign acts share their optimal nodes (0 WS1/WS2 split needed), verify a synthetic split differs.
         row6 = saved["campaign_stages"]["acts"]["act_6"]
         boss6 = list(row6["alloc_nodes"])
-        clear6 = [n for n in boss6 if n != boss6[-1]]
+        drop_dps_n = next(
+            (
+                n
+                for n in reversed(boss6)
+                if (B.RAW_NODES.get(n) or {}).get("isNotable")
+                and any(
+                    k in str((B.RAW_NODES.get(n) or {}).get("stats")) for k in ("Damage", "Attack Speed", "Critical")
+                )
+            ),
+            boss6[-1],
+        )
+        clear6 = [n for n in boss6 if n != drop_dps_n]
         r_b = co.evaluate_campaign_act(
             6,
             boss6,

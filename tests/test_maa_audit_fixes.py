@@ -163,8 +163,8 @@ def test_worldcutter_concentrated_area_not_overpenalized(maa_saved: dict) -> Non
     # End-to-end check on Early: Concentrated Area vs empty support slot on Worldcutter
     early = maa_saved["early"]
     sups = list(early["searched_supports"]["Worldcutter"])
-    base_sups = sups[:-1]
-    conc_sups = sups[:-1] + ["Concentrated Area"]
+    base_sups = [s for s in sups if s != "Concentrated Area"][:3]
+    conc_sups = [*base_sups, "Concentrated Area"]
     r_empty = opt._replay_tier(
         "early",
         {**early, "searched_supports": {**early["searched_supports"], "Worldcutter": base_sups}},

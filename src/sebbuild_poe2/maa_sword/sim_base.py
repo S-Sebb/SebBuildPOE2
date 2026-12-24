@@ -894,6 +894,11 @@ def _parse_maa_node_deltas_cached(
             if m := _RE_PARRIED_DUR.fullmatch(s):
                 scaled["parried_dur_inc"] = scaled.get("parried_dur_inc", 0.0) + float(m.group(1))
                 continue
+            if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Parry(?: Hit)? Area of Effect", s, re.IGNORECASE):
+                # Priority-1: Parry Hit AoE (`20827 Full Counter`) applies ONLY to Parry, NEVER to Cyclone/Worldcutter!
+                if "inc_aoe" in pn.utility:
+                    scaled["inc_aoe"] = scaled.get("inc_aoe", 0.0) - float(m.group(1))
+                continue
             if m := _RE_CURSE_MAG.fullmatch(s):
                 scaled["curse_mag_inc"] = scaled.get("curse_mag_inc", 0.0) + float(m.group(1))
                 continue
