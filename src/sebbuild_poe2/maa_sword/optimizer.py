@@ -18301,6 +18301,10 @@ def _expand_and_select_late_chase_fun_comfort(
                 ("sevira_devotion", {"ss_override": {"Cyclone": [*_base_cyc_s[:4], "Sevira's Devotion"]}}),
                 ("ancestral_cry", {"opt_override": {"use_ancestral_cry": True}}),
                 ("edyrns_tusks", {"gs_override": {"body_mode": "edyrns_tusks"}, "drop_travel": True}),
+                (
+                    "cloak_of_flame",
+                    {"gs_override": {"body_mode": "cloak_of_flame", "use_valakos_roar": False}, "drop_travel": True},
+                ),
                 ("lightning_coil", {"gs_override": {"body_mode": "lightning_coil"}, "drop_travel": True}),
                 (
                     "lightning_coil_valako_bijouborne",

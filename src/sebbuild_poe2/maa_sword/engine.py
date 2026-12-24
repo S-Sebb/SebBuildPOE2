@@ -15438,9 +15438,13 @@ def simulate_v3_build_tier(
         _boss_mult_extra *= 1.10 * 1.12
 
     # Edyrn's Tusks (`Edyrns_Tusks.txt` + `Keywords.txt:Spirit Of The Boar`): +20% Extra Phys + exploding Boars
+    _boar_boss_mult_gain = 0.0
+    _boar_clear_mult_gain = 0.0
     if _has_boar:
-        _boss_mult_extra *= 1.16
-        _clear_mult_extra *= 1.20
+        _boar_boss_mult_gain = 0.16
+        _boar_clear_mult_gain = 0.20
+        _boss_mult_extra *= 1.0 + _boar_boss_mult_gain
+        _clear_mult_extra *= 1.0 + _boar_clear_mult_gain
 
     # Knight Liberator's Chariot (`7040`): +10% Banner aura MS + +30% charge MS + 1168% AD crash boom
     if knight_has_chariot:
@@ -16065,7 +16069,7 @@ def simulate_v3_build_tier(
     #    dmg at 264% AD (Can't be Evaded, 8% base crit, 2m AoE, NOT Melee, NOT Weapon).
     _sevira_boss_dps = 0.0
     _sevira_clear_dps = 0.0
-    if _has_sevira_devotion:
+    if _has_sevira_devotion or _sevira_on_clear:
         _sev_cd = max(0.25, (4.00 + _flat_cd_delta_s) / max(0.5, 1.0 + _tot_inc_cdr_all / 100.0))
         _sev_base_phys = 0.25 * max_life * 2.64
         _sev_inc = 1.0 + (tst["inc_phys"] + tst["inc_area_dmg"] + tst["inc_generic_dmg"]) / 100.0
@@ -16074,11 +16078,13 @@ def simulate_v3_build_tier(
         _sev_raw = _sev_base_phys * _sev_inc * _sev_crit_m
         _sev_boss_dr = float(mon_lv82.armour) / (float(mon_lv82.armour) + 10.0 * max(1.0, _sev_raw))
         _sev_clr_dr = float(mon_clear_lv82.armour) / (float(mon_clear_lv82.armour) + 10.0 * max(1.0, _sev_raw))
-        _sevira_boss_dps = (_sev_raw * (1.0 - _sev_boss_dr)) / _sev_cd
-        _boss_add_dps += _sevira_boss_dps
-        if "Sevira's Devotion" in _cyc_sup_set_all:
+        if _has_sevira_devotion:
+            _sevira_boss_dps = (_sev_raw * (1.0 - _sev_boss_dr)) / _sev_cd
+            _boss_add_dps += _sevira_boss_dps
+        if _sevira_on_clear:
             _sevira_clear_dps = (_sev_raw * (1.0 - _sev_clr_dr) * 3.0) / _sev_cd
-            _cyc_only_clear_add_dps += _sevira_clear_dps
+            if "Sevira's Devotion" in _cyc_sup_set_all:
+                _cyc_only_clear_add_dps += _sevira_clear_dps
 
     # 3. `Fan The Flames II` (`Fan_The_Flames_II.txt:125-145`):
     #    Lv20 triggered Attack cone: 196-294 (avg 245) base Fire dmg * 163% AD = 399.35 base Fire, 0.10s CD (5 uses), 3.5m cone.
@@ -18923,19 +18929,34 @@ def simulate_v3_build_tier(
         _vis_sources.append("haemocrystals")
         _auto_sources.append("haemocrystals")
         _other_fun_sources.append("haemocrystals")
-    if _sevira_on_clear:
+    # Real-damage gate for triggered damage skills: a triggered damage skill must contribute at least 1.0% of
+    # clear_dps OR 1.0% of boss_dps (`std_eff_dps_32m`) to earn flashy/auto-trigger/other-fun credit so cosmetic-only
+    # procs (e.g. unscaled Lv12 Valako's Charge dealing <0.1% DPS) can never hijack fun_comfort selection.
+    _trig_clear_dps_floor = 0.01 * max(1.0, float(clear_dps))
+    _trig_boss_dps_floor = 0.01 * max(1.0, float(std_res["eff_dps_32m"]))
+
+    def _meets_real_trigger_dps(clr_d: float, boss_d: float) -> bool:
+        return (float(clr_d) >= _trig_clear_dps_floor) or (float(boss_d) >= _trig_boss_dps_floor)
+
+    if _sevira_on_clear and _meets_real_trigger_dps(_sevira_clear_dps, _sevira_boss_dps):
         dyn_flashy.append("Sevira's Devotion (triggered Blood Nova + Blood Ground)")
         _flashy_pts += 1.4
         _vis_sources.append("sevira_blood_nova")
         _auto_sources.append("sevira_blood_nova")
         _other_fun_sources.append("sevira_blood_nova")
-    if _has_boar:
+    _boar_clear_dps_vis = (
+        float(clear_dps) * (_boar_clear_mult_gain / (1.0 + _boar_clear_mult_gain)) if _has_boar else 0.0
+    )
+    _boar_boss_dps_vis = (
+        float(std_res["eff_dps_32m"]) * (_boar_boss_mult_gain / (1.0 + _boar_boss_mult_gain)) if _has_boar else 0.0
+    )
+    if _has_boar and _meets_real_trigger_dps(_boar_clear_dps_vis, _boar_boss_dps_vis):
         dyn_flashy.append("Edyrn's Tusks (Spirit of the Boar exploding Boars)")
         _flashy_pts += 1.4
         _vis_sources.append("edyrn_exploding_boars")
         _auto_sources.append("edyrn_exploding_boars")
         _other_fun_sources.append("edyrn_exploding_boars")
-    if _has_valako:
+    if _has_valako and _meets_real_trigger_dps(_valako_charge_clear_dps, _valako_charge_boss_dps):
         dyn_flashy.append("Lightning Coil (Valako's Charge chaining Lightning Bolts)")
         _flashy_pts += 1.4
         _vis_sources.append("valako_charge_bolts")
@@ -18943,18 +18964,29 @@ def simulate_v3_build_tier(
     if _vr_active and (_vr_has_bijou or _vr_has_zerphi):
         dyn_flashy.append("Lightning Coil + Valako's Roar + Charm Belt Frenzy Engine")
         _other_fun_sources.append("valako_roar_frenzy_engine")
-    if use_coc_comet:
+    if use_coc_comet and _meets_real_trigger_dps(_coc_comet_dps * 1.40, _coc_comet_dps):
         dyn_flashy.append("Absent Amulet Cast on Critical + Comet (sky-Comet on Crit)")
         _flashy_pts += 2.0
         _vis_sources.append("coc_comet")
         _auto_sources.append("coc_comet")
         _other_fun_sources.append("coc_comet")
-    if _warband_summary.get("active"):
+    _wb_name_vis = str(_warband_summary.get("warband") or "")
+    if _wb_name_vis == "redblade":
+        _wb_clr_dps_vis = float(_warband_summary.get("flare_clear_dps", 0.0)) + (
+            float(clear_dps) * (0.12 / 1.12) if _warband_summary.get("heat_mirage_echo") else 0.0
+        )
+        _wb_boss_dps_vis = float(_warband_summary.get("flare_boss_dps", 0.0)) + (
+            float(std_res["eff_dps_32m"]) * (0.09 / 1.09) if _warband_summary.get("heat_mirage_echo") else 0.0
+        )
+    else:
+        _wb_clr_dps_vis = float(_warband_summary.get("clear_add_dps", 0.0))
+        _wb_boss_dps_vis = float(_warband_summary.get("boss_add_dps", 0.0))
+    if _warband_summary.get("active") and _meets_real_trigger_dps(_wb_clr_dps_vis, _wb_boss_dps_vis):
         _wb_tok = {
             "redblade": "warband_heat_mirage",
             "brinerot": "warband_brinerot_arc",
             "mutewind": "warband_tempest",
-        }.get(str(_warband_summary.get("warband")))
+        }.get(_wb_name_vis)
         if _wb_tok:
             dyn_flashy.append(f"Lessons in War ({_warband_summary.get('skill')})")
             _flashy_pts += 1.8
