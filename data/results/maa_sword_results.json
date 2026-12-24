@@ -101116,7 +101116,7 @@
   "pob2_verified_ehp": {
     "late": 12571.640883737471,
     "chase": 22248.394080743816,
-    "gameplay_sha256": "c6bc09ce46d0a768ff3a2503780a3ff29883df79a4bdef3f81b988119fce3eab",
+    "gameplay_sha256": "393b14b687b515aadf3352208aed68603c16af83c2b7da84d88ebf2e9275a0df",
     "pob2_version": "0.26.0",
     "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss (both WS2 Worldcutter & WS1 Clear gated)",
     "late_ws1_cyclone": 12528.392080071762,

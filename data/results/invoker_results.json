@@ -121482,7 +121482,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "51e51a730cfac451bd58ca1c1656e9a44afdcdd1ad3f6f608bb732597d94151c",
+    "gameplay_sha256": "090b824b38a7565780f94714c89e473ac0fcd37e941a80a8f11e3a648af8dd2b",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

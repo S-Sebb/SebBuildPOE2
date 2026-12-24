@@ -1323,11 +1323,43 @@ def build_pob2_xml_with_weapon_sets(
         ]
         expected_spec_overrides.append((str_nodes, dex_nodes, int_nodes, other_attr_nodes, sorted_variants))
 
+        _pob2_class_int_id = {
+            "Witch": 1,
+            "Ranger": 2,
+            "Duelist": 3,
+            "Shadow": 4,
+            "Warrior": 6,
+            "Sorceress": 7,
+            "Huntress": 8,
+            "Mercenary": 9,
+            "Monk": 10,
+            "Druid": 11,
+        }.get(str(class_name), int(st.class_id))
+        _asc_internal_id = ""
+        for _nid in all_nodes:
+            _aid = g.nodes.get(_nid, {}).get("ascendancyId")
+            if _aid:
+                _asc_internal_id = str(_aid)
+                break
+        if not _asc_internal_id and int(st.ascend_class_id) > 0:
+            _asc_name_to_id = {
+                "Master at Arms": "Duelist1",
+                "Knight": "Duelist2",
+                "Martial Artist": "Monk1",
+                "Invoker": "Monk2",
+                "Acolyte of Chayula": "Monk3",
+                "Deadeye": "Ranger1",
+                "Pathfinder": "Ranger3",
+            }
+            _asc_internal_id = _asc_name_to_id.get(str(ascend_class_name), f"{class_name}{int(st.ascend_class_id)}")
+
         spec_attrs: dict[str, str] = {
             "title": st.title,
             "treeVersion": "1_0",
             "classId": str(st.class_id),
+            "classInternalId": str(_pob2_class_int_id),
             "ascendClassId": str(st.ascend_class_id),
+            "ascendancyInternalId": _asc_internal_id,
             "nodes": ",".join(all_nodes),
         }
         if me_pairs:
