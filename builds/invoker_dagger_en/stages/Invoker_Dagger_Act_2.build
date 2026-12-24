@@ -34,6 +34,13 @@
       ]
     },
     {
+      "id": "attack_damage1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed25",
       "level_interval": [
         1,
@@ -106,7 +113,7 @@
       ]
     },
     {
-      "id": "mana_regeneration8",
+      "id": "attack_speed47",
       "level_interval": [
         1,
         100
@@ -128,13 +135,6 @@
     },
     {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -331,7 +331,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100

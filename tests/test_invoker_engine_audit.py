@@ -2203,6 +2203,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             clear_skill_mode=kw["clear_skill_mode"],
             bon_supports_override=kw["bon_supports_override"],
             bon_quality=kw["bon_quality"],
+            wb_supports_override=kw.get("wb_supports_override"),
+            hoc_supports_override=kw.get("hoc_supports_override"),
             use_volatile_shades=kw["use_volatile_shades"],
             use_frozen_spite=bool(kw.get("use_frozen_spite", False)),
             blink_support_mode=kw["blink_support_mode"],

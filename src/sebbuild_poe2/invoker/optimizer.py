@@ -33,6 +33,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import scoring as _core_scoring
 from sebbuild_poe2.core import special_variants as sv
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_opt_helpers as toh
@@ -2997,6 +2998,16 @@ def _cfg_eval_kwargs(
         if cfg.get("bon_supports_override") is not None
         else None,
         "bon_quality": int(cfg.get("bon_quality", 20)),
+        "wb_supports_override": (
+            list(cfg["wb_supports_override"])
+            if cfg.get("wb_supports_override") is not None
+            else (list(cfg["wb_supports"]) if cfg.get("wb_supports") else None)
+        ),
+        "hoc_supports_override": (
+            list(cfg["hoc_supports_override"])
+            if cfg.get("hoc_supports_override") is not None
+            else (list(cfg["hoc_supports"]) if cfg.get("hoc_supports") else None)
+        ),
     }
     if travel_map is not None:
         kw["travel_map"] = travel_map
@@ -3826,11 +3837,15 @@ def solve_invoker_passive_tree_global(
     do_local_polish: bool = True,
     polish_max_rounds: int = 8,
     polish_branch_swaps: bool = True,
+    polish_exhaustive_uncapped: bool = False,
+    eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict] | None]] | None = None,
     jewel_loadout: Sequence[je.Jewel] | None = None,
     disconnected_nodes: Sequence[str] = (),
     gear_attr_profiles: Sequence[str] | None = None,
     objective_fn: Callable[[dict], float] | None = None,
-    w_clear: float = 0.25,
+    w_boss: float = _core_scoring.UNIFIED_BOSS_WEIGHT,
+    w_clear: float = _core_scoring.UNIFIED_CLEAR_WEIGHT,
+    w_exp_clear: float = _core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
     seed: int = 1337,
 ) -> tuple[list[str], dict | None, dict]:
     """Solve the Monk passive tree globally over 100% of ALL ~4,282 reachable nodes via ``core.exact_tree_solver``.
@@ -3855,7 +3870,11 @@ def solve_invoker_passive_tree_global(
     floor_v = float(v7sim.POOL_FLOORS[t])
     ehp_floor_v = float(v7sim.SIM_EHP_FLOORS[t])
     an_nid = v7sim._resolve_anoint_nid(cfg_base.get("anoint") or cfg_base.get("amulet_anoint"))
-    forb = {str(x) for x in forbidden_nodes} | {str(x) for x in disconnected_nodes}
+    forb = (
+        {str(x) for x in forbidden_nodes}
+        | {str(x) for x in disconnected_nodes}
+        | set(_core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+    )
     if an_nid is not None:
         forb.add(an_nid)
 
@@ -3920,6 +3939,9 @@ def solve_invoker_passive_tree_global(
                 return None
             boss = float(r.get("sustained_boss_dps") or (r.get("bossing") or {}).get("sustained_dps") or 1.0)
             clr = float(r.get("clear_uncond_dps") or (r.get("clearing") or {}).get("clear_dps") or 1.0)
+            exp_clr = float(
+                r.get("expedition_clear_dps") or (r.get("clearing") or {}).get("expedition_clear_dps") or clr
+            )
             pool = float((r.get("defenses") or {}).get("pool", 1.0))
             ehp = float((r.get("defenses") or {}).get("pob_default_total_ehp_est", pool))
             s_d = r.get("sustain") or {}
@@ -3933,7 +3955,7 @@ def solve_invoker_passive_tree_global(
             sp_margin = float(r.get("spirit_margin", 0.0))
             sp_pen = 0.6 * min(0.0, sp_margin / 15.0)
             mana_m = 0.5 * clear_m + (0.5 if s_ok else 0.0) - 0.25 * math.log1p(max(0, oom_c)) + sp_pen
-            return {"boss": boss, "clear": clr, "pool": pool, "ehp": ehp, "mana": mana_m}
+            return {"boss": boss, "clear": clr, "exp_clear": exp_clr, "pool": pool, "ehp": ehp, "mana": mana_m}
 
         return _delta_fn
 
@@ -3949,12 +3971,16 @@ def solve_invoker_passive_tree_global(
         forbidden_nodes=forb,
         max_sockets=eff_max_sockets,
         min_sockets=min_sockets,
+        w_boss=w_boss,
         w_clear=w_clear,
+        w_exp_clear=w_exp_clear,
         max_iters=max_iters,
         pareto_profile=pareto_profile,
         do_local_polish=do_local_polish,
         polish_max_rounds=polish_max_rounds,
         polish_branch_swaps=polish_branch_swaps,
+        polish_exhaustive_uncapped=polish_exhaustive_uncapped,
+        eval_batch_fn=eval_batch_fn,
         seed=seed,
     )
     win_gp = str((solve_res.meta or {}).get("gear_suffix_profile") or base_gp)
@@ -12014,6 +12040,8 @@ def _canonical_endgame_eval_kwargs(
         "clear_skill_mode": kw["clear_skill_mode"],
         "bon_supports_override": kw["bon_supports_override"],
         "bon_quality": kw["bon_quality"],
+        "wb_supports_override": kw.get("wb_supports_override"),
+        "hoc_supports_override": kw.get("hoc_supports_override"),
         "ascendancy": kw.get("ascendancy"),
         "asc_nodes_override": kw.get("asc_nodes_override"),
         "belt_cowards_legacy": bool(kw.get("belt_cowards_legacy", False)),
@@ -12188,6 +12216,8 @@ def _endgame_loadout_dedup_key(rec: dict, tier: str) -> str:
         "clear_skill_mode": str(rec.get("clear_skill_mode") or "shadow_assault"),
         "bon_supports": bon_sups,
         "bon_quality": int(rec.get("bon_quality") or 0),
+        "wb_supports": list(rec.get("wb_supports_override") or rec.get("wb_supports") or ()),
+        "hoc_supports": list(rec.get("hoc_supports_override") or rec.get("hoc_supports") or ()),
         "sa_supports": sa_sups,
         "utility_supports": dict(rec.get("utility_supports") or {}),
         "base_nodes": base_nodes,
@@ -12377,6 +12407,8 @@ def _sync_endgame_record_metrics(rec: dict, r: dict, tier: str, *, travel_map: d
             "clear_skill_mode",
             "bon_supports_override",
             "bon_quality",
+            "wb_supports_override",
+            "hoc_supports_override",
             "body_mode_override",
             "boots_mode",
             "belt_mode",
@@ -15329,8 +15361,12 @@ def refine_pack_for_whole_build_budgets(
                 stage=tk,
                 boss_dps=float(rd_chk["boss_dps"]),
                 clear_dps=float(rd_chk["clear_dps"]),
+                expedition_clear_dps=(
+                    float(rd_chk["expedition_clear_dps"]) if rd_chk.get("expedition_clear_dps") is not None else None
+                ),
                 boss_metric=str(rd_chk["boss_metric"]),
                 clear_metric=str(rd_chk["clear_metric"]),
+                expedition_clear_metric=str(rd_chk.get("expedition_clear_metric", "clearing.expedition_clear_dps")),
                 threshold_frac=frac_chk,
             )
             cand_list_fc = [rec, *fc_evidence_by_tier[tk].get("_ranked_recs", ())[1:]]
@@ -15933,12 +15969,21 @@ def refine_pack_for_whole_build_budgets(
                 ref_d["boss_dps"] = round(fin_metrics.boss_dps)
             if fin_metrics.clear_dps > float(ref_d["clear_dps"]):
                 ref_d["clear_dps"] = round(fin_metrics.clear_dps)
+            if fin_metrics.expedition_clear_dps is not None and (
+                ref_d.get("expedition_clear_dps") is None
+                or fin_metrics.expedition_clear_dps > float(ref_d["expedition_clear_dps"])
+            ):
+                ref_d["expedition_clear_dps"] = round(fin_metrics.expedition_clear_dps)
             ref_obj = _fc_core.DamageOptimumRef(
                 stage=tk,
                 boss_dps=float(ref_d["boss_dps"]),
                 clear_dps=float(ref_d["clear_dps"]),
+                expedition_clear_dps=(
+                    float(ref_d["expedition_clear_dps"]) if ref_d.get("expedition_clear_dps") is not None else None
+                ),
                 boss_metric=str(ref_d["boss_metric"]),
                 clear_metric=str(ref_d["clear_metric"]),
+                expedition_clear_metric=str(ref_d.get("expedition_clear_metric", "clearing.expedition_clear_dps")),
                 threshold_frac=float(ref_d["threshold_frac"]),
             )
             fin_bd = _fcs.format_breakdown_for_json(fin_metrics, ref_obj)
@@ -16065,6 +16110,13 @@ def refine_pack_for_whole_build_budgets(
         )
 
     out["search_evidence"] = se
+
+    # 7. Final uncapped parallel exact 10-stage convergence (passive trees + 2-swap supports across all 10 stages)
+    if not _in_worker_process():
+        from sebbuild_poe2.invoker import exact_opt as _exact_opt
+
+        _exact_opt.polish_all_10_stages_exact_parallel(out, workers=n_ref_w)
+
     return out
 
 

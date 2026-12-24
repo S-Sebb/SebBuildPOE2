@@ -624,20 +624,20 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
 
     oa_sups = [
         "Efficiency II",
-        "Elemental Armament II",
-        "Ice Bite II",
+        "Close Combat II",
+        "Rapid Attacks II",
         "Overabundance II",
         "Concentrated Area",
     ]
     oa_with_vs = [
         "Efficiency II",
-        "Elemental Armament II",
-        "Ice Bite II",
+        "Close Combat II",
+        "Rapid Attacks II",
         "Overabundance II",
         "Volatile Shades",
     ]
     with monkeypatch.context() as mp_hp:
-        mp_hp.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 10 for x in _mech.MONSTER_LIFE_TABLE))
+        mp_hp.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 25 for x in _mech.MONSTER_LIFE_TABLE))
         res_10x = {
             name: _run(rec, f"10x_{name}")
             for name, rec in (
@@ -657,7 +657,7 @@ def test_volatile_shades_only_explodes_shades_of_the_supported_skill(monkeypatch
         bon_shroud["clear_skill_mode"] = "blade_of_night"
         bon_shroud["bon_supports_override"] = [
             "Magnified Area II",
-            "Elemental Armament II",
+            "Chaos Attunement",
             "Close Combat II",
             "Rapid Attacks II",
             "Efficiency II",
@@ -892,7 +892,7 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_dyn.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.25)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.15)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_cold = _run_both(
             {
@@ -939,7 +939,7 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_2f.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.25)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.15)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_2f = _run_both(
             {
@@ -1091,7 +1091,7 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     with monkeypatch.context() as mp_boss:
         mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
         mp_boss.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 9 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 16 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
         r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")

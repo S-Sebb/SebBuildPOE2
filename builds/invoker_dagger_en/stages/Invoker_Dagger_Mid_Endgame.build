@@ -122,6 +122,13 @@
       ]
     },
     {
+      "id": "attack_damage1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "intelligence79",
       "level_interval": [
         1,
@@ -176,13 +183,6 @@
       ]
     },
     {
-      "id": "accuracy1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -191,13 +191,6 @@
     },
     {
       "id": "criticals50",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -298,7 +291,7 @@
       ]
     },
     {
-      "id": "accuracy12",
+      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -712,6 +705,13 @@
       ]
     },
     {
+      "id": "area_attacks52",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -721,13 +721,6 @@
     },
     {
       "id": "chaos37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack27",
       "level_interval": [
         1,
         100
@@ -785,6 +778,13 @@
     },
     {
       "id": "remnant6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "chaos11",
       "level_interval": [
         1,
         100
@@ -864,7 +864,7 @@
       "additional_text": "<orange>{BOSS & RARE FINISHER:} Triple-Ele Hexed Blades (17.5% base crit). Tap Blade of Night for packs; hold Shadow Assault to melt surviving rares & bosses.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
@@ -906,7 +906,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (0% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (0% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed. Ancestral Call II summons 2 spirit echoes every 3s for wider pack clear.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
@@ -916,7 +916,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gem/SupportGemAncestralCallTwo",
           "level_interval": [
             1,
             100
