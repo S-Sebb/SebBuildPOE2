@@ -111,6 +111,9 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
         # Reconstruct exact Str/Dex/Int from exported XML tree + Act 4 Tattoos + items
         ts = td = ti = 0
         for _, eff in re.findall(r"\{(\d+),(\d+)\}", sp.attrib.get("masteryEffects", "")):
+            if eff not in inv_te:
+                # Skip multiple-choice ascendancy variant overrides (e.g. 52395 Lucid Dreaming -> 664 Choice of Power)
+                continue
             k = inv_te[eff]
             if k == "str":
                 ts += 5

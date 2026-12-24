@@ -1681,6 +1681,48 @@ def _parse_single_clause(
         _add(buckets, "utility", "attr_req_red_pct", v)
         return ParsedStatLine(s, "utility", "attr_req_red_pct", v)
 
+    # 9b. Strictly scoped Archon conditional lines MUST match BEFORE generic Resistances/Sustain/Defences
+    # so conditional Archon lines (e.g. 41394 Invigorating Archon "+20% to all Elemental Resistances while
+    # you have an Archon buff", 43633 Energising Archon "20% faster start of Energy Shield Recharge while
+    # you have an Archon buff") NEVER leak into unconditional fire_res/cold_res/light_res or faster_es_recharge_start.
+    if "archon" in sl:
+        if "no recovery period" in sl:
+            _add(buckets, "utility", "dominion_no_recovery", 1.0)
+            return ParsedStatLine(s, "utility", "dominion_no_recovery", 1.0)
+        if "less effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "downsides", "archon_less_effect", v)
+            return ParsedStatLine(s, "downsides", "archon_less_effect", v)
+        if "recovery period expires" in sl and (v := _extract_num(sl)) is not None:
+            if "slower" in sl:
+                _add(buckets, "downsides", "archon_rec_slower", v)
+                return ParsedStatLine(s, "downsides", "archon_rec_slower", v)
+            _add(buckets, "utility", "archon_rec_faster", v)
+            return ParsedStatLine(s, "utility", "archon_rec_faster", v)
+        if "effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "archon_effect_inc", v)
+            return ParsedStatLine(s, "offence", "archon_effect_inc", v)
+        if "archon buff duration" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "utility", "archon_dur_inc", v)
+            return ParsedStatLine(s, "utility", "archon_dur_inc", v)
+        if "critical damage bonus" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "archon_crit_multi", v)
+            return ParsedStatLine(s, "offence", "archon_crit_multi", v)
+        if "elemental resistances" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "defence", "archon_all_res", v)
+            return ParsedStatLine(s, "defence", "archon_all_res", v)
+        if "movement speed" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "utility", "archon_move_speed", v)
+            return ParsedStatLine(s, "utility", "archon_move_speed", v)
+        if "energy shield recharge" in sl and "faster" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "defence", "archon_es_start", v)
+            return ParsedStatLine(s, "defence", "archon_es_start", v)
+        if "immune to" in sl:
+            _add(buckets, "defence", "archon_ailment_immune", 1.0)
+            return ParsedStatLine(s, "defence", "archon_ailment_immune", 1.0)
+        if "gain elemental archon" in sl:
+            _add(buckets, "offence", "ele_archon_trigger", 1.0)
+            return ParsedStatLine(s, "offence", "ele_archon_trigger", 1.0)
+
     # 10. Resistances & Max Resistances (check self-ailment & conditional max res BEFORE unconditional max res!)
     if m_self_ail := re.search(r"\bwhile (ignited|bleeding|shocked|chilled|frozen|poisoned)\b", sl):
         ail = m_self_ail.group(1)
@@ -2493,46 +2535,8 @@ def _parse_single_clause(
         return ParsedStatLine(s, "defence", "dodge_or_avoid_bonus", v)
 
     # 13. Shared Offence (Crit, Speed, Damage, Extra, Accuracy, Rage, Ailments, Bleed, Impale, Warcry, Marks, Banners, Heralds, Stun, Armour Break, Blind, Ambush, Empowered, Combo, Stance)
-    # 13a. Strictly scoped Projectile, Decay, Wither, and Archon lines MUST match BEFORE generic Crit/Damage/Defence/Utility
-    # so projectile-only or Archon-conditional modifiers never leak into melee skills (e.g. Shadow Assault) or unconditional pools.
-    if "archon" in sl:
-        if "no recovery period" in sl:
-            _add(buckets, "utility", "dominion_no_recovery", 1.0)
-            return ParsedStatLine(s, "utility", "dominion_no_recovery", 1.0)
-        if "less effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "downsides", "archon_less_effect", v)
-            return ParsedStatLine(s, "downsides", "archon_less_effect", v)
-        if "recovery period expires" in sl and (v := _extract_num(sl)) is not None:
-            if "slower" in sl:
-                _add(buckets, "downsides", "archon_rec_slower", v)
-                return ParsedStatLine(s, "downsides", "archon_rec_slower", v)
-            _add(buckets, "utility", "archon_rec_faster", v)
-            return ParsedStatLine(s, "utility", "archon_rec_faster", v)
-        if "effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "archon_effect_inc", v)
-            return ParsedStatLine(s, "offence", "archon_effect_inc", v)
-        if "archon buff duration" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "utility", "archon_dur_inc", v)
-            return ParsedStatLine(s, "utility", "archon_dur_inc", v)
-        if "critical damage bonus" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "archon_crit_multi", v)
-            return ParsedStatLine(s, "offence", "archon_crit_multi", v)
-        if "elemental resistances" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "defence", "archon_all_res", v)
-            return ParsedStatLine(s, "defence", "archon_all_res", v)
-        if "movement speed" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "utility", "archon_move_speed", v)
-            return ParsedStatLine(s, "utility", "archon_move_speed", v)
-        if "energy shield recharge" in sl and "faster" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "defence", "archon_es_start", v)
-            return ParsedStatLine(s, "defence", "archon_es_start", v)
-        if "immune to" in sl:
-            _add(buckets, "defence", "archon_ailment_immune", 1.0)
-            return ParsedStatLine(s, "defence", "archon_ailment_immune", 1.0)
-        if "gain elemental archon" in sl:
-            _add(buckets, "offence", "ele_archon_trigger", 1.0)
-            return ParsedStatLine(s, "offence", "ele_archon_trigger", 1.0)
-
+    # 13a. Strictly scoped Projectile, Decay, and Wither lines MUST match BEFORE generic Crit/Damage/Defence/Utility
+    # so projectile-only modifiers never leak into melee skills (e.g. Shadow Assault).
     if "decay" in sl and "heavy stun" not in sl:
         if "inflict 20% of their decay on another enemy" in sl or ("enemies you kill inflict" in sl and "decay" in sl):
             v = nv if (nv := _extract_num(sl)) is not None else 20.0
@@ -2579,31 +2583,31 @@ def _parse_single_clause(
             return ParsedStatLine(s, "clear", "proj_add_chance", v)
         if "critical damage bonus" in sl and (v := _extract_num(sl)) is not None:
             if "within 2m" in sl:
-                _add(buckets, "offence", "proj_cdb_close_2m", v)
-                return ParsedStatLine(s, "offence", "proj_cdb_close_2m", v)
+                _add(buckets, "clear", "proj_cdb_close_2m", v)
+                return ParsedStatLine(s, "clear", "proj_cdb_close_2m", v)
             if "further than 6m" in sl:
-                _add(buckets, "offence", "proj_cdb_far_6m", v)
-                return ParsedStatLine(s, "offence", "proj_cdb_far_6m", v)
-            _add(buckets, "offence", "proj_cdb_inc", v)
-            return ParsedStatLine(s, "offence", "proj_cdb_inc", v)
+                _add(buckets, "clear", "proj_cdb_far_6m", v)
+                return ParsedStatLine(s, "clear", "proj_cdb_far_6m", v)
+            _add(buckets, "clear", "proj_cdb_inc", v)
+            return ParsedStatLine(s, "clear", "proj_cdb_inc", v)
         if "for each time they have pierced" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "proj_dmg_per_pierce", v)
-            return ParsedStatLine(s, "offence", "proj_dmg_per_pierce", v)
+            _add(buckets, "clear", "proj_dmg_per_pierce", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_per_pierce", v)
         if "heavy stunned enemies" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "proj_dmg_vs_heavy_stunned", v)
-            return ParsedStatLine(s, "offence", "proj_dmg_vs_heavy_stunned", v)
+            _add(buckets, "clear", "proj_dmg_vs_heavy_stunned", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_vs_heavy_stunned", v)
         if "within 2m" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "proj_dmg_close_2m", v)
-            return ParsedStatLine(s, "offence", "proj_dmg_close_2m", v)
+            _add(buckets, "clear", "proj_dmg_close_2m", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_close_2m", v)
         if "further than 6m" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
-            _add(buckets, "offence", "proj_dmg_far_6m", v)
-            return ParsedStatLine(s, "offence", "proj_dmg_far_6m", v)
+            _add(buckets, "clear", "proj_dmg_far_6m", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_far_6m", v)
         if "projectile damage" in sl and (v := _extract_num(sl)) is not None:
             if "melee hit" in sl:
-                _add(buckets, "offence", "inc_proj_melee_rec", v)
-                return ParsedStatLine(s, "offence", "inc_proj_melee_rec", v)
-            _add(buckets, "offence", "inc_proj", v)
-            return ParsedStatLine(s, "offence", "inc_proj", v)
+                _add(buckets, "clear", "inc_proj_melee_rec", v)
+                return ParsedStatLine(s, "clear", "inc_proj_melee_rec", v)
+            _add(buckets, "clear", "inc_proj", v)
+            return ParsedStatLine(s, "clear", "inc_proj", v)
         if "projectile speed" in sl and (v := _extract_num(sl)) is not None:
             if "reduced" in sl:
                 _add(buckets, "downsides", "reduced_proj_speed", v)

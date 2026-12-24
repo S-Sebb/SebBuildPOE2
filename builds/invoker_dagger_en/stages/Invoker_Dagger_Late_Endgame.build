@@ -2,7 +2,7 @@
   "name": "Late - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/32199",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~35 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Spectral Kris (OH)):} Blade of Night, Whirling Blades\n<rgb(120, 210, 110)>{Set II (Same Ornate Knife (MH) + Spectral Kris (OH) locked):} Shadow Assault, Blade Vortex, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 210, 100)>{Archon:} Small10 + Archon of Chayula (2 pts) stay hidden (6/8) until unlocked via the Atlas Breach Hive Colony questline\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~36 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Spectral Kris (OH)):} Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Same Ornate Knife (MH) + Spectral Kris (OH) locked):} Shadow Assault, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -19,6 +19,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
     },
     {
       "id": "dexterity46",
@@ -49,6 +57,14 @@
         100
       ],
       "weapon_set": 1
+    },
+    {
+      "id": "shadow_stealth22_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
     },
     {
       "id": "energy_shield35",
@@ -104,6 +120,14 @@
       ]
     },
     {
+      "id": "criticals18",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
       "id": "chaos9",
       "level_interval": [
         1,
@@ -121,6 +145,14 @@
     },
     {
       "id": "shadow_stealth4",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "criticals89",
       "level_interval": [
         1,
         100
@@ -388,7 +420,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "intelligence62",
@@ -491,7 +524,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "criticals3",
@@ -606,7 +640,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "remnant17",
@@ -834,7 +869,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "criticals90",

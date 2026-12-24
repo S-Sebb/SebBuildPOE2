@@ -6339,6 +6339,8 @@ def eval_v7_build(
     relax_attributes: bool = False,
     ws1_nodes: Sequence[str] = (),
     ws2_nodes: Sequence[str] = (),
+    _ws1_wb_boss_override: Mapping[str, float | int] | None = None,
+    _return_wb_boss_params: bool = False,
 ) -> dict | None:
     """Evaluate an Invoker Dagger build under verified PoE2 1.0 mechanics with Bossing/Clearing split."""
     if ws1_nodes or ws2_nodes:
@@ -6471,9 +6473,8 @@ def eval_v7_build(
             "ws1_nodes": (),
             "ws2_nodes": (),
         }
-        _r_ws2 = eval_v7_build(_base_s, **_call_kw)
-        if _r_ws2 is None:
-            return None
+        # Evaluate Weapon Set 1 (Clear) FIRST so Set-1-bound Whirling Blades boss battery parameters
+        # (`_ws1_wb_boss_override`) are derived strictly from Set 1's actual passive tree when evaluating Set 2!
         _ws1_kw = dict(_call_kw)
         _eff_tm_ws1 = travel_map_override if travel_map_override is not None else travel_map
         if _eff_tm_ws1 is not None:
@@ -6488,8 +6489,14 @@ def eval_v7_build(
                 _ws1_kw["attr_split_override"] = None
         else:
             _ws1_kw["attr_split_override"] = None
+        _ws1_kw["_return_wb_boss_params"] = bool(use_wb_glory_battery or boss_skill_mode == "chayula_decay_bv_wb")
         _r_ws1 = eval_v7_build(_ws1_tree, **_ws1_kw)
         if _r_ws1 is None:
+            return None
+        _ws1_wb_ovr = _r_ws1.pop("_wb_boss_params", None)
+        _ws2_kw = dict(_call_kw, _ws1_wb_boss_override=_ws1_wb_ovr)
+        _r_ws2 = eval_v7_build(_base_s, **_ws2_kw)
+        if _r_ws2 is None:
             return None
         return combine_ws1_ws2_endgame(_r_ws1, _r_ws2, ws1_nodes=ws1_nodes, ws2_nodes=ws2_nodes, detailed=detailed)
     if _core_scoring.find_banned_playfeel_keystones(node_ids) or (
@@ -10350,6 +10357,27 @@ def eval_v7_build(
         0.30 * (1.0 + _impale_mag_inc / 100.0) * 3.0 * _premit_impale_base(_wb_ad * _wb_impale_more, _vol_boss_inc)
     )
     _wb_impales_per_hit = 5 if _belmunds_on else 1
+    _wb_boss_params_out: dict[str, float | int] | None = (
+        {
+            "wb_boss_dt": float(_wb_boss_dt),
+            "wb_cost": float(_wb_cost),
+            "wb_boss_hits_norm": int(_wb_boss_hits_norm),
+            "wb_boss_hits_amb": int(_wb_boss_hits_amb),
+            "wb_hit_boss_1": float(_wb_hit_boss_1),
+            "wb_impale_stored_1": float(_wb_impale_stored_1),
+            "wb_impales_per_hit": int(_wb_impales_per_hit),
+        }
+        if _return_wb_boss_params
+        else None
+    )
+    if _ws1_wb_boss_override is not None and eff_use_wb_battery:
+        _wb_boss_dt = float(_ws1_wb_boss_override["wb_boss_dt"])
+        _wb_cost = float(_ws1_wb_boss_override["wb_cost"])
+        _wb_boss_hits_norm = int(_ws1_wb_boss_override["wb_boss_hits_norm"])
+        _wb_boss_hits_amb = int(_ws1_wb_boss_override["wb_boss_hits_amb"])
+        _wb_hit_boss_1 = float(_ws1_wb_boss_override["wb_hit_boss_1"])
+        _wb_impale_stored_1 = float(_ws1_wb_boss_override["wb_impale_stored_1"])
+        _wb_impales_per_hit = int(_ws1_wb_boss_override["wb_impales_per_hit"])
 
     # 4. Blade Vortex (`BladeVortexPlayer`, `act_int.lua:24415-24722`):
     #    200% base AS x 1.30 DW = 260% extraction rate; max 50 blades; 1.50 rev/s; 8+2Q hits/blade Boss (div 0.35 Clear);
@@ -18249,6 +18277,7 @@ def eval_v7_build(
                 "ehp_target": float(ehp_target),
                 "floor_pen": float(total_floor_pen),
             },
+            **({"_wb_boss_params": _wb_boss_params_out} if _wb_boss_params_out is not None else {}),
         }
 
     # Optional empty-start TTK & Lav75 stress check
@@ -18602,6 +18631,7 @@ def eval_v7_build(
             "ehp_target": float(ehp_target),
             "floor_pen": float(total_floor_pen),
         },
+        **({"_wb_boss_params": _wb_boss_params_out} if _wb_boss_params_out is not None else {}),
         "jewels": n_jewel,
         "attrs": {
             "str": tot_str,

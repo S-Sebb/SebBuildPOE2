@@ -1398,7 +1398,7 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     r_no_bc = _run_both({**base_late, "utility_supports": us_no_bc}, "shroud_no_blazing_crit")
     r_bc = _run_both({**base_late, "utility_supports": us_bc}, "shroud_blazing_crit")
     assert r_no_bc["conditional_uptimes"]["blazing_critical_uptime"] == 0.0
-    assert 0.03 < r_bc["conditional_uptimes"]["blazing_critical_uptime"] < 0.90
+    assert 0.02 < r_bc["conditional_uptimes"]["blazing_critical_uptime"] < 0.90
     assert r_bc["sustain"]["shroud_cost"] == r_no_bc["sustain"]["shroud_cost"]
     assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"]
 

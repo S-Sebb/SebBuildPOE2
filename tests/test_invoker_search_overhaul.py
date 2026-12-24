@@ -1651,7 +1651,13 @@ def test_r1_early_to_mid_asc_respec_accounting_and_tag_reconciliation() -> None:
         },
     ]
     trs = inv_b.compute_stage_transitions(dummy_stages)
-    assert trs[8] == {"reg_removed": 1, "travel_flips": 5, "asc_removed": 4, "total": 10}
+    assert trs[8] == {
+        "reg_removed": 1,
+        "travel_flips": 5,
+        "asc_removed": 4,
+        "ws_reassignments": 0,
+        "total": 10,
+    }
     desc8 = inv_b.stage_description(8, {8: 1}, stage_transitions=trs)
     assert all(term not in desc8 for term in ("ascendancy swaps", "travel flips", "passive removals"))
 
@@ -2686,7 +2692,8 @@ def test_r2_mixed_std_spread_scoring_parity_and_spread_changes_ranking(monkeypat
         return g_mod
 
     monkeypatch.setattr(v7sim, "_get_v7_gear", _weak_gear)
-    r_part = opt._eval_endgame_record_on_tmap(rec_bon3, "late", travel_map=tmap, detailed=True)
+    rec_bon3_part = dict(rec_bon3, weapon_set_1_nodes=[], weapon_set_2_nodes=[])
+    r_part = opt._eval_endgame_record_on_tmap(rec_bon3_part, "late", travel_map=tmap, detailed=True)
     assert r_part is not None
     cl_p = r_part["clearing"]
     # Rare survives so full packs cleared == 0, yet whites ARE killed -> kill_white_prob > 0 != packs_cleared_frac!
@@ -3096,7 +3103,12 @@ def test_r1_campaign_competition_finalized_parity_and_no_beating_single_swap() -
                         for i in range(1, 7)
                     }
                     tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(trial_meta_all)
-                    tmap_try = inv_b._plan_campaign_travel(c_nodes_int_all, tr_reqs, tr_gattrs)
+                    tmap_try = inv_b._plan_campaign_travel(
+                        c_nodes_int_all,
+                        tr_reqs,
+                        tr_gattrs,
+                        campaign_choices=inv_b.resolve_pack_campaign_choices(baseline),
+                    )
                     assert tmap_try != tmap_s, (
                         f"Act {act}: legal same-travel swap {cur_sups} -> {trial_sups} scored "
                         f"{r_tr['score']:.4f} > {cur_sc:.4f}!"

@@ -1801,9 +1801,9 @@ def _skill_weapon_sets(
     ):
         return frozenset({1})
     if has_ws_split:
-        if sk_name in ("Whirling Blades", "Blade of Night"):
+        if sk_name in ("Whirling Blades", "Blade of Night", "Blade Vortex"):
             return frozenset({1})
-        if sk_name in ("Shadow Assault", "Eclipse", "Whispers of the Damned", "Blade Vortex", "Dagger Stab"):
+        if sk_name in ("Shadow Assault", "Eclipse", "Whispers of the Damned", "Dagger Stab"):
             return frozenset({2})
         return frozenset({1, 2})
     if stage == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups:
@@ -2045,14 +2045,10 @@ def stage_description(
         if both_sk:
             lines.append(f"{_GUIDE_C_CLEAR}{{Set I+II:}} {', '.join(both_sk)}")
 
-    # 5b. Archon of Chayula unlock note (Endgame ONLY when hidden 34567 branch is allocated)
-    if stage >= 7 and "34567" in nodes_set:
-        lines.append(
-            f"{_GUIDE_C_GOLD}{{Archon:}} Small10 + Archon of Chayula (2 pts) stay hidden (6/8) until unlocked via the Atlas Breach Hive Colony questline"
-        )
-
-    # 6. Caution (Dedicated warning row — Red-Orange)
+    # 6. Caution (Dedicated warning row — Red-Orange; folds Archon unlock hint cleanly to stay <= 8 lines!)
     caut_parts: list[str] = [f"Keep Shroud at Lv{_sh_lv_desc}"]
+    if stage >= 7 and "34567" in nodes_set:
+        caut_parts.append("Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock")
     if stage == 1:
         caut_parts[0] = f"Keep Shroud at Lv{_sh_lv_desc} (leveling spikes Mana cost without adding stealth damage)"
     elif stage == 2:
@@ -5091,10 +5087,13 @@ def compute_stage_transitions(stages_data: list[dict]) -> dict[int, dict[str, in
     return stage_transitions
 
 
-def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, bool]:
-    """Return a copy of `xml_text` with `useSecondWeaponSet` flipped on Late (9) & Chase (10) specs that split WS1/WS2.
+def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, set[str]]:
+    """Return a copy of `xml_text` with BOTH `useSecondWeaponSet` AND `<Skill set1/set2>` flipped on split Late/Chase specs.
 
-    Uses targeted tag replacement rather than `ET.tostring` so XML character entities (e.g. `&#10;`) stay byte-identical.
+    PoB2 `v0.26.0` (`CalcSetup.lua:1082`) picks the active weapon set from the main skill's `set1`/`set2` binding
+    (NOT `useSecondWeaponSet` alone), so flipping `<Skill>` `set1`/`set2` inside each split `<SkillSet>` is required
+    for PoB2 to evaluate the opposite Weapon Set passive tree!
+    Uses targeted tag replacement rather than `ET.tostring` so XML character entities stay byte-identical.
     """
     root = ET.fromstring(xml_text)
     specs = root.findall("./Tree/Spec")
@@ -5105,7 +5104,7 @@ def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, bool]:
             if sp_el.find("WeaponSet1") is not None or sp_el.find("WeaponSet2") is not None:
                 split_ids.add(str(idx_s))
     if not split_ids:
-        return xml_text, False
+        return xml_text, set()
 
     def _toggle_attr(tag_str: str) -> str:
         if 'useSecondWeaponSet="true"' in tag_str:
@@ -5113,6 +5112,17 @@ def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, bool]:
         if 'useSecondWeaponSet="false"' in tag_str:
             return tag_str.replace('useSecondWeaponSet="false"', 'useSecondWeaponSet="true"', 1)
         return tag_str[:-1] + ' useSecondWeaponSet="true">'
+
+    def _swap_skill_sets(block: str) -> str:
+        def _swap_skill_tag(m: re.Match[str]) -> str:
+            t = m.group(0)
+            if 'set1="true"' in t and 'set2="false"' in t:
+                return t.replace('set1="true"', 'set1="false"', 1).replace('set2="false"', 'set2="true"', 1)
+            if 'set1="false"' in t and 'set2="true"' in t:
+                return t.replace('set1="false"', 'set1="true"', 1).replace('set2="true"', 'set2="false"', 1)
+            return t
+
+        return re.sub(r"<Skill\b[^>]*>", _swap_skill_tag, block)
 
     out = xml_text
     if "10" in split_ids:
@@ -5124,16 +5134,62 @@ def _flip_xml_weapon_set_for_ehp_check(xml_text: str) -> tuple[str, bool]:
             out,
             count=1,
         )
-    return out, True
+        out = re.sub(
+            rf'(<SkillSet\b[^>]*\bid="{sid}"[^>]*>.*?</SkillSet>)',
+            lambda m: _swap_skill_sets(m.group(1)),
+            out,
+            count=1,
+            flags=re.DOTALL,
+        )
+    return out, split_ids
 
 
 def verified_share_xml(xml_text: str, results_doc: dict, *, upload: bool) -> str:
     """Populate the active Chase display cache from the same PoB measurement used for release."""
     measured = ehp_gate.verify_export_pob_ehp_gate(xml_text, results_doc=results_doc, upload=upload)
     if ehp_gate.has_live_pob_ehp_env():
-        flipped_xml, has_split = _flip_xml_weapon_set_for_ehp_check(xml_text)
-        if has_split:
+        flipped_xml, split_ids = _flip_xml_weapon_set_for_ehp_check(xml_text)
+        if split_ids:
             alt_measured = ehp_gate.assert_pob_ehp(flipped_xml)
+            # Confirm the opposite-set probe actually switched active weapon set in PoB2 when WS1/WS2 differ defensively
+            for sid, tk in (("9", "late"), ("10", "chase")):
+                if sid in split_ids and tk in measured and tk in alt_measured:
+                    sp_el = ET.fromstring(xml_text).findall("./Tree/Spec")[int(sid) - 1]
+                    w1_el = sp_el.find("WeaponSet1")
+                    w2_el = sp_el.find("WeaponSet2")
+                    w1_n = {x for x in (w1_el.attrib.get("nodes", "") if w1_el is not None else "").split(",") if x}
+                    w2_n = {x for x in (w2_el.attrib.get("nodes", "") if w2_el is not None else "").split(",") if x}
+                    has_def_diff = any(
+                        any(
+                            k in v10.NODE_STATS.get(nid, {})
+                            for k in (
+                                "es_pct",
+                                "es_flat",
+                                "evasion_pct",
+                                "evasion_flat",
+                                "ev_es_pct",
+                                "life_pct",
+                                "life_flat",
+                                "body_es_inc",
+                                "helm_es_inc",
+                                "all_res",
+                                "fire_res",
+                                "cold_res",
+                                "light_res",
+                                "chaos_res",
+                                "max_fire_res",
+                                "max_cold_res",
+                                "max_light_res",
+                                "max_chaos_res",
+                            )
+                        )
+                        for nid in (w1_n ^ w2_n)
+                    )
+                    if has_def_diff and abs(float(alt_measured[tk]) - float(measured[tk])) < 1e-3:
+                        raise RuntimeError(
+                            f"Dual-set PoB2 EHP probe failed to switch active weapon set on {tk}: "
+                            f"active={measured[tk]} == opposite={alt_measured[tk]}"
+                        )
             print(
                 f"[POB-EHP] Dual Weapon-Set verified! Active={measured} | Opposite={alt_measured}",
                 flush=True,

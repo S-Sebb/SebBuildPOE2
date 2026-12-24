@@ -3993,6 +3993,7 @@ def solve_invoker_passive_tree_global(
     )
     stats_out = dict(solve_res.stats)
     stats_out["gear_suffix_profile"] = win_gp
+    stats_out["passes_hard_acceptance"] = bool(passes_hard_acceptance((solve_res.meta or {}).get("res"), t))
     return solve_res.nodes, r_full, stats_out
 
 
@@ -4011,7 +4012,7 @@ def _grow_arch_seed_tree(
         req.append("59451")
     max_s = 0 if target_sockets == 0 else None
     min_s = int(target_sockets) if target_sockets >= 3 else None
-    nodes, _, _ = solve_invoker_passive_tree_global(
+    nodes, _, st_fast = solve_invoker_passive_tree_global(
         tier,
         arch_cfg,
         initial_nodes=None,
@@ -4025,6 +4026,23 @@ def _grow_arch_seed_tree(
         polish_branch_swaps=False,
         seed=1337 + int(target_sockets) * 31 + (17 if is_ci else 0),
     )
+    if not st_fast.get("passes_hard_acceptance"):
+        nodes_std, _, st_std = solve_invoker_passive_tree_global(
+            tier,
+            arch_cfg,
+            initial_nodes=None,
+            required_nodes=req,
+            max_sockets=max_s,
+            min_sockets=min_s,
+            max_iters=5,
+            pareto_profile="standard",
+            do_local_polish=True,
+            polish_max_rounds=4,
+            polish_branch_swaps=False,
+            seed=1337 + int(target_sockets) * 31 + (17 if is_ci else 0),
+        )
+        if st_std.get("passes_hard_acceptance"):
+            return nodes_std
     return nodes
 
 

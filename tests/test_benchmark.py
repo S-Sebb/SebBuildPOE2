@@ -50,13 +50,15 @@ def test_local_comparisons_resolve_equipped_stage_weapons():
 
     monk = json.loads(paths.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     maa = json.loads(paths.MAA_RESULTS_JSON.read_text())
+    # Late Monk binds Shadow Assault to Weapon Set II when WS1/WS2 passive splitting is active.
+    late_sa_set = 2 if (monk["late"].get("weapon_set_1_nodes") and monk["late"].get("weapon_set_2_nodes")) else 1
     # Chase opens on Weapon Set II only when its Shadow Assault is the Set-II-only Rigwald link.
     chase_set = 2 if "Rigwald's Ferocity" in (monk["chase"].get("supports_list") or ()) else 1
     # Late/Chase MAA bind Cyclone exclusively to Set II when clearing with Eviscerate (prevents Combo wipes).
     maa_late_cyc_set = 2 if str(maa["late"].get("clear_skill_mode") or "cyclone") != "cyclone" else 1
     maa_chase_cyc_set = 2 if str(maa["chase"].get("clear_skill_mode") or "cyclone") != "cyclone" else 1
     cases = [
-        ("Shadow Assault", 9, 1),
+        ("Shadow Assault", 9, late_sa_set),
         ("Shadow Assault", 10, chase_set),
         (monk["late"]["clearing"]["clear_skill"], 9, 1),
         (monk["chase"]["clearing"]["clear_skill"], 10, chase_set),

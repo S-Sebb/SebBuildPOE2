@@ -50,11 +50,14 @@ def test_priority1_dagger_proj_decay_wither_archon_parsing_and_scoping() -> None
         assert "inc_attack" not in pn.flat_stats
         assert "inc_melee" not in pn.flat_stats
 
-    # Archon notables strictly scoped
+    # Archon notables strictly scoped — ZERO leak into unconditional resists or ES recharge start!
     assert inv_map["31773"].utility.get("archon_rec_faster") == 25.0
     assert inv_map["59070"].utility.get("archon_dur_inc") == 30.0
-    assert "all_res" not in inv_map["41394"].flat_stats
-    assert "move_speed" not in inv_map["41394"].flat_stats
+    assert inv_map["41394"].defence.get("archon_all_res") == 20.0
+    for k_leak in ("all_res", "fire_res", "cold_res", "light_res", "move_speed"):
+        assert k_leak not in inv_map["41394"].flat_stats
+    assert inv_map["43633"].defence.get("archon_es_start") == 20.0
+    assert "faster_es_recharge_start" not in inv_map["43633"].flat_stats
 
     # Whole-tree zero-value audit stays 100% clean
     rep = ta.audit_tree_zero_value(tp.INVOKER_DAGGER_PROFILE)
@@ -253,10 +256,61 @@ def test_pob2_xml_lucid_dreaming_variant_override_and_build_notes() -> None:
     for fn in sorted(Path("builds/invoker_dagger_en/stages").glob("*.build")):
         b = json.loads(fn.read_text(encoding="utf-8"))
         desc_lines = [ln for ln in (b.get("description") or "").splitlines() if ln.strip()]
-        assert len(desc_lines) <= 9, f"{fn.name} description exceeds 9 lines"
+        assert len(desc_lines) <= 8, f"{fn.name} description exceeds 8 lines"
         by_id = {str(p.get("id")): p for p in (b.get("passives") or []) if isinstance(p, dict)}
         if "52395" in by_id:
             assert "Choice of Power" in str(by_id["52395"].get("additional_text") or "")
         if "34567" in by_id:
             assert "Hive Colony" in str(by_id["34567"].get("additional_text") or "")
-            assert any("{Archon:}" in ln for ln in desc_lines)
+            assert any("Hive Colony" in ln for ln in desc_lines)
+
+
+def test_late_blade_vortex_set1_whirling_blades_boss_battery_and_dual_set_pob_flip() -> None:
+    """Verify Blocker 1 & 2: Late binds Blade Vortex & Whirling Blades to Set I, boss WB battery uses Set I passives,
+    and `_flip_xml_weapon_set_for_ehp_check` flips `<Skill set1/set2>` so PoB2 evaluates BOTH distinct weapon sets.
+    """
+    import xml.etree.ElementTree as ET
+
+    from sebbuild_poe2.invoker import builder as inv_b
+    from sebbuild_poe2.invoker import ehp_gate
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+
+    xml_path = Path("builds/invoker_dagger_en/pob2/invoker.xml")
+    xml_text = xml_path.read_text(encoding="utf-8")
+    root = ET.fromstring(xml_text)
+
+    # 1. Verify Late (SkillSet id="9") binds Blade Vortex & Whirling Blades to Set I and Shadow Assault to Set II
+    ss9 = next(ss for ss in root.findall("./Skills/SkillSet") if ss.attrib.get("id") == "9")
+    by_label = {sk.attrib.get("label"): sk.attrib for sk in ss9.findall("Skill")}
+    assert by_label["Shadow Assault"].get("set1") == "false" and by_label["Shadow Assault"].get("set2") == "true"
+    assert by_label["Whirling Blades"].get("set1") == "true" and by_label["Whirling Blades"].get("set2") == "false"
+    assert by_label["Blade Vortex"].get("set1") == "true" and by_label["Blade Vortex"].get("set2") == "false"
+
+    # 2. Verify `_flip_xml_weapon_set_for_ehp_check` flips <Skill set1/set2> on SkillSet id="9" (not just useSecondWeaponSet)
+    flipped_xml, split_ids = inv_b._flip_xml_weapon_set_for_ehp_check(xml_text)
+    assert "9" in split_ids
+    f_root = ET.fromstring(flipped_xml)
+    f_ss9 = next(ss for ss in f_root.findall("./Skills/SkillSet") if ss.attrib.get("id") == "9")
+    f_by_label = {sk.attrib.get("label"): sk.attrib for sk in f_ss9.findall("Skill")}
+    assert f_by_label["Shadow Assault"].get("set1") == "true" and f_by_label["Shadow Assault"].get("set2") == "false"
+    assert f_by_label["Whirling Blades"].get("set1") == "false" and f_by_label["Whirling Blades"].get("set2") == "true"
+    if ehp_gate.has_live_pob_ehp_env():
+        m_act = ehp_gate.assert_pob_ehp(xml_text)
+        m_opp = ehp_gate.assert_pob_ehp(flipped_xml)
+        assert abs(float(m_opp["late"]) - float(m_act["late"])) > 1.0
+
+    # 3. Verify eval_v7_build evaluates boss Whirling Blades battery on Set I passives when WS1/WS2 split is active
+    pack = json.loads(Path("data/results/invoker_results.json").read_text(encoding="utf-8"))["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    late = dict(pack["late"])
+    r0 = inv_opt._eval_endgame_record_on_tmap(late, "late", travel_map=tmaps[9], detailed=True, skip_diagnostics=True)
+    # Swap a Set-1-only passive with +20% double-proj (62001 Sharpened Storm) into WS1 and verify Set 2 boss wb_boss_dps changes!
+    late_ws1_ss = dict(late)
+    ws1_orig = list(late["weapon_set_1_nodes"])
+    late_ws1_ss["weapon_set_1_nodes"] = sorted(set(ws1_orig[:-1]) | {"62001"}, key=int)
+    r1 = inv_opt._eval_endgame_record_on_tmap(
+        late_ws1_ss, "late", travel_map=tmaps[9], detailed=True, skip_diagnostics=True
+    )
+    assert r0 is not None and r1 is not None
+    assert r1["monk_open_diag"]["wb_boss_dps"] != r0["monk_open_diag"]["wb_boss_dps"]
+    assert r1["offense"]["sustained_boss_dps"] != r0["offense"]["sustained_boss_dps"]

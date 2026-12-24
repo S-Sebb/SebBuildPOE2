@@ -557,6 +557,10 @@ def _eval_endgame_ws_part_chunk(job: dict[str, Any]) -> list[tuple[float, dict[s
     )
     disc = list(base_rec.get("disconnected_nodes") or ())
     need_detailed = tier in ("late", "chase")
+    wb_battery_on = bool(
+        base_rec.get("use_wb_glory_battery", False)
+        or str(base_rec.get("boss_skill_mode") or "").strip().lower() == "chayula_decay_bv_wb"
+    )
     out: list[tuple[float, dict[str, Any]] | None] = []
     for cand_part in job["part_list"]:
         if core_scoring.find_banned_playfeel_keystones(cand_part):
@@ -564,6 +568,26 @@ def _eval_endgame_ws_part_chunk(job: dict[str, Any]) -> list[tuple[float, dict[s
             continue
         cand_part_s = sorted({str(n) for n in cand_part}, key=int)
         eff_tree = sorted(shared_set | set(cand_part_s), key=int)
+        # When Whirling Blades boss battery is active on a split stage, WS1 passives directly affect Set 2's
+        # boss WB battery DPS (`_ws1_wb_boss_override`), so evaluate the full WS1+WS2 record cleanly!
+        if part == "ws1" and wb_battery_on:
+            rec_comb = dict(base_rec)
+            rec_comb["weapon_set_1_nodes"] = cand_part_s
+            rec_comb["weapon_set_2_nodes"] = list(other_ws)
+            all_attr_ok = all(n in tmap_base for n in eff_tree if n in v10.ATTR_NODES)
+            tm_use = tmap_base if all_attr_ok else None
+            r_comb = inv_opt._eval_endgame_record_on_tmap(
+                rec_comb, tier, travel_map=tm_use, detailed=need_detailed, skip_diagnostics=True
+            )
+            if r_comb is None:
+                out.append(None)
+                continue
+            obj = _endgame_objective_for_res(rec_comb, r_comb, tier, fun_ref)
+            if obj is None:
+                out.append(None)
+                continue
+            out.append((float(obj), {"score": float(r_comb["score"])}))
+            continue
         rec_single = dict(base_rec)
         rec_single["jewel_base_nodes"] = eff_tree
         rec_single["nodes"] = sorted(set(eff_tree) | set(disc), key=int)
@@ -599,6 +623,55 @@ def _eval_endgame_ws_part_chunk(job: dict[str, Any]) -> list[tuple[float, dict[s
             out.append(None)
             continue
         obj = _endgame_objective_for_res(rec_comb, r_comb, tier, fun_ref)
+        if obj is None:
+            out.append(None)
+            continue
+        out.append((float(obj), {"score": float(r_comb["score"])}))
+    return out
+
+
+def _eval_endgame_ws_transfer_chunk(job: dict[str, Any]) -> list[tuple[float, dict[str, Any]] | None]:
+    """Evaluate a chunk of uncapped WS split-growth / split-shrink transfer candidates inside a worker process."""
+    tier: str = job["tier"]
+    base_rec: dict[str, Any] = job["rec"]
+    tmap_base: dict[str, str] = job["tmap_base"]
+    fun_ref_dict: dict[str, Any] | None = job["fun_ref"]
+    fun_ref = (
+        fc.DamageOptimumRef(
+            stage=str(fun_ref_dict["stage"]),
+            boss_dps=float(fun_ref_dict["boss_dps"]),
+            clear_dps=float(fun_ref_dict["clear_dps"]),
+            boss_metric=str(fun_ref_dict["boss_metric"]),
+            clear_metric=str(fun_ref_dict["clear_metric"]),
+            threshold_frac=float(fun_ref_dict["threshold_frac"]),
+            expedition_clear_dps=(
+                float(fun_ref_dict["expedition_clear_dps"])
+                if fun_ref_dict.get("expedition_clear_dps") is not None
+                else None
+            ),
+            expedition_clear_metric=str(fun_ref_dict.get("expedition_clear_metric") or "clearing.expedition_clear_dps"),
+        )
+        if fun_ref_dict is not None
+        else None
+    )
+    disc_set = {str(n) for n in (base_rec.get("disconnected_nodes") or ())}
+    need_detailed = tier in ("late", "chase")
+    out: list[tuple[float, dict[str, Any]] | None] = []
+    for _kind, n_alloc, n_w1, n_w2 in job["cands"]:
+        cand_rec = dict(base_rec)
+        cand_rec["jewel_base_nodes"] = list(n_alloc)
+        cand_rec["nodes"] = sorted(set(n_alloc) | disc_set, key=int)
+        cand_rec["weapon_set_1_nodes"] = list(n_w1)
+        cand_rec["weapon_set_2_nodes"] = list(n_w2)
+        all_nodes_check = set(n_alloc) | set(n_w1)
+        tm_use = tmap_base if all(n in tmap_base for n in all_nodes_check if n in v10.ATTR_NODES) else None
+        r_comb = inv_opt._eval_endgame_record_on_tmap(
+            cand_rec, tier, travel_map=tm_use, detailed=need_detailed, skip_diagnostics=True
+        )
+        if r_comb is None:
+            out.append(None)
+            continue
+        obj = _endgame_objective_for_res(cand_rec, r_comb, tier, fun_ref)
         if obj is None:
             out.append(None)
             continue
@@ -1256,8 +1329,6 @@ def polish_endgame_stage_exact_parallel(
             if ws1_cur:
                 # Protect shared nodes directly anchoring ws1_cur so shared polish keeps Set 1 connected too!
                 req_nodes |= {nb for u in ws1_cur for nb in v10.ADJ.get(u, ()) if nb in set(init_nodes) - ws2_cur}
-            if "56349" in init_nodes:
-                req_nodes.add("56349")
             an_nid = v7sim._resolve_anoint_nid(rec_cur.get("amulet_anoint"))
             forb_nodes = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ws1_cur | ws2_cur
             if an_nid is not None:
@@ -1446,8 +1517,6 @@ def polish_endgame_stage_exact_parallel(
                 br_ws1 = {str(n) for n in (rec_br.get("weapon_set_1_nodes") or ())}
                 br_ws2 = {str(n) for n in (rec_br.get("weapon_set_2_nodes") or ())}
                 br_req = set(br_socks) | br_ws2
-                if "56349" in br_cur_set:
-                    br_req.add("56349")
                 br_an = v7sim._resolve_anoint_nid(rec_br.get("amulet_anoint"))
                 br_forb = (
                     set(br_disc_nodes)
@@ -3000,6 +3069,139 @@ def _polish_endgame_ws_part_parallel(
     return changed, swaps_1, swaps_2
 
 
+def _legal_ws_transfer_candidates(
+    alloc_set: set[str],
+    ws1_cur: set[str],
+    ws2_cur: set[str],
+    disc_set: set[str],
+    forb_set: set[str],
+    *,
+    max_ws_pts: int = 24,
+    use_belmunds_bane: bool = False,
+) -> list[tuple[str, list[str], list[str], list[str]]]:
+    """Enumerate ALL uncapped legal Weapon Set transfer moves (split-growth in BOTH directions + split-shrink).
+
+    Zero premature leaf/frontier/candidate caps:
+      1) `grow_sh_to_ws2` (k -> k+1 <= max_ws_pts): move shared leaf u -> ws2, add frontier node v -> ws1.
+      2) `grow_sh_to_ws1` (k -> k+1 <= max_ws_pts): move shared leaf u -> ws1, add frontier node v -> ws2.
+      3) `shrink_ws1_to_sh` (k -> k-1): promote shared-adjacent w1_p -> shared, drop ws2 leaf w2_d.
+      4) `shrink_ws2_to_sh` (k -> k-1): promote shared-adjacent w2_p -> shared, drop ws1 leaf w1_d.
+    """
+    if use_belmunds_bane or max_ws_pts <= 0:
+        return []
+    shared_set = alloc_set - ws2_cur
+    ws1_eff = shared_set | ws1_cur
+    ws2_eff = alloc_set
+    cands: list[tuple[str, list[str], list[str], list[str]]] = []
+    seen: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = set()
+
+    def _try_add(kind: str, n_alloc: list[str], n_w1: list[str], n_w2: list[str]) -> None:
+        key = (tuple(n_alloc), tuple(n_w1), tuple(n_w2))
+        if key in seen:
+            return
+        ok, _ = v7sim.validate_monk_ws_split(
+            n_alloc, n_w1, n_w2, max_ws_pts=max_ws_pts, disconnected_nodes=list(disc_set)
+        )
+        if ok:
+            seen.add(key)
+            cands.append((kind, n_alloc, n_w1, n_w2))
+
+    # 1) Grow split size k -> k+1 <= max_ws_pts in BOTH directions
+    if len(ws1_cur) < max_ws_pts:
+        ws1_anchors = {nb for u in ws1_cur for nb in v10.ADJ.get(u, ()) if nb in shared_set}
+        ws2_anchors = {nb for u in ws2_cur for nb in v10.ADJ.get(u, ()) if nb in shared_set}
+        base_prot = (
+            {n for n in shared_set if n in v10.JEWEL_NODES}
+            | {n for n in shared_set if (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
+            | {v10.START_ID}
+        )
+        non_art_sh = _non_articulation_nodes_local(shared_set, v10.START_ID)
+
+        # 1a) shared leaf u -> ws2 + add frontier v -> ws1
+        prot_a = base_prot | ws1_anchors
+        sh_leaves_a = [
+            u
+            for u in non_art_sh
+            if u not in prot_a
+            and _is_legal_ws_node(u, prot_a)
+            and ta.audit_attribute_node_hygiene(
+                (shared_set - {u}) | ws1_cur, v10.ADJ, v10.RAW_NODES, root=v10.START_ID
+            ).is_clean
+        ]
+        blocked_w1 = forb_set | ws2_cur | alloc_set | {v10.START_ID}
+        f_w1 = sorted(
+            {
+                v
+                for u in ws1_eff | {v10.START_ID}
+                for v in v10.ADJ.get(u, ())
+                if v not in ws1_eff and _is_legal_ws_node(v, blocked_w1) and (v10.RAW_NODES.get(v) or {}).get("stats")
+            },
+            key=int,
+        )
+        alloc_sorted = sorted(alloc_set, key=int)
+        for u in sh_leaves_a:
+            u_only_check = (shared_set - {u}) | ws1_cur | {v10.START_ID}
+            new_w2 = sorted(ws2_cur | {u}, key=int)
+            for v in f_w1:
+                if not any(nb in u_only_check for nb in v10.ADJ.get(v, ())):
+                    continue
+                new_w1 = sorted(ws1_cur | {v}, key=int)
+                _try_add("grow_sh_to_ws2", alloc_sorted, new_w1, new_w2)
+
+        # 1b) shared leaf u -> ws1 + add frontier v -> ws2
+        prot_b = base_prot | ws2_anchors
+        sh_leaves_b = [
+            u
+            for u in non_art_sh
+            if u not in prot_b
+            and _is_legal_ws_node(u, prot_b)
+            and ta.audit_attribute_node_hygiene(
+                (shared_set - {u}) | ws2_cur, v10.ADJ, v10.RAW_NODES, root=v10.START_ID
+            ).is_clean
+        ]
+        blocked_w2 = forb_set | ws1_cur | alloc_set | {v10.START_ID}
+        f_w2 = sorted(
+            {
+                v
+                for u in ws2_eff | {v10.START_ID}
+                for v in v10.ADJ.get(u, ())
+                if v not in ws2_eff and _is_legal_ws_node(v, blocked_w2) and (v10.RAW_NODES.get(v) or {}).get("stats")
+            },
+            key=int,
+        )
+        for u in sh_leaves_b:
+            u_only_check = (shared_set - {u}) | ws2_cur | {v10.START_ID}
+            new_w1 = sorted(ws1_cur | {u}, key=int)
+            for v in f_w2:
+                if not any(nb in u_only_check for nb in v10.ADJ.get(v, ())):
+                    continue
+                new_alloc = sorted((alloc_set - {u}) | {v}, key=int)
+                new_w2 = sorted(ws2_cur | {v}, key=int)
+                _try_add("grow_sh_to_ws1", new_alloc, new_w1, new_w2)
+
+    # 2) Shrink split size k -> k-1 by promoting a shared-adjacent WS node into shared
+    if ws1_cur and ws2_cur:
+        w1_rem = [u for u in _non_articulation_nodes_local(ws1_eff, v10.START_ID) if u in ws1_cur]
+        w2_rem = [u for u in _non_articulation_nodes_local(ws2_eff, v10.START_ID) if u in ws2_cur]
+        w1_adj_sh = [u for u in ws1_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
+        for w1_p in w1_adj_sh:
+            for w2_d in w2_rem:
+                new_alloc = sorted((alloc_set - {w2_d}) | {w1_p}, key=int)
+                new_w1 = sorted(ws1_cur - {w1_p}, key=int)
+                new_w2 = sorted(ws2_cur - {w2_d}, key=int)
+                _try_add("shrink_ws1_to_sh", new_alloc, new_w1, new_w2)
+
+        w2_adj_sh = [u for u in ws2_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
+        alloc_sorted = sorted(alloc_set, key=int)
+        for w2_p in w2_adj_sh:
+            for w1_d in w1_rem:
+                new_w1 = sorted(ws1_cur - {w1_d}, key=int)
+                new_w2 = sorted(ws2_cur - {w2_p}, key=int)
+                _try_add("shrink_ws2_to_sh", alloc_sorted, new_w1, new_w2)
+
+    return cands
+
+
 def _polish_endgame_ws_transfers_parallel(
     pack: dict[str, Any],
     tier: str,
@@ -3009,17 +3211,20 @@ def _polish_endgame_ws_transfers_parallel(
     executor: ProcessPoolExecutor | None = None,
     tol: float = 1e-5,
 ) -> tuple[bool, int]:
-    """Optimize `shared <-> ws1/ws2` boundary transfers (e.g., growing `k -> k+1 <= 24` or promoting a strong WS node to shared)."""
+    """Uncapped parallel `shared <-> ws1/ws2` split-growth (both directions) and split-shrink polish."""
     t = tier.strip().lower()
     st_i = _STAGE_IDX_BY_TIER[t]
     eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    ref_dict = _fun_ref_to_dict(eff_ref)
+    eff_workers = default_max_workers(workers)
+    max_ws_pts = int(v7sim.MONK_WS_POINT_CAPS[st_i])
     changed = False
     n_moves = 0
-    for _ in range(16):
+    for _ in range(20):
         rec = copy.deepcopy(pack[t])
         ws1_cur = {str(n) for n in (rec.get("weapon_set_1_nodes") or ())}
         ws2_cur = {str(n) for n in (rec.get("weapon_set_2_nodes") or ())}
-        if not ws1_cur or not ws2_cur or bool(rec.get("use_belmunds_bane", False)):
+        if bool(rec.get("use_belmunds_bane", False)) or max_ws_pts <= 0:
             break
         tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
         ceils = _stage_budget_ceilings(pack, tmaps)
@@ -3038,93 +3243,42 @@ def _polish_endgame_ws_transfers_parallel(
         base_obj = base_ver[0]
         alloc_set = {str(n) for n in (rec.get("jewel_base_nodes") or rec["nodes"])}
         disc_set = {str(n) for n in (rec.get("disconnected_nodes") or ())}
-        shared_set = alloc_set - ws2_cur
         an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
         forb_set = disc_set | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
-        clear_sc, boss_sc = _ws_node_clear_boss_scores(rec)
 
-        cands: list[tuple[list[str], list[str], list[str]]] = []
-        # 1) Grow split size k -> k+1 <= 24: move 1 removable non-anchor shared leaf to ws2 + add 1 frontier Clear node to ws1
-        if len(ws1_cur) < 24:
-            ws1_anchors = {nb for u in ws1_cur for nb in v10.ADJ.get(u, ()) if nb in shared_set}
-            prot = (
-                {n for n in shared_set if n in v10.JEWEL_NODES}
-                | {n for n in shared_set if (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
-                | ws1_anchors
-                | {v10.START_ID}
-            )
-            sh_leaves = [
-                u
-                for u in _non_articulation_nodes_local(shared_set, v10.START_ID)
-                if u not in prot
-                and _is_legal_ws_node(u, prot)
-                and ta.audit_attribute_node_hygiene(
-                    (shared_set - {u}) | ws1_cur, v10.ADJ, v10.RAW_NODES, root=v10.START_ID
-                ).is_clean
-            ]
-            sh_leaves.sort(key=lambda u: -(boss_sc.get(u, 0.0) - clear_sc.get(u, 0.0)))
-            ws1_eff = shared_set | ws1_cur
-            blocked_w1 = forb_set | ws2_cur | alloc_set | {v10.START_ID}
-            f_w1 = sorted(
-                {
-                    v
-                    for u in ws1_eff | {v10.START_ID}
-                    for v in v10.ADJ.get(u, ())
-                    if v not in ws1_eff
-                    and _is_legal_ws_node(v, blocked_w1)
-                    and (v10.RAW_NODES.get(v) or {}).get("stats")
-                },
-                key=lambda v: -clear_sc.get(v, 0.0),
-            )[:12]
-            for u in sh_leaves[:10]:
-                for v in f_w1[:14]:
-                    new_w1 = sorted(ws1_cur | {v}, key=int)
-                    new_w2 = sorted(ws2_cur | {u}, key=int)
-                    ok, _ = v7sim.validate_monk_ws_split(
-                        sorted(alloc_set, key=int), new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
-                    )
-                    if ok:
-                        cands.append((sorted(alloc_set, key=int), new_w1, new_w2))
-
-        # 2) Swap a shared leaf `s` with a ws1/ws2 node (e.g. `s` moves into ws2, `w1` moves into shared, dropping `w2` leaf)
-        ws1_eff = shared_set | ws1_cur
-        ws2_eff = alloc_set
-        w1_rem = [u for u in _non_articulation_nodes_local(ws1_eff, v10.START_ID) if u in ws1_cur]
-        w2_rem = [u for u in _non_articulation_nodes_local(ws2_eff, v10.START_ID) if u in ws2_cur]
-        # Promote a top ws1 node (adjacent to shared) into shared by dropping a weak ws2 leaf (keeps k -> k-1)
-        w1_adj_sh = [u for u in ws1_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
-        w1_adj_sh.sort(key=lambda u: -boss_sc.get(u, 0.0))
-        w2_rem.sort(key=lambda u: boss_sc.get(u, 0.0))
-        for w1_p in w1_adj_sh[:6]:
-            for w2_d in w2_rem[:4]:
-                new_alloc = sorted((alloc_set - {w2_d}) | {w1_p}, key=int)
-                new_w1 = sorted(ws1_cur - {w1_p}, key=int)
-                new_w2 = sorted(ws2_cur - {w2_d}, key=int)
-                ok, _ = v7sim.validate_monk_ws_split(
-                    new_alloc, new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
-                )
-                if ok:
-                    cands.append((new_alloc, new_w1, new_w2))
-
-        # Promote a top ws2 node (adjacent to shared) into shared by dropping a weak ws1 leaf
-        w2_adj_sh = [u for u in ws2_cur if any(nb in shared_set for nb in v10.ADJ.get(u, ()))]
-        w2_adj_sh.sort(key=lambda u: -clear_sc.get(u, 0.0))
-        w1_rem.sort(key=lambda u: clear_sc.get(u, 0.0))
-        for w2_p in w2_adj_sh[:6]:
-            for w1_d in w1_rem[:4]:
-                new_w1 = sorted(ws1_cur - {w1_d}, key=int)
-                new_w2 = sorted(ws2_cur - {w2_p}, key=int)
-                ok, _ = v7sim.validate_monk_ws_split(
-                    sorted(alloc_set, key=int), new_w1, new_w2, max_ws_pts=24, disconnected_nodes=list(disc_set)
-                )
-                if ok:
-                    cands.append((sorted(alloc_set, key=int), new_w1, new_w2))
-
+        cands = _legal_ws_transfer_candidates(
+            alloc_set,
+            ws1_cur,
+            ws2_cur,
+            disc_set,
+            forb_set,
+            max_ws_pts=max_ws_pts,
+            use_belmunds_bane=bool(rec.get("use_belmunds_bane", False)),
+        )
         if not cands:
             break
+        evals = _parallel_map_chunks(
+            executor,
+            _eval_endgame_ws_transfer_chunk,
+            cands,
+            lambda cl, _t=t, _rec=dict(rec), _tm=tmaps[st_i], _rd=ref_dict: {
+                "tier": _t,
+                "rec": _rec,
+                "tmap_base": _tm,
+                "fun_ref": _rd,
+                "cands": cl,
+            },
+            workers=eff_workers,
+        )
+        ranked: list[tuple[float, tuple[str, list[str], list[str], list[str]]]] = [
+            (float(ev[0]), cand)
+            for cand, ev in zip(cands, evals, strict=True)
+            if ev is not None and float(ev[0]) > base_obj + tol
+        ]
+        ranked.sort(key=lambda x: -x[0])
         adopted = False
         best_c: tuple[float, dict[str, Any], dict[str, Any], dict[int, dict[str, str]]] | None = None
-        for n_alloc, n_w1, n_w2 in cands[:48]:
+        for _est, (_kind, n_alloc, n_w1, n_w2) in ranked:
             cand_rec = copy.deepcopy(rec)
             cand_rec["jewel_base_nodes"] = n_alloc
             cand_rec["nodes"] = sorted(set(n_alloc) | disc_set, key=int)
@@ -4301,6 +4455,11 @@ def audit_all_10_stages_optimality(
                 "clear_dps": int(base_rc["clear_dps"]),
                 "pool": int(base_rc["pool"]),
                 "passive_1for1_tested": len(cands_1),
+                "strict_nesting_note": (
+                    "0 legal 1-for-1 swaps due to strict 0-respec nesting (prev_act <= cur_act <= next_act)"
+                    if len(cands_1) == 0
+                    else ""
+                ),
                 "improving_passive_1for1": len(improving_1),
                 "improving_passive_examples": improving_1[:5],
                 "improving_support_1swap": camp_impr_s1,
@@ -4354,8 +4513,6 @@ def audit_all_10_stages_optimality(
             )
             cur_socks = {n for n in cur_set if n in v10.JEWEL_NODES}
             req_set = set(cur_socks) | ws2_set
-            if "56349" in cur_set:
-                req_set.add("56349")
             an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
             forb_set = (
                 set(disc_nodes)
@@ -4520,6 +4677,63 @@ def audit_all_10_stages_optimality(
                         if ver is not None and ver[0] > base_obj + tol:
                             impr_bucket.append({"drop": u, "add": v, "delta": round(ver[0] - base_obj, 5)})
 
+            # 1c) Exhaustive uncapped WS split-growth (shared->WS2+WS1, shared->WS1+WS2) & split-shrink transfer audit!
+            ws_transfers_tested = 0
+            impr_ws_transfers: list[dict[str, Any]] = []
+            disc_set_t = set(disc_nodes)
+            ws_tr_forb = disc_set_t | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+            tr_cands = _legal_ws_transfer_candidates(
+                cur_set,
+                ws1_set,
+                ws2_set,
+                disc_set_t,
+                ws_tr_forb,
+                max_ws_pts=int(v7sim.MONK_WS_POINT_CAPS[st_i]),
+                use_belmunds_bane=bool(rec.get("use_belmunds_bane", False)),
+            )
+            ws_transfers_tested = len(tr_cands)
+            if tr_cands:
+                ev_tr = _parallel_map_chunks(
+                    ex,
+                    _eval_endgame_ws_transfer_chunk,
+                    tr_cands,
+                    lambda cl, _tk=tk, _rec=dict(rec), _tm=tmaps[st_i], _rd=ref_dict: {
+                        "tier": _tk,
+                        "rec": _rec,
+                        "tmap_base": _tm,
+                        "fun_ref": _rd,
+                        "cands": cl,
+                    },
+                    workers=eff_workers,
+                )
+                for (kind, n_alloc, n_w1, n_w2), ev in zip(tr_cands, ev_tr, strict=True):
+                    if ev is None or float(ev[0]) <= base_obj + tol:
+                        continue
+                    cand_rec = copy.deepcopy(dict(rec))
+                    cand_rec["jewel_base_nodes"] = list(n_alloc)
+                    cand_rec["nodes"] = sorted(set(n_alloc) | disc_set_t, key=int)
+                    cand_rec["weapon_set_1_nodes"] = list(n_w1)
+                    cand_rec["weapon_set_2_nodes"] = list(n_w2)
+                    ver = _verify_full_endgame_candidate(
+                        pack,
+                        tk,
+                        cand_rec,
+                        tmaps,
+                        fun_ref,
+                        early_ceil_div=ceils["early"],
+                        mid_ceil_div=ceils["mid"],
+                        late_ceil_div=ceils["late"],
+                    )
+                    if ver is not None and ver[0] > base_obj + tol:
+                        impr_ws_transfers.append(
+                            {
+                                "kind": kind,
+                                "ws1_delta": sorted(set(n_w1) - ws1_set, key=int),
+                                "ws2_delta": sorted(set(n_w2) - ws2_set, key=int),
+                                "delta": round(ver[0] - base_obj, 5),
+                            }
+                        )
+
             # 2) Exhaustive 1-swap AND 2-swap support gem audit across primary active skills
             sup_audit: dict[str, Any] = {}
             tot_impr_s1 = 0
@@ -4673,6 +4887,7 @@ def audit_all_10_stages_optimality(
                 len(impr_p) == 0
                 and len(impr_ws1) == 0
                 and len(impr_ws2) == 0
+                and len(impr_ws_transfers) == 0
                 and ws_valid_ok
                 and tot_impr_s1 == 0
                 and tot_impr_s2 == 0
@@ -4705,6 +4920,9 @@ def audit_all_10_stages_optimality(
                 "ws2_1for1_tested": ws2_tested,
                 "improving_ws2_1for1": len(impr_ws2),
                 "improving_ws2_examples": impr_ws2[:5],
+                "ws_transfers_tested": ws_transfers_tested,
+                "improving_ws_transfers": len(impr_ws_transfers),
+                "improving_ws_transfer_examples": impr_ws_transfers[:5],
                 "improving_support_1swap": tot_impr_s1,
                 "improving_support_2swap": tot_impr_s2,
                 "supports_audit": sup_audit,
