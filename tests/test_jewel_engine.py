@@ -1178,7 +1178,7 @@ def test_selectable_attribute_passives_excluded_from_smalls_but_geographically_r
     but remain geographically reachable by non-type-scoped radius mechanics (`From Nothing`,
     `Controlled Metamorphosis`) and distinct explicit Attribute-target grants.
     """
-    # 1. Exact tree partition: 305 selectable attribute passives strictly disjoint from 3000 genuine smalls
+    # 1. Exact tree partition: 305 selectable attribute passives strictly disjoint from 3014 genuine smalls (PoE2 1.0.1)
     raw_attr_nids = {
         nid
         for nid, n in geom.nodes.items()
@@ -1186,7 +1186,7 @@ def test_selectable_attribute_passives_excluded_from_smalls_but_geographically_r
     }
     assert len(raw_attr_nids) == 305
     assert geom.all_attribute_passives == raw_attr_nids
-    assert len(geom.all_small_passives) == 3000
+    assert len(geom.all_small_passives) == 3014
     assert geom.all_small_passives.isdisjoint(geom.all_attribute_passives)
     assert geom.all_notable_passives.isdisjoint(geom.all_attribute_passives)
     for nid in raw_attr_nids:

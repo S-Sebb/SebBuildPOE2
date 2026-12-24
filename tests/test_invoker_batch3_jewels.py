@@ -398,6 +398,8 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_
 
     # +3 Shadow Assault (68 Div) strictly REJECTED in Early (2 Div) and Mid (15 Div), ALLOWED in Late (75 Div) & Chase (400 Div)
     p3 = je.PrismOfBeliefJewel("Shadow Assault", 3, "31683")
+    late_sock = next(n for n in sorted(v8["late"]["nodes"], key=int) if n in v10.JEWEL_NODES)
+    p3_late = je.PrismOfBeliefJewel("Shadow Assault", 3, late_sock)
     assert (
         v7sim.eval_v7_build(
             v8["early"]["nodes"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3]
@@ -408,7 +410,9 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_
         v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3])
         is None
     )
-    assert v7sim.eval_v7_build(v8["late"]["nodes"], "v8_ele_honed", "late", late_sup, jewel_loadout=[p3]) is not None
+    assert (
+        v7sim.eval_v7_build(v8["late"]["nodes"], "v8_ele_honed", "late", late_sup, jewel_loadout=[p3_late]) is not None
+    )
 
     # +1 Shadow Assault (4 Div) rejected in Early (2 Div), allowed in Mid (15 Div)
     early_nodes_inv = [n for n in v8["early"]["nodes"] if n != "34473"]
@@ -1237,27 +1241,30 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     )
     late_shipped_jws = [v7sim.deserialize_jewel(d) for d in late_cfg["jewel_loadout"]]
     other_late_jws = [j for j in late_shipped_jws if j.socket_nid != test_sock]
+    _, late_canon_kw = opt._canonical_endgame_eval_kwargs(
+        late_cfg, "late", travel_map=late_cfg.get("travel_map"), detailed=True, skip_diagnostics=True
+    )
     late_kw = {
-        **late_kw_common,
-        "travel_map": late_cfg.get("travel_map"),
-        "campaign_choices": late_cfg.get("campaign_choices"),
-        "ascendancy": late_cfg.get("ascendancy"),
-        "asc_nodes_override": late_cfg.get("asc_nodes"),
-        "oh_weapon_base": late_ext.get("oh_weapon_base"),
+        **late_canon_kw,
         "enforce_jewel_tier_budget": False,
+        "enforce_jewel_obtainability": False,
+        "lavianga_roll_pct": 75.0,
     }
+    late_kw.pop("jewel_loadout", None)
+    late_kw.pop("variant_key", None)
+    late_kw.pop("tier", None)
+    late_kw.pop("sup_key", None)
+    late_kw.pop("detailed", None)
     res_marg_base = v7sim.eval_v7_build(
         late_nodes,
         late_cfg["variant"],
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
         jewel_loadout=[
             *other_late_jws,
             je.MegalomaniacJewel(notables=(alloc_dup_notable, "Enhanced Barrier"), socket_nid=test_sock),
         ],
-        enforce_jewel_obtainability=False,
         **late_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
@@ -1266,12 +1273,10 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         "late",
         late_sup,
         detailed=True,
-        lavianga_roll_pct=75.0,
         jewel_loadout=[
             *other_late_jws,
             je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid=test_sock),
         ],
-        enforce_jewel_obtainability=False,
         **late_kw,
     )
     assert res_marg_barb is not None and res_marg_base is not None

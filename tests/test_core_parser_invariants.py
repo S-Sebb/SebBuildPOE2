@@ -182,9 +182,9 @@ def test_witchbane_enemy_concentration_never_leaks_to_player_life(profile: tp.Bu
 def test_full_tree_zero_non_player_subject_leaks(profile: tp.BuildArchetypeProfile) -> None:
     """Scan ALL 5,614 nodes in tree-1.0.0.json: ZERO non-player-subject clauses may land on player core stat keys."""
     raw_nodes = tp.load_tree_data()["nodes"]
-    assert len(raw_nodes) == 5614
+    assert len(raw_nodes) == 5631
     parsed = tp.parse_tree_nodes(profile)
-    assert len(parsed) == 5614
+    assert len(parsed) == 5631
 
     leaks: list[str] = []
     for nid, pn in parsed.items():
@@ -716,7 +716,7 @@ def test_heuristic_scope_leak_regressions_preserve_context(profile: tp.BuildArch
     assert pmap["38398"].offence.get("herald_crit_chance") == 8.0 and "crit_chance_inc" not in pmap["38398"].offence
     assert pmap["3608"].downsides.get("ms_penalty_inc") == 5.0 and "ms_penalty_red" not in pmap["3608"].utility
     assert (
-        pmap["43250"].conditionals.get("max_ele_res_if_hit_recently") == 1.0 and "inc_ele" not in pmap["43250"].offence
+        pmap["43250"].conditionals.get("max_ele_res_if_hit_recently") == 2.0 and "inc_ele" not in pmap["43250"].offence
     )
     assert pmap["10772"].conditionals.get("ar_ev_while_leeching") == 30.0
     assert pmap["10772"].conditionals.get("inc_dmg_while_leeching") == 15.0

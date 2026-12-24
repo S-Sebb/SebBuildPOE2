@@ -2,7 +2,7 @@
   "name": "Chase - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/31c67",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Empowering Remnants\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~75 pts; respec Ascendancy to Acolyte of Chayula)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Spectral Kris (MH) + Hexed Blade (OH)):} \n<rgb(120, 210, 110)>{Set II (Same Spectral Kris (MH) + Hexed Blade (OH) locked):} Shadow Assault\n<rgb(110, 195, 255)>{Set I+II:} Blade of Night, Whirling Blades, Blade Vortex, Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Spiral into Insanity\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~45 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -47,7 +47,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dagger4",
@@ -140,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -275,13 +275,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_stealth5",
       "level_interval": [
         1,
@@ -336,7 +329,8 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Greater Time-Lost Sapphire (Time-Lost Sapphire)\nUpgrades Radius to Medium\n22% increased Effect of Small Passive Skills in Radius\n22% increased Effect of Notable Passive Skills in Radius\nSmall Passive Skills in Radius also grant 2% increased maximum Energy Shield"
+      "unique_name": "Prism of Belief",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Prism of Belief (Diamond)\n+3 to Level of all Shadow Assault Skills\nCorrupted"
     },
     {
       "id": "attack_speed30",
@@ -431,13 +425,20 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "jewel_slot2003",
       "level_interval": [
         1,
         100
       ],
       "unique_name": "Heart of the Well",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\n56% increased Energy Shield from Equipped Body Armour\n7% increased Skill Speed\n10% increased Critical Damage Bonus\n7% increased Critical Hit Chance"
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 11% of Damage as Extra Chaos Damage\n7% increased Skill Speed\n10% increased Critical Damage Bonus\n2% increased Attack Speed"
     },
     {
       "id": "attributes75",
@@ -445,7 +446,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals3",
@@ -537,7 +538,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Evasion Rating"
     },
     {
       "id": "attack22",
@@ -587,7 +588,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "jewel_slot1999",
@@ -595,7 +596,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Sapphire (Sapphire)\n16% increased Critical Damage Bonus\n11% increased Damage with Daggers\n16% increased maximum Energy Shield"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Critical Damage Bonus"
     },
     {
       "id": "shadow_stealth6",
@@ -610,7 +611,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "shadow_monk_notable2",
@@ -668,7 +669,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "chaos33_",
@@ -949,7 +950,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Spectral Kris (MH, +14 Max Darkness) + Hexed Blade (OH, 17.5% base crit) | Mana Remnants | Lavianga's Spirits (passive \u2014 don't press). Lock your Dagger pair across Set I & Set II for Rigwald's Ferocity.",
+      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Mana Remnants | Lavianga's Spirits (passive \u2014 don't press).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
@@ -973,7 +974,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
             1,
             100
@@ -994,7 +995,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (0% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. No weapon swap needed.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (0% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. Set I combat; swap Set II for Batwing Brume travel.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1035,14 +1036,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "id": "Metadata/Items/Gems/SupportGemFork",
           "level_interval": [
             1,
             100
@@ -1229,7 +1230,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory, >=15 Darkness, ~6.2s window, Lv21 / 20% Quality):} Hold Shroud at 75+ Glory so you don't spend Darkness before burst; cast Eclipse at 100 Glory with >=15 Darkness. 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, >=15 Darkness, ~5.9s window, Lv21 / 20% Quality):} Hold Shroud at 75+ Glory so you don't spend Darkness before burst; cast Eclipse at 100 Glory with >=15 Darkness. 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemGloriousCarnage",
@@ -1338,23 +1339,6 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWitheringPresence",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT (20% Quality):} Periodically Withers nearby enemies (+5% Chaos damage taken per stack, up to 10).",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
       "id": "Metadata/Items/Gem/SkillGemManaRemnants",
       "level_interval": [
         1,
@@ -1384,6 +1368,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBatwingBrume",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(120, 210, 110)>{SET II TRAVEL (Belmund's Bane, Lv18 / 0% Quality, 0 Spirit):} 12m teleport and Bat Swarm on Weapon Set II; auto-swaps back to Set I on attack.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -1395,17 +1396,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Main Hand (Locked Set I & II):} Spectral Kris (Req Lv76) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
-    },
-    {
-      "inventory_id": "Weapon2",
-      "slot_x": 0,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(120, 210, 110)>{Main Hand (Set II \u2014 Same Pair Locked):} Same Spectral Kris locked from Set I for Rigwald's Ferocity."
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",
@@ -1415,17 +1406,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Off-Hand (Locked Set I & II):} Hexed Blade (Req Lv67) \u2014 Augments: Fenumus' Rune of Agony | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
-    },
-    {
-      "inventory_id": "Weapon2",
-      "slot_x": 1,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(120, 210, 110)>{Off-Hand (Set II \u2014 Same Pair Locked):} Same Hexed Blade locked from Set I for Rigwald's Ferocity."
+      "additional_text": "<rgb(235, 90, 80)>{Off-Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Fenumus' Rune of Agony | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1475,7 +1456,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Empowering Remnants | +Spirit, High ES, +Melee Skills"
+      "additional_text": "<rgb(255, 210, 100)>{Amulet:} Lapis Amulet (Req Lv8) \u2014 Anoint: Spiral into Insanity | +Spirit, High ES, +Melee Skills"
     },
     {
       "inventory_id": "Ring1",
@@ -1508,6 +1489,17 @@
       ],
       "additional_text": "<rgb(255, 210, 100)>{Belt:} Mageblood (Utility Belt, Req Lv55) \u2014 Legacies: Diamond, Diamond, Quicksilver, Bismuth | 2 Charm Slots (+1 Kabala = 3)",
       "unique_name": "Mageblood"
+    },
+    {
+      "inventory_id": "Weapon2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(120, 210, 110)>{Main Hand (Set II):} Belmund's Bane (Winged Dagger, Req Lv61) \u2014 Grants Skill: Level 18 Batwing Brume | 260% increased Physical Damage | +6.51% to Critical Hit Chance",
+      "unique_name": "Belmund's Bane"
     },
     {
       "inventory_id": "Flask1",

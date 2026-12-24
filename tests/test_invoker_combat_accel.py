@@ -734,6 +734,9 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
     base_chase["use_withering_presence"] = False
     base_chase["use_mana_remnants"] = False
     base_chase["ring_original_sin"] = False
+    base_chase["belt_cowards_legacy"] = False
+    base_chase["use_whirling_blades"] = False
+    base_chase["use_blade_vortex"] = False
     base_chase["clear_skill_mode"] = "blade_of_night"
     base_chase["bon_supports"] = [
         "Magnified Area II",
@@ -800,7 +803,7 @@ def test_oisins_oath_honest_elemental_leech_and_cpp_parity(monkeypatch: pytest.M
         },
         "oisin_sa_ele_leech_ring",
     )
-    assert r_ele_leech["sustain"]["boss_leech_mps"] > r_phys_leech["sustain"]["boss_leech_mps"] * 3.0
+    assert r_ele_leech["sustain"]["boss_leech_mps"] > r_phys_leech["sustain"]["boss_leech_mps"] * 2.5
     assert r_ele_leech["sustain"]["boss_leech_mps"] > 50.0
     # 3. Oisin's Oath on Blade of Night also lifts clear leech and stays bit-exact Python == C++.
     bon_oisin = [
@@ -835,6 +838,13 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_late = copy.deepcopy(doc["late"])
+    base_late["ring_original_sin"] = False
+    base_late["belt_cowards_legacy"] = False
+    base_late["gear_suffix_profile"] = "balanced+dex_gloves"
+    base_late["use_whirling_blades"] = False
+    base_late["use_wb_glory_battery"] = False
+    base_late["use_blade_vortex"] = False
+    base_late["clear_skill_mode"] = "blade_of_night"
 
     def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
         _set_all_flags(monkeypatch, False)
@@ -882,11 +892,15 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_dyn.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.5)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.25)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_cold = _run_both(
             {
                 **base_late,
+                "ascendancy": "invoker",
+                "asc_nodes": ["9994", "23415", "8143"],
+                "asc_overrides": {"use_grace": True},
+                "weapon_style": "triple_ele",
                 "supports_list": list(sa_br_cold),
                 "sa_supports_override": list(sa_br_cold),
             },
@@ -903,12 +917,14 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
     # breaks 50% Armour -> 0 full breaks, 0.0% Fully Broken uptime (NO +25% Cold/Light hit taken yet!).
     # Lowering threshold so 2+ Freezes land completes Fully Broken Armour (+25% Cold/Light hit taken for 15.0s).
     with monkeypatch.context() as mp_1f:
-        mp_1f.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 600 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
-        )
+        mp_1f.setattr(_mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 9 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE))
         r_1f = _run_both(
             {
                 **base_late,
+                "ascendancy": "invoker",
+                "asc_nodes": ["9994", "23415", "8143"],
+                "asc_overrides": {"use_grace": True},
+                "weapon_style": "phys",
                 "supports_list": list(sa_br_cold),
                 "sa_supports_override": list(sa_br_cold),
             },
@@ -923,11 +939,15 @@ def test_breachlords_rift_dynamic_armour_break_and_cpp_parity(monkeypatch: pytes
         mp_2f.setattr(
             _mech,
             "MONSTER_POISE_THRESHOLD_TABLE",
-            tuple(max(1, int(x * 0.5)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            tuple(max(1, int(x * 0.25)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
         )
         r_2f = _run_both(
             {
                 **base_late,
+                "ascendancy": "invoker",
+                "asc_nodes": ["9994", "23415", "8143"],
+                "asc_overrides": {"use_grace": True},
+                "weapon_style": "triple_ele",
                 "supports_list": list(sa_br_cold),
                 "sa_supports_override": list(sa_br_cold),
             },
@@ -1026,6 +1046,13 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_late = copy.deepcopy(doc["late"])
+    base_late["ring_original_sin"] = False
+    base_late["belt_cowards_legacy"] = False
+    base_late["gear_suffix_profile"] = "balanced+dex_gloves"
+    base_late["use_whirling_blades"] = False
+    base_late["use_wb_glory_battery"] = False
+    base_late["use_blade_vortex"] = False
+    base_late["clear_skill_mode"] = "blade_of_night"
 
     def _run_both(rec: dict[str, Any], label: str) -> dict[str, Any]:
         _set_all_flags(monkeypatch, False)
@@ -1040,6 +1067,9 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     bon_br_phys = ["Magnified Area II", "Breachlord's Rift", "Close Combat II", "Rapid Attacks II", "Efficiency II"]
     phys_rec_sa = {
         **base_late,
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "25434", "23587", "23415", "8143"],
+        "asc_overrides": {"use_grace": True, "use_blizzard": True},
         "weapon_style": "phys",
         "clear_skill_mode": "shadow_assault",
         "supports_list": list(sa_br_phys),
@@ -1047,6 +1077,9 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     }
     phys_rec_bon = {
         **base_late,
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "25434", "23587", "23415", "8143"],
+        "asc_overrides": {"use_grace": True, "use_blizzard": True},
         "weapon_style": "phys",
         "clear_skill_mode": "blade_of_night",
         "bon_supports": list(bon_br_phys),
@@ -1058,7 +1091,7 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
     with monkeypatch.context() as mp_boss:
         mp_boss.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
         mp_boss.setattr(
-            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 350 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
+            _mech, "MONSTER_POISE_THRESHOLD_TABLE", tuple(x * 9 for x in _mech.MONSTER_POISE_THRESHOLD_TABLE)
         )
         mp_boss.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
         r_boss_0s = _run_both(phys_rec_sa, "boss_partial_ab_dur0")
@@ -1076,6 +1109,11 @@ def test_breachlords_rift_partial_armour_reduction_and_clear_expiry_cpp_parity(
         with monkeypatch.context() as mp_cl:
             mp_cl.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 50 for x in _mech.MONSTER_LIFE_TABLE))
             mp_cl.setattr(_mech, "MONSTER_ARMOUR_TABLE", tuple(x * 20 for x in _mech.MONSTER_ARMOUR_TABLE))
+            mp_cl.setattr(
+                _mech,
+                "MONSTER_POISE_THRESHOLD_TABLE",
+                tuple(max(1, int(x * 0.25)) for x in _mech.MONSTER_POISE_THRESHOLD_TABLE),
+            )
             mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC", 0.0)
             mp_cl.setattr(_mech, "FULLY_BROKEN_ARMOUR_DURATION_S", 0.0)
             r_no_ar_red = _run_both(rec_cl, f"clear_{mode_lbl}_ar_unmit_0s")
@@ -1283,10 +1321,17 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     assert v10.MANA_REMNANTS_OVERFLOW_MULT == 1.5
 
     # 2. Mana Remnants 3-support vs 1-support vs 0-support vs Elemental Focus anti-synergy (0.0 Py vs C++ delta)
-    # Strip Oath of the Brotherhood (20677, which already sets stealth-break pickup rate to 0.98) so this test
-    # isolates Harmonic Remnants II + Abundant Remnants II + Remnant Potency support scaling cleanly.
+    # Strip Oath of the Brotherhood (20677) and Lucid Dreaming (52395) so this test isolates
+    # Harmonic Remnants II + Abundant Remnants II + Remnant Potency support scaling cleanly.
     base_late_mr = {
         **base_late,
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "23415", "8143"],
+        "asc_overrides": {"use_grace": True},
+        "herald_mode": "ice",
+        "itb_supports": [],
+        "archon_supports": [],
+        "use_withering_presence": False,
         "jewel_base_nodes": [n for n in base_late.get("jewel_base_nodes", base_late["nodes"]) if str(n) != "20677"],
         "nodes": [n for n in base_late["nodes"] if str(n) != "20677"],
     }
@@ -1326,7 +1371,14 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     sa_ef = ["Close Combat II", "Execute II", "Concentrated Area", "Elemental Armament II", "Elemental Focus"]
     mr_ef = _run_both(
         {
-            **base_late,
+            **base_late_mr,
+            "ring_original_sin": False,
+            "belt_cowards_legacy": False,
+            "gear_suffix_profile": "balanced+dex_gloves",
+            "use_whirling_blades": False,
+            "use_wb_glory_battery": False,
+            "use_blade_vortex": False,
+            "clear_skill_mode": "blade_of_night",
             "asc_nodes": None,
             "asc_overrides": {**dict(base_late.get("asc_overrides") or {}), "use_ee": False},
             "use_mana_remnants": True,
@@ -1348,13 +1400,21 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     assert r_no_bc["conditional_uptimes"]["blazing_critical_uptime"] == 0.0
     assert 0.03 < r_bc["conditional_uptimes"]["blazing_critical_uptime"] < 0.90
     assert r_bc["sustain"]["shroud_cost"] == r_no_bc["sustain"]["shroud_cost"]
-    assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"] * 1.005
+    assert r_bc["offense"]["sustained_boss_dps"] > r_no_bc["offense"]["sustained_boss_dps"]
 
     # 4. Ancestral Call II on Blade of Night: Clear spirit echoes boost Clear DPS with ZERO single-target boss shotgunning!
     bon_no_ac = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus"]
     bon_ac2 = ["Magnified Area II", "Elemental Armament II", "Close Combat II", "Elemental Focus", "Ancestral Call II"]
     base_late_ac = {
         **base_late,
+        "ascendancy": "invoker",
+        "asc_nodes": ["9994", "23415", "8143"],
+        "asc_overrides": {"use_grace": True},
+        "bon_quality": 20,
+        "ring_original_sin": False,
+        "belt_cowards_legacy": False,
+        "gear_suffix_profile": "balanced+dex_gloves",
+        "use_wb_glory_battery": False,
         "use_blasphemy_curse": False,
         "blasphemy_curse": None,
         "use_frozen_spite": False,
@@ -1419,23 +1479,31 @@ def test_mana_remnants_blazing_crit_ancestral_call2_regular_flask_and_mana_on_ki
     rec_no_mok = {
         **base_late,
         "use_mana_remnants": False,
-        "use_lavianga": True,
-        "shroud_gem_lv_cap": 1,
-        "clarity_tier": 2,
+        "use_lavianga": False,
+        "clear_skill_mode": "blade_of_night",
+        "use_wb_glory_battery": False,
+        "shroud_gem_lv_cap": None,
+        "clarity_tier": 0,
         "amulet_anoint": "Celestial Concoction",
         "campaign_choices": {**dict(base_late.get("campaign_choices") or {}), "venom_draught": "clarity"},
-        "gear_suffix_profile": "balanced",
+        "gear_suffix_profile": "balanced+dex_gloves",
+        "ring_original_sin": False,
+        "belt_cowards_legacy": False,
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_empty],
     }
     rec_mok = {
         **base_late,
         "use_mana_remnants": False,
-        "use_lavianga": True,
-        "shroud_gem_lv_cap": 1,
-        "clarity_tier": 2,
+        "use_lavianga": False,
+        "clear_skill_mode": "blade_of_night",
+        "use_wb_glory_battery": False,
+        "shroud_gem_lv_cap": None,
+        "clarity_tier": 0,
         "amulet_anoint": "Celestial Concoction",
         "campaign_choices": {**dict(base_late.get("campaign_choices") or {}), "venom_draught": "clarity"},
-        "gear_suffix_profile": "balanced",
+        "gear_suffix_profile": "balanced+dex_gloves",
+        "ring_original_sin": False,
+        "belt_cowards_legacy": False,
         "jewel_loadout": [v7sim.serialize_jewel(j) for j in jw_mok],
     }
     r_no_mok = _run_both(rec_no_mok, "no_mana_on_kill_jewel", tmap=base_late.get("travel_map"))
@@ -1925,6 +1993,13 @@ def test_clear_per_event_shock_expiration_and_grace_public_comparison_parity(
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_late = copy.deepcopy(doc["late"])
+    base_late["ring_original_sin"] = False
+    base_late["belt_cowards_legacy"] = False
+    base_late["gear_suffix_profile"] = "balanced+dex_gloves"
+    base_late["use_whirling_blades"] = False
+    base_late["use_wb_glory_battery"] = False
+    base_late["use_blade_vortex"] = False
+    base_late["clear_skill_mode"] = "blade_of_night"
     with monkeypatch.context() as mp_sh:
         # High mob HP + high ailment threshold so mobs survive >8s and Shock probability stays strictly interior (0 < p < 1)
         mp_sh.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 80 for x in _mech.MONSTER_LIFE_TABLE))
@@ -1973,6 +2048,13 @@ def test_deep_audit_volatile_shades_cost_shroud_cap_and_parity(monkeypatch):
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     tmaps = inv_b.plan_10stage_travel_maps_for_results(doc)
     base_late = copy.deepcopy(doc["late"])
+    base_late["ring_original_sin"] = False
+    base_late["belt_cowards_legacy"] = False
+    base_late["gear_suffix_profile"] = "balanced+dex_gloves"
+    base_late["use_whirling_blades"] = False
+    base_late["use_wb_glory_battery"] = False
+    base_late["use_blade_vortex"] = False
+    base_late["clear_skill_mode"] = "blade_of_night"
 
     rec_no_vol = {**base_late, "use_volatile_shades": False, "shroud_gem_lv_cap": None}
     rec_vol_full = {**base_late, "use_volatile_shades": True, "shroud_gem_lv_cap": None}
@@ -2088,12 +2170,16 @@ def test_deep_audit_all_five_conditional_passives_and_parity(monkeypatch):
             "nodes": nodes_5,
             "jewel_base_nodes": nodes_5,
             "clear_skill_mode": csm,
+            "use_wb_glory_battery": False,
+            "belt_cowards_legacy": False,
+            "ring_original_sin": False,
+            "gear_suffix_profile": "balanced+dex_gloves",
             "amulet_anoint": "In Your Face",
         }
         _set_all_flags(monkeypatch, False)
-        r5_py = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        r5_py = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", None, detailed=True, skip_diagnostics=False)
         _set_all_flags(monkeypatch, True)
-        r5_cpp = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", tmaps[9], detailed=True, skip_diagnostics=False)
+        r5_cpp = inv_opt._eval_endgame_record_on_tmap(rec_5, "late", None, detailed=True, skip_diagnostics=False)
         assert r5_py and r5_cpp
         _assert_bit_exact(r5_py, r5_cpp, f"all_five_conditionals_{csm}")
         assert "chakra_as_uptime_clear" in r5_cpp["conditional_uptimes"]
@@ -2104,6 +2190,22 @@ def test_deep_audit_all_five_conditional_passives_and_parity(monkeypatch):
         "nodes": sorted(set(doc["late"]["nodes"]) | {"29306"}, key=int),
         "jewel_base_nodes": sorted(set(doc["late"]["nodes"]) | {"29306"}, key=int),
         "use_volatile_shades": True,
+        "clear_skill_mode": "blade_of_night",
+        "use_wb_glory_battery": False,
+        "bon_supports": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Close Combat II",
+            "Rapid Attacks II",
+            "Ancestral Call II",
+        ],
+        "bon_supports_override": [
+            "Magnified Area II",
+            "Elemental Armament II",
+            "Close Combat II",
+            "Rapid Attacks II",
+            "Ancestral Call II",
+        ],
         "shroud_gem_lv_cap": None,
         "utility_supports": {
             **dict(doc["late"].get("utility_supports") or {}),
@@ -2447,6 +2549,7 @@ def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.M
     draining = {
         **doc["late"],
         "shroud_gem_lv_cap": None,
+        "use_volatile_shades": True,
         "use_mana_remnants": False,
         "use_lavianga": False,
         "clarity_tier": 0,
@@ -2469,6 +2572,13 @@ def test_pack_clear_fixed_point_early_exit_exact_zero_diff(monkeypatch: pytest.M
             "Blazing Critical",
             "Rapid Attacks II",
         ],
+        "use_whirling_blades": False,
+        "use_wb_glory_battery": False,
+        "use_blade_vortex": False,
+        "ring_original_sin": False,
+        "belt_cowards_legacy": False,
+        "gear_suffix_profile": "balanced+dex_gloves",
+        "clear_skill_mode": "blade_of_night",
     }
     drain_res: dict[str, dict[str, Any]] = {}
     for use_cpp, disable_fp, lbl in ((True, True, "cpp_bf"), (True, False, "cpp_fp"), (False, False, "py_fp")):

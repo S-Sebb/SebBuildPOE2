@@ -106,6 +106,19 @@ def extract_clear_dps(res: Mapping[str, Any] | None) -> float:
     return float(val) if val is not None else 0.0
 
 
+def extract_expedition_clear_dps(res: Mapping[str, Any] | None) -> float:
+    """Return measured Expedition Clearing DPS (tough non-boss Runic waves) from a Monk result."""
+    if not res:
+        return 0.0
+    cl = res.get("clearing")
+    if isinstance(cl, Mapping) and cl.get("expedition_clear_dps") is not None:
+        return float(cl["expedition_clear_dps"])
+    val = res.get("expedition_clear_dps")
+    if val is not None:
+        return float(val)
+    return extract_clear_dps(res)
+
+
 def extract_ascendancy(rec_or_res: Mapping[str, Any]) -> str:
     """Return normalized Monk ascendancy slug for a record or simulator result."""
     raw = rec_or_res.get("ascendancy")
@@ -430,6 +443,7 @@ def extract_fun_comfort_metrics(res: Mapping[str, Any], tier: str) -> fc.FunComf
     return fc.FunComfortMetrics(
         boss_dps=boss_dps,
         clear_dps=clear_dps,
+        expedition_clear_dps=extract_expedition_clear_dps(res),
         clear_active_buttons=clear_active_buttons,
         boss_active_buttons=boss_active_buttons,
         clear_coverage_score=clear_coverage_score,
@@ -763,6 +777,7 @@ def _eval_batch(
     class_stats: dict[str, dict[str, int]] | None = None,
     rejected_out: list[dict[str, Any]] | None = None,
     sig_out: list[tuple[str, str]] | None = None,
+    allowed_ascendancies: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Deduplicate and evaluate a batch of ``(origin, rec)`` pairs in parallel.
 
@@ -774,6 +789,8 @@ def _eval_batch(
     tasks: list[dict[str, Any]] = []
     task_ascs: list[str] = []
     for origin, rec in candidates:
+        if allowed_ascendancies is not None and extract_ascendancy(rec) not in allowed_ascendancies:
+            continue
         sig = opt._endgame_loadout_dedup_key(rec, tier)
         if sig_out is not None:
             sig_out.append((origin, sig))
@@ -1751,13 +1768,84 @@ def _generate_deep_skill_archetype_seeds(
                 )
             )
         # 2b. Pure-Chaos Original Sin Chayula (NEVER pair with Despair! Drops Ele-only nodes & Elemental Conflux,
-        #     runs Withering Disintegration 59451 + Withering Presence + supported Into the Breach + supported Archon!)
-        for _tag_o, _sa_o, _buff_o, _wp_o, _blink_o, _itb_o, _arch_o in (
-            ("osin_wp_attr", _cha_chaos_sa, "attrition", True, False, _itb_p_pot, _arch_p_wt),
-            ("osin_wp_exec", _cha_chaos_sa_nodrain, "attrition", True, False, _itb_p_pot, _arch_p_ch),
-            ("osin_wt_attr", _cha_chaos_sa_wt, "attrition", False, False, _itb_p_pot, _arch_p_ch),
-            ("osin_blink_wp", _cha_chaos_sa, "none", True, True, _itb_p_pot, _arch_p_wt),
+        #     runs Withering Disintegration 59451 + Withering Presence + supported Into the Breach + supported Archon;
+        #     Original Sin is ~1.43 Div so Late & Chase both test Lavianga's Spirits + BoN and Whirling Blades + BV!)
+        for _tag_o, _sa_o, _buff_o, _wp_o, _blink_o, _itb_o, _arch_o, _lav_o, _clr_o, _bv_o in (
+            (
+                "osin_wp_attr",
+                _cha_chaos_sa,
+                "attrition",
+                True,
+                False,
+                _itb_p_pot,
+                _arch_p_wt,
+                None,
+                "blade_of_night",
+                False,
+            ),
+            (
+                "osin_wp_exec",
+                _cha_chaos_sa_nodrain,
+                "attrition",
+                True,
+                False,
+                _itb_p_pot,
+                _arch_p_ch,
+                None,
+                "blade_of_night",
+                False,
+            ),
+            (
+                "osin_wt_attr",
+                _cha_chaos_sa_wt,
+                "attrition",
+                False,
+                False,
+                _itb_p_pot,
+                _arch_p_ch,
+                None,
+                "blade_of_night",
+                False,
+            ),
+            ("osin_blink_wp", _cha_chaos_sa, "none", True, True, _itb_p_pot, _arch_p_wt, None, "blade_of_night", False),
+            (
+                "osin_lav_bon_wp",
+                _cha_chaos_sa_nodrain,
+                "attrition",
+                True,
+                False,
+                _itb_p_pot,
+                _arch_p_wt,
+                True,
+                "blade_of_night",
+                False,
+            ),
+            (
+                "osin_lav_wb_wp",
+                _cha_chaos_sa_nodrain,
+                "none",
+                True,
+                False,
+                _itb_p_pot,
+                _arch_p_wt,
+                True,
+                "whirling_blades",
+                True,
+            ),
+            (
+                "osin_lav_wb_attr",
+                _cha_chaos_sa_nodrain,
+                "attrition",
+                True,
+                False,
+                _itb_p_pot,
+                _arch_p_ch,
+                True,
+                "whirling_blades",
+                True,
+            ),
         ):
+            _lav_patch = {"use_lavianga": _lav_o} if _lav_o is not None else {}
             out.append(
                 (
                     f"p0_chayula_{c_lbl}_{_tag_o}",
@@ -1768,6 +1856,7 @@ def _generate_deep_skill_archetype_seeds(
                             **_itb_o,
                             **_arch_o,
                             **_toc_p,
+                            **_lav_patch,
                             "amulet_mode": "solar",
                             "amulet_anoint": _anoint_chaos_c,
                             "ring_original_sin": True,
@@ -1782,9 +1871,9 @@ def _generate_deep_skill_archetype_seeds(
                             "use_wind_dancer": False,
                             "use_her_decl": False,
                             "boss_skill_mode": "shadow_assault",
-                            "clear_skill_mode": "blade_of_night",
-                            "use_wb_glory_battery": False,
-                            "use_blade_vortex": False,
+                            "clear_skill_mode": _clr_o,
+                            "use_wb_glory_battery": _bv_o,
+                            "use_blade_vortex": _bv_o,
                             "use_despair": False,
                             "use_belmunds_bane": False,
                             "sa_supports_override": list(_sa_o),
@@ -4472,7 +4561,7 @@ def _invoker_fun_total(row: Mapping[str, Any], ref: fc.DamageOptimumRef) -> floa
 def _invoker_rank_key(row: Mapping[str, Any], ref: fc.DamageOptimumRef) -> tuple[int, int, float, float, float]:
     m = row["metrics"]
     bd = fc.compute_fun_comfort_score(m, ref)
-    passes_floor = 1 if fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref) else 0
+    passes_floor = 1 if fc.metrics_pass_damage_floor(m, ref) else 0
     passes_fun = 1 if bd["passes_fun_gate"] >= 0.5 else 0
     return (
         passes_floor,
@@ -4489,20 +4578,25 @@ def _objective_value(row: Mapping[str, Any], objective: str, ref: fc.DamageOptim
         return float(m.boss_dps)
     if objective == "clear":
         return float(m.clear_dps)
+    if objective == "expedition_clear":
+        return float(m.expedition_clear_dps if m.expedition_clear_dps is not None else m.clear_dps)
     assert ref is not None
     sc = fc.compute_fun_comfort_score(m, ref)
     if sc["passes_fun_gate"] < 0.5:
         return -1.0
+    _ratios = [float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps]
+    if ref.expedition_clear_dps is not None:
+        _exp_v = float(m.expedition_clear_dps) if m.expedition_clear_dps is not None else 0.0
+        _ratios.append(_exp_v / ref.expedition_clear_dps)
     if objective == "fun_score":
-        # Once both >= 75% damage floors pass AND `shroud_eff == "none"` (required by the shipped endgame
-        # acceptance gate in `optimizer.py`), optimize the playfeel-adjusted fun-comfort total score; below
-        # the floor or while still carrying `shroud_eff != "none"`, return min(boss_ratio, clear_ratio) in
-        # [0, 0.99) so finalists climb onto legal `shroud_eff="none"` >=75% builds in the >1.0 fun-score regime.
+        # Once all >= 75% damage floors pass (Bossing, Clearing, Expedition Clearing) AND `shroud_eff == "none"`,
+        # optimize the playfeel-adjusted fun-comfort total score; below the floor or while still carrying
+        # `shroud_eff != "none"`, return min ratio in [0, 0.99) so finalists climb cleanly into the >1.0 regime.
         _sh_eff = str(((row.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none")
-        if _sh_eff == "none" and fc.passes_damage_floor(m.boss_dps, m.clear_dps, ref):
+        if _sh_eff == "none" and fc.metrics_pass_damage_floor(m, ref):
             return 1.0 + float(sc["total"]) + _invoker_playfeel_delta(row)
-        return min(0.99, min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps))
-    return min(float(m.boss_dps) / ref.boss_dps, float(m.clear_dps) / ref.clear_dps)
+        return min(0.99, min(_ratios))
+    return min(_ratios)
 
 
 def _joint_coordinate_ascent(
@@ -6562,6 +6656,7 @@ def select_tier_fun_comfort(
     mid_ceiling_div: float | None = None,
     prior_champion_recs: Sequence[dict[str, Any]] = (),
     run_global_tree_opt: bool = True,
+    allowed_ascendancies: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run two-phase fair ``fun_comfort`` selection for ``late`` or ``chase``.
 
@@ -6576,6 +6671,9 @@ def select_tier_fun_comfort(
     t = str(tier).strip().lower()
     if t not in ("late", "chase"):
         raise ValueError(f"select_tier_fun_comfort only supports late/chase, got {tier!r}")
+    allowed_asc_set: frozenset[str] | None = (
+        frozenset(v7sim.normalize_monk_ascendancy(a) for a in allowed_ascendancies) if allowed_ascendancies else None
+    )
     check_budget = t == "late"
     seen_sigs: set[str] = set()
     all_legal: list[dict[str, Any]] = []
@@ -6590,12 +6688,31 @@ def select_tier_fun_comfort(
     def _build_ref(rows: Sequence[dict[str, Any]]) -> tuple[fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]:
         boss_ch = max(rows, key=lambda r: (r["metrics"].boss_dps, r["score"], r["sig"]))
         clear_ch = max(rows, key=lambda r: (r["metrics"].clear_dps, r["score"], r["sig"]))
+        exp_clr_ch = max(
+            rows,
+            key=lambda r: (
+                float(
+                    r["metrics"].expedition_clear_dps
+                    if r["metrics"].expedition_clear_dps is not None
+                    else r["metrics"].clear_dps
+                ),
+                r["score"],
+                r["sig"],
+            ),
+        )
+        exp_clr_max = float(
+            exp_clr_ch["metrics"].expedition_clear_dps
+            if exp_clr_ch["metrics"].expedition_clear_dps is not None
+            else exp_clr_ch["metrics"].clear_dps
+        )
         ref_obj = fc.DamageOptimumRef(
             stage=t,
             boss_dps=max(1.0, float(boss_ch["metrics"].boss_dps)),
             clear_dps=max(1.0, float(clear_ch["metrics"].clear_dps)),
+            expedition_clear_dps=max(1.0, exp_clr_max),
             boss_metric="sustained_boss_dps",
             clear_metric="clear_dps",
+            expedition_clear_metric="expedition_clear_dps",
             threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC,
         )
         return ref_obj, boss_ch, clear_ch
@@ -6640,13 +6757,16 @@ def select_tier_fun_comfort(
                 rejected_out=rej_all,
             )
         )
-        if not all_legal:
-            raise RuntimeError(f"select_tier_fun_comfort({t}): zero legal candidates in initial pool!")
 
-        # Ensure all 3 Monk ascendancies are represented before the Pass 1 damage sweep.
-        # Prefer the live post-refine primary_rec (not a stale prior_champion_rec!) as the base for deep seeds.
-        _p1_base_row = next((r for r in all_legal if str(r.get("origin") or "") == "primary"), all_legal[0])
-        asc_cands = _ensure_all_three_ascendancy_bases(t, _p1_base_row["rec"], all_legal)
+        # Ensure all three Monk ascendancies are represented before the Pass 1 damage sweep
+        # (all 3 are benchmarked honestly for `ascendancy_coverage`, `damage_optimum_ref`, and
+        # `deep_skills_head_to_head`; `allowed_ascendancies` constrains ONLY the final winner selection).
+        _p1_base_rec = (
+            next((r["rec"] for r in all_legal if str(r.get("origin") or "") == "primary"), all_legal[0]["rec"])
+            if all_legal
+            else primary_rec
+        )
+        asc_cands = _ensure_all_three_ascendancy_bases(t, _p1_base_rec, all_legal)
         all_legal.extend(
             _eval_batch(
                 t,
@@ -6660,6 +6780,8 @@ def select_tier_fun_comfort(
                 rejected_out=rej_all,
             )
         )
+        if not all_legal:
+            raise RuntimeError(f"select_tier_fun_comfort({t}): zero legal candidates in initial pool!")
 
         # Pass 1: Targeted pure-Boss and pure-Clear legal sweep across top diverse seeds (all 3 ascendancies).
         p1_seeds = _pick_diverse_seeds(all_legal, max_seeds=8)
@@ -7028,8 +7150,7 @@ def select_tier_fun_comfort(
             (
                 r
                 for r in all_legal
-                if r["sig"] not in seen_pol_sigs
-                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, prelim_ref)
+                if r["sig"] not in seen_pol_sigs and fc.metrics_pass_damage_floor(r["metrics"], prelim_ref)
             ),
             key=lambda r: (
                 fc.compute_fun_comfort_score(r["metrics"], prelim_ref)["criteria_met_count"],
@@ -7326,7 +7447,7 @@ def select_tier_fun_comfort(
         p3_winners = [
             r
             for r in all_legal
-            if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+            if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)
             and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
         ]
         has_p3_winner = bool(p3_winners)
@@ -7525,7 +7646,7 @@ def select_tier_fun_comfort(
                 floor_sub5 = [
                     r
                     for r in all_legal
-                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)
                     and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] < 0.5
                 ]
                 sub5_upgrades: list[tuple[str, dict[str, Any]]] = []
@@ -7570,7 +7691,7 @@ def select_tier_fun_comfort(
                     p3_winners = [
                         r
                         for r in all_legal
-                        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                        if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)
                         and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
                     ]
                     has_p3_winner = bool(p3_winners)
@@ -7581,7 +7702,7 @@ def select_tier_fun_comfort(
                 p3_winners = [
                     r
                     for r in all_legal
-                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
+                    if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)
                     and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
                 ]
                 has_p3_winner = bool(p3_winners)
@@ -7602,11 +7723,7 @@ def select_tier_fun_comfort(
             if fun_p3b:
                 _fun_inv = [r for r in fun_p3b if r["ascendancy"] == "invoker"]
                 if _fun_inv:
-                    _inv_q = [
-                        r
-                        for r in _fun_inv
-                        if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_p3b)
-                    ]
+                    _inv_q = [r for r in _fun_inv if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)]
                     if _inv_q:
                         _add_rec_start(
                             min(
@@ -7669,7 +7786,7 @@ def select_tier_fun_comfort(
                 break
             ref_fin_chk = _live_ref()
             has_fin_winner = any(
-                fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_fin_chk)
+                fc.metrics_pass_damage_floor(r["metrics"], ref_fin_chk)
                 and fc.compute_fun_comfort_score(r["metrics"], ref_fin_chk)["passes_fun_gate"] >= 0.5
                 for r in all_legal
             )
@@ -7702,7 +7819,7 @@ def select_tier_fun_comfort(
         _ref_post_fin = _live_ref()
         _has_post_fin_inv = any(
             r["ascendancy"] == "invoker"
-            and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_fin)
+            and fc.metrics_pass_damage_floor(r["metrics"], _ref_post_fin)
             and fc.compute_fun_comfort_score(r["metrics"], _ref_post_fin)["passes_fun_gate"] >= 0.5
             for r in all_legal
         )
@@ -7713,7 +7830,7 @@ def select_tier_fun_comfort(
                 r
                 for r in all_legal
                 if r["ascendancy"] == "invoker"
-                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_fin)
+                and fc.metrics_pass_damage_floor(r["metrics"], _ref_post_fin)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_post_fin)["passes_fun_gate"] >= 0.5
             ]
             if _inv_fin_q:
@@ -7745,7 +7862,7 @@ def select_tier_fun_comfort(
             (
                 r
                 for r in all_legal
-                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_pre_fin)
+                if fc.metrics_pass_damage_floor(r["metrics"], _ref_pre_fin)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_pre_fin)["passes_fun_gate"] >= 0.5
             ),
             key=lambda r: _invoker_rank_key(r, _ref_pre_fin),
@@ -7863,7 +7980,7 @@ def select_tier_fun_comfort(
                 _asc_qual_g4 = [
                     r
                     for r in _asc_rows_g4
-                    if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_pre_g4)
+                    if fc.metrics_pass_damage_floor(r["metrics"], _ref_pre_g4)
                     and fc.compute_fun_comfort_score(r["metrics"], _ref_pre_g4)["passes_fun_gate"] >= 0.5
                 ]
                 _pool_pick = _asc_qual_g4 if _asc_qual_g4 else _asc_rows_g4
@@ -7920,7 +8037,7 @@ def select_tier_fun_comfort(
                     r
                     for r in all_legal
                     if r["sig"] not in _reset_fail_sigs
-                    and not fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                    and not fc.metrics_pass_damage_floor(r["metrics"], _ref_conv)
                     and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
                     and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
                     and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
@@ -7949,7 +8066,7 @@ def select_tier_fun_comfort(
                 r
                 for r in all_legal
                 if r["sig"] not in _reset_fail_sigs
-                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_conv)
+                and fc.metrics_pass_damage_floor(r["metrics"], _ref_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
             ]
             _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
@@ -8010,7 +8127,7 @@ def select_tier_fun_comfort(
                 r
                 for r in all_legal
                 if r["sig"] not in _reset_fail_sigs
-                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_post_conv)
+                and fc.metrics_pass_damage_floor(r["metrics"], _ref_post_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_post_conv)["passes_fun_gate"] >= 0.5
             ]
             _post_qual_pool = [r for r in _post_qual_all if _is_shroud_noeff(r)] or _post_qual_all
@@ -8054,7 +8171,7 @@ def select_tier_fun_comfort(
                 r
                 for r in all_legal
                 if r["sig"] not in _reset_fail_sigs
-                and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, _ref_after)
+                and fc.metrics_pass_damage_floor(r["metrics"], _ref_after)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_after)["passes_fun_gate"] >= 0.5
             ]
             _after_qual = sorted(
@@ -8113,7 +8230,7 @@ def select_tier_fun_comfort(
             for r in pool_rows
             if _is_ship_shroud_noeff(r)
             and r["sig"] not in _reset_fail_sigs
-            and fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+            and fc.metrics_pass_damage_floor(r["metrics"], ref_use)
             and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
         ]
         if noeff_q:
@@ -8131,7 +8248,7 @@ def select_tier_fun_comfort(
                     break
         ship_p = [r for r in pool_rows if _is_ship_shroud_noeff(r) and r["sig"] not in _reset_fail_sigs]
         has_q = any(
-            fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+            fc.metrics_pass_damage_floor(r["metrics"], ref_use)
             and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
             for r in ship_p
         )
@@ -8140,7 +8257,7 @@ def select_tier_fun_comfort(
             (
                 r
                 for r in eff_p
-                if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref_use)
+                if fc.metrics_pass_damage_floor(r["metrics"], ref_use)
                 and fc.compute_fun_comfort_score(r["metrics"], ref_use)["passes_fun_gate"] >= 0.5
             ),
             key=lambda r: _invoker_rank_key(r, ref_use),
@@ -8148,7 +8265,12 @@ def select_tier_fun_comfort(
         )
         return (qual[0] if qual else None), eff_p, qual
 
-    win_global, ordered_legal, _qual_for_select = _select_from_pool(ordered_legal_all, ref_global)
+    _winner_eligible = (
+        [r for r in ordered_legal_all if r["ascendancy"] in allowed_asc_set]
+        if allowed_asc_set is not None
+        else ordered_legal_all
+    )
+    win_global, ordered_legal, _qual_for_select = _select_from_pool(_winner_eligible, ref_global)
     selected = (win_global, None) if win_global is not None else None
 
     # Per-ascendancy qualification (G-FUN-01 same-archetype 75%/75% floor) whenever cross-ascendancy pure-Boss
@@ -8165,10 +8287,10 @@ def select_tier_fun_comfort(
         _, _, _qa = _select_from_pool(_a_rows, _ra)
         per_asc_qual_pools[_asc_k] = _qa
 
-    if selected is None and boss_champ_g["ascendancy"] != clear_champ_g["ascendancy"]:
+    if selected is None and (boss_champ_g["ascendancy"] != clear_champ_g["ascendancy"] or allowed_asc_set is not None):
         _asc_champs: list[tuple[float, str, dict[str, Any], fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]] = []
         for _asc_k, _qa in per_asc_qual_pools.items():
-            if not _qa:
+            if not _qa or (allowed_asc_set is not None and _asc_k not in allowed_asc_set):
                 continue
             _ch_a = _qa[0]
             _ra, _bca, _cca = per_asc_refs[_asc_k]
@@ -8185,9 +8307,7 @@ def select_tier_fun_comfort(
             ordered_legal = [r for r in ordered_legal_all if r["ascendancy"] == _win_asc_k]
             _qual_for_select = list(per_asc_qual_pools[_win_asc_k])
     if selected is None:
-        floor_passers = [
-            r for r in ordered_legal if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
-        ]
+        floor_passers = [r for r in ordered_legal if fc.metrics_pass_damage_floor(r["metrics"], ref)]
         if not floor_passers:
             top_diag = sorted(
                 ordered_legal,
@@ -8252,7 +8372,7 @@ def select_tier_fun_comfort(
         (
             r
             for r in ordered_legal
-            if fc.passes_damage_floor(r["metrics"].boss_dps, r["metrics"].clear_dps, ref)
+            if fc.metrics_pass_damage_floor(r["metrics"], ref)
             and fc.compute_fun_comfort_score(r["metrics"], ref)["passes_fun_gate"] >= 0.5
         ),
         key=lambda r: _invoker_rank_key(r, ref),
@@ -8324,16 +8444,31 @@ def select_tier_fun_comfort(
         "shadow_extraction": _best_matching(lambda r: bool(r["rec"].get("use_shadow_extraction", False))),
     }
 
+    exp_clr_champ = max(
+        ordered_legal_all,
+        key=lambda r: (
+            float(
+                r["metrics"].expedition_clear_dps
+                if r["metrics"].expedition_clear_dps is not None
+                else r["metrics"].clear_dps
+            ),
+            r["score"],
+            r["sig"],
+        ),
+    )
     evidence = {
         "damage_optimum_ref": {
             "stage": ref.stage,
             "boss_dps": round(ref.boss_dps),
             "clear_dps": round(ref.clear_dps),
+            "expedition_clear_dps": round(ref.expedition_clear_dps or ref.clear_dps),
             "boss_metric": ref.boss_metric,
             "clear_metric": ref.clear_metric,
+            "expedition_clear_metric": ref.expedition_clear_metric,
             "threshold_frac": float(ref.threshold_frac),
             "boss_champion": _summarize_candidate(boss_champ, ref),
             "clear_champion": _summarize_candidate(clear_champ, ref),
+            "expedition_clear_champion": _summarize_candidate(exp_clr_champ, ref),
             "champion_recs": [copy.deepcopy(boss_champ["rec"]), copy.deepcopy(clear_champ["rec"])],
             "incumbent_baseline": _summarize_candidate(inc_row, ref) if inc_row is not None else None,
             "total_legal_candidates_evaluated": len(ordered_legal),
@@ -8367,8 +8502,12 @@ def select_tier_fun_comfort(
                 "stage": per_asc_refs[asc][0].stage,
                 "boss_dps": round(per_asc_refs[asc][0].boss_dps),
                 "clear_dps": round(per_asc_refs[asc][0].clear_dps),
+                "expedition_clear_dps": round(
+                    per_asc_refs[asc][0].expedition_clear_dps or per_asc_refs[asc][0].clear_dps
+                ),
                 "boss_metric": per_asc_refs[asc][0].boss_metric,
                 "clear_metric": per_asc_refs[asc][0].clear_metric,
+                "expedition_clear_metric": per_asc_refs[asc][0].expedition_clear_metric,
                 "threshold_frac": float(per_asc_refs[asc][0].threshold_frac),
                 "boss_champion": _summarize_candidate(per_asc_refs[asc][1], per_asc_refs[asc][0]),
                 "clear_champion": _summarize_candidate(per_asc_refs[asc][2], per_asc_refs[asc][0]),

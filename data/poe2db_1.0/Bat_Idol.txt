@@ -1,0 +1,93 @@
+Bat Idol - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+IdolBat ">
+Bat Idol
+Idol
+Limited to: 1
+Requires: Level 50
+Boots : Drop Blood Ground while moving, dealing 25% of your
+maximum Life per second as Physical Damage
+Sceptres : Minions Leech 8 % of Physical Attack Damage as Life
+Bonded :
+Boots : Regenerate 2 % of maximum Life per second while Sprinting
+Sceptres : Minions Leeching Life from their Hits also causes
+you to Leech 25 % of that much Life
+Place into an empty Augment Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.
+Currency Exchange
+1000 Gold
+DropLevel
+65
+BaseType
+Bat Idol
+Class
+Augment
+Flags
+AlwaysAllocate
+Type
+Metadata/Items/SoulCores/IdolBat
+Tags
+idol, vivid_idol
+Icon
+Art/2DItems/Currency/TormentedSpiritSocketables/IdolofBat
+Base.base_level
+1
+Base.tag
+default
+Base.x_size
+1
+Base.y_size
+1
+Base.description_text
+ItemDescriptionSoulCore
+client.RenderItem
+,
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

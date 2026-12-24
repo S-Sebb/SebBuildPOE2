@@ -218,23 +218,30 @@ def test_zero_invisible_buff_credit_and_no_passive_oro_infernal_step_credit() ->
 
 
 def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
-    # Optimum: std=1.0M, exp=1.0M, min=1.0M, clear=400k -> 75% floor is std>=750k, exp>=750k, clear>=300k
+    # Unified 3-axis optimum: boss=1.0M, clear=400k, expedition_clear=200k -> 75% floor is boss>=750k, clear>=300k, exp_clear>=150k
     ref_rows = [
-        {"label": "opt", "std_eff_dps_32m": 1_000_000.0, "exp_eff_dps_32m": 1_000_000.0, "clear_dps": 400_000.0},
+        {
+            "label": "opt",
+            "std_eff_dps_32m": 1_000_000.0,
+            "exp_eff_dps_32m": 1_000_000.0,
+            "clear_dps": 400_000.0,
+            "expedition_clear_dps": 200_000.0,
+        },
     ]
     ref, ref_meta = opt.build_maa_damage_optimum_ref("late", ref_rows)
 
-    # Candidate A: huge comfort (Blink + HoB + high MS) but cheeses Std (950k) while failing Exp (700k < 750k)
+    # Candidate A: huge comfort (Blink + HoB + high MS) passes Boss (950k) & Clear (380k) but fails Expedition Clear (130k < 150k)
     cand_cheese = _base_res(
         arch_id="cheese_exp",
         std_dps=950_000.0,
-        exp_dps=700_000.0,
+        exp_dps=950_000.0,
         clear_dps=380_000.0,
         cyc_ms_pct=45.0,
         active_spirit_gems=["Blink", "Herald of Blood"],
         optional_skills={"Blink": {"active": True, "cooldown_s": 2.0}},
     )
-    # Candidate B: passes Std, Exp, Clear with Blink, Blood Waves + HoB, EHP headroom, & 1-btn clear (>= 5/7 criteria)
+    cand_cheese["clearing"]["expedition_clear_dps"] = 130_000.0
+    # Candidate B: passes Boss, Clear, Expedition Clear with Blink, Blood Waves + HoB, EHP headroom, & 1-btn clear (>= 5/7 criteria)
     cand_fun = _base_res(
         arch_id="fun_ok",
         std_dps=780_000.0,
@@ -246,8 +253,9 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
         active_spirit_gems=["Blink", "Herald of Blood"],
         optional_skills={"Blink": {"active": True, "cooldown_s": 2.5, "uhtred_constellation": True}},
     )
+    cand_fun["clearing"]["expedition_clear_dps"] = 160_000.0
     cand_fun["mobility"]["clear_walk_ms_pct"] = 30.0
-    # Candidate C: raw damage winner (1M/1M/400k) without Blink and slow MS (fails fun gate!)
+    # Candidate C: raw damage winner (1M/400k/200k) without Blink and slow MS (fails fun gate!)
     cand_dmg = _base_res(
         arch_id="dmg_opt",
         std_dps=1_000_000.0,
@@ -257,6 +265,7 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
         active_spirit_gems=["Berserk"],
         hob_bonus_pct=0.0,
     )
+    cand_dmg["clearing"]["expedition_clear_dps"] = 200_000.0
     # Candidate D: fails hard_ok despite highest score
     cand_illegal = _base_res(
         arch_id="illegal",
@@ -268,6 +277,7 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
         active_spirit_gems=["Blink", "Herald of Blood"],
         optional_skills={"Blink": {"active": True, "cooldown_s": 1.5, "uhtred_constellation": True}},
     )
+    cand_illegal["clearing"]["expedition_clear_dps"] = 200_000.0
 
     win, bd, summary = opt.select_maa_fun_comfort_winner(
         "late",
@@ -284,6 +294,7 @@ def test_select_winner_enforces_separate_std_exp_and_clear_floors() -> None:
     assert bd["std_ratio"] == pytest.approx(0.78)
     assert bd["exp_ratio"] == pytest.approx(0.78)
     assert bd["clear_ratio"] == pytest.approx(0.80)
+    assert bd["expedition_clear_ratio"] == pytest.approx(0.80)
     assert int(bd["criteria_met_count"]) >= 5
     assert isinstance(bd["criteria"], dict) and set(bd["criteria"].keys()) == {"A", "B", "C", "D", "E", "F", "G"}
     assert summary["pool_hard_ok"] == 3

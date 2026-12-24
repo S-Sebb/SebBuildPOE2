@@ -1,0 +1,225 @@
+Irongrasp Knight Armour - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Unique ">
+Irongrasp
+Irongrasp
+Knight Armour
+Body Armours
+Quality : +20%
+Armour : (468-585)
+Evasion Rating : (422-528)
+Base Movement Speed: -0.04
+Requires: Level 45 , 41 Str , 41 Dex
+(100 — 150) % increased Armour and Evasion
++100 to Strength
++(100 — 150) to Stun Threshold
+Iron Grip
+Iron Will
+We are as one – an extension of his will,
+awash in the blinding light of his Benevolence.
+Unique Runeforging /1
+Runemastered Knight Armour
+Armour : 175
+Evasion Rating : 159
+Base Movement Speed: -0.04
+Runic Ward : 130
+Requires: Level 55 , 49 Str , 49 Dex
+Runeforging: Verisium 840 , Vorana's Crest of the Scythe 1
+Vaal Orb Corrupted Enchantment /9
+1 1 1 Armour Evasion (15 — 25) % increased Armour and Evasion
+Item Level
+Local
+Weight
+1
+(15 — 25) % increased Armour and Evasion Armour Evasion
+1
+Close
+1 1 1 (20 — 10) % reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20 — 10) % reduced Attribute Requirements
+1
+Close
+1 1 1 Physical (3 — 5) % additional Physical Damage Reduction
+Item Level
+Global
+Weight
+1
+(3 — 5) % additional Physical Damage Reduction Physical
+1
+Close
+1 1 1 Life (10 — 20) % of Damage taken Recouped as Life
+Item Level
+Global
+Weight
+1
+(10 — 20) % of Damage taken Recouped as Life Life
+1
+Close
+1 1 1 Life Mana (10 — 20) % of Damage taken Recouped as Mana
+Item Level
+Global
+Weight
+1
+(10 — 20) % of Damage taken Recouped as Mana Life Mana
+1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+1 1 1 Life +(30 — 40) to maximum Life
+Item Level
+Global
+Weight
+1
++(30 — 40) to maximum Life Life
+1
+Close
+1 1 1 Damage (40 — 50) % increased Thorns damage
+Item Level
+Global
+Weight
+1
+(40 — 50) % increased Thorns damage Damage
+1
+Close
+1 1 1 Chaos Resistance +(13 — 19) % to Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13 — 19) % to Chaos Resistance Chaos Resistance
+1
+Close
+9 1 Total
+Version history /3
+Version
+Changes
+1.0.1
+* Increased the amount of Ward on the Runemastered upgrade for the Unique body armour Irongrasp by 40%.
+1.0.0
+- Rebalanced Unique item: Irongrasp .
+- Now grants +100 Strength (previously +20-30). Existing items can be buffed with a Divine Orb.
+- Is now found on the Knight Armour base item type, with a level requirement of 45. Existing items will be unaffected by this change.
+0.1.1
+* The Irongrasp Unique Body Armour now provides +20-30 to Strength.
+The Market
+US The Market , TW The Market , CN The Market
+Acronym
+Stun , Armour , Evasion
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/Irongrasp
+Release Version
+Version 0.1.0
+BaseType
+Knight Armour
+(100 — 150) % increased Armour and Evasion
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local armour and evasion +% 100 — 150 Local
+Craft Tags
+defences Armour Evasion
++(100 — 150) to Stun Threshold
+Family
+StunThreshold
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+stun threshold + 100 — 150 Global
+Iron Grip
+Family
+Keystone
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+keystone iron grip 1 — 1 Global — Unscalable Value
+Craft Tags
+Damage Attack
+Iron Will
+Family
+Keystone
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+keystone iron will 1 — 1 Global — Unscalable Value
+Craft Tags
+Caster
++100 to Strength
+Family
+Strength
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional strength 100 — 100 Global
+Craft Tags
+Attribute
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

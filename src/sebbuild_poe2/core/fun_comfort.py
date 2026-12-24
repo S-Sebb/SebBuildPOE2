@@ -1,11 +1,17 @@
 """Deterministic two-phase Late/Chase fun & comfort selection contract.
 
-Phase 1 (damage floor): a candidate must achieve at least ``threshold_frac`` (default ``0.75``)
-of the same-archetype, same-budget, legal damage-first optimum **separately** for Boss DPS
-and Clear DPS.
+Shared identically by BOTH Monk Dagger and Master at Arms Sword:
 
-Phase 2 (strict 7-criterion fun & comfort gate): among qualifying (``hard_ok`` and passing both
-DPS floors) candidates, enforce the hard ``>= MIN_FUN_CRITERIA_MET`` (``5 / 7`` across A-G)
+Phase 1 (3-axis damage floor): a candidate must achieve at least ``threshold_frac`` (default ``0.75``)
+of the same-stage legal damage-first optimum **separately** across all three axes:
+- **Clearing** (``clear_dps``): ordinary T15/T16 map packs.
+- **Expedition Clearing** (``expedition_clear_dps``): Expedition waves (no Pinnacle bosses —
+  dense waves of much tougher Magic/Rare Runic monsters with ``4.0x`` HP, ``1.75x`` Armour,
+  ``75%`` Elemental Res, and ``50%`` Chaos Res).
+- **Bossing** (``boss_dps``): single-target Lv82 Pinnacle Boss (32M HP, ``50%`` Ele Res, ``30%`` Chaos Res).
+
+Phase 2 (strict 7-criterion fun & comfort gate): among qualifying (``hard_ok`` and passing all
+damage floors) candidates, enforce the hard ``>= MIN_FUN_CRITERIA_MET`` (``5 / 7`` across A-G)
 fun & comfort gate — strictly excluding invisible/stat-only buffs from flashy/other-fun credit —
 and maximize a smooth, bounded/diminishing-return composite score covering mobility/blink,
 clear feel, flashy observable visuals & automatic triggers, tactile other-fun mechanics,
@@ -25,6 +31,14 @@ T = TypeVar("T")
 MIN_DAMAGE_FLOOR_FRAC: float = 0.75
 MIN_FUN_CRITERIA_MET: int = 5
 FUN_CRITERIA_KEYS: tuple[str, ...] = ("A", "B", "C", "D", "E", "F", "G")
+
+# Canonical shared PoE2 Expedition Clearing monster toughness profile (used identically by Monk & MAA).
+# Expedition has NO Pinnacle bosses — just dense waves of much tougher Magic/Rare Runic monsters
+# (Expedition Rares typically sit at 75% Elemental Res and 50% Chaos Res).
+EXPEDITION_CLEAR_HP_MULT: float = 4.0
+EXPEDITION_CLEAR_ARMOUR_MULT: float = 1.75
+EXPEDITION_CLEAR_ELE_RES: float = 0.75
+EXPEDITION_CLEAR_CHAOS_RES: float = 0.50
 
 # Invisible / stat-only buffs that MUST NEVER receive Criterion B (visuals),
 # Criterion C (auto triggers), Criterion E (other fun), or flashy score credit.
@@ -356,7 +370,7 @@ def _dedupe_generic_herald(tokens: tuple[str, ...]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class DamageOptimumRef:
-    """Same-archetype, same-budget, legal damage-first reference optimum for a stage."""
+    """Same-stage legal damage-first reference optimum across Bossing, Clearing, and Expedition Clearing."""
 
     stage: str
     boss_dps: float
@@ -364,6 +378,8 @@ class DamageOptimumRef:
     boss_metric: str
     clear_metric: str
     threshold_frac: float = 0.75
+    expedition_clear_dps: float | None = None
+    expedition_clear_metric: str = "expedition_clear_dps"
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.threshold_frac) or not (MIN_DAMAGE_FLOOR_FRAC <= self.threshold_frac <= 1.0):
@@ -374,6 +390,10 @@ class DamageOptimumRef:
             raise ValueError(f"boss_dps must be finite and > 0; got {self.boss_dps!r}")
         if not math.isfinite(self.clear_dps) or self.clear_dps <= 0.0:
             raise ValueError(f"clear_dps must be finite and > 0; got {self.clear_dps!r}")
+        if self.expedition_clear_dps is not None and (
+            not math.isfinite(self.expedition_clear_dps) or self.expedition_clear_dps <= 0.0
+        ):
+            raise ValueError(f"expedition_clear_dps must be None or finite and > 0; got {self.expedition_clear_dps!r}")
 
 
 @dataclass(frozen=True)
@@ -410,6 +430,7 @@ class FunComfortMetrics:
     travel_skill_cd_s: float = 99.0
     travel_skill_distance_m: float = 0.0
     periodic_buff_buttons: int = 0
+    expedition_clear_dps: float | None = None
 
     def __post_init__(self) -> None:
         for fname in ("clear_active_buttons", "boss_active_buttons", "periodic_buff_buttons"):
@@ -539,13 +560,37 @@ def evaluate_fun_criteria(metrics: FunComfortMetrics) -> dict[str, bool]:
     }
 
 
-def passes_damage_floor(boss_dps: float, clear_dps: float, ref: DamageOptimumRef) -> bool:
-    """Return True iff both DPS values are finite and separately meet ``ref.threshold_frac``."""
-    return (
+def passes_damage_floor(
+    boss_dps: float,
+    clear_dps: float,
+    ref: DamageOptimumRef,
+    *,
+    expedition_clear_dps: float | None = None,
+) -> bool:
+    """Return True iff all active DPS axes (Bossing, Clearing, and Expedition Clearing) meet ``ref.threshold_frac``."""
+    base_ok = (
         math.isfinite(boss_dps)
         and math.isfinite(clear_dps)
         and boss_dps >= ref.threshold_frac * ref.boss_dps
         and clear_dps >= ref.threshold_frac * ref.clear_dps
+    )
+    if not base_ok:
+        return False
+    if ref.expedition_clear_dps is not None:
+        if expedition_clear_dps is None or not math.isfinite(expedition_clear_dps):
+            return False
+        if expedition_clear_dps < ref.threshold_frac * ref.expedition_clear_dps:
+            return False
+    return True
+
+
+def metrics_pass_damage_floor(metrics: FunComfortMetrics, ref: DamageOptimumRef) -> bool:
+    """Convenience wrapper checking all active axes (Bossing, Clearing, Expedition Clearing) on ``metrics``."""
+    return passes_damage_floor(
+        metrics.boss_dps,
+        metrics.clear_dps,
+        ref,
+        expedition_clear_dps=metrics.expedition_clear_dps,
     )
 
 
@@ -562,8 +607,15 @@ def compute_fun_comfort_score(
 ) -> dict[str, float]:
     """Compute an itemized, finite fun & comfort score breakdown and 7-criterion audit against ``ref``."""
     req_criteria = _validate_min_criteria(min_criteria)
-    passes = passes_damage_floor(metrics.boss_dps, metrics.clear_dps, ref)
+    exp_clr = metrics.expedition_clear_dps
+    passes = passes_damage_floor(metrics.boss_dps, metrics.clear_dps, ref, expedition_clear_dps=exp_clr)
     boss_ratio, clear_ratio = damage_ratios(metrics.boss_dps, metrics.clear_dps, ref)
+    if ref.expedition_clear_dps is not None:
+        exp_clr_ratio = (
+            (exp_clr / ref.expedition_clear_dps) if (exp_clr is not None and math.isfinite(exp_clr)) else 0.0
+        )
+    else:
+        exp_clr_ratio = clear_ratio
 
     criteria = evaluate_fun_criteria(metrics)
     criteria_met_count = sum(1 for ok in criteria.values() if ok)
@@ -647,10 +699,17 @@ def compute_fun_comfort_score(
     criteria_bonus = 6.0 * float(criteria_met_count)
 
     if passes:
-        dps_tiebreak = 6.0 * (
-            math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
-            + math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
-        )
+        if ref.expedition_clear_dps is not None:
+            dps_tiebreak = 4.0 * (
+                math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
+                + math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
+                + math.log(max(ref.threshold_frac, exp_clr_ratio) / ref.threshold_frac)
+            )
+        else:
+            dps_tiebreak = 6.0 * (
+                math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
+                + math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
+            )
     else:
         dps_tiebreak = 0.0
 
@@ -679,6 +738,7 @@ def compute_fun_comfort_score(
         "dps_tiebreak": dps_tiebreak,
         "boss_ratio": _finite_or(boss_ratio, 0.0),
         "clear_ratio": _finite_or(clear_ratio, 0.0),
+        "expedition_clear_ratio": _finite_or(exp_clr_ratio, 0.0),
         "passes_floor": 1.0 if passes else 0.0,
         "criteria_met_count": float(criteria_met_count),
         "passes_fun_gate": 1.0 if passes_fun_gate else 0.0,

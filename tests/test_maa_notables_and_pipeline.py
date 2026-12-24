@@ -182,9 +182,42 @@ def test_batch6_keystones_and_duelist_ascendancy_fixes(saved_maa: dict) -> None:
     r_ban = _sim(bp, alloc_extra=["56388"])
     assert r_ban["bossing"]["exp_eff_dps_32m"] >= base["bossing"]["exp_eff_dps_32m"]
 
-    # 7. Parried notable (`64851 Flashy Parrying`) boosts WS3 Dual Greentusk Engage boss DPS
-    r_par = _sim(bp, alloc_extra=["64851"])
-    assert r_par["bossing"]["exp_eff_dps_32m"] > base["bossing"]["exp_eff_dps_32m"]
+    # 7. Parried notables (`64851 Flashy Parrying` +20% duration, `20414 Reprisal` +25% magnitude) scale WS3 Dual Greentusk Engage
+    r_par_dur = _sim(bp, alloc_extra=["64851"])
+    assert r_par_dur["ws3_greentusk"]["parried_eff_s"] > base["ws3_greentusk"]["parried_eff_s"]
+    alloc_base = [n for n in row["alloc_nodes"] if n != "20414"]
+    socks_p = {"11753", "19598", "42961", "24912"}
+    ws2_p = set(row["weapon_set_2_nodes"])
+    if len(alloc_base) >= len(row["alloc_nodes"]):
+        droppable_p = [n for n in alloc_base if n not in socks_p and n not in ws2_p]
+        alloc_base.remove(droppable_p[-1])
+    r_no_rep = E.simulate_v3_build_tier(
+        bp,
+        "late",
+        fixed_alloc_nodes=alloc_base,
+        ws1_nodes_override=[n for n in row["weapon_set_1_nodes"] if n != "20414"],
+        ws2_nodes_override=[n for n in row["weapon_set_2_nodes"] if n != "20414"],
+        items_override=items,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=anoint,
+        enforce_price_cap=False,
+        _allow_disconnected_probe=True,
+    )
+    r_rep = E.simulate_v3_build_tier(
+        bp,
+        "late",
+        fixed_alloc_nodes=[*alloc_base, "20414"],
+        ws1_nodes_override=[n for n in row["weapon_set_1_nodes"] if n != "20414"],
+        ws2_nodes_override=[n for n in row["weapon_set_2_nodes"] if n != "20414"],
+        items_override=items,
+        jewel_loadout=jwls,
+        disconnected_nodes=disc,
+        amulet_anoint=anoint,
+        enforce_price_cap=False,
+        _allow_disconnected_probe=True,
+    )
+    assert r_rep["bossing"]["exp_eff_dps_32m"] > r_no_rep["bossing"]["exp_eff_dps_32m"]
 
 
 def test_seven_campaign_choices_pob2_xml_guide_and_act_staging() -> None:

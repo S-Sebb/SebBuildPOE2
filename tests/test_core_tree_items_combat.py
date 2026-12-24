@@ -46,12 +46,12 @@ def test_whole_tree_zero_value_audit_passes_for_both_profiles(profile: tp.BuildA
             assert len(pn.unparsed_lines) == 0, f"{pn.node_id} ({pn.name}) has unparsed lines: {pn.unparsed_lines}"
         for key in pn.flat_stats:
             assert key not in forbidden_catchalls, f"{pn.node_id} ({pn.name}) used forbidden catch-all key {key}"
-    # Verify exact PoE2 1.0 tree coverage across all 4 active node kinds
-    assert report.by_kind["small"].total == 3000
+    # Verify exact PoE2 1.0.1 tree coverage across all 4 active node kinds
+    assert report.by_kind["small"].total == 3012
     assert report.by_kind["travel"].total == 305
     assert report.by_kind["travel"].relevant_nonzero == 305
     assert report.by_kind["travel"].architectural_miss == 0
-    assert report.by_kind["notable"].total == 1066
+    assert report.by_kind["notable"].total == 1069
     assert report.by_kind["keystone"].total == 38
     for kind in ("small", "travel", "notable", "keystone"):
         st = report.by_kind[kind]
@@ -330,7 +330,9 @@ def test_tree_parser_no_fabricated_fallbacks_or_defaults() -> None:
         assert pmap["750"].clear.get("strike_splash") == 1.0  # Tribal Fury
         assert pmap["51602"].defence.get("marked_enemies_no_crit") == 1.0  # Unsight
         assert pmap["51602"].defence.get("mark_nearby_blind") == 1.0
-        assert pmap["54911"].offence.get("enemy_fire_res_red_on_ailment") == 5.0  # Firestarter (positive, NOT -5!)
+        assert (
+            pmap["54911"].offence.get("enemy_fire_res_red_on_ailment") == 15.0
+        )  # Firestarter 1.0.1 (positive, NOT -15!)
         assert "ailment_chance_inc" not in pmap["54911"].flat_stats
         assert pmap["22532"].offence.get("intimidate_on_immobilise_dur") == 4.0  # Fearful Paralysis
         # Exposure narrowing: 10423/40990/55835 MUST NOT populate exposure_effect!

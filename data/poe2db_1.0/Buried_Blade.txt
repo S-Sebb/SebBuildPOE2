@@ -1,0 +1,1108 @@
+Buried Blade - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Buried Blade SkillGemTriggeredBuriedBladeFromFrenzyCharge
+Supported By /213
+BuriedBlade Ref /15
+SkillGemTriggeredBuriedBladeFromFrenzyCharge ">
+Buried Blade
+Attack
+Trigger , Melee , Sustained , Duration
+Level: (1 — 20)
+Attack Damage: (30 — 94)% of base
+Requires: Level (1 — 90)
+Requires: Any Melee Martial Weapon
+A blade erupts from the ground, damaging nearby enemies and persisting for a duration. Blades can be charged by Chaining Lightning beams, causing them to fire their own Chain Lightning at nearby targets.
+Eruption radius is 1 metre
+Blade duration is 8 seconds
+Limit 12 active Blades
+Blades charge for 4 seconds when Hit by Lightning beams
+display statset hide usage stats [1]
+is area damage [1]
+is buried blade stat set [1]
+triggerable in any set [1]
+triggered buried blade on hit from frenzy charge spent [1]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Brutality I , Rage I , Prolonged Duration I
+2
+Life Leech I , Mana Leech , Brutality II
+3
+Life Leech II , Prolonged Duration II
+4
+Heavy Swing , Rage II
+5
+Life Leech III , Rage III , Heft
+Level Effect /40
+Level
+Requires Level
+Base Damage
+Eruption
+1
+0
+30%
+30%
+2
+3
+33%
+33%
+3
+6
+36%
+36%
+4
+10
+40%
+40%
+5
+14
+43%
+43%
+6
+18
+46%
+46%
+7
+22
+49%
+49%
+8
+26
+52%
+52%
+9
+31
+55%
+55%
+10
+36
+57%
+57%
+11
+41
+60%
+60%
+12
+46
+63%
+63%
+13
+52
+66%
+66%
+14
+58
+70%
+70%
+15
+64
+73%
+73%
+16
+66
+77%
+77%
+17
+72
+81%
+81%
+18
+78
+85%
+85%
+19
+84
+89%
+89%
+20
+90
+94%
+94%
+21
+98%
+98%
+22
+103%
+103%
+23
+108%
+108%
+24
+114%
+114%
+25
+119%
+119%
+26
+125%
+125%
+27
+132%
+132%
+28
+138%
+138%
+29
+145%
+145%
+30
+152%
+152%
+31
+160%
+160%
+32
+168%
+168%
+33
+176%
+176%
+34
+185%
+185%
+35
+195%
+195%
+36
+204%
+204%
+37
+214%
+214%
+38
+225%
+225%
+39
+236%
+236%
+40
+248%
+248%
+Acronym
+Hit , Chain , Limit
+Id
+TriggeredBuriedBladeFromFrenzyCharge
+BaseType
+Buried Blade
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy
+Type
+Attack, Hit, Melee, AttackInPlace, Limit, Triggerable, Triggered, InbuiltTrigger, Sustained, Duration, BuriedBlade
+ItemType
+Metadata/Items/Gems/SkillGemTriggeredBuriedBladeFromFrenzyCharge
+ActiveSkillsCode
+triggered_blade_pillar_from_frenzy_charge
+Version history /1
+Version
+Changes
+1.0.1
+* The default Limit of Buried Blades is now 12 (from 10).
+Supported By /213
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Buried Blade
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Buried Blade
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Buried Blade
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Buried Blade
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Buried Blade
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Buried Blade
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Buried Blade
+Heavy Swing
+Tier: 4 (Item Level 45)
+Supports Melee Attacks , boosting their Physical damage at the cost of Attack Speed.
+Buried Blade
+Bloodlust
+Supports Melee Attacks that Hit , causing them to deal more damage against Bleeding targets, but preventing them from inflicting Bleeding .
+Buried Blade
+Fire Penetration II
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Buried Blade
+Bleed I
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Buried Blade
+Bleed II
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Buried Blade
+Bleed III
+Supports any Skill that Hits , causing it to inflict Bleeding .
+Buried Blade
+Bleed IV
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Buried Blade
+Immolate
+Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Buried Blade
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Buried Blade
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Buried Blade
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Buried Blade
+Rage I
+Tier: 1
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Buried Blade
+Rage II
+Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing them to grant Rage on Hit .
+Buried Blade
+Rage III
+Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to grant Rage on Hit . Supported Skills have signficantly higher Attack speed while the user is not at maximum Rage .
+Buried Blade
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Buried Blade
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Buried Blade
+Execute I
+Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Buried Blade
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Buried Blade
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Buried Blade
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Buried Blade
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Buried Blade
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Buried Blade
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Buried Blade
+Ignite I
+Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Buried Blade
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Buried Blade
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Buried Blade
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Buried Blade
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Buried Blade
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Buried Blade
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Buried Blade
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Buried Blade
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Buried Blade
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Buried Blade
+Combustion
+Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Buried Blade
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Buried Blade
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Buried Blade
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Buried Blade
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Buried Blade
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Buried Blade
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Buried Blade
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Buried Blade
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Buried Blade
+Armour Explosion
+Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Buried Blade
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Buried Blade
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Buried Blade
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Buried Blade
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Buried Blade
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Buried Blade
+Armour Break II
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Buried Blade
+Armour Break III
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Buried Blade
+Elemental Armament I
+Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Buried Blade
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Buried Blade
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Buried Blade
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Buried Blade
+Rusted Spikes
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Buried Blade
+Clash
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more damage while you have a lower percentage of your Life remaining than the target struck, but less damage when the reverse is true.
+Buried Blade
+Spar
+Supports Melee Attacks that Hit . Supported Skills are more capable of Stunning targets the closer you are to being Heavily Stunned .
+Buried Blade
+Quill Burst
+Tier: 3 (Item Level 33)
+Supports Melee Attack Skills that Hit . Supported Skills trigger Quill Burst, which deals your Thorns damage in an Area around the target struck. Quill Burst can only be triggered on Hit after you've
+Retaliated with Thorns damage. Cannot Support Skills used by Minions .
+Buried Blade
+Rip
+Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . Killing Blows with Supported Skills on Bleeding targets create a Blood Remnant , which can be collected to temporarily increase your Life Regeneration rate.
+Buried Blade
+Tear
+Tier: 3 (Item Level 33)
+Supports Melee Attacks you use or Trigger yourself that Hit . On-Kill effects caused by Killing Blows with Supported Skills on Bleeding targets have a chance to occur twice.
+Buried Blade
+Brink I
+Tier: 1
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Buried Blade
+Brink II
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills build up Heavy Stun more quickly, but cannot themselves Heavy Stun .
+Buried Blade
+Incision
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Buried Blade
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Buried Blade
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Buried Blade
+Xoph's Pyre
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Buried Blade
+Uul-Netol's Embrace
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Buried Blade
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Buried Blade
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Buried Blade
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Buried Blade
+Amanamu's Tithe
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Buried Blade
+Vruun's Inevitability
+Supports Melee Attacks , causing them to gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo , or Skills used by Minions .
+Buried Blade
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Buried Blade
+Open Wound
+Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Buried Blade
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Buried Blade
+Bloodthirst
+Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit , causing them to generate Rage on Hitting a Bleeding target.
+Buried Blade
+Sevira's Devotion
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Buried Blade
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Buried Blade
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Buried Blade
+Rapid Attacks I
+Tier: 1
+Supports Attacks , causing them to Attack faster.
+Buried Blade
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Buried Blade
+Heightened Accuracy I
+Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Buried Blade
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Buried Blade
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Buried Blade
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Buried Blade
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Buried Blade
+Shock
+Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Buried Blade
+Poison I
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Buried Blade
+Poison II
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Buried Blade
+Poison III
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Buried Blade
+Maim
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Buried Blade
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Buried Blade
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Buried Blade
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Buried Blade
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Buried Blade
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Buried Blade
+Corrosion
+Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Buried Blade
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Buried Blade
+Overabundance I
+Tier: 1
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Buried Blade
+Overabundance II
+Tier: 4 (Item Level 45)
+Supports Skills which have a Limit , increasing that Limit at the cost of their duration..
+Buried Blade
+Overabundance III
+Supports Skills which have a Limit , doubling that Limit but Cursing yourself on use. Cannot Support Persistent Skills.
+Buried Blade
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Buried Blade
+Eonyr's Thunder
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Buried Blade
+Lockdown
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Buried Blade
+Pin
+Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Buried Blade
+Pin II
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Buried Blade
+Pin III
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Buried Blade
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Buried Blade
+Bounty II
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Buried Blade
+Mana Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Buried Blade
+Life Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Buried Blade
+Life Drain
+Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Buried Blade
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Buried Blade
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Buried Blade
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Buried Blade
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Buried Blade
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Buried Blade
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Buried Blade
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Buried Blade
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Buried Blade
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Buried Blade
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Buried Blade
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Buried Blade
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Buried Blade
+Longshot I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Buried Blade
+Longshot II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Buried Blade
+Break Posture
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Buried Blade
+Culmination I
+Tier: 3 (Item Level 33)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Buried Blade
+Culmination II
+Tier: 5 (Item Level 55)
+Supports Melee Attack Skills you use yourself that Hit . Supported Skills gain Combo when you successfully Strike targets with other Melee Attacks . Supported Skills reset their Combo on use, dealing more damage the higher Combo you had on use. Cannot Support Skills which already gain Combo .
+Buried Blade
+Malady
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Buried Blade
+Pursuit I
+Tier: 1
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Buried Blade
+Pursuit II
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last eight seconds, but cannot themselves deal Projectile damage.
+Buried Blade
+Pursuit III
+Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit . Supported Skills deal more Melee damage if you have struck with a Projectile Attack Hit in the last four seconds, but cannot themselves deal Projectile damage.
+Buried Blade
+Commiserate
+Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Buried Blade
+Blindside
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Buried Blade
+Punch Through
+Tier: 3 (Item Level 33)
+Supports Melee Attacks that Hit . Supported Skills apply Easy Target when Knocking Back targets, causing the next Projectile Attack Hit they take to deal increased damage.
+Buried Blade
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Buried Blade
+Impale
+Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Buried Blade
+Admixture
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Buried Blade
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Buried Blade
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Buried Blade
+Tul's Stillness
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Buried Blade
+Rakiata's Flow
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Buried Blade
+Rigwald's Ferocity
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Buried Blade
+Tacati's Ire
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Buried Blade
+Arakaali's Lust
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Buried Blade
+Sharpened Blades
+Tier: 2 (Item Level 16)
+Supports Melee Attacks that Hit and are made with Bladed weapons. When Supported Skills Dismember a target, you gain a Buff that causes you to deal extra Physical damage.
+Buried Blade
+Blood Reave
+Tier: 4 (Item Level 45)
+Supports Melee Attacks that Hit , causing you to gain Blood-Soaked when they kill a Bleeding target but preventing them from inflicting Bleeding .
+Buried Blade
+Wind Blades
+Tier: 5 (Item Level 55)
+Supports Melee Attacks that Hit and are made with Bladed weapons, causing them to inflict Wind Blades on Hit .
+Buried Blade
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Buried Blade
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Buried Blade
+Quench
+Tier: 1
+Supports both Buried Blade and skills which Trigger it, causing the Triggering Skill to consume a Frenzy Charge if possible to Gain Cold damage, and causing Buried Blade to Gain Cold damage and create Chilled Ground if a Frenzy Charge was consumed by the Triggering skill this way. Cannot Support Skills that already consume Frenzy Charges .
+Buried Blade
+Galvanising Blades I
+Tier: 1
+Supports Buried Blade skills, causing you and Allies to gain damage from nearby supported Buried Blades.
+Buried Blade
+Galvanising Blades II
+Tier: 3 (Item Level 33)
+Supports Buried Blade skills, causing you and Allies to gain more damage the more supported Buried Blades are nearby.
+Buried Blade
+Excision
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Buried Blade
+Dark Torture
+Tier: 5 (Item Level 55)
+Supports Melee Attacks , causing them to spend Darkness to count as Attacking from Stealth .
+Buried Blade
+Sand and Death
+Tier: 4 (Item Level 45)
+Supports Melee Skills which Hit enemies. Grants Sand-Ingrained on Killing a Blinded enemy with a Hit from supported Skills.
+Buried Blade
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Buried Blade
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Buried Blade
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Buried Blade
+Oisín's Oath
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Buried Blade
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Buried Blade
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Buried Blade
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Buried Blade
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Buried Blade
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Buried Blade
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments .
+Buried Blade
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Buried Blade
+Withering Touch
+Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Buried Blade
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Buried Blade
+Shock Siphon
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Buried Blade
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Buried Blade
+Shock Conduction II
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Buried Blade
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Buried Blade
+Pinpoint Critical
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Buried Blade
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Buried Blade
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Buried Blade
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Buried Blade
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Buried Blade
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Buried Blade
+Find Weakness
+Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Buried Blade
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Buried Blade
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Buried Blade
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Buried Blade
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Buried Blade
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Buried Blade
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Buried Blade
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Buried Blade
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Buried Blade
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Buried Blade
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Buried Blade
+Esh's Radiance
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Buried Blade
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Buried Blade
+Coursing Current
+Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Buried Blade
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Buried Blade
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Buried Blade
+Practical Magic II
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Buried Blade
+Elemental Penetration
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Buried Blade
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Buried Blade
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Buried Blade
+Sevira's Malice
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Buried Blade
+Darktongue's Reproach
+Buried Blade
+Mórrigan's Insight
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Buried Blade
+Concussive Runes
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Buried Blade
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Buried Blade
+Scouring Flame
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Buried Blade
+BuriedBlade Ref /15
+Buried Blade
+Buried Blade is a Triggered skill which is Triggered by certain skills and effects, such as Earthrend.
+It makes a blade emerge from the ground, damaging nearby enemies and persisting for a duration. These Blades can be charged by Chaining Lightning beams, causing them to fire their own Chain Lightning at nearby targets.
+Chieftain Sword
+Physical Damage: 39-72
+Critical Hit Chance: 5%
+Attacks per Second: 1.25
+Weapon Range: 1.6
+Requires: Level 47 , 54 Str , 39 Dex
+Buried Blades are Ancestrally Boosted
+Ancestral Sword
+Physical Damage: 59-110
+Critical Hit Chance: 5%
+Attacks per Second: 1.25
+Weapon Range: 1.6
+Requires: Level 76 , 98 Str , 70 Dex
+Buried Blades are Ancestrally Boosted
+Seething Metal
+Attack , Buff , Sword , Persistent , Trigger , Projectile , AoE , Duration
+Tier: 4
+While active, Buried Blades in your Presence liquefy and reform as floating swords that travel with you. Using a Skill from Ready Stance fires the accumulated swords at targets in front of you.
+Quench
+Support , AoE , Cold , Duration
+Tier: 1
+Supports both Buried Blade and skills which Trigger it, causing the Triggering Skill to consume a Frenzy Charge if possible to Gain Cold damage, and causing Buried Blade to Gain Cold damage and create Chilled Ground if a Frenzy Charge was consumed by the Triggering skill this way. Cannot Support Skills that already consume Frenzy Charges .
+Galvanising Blades I
+Support
+Tier: 1
+Supports Buried Blade skills, causing you and Allies to gain damage from nearby supported Buried Blades.
+Galvanising Blades II
+Support
+Tier: 3 (Item Level 33)
+Supports Buried Blade skills, causing you and Allies to gain more damage the more supported Buried Blades are nearby.
+Bladekeeper
+Liquid Emotions : Disgust , Paranoia , Envy
+2 % increased Rage effect per Buried Blade in your Presence
+Throne of Blades
+Liquid Emotions : Disgust , Greed , Envy
+35 % increased Damage while at least 5 Buried Blades are in your Presence
+Blademaster
+Liquid Emotions : Envy , Greed , Disgust
++3 to Buried Blade Limit
+Blade Capacitor
+Liquid Emotions : Disgust , Ire , Greed
+35 % increased Lightning Damage while at least 5 Buried Blades are in your Presence
+Blade Transistor
+Liquid Emotions : Greed , Ire , Disgust
+2 % increased Magnitude of Shock you inflict per Buried Blade in your Presence
+(60 — 79) % increased Damage while at least 5 Buried Blades are in your Presence
+One_Hand_Swords Desecrated Modifiers
++(1 — 3) to Buried Blade Limit
+One_Hand_Swords Desecrated Modifiers
+(86 — 99) % increased Damage while at least 5 Buried Blades are in your Presence
+Two_Hand_Swords Desecrated Modifiers
++(2 — 4) to Buried Blade Limit
+Two_Hand_Swords Desecrated Modifiers
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

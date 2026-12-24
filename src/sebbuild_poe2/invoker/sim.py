@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Literal
 
 from sebbuild_poe2.core import campaign_choices as cc_core
+from sebbuild_poe2.core import fun_comfort as _fc_mod
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
@@ -2524,6 +2525,7 @@ def resolve_endgame_skill_bar_config(
     withering_presence_prolonged: bool = False,
     use_mana_remnants: bool = False,
     mana_remnants_supports: Sequence[str] | None = None,
+    ring_original_sin: bool = False,
 ) -> dict:
     """Single source of truth for Endgame skill bar, utility supports, and Spirit host bindings.
 
@@ -2957,7 +2959,17 @@ def resolve_endgame_skill_bar_config(
             else (
                 ["Rapid Attacks II", "Close Combat II", "Efficiency II"]
                 if _boss_mode_norm == "chayula_decay_bv_wb"
-                else ["Rapid Attacks II", "Close Combat II", "Elemental Armament II", "Ice Bite II", "Efficiency II"]
+                else (
+                    ["Rapid Attacks II", "Close Combat II", "Chaos Attunement", "Fork", "Efficiency II"]
+                    if ring_original_sin
+                    else [
+                        "Rapid Attacks II",
+                        "Close Combat II",
+                        "Elemental Armament II",
+                        "Ice Bite II",
+                        "Efficiency II",
+                    ]
+                )
             )
         )
         skill_entries.append(("Whirling Blades", wb_sups))
@@ -4873,41 +4885,42 @@ BLADE_VORTEX_AD_TABLE: dict[int, float] = {
     35: 0.34,
 }
 BLADE_VORTEX_MAX_HITS_TABLE: dict[int, float] = {
-    1: 5.0,
-    2: 5.0,
-    3: 5.0,
-    4: 5.0,
-    5: 5.0,
-    6: 5.0,
-    7: 6.0,
-    8: 6.0,
-    9: 6.0,
-    10: 6.0,
-    11: 6.0,
-    12: 6.0,
-    13: 7.0,
-    14: 7.0,
-    15: 7.0,
-    16: 7.0,
-    17: 7.0,
-    18: 7.0,
-    19: 8.0,
-    20: 8.0,
-    21: 8.0,
-    22: 8.0,
-    23: 8.0,
-    24: 8.0,
-    25: 9.0,
-    26: 9.0,
-    27: 9.0,
-    28: 9.0,
-    29: 9.0,
-    30: 9.0,
-    31: 10.0,
-    32: 10.0,
-    33: 10.0,
-    34: 10.0,
-    35: 10.0,
+    # PoE2 1.0.1 (`Blade_Vortex.txt`): Blades last +1 additional hit at all levels (7..9 at Lv11..20, 10 at Lv25..30, 11 at Lv31..35).
+    1: 6.0,
+    2: 6.0,
+    3: 6.0,
+    4: 6.0,
+    5: 6.0,
+    6: 6.0,
+    7: 7.0,
+    8: 7.0,
+    9: 7.0,
+    10: 7.0,
+    11: 7.0,
+    12: 7.0,
+    13: 8.0,
+    14: 8.0,
+    15: 8.0,
+    16: 8.0,
+    17: 8.0,
+    18: 8.0,
+    19: 9.0,
+    20: 9.0,
+    21: 9.0,
+    22: 9.0,
+    23: 9.0,
+    24: 9.0,
+    25: 10.0,
+    26: 10.0,
+    27: 10.0,
+    28: 10.0,
+    29: 10.0,
+    30: 10.0,
+    31: 11.0,
+    32: 11.0,
+    33: 11.0,
+    34: 11.0,
+    35: 11.0,
 }
 BLADE_VORTEX_MANA_S_TABLE: dict[int, float] = {
     lv: round(mpm / 60.0, 4)
@@ -5105,41 +5118,42 @@ SHADOW_EXTRACTION_AD_TABLE: dict[int, float] = {
     35: 3.89,
 }
 SHADOW_EXTRACTION_BACKSTAB_AD_TABLE: dict[int, float] = {
-    1: 0.90,
-    2: 0.99,
-    3: 1.09,
-    4: 1.19,
-    5: 1.28,
-    6: 1.38,
-    7: 1.47,
-    8: 1.56,
-    9: 1.64,
-    10: 1.72,
-    11: 1.81,
-    12: 1.90,
-    13: 1.99,
-    14: 2.09,
-    15: 2.20,
-    16: 2.31,
-    17: 2.42,
-    18: 2.55,
-    19: 2.67,
-    20: 2.81,
-    21: 2.95,
-    22: 3.09,
-    23: 3.25,
-    24: 3.41,
-    25: 3.58,
-    26: 3.76,
-    27: 3.95,
-    28: 4.15,
-    29: 4.35,
-    30: 4.57,
-    31: 4.80,
-    32: 5.04,
-    33: 5.29,
-    34: 5.56,
-    35: 5.84,
+    # PoE2 1.0.1 (`Shadow_Extraction.txt`): Backstab deals 197%..374% of attack damage at Lv7..20 (up from 147%..281%).
+    1: 1.20,
+    2: 1.32,
+    3: 1.46,
+    4: 1.58,
+    5: 1.70,
+    6: 1.84,
+    7: 1.97,
+    8: 2.08,
+    9: 2.19,
+    10: 2.30,
+    11: 2.41,
+    12: 2.53,
+    13: 2.66,
+    14: 2.79,
+    15: 2.93,
+    16: 3.08,
+    17: 3.23,
+    18: 3.39,
+    19: 3.56,
+    20: 3.74,
+    21: 3.93,
+    22: 4.13,
+    23: 4.33,
+    24: 4.55,
+    25: 4.78,
+    26: 5.02,
+    27: 5.27,
+    28: 5.53,
+    29: 5.81,
+    30: 6.10,
+    31: 6.40,
+    32: 6.72,
+    33: 7.06,
+    34: 7.41,
+    35: 7.78,
 }
 SHADOW_EXTRACTION_MANA_TABLE: dict[int, float] = {
     1: 12.0,
@@ -5994,7 +6008,7 @@ def eval_v7_build(
     if eff_clear_mode == "blade_of_night":
         raw_bon_sups = list(
             bon_supports_override
-            if bon_supports_override is not None
+            if bon_supports_override
             else DEFAULT_BON_SUPPORTS_BY_TIER.get(tier, DEFAULT_BON_SUPPORTS_BY_TIER["late"])
         )
         # Mirror `resolve_endgame_skill_bar_config`'s Frozen Spite substitution BEFORE building `bon_sp`
@@ -6572,6 +6586,7 @@ def eval_v7_build(
             withering_presence_prolonged=bool(withering_presence_prolonged),
             use_mana_remnants=bool(use_mana_remnants),
             mana_remnants_supports=mana_remnants_supports,
+            ring_original_sin=bool(ring_original_sin),
         )
         _herald_res_eff_add = float(agg.get("herald_res_eff", 0.0))
         _ks_more_eff = (0.50 if has_lord_wilds_ks else 1.0) * (0.80 if has_trusted_kinship_ks else 1.0)
@@ -9482,10 +9497,14 @@ def eval_v7_build(
     _wb_boss_dt = (1.0 / max(0.5, mh["aps"]) + 0.60) / _wb_as_mult
     _wb_base_mana = WHIRLING_BLADES_MANA_TABLE[_wb_lv]
     _wb_has_eff2 = "Efficiency II" in _wb_sups_set
-    # Exact GGPK mana multipliers: Close Combat II (`sup_dex.lua:1345`: 1.20), Elemental Armament II (`sup_str.lua:3173`: 1.20);
+    # Exact GGPK mana multipliers: Close Combat II (`sup_dex.lua:1345`: 1.20), Elemental Armament II (`sup_str.lua:3173`: 1.20),
+    # Chaos Attunement (`sup_int.lua:1707`: 1.20), Fork (`sup_dex.lua`: 1.10);
     # Ice Bite II (`sup_int.lua:5724`) and Rapid Attacks II (`sup_dex.lua:4643`) have NO manaMultiplier (1.0x).
-    _wb_cost_mult_prod = (1.20 if "Close Combat II" in _wb_sups_set else 1.0) * (
-        1.20 if "Elemental Armament II" in _wb_sups_set else 1.0
+    _wb_cost_mult_prod = (
+        (1.20 if "Close Combat II" in _wb_sups_set else 1.0)
+        * (1.20 if "Elemental Armament II" in _wb_sups_set else 1.0)
+        * (1.20 if "Chaos Attunement" in _wb_sups_set else 1.0)
+        * (1.10 if "Fork" in _wb_sups_set else 1.0)
     )
     _wb_cost = max(
         1.0,
@@ -9507,14 +9526,20 @@ def eval_v7_build(
     # Support-derived multipliers ONLY (Close Combat II +25% boss / +15% clear close-range; Ele Arm II +25% Ele share;
     # zero multiplier when socketed only with Rapid Attacks II!).
     _wb_tot_base_dmg = sum(0.5 * (base_min_map[dt] + base_max_map[dt]) for dt in mech.DAMAGE_TYPES)
-    _wb_ele_base_share = sum(0.5 * (base_min_map[dt] + base_max_map[dt]) for dt in ("fire", "cold", "lightning")) / max(
-        1e-9, _wb_tot_base_dmg
+    # In PoE2 1.0+, conversion occurs BEFORE `% more` modifiers: under Original Sin (100% Ele -> Chaos),
+    # final Elemental share is 0.0 so Elemental Armament II grants 0% damage!
+    _wb_ele_base_share = (
+        0.0
+        if ring_original_sin
+        else sum(0.5 * (base_min_map[dt] + base_max_map[dt]) for dt in ("fire", "cold", "lightning"))
+        / max(1e-9, _wb_tot_base_dmg)
     )
     _wb_cc_boss = 1.25 if "Close Combat II" in _wb_sups_set else 1.0
     _wb_cc_clear = 1.15 if "Close Combat II" in _wb_sups_set else 1.0
     _wb_ea_mult = (1.0 + 0.25 * _wb_ele_base_share) if "Elemental Armament II" in _wb_sups_set else 1.0
-    _wb_sup_more_boss = _wb_cc_boss * _wb_ea_mult
-    _wb_sup_more_clear = _wb_cc_clear * _wb_ea_mult
+    _wb_chaos_att_mult = (1.0 + 0.20 * _impale_chaos_mit_boss) if "Chaos Attunement" in _wb_sups_set else 1.0
+    _wb_sup_more_boss = _wb_cc_boss * _wb_ea_mult * _wb_chaos_att_mult
+    _wb_sup_more_clear = _wb_cc_clear * _wb_ea_mult * _wb_chaos_att_mult
     _wb_impale_more = _wb_cc_boss * (
         1.25 if ("Elemental Armament II" in _wb_sups_set and _legacy_winters_bite_on) else 1.0
     )
@@ -12822,7 +12847,24 @@ def eval_v7_build(
         ("white", 1.0, 1.0, -2.45, -2.55),
         ("white", 1.0, 1.0, 2.55, -2.65),
     )
+    _EXPEDITION_PACK_TEMPLATE: tuple[tuple[str, float, float, float, float], ...] = (
+        # Dense 10-enemy Expedition wave (NO Pinnacle boss — 2 tough Rares + 4 Magics + 4 Runic Soldiers = 42.0x base HP,
+        # scaled by shared `_fc_mod.EXPEDITION_CLEAR_HP_MULT` = 4.0x + 1.75x Armour + 50% Ele / 30% Chaos Res).
+        ("rare", 12.0, 4.0, -0.70, 0.35),
+        ("rare", 12.0, 4.0, 0.85, -0.35),
+        ("magic", 2.5, 2.0, -1.45, 0.85),
+        ("magic", 2.5, 2.0, 1.45, 0.85),
+        ("magic", 2.5, 2.0, -1.25, -1.05),
+        ("magic", 2.5, 2.0, 1.25, -1.05),
+        ("white", 2.0, 1.5, 0.00, 1.25),
+        ("white", 2.0, 1.5, 0.00, -1.25),
+        ("white", 2.0, 1.5, -2.05, 0.00),
+        ("white", 2.0, 1.5, 2.05, 0.00),
+    )
     _PACK_TOTAL_HP = sum(r_hp for _, r_hp, _, _, _ in _PACK_TEMPLATE) * cl_mon_life
+    _EXPEDITION_PACK_TOTAL_HP = (
+        sum(r_hp for _, r_hp, _, _, _ in _EXPEDITION_PACK_TEMPLATE) * cl_mon_life * _fc_mod.EXPEDITION_CLEAR_HP_MULT
+    )
     _SHADE_ECHO_DELAY_S = 0.06
     _REMNANT_CONSERVATIVE_PICKUP_RATE = 0.50
     _REMNANT_MAX_COLLECT_PER_PACK = 2.0
@@ -13447,6 +13489,7 @@ def eval_v7_build(
             and (not record_shared_ledgers or (cl_mana.now_t == 0.0 and cl_mana.total_spent == 0.0))
             and (_inv_accel._load_combat_accel() is not None)
         ):
+            _tmpl_total_hp = sum(float(r_hp) for _, r_hp, _, _, _ in template) * float(cl_mon_life)
             _pt_arr, _pt_n = _inv_accel.pack_enemy_template(template)
             _pinp = _inv_accel.PackClearInput(
                 n_tmpl=_pt_n,
@@ -13466,7 +13509,7 @@ def eval_v7_build(
                 entry_dist_m=float(entry_dist_m),
                 hp_scale=float(hp_scale),
                 freeze_threshold_scale=float(freeze_threshold_scale),
-                pack_total_hp=float(_PACK_TOTAL_HP),
+                pack_total_hp=float(_tmpl_total_hp),
                 cl_mon_life=float(cl_mon_life),
                 cl_ail_th=float(cl_ail_th),
                 cl_poise_th=float(cl_poise_th),
@@ -13726,7 +13769,7 @@ def eval_v7_build(
             _pres = _inv_accel.run_pack_clear_cpp(
                 _pinp,
                 ho_chayula_active=bool(ho_chayula_active),
-                pack_total_hp=float(_PACK_TOTAL_HP),
+                pack_total_hp=float(_tmpl_total_hp),
                 hp_scale=float(hp_scale),
                 cl_mana=cl_mana if record_shared_ledgers else None,
                 paid_casts=paid_casts if record_shared_ledgers else None,
@@ -14846,7 +14889,8 @@ def eval_v7_build(
                                     _apply_dmg(e, bv_hits * _bv_blade_hit_clear, "primary")
                                     if meas:
                                         m_cap_bv_clear += before_hp_bv - e["hp"]
-                                    wear_per_blade += 1.50 * strike_dt * (1.0 if e["rarity"] == "rare" else 0.35)
+                                    # PoE2 1.0.1 (`Blade_Vortex.txt`): Blades disintegrate 85% slower vs Normal & Magic enemies (0.15x).
+                                    wear_per_blade += 1.50 * strike_dt * (1.0 if e["rarity"] == "rare" else 0.15)
                             if wear_per_blade > 0.0:
                                 bv_blades_dur = [d - wear_per_blade for d in bv_blades_dur if d - wear_per_blade > 1e-9]
                     if _mz_hit_clear > 0.0:
@@ -15719,8 +15763,9 @@ def eval_v7_build(
                         break
 
             prev_remnants_dropped = pack_remnants_dropped
+            _tmpl_total_hp_py = sum(float(r_hp) for _, r_hp, _, _, _ in template) * float(cl_mon_life)
             rem_hp = sum(e["hp"] for e in enemies)
-            cleared_hp_frac = max(0.0, min(1.0, 1.0 - rem_hp / max(1.0, _PACK_TOTAL_HP * hp_scale)))
+            cleared_hp_frac = max(0.0, min(1.0, 1.0 - rem_hp / max(1.0, _tmpl_total_hp_py * hp_scale)))
             pack_cleared = rem_hp <= 1e-6
             pack_actual_t = max(1e-6, t_cur - pack_start_t)
             pack_eff_t = pack_actual_t if pack_cleared else (pack_actual_t / max(0.05, cleared_hp_frac))
@@ -16052,6 +16097,51 @@ def eval_v7_build(
     clear_dps = (
         ((_PACK_TOTAL_HP / max(1e-6, mixed_eff_pack_t)) * min(1.0, mixed_cleared_hp_frac / 0.05))
         if (float(cl_std["cap_tot"]) + float(cl_spread["cap_tot"]) + float(cl_scattered["cap_tot"])) > 1e-6
+        else 0.0
+    )
+
+    # Shared PoE2 Expedition Clearing axis (NO Pinnacle bosses — dense wave of 4.0x HP, 1.75x Armour,
+    # 75% Ele Res, 50% Chaos Res Runic/Magic/Rare monsters, identical toughness profile to MAA!).
+    # `_compute_sa_hit_pos` returns `(total, cold, fire_mit, light, phys_post_mit, p_crit, chaos, fire_pre_mit)`.
+    _exp_h75, _exp_c75, _, _, _exp_p75, _, _exp_ch75, _ = _compute_sa_hit_pos(
+        True, False, False, False, 0.0, 0.0, 1.0, 0.0, _fc_mod.EXPEDITION_CLEAR_ELE_RES, False, True, False, 1.0, False
+    )
+    _exp_h25, _exp_c25, _, _, _exp_p25, _, _exp_ch25, _ = _compute_sa_hit_pos(
+        True, False, False, False, 0.0, 0.0, 1.0, 0.0, 0.25, False, True, False, 1.0, False
+    )
+    _exp_ar_adj = 0.0
+    if _exp_p75 > 0.0:
+        _p_ord_m = max(0.10, 1.0 - mech.enemy_armour_reduction(clear_mon_armour, max(1.0, _exp_p75)))
+        _p_exp_m = max(
+            0.10,
+            1.0
+            - mech.enemy_armour_reduction(clear_mon_armour * _fc_mod.EXPEDITION_CLEAR_ARMOUR_MULT, max(1.0, _exp_p75)),
+        )
+        _exp_ar_adj = _exp_p75 * (1.0 - _p_exp_m / _p_ord_m)
+    _exp_ch_adj = 0.0
+    if _exp_ch75 > 0.0 and g.get("enemy_chaos_res_zero", 0.0) <= 0.0:
+        _ch_ord_m = max(0.10, 1.0 - float(mon82.chaos_res))
+        _ch_exp_m = max(0.10, 1.0 - _fc_mod.EXPEDITION_CLEAR_CHAOS_RES)
+        _exp_ch_adj = _exp_ch75 * max(0.0, 1.0 - _ch_exp_m / _ch_ord_m)
+    _exp_mit_ratio = (
+        max(0.15, min(1.25, (_exp_h75 - _exp_ar_adj - _exp_ch_adj) / max(1e-9, _exp_h25))) if _exp_h25 > 1e-9 else 1.0
+    )
+    _exp_cold_mit_ratio = max(0.15, min(1.25, _exp_c75 / max(1e-9, _exp_c25))) if _exp_c25 > 1e-9 else _exp_mit_ratio
+    cl_expedition = _run_pack_ttk_clear_sim(
+        1.00,
+        record_shared_ledgers=False,
+        hp_scale=_fc_mod.EXPEDITION_CLEAR_HP_MULT / _exp_mit_ratio,
+        freeze_threshold_scale=_fc_mod.EXPEDITION_CLEAR_HP_MULT / _exp_cold_mit_ratio,
+        template=_EXPEDITION_PACK_TEMPLATE,
+    )
+    expedition_pack_ttk_s = round(float(cl_expedition["eff_dur"]) / 4.0, 3)
+    _exp_cleared_hp_frac = 1.0 - float(cl_expedition["surviving_hp_frac"])
+    expedition_clear_dps = (
+        (
+            (_EXPEDITION_PACK_TOTAL_HP / max(1e-6, float(cl_expedition["eff_dur"]) / 4.0))
+            * min(1.0, _exp_cleared_hp_frac / 0.05)
+        )
+        if float(cl_expedition["cap_tot"]) > 1e-6
         else 0.0
     )
 
@@ -17120,6 +17210,7 @@ def eval_v7_build(
             "def_score": round(def_score, 4),
             "sustained_boss_dps": int(mech.lua_round(sustained_boss_dps)),
             "clear_uncond_dps": int(mech.lua_round(clear_dps)),
+            "expedition_clear_dps": int(mech.lua_round(expedition_clear_dps)),
             "defenses": {
                 "pool": pool,
                 "ehp_combat": int(mech.lua_round(def_combat.phys_ehp * low_life_dr_ehp_mult)),
@@ -17638,6 +17729,8 @@ def eval_v7_build(
             "bon_lv": bon_lv if eff_clear_mode == "blade_of_night" else None,
             "bon_quality": bon_q_eff,
             "clear_dps": int(mech.lua_round(clear_dps)),
+            "expedition_clear_dps": int(mech.lua_round(expedition_clear_dps)),
+            "expedition_pack_ttk_s": expedition_pack_ttk_s,
             "clear_standard_dps": int(mech.lua_round(clear_standard_dps)),
             "clear_spread_dps": int(mech.lua_round(clear_spread_dps)),
             "clear_scattered_dps": int(mech.lua_round(clear_scattered_dps)),

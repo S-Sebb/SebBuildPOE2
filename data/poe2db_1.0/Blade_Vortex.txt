@@ -1,7 +1,40 @@
-Blade_Vortex - PoE2DB, Path of Exile Wiki us
+Blade Vortex - PoE2DB, Path of Exile Wiki us
 Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
 Blade Vortex SkillGemBladeVortex
-Supported By /234
+Supported By /233
 Microtransactions /1
 SkillGemBladeVortex ">
 Blade Vortex
@@ -19,9 +52,8 @@ Extraction
 Hits one Impaled target per Attack time to create a blade
 Removes an Impale from a Corpse instead if no target was Hit
 Cannot Impale
-While Dual Wielding , both weapons hit with
-30 % more attack speed
-Modifers to Attack speed also affect this skill's cost
+30 % more attack speed while Dual Wielding
+Other modifiers to Attack speed also affect this Skill's cost
 Extraction radius is 6 metres
 Modifiers to number of Impales Extracted also apply to number of Impales removed from Corpses
 attack is not melee override [1]
@@ -36,7 +68,7 @@ channel start lock cancelling scales with attack speed [1]
 impale explosion use alternate audio [1]
 is area damage [1]
 main channelling action sustains every % of attack time [1025]
-movement speed +% final while performing action [-70]
+movement speed +% final while performing action [-35]
 movement speed acceleration +% per second while performing action [160]
 movement speed while performing action locked duration % [50]
 Additional Effects From Quality:
@@ -48,8 +80,8 @@ Blade radius is 0.7 metres
 Blade orbit radius is 1.5 metres
 Blades orbit you every 540 seconds
 Maximum 50 non-weapon blades
-Non-weapon blades disintegrate after (6 — 8) Hits
-Blades disintegrate 65 % slower against
+Non-weapon blades disintegrate after (7 — 9) Hits
+Blades disintegrate 85 % slower against
 Normal and Magic monsters
 Blades vanish if you create no blades for 30 seconds
 active skill base tertiary area of effect radius [13]
@@ -73,9 +105,12 @@ display statset hide usage stats [1]
 impale explosion use alternate audio [1]
 is area damage [1]
 main channelling action sustains every % of attack time [1025]
-movement speed +% final while performing action [-70]
+movement speed +% final while performing action [-35]
 movement speed acceleration +% per second while performing action [160]
 movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
++(0 — 2) Hits before disintegrating
+blade vortex damage +% final per additional impale extracted [0,30]
 Enhanced Blades
 Blades Extracted from Poisoned targets Poison on
 Hit , with 500 % more Magnitude
@@ -91,9 +126,9 @@ active skill base tertiary area of effect radius [13]
 active skill hits have a fresh source frame index [1]
 attack is not melee override [1]
 base skill show average damage instead of dps [1]
-blade vortex blade hits vs normal and magic monsters use +% durability [-65]
+blade vortex blade hits vs normal and magic monsters use +% durability [-85]
 blade vortex blade rotation degrees per second [540]
-blade vortex maximum number of hits per blade [6,8]
+blade vortex maximum number of hits per blade [7,9]
 blade vortex number of segments [50]
 blade vortex remove up to X impale stacks from corpses [1]
 can perform skill while moving [1]
@@ -110,10 +145,14 @@ display statset hide usage stats [1]
 impale explosion use alternate audio [1]
 is area damage [1]
 main channelling action sustains every % of attack time [1025]
-movement speed +% final while performing action [-70]
+movement speed +% final while performing action [-35]
 movement speed acceleration +% per second while performing action [160]
 movement speed while performing action locked duration % [50]
 skill specific stat description mode [1]
+Additional Effects From Quality:
+blade vortex maximum number of hits per blade [0,2]
+Blades deal (0 — 30) % more damage for each additional
+Impale Extracted to create them
 Skills can be managed in the Skills Panel.
 Show hidden stats
 Recommended Support Gems /5
@@ -139,7 +178,7 @@ Dex
 Mana
 Base Damage
 Extraction
-Non-weapon blades disintegrate after 5 Hits
+Non-weapon blades disintegrate after 6 Hits
 11
 41
 41
@@ -147,7 +186,7 @@ Non-weapon blades disintegrate after 5 Hits
 13
 15%
 15%
-6
+7
 12
 46
 46
@@ -155,7 +194,7 @@ Non-weapon blades disintegrate after 5 Hits
 14
 16%
 16%
-6
+7
 13
 52
 51
@@ -163,7 +202,7 @@ Non-weapon blades disintegrate after 5 Hits
 15
 16%
 16%
-7
+8
 14
 58
 57
@@ -171,7 +210,7 @@ Non-weapon blades disintegrate after 5 Hits
 17
 17%
 17%
-7
+8
 15
 64
 62
@@ -179,7 +218,7 @@ Non-weapon blades disintegrate after 5 Hits
 18
 18%
 18%
-7
+8
 16
 66
 64
@@ -187,7 +226,7 @@ Non-weapon blades disintegrate after 5 Hits
 20
 18%
 18%
-7
+8
 17
 72
 70
@@ -195,7 +234,7 @@ Non-weapon blades disintegrate after 5 Hits
 22
 19%
 19%
-7
+8
 18
 78
 75
@@ -203,7 +242,7 @@ Non-weapon blades disintegrate after 5 Hits
 23
 20%
 20%
-7
+8
 19
 84
 80
@@ -211,7 +250,7 @@ Non-weapon blades disintegrate after 5 Hits
 25
 20%
 20%
-8
+9
 20
 90
 86
@@ -219,107 +258,109 @@ Non-weapon blades disintegrate after 5 Hits
 27
 21%
 21%
-8
+9
 21
 29
 22%
 22%
-8
+9
 22
 32
 23%
 23%
-8
+9
 23
 34
 23%
 23%
-8
+9
 24
 37
 24%
 24%
-8
+9
 25
 39
 25%
 25%
-9
+10
 26
 42
 26%
 26%
-9
+10
 27
 45
 27%
 27%
-9
+10
 28
 49
 27%
 27%
-9
+10
 29
 52
 28%
 28%
-9
+10
 30
 56
 29%
 29%
-9
+10
 31
 60
 30%
 30%
-10
+11
 32
 64
 31%
 31%
-10
+11
 33
 68
 32%
 32%
-10
+11
 34
 73
 33%
 33%
-10
+11
 35
 77
 34%
 34%
-10
+11
 36
 83
 36%
 36%
-10
+11
 37
 88
 37%
 37%
-11
+12
 38
 94
 38%
 38%
-11
+12
 39
 100
 39%
 39%
-11
+12
 40
 106
 41%
 41%
-11
+12
+Acronym
+Hit , Channelling , Chaos damage , Lightning damage , Attack speed , Corpses , Poison , Modifiers , Gain , Magnitude , Hits , Electrocution
 Id
 BladeVortex
 BaseType
@@ -334,417 +375,903 @@ ItemType
 Metadata/Items/Gems/SkillGemBladeVortex
 ActiveSkillsCode
 blade_vortex
-Version history /1
+Version history /4
 Version
 Changes
+1.0.1
+* Blade Vortex ’s Movement Speed Penalty while channeling is now 35% (from 70%).
+* Blade Vortex ’s Blades now last an additional hit before disintegrating at all levels and disintegrate 85% slower against Normal and Magic Enemies (previously 65% slower), meaning they last more than twice as many hits against weaker enemies.
+1.0.0C
+* Fixed a client crash that could occur with Blade Vortex while playing in a party.
+1.0.0B
+* Fixed a client crash that could occur with Blade Vortex when using some Weapon Skin microtransactions.
 1.0.0
 - New Skill: Blade Vortex .
-Supported By /234
-Fire Attunement Tier: 1
+Supported By /233
+Fire Attunement
+Tier: 1
 Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
-Efficiency I Tier: 1
+Blade Vortex
+Efficiency I
+Tier: 1
 Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Efficiency II Tier: 4 (Item Level 45)
+Blade Vortex
+Efficiency II
+Tier: 4 (Item Level 45)
 Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
-Knockback Tier: 3 (Item Level 33)
+Blade Vortex
+Knockback
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to Knock Back targets.
-Life Leech I Tier: 2 (Item Level 16)
+Blade Vortex
+Life Leech I
+Tier: 2 (Item Level 16)
 Supports Attacks that Hit , causing their Physical damage to Leech Life.
-Life Leech II Tier: 3 (Item Level 33)
+Blade Vortex
+Life Leech II
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing their Physical damage to Leech Life.
-Life Leech III Tier: 5 (Item Level 55)
+Blade Vortex
+Life Leech III
+Tier: 5 (Item Level 55)
 Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
-Fire Penetration II Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
-Bleed I Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Bleed II Supports any Skill that Hits , giving it a chance to inflict Bleeding .
-Bleed III Supports any Skill that Hits , causing it to inflict Bleeding .
-Bleed IV Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
-Immolate Tier: 3 (Item Level 33)
+Blade Vortex
+Fire Penetration II
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Blade Vortex
+Bleed I
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Blade Vortex
+Bleed II
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Blade Vortex
+Bleed III
+Supports any Skill that Hits , causing it to inflict Bleeding .
+Blade Vortex
+Bleed IV
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Blade Vortex
+Immolate
+Tier: 3 (Item Level 33)
 Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
-Brutality I Tier: 1
+Blade Vortex
+Brutality I
+Tier: 1
 Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Brutality II Tier: 2 (Item Level 16)
+Blade Vortex
+Brutality II
+Tier: 2 (Item Level 16)
 Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Pure Brutality Tier: 5 (Item Level 55)
+Blade Vortex
+Pure Brutality
+Tier: 5 (Item Level 55)
 Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
-Lifetap Tier: 2 (Item Level 16)
+Blade Vortex
+Lifetap
+Tier: 2 (Item Level 16)
 Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
-Atalui's Bloodletting Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
-Execute I Tier: 1
+Blade Vortex
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Blade Vortex
+Execute I
+Tier: 1
 Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Execute II Tier: 4 (Item Level 45)
+Blade Vortex
+Execute II
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
-Execute III Tier: 5 (Item Level 55)
+Blade Vortex
+Execute III
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
-Compressed Duration I Tier: 1
+Blade Vortex
+Compressed Duration I
+Tier: 1
 Supports any Skill with a duration, making that duration shorter.
-Compressed Duration II Tier: 3 (Item Level 33)
+Blade Vortex
+Compressed Duration II
+Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration shorter.
-Prolonged Duration I Tier: 1
+Blade Vortex
+Prolonged Duration I
+Tier: 1
 Supports any Skill with a duration, making that duration longer.
-Prolonged Duration II Tier: 3 (Item Level 33)
+Blade Vortex
+Prolonged Duration II
+Tier: 3 (Item Level 33)
 Supports any Skill with a duration, making that duration longer.
-Ignite I Tier: 1
+Blade Vortex
+Ignite I
+Tier: 1
 Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Ignite II Tier: 3 (Item Level 33)
+Blade Vortex
+Ignite II
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Ignite III Tier: 5 (Item Level 55)
+Blade Vortex
+Ignite III
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
-Searing Flame I Tier: 2 (Item Level 16)
+Blade Vortex
+Searing Flame I
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Searing Flame II Tier: 3 (Item Level 33)
+Blade Vortex
+Searing Flame II
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Searing Flame III Tier: 4 (Item Level 45)
+Blade Vortex
+Searing Flame III
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
-Eternal Flame I Tier: 1
+Blade Vortex
+Eternal Flame I
+Tier: 1
 Supports any Skill that Hits , causing its Ignites to last longer.
-Eternal Flame II Tier: 3 (Item Level 33)
+Blade Vortex
+Eternal Flame II
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing its Ignites to last longer.
-Inferno Tier: 4 (Item Level 45)
+Blade Vortex
+Inferno
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
-Exploit Weakness Tier: 2 (Item Level 16)
+Blade Vortex
+Exploit Weakness
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Combustion Tier: 3 (Item Level 33)
+Blade Vortex
+Combustion
+Tier: 3 (Item Level 33)
 Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
-Stun I Tier: 2 (Item Level 16)
+Blade Vortex
+Stun I
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing it to build up Stun more quickly.
-Stun II Tier: 4 (Item Level 45)
+Blade Vortex
+Stun II
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to build up Stun more quickly.
-Relentless Stun Tier: 5 (Item Level 55)
+Blade Vortex
+Relentless Stun
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
-Break Endurance Tier: 2 (Item Level 16)
+Blade Vortex
+Break Endurance
+Tier: 2 (Item Level 16)
 Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
-Armour Demolisher I Tier: 1
+Blade Vortex
+Armour Demolisher I
+Tier: 1
 Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Armour Demolisher II Tier: 3 (Item Level 33)
+Blade Vortex
+Armour Demolisher II
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
-Rageforged I Tier: 4 (Item Level 45)
+Blade Vortex
+Rageforged I
+Tier: 4 (Item Level 45)
 Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
-Rageforged II Tier: 5 (Item Level 55)
+Blade Vortex
+Rageforged II
+Tier: 5 (Item Level 55)
 Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
-Armour Explosion Tier: 1
+Blade Vortex
+Armour Explosion
+Tier: 1
 Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
-Armour Implosion Tier: 3 (Item Level 33)
+Blade Vortex
+Armour Implosion
+Tier: 3 (Item Level 33)
 Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
-Fire Exposure Tier: 4 (Item Level 45)
+Blade Vortex
+Fire Exposure
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
-Deep Cuts I Tier: 3 (Item Level 33)
+Blade Vortex
+Deep Cuts I
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Deep Cuts II Tier: 5 (Item Level 55)
+Blade Vortex
+Deep Cuts II
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
-Compound Fracture Tier: 3 (Item Level 33)
+Blade Vortex
+Compound Fracture
+Tier: 3 (Item Level 33)
 Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
-Armour Break II Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Armour Break III Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
-Elemental Armament I Tier: 1
+Blade Vortex
+Armour Break II
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Blade Vortex
+Armour Break III
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Blade Vortex
+Elemental Armament I
+Tier: 1
 Supports Attacks that Hit , causing them to deal more Elemental damage.
-Elemental Armament II Tier: 2 (Item Level 16)
+Blade Vortex
+Elemental Armament II
+Tier: 2 (Item Level 16)
 Supports Attacks that Hit , causing them to deal more Elemental damage.
-Elemental Confluence Tier: 5 (Item Level 55)
+Blade Vortex
+Elemental Confluence
+Tier: 5 (Item Level 55)
 Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
-Heft Tier: 5 (Item Level 55)
+Blade Vortex
+Heft
+Tier: 5 (Item Level 55)
 Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
-Steadfast I Tier: 1
+Blade Vortex
+Steadfast I
+Tier: 1
 Supports Channelling Skills you use yourself, granting you higher Stun Threshold while Channelling them.
-Steadfast II Tier: 3 (Item Level 33)
+Blade Vortex
+Steadfast II
+Tier: 3 (Item Level 33)
 Supports Channelling Skills you use yourself, granting you higher Stun Threshold and Ailment Threshold while Channelling them.
-Rusted Spikes Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
-Concoct I Tier: 2 (Item Level 16)
+Blade Vortex
+Rusted Spikes
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Blade Vortex
+Concoct I
+Tier: 2 (Item Level 16)
 Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
-Concoct II Tier: 4 (Item Level 45)
+Blade Vortex
+Concoct II
+Tier: 4 (Item Level 45)
 Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
-Defy I Tier: 2 (Item Level 16)
+Blade Vortex
+Defy I
+Tier: 2 (Item Level 16)
 Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
-Defy II Tier: 5 (Item Level 55)
+Blade Vortex
+Defy II
+Tier: 5 (Item Level 55)
 Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
-Haemocrystals Tier: 2 (Item Level 16)
+Blade Vortex
+Haemocrystals
+Tier: 2 (Item Level 16)
 Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
-Dauntless Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
-Incision Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
-Stoicism I Tier: 3 (Item Level 33)
+Blade Vortex
+Dauntless
+Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Blade Vortex
+Incision
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Blade Vortex
+Stoicism I
+Tier: 3 (Item Level 33)
 Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
-Stoicism II Tier: 5 (Item Level 55)
+Blade Vortex
+Stoicism II
+Tier: 5 (Item Level 55)
 Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
-Enduring Impact I Tier: 1
+Blade Vortex
+Enduring Impact I
+Tier: 1
 Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Enduring Impact II Tier: 4 (Item Level 45)
+Blade Vortex
+Enduring Impact II
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
-Xoph's Pyre Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
-Uul-Netol's Embrace Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
-Uhtred's Exodus Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
-Uhtred's Omen Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
-Uhtred's Augury Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
-Amanamu's Tithe Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
-Zerphi's Infamy Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+Blade Vortex
+Xoph's Pyre
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Blade Vortex
+Uul-Netol's Embrace
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Blade Vortex
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Blade Vortex
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Blade Vortex
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Blade Vortex
+Amanamu's Tithe
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Blade Vortex
+Zerphi's Infamy
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
 increased area of effect.
-Deadly Resolve Tier: 3 (Item Level 33)
+Blade Vortex
+Deadly Resolve
+Tier: 3 (Item Level 33)
 Supports Channelling Skills you use yourself. While Channelling Supported Skills, periodically gain stages of Deadly Resolve. Expend a stage of Deadly Resolve when a target Hits you to Trigger a deadly slash towards that target.
-Overpowering Fury Tier: 3 (Item Level 33)
+Blade Vortex
+Overpowering Fury
+Tier: 3 (Item Level 33)
 Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
-Open Wound Tier: 1
+Blade Vortex
+Open Wound
+Tier: 1
 Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
-Open Wound II Tier: 5 (Item Level 55)
+Blade Vortex
+Open Wound II
+Tier: 5 (Item Level 55)
 Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
-Gouge Tier: 2 (Item Level 16)
+Blade Vortex
+Gouge
+Tier: 2 (Item Level 16)
 Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
-Sevira's Devotion Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
-Breaking Pin Tier: 1
+Blade Vortex
+Sevira's Devotion
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Blade Vortex
+Breaking Pin
+Tier: 1
 Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
-Inner Rage Tier: 5 (Item Level 55)
+Blade Vortex
+Inner Rage
+Tier: 5 (Item Level 55)
 Supports Attacks , causing them to grant Rage when Consuming Darkness .
-Rapid Attacks I Tier: 1
+Blade Vortex
+Rapid Attacks I
+Tier: 1
 Supports Attacks , causing them to Attack faster.
-Rapid Attacks II Tier: 4 (Item Level 45)
+Blade Vortex
+Rapid Attacks II
+Tier: 4 (Item Level 45)
 Supports Attacks , causing them to Attack faster.
-Heightened Accuracy I Tier: 1
+Blade Vortex
+Heightened Accuracy I
+Tier: 1
 Supports Attacks that Hit , causing them to gain Accuracy .
-Heightened Accuracy II Tier: 3 (Item Level 33)
+Blade Vortex
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
-Lightning Attunement Tier: 1
+Blade Vortex
+Lightning Attunement
+Tier: 1
 Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
-Surprise Attack Tier: 2 (Item Level 16)
+Blade Vortex
+Surprise Attack
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
-Blinding Potency Tier: 5 (Item Level 55)
+Blade Vortex
+Blinding Potency
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
-Shock Tier: 1
+Blade Vortex
+Shock
+Tier: 1
 Supports any Skill that Hits , making it more likely to Shock .
-Poison I Supports any Skill that Hits , giving it a chance to Poison targets.
-Poison II Supports any Skill that Hits , giving it a chance to Poison targets.
-Poison III Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
-Maim Tier: 2 (Item Level 16)
+Blade Vortex
+Poison I
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Blade Vortex
+Poison II
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Blade Vortex
+Poison III
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Blade Vortex
+Maim
+Tier: 2 (Item Level 16)
 Supports Attacks that Hit , causing them to Maim targets.
-Lasting Shock Tier: 2 (Item Level 16)
+Blade Vortex
+Lasting Shock
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
-Momentum Tier: 2 (Item Level 16)
+Blade Vortex
+Momentum
+Tier: 2 (Item Level 16)
 Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
-Close Combat I Tier: 3 (Item Level 33)
+Blade Vortex
+Close Combat I
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
-Close Combat II Tier: 5 (Item Level 55)
+Blade Vortex
+Close Combat II
+Tier: 5 (Item Level 55)
 Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
-Overamplification Tier: 4 (Item Level 45)
+Blade Vortex
+Overamplification
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
-Neural Overload Tier: 3 (Item Level 33)
+Blade Vortex
+Neural Overload
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
-Corrosion Tier: 1
+Blade Vortex
+Corrosion
+Tier: 1
 Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
-Bursting Plague Tier: 2 (Item Level 16)
+Blade Vortex
+Bursting Plague
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
-Electrocute Tier: 2 (Item Level 16)
+Blade Vortex
+Electrocute
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
-Eonyr's Thunder Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
-Lockdown Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
-Pin Tier: 1
+Blade Vortex
+Eonyr's Thunder
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Blade Vortex
+Lockdown
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Blade Vortex
+Pin
+Tier: 1
 Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
-Pin II Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
-Pin III Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
-Bounty Tier: 2 (Item Level 16)
+Blade Vortex
+Pin II
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Blade Vortex
+Pin III
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Blade Vortex
+Bounty
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
-Bounty II Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
-Mana Bounty Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
-Life Bounty Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
-Life Drain Tier: 1
+Blade Vortex
+Bounty II
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Blade Vortex
+Mana Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Blade Vortex
+Life Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Blade Vortex
+Life Drain
+Tier: 1
 Supports any Skill that Hits , causing you to recover Life when it Culls a target.
-Soul Drain Tier: 3 (Item Level 33)
+Blade Vortex
+Soul Drain
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
-Innervate Tier: 1
+Blade Vortex
+Innervate
+Tier: 1
 Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
-Escalating Poison Tier: 1
+Blade Vortex
+Escalating Poison
+Tier: 1
 Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
-Lightning Exposure Tier: 4 (Item Level 45)
+Blade Vortex
+Lightning Exposure
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
-Deadly Poison I Tier: 2 (Item Level 16)
+Blade Vortex
+Deadly Poison I
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
-Deadly Poison II Tier: 4 (Item Level 45)
+Blade Vortex
+Deadly Poison II
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
-Swift Affliction I Tier: 1
+Blade Vortex
+Swift Affliction I
+Tier: 1
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
-Swift Affliction II Tier: 3 (Item Level 33)
+Blade Vortex
+Swift Affliction II
+Tier: 3 (Item Level 33)
 Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
-Acute Affliction Tier: 5 (Item Level 55)
+Blade Vortex
+Acute Affliction
+Tier: 5 (Item Level 55)
 Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
-Slow Potency Tier: 1
+Blade Vortex
+Slow Potency
+Tier: 1
 Supports any Skill, causing Slows it inflicts to be more powerful.
-Culling Strike I Tier: 4 (Item Level 45)
+Blade Vortex
+Culling Strike I
+Tier: 4 (Item Level 45)
 Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
-Culling Strike II Tier: 5 (Item Level 55)
+Blade Vortex
+Culling Strike II
+Tier: 5 (Item Level 55)
 Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
-Longshot I Tier: 2 (Item Level 16)
+Blade Vortex
+Longshot I
+Tier: 2 (Item Level 16)
 Supports Attacks that Hit , causing them to deal more damage from farther away.
-Longshot II Tier: 3 (Item Level 33)
+Blade Vortex
+Longshot II
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing them to deal more damage from farther away.
-Break Posture Tier: 3 (Item Level 33)
+Blade Vortex
+Break Posture
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
-Ferocity Supports Skills that you use yourself. Supported Skills will consume a Frenzy Charge on use if possible, and will gain significant Skill Speed if they do, but cannot generate Frenzy Charges . Cannot Support Skills which already consume Frenzy Charges .
-Cadence Tier: 2 (Item Level 16)
+Blade Vortex
+Cadence
+Tier: 2 (Item Level 16)
 Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
-Malady Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
-Overextend Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
-Overreach Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
-Commiserate Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
-Blindside Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
-Hit and Run Tier: 4 (Item Level 45)
+Blade Vortex
+Malady
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Blade Vortex
+Overextend
+Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
+Blade Vortex
+Overreach
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Blade Vortex
+Commiserate
+Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Blade Vortex
+Blindside
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Blade Vortex
+Hit and Run
+Tier: 4 (Item Level 45)
 Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed . Cannot Support Skills which have a Cooldown or an existing Usage Condition .
-Frenzied Riposte Tier: 2 (Item Level 16)
+Blade Vortex
+Frenzied Riposte
+Tier: 2 (Item Level 16)
 Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
-Impale Tier: 4 (Item Level 45)
+Blade Vortex
+Impale
+Tier: 4 (Item Level 45)
 Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
-Admixture Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
-Charge Inhibitor Tier: 2 (Item Level 16)
+Blade Vortex
+Admixture
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Blade Vortex
+Charge Inhibitor
+Tier: 2 (Item Level 16)
 Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
-Frozen Spite Tier: 2 (Item Level 16)
+Blade Vortex
+Frozen Spite
+Tier: 2 (Item Level 16)
 Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
-Durability I Tier: 2 (Item Level 16)
+Blade Vortex
+Durability I
+Tier: 2 (Item Level 16)
 Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
-Tul's Stillness Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
-Rakiata's Flow Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
-Rigwald's Ferocity Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
-Tacati's Ire Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
-Garukhan's Resolve Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
-Arakaali's Lust Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
-Overchannel Tier: 2 (Item Level 16)
+Blade Vortex
+Tul's Stillness
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Blade Vortex
+Rakiata's Flow
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Blade Vortex
+Rigwald's Ferocity
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Blade Vortex
+Tacati's Ire
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Blade Vortex
+Garukhan's Resolve
+Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
+Blade Vortex
+Arakaali's Lust
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Blade Vortex
+Overchannel
+Tier: 2 (Item Level 16)
 Supports Channelling Skills. Channelling a Supported Skill for long enough causes it to deal more damage. Using a non- Channelling Skill immediately after you finish Channelling Empowers that Skill with the same bonus.
-Durability II Tier: 4 (Item Level 45)
+Blade Vortex
+Durability II
+Tier: 4 (Item Level 45)
 Supports Skills which create objects that are destroyed after a set number of Hits , allowing for them to last for additional Hits . Cannot Support Skills used by Minions .
-Amplification Tier: 2 (Item Level 16)
+Blade Vortex
+Amplification
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , making its Shocks more effective.
-Dismember I Tier: 1
+Blade Vortex
+Dismember I
+Tier: 1
 Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
-Dismember II Tier: 3 (Item Level 33)
+Blade Vortex
+Dismember II
+Tier: 3 (Item Level 33)
 Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
-Sitting Duck Tier: 3 (Item Level 33)
+Blade Vortex
+Sitting Duck
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
-Excision Tier: 3 (Item Level 33)
+Blade Vortex
+Excision
+Tier: 3 (Item Level 33)
 Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
-Cold Attunement Tier: 1
+Blade Vortex
+Cold Attunement
+Tier: 1
 Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
-Magnified Area I Tier: 1
+Blade Vortex
+Magnified Area I
+Tier: 1
 Supports any Skill with an area of effect, making it larger.
-Magnified Area II Tier: 3 (Item Level 33)
+Blade Vortex
+Magnified Area II
+Tier: 3 (Item Level 33)
 Supports any Skill with an area of effect, making it larger.
-Supercritical Tier: 3 (Item Level 33)
+Blade Vortex
+Supercritical
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
-Mana Leech Tier: 2 (Item Level 16)
+Blade Vortex
+Mana Leech
+Tier: 2 (Item Level 16)
 Supports Attacks that Hit , causing their Physical damage to Leech Mana.
-Oisín's Oath Supports any Skill that Hits , causing it to Leech Mana based on [Elementaldamage|Elemental] damage instead of Physical damage.
-Chaos Attunement Tier: 3 (Item Level 33)
+Blade Vortex
+Oisín's Oath
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Blade Vortex
+Chaos Attunement
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
-Concentrated Area Tier: 1
+Blade Vortex
+Concentrated Area
+Tier: 1
 Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
-Ice Bite I Tier: 1
+Blade Vortex
+Ice Bite I
+Tier: 1
 Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
-Ice Bite II Tier: 3 (Item Level 33)
+Blade Vortex
+Ice Bite II
+Tier: 3 (Item Level 33)
 Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
-Bhatair's Vengeance Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
-Freeze Tier: 2 (Item Level 16)
+Blade Vortex
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Blade Vortex
+Freeze
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , making it more effective at Freezing targets.
-Elemental Focus Tier: 3 (Item Level 33)
-Supports any Skill that Hits , causing it to deal more [Elementaldamage|Elemental damage] but be unable to inflict Elemental Ailments .
-Wildfire Tier: 2 (Item Level 16)
+Blade Vortex
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments .
+Blade Vortex
+Wildfire
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
-Withering Touch Tier: 1
+Blade Vortex
+Withering Touch
+Tier: 1
 Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
-Frost Nexus Tier: 2 (Item Level 16)
+Blade Vortex
+Frost Nexus
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
-Shock Siphon Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
-Shock Conduction I Tier: 2 (Item Level 16)
+Blade Vortex
+Shock Siphon
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Blade Vortex
+Shock Conduction I
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
-Shock Conduction II Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
-Deep Freeze Tier: 1
+Blade Vortex
+Shock Conduction II
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Blade Vortex
+Deep Freeze
+Tier: 1
 Supports any Skill that Hits , causing Freeze it inflicts to last longer.
-Pinpoint Critical Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
-Frostfire Tier: 3 (Item Level 33)
+Blade Vortex
+Pinpoint Critical
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Blade Vortex
+Frostfire
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
-Stormfire Tier: 3 (Item Level 33)
+Blade Vortex
+Stormfire
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
-Biting Frost I Tier: 3 (Item Level 33)
+Blade Vortex
+Biting Frost I
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
-Biting Frost II Tier: 5 (Item Level 55)
+Blade Vortex
+Biting Frost II
+Tier: 5 (Item Level 55)
 Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
-Hourglass Tier: 1
+Blade Vortex
+Hourglass
+Tier: 1
 Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
-Fiery Death Tier: 2 (Item Level 16)
+Blade Vortex
+Fiery Death
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
-Mana Flare Tier: 2 (Item Level 16)
+Blade Vortex
+Mana Flare
+Tier: 2 (Item Level 16)
 Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
-Find Weakness Tier: 1
+Blade Vortex
+Find Weakness
+Tier: 1
 Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
-Minion Pact I Tier: 1
+Blade Vortex
+Minion Pact I
+Tier: 1
 Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
-Minion Pact II Tier: 4 (Item Level 45)
+Blade Vortex
+Minion Pact II
+Tier: 4 (Item Level 45)
 Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
-Cold Exposure Tier: 4 (Item Level 45)
+Blade Vortex
+Cold Exposure
+Tier: 4 (Item Level 45)
 Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
-Physical Mastery Tier: 5 (Item Level 55)
+Blade Vortex
+Physical Mastery
+Tier: 5 (Item Level 55)
 Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
-Potent Exposure Tier: 2 (Item Level 16)
+Blade Vortex
+Potent Exposure
+Tier: 2 (Item Level 16)
 Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
-Rising Tempest Tier: 2 (Item Level 16)
+Blade Vortex
+Rising Tempest
+Tier: 2 (Item Level 16)
 Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
-Expanse Tier: 1
+Blade Vortex
+Expanse
+Tier: 1
 Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
-Excise Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
-Execrate Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
-Bone Shrapnel Tier: 2 (Item Level 16)
-Derange Tier: 4 (Item Level 45)
+Blade Vortex
+Excise
+Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Vortex
+Execrate
+Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Blade Vortex
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Blade Vortex
+Derange
+Tier: 4 (Item Level 45)
 Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
-Profanity Tier: 1
+Blade Vortex
+Profanity
+Tier: 1
 Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Pervasive Profanity Tier: 5 (Item Level 55)
+Blade Vortex
+Pervasive Profanity
+Tier: 5 (Item Level 55)
 Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
-Burgeon I Tier: 1
+Blade Vortex
+Burgeon I
+Tier: 1
 Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
-Burgeon II Tier: 4 (Item Level 45)
+Blade Vortex
+Burgeon II
+Tier: 4 (Item Level 45)
 Supports Channelling Skills you use yourself, causing them to deal more damage the longer they have been Channelled .
-Verglas Tier: 3 (Item Level 33)
+Blade Vortex
+Verglas
+Tier: 3 (Item Level 33)
 Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
-Embitter Tier: 2 (Item Level 16)
+Blade Vortex
+Embitter
+Tier: 2 (Item Level 16)
 Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
-Ambrosia I Tier: 2 (Item Level 16)
+Blade Vortex
+Ambrosia I
+Tier: 2 (Item Level 16)
 Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
-Ambrosia II Tier: 3 (Item Level 33)
+Blade Vortex
+Ambrosia II
+Tier: 3 (Item Level 33)
 Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
-Crackling Barrier Supports Channelling Skills. While Channelling Supported Skills, you gain Lightning Thorns based off of your maximum Mana.
-Volatility Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
-Catharsis Disabled, does nothing.
-Static Shocks Tier: 3 (Item Level 33)
+Blade Vortex
+Crackling Barrier
+Supports Channelling Skills. While Channelling Supported Skills, you gain Lightning Thorns based off of your maximum Mana.
+Blade Vortex
+Volatility
+Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Blade Vortex
+Catharsis
+Disabled, does nothing.
+Blade Vortex
+Static Shocks
+Tier: 3 (Item Level 33)
 Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
-Grounding Rod Tier: 3 (Item Level 33)
+Blade Vortex
+Grounding Rod
+Tier: 3 (Item Level 33)
 Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
-Living Lightning I Tier: 2 (Item Level 16)
+Blade Vortex
+Living Lightning I
+Tier: 2 (Item Level 16)
 Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
-Living Lightning II Tier: 4 (Item Level 45)
+Blade Vortex
+Living Lightning II
+Tier: 4 (Item Level 45)
 Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
-Electromagnetism Tier: 3 (Item Level 33)
+Blade Vortex
+Electromagnetism
+Tier: 3 (Item Level 33)
 Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
-Esh's Radiance Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
-Varashta's Blessing Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
-Thrill of the Kill I Tier: 1
+Blade Vortex
+Esh's Radiance
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Blade Vortex
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Blade Vortex
+Thrill of the Kill I
+Tier: 1
 Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
-Thrill of the Kill II Tier: 3 (Item Level 33)
+Blade Vortex
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
 Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
-Coursing Current Tier: 1
+Blade Vortex
+Coursing Current
+Tier: 1
 Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
-Brittle Armour Tier: 3 (Item Level 33)
+Blade Vortex
+Brittle Armour
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
-Practical Magic Tier: 3 (Item Level 33)
+Blade Vortex
+Practical Magic
+Tier: 3 (Item Level 33)
 Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Practical Magic II Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
-Blazing Critical Tier: 4 (Item Level 45)
+Blade Vortex
+Practical Magic II
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Blade Vortex
+Blazing Critical
+Tier: 4 (Item Level 45)
 Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
-Elemental Penetration Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
-Pinned Tier: 2 (Item Level 16)
+Blade Vortex
+Elemental Penetration
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Blade Vortex
+Pinned
+Tier: 2 (Item Level 16)
 Supports any Skill that Hits , causing any Pin it inflicts to last longer.
-Reprieve Tier: 3 (Item Level 33)
+Blade Vortex
+Reprieve
+Tier: 3 (Item Level 33)
 Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
-Prolonged Electrocution Tier: 3 (Item Level 33)
+Blade Vortex
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
 Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
-Sevira's Malice Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Blade Vortex
+Sevira's Malice
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Blade Vortex
 Darktongue's Reproach
-Vorana's Siege Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
-Mórrigan's Insight Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
-Concussive Runes Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
-Runic Extraction Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
-Scouring Flame Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Blade Vortex
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Blade Vortex
+Mórrigan's Insight
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Blade Vortex
+Concussive Runes
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Blade Vortex
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Blade Vortex
+Scouring Flame
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Blade Vortex
 Microtransactions /1
 Edit
 Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

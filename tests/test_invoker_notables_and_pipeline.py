@@ -172,6 +172,17 @@ def test_non_grace_ee_with_rare_garb_spirit_and_solar_amulet_legal() -> None:
     assert res["offense"]["ee_boss_dps"] > 0
     # Strictly rejected when combined with Lead me through Grace!
     trial_grace = copy.deepcopy(pack["late"])
+    asc_grace = next(
+        a for a in opt.get_monk_ascendancies(include_all_monk=False) if a["asc_overrides"].get("use_grace")
+    )
+    opt.apply_ascendancy_to_record(
+        trial_grace,
+        asc_grace["key"],
+        asc_grace["asc_overrides"],
+        asc_nodes=asc_grace["asc_nodes"],
+        ascendancy="invoker",
+    )
+    trial_grace["herald_mode"] = "ice"
     trial_grace["body_mode_override"] = "rare_garb_spirit"
     assert (
         opt._eval_endgame_record_on_tmap(trial_grace, "late", travel_map=None, detailed=False, skip_diagnostics=True)

@@ -21,6 +21,12 @@ def _load_late_fixture():
     data = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     late = copy.deepcopy(data["late"])
     late["clear_skill_mode"] = "cyclone"
+    late["searched_supports"] = {
+        **late["searched_supports"],
+        "Cyclone": [
+            s if s != "Pure Brutality" else "Close Combat II" for s in late["searched_supports"].get("Cyclone", ())
+        ],
+    }
     late["gear_spec"] = {**late["gear_spec"], "use_ws3_greentusk": False}
     late.setdefault("manual_actions", {}).setdefault("rotation_flags", {}).update(
         {"use_ws3_greentusk": False, "use_rending_dash": True, "use_blood_rage": False}

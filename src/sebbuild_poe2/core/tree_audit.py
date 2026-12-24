@@ -520,6 +520,7 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "zealots_oath_es_regen": 14.0,
     "vaal_pact_overleech": 20.0,
     "mana_cost_eff": 1.3,
+    "mana_cost_eff_low_mana": 0.40,
     "mark_mana_cost_eff": 0.25,
     "cost_efficiency": 1.4,
     "attack_cost_efficiency": 1.4,
@@ -584,6 +585,8 @@ _UTILITY_KEY_WEIGHT: dict[str, float] = {
     "move_speed": 3.0,
     "ms_penalty_red": 1.2,
     "fire_ms_penalty_red": 0.60,
+    "cold_ms_penalty_red": 0.60,
+    "light_ms_penalty_red": 0.60,
     "ignore_armour_ms_penalty": 10.0,
     "collect_remnants_on_stealth_break": 12.0,
     "grants_life_remnants": 12.0,
@@ -789,6 +792,7 @@ _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "flask_mana_rec_active_charm": 0.30,
     "mana_flask_low_charges_per_s": 10.0,
     "mana_cost_converted_to_life_if_life_flask_recent": 0.20,
+    "mana_cost_eff_low_mana": 0.40,
 }
 
 _CONDITIONAL_UTILITY_KEY_WEIGHT: dict[str, float] = {

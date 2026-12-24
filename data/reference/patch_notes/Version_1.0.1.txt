@@ -1,0 +1,318 @@
+Source URL: https://poe2db.tw/us/Version_1.0.1
+Fetched: 2026-12-24T01:57:00Z
+
+1.0.1 Patch Notes
+New Items
+New Support: Toxic Residue.
+New Support: Scattered Fragments.
+Enabled the Unique Mace Goldshaper to drop.
+Enabled the Unique Crossbow Gatecrasher to drop.
+Enabled the Unique Talisman Zalatl's Ire to drop.
+Conquerors of Wraeclast Improvements
+Added the Bat Idol, a new Hunting Grounds reward.
+Added two new Amulets:
+New Amulet: Enriched Crimson Amulet.
+New Amulet: Enriched Bloodstone Amulet.
+Added a number of Sanguar themed monster mods.
+Added Shield, Foci and Buckler modifiers for the Bloodvial of Eldra.
+The Crimson Wildwood has had a visual overhaul and is now inhabited by Sanguar Monsters.
+Sanguar Rogue Exiles are now visually distinct from regular Rogue Exiles.
+Sanguar Rogue Exiles now spawn with a Sanguar Monster mod.
+Sanguar Essences have had a number of improvements:
+Visuals have been overhauled.
+Monsters from these essences are now stronger but more rewarding.
+2 Sanguar exclusive essences have been added:
+New Essence: Essence of the Sanguar.
+New Essence: Bloodbound Essence.
+Sanguar Summoning Circles have been visually improved.
+Bosses spawned by a Sanguar Summoning Circle will now spawn with a Sanguar Monster Modifier.
+Made a number of adjustments to the Sevira, Sovereign of Silas fight:
+She now drops the correct quality and quantity of loot. (Matching the amount of other Pinnacle Boss Fights).
+She now has 50% more Life. (Matching the amount of other Pinnacle Boss Fights).
+A number of her skills now apply Corrupted Blood.
+The damage of her spammable melee attacks have been reduced and the damage of her other abilities has been increased.
+Players now have unlimited revives and you can no longer pause during the fight (Matches the behavior of other pinnacle fights).
+The helmet modifier which grants "Shrine Buffs you gain become Vampiric Shrine Buffs" has had the Vampiric Shrine Buffs adjusted to better match the power of the mod it was replacing. For example the Seeking Shrine & Enlightning Shrine are now replaced with Romira's Soul Shrine (Souleater).
+2 new Vampiric Shrines have been added:
+Romira's Swarming Shrine
+Romira's Reaping Shrine
+Vampiric Shrines have also received general visual effects improvements.
+Added a minimap icon for thrones in capturable Castles on the endgame map.
+Reduced the amount of power required and consumed when running maps using the Commanders in Conquerors of Wraeclast.
+Reduced the movement speed of the Goblin Drummer unit.
+The Jade Spearwoman unit now attacks from range.
+Commanders that stop running maps due to not being able to run the next map in the queue (for example, due to not having enough troops) will now automatically start running the next map if they become able to do so.
+Warlords in Conquerors of Wraeclast may now only be Beckoned in T15+ maps.
+A button to reattempt Conquerors Battles will now appear when your army is dead. This button will return you to the start of a Battle with all of your troops. Previously players could do this by respawning at checkpoint. The button is to make this behavior clearer.
+Fixed a bug where the Forgemaster Challenge items were not updated with Sanguar Resin, Sanguar Thread, or Sanguar Oil.
+Fixed a bug causing some leagues to have fewer than 100 capturable Castles on the endgame map.
+Fixed a bug where Rathmire Castle was not scaling required army power or map tier correctly.
+Skill Changes
+The mana costs of various Crossbow skills have been reduced:
+Fragmentation Rounds reduced by approximately 10%.
+Ice Shards reduced by approximately 33%.
+Rapid Shot reduced by approximately 50%.
+Galvanic Rounds reduced by approximately 62%.
+Armour Piercing Rounds reduced by approximately 59%.
+Shockburst Shards reduced by approximately 20%.
+Added a visual indicator to crossbow ammo skill icons to indicate their passive reload progress.
+Streamlined Rounds Support no longer has a Mana Cost Multiplier (previously 120%).
+Skills that create Molten Fissures now have Aftershocks deal 40% Less Damage (previously 70% Less).
+Significantly shortened the minimum Channel time and the time after the Skill ends before you are able to take other actions for Cyclone.
+Ancestrally Boosted skills now spawn spirits using the same behaviour as Echoing Strikes, reducing cases where a spirit spawns in a location where they cannot hit any targets.
+Herald of Plague now Spreads Poison on enemies you kill to 3-5 enemies at gem levels 8-20 (previously 1 enemy).
+Contagion now Spreads Poison to 3-5 enemies at gem levels 1-20 (previously 1 enemy).
+Throwing multiple traps at once now only uses a single cooldown, instead of one cooldown per trap thrown. The traps are now thrown in an arc similar to multiple projectiles rather than grouped together, with a large minimum distance between where they land. These changes are intended to allow trap builds to scale clear speed more effectively without making multiple traps an overwhelming single target damage boost. Weaver's Trap is not affected by these changes — it still uses a cooldown from each trap skill, and the traps are still thrown clustered together.
+The base limit for active traps is now 7 (previously 5).
+Traps that have rearmed now always explode immediately when triggered, rather than using trap sequencing behaviour if triggered at the same time as other traps. Rearming caused by the Infiltrator's Izaro's Prototype skill is an exception to this change.
+Concussive Trap now fires explosive projectiles on hitting an ignited target, rather than a cone of embers. Upon exploding, they cause the same damage and ignited ground as the previous behaviour. This explosion also occurs on the ignited target's location.
+Contingency Plan now grants +2 traps thrown (previously +1).
+Multitrap Support now grants +2 traps thrown (previously +1), and 20% less damage (previously 30%). It now also grants -1 to cooldown count, which can cause supported skills to be unusable if they have no cooldowns available.
+Cluster Trap's bomb projectiles can now be detonated immediately, rather than waiting until a short time before it can be detonated.
+Freezing Trap now creates an additional Ice Fragment per additional Impale extracted by the hit.
+Fire Trap now deals 160%-449% of attack damage at gem levels 5-20 (previously 158-398%).
+Poison Trap’s Gas Explosion now inflicts 100% more Flammability Magnitude.
+Detonate now triggers traps within a large radius of a target location, instead of all of your traps. It is also now a spell.
+Cobra Lash no longer removes regular poison on hit, or inflicts necrotic poison. Instead, it spreads regular poison from the first poisoned target hit to subsequent targets hit. It now gains chains upon hitting a poisoned target instead of when used from stealth, and prioritises non-poisoned enemies when chaining if it has already hit a poisoned enemy.
+Blade Vortex’s Movement Speed Penalty while channeling is now 35% (from 70%).
+Blade Vortex’s Blades now last an additional hit before disintegrating at all levels and disintegrate 85% slower against Normal and Magic Enemies (previously 65% slower), meaning they last more than twice as many hits against weaker enemies.
+Shadow Extraction's Backstab now deals 197%-374% of attack damage at gem levels 7-20 (previously 147-281%).
+The default Limit of Buried Blades is now 12 (from 10).
+Intimidates Shockwaves now have 100% more Stun Buildup (from 70%) and the number of Shockwaves now scales up with Level, now 7 at level 20 (previously 5 at all levels).
+Cyclone now deals ~28% more base Damage at all levels.
+Worldcutter now deals 15% more Damage at all levels and the Blood Pools created when Blood Enhanced now deal 40% more Damage at all levels.
+Increased the damage effectiveness scaling on Sand Disks created by Sword Slash, dealing the same damage at level 1, up to 91% damage effectiveness at level 20 (from 78%).
+Living Bomb's quality now grants 30% more Ignite Magnitude (from 20% more Flammability Magnitude).
+Passive Skill Tree Changes
+Most passives granting Flammability Magnitude at the Witch/Sorceress area of the passive tree now also have increased Fire Damage or Ignite Magnitude.
+The Breath of Fire/Ice/Lightning passive clusters now also grant increased damage of their respective elements alongside penetration.
+Added a passive cluster near the start of the Witch/Sorceress area of the passive tree with the notable "Infinite Incantation" granting: "6% increased Cast Speed per Spell Echoed recently, up to 30%".
+Added a passive cluster to the outer edge of the Witch/Sorceress passive tree area with the notable "Harmony of Elements" granting: "+1% to all Maximum Elemental Resistances" and "25% increased Exposure Effect".
+The Potent Incantation Notable Passive Skill no longer has 5% reduced Cast Speed and now has 25% increased Spell Damage (previously 30%). It now additionally has 25% increased Mana Cost Efficiency of Spells while you are on low mana.
+The Jewel socket connecting to Everlasting Infusions now also connects to Empowering Infusions.
+The "Adaptive Skin" notable passive skill now grants "+2% to Maximum Resistances of each Elemental Damage Type you have been Hit with Recently" (previously +1%).
+The "Burnout" notable passive skill now additionally has "+1 to Level of all Fire Skills".
+The "Firestarter" notable passive skill now grants "Enemies Ignited by you have -15% to Fire Resistance" (previously -5%).
+The "Flamewalker" notable passive skill now additionally has "5% reduced Movement Speed Penalty from using Fire Skills while moving".
+The "Frostwalker" notable passive skill now additionally has "5% reduced Movement Speed Penalty from using Cold Skills while moving".
+The "Stormwalker" notable passive skill now additionally has "5% reduced Movement Speed Penalty from using Lightning Skills while moving".
+Added a new notable passive skill "Explosives Expert" granting "40% increased Critical Damage Bonus with Traps" and "15% reduced Trap Detonation Time"
+The "Prospero's Pact" notable passive skill has been moved off the main trap cluster and replaced with "Explosives Expert" to offer a non-stealth related path on the main trap passive cluster. "Prospero's Pact" is now located adjacent to "Throatseeker".
+The small passive skills preceding Explosives Expert now grant "10% reduced Trap Detonation Time" (Previously Trap Cooldown Recovery speed).
+Ascendancy Changes
+Assassin
+Improved various mods found on Prospero's Coin. These changes will not affect existing items:
+Point Blank now grants 9-10% more Damage at close range (from 7-10%).
+Far Shot now grants 9-10% more Damage at long distances (from 7-10%).
+Weapon Mastery: Bombardment now grants 40-50% chance to chain (from 30-40%).
+Weapon Mastery: Bombardment now grants 15-20% chance to repeat (from 10-15%).
+Weapon Mastery: Malice now grants Ambushing Hits inflict Corrupted Blood equal to 20-30% of Damage Dealt (from 15-25).
+Weapon Mastery: Consideration now grants 8-12% increased Spirit (from 8%).
+Weapon Mastery: Pinpoint now grants 18-20% more Ignite Duration (from 15-20%).
+Lead me Through Grace now grants 12-15% increased Spirit (from 10-15%).
+Lurk in the Shadows now grants 5-7 Maximum Darkness (previously 4 to 5).
+Grasp of the Void now grants 25-30% increased Cooldown Recovery Speed (from 20-30%).
+Weapon Mastery: Consideration now grants 13-15% base block chance (from 8-10%).
+Endless Munitions now grants 50% Surpassing Chance to fire an additional Projectile (from 40-50%).
+Called Shots now grants 35-40% increased Mark Effect (from 25-30%).
+Thrilling Chase now grants 20-25% chance to double the effect of Frenzy Charges (from 15-20%).
+Sustainable Practices now grants 25-30% of Evasion Rating also grants Elemental Damage Reduction (from 15-20%).
+Relentless Pursuit now grants 35-50% reduced effect of slows on you (from 25-40%).
+Running Assault now grants 15-20% reduced Movement Speed Penalty while Moving (from 10 to 15%).
+Altered Flesh now grants 8-10% of Physical Damage taken as Fire Damage (from 6-10%).
+Sunder the Flesh now grants +2.5-3.5% base critical strike chance for spells (from 1.5-3).
+Vitality Siphon now grants 7-8% of Spell Damage Leeched as Life (from 5-7.5%).
+Sanguimancy now grants 50% of mana costs converted to life costs (from 30-50%).
+Whispers of the Flesh now grants 100% reduced Life Regeneration to Cursed enemies (from 50-100%).
+Grasping Wounds now grants 10-12% of Life Loss from Hits is prevented and then lost over 4 seconds (from 6-10%).
+Crimson Power now grants Maximum Life equal to 30-40% of Energy Shield on equipped Body Armour (from 15-30%).
+Sanguine Tides now grants 50-66% increased life leech (from 50%).
+Rupture the Soul now grants 10% chance for cursed enemies to explode (from 6%).
+Price of Power now grants 15-20% more Spell Damage if you consume a Power Charge (from 10-15%).
+Soulless Form now grants Regenerate Mana equal to 0.5% of maximum Life per second (from 0.33%)
+Harmony Within now grants 30-40% of Damage is removed from Mana before Life (from 15-30%).
+Unnamed Heartwood now grants 80-100% Totem Mana Cost Efficiency (from 50-100%).
+Furious Wellspring now grants 8-10 Maximum rage (from 6-10).
+Sacred Flow now grants 15-20 Spirit per Empty Charm Slot (from 12-18).
+Turning of the Seasons now grants Gain 15-18% of Damage as extra Damage of a random Element (from 10-15%).
+Force of Will now grants 12-15% increased Effect of Arcane Surge per 10% missing Mana (from 8-10%).
+Refracted Infusion now grants 50% chance for an extra Infusion (from 30-50%).
+Strike Twice now grants 40%-50% increased Shock Magnitude (from 30-40%).
+Heavy Snows now grants 40-50% increased Magnitude of Chill (from 30-40%).
+Kelari's Malediction now grants 50-60% increased Blind Effect (from 30-50%).
+Kelari's Judgement now grants 80-100% increased Stun buildup for minions (from 50-100%).
+The Fourth Teaching now grants 18-20% more Energy Shield Recharge while on Low Energy Shield (from 14-20%).
+Sacred Rituals now grants 20-25% of your current Energy Shield is added to your Armour (from 15-20%).
+Varashta's Intuition now grants 50% of Elemental Damage is taken from Mana before Life (from 30-50%).
+Precision now grants 10-12% of Accuracy Rating as Physical Damage (from 8-11%).
+Threads of Chaos now grants 15-20% increased Damage per Elemental Ailment on the enemy (from 10-15%).
+Into the Breach now grants 20-30% chance to gain an additional Remnant (from 15-25%).
+Lucid Dreaming now grants 30-35% increased Remnant Effect (from 25-35%).
+Chayula's Gift now grants 8-10% of Physical Damage taken as Chaos Damage (from 5-10%).
+Herald of the Dreamer now grants 60-70% increased Damage with Herald Skills (from 40-60%).
+Keeper of the Flame now grants 50-60% increased Companion Damage (from 40-60%).
+Grasp of the Void now grants 50-60% increased Damage with Shades (from 40-60%).
+Way of the Stonefist now grants 60-70% increased unarmed Damage (from 40-60%).
+Hollow Form now grants 20-25% Chance to gain an additional Power Charge (from 15-25%).
+I am the Thunder now grants Gain 12-15% of Damage as extra Lightning Damage (from 5-10%).
+I am the Blizzard now grants Gain 12-15% of Damage as extra Cold Damage (from 5-10%).
+Unbound Avatar now grants 40-45% increased Elemental Damage (from 20-30%).
+Protect me from Harm now grants Gain 16-20% of Evasion as extra Armour (from 12-18%).
+The Soul Springs Eternal now grants 30-40% Reservation Efficiency of Meta Skills (from 20-30%).
+Elemental Expression now grants 10-12% increased Strength/Dexterity/Intelligence (from 7-10%).
+Stone Skin now grants 20-24% more Armour from Equipped Body Armour (from 16-24%).
+Mysterious Lineage now grants 10-12% increased Maximum Life (from 4-6%).
+Crushing Impacts now grants 10-12% more Damage against Stunned enemies (from 8-10%).
+Mountain Splitter now grants 20-25% Aftershock area of effect (from 15-25%).
+Earthbreaker now grants 15-18% Surpassing Chance to Aftershock (from 10-15%).
+Anvil's Weight now grants 50-60% increased Armour Broken (from 30-40%).
+Wooden Wall now grants 10-14% damage taken from your Totem's Life before you (from 8-12%).
+Jade Heritage now grants 5% Physical Damage Reduction (from 2-4%).
+Warcaller's Bellow now deals 10-12% of Corpse Life as Physical Damage (from 5-8%).
+Manifest Weapon now grants 40-50% increased Damage while a Companion is in your Presence (from 30-50%).
+Hulking Form now grants "Hulking Form", which provides 7% increased Maximum Life, Gain 10% of Damage as Extra Physical Damage, and 10% increased Attack Area of Effect and does not stack. The previous version had technical issues and had to be replaced. Existing Items will automatically be updated.
+The unintended, hidden bonuses to Damage and Movement Speed granted by Killstreak progress from the Soul Collector Ascendancy Passive Skill have been removed. New Killstreak milestones have been added in order to partially compensate, and other milestones have been adjusted:
+New Milestone 150: Grants 30% increased Damage.
+Milestone 200 now grants Enemies in your Presence are Haunted for 4 seconds (previously 150 Milestone and previously Enemies in your Presence are Haunted).
+Milestone 350 now grants Intimidates enemies in your Presence on Kill (Previously Milestone 400).
+New Milestone 450: Grants 10% increased Movement Speed.
+Your Killstreak milestones are now saved per-instance. For example, if you reach a Killstreak milestone of 250 kills, leave the area, and then re-enter the same instance of the area, you will still have a 250 Killstreak.
+The Bloodstalker skill granted by the First Blood Ascendancy Passive Skill will now trigger Death's Dagger if your Deathtouched target was killed by someone other than you.
+All sources of Reaper's Touch stacks now have a 15 second duration (previously 10 seconds) and are refreshed on gaining more Reaper's Touch.
+Infernalist
+Improved the behaviour of the Demon Magus summoned by the Vassal of K'Tash Ascendancy Passive Skill. It can now cast eligible spells while moving (and will follow the player while doing so), and should no longer get stuck unable to use certain skills against faraway enemies.
+Infiltrator
+Target: Cadigan's Forge now only removes the base reservation of the chosen skill, rather than causing all additional reservation from socketed support gems to also be ignored.
+The Izaro's Prototype Skill no longer shares a detonation sequence with traps triggered in other ways.
+Knight
+Many improvements have been made to the Squire's behaviour. It should now use skills more intelligently, and fall back on default attacks, parry and other inherent skills less often.
+Updated the Skill description for Liberator's Chariot to remove an erroneous mention of it pushing enemies while using the Skill.
+Oracle
+The "Entwined Realities" Ascendancy Passive Skill now allows allocation of passives within a Very Large radius of allocated Keystones (previously Medium radius). This results in a similar radius to its pre-1.0 radius, though still slightly smaller.
+Ritualist
+The Queen's Procession skill granted by the Devotion to the King Ascendancy Passive Skill now deals damage based on your Weapon (previously unarmed damage), inflicts 2 Impales on hit with 200% more magnitude, self hits inflict 300% more Stun buildup on the player and has a 3.5 metre radius (previously 3).
+Stormweaver
+The Shaper of Storms and Shaper of Winter Ascendancy Passive Skills have been combined into a single node named Shaper of Storms, and connected to Heavy Snows and Strike Twice. Stormweavers who had selected either of these Passive Skills will need to re-allocate one or more of their ascendancy points.
+Unique Item Changes
+Added Verisium Upgrades to the following Unique Weapons:
+Redbeak
+Bluetongue
+Greentusk
+Edge of Confluence
+Winter's Bite
+Seske's Spoon
+Viper's Pledge
+Ancestral Arbalest
+The Runemastered upgrade for the Unique body armour Pragmatism now uses a level 65 base type.
+Added Way of the Stonefist modifiers to the Unique gloves Caged Mammoth.
+Increased the amount of Ward on the Runemastered upgrade for the Unique body armour Irongrasp by 40%.
+The Winter's Bite unique dagger can now only cause a guaranteed freeze on each enemy once.
+The change to Gloomform present in an earlier version of these patch notes has been removed. Due to the lateness of the removal, the Shadow Illusion skill will still display that it has a one-second cooldown when triggered from being hit while sprinting. However, its functionality has not actually changed, and it will still trigger with no cooldown. The now-misleading skill tooltip will be reverted in a future patch.
+Item Changes
+The values on a number of underperforming offensive jewellery modifiers have been buffed. Existing items can be updated by using a Divine Orb:
+The Searing Modifier on Rings now grants 12-14% increased Fire Damage (from 8-12).
+The Sizzling Modifier on Rings now grants 15-18% increased Fire Damage (from 13-17).
+The Blistering Modifier on Rings now grants 19-23% increased Fire Damage (from 18-22).
+The Cauterising Modifier on Rings now grants 24-28% increased Fire Damage (from 23-28).
+The Bitter Modifier on Rings now grants 12-14% increased Cold Damage (from 8-12).
+The Biting Modifier on Rings now grants 15-18% increased Cold Damage (from 13-17).
+The Alpine Modifier on Rings now grants 19-23% increased Cold Damage (from 18-22).
+The Snowy Modifier on Rings now grants 24-28% increased Cold Damage (from 23-28).
+The Charged Modifier on Rings now grants 12-14% increased Lightning Damage (from 8-12).
+The Hissing Modifier on Rings now grants 15-18% increased Lightning Damage (from 13-17).
+The Bolting Modifier on Rings now grants 19-23% increased Lightning Damage (from 18-22).
+The Coursing Modifier on Rings now grants 24-28% increased Lightning Damage (from 23-28).
+The Impure Modifier on Rings now grants 12-14% increased Chaos Damage (from 8-12).
+The Tainted Modifier on Rings now grants 15-18% increased Chaos Damage (from 13-17).
+The Clouded Modifier on Rings now grants 19-23% increased Chaos Damage (from 18-22).
+The Darkened Modifier on Rings now grants 24-28% increased Chaos Damage (from 23-28).
+The Apprentice's Modifier on Amulets now grants 14-18% increased Spell Damage (from 9-14).
+The Adept's Modifier on Amulets now grants 19-23% increased Spell Damage (from 15-20).
+The Scholar's Modifier on Amulets now grants 24-28% increased Spell Damage (from 21-26).
+The Professor's Modifier on Amulets now grants 29-34% increased Spell Damage (from 27-32).
+The Occultist's Modifier on Amulets now grants 35-41% increased Spell Damage (from 33-38).
+The Incanter's Modifier on Amulets now grants 42-48% increased Spell Damage (from 39-45).
+The Cast Speed Modifiers on Rings and Amulets now appear 25% more often.
+The increased Fire, Cold, Lightning and Chaos Damage modifiers on Rings can now roll roughly 50% more often.
+The Life Regeneration Modifiers on Rings and Amulets now appear 20% less often.
+Runeforged Exquisite Vest now grants 340 Evasion (from 187).
+Enabled two Puppet Master mods in the core Sceptre mod pool.
+Lowered the attribute requirements of level 54 Body Armours by roughly 8%.
+Atlas Passive Tree Changes
+Added an option to On the Wind to allow Azmeri Spirits to be trapped in brambles, causing them to not influence any monsters until released.
+Secrets of the Ancients Temple now also grants: Each Terraforming Research Room from defeating the Architect allows placement of an additional Restricted Room. This extra placement does not need to be used on the Terraforming Research Room if another room is more desired.
+Armaments of Evil is now a multichoice node, granting Tier 5 Rares dropped by Abyssal Monsters your choice of: 1 Desecrated Modifier, a 10% chance of 2 Desecrated Modifiers, or maximum sockets.
+Invading Citadel Bosses from Civil Contentment are no longer respawned if you die when fighting the Map Boss.
+Other Changes
+Decay on bosses is now treated as missing life for the purposes of determining their behaviours and what skills they can use.
+Improved visual effects for the supporting fire skills used in the final Act 5 boss fight.
+Added a new monster, Serrated Vermin, to the final area of the game.
+Updated The Ziggurat Refuge quick travel button icon on the world map to be distinct from the act town quick travel button
+The Mausoleum Map has been adjusted to remove the Blighted Core portion of the boss fight. The Ravaging Blightfiend can now be fought immediately.
+x% reduced Effect of Tablet Explicit Modifiers stats now round up.
+You can now hover Runes on monster health bars to see more information.
+The Expedition detonator placement button is now removed when an encounter is completed.
+Updated the Currency Stash Tab art.
+Breach music no longer plays for the entire area in regular maps inside breach biomes.
+Crawler Sentinels now visually shatter when dismembered.
+Updated the description for Refraction I Support, Refraction II Support, and Subjugation Support Gems to indicate that the effects only occur if the Supported Banner is placed. This is not a functional change.
+Updated the Skill descriptions for Tempest of the Snowy Peaks and Conduit of the Stormy Seas to better describe their behaviour with Projectiles. This is not a functional change.
+Bug Fixes
+Temporarily disabled the Spirit of the Primate from randomly spawning, until an issue with the primates it summons never vanishing can be addressed.
+Fixed a bug causing the Pyromantic Pact Prospero's Coin to not function.
+Fixed a bug where Vaal Remnant keywords could be clicked without holding the Highlight action bind.
+Fixed a bug where Azmerian Swarm and Ravenous Swarm were not counted as undamageable minions by support gems.
+Fixed a bug where Exquisite Vest was gaining Energy Shield when Runeforging.
+Fixed a bug where Archon of Chayula tornadoes would break stealth even if you used the Archon skill before entering Stealth.
+Fixed a bug where Echoing Strikes and Ancestral Boost could try to empower skills that could not be echoed, wasting the use.
+Fixed a bug where Incinerate's movement speed penalty was higher than intended.
+Fixed a bug where the Candlemaker's Incinerate skill, granted by the Candlemaker Unique gloves, was unable to gain stages.
+Fixed a bug where the Maligaro's Extraction skill was described as being level 1 when viewed from the Passive Skill screen. This was only a display bug.
+Fixed a bug where the Triggered Volatile Ice Skill from the Blueflame Bracers unique item would incorrectly show on the Skill bar.
+Fixed a bug where Keelhaul's Triggered Geyser Skill would incorrectly show on the Skill bar.
+Fixed a bug where Viper's Bite's quality bonus displayed in the Strike tab despite having no effect there. This is purely a description change.
+Fixed a bug where the Heart of Ice Skill granted by the Unique staff The Whispering Ice and the Unique amulet Pandemonius could not be supported by damage modifying support gems.
+Fixed a bug where Makoto's Cursed Blade chaos damage debuff could apply to allies.
+Fixed a bug where the camera could get stuck in hideout editing mode if you swap stash items while dragging a doodad.
+Fixed a screen flickering bug when opening or closing specific UI elements.
+Fixed a bug where Grand Mirrors in the Seepage and Mortuary maps could sometimes be inaccessible.
+Fixed a bug where Assassin's Bloodstalker skill could take a long time to trigger.
+Fixed a bug where the heal from Assassin's Bloodstalker skill was not occurring twice if you had an effect causing on-kill effects to occur twice. Death's Dagger was correctly triggering twice in this case, but the triggers are now staggered in order to be more noticeable.
+Fixed some missing effects in Arcane Isle Hideout.
+Fixed a bug where the Cataclysm Notable Passive Skill could cause Molten Fissures to aftershock more frequently than once every 4 seconds.
+Fixed a bug where the Squire would care about the Player's attributes when considering whether he could use a Skill Gem, not his own.
+Fixed a bug where players could not allocate passive skills when they had a 3rd weapon set when playing with a controller.
+Fixed a bug where Maximum Darkness could reset back to 30 when entering a new zone.
+Fixed a bug where a Squire with an Alpha's Howl would disable his own skills.
+Fixed a bug where Idle Hands could spawn puppets while the player was dead.
+Fixed a bug where MTX versions of Whirling Assault, Wind Blast and Fangs of Frost skills were not displaying their visual effects correctly.
+Fixed a bug where public stash names were getting force updated to strict currency listing formats.
+Fixed a bug where legacy trade stash item listings were getting reformatted to remove fractional values.
+Fixed a bug where Remove-Only stash tabs could be made public.
+Fixed a bug where some atlas node connections were invalid or missing.
+Fixed a bug where Undamageable minions were able to die via the Last Gasp support gem and the Pale Sovereign's Demand jewel.
+Fixed a bug where Feral players could have their weapon's damage ignored if wielding a non-martial weapon in their offhand.
+Fixed a bug that caused players who were Feral to lose their Shapeshift form immediately after using a Shapeshift Skill.
+Fixed a bug that prevented Spell Totems from using Flameblast.
+Fixed a rare bug where the Flameblasts used by Doryani, Royal Thaumaturge could visually desync from their damage.
+Fixed a bug where Sceptres with the "Bloodmarked by Komaki" Forgemark could not be Reforged.
+Fixed a bug where the Accelerated Growth skill granted by modifiers was using the stats granted by the Malignant Growth skill instead.
+Fixed a bug that was causing Ice Fragments triggered by some skills to be unable to travel a long distance, regardless of projectile speed. In cases where this bug had been affecting the base projectile spreading behaviour of a skill, compensatory changes have been made to preserve the previous base behaviour as closely as possible.
+Fixed a bug where Omen of the Blackblooded, Sovereign and Liege did not work on Swords, Traps and Daggers.
+Fixed a bug where The Last Lament's Requiem skill had infinite duration if the skill failed to swap to another ammunition skill at the end of its duration. The modifier on The Last Lament which causes you to sacrifice life to not consume the last bolt when firing no longer begins sacrificing life on the second to last bolt.
+Fixed a bug that prevented players from inspecting debuffs on an enemy when using a controller.
+Fixed a bug where the Expedition explosives tutorial showed a keyboard bind when using a controller.
+Fixed a bug where the Prairie Grand Expedition Trapped Azmeri Spirits could only be a single variety.
+Fixed a bug where the Atlas Passive “Light of the Draíocht” did not enable the Sacred Fox.
+Fixed a bug where the Conquerors of Wraeclast Army Manager window could remain open after closing the world map.
+Fixed several bugs with the Conquerors of Wraeclast castle upgrading UI showing the wrong faction and/or giving the wrong player control of the window in co-op mode.
+Fixed a bug that could prevent players from seeing the area around Castles controlled by your faction.
+Fixed a bug where using the respawn at checkpoint feature from the Foreboding Village boss arena would trap you in the instance.
+Fixed a bug where the Supplies map objective would complete on opening the first supply chest even if there were multiple in the area.
+Fixed a bug where Runeforging an item that had a mod which caused it to grant a skill would remove that skill from the item.
+Fixed a bug where Diamond jewels socketed into equipment sockets would display the icon for a Ruby jewel.
+Fixed a bug where the entrance to the Estate of the High Templar in Fallen Estates was not visible to party members in multiplayer.
+Fixed a bug that could occur when toggling the Wolf Pack skill off while you had another Pack Companion skill active.
+Fixed a bug that could cause triggering specific skills to remove the movement speed penalty of the skill you were currently performing.
+Fixed a bug which caused Spell Totem to not consume Power Charges.
+Fixed 7 client crashes.

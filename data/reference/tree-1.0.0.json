@@ -26634,7 +26634,7 @@
             "icon": "Art/2DArt/SkillIcons/passives/Oracle/OraclePassiveTreeAllocation.png",
             "isNotable": true,
             "stats": [
-                "Non-Keystone Passive Skills in Medium Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree"
+                "Non-Keystone Passive Skills in Very Large Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree"
             ],
             "group": 23,
             "orbit": 6,
@@ -37413,7 +37413,7 @@
                 "DilutedLiquidGuilt"
             ],
             "stats": [
-                "+1% to [MaximumResistances|Maximum Resistances] of each [ElementalDamage|Elemental] Damage Type you have been [Hit] with [Recently]"
+                "+2% to Maximum Resistances of each Elemental Damage Type you have been Hit with Recently"
             ],
             "group": 188,
             "orbit": 7,
@@ -74397,7 +74397,8 @@
             "icon": "Art/2DArt/SkillIcons/passives/Stormweaver/AllDamageCanShock.png",
             "isNotable": true,
             "stats": [
-                "[DamageTypes|All Damage] from [Hit|Hits] [Contributes|Contributes] to [Shock] Chance"
+                "All Damage from Hits Contributes to Chill Magnitude",
+                "All Damage from Hits Contributes to Shock Chance"
             ],
             "group": 671,
             "orbit": 5,
@@ -74406,7 +74407,8 @@
             "y": -17128.5,
             "out": [],
             "in": [
-                "7998"
+                "7998",
+                "29398"
             ],
             "ascendancyId": "Sorceress1"
         },
@@ -74431,26 +74433,6 @@
             ],
             "in": [
                 "13673"
-            ],
-            "ascendancyId": "Sorceress1"
-        },
-        "18849": {
-            "id": "AscendancySorceress1Notable8",
-            "skill": 18849,
-            "name": "Shaper of Winter",
-            "icon": "Art/2DArt/SkillIcons/passives/Stormweaver/AllDamageCanChill.png",
-            "isNotable": true,
-            "stats": [
-                "[DamageTypes|All Damage] from [Hit|Hits] [Contributes|Contributes] to [Chill] Magnitude"
-            ],
-            "group": 671,
-            "orbit": 5,
-            "orbitIndex": 2,
-            "x": -3694.01,
-            "y": -17128.5,
-            "out": [],
-            "in": [
-                "29398"
             ],
             "ascendancyId": "Sorceress1"
         },
@@ -74673,7 +74655,7 @@
             "x": -3662.4,
             "y": -17307.8,
             "out": [
-                "18849"
+                "39640"
             ],
             "in": [
                 "61985"
@@ -79375,11 +79357,13 @@
             "out": [
                 "6006",
                 "54521",
-                "55412"
+                "55412",
+                "59154"
             ],
             "in": [
                 "50104",
-                "2508"
+                "2508",
+                "59154"
             ]
         },
         "25303": {
@@ -79730,13 +79714,14 @@
         "57373": {
             "id": "ignite11",
             "skill": 57373,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Ignite Magnitude",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "keystonesInRadius": [
                 33979
             ],
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "30% increased Flammability Magnitude",
+                "10% increased Ignite Magnitude"
             ],
             "group": 766,
             "orbit": 0,
@@ -81755,10 +81740,11 @@
         "38300": {
             "id": "ignite9",
             "skill": 38300,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Ignite Magnitude",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "30% increased Flammability Magnitude",
+                "10% increased Ignite Magnitude"
             ],
             "group": 791,
             "orbit": 0,
@@ -82880,8 +82866,8 @@
                 "DilutedLiquidGuilt"
             ],
             "stats": [
-                "80% increased [Flammability] [BuffMagnitude|Magnitude]",
-                "Enemies [Ignite|Ignited] by you have -5% to Fire [Resistances|Resistance]"
+                "80% increased Flammability Magnitude",
+                "Enemies Ignited by you have -15% to Fire Resistance"
             ],
             "group": 801,
             "orbit": 2,
@@ -82930,10 +82916,11 @@
         "39716": {
             "id": "ignite7_",
             "skill": 39716,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Ignite Magnitude",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "30% increased Flammability Magnitude",
+                "10% increased Ignite Magnitude"
             ],
             "group": 801,
             "orbit": 2,
@@ -90382,7 +90369,7 @@
             "name": "Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/firedamage.png",
             "stats": [
-                "10% increased [Fire] Damage"
+                "12% increased Fire Damage"
             ],
             "group": 889,
             "orbit": 1,
@@ -90411,7 +90398,7 @@
             "name": "Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/firedamage.png",
             "stats": [
-                "10% increased [Fire] Damage"
+                "12% increased Fire Damage"
             ],
             "group": 889,
             "orbit": 2,
@@ -90464,8 +90451,9 @@
                 "DilutedLiquidGreed"
             ],
             "stats": [
-                "[Gain] 15% of Damage as Extra [Fire] Damage while on [IgnitedGround|Ignited Ground]",
-                "40% reduced [BuffMagnitude|Magnitude] of [Ignite|Ignite] on you"
+                "Gain 15% of Damage as Extra Fire Damage while on Ignited Ground",
+                "40% reduced Magnitude of Ignite on you",
+                "5% reduced Movement Speed Penalty from using Fire Skills while moving"
             ],
             "group": 889,
             "orbit": 7,
@@ -92202,7 +92190,7 @@
             "name": "Lightning Damage",
             "icon": "Art/2DArt/SkillIcons/passives/LightningDamagenode.png",
             "stats": [
-                "10% increased [Lightning] Damage"
+                "12% increased Lightning Damage"
             ],
             "group": 910,
             "orbit": 1,
@@ -92258,7 +92246,7 @@
             "name": "Lightning Damage",
             "icon": "Art/2DArt/SkillIcons/passives/LightningDamagenode.png",
             "stats": [
-                "10% increased [Lightning] Damage"
+                "12% increased Lightning Damage"
             ],
             "group": 910,
             "orbit": 2,
@@ -92284,8 +92272,9 @@
                 "ConcentratedLiquidFear"
             ],
             "stats": [
-                "[Gain] 15% of Damage as Extra [Lightning] Damage while on [ShockedGround|Shocked Ground]",
-                "40% reduced [BuffEffect|effect] of [Shock|Shock] on you"
+                "Gain 15% of Damage as Extra Lightning Damage while on Shocked Ground",
+                "5% reduced Movement Speed Penalty from using Lightning Skills while moving",
+                "40% reduced effect of Shock on you"
             ],
             "group": 910,
             "orbit": 7,
@@ -93577,8 +93566,8 @@
                 "LiquidParanoia"
             ],
             "stats": [
-                "[Gain] 8% of Damage as Extra [Fire] Damage",
-                "+20% to [Resistances|Fire Resistance]"
+                "Gain 10% of Damage as Extra Fire Damage",
+                "+20% to Fire Resistance"
             ],
             "group": 928,
             "orbit": 5,
@@ -93624,10 +93613,11 @@
         "39228": {
             "id": "fire_penetration10",
             "skill": 39228,
-            "name": "Fire Penetration",
+            "name": "Fire Penetration and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/FireDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Fire Resistance]"
+                "8% increased Fire Damage",
+                "Damage Penetrates 6% Fire Resistance"
             ],
             "group": 928,
             "orbit": 3,
@@ -93643,10 +93633,11 @@
         "62603": {
             "id": "fire_penetration11_",
             "skill": 62603,
-            "name": "Fire Penetration",
+            "name": "Fire Penetration and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/FireDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Fire Resistance]"
+                "8% increased Fire Damage",
+                "Damage Penetrates 6% Fire Resistance"
             ],
             "group": 928,
             "orbit": 3,
@@ -93698,10 +93689,11 @@
         "46300": {
             "id": "ignite1",
             "skill": 46300,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "8% increased Fire Damage",
+                "30% increased Flammability Magnitude"
             ],
             "group": 928,
             "orbit": 2,
@@ -93719,10 +93711,11 @@
         "52774": {
             "id": "ignite12",
             "skill": 52774,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "8% increased Fire Damage",
+                "30% increased Flammability Magnitude"
             ],
             "group": 928,
             "orbit": 2,
@@ -93779,10 +93772,11 @@
         "5084": {
             "id": "ignite16",
             "skill": 5084,
-            "name": "Flammability Magnitude",
+            "name": "Flammability Magnitude and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/firedamagestr.png",
             "stats": [
-                "30% increased [Flammability] [BuffMagnitude|Magnitude]"
+                "8% increased Fire Damage",
+                "30% increased Flammability Magnitude"
             ],
             "group": 928,
             "orbit": 2,
@@ -93816,7 +93810,8 @@
                 "LiquidParanoia"
             ],
             "stats": [
-                "[Ignite|Ignites] you inflict deal Damage 15% faster"
+                "+1 to Level of all Fire Skills",
+                "Ignites you inflict deal Damage 15% faster"
             ],
             "group": 928,
             "orbit": 3,
@@ -94251,7 +94246,7 @@
             "name": "Cold Damage",
             "icon": "Art/2DArt/SkillIcons/passives/colddamage.png",
             "stats": [
-                "10% increased [Cold] Damage"
+                "12% increased Cold Damage"
             ],
             "group": 932,
             "orbit": 1,
@@ -94307,7 +94302,7 @@
             "name": "Cold Damage",
             "icon": "Art/2DArt/SkillIcons/passives/colddamage.png",
             "stats": [
-                "10% increased [Cold] Damage"
+                "12% increased Cold Damage"
             ],
             "group": 932,
             "orbit": 2,
@@ -94333,8 +94328,9 @@
                 "ConcentratedLiquidSuffering"
             ],
             "stats": [
-                "[Gain] 15% of Damage as Extra [Cold] Damage while on [ChilledGround|Chilled Ground]",
-                "40% reduced Effect of [Chill|Chill] on you"
+                "Gain 15% of Damage as Extra Cold Damage while on Chilled Ground",
+                "40% reduced Effect of Chill on you",
+                "5% reduced Movement Speed Penalty from using Cold Skills while moving"
             ],
             "group": 932,
             "orbit": 7,
@@ -94922,7 +94918,8 @@
             "x": -1025.74,
             "y": -6816,
             "out": [
-                "24087"
+                "24087",
+                "8782"
             ],
             "in": []
         },
@@ -95031,8 +95028,9 @@
             ],
             "grantedIntelligence": 10,
             "stats": [
-                "Damage [Penetration|Penetrates] 15% [Resistances|Cold Resistance]",
-                "+10 to [Intelligence]"
+                "15% increased Cold Damage",
+                "Damage Penetrates 15% Cold Resistance",
+                "+10 to Intelligence"
             ],
             "group": 948,
             "orbit": 4,
@@ -95048,10 +95046,11 @@
         "32427": {
             "id": "cold_penetration5",
             "skill": 32427,
-            "name": "Cold Penetration",
+            "name": "Cold Penetration and Cold Damage",
             "icon": "Art/2DArt/SkillIcons/passives/ColdDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Cold Resistance]"
+                "8% increased Cold Damage",
+                "Damage Penetrates 6% Cold Resistance"
             ],
             "group": 948,
             "orbit": 2,
@@ -95068,10 +95067,11 @@
         "62844": {
             "id": "cold_penetration9",
             "skill": 62844,
-            "name": "Cold Penetration",
+            "name": "Cold Penetration and Cold Damage",
             "icon": "Art/2DArt/SkillIcons/passives/ColdDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Cold Resistance]"
+                "8% increased Cold Damage",
+                "Damage Penetrates 6% Cold Resistance"
             ],
             "group": 948,
             "orbit": 3,
@@ -95098,8 +95098,9 @@
             ],
             "grantedStrength": 10,
             "stats": [
-                "Damage [Penetration|Penetrates] 15% [Resistances|Fire Resistance]",
-                "+10 to [Strength]"
+                "15% increased Fire Damage",
+                "Damage Penetrates 15% Fire Resistance",
+                "+10 to Strength"
             ],
             "group": 948,
             "orbit": 4,
@@ -95116,10 +95117,11 @@
         "42127": {
             "id": "fire_penetration6",
             "skill": 42127,
-            "name": "Fire Penetration",
+            "name": "Fire Penetration and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/FireDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Fire Resistance]"
+                "8% increased Fire Damage",
+                "Damage Penetrates 6% Fire Resistance"
             ],
             "group": 948,
             "orbit": 2,
@@ -95135,10 +95137,11 @@
         "41573": {
             "id": "fire_penetration8",
             "skill": 41573,
-            "name": "Fire Penetration",
+            "name": "Fire Penetration and Fire Damage",
             "icon": "Art/2DArt/SkillIcons/passives/FireDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Fire Resistance]"
+                "8% increased Fire Damage",
+                "Damage Penetrates 6% Fire Resistance"
             ],
             "group": 948,
             "orbit": 3,
@@ -95179,10 +95182,11 @@
         "14363": {
             "id": "lightning_penetration10",
             "skill": 14363,
-            "name": "Lightning Penetration",
+            "name": "Lightning Penetration and Lightning Damage",
             "icon": "Art/2DArt/SkillIcons/passives/LightningDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Lightning Resistance]"
+                "8% increased Lightning Damage",
+                "Damage Penetrates 6% Lightning Resistance"
             ],
             "group": 948,
             "orbit": 3,
@@ -95209,8 +95213,9 @@
             ],
             "grantedDexterity": 10,
             "stats": [
-                "Damage [Penetration|Penetrates] 15% [Resistances|Lightning Resistance]",
-                "+10 to [Dexterity]"
+                "15% increased Lightning Damage",
+                "Damage Penetrates 15% Lightning Resistance",
+                "+10 to Dexterity"
             ],
             "group": 948,
             "orbit": 4,
@@ -95227,10 +95232,11 @@
         "4776": {
             "id": "lightning_penetration8",
             "skill": 4776,
-            "name": "Lightning Penetration",
+            "name": "Lightning Penetration and Lightning Damage",
             "icon": "Art/2DArt/SkillIcons/passives/LightningDamagenode.png",
             "stats": [
-                "Damage [Penetration|Penetrates] 6% [Resistances|Lightning Resistance]"
+                "8% increased Lightning Damage",
+                "Damage Penetrates 6% Lightning Resistance"
             ],
             "group": 948,
             "orbit": 2,
@@ -96013,7 +96019,8 @@
                 "13882"
             ],
             "in": [
-                "3091"
+                "3091",
+                "13511"
             ]
         },
         "10354": {
@@ -98190,8 +98197,8 @@
                 42680
             ],
             "stats": [
-                "8% increased [Cold] Damage",
-                "8% increased [Lightning] Damage"
+                "10% increased Cold Damage",
+                "10% increased Lightning Damage"
             ],
             "group": 992,
             "orbit": 7,
@@ -98261,8 +98268,8 @@
             "name": "Cold and Lightning Damage",
             "icon": "Art/2DArt/SkillIcons/passives/ColdLightningNode.png",
             "stats": [
-                "8% increased [Cold] Damage",
-                "8% increased [Lightning] Damage"
+                "10% increased Cold Damage",
+                "10% increased Lightning Damage"
             ],
             "group": 993,
             "orbit": 7,
@@ -99765,8 +99772,8 @@
                 "LiquidDisgust"
             ],
             "stats": [
-                "30% increased [Spell] Damage",
-                "5% reduced Cast Speed"
+                "25% increased Spell Damage",
+                "25% increased Mana Cost Efficiency while on Low Mana"
             ],
             "group": 1001,
             "orbit": 1,
@@ -100988,7 +100995,8 @@
                 "39037",
                 "40783",
                 "53975",
-                "58090"
+                "58090",
+                "26821"
             ],
             "in": [
                 "4456",
@@ -117935,7 +117943,9 @@
             "orbitIndex": 6,
             "x": 2771.24,
             "y": -18185.4,
-            "out": [],
+            "out": [
+                "13254"
+            ],
             "in": [
                 "47442"
             ],
@@ -160258,10 +160268,10 @@
         "33964": {
             "id": "trap10",
             "skill": 33964,
-            "name": "Trap Cooldown Recovery Rate",
+            "name": "Trap Detonation Time",
             "icon": "Art/2DArt/SkillIcons/passives/trapdamage.png",
             "stats": [
-                "10% increased [CooldownRecovery|Cooldown Recovery Rate] for throwing [Trap|Traps]"
+                "10% reduced Trap Detonation Time"
             ],
             "group": 1866,
             "orbit": 4,
@@ -160278,10 +160288,10 @@
         "64295": {
             "id": "trap11",
             "skill": 64295,
-            "name": "Trap Cooldown Recovery Rate",
+            "name": "Trap Detonation Time",
             "icon": "Art/2DArt/SkillIcons/passives/trapdamage.png",
             "stats": [
-                "10% increased [CooldownRecovery|Cooldown Recovery Rate] for throwing [Trap|Traps]"
+                "10% reduced Trap Detonation Time"
             ],
             "group": 1866,
             "orbit": 4,
@@ -160375,7 +160385,7 @@
         "27417": {
             "id": "trap18",
             "skill": 27417,
-            "name": "Prospero's Pact",
+            "name": "Explosives Expert",
             "icon": "Art/2DArt/SkillIcons/passives/trapdamage.png",
             "isNotable": true,
             "recipe": [
@@ -160384,7 +160394,8 @@
                 "LiquidEnvy"
             ],
             "stats": [
-                "[Trap|Traps] [Trigger|Triggered] by breaking [Stealth] grant bonuses to the skills they [Trigger] based on order [Trigger|Triggered]:\n•First [Trap]: 11% chance for Damage with [Hit|Hits] to be [Lucky]\n•Second [Trap]: 33% chance for Damage with [Hit|Hits] to be [Lucky]\n•Third [Trap]: 66% chance for Damage with [Hit|Hits] to be [Lucky]"
+                "15% reduced Trap Detonation Time",
+                "40% increased Critical Damage Bonus with Traps"
             ],
             "group": 1866,
             "orbit": 6,
@@ -161782,11 +161793,13 @@
             "out": [
                 "3419",
                 "15775",
-                "29959"
+                "29959",
+                "39192"
             ],
             "in": [
                 "25565",
-                "31765"
+                "31765",
+                "39192"
             ]
         },
         "46882": {
@@ -167924,9 +167937,9 @@
             ],
             "stats": [
                 "You infiltrated the forges of Kalguur, and returned with the secrets of Runeforging:",
-                "• +1 to maximum [Ward|Runic Ward] per 5 [ItemArmour|Armour] and [ItemEvasion|Evasion] on [Equipped] Body Armour",
-                "• +2 to maximum [Ward|Runic Ward] per 5 [ItemEnergyShield|Energy Shield] on [Equipped] Body Armour",
-                "• Chosen Skill has 100% increased [Ward|Runic Ward] Cost [Efficiency] and no Reservation"
+                "+1 to maximum Runic Ward per 5 Armour and Evasion on Equipped Body Armour",
+                "+2 to maximum Runic Ward per 5 Energy Shield on Equipped Body Armour",
+                "Chosen Skill has 100% increased Runic Ward Cost Efficiency and no base Reservation"
             ],
             "flavourText": [
                 "The King of Kalguur's personal forge is tended by untold hammers. Legends of what they've wrought somehow have carried across the sea."
@@ -175987,6 +176000,369 @@
                 "36365"
             ],
             "ascendancyId": "Huntress3"
+        },
+        "8618": {
+            "id": "elemental62_",
+            "skill": 8618,
+            "name": "Elemental Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/elementaldamage.dds",
+            "stats": [
+                "10% increased Elemental Damage"
+            ],
+            "group": 711,
+            "orbit": 2,
+            "orbitIndex": 4,
+            "x": -3411.64,
+            "y": -10670.08,
+            "out": [
+                "39696"
+            ],
+            "in": [
+                "59154"
+            ]
+        },
+        "9609": {
+            "id": "shadow_traps3",
+            "skill": 9609,
+            "name": "Prospero's Pact",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "Traps Triggered by breaking Stealth grant bonuses to the skills they Trigger based on order Triggered:",
+                "First Trap: 11% chance for Damage with Hits to be Lucky",
+                "Second Trap: 33% chance for Damage with Hits to be Lucky",
+                "Third Trap: 66% chance for Damage with Hits to be Lucky"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 13,
+            "x": 9551.73,
+            "y": -3942.71,
+            "out": [],
+            "in": [
+                "22031",
+                "36499",
+                "61529"
+            ],
+            "isNotable": true
+        },
+        "13254": {
+            "id": "AscendancyWitch2Small10",
+            "skill": 13254,
+            "name": "Minion Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/Bloodmage/BloodMageNode.dds",
+            "stats": [
+                "Minions deal 15% increased Damage"
+            ],
+            "group": 1268,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": -6246.9,
+            "y": -14599.36,
+            "out": [
+                "53403"
+            ],
+            "in": [
+                "65518"
+            ],
+            "ascendancyId": "Witch2"
+        },
+        "16395": {
+            "id": "elemental38",
+            "skill": 16395,
+            "name": "Harmony of Elements",
+            "icon": "Art/2DArt/SkillIcons/passives/elementaldamage.dds",
+            "stats": [
+                "+1% to all Maximum Elemental Resistances",
+                "25% increased Exposure Effect"
+            ],
+            "group": 711,
+            "orbit": 2,
+            "orbitIndex": 20,
+            "x": -3695.7,
+            "y": -10670.08,
+            "out": [
+                "49751",
+                "21855"
+            ],
+            "in": [
+                "39696"
+            ],
+            "isNotable": true
+        },
+        "21486": {
+            "id": "shadow_traps21",
+            "skill": 21486,
+            "name": "Trap Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "12% increased Trap Damage"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 5,
+            "x": 9752.59,
+            "y": -4143.57,
+            "out": [
+                "36499",
+                "39192"
+            ],
+            "in": []
+        },
+        "21855": {
+            "id": "mastery_elemental_6473",
+            "skill": 21855,
+            "name": "Elemental Mastery",
+            "icon": "Art/2DArt/SkillIcons/passives/MasteryElementalDamage.dds",
+            "stats": [],
+            "group": 711,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": -3553.67,
+            "y": -10588.08,
+            "out": [],
+            "in": [
+                "16395"
+            ]
+        },
+        "22031": {
+            "id": "shadow_traps19",
+            "skill": 22031,
+            "name": "Trap Cooldown Recovery Rate",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "10% increased Cooldown Recovery Rate for throwing Traps"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 17,
+            "x": 9435.77,
+            "y": -4058.67,
+            "out": [
+                "9609"
+            ],
+            "in": [
+                "55540"
+            ]
+        },
+        "26821": {
+            "id": "cast_speed5",
+            "skill": 26821,
+            "name": "Cast Speed",
+            "icon": "Art/2DArt/SkillIcons/passives/castspeed.dds",
+            "stats": [
+                "3% increased Cast Speed"
+            ],
+            "group": 1056,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": 262.86,
+            "y": -5393.35,
+            "out": [
+                "52548"
+            ],
+            "in": [
+                "57710",
+                "54612"
+            ]
+        },
+        "36499": {
+            "id": "shadow_traps20",
+            "skill": 36499,
+            "name": "Trap Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "12% increased Trap Damage"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 9,
+            "x": 9710.15,
+            "y": -3985.15,
+            "out": [
+                "9609"
+            ],
+            "in": [
+                "21486"
+            ]
+        },
+        "39192": {
+            "id": "shadow_traps22__",
+            "skill": 39192,
+            "name": "Trap Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "12% increased Trap Damage"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 1,
+            "x": 9636.63,
+            "y": -4259.53,
+            "out": [
+                "55540",
+                "722"
+            ],
+            "in": [
+                "722",
+                "21486"
+            ]
+        },
+        "39696": {
+            "id": "elemental63",
+            "skill": 39696,
+            "name": "Elemental Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/elementaldamage.dds",
+            "stats": [
+                "10% increased Elemental Damage"
+            ],
+            "group": 711,
+            "orbit": 2,
+            "orbitIndex": 0,
+            "x": -3553.67,
+            "y": -10752.08,
+            "out": [
+                "16395"
+            ],
+            "in": [
+                "8618"
+            ]
+        },
+        "49751": {
+            "id": "elemental48",
+            "skill": 49751,
+            "name": "Exposure Effect",
+            "icon": "Art/2DArt/SkillIcons/passives/elementaldamage.dds",
+            "stats": [
+                "15% increased Exposure Effect"
+            ],
+            "group": 711,
+            "orbit": 2,
+            "orbitIndex": 14,
+            "x": -3635.67,
+            "y": -10446.05,
+            "out": [
+                "59154"
+            ],
+            "in": [
+                "16395"
+            ]
+        },
+        "52548": {
+            "id": "cast_speed7",
+            "skill": 52548,
+            "name": "Echoed Spell Area of Effect",
+            "icon": "Art/2DArt/SkillIcons/passives/castspeed.dds",
+            "stats": [
+                "Echoed Spells have 8% increased Area of Effect"
+            ],
+            "group": 1077,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": 486.2,
+            "y": -5047.75,
+            "out": [
+                "64037"
+            ],
+            "in": [
+                "26821"
+            ]
+        },
+        "54612": {
+            "id": "cast_speed6",
+            "skill": 54612,
+            "name": "Cast Speed",
+            "icon": "Art/2DArt/SkillIcons/passives/castspeed.dds",
+            "stats": [
+                "3% increased Cast Speed"
+            ],
+            "group": 1100,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": 677.63,
+            "y": -5393.0,
+            "out": [
+                "64037",
+                "26821"
+            ],
+            "in": []
+        },
+        "55540": {
+            "id": "shadow_traps18",
+            "skill": 55540,
+            "name": "Trap Cooldown Recovery Rate",
+            "icon": "Art/2DArt/SkillIcons/passives/trapdamage.dds",
+            "stats": [
+                "10% increased Cooldown Recovery Rate for throwing Traps"
+            ],
+            "group": 1876,
+            "orbit": 2,
+            "orbitIndex": 21,
+            "x": 9478.21,
+            "y": -4217.09,
+            "out": [
+                "22031"
+            ],
+            "in": [
+                "39192"
+            ]
+        },
+        "59154": {
+            "id": "elemental64",
+            "skill": 59154,
+            "name": "Elemental Damage",
+            "icon": "Art/2DArt/SkillIcons/passives/elementaldamage.dds",
+            "stats": [
+                "10% increased Elemental Damage"
+            ],
+            "group": 711,
+            "orbit": 2,
+            "orbitIndex": 8,
+            "x": -3411.64,
+            "y": -10506.08,
+            "out": [
+                "8618",
+                "47168"
+            ],
+            "in": [
+                "47168",
+                "49751"
+            ]
+        },
+        "61529": {
+            "id": "mastery_trap241",
+            "skill": 61529,
+            "name": "Trap Mastery",
+            "icon": "Art/2DArt/SkillIcons/passives/MasteryTraps.dds",
+            "stats": [],
+            "group": 1876,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": 9594.18,
+            "y": -4101.12,
+            "out": [
+                "9609"
+            ],
+            "in": []
+        },
+        "64037": {
+            "id": "cast_speed39",
+            "skill": 64037,
+            "name": "Infinite Incantation",
+            "icon": "Art/2DArt/SkillIcons/passives/castspeed.dds",
+            "stats": [
+                "6% increased Cast Speed per Spell Echoed Recently, up to 30%"
+            ],
+            "group": 1076,
+            "orbit": 0,
+            "orbitIndex": 0,
+            "x": 485.39,
+            "y": -5275.44,
+            "out": [],
+            "in": [
+                "52548",
+                "54612"
+            ],
+            "isNotable": true
         }
     },
     "skillOverrides": {

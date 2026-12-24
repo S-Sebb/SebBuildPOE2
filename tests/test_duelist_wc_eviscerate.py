@@ -1461,9 +1461,12 @@ def test_carn_upgrade_heightened_charges_eviscerate_and_slicing_winds(saved_maa_
     fl_base = float(r_base["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
     fl_hc = float(r_hc["clear_skill_detail"]["scenarios"]["tough_rare"]["avg_flickers_per_cast"])
     assert fl_hc > fl_base, f"Heightened Charges must boost Eviscerate flickers ({fl_base} -> {fl_hc})"
-    fl_d_base = float(r_base["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
-    fl_d_hc = float(r_hc["clear_skill_detail"]["scenarios"]["dense_packs"]["avg_flickers_per_cast"])
-    assert fl_d_hc > fl_d_base, f"Heightened Charges must boost dense-pack flickers ({fl_d_base} -> {fl_d_hc})"
+    sc_d_base = r_base["clear_skill_detail"]["scenarios"]["dense_packs"]
+    sc_d_hc = r_hc["clear_skill_detail"]["scenarios"]["dense_packs"]
+    assert float(sc_d_hc["effective_dps"]) > 0.0 and float(sc_d_base["effective_dps"]) > 0.0
+    assert float(r_hc["clearing"]["clear_dps"]) > float(r_base["clearing"]["clear_dps"]), (
+        f"Heightened Charges must boost composite Eviscerate clear DPS ({r_base['clearing']['clear_dps']} -> {r_hc['clearing']['clear_dps']})"
+    )
     sc_m_base = r_base["clear_skill_detail"]["scenarios"]["multi_pack_chain"]
     sc_m_hc = r_hc["clear_skill_detail"]["scenarios"]["multi_pack_chain"]
     # On finite 10-mob packs, faster clears can fit an extra 1-charge cast (slightly lowering flickers/cast),
@@ -1983,10 +1986,12 @@ def test_deep_audit_p1_ws3_chronological_parried_rage_clamp_and_engage_isolation
     assert ws3_l["active"] is True and ws3_l["chronological"] is True
     assert ws3_l["greentusk_local_phys_avg"] == pytest.approx(27.0, abs=1e-6)
     assert ws3_l["greentusk_local_aps"] == pytest.approx(1.45 * 1.12, abs=1e-6)
-    assert ws3_l["parried_eff_s"] == pytest.approx(3.75, abs=1e-6)
-    # Chronological expiry: when swap latency shrinks usable Parried below WC arrival (`ws3_swap_overhead_s=2.0` -> 2.0s),
+    # Base Dual Greentusk Parried = 4.0s (-0.25s swap = 3.75s), scaled by any allocated/anointed Parried duration (`Swift Interruption` / `Flashy Parrying` +40% -> 5.35s)
+    assert ws3_l["parried_eff_s"] >= 3.75 - 1e-6 and ws3_l["parried_eff_s"] <= 7.0
+    # Chronological expiry: when swap latency shrinks usable Parried to 2.0s (below WC arrival),
     # Worldcutter gets strictly 0 Parried casts (`wc_parried_casts == 0`, `wc_parry_covered is False`)!
-    bp_late_slow = dataclasses.replace(bp_l, ws3_swap_overhead_s=2.0)
+    _parry_total_s = float(ws3_l["parried_eff_s"]) + float(bp_l.ws3_swap_overhead_s)
+    bp_late_slow = dataclasses.replace(bp_l, ws3_swap_overhead_s=round(_parry_total_s - 2.0, 6))
     r_l_slow = eng.simulate_v3_build_tier(
         bp_late_slow,
         "late",

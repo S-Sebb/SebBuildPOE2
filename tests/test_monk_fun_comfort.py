@@ -746,6 +746,8 @@ def test_invoker_10stage_playfeel_and_ergonomics_invariants() -> None:
     for bad_lv in (18, 20):
         bad_rec = copy.deepcopy(v8["late"])
         bad_rec["shroud_gem_lv_cap"] = bad_lv
+        bad_rec["use_lavianga"] = False
+        bad_rec["use_mana_remnants"] = False
         r_cmp = inv_opt._eval_endgame_record_on_tmap(bad_rec, "late", travel_map=tmaps["late"], detailed=False)
         r_det = inv_opt._eval_endgame_record_on_tmap(
             bad_rec, "late", travel_map=tmaps["late"], detailed=True, skip_diagnostics=True

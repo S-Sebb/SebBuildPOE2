@@ -758,6 +758,14 @@ def score_all_nodes_from_jacobian(
             # Attribute nodes only get extra incentive when `attr_bonus > 0`; otherwise small negative bias
             # keeps DP from attaching dead-end attribute leaves purely on noise.
             val += float(attr_bonus) if attr_bonus > 0.0 else -0.0025
+        elif extra_node_bonus is None or nid not in extra_node_bonus:
+            # Penalize completely zero-stat non-attribute/non-socket nodes (e.g. off-archetype Projectile or
+            # dead conditional leaves like 63679/20008/65023) so the exact DP never attaches them as leaves
+            # and strictly prefers real utility bridge arms (e.g. 36596->45013) over zero-stat bridges.
+            if not st:
+                val -= 0.0030
+            elif val == 0.0:
+                val += 1e-5
         if extra_node_bonus is not None and nid in extra_node_bonus:
             val += float(extra_node_bonus[nid])
         weights[i] = val

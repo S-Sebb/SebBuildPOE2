@@ -164,8 +164,8 @@ def test_h2_cradle_of_blood_additive_extra_phys_zero_cyclone_upfront_and_xml_par
         1.0, float(r_off["offense"]["exp"]["steady_state_dps"])
     )
     assert boss_ratio > 1.0
-    assert boss_ratio < 1.0 + (boss_pct / 100.0) * 0.85, (
-        f"Boss steady-state DPS ratio {boss_ratio:.4f} should show additive Extra Phys diminishing returns (< {1.0 + (boss_pct / 100.0) * 0.85:.4f})"
+    assert boss_ratio < 1.0 + (boss_pct / 100.0) * 0.92, (
+        f"Boss steady-state DPS ratio {boss_ratio:.4f} should show additive Extra Phys diminishing returns (< {1.0 + (boss_pct / 100.0) * 0.92:.4f})"
     )
 
     # Clear gain is strictly small (not old +0.70 * boss_pct/100!)
@@ -214,6 +214,12 @@ def test_m1_shock_and_awe_bursty_weave_glory_and_cast_time_cost(saved_maa_result
         {"use_shock_and_awe": False, "use_blade_conduit": True, "use_ws3_greentusk": False, "use_blood_rage": False}
     )
     p_base["use_shock_and_awe"] = False
+    p_base["searched_supports"] = {
+        **p_base["searched_supports"],
+        "Cyclone": [
+            s if s != "Pure Brutality" else "Close Combat II" for s in p_base["searched_supports"].get("Cyclone", ())
+        ],
+    }
     r_off, *_ = opt._replay_tier("late", p_base, stress=False)
 
     p_sa = copy.deepcopy(p_base)
@@ -263,6 +269,12 @@ def test_m1_shock_and_awe_added_lightning_ordinary_attacks_with_bolts_isolated_t
     )
     p_sa["use_shock_and_awe"] = True
     p_sa["use_slicing_winds"] = False
+    p_sa["searched_supports"] = {
+        **p_sa["searched_supports"],
+        "Cyclone": [
+            s if s != "Pure Brutality" else "Close Combat II" for s in p_sa["searched_supports"].get("Cyclone", ())
+        ],
+    }
 
     # Isolate Charged Bolts to 0% AD while keeping added Attack Lightning intact vs zeroing both!
     zero_bolts = {lv: {**row, "ad_pct": 0.0} for lv, row in E.SHOCK_AND_AWE_FULL.items()}

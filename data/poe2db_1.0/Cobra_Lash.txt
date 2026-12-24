@@ -1,0 +1,1286 @@
+Cobra Lash - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Cobra Lash SkillGemCobraLash
+Supported By /249
+SkillGemCobraLash ">
+Cobra Lash
+Attack
+Projectile , Chaos
+Tier: 5
+Level: (5 — 20)
+Cost: (10 — 42) Mana
+Attack Damage: (93 — 203)% of base
+Projectile Speed: 28 metres per Second
+Requires: Level (14 — 90) , (17 — 86) Dex , (17 — 86) Int
+Requires: Daggers
+Throw a serpentine Projectile that feeds on Poison . If the Projectile Hits a Poisoned target, it Chains between targets, and Spreads that target's non- Necrotic Poison to each subsequent target Hit .
+30 % more attack speed while Dual Wielding
+Chains +(4 — 6) times after Hitting a Poisoned target
+Cannot otherwise inflict Poison
+base is projectile [1]
+can perform skill while moving [1]
+check for targets between initiator and projectile source [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+precise cursor targeting uses contact point height offset [1]
+projectile uses contact direction [1]
+projectile uses contact position [1]
+projectiles can chain off to a random direction [1]
+Additional Effects From Quality:
+Gains (0 — 20) % of damage as Chaos damage
+Chains +(0 — 4) times after Hitting a Poisoned target
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Brutality I , Corrosion , Retreat I
+2
+Multishot II , Bursting Plague , Deadly Poison I
+3
+Chaos Attunement , Fork , Deliberation
+4
+Rapid Attacks II , Deadly Poison II
+5
+Heft , Retreat III
+From /1
+Uncut Skill Gem (Level 5)
+Level Effect /36
+Level
+Requires Level
+Int
+Dex
+Mana
+Base Damage
+CobraLashPlayer
+Chains +4 times after Hitting a Poisoned target
+5
+14
+17
+17
+10
+93%
+93%
+4
+6
+18
+20
+20
+11
+100%
+100%
+4
+7
+22
+24
+24
+13
+106%
+106%
+4
+8
+26
+28
+28
+14
+113%
+113%
+4
+9
+31
+32
+32
+16
+119%
+119%
+5
+10
+36
+37
+37
+18
+124%
+124%
+5
+11
+41
+41
+41
+19
+131%
+131%
+5
+12
+46
+46
+46
+21
+137%
+137%
+5
+13
+52
+51
+51
+23
+144%
+144%
+5
+14
+58
+57
+57
+26
+151%
+151%
+5
+15
+64
+62
+62
+28
+159%
+159%
+5
+16
+66
+64
+64
+30
+167%
+167%
+5
+17
+72
+70
+70
+33
+175%
+175%
+6
+18
+78
+75
+75
+36
+184%
+184%
+6
+19
+84
+80
+80
+39
+193%
+193%
+6
+20
+90
+86
+86
+42
+203%
+203%
+6
+21
+45
+213%
+213%
+6
+22
+49
+224%
+224%
+6
+23
+53
+235%
+235%
+6
+24
+57
+246%
+246%
+6
+25
+61
+259%
+259%
+7
+26
+66
+272%
+272%
+7
+27
+70
+285%
+285%
+7
+28
+75
+300%
+300%
+7
+29
+81
+315%
+315%
+7
+30
+87
+330%
+330%
+7
+31
+93
+347%
+347%
+7
+32
+99
+364%
+364%
+7
+33
+106
+382%
+382%
+8
+34
+113
+401%
+401%
+8
+35
+120
+421%
+421%
+8
+36
+128
+443%
+443%
+8
+37
+137
+465%
+465%
+8
+38
+146
+488%
+488%
+8
+39
+155
+512%
+512%
+8
+40
+165
+538%
+538%
+8
+Acronym
+Hit , Projectile , Chain , Poison , Hits , Stealth , Ambushing
+Id
+CobraLash
+BaseType
+Cobra Lash
+Class
+Skill Gems
+TargetTypes
+Ground, Enemy
+Type
+Attack, Hit, RangedAttack, Projectile, ProjectilesFromUser, UsableWhileMoving, Chaos
+ItemType
+Metadata/Items/Gems/SkillGemCobraLash
+ActiveSkillsCode
+cobra_lash
+Version history /2
+Version
+Changes
+1.0.1
+* Cobra Lash no longer removes regular poison on hit, or inflicts necrotic poison. Instead, it spreads regular poison from the first poisoned target hit to subsequent targets hit. It now gains chains upon hitting a poisoned target instead of when used from stealth, and prioritises non-poisoned enemies when chaining if it has already hit a poisoned enemy.
+1.0.0
+- New Skill: Cobra Lash .
+Supported By /249
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Cobra Lash
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Cobra Lash
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Cobra Lash
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Cobra Lash
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Cobra Lash
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Cobra Lash
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Cobra Lash
+Fire Penetration II
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Cobra Lash
+Bleed I
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Cobra Lash
+Bleed II
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Cobra Lash
+Bleed III
+Supports any Skill that Hits , causing it to inflict Bleeding .
+Cobra Lash
+Bleed IV
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Cobra Lash
+Immolate
+Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Cobra Lash
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Cobra Lash
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Cobra Lash
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Cobra Lash
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Cobra Lash
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Cobra Lash
+Execute I
+Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Cobra Lash
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Cobra Lash
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Cobra Lash
+Ignite I
+Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Cobra Lash
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Cobra Lash
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Cobra Lash
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Cobra Lash
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Cobra Lash
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Cobra Lash
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Cobra Lash
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Cobra Lash
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Cobra Lash
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Cobra Lash
+Combustion
+Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Cobra Lash
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Cobra Lash
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Cobra Lash
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Cobra Lash
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Cobra Lash
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Cobra Lash
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Cobra Lash
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Cobra Lash
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Cobra Lash
+Armour Explosion
+Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Cobra Lash
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Cobra Lash
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Cobra Lash
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Cobra Lash
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Cobra Lash
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Cobra Lash
+Armour Break II
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Cobra Lash
+Armour Break III
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Cobra Lash
+Elemental Armament I
+Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Cobra Lash
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Cobra Lash
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Cobra Lash
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Cobra Lash
+Innocence's Ambition
+Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Cobra Lash
+Rusted Spikes
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Cobra Lash
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Cobra Lash
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Cobra Lash
+Defy I
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Cobra Lash
+Defy II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Hit damage from Supported Skills is Lucky if you are Surrounded .
+Cobra Lash
+Haemocrystals
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit . Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments .
+Cobra Lash
+Dauntless
+Supports any Skill that Hits . Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Cobra Lash
+Incision
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Cobra Lash
+Stoicism I
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Cobra Lash
+Stoicism II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit . Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Cobra Lash
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Cobra Lash
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Cobra Lash
+Xoph's Pyre
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Cobra Lash
+Uul-Netol's Embrace
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Cobra Lash
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Cobra Lash
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Cobra Lash
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Cobra Lash
+Amanamu's Tithe
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Cobra Lash
+Zerphi's Infamy
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Cobra Lash
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Cobra Lash
+Open Wound
+Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Cobra Lash
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Cobra Lash
+Gouge
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets when inflicting Bleeding .
+Cobra Lash
+Sevira's Devotion
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Cobra Lash
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Cobra Lash
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Cobra Lash
+Rapid Attacks I
+Tier: 1
+Supports Attacks , causing them to Attack faster.
+Cobra Lash
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Cobra Lash
+Multishot I
+Tier: 1
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Cobra Lash
+Multishot II
+Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire extra Projectiles . Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Cobra Lash
+Nova Projectiles
+Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Cobra Lash
+Projectile Acceleration
+Tier: 1
+Supports Projectile Skills, making those Projectiles travel faster.
+Cobra Lash
+Phasing
+Tier: 4 (Item Level 45)
+Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Cobra Lash
+Heightened Accuracy I
+Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Cobra Lash
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Cobra Lash
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Cobra Lash
+Pierce I
+Tier: 1
+Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Cobra Lash
+Pierce II
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Pierce a target.
+Cobra Lash
+Pierce III
+Tier: 5 (Item Level 55)
+Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Cobra Lash
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Cobra Lash
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Cobra Lash
+Chain I
+Tier: 1
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Cobra Lash
+Chain II
+Tier: 2 (Item Level 16)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Cobra Lash
+Chain III
+Tier: 5 (Item Level 55)
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain additional times.
+Cobra Lash
+Fork
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Fork .
+Cobra Lash
+Heavy Projectiles I
+Tier: 1
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Cobra Lash
+Heavy Projectiles II
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Cobra Lash
+Shock
+Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Cobra Lash
+Poison I
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Cobra Lash
+Poison II
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Cobra Lash
+Poison III
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Cobra Lash
+Maim
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Cobra Lash
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Cobra Lash
+Momentum
+Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Cobra Lash
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Cobra Lash
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Cobra Lash
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Cobra Lash
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Cobra Lash
+Corrosion
+Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Cobra Lash
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Cobra Lash
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Cobra Lash
+Eonyr's Thunder
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Cobra Lash
+Lockdown
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Cobra Lash
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Cobra Lash
+Pin
+Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Cobra Lash
+Pin II
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Cobra Lash
+Pin III
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Cobra Lash
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Cobra Lash
+Bounty II
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Cobra Lash
+Mana Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Cobra Lash
+Life Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Cobra Lash
+Life Drain
+Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Cobra Lash
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Cobra Lash
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Cobra Lash
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Cobra Lash
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Cobra Lash
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Cobra Lash
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Cobra Lash
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Cobra Lash
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Cobra Lash
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Cobra Lash
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Cobra Lash
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Cobra Lash
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Cobra Lash
+Longshot I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Cobra Lash
+Longshot II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Cobra Lash
+Break Posture
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Cobra Lash
+Ricochet I
+Tier: 2 (Item Level 16)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Cobra Lash
+Ricochet II
+Tier: 4 (Item Level 45)
+Supports any Skill which creates Projectiles , giving those Projectiles a chance to Chain when impacting terrain.
+Cobra Lash
+Ricochet III
+Supports any Skill which creates Projectiles , causing those Projectiles to Chain when impacting terrain, at the cost of any additional Projectiles , as well as causing them to always Pierce .
+Cobra Lash
+Salvo
+Tier: 3 (Item Level 33)
+Supports Attack Skills you use yourself which fire Projectiles , Sealing them over time. The Seals are broken when used, causing additional Projectiles to be fired. Projectiles from Supported Skills are fired in random directions. Cannot Support Skills which require Combo , have a Cooldown, or already gain Seals.
+Cobra Lash
+Cadence
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Cobra Lash
+Volt
+Tier: 2 (Item Level 16)
+Supports Projectile Attack Skills you use yourself that Hit . Supported Skills gain Voltaic Charge as you move, up to a maximum. When used, Supported Skills expend that Charge to gain extra Lightning damage.
+Cobra Lash
+Stormchain
+Supports Projectile Skills and Skills which can Chain . Supported Skills always Chain when initially Hitting a Shocked target, but cannot themselves inflict Shock . Does not Support Skills which cannot Chain .
+Cobra Lash
+Malady
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Cobra Lash
+Overextend
+Supports Attacks you use yourself that Hit . Supported Skills deal more damage with Critical Hits , but Critically Hitting a target with them will Daze you for a short time.
+Cobra Lash
+Retreat I
+Tier: 1
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Cobra Lash
+Retreat II
+Tier: 3 (Item Level 33)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Cobra Lash
+Retreat III
+Tier: 5 (Item Level 55)
+Supports Skills which create Projectiles . Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently , but cannot themselves deal Melee damage.
+Cobra Lash
+Commiserate
+Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Cobra Lash
+Blindside
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Cobra Lash
+Hit and Run
+Tier: 4 (Item Level 45)
+Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed . Cannot Support Skills which have a Cooldown or an existing Usage Condition .
+Cobra Lash
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Cobra Lash
+Impale
+Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Cobra Lash
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Cobra Lash
+Admixture
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Cobra Lash
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Cobra Lash
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Cobra Lash
+Dominus' Grasp
+Supports Projectile Skills and any other Skills that Chain , causing them to Chain more times.
+Cobra Lash
+Tul's Stillness
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Cobra Lash
+Rakiata's Flow
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Cobra Lash
+Rigwald's Ferocity
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Cobra Lash
+Tacati's Ire
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Cobra Lash
+Garukhan's Resolve
+Supports Attacks you use yourself that Hit and do not have a Usage Condition . Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance , and will Bifurcate Critical Hit Chance .
+Cobra Lash
+Arakaali's Lust
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Cobra Lash
+Burst Nova
+Tier: 4 (Item Level 45)
+Supports Projectile Skills, making them fire extra Projectiles in a circle, at the cost of damage and gaining a Cooldown. Does not Support Skills which rain down Projectiles from above. Cannot Support Skills which already have a Cooldown.
+Cobra Lash
+Hyrri's Draw
+Supports Bow Attacks , making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Cobra Lash
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Cobra Lash
+Dismember I
+Tier: 1
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Cobra Lash
+Dismember II
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit , causing them to carve Flesh Chunks from targets they Dismember .
+Cobra Lash
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Cobra Lash
+Excision
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Cobra Lash
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Cobra Lash
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Cobra Lash
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Cobra Lash
+Oisín's Oath
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Cobra Lash
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Cobra Lash
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Cobra Lash
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Cobra Lash
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Cobra Lash
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Cobra Lash
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments .
+Cobra Lash
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Cobra Lash
+Withering Touch
+Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Cobra Lash
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Cobra Lash
+Shock Siphon
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Cobra Lash
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Cobra Lash
+Shock Conduction II
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Cobra Lash
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Cobra Lash
+Pinpoint Critical
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Cobra Lash
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Cobra Lash
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Cobra Lash
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Cobra Lash
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Cobra Lash
+Hourglass
+Tier: 1
+Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Cobra Lash
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Cobra Lash
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit , causing them to trigger a Mana Flare on Critical Hit . The Mana Flare consumes your Mana to deal Fire damage.
+Cobra Lash
+Find Weakness
+Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Cobra Lash
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Cobra Lash
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Cobra Lash
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Cobra Lash
+Chaos Mastery
+Tier: 5 (Item Level 55)
+Supports Chaos Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Cobra Lash
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Cobra Lash
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Cobra Lash
+Excise
+Supports any damaging Skill that you use yourself that Hits , granting it significantly higher chance to Critically Hit , but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Cobra Lash
+Execrate
+Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Cobra Lash
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Cobra Lash
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non- Ailment damage over time.
+Cobra Lash
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Cobra Lash
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Cobra Lash
+Sin's Lament
+Supports Skills which can fire Projectiles . Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Cobra Lash
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals .
+Cobra Lash
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Cobra Lash
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Cobra Lash
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit . Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Cobra Lash
+Volatility
+Supports any Skill that Hits . Supported Skills grant Volatility on Critical Hit .
+Cobra Lash
+Catharsis
+Disabled, does nothing.
+Cobra Lash
+Gambleshot
+Tier: 3 (Item Level 33)
+Supports Skills which fire Projectiles that are not ground targeted. Projectiles from Supported Skills randomly Fork , Chain or Pierce .
+Cobra Lash
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Cobra Lash
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Cobra Lash
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Cobra Lash
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Cobra Lash
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Cobra Lash
+Esh's Radiance
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Cobra Lash
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Cobra Lash
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Cobra Lash
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits . Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Cobra Lash
+Coursing Current
+Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Cobra Lash
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Cobra Lash
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Cobra Lash
+Practical Magic II
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Cobra Lash
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit . Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Cobra Lash
+Elemental Penetration
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Cobra Lash
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Cobra Lash
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Cobra Lash
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Cobra Lash
+Sevira's Malice
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Cobra Lash
+Darktongue's Reproach
+Cobra Lash
+Prototype Seventeen
+Supports non- Channelling Skills you use yourself that Hit , causing them to gain Critical Hit chance based on your Rage , but also remove all Rage upon Critically Hitting .
+Cobra Lash
+Mórrigan's Insight
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Cobra Lash
+Concussive Runes
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Cobra Lash
+Runic Infusion
+Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Cobra Lash
+Runeforged Blades
+Supports Attacks you use yourself that Hit , causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward . The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour .
+Cobra Lash
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Cobra Lash
+Scouring Flame
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Cobra Lash
+Olroth's Hubris
+Supports Attacks you use or Trigger yourself that Hit , causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Cobra Lash
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

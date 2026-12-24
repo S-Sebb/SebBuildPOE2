@@ -35,21 +35,32 @@ ES Spanish
 TR Turkish
 Gatecrasher Unique
 Forge recipe
-Unique "> Gatecrasher
+Unique ">
+Gatecrasher
 Gatecrasher
 Sturdy Crossbow
 Ezomyte Crossbows
 Quality : +20%
-Physical Damage: 11-25
+Physical Damage: 14.4 to (79-92)
 Critical Hit Chance: 5%
 Attacks per Second: 1.45
 Reload Time: 0.75
+Throw Time: 0.80 Sec
+Detonation Type: Proximity
 Requires: Level 10 , 13 Str , 13 Dex
+Grants Skill: Level 4 Kinetic Overload
+Adds 1 to (41 — 52) Physical Damage
+(7 — 14) % increased Reload speed
+Loads an additional bolt
++25 % to Block chance
+Physical Damage from Hits also Contributes to Shock Chance
+unique hazardous holdout shield block effect [1]
 "Diplomacy is a civilised art," Gaius shouted. His Eternal legion
 readied their weapons, aiming at the gate. Ezomytes gathered
 above it, eyes wide. "But to savages, we show no mercy!"
 Unique Runeforging /1
-Runeforged Sturdy Crossbow Physical Damage: 4.5-40.65
+Runeforged Sturdy Crossbow
+Physical Damage: 4.5-40.65
 Lightning Damage: 25.5-230.35
 Critical Hit Chance: 5%
 Attacks per Second: 1.5
@@ -59,55 +70,183 @@ local weapon implicit hidden added maximum lightning damage [67]
 local weapon implicit hidden % base damage is lightning [85]
 Runeforging: Verisium 360 , Vorana's Crest of the Scythe 1
 Vaal Orb Corrupted Enchantment /11
-1 1 1 (10 — 20) % reduced Attribute Requirements
-Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+1 1 1 (20 — 10) % reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20 — 10) % reduced Attribute Requirements
+1
 Close
 1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
-Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Item Level
+Local
+Weight
+1
+(15 — 25) % increased Physical Damage Damage Physical Attack
+1
 Close
 1 1 1 Damage Elemental Fire Attack Adds (13 — 20) to (21 — 31) Fire Damage
-Item Level Local Weight 1 Adds (13 — 20) to (21 — 31) Fire Damage Damage Elemental Fire Attack 1
+Item Level
+Local
+Weight
+1
+Adds (13 — 20) to (21 — 31) Fire Damage Damage Elemental Fire Attack
+1
 Close
 1 1 1 Damage Elemental Cold Attack Adds (11 — 17) to (18 — 26) Cold Damage
-Item Level Local Weight 1 Adds (11 — 17) to (18 — 26) Cold Damage Damage Elemental Cold Attack 1
+Item Level
+Local
+Weight
+1
+Adds (11 — 17) to (18 — 26) Cold Damage Damage Elemental Cold Attack
+1
 Close
 1 1 1 Damage Elemental Lightning Attack Adds (1 — 3) to (41 — 61) Lightning Damage
-Item Level Local Weight 1 Adds (1 — 3) to (41 — 61) Lightning Damage Damage Elemental Lightning Attack 1
+Item Level
+Local
+Weight
+1
+Adds (1 — 3) to (41 — 61) Lightning Damage Damage Elemental Lightning Attack
+1
 Close
 1 1 1 Damage Chaos Attack Adds (10 — 16) to (17 — 25) Chaos damage
-Item Level Local Weight 1 Adds (10 — 16) to (17 — 25) Chaos damage Damage Chaos Attack 1
+Item Level
+Local
+Weight
+1
+Adds (10 — 16) to (17 — 25) Chaos damage Damage Chaos Attack
+1
 Close
 1 1 1 Attack Speed (6 — 8) % increased Attack Speed
-Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Item Level
+Local
+Weight
+1
+(6 — 8) % increased Attack Speed Attack Speed
+1
 Close
 1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
-Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Item Level
+Local
+Weight
+1
++(5 — 10) % to Critical Damage Bonus Damage Attack Critical
+1
 Close
 1 1 1 Attack (10 — 15) % chance to Maim on Hit
-Item Level Local Weight 1 (10 — 15) % chance to Maim on Hit Attack 1
+Item Level
+Local
+Weight
+1
+(10 — 15) % chance to Maim on Hit Attack
+1
 Close
 1 1 1 Damage Elemental Fire Cold Lightning (40 — 50) % increased Elemental Damage with Attacks
-Item Level Global Weight 1 (40 — 50) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Item Level
+Global
+Weight
+1
+(40 — 50) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning
+1
 Close
 1 1 1 Attack Loads an additional bolt
-Item Level Global Weight 1 Loads an additional bolt Attack 1
+Item Level
+Global
+Weight
+1
+Loads an additional bolt Attack
+1
 Close
 11 1 Total
-Version history /2
+Version history /3
 Version
 Changes
+1.0.1
+* Enabled the Unique Crossbow Gatecrasher to drop.
 1.0.0
 - New Unique item: Gatecrasher .
 0.5.0
 * New Unique item: Gatecrasher
 The Market
-The Market
+US The Market , TW The Market , CN The Market
+Acronym
+Hit , Block , Shock , Hits
 Icon
 Art/2DItems/Weapons/TwoHandWeapons/Crossbows/Uniques/ImpactCrossbow
 Release Version
-Runes of Aldur
+Conquerors of Wraeclast
 BaseType
 Sturdy Crossbow
+Adds 1 to (41 — 52) Physical Damage
+Family
+PhysicalDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local maximum added physical damage 41 — 52 Local
+local minimum added physical damage 1 — 1 Local
+Craft Tags
+physical_damage Damage Physical Attack
+(7 — 14) % increased Reload speed
+Family
+CrossbowReloadSpeed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local reload speed +% 7 — 14 Local
+Craft Tags
+Attack Speed
+Loads an additional bolt
+Family
+AdditionalAmmo
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base number of crossbow bolts 1 — 3 Global
+Craft Tags
+Attack
++25 % to Block chance
+Family
+AdditionalBlock
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+additional block % 25 — 25 Global
+Craft Tags
+block
+Physical Damage from Hits also Contributes to Shock Chance
+Family
+PhysicalDamageCanShock
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+physical damage can shock 1 — 1 Global — Unscalable Value
+Craft Tags
+Elemental Lightning Ailment
+unique hazardous holdout shield block effect [1]
+Grants
+Grants Skill: Kinetic Overload
+Family
+GrantedSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+unique hazardous holdout shield block effect 1 — 1 Global
+Craft Tags
+skill
 Forge recipe
 Equip Recipe /1
 Offer

@@ -1405,7 +1405,11 @@ def stage_skill_bar(
         .strip()
         .lower()
     )
-    bon_sups_v = (res_stage or {}).get("bon_supports") or (res_stage or {}).get("clearing", {}).get("clear_supports")
+    bon_sups_v = (res_stage or {}).get("bon_supports") or (
+        (res_stage or {}).get("clearing", {}).get("clear_supports")
+        if str((res_stage or {}).get("clearing", {}).get("clear_skill_mode") or "").strip().lower() == "blade_of_night"
+        else None
+    )
     _chayula_skills_bar: list[str] = []
     if "50098" in res_asc:
         _chayula_skills_bar.append("Into the Breach")
@@ -1470,6 +1474,7 @@ def stage_skill_bar(
         withering_presence_prolonged=bool((res_stage or {}).get("withering_presence_prolonged", False)),
         use_mana_remnants=bool((res_stage or {}).get("use_mana_remnants", False)),
         mana_remnants_supports=((res_stage or {}).get("mana_remnants_supports") or None),
+        ring_original_sin=bool((res_stage or {}).get("ring_original_sin", False)),
     )
 
     global_res_eff = float(res_spirit.get("global_inc_res_eff_pct", 0.0))
@@ -1607,6 +1612,7 @@ def stage_skill_bar(
     _lunaris_bases = ("Crescent Dagger", "Moon Dagger")
     if (
         (wb_raw in _lunaris_bases or oh_wb_raw in _lunaris_bases)
+        and bon_sups_v
         and "Embitter" in bon_sups_v
         and "Freeze" in bon_sups_v
     ):
@@ -1778,6 +1784,12 @@ def _skill_weapon_sets(
         return frozenset({1})
     if stage == 10 and sk_name == "Shadow Assault" and "Rigwald's Ferocity" in sups:
         return frozenset({2})
+    if (
+        stage == 10
+        and sk_name in ("Blade of Night", "Whirling Blades", "Blade Vortex")
+        and "Shadow Assault" in sbar_names
+    ):
+        return frozenset({1})
     return frozenset({1, 2})
 
 
@@ -1911,7 +1923,7 @@ def stage_description(
         if anoint:
             lines.append(f"{_GUIDE_C_GOLD}{{Anoint:}} {anoint}")
         tr_tot = int((stage_transitions or {}).get(stage, {}).get("total", respec_counts.get(stage, 0)))
-        if stage == 8 and not has_grace and bool((res_stage or {}).get("use_solar_amulet")):
+        if stage == 8 and stage_asc == "invoker" and not has_grace and bool((res_stage or {}).get("use_solar_amulet")):
             lines.append(
                 f"{_GUIDE_C_GOLD}{{Transition:}} Equip a +35 Spirit Solar Amulet before dropping Lead me through Grace"
             )
@@ -1970,7 +1982,11 @@ def stage_description(
     else:
         has_unb = "Unbound Avatar" in names
         has_whisp = "Whispers of the Damned" in names
-        b_steps = [*deb_full, "Shroud (<75G)"]
+        has_batwing = "Batwing Brume" in names
+        b_steps = [*deb_full]
+        if has_batwing:
+            b_steps.append("Batwing Brume (Set II)")
+        b_steps.append("Shroud (<75G)")
         if has_whisp:
             b_steps.append("Whispers of the Damned")
         b_steps.append("Eclipse (100G, 15+D) + Unbound Avatar" if has_unb else "Eclipse (100G, 15+D)")
@@ -1987,7 +2003,8 @@ def stage_description(
         mh, oh = _resolve_weapon_bases(res_stage, default="Hexed Blade")
         wep1_lbl = _format_weapon_pair(mh, oh)
         wep2_lbl = "Belmund's Bane" if "Batwing Brume" in names else f"Same {wep1_lbl} locked"
-        lines.append(f"{_GUIDE_C_SET1}{{Set I ({wep1_lbl}):}} {', '.join(s1_only)}")
+        if s1_only:
+            lines.append(f"{_GUIDE_C_SET1}{{Set I ({wep1_lbl}):}} {', '.join(s1_only)}")
         lines.append(f"{_GUIDE_C_SET2}{{Set II ({wep2_lbl}):}} {', '.join(s2_only)}")
         if both_sk:
             lines.append(f"{_GUIDE_C_CLEAR}{{Set I+II:}} {', '.join(both_sk)}")
@@ -2006,7 +2023,7 @@ def stage_description(
         caut_parts.append("cap Elemental Resists before maps")
     elif stage == 7:
         caut_parts.append("Stealth pauses cooldowns, so stop casting Shroud at 75+ Glory")
-    elif stage == 8 and not has_grace:
+    elif stage == 8 and stage_asc == "invoker" and not has_grace:
         caut_parts.append("dropping Grace without +35 Spirit overflows reservations")
     elif stage == 9 and _blasphemy_on:
         caut_parts.append("Blasphemy applies Elemental Weakness automatically")
@@ -3442,9 +3459,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
                 else (
                     list((r_opt.get("clearing") or {}).get("clear_supports"))
                     if (
-                        str(
-                            r_opt.get("clear_skill_mode") or (r_opt.get("clearing") or {}).get("clear_skill_mode") or ""
-                        ).lower()
+                        str((r_opt.get("clearing") or {}).get("clear_skill_mode") or "").strip().lower()
                         == "blade_of_night"
                         and (r_opt.get("clearing") or {}).get("clear_supports")
                     )

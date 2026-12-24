@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from sebbuild_poe2.core import campaign_choices as CC
+from sebbuild_poe2.core import fun_comfort as _fc_mod
 from sebbuild_poe2.core import gem_meta as GM
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
@@ -12376,8 +12377,10 @@ def simulate_v3_build_tier(
         std_res = dict(_stub_boss)
         exp_res = dict(_stub_boss)
     else:
+        # Unified Pinnacle Bossing benchmark (Lv82, 32M HP, 50% Ele Res, 30% Chaos Res — identical to Monk).
+        # Expedition has NO Pinnacle bosses (tougher non-boss monsters are evaluated in `expedition_clear_dps`).
         std_res = eval_profile(float(mon_lv82.armour), 0.50, 0.30)
-        exp_res = eval_profile(float(mon_lv82.armour), 0.75, 0.50)
+        exp_res = std_res
 
     # 9. Honest Clearing Model (Multi-target map clear — Herald of Blood 19% pop NEVER self-chains!;
     #    supports dedicated Weapon Set I Clear Cyclone + Weapon Mastery: Pinpoint 49122!)
@@ -12928,6 +12931,37 @@ def simulate_v3_build_tier(
     _OVLP_SD = {"pack": 0.45, "sparse": 0.25, "tough_rare": 0.25}
     _OVLP_AC = {"pack": 0.70, "sparse": 0.50, "tough_rare": 0.0}
 
+    # Exact shared PoE2 Expedition Clearing mitigation ratio (1.75x Armour, 50% Ele Res vs ordinary clear)
+    _exp_ref_ord, _ = eval_damage_hit(
+        CYC_FULL[cyc_lv]["cyc_pct"],
+        clr_more_unit,
+        float(mon_clear_lv82.armour),
+        0.0,
+        False,
+        False,
+        is_boss=False,
+        use_ws1=use_ws1_clear,
+        return_split=True,
+        hit_chance_override=hit_chance_clear,
+    )
+    _exp_ref_tough, _ = eval_damage_hit(
+        CYC_FULL[cyc_lv]["cyc_pct"],
+        clr_more_unit,
+        float(mon_clear_lv82.armour) * _fc_mod.EXPEDITION_CLEAR_ARMOUR_MULT,
+        _fc_mod.EXPEDITION_CLEAR_ELE_RES,
+        False,
+        False,
+        is_boss=False,
+        use_ws1=use_ws1_clear,
+        return_split=True,
+        hit_chance_override=hit_chance_clear,
+    )
+    exp_clr_mit_mult = (
+        max(0.15, min(1.25, float(_exp_ref_tough) / max(1e-9, float(_exp_ref_ord))))
+        if float(_exp_ref_ord) > 1e-9
+        else 1.0
+    )
+
     def _run_map_scenario(
         *,
         sc_name: str,
@@ -12939,7 +12973,10 @@ def simulate_v3_build_tier(
         allow_optional_bc: bool = False,
         use_stance_here: bool = True,
         continuous_combat: bool = False,
+        mob_hp_mult: float = 1.0,
+        dmg_mit_mult: float = 1.0,
     ) -> dict[str, object]:
+        _sc_mob_life = _MOB_LIFE * mob_hp_mult
         t_s = 0.0
         frenzy = 0.0  # STRICTLY ZERO FREE CHARGES!
         rage_m = 0.0  # STRICTLY ZERO FREE RAGE!
@@ -13016,18 +13053,20 @@ def simulate_v3_build_tier(
             if rarity == "rare" or n_mobs <= 1:
                 return 0.0
             rg_now = 1.0 + M.effective_rage(rage_cur, rage_eff) / 100.0
-            rd_dmg_now = u_rd_tot * rg_now
+            rd_dmg_now = u_rd_tot * rg_now * dmg_mit_mult
             pack_ov = 0.75 if overlap_mode == "pack" else 0.45
             if is_cold_fresh:
-                # Fresh 100% HP Normal target: no pre-damage; Dash must kill with its own hit (with roll variance)
-                p_fresh = min(1.0, max(0.0, (rd_dmg_now / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                # Fresh 100% HP target: no pre-damage; Dash must kill with its own hit (with roll variance)
+                p_fresh = min(1.0, max(0.0, (rd_dmg_now / max(1.0, _sc_mob_life) - 0.85) / 0.30))
                 return p_fresh * pack_ov
             # Active pack bridge: Dash 1-shots full-HP targets OR culls/kills living targets damaged into (0, rd_lethal_hp]
-            rd_lethal_hp = min(_MOB_LIFE, max(0.35 * _MOB_LIFE, rd_dmg_now))
-            sp_dps_now = max(1.0, clr_hits_s * (u_spin_el_tot if clr_has_bereks else u_spin_noel_tot) * rg_now)
-            t_cyc_kill = _MOB_LIFE / sp_dps_now
+            rd_lethal_hp = min(_sc_mob_life, max(0.35 * _sc_mob_life, rd_dmg_now))
+            sp_dps_now = max(
+                1.0, clr_hits_s * (u_spin_el_tot if clr_has_bereks else u_spin_noel_tot) * rg_now * dmg_mit_mult
+            )
+            t_cyc_kill = _sc_mob_life / sp_dps_now
             living_ov = min(1.0, t_cyc_kill / max(0.25, clr_rd_atk_t + 0.20))
-            p_bridge = 1.0 if rd_dmg_now >= _MOB_LIFE else (rd_lethal_hp / max(1.0, _MOB_LIFE)) * living_ov
+            p_bridge = 1.0 if rd_dmg_now >= _sc_mob_life else (rd_lethal_hp / max(1.0, _sc_mob_life)) * living_ov
             return p_bridge * pack_ov
 
         eternal_mark_rem_hits = 0.0
@@ -13131,7 +13170,9 @@ def simulate_v3_build_tier(
                     shk_pre = clr_shock_mult if ele_pre else 1.0
                     sp_h_pre = (u_spin_el_tot if ele_pre else u_spin_noel_tot) * rg_pre * mb_pre
                     sp_p_pre = (u_spin_el_phys if ele_pre else u_spin_noel_phys) * rg_pre * mb_pre
-                    mob_hits_to_kill = max(1.0, (_MOB_LIFE * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre))
+                    mob_hits_to_kill = max(
+                        1.0, (_sc_mob_life * (18.0 if rarity == "rare" else 1.5)) / max(1.0, sp_h_pre * dmg_mit_mult)
+                    )
                     # Bound spin time on the marked target by actual target survival (cannot keep hitting a dead mob!)
                     dt_crit = min(dt_crit, max(1.0 / max(0.5, mark_rate), mob_hits_to_kill / max(0.5, mark_rate)))
                     rage_m, _, mark_speed, hits_crit_win = spin_contact(dt_crit, rage_m, 0.0)
@@ -13366,8 +13407,8 @@ def simulate_v3_build_tier(
                 tot_charges_earned += earned_rd2
 
         tot_elapsed = max(0.01, tot_spin_t + tot_setup_t)
-        eff_dps_sc = tot_dmg / tot_elapsed
-        eff_phys_dps_sc = tot_phys_dmg / tot_elapsed
+        eff_dps_sc = (tot_dmg / tot_elapsed) * dmg_mit_mult
+        eff_phys_dps_sc = (tot_phys_dmg / tot_elapsed) * dmg_mit_mult
         enh_uptime_sc = tot_enh_spin_t / max(0.01, tot_spin_t)
         setup_frac_sc = tot_setup_t / tot_elapsed
 
@@ -13455,6 +13496,21 @@ def simulate_v3_build_tier(
         allow_optional_bc=False,
         use_stance_here=False,
     )
+    # Shared PoE2 Expedition Clearing scenario (NO Pinnacle bosses — dense wave of 4.0x HP, 1.75x Armour, 50% Ele Res!)
+    sc_expedition = _run_map_scenario(
+        sc_name="expedition_wave",
+        total_dur_s=24.0,
+        pack_spacing_m=3.5,
+        rarity="magic",
+        n_mobs=10,
+        overlap_mode="pack",
+        allow_optional_bc=clr_use_bc,
+        use_stance_here=(eff_map_stance in ("blood", "sand")),
+        continuous_combat=True,
+        mob_hp_mult=_fc_mod.EXPEDITION_CLEAR_HP_MULT,
+        dmg_mit_mult=exp_clr_mit_mult,
+    )
+    expedition_clear_dps = float(sc_expedition["effective_dps"])
 
     # Ancestral Call II map sensitivity bounds (explicitly disclosed when AC2 is linked on Cyclone!)
     clr_ac2_sensitivity: dict[str, object] | None = None
@@ -13751,8 +13807,12 @@ def simulate_v3_build_tier(
         sustain_type = "ws1_clear_probe"
     elif has_blood_magic:
         flat_reg_gear = gg.get("life_regen_flat", 0.0) + tst.get("life_regen_flat", 0.0)
-        regen_pct_ws2 = vit_regen_pct + tst["life_regen_pct"]
-        regen_pct_ws1 = vit_regen_pct + (tst_ws1["life_regen_pct"] if use_ws1_ruin else tst["life_regen_pct"])
+        regen_pct_ws2 = vit_regen_pct + tst["life_regen_pct"] + gg.get("life_regen_pct", 0.0)
+        regen_pct_ws1 = (
+            vit_regen_pct
+            + (tst_ws1["life_regen_pct"] if use_ws1_ruin else tst["life_regen_pct"])
+            + gg.get("life_regen_pct", 0.0)
+        )
         _moving_up_bm = float(exp_res.get("_moving_uptime_frac", 0.0))
         _mov_lreg_ws2 = tst.get("inc_life_regen_rate_while_moving", 0.0) * _moving_up_bm
         _mov_lreg_ws1 = (
@@ -14107,7 +14167,10 @@ def simulate_v3_build_tier(
             0.0
             if (life_regen_to_es or has_vaal_pact)
             else (
-                (flat_reg_l + max_life * ((vit_regen_pct + tst["life_regen_pct"]) / 100.0))
+                (
+                    flat_reg_l
+                    + max_life * ((vit_regen_pct + tst["life_regen_pct"] + gg.get("life_regen_pct", 0.0)) / 100.0)
+                )
                 * max(0.0, 1.0 + (tst["inc_life_regen_rate"] + _mov_lreg_nbm) / 100.0)
                 * life_rec_rate_m_ws2
             )
@@ -14222,7 +14285,11 @@ def simulate_v3_build_tier(
                         else 0.0
                     )
                     + (
-                        (flat_reg_l + max_life * ((vit_regen_pct + tst["life_regen_pct"]) / 100.0))
+                        (
+                            flat_reg_l
+                            + max_life
+                            * ((vit_regen_pct + tst["life_regen_pct"] + gg.get("life_regen_pct", 0.0)) / 100.0)
+                        )
                         * (1.0 + tst["inc_life_regen_rate"] / 100.0)
                         if life_regen_to_es
                         else 0.0
@@ -14796,7 +14863,9 @@ def simulate_v3_build_tier(
                 (
                     gg.get("life_regen_flat", 0.0)
                     + clear_stats.get("life_regen_flat", 0.0)
-                    + clear_life * (vit_regen_pct + clear_stats["life_regen_pct"]) / 100.0
+                    + clear_life
+                    * (vit_regen_pct + clear_stats["life_regen_pct"] + gg.get("life_regen_pct", 0.0))
+                    / 100.0
                 )
                 * (1.0 + clear_stats["inc_life_regen_rate"] / 100.0)
                 * clear_recovery_rate
@@ -14844,6 +14913,7 @@ def simulate_v3_build_tier(
         _cyc_clr_z_glory_s = 0.05 * _cyc_clr_other_life_s + glory_passive_s
         _cyc_clr_z_up = min(1.0, (_cyc_clr_z_glory_s / 50.0) * 4.0) if _cyc_clr_z_glory_s > 1e-9 else 0.0
         clear_dps *= _cyc_clr_z_up
+        expedition_clear_dps *= _cyc_clr_z_up
         pack_clear_dps = clear_dps * pack_clear_mult
         clear_dps_no_bc_1btn = 0.0
         clear_dps_unshocked *= _cyc_clr_z_up
@@ -16499,7 +16569,10 @@ def simulate_v3_build_tier(
             n_mobs: int,
             enemy_atk_rate_s: float,
             continuous_combat: bool = False,
+            mob_hp_mult: float = 1.0,
+            dmg_mit_mult: float = 1.0,
         ) -> dict[str, object]:
+            _ev_mob_life = _MOB_LIFE * mob_hp_mult
             t_s = 0.0
             frenzy = 0.0  # Cold start: 0 starting Frenzy!
             rage_m = 0.0  # Cold start: 0 starting Rage!
@@ -16572,7 +16645,7 @@ def simulate_v3_build_tier(
             per_target_flicker_m = (
                 1.0 if n_mobs <= 1 else min(1.0, (1.0 + float(n_mobs - 1) * splash_ov) / float(n_mobs))
             )
-            mob_hp_sc = _MOB_LIFE * (18.0 if rarity == "rare" else 1.0)
+            mob_hp_sc = _ev_mob_life * (18.0 if rarity == "rare" else 1.0) / max(0.15, dmg_mit_mult)
             kill_bonus_per_mob = 3 if rarity == "rare" else 1
 
             def _add_rage_window(t_start_w: float, dur_w: float, rate_per_icd: float) -> float:
@@ -16793,7 +16866,9 @@ def simulate_v3_build_tier(
                         pack_rem_mobs = max(1, n_mobs)
                         if _ev_uses_rd_frenzy and rarity != "rare" and n_mobs > 1:
                             pack_ov_rd = 0.80 if n_mobs >= 6 else 0.70
-                            p_fr = min(1.0, max(0.0, (rd_dmg_dash / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                            p_fr = min(
+                                1.0, max(0.0, (rd_dmg_dash * dmg_mit_mult / max(1.0, _ev_mob_life) - 0.85) / 0.30)
+                            )
                             rd_p_dash = p_fr * pack_ov_rd
                             if rd_p_dash > 0.0:
                                 rd_yield_d = rd_p_dash * (1.8 if n_mobs >= 6 else 1.5)
@@ -17026,7 +17101,9 @@ def simulate_v3_build_tier(
                 #    Dash-first mapping (`use_rending_dash=True`): ordinary trash packs use Rending Dash only
                 #    (reserving WS3 Dual Greentusk Engage for tough rares & bosses, matching the 2-button guide!).
                 #    Without Rending Dash, WS3 Engage runs on ordinary packs too (matching recurring_setup_inputs).
-                _eng_allowed_sc = bool(_ws3_greentusk_active and (rarity == "rare" or not _ev_uses_rd_frenzy))
+                _eng_allowed_sc = bool(
+                    _ws3_greentusk_active and (rarity == "rare" or mob_hp_mult > 1.5 or not _ev_uses_rd_frenzy)
+                )
                 _eng_below_max_now = bool(_eng_has_rage3 and rage_m < ws3_max_rage_clear - 1e-6)
                 _eng_ovh_now = _ev_eng_ovh_s_below_max if _eng_below_max_now else _ev_eng_ovh_s
                 if _eng_allowed_sc and t_s >= next_eng_t - 1e-9 and rem_t > _eng_ovh_now:
@@ -17084,11 +17161,11 @@ def simulate_v3_build_tier(
                     rd_dmg_chk = u_rd_tot * rg_rd_chk
                     pack_ov_rd = 0.80 if n_mobs >= 6 else 0.70
                     if pack_fresh:
-                        p_fr = min(1.0, max(0.0, (rd_dmg_chk / max(1.0, _MOB_LIFE) - 0.85) / 0.30))
+                        p_fr = min(1.0, max(0.0, (rd_dmg_chk * dmg_mit_mult / max(1.0, _ev_mob_life) - 0.85) / 0.30))
                         rd_p_kill = p_fr * pack_ov_rd
                     else:
-                        rd_lethal = min(_MOB_LIFE, max(0.35 * _MOB_LIFE, rd_dmg_chk))
-                        rd_p_kill = min(1.0, rd_lethal / max(1.0, _MOB_LIFE)) * pack_ov_rd
+                        rd_lethal = min(_ev_mob_life, max(0.35 * _ev_mob_life, rd_dmg_chk * dmg_mit_mult))
+                        rd_p_kill = min(1.0, rd_lethal / max(1.0, _ev_mob_life)) * pack_ov_rd
 
                 _rd_atk_t_combat = (
                     clr_rd_atk_t_below_max if (rd_has_rage3 and rage_m < float(max_rage_clear) - 1e-6) else clr_rd_atk_t
@@ -17248,8 +17325,8 @@ def simulate_v3_build_tier(
             presses_sc = tot_ev_casts + tot_rd_casts + tot_smark_casts + tot_br_casts + tot_eng_casts
             return {
                 "scenario": sc_name,
-                "effective_dps": round(tot_dmg / tot_el),
-                "effective_phys_dps": round(tot_phys_dmg / tot_el),
+                "effective_dps": round((tot_dmg / tot_el) * dmg_mit_mult),
+                "effective_phys_dps": round((tot_phys_dmg / tot_el) * dmg_mit_mult),
                 "elapsed_s": round(tot_el, 3),
                 "ev_casts": tot_ev_casts,
                 "ev_time_s": round(tot_ev_time_s, 3),
@@ -17325,6 +17402,17 @@ def simulate_v3_build_tier(
             enemy_atk_rate_s=0.80,
             continuous_combat=True,
         )
+        ev_sc_expedition = _run_eviscerate_scenario(
+            sc_name="expedition_wave",
+            total_dur_s=24.0,
+            pack_spacing_m=3.5,
+            rarity="magic",
+            n_mobs=10,
+            enemy_atk_rate_s=1.00,
+            continuous_combat=True,
+            mob_hp_mult=_fc_mod.EXPEDITION_CLEAR_HP_MULT,
+            dmg_mit_mult=exp_clr_mit_mult,
+        )
         _ev_sc_weights = (
             (0.20, ev_sc_dense),
             (0.45, ev_sc_multi),
@@ -17332,6 +17420,7 @@ def simulate_v3_build_tier(
             (0.15, ev_sc_tough),
         )
         _ev_clear_dps = sum(w * float(sc["effective_dps"]) for w, sc in _ev_sc_weights) + _clear_add_dps
+        _ev_exp_clear_dps = float(ev_sc_expedition["effective_dps"]) + _clear_add_dps * exp_clr_mit_mult
         _ev_phys_clear_dps = sum(w * float(sc["effective_phys_dps"]) for w, sc in _ev_sc_weights)
         _ev_radius_m = sum(w * float(sc["avg_radius_m"]) for w, sc in _ev_sc_weights)
         _ev_avg_rage = sum(w * float(sc["avg_rage"]) for w, sc in _ev_sc_weights)
@@ -17439,6 +17528,7 @@ def simulate_v3_build_tier(
         }
 
         clear_dps = _ev_clear_dps
+        expedition_clear_dps = _ev_exp_clear_dps if _ev_zerphi_ok else 0.0
         _ev_bleed_apply_p = 1.0 - (1.0 - clr_bleed_ch) ** max(1.0, _ev_hits_s * 0.5) if clr_bleed_ch > 0.0 else 0.0
         _ev_tear_m = 1.50 if ("Tear" in _ev_sups and _ev_bleed_apply_p > 0.05) else 1.0
         _ev_bleed_dps = _ev_hit_base_phys * M.BLEED_BASE_DPS_FRAC * clr_bleed_mag * _ev_bleed_apply_p
@@ -19926,6 +20016,9 @@ def simulate_v3_build_tier(
         },
         "clearing": {
             "clear_dps": round(clear_dps),
+            "expedition_clear_dps": round(
+                expedition_clear_dps if _clear_skill_mode in ("cyclone", "eviscerate") else clear_dps * exp_clr_mit_mult
+            ),
             "clear_dps_unshocked": round(clear_dps_unshocked),
             "clear_dps_no_bc_1btn": round(clear_dps_no_bc_1btn),
             "clear_dps_bc_on_ground": round(clear_dps_bc_on_ground),
