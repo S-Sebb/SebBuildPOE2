@@ -41,6 +41,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from sebbuild_poe2.core.scoring import (
+    BANNED_PLAYFEEL_KEYSTONES,
+    UNIFIED_BOSS_WEIGHT,
+    UNIFIED_CLEAR_WEIGHT,
+    UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+)
 from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene, is_attribute_node
 from sebbuild_poe2.core.tree_graph import TreeGraph
 
@@ -668,13 +674,14 @@ def compute_smooth_stat_jacobian(
         raise RuntimeError("compute_smooth_stat_jacobian: baseline evaluation returned None!")
     b_boss = max(1.0, float(base_m.get("boss", 1.0)))
     b_clear = max(1.0, float(base_m.get("clear", 1.0)))
+    b_exp_clear = max(1.0, float(base_m.get("exp_clear", b_clear)))
     b_pool = max(1.0, float(base_m.get("pool", 1.0)))
     b_ehp = max(1.0, float(base_m.get("ehp", 1.0)))
     b_mana = float(base_m.get("mana", 0.0))
 
     keys_to_probe = sorted(set(probe_keys) & set(max_mag.keys())) if probe_keys is not None else sorted(max_mag.keys())
     cur_jac: dict[str, dict[str, float]] = {
-        k: {"boss": 0.0, "clear": 0.0, "pool": 0.0, "ehp": 0.0, "mana": 0.0} for k in max_mag
+        k: {"boss": 0.0, "clear": 0.0, "exp_clear": 0.0, "pool": 0.0, "ehp": 0.0, "mana": 0.0} for k in max_mag
     }
     for k in keys_to_probe:
         raw_mag = max_mag[k]
@@ -683,16 +690,20 @@ def compute_smooth_stat_jacobian(
         if m_p is None:
             # Clean bounded negative sensitivity for stats that break legality (e.g., incompatible keystones).
             pen = -0.15 / step
-            cur_jac[k] = {"boss": pen, "clear": pen, "pool": pen, "ehp": pen, "mana": pen}
+            cur_jac[k] = {"boss": pen, "clear": pen, "exp_clear": pen, "pool": pen, "ehp": pen, "mana": pen}
             continue
         d_boss = (math.log(max(1.0, float(m_p.get("boss", b_boss)))) - math.log(b_boss)) / step
         d_clear = (math.log(max(1.0, float(m_p.get("clear", b_clear)))) - math.log(b_clear)) / step
+        d_exp_clear = (
+            math.log(max(1.0, float(m_p.get("exp_clear", m_p.get("clear", b_exp_clear))))) - math.log(b_exp_clear)
+        ) / step
         d_pool = (math.log(max(1.0, float(m_p.get("pool", b_pool)))) - math.log(b_pool)) / step
         d_ehp = (math.log(max(1.0, float(m_p.get("ehp", b_ehp)))) - math.log(b_ehp)) / step
         d_mana = (float(m_p.get("mana", b_mana)) - b_mana) / step
         cur_jac[k] = {
             "boss": d_boss,
             "clear": d_clear,
+            "exp_clear": d_exp_clear,
             "pool": d_pool,
             "ehp": d_ehp,
             "mana": d_mana,
@@ -708,11 +719,18 @@ def compute_smooth_stat_jacobian(
             else:
                 damped[k] = {
                     dim: one_m * float(prev_row.get(dim, 0.0)) + ema_alpha * cur_row[dim]
-                    for dim in ("boss", "clear", "pool", "ehp", "mana")
+                    for dim in ("boss", "clear", "exp_clear", "pool", "ehp", "mana")
                 }
         cur_jac = damped
 
-    base_summary = {"boss": b_boss, "clear": b_clear, "pool": b_pool, "ehp": b_ehp, "mana": b_mana}
+    base_summary = {
+        "boss": b_boss,
+        "clear": b_clear,
+        "exp_clear": b_exp_clear,
+        "pool": b_pool,
+        "ehp": b_ehp,
+        "mana": b_mana,
+    }
     return cur_jac, base_summary
 
 
@@ -721,11 +739,12 @@ def score_all_nodes_from_jacobian(
     node_stats: Mapping[str, Mapping[str, float]],
     jacobian: Mapping[str, Mapping[str, float]],
     *,
-    w_boss: float = 1.0,
-    w_clear: float = 0.25,
-    w_pool: float = 0.35,
-    w_ehp: float = 0.15,
-    w_mana: float = 0.35,
+    w_boss: float = UNIFIED_BOSS_WEIGHT,
+    w_clear: float = UNIFIED_CLEAR_WEIGHT,
+    w_exp_clear: float = UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+    w_pool: float = 0.25,
+    w_ehp: float = 0.10,
+    w_mana: float = 0.30,
     socket_value: float = 0.06,
     attr_bonus: float = 0.0,
     allow_sockets: bool = True,
@@ -750,6 +769,7 @@ def score_all_nodes_from_jacobian(
                 val += float(v) * (
                     w_boss * jrow["boss"]
                     + w_clear * jrow["clear"]
+                    + w_exp_clear * jrow.get("exp_clear", jrow["clear"])
                     + w_pool * jrow["pool"]
                     + w_ehp * jrow["ehp"]
                     + w_mana * jrow["mana"]
@@ -1141,13 +1161,15 @@ def exhaustive_local_polish(
     root: str,
     eval_tree_fn: Callable[[list[str]], tuple[float, dict[str, Any]] | None],
     *,
+    eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]] | None = None,
     node_weights: Mapping[str, float] | None = None,
     required_nodes: Iterable[str] = (),
     forbidden_nodes: Iterable[str] = (),
     max_sockets: int | None = None,
     min_sockets: int | None = None,
-    max_rounds: int = 10,
+    max_rounds: int = 30,
     max_1for1_evals_per_round: int = 260,
+    exhaustive_uncapped: bool = False,
     enable_branch_swaps: bool = True,
     max_branch_size: int = 4,
     max_branch_evals_per_round: int = 80,
@@ -1156,14 +1178,16 @@ def exhaustive_local_polish(
     """Run exact nonlinear local convergence polish directly on the REAL simulator until fixed point (0 improving moves).
 
     Phase A (every round): Exhaustive 1-for-1 swaps (ALL removable non-articulation nodes x ALL adjacent
-    frontier nodes, prioritizing 100% coverage of every 1-hop notable/keystone/socket AND every stray leaf stub).
+    frontier nodes). When ``exhaustive_uncapped=True`` (or ``max_1for1_evals_per_round <= 0``), tests 100%
+    of legal 1-for-1 pairs with ZERO truncation cap (accelerated via ``eval_batch_fn`` when provided).
     Phase B (when 1-for-1 hits local optimum): Equal-size 2..max_branch_size leaf-branch/spur swaps against
     top connected frontier additions.
-    Strictly enforces connectivity, ``unlockConstraint``, and ``audit_attribute_node_hygiene`` on every move.
+    Strictly enforces connectivity, ``unlockConstraint``, ``BANNED_PLAYFEEL_KEYSTONES`` (``14540``),
+    and ``audit_attribute_node_hygiene`` on every move.
     """
     root_s = str(root)
     req_set = {str(x) for x in required_nodes} - {root_s}
-    forb_set = ({str(x) for x in forbidden_nodes} - {root_s}) - req_set
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
     nw = dict(node_weights or {})
 
     cur_list = sorted({str(x) for x in initial_nodes} - {root_s}, key=lambda s: int(s) if s.isdigit() else 10**9)
@@ -1181,6 +1205,26 @@ def exhaustive_local_polish(
             stats["evals"] += 1
             eval_cache[key] = eval_tree_fn(nlist)
         return nlist, eval_cache[key]
+
+    def _eval_batch_cached(cands: list[set[str]]) -> list[tuple[list[str], tuple[float, dict[str, Any]] | None]]:
+        nlists = [sorted(c, key=lambda s: int(s) if s.isdigit() else 10**9) for c in cands]
+        to_run: list[list[str]] = []
+        seen_run: set[tuple[str, ...]] = set()
+        for nl in nlists:
+            k = tuple(nl)
+            if k not in eval_cache and k not in seen_run:
+                seen_run.add(k)
+                to_run.append(nl)
+        if to_run:
+            stats["evals"] += len(to_run)
+            if eval_batch_fn is not None and len(to_run) > 1:
+                batch_out = eval_batch_fn(to_run)
+                for nl, res in zip(to_run, batch_out, strict=True):
+                    eval_cache[tuple(nl)] = res
+            else:
+                for nl in to_run:
+                    eval_cache[tuple(nl)] = eval_tree_fn(nl)
+        return [(nl, eval_cache[tuple(nl)]) for nl in nlists]
 
     for _r in range(max_rounds):
         stats["rounds"] += 1
@@ -1267,10 +1311,13 @@ def exhaustive_local_polish(
         normal_pairs.sort(key=lambda x: (-x[0], int(x[1]), int(x[2])))
 
         ordered_pairs: list[tuple[str, str]] = [(u, v) for _, _, u, v in priority_pairs]
-        cap_rem = max(0, max_1for1_evals_per_round - len(ordered_pairs))
-        ordered_pairs.extend((u, v) for _, u, v in normal_pairs[:cap_rem])
+        if exhaustive_uncapped or max_1for1_evals_per_round <= 0:
+            ordered_pairs.extend((u, v) for _, u, v in normal_pairs)
+        else:
+            cap_rem = max(0, max_1for1_evals_per_round - len(ordered_pairs))
+            ordered_pairs.extend((u, v) for _, u, v in normal_pairs[:cap_rem])
 
-        best_1: tuple[float, list[str], dict[str, Any]] | None = None
+        legal_cands_1: list[set[str]] = []
         for u, v in ordered_pairs:
             cand = (cur_set - {u}) | {v}
             deg_v = sum(1 for nb in tg.adj.get(v, ()) if nb in (cur_set - {u}) | {root_s})
@@ -1279,7 +1326,10 @@ def exhaustive_local_polish(
                     continue
                 if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
                     continue
-            cand_list, res = _eval_cached(cand)
+            legal_cands_1.append(cand)
+
+        best_1: tuple[float, list[str], dict[str, Any]] | None = None
+        for cand_list, res in _eval_batch_cached(legal_cands_1):
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
@@ -1333,10 +1383,13 @@ def exhaustive_local_polish(
                 branch_cands.append((est_delta, rem_t, add_t))
 
         branch_cands.sort(key=lambda x: (-x[0], x[1], x[2]))
-        best_b: tuple[float, list[str], dict[str, Any]] | None = None
-        eval_b_cnt = 0
+        legal_cands_b: list[set[str]] = []
         for _, rem_t, add_t in branch_cands:
-            if eval_b_cnt >= max_branch_evals_per_round:
+            if (
+                not exhaustive_uncapped
+                and max_branch_evals_per_round > 0
+                and len(legal_cands_b) >= max_branch_evals_per_round
+            ):
                 break
             cand = (cur_set - set(rem_t)) | set(add_t)
             if len(_connected_component(cand | {root_s}, root_s, tg.adj)) != len(cand) + 1:
@@ -1345,8 +1398,10 @@ def exhaustive_local_polish(
                 continue
             if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
                 continue
-            eval_b_cnt += 1
-            cand_list, res = _eval_cached(cand)
+            legal_cands_b.append(cand)
+
+        best_b: tuple[float, list[str], dict[str, Any]] | None = None
+        for cand_list, res in _eval_batch_cached(legal_cands_b):
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
@@ -1454,16 +1509,20 @@ def solve_global_passive_tree(
     forbidden_nodes: Iterable[str] = (),
     max_sockets: int | None = None,
     min_sockets: int | None = None,
-    w_clear: float = 0.25,
+    w_boss: float = UNIFIED_BOSS_WEIGHT,
+    w_clear: float = UNIFIED_CLEAR_WEIGHT,
+    w_exp_clear: float = UNIFIED_EXPEDITION_CLEAR_WEIGHT,
     max_iters: int = 4,
     ema_alpha: float = 0.5,
     pareto_profile: str = "standard",
     max_real_evals_per_iter: int = 64,
     do_local_polish: bool = True,
-    polish_max_rounds: int = 10,
+    polish_max_rounds: int = 12,
     polish_branch_swaps: bool = True,
     polish_max_1for1_evals: int = 260,
     polish_max_branch_evals: int = 80,
+    polish_exhaustive_uncapped: bool = False,
+    eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]] | None = None,
     seed: int = 1337,
     use_cpp: bool = True,
 ) -> GlobalTreeSolveResult:
@@ -1473,7 +1532,7 @@ def solve_global_passive_tree(
     """
     root_s = str(root)
     req_set = {str(x) for x in required_nodes} - {root_s}
-    forb_set = ({str(x) for x in forbidden_nodes} - {root_s}) - req_set
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
     if max_sockets == 0:
         forb_set |= {
             nid for nid, nd in tg.eff_nodes.items() if nd.get("isJewelSocket") and nid != root_s and nid not in req_set
@@ -1553,11 +1612,12 @@ def solve_global_passive_tree(
             graph,
             node_stats,
             jacobian,
-            w_boss=1.0,
+            w_boss=w_boss,
             w_clear=w_clear,
-            w_pool=0.35,
-            w_ehp=0.15,
-            w_mana=0.35,
+            w_exp_clear=w_exp_clear,
+            w_pool=0.25,
+            w_ehp=0.10,
+            w_mana=0.30,
             socket_value=0.0,
             attr_bonus=0.0,
             allow_sockets=allow_sockets,
@@ -1585,8 +1645,9 @@ def solve_global_passive_tree(
                     graph,
                     node_stats,
                     jacobian,
-                    w_boss=1.0,
+                    w_boss=w_boss,
                     w_clear=w_clear,
+                    w_exp_clear=w_exp_clear,
                     w_pool=w_pool,
                     w_ehp=w_ehp,
                     w_mana=w_mana,
@@ -1769,6 +1830,7 @@ def solve_global_passive_tree(
             tg,
             root_s,
             eval_tree_fn,
+            eval_batch_fn=eval_batch_fn,
             node_weights=last_node_weights,
             required_nodes=req_set,
             forbidden_nodes=forb_set,
@@ -1776,6 +1838,7 @@ def solve_global_passive_tree(
             min_sockets=min_sockets,
             max_rounds=polish_max_rounds,
             max_1for1_evals_per_round=polish_max_1for1_evals,
+            exhaustive_uncapped=polish_exhaustive_uncapped,
             enable_branch_swaps=polish_branch_swaps,
             max_branch_evals_per_round=polish_max_branch_evals,
         )

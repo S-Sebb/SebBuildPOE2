@@ -37,6 +37,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import scoring as core_scoring
 from sebbuild_poe2.core import versions
 from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES
 from sebbuild_poe2.core.tree_graph import TreeGraph
@@ -214,6 +215,10 @@ def validate_stage_progression(
                 backbone = (alloc - (disc if allow_disconnected_nodes else set())) | roots
                 if not tree_graph.is_connected(backbone):
                     errors.append(f"{snap.stage}: passive tree is disconnected from class root(s) {sorted(roots)}")
+                banned = core_scoring.find_banned_playfeel_keystones(alloc)
+                if banned:
+                    names = ", ".join(core_scoring.BANNED_PLAYFEEL_KEYSTONE_NAMES.get(n, n) for n in banned)
+                    errors.append(f"{snap.stage}: banned play-feel keystone(s) allocated: {names}")
                 unmet = tree_graph.unmet_unlock_constraints(alloc)
                 if unmet:
                     details = ", ".join(

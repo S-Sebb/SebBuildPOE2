@@ -327,15 +327,19 @@ def test_fun_comfort_score_components_and_bounds() -> None:
     )
     assert stacked["mobility_blink"] == pytest.approx(12.0 + 6.0 - 20.0)
     assert stacked["clear_feel"] == pytest.approx(0.0 + 18.0 + 4.0)
-    assert stacked["flashy_triggers"] == pytest.approx(8.0 + 17.0 + 20.0 + 4.0)
+    # Canonical family deduplication: Other Fun claims {coc_comet, headhunter, temporalis_fast_cd, trampletoe, volatile_shades}
+    # (first 4 score 19.0); remaining non-claimed Auto-Triggers = {elemental_expression, grasp_of_darkness, herald_ice} (3 -> 15.0);
+    # remaining non-claimed Visuals = {blood_waves} (1 -> 5.0); plus verified herald (+8.0) and extra_shade_bonus (+4.0).
+    assert stacked["flashy_triggers"] == pytest.approx(8.0 + 5.0 + 15.0 + 4.0)
     assert stacked["other_fun"] == pytest.approx(19.0)
     assert stacked["comfort_buttons"] == pytest.approx(0.0 + 5.0)
-    assert stacked["comfort_defense"] == pytest.approx(28.0 * math.log(2.0))
+    assert stacked["comfort_defense"] == pytest.approx(1.0 - math.exp(-2.0))
+    assert stacked["comfort_defense"] <= 1.0
     assert stacked["comfort_sustain"] == pytest.approx(18.0)
     assert stacked["criteria_met_count"] == 5.0  # B, C, D, E, G (A & F fail due to 5 clear buttons)
     assert stacked["passes_fun_gate"] == 1.0
     assert stacked["criteria_bonus"] == pytest.approx(30.0)
-    assert stacked["dps_tiebreak"] == pytest.approx(12.0 * math.log(1.0 / 0.75))
+    assert stacked["dps_tiebreak"] == pytest.approx(25.0 * math.log(1.0 / 0.75))
     assert stacked["total"] == pytest.approx(
         sum(
             stacked[k]
