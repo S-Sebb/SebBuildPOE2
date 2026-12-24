@@ -2,7 +2,7 @@
   "name": "Chase - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/32199",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Crushing Verdict\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~45 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Crushing Verdict\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~63 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -14,13 +14,6 @@
     },
     {
       "id": "criticals45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -114,7 +107,7 @@
       ]
     },
     {
-      "id": "criticals89",
+      "id": "area_attacks44",
       "level_interval": [
         1,
         100
@@ -340,6 +333,13 @@
       ]
     },
     {
+      "id": "chaos29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "chaos24",
       "level_interval": [
         1,
@@ -484,6 +484,13 @@
       ]
     },
     {
+      "id": "chaos22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dagger15",
       "level_interval": [
         1,
@@ -562,7 +569,7 @@
       ]
     },
     {
-      "id": "criticals16",
+      "id": "chaos38",
       "level_interval": [
         1,
         100
@@ -750,13 +757,6 @@
       ]
     },
     {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield22",
       "level_interval": [
         1,
@@ -912,7 +912,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{Unlock:} Hidden node behind Herald/Chayula's Gift \u2014 complete Atlas Breach Hive Colony (Tul & Esh -> Breachlord Sac -> The Dreamer in Monastery of the Keepers)"
     },
     {
       "id": "AscendancyMonk3Notable9",
@@ -933,7 +934,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(190, 130, 255)>{Choice:} Choice of Power (all Flames of Chayula are Purple)"
     },
     {
       "id": "AscendancyMonk3Small10",
@@ -1029,21 +1031,21 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "id": "Metadata/Items/Gems/SupportGemFork",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100

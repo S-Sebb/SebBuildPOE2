@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sebbuild_poe2.core import paths, pob_ehp
 
-_DAGGER_SKILLS = {"Shadow Assault", "Blade of Night"}
+_DAGGER_SKILLS = {"Shadow Assault", "Blade of Night", "Whirling Blades"}
 
 _RUN = """
 local arg = {arg[1],arg[2],arg[3],arg[4],arg[5]}
@@ -129,10 +129,11 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
     build.set("characterLevelAutoMode", "false")
     items = root.find("Items/ItemSet")
     weapon = int(items.get("weaponSet", "2" if items.get("useSecondWeaponSet") == "true" else "1"))
-    if stage and skill in ("Cyclone", "Eviscerate", "Infernal Step", "Rending Dash"):
+    if stage and skill in ("Cyclone", "Eviscerate", "Infernal Step", "Rending Dash", *_DAGGER_SKILLS):
         # Resolve dynamically from the skill's exported XML weapon-set flags:
         # Early/Mid Cyclone is BOTH (prefer Set I mapping); Late/Chase Cyclone is Set II only (prevents Combo wipes);
-        # Eviscerate / Infernal Step / Rending Dash are Set I only.
+        # Eviscerate / Infernal Step / Rending Dash are Set I only;
+        # Monk WS-split stages bind Whirling Blades / Blade of Night to Set I and Shadow Assault to Set II.
         if group.get("set1") == "true":
             weapon = 1
         elif group.get("set2") == "true":

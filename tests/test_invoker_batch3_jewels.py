@@ -1664,7 +1664,11 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
     for st_name, fn in zip(stage_canon, stage_files, strict=True):
         doc = json.loads((stages_dir / fn).read_text())
         jsonschema.validate(doc, schema)
-        reg = frozenset(id2nid[p["id"]] for p in doc["passives"] if p["id"] not in asc_ids)
+        reg_entries = [p for p in doc["passives"] if p["id"] not in asc_ids]
+        ws1_s = frozenset(id2nid[p["id"]] for p in reg_entries if p.get("weapon_set") == 1)
+        ws2_s = frozenset(id2nid[p["id"]] for p in reg_entries if p.get("weapon_set") == 2)
+        shared_s = frozenset(id2nid[p["id"]] for p in reg_entries if p.get("weapon_set") not in (1, 2))
+        reg = shared_s | ws2_s
         tmap_s = {
             id2nid[p["id"]]: lbl2attr[p["additional_text"]]
             for p in doc["passives"]
@@ -1672,7 +1676,14 @@ def test_sequential_nesting_and_builder_main_end_to_end_custom_jewels(tmp_path, 
         }
         disc_s = frozenset(str(x) for x in (nested.get(st_name.lower(), {}).get("disconnected_nodes") or ()))
         snaps.append(
-            val.StageTreeSnapshot(stage=st_name, allocated_nodes=reg, travel_attrs=tmap_s, disconnected_nodes=disc_s)
+            val.StageTreeSnapshot(
+                stage=st_name,
+                allocated_nodes=reg,
+                travel_attrs=tmap_s,
+                disconnected_nodes=disc_s,
+                ws1_nodes=ws1_s if ws1_s else None,
+                ws2_nodes=ws2_s if ws2_s else None,
+            )
         )
     prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
     assert not prog_errs, f"Exported custom jewels broke stage progression policy: {prog_errs}"

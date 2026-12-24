@@ -361,6 +361,7 @@ _INVOKER_KEY_RENAMES: dict[str, str] = {
     "evasion_while_sprinting": "ev_while_sprinting",
     "move_speed_while_sprinting": "move_speed_sprinting",
     "move_speed_in_stealth": "move_speed_stealth",
+    "impale_effect_inc": "impale_mag_inc",
 }
 
 _INVOKER_MULTI_TARGET_KEYS: dict[str, tuple[tuple[str, float], ...]] = {

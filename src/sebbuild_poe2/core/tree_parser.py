@@ -181,7 +181,7 @@ INVOKER_DAGGER_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_spells=False,
     uses_minions=False,
     uses_totems=False,
-    uses_projectiles=False,
+    uses_projectiles=True,
     uses_aoe=True,
     uses_chaining=False,
     uses_strikes=True,
@@ -194,7 +194,7 @@ INVOKER_DAGGER_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_presence=True,
     uses_rage=False,
     uses_bleed=False,
-    uses_impale=False,
+    uses_impale=True,
     uses_poison=False,
     uses_freeze_chill=True,
     uses_shock=True,
@@ -221,6 +221,7 @@ INVOKER_DAGGER_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_power_charges=False,
     uses_endurance_charges=False,
     uses_blind=True,
+    uses_wither=True,
     uses_crit=True,
     uses_deflection=True,
     uses_leech=True,
@@ -230,8 +231,10 @@ INVOKER_DAGGER_PROFILE: BuildArchetypeProfile = BuildArchetypeProfile(
     uses_mana=True,
     uses_stun=True,
     uses_weapon_swap=False,
-    uses_damage_over_time=True,  # Ignite DoT
+    uses_damage_over_time=True,  # Ignite & Decay
     uses_remnants=True,  # Mana Remnants & Flames of Chayula
+    uses_archon=True,  # Archon of Chayula
+    uses_decay=True,  # Herald of Chayula Decay
 )
 
 #: Canonical reference profile for Master at Arms Two-Handed Sword builds.
@@ -1246,6 +1249,9 @@ def _parse_single_clause(
         if "charge" in sl:
             _add(buckets, "clear", "charge_on_kill", v)
             return ParsedStatLine(s, "clear", "charge_on_kill", v)
+        if "decay" in sl:
+            _add(buckets, "clear", "necrolyte_decay_spread", v)
+            return ParsedStatLine(s, "clear", "necrolyte_decay_spread", v)
         if "cull" in sl:
             _add(buckets, "clear", "on_cull_bonus", v)
             return ParsedStatLine(s, "clear", "on_cull_bonus", v)
@@ -1674,6 +1680,48 @@ def _parse_single_clause(
     ) and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "attr_req_red_pct", v)
         return ParsedStatLine(s, "utility", "attr_req_red_pct", v)
+
+    # 9b. Strictly scoped Archon conditional lines MUST match BEFORE generic Resistances/Sustain/Defences
+    # so conditional Archon lines (e.g. 41394 Invigorating Archon "+20% to all Elemental Resistances while
+    # you have an Archon buff", 43633 Energising Archon "20% faster start of Energy Shield Recharge while
+    # you have an Archon buff") NEVER leak into unconditional fire_res/cold_res/light_res or faster_es_recharge_start.
+    if "archon" in sl:
+        if "no recovery period" in sl:
+            _add(buckets, "utility", "dominion_no_recovery", 1.0)
+            return ParsedStatLine(s, "utility", "dominion_no_recovery", 1.0)
+        if "less effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "downsides", "archon_less_effect", v)
+            return ParsedStatLine(s, "downsides", "archon_less_effect", v)
+        if "recovery period expires" in sl and (v := _extract_num(sl)) is not None:
+            if "slower" in sl:
+                _add(buckets, "downsides", "archon_rec_slower", v)
+                return ParsedStatLine(s, "downsides", "archon_rec_slower", v)
+            _add(buckets, "utility", "archon_rec_faster", v)
+            return ParsedStatLine(s, "utility", "archon_rec_faster", v)
+        if "effect of archon buffs" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "archon_effect_inc", v)
+            return ParsedStatLine(s, "offence", "archon_effect_inc", v)
+        if "archon buff duration" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "utility", "archon_dur_inc", v)
+            return ParsedStatLine(s, "utility", "archon_dur_inc", v)
+        if "critical damage bonus" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "archon_crit_multi", v)
+            return ParsedStatLine(s, "offence", "archon_crit_multi", v)
+        if "elemental resistances" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "defence", "archon_all_res", v)
+            return ParsedStatLine(s, "defence", "archon_all_res", v)
+        if "movement speed" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "utility", "archon_move_speed", v)
+            return ParsedStatLine(s, "utility", "archon_move_speed", v)
+        if "energy shield recharge" in sl and "faster" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "defence", "archon_es_start", v)
+            return ParsedStatLine(s, "defence", "archon_es_start", v)
+        if "immune to" in sl:
+            _add(buckets, "defence", "archon_ailment_immune", 1.0)
+            return ParsedStatLine(s, "defence", "archon_ailment_immune", 1.0)
+        if "gain elemental archon" in sl:
+            _add(buckets, "offence", "ele_archon_trigger", 1.0)
+            return ParsedStatLine(s, "offence", "ele_archon_trigger", 1.0)
 
     # 10. Resistances & Max Resistances (check self-ailment & conditional max res BEFORE unconditional max res!)
     if m_self_ail := re.search(r"\bwhile (ignited|bleeding|shocked|chilled|frozen|poisoned)\b", sl):
@@ -2487,6 +2535,105 @@ def _parse_single_clause(
         return ParsedStatLine(s, "defence", "dodge_or_avoid_bonus", v)
 
     # 13. Shared Offence (Crit, Speed, Damage, Extra, Accuracy, Rage, Ailments, Bleed, Impale, Warcry, Marks, Banners, Heralds, Stun, Armour Break, Blind, Ambush, Empowered, Combo, Stance)
+    # 13a. Strictly scoped Projectile, Decay, and Wither lines MUST match BEFORE generic Crit/Damage/Defence/Utility
+    # so projectile-only modifiers never leak into melee skills (e.g. Shadow Assault).
+    if "decay" in sl and "heavy stun" not in sl:
+        if "inflict 20% of their decay on another enemy" in sl or ("enemies you kill inflict" in sl and "decay" in sl):
+            v = nv if (nv := _extract_num(sl)) is not None else 20.0
+            _add(buckets, "clear", "necrolyte_decay_spread", v)
+            return ParsedStatLine(s, "clear", "necrolyte_decay_spread", v)
+        if "increased decay inflicted" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "inc_decay", v)
+            return ParsedStatLine(s, "offence", "inc_decay", v)
+
+    if "wither" in sl:
+        if "withered you inflict also increases chaos hit damage taken" in sl:
+            _add(buckets, "offence", "wither_chaos_hit_taken", 1.0)
+            return ParsedStatLine(s, "offence", "wither_chaos_hit_taken", 1.0)
+        if "increased withered magnitude" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "wither_mag_inc", v)
+            return ParsedStatLine(s, "offence", "wither_mag_inc", v)
+        if "enter your presence" in sl and "withered" in sl:
+            _add(buckets, "offence", "wither_presence", 1.0)
+            return ParsedStatLine(s, "offence", "wither_presence", 1.0)
+        if "chance to wither on hit" in sl and (v := _extract_num(sl)) is not None:
+            k = "blighted_blade_wither" if "ambushing" in sl else "wither_on_hit_chance"
+            _add(buckets, "offence", k, v)
+            return ParsedStatLine(s, "offence", k, v)
+        if "reduced damage" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "defence", "wither_enemy_dmg_red", v)
+            return ParsedStatLine(s, "defence", "wither_enemy_dmg_red", v)
+
+    if any(w in sl for w in ("projectile", "pierce", "fork")):
+        if "double number of projectiles fired" in sl and (v := _extract_num(sl)) is not None:
+            k = "dagger_proj_double_chance" if "dagger" in sl else "proj_double_chance"
+            _add(buckets, "clear", k, v)
+            return ParsedStatLine(s, "clear", k, v)
+        if "melee strike range" in sl and "projectile" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "utility", "melee_range_if_proj_hit_8s", v)
+            return ParsedStatLine(s, "utility", "melee_range_if_proj_hit_8s", v)
+        if "additional projectile" in sl and "forking" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_fork_extra_chance", v)
+            return ParsedStatLine(s, "clear", "proj_fork_extra_chance", v)
+        if "two additional projectiles while moving" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_add_moving_chance", v)
+            return ParsedStatLine(s, "clear", "proj_add_moving_chance", v)
+        if "fire an additional projectile" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_add_chance", v)
+            return ParsedStatLine(s, "clear", "proj_add_chance", v)
+        if "critical damage bonus" in sl and (v := _extract_num(sl)) is not None:
+            if "within 2m" in sl:
+                _add(buckets, "clear", "proj_cdb_close_2m", v)
+                return ParsedStatLine(s, "clear", "proj_cdb_close_2m", v)
+            if "further than 6m" in sl:
+                _add(buckets, "clear", "proj_cdb_far_6m", v)
+                return ParsedStatLine(s, "clear", "proj_cdb_far_6m", v)
+            _add(buckets, "clear", "proj_cdb_inc", v)
+            return ParsedStatLine(s, "clear", "proj_cdb_inc", v)
+        if "for each time they have pierced" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_dmg_per_pierce", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_per_pierce", v)
+        if "heavy stunned enemies" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_dmg_vs_heavy_stunned", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_vs_heavy_stunned", v)
+        if "within 2m" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_dmg_close_2m", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_close_2m", v)
+        if "further than 6m" in sl and "damage" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_dmg_far_6m", v)
+            return ParsedStatLine(s, "clear", "proj_dmg_far_6m", v)
+        if "projectile damage" in sl and (v := _extract_num(sl)) is not None:
+            if "melee hit" in sl:
+                _add(buckets, "clear", "inc_proj_melee_rec", v)
+                return ParsedStatLine(s, "clear", "inc_proj_melee_rec", v)
+            _add(buckets, "clear", "inc_proj", v)
+            return ParsedStatLine(s, "clear", "inc_proj", v)
+        if "projectile speed" in sl and (v := _extract_num(sl)) is not None:
+            if "reduced" in sl:
+                _add(buckets, "downsides", "reduced_proj_speed", v)
+                return ParsedStatLine(s, "downsides", "reduced_proj_speed", v)
+            _add(buckets, "utility", "proj_speed_inc", v)
+            return ParsedStatLine(s, "utility", "proj_speed_inc", v)
+        if "pierce enemies with fully broken armour" in sl:
+            _add(buckets, "clear", "proj_pierce_broken_armour", 1.0)
+            return ParsedStatLine(s, "clear", "proj_pierce_broken_armour", 1.0)
+        if "pierce" in sl and (v := _extract_num(sl)) is not None:
+            k = "proj_pierce_close_3m" if "within 3m" in sl else "proj_pierce_chance"
+            _add(buckets, "clear", k, v)
+            return ParsedStatLine(s, "clear", k, v)
+        if "chance to fork" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_fork_chance", v)
+            return ParsedStatLine(s, "clear", "proj_fork_chance", v)
+        if "chain an additional time from terrain" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "clear", "proj_chain_terrain_chance", v)
+            return ParsedStatLine(s, "clear", "proj_chain_terrain_chance", v)
+        if "ailments with projectiles" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "proj_ailment_chance_inc", v)
+            return ParsedStatLine(s, "offence", "proj_ailment_chance_inc", v)
+        if "projectile stun buildup" in sl and (v := _extract_num(sl)) is not None:
+            _add(buckets, "offence", "proj_stun_buildup_inc", v)
+            return ParsedStatLine(s, "offence", "proj_stun_buildup_inc", v)
+
     if ("critical damage bonus" in sl or "critical strike multiplier" in sl) and (v := _extract_num(sl)) is not None:
         if "while readied" in sl:
             _add(buckets, "conditionals", "crit_multi_while_readied", v)

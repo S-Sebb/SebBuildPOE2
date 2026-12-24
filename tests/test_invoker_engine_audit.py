@@ -1254,7 +1254,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     )
     # Keep Act 6 -> Early -> Mid coherent Invoker (<=10 total respec) with non-Grace Solar Early and Grace Amber Mid.
     a6_meta = raw["v8_2_nested"]["campaign_stage_meta"]["6"]
-    a6_meta["asc_nodes"] = opt.build_campaign_asc_list(["blizzard", "sunder", "thunder"])
+    a6_meta["asc_nodes"] = opt.build_campaign_asc_list(["blizzard", "sunder", "ee"])
     a6_meta["herald_mode"] = "none"
     a6_meta["use_wind_dancer"] = False
     a6_meta["use_ghost_dance"] = False
@@ -1284,7 +1284,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     early_opt["clarity_tier"] = 2
     early_opt["amulet_anoint"] = "Ancient Aegis"
     # Swapping Amber -> Solar Amulet drops +27 Str (-54 Life); swap one non-socket offensive leaf for adjacent +12% ES
-    # node 21336 (keeping Act 6 -> Early -> Mid respec <= 10 and jewel roll realism untouched).
+    # node (keeping Act 6 -> Early -> Mid respec <= 10 and jewel roll realism untouched).
     _e_nodes = list(early_opt.get("jewel_base_nodes") or early_opt["nodes"])
     _e_set = set(_e_nodes)
     _adj_es = next(
@@ -1293,22 +1293,28 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
         for nb in (*v10.RAW_NODES[n].get("out", ()), *v10.RAW_NODES[n].get("in", ()))
         if nb not in _e_set and v7sim.V7_NODE_STATS.get(nb, {}).get("es_pct", 0) >= 12
     )
+    _a6_set = set(raw["v8_2_nested"]["campaign_nodes"]["6"])
     _e_leaf = next(
         n
         for n in reversed(_e_nodes)
         if n not in v10.JEWEL_NODES
+        and n not in _a6_set
         and v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0) == 0
         and sum(1 for nb in (*v10.RAW_NODES[n].get("out", ()), *v10.RAW_NODES[n].get("in", ())) if nb in _e_set) == 1
     )
     _e_new = sorted((_e_set - {_e_leaf, "34473"}) | {_adj_es}, key=int)
     early_opt["nodes"] = _e_new
     early_opt["jewel_base_nodes"] = _e_new
+    early_opt["weapon_set_1_nodes"] = []
+    early_opt["weapon_set_2_nodes"] = []
     early_opt.pop("travel_map", None)
     raw["v8_2_nested"].pop("settled_endgame_travel_maps", None)
     # Keep Early -> Mid connected with <=10 respec when mutating Early/Mid from Chayula to Invoker.
     mid_opt = raw["v8_2_nested"]["mid"]
     mid_opt["nodes"] = list(_e_new)
     mid_opt["jewel_base_nodes"] = list(_e_new)
+    mid_opt["weapon_set_1_nodes"] = []
+    mid_opt["weapon_set_2_nodes"] = []
     mid_opt["disconnected_nodes"] = []
     mid_opt.pop("travel_map", None)
     early_opt["use_lavianga"] = False
@@ -2241,6 +2247,8 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_mana_remnants=bool(kw.get("use_mana_remnants", False)),
             mana_remnants_supports=kw.get("mana_remnants_supports"),
             shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
+            ws1_nodes=kw.get("ws1_nodes", ()),
+            ws2_nodes=kw.get("ws2_nodes", ()),
         )
         assert r_rep is not None
         for fld in ("score", "offense", "defenses", "sustain", "bossing", "clearing", "conditional_uptimes", "attrs"):

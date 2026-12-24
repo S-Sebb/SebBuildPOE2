@@ -2,7 +2,7 @@
   "name": "Late - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/32199",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~34 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~36 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Spectral Kris (OH)):} Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Same Ornate Knife (MH) + Spectral Kris (OH) locked):} Shadow Assault, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -10,7 +10,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "criticals45",
@@ -24,7 +25,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "dexterity46",
@@ -49,6 +51,22 @@
       ]
     },
     {
+      "id": "decay2_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
+      "id": "shadow_stealth22_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
       "id": "energy_shield35",
       "level_interval": [
         1,
@@ -62,13 +80,6 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "dagger4",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attributes76",
@@ -109,18 +120,44 @@
       ]
     },
     {
+      "id": "criticals18",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "chaos9",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
+      "id": "chaos25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "shadow_stealth4",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "criticals89",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "area_attacks44",
@@ -143,6 +180,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "attack25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
     },
     {
       "id": "criticals44",
@@ -219,11 +264,21 @@
       ]
     },
     {
+      "id": "intelligence68",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "shadow_stealth12",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "attack_speed46",
@@ -231,6 +286,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "attributes41",
@@ -271,6 +334,14 @@
       ]
     },
     {
+      "id": "chaos10",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "criticals14",
       "level_interval": [
         1,
@@ -306,11 +377,27 @@
       ]
     },
     {
+      "id": "area_attacks51",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "evasion_and_energy_shield26",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "decay8_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "jewel_slot1996",
@@ -327,6 +414,14 @@
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "area_attacks53",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "intelligence62",
@@ -406,7 +501,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "attack_speed11",
@@ -416,11 +512,20 @@
       ]
     },
     {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
       "id": "decay6",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "criticals3",
@@ -484,7 +589,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "energy_shield46_",
@@ -534,7 +640,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "remnant17",
@@ -593,6 +700,14 @@
       ]
     },
     {
+      "id": "decay5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "attributes69",
       "level_interval": [
         1,
@@ -628,7 +743,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "energy_shield12",
@@ -636,6 +752,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "shadow_monk_notable2",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "attributes86",
@@ -657,7 +781,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "attack_speed5",
@@ -694,6 +819,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "decay7",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
     },
     {
       "id": "attack43",
@@ -736,7 +869,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 1
     },
     {
       "id": "criticals90",
@@ -757,7 +891,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "evasion_and_energy_shield22",
@@ -782,6 +917,14 @@
       "additional_text": "Select Strength (+5 Str)"
     },
     {
+      "id": "chaos19",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
       "id": "passive_keystone_withering_disintegration",
       "level_interval": [
         1,
@@ -800,7 +943,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "criticals88_",
@@ -858,7 +1002,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "AscendancyMonk3Start",
@@ -893,7 +1038,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{Unlock:} Hidden node behind Herald/Chayula's Gift \u2014 complete Atlas Breach Hive Colony (Tul & Esh -> Breachlord Sac -> The Dreamer in Monastery of the Keepers)"
     },
     {
       "id": "AscendancyMonk3Notable9",
@@ -914,7 +1060,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(190, 130, 255)>{Choice:} Choice of Power (all Flames of Chayula are Purple)"
     },
     {
       "id": "AscendancyMonk3Small10",
@@ -1024,7 +1171,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100

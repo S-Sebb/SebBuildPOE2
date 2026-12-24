@@ -225,6 +225,8 @@ def test_invoker_pack_schema_topology_and_legality():
         "Select Intelligence (+5 Int)": "int",
     }
     stage_nodes_map: dict[str, list[str]] = {}
+    stage_ws1_map: dict[str, list[str]] = {}
+    stage_ws2_map: dict[str, list[str]] = {}
     stage_travel_map: dict[str, dict[str, str]] = {}
     for idx, fn in enumerate(stages):
         fp = P.INVOKER_STAGES_DIR / fn
@@ -245,56 +247,71 @@ def test_invoker_pack_schema_topology_and_legality():
             for x in doc["passives"]
             if x.get("additional_text") in lbl2attr
         }
-        reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
-        assert len(reg_nids) == expected_pts[idx], f"{fn}: {len(reg_nids)} != {expected_pts[idx]}"
+        reg_entries = [x for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
+        ws1_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") == 1]
+        ws2_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") == 2]
+        shared_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") not in (1, 2)]
+        assert len(ws1_nids) == len(ws2_nids), f"{fn}: unbalanced WS1 ({len(ws1_nids)}) vs WS2 ({len(ws2_nids)})"
+        assert len(shared_nids) + len(ws1_nids) == expected_pts[idx], (
+            f"{fn}: Set I count {len(shared_nids) + len(ws1_nids)} != {expected_pts[idx]}"
+        )
+        assert len(shared_nids) + len(ws2_nids) == expected_pts[idx], (
+            f"{fn}: Set II count {len(shared_nids) + len(ws2_nids)} != {expected_pts[idx]}"
+        )
+        # Canonical Set II (Boss) + shared nodes for stage snapshot; WS1 & WS2 tracked explicitly below
+        reg_nids = shared_nids + ws2_nids
         stage_nodes_map[stage_canon[idx]] = reg_nids
+        stage_ws1_map[stage_canon[idx]] = ws1_nids
+        stage_ws2_map[stage_canon[idx]] = ws2_nids
         stage_travel_map[stage_canon[idx]] = cur_travel
 
-        # Stat nodes may close loops. The per-weapon travel test below checks every attribute.
-        # Any disconnected nodes must be legally unlocked
-        # by an equipped From Nothing or Controlled Metamorphosis jewel in this stage's passives!
-        reg_set = set(reg_nids)
-        conn_nset: set[str] = {monk_start}
-        dq: deque[str] = deque([monk_start])
-        while dq:
-            u = dq.popleft()
-            for v in ADJ[u]:
-                if v in reg_set and v not in conn_nset:
-                    conn_nset.add(v)
-                    dq.append(v)
+        # Verify connectivity on BOTH active Weapon Sets (Set I = shared | ws1, Set II = shared | ws2).
+        # Any disconnected nodes must be legally unlocked by an equipped From Nothing / Controlled Metamorphosis jewel!
+        active_sets_to_check = (
+            (set(shared_nids) | set(ws1_nids), set(shared_nids) | set(ws2_nids)) if ws1_nids else (set(reg_nids),)
+        )
+        for active_reg_set in active_sets_to_check:
+            conn_nset: set[str] = {monk_start}
+            dq: deque[str] = deque([monk_start])
+            while dq:
+                u = dq.popleft()
+                for v in ADJ[u]:
+                    if v in active_reg_set and v not in conn_nset:
+                        conn_nset.add(v)
+                        dq.append(v)
 
-        disc_nids = sorted(reg_set - (conn_nset - {monk_start}), key=int)
-        if disc_nids:
-            geom = je.get_default_geometry()
-            unlocked: set[str] = set()
-            ring_by_lbl = {
-                "Very Small": "very_small",
-                "Small": "small",
-                "Medium-Small": "medium_small",
-                "Medium": "medium",
-                "Medium-Large": "medium_large",
-                "Large": "large",
-                "Very Large": "very_large",
-                "Massive": "massive",
-            }
-            for p_entry in doc["passives"]:
-                pnid = ID2NID[p_entry["id"]]
-                if pnid not in conn_nset or not geom.is_regular_jewel_socket(pnid):
-                    continue
-                uname = p_entry.get("unique_name")
-                atxt = p_entry.get("additional_text") or ""
-                if uname == "From Nothing":
-                    m = re.search(r"Passives in Radius of (.+?) can be Allocated", atxt)
-                    assert m, f"{fn}: From Nothing socket {pnid} missing keystone line"
-                    unlocked |= geom.from_nothing_allocatable(m.group(1).strip())
-                elif uname == "Controlled Metamorphosis":
-                    m = re.search(r"Only affects Passives in (.+?) Ring", atxt)
-                    assert m and m.group(1).strip() in ring_by_lbl, (
-                        f"{fn}: Controlled Metamorphosis socket {pnid} missing ring line"
-                    )
-                    unlocked |= geom.controlled_metamorphosis_allocatable(pnid, ring_by_lbl[m.group(1).strip()])
-            illegal_disc = [n for n in disc_nids if n not in unlocked]
-            assert not illegal_disc, f"{fn} has illegally disconnected passive(s): {illegal_disc}"
+            disc_nids = sorted(active_reg_set - (conn_nset - {monk_start}), key=int)
+            if disc_nids:
+                geom = je.get_default_geometry()
+                unlocked: set[str] = set()
+                ring_by_lbl = {
+                    "Very Small": "very_small",
+                    "Small": "small",
+                    "Medium-Small": "medium_small",
+                    "Medium": "medium",
+                    "Medium-Large": "medium_large",
+                    "Large": "large",
+                    "Very Large": "very_large",
+                    "Massive": "massive",
+                }
+                for p_entry in doc["passives"]:
+                    pnid = ID2NID[p_entry["id"]]
+                    if pnid not in conn_nset or not geom.is_regular_jewel_socket(pnid):
+                        continue
+                    uname = p_entry.get("unique_name")
+                    atxt = p_entry.get("additional_text") or ""
+                    if uname == "From Nothing":
+                        m = re.search(r"Passives in Radius of (.+?) can be Allocated", atxt)
+                        assert m, f"{fn}: From Nothing socket {pnid} missing keystone line"
+                        unlocked |= geom.from_nothing_allocatable(m.group(1).strip())
+                    elif uname == "Controlled Metamorphosis":
+                        m = re.search(r"Only affects Passives in (.+?) Ring", atxt)
+                        assert m and m.group(1).strip() in ring_by_lbl, (
+                            f"{fn}: Controlled Metamorphosis socket {pnid} missing ring line"
+                        )
+                        unlocked |= geom.controlled_metamorphosis_allocatable(pnid, ring_by_lbl[m.group(1).strip()])
+                illegal_disc = [n for n in disc_nids if n not in unlocked]
+                assert not illegal_disc, f"{fn} has illegally disconnected passive(s): {illegal_disc}"
 
         for sk in doc["skills"]:
             sid = sk["id"]
@@ -396,6 +413,8 @@ def test_invoker_pack_schema_topology_and_legality():
             stage=st_name,
             allocated_nodes=frozenset(stage_nodes_map[st_name]),
             travel_attrs=stage_travel_map[st_name],
+            ws1_nodes=frozenset(stage_ws1_map[st_name]) if stage_ws1_map[st_name] else None,
+            ws2_nodes=frozenset(stage_ws2_map[st_name]) if stage_ws2_map[st_name] else None,
         )
         for st_name in stage_canon
     ]

@@ -24,13 +24,12 @@ import json
 import math
 import os
 import random
-import re
 import tempfile
 from collections import defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from sebbuild_poe2.core import campaign_choices as cc_core
 from sebbuild_poe2.core import fun_comfort as _fc_mod
@@ -139,14 +138,10 @@ for _nid, _n in v10.EFF_NODES.items():
         _st.pop("inc_aoe", None)
     if "penetrate" in _joined:
         V7_PEN_NODES.add(_nid)
+    if _st.get("necrolyte_decay_spread", 0.0) > 1.0:
+        _st["necrolyte_decay_spread"] = _st["necrolyte_decay_spread"] / 100.0
     if _n.get("name") == "Harness the Elements":
         _st["harness_elements"] = 1.0
-    for _cl in _clean_lines:
-        _dm = re.search(r"(\d+(?:\.\d+)?)%\s+increased\s+decay\s+inflicted", _cl)
-        if _dm:
-            _st["inc_decay"] = float(_st.get("inc_decay", 0.0)) + float(_dm.group(1))
-        if "inflict 20% of their decay on another enemy" in _cl:
-            _st["necrolyte_decay_spread"] = 0.20
     V7_NODE_STATS[_nid] = _st
 
 # Exact Monk2 Invoker Ascendancy node sets (`tree-1.0.0.json`)
@@ -5903,6 +5898,334 @@ def eval_active_ignites_step(
     return ignited_dt, ign_energy
 
 
+# Canonical PoE2 1.0+ Weapon Set Passive Skill Point caps (`Quest_us.txt:2245-2420`, zero Grand Expedition boons):
+# 12 Books of Specialisation x 2 pts across Acts 1-6 (Act 1 keeps 0 split; Acts 2-6 scale 8/12/16/20/24; Endgame = 24).
+MONK_WS_POINT_CAPS: dict[int, int] = {
+    1: 0,
+    2: 8,
+    3: 12,
+    4: 16,
+    5: 20,
+    6: 24,
+    7: 24,
+    8: 24,
+    9: 24,
+    10: 24,
+}
+
+
+def validate_monk_ws_split(
+    node_ids: Sequence[str],
+    ws1_nodes: Sequence[str],
+    ws2_nodes: Sequence[str],
+    *,
+    max_ws_pts: int = 24,
+    disconnected_nodes: Sequence[str] = (),
+    use_belmunds_bane: bool = False,
+    check_hygiene: bool = True,
+    check_connectivity: bool = True,
+) -> tuple[bool, str]:
+    """Validate PoE2 1.0+ Weapon Set 1 (Clear) / Set 2 (Boss) passive split legality on Monk.
+
+    Convention (matching `core/validators.py` & `core/stage_export.py`):
+      - `node_ids` = `shared | ws2_nodes` (effective Weapon Set 2 Boss tree)
+      - `ws1_eff` = `(node_ids - ws2_nodes) | ws1_nodes` (effective Weapon Set 1 Clear tree)
+      - Neither `ws1_nodes` nor `ws2_nodes` may contain start node, Jewel Sockets, Keystones, or disconnected nodes.
+      - BOTH `ws1_eff` and `node_ids` must be connected, unlockConstraint-valid, free of banned keystones,
+        and pass attribute-node hygiene.
+    """
+    ws1_set = {str(n) for n in (ws1_nodes or ())}
+    ws2_set = {str(n) for n in (ws2_nodes or ())}
+    if not ws1_set and not ws2_set:
+        return True, ""
+    if use_belmunds_bane:
+        return False, "Belmund's Bane occupies Weapon Set 2; cannot split Set 1/Set 2 combat passives"
+    if len(ws1_set) != len(ws2_set):
+        return False, f"Unbalanced Weapon Set split: len(ws1)={len(ws1_set)} != len(ws2)={len(ws2_set)}"
+    if len(ws1_set) > int(max_ws_pts):
+        return False, f"Weapon Set split size {len(ws1_set)} exceeds cap {max_ws_pts}"
+    base_set = {str(n) for n in node_ids}
+    disc_set = {str(n) for n in (disconnected_nodes or ())}
+    if not ws2_set.issubset(base_set):
+        return False, "ws2_nodes must be a subset of base node_ids"
+    if ws1_set & base_set:
+        return False, "ws1_nodes must be disjoint from base node_ids (shared | ws2)"
+    if ws1_set & ws2_set:
+        return False, "ws1_nodes and ws2_nodes must be disjoint"
+    if (ws1_set | ws2_set) & disc_set:
+        return False, "Disconnected jewel nodes cannot be assigned to Weapon Set 1/2"
+    if v10.START_ID in ws1_set or v10.START_ID in ws2_set:
+        return False, "Class start node cannot be assigned to Weapon Set 1/2"
+    if (ws1_set | ws2_set) & set(v10.JEWEL_NODES):
+        return False, "Jewel sockets cannot be assigned to Weapon Set 1/2"
+    for nid in ws1_set | ws2_set:
+        nd = v10.RAW_NODES.get(nid)
+        if nd is None or nid not in v10.VALID:
+            return False, f"Invalid Weapon Set node {nid}"
+        if nd.get("isKeystone") or nd.get("ascendancyName"):
+            return False, f"Keystone/Ascendancy node {nid} cannot be assigned to Weapon Set 1/2"
+    ws1_eff = (base_set - ws2_set) | ws1_set
+    if _core_scoring.find_banned_playfeel_keystones(ws1_eff) or _core_scoring.find_banned_playfeel_keystones(base_set):
+        return False, "Banned playfeel keystone in Weapon Set tree"
+    for lbl, eff_t in (("Set 1", ws1_eff), ("Set 2", base_set)):
+        if check_connectivity:
+            vis = {v10.START_ID}
+            q = [v10.START_ID]
+            for u in q:
+                for nb in v10.ADJ.get(u, ()):
+                    if nb in eff_t and nb not in vis:
+                        vis.add(nb)
+                        q.append(nb)
+            if not eff_t.issubset(vis):
+                return False, f"{lbl} effective tree is disconnected"
+            if not v10.MONK_GRAPH.satisfies_unlock_constraints(eff_t | disc_set):
+                return False, f"{lbl} effective tree has unmet unlockConstraint"
+        if check_hygiene:
+            from sebbuild_poe2.core import tree_audit as _ta_ws
+
+            if not _ta_ws.audit_attribute_node_hygiene(eff_t, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                return False, f"{lbl} effective tree failed attribute-node hygiene"
+    return True, ""
+
+
+def combine_ws1_ws2_endgame(
+    r_ws1: Mapping[str, Any] | None,
+    r_ws2: Mapping[str, Any] | None,
+    *,
+    ws1_nodes: Sequence[str],
+    ws2_nodes: Sequence[str],
+    detailed: bool = False,
+) -> dict[str, Any] | None:
+    """Combine verified Weapon Set 1 (Clear) and Weapon Set 2 (Boss) `eval_v7_build` results honestly.
+
+    - Bossing metrics come strictly from `r_ws2` (Set 2 = `shared | ws2`).
+    - Clearing + Expedition Clear + Mapping MS metrics come strictly from `r_ws1` (Set 1 = `shared | ws1`).
+    - Defenses, EHP floors, and defense tiebreak use the WORST of Set 1 and Set 2 (zero cheesing!).
+    """
+    if r_ws1 is None or r_ws2 is None:
+        return None
+    m1 = r_ws1.get("_ws_score_meta")
+    m2 = r_ws2.get("_ws_score_meta")
+    if not isinstance(m1, Mapping) or not isinstance(m2, Mapping):
+        return None
+
+    boss_dps = float(m2["boss_dps"])
+    clear_dps = float(m1["clear_dps"])
+    exp_clear_dps = float(m1["exp_clear_dps"])
+    floor_pen = max(float(m1["floor_pen"]), float(m2["floor_pen"]))
+    worst_phys_mh = min(float(m1["phys_mh"]), float(m2["phys_mh"]))
+    worst_ele_mh = min(float(m1["ele_mh"]), float(m2["ele_mh"]))
+    worst_chaos_mh = min(float(m1["chaos_mh"]), float(m2["chaos_mh"]))
+    worst_ehp = min(float(m1["ehp"]), float(m2["ehp"]))
+    def_headroom_ratios = (
+        (
+            max(0.0, worst_phys_mh) / float(m2["phys_mh_target"]),
+            max(0.0, worst_ele_mh) / float(m2["ele_mh_pen_target"]),
+            max(0.0, worst_chaos_mh) / float(m2["chaos_mh_target"]),
+            max(0.0, worst_ehp) / float(m2["ehp_target"]),
+        )
+        if floor_pen <= 0.0
+        else ()
+    )
+    boss_score = 100.0 * _core_scoring.UNIFIED_BOSS_WEIGHT * math.log(max(1.0, boss_dps))
+    clear_score = 100.0 * _core_scoring.UNIFIED_CLEAR_WEIGHT * math.log(max(1.0, clear_dps))
+    expedition_clear_score = 100.0 * _core_scoring.UNIFIED_EXPEDITION_CLEAR_WEIGHT * math.log(max(1.0, exp_clear_dps))
+    def_score = 100.0 * _core_scoring.capped_defense_tiebreak(def_headroom_ratios)
+    score = _core_scoring.compute_unified_endgame_objective(
+        boss_dps,
+        clear_dps,
+        exp_clear_dps,
+        def_headroom_ratios=def_headroom_ratios,
+        floor_penalty=floor_pen,
+        scale=100.0,
+    )
+
+    out = dict(r_ws2)
+    ws1_sorted = sorted({str(n) for n in ws1_nodes}, key=int)
+    ws2_sorted = sorted({str(n) for n in ws2_nodes}, key=int)
+    out["weapon_set_1_nodes"] = ws1_sorted
+    out["weapon_set_2_nodes"] = ws2_sorted
+    out["score"] = round(score, 4)
+    out["boss_score"] = round(boss_score, 4)
+    out["clear_score"] = round(clear_score, 4)
+    out["expedition_clear_score"] = round(expedition_clear_score, 4)
+    out["def_score"] = round(def_score, 4)
+
+    # Clear-axis fields come strictly from Weapon Set 1 (Clear)
+    for k_cl in (
+        "clear_effective_radius_m",
+        "sustained_map_ms_pct",
+        "clear_avg_swings_per_pack",
+        "clear_std_spread_oneshot",
+        "freeze_profile",
+        "freeze_stress",
+        "clear_freeze_margin_packs",
+        "clear_2x_sustained",
+        "alternate_clear_2x",
+        "clear_packs_with_herald_damage",
+        "clear_2x_packs_with_herald_damage",
+        "clear_shatters",
+        "clear_damaging_ice_explosions",
+        "clear_2x_damaging_ice_explosions",
+        "clear_non_rare_shatters",
+        "clear_ash_overkills",
+        "clear_ash_explosions",
+        "clear_2x_damaging_ash_explosions",
+        "clear_thunder_bolts",
+        "clear_2x_thunder_bolts",
+        "clear_blood_explosions",
+        "clear_2x_damaging_blood_explosions",
+        "clear_chayula_explosions",
+        "clear_damaging_chayula_explosions",
+        "clear_2x_damaging_chayula_explosions",
+        "clear_packs_with_chayula_damage",
+        "clear_2x_packs_with_chayula_damage",
+        "volatile_shades_procs",
+        "volatile_shades_std_procs",
+        "volatile_shades_spread_procs",
+        "volatile_shades_clear_share_pct",
+        "frozen_spite_procs",
+        "trampletoe_procs",
+        "meta_comet_clear_procs",
+        "meta_comet_clear_share_pct",
+        "meta_comet_clear_verified",
+        "meta_comet_flashy_verified",
+        "flashiness_sources",
+        "clear_uncond_dps",
+        "expedition_clear_dps",
+        "clearing",
+    ):
+        if k_cl in r_ws1:
+            out[k_cl] = r_ws1[k_cl]
+    if "clearing" in out and isinstance(out["clearing"], Mapping):
+        cl_d = dict(out["clearing"])
+        cl_d["clear_score"] = round(clear_score, 4)
+        cl_d["expedition_clear_score"] = round(expedition_clear_score, 4)
+        out["clearing"] = cl_d
+    if "bossing" in out and isinstance(out["bossing"], Mapping):
+        b_d = dict(out["bossing"])
+        b_d["boss_score"] = round(boss_score, 4)
+        out["bossing"] = b_d
+
+    # Defenses: worst of WS1 and WS2
+    d1 = r_ws1.get("defenses") or {}
+    d2 = r_ws2.get("defenses") or {}
+    def_out = dict(d2)
+    def_out["pool"] = min(int(d1.get("pool", 0)), int(d2.get("pool", 0)))
+    if "pool_with_mom" in d1 and "pool_with_mom" in d2:
+        def_out["pool_with_mom"] = min(int(d1["pool_with_mom"]), int(d2["pool_with_mom"]))
+    if "ehp_combat" in d1 and "ehp_combat" in d2:
+        def_out["ehp_combat"] = min(int(d1["ehp_combat"]), int(d2["ehp_combat"]))
+    def_out["pob_default_total_ehp_est"] = round(worst_ehp, 2)
+    def_out["ws1_pob_default_total_ehp_est"] = round(float(m1["ehp"]), 2)
+    def_out["ws2_pob_default_total_ehp_est"] = round(float(m2["ehp"]), 2)
+    def_out["ws1_pool"] = int(d1.get("pool", 0))
+    def_out["ws2_pool"] = int(d2.get("pool", 0))
+    out["defenses"] = def_out
+
+    # Sustain: require BOTH WS1 (Clear) and WS2 (Boss) to be sustain_ok!
+    s1 = r_ws1.get("sustain") or {}
+    s2 = r_ws2.get("sustain") or {}
+    sus_out = dict(s2)
+    sus_out["sustain_ok"] = bool(s1.get("sustain_ok", False) and s2.get("sustain_ok", False))
+    sus_out["oom_events"] = int(s2.get("oom_events", 0)) + int(s1.get("oom_events", 0))
+    if "clear_min_mana_pct" in s1:
+        sus_out["clear_min_mana_pct"] = s1["clear_min_mana_pct"]
+    if "ordinary_map_lv68_oom" in s1:
+        sus_out["ordinary_map_lv68_oom"] = s1["ordinary_map_lv68_oom"]
+    if "ordinary_map_lv75_oom" in s1:
+        sus_out["ordinary_map_lv75_oom"] = s1["ordinary_map_lv75_oom"]
+    out["sustain"] = sus_out
+    if "spirit_margin" in r_ws1 and "spirit_margin" in r_ws2:
+        out["spirit_margin"] = min(float(r_ws1["spirit_margin"]), float(r_ws2["spirit_margin"]))
+    out["_ws_score_meta"] = {
+        **dict(m2),
+        "clear_dps": clear_dps,
+        "exp_clear_dps": exp_clear_dps,
+        "phys_mh": worst_phys_mh,
+        "ele_mh": worst_ele_mh,
+        "chaos_mh": worst_chaos_mh,
+        "ehp": worst_ehp,
+        "floor_pen": floor_pen,
+    }
+    return out
+
+
+def combine_ws1_ws2_campaign(
+    r_ws1: Mapping[str, Any] | None,
+    r_ws2: Mapping[str, Any] | None,
+    *,
+    ws1_nodes: Sequence[str],
+    ws2_nodes: Sequence[str],
+) -> dict[str, Any] | None:
+    """Combine verified Weapon Set 1 (Clear) and Weapon Set 2 (Boss) `eval_campaign_stage_build` results honestly."""
+    if r_ws1 is None or r_ws2 is None:
+        return None
+    lv = int(r_ws2["level"])
+    boss_dps = float(r_ws2["boss_dps"])
+    clear_dps = float(r_ws1["clear_dps"])
+    clear_tough_pack_dps = float(r_ws1["clear_tough_pack_dps"])
+    eff_pool = min(float(r_ws1.get("_eff_pool", r_ws1["pool"])), float(r_ws2.get("_eff_pool", r_ws2["pool"])))
+    sustain_ratio = min(float(r_ws1["sustain_ratio"]), float(r_ws2["sustain_ratio"]))
+    steady_ok = bool(r_ws1["steady_no_flask_sustain_ok"] and r_ws2["steady_no_flask_sustain_ok"])
+    sustain_ok = bool(r_ws1["sustain_ok"] and r_ws2["sustain_ok"])
+    total_oom = int(r_ws2["boss_oom_events"]) + int(r_ws1["clear_oom_events"]) + int(r_ws1["clear_tough_pack_oom"])
+    dps_ref = max(100.0, 200.0 * (1.11**lv))
+    clear_ref = max(60.0, 0.35 * dps_ref)
+    pool_ref = max(200.0, 150.0 + 28.0 * lv)
+    score = (
+        math.log1p(boss_dps / dps_ref) * 145.0
+        + math.log1p(clear_dps / clear_ref) * 85.0
+        + math.log1p(clear_tough_pack_dps / clear_ref) * 30.0
+        + math.log1p(eff_pool / pool_ref) * 10.0
+        + min(1.0, sustain_ratio) * 18.0
+        + (1.0 if steady_ok else 0.0)
+        - (0.0 if sustain_ok else (40.0 + 4.0 * total_oom))
+    )
+    out = dict(r_ws2)
+    out["weapon_set_1_nodes"] = sorted({str(n) for n in ws1_nodes}, key=int)
+    out["weapon_set_2_nodes"] = sorted({str(n) for n in ws2_nodes}, key=int)
+    out["score"] = round(score, 4)
+    out["pool"] = min(int(r_ws1["pool"]), int(r_ws2["pool"]))
+    out["sustain_ratio"] = round(sustain_ratio, 3)
+    out["steady_no_flask_sustain_ok"] = steady_ok
+    out["sustain_ok"] = sustain_ok
+    out["oom_events"] = total_oom
+    out["clear_oom_events"] = int(r_ws1["clear_oom_events"])
+    out["clear_min_mana_pct"] = r_ws1["clear_min_mana_pct"]
+    out["clear_leech_mps"] = r_ws1["clear_leech_mps"]
+    for k_cl in (
+        "clear_dps",
+        "clear_standard_dps",
+        "clear_spread_dps",
+        "clear_scattered_dps",
+        "clear_time_6packs_s",
+        "clear_earned_grasps",
+        "tough_packs_with_grasp_damage",
+        "clear_packs_failed",
+        "clear_tough_pack_dps",
+        "clear_tough_pack_time_s",
+        "clear_tough_pack_oom",
+        "clear_tough_pack_failed",
+        "clear_herald_packs",
+        "clear_shatters",
+        "clear_damaging_ice_explosions",
+        "clear_ash_overkills",
+        "clear_ash_explosions",
+        "clear_thunder_bolts",
+        "clear_herald_events",
+        "tough_pack_herald_events",
+        "tough_pack_2x_herald_events",
+        "freeze_profile",
+        "freeze_stress",
+        "tough_freeze_margin_packs",
+    ):
+        if k_cl in r_ws1:
+            out[k_cl] = r_ws1[k_cl]
+    out["_eff_pool"] = eff_pool
+    return out
+
+
 def eval_v7_build(
     node_ids: Sequence[str],
     variant_key: str,
@@ -6014,8 +6337,168 @@ def eval_v7_build(
     skip_diagnostics: bool = False,
     extra_passive_stats: Mapping[str, float] | None = None,
     relax_attributes: bool = False,
+    ws1_nodes: Sequence[str] = (),
+    ws2_nodes: Sequence[str] = (),
+    _ws1_wb_boss_override: Mapping[str, float | int] | None = None,
+    _return_wb_boss_params: bool = False,
 ) -> dict | None:
     """Evaluate an Invoker Dagger build under verified PoE2 1.0 mechanics with Bossing/Clearing split."""
+    if ws1_nodes or ws2_nodes:
+        _ws_ok, _ws_err = validate_monk_ws_split(
+            node_ids,
+            ws1_nodes,
+            ws2_nodes,
+            max_ws_pts=24,
+            disconnected_nodes=disconnected_nodes,
+            use_belmunds_bane=use_belmunds_bane,
+            check_hygiene=False,
+            check_connectivity=False,
+        )
+        if not _ws_ok:
+            return None
+        _ws1_s = {str(n) for n in ws1_nodes}
+        _ws2_s = {str(n) for n in ws2_nodes}
+        _base_s = list(dict.fromkeys(str(n) for n in node_ids))
+        _ws1_tree = sorted((set(_base_s) - _ws2_s) | _ws1_s, key=int)
+        _call_kw = {
+            "variant_key": variant_key,
+            "tier": tier,
+            "sup_key": sup_key,
+            "detailed": detailed,
+            "empty_start": empty_start,
+            "lavianga_roll_pct": lavianga_roll_pct,
+            "attr_split_override": attr_split_override,
+            "enforce_pool_floor": enforce_pool_floor,
+            "blind_chance_override": blind_chance_override,
+            "shroud_blinds": shroud_blinds,
+            "shroud_in_hit_range": shroud_in_hit_range,
+            "full_life_uptime_override": full_life_uptime_override,
+            "jewel_loadout": jewel_loadout,
+            "disconnected_nodes": disconnected_nodes,
+            "amulet_anoint": amulet_anoint,
+            "enforce_jewel_price_caps": enforce_jewel_price_caps,
+            "enforce_jewel_tier_budget": enforce_jewel_tier_budget,
+            "enforce_jewel_obtainability": enforce_jewel_obtainability,
+            "jewel_market_evidence": jewel_market_evidence,
+            "travel_map": travel_map,
+            "travel_map_override": travel_map_override,
+            "geom": geom,
+            "karui_lesson": karui_lesson,
+            "campaign_choices": campaign_choices,
+            "ee_support_profile": ee_support_profile,
+            "ee_quality": ee_quality,
+            "asc_overrides": asc_overrides,
+            "boss_enemy_power": boss_enemy_power,
+            "use_solar_amulet": use_solar_amulet,
+            "weapon_base": weapon_base,
+            "oh_weapon_base": oh_weapon_base,
+            "ring_polcirkeln": ring_polcirkeln,
+            "extra_spirit_buff": extra_spirit_buff,
+            "use_herald_of_ice": use_herald_of_ice,
+            "gear_suffix_profile": gear_suffix_profile,
+            "sa_supports_override": sa_supports_override,
+            "utility_supports": utility_supports,
+            "herald_mode": herald_mode,
+            "use_wind_dancer": use_wind_dancer,
+            "use_ghost_dance": use_ghost_dance,
+            "clarity_tier": clarity_tier,
+            "precision_tier": precision_tier,
+            "use_her_decl": use_her_decl,
+            "use_cloak": use_cloak,
+            "weapon_style": weapon_style,
+            "amulet_mode": amulet_mode,
+            "body_mode_override": body_mode_override,
+            "helm_mode_override": helm_mode_override,
+            "boots_mode": boots_mode,
+            "belt_mode": belt_mode,
+            "ring_original_sin": ring_original_sin,
+            "ring_blackflame": ring_blackflame,
+            "use_belmunds_bane": use_belmunds_bane,
+            "meta_trigger_mode": meta_trigger_mode,
+            "meta_comet_supports": meta_comet_supports,
+            "blink_support_mode": blink_support_mode,
+            "use_volatile_shades": use_volatile_shades,
+            "use_frozen_spite": use_frozen_spite,
+            "rune_profile": rune_profile,
+            "mageblood_preset": mageblood_preset,
+            "special_variant": special_variant,
+            "special_variant_removed_affix_index": special_variant_removed_affix_index,
+            "use_lavianga": use_lavianga,
+            "utility_gem_lv_cap": utility_gem_lv_cap,
+            "shroud_gem_lv_cap": shroud_gem_lv_cap,
+            "clear_skill_mode": clear_skill_mode,
+            "boss_skill_mode": boss_skill_mode,
+            "use_wb_glory_battery": use_wb_glory_battery,
+            "use_blade_vortex": use_blade_vortex,
+            "use_hoc_decay_support": use_hoc_decay_support,
+            "use_ethereal_knives": use_ethereal_knives,
+            "use_shadow_extraction": use_shadow_extraction,
+            "use_hollow_form": use_hollow_form,
+            "bon_supports_override": bon_supports_override,
+            "bon_quality": bon_quality,
+            "wb_supports_override": wb_supports_override,
+            "hoc_supports_override": hoc_supports_override,
+            "herald_supports_override": herald_supports_override,
+            "shroud_reset_mode": shroud_reset_mode,
+            "bon_entry_dist_m": bon_entry_dist_m,
+            "ambush_trials": ambush_trials,
+            "ambush_trial_offset": ambush_trial_offset,
+            "ascendancy": ascendancy,
+            "asc_nodes_override": asc_nodes_override,
+            "belt_cowards_legacy": belt_cowards_legacy,
+            "fists_preset": fists_preset,
+            "use_jagged_edge": use_jagged_edge,
+            "use_rune_of_renown": use_rune_of_renown,
+            "use_despair": use_despair,
+            "use_blink": use_blink,
+            "blink_level": blink_level,
+            "blink_quality": blink_quality,
+            "use_blasphemy_curse": use_blasphemy_curse,
+            "blasphemy_curse": blasphemy_curse,
+            "blasphemy_quality": blasphemy_quality,
+            "lucid_flame": lucid_flame,
+            "threads_of_chaos": threads_of_chaos,
+            "archon_quality": archon_quality,
+            "itb_supports": itb_supports,
+            "archon_supports": archon_supports,
+            "use_withering_presence": use_withering_presence,
+            "withering_presence_prolonged": withering_presence_prolonged,
+            "use_mana_remnants": use_mana_remnants,
+            "mana_remnants_supports": mana_remnants_supports,
+            "_ttk_22m_only": _ttk_22m_only,
+            "_skip_uptimes": _skip_uptimes,
+            "skip_diagnostics": skip_diagnostics,
+            "extra_passive_stats": extra_passive_stats,
+            "relax_attributes": relax_attributes,
+            "ws1_nodes": (),
+            "ws2_nodes": (),
+        }
+        # Evaluate Weapon Set 1 (Clear) FIRST so Set-1-bound Whirling Blades boss battery parameters
+        # (`_ws1_wb_boss_override`) are derived strictly from Set 1's actual passive tree when evaluating Set 2!
+        _ws1_kw = dict(_call_kw)
+        _eff_tm_ws1 = travel_map_override if travel_map_override is not None else travel_map
+        if _eff_tm_ws1 is not None:
+            _ws1_attr_nodes = [n for n in _ws1_tree if n in v10.ATTR_NODES]
+            if all(n in _eff_tm_ws1 for n in _ws1_attr_nodes):
+                _ws1_kw["attr_split_override"] = (
+                    sum(1 for n in _ws1_attr_nodes if _eff_tm_ws1[n] == "str"),
+                    sum(1 for n in _ws1_attr_nodes if _eff_tm_ws1[n] == "dex"),
+                    sum(1 for n in _ws1_attr_nodes if _eff_tm_ws1[n] == "int"),
+                )
+            else:
+                _ws1_kw["attr_split_override"] = None
+        else:
+            _ws1_kw["attr_split_override"] = None
+        _ws1_kw["_return_wb_boss_params"] = bool(use_wb_glory_battery or boss_skill_mode == "chayula_decay_bv_wb")
+        _r_ws1 = eval_v7_build(_ws1_tree, **_ws1_kw)
+        if _r_ws1 is None:
+            return None
+        _ws1_wb_ovr = _r_ws1.pop("_wb_boss_params", None)
+        _ws2_kw = dict(_call_kw, _ws1_wb_boss_override=_ws1_wb_ovr)
+        _r_ws2 = eval_v7_build(_base_s, **_ws2_kw)
+        if _r_ws2 is None:
+            return None
+        return combine_ws1_ws2_endgame(_r_ws1, _r_ws2, ws1_nodes=ws1_nodes, ws2_nodes=ws2_nodes, detailed=detailed)
     if _core_scoring.find_banned_playfeel_keystones(node_ids) or (
         disconnected_nodes and _core_scoring.find_banned_playfeel_keystones(disconnected_nodes)
     ):
@@ -7907,11 +8390,19 @@ def eval_v7_build(
         or g.get("ele_to_chaos_conv_pct", 0.0) > 0.0
     )
     if chayula_archon and _has_any_chaos_dmg:
-        _arch_dur = 10.0 * (1.35 if _arch_prolonged else 1.0)
-        _arch_rec = 0.0 if has_dominion else 20.0
+        _arch_dur = (
+            10.0 * (1.35 if _arch_prolonged else 1.0) * max(0.2, 1.0 + float(agg.get("archon_dur_inc", 0.0)) / 100.0)
+        )
+        _arch_rec_rate = max(
+            0.2,
+            1.0 + (float(agg.get("archon_rec_faster", 0.0)) - float(agg.get("archon_rec_slower", 0.0))) / 100.0,
+        )
+        _arch_rec = 0.0 if has_dominion else (20.0 / _arch_rec_rate)
         _arch_charge_s = max(0.5, (100.0 / max(1.0, float(boss_enemy_power))) / max(0.5, glory_gen_mult) * 0.20)
         archon_uptime = _arch_dur / (_arch_dur + _arch_rec + _arch_charge_s)
-        _arch_buff_scale = 0.34 if has_dominion else 1.0
+        _arch_buff_scale = (0.34 if has_dominion else 1.0) * max(
+            0.1, 1.0 + float(agg.get("archon_effect_inc", 0.0)) / 100.0
+        )
         _arch_more_pc_base = 0.20 + 0.05 * (float(eff_archon_q) / 20.0)
         archon_more_pc_eff = _arch_more_pc_base * _arch_buff_scale
         archon_avg_more_pc = 1.0 + archon_uptime * archon_more_pc_eff
@@ -8008,8 +8499,17 @@ def eval_v7_build(
         + (0.50 * _est_boss_aps * 0.55 if has_blighted_blade else 0.0)
         + _wt_wither_rate_s
     )
-    wither_stacks = min(10.0, wp_wither_stacks + _wither_rate_s * 4.0)
-    wither_chaos_taken_mult = (1.0 + 0.05 * wither_stacks) if has_wither_disint else 1.0
+    _wither_presence_floor = 1.0 if float(agg.get("wither_presence", 0.0)) > 0.0 else 0.0
+    _wither_mag_mult = max(0.1, 1.0 + float(agg.get("wither_mag_inc", 0.0)) / 100.0)
+    wither_stacks = min(10.0, max(_wither_presence_floor, wp_wither_stacks + _wither_rate_s * 4.0))
+    wither_chaos_taken_mult = (1.0 + 0.05 * _wither_mag_mult * wither_stacks) if has_wither_disint else 1.0
+    # Wither Away (44373): "Unwithered enemies are Withered for 8 seconds when they enter your Presence" ->
+    # grants 1 Withered stack on pack entry for Chaos clear hits under Withering Disintegration (59451).
+    wither_clear_chaos_taken_mult = (
+        (1.0 + 0.05 * _wither_mag_mult * _wither_presence_floor)
+        if (has_wither_disint and _wither_presence_floor > 0.0)
+        else 1.0
+    )
 
     # Blink travel skill (`Blink.txt:12-31,50-107`): 60 Spirit, 0 Mana, Must be active in both Weapon Sets.
     # Portent Amulet grants Level 20 Blink at 0 Spirit and 0% quality (no INT gem-level cap, no 20Q CDR per `CalcSetup.lua:2038`).
@@ -8158,8 +8658,8 @@ def eval_v7_build(
         if dtype == "chaos":
             if g.get("enemy_chaos_res_zero", 0.0) > 0.0:
                 # Original Sin (1.0 rework): "Chaos Resistance of Enemies in your Presence is 0" (overrides Despair;
-                # Withered is increased Chaos Damage Taken so it still multiplies on boss!).
-                val = 1.0 if is_clear else wither_chaos_taken_mult
+                # Withered is increased Chaos Damage Taken so it still multiplies on boss, and 1 stack on clear with Wither Away!).
+                val = wither_clear_chaos_taken_mult if is_clear else wither_chaos_taken_mult
                 _res_mult_cache[ck] = val
                 return val
             if is_clear:
@@ -8168,7 +8668,7 @@ def eval_v7_build(
                     if (despair_via_blasphemy and (despair_max_enemy_lv == 0 or enemy_lv <= despair_max_enemy_lv))
                     else 0.0
                 )
-                val = 1.0 - (float(mon82.chaos_res) - _d_pen)
+                val = (1.0 - (float(mon82.chaos_res) - _d_pen)) * wither_clear_chaos_taken_mult
             else:
                 _d_pen = (
                     despair_base_pen_unscaled * rar_mult
@@ -9407,7 +9907,7 @@ def eval_v7_build(
                 _mit = 1.0 - mech.enemy_armour_reduction(_eff_ar, max(1.0, _raw))
             elif _dt == "chaos" and chaos_res is not None:
                 if g.get("enemy_chaos_res_zero", 0.0) > 0.0:
-                    _mit = 1.0 if is_clear else wither_chaos_taken_mult
+                    _mit = wither_clear_chaos_taken_mult if is_clear else wither_chaos_taken_mult
                 else:
                     _rar_c = CURSE_RARITY_MULT["rare" if is_clear else "unique"]
                     _d_pen_c = (
@@ -9416,8 +9916,7 @@ def eval_v7_build(
                         else 0.0
                     )
                     _mit = max(0.10, 1.0 - (float(chaos_res) - _d_pen_c))
-                    if not is_clear:
-                        _mit *= wither_chaos_taken_mult
+                    _mit *= wither_clear_chaos_taken_mult if is_clear else wither_chaos_taken_mult
             else:
                 _mit = _res_mult(
                     _dt,
@@ -9490,7 +9989,7 @@ def eval_v7_build(
     hoc_dmg_per_decay = 0.0
     hoc_dmg_per_decay_boss = 0.0
     _hoc_rm_boss = 1.0
-    hoc_necrolyte_spread = float(agg.get("necrolyte_decay_spread", 0.0))
+    hoc_necrolyte_spread = min(1.0, float(agg.get("necrolyte_decay_spread", 0.0)))
     _hoc_inc_decay_pct = float(agg.get("inc_decay", 0.0))
     _hoc_chaos_mastery_lv = (
         1 if ("Chaos Mastery" in _hoc_sups_set and use_hoc_decay_support and ho_chayula_active) else 0
@@ -9600,9 +10099,14 @@ def eval_v7_build(
 
     def _premit_impale_base(ad_mult: float, extra_inc: float = 0.0, more_mult: float = 1.0) -> float:
         _p_avg = 0.5 * (base_min_map["physical"] + base_max_map["physical"])
-        _c_avg = 0.5 * (base_min_map["cold"] + base_max_map["cold"]) if _legacy_winters_bite_on else 0.0
+        _cold_can_impale = (
+            (_legacy_winters_bite_on or g.get("cold_damage_can_impale", 0.0) > 0.0)
+            and (not has_aof_ks)
+            and (g.get("ele_to_chaos_conv_pct", 0.0) < 100.0)
+        )
+        _c_avg = 0.5 * (base_min_map["cold"] + base_max_map["cold"]) if _cold_can_impale else 0.0
         _ip = max(0.0, 1.0 + (inc_atk_base + _agg_inc_phys + extra_inc) / 100.0)
-        _ic = max(0.0, 1.0 + (inc_atk_base + _agg_inc_cold_all + extra_inc) / 100.0) if _legacy_winters_bite_on else 0.0
+        _ic = max(0.0, 1.0 + (inc_atk_base + _agg_inc_cold_all + extra_inc) / 100.0) if _cold_can_impale else 0.0
         return (
             (_p_avg * _ip + _c_avg * _ic)
             * ad_mult
@@ -9646,10 +10150,58 @@ def eval_v7_build(
             life_conv_frac=life_conv_frac,
         ),
     )
-    _wb_n_proj_norm = math.floor((20 + int(0.25 * _wb_q)) * 1.35)
-    _wb_n_proj_amb = math.floor((20 + int(0.25 * _wb_q) + round(eff_dark)) * 1.35)
+    # Priority-1 `62001 Sharpened Storm` (`tree-1.0.0.json:166164-166177`):
+    # "[Dagger] Skills have 20% chance to double number of [Projectile|Projectiles] fired" -> 1.0 + chance/100.0 expected projectiles!
+    # Also wire `47560 Multi Shot` (`proj_add_chance`), `53566 Run and Gun` (`proj_add_moving_chance`), and
+    # clear-only pierce/fork pack coverage (`proj_pierce_chance`, `proj_fork_chance`) STRICTLY to Whirling Blades!
+    _wb_double_mult = (
+        1.0
+        + min(
+            100.0,
+            float(agg.get("dagger_proj_double_chance", 0.0)) + float(agg.get("proj_double_chance", 0.0)),
+        )
+        / 100.0
+    )
+    _wb_extra_proj = (
+        float(agg.get("proj_add_chance", 0.0)) / 100.0
+        + 2.0 * 0.5 * float(agg.get("proj_add_moving_chance", 0.0)) / 100.0
+    )
+    _wb_clear_pf_mult = 1.0 + min(
+        0.50,
+        0.25 * (float(agg.get("proj_pierce_chance", 0.0)) + 0.6 * float(agg.get("proj_pierce_close_3m", 0.0))) / 100.0
+        + 0.30
+        * (float(agg.get("proj_fork_chance", 0.0)) / 100.0)
+        * (1.0 + 0.5 * float(agg.get("proj_fork_extra_chance", 0.0)) / 100.0),
+    )
+    _wb_n_proj_norm_base = math.floor((20 + int(0.25 * _wb_q)) * 1.35)
+    _wb_n_proj_amb_base = math.floor((20 + int(0.25 * _wb_q) + round(eff_dark)) * 1.35)
+    _wb_n_proj_norm = max(1, round((_wb_n_proj_norm_base + _wb_extra_proj * 1.35) * _wb_double_mult))
+    _wb_n_proj_amb = max(1, round((_wb_n_proj_amb_base + _wb_extra_proj * 1.35) * _wb_double_mult))
+    _wb_clear_n_proj_norm = max(1, round(_wb_n_proj_norm * _wb_clear_pf_mult))
+    _wb_clear_n_proj_amb = max(1, round(_wb_n_proj_amb * _wb_clear_pf_mult))
     _wb_boss_hits_norm = min(_wb_n_proj_norm, max(4, round(0.20 * _wb_n_proj_norm)))
     _wb_boss_hits_amb = min(_wb_n_proj_amb, max(4, round(0.20 * _wb_n_proj_amb)))
+    _wb_proj_inc_boss = (
+        float(agg.get("inc_proj", 0.0))
+        + float(agg.get("inc_proj_melee_rec", 0.0))
+        + float(agg.get("proj_dmg_close_2m", 0.0))
+    )
+    _wb_proj_cdb_boss = float(agg.get("proj_cdb_inc", 0.0)) + float(agg.get("proj_cdb_close_2m", 0.0))
+    _wb_proj_inc_clear = (
+        float(agg.get("inc_proj", 0.0))
+        + 0.40 * float(agg.get("proj_dmg_close_2m", 0.0))
+        + 0.15 * float(agg.get("proj_dmg_far_6m", 0.0))
+        + (
+            0.50 * float(agg.get("inc_proj_melee_rec", 0.0))
+            if (eff_use_blade_vortex or eff_boss_mode == "shadow_assault")
+            else 0.0
+        )
+    )
+    _wb_proj_cdb_clear = (
+        float(agg.get("proj_cdb_inc", 0.0))
+        + 0.40 * float(agg.get("proj_cdb_close_2m", 0.0))
+        + 0.15 * float(agg.get("proj_cdb_far_6m", 0.0))
+    )
     _wb_needed = bool(eff_use_wb_battery or eff_clear_mode == "whirling_blades")
     # Support-derived multipliers ONLY (Priority-1 exact for ALL socketed Whirling Blades supports!).
     # Close Combat II (`Close_Combat_II.txt:13-16`): 1.30x point-blank boss (<=1m), 1.15x midpoint clear
@@ -9699,7 +10251,7 @@ def eval_v7_build(
         float(
             _eval_simple_attack_hit(
                 _wb_ad * _wb_sup_more_boss,
-                extra_inc=_vol_boss_inc + agg.get("inc_proj", 0.0),
+                extra_inc=_vol_boss_inc + _wb_proj_inc_boss,
                 extra_chaos_add=_wb_extra_chaos,
                 extra_cold_add=_wb_extra_cold_boss,
                 extra_light_add=_wb_extra_light,
@@ -9710,7 +10262,7 @@ def eval_v7_build(
                 less_cold_mult=_wb_less_cold,
                 less_light_mult=_wb_less_light,
                 crit_chance_more=_wb_crit_more,
-                crit_multi_add=_wb_cdb_add,
+                crit_multi_add=_wb_cdb_add + _wb_proj_cdb_boss,
                 rakiata_on=_wb_rakiata,
                 embitter=_wb_embitter,
                 heft=_wb_heft,
@@ -9747,7 +10299,7 @@ def eval_v7_build(
     if eff_clear_mode == "whirling_blades":
         _wb_h_no_ib, _wb_c_no_ib, _, _ = _eval_simple_attack_hit(
             _wb_ad * _wb_sup_more_clear,
-            extra_inc=agg.get("inc_proj", 0.0),
+            extra_inc=_wb_proj_inc_clear,
             extra_chaos_add=_wb_extra_chaos,
             extra_cold_add=_wb_extra_cold_boss,
             extra_light_add=_wb_extra_light,
@@ -9758,7 +10310,7 @@ def eval_v7_build(
             less_cold_mult=_wb_less_cold,
             less_light_mult=_wb_less_light,
             crit_chance_more=_wb_crit_more,
-            crit_multi_add=_wb_cdb_add,
+            crit_multi_add=_wb_cdb_add + _wb_proj_cdb_clear,
             ele_res=0.25,
             chaos_res=0.0,
             armour_mult=1.0,
@@ -9775,7 +10327,7 @@ def eval_v7_build(
             _wb_hit_clear_1 = float(
                 _eval_simple_attack_hit(
                     _wb_ad * _wb_sup_more_clear,
-                    extra_inc=agg.get("inc_proj", 0.0),
+                    extra_inc=_wb_proj_inc_clear,
                     extra_chaos_add=_wb_extra_chaos,
                     extra_cold_add=_wb_extra_cold_cl,
                     extra_light_add=_wb_extra_light,
@@ -9786,7 +10338,7 @@ def eval_v7_build(
                     less_cold_mult=_wb_less_cold,
                     less_light_mult=_wb_less_light,
                     crit_chance_more=_wb_crit_more,
-                    crit_multi_add=_wb_cdb_add,
+                    crit_multi_add=_wb_cdb_add + _wb_proj_cdb_clear,
                     ele_res=0.25,
                     chaos_res=0.0,
                     armour_mult=1.0,
@@ -9805,6 +10357,27 @@ def eval_v7_build(
         0.30 * (1.0 + _impale_mag_inc / 100.0) * 3.0 * _premit_impale_base(_wb_ad * _wb_impale_more, _vol_boss_inc)
     )
     _wb_impales_per_hit = 5 if _belmunds_on else 1
+    _wb_boss_params_out: dict[str, float | int] | None = (
+        {
+            "wb_boss_dt": float(_wb_boss_dt),
+            "wb_cost": float(_wb_cost),
+            "wb_boss_hits_norm": int(_wb_boss_hits_norm),
+            "wb_boss_hits_amb": int(_wb_boss_hits_amb),
+            "wb_hit_boss_1": float(_wb_hit_boss_1),
+            "wb_impale_stored_1": float(_wb_impale_stored_1),
+            "wb_impales_per_hit": int(_wb_impales_per_hit),
+        }
+        if _return_wb_boss_params
+        else None
+    )
+    if _ws1_wb_boss_override is not None and eff_use_wb_battery:
+        _wb_boss_dt = float(_ws1_wb_boss_override["wb_boss_dt"])
+        _wb_cost = float(_ws1_wb_boss_override["wb_cost"])
+        _wb_boss_hits_norm = int(_ws1_wb_boss_override["wb_boss_hits_norm"])
+        _wb_boss_hits_amb = int(_ws1_wb_boss_override["wb_boss_hits_amb"])
+        _wb_hit_boss_1 = float(_ws1_wb_boss_override["wb_hit_boss_1"])
+        _wb_impale_stored_1 = float(_ws1_wb_boss_override["wb_impale_stored_1"])
+        _wb_impales_per_hit = int(_ws1_wb_boss_override["wb_impales_per_hit"])
 
     # 4. Blade Vortex (`BladeVortexPlayer`, `act_int.lua:24415-24722`):
     #    200% base AS x 1.30 DW = 260% extraction rate; max 50 blades; 1.50 rev/s; 8+2Q hits/blade Boss (div 0.35 Clear);
@@ -13056,7 +13629,11 @@ def eval_v7_build(
     cl_ail_th = float(mech.MONSTER_AILMENT_THRESHOLD_TABLE[81])
     cl_poise_th = float(mech.MONSTER_POISE_THRESHOLD_TABLE[81])
     cl_frz_mult_base = max(0.1, 1.0 + (agg["freeze_buildup_inc"] + g.get("freeze_buildup_inc", 0.0)) / 100.0)
-    r_wb_m = 4.20 * math.sqrt(global_aoe_mult)
+    _wb_proj_spd_mult = 1.0 + min(
+        0.25,
+        0.25 * max(-0.20, (float(agg.get("proj_speed_inc", 0.0)) - float(agg.get("reduced_proj_speed", 0.0))) / 100.0),
+    )
+    r_wb_m = 4.20 * math.sqrt(global_aoe_mult) * _wb_proj_spd_mult
     r_bv_m = 1.50 + 0.70 * math.sqrt(global_aoe_mult)
     r_bv_ext_m = 6.0 * math.sqrt(global_aoe_mult)
     _bv_impales_per_blade = 2 if "Excision" in _bv_sups_set else 1
@@ -13921,8 +14498,8 @@ def eval_v7_build(
                 stealth_blocked_by_minion=(2 if chayula_shared_teachings else 1) if stealth_blocked_by_minion else 0,
                 wb_clear_cost=float(_wb_cost),
                 wb_clear_dt=float(wb_clear_dt_hi),
-                wb_clear_n_proj_norm=int(_wb_n_proj_norm),
-                wb_clear_n_proj_amb=int(_wb_n_proj_amb),
+                wb_clear_n_proj_norm=int(_wb_clear_n_proj_norm),
+                wb_clear_n_proj_amb=int(_wb_clear_n_proj_amb),
                 wb_clear_hit_1=float(_wb_hit_clear_1),
                 r_wb_m=float(r_wb_m),
                 use_blade_vortex=1 if eff_use_blade_vortex else 0,
@@ -15126,7 +15703,7 @@ def eval_v7_build(
                         if meas and amb_dm < least_ambush_mult:
                             least_ambush_mult = amb_dm
                         dark_cur = 0.0
-                    n_proj = _wb_n_proj_amb if is_amb else _wb_n_proj_norm
+                    n_proj = _wb_clear_n_proj_amb if is_amb else _wb_clear_n_proj_norm
                     in_rad = sum(
                         1
                         for e in enemies
@@ -16394,7 +16971,7 @@ def eval_v7_build(
     if eff_clear_mode == "whirling_blades":
         _wb_exp_h0, _wb_exp_c0, _, _ = _eval_simple_attack_hit(
             _wb_ad * _wb_sup_more_clear,
-            extra_inc=agg.get("inc_proj", 0.0),
+            extra_inc=_wb_proj_inc_clear,
             extra_chaos_add=_wb_extra_chaos,
             extra_cold_add=_wb_extra_cold_boss,
             extra_light_add=_wb_extra_light,
@@ -16405,7 +16982,7 @@ def eval_v7_build(
             less_cold_mult=_wb_less_cold,
             less_light_mult=_wb_less_light,
             crit_chance_more=_wb_crit_more,
-            crit_multi_add=_wb_cdb_add,
+            crit_multi_add=_wb_cdb_add + _wb_proj_cdb_clear,
             ele_res=_fc_mod.EXPEDITION_CLEAR_ELE_RES,
             chaos_res=_fc_mod.EXPEDITION_CLEAR_CHAOS_RES,
             armour_mult=_fc_mod.EXPEDITION_CLEAR_ARMOUR_MULT,
@@ -16420,7 +16997,7 @@ def eval_v7_build(
         if _wb_ib_u_exp > 0.0:
             _wb_exp_h, _wb_exp_c, _, _ = _eval_simple_attack_hit(
                 _wb_ad * _wb_sup_more_clear,
-                extra_inc=agg.get("inc_proj", 0.0),
+                extra_inc=_wb_proj_inc_clear,
                 extra_chaos_add=_wb_extra_chaos,
                 extra_cold_add=_wb_extra_cold_boss + 0.30 * _wb_ib_u_exp,
                 extra_light_add=_wb_extra_light,
@@ -16431,7 +17008,7 @@ def eval_v7_build(
                 less_cold_mult=_wb_less_cold,
                 less_light_mult=_wb_less_light,
                 crit_chance_more=_wb_crit_more,
-                crit_multi_add=_wb_cdb_add,
+                crit_multi_add=_wb_cdb_add + _wb_proj_cdb_clear,
                 ele_res=_fc_mod.EXPEDITION_CLEAR_ELE_RES,
                 chaos_res=_fc_mod.EXPEDITION_CLEAR_CHAOS_RES,
                 armour_mult=_fc_mod.EXPEDITION_CLEAR_ARMOUR_MULT,
@@ -16446,7 +17023,7 @@ def eval_v7_build(
             _wb_exp_h, _wb_exp_c = _wb_exp_h0, _wb_exp_c0
         _wb_ord_h, _wb_ord_c, _, _ = _eval_simple_attack_hit(
             _wb_ad * _wb_sup_more_clear,
-            extra_inc=agg.get("inc_proj", 0.0),
+            extra_inc=_wb_proj_inc_clear,
             extra_chaos_add=_wb_extra_chaos,
             extra_cold_add=_wb_extra_cold_cl,
             extra_light_add=_wb_extra_light,
@@ -16457,7 +17034,7 @@ def eval_v7_build(
             less_cold_mult=_wb_less_cold,
             less_light_mult=_wb_less_light,
             crit_chance_more=_wb_crit_more,
-            crit_multi_add=_wb_cdb_add,
+            crit_multi_add=_wb_cdb_add + _wb_proj_cdb_clear,
             ele_res=0.25,
             chaos_res=0.0,
             armour_mult=1.0,
@@ -17686,6 +18263,21 @@ def eval_v7_build(
                 "ordinary_map_lv68_oom": int(cl_ord68["oom_events"]) + int(cl_ord68_scat["oom_events"]),
                 "ordinary_map_lv75_oom": int(cl_ord75["oom_events"]) + int(cl_ord75_scat["oom_events"]),
             },
+            "_ws_score_meta": {
+                "boss_dps": float(sustained_boss_dps),
+                "clear_dps": float(clear_dps),
+                "exp_clear_dps": float(expedition_clear_dps),
+                "phys_mh": float(def_static.phys_max_hit),
+                "ele_mh": float(def_pinnacle_pen.ele_max_hit),
+                "chaos_mh": float(eff_chaos_mh),
+                "ehp": float(pob_default_total_ehp_est),
+                "phys_mh_target": float(phys_mh_target),
+                "ele_mh_pen_target": float(ele_mh_pen_target),
+                "chaos_mh_target": float(chaos_mh_target),
+                "ehp_target": float(ehp_target),
+                "floor_pen": float(total_floor_pen),
+            },
+            **({"_wb_boss_params": _wb_boss_params_out} if _wb_boss_params_out is not None else {}),
         }
 
     # Optional empty-start TTK & Lav75 stress check
@@ -18023,6 +18615,23 @@ def eval_v7_build(
             "herald_supports": list(skill_bar_cfg.get("herald_sups") or ()),
         },
         "points": len(all_nodes),
+        "weapon_set_1_nodes": [],
+        "weapon_set_2_nodes": [],
+        "_ws_score_meta": {
+            "boss_dps": float(sustained_boss_dps),
+            "clear_dps": float(clear_dps),
+            "exp_clear_dps": float(expedition_clear_dps),
+            "phys_mh": float(def_static.phys_max_hit),
+            "ele_mh": float(def_pinnacle_pen.ele_max_hit),
+            "chaos_mh": float(eff_chaos_mh),
+            "ehp": float(pob_default_total_ehp_est),
+            "phys_mh_target": float(phys_mh_target),
+            "ele_mh_pen_target": float(ele_mh_pen_target),
+            "chaos_mh_target": float(chaos_mh_target),
+            "ehp_target": float(ehp_target),
+            "floor_pen": float(total_floor_pen),
+        },
+        **({"_wb_boss_params": _wb_boss_params_out} if _wb_boss_params_out is not None else {}),
         "jewels": n_jewel,
         "attrs": {
             "str": tot_str,
@@ -19879,6 +20488,8 @@ def eval_campaign_stage_build(
     bon_entry_dist_m: float = 0.0,
     enforce_sustain: bool = False,
     _allow_over_budget_preview: bool = False,
+    ws1_nodes: Sequence[str] = (),
+    ws2_nodes: Sequence[str] = (),
 ) -> dict | None:
     """Evaluate a Campaign Act 1–6 build on REAL exportable ``LiteralItem`` gear, legal skill bar, and separate Boss & Clear timelines.
 
@@ -19890,6 +20501,65 @@ def eval_campaign_stage_build(
     """
     if stage_num not in CAMPAIGN_STAGE_CONFIG:
         raise ValueError(f"Unknown campaign stage_num {stage_num!r}")
+    if ws1_nodes or ws2_nodes:
+        _ws_cap_c = MONK_WS_POINT_CAPS.get(int(stage_num), 0)
+        _ws_ok_c, _ = validate_monk_ws_split(
+            node_ids,
+            ws1_nodes,
+            ws2_nodes,
+            max_ws_pts=_ws_cap_c,
+            disconnected_nodes=(),
+            use_belmunds_bane=False,
+            check_hygiene=True,
+        )
+        if not _ws_ok_c:
+            return None
+        _ws1_s_c = {str(n) for n in ws1_nodes}
+        _ws2_s_c = {str(n) for n in ws2_nodes}
+        _base_s_c = list(dict.fromkeys(str(n) for n in node_ids))
+        _ws1_tree_c = sorted((set(_base_s_c) - _ws2_s_c) | _ws1_s_c, key=int)
+        _ckw_c = {
+            "asc_nodes": asc_nodes,
+            "sa_supports": sa_supports,
+            "bon_supports": bon_supports,
+            "clear_skill_mode": clear_skill_mode,
+            "travel_map": travel_map,
+            "karui_lesson": karui_lesson,
+            "campaign_choices": campaign_choices,
+            "campaign_jewel_mod": campaign_jewel_mod,
+            "dagger_base": dagger_base,
+            "weapon_style": weapon_style,
+            "amulet_base": amulet_base,
+            "accessory_profile": accessory_profile,
+            "herald_mode": herald_mode,
+            "use_wind_dancer": use_wind_dancer,
+            "use_ghost_dance": use_ghost_dance,
+            "clarity_tier": clarity_tier,
+            "use_whispers": use_whispers,
+            "use_eclipse": use_eclipse,
+            "use_shroud_second_wind2": use_shroud_second_wind2,
+            "use_ethereal_knives": use_ethereal_knives,
+            "use_blade_vortex": use_blade_vortex,
+            "use_shadow_extraction": use_shadow_extraction,
+            "use_grim_bargain": use_grim_bargain,
+            "use_elemental_conflux": use_elemental_conflux,
+            "use_cloak_of_darkness": use_cloak_of_darkness,
+            "use_jagged_edge": use_jagged_edge,
+            "boss_debuff_skill": boss_debuff_skill,
+            "shroud_reset_mode": shroud_reset_mode,
+            "bon_entry_dist_m": bon_entry_dist_m,
+            "enforce_sustain": enforce_sustain,
+            "_allow_over_budget_preview": _allow_over_budget_preview,
+            "ws1_nodes": (),
+            "ws2_nodes": (),
+        }
+        _rc_ws2 = eval_campaign_stage_build(stage_num, _base_s_c, **_ckw_c)
+        if _rc_ws2 is None:
+            return None
+        _rc_ws1 = eval_campaign_stage_build(stage_num, _ws1_tree_c, **_ckw_c)
+        if _rc_ws1 is None:
+            return None
+        return combine_ws1_ws2_campaign(_rc_ws1, _rc_ws2, ws1_nodes=ws1_nodes, ws2_nodes=ws2_nodes)
     cfg = CAMPAIGN_STAGE_CONFIG[stage_num]
     lv = int(cfg["level"])
     all_nodes = list(dict.fromkeys(str(n) for n in node_ids))
@@ -20560,10 +21230,47 @@ def eval_campaign_stage_build(
         if eff_debuff == "snipers_mark"
         else 0.0
     )
-    # Chayula Waking Dream (+Lucid Dreaming 1.5x remnant effect) & Shared Teachings (+20% Extra Chaos)
-    camp_chayula_extra_chaos = (0.14 * (1.50 if use_chayula_lucid else 1.0) if use_chayula_waking else 0.0) + (
-        0.20 if use_chayula_shared else 0.0
-    )
+    # Priority-1 `Into_the_Breach.txt:75-155` + `Acolyte_of_Chayula.txt`: exact campaign-level interval & innate
+    # Remnant effect scaling, plus passive-tree `remnant_effect_inc` (`20677` +20%, `52395` +50% already in `agg` —
+    # zero double-counting!), `extra_remnant_chance` (`1506`/`42339`/`60974`), `remnant_double_chance`,
+    # `remnant_pickup_range_inc`, and `collect_remnants_on_stealth_break` (`20677`: pickup_frac 0.80 -> 0.96).
+    if use_chayula_waking:
+        _c_itb_interval = (
+            1.25
+            if lv >= 66
+            else (
+                1.26
+                if lv >= 64
+                else (
+                    1.27 if lv >= 58 else (1.28 if lv >= 52 else (1.29 if lv >= 46 else (1.30 if lv >= 41 else 1.33)))
+                )
+            )
+        )
+        _c_itb_inc_eff = (
+            0.39
+            if lv >= 66
+            else (
+                0.36
+                if lv >= 64
+                else (
+                    0.34 if lv >= 58 else (0.31 if lv >= 52 else (0.29 if lv >= 46 else (0.26 if lv >= 41 else 0.18)))
+                )
+            )
+        )
+        _c_rem_eff_add = float(agg.get("remnant_effect_inc", 0.0)) / 100.0
+        _c_rem_extra_add = float(agg.get("extra_remnant_chance", 0.0)) / 100.0
+        _c_rem_double_mult = 1.0 + min(1.0, float(agg.get("remnant_double_chance", 0.0)) / 100.0)
+        _c_rem_stealth_collect = float(agg.get("collect_remnants_on_stealth_break", 0.0)) > 0.0
+        _c_rem_range_bonus = 0.10 * min(1.0, float(agg.get("remnant_pickup_range_inc", 0.0)) / 100.0)
+        _c_itb_spawn_mult = (1.0 + _c_rem_extra_add) * _c_rem_double_mult
+        _c_itb_pickup_frac = 0.96 if _c_rem_stealth_collect else min(0.96, 0.80 + _c_rem_range_bonus)
+        _c_purple_share = 1.0 if use_chayula_lucid else (1.0 / 3.0)
+        _c_purple_stacks = min(10.0, (8.0 / _c_itb_interval) * _c_itb_spawn_mult * _c_purple_share * _c_itb_pickup_frac)
+        _c_itb_eff_mult = 1.0 + _c_itb_inc_eff + _c_rem_eff_add
+        _c_waking_extra_chaos = _c_purple_stacks * 0.07 * _c_itb_eff_mult
+    else:
+        _c_waking_extra_chaos = 0.0
+    camp_chayula_extra_chaos = _c_waking_extra_chaos + (0.20 if use_chayula_shared else 0.0)
     # Campaign Freezing Mark extra Cold when active on boss
     # Priority-1 `Elemental_Focus.txt:59-60` + `Freezing_Mark.txt`: Freezing Mark only activates its +15% Extra Cold
     # buff when the Marked target is Frozen. When Shadow Assault has Elemental Focus ("cannot inflict Elemental
@@ -21064,7 +21771,16 @@ def eval_campaign_stage_build(
     wb_dt_clear_c = 0.70
     wb_hit_boss_c = 0.0
     wb_hit_clear_c = 0.0
-    wb_n_proj_base = int(20 * 1.35)
+    _wb_c_double = (
+        1.0
+        + min(
+            100.0,
+            float(agg.get("dagger_proj_double_chance", 0.0)) + float(agg.get("proj_double_chance", 0.0)),
+        )
+        / 100.0
+    )
+    _wb_c_extra = float(agg.get("proj_add_chance", 0.0)) / 100.0
+    wb_n_proj_base = max(1, round((int(20 * 1.35) + _wb_c_extra * 1.35) * _wb_c_double))
     wb_has_fork_c = False
     if eff_clear_mode == "whirling_blades":
         _wb_sups = _camp_skill_sups_map.get("Whirling Blades", set())
@@ -21229,7 +21945,7 @@ def eval_campaign_stage_build(
             hit_ch=hit_ch_boss,
             ce=ce_ee_boss,
         )
-        _ek_stored_phys = 0.30 * _ek_pre_mit_phys * (1.0 + agg.get("inc_impale_mag", 0.0) / 100.0)
+        _ek_stored_phys = 0.30 * _ek_pre_mit_phys * (1.0 + agg.get("impale_mag_inc", 0.0) / 100.0)
         ek_spec_impale_extract_dmg_boss = 1.60 * _ek_stored_phys * (1.0 - mon_chaos_res_boss_eff)
 
     # Exact marginal Jagged Edge damage per active shard on Melee Attacks (Shadow Assault & Shade Dash),
@@ -22280,7 +22996,9 @@ def eval_campaign_stage_build(
     n_packs = 6
     pack_size = 5
     pack_dist_m = 14.0
-    ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
+    # Silent Steps (13724: +8% MS while in Stealth) + 20236 (+3% MS while in Stealth) + gear stealth_ms_bonus
+    _camp_stealth_ms_eff = 0.50 * (float(g.get("stealth_ms_bonus", 0.0)) + float(agg.get("move_speed_stealth", 0.0)))
+    ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"] + _camp_stealth_ms_eff) / 100.0)
     t_travel = pack_dist_m / (4.0 * ms_mult)
     global_aoe_c_mult = max(0.25, 1.0 + agg["inc_aoe"] / 100.0)
     sa_aoe_inc_add = 45.0 if has_mag2 else (35.0 if has_mag1 else 0.0)  # `Magnified_Area_I/II.txt:76-78`: 35%/45% AoE
@@ -23981,5 +24699,8 @@ def eval_campaign_stage_build(
         "jewels": n_jewel,
         "attrs": {"str": tot_str, "dex": tot_dex, "int": tot_int, "req_s": req_s, "req_d": req_d, "req_i": req_i},
         "nodes": sorted(all_nodes, key=int),
+        "weapon_set_1_nodes": [],
+        "weapon_set_2_nodes": [],
+        "_eff_pool": float(eff_pool),
         "assumptions_and_proxies": assumptions_and_proxies,
     }
