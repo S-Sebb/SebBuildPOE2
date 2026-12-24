@@ -2,7 +2,7 @@
   "name": "萬兵之主雙手劍 頂配",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
   "link": "https://poe.ninja/poe2/pob/31f63",
-  "description": "<rgb(255, 220, 110)>{塗油：}迅速打斷｜武器專精：I 毀滅／II 惡意\n<rgb(255, 220, 110)>{轉型：}備妥魔血、血搖籃與頂配珠寶再洗點\n<rgb(255, 105, 105)>{清怪：}有狂怒球放剔骨，無球用風切突刺補球；難打精英再按套裝 III 綠牙交鋒\n<rgb(105, 220, 135)>{打王：}套裝 III 綠牙交鋒命中 → 切套裝 II 旋風斬滿 8 連擊 → 沙塵斬 → 煉獄戰吼 → 喝鮮血搖籃 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I（雙手劍）：}風切突刺、剔骨\n<rgb(105, 220, 135)>{套裝 II（雙手劍）：}滅世天切、旋風斬、沙塵斬、煉獄戰吼\n<rgb(255, 220, 110)>{套裝 III（雙綠牙）：}交鋒｜<rgb(170, 205, 235)>{全套裝：}鮮血之捷、戰爭之旗、狂戰\n<orange>{注意：}集滿連擊後嚴禁切換武器（切武連擊歸零）；沙塵30／戰旗50榮耀各自計算，滿了即放；狂戰盛怒未流失時會持續扣血",
+  "description": "<rgb(255, 220, 110)>{塗油：}迅速打斷｜武器專精：I 毀滅／II 惡意\n<rgb(255, 220, 110)>{轉型：}備妥魔血、血搖籃與頂配珠寶再洗點\n<rgb(255, 105, 105)>{清怪：}有狂怒球放剔骨，無球用風切突刺補球；難打精英再按套裝 III 綠牙交鋒\n<rgb(105, 220, 135)>{打王：}套裝 III 綠牙交鋒命中 → 切套裝 II 旋風斬滿 8 連擊 → 沙塵斬 → 煉獄戰吼 → 喝鮮血搖籃 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I（雙手劍）：}風切突刺、剔骨\n<rgb(105, 220, 135)>{套裝 II（雙手劍）：}滅世天切、旋風斬、沙塵斬、煉獄戰吼\n<rgb(255, 220, 110)>{套裝 III（雙綠牙）：}交鋒｜<rgb(170, 205, 235)>{全套裝：}鮮血之捷、戰爭之旗、狂戰\n<orange>{注意：}集滿連擊後嚴禁切換武器（切武連擊歸零）；滿 50 榮耀放戰旗；狂戰盛怒未流失時會持續扣血",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -100,7 +100,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "armour5",
@@ -221,7 +221,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "two_handed7",
@@ -245,7 +245,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "criticals70",
@@ -866,7 +866,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "duelist106_",
@@ -881,7 +881,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "area_attacks22",
@@ -926,7 +926,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "melee54",
@@ -1204,7 +1204,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤，20% 品質 +30% 暈眩）：}滅世天切前施放；串梅吉諾德需滿 30 榮耀方可施放。",
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{沙戮姿態（3 沙盤，20% 品質 +30% 暈眩）：}滅世天切前施放；串永續充能 25% 不耗球。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1235,7 +1235,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemMeginordsPride",
+          "id": "Metadata/Items/Gems/SupportGemPerpetualCharge",
           "level_interval": [
             1,
             100
@@ -1378,6 +1378,20 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -1463,8 +1477,16 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{30 精魂：}30 層盛怒提供 +69% 盛怒效果。<orange>{注意：}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
-      "support_skills": []
+      "additional_text": "<rgb(170, 205, 235)>{【全套】}<rgb(255, 220, 110)>{45 精魂（含食人 I 15 精魂，擊殺回復 2% 最大生命）：}30 層盛怒提供 +69% 盛怒效果。<orange>{注意：}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemCannibalism",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -1600,7 +1622,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{護符 1（魔血 2 格之一）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。"
+      "additional_text": "<rgb(110, 195, 255)>{護符 1（3 格之一，魔血 2 格＋第 2 章聖物 +1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。"
     },
     {
       "inventory_id": "Charm1",
@@ -1610,7 +1632,17 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{護符 2（魔血 2 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒；依詞綴可換止血護符）。"
+      "additional_text": "<rgb(110, 195, 255)>{護符 2（3 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒，保護滅世天切蓄力）。"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 2,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{護符 3（3 格之三）：}止血護符（開始流血時觸發，免疫流血 3 秒；依詞綴可換絕緣防感電）。"
     }
   ]
 }

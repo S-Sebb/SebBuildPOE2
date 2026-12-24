@@ -3019,9 +3019,10 @@ def resolve_endgame_skill_bar_config(
     for _asc_sk in chayula_skills:
         if str(_asc_sk) == "Herald of Chayula":
             # Priority-1 GGPK verified legal 5-link (`Herald_of_Chayula.txt`, `Skills/other.lua:27437`, `sup_int.lua:1748`):
+            # Use Magnified Area II (+40% AoE -> 2.8m, +96% pack explosion area) instead of Concentrated Area (-51% area!).
             # SupportDecayPlayer requires SkillType.AppliesDecay which HeraldOfChayulaPlayer lacks; Chaos Mastery (+1 Lv) is legal!
             _hoc_sups = [
-                "Concentrated Area",
+                "Magnified Area II",
                 "Chaos Attunement",
                 "Supercritical",
                 "Execute III" if player_low_life else "Execute II",
@@ -3091,7 +3092,9 @@ def resolve_endgame_skill_bar_config(
         # CoEA/CoC Meta Skill Gem sockets Comet + supports directly inside ONE `<Skill>` group.
         skill_entries.append((meta_host_name, meta_host_sups))
     if use_belmunds_bane:
-        skill_entries.append(("Batwing Brume", ["Cooldown Recovery II"]))
+        # `Batwing_Brume.txt`: Tier 3 official recommended support Magnified Area II (+40% AoE, +5 Int, 0 Str/Spirit)
+        # expands the +39% more Evasion Bat Swarm without raising Strength requirements on Belmund's Bane builds.
+        skill_entries.append(("Batwing Brume", ["Cooldown Recovery II", "Magnified Area II"]))
     if am_low == "choir_of_the_storm":
         skill_entries.append(("Lightning Bolt", []))
     # Note: The Everlasting Gaze's item-granted `Blessing of Lunaris` is not a PoE2 skill gem in `core.gem_meta`;

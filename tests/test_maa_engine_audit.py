@@ -1702,11 +1702,16 @@ def test_round2_p0_charm_slots_blueprint_text_and_searched_supports(maa_saved, m
     ]
     late_charms = [s for s in B.stage_gear_notes(9, late_gear_sum) if s["inventory_id"] == "Charm1"]
     chase_charms = [s for s in B.stage_gear_notes(10, chase_gear_sum) if s["inventory_id"] == "Charm1"]
-    assert len(late_charms) == 1
-    assert len(chase_charms) == 2
+    # Act 2 Valley of the Titans Clan Relic permanently grants +1 Charm Slot (Heavy Belt 1+1=2 on Late; Mageblood 2+1=3 on Chase).
+    assert len(late_charms) == 2
+    assert len(chase_charms) == 3
     assert "免疫冰凍、暈眩與流血護符" not in late_charms[0]["additional_text"]
-    assert "解凍護符" in late_charms[0]["additional_text"]
-    assert "解凍護符" in chase_charms[0]["additional_text"] and "岩石護符" in chase_charms[1]["additional_text"]
+    assert "解凍護符" in late_charms[0]["additional_text"] and "岩石護符" in late_charms[1]["additional_text"]
+    assert (
+        "解凍護符" in chase_charms[0]["additional_text"]
+        and "岩石護符" in chase_charms[1]["additional_text"]
+        and "止血護符" in chase_charms[2]["additional_text"]
+    )
 
     # Open Wound on Bloodied Blade boosts Boss DPS (+15% Phys taken) & Daresso's Passion halves War Banner Glory (50 vs 100)!
     _, maa_v7 = maa_blueprints

@@ -1983,9 +1983,17 @@ def stage_description(
         has_unb = "Unbound Avatar" in names
         has_whisp = "Whispers of the Damned" in names
         has_batwing = "Batwing Brume" in names
+        has_bv_boss = "Blade Vortex" in names and (
+            float(((res_stage or {}).get("monk_open_diag") or {}).get("bv_boss_dps", 0.0) or 0.0) > 0.0
+        )
+        has_bon_enabler = "Blade of Night" in names and clear != "Blade of Night"
         b_steps = [*deb_full]
         if has_batwing:
             b_steps.append("Batwing Brume (Set II)")
+        if has_bv_boss:
+            b_steps.append("Blade Vortex")
+        if has_bon_enabler:
+            b_steps.append("Blade of Night")
         b_steps.append("Shroud (<75G)")
         if has_whisp:
             b_steps.append("Whispers of the Damned")
@@ -2343,10 +2351,17 @@ def stage_gear_slots(
         )
         return out
 
+    is_ci_stage = bool(((res_stage or {}).get("defenses") or {}).get("chaos_inoculation", False)) or (
+        int(((res_stage or {}).get("defenses") or {}).get("life") or 999) <= 1
+    )
     out.append(
         se.make_inventory_slot(
             "Flask1",
-            "<rgb(255, 210, 100)>{LIFE FLASK:} Seething Ultimate Life Flask (Instant Recovery, 50% reduced Amount Recovered).",
+            (
+                "<rgb(255, 210, 100)>{LIFE FLASK:} Unused with Chaos Inoculation (1 max Life) — rely on ES Recharge, Evasion/Deflect, Into the Breach Purple Flames, and Mana Remnants."
+                if is_ci_stage
+                else "<rgb(255, 210, 100)>{LIFE FLASK:} Seething Ultimate Life Flask (Instant Recovery, 50% reduced Amount Recovered)."
+            ),
             slot_x=0,
         )
     )
@@ -2409,11 +2424,15 @@ def stage_gear_slots(
             )
         )
     has_mageblood = any(it.name == "Mageblood" for it in items_src)
-    charm_txt = (
-        "<rgb(255, 210, 100)>{CHARMS (3 Slots):} Thawing (Freeze), Staunching (Bleed), and Grounding (Shock) — 2 from Mageblood + 1 from Act 2 Kabala Clan Relic (swap in Stone Charm if Stuns bother you)."
-        if has_mageblood
-        else "<rgb(255, 210, 100)>{CHARMS:} Thawing (Freeze) + Staunching/Grounding (Act 2 Kabala Clan Relic +1 slot & +30% charges; optional Stone Charm for Stuns)."
-    )
+    has_cowards = any(it.name == "Coward's Legacy" for it in items_src)
+    has_3_charm_slots = has_mageblood or has_cowards
+    if is_ci_stage and has_3_charm_slots:
+        _belt_src = "Mageblood" if has_mageblood else "Coward's Legacy"
+        charm_txt = f"<rgb(255, 210, 100)>{{CHARMS (3 Slots — CI):}} Thawing (Freeze), Stone (Stun), and Grounding (Shock) — 2 from {_belt_src} + 1 from Act 2 Kabala Clan Relic."
+    elif has_3_charm_slots:
+        charm_txt = "<rgb(255, 210, 100)>{CHARMS (3 Slots):} Thawing (Freeze), Stone (Stun), and Grounding (Shock) — 2 from belt + 1 from Act 2 Kabala Clan Relic."
+    else:
+        charm_txt = "<rgb(255, 210, 100)>{CHARMS (2 Slots):} Thawing (Freeze) + Stone (Stun) — 1 from belt + 1 from Act 2 Kabala Clan Relic (+30% Charm Charges)."
     out.append(se.make_inventory_slot("Charm1", charm_txt, slot_x=0))
     return out
 
@@ -3099,18 +3118,32 @@ def generate_pob2_xml(
                 ),
             ]
         else:
+            _sd_is_ci = any(v10.RAW_NODES.get(str(n), {}).get("name") == "Chaos Inoculation" for n in sd["reg_nodes"])
             f_defs = [
                 (
-                    "MAGIC",
-                    "Seething Ultimate Life Flask",
-                    "Ultimate Life Flask",
-                    [
-                        "Quality: 20",
-                        "Item Level: 75",
-                        "Implicits: 0",
-                        "50% reduced Amount Recovered",
-                        "Instant Recovery",
-                    ],
+                    (
+                        "NORMAL",
+                        "Unused Life Flask (Chaos Inoculation)",
+                        "Ultimate Life Flask",
+                        [
+                            "Quality: 0",
+                            "Item Level: 75",
+                            "Implicits: 0",
+                        ],
+                    )
+                    if _sd_is_ci
+                    else (
+                        "MAGIC",
+                        "Seething Ultimate Life Flask",
+                        "Ultimate Life Flask",
+                        [
+                            "Quality: 20",
+                            "Item Level: 75",
+                            "Implicits: 0",
+                            "50% reduced Amount Recovered",
+                            "Instant Recovery",
+                        ],
+                    )
                 ),
                 (
                     "UNIQUE",
@@ -3127,6 +3160,28 @@ def generate_pob2_xml(
             ]
         for fidx, (frar, fname, fbase, fmods) in enumerate(f_defs, 1):
             items_by_slot[f"Flask {fidx}"] = "\n".join([f"Rarity: {frar}", fname, fbase] + fmods)
+
+        # Equip GGPK-verified Charms matching Act 2 Kabala Clan Relic (+1 Charm Slot) & Belt slots (`Data/Bases/flask.lua`).
+        _m_ch_q = 20 if s >= 7 else 0
+        _m_ch_ilv = max(12, int(sd["char_lv"]))
+        if int(sd["char_lv"]) >= 12:
+            items_by_slot["Charm 1"] = (
+                f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_m_ch_q}\nItem Level: {_m_ch_ilv}\n"
+                "Implicits: 1\nUsed when you become Frozen"
+            )
+        _belt_txt_m = items_by_slot.get("Belt", "")
+        _m_belt_cs = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", _belt_txt_m, re.IGNORECASE)
+        _m_total_cs = (int(_m_belt_cs.group(1)) if _m_belt_cs else 1) + (1 if s >= 2 else 0)
+        if _m_total_cs >= 2 and int(sd["char_lv"]) >= 8:
+            items_by_slot["Charm 2"] = (
+                f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_m_ch_q}\nItem Level: {_m_ch_ilv}\n"
+                "Implicits: 1\nUsed when you become Stunned"
+            )
+        if _m_total_cs >= 3 and int(sd["char_lv"]) >= 32:
+            items_by_slot["Charm 3"] = (
+                f"Rarity: NORMAL\nGrounding Charm\nGrounding Charm\nQuality: {_m_ch_q}\nItem Level: {_m_ch_ilv}\n"
+                "Implicits: 1\nUsed when you become Shocked"
+            )
 
         # Hard parity guard: EVERY stage 1–10 must export all 10 non-weapon slots + dual weapons (never drop Helmet/Rings!)
         req_xml_slots = (
@@ -3207,13 +3262,12 @@ def generate_pob2_xml(
         "- Act 5: Mysterious Vial (+5% max Life) + Gemcrust Skull (+40 Spirit -> 100 Quest Spirit)",
         "",
         "=== Core Controls & Transitions ===",
-        "- Clear & Rares: Shroud -> tap Blade of Night for packs; hold Shadow Assault to melt surviving rares & bosses.",
+        "- Clear & Rares: Shroud -> Blade of Night (Acts 1–Mid) or Whirling Blades (Late–Chase) for packs; hold Shadow Assault to melt surviving rares & bosses.",
         "- Shroud: Keep at Lv1 across all 10 stages (Act 1 -> Chase) — stop leveling for Mana. If Shroud is on CD, keep attacking; Stealth pauses cooldowns so never idle in Stealth.",
-        "- Eclipse (Early -> Chase): Hold Shroud at 75+ Glory; cast Eclipse at 100 Glory with >= 15 Darkness.",
-        "- Early -> Mid: Equip +35 Spirit gear (Spirit Amulet) BEFORE dropping Lead me through Grace. Early suits up to ~Lv72 maps.",
-        "- Mid -> Late (~39-42 pts) & Late -> Chase (~62-64 pts): Equip new gear/jewels FIRST, then respec passives & ascendancy.",
-        "- Chase Controls: Set I = Hexed Blades (Shadow Assault & Blade of Night); Set II = Belmund's Bane (Batwing Brume travel). Lavianga's Spirits is passive (cannot be pressed); collect blue Mana Remnants if Mana dips.",
-        "- Optional Stun Safety: Swap in a Stone Charm anytime Stuns are annoying.",
+        "- Boss Cadence (Late & Chase): Open with Batwing Brume on Set II (Chase), spin Blade Vortex, tap Blade of Night (Engulfed in Darkness), hold Shroud at 75+ Glory, cast Eclipse at 100 Glory with >= 15 Darkness, and hold Shadow Assault.",
+        "- Transitions: Coherent Acolyte of Chayula across all 10 stages (zero Ascendancy respecs). Buy Late CI gear (Original Sin, Coward's Legacy, high-ES gear, Lavianga's Spirits) before Late respec, and Mageblood + Belmund's Bane + Chase jewels before Chase respec.",
+        "- Chase Controls: Set I = Hexed Blades (Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex); Set II = Belmund's Bane (Batwing Brume). Lavianga's Spirits is passive (cannot be pressed); collect Mana Remnants if Mana dips.",
+        "- Charms: Thawing (Freeze) + Stone (Stun) from Act 2 onward (+ Grounding Shock Charm on 3-slot Late & Chase).",
         "",
         "=== Per-Stage Guide ===",
     ]
