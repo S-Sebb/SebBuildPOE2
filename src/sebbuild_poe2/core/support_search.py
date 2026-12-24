@@ -73,7 +73,12 @@ def _is_support_legal_for_skill(skill_name: str, sup_name: str) -> bool:
     if not sup.is_support:
         return False
     if host.supported_by:
-        return sup.name in host.supported_by or sup_name in host.supported_by
+        return (
+            sup.name.lower() in host.supported_by
+            or sup_name.lower() in host.supported_by
+            or sup.name in host.supported_by
+            or sup_name in host.supported_by
+        )
     return len(gm.validate_skill_bar_legality([(skill_name, [sup_name])], check_poe2db_compatibility=True)) == 0
 
 
