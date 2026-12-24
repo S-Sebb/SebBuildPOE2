@@ -2772,6 +2772,7 @@ def stage_skill_bar(
     use_clar1 = bool(sp_info.get("use_clarity1", False))
     use_vit1 = bool(sp_info.get("use_vitality1", False))
     use_vit = bool(sp_info.get("use_vitality", False))
+    use_cann1 = bool(sp_info.get("use_cannibalism", False))
     hob_sups = ["Magnified Area II", "Brutality II", "Heft"]
     # On the capped tiers, put Vitality on Berserk to save a Perfect
     # Jeweller's Orb. Exodus must be the only support on its host.
@@ -2984,6 +2985,8 @@ def stage_skill_bar(
     if include_berserk:
         extra = _extra_berserk
         berserk_links = ["Vitality II"] if move_vitality else (["Precision I"] if use_prec1 else list(extra))
+        if use_cann1 and "Cannibalism I" not in berserk_links and berserk_links != ["Uhtred's Exodus"]:
+            berserk_links.append("Cannibalism I")
         if not include_hob and not _vit_on_wb:
             if use_vit and "Vitality II" not in berserk_links:
                 berserk_links.append("Vitality II")
@@ -2996,11 +2999,12 @@ def stage_skill_bar(
         if berserk_links == ["Uhtred's Exodus"]:
             rage_bonus += 3
         vit2_note = "（含活力 II 40 精魂，每秒回 2% 生命）" if "Vitality II" in berserk_links else ""
+        cann1_note = "（含食人 I 15 精魂，擊殺回復 2% 最大生命）" if "Cannibalism I" in berserk_links else ""
         bar_out.append(
             (
                 "Berserk",
                 berserk_links,
-                f"{_CLR_GOLD}{{{berserk_res} 精魂{vit2_note}：}}{berserk_max_rage} 層盛怒提供 +{rage_bonus}% 盛怒效果。"
+                f"{_CLR_GOLD}{{{berserk_res} 精魂{vit2_note}{cann1_note}：}}{berserk_max_rage} 層盛怒提供 +{rage_bonus}% 盛怒效果。"
                 + ("只串這顆輔助，加其他會失去技能等級 +3。" if berserk_links == ["Uhtred's Exodus"] else "")
                 + f"{_CLR_WARN}{{注意：}}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
             )
@@ -4545,7 +4549,7 @@ def stage_gear_notes(
         slots.append(
             SE.make_inventory_slot(
                 "Flask1",
-                "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出低血時立即回復或加速回復）。",
+                "<green>{生命藥劑：}隨時更換當前可裝備的最高階生命藥劑（優先洗出立即回復或加速回復）。",
                 slot_x=0,
             )
         )
@@ -4590,38 +4594,56 @@ def stage_gear_notes(
             )
     belt_it = by_slot.get("Belt1")
     belt_lines = list(belt_it.get("lines") or ()) if belt_it else []
-    charm_slots = 1
+    belt_charm_slots = 1
     for bln in belt_lines:
         m_cs = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", bln, re.IGNORECASE)
         if m_cs:
-            charm_slots = max(1, int(m_cs.group(1)))
-    if charm_slots >= 2:
+            belt_charm_slots = max(1, int(m_cs.group(1)))
+    # Act 2 Valley of the Titans Clan Relic permanently grants +1 Charm Slot from Act 2 onward.
+    charm_slots = belt_charm_slots + (1 if stage_num >= 2 else 0)
+    _wc_stun_suffix = "，保護滅世天切蓄力" if stage_num >= 5 else ""
+    if charm_slots >= 3:
         slots.append(
             SE.make_inventory_slot(
                 "Charm1",
-                "<rgb(110, 195, 255)>{護符 1（魔血 2 格之一）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。",
+                "<rgb(110, 195, 255)>{護符 1（3 格之一，魔血 2 格＋第 2 章聖物 +1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。",
                 slot_x=0,
             )
         )
         slots.append(
             SE.make_inventory_slot(
                 "Charm1",
-                "<rgb(110, 195, 255)>{護符 2（魔血 2 格之二）：}岩石護符（受暈眩時觸發，免疫暈眩 3 秒；依詞綴可換止血護符）。",
+                f"<rgb(110, 195, 255)>{{護符 2（3 格之二）：}}岩石護符（受暈眩時觸發，免疫暈眩 3 秒{_wc_stun_suffix}）。",
                 slot_x=1,
             )
         )
-    elif use_general_pointers:
         slots.append(
             SE.make_inventory_slot(
                 "Charm1",
-                "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依頭目或地圖詞綴可換成岩石護符防暈或止血護符防流血）。",
+                "<rgb(110, 195, 255)>{護符 3（3 格之三）：}止血護符（開始流血時觸發，免疫流血 3 秒；依詞綴可換絕緣防感電）。",
+                slot_x=2,
+            )
+        )
+    elif charm_slots >= 2:
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                "<rgb(110, 195, 255)>{護符 1（腰帶 1 格＋第 2 章聖物 +1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒）。",
+                slot_x=0,
+            )
+        )
+        slots.append(
+            SE.make_inventory_slot(
+                "Charm1",
+                f"<rgb(110, 195, 255)>{{護符 2（第 2 章聖物解鎖）：}}岩石護符（受暈眩時觸發，免疫暈眩 3 秒{_wc_stun_suffix}）。",
+                slot_x=1,
             )
         )
     else:
         slots.append(
             SE.make_inventory_slot(
                 "Charm1",
-                "<rgb(110, 195, 255)>{護符（1 格，對應重革腰帶）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；依地圖詞綴可換成岩石護符防暈或止血護符防流血）。",
+                "<rgb(110, 195, 255)>{護符（1 格）：}解凍護符（受冰凍時觸發，免疫冰凍 3 秒；第 2 章聖物後加裝岩石護符防暈）。",
             )
         )
     return slots
@@ -5006,6 +5028,7 @@ def _build_endgame_blueprint_from_raw(
         blasphemy_curse=str(rot_f.get("blasphemy_curse") or raw_t.get("blasphemy_curse") or ""),
         use_coc_comet=bool(rot_f.get("use_coc_comet", False) or str(gs_d.get("amulet_mode", "")) == "absent_coc"),
         use_cradle_of_blood=bool(raw_t.get("use_cradle_of_blood", gs_d.get("use_cradle_of_blood", False))),
+        use_cannibalism=bool(raw_t.get("use_cannibalism") or (raw_t.get("spirit") or {}).get("use_cannibalism", False)),
         clear_skill_mode=str(raw_t.get("clear_skill_mode") or "cyclone"),
         ws1_sword_base=str(raw_t.get("ws1_sword_base") or gs_d.get("ws1_sword_base") or ""),
         warband_choice=str(raw_t.get("warband_choice") or (ap.get("warband_choice", "none") if ap else "none")),
@@ -5481,7 +5504,8 @@ def _make_pob_stage_spec(
                 or ((end_result or {}).get("cradle_of_blood") or {}).get("active", False)
             )
             items_by_slot["Flask 1"] = (
-                "Rarity: MAGIC\nSeething Ultimate Life Flask\nUltimate Life Flask\nQuality: 20\nItem Level: 75\nImplicits: 0\nInstant Recovery on Low Life"
+                "Rarity: MAGIC\nSeething Ultimate Life Flask\nUltimate Life Flask\nQuality: 20\nItem Level: 75\nImplicits: 0\n"
+                "50% reduced Amount Recovered\nInstant Recovery"
             )
             if eff_bm and eff_use_cradle:
                 items_by_slot["Flask 2"] = (
@@ -5506,7 +5530,7 @@ def _make_pob_stage_spec(
                 items_by_slot["Flask 2"] = (
                     "Rarity: MAGIC\nStarter Ultimate Mana Flask\nUltimate Mana Flask\nQuality: 20\nItem Level: 75\nImplicits: 0"
                 )
-        # Equip Charms in PoB2 XML matching `.build` guides (`Bases/flask.lua`: Thawing Charm req Lv12, Stone Charm req Lv8).
+        # Equip Charms in PoB2 XML matching `.build` guides & Act 2 Clan Relic (+1 Charm Slot) (`Data/Bases/flask.lua`).
         _ch_q = 20 if snum >= 7 else 0
         _ch_ilv = max(12, clv)
         if clv >= 12:
@@ -5516,10 +5540,16 @@ def _make_pob_stage_spec(
             )
         _belt_txt_pob = items_by_slot.get("Belt", "")
         _m_charm_slots = re.search(r"Has\s+(\d+)\s+Charm\s+Slot", _belt_txt_pob, re.IGNORECASE)
-        if _m_charm_slots and int(_m_charm_slots.group(1)) >= 2 and clv >= 8:
+        _total_charm_slots_pob = (int(_m_charm_slots.group(1)) if _m_charm_slots else 1) + (1 if snum >= 2 else 0)
+        if _total_charm_slots_pob >= 2 and clv >= 8:
             items_by_slot["Charm 2"] = (
                 f"Rarity: NORMAL\nStone Charm\nStone Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
                 "Implicits: 1\nUsed when you become Stunned"
+            )
+        if _total_charm_slots_pob >= 3 and clv >= 18:
+            items_by_slot["Charm 3"] = (
+                f"Rarity: NORMAL\nStaunching Charm\nStaunching Charm\nQuality: {_ch_q}\nItem Level: {_ch_ilv}\n"
+                "Implicits: 1\nUsed when you start Bleeding"
             )
 
     _asc_id_exp, _, _asc_cls_id_exp = _resolve_duelist_asc_meta(asc_nodes, end_result)
@@ -7826,7 +7856,7 @@ def main() -> None:
         f"- 王戰先以套裝 II 技能切到套裝 II，再用{_chase_rot_n}接戰吼與滅世天切（終局前期／中期若串終結連擊 II 須疊 8 連擊）。",
         "",
         "【章節開荒重點（第 1–6 章）】",
-        f"- 第 2 章：{'卡巴拉部落聖物（+30% 護符充能）' if eff_cc_main.clan_relic == 'kabala' else '太陽部落聖物（+30% 護符持續）'}｜一昇選器藝大師（套裝 I 精確／套裝 II 惡意）。",
+        f"- 第 2 章：{'卡巴拉部落聖物（+1 護符欄位、+30% 護符充能）' if eff_cc_main.clan_relic == 'kabala' else '太陽部落聖物（+1 護符欄位、+30% 護符持續）'}｜一昇選器藝大師（套裝 I 精確／套裝 II 惡意）。",
         (
             "- 第 3 章："
             + {

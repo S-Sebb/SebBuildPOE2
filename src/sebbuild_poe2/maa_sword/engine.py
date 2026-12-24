@@ -3167,6 +3167,8 @@ def _compute_stage_attr_requirements(
             b_sups = b_sups + ("Vitality I",)
         elif "vit2" in sp_p:
             b_sups = b_sups + ("Vitality II",)
+        if bp.use_cannibalism and "Cannibalism I" not in b_sups:
+            b_sups = b_sups + ("Cannibalism I",)
         entries.append(("Berserk", std_gem_lv, b_sups))
     elif want_wb_req and "clarity1" in sp_p:
         entries.append(("War Banner", std_gem_lv, wb_sups + ("Clarity I",)))

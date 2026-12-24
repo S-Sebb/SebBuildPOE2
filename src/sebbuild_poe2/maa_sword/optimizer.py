@@ -12236,6 +12236,9 @@ def _replay_tier(
         spirit_preset=sp_pre or None,
         heralds=_rep_heralds,
         use_laviangas=_rep_lav,
+        use_cannibalism=bool(
+            payload.get("use_cannibalism") or (payload.get("spirit") or {}).get("use_cannibalism", False)
+        ),
         use_her_decl=False,
         use_icry=bool(rot_f.get("use_icry", True)),
         use_blade_conduit=bool(rot_f.get("use_blade_conduit", False)),
@@ -16194,7 +16197,6 @@ _MAA_EXHAUSTIVE_1GEM_POOLS: dict[str, tuple[str, ...]] = {
         "Rage III",
         "Rageforged II",
         "Efficiency II",
-        "Meginord's Pride",
         "Zerphi's Infamy",
         "Sevira's Devotion",
     ),
@@ -16417,6 +16419,9 @@ def _generate_1gem_support_neighbors(
             for idx in range(len(cur_bar)):
                 # Rapid Attacks II on Engage has 100% cost multiplier (zero downside, strictly faster WS3 swap cast).
                 if sk == "Engage" and cur_bar[idx] == "Rapid Attacks II":
+                    continue
+                # Preserve War Banner QoL radius & duration (0 Spirit cost, prevents tiny default banner aura).
+                if sk == "War Banner" and cur_bar[idx] in ("Magnified Area II", "Prolonged Duration II"):
                     continue
                 _try_add(f"{sk_tag}_drop{idx}", [*cur_bar[:idx], *cur_bar[idx + 1 :]])
 
