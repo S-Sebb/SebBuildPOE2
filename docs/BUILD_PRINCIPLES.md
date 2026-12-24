@@ -1,6 +1,6 @@
 # Path of Exile 2 Build Design Principles
 
-SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0.1` · Audited against `main @ 04dc29d`
+SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0.1` · Audited against `main @ 2147308`
 
 **Choose the strongest build a player can consistently use.** First check the requested archetype, stage legality (including PoE2 1.0+'s hard base 9 Skill Gem Slot cap, 90/90 GGPK Lineage `Limit: 1`, per-skill `gemFamily` exclusion, and all `15` regular `unlockConstraint` gated passive nodes), budget, sustain, and survival. Optimize every passive tree globally across all `4,341` reachable PoE2 1.0.1 nodes via [`core/exact_tree_solver.py`](../src/sebbuild_poe2/core/exact_tree_solver.py) (`O(N·B)` C++17 DP + smooth real-simulator log-Jacobian + cyclic union recombination + exhaustive nonlinear local polish — with legacy `prune_dead_passive_nodes` removed), optimize all 7 PoE2 1.0+ campaign rewards via [`core/campaign_choices.py`](../src/sebbuild_poe2/core/campaign_choices.py), and solve attribute requirements via [`core/gear_attributes.py`](../src/sebbuild_poe2/core/gear_attributes.py) before spending passive points on attribute travel. Among qualifying builds, apply the unified **3-axis** two-phase fun & comfort contract (`>= 75%` of stage optimum independently across **Bossing**, **Clearing**, and **Expedition Clearing**, plus `>= 5 / 7` fun criteria) to balance sustained boss damage, map clear, tough Expedition wave clear, movement, and real gameplay feel.
 
@@ -8,8 +8,8 @@ SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0.1` · Audited against `main @ 04dc
 
 | Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
-| [Monk Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) ([poe.ninja `31f62`](https://poe.ninja/poe2/pob/31f62)) | **10/10 coherent `Acolyte of Chayula`** across all 10 stages (`0` mid-pack Ascendancy respecs): `Blade of Night` + `Shadow Assault` + `Withering Disintegration` (Act 4+) + `Archon of Chayula` through Mid; **`CI Acolyte of Chayula`** Late (`25D` cap: `Original Sin` + `Coward's Legacy` + `Whirling Blades` + `Blade Vortex` + `Withering Presence` + `Mana Remnants`, `140.81` fun `5/7`, `31,645.80` live PoB2 EHP) and Chase (`Original Sin` + `Mageblood` + WS2 `Belmund's Bane` `Batwing Brume` + `Whirling Blades` + `Blade Vortex` + `Volatile Shades`, `198.48` fun `7/7`, `35,573.60` live PoB2 EHP); monotonic `Shroud Lv1` and `<= 9` socketed skill gem slots (`0` Unset Rings) across all 10 stages. | Verify 60-pack steady-state, Expedition wave (`4.0×` HP / `1.75×` Armour / `75%` Ele / `50%` Chaos), and Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), bit-exact Shade Ambushing parity, zero Acolyte handicaps, `0` dead leaves, and `0` attr leaves. |
-| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) ([poe.ninja `31f63`](https://poe.ninja/poe2/pob/31f63)) | **10/10 coherent `Master at Arms` (`Duelist1`)** 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`1` `Unset Ring` `潛能之戒` Late & Chase, `10/10` skills with `Rending Dash`) with rare/tough-wave/boss WS3 Dual `Greentusk` `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `eng_casts == 0` on ordinary trash packs, WS3 `Engage` allowed on tough rares & `4.0×` HP Expedition waves (`75%` Ele / `50%` Chaos), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, `0` dead leaves, `0` attr leaves, and `0` travel flips across all 9 transitions. |
+| [Monk Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) ([poe.ninja `31fc0`](https://poe.ninja/poe2/pob/31fc0)) | **10/10 coherent `Acolyte of Chayula`** across all 10 stages (`0` mid-pack Ascendancy respecs): `Blade of Night` + `Shadow Assault` + `Withering Disintegration` (Act 4+) + `Archon of Chayula` through Mid; **`CI Acolyte of Chayula`** Late (`25D` cap: `Original Sin` + `Coward's Legacy` + `Whirling Blades` + `Blade Vortex` + `Withering Presence` + `Mana Remnants`, `140.81` fun `5/7`, `31,645.80` live PoB2 EHP) and Chase (`Original Sin` + `Mageblood` + WS2 `Belmund's Bane` `Batwing Brume` + `Whirling Blades` + `Blade Vortex` + `Volatile Shades`, `198.48` fun `7/7`, `35,573.60` live PoB2 EHP); monotonic `Shroud Lv1` and `<= 9` socketed skill gem slots (`0` Unset Rings) across all 10 stages. | Verify 60-pack steady-state, Expedition wave (`4.0×` HP / `1.75×` Armour / `75%` Ele / `50%` Chaos), and Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), bit-exact Shade Ambushing parity, zero Acolyte handicaps, `0` dead leaves, and `0` attr leaves. |
+| [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) ([poe.ninja `31fc2`](https://poe.ninja/poe2/pob/31fc2)) | **10/10 coherent `Master at Arms` (`Duelist1`)** 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`1` `Unset Ring` `潛能之戒` Late & Chase, `10/10` skills with `Rending Dash`) with rare/tough-wave/boss WS3 Dual `Greentusk` `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `eng_casts == 0` on ordinary trash packs, WS3 `Engage` allowed on tough rares & `4.0×` HP Expedition waves (`75%` Ele / `50%` Chaos), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, `0` dead leaves, `0` attr leaves, and `0` travel flips across all 9 transitions. |
 
 Keep all 10 stages coherent on the winning ascendancy (`0` mid-pack Trial respecs when equal-footing global optimization produces a clean single-ascendancy champion across campaign and endgame).
 
@@ -82,20 +82,20 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
      6. **`Set I:` / `Set II:` / `Set III:` / `Set I+II:`** *(Red / Green / Gold / Light Blue — **Multi-set stages ONLY**)*: Weapon in each set + **complete, unambiguous assignment of every skill on the bar** so ticking Skills-panel checkboxes has zero guesswork. Omit completely on single-weapon-set stages.
      7. **`Caution:` / `注意：`** *(Dedicated warning row, Orange/Red)*: Build-breaking pitfalls (e.g., `Keep Shroud at Lv1`, `Never weapon-swap while holding 8 Combo`, `Berserk idle life drain`, `Roll-cancel Worldcutter during slams`).
    - **Always exclude:** `Spirit:` / `Auras:` / `精魂` reservation lists (already shown in the Skills/Spirit Gems panel), non-choice campaign rewards, single-set weapon lines, gear stat lists (already on item hover tooltips), stray HTML closing tags, and internal simulator jargon (`median 75%`, `0-OOM`, `earned Grasp`, `unmodeled`).
-   - **Canonical examples (EN & zh-TW from committed `main @ 04dc29d` `.build` packs):**
+   - **Canonical examples (EN & zh-TW from committed `main @ 2147308` `.build` packs):**
      ```text
      # Single-set endgame stage (Monk Late — CI Acolyte of Chayula, EN)
      Anoint: Beastial Skin
      Transition: Buy Late gear & jewels before respeccing (~33 pts)
      Clear: Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares
-     Boss: Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault
+     Boss: Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault
      Caution: Keep Shroud at Lv1
 
      # Multi-set endgame stage (Monk Chase — CI Acolyte of Chayula + WS2 Belmund's Bane, EN)
      Anoint: Spiral into Insanity
      Transition: Buy Chase gear & jewels before respeccing (~45 pts)
      Clear: Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares
-     Boss: Batwing Brume (Set II) -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault
+     Boss: Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault
      Set I (Hexed Blades): Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex
      Set II (Belmund's Bane): Batwing Brume
      Set I+II: Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants
@@ -114,4 +114,4 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
 4. **Verify exports before sharing:**
    - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings, all 7 quest `<Input>` choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
    - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, compliant in-game guides, and shared [`core/stage_pack.py`](../src/sebbuild_poe2/core/stage_pack.py) cross-pack invariant audits.
-   - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs (`main @ 04dc29d` is published live at `31f62` and `31f63`).
+   - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs (`main @ 2147308` is published live at `31fc0` and `31fc2`).
