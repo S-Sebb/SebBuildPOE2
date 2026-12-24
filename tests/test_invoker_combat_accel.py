@@ -2663,7 +2663,9 @@ def test_round3_bridge_passive_swaps_fun_score_objective_and_pob2_item_granted_s
             **m_hi_ratio.__dict__,
             "boss_dps": 3_900_000.0,
             "clear_dps": 600_000.0,
-            "ehp_headroom_ratio": 2.2,
+            "has_blink": True,
+            "blink_cd_s": 2.0,
+            "net_move_speed_pct": 60.0,
         }
     )
     assert fcs._objective_value({"metrics": m_hi_fun}, "fun_score", ref) > fcs._objective_value(

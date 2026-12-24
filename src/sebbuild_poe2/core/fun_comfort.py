@@ -297,11 +297,11 @@ ALLOWED_OTHER_FUN_SOURCES: frozenset[str] = frozenset(
         "sevira_blood_nova",
         "eonyr_thunder_explosion",
         "edyrn_exploding_boars",
-        "valako_charge_bolts",
         "fidelio_curtain_call",
         "midnight_zenith",
         "vow_of_naoma_mirages",
         "behead_rare_mods",
+        "valako_roar_frenzy_engine",
     }
 )
 
@@ -315,6 +315,34 @@ _VISUAL_SOURCE_WEIGHTS: tuple[float, ...] = (5.0, 4.5, 3.5, 2.5, 1.5)
 _AUTO_TRIGGER_WEIGHTS: tuple[float, ...] = (6.0, 5.0, 4.0, 3.0, 2.0)
 _OTHER_FUN_WEIGHTS: tuple[float, ...] = (8.0, 5.5, 3.5, 2.0)
 _NORM_SEP_RE = re.compile(r"[\s\-]+")
+
+# Canonical source-family map preventing any single item/proc from double- or triple-dipping
+# additive fun points across Visual (B) + Auto-Trigger (C) + Other Fun (E).
+# Criterion booleans B/C/E still evaluate honestly on their respective allowlists; only the
+# additive point sum deduplicates shared source families!
+_FUN_SOURCE_FAMILY_ALIASES: dict[str, str] = {
+    "eviscerate_flicker": "eviscerate",
+    "infernal_step_flicker": "infernal_step",
+    "dreamers_path_swap": "dreamers_path",
+    "hollow_form_clones": "hollow_form",
+    "flamewalker_trail": "flamewalker",
+    "frozen_spite_shards": "frozen_spite",
+    "venopuncture_shatter": "venopuncture",
+    "coming_calamity_triherald": "coming_calamity",
+    "everlasting_gaze_moonbeams": "everlasting_gaze",
+    "royal_queen_explosions": "herald_of_the_royal_queen",
+    "eonyr_thunder_explosion": "eonyr_thunder",
+    "choir_of_the_storm": "choir_lightning_bolt",
+    "shade_swarm_5plus": "shade_swarm",
+    "shade_swarm_6plus": "shade_swarm",
+    "nightwalker_8shades": "shade_swarm",
+    "valako_charge_bolts": "valako_coil",
+    "valako_roar_frenzy_engine": "valako_roar_frenzy_engine",
+}
+
+
+def _canonical_fun_family(token: str) -> str:
+    return _FUN_SOURCE_FAMILY_ALIASES.get(token, token)
 
 
 def _finite_or(value: float, default: float = 0.0) -> float:
@@ -675,15 +703,28 @@ def compute_fun_comfort_score(
     clear_feel = clear_btn_pts + 12.0 * min(1.5, max(0.0, cov)) + reach_pts
 
     herald_pts = 8.0 if metrics.herald_active_and_verified else 0.0
-    vis_cnt = min(len(_VISUAL_SOURCE_WEIGHTS), len(visual_sources))
-    vis_pts = sum(_VISUAL_SOURCE_WEIGHTS[:vis_cnt])
-    auto_cnt = min(len(_AUTO_TRIGGER_WEIGHTS), len(auto_trigger_sources))
+    # Deduplicate canonical source families across Other Fun > Auto-Trigger > Visual when summing
+    # additive score points so a single item/proc (e.g. Lightning Coil's Valako's Charge) cannot
+    # triple-dip B + C + E for inflated score! Criterion booleans B/C/E above remain unaffected.
+    claimed_families: set[str] = set()
+    uniq_other = [s for s in other_fun_sources if _canonical_fun_family(s) not in claimed_families]
+    for s in uniq_other:
+        claimed_families.add(_canonical_fun_family(s))
+    other_cnt = min(len(_OTHER_FUN_WEIGHTS), len(uniq_other))
+    other_fun = sum(_OTHER_FUN_WEIGHTS[:other_cnt])
+
+    uniq_auto = [s for s in auto_trigger_sources if _canonical_fun_family(s) not in claimed_families]
+    for s in uniq_auto:
+        claimed_families.add(_canonical_fun_family(s))
+    auto_cnt = min(len(_AUTO_TRIGGER_WEIGHTS), len(uniq_auto))
     auto_pts = sum(_AUTO_TRIGGER_WEIGHTS[:auto_cnt])
+
+    uniq_vis = [s for s in visual_sources if _canonical_fun_family(s) not in claimed_families]
+    vis_cnt = min(len(_VISUAL_SOURCE_WEIGHTS), len(uniq_vis))
+    vis_pts = sum(_VISUAL_SOURCE_WEIGHTS[:vis_cnt])
+
     shade = _finite_or(metrics.extra_shade_bonus, 0.0)
     flashy_triggers = herald_pts + vis_pts + auto_pts + 4.0 * min(1.0, max(0.0, shade))
-
-    other_cnt = min(len(_OTHER_FUN_WEIGHTS), len(other_fun_sources))
-    other_fun = sum(_OTHER_FUN_WEIGHTS[:other_cnt])
 
     periodic_pen = 0.5 * max(0, int(metrics.periodic_buff_buttons))
     boss_btn_pts = 10.0 * max(0.0, 1.0 - max(0, int(metrics.boss_active_buttons) - 2) * 0.20)
@@ -691,24 +732,31 @@ def compute_fun_comfort_score(
 
     ehp_ratio = _finite_or(metrics.ehp_headroom_ratio, 0.0)
     phys_ratio = _finite_or(metrics.phys_mh_headroom_ratio, 0.0)
-    comfort_defense = 18.0 * math.log1p(max(0.0, ehp_ratio - 1.0)) + 10.0 * math.log1p(max(0.0, phys_ratio - 1.0))
+    # Strictly capped near-tie defense tiebreaker (<= 1.0 pt max total above met hard floors) so
+    # excess tankiness above already-cleared EHP/Phys-MH floors NEVER overrides real DPS upgrades!
+    comfort_defense = min(
+        1.0,
+        0.65 * (1.0 - math.exp(-2.0 * max(0.0, ehp_ratio - 1.0)))
+        + 0.35 * (1.0 - math.exp(-2.0 * max(0.0, phys_ratio - 1.0))),
+    )
 
     sustain = _finite_or(metrics.sustain_margin_norm, 0.0)
     comfort_sustain = 12.0 * min(1.5, max(0.0, sustain))
 
     criteria_bonus = 6.0 * float(criteria_met_count)
 
+    # Unified 3-axis DPS tiebreak matching `core/scoring.py`: 35% Bossing, 30% Clearing, 35% Expedition Clearing.
     if passes:
         if ref.expedition_clear_dps is not None:
-            dps_tiebreak = 4.0 * (
-                math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
-                + math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
-                + math.log(max(ref.threshold_frac, exp_clr_ratio) / ref.threshold_frac)
+            dps_tiebreak = 25.0 * (
+                0.35 * math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
+                + 0.30 * math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
+                + 0.35 * math.log(max(ref.threshold_frac, exp_clr_ratio) / ref.threshold_frac)
             )
         else:
-            dps_tiebreak = 6.0 * (
-                math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
-                + math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
+            dps_tiebreak = 25.0 * (
+                0.50 * math.log(max(ref.threshold_frac, boss_ratio) / ref.threshold_frac)
+                + 0.50 * math.log(max(ref.threshold_frac, clear_ratio) / ref.threshold_frac)
             )
     else:
         dps_tiebreak = 0.0
