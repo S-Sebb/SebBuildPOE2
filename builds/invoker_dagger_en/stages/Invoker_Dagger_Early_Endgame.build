@@ -1,7 +1,7 @@
 {
   "name": "Early - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/31fc0",
+  "link": "https://poe.ninja/poe2/pob/32199",
   "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Despair -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Stealth pauses cooldowns, so stop casting Shroud at 75+ Glory",
   "ascendancy": "Monk3",
   "passives": [
