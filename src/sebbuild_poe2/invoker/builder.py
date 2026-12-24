@@ -563,9 +563,21 @@ def _plan_campaign_travel(
     stages_nodes: dict[int, list[str]],
     stage_reqs: dict[int, tuple[int, int, int]],
     stage_gear_attrs: dict[int, tuple[int, int, int]],
+    *,
+    campaign_choices: mech.CampaignChoices | Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """0-flip monotonic campaign travel plan across Acts 1-6 via ``core.progression``."""
-    inputs = tuple((tuple(stages_nodes[s]), stage_reqs[s], stage_gear_attrs[s]) for s in range(1, 7))
+    eff_gear = dict(stage_gear_attrs)
+    if campaign_choices is not None:
+        cc = v7sim.normalize_campaign_choices(campaign_choices)
+        tat_s = 5 if cc.tattoo_ngamahu == "str" else 0
+        tat_d = 5 if cc.tattoo_tawhoa == "dex" else 0
+        tat_i = 5 if cc.tattoo_tasalio == "int" else 0
+        if tat_s or tat_d or tat_i:
+            for s_i in (4, 5, 6):
+                gs, gd, gi = eff_gear[s_i]
+                eff_gear[s_i] = (gs + tat_s, gd + tat_d, gi + tat_i)
+    inputs = tuple((tuple(stages_nodes[s]), stage_reqs[s], eff_gear[s]) for s in range(1, 7))
     # Callers may change their map while polishing a candidate.
     return dict(_campaign_travel_plan(inputs))
 
@@ -2033,6 +2045,12 @@ def stage_description(
         if both_sk:
             lines.append(f"{_GUIDE_C_CLEAR}{{Set I+II:}} {', '.join(both_sk)}")
 
+    # 5b. Archon of Chayula unlock note (Endgame ONLY when hidden 34567 branch is allocated)
+    if stage >= 7 and "34567" in nodes_set:
+        lines.append(
+            f"{_GUIDE_C_GOLD}{{Archon:}} Small10 + Archon of Chayula (2 pts) stay hidden (6/8) until unlocked via the Atlas Breach Hive Colony questline"
+        )
+
     # 6. Caution (Dedicated warning row — Red-Orange)
     caut_parts: list[str] = [f"Keep Shroud at Lv{_sh_lv_desc}"]
     if stage == 1:
@@ -2839,6 +2857,48 @@ def format_build_jewel_note(jewel: je.Jewel, geom: je.PassiveTreeGeometry | None
     return se.format_build_jewel_note(jewel, geom=geom, rare_name_prefix="Invoker")
 
 
+_LUCID_DREAMING_VARIANT_EFFECTS: dict[str, int] = {
+    "purple": 664,
+    "blue": 26283,
+    "red": 56331,
+}
+_LUCID_DREAMING_CHOICE_NOTES: dict[str, str] = {
+    "purple": "<rgb(190, 130, 255)>{Choice:} Choice of Power (all Flames of Chayula are Purple)",
+    "blue": "<rgb(110, 195, 255)>{Choice:} Choice of Mind (all Flames of Chayula are Blue)",
+    "red": "<rgb(255, 110, 110)>{Choice:} Choice of Flesh (all Flames of Chayula are Red)",
+}
+_ARCHON_CHAYULA_UNLOCK_NOTE: str = (
+    "<rgb(255, 210, 100)>{Unlock:} Hidden node behind Herald/Chayula's Gift — complete Atlas Breach Hive Colony "
+    "(Tul & Esh -> Breachlord Sac -> The Dreamer in Monastery of the Keepers)"
+)
+
+
+def _monk_stage_variant_overrides(
+    asc_nodes: Sequence[str],
+    lucid_flame: str | None = None,
+) -> dict[str, int]:
+    """Return Priority-1 `52395` (`Lucid Dreaming`) `<VariantOverride>` mapping whenever `52395` is allocated."""
+    if "52395" not in {str(n) for n in asc_nodes}:
+        return {}
+    flame = str(lucid_flame or "purple").strip().lower()
+    return {"52395": _LUCID_DREAMING_VARIANT_EFFECTS.get(flame, 664)}
+
+
+def _monk_stage_asc_notes(
+    asc_nodes: Sequence[str],
+    lucid_flame: str | None = None,
+) -> dict[str, str]:
+    """Return `.build` passive notes for `52395` (`Lucid Dreaming` choice) and `34567` (`Archon of Chayula` unlock)."""
+    asc_s = {str(n) for n in asc_nodes}
+    notes: dict[str, str] = {}
+    if "52395" in asc_s:
+        flame = str(lucid_flame or "purple").strip().lower()
+        notes["52395"] = _LUCID_DREAMING_CHOICE_NOTES.get(flame, _LUCID_DREAMING_CHOICE_NOTES["purple"])
+    if "34567" in asc_s:
+        notes["34567"] = _ARCHON_CHAYULA_UNLOCK_NOTE
+    return notes
+
+
 def build_stage_passives_with_jewels(
     reg_nodes: Sequence[str],
     asc_nodes: Sequence[str],
@@ -2848,6 +2908,7 @@ def build_stage_passives_with_jewels(
     disconnected_nodes: Sequence[str] = (),
     ws1_nodes: Sequence[str] = (),
     ws2_nodes: Sequence[str] = (),
+    asc_notes: Mapping[str | int, str] | None = None,
     geom: je.PassiveTreeGeometry | None = None,
 ) -> list[dict]:
     return se.build_stage_passives_with_jewels(
@@ -2858,6 +2919,7 @@ def build_stage_passives_with_jewels(
         disconnected_nodes=disconnected_nodes,
         ws1_nodes=ws1_nodes,
         ws2_nodes=ws2_nodes,
+        asc_notes=asc_notes,
         rare_name_prefix="Invoker",
         geom=geom,
     )
@@ -3268,6 +3330,7 @@ def generate_pob2_xml(
                 ws2_nodes=ws2_s,
                 items_by_slot=items_by_slot,
                 jewels=tuple(custom_jewels),
+                variant_overrides=_monk_stage_variant_overrides(sd["asc_nodes"], sd.get("lucid_flame")),
                 # Open on Weapon Set II when Shadow Assault (main socket group) is bound to Set II (split or Rigwald).
                 # A Set-II-only utility such as Belmund's Bane's Batwing Brume must not open PoB2 on a set attacks skip.
                 use_second_weapon_set=any(
@@ -4884,6 +4947,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
                 "utility_gem_lv_cap": (res_by_stage.get(s) or {}).get("utility_gem_lv_cap"),
                 "shroud_gem_lv_cap": (res_by_stage.get(s) or {}).get("shroud_gem_lv_cap"),
                 "amulet_mode": (res_by_stage.get(s) or {}).get("amulet_mode"),
+                "lucid_flame": str((res_by_stage.get(s) or {}).get("lucid_flame") or "purple"),
                 "attrs": (tot_s, tot_d, tot_i),
                 "sp_used": sp_used,
                 "sp_cap": sp_cap,
@@ -5151,6 +5215,7 @@ def main() -> None:
             disconnected_nodes=disc_s,
             ws1_nodes=sd.get("ws1_nodes") or (),
             ws2_nodes=sd.get("ws2_nodes") or (),
+            asc_notes=_monk_stage_asc_notes(sd["asc_nodes"], sd.get("lucid_flame")),
         )
         desc = stage_description(
             s,

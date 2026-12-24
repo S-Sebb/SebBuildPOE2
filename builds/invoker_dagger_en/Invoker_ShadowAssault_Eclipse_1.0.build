@@ -2,7 +2,7 @@
   "name": "Acolyte of Chayula Dagger (Late Summary)",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
   "link": "https://poe.ninja/poe2/pob/32199",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~35 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Spectral Kris (OH)):} Blade of Night, Whirling Blades\n<rgb(120, 210, 110)>{Set II (Same Ornate Knife (MH) + Spectral Kris (OH) locked):} Shadow Assault, Blade Vortex, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Honed Blade\n<rgb(255, 210, 100)>{Transition:} Buy Late gear & jewels before respeccing (~35 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Spectral Kris (OH)):} Blade of Night, Whirling Blades\n<rgb(120, 210, 110)>{Set II (Same Ornate Knife (MH) + Spectral Kris (OH) locked):} Shadow Assault, Blade Vortex, Eclipse\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Shroud, Grim Bargain, Withering Presence, Mana Remnants\n<rgb(255, 210, 100)>{Archon:} Small10 + Archon of Chayula (2 pts) stay hidden (6/8) until unlocked via the Atlas Breach Hive Colony questline\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -1002,7 +1002,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{Unlock:} Hidden node behind Herald/Chayula's Gift \u2014 complete Atlas Breach Hive Colony (Tul & Esh -> Breachlord Sac -> The Dreamer in Monastery of the Keepers)"
     },
     {
       "id": "AscendancyMonk3Notable9",
@@ -1023,7 +1024,8 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<rgb(190, 130, 255)>{Choice:} Choice of Power (all Flames of Chayula are Purple)"
     },
     {
       "id": "AscendancyMonk3Small10",

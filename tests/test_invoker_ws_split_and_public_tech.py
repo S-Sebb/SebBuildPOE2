@@ -137,8 +137,8 @@ def test_sharpened_storm_strictly_scoped_to_projectile_whirling_blades() -> None
     assert r_mid_1["offense"]["sustained_boss_dps"] == r_mid_0["offense"]["sustained_boss_dps"]
     assert r_mid_1["clearing"]["clear_dps"] == r_mid_0["clearing"]["clear_dps"]
 
-    # On Chase (uses projectile Whirling Blades for clear & boss battery), adding 62001 increases BOTH Expedition Clear
-    # and Boss battery DPS cleanly!
+    # On Chase (uses projectile Whirling Blades for clear & boss battery), adding 62001 strictly increases Boss
+    # battery DPS, and on non-Fork WB setups also strictly increases Expedition Clear DPS!
     chase = dict(pack["chase"])
     chase_base_nodes = list(chase.get("jewel_base_nodes") or chase["nodes"])
     r_chase_0 = inv_opt._eval_endgame_record_on_tmap(
@@ -152,5 +152,111 @@ def test_sharpened_storm_strictly_scoped_to_projectile_whirling_blades() -> None
         chase_ss, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
     )
     assert r_chase_1 is not None
-    assert r_chase_1["clearing"]["expedition_clear_dps"] > r_chase_0["clearing"]["expedition_clear_dps"]
     assert r_chase_1["offense"]["sustained_boss_dps"] > r_chase_0["offense"]["sustained_boss_dps"]
+    assert r_chase_1["clearing"]["expedition_clear_dps"] >= r_chase_0["clearing"]["expedition_clear_dps"]
+
+    # On Late Set 1 (Whirling Blades clear), adding 62001 strictly increases uncapped Whirling Blades clear DPS!
+    late = dict(pack["late"])
+    l_ws1 = set(late.get("weapon_set_1_nodes") or ())
+    l_ws2 = set(late.get("weapon_set_2_nodes") or ())
+    set1_base = sorted((set(late["nodes"]) - l_ws2) | l_ws1, key=int)
+    l0 = dict(late, nodes=set1_base, jewel_base_nodes=set1_base, weapon_set_1_nodes=[], weapon_set_2_nodes=[])
+    l1 = dict(
+        l0,
+        nodes=sorted(set(set1_base) | {"62001"}, key=int),
+        jewel_base_nodes=sorted(set(set1_base) | {"62001"}, key=int),
+    )
+    r_l0 = inv_opt._eval_endgame_record_on_tmap(l0, "late", travel_map=tmaps[9], detailed=True, skip_diagnostics=True)
+    r_l1 = inv_opt._eval_endgame_record_on_tmap(l1, "late", travel_map=tmaps[9], detailed=True, skip_diagnostics=True)
+    assert r_l0 is not None and r_l1 is not None
+    assert r_l1["clearing"]["raw_uncapped_clear_dps"] > r_l0["clearing"]["raw_uncapped_clear_dps"]
+
+
+def test_campaign_no_dead_wither_disintegration_and_remnant_scaling() -> None:
+    """Verify Acts 4-6 drop dead 59451, allocate 20677 Oath of the Brotherhood, and campaign sim scales Remnants/Stealth MS."""
+    from sebbuild_poe2.invoker import builder as inv_b
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+
+    res_doc = json.loads(Path("data/results/invoker_results.json").read_text(encoding="utf-8"))
+    pack = res_doc["v8_2_nested"]
+    for st in ("1", "2", "3", "4", "5", "6"):
+        nodes = set(pack["campaign_nodes"][st])
+        assert "59451" not in nodes, f"Act {st} must not allocate dead Withering Disintegration (59451)"
+    for st in ("3", "4", "5", "6"):
+        assert "20677" in set(pack["campaign_nodes"][st]), f"Act {st} should allocate Oath of the Brotherhood (20677)"
+    for tk in ("early", "mid", "late", "chase"):
+        rec = pack[tk]
+        all_n = set(rec["nodes"]) | set(rec.get("weapon_set_1_nodes") or []) | set(rec.get("weapon_set_2_nodes") or [])
+        assert "59451" in all_n, f"{tk} should keep Withering Disintegration (59451)"
+        assert "20677" in all_n, f"{tk} should allocate Oath of the Brotherhood (20677)"
+    assert "44373" in set(pack["chase"]["nodes"]), "Chase should allocate Wither Away (44373)"
+
+    # Verify campaign sim genuinely rewards 20677 (Remnant Effect + Stealth-break collection) on Act 6
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    sm6 = (pack.get("campaign_stage_meta") or {}).get("6") or {}
+    nodes6 = list(pack["campaign_nodes"]["6"])
+    karui = str(pack["early"].get("karui_lesson") or "kaom")
+    rc_with = inv_opt.replay_campaign_clear(
+        6, sm6, nodes6, tmaps[6], karui, campaign_choices=pack.get("campaign_choices")
+    )
+    rc_without = inv_opt.replay_campaign_clear(
+        6, sm6, [n for n in nodes6 if n != "20677"], tmaps[6], karui, campaign_choices=pack.get("campaign_choices")
+    )
+    assert rc_with is not None and rc_without is not None
+    assert rc_with["boss_dps"] > rc_without["boss_dps"]
+    assert rc_with["clear_dps"] > rc_without["clear_dps"]
+
+
+def test_wither_clear_chaos_taken_mult_applies_to_whirling_blades_clear() -> None:
+    """Verify Wither Away (44373) boosts Whirling Blades clear/expedition DPS when Withering Disintegration (59451) is active."""
+    from sebbuild_poe2.invoker import builder as inv_b
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+
+    res_doc = json.loads(Path("data/results/invoker_results.json").read_text(encoding="utf-8"))
+    pack = res_doc["v8_2_nested"]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    chase = dict(pack["chase"])
+    r_with = inv_opt._eval_endgame_record_on_tmap(
+        chase, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    chase_no_wa = dict(chase)
+    base_no_wa = [n for n in (chase.get("jewel_base_nodes") or chase["nodes"]) if n != "44373"]
+    chase_no_wa["jewel_base_nodes"] = base_no_wa
+    chase_no_wa["nodes"] = sorted(set(base_no_wa) | set(chase.get("disconnected_nodes") or ()), key=int)
+    r_without = inv_opt._eval_endgame_record_on_tmap(
+        chase_no_wa, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    assert r_with is not None and r_without is not None
+    assert r_with["clearing"]["expedition_clear_dps"] > r_without["clearing"]["expedition_clear_dps"]
+    assert r_with["clearing"]["raw_uncapped_clear_dps"] > r_without["clearing"]["raw_uncapped_clear_dps"]
+
+
+def test_pob2_xml_lucid_dreaming_variant_override_and_build_notes() -> None:
+    """Verify invoker.xml emits VariantOverride 52395->664 & {52395,664} masteryEffects, and .build emits notes/Archon line."""
+    import xml.etree.ElementTree as ET
+
+    xml_path = Path("builds/invoker_dagger_en/pob2/invoker.xml")
+    root = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+    specs = root.find("Tree").findall("Spec")
+    assert len(specs) == 10
+    seen_52395 = 0
+    for sp in specs:
+        nodes_set = set((sp.attrib.get("nodes") or "").split(","))
+        me = sp.attrib.get("masteryEffects") or ""
+        vo_pairs = {(v.attrib.get("nodeId"), v.attrib.get("effectId")) for v in sp.findall(".//VariantOverride")}
+        if "52395" in nodes_set:
+            seen_52395 += 1
+            assert "{52395,664}" in me
+            assert ("52395", "664") in vo_pairs
+    assert seen_52395 == 5  # Act 6 + Early/Mid/Late/Chase
+
+    for fn in sorted(Path("builds/invoker_dagger_en/stages").glob("*.build")):
+        b = json.loads(fn.read_text(encoding="utf-8"))
+        desc_lines = [ln for ln in (b.get("description") or "").splitlines() if ln.strip()]
+        assert len(desc_lines) <= 9, f"{fn.name} description exceeds 9 lines"
+        by_id = {str(p.get("id")): p for p in (b.get("passives") or []) if isinstance(p, dict)}
+        if "52395" in by_id:
+            assert "Choice of Power" in str(by_id["52395"].get("additional_text") or "")
+        if "34567" in by_id:
+            assert "Hive Colony" in str(by_id["34567"].get("additional_text") or "")
+            assert any("{Archon:}" in ln for ln in desc_lines)

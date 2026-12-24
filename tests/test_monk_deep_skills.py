@@ -267,6 +267,7 @@ def test_coming_calamity_lv14_normal_spirit_triherald_and_pob_xml_export() -> No
             "ascendancy": "Acolyte of Chayula",
             "asc_nodes": list(cha_nodes),
             "asc_overrides": None,
+            "travel_map": None,
             "body_mode_override": "coming_calamity",
             "amulet_mode": "solar",
             "use_solar_amulet": True,

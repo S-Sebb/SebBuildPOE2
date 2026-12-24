@@ -1231,7 +1231,20 @@ def test_pr76_campaign_wide_scattered_clear_parity_and_consistent_bon() -> None:
         cm = dict(pack["campaign_stage_meta"][str(act)])
         nodes = pack["campaign_nodes"][str(act)]
         tmap = cm["travel_map"]
-        sa_wide = next(s for s in sim.CAMPAIGN_SA_SUPPORT_OPTIONS[act] if "Concentrated Area" not in s)
+        sa_wide = next(
+            s
+            for s in sim.CAMPAIGN_SA_SUPPORT_OPTIONS[act]
+            if "Concentrated Area" not in s
+            and opt.replay_campaign_clear(
+                act,
+                dict(cm, clear_skill_mode="shadow_assault", sa_supports=list(s)),
+                nodes,
+                None,
+                lesson,
+                campaign_choices=pack.get("campaign_choices"),
+            )
+            is not None
+        )
         for lbl, rec_m, tm_use in (
             ("bon", cm, tmap),
             ("sa", dict(cm, clear_skill_mode="shadow_assault", sa_supports=list(sa_wide)), None),
@@ -1239,11 +1252,15 @@ def test_pr76_campaign_wide_scattered_clear_parity_and_consistent_bon() -> None:
             sim._USE_CPP_CAMP_PACK = False
             sim._USE_CPP_CAMP_BOSS = False
             try:
-                r_py = opt.replay_campaign_clear(act, rec_m, nodes, tm_use, lesson)
+                r_py = opt.replay_campaign_clear(
+                    act, rec_m, nodes, tm_use, lesson, campaign_choices=pack.get("campaign_choices")
+                )
             finally:
                 sim._USE_CPP_CAMP_PACK = True
                 sim._USE_CPP_CAMP_BOSS = True
-            r_cpp = opt.replay_campaign_clear(act, rec_m, nodes, tm_use, lesson)
+            r_cpp = opt.replay_campaign_clear(
+                act, rec_m, nodes, tm_use, lesson, campaign_choices=pack.get("campaign_choices")
+            )
             assert r_py is not None and r_cpp is not None
             _assert_bit_exact(r_py, r_cpp, f"pr76_act{act}_{lbl}")
             if lbl == "bon":

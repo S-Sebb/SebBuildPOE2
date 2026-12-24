@@ -6,6 +6,13 @@
   "ascendancy": "Monk3",
   "passives": [
     {
+      "id": "criticals45",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals42",
       "level_interval": [
         1,
@@ -20,12 +27,11 @@
       ]
     },
     {
-      "id": "attributes1",
+      "id": "remnant14",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      ]
     },
     {
       "id": "attributes76",
@@ -73,7 +79,7 @@
       ]
     },
     {
-      "id": "intelligence60",
+      "id": "intelligence79",
       "level_interval": [
         1,
         100
@@ -88,20 +94,19 @@
       ]
     },
     {
-      "id": "attributes24",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "attributes28",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "chaos12",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "criticals43_",
@@ -142,7 +147,21 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "chaos2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals29",
       "level_interval": [
         1,
         100
@@ -157,13 +176,6 @@
     },
     {
       "id": "attack_speed10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks51",
       "level_interval": [
         1,
         100
@@ -229,13 +241,6 @@
       ]
     },
     {
-      "id": "mana_regeneration8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed11",
       "level_interval": [
         1,
@@ -248,14 +253,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "jewel_slot2003",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "attack_damage3",
@@ -273,13 +270,6 @@
     },
     {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
@@ -321,13 +311,6 @@
       ]
     },
     {
-      "id": "criticals17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -335,7 +318,29 @@
       ]
     },
     {
+      "id": "chaos1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attributes68",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "remnant17",
       "level_interval": [
         1,
         100
@@ -378,7 +383,7 @@
       ]
     },
     {
-      "id": "intelligence59",
+      "id": "attributes69",
       "level_interval": [
         1,
         100
@@ -393,7 +398,7 @@
       ]
     },
     {
-      "id": "attributes86",
+      "id": "intelligence85",
       "level_interval": [
         1,
         100
@@ -443,19 +448,19 @@
       ]
     },
     {
-      "id": "shadow_stealth39",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
+      "id": "chaos37",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attack27",
@@ -472,14 +477,14 @@
       ]
     },
     {
-      "id": "passive_keystone_withering_disintegration",
+      "id": "chaos23",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "chaos23",
+      "id": "remnant12_",
       "level_interval": [
         1,
         100
@@ -495,13 +500,6 @@
     },
     {
       "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_impale23_",
       "level_interval": [
         1,
         100
@@ -567,14 +565,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombat",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
+          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
           "level_interval": [
             1,
             100

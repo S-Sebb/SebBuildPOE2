@@ -9900,7 +9900,7 @@ def eval_v7_build(
                 _mit = 1.0 - mech.enemy_armour_reduction(_eff_ar, max(1.0, _raw))
             elif _dt == "chaos" and chaos_res is not None:
                 if g.get("enemy_chaos_res_zero", 0.0) > 0.0:
-                    _mit = 1.0 if is_clear else wither_chaos_taken_mult
+                    _mit = wither_clear_chaos_taken_mult if is_clear else wither_chaos_taken_mult
                 else:
                     _rar_c = CURSE_RARITY_MULT["rare" if is_clear else "unique"]
                     _d_pen_c = (
@@ -9909,8 +9909,7 @@ def eval_v7_build(
                         else 0.0
                     )
                     _mit = max(0.10, 1.0 - (float(chaos_res) - _d_pen_c))
-                    if not is_clear:
-                        _mit *= wither_chaos_taken_mult
+                    _mit *= wither_clear_chaos_taken_mult if is_clear else wither_chaos_taken_mult
             else:
                 _mit = _res_mult(
                     _dt,
@@ -21201,10 +21200,47 @@ def eval_campaign_stage_build(
         if eff_debuff == "snipers_mark"
         else 0.0
     )
-    # Chayula Waking Dream (+Lucid Dreaming 1.5x remnant effect) & Shared Teachings (+20% Extra Chaos)
-    camp_chayula_extra_chaos = (0.14 * (1.50 if use_chayula_lucid else 1.0) if use_chayula_waking else 0.0) + (
-        0.20 if use_chayula_shared else 0.0
-    )
+    # Priority-1 `Into_the_Breach.txt:75-155` + `Acolyte_of_Chayula.txt`: exact campaign-level interval & innate
+    # Remnant effect scaling, plus passive-tree `remnant_effect_inc` (`20677` +20%, `52395` +50% already in `agg` —
+    # zero double-counting!), `extra_remnant_chance` (`1506`/`42339`/`60974`), `remnant_double_chance`,
+    # `remnant_pickup_range_inc`, and `collect_remnants_on_stealth_break` (`20677`: pickup_frac 0.80 -> 0.96).
+    if use_chayula_waking:
+        _c_itb_interval = (
+            1.25
+            if lv >= 66
+            else (
+                1.26
+                if lv >= 64
+                else (
+                    1.27 if lv >= 58 else (1.28 if lv >= 52 else (1.29 if lv >= 46 else (1.30 if lv >= 41 else 1.33)))
+                )
+            )
+        )
+        _c_itb_inc_eff = (
+            0.39
+            if lv >= 66
+            else (
+                0.36
+                if lv >= 64
+                else (
+                    0.34 if lv >= 58 else (0.31 if lv >= 52 else (0.29 if lv >= 46 else (0.26 if lv >= 41 else 0.18)))
+                )
+            )
+        )
+        _c_rem_eff_add = float(agg.get("remnant_effect_inc", 0.0)) / 100.0
+        _c_rem_extra_add = float(agg.get("extra_remnant_chance", 0.0)) / 100.0
+        _c_rem_double_mult = 1.0 + min(1.0, float(agg.get("remnant_double_chance", 0.0)) / 100.0)
+        _c_rem_stealth_collect = float(agg.get("collect_remnants_on_stealth_break", 0.0)) > 0.0
+        _c_rem_range_bonus = 0.10 * min(1.0, float(agg.get("remnant_pickup_range_inc", 0.0)) / 100.0)
+        _c_itb_spawn_mult = (1.0 + _c_rem_extra_add) * _c_rem_double_mult
+        _c_itb_pickup_frac = 0.96 if _c_rem_stealth_collect else min(0.96, 0.80 + _c_rem_range_bonus)
+        _c_purple_share = 1.0 if use_chayula_lucid else (1.0 / 3.0)
+        _c_purple_stacks = min(10.0, (8.0 / _c_itb_interval) * _c_itb_spawn_mult * _c_purple_share * _c_itb_pickup_frac)
+        _c_itb_eff_mult = 1.0 + _c_itb_inc_eff + _c_rem_eff_add
+        _c_waking_extra_chaos = _c_purple_stacks * 0.07 * _c_itb_eff_mult
+    else:
+        _c_waking_extra_chaos = 0.0
+    camp_chayula_extra_chaos = _c_waking_extra_chaos + (0.20 if use_chayula_shared else 0.0)
     # Campaign Freezing Mark extra Cold when active on boss
     # Priority-1 `Elemental_Focus.txt:59-60` + `Freezing_Mark.txt`: Freezing Mark only activates its +15% Extra Cold
     # buff when the Marked target is Frozen. When Shadow Assault has Elemental Focus ("cannot inflict Elemental
@@ -22930,7 +22966,9 @@ def eval_campaign_stage_build(
     n_packs = 6
     pack_size = 5
     pack_dist_m = 14.0
-    ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"]) / 100.0)
+    # Silent Steps (13724: +8% MS while in Stealth) + 20236 (+3% MS while in Stealth) + gear stealth_ms_bonus
+    _camp_stealth_ms_eff = 0.50 * (float(g.get("stealth_ms_bonus", 0.0)) + float(agg.get("move_speed_stealth", 0.0)))
+    ms_mult = max(0.5, 1.0 + (g.get("move_speed", 0.0) + agg["move_speed"] + _camp_stealth_ms_eff) / 100.0)
     t_travel = pack_dist_m / (4.0 * ms_mult)
     global_aoe_c_mult = max(0.25, 1.0 + agg["inc_aoe"] / 100.0)
     sa_aoe_inc_add = 45.0 if has_mag2 else (35.0 if has_mag1 else 0.0)  # `Magnified_Area_I/II.txt:76-78`: 35%/45% AoE

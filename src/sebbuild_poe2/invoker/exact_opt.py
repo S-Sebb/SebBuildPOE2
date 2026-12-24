@@ -2041,7 +2041,7 @@ def _peel_ws2_leaves_clean(
                 sh1 = shared - {u1}
                 # Check if peeling adjacent dangling attribute nodes cleans hygiene
                 hyg1 = ta.audit_attribute_node_hygiene(sh1, v10.ADJ, v10.RAW_NODES, root=v10.START_ID)
-                stub = list(hyg1.dead_end_attributes)
+                stub = list(hyg1.dead_end_attrs)
                 if (
                     stub
                     and 1 + len(stub) <= k_want - len(ws2)
@@ -3312,11 +3312,7 @@ def _legal_campaign_1for1_candidates(
     cur_set = set(camp[str(stage_num)])
     prev_set = set(camp[str(stage_num - 1)]) if stage_num > 1 else set()
     next_set = set(camp[str(stage_num + 1)]) if stage_num < 6 else None
-    req_set = (
-        set(prev_set)
-        | (cur_set & v10.JEWEL_NODES)
-        | {n for n in cur_set if (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
-    )
+    req_set = set(prev_set) | (cur_set & v10.JEWEL_NODES)
     forb = set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
     # Act 6 -> Early respec pre-check constants
     e_rec = pack["early"]
@@ -3407,11 +3403,7 @@ def _legal_campaign_2node_candidates(
     cur_set = set(camp[str(stage_num)])
     prev_set = set(camp[str(stage_num - 1)]) if stage_num > 1 else set()
     next_set = set(camp[str(stage_num + 1)]) if stage_num < 6 else None
-    req_set = (
-        set(prev_set)
-        | (cur_set & v10.JEWEL_NODES)
-        | {n for n in cur_set if (v10.RAW_NODES.get(n) or {}).get("isKeystone")}
-    )
+    req_set = set(prev_set) | (cur_set & v10.JEWEL_NODES)
     forb = set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
     e_rec = pack["early"]
     e_all = set(e_rec.get("jewel_base_nodes") or e_rec["nodes"]) | set(e_rec.get("disconnected_nodes") or ())

@@ -7898,6 +7898,7 @@ def _finalize_and_select_campaign_paths(
     from sebbuild_poe2.invoker import items_base as _dit
 
     _final_eval_cache: dict[tuple, dict | None] = {}
+    _pack_cc = _inv_b.resolve_pack_campaign_choices(dict(endgame_nested)) if endgame_nested is not None else None
 
     def _final_eval_key_and_task(
         st_i: int,
@@ -7952,6 +7953,7 @@ def _finalize_and_select_campaign_paths(
             "clear_skill_mode": csm,
             "travel_map": dict(tmap_i),
             "karui_lesson": karui_lesson,
+            "campaign_choices": _pack_cc,
             "campaign_jewel_mod": jmod,
             "dagger_base": sm.get("dagger_base"),
             "weapon_style": ws,
@@ -8066,7 +8068,7 @@ def _finalize_and_select_campaign_paths(
         swap_upgrades: list[dict] = []
         try:
             c_reqs, c_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)
-            tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, c_reqs, c_gattrs)
+            tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, c_reqs, c_gattrs, campaign_choices=_pack_cc)
         except (AssertionError, RuntimeError, ValueError) as exc:
             finalized_ok = False
             fail_reason = f"travel_plan_failed: {exc}"
@@ -8149,7 +8151,9 @@ def _finalize_and_select_campaign_paths(
                                                     tr_r, tr_g = _inv_b.compute_campaign_stage_reqs_and_gear(
                                                         trial_meta_r
                                                     )
-                                                    tmap_rep_try = _inv_b._plan_campaign_travel(c_nodes_int, tr_r, tr_g)
+                                                    tmap_rep_try = _inv_b._plan_campaign_travel(
+                                                        c_nodes_int, tr_r, tr_g, campaign_choices=_pack_cc
+                                                    )
                                                 except (AssertionError, RuntimeError, ValueError):
                                                     tmap_rep_try = None
                                                 if tmap_rep_try is not None and tmap_rep_try != tmap_camp:
@@ -8308,7 +8312,9 @@ def _finalize_and_select_campaign_paths(
                                 cand_tmaps: list[dict[str, str]] = [tmap_camp]
                                 try:
                                     tr_reqs, tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(trial_meta)
-                                    tmap_try = _inv_b._plan_campaign_travel(c_nodes_int, tr_reqs, tr_gattrs)
+                                    tmap_try = _inv_b._plan_campaign_travel(
+                                        c_nodes_int, tr_reqs, tr_gattrs, campaign_choices=_pack_cc
+                                    )
                                 except (AssertionError, RuntimeError, ValueError):
                                     tmap_try = None
                                 if tmap_try is not None and tmap_try != tmap_camp:
@@ -8423,7 +8429,9 @@ def _finalize_and_select_campaign_paths(
                                 cand_tmaps_b: list[dict[str, str]] = [tmap_camp]
                                 try:
                                     tr_reqs, tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(trial_meta)
-                                    tmap_try_b = _inv_b._plan_campaign_travel(c_nodes_int, tr_reqs, tr_gattrs)
+                                    tmap_try_b = _inv_b._plan_campaign_travel(
+                                        c_nodes_int, tr_reqs, tr_gattrs, campaign_choices=_pack_cc
+                                    )
                                 except (AssertionError, RuntimeError, ValueError):
                                     tmap_try_b = None
                                 if tmap_try_b is not None and tmap_try_b != tmap_camp:
@@ -8517,7 +8525,7 @@ def _finalize_and_select_campaign_paths(
             # Re-sync canonical `_plan_campaign_travel` map once after all swaps settle so exported XML travel matches 100%!
             try:
                 fin_reqs, fin_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)
-                tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, fin_reqs, fin_gattrs)
+                tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, fin_reqs, fin_gattrs, campaign_choices=_pack_cc)
             except (AssertionError, RuntimeError, ValueError) as exc:
                 finalized_ok = False
                 fail_reason = f"final_travel_plan_failed: {exc}"
@@ -8550,7 +8558,7 @@ def _finalize_and_select_campaign_paths(
                     _tm_meta_d = {k: (_sm_try_d if k == _sk_d else v) for k, v in c_meta_p.items()}
                     try:
                         _req_d, _ga_d = _inv_b.compute_campaign_stage_reqs_and_gear(_tm_meta_d)
-                        _tm_d = _inv_b._plan_campaign_travel(c_nodes_int, _req_d, _ga_d)
+                        _tm_d = _inv_b._plan_campaign_travel(c_nodes_int, _req_d, _ga_d, campaign_choices=_pack_cc)
                     except (AssertionError, RuntimeError, ValueError):
                         continue
                     _r_try_d = _eval_final_act(_st_d, c_nodes_int[_st_d], _sm_try_d, _tm_d)
@@ -8612,7 +8620,7 @@ def _finalize_and_select_campaign_paths(
                         _tm_meta_p = {k: (_sm_try_p if k == _sk_p else v) for k, v in c_meta_p.items()}
                         try:
                             _req_p, _ga_p = _inv_b.compute_campaign_stage_reqs_and_gear(_tm_meta_p)
-                            _tm_p = _inv_b._plan_campaign_travel(c_nodes_int, _req_p, _ga_p)
+                            _tm_p = _inv_b._plan_campaign_travel(c_nodes_int, _req_p, _ga_p, campaign_choices=_pack_cc)
                         except (AssertionError, RuntimeError, ValueError):
                             continue
                         _r_try_p = _eval_final_act(_st_p, c_nodes_int[_st_p], _sm_try_p, _tm_p)
@@ -8677,7 +8685,9 @@ def _finalize_and_select_campaign_paths(
                     _tr_meta = {k: (dict(v) if k != _sk else _tr_sm) for k, v in c_meta_p.items()}
                     try:
                         _tr_reqs, _tr_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(_tr_meta)
-                        _tr_tm = _inv_b._plan_campaign_travel(c_nodes_int, _tr_reqs, _tr_gattrs)
+                        _tr_tm = _inv_b._plan_campaign_travel(
+                            c_nodes_int, _tr_reqs, _tr_gattrs, campaign_choices=_pack_cc
+                        )
                     except (AssertionError, RuntimeError, ValueError):
                         continue
                     if _tr_tm != tmap_camp:
@@ -8745,7 +8755,9 @@ def _finalize_and_select_campaign_paths(
                                     }
                                     try:
                                         _rq_ps, _ga_ps = _inv_b.compute_campaign_stage_reqs_and_gear(_tr_meta_ps)
-                                        _tm_try_ps = _inv_b._plan_campaign_travel(c_nodes_int, _rq_ps, _ga_ps)
+                                        _tm_try_ps = _inv_b._plan_campaign_travel(
+                                            c_nodes_int, _rq_ps, _ga_ps, campaign_choices=_pack_cc
+                                        )
                                     except (AssertionError, RuntimeError, ValueError):
                                         continue
                                     _ev_kw_ps = (
@@ -8803,7 +8815,9 @@ def _finalize_and_select_campaign_paths(
             if _sp_changed or _post_changed:
                 try:
                     fin_reqs, fin_gattrs = _inv_b.compute_campaign_stage_reqs_and_gear(c_meta_p)
-                    tmap_camp = _inv_b._plan_campaign_travel(c_nodes_int, fin_reqs, fin_gattrs)
+                    tmap_camp = _inv_b._plan_campaign_travel(
+                        c_nodes_int, fin_reqs, fin_gattrs, campaign_choices=_pack_cc
+                    )
                 except (AssertionError, RuntimeError, ValueError) as exc:
                     finalized_ok = False
                     fail_reason = f"spirit_polish_travel_plan_failed: {exc}"
