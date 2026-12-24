@@ -1,985 +1,1184 @@
-Archon of Chayula - PoE2DB, Path of Exile Wiki us 
-Update cookie preferences 
-Archon of Chayula SkillGemArchonOfChayula 
-Supported By /200 
-Version history /2 
-archon_of_chayula buff 
-Archon of Chayula 
-Archon of Chayula 
-Buff 
-Attack , Trigger , AoE , Sustained , Physical , Chaos , Duration , Conditional , Storm 
-Level: (1 — 20) 
-Requires: Level (1 — 90) 
-Requires: Any Martial Weapon 
-Build Glory by dealing Chaos damage to enemies. When you have maximum Glory , you can entreat the Dreamer to inhabit you, briefly becoming his Archon . 
-Archon of Chayula 
-Requires 100 Glory to use 
-This skill generates 100 % of Monster Power as Glory when you deal Chaos Hit or inflict a Chaos damage over time Debuff 
-Grants 20 % more Physical and Chaos damage 
-Grants 25 % chance to Wither enemies for 4 seconds on Hit 
-Trigger Chayula's Will every 3 seconds 
-base deal no damage [1] 
-can perform skill while moving [1] 
-movement speed +% final while performing action [-70] 
-movement speed acceleration +% per second while performing action [160] 
-movement speed while performing action locked duration % [50] 
-Additional Effects From Quality: 
-Grants (0 — 5) % more Physical and Chaos damage 
-Chayula's Will 
-Cost: 0 Mana 
-Attack Damage: (45 — 163)% of base 
-Conjure a Chaos tornado that chases down and Slows enemies. 
-Converts 70 % of Physical damage to Chaos damage 
-Tornado radius is 2.8 metres 
-Tornado duration is 8 seconds 
-active skill base secondary area of effect radius [80] 
-archon chayula storm movement speed [20] 
-archon of chayula tornado attack interval ms [200] 
-base skill show average damage instead of dps [1] 
-display statset hide usage stats [1] 
-is area damage [1] 
-secondary skill triggered by primary skill of gem [1] 
-storm begin slowing down when at X units from target [25] 
-storm end slowing down when at X units from target [10] 
-storm min slow down % when close to target [20] 
-tornado movement speed +% final [-50] 
-tornado slow % at max range [30] 
-Skills can be managed in the Skills Panel. 
-Show hidden stats 
-Recommended Support Gems /5 
- | Tier | Gems 
- | 1 | Concentrated Area , Prolonged Duration I , Corrosion 
- | 2 | Life Leech I 
- | 3 | Supercritical , Prolonged Duration II 
- | 4 | Execute II , Culling Strike I , Advancing Storm 
- | 5 | Close Combat II , Chaos Mastery 
-From /1 
-Archon of Chayula 
-Level Effect /40 
- | Level | Requires Level | ArchonOfChayulaTornadoPlayer 
- | 1 | 0 | 45% 
- | 2 | 3 | 49% 
- | 3 | 6 | 54% 
- | 4 | 10 | 60% 
- | 5 | 14 | 64% 
- | 6 | 18 | 70% 
- | 7 | 22 | 75% 
- | 8 | 26 | 80% 
- | 9 | 31 | 84% 
- | 10 | 36 | 89% 
- | 11 | 41 | 94% 
- | 12 | 46 | 100% 
- | 13 | 52 | 106% 
- | 14 | 58 | 112% 
- | 15 | 64 | 119% 
- | 16 | 66 | 127% 
- | 17 | 72 | 135% 
- | 18 | 78 | 143% 
- | 19 | 84 | 153% 
- | 20 | 90 | 163% 
- | 21 | | 174% 
- | 22 | | 185% 
- | 23 | | 198% 
- | 24 | | 211% 
- | 25 | | 225% 
- | 26 | | 240% 
- | 27 | | 256% 
- | 28 | | 273% 
- | 29 | | 291% 
- | 30 | | 311% 
- | 31 | | 331% 
- | 32 | | 353% 
- | 33 | | 377% 
- | 34 | | 402% 
- | 35 | | 429% 
- | 36 | | 457% 
- | 37 | | 488% 
- | 38 | | 520% 
- | 39 | | 555% 
- | 40 | | 592% 
-Acronym 
-Hit , Trigger , Glory , Physical damage , Chaos damage 
-Id 
-ArchonOfChayula 
-BaseType 
-Archon of Chayula 
-Class 
-Skill Gems 
-TargetTypes 
-Ground 
-Type 
-Buff, Duration, HasUsageCondition, UsableWhileMoving, CanGainGlory 
-BuffIcon 
-ItemType 
-Metadata/Items/Gems/SkillGemArchonOfChayula 
-ActiveSkillsCode 
-archon_of_chayula 
-Version history /2 
- | Version | Changes 
- | 1.0.0 | 
-- Archon of Chayula : Now has the Sustained tag. 
- | 0.5.1 | 
-* The Acolyte of Chayula's Archon of Chayula skill no longer disables you from dealing elemental damage while active. 
-Supported By /200 
-Fire Attunement 
-Tier: 1 
-Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage. 
-Chayula's Will 
-Efficiency I 
-Tier: 1 
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
-Archon of Chayula Chayula's Will 
-Efficiency II 
-Tier: 4 (Item Level 45) 
-Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit . 
-Archon of Chayula Chayula's Will 
-Knockback 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to Knock Back targets. 
-Chayula's Will 
-Life Leech I 
-Tier: 2 (Item Level 16) 
-Supports Attacks that Hit , causing their Physical damage to Leech Life. 
-Chayula's Will 
-Life Leech II 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing their Physical damage to Leech Life. 
-Chayula's Will 
-Life Leech III 
-Tier: 5 (Item Level 55) 
-Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life. 
-Chayula's Will 
-Fire Penetration II 
-Supports any Skill that Hits , making those Hits ignore the target's Fire resistance. 
-Chayula's Will 
-Bleed I 
-Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
-Chayula's Will 
-Bleed II 
-Supports any Skill that Hits , giving it a chance to inflict Bleeding . 
-Chayula's Will 
-Bleed III 
-Supports any Skill that Hits , causing it to inflict Bleeding . 
-Chayula's Will 
-Bleed IV 
-Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit . 
-Chayula's Will 
-Immolate 
-Tier: 3 (Item Level 33) 
-Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves. 
-Chayula's Will 
-Brutality I 
-Tier: 1 
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
-Chayula's Will 
-Brutality II 
-Tier: 2 (Item Level 16) 
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
-Chayula's Will 
-Pure Brutality 
-Tier: 5 (Item Level 55) 
-Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types . 
-Chayula's Will 
-Lifetap 
-Tier: 2 (Item Level 16) 
-Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit . 
-Archon of Chayula Chayula's Will 
-Atalui's Bloodletting 
-Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit . 
-Archon of Chayula Chayula's Will 
-Execute I 
-Tier: 1 
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
-Chayula's Will 
-Execute II 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life . 
-Chayula's Will 
-Execute III 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life . 
-Chayula's Will 
-Compressed Duration I 
-Tier: 1 
-Supports any Skill with a duration, making that duration shorter. 
-Archon of Chayula Chayula's Will 
-Compressed Duration II 
-Tier: 3 (Item Level 33) 
-Supports any Skill with a duration, making that duration shorter. 
-Archon of Chayula Chayula's Will 
-Prolonged Duration I 
-Tier: 1 
-Supports any Skill with a duration, making that duration longer. 
-Archon of Chayula Chayula's Will 
-Prolonged Duration II 
-Tier: 3 (Item Level 33) 
-Supports any Skill with a duration, making that duration longer. 
-Archon of Chayula Chayula's Will 
-Ignite I 
-Tier: 1 
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
-Chayula's Will 
-Ignite II 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
-Chayula's Will 
-Ignite III 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly. 
-Chayula's Will 
-Searing Flame I 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
-Chayula's Will 
-Searing Flame II 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
-Chayula's Will 
-Searing Flame III 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage. 
-Chayula's Will 
-Eternal Flame I 
-Tier: 1 
-Supports any Skill that Hits , causing its Ignites to last longer. 
-Chayula's Will 
-Eternal Flame II 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing its Ignites to last longer. 
-Chayula's Will 
-Inferno 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit . 
-Chayula's Will 
-Exploit Weakness 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
-Chayula's Will 
-Combustion 
-Tier: 3 (Item Level 33) 
-Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time. 
-Chayula's Will 
-Stun I 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing it to build up Stun more quickly. 
-Chayula's Will 
-Stun II 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to build up Stun more quickly. 
-Chayula's Will 
-Relentless Stun 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage. 
-Chayula's Will 
-Break Endurance 
-Tier: 2 (Item Level 16) 
-Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour . 
-Chayula's Will 
-Armour Demolisher I 
-Tier: 1 
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
-Chayula's Will 
-Armour Demolisher II 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing Armour Break it inflicts to be stronger. 
-Chayula's Will 
-Rageforged I 
-Tier: 4 (Item Level 45) 
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply. 
-Chayula's Will 
-Rageforged II 
-Tier: 5 (Item Level 55) 
-Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply. 
-Chayula's Will 
-Armour Explosion 
-Tier: 1 
-Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour . 
-Chayula's Will 
-Armour Implosion 
-Tier: 3 (Item Level 33) 
-Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour . 
-Chayula's Will 
-Fire Exposure 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite 
-Chayula's Will 
-Deep Cuts I 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
-Chayula's Will 
-Deep Cuts II 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding . 
-Chayula's Will 
-Compound Fracture 
-Tier: 3 (Item Level 33) 
-Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets. 
-Chayula's Will 
-Armour Break II 
-Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
-Chayula's Will 
-Armour Break III 
-Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge . 
-Chayula's Will 
-Elemental Armament I 
-Tier: 1 
-Supports Attacks that Hit , causing them to deal more Elemental damage. 
-Chayula's Will 
-Elemental Armament II 
-Tier: 2 (Item Level 16) 
-Supports Attacks that Hit , causing them to deal more Elemental damage. 
-Chayula's Will 
-Elemental Confluence 
-Tier: 5 (Item Level 55) 
-Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments . 
-Chayula's Will 
-Heft 
-Tier: 5 (Item Level 55) 
-Supports Skills which deal damage, increasing the maximum Physical damage of their Hits . 
-Chayula's Will 
-Rusted Spikes 
-Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target. 
-Chayula's Will 
-Incision 
-Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding . 
-Chayula's Will 
-Enduring Impact I 
-Tier: 1 
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
-Chayula's Will 
-Enduring Impact II 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun . 
-Chayula's Will 
-Xoph's Pyre 
-Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite . 
-Chayula's Will 
-Uul-Netol's Embrace 
-Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour . 
-Chayula's Will 
-Uhtred's Exodus 
-Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill. 
-Archon of Chayula Chayula's Will 
-Uhtred's Omen 
-Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill. 
-Archon of Chayula Chayula's Will 
-Uhtred's Augury 
-Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill. 
-Archon of Chayula Chayula's Will 
-Amanamu's Tithe 
-Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target. 
-Chayula's Will 
-Overpowering Fury 
-Tier: 3 (Item Level 33) 
-Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time. 
-Chayula's Will 
-Open Wound 
-Tier: 1 
-Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills. 
-Chayula's Will 
-Open Wound II 
-Tier: 5 (Item Level 55) 
-Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts. 
-Chayula's Will 
-Glorious Carnage 
-Tier: 1 
-Supports Skills which can require Glory , causing them to generate Glory when you kill a target. 
-Archon of Chayula 
-Sevira's Devotion 
-Supports Attacks that Hit , triggering Blood Nova from the struck enemy. 
-Chayula's Will 
-Breaking Pin 
-Tier: 1 
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit . 
-Chayula's Will 
-Inner Rage 
-Tier: 5 (Item Level 55) 
-Supports Attacks , causing them to grant Rage when Consuming Darkness . 
-Chayula's Will 
-Rapid Attacks I 
-Tier: 1 
-Supports Attacks , causing them to Attack faster. 
-Chayula's Will 
-Rapid Attacks II 
-Tier: 4 (Item Level 45) 
-Supports Attacks , causing them to Attack faster. 
-Chayula's Will 
-Heightened Accuracy I 
-Tier: 1 
-Supports Attacks that Hit , causing them to gain Accuracy . 
-Chayula's Will 
-Heightened Accuracy II 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life. 
-Chayula's Will 
-Lightning Attunement 
-Tier: 1 
-Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage. 
-Chayula's Will 
-Surprise Attack 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing it to Blind on Hit against targets on full life. 
-Chayula's Will 
-Blinding Potency 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , causing Blind it inflicts to have increased effect. 
-Chayula's Will 
-Shock 
-Tier: 1 
-Supports any Skill that Hits , making it more likely to Shock . 
-Chayula's Will 
-Poison I 
-Supports any Skill that Hits , giving it a chance to Poison targets. 
-Chayula's Will 
-Poison II 
-Supports any Skill that Hits , giving it a chance to Poison targets. 
-Chayula's Will 
-Poison III 
-Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets. 
-Chayula's Will 
-Maim 
-Tier: 2 (Item Level 16) 
-Supports Attacks that Hit , causing them to Maim targets. 
-Chayula's Will 
-Lasting Shock 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer. 
-Chayula's Will 
-Close Combat I 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
-Chayula's Will 
-Close Combat II 
-Tier: 5 (Item Level 55) 
-Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you. 
-Chayula's Will 
-Overamplification 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well. 
-Chayula's Will 
-Neural Overload 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them. 
-Chayula's Will 
-Corrosion 
-Tier: 1 
-Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour . 
-Chayula's Will 
-Bursting Plague 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Electrocute 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing its Lightning damage to Electrocute targets. 
-Chayula's Will 
-Eonyr's Thunder 
-Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage. 
-Chayula's Will 
-Lockdown 
-Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you. 
-Chayula's Will 
-Mobility 
-Tier: 3 (Item Level 33) 
-Supports Skills that can be used while moving, allowing you to move faster while using them. 
-Archon of Chayula 
-Pin 
-Tier: 1 
-Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . 
-Chayula's Will 
-Pin II 
-Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets. 
-Chayula's Will 
-Pin III 
-Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer. 
-Chayula's Will 
-Bounty 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges. 
-Chayula's Will 
-Bounty II 
-Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges. 
-Chayula's Will 
-Mana Bounty 
-Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges. 
-Chayula's Will 
-Life Bounty 
-Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges. 
-Chayula's Will 
-Life Drain 
-Tier: 1 
-Supports any Skill that Hits , causing you to recover Life when it Culls a target. 
-Chayula's Will 
-Soul Drain 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing you to recover Mana when it Culls a target. 
-Chayula's Will 
-Innervate 
-Tier: 1 
-Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time. 
-Chayula's Will 
-Escalating Poison 
-Tier: 1 
-Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons . 
-Chayula's Will 
-Lightning Exposure 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock . 
-Chayula's Will 
-Deadly Poison I 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
-Chayula's Will 
-Deadly Poison II 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison . 
-Chayula's Will 
-Swift Affliction I 
-Tier: 1 
-Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
-Chayula's Will 
-Swift Affliction II 
-Tier: 3 (Item Level 33) 
-Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration. 
-Chayula's Will 
-Acute Affliction 
-Tier: 5 (Item Level 55) 
-Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time. 
-Chayula's Will 
-Slow Potency 
-Tier: 1 
-Supports any Skill, causing Slows it inflicts to be more powerful. 
-Chayula's Will 
-Culling Strike I 
-Tier: 4 (Item Level 45) 
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit . 
-Chayula's Will 
-Culling Strike II 
-Tier: 5 (Item Level 55) 
-Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets. 
-Chayula's Will 
-Longshot I 
-Tier: 2 (Item Level 16) 
-Supports Attacks that Hit , causing them to deal more damage from farther away. 
-Chayula's Will 
-Longshot II 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing them to deal more damage from farther away. 
-Chayula's Will 
-Break Posture 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour . 
-Chayula's Will 
-Malady 
-Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa. 
-Chayula's Will 
-Overreach 
-Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets. 
-Chayula's Will 
-Commiserate 
-Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict. 
-Chayula's Will 
-Blindside 
-Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind . 
-Chayula's Will 
-Frenzied Riposte 
-Tier: 2 (Item Level 16) 
-Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff . 
-Chayula's Will 
-Delayed Gratification 
-Tier: 2 (Item Level 16) 
-Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder. 
-Archon of Chayula 
-Impale 
-Tier: 4 (Item Level 45) 
-Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales . 
-Chayula's Will 
-Deliberation 
-Tier: 3 (Item Level 33) 
-Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange. 
-Archon of Chayula 
-Admixture 
-Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets. 
-Chayula's Will 
-Charge Inhibitor 
-Tier: 2 (Item Level 16) 
-Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used. 
-Chayula's Will 
-Frozen Spite 
-Tier: 2 (Item Level 16) 
-Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems . 
-Chayula's Will 
-Tul's Stillness 
-Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup . 
-Chayula's Will 
-Rakiata's Flow 
-Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted. 
-Chayula's Will 
-Rigwald's Ferocity 
-Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Tacati's Ire 
-Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage . 
-Chayula's Will 
-Arakaali's Lust 
-Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target. 
-Chayula's Will 
-Amplification 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , making its Shocks more effective. 
-Chayula's Will 
-Sitting Duck 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned . 
-Chayula's Will 
-Excision 
-Tier: 3 (Item Level 33) 
-Supports Attacks that Hit , causing them to remove an additional Impale on Hit . 
-Chayula's Will 
-Cold Attunement 
-Tier: 1 
-Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage. 
-Chayula's Will 
-Magnified Area I 
-Tier: 1 
-Supports any Skill with an area of effect, making it larger. 
-Chayula's Will 
-Magnified Area II 
-Tier: 3 (Item Level 33) 
-Supports any Skill with an area of effect, making it larger. 
-Chayula's Will 
-Supercritical 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance. 
-Chayula's Will 
-Mana Leech 
-Tier: 2 (Item Level 16) 
-Supports Attacks that Hit , causing their Physical damage to Leech Mana. 
-Chayula's Will 
-Oisín's Oath 
-Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage. 
-Chayula's Will 
-Chaos Attunement 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana. 
-Chayula's Will 
-Concentrated Area 
-Tier: 1 
-Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher. 
-Chayula's Will 
-Ice Bite I 
-Tier: 1 
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time. 
-Chayula's Will 
-Ice Bite II 
-Tier: 3 (Item Level 33) 
-Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time. 
-Chayula's Will 
-Bhatair's Vengeance 
-Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time. 
-Chayula's Will 
-Freeze 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , making it more effective at Freezing targets. 
-Chayula's Will 
-Elemental Focus 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments . 
-Chayula's Will 
-Wildfire 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay. 
-Chayula's Will 
-Withering Touch 
-Tier: 1 
-Supports any Skill that Hits , giving it a chance to Wither targets on Hit . 
-Chayula's Will 
-Frost Nexus 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets. 
-Chayula's Will 
-Shock Siphon 
-Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target. 
-Chayula's Will 
-Shock Conduction I 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. 
-Chayula's Will 
-Shock Conduction II 
-Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched . 
-Chayula's Will 
-Deep Freeze 
-Tier: 1 
-Supports any Skill that Hits , causing Freeze it inflicts to last longer. 
-Chayula's Will 
-Pinpoint Critical 
-Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits . 
-Chayula's Will 
-Frostfire 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite . 
-Chayula's Will 
-Stormfire 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite . 
-Chayula's Will 
-Biting Frost I 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze . 
-Chayula's Will 
-Biting Frost II 
-Tier: 5 (Item Level 55) 
-Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze . 
-Chayula's Will 
-Fiery Death 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death. 
-Chayula's Will 
-Find Weakness 
-Tier: 1 
-Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life. 
-Chayula's Will 
-Cold Exposure 
-Tier: 4 (Item Level 45) 
-Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze . 
-Chayula's Will 
-Chaos Mastery 
-Tier: 5 (Item Level 55) 
-Supports Chaos Skills, granting them an additional level. Cannot Support Skills which do not have levels. 
-Chayula's Will 
-Physical Mastery 
-Tier: 5 (Item Level 55) 
-Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels. 
-Chayula's Will 
-Potent Exposure 
-Tier: 2 (Item Level 16) 
-Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure . 
-Chayula's Will 
-Rising Tempest 
-Tier: 2 (Item Level 16) 
-Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Bone Shrapnel 
-Tier: 2 (Item Level 16) 
-Chayula's Will 
-Profanity 
-Tier: 1 
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do. 
-Archon of Chayula 
-Pervasive Profanity 
-Tier: 5 (Item Level 55) 
-Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do. 
-Archon of Chayula 
-Embitter 
-Tier: 2 (Item Level 16) 
-Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills. 
-Chayula's Will 
-Static Shocks 
-Tier: 3 (Item Level 33) 
-Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets. 
-Chayula's Will 
-Grounding Rod 
-Tier: 3 (Item Level 33) 
-Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted . 
-Chayula's Will 
-Living Lightning I 
-Tier: 2 (Item Level 16) 
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Living Lightning II 
-Tier: 4 (Item Level 45) 
-Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Electromagnetism 
-Tier: 3 (Item Level 33) 
-Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval. 
-Chayula's Will 
-Esh's Radiance 
-Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock . 
-Chayula's Will 
-Varashta's Blessing 
-Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions . 
-Chayula's Will 
-Morgana's Tempest 
-Supports Storm Skills, increasing their Limit and causing them to move quickly from the user to the target location. Cannot Support Triggered Skills. 
-Chayula's Will 
-Coursing Current 
-Tier: 1 
-Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets. 
-Chayula's Will 
-Advancing Storm 
-Tier: 4 (Item Level 45) 
-Supports Storm Skills, causing them to appear at the user's location and move towards the target location. 
-Chayula's Will 
-Brittle Armour 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits . 
-Chayula's Will 
-Practical Magic 
-Tier: 3 (Item Level 33) 
-Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
-Chayula's Will 
-Practical Magic II 
-Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration. 
-Chayula's Will 
-Elemental Penetration 
-Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances. 
-Chayula's Will 
-Pinned 
-Tier: 2 (Item Level 16) 
-Supports any Skill that Hits , causing any Pin it inflicts to last longer. 
-Chayula's Will 
-Reprieve 
-Tier: 3 (Item Level 33) 
-Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use. 
-Archon of Chayula 
-Growing Storm 
-Tier: 4 (Item Level 45) 
-Supports Storm Skills, causing them to increase in area every second. 
-Chayula's Will 
-Lundara's Gale 
-Supports Storm Skills, causing them to Trigger Gale repeatedly for their duration, firing twisters that deal spell damage and gain extra damage from Elemental Ground Surfaces . 
-Chayula's Will 
-Prolonged Electrocution 
-Tier: 3 (Item Level 33) 
-Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take. 
-Chayula's Will 
-Sevira's Malice 
-Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze . 
-Chayula's Will 
-Darktongue's Reproach 
-Chayula's Will 
-Vorana's Siege 
-Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder. 
-Chayula's Will 
-Mórrigan's Insight 
-Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze . 
-Chayula's Will 
-Concussive Runes 
-Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward . 
-Chayula's Will 
-Runic Extraction 
-Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant . 
-Chayula's Will 
-Scouring Flame 
-Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost. 
-Chayula's Will 
-Archon of Chayula 
-Ascendancy: Acolyte of Chayula 
-Character: Monk 
-Grants Skill: Archon of Chayula 
-ID 
-AscendancyMonk3Notable10 
-Icon 
-AscendancyID 
-Acolyte of Chayula 
-PassiveSkillsHash 
-34567 
-Tags 
-isNotable: true isUsed: true 
-Version history /2 
- | Version | Changes 
- | 1.0.0 | 
-- Archon of Chayula : Now has the Sustained tag. 
- | 0.5.1 | 
-* The Acolyte of Chayula's Archon of Chayula skill no longer disables you from dealing elemental damage while active. 
-Archon of Chayula 
-Duration: 10 
-You deal more Physical and Chaos Damage, Wither enemies on Hit and periodically create Chaos Tornados. 
-base_critical_strike_multiplier_+ 
-base_resist_all_elements_% 
-base_movement_velocity_+% 
-critical_strike_chance_+% 
-withered_on_hit_for_4_seconds_%_chance 
-archon_of_chayula_tornado_interval_ms 
-physical_damage_+%_final_from_archon_buff 
-chaos_damage_+%_final_from_archon_buff 
-BuffGroupsID 
-29 
-IsBuffDefinition 
-1 
-BuffMergeModesID 
-3 
-Buff Related /1 
- | tbl | code | mod 
- | BuffTemplates | ArchonOfChayula | archon of chayula tornado interval ms [0] 
-chaos damage +% final from archon buff [0] 
-physical damage +% final from archon buff [0] 
-have archon of chayula [0] 
- | Code | physical damage +% final from archon buff 
- | IsPublic | 0 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
- | Code | chaos damage +% final from archon buff 
- | IsPublic | 0 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
- | Code | archon of chayula tornado interval ms 
- | IsPublic | 0 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 1 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 3 
- | Code | withered on hit for 4 seconds % chance 
- | IsPublic | 0 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
- | Code | base movement velocity +% 
- | IsPublic | 1 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
- | Code | base resist all elements % 
- | IsPublic | 1 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
- | Code | base critical strike multiplier + 
- | IsPublic | 1 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 3 
- | Code | critical strike chance +% 
- | IsPublic | 1 
- | IsLocal | 0 
- | IsWeaponLocal | 0 
- | IsProxied | 1 
- | IsParty | 0 
- | IsVirtual | 0 
- | IsScalable | 1 
- | StatSemantics | 1 
-Community Wiki 
-Edit 
-Archon of Chayula 
-Archon of Chayula is unlocked by defeating It That Was Tul and It That Was Esh . Talk to The Dreamer in the Monastery of the Keepers afterwards. 
-Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted. 
+Archon of Chayula - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Archon of Chayula SkillGemArchonOfChayula
+Supported By /200
+Version history /3
+archon_of_chayula buff
+Archon of Chayula
+SkillGemArchonOfChayula ">
+Archon of Chayula
+Buff
+Attack , Trigger , AoE , Sustained , Physical , Chaos , Duration , Conditional , Storm
+Level: (1 — 20)
+Requires: Level (1 — 90)
+Requires: Any Martial Weapon
+Build Glory by dealing Chaos damage to enemies. When you have maximum Glory , you can entreat the Dreamer to inhabit you, briefly becoming his Archon .
+Archon of Chayula
+Requires 100 Glory to use
+This skill generates 100 % of Monster Power as Glory when you deal Chaos Hit or inflict a Chaos damage over time Debuff
+Grants 20 % more Physical and Chaos damage
+Grants 25 % chance to Wither enemies for 4 seconds on Hit
+Trigger Chayula's Will every 3 seconds
+base deal no damage [1]
+can perform skill while moving [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+Additional Effects From Quality:
+Grants (0 — 5) % more Physical and Chaos damage
+Chayula's Will
+Cost: 0 Mana
+Attack Damage: (45 — 163)% of base
+Conjure a Chaos tornado that chases down and Slows enemies.
+Converts 70 % of Physical damage to Chaos damage
+Tornado radius is 2.8 metres
+Tornado duration is 8 seconds
+active skill base secondary area of effect radius [80]
+archon chayula storm movement speed [20]
+archon of chayula tornado attack interval ms [200]
+base skill show average damage instead of dps [1]
+display statset hide usage stats [1]
+is area damage [1]
+secondary skill triggered by primary skill of gem [1]
+storm begin slowing down when at X units from target [25]
+storm end slowing down when at X units from target [10]
+storm min slow down % when close to target [20]
+tornado movement speed +% final [-50]
+tornado slow % at max range [30]
+Skills can be managed in the Skills Panel.
+Show hidden stats
+Recommended Support Gems /5
+Tier
+Gems
+1
+Concentrated Area , Prolonged Duration I , Corrosion
+2
+Life Leech I
+3
+Supercritical , Prolonged Duration II
+4
+Execute II , Culling Strike I , Advancing Storm
+5
+Close Combat II , Chaos Mastery
+From /1
+Archon of Chayula
+Level Effect /40
+Level
+Requires Level
+ArchonOfChayulaTornadoPlayer
+1
+0
+45%
+2
+3
+49%
+3
+6
+54%
+4
+10
+60%
+5
+14
+64%
+6
+18
+70%
+7
+22
+75%
+8
+26
+80%
+9
+31
+84%
+10
+36
+89%
+11
+41
+94%
+12
+46
+100%
+13
+52
+106%
+14
+58
+112%
+15
+64
+119%
+16
+66
+127%
+17
+72
+135%
+18
+78
+143%
+19
+84
+153%
+20
+90
+163%
+21
+174%
+22
+185%
+23
+198%
+24
+211%
+25
+225%
+26
+240%
+27
+256%
+28
+273%
+29
+291%
+30
+311%
+31
+331%
+32
+353%
+33
+377%
+34
+402%
+35
+429%
+36
+457%
+37
+488%
+38
+520%
+39
+555%
+40
+592%
+Acronym
+Hit , Trigger , Glory , Physical damage , Chaos damage
+Id
+ArchonOfChayula
+BaseType
+Archon of Chayula
+Class
+Skill Gems
+TargetTypes
+Ground
+Type
+Buff, Duration, HasUsageCondition, UsableWhileMoving, CanGainGlory
+BuffIcon
+ItemType
+Metadata/Items/Gems/SkillGemArchonOfChayula
+ActiveSkillsCode
+archon_of_chayula
+Version history /3
+Version
+Changes
+1.0.1
+* Fixed a bug where Archon of Chayula tornadoes would break stealth even if you used the Archon skill before entering Stealth.
+1.0.0
+- Archon of Chayula : Now has the Sustained tag.
+0.5.1
+* The Acolyte of Chayula's Archon of Chayula skill no longer disables you from dealing elemental damage while active.
+Supported By /200
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Chayula's Will
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Archon of Chayula Chayula's Will
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit .
+Archon of Chayula Chayula's Will
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Knock Back targets.
+Chayula's Will
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Chayula's Will
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing their Physical damage to Leech Life.
+Chayula's Will
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Chayula's Will
+Fire Penetration II
+Supports any Skill that Hits , making those Hits ignore the target's Fire resistance.
+Chayula's Will
+Bleed I
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Chayula's Will
+Bleed II
+Supports any Skill that Hits , giving it a chance to inflict Bleeding .
+Chayula's Will
+Bleed III
+Supports any Skill that Hits , causing it to inflict Bleeding .
+Chayula's Will
+Bleed IV
+Supports any Skill that Hits , causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit .
+Chayula's Will
+Immolate
+Tier: 3 (Item Level 33)
+Supports Attacks , granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Chayula's Will
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Chayula's Will
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Chayula's Will
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types .
+Chayula's Will
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit .
+Archon of Chayula Chayula's Will
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit .
+Archon of Chayula Chayula's Will
+Execute I
+Tier: 1
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Chayula's Will
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life .
+Chayula's Will
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage against targets on Low Life , as well as dealing more damage while you are on Low Life .
+Chayula's Will
+Compressed Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration shorter.
+Archon of Chayula Chayula's Will
+Compressed Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration shorter.
+Archon of Chayula Chayula's Will
+Prolonged Duration I
+Tier: 1
+Supports any Skill with a duration, making that duration longer.
+Archon of Chayula Chayula's Will
+Prolonged Duration II
+Tier: 3 (Item Level 33)
+Supports any Skill with a duration, making that duration longer.
+Archon of Chayula Chayula's Will
+Ignite I
+Tier: 1
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Chayula's Will
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Chayula's Will
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Chayula's Will
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Chayula's Will
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Chayula's Will
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Chayula's Will
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits , causing its Ignites to last longer.
+Chayula's Will
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing its Ignites to last longer.
+Chayula's Will
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to refresh Ignites on Critical Hit .
+Chayula's Will
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Chayula's Will
+Combustion
+Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Chayula's Will
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Chayula's Will
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to build up Stun more quickly.
+Chayula's Will
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to build up Stun significantly more quickly, at the cost of damage.
+Chayula's Will
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour .
+Chayula's Will
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Chayula's Will
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Armour Break it inflicts to be stronger.
+Chayula's Will
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Chayula's Will
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Chayula's Will
+Armour Explosion
+Tier: 1
+Supports Attacks and Warcries that Hit , causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour .
+Chayula's Will
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit , causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour .
+Chayula's Will
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Ignite
+Chayula's Will
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Chayula's Will
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Bleeding .
+Chayula's Will
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Chayula's Will
+Armour Break II
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Chayula's Will
+Armour Break III
+Supports Skills that Hit , causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge .
+Chayula's Will
+Elemental Armament I
+Tier: 1
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Chayula's Will
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more Elemental damage.
+Chayula's Will
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit . Supported Skills cannot themselves inflict Elemental Ailments .
+Chayula's Will
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits .
+Chayula's Will
+Rusted Spikes
+Supports Skills which deal damage with Hits . When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Chayula's Will
+Incision
+Supports Attacks that Hit . Supported Skills inflict Incision on Hit , which causes targets to be increasingly more likely to be inflicted with Bleeding . All Incision is removed from a target on inflicting it with Bleeding .
+Chayula's Will
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Chayula's Will
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , giving it a chance to grant an Endurance Charge when causing a Heavy Stun .
+Chayula's Will
+Xoph's Pyre
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Ignite .
+Chayula's Will
+Uul-Netol's Embrace
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Break Armour .
+Chayula's Will
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Archon of Chayula Chayula's Will
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Archon of Chayula Chayula's Will
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Archon of Chayula Chayula's Will
+Amanamu's Tithe
+Supports any Skill that Hits , granting an Abyssal Monster Modifier when it Culls a target.
+Chayula's Will
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Chayula's Will
+Open Wound
+Tier: 1
+Supports Attacks that Hit , causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Chayula's Will
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Chayula's Will
+Glorious Carnage
+Tier: 1
+Supports Skills which can require Glory , causing them to generate Glory when you kill a target.
+Archon of Chayula
+Sevira's Devotion
+Supports Attacks that Hit , triggering Blood Nova from the struck enemy.
+Chayula's Will
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also have their Armour Broken when Hit .
+Chayula's Will
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports Attacks , causing them to grant Rage when Consuming Darkness .
+Chayula's Will
+Rapid Attacks I
+Tier: 1
+Supports Attacks , causing them to Attack faster.
+Chayula's Will
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports Attacks , causing them to Attack faster.
+Chayula's Will
+Heightened Accuracy I
+Tier: 1
+Supports Attacks that Hit , causing them to gain Accuracy .
+Chayula's Will
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to gain Accuracy , and never miss against targets on full Life.
+Chayula's Will
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Chayula's Will
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to Blind on Hit against targets on full life.
+Chayula's Will
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing Blind it inflicts to have increased effect.
+Chayula's Will
+Shock
+Tier: 1
+Supports any Skill that Hits , making it more likely to Shock .
+Chayula's Will
+Poison I
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Chayula's Will
+Poison II
+Supports any Skill that Hits , giving it a chance to Poison targets.
+Chayula's Will
+Poison III
+Supports any Skill that Hits , giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Chayula's Will
+Maim
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to Maim targets.
+Chayula's Will
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock , causing its Shocks to be inflicted less often but last longer.
+Chayula's Will
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Chayula's Will
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit , causing them to deal more damage to targets based on how close they are to you.
+Chayula's Will
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , making its Shocks more effective but reflecting them back to you as well.
+Chayula's Will
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Nearby targets are marked when they are Primed for Electrocution , and hitting a marked target with a Supported Skill will Electrocute them.
+Chayula's Will
+Corrosion
+Tier: 1
+Supports any Skill that Hits , causing Poison it applies to also Break target Armour . Cannot Support Skills that Consume Fully Broken Armour .
+Chayula's Will
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions .
+Chayula's Will
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets.
+Chayula's Will
+Eonyr's Thunder
+Supports any Skill that Hits , causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock . Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Chayula's Will
+Lockdown
+Supports any Skill that Hits , causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Chayula's Will
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Archon of Chayula
+Pin
+Tier: 1
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun .
+Chayula's Will
+Pin II
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun , as well as granting Critical Hit Chance against Immobilised targets.
+Chayula's Will
+Pin III
+Supports any Skill that Hits , allowing its Physical damage to Pin targets but making it unable to Stun . Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Chayula's Will
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing enemies it kills to grant Flask and Charm charges.
+Chayula's Will
+Bounty II
+Supports any Skill that Hits , causing enemies it kills to grant more Flask and Charm charges.
+Chayula's Will
+Mana Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Mana Flask charges.
+Chayula's Will
+Life Bounty
+Supports any Skill that Hits , causing enemies it kills to grant more Life Flask charges.
+Chayula's Will
+Life Drain
+Tier: 1
+Supports any Skill that Hits , causing you to recover Life when it Culls a target.
+Chayula's Will
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing you to recover Mana when it Culls a target.
+Chayula's Will
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Chayula's Will
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits , allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons .
+Chayula's Will
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Shock .
+Chayula's Will
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Chayula's Will
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to deal less damage but inflict more potent Poison .
+Chayula's Will
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Chayula's Will
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Chayula's Will
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non- Ailment damage over time.
+Chayula's Will
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Chayula's Will
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit .
+Chayula's Will
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit , causing them to Cull Rare and Unique targets on Hit , and increasing the threshold at which they will Cull targets.
+Chayula's Will
+Longshot I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Chayula's Will
+Longshot II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to deal more damage from farther away.
+Chayula's Will
+Break Posture
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to Daze targets when they fully Break Armour .
+Chayula's Will
+Malady
+Supports Skills which Hit , causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Chayula's Will
+Overreach
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Chayula's Will
+Commiserate
+Supports Skills you use or Trigger yourself which Hit . Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Chayula's Will
+Blindside
+Supports any Skill that Hits . Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind .
+Chayula's Will
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit , causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge . Cannot Support Skills which already Consume the Parried Debuff .
+Chayula's Will
+Delayed Gratification
+Tier: 2 (Item Level 16)
+Supports Skills with a Usage Condition . Supported Skills can be used an additional time after their Condition has been met, but meeting that Condition is harder.
+Archon of Chayula
+Impale
+Tier: 4 (Item Level 45)
+Supports Attacks that Hit , causing them to Impale on Hit , but be unable to extract Impales .
+Chayula's Will
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Archon of Chayula
+Admixture
+Supports any Skill that Hits . Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Chayula's Will
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges . Cannot Support Skills which require Charges to be used.
+Chayula's Will
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit , causing Killing Blows on Frozen targets to Trigger Ice Fragments . Cannot Support Skills used by Minions or Totems .
+Chayula's Will
+Tul's Stillness
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup .
+Chayula's Will
+Rakiata's Flow
+Supports Skills that Hit , causing those Hits to treat target Elemental Resistances as inverted.
+Chayula's Will
+Rigwald's Ferocity
+Supports Attacks , granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions .
+Chayula's Will
+Tacati's Ire
+Supports Skills which Hit . Poison inflicted with Supported Skills deals damage faster the higher your Rage .
+Chayula's Will
+Arakaali's Lust
+Supports any Skill that Hits , causing it to deal more damage the more Poisons are on the target.
+Chayula's Will
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making its Shocks more effective.
+Chayula's Will
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned .
+Chayula's Will
+Excision
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit , causing them to remove an additional Impale on Hit .
+Chayula's Will
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits , causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Chayula's Will
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Chayula's Will
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Chayula's Will
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Chayula's Will
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit , causing their Physical damage to Leech Mana.
+Chayula's Will
+Oisín's Oath
+Supports any Skill that Hits , causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Chayula's Will
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Gain Chaos damage but cost more Mana.
+Chayula's Will
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Chayula's Will
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Chayula's Will
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Chayula's Will
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit . Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Chayula's Will
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , making it more effective at Freezing targets.
+Chayula's Will
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more Elemental damage but be unable to inflict Elemental Ailments .
+Chayula's Will
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , Spreading Ignites it inflicts to nearby targets after a delay.
+Chayula's Will
+Withering Touch
+Tier: 1
+Supports any Skill that Hits , giving it a chance to Wither targets on Hit .
+Chayula's Will
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing it to create patches of Chilled Ground around Frozen targets.
+Chayula's Will
+Shock Siphon
+Supports any Skill that Hits , causing you to recover Energy Shield when it kills a Shocked target.
+Chayula's Will
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target.
+Chayula's Will
+Shock Conduction II
+Supports any Skill that Hits , giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched .
+Chayula's Will
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits , causing Freeze it inflicts to last longer.
+Chayula's Will
+Pinpoint Critical
+Supports any Skill that Hits , causing it to Critically Hit more often but deal less damage with Critical Hits .
+Chayula's Will
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite . Cannot Support Skills that Consume Freeze or Ignite .
+Chayula's Will
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite .
+Chayula's Will
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze . Cannot Support Skills that already Consume Freeze .
+Chayula's Will
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits , causing it to deal more damage to Frozen targets but consume their Freeze , leaving them Chilled . Cannot Support Skills that already Consume Freeze .
+Chayula's Will
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing targets it Ignites to have a chance to explode on death.
+Chayula's Will
+Find Weakness
+Tier: 1
+Supports any Skill that Hits , causing them to apply Critical Weakness to targets on full life.
+Chayula's Will
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits , causing it to inflict Exposure when it inflicts Freeze .
+Chayula's Will
+Chaos Mastery
+Tier: 5 (Item Level 55)
+Supports Chaos Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Chayula's Will
+Physical Mastery
+Tier: 5 (Item Level 55)
+Supports Physical Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Chayula's Will
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure .
+Chayula's Will
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions .
+Chayula's Will
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Chayula's Will
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Archon of Chayula
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Archon of Chayula
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits , causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Chayula's Will
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Chayula's Will
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports Attacks which Hit , applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted .
+Chayula's Will
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Chayula's Will
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit . When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions .
+Chayula's Will
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit . When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Chayula's Will
+Esh's Radiance
+Supports Skills that Hit , granting extra Chaos damage and causing Chaos damage to Contribute to Shock .
+Chayula's Will
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions .
+Chayula's Will
+Morgana's Tempest
+Supports Storm Skills, increasing their Limit and causing them to move quickly from the user to the target location. Cannot Support Triggered Skills.
+Chayula's Will
+Coursing Current
+Tier: 1
+Supports Skills which Hit . Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Chayula's Will
+Advancing Storm
+Tier: 4 (Item Level 45)
+Supports Storm Skills, causing them to appear at the user's location and move towards the target location.
+Chayula's Will
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits . Freezing a target with Supported Skills causes Physical damage against them to Break Armour . Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits .
+Chayula's Will
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Chayula's Will
+Practical Magic II
+Supports Skills which Hit . Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Chayula's Will
+Elemental Penetration
+Supports any Skill that Hits , making those Hits Penetrate target Elemental resistances.
+Chayula's Will
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits , causing any Pin it inflicts to last longer.
+Chayula's Will
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Archon of Chayula
+Growing Storm
+Tier: 4 (Item Level 45)
+Supports Storm Skills, causing them to increase in area every second.
+Chayula's Will
+Lundara's Gale
+Supports Storm Skills, causing them to Trigger Gale repeatedly for their duration, firing twisters that deal spell damage and gain extra damage from Elemental Ground Surfaces .
+Chayula's Will
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits , causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Chayula's Will
+Sevira's Malice
+Supports any Skill that Hits , causing it to Consume Freeze on the target to inflict Corrupted Blood . Cannot Support Skills that already Consume Freeze .
+Chayula's Will
+Darktongue's Reproach
+Chayula's Will
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Chayula's Will
+Mórrigan's Insight
+Supports any Skill that Hits , causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze .
+Chayula's Will
+Concussive Runes
+Supports Attacks that Hit , causing a Runic Shockwave to erupt under targets they Heavy Stun . The Shockwave costs Runic Ward , and will not Trigger if you do not have enough Runic Ward .
+Chayula's Will
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant .
+Chayula's Will
+Scouring Flame
+Supports any Skill that Hits , causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Chayula's Will
+Archon of Chayula
+Ascendancy: Acolyte of Chayula
+Character: Monk
+Grants Skill: Archon of Chayula
+ID
+AscendancyMonk3Notable10
+Icon
+AscendancyID
+Acolyte of Chayula
+PassiveSkillsHash
+34567
+Tags
+isNotable: true isUsed: true
+Version history /3
+Version
+Changes
+1.0.1
+* Fixed a bug where Archon of Chayula tornadoes would break stealth even if you used the Archon skill before entering Stealth.
+1.0.0
+- Archon of Chayula : Now has the Sustained tag.
+0.5.1
+* The Acolyte of Chayula's Archon of Chayula skill no longer disables you from dealing elemental damage while active.
+Archon of Chayula
+Duration: 10
+You deal more Physical and Chaos Damage, Wither enemies on Hit and periodically create Chaos Tornados.
+base_critical_strike_multiplier_+
+base_resist_all_elements_%
+base_movement_velocity_+%
+critical_strike_chance_+%
+withered_on_hit_for_4_seconds_%_chance
+archon_of_chayula_tornado_interval_ms
+physical_damage_+%_final_from_archon_buff
+chaos_damage_+%_final_from_archon_buff
+BuffGroupsID
+29
+IsBuffDefinition
+1
+BuffMergeModesID
+3
+Buff Related /1
+tbl
+code
+mod
+BuffTemplates
+ArchonOfChayula
+archon of chayula tornado interval ms [0]
+chaos damage +% final from archon buff [0]
+physical damage +% final from archon buff [0]
+have archon of chayula [0]
+Code
+physical damage +% final from archon buff
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+chaos damage +% final from archon buff
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+archon of chayula tornado interval ms
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+1
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+withered on hit for 4 seconds % chance
+IsPublic
+0
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+base movement velocity +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+base resist all elements %
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Code
+base critical strike multiplier +
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+3
+Code
+critical strike chance +%
+IsPublic
+1
+IsLocal
+0
+IsWeaponLocal
+0
+IsProxied
+1
+IsParty
+0
+IsVirtual
+0
+IsScalable
+1
+StatSemantics
+1
+Community Wiki
+Edit
+Archon of Chayula
+Archon of Chayula is unlocked by defeating It That Was Tul and It That Was Esh . Talk to The Dreamer in the Monastery of the Keepers afterwards.
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

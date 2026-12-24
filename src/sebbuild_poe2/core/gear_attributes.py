@@ -171,6 +171,10 @@ def resolve_attribute_amulet_base(
         return _BASE_NAME_LOWER_TO_CANON[low]
     if allow_solar and low in ("solar", "solar amulet"):
         return "Solar Amulet"
+    if low in ("enriched_bloodstone", "enriched bloodstone amulet"):
+        return "Enriched Bloodstone Amulet"
+    if low in ("enriched_crimson", "enriched crimson amulet"):
+        return "Enriched Crimson Amulet"
     return default
 
 

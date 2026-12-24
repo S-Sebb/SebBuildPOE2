@@ -663,6 +663,14 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
     ch_opt["use_blasphemy_curse"] = False
     ch_opt["blasphemy_curse"] = None
     ch_opt["ascendancy"] = "invoker"
+    ch_opt["herald_mode"] = "none"
+    ch_opt["use_whirling_blades"] = False
+    ch_opt["use_wb_glory_battery"] = False
+    ch_opt["clear_skill_mode"] = "blade_of_night"
+    ch_opt["use_blade_vortex"] = False
+    ch_opt["use_withering_presence"] = False
+    ch_opt["ring_original_sin"] = False
+    ch_opt["belt_cowards_legacy"] = False
     ch_opt["weapon_style"] = "triple_ele"
     ch_opt["itb_supports"] = []
     ch_opt["archon_supports"] = []
@@ -1766,10 +1774,26 @@ def test_round2_mechanics_support_validation_and_pob2_xml_config():
     assert links["invoker_dagger_v10_10stage"] == links["invoker_dagger_v71_10stage"] == links["invoker"]
 
     # #3: Real datamined Herald of Ice explosion is positive and excludes inc_melee (`attack is not melee override [1]`)
-    # Evaluated on the shipped Late Invoker with Herald of Ice equipped (optional Spirit buff freed for it).
+    # Evaluated on the shipped Late build with Herald of Ice equipped (clearing WB/BV/Original Sin so HoI fits cleanly).
     v8 = _v8_nested()
     r_hoi = opt._eval_endgame_record_on_tmap(
-        dict(v8["late"], herald_mode="ice", extra_spirit_buff="none"), "late", None, skip_diagnostics=True
+        dict(
+            v8["late"],
+            herald_mode="ice",
+            extra_spirit_buff="none",
+            use_whirling_blades=False,
+            use_wb_glory_battery=False,
+            use_blade_vortex=False,
+            use_withering_presence=False,
+            use_mana_remnants=False,
+            ring_original_sin=False,
+            belt_cowards_legacy=False,
+            gear_suffix_profile="balanced+dex_gloves",
+            clear_skill_mode="blade_of_night",
+        ),
+        "late",
+        None,
+        skip_diagnostics=True,
     )
     assert r_hoi is not None
     assert r_hoi["clearing"]["herald_ice_hit"] > 10_000.0
@@ -2205,6 +2229,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_rune_of_renown=kw.get("use_rune_of_renown"),
             use_despair=bool(kw.get("use_despair", False)),
             ring_original_sin=bool(kw.get("ring_original_sin", False)),
+            belt_cowards_legacy=bool(kw.get("belt_cowards_legacy", False)),
             lucid_flame=str(kw.get("lucid_flame") or "purple"),
             threads_of_chaos=str(kw.get("threads_of_chaos") or "none"),
             itb_supports=kw.get("itb_supports"),

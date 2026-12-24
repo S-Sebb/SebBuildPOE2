@@ -271,6 +271,14 @@ def test_p1_5_coc_and_coea_honest_energy_mana_clear_procs_and_parity() -> None:
             "asc_nodes": ["9994", "23415", "8143"],
             "asc_overrides": {"use_grace": True},
             "weapon_style": "triple_ele",
+            "herald_mode": "ice",
+            "use_whirling_blades": False,
+            "use_wb_glory_battery": False,
+            "use_blade_vortex": False,
+            "ring_original_sin": False,
+            "belt_cowards_legacy": False,
+            "gear_suffix_profile": "balanced+dex_gloves",
+            "clear_skill_mode": "blade_of_night",
             "itb_supports": [],
             "archon_supports": [],
             "use_withering_presence": False,
@@ -377,6 +385,8 @@ def test_p1_6_shadow_extraction_blade_vortex_and_shroud_flags() -> None:
     nested = _load_nested()
     late = dict(nested["late"])
     late["use_blade_vortex"] = True
+    late["use_whirling_blades"] = False  # Keep Blade Vortex genuinely uncast on BoN+SA bar and within 9-slot cap
+    late["use_wb_glory_battery"] = False
     late["use_ghost_dance"] = False  # Free 1 active skill slot so adding uncast Blade Vortex stays within 9-slot cap
     late["use_blasphemy_curse"] = False
     late["blasphemy_curse"] = None

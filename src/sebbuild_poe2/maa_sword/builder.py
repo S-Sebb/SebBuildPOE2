@@ -3407,6 +3407,8 @@ ZH_BASE_MAP = {
     "Shielded Helm": "護盾頭盔",
     "Silk Robe": "絲質之袍",
     "Solar Amulet": "太陽護身符",
+    "Enriched Bloodstone Amulet": "濃郁血石護身符",
+    "Enriched Crimson Amulet": "濃郁赤紅護身符",
     "Soldier Greathelm": "士兵巨盔",
     "Soldier's Longsword": "士兵長劍",
     "Spired Greathelm": "尖頂巨盔",
@@ -3540,6 +3542,8 @@ ZH_KEYSTONE_MAP: dict[str, str] = {
 }
 ZH_NOTABLE_MAP: dict[str, str] = {
     "Acceleration": "加速",
+    "Frantic Fighter": "瘋狂鬥士",
+    "Swift Interruption": "迅速打斷",
     "Tempered Defences": "緩和防禦",
     "Admonisher": "告誡者",
     "Adrenaline Rush": "腎上腺素激增",
@@ -7244,36 +7248,32 @@ def verify_exported_pob_ehp(
     """
     from sebbuild_poe2.core import pob_ehp as _pob_ehp
 
-    def _ws1_cyclone_xml_variant(xml_str: str) -> str | None:
-        """Return XML with mainSocketGroup switched to the active WS1 clear skill (Eviscerate/Dash/Cyclone)."""
+    def _ws1_cyclone_xml_for_stage(xml_str: str, st_idx_ws1: int) -> tuple[int, str] | None:
+        """Return `(group_idx, xml)` with mainSocketGroup switched to stage's active WS1 clear skill."""
         try:
             root_ws1 = ET.fromstring(xml_str)
         except ET.ParseError:
             return None
         skill_sets_ws1 = root_ws1.findall("./Skills/SkillSet")
-        if len(skill_sets_ws1) < 10:
+        if len(skill_sets_ws1) < st_idx_ws1:
             return None
+        sks_st = skill_sets_ws1[st_idx_ws1 - 1].findall("Skill")
         chosen_group: int | None = None
         for cand_sk in ("Eviscerate", "Infernal Step", "Rending Dash", "Cyclone"):
-            cand_groups: list[int] = []
-            for st_idx_ws1 in (9, 10):
-                sks_st = skill_sets_ws1[st_idx_ws1 - 1].findall("Skill")
-                c_idx = next(
-                    (
-                        i + 1
-                        for i, sk in enumerate(sks_st)
-                        if sk.attrib.get("set1") == "true"
-                        and any(g.attrib.get("nameSpec") == cand_sk for g in sk.findall("Gem"))
-                    ),
-                    None,
-                )
-                if c_idx is not None:
-                    cand_groups.append(c_idx)
-            if len(cand_groups) == 2 and cand_groups[0] == cand_groups[1]:
-                chosen_group = cand_groups[0]
+            c_idx = next(
+                (
+                    i + 1
+                    for i, sk in enumerate(sks_st)
+                    if sk.attrib.get("set1") == "true"
+                    and any(g.attrib.get("nameSpec") == cand_sk for g in sk.findall("Gem"))
+                ),
+                None,
+            )
+            if c_idx is not None:
+                chosen_group = c_idx
                 break
         if chosen_group is None:
-            raise ValueError("Could not locate a shared Set I clear Skill group in stages 9-10 XML for WS1 EHP gate")
+            raise ValueError(f"Could not locate a Set I clear Skill group in stage {st_idx_ws1} XML for WS1 EHP gate")
         ws1_txt, n_sub = re.subn(
             r'(<Build\b[^>]*\bmainSocketGroup=")[^"]+(")',
             rf"\g<1>{chosen_group}\g<2>",
@@ -7285,9 +7285,10 @@ def verify_exported_pob_ehp(
         # Also switch PoB2 active weapon set from WS2 to WS1 (`useSecondWeaponSet="false"`) so PoB2 evaluates
         # the actual WS1 tree & weapon set instead of keeping WS2 active!
         ws1_txt = re.sub(r'\buseSecondWeaponSet="true"', 'useSecondWeaponSet="false"', ws1_txt)
-        return ws1_txt
+        return chosen_group, ws1_txt
 
-    ws1_xml_txt = _ws1_cyclone_xml_variant(pob_xml)
+    ws1_st9 = _ws1_cyclone_xml_for_stage(pob_xml, 9)
+    ws1_st10 = _ws1_cyclone_xml_for_stage(pob_xml, 10)
     has_pob_env = bool(os.environ.get("SEBBUILD_POB2_SRC", "").strip())
     if has_pob_env:
         measured = _pob_ehp.assert_pob_ehp(pob_xml)
@@ -7301,10 +7302,16 @@ def verify_exported_pob_ehp(
             "config": "default Average luck (EHPUnluckyWorstOf=1), Pinnacle Boss",
         }
         ret_map: dict[str, float] = {"late": late_v, "chase": chase_v}
-        if ws1_xml_txt is not None:
-            measured_ws1 = _pob_ehp.assert_pob_ehp(ws1_xml_txt)
-            late_ws1_v = float(measured_ws1["late"])
-            chase_ws1_v = float(measured_ws1["chase"])
+        if ws1_st9 is not None and ws1_st10 is not None:
+            if ws1_st9[0] == ws1_st10[0]:
+                measured_ws1 = _pob_ehp.assert_pob_ehp(ws1_st9[1])
+                late_ws1_v = float(measured_ws1["late"])
+                chase_ws1_v = float(measured_ws1["chase"])
+            else:
+                measured_ws1_9 = _pob_ehp.assert_pob_ehp(ws1_st9[1])
+                measured_ws1_10 = _pob_ehp.assert_pob_ehp(ws1_st10[1])
+                late_ws1_v = float(measured_ws1_9["late"])
+                chase_ws1_v = float(measured_ws1_10["chase"])
             verified_rec["late_ws1_cyclone"] = late_ws1_v
             verified_rec["chase_ws1_cyclone"] = chase_ws1_v
             verified_rec["config"] = (
@@ -7344,7 +7351,7 @@ def verify_exported_pob_ehp(
             if not _pob_ehp.meets_ehp_floor("chase", chase_ws1_v):
                 raise ValueError(f"Offline verified PoB2 WS1 Clear TotalEHP failed: Chase {chase_ws1_v:.6f} <= 15000.0")
             return {"late": late_v, "chase": chase_v, "late_ws1_cyclone": late_ws1_v, "chase_ws1_cyclone": chase_ws1_v}
-        if is_production_results and ws1_xml_txt is not None:
+        if is_production_results and ws1_st9 is not None and ws1_st10 is not None:
             raise ValueError(
                 "Offline CI PoB2 TotalEHP gate failed: `pob2_verified_ehp` missing `late_ws1_cyclone`/`chase_ws1_cyclone`."
             )

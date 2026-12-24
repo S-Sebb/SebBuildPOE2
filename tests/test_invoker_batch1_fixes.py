@@ -85,27 +85,21 @@ def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
 
     v8 = _v8_nested()
     endgame_items = {}
+    import inspect
+
+    _b_sig = inspect.signature(v7it.build_v7_dagger_loadout)
     for st_i, tk in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
         cfg = v8[tk]
         vcfg = v7sim.V7_VARIANTS.get(cfg.get("variant", "v8_ele_honed"), v7sim.V7_VARIANTS["v8_ele_honed"])
         kw = bld._extract_endgame_stage_kwargs(cfg, tk, vcfg)
+        _extra_kw = {k: v for k, v in kw.items() if k in _b_sig.parameters}
         endgame_items[st_i] = v7it.build_v7_dagger_loadout(
             tk,
             body_mode="rare_garb" if tk == "early" else vcfg["body_mode"],
             helm_mode="rare_tiara" if tk == "early" else vcfg["helm_mode"],
             use_hinekora=(kw["amulet_mode"] == "hinekora"),
-            use_solar_amulet=kw["use_solar_amulet"],
-            amulet_mode=kw["amulet_mode"],
             anoint_name=cfg.get("amulet_anoint", "Celestial Concoction"),
-            weapon_style=kw["weapon_style"],
-            weapon_base=kw["weapon_base"],
-            oh_weapon_base=kw.get("oh_weapon_base"),
-            gear_suffix_profile=kw["gear_suffix_profile"],
-            rune_profile=kw["rune_profile"],
-            mageblood_preset=kw["mageblood_preset"],
-            use_weapon_set_2=kw["use_weapon_set_2"],
-            special_variant=kw["special_variant"],
-            special_variant_removed_affix_index=kw["special_variant_removed_affix_index"],
+            **_extra_kw,
         )
 
     pack_cc = bld.resolve_pack_campaign_choices(v8["chase"])

@@ -424,16 +424,16 @@ def test_results_deep_audit_coverage_and_head_to_head() -> None:
             "rain_of_steel",
             "blade_plunge",
             "eviscerate",
-            "infernal_step",
             "ws3_greentusk",
             "the_taming",
         ]
         if tier == "chase":
-            req_ok_cats.extend(["fangs_of_agnar", "wake_of_destruction"])
+            req_ok_cats.extend(["infernal_step", "fangs_of_agnar", "wake_of_destruction"])
         for cat in req_ok_cats:
             assert cat in h2h, f"{tier} missing deep_audit_head_to_head[{cat}]"
             assert h2h[cat]["hard_ok"] is True, f"{tier} {cat} must have a hard_ok=True comparison build"
             assert h2h[cat]["verified_div"] > 0.0, f"{tier} {cat} verified_div must be populated"
+        assert "infernal_step" in h2h and h2h["infernal_step"]["verified_div"] > 0.0
         assert "fangs_of_agnar" in h2h, f"{tier} must record fangs_of_agnar head-to-head evidence"
 
 

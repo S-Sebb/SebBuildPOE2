@@ -6816,7 +6816,8 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                                 double before_hp_bv = enemies[i].hp;
                                 apply_dmg(enemies[i], bv_hits * in->bv_clear_hit_1, 1, 0.0, in->cl_frz_mult_base);
                                 if (meas) out->cap_bv_clear += (before_hp_bv - enemies[i].hp);
-                                wear_per_blade += 1.50 * strike_dt * (enemies[i].rarity == 2 ? 1.0 : 0.35);
+                                // PoE2 1.0.1 (`Blade_Vortex.txt`): Blades disintegrate 85% slower against Normal & Magic enemies (0.15x wear).
+                                wear_per_blade += 1.50 * strike_dt * (enemies[i].rarity == 2 ? 1.0 : 0.15);
                             }
                         }
                         if (wear_per_blade > 0.0) {

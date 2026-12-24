@@ -27,6 +27,8 @@ def _load_saved_tier(tier: str = "late") -> dict:
 
 def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: bool = True) -> dict:
     rec = _load_saved_tier(tier)
+    rec["nodes"] = [str(n) for n in rec.get("nodes") or () if str(n) != "56349"]
+    rec["jewel_base_nodes"] = [str(n) for n in rec.get("jewel_base_nodes") or rec["nodes"] if str(n) != "56349"]
     rec["ascendancy"] = "acolyte_of_chayula"
     rec["asc_overrides"] = {
         "chayula_waking_dream": True,
@@ -46,6 +48,17 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["blasphemy_curse"] = None
     rec["meta_trigger_mode"] = "none"
     rec["utility_gem_lv_cap"] = None
+    rec["use_whirling_blades"] = False
+    rec["use_wb_glory_battery"] = False
+    rec["clear_skill_mode"] = "blade_of_night"
+    rec["use_blade_vortex"] = False
+    rec["use_withering_presence"] = False
+    rec["use_mana_remnants"] = False
+    rec["use_lavianga"] = False
+    rec["ring_original_sin"] = False
+    rec["belt_cowards_legacy"] = False
+    rec["gear_suffix_profile"] = "balanced+dex_gloves"
+    rec["rune_profile"] = "default"
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -54,6 +67,8 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
 
 def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_onslaught_crit") -> dict:
     rec = _load_saved_tier(tier)
+    rec["nodes"] = [str(n) for n in rec.get("nodes") or () if str(n) != "56349"]
+    rec["jewel_base_nodes"] = [str(n) for n in rec.get("jewel_base_nodes") or rec["nodes"] if str(n) != "56349"]
     rec["ascendancy"] = "martial_artist"
     rec["asc_overrides"] = {
         "martial_stonefist": True,
@@ -78,6 +93,17 @@ def _martial_base_rec(tier: str = "late", *, preset: str = "fists_triple_extra_o
     rec["precision_tier"] = 0
     rec["use_her_decl"] = False
     rec["use_mana_remnants"] = False
+    rec["use_whirling_blades"] = False
+    rec["use_wb_glory_battery"] = False
+    rec["clear_skill_mode"] = "blade_of_night"
+    rec["use_blade_vortex"] = False
+    rec["use_withering_presence"] = False
+    rec["use_lavianga"] = False
+    rec["ring_original_sin"] = False
+    rec["belt_cowards_legacy"] = False
+    rec["gear_suffix_profile"] = "balanced+dex_gloves"
+    rec["rune_profile"] = "default"
+    rec["amulet_anoint"] = "Spiral into Mania"
     rec.pop("travel_map", None)
     return rec
 
@@ -124,6 +150,15 @@ def test_unbound_avatar_unlocked_and_chase_asc_opts_non_empty() -> None:
         "use_meditate": False,
     }
     base.pop("asc_nodes", None)
+    base["herald_mode"] = "ice"
+    base["use_whirling_blades"] = False
+    base["use_wb_glory_battery"] = False
+    base["use_blade_vortex"] = False
+    base["use_withering_presence"] = False
+    base["use_mana_remnants"] = False
+    base["clear_skill_mode"] = "blade_of_night"
+    base["use_withering_presence"] = False
+    base["ring_original_sin"] = False
     base["ee_support_profile"] = "ee_focus_cc2_eff_5link"
     base["extra_spirit_buff"] = "none"  # Leave Spirit headroom for the Elemental Expression baseline
     unb = copy.deepcopy(base)
@@ -206,11 +241,32 @@ def test_eight_second_flask_passives_gate_on_lavianga() -> None:
     assert p_ff.get("mom_pct", 0.0) == 0.0  # Must NOT be unconditional!
 
     base = _load_saved_tier("late")
-    nodes_with_flask = list(dict.fromkeys(list(base["nodes"]) + ["38895", "7163", "50912", "29875"]))
+    nodes_with_flask = list(
+        dict.fromkeys([str(n) for n in base["nodes"] if str(n) != "56349"] + ["38895", "7163", "50912", "29875"])
+    )
     _, common_kw = opt._canonical_endgame_eval_kwargs(
         base, "late", travel_map=None, detailed=True, skip_diagnostics=True
     )
     common_kw.pop("use_lavianga", None)
+    common_kw["ring_original_sin"] = False
+    common_kw["belt_cowards_legacy"] = False
+    common_kw["gear_suffix_profile"] = "balanced+dex_gloves"
+    common_kw["rune_profile"] = "default"
+    common_kw["amulet_mode"] = "solar"
+    common_kw["use_solar_amulet"] = True
+    common_kw["extra_spirit_buff"] = "none"
+    common_kw["use_blink"] = False
+    common_kw["use_blasphemy_curse"] = False
+    common_kw["blasphemy_curse"] = None
+    common_kw["herald_mode"] = "none"
+    common_kw["use_wind_dancer"] = False
+    common_kw["use_ghost_dance"] = False
+    common_kw["use_mana_remnants"] = True
+    common_kw["use_withering_presence"] = False
+    common_kw["use_wb_glory_battery"] = False
+    common_kw["clear_skill_mode"] = "blade_of_night"
+    common_kw["clarity_tier"] = 0
+    common_kw["amulet_anoint"] = "Spiral into Mania"
     # Priority-1 `Laviangas_Spirits.txt:59` ("This Flask cannot be Used"): Lavianga's Spirits is passively active
     # and MUST NOT satisfy "if you've used a (Mana) Flask in the past 8 seconds" passives (38895, 7163, 50912, 29875).
     r_on = sim.eval_v7_build(nodes_with_flask, use_lavianga=True, **common_kw)
@@ -287,12 +343,13 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
         out["g"]["fire_res"] = max(out["g"]["fire_res"], 130.0)
         out["g"]["cold_res"] = max(out["g"]["cold_res"], 130.0)
         out["g"]["light_res"] = max(out["g"]["light_res"], 130.0)
-        out["g"]["chaos_res"] = max(out["g"]["chaos_res"], 130.0)
+        out["g"]["chaos_res"] = max(out["g"]["chaos_res"], 150.0)
         return out
 
+    hyb_nodes = [str(n) for n in base["nodes"] if str(n) != "56349"]
     with mock.patch.object(sim, "_get_v7_gear", side_effect=_res_capped_gear):
         r_hyb = sim.eval_v7_build(
-            base["nodes"],
+            hyb_nodes,
             variant_key=base["variant"],
             tier="late",
             sup_key=opt.DEFAULT_SUP_BY_TIER["late"],
@@ -311,9 +368,10 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
             herald_mode="none",
             use_wind_dancer=False,
             belt_cowards_legacy=True,
+            gear_suffix_profile="balanced+dex_gloves",
         )
         r_hyb_nocl = sim.eval_v7_build(
-            base["nodes"],
+            hyb_nodes,
             variant_key=base["variant"],
             tier="late",
             sup_key=opt.DEFAULT_SUP_BY_TIER["late"],
@@ -332,6 +390,7 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
             herald_mode="none",
             use_wind_dancer=False,
             belt_cowards_legacy=False,
+            gear_suffix_profile="balanced+dex_gloves",
         )
         r_ci = sim.eval_v7_build(
             list(base["nodes"]) + ["56349"],
@@ -353,6 +412,7 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
             herald_mode="none",
             use_wind_dancer=False,
             belt_cowards_legacy=True,
+            gear_suffix_profile="balanced+dex_gloves",
         )
     assert r_hyb is not None and r_hyb_nocl is not None and r_ci is not None
     assert r_hyb["monk_open_diag"]["despair_self_res_pen"] == -49.0
@@ -370,6 +430,12 @@ def test_jagged_edge_zero_without_impale_and_rune_of_renown() -> None:
     base["meta_trigger_mode"] = "none"
     base["use_blasphemy_curse"] = False
     base["blasphemy_curse"] = None
+    base["use_whirling_blades"] = False
+    base["use_wb_glory_battery"] = False
+    base["use_blade_vortex"] = False
+    base["use_withering_presence"] = False
+    base["use_mana_remnants"] = False
+    base["clear_skill_mode"] = "blade_of_night"
     r_je = opt._eval_endgame_record_on_tmap(base, "late", base.get("travel_map"), detailed=True, skip_diagnostics=True)
     assert r_je is not None
     assert r_je["monk_open_diag"]["jagged_edge_shards"] == 0
@@ -555,6 +621,9 @@ def test_sig_and_dedup_key_distinguish_all_new_fields() -> None:
     base = {
         **_load_saved_tier("late"),
         "ascendancy": "invoker",
+        "belt_cowards_legacy": False,
+        "use_jagged_edge": False,
+        "use_rune_of_renown": True,
         "use_despair": False,
         "lucid_flame": "purple",
         "threads_of_chaos": "none",
@@ -908,6 +977,7 @@ def test_despair_in_ledger_mana_cast_time_and_per_level_res() -> None:
 
     # Early tier caps gems at Lv17 (Despair cap 78 < Lv82 Pinnacle boss): 0 penalty and 0 mana spent.
     early_c = _chayula_base_rec("early", dominion=False, despair=True)
+    early_c["gear_suffix_profile"] = "balanced"
     early_c["clarity_tier"] = 0
     early_c["precision_tier"] = 0
     early_c["use_her_decl"] = False

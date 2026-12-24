@@ -35,91 +35,214 @@ ES Spanish
 TR Turkish
 Redbeak Unique
 Forge recipe
-Unique "> Redbeak
+Unique ">
+Redbeak
 Redbeak
 Shortsword
 Ezomyte One Hand Swords
 Quality : +20%
-Physical Damage: (12-14) to (19-23)
+Physical Damage: (23-26) to (36-40)
 Critical Hit Chance: 5%
 Attacks per Second: 1.705
 Weapon Range: 1.3
 Requires: Level 1
-Adds (4 — 6) to (7 — 10) Physical Damage
+Grants Skill: Parry
+Adds (13 — 16) to (21 — 24) Physical Damage
++5 % to Critical Hit Chance
 10 % increased Attack Speed
-Gain 3 Life per enemy killed
-100 % increased Attack Damage while on Low Life
+You count as on Low Life if you reached Low Life in the past 20 seconds
+100 % increased Damage while on Low Life
+redbeak sword glows red [1]
 "Hear me, great Saqawal! Your skies blacken with the smoke
 of conquest. Lend us the strength to cast off our oppressors,
 so that we warriors of Ezomyr might fly free once more!"
 - Count Lachlann
+Unique Runeforging /1
+Runeforged Shortsword
+Physical Damage: 74-110
+Critical Hit Chance: 5%
+Attacks per Second: 1.55
+Weapon Range: 1.3
+Requires: Level 48 , 40 Str , 55 Dex
+Grants Skill: Parry
+Runeforging: Verisium 340 , Medved's Crest of the Circle 1
 Vaal Orb Corrupted Enchantment /12
-1 1 1 (10 — 20) % reduced Attribute Requirements
-Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+1 1 1 (20 — 10) % reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20 — 10) % reduced Attribute Requirements
+1
 Close
 1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
-Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Item Level
+Local
+Weight
+1
+(15 — 25) % increased Physical Damage Damage Physical Attack
+1
 Close
 1 1 1 Damage Elemental Fire Attack Adds (9 — 14) to (15 — 22) Fire Damage
-Item Level Local Weight 1 Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack 1
+Item Level
+Local
+Weight
+1
+Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack
+1
 Close
 1 1 1 Damage Elemental Cold Attack Adds (8 — 12) to (13 — 19) Cold Damage
-Item Level Local Weight 1 Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack 1
+Item Level
+Local
+Weight
+1
+Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack
+1
 Close
 1 1 1 Damage Elemental Lightning Attack Adds (1 — 2) to (29 — 43) Lightning Damage
-Item Level Local Weight 1 Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack 1
+Item Level
+Local
+Weight
+1
+Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack
+1
 Close
 1 1 1 Damage Chaos Attack Adds (7 — 11) to (12 — 18) Chaos damage
-Item Level Local Weight 1 Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack 1
+Item Level
+Local
+Weight
+1
+Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack
+1
 Close
 1 1 1 Attack Speed (6 — 8) % increased Attack Speed
-Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Item Level
+Local
+Weight
+1
+(6 — 8) % increased Attack Speed Attack Speed
+1
 Close
 1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
-Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Item Level
+Local
+Weight
+1
++(5 — 10) % to Critical Damage Bonus Damage Attack Critical
+1
 Close
 1 1 1 Causes (20 — 30) % increased Stun Buildup
-Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+Item Level
+Local
+Weight
+1
+Causes (20 — 30) % increased Stun Buildup
+1
 Close
 1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
-Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+Item Level
+Local
+Weight
+1
+(10 — 20) % increased Melee Strike Range with this weapon Attack
+1
 Close
 1 1 1 Grants 1 Rage on Hit
-Item Level Local Weight 1 Grants 1 Rage on Hit 1
+Item Level
+Local
+Weight
+1
+Grants 1 Rage on Hit
+1
 Close
 1 1 1 Damage Elemental Fire Cold Lightning (20 — 30) % increased Elemental Damage with Attacks
-Item Level Global Weight 1 (20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Item Level
+Global
+Weight
+1
+(20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning
+1
 Close
 12 1 Total
-Version history /1
+Version history /2
 Version
 Changes
+1.0.1
+* Redbeak
 1.0.0
 - New Unique item: Redbeak .
-Limit
-「Drop disabled」
 The Market
-The Market
+US The Market , TW The Market , CN The Market
 Acronym
-Gain , Life
+Hit , Life
 Icon
 Art/2DItems/Weapons/OneHandWeapons/OneHandSwords/Uniques/Redbeak
+Release Version
+Conquerors of Wraeclast
 BaseType
 Shortsword
-Family DisplayOnlyCharacterSkill Domains Item (1) GenerationType Unique (3)
-Adds (4 — 6) to (7 — 10) Physical Damage
-Family PhysicalDamage Domains Item (1) GenerationType Unique (3) Stats local maximum added physical damage 7 — 10 Local
-local minimum added physical damage 4 — 6 Local
-Craft Tags physical_damage Damage Physical Attack
+Family
+DisplayOnlyCharacterSkill
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Adds (13 — 16) to (21 — 24) Physical Damage
+Family
+PhysicalDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local maximum added physical damage 21 — 24 Local
+local minimum added physical damage 13 — 16 Local
+Craft Tags
+physical_damage Damage Physical Attack
++5 % to Critical Hit Chance
+Family
+CriticalStrikeChanceIncrease
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local critical strike chance 500 — 500 Local
+Craft Tags
+Attack Critical
 10 % increased Attack Speed
-Family IncreasedAttackSpeed Domains Item (1) GenerationType Unique (3) Stats local attack speed +% 10 — 10 Local
-Craft Tags Attack Speed
-Gain 3 Life per enemy killed
-Family LifeGainedFromEnemyDeath Domains Item (1) GenerationType Unique (3) Stats base life gained on enemy death 3 — 3 Global
-Craft Tags resource Life
-100 % increased Attack Damage while on Low Life
-Family AttackDamage Domains Item (1) GenerationType Unique (3) Stats attack damage +% when on low life 100 — 100 Global
-Craft Tags Damage Attack
+Family
+IncreasedAttackSpeed
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local attack speed +% 10 — 10 Local
+Craft Tags
+Attack Speed
+You count as on Low Life if you reached Low Life in the past 20 seconds
+redbeak sword glows red [1]
+Family
+CountAsLowLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+redbeak sword glows red 1 — 1 Global
+unique count as low life for X ms on reaching low life 20000 — 20000 Global
+100 % increased Damage while on Low Life
+Family
+DamageOnLowLife
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+damage +% when on low life 100 — 100 Global
+Craft Tags
+Damage
 Forge recipe
 Equip Recipe /1
 Offer

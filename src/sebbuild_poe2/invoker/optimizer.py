@@ -14882,7 +14882,7 @@ def refine_pack_for_whole_build_budgets(
         if not any("Pre-budget" in str(x.get("label", "")) for x in prem_by_tier[tk]) and prev_pre_alts[tk]:
             prem_by_tier[tk].extend(prev_pre_alts[tk])
 
-    from sebbuild_poe2.invoker.passive_search import prune_dead_passive_nodes, refine_trees, resolve_search_profile
+    from sebbuild_poe2.invoker.passive_search import refine_trees, resolve_search_profile
 
     # Optimize all 7 selectable PoE2 1.0 campaign rewards before tree refinement and fun_comfort so
     # passive search, travel planning, and fun_comfort can leverage optimal Tattoos / Karui / Venom / Goddess.
@@ -14914,9 +14914,7 @@ def refine_pack_for_whole_build_budgets(
         else:
             _t_rt = time.time()
             refine_trees(out, workers=n_ref_w, search_profile=sp_name)
-            pre_prune_rep = prune_dead_passive_nodes(
-                out, workers=n_ref_w, tiers=("early", "mid", "late", "chase"), fc_refs=None
-            )
+            pre_prune_rep: dict[str, dict] = {}
             print(
                 f"PROGRESS 3.5/4 refine_trees done ({time.time() - _t_rt:.1f}s); running Late/Chase fun_comfort...",
                 flush=True,
@@ -14962,6 +14960,18 @@ def refine_pack_for_whole_build_budgets(
             ref_inc = ((se_inc or {}).get(tk_c) or {}).get("damage_optimum_ref") or {}
             return [copy.deepcopy(r) for r in ref_inc.get("champion_recs") or () if isinstance(r, dict)]
 
+        # Keep Late coherent with Acolyte of Chayula whenever Early/Mid or Late already won Acolyte of Chayula
+        # (so all 10 stages run a single coherent Acolyte of Chayula ascendancy with zero mid-pack ascendancy respecs).
+        _coh_em = _fcs.extract_ascendancy(out["early"])
+        _late_allowed_ascs = (
+            ("acolyte_of_chayula",)
+            if (
+                _fcs.extract_ascendancy(out["late"]) == "acolyte_of_chayula"
+                or (_coh_em == "acolyte_of_chayula" and _fcs.extract_ascendancy(out["mid"]) == "acolyte_of_chayula")
+            )
+            else None
+        )
+
         # Late and Chase selections are independent: run them concurrently (deterministic, identical results).
         (out["late"], late_fc_ev), (out["chase"], chase_fc_ev) = _fcs.select_late_and_chase_fun_comfort(
             {
@@ -14976,6 +14986,7 @@ def refine_pack_for_whole_build_budgets(
                 "prior_champion_recs": _prior_fc_champions("late"),
                 "workers": n_ref_w,
                 "mid_ceiling_div": mid_ceil_fc,
+                "allowed_ascendancies": _late_allowed_ascs,
             },
             {
                 "tier": "chase",
@@ -15034,24 +15045,8 @@ def refine_pack_for_whole_build_budgets(
                 "fc_evidence_by_tier": fc_evidence_by_tier,
             },
         )
-    # 4c. Deterministic dead-leaf & dead-branch passive audit/pruning on Late & Chase
-    # (Early & Mid were already pruned right after refine_trees; this preserves >=75% DamageOptimumRef and >=5/7 fun!).
-    from sebbuild_poe2.core import fun_comfort as _fc_core
-
-    _fc_ref_objs = {
-        tk_r: _fc_core.DamageOptimumRef(
-            stage=tk_r,
-            boss_dps=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"]["boss_dps"]),
-            clear_dps=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"]["clear_dps"]),
-            boss_metric=str(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("boss_metric", "sustained_boss_dps")),
-            clear_metric=str(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("clear_metric", "clear_dps")),
-            threshold_frac=float(fc_evidence_by_tier[tk_r]["damage_optimum_ref"].get("threshold_frac", 0.75)),
-        )
-        for tk_r in ("late", "chase")
-    }
-    prune_dead_passive_nodes(out, workers=n_ref_w, tiers=("late", "chase"), fc_refs=_fc_ref_objs)
-
     # Re-optimize all 7 selectable PoE2 1.0 campaign choices on the settled post-fun_comfort builds.
+    # (Dead-leaf avoidance is handled directly by core/exact_tree_solver.py; no legacy post-hoc pruner needed.)
     _cc_fin = select_joint_campaign_choices(out)
 
     # 5. Re-plan exact 10-stage travel maps so attribute flips are synchronized across Act 1..Chase
@@ -15438,8 +15433,16 @@ def refine_pack_for_whole_build_budgets(
                 stage=tk,
                 boss_dps=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["boss_dps"]),
                 clear_dps=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["clear_dps"]),
+                expedition_clear_dps=(
+                    float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["expedition_clear_dps"])
+                    if fc_evidence_by_tier[tk]["damage_optimum_ref"].get("expedition_clear_dps") is not None
+                    else None
+                ),
                 boss_metric=str(fc_evidence_by_tier[tk]["damage_optimum_ref"]["boss_metric"]),
                 clear_metric=str(fc_evidence_by_tier[tk]["damage_optimum_ref"]["clear_metric"]),
+                expedition_clear_metric=str(
+                    fc_evidence_by_tier[tk]["damage_optimum_ref"].get("expedition_clear_metric", "expedition_clear_dps")
+                ),
                 threshold_frac=float(fc_evidence_by_tier[tk]["damage_optimum_ref"]["threshold_frac"]),
             )
             if tk in fc_evidence_by_tier
@@ -15454,7 +15457,7 @@ def refine_pack_for_whole_build_budgets(
         def _preserves_fc_floor(r_chk: dict | None, _tk: str = tk, _ref=_fc_ref_step6) -> bool:
             if _ref is None or r_chk is None:
                 return True
-            if not _fc_core.passes_damage_floor(_fcs.extract_boss_dps(r_chk), _fcs.extract_clear_dps(r_chk), _ref):
+            if not _fc_core.metrics_pass_damage_floor(_fcs.extract_fun_comfort_metrics(r_chk, _tk), _ref):
                 return False
             bd_chk = _fc_core.compute_fun_comfort_score(_fcs.extract_fun_comfort_metrics(r_chk, _tk), _ref)
             return bool(bd_chk["passes_fun_gate"] >= 0.5)

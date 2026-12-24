@@ -914,12 +914,8 @@ def parse_node_stats(node: dict, nid: str | None = None) -> dict[str, float]:
                 d["crit_multi"] -= float(m.group(1))
             if "while surrounded" in low and (m := re.search(r"(\d+(?:\.\d+)?)% increased attack speed", low)):
                 d["attack_speed"] -= float(m.group(1))
-            if (
-                "while on low mana" in low
-                and "mana cost efficiency" in low
-                and (m := re.search(r"(\d+(?:\.\d+)?)% increased mana cost efficiency", low))
-            ):
-                d["mana_cost_eff"] -= float(m.group(1))
+            # `while on low mana` Mana Cost Efficiency (19125 Potent Incantation) is routed directly to
+            # `conditionals.mana_cost_eff_low_mana` in core/tree_parser.py, so never subtract from `mana_cost_eff` here.
             if (
                 "extra_fire" in pn.flat_stats
                 and "consuming heat" in low

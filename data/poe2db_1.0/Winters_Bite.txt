@@ -35,7 +35,8 @@ ES Spanish
 TR Turkish
 Winter's Bite Unique
 Forge recipe
-Unique "> Winter's Bite
+Unique ">
+Winter's Bite
 Winter's Bite
 Glass Shank
 Ezomyte Daggers
@@ -48,74 +49,206 @@ Cold Damage: (8-10) to (15-18)
 Requires: Level 1
 No Physical Damage
 Adds (8 — 10) to (15 — 18) Cold Damage
-Freezes targets with Opening Blows
+Hits with this Weapon Impale Frozen Enemies 5 times
+Treat Cold Damage as though it was Physical for determining Impale Magnitude
+Freezes targets with Opening Blows , no more than once per enemy
+(50 — 40) % less Freeze Duration on Enemies
 His blade found the space between her ribs, and with a final thrust,
 he pierced her heart... yet no deathrattle followed. Instead, Beira only
 cackled. The dagger turned an icy white, and its wielder watched
 in horror as a paralytic frost crept its way up his arm.
+Unique Runeforging /1
+Runeforged Glass Shank
+Cold Damage: 30-56
+Critical Hit Chance: 15%
+Attacks per Second: 1.85
+Weapon Range: 1.4
+Requires: Level 50 , 58 Dex , 41 Int
+local weapon implicit hidden % base damage is cold [100]
+Runeforging: Verisium 3000 , Olroth's Crest of the Sun 1
 Vaal Orb Corrupted Enchantment /12
-1 1 1 (10 — 20) % reduced Attribute Requirements
-Item Level Local Weight 1 (10 — 20) % reduced Attribute Requirements 1
+1 1 1 (20 — 10) % reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20 — 10) % reduced Attribute Requirements
+1
 Close
 1 1 1 Damage Physical Attack (15 — 25) % increased Physical Damage
-Item Level Local Weight 1 (15 — 25) % increased Physical Damage Damage Physical Attack 1
+Item Level
+Local
+Weight
+1
+(15 — 25) % increased Physical Damage Damage Physical Attack
+1
 Close
 1 1 1 Damage Elemental Fire Attack Adds (9 — 14) to (15 — 22) Fire Damage
-Item Level Local Weight 1 Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack 1
+Item Level
+Local
+Weight
+1
+Adds (9 — 14) to (15 — 22) Fire Damage Damage Elemental Fire Attack
+1
 Close
 1 1 1 Damage Elemental Cold Attack Adds (8 — 12) to (13 — 19) Cold Damage
-Item Level Local Weight 1 Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack 1
+Item Level
+Local
+Weight
+1
+Adds (8 — 12) to (13 — 19) Cold Damage Damage Elemental Cold Attack
+1
 Close
 1 1 1 Damage Elemental Lightning Attack Adds (1 — 2) to (29 — 43) Lightning Damage
-Item Level Local Weight 1 Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack 1
+Item Level
+Local
+Weight
+1
+Adds (1 — 2) to (29 — 43) Lightning Damage Damage Elemental Lightning Attack
+1
 Close
 1 1 1 Damage Chaos Attack Adds (7 — 11) to (12 — 18) Chaos damage
-Item Level Local Weight 1 Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack 1
+Item Level
+Local
+Weight
+1
+Adds (7 — 11) to (12 — 18) Chaos damage Damage Chaos Attack
+1
 Close
 1 1 1 Attack Speed (6 — 8) % increased Attack Speed
-Item Level Local Weight 1 (6 — 8) % increased Attack Speed Attack Speed 1
+Item Level
+Local
+Weight
+1
+(6 — 8) % increased Attack Speed Attack Speed
+1
 Close
 1 1 1 Damage Attack Critical +(5 — 10) % to Critical Damage Bonus
-Item Level Local Weight 1 +(5 — 10) % to Critical Damage Bonus Damage Attack Critical 1
+Item Level
+Local
+Weight
+1
++(5 — 10) % to Critical Damage Bonus Damage Attack Critical
+1
 Close
 1 1 1 Causes (20 — 30) % increased Stun Buildup
-Item Level Local Weight 1 Causes (20 — 30) % increased Stun Buildup 1
+Item Level
+Local
+Weight
+1
+Causes (20 — 30) % increased Stun Buildup
+1
 Close
 1 1 1 Attack (10 — 20) % increased Melee Strike Range with this weapon
-Item Level Local Weight 1 (10 — 20) % increased Melee Strike Range with this weapon Attack 1
+Item Level
+Local
+Weight
+1
+(10 — 20) % increased Melee Strike Range with this weapon Attack
+1
 Close
 1 1 1 Grants 1 Rage on Hit
-Item Level Local Weight 1 Grants 1 Rage on Hit 1
+Item Level
+Local
+Weight
+1
+Grants 1 Rage on Hit
+1
 Close
 1 1 1 Damage Elemental Fire Cold Lightning (20 — 30) % increased Elemental Damage with Attacks
-Item Level Global Weight 1 (20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning 1
+Item Level
+Global
+Weight
+1
+(20 — 30) % increased Elemental Damage with Attacks Damage Elemental Fire Cold Lightning
+1
 Close
 12 1 Total
-Version history /1
+Version history /2
 Version
 Changes
+1.0.1
+* Winter's Bite
+* The Winter's Bite unique dagger can now only cause a guaranteed freeze on each enemy once.
 1.0.0
 - New Unique item: Winter's Bite .
-Limit
-「Drop disabled」
 The Market
-The Market
+US The Market , TW The Market , CN The Market
 Acronym
-Freeze
+Hit , Weapon , Duration , Freeze , Magnitude , Hits
 Icon
 Art/2DItems/Weapons/OneHandWeapons/Daggers/Uniques/Nevermelt
+Release Version
+Conquerors of Wraeclast
 BaseType
 Glass Shank
 No Physical Damage
-Family LocalPhysicalDamagePercent Domains Item (1) GenerationType Unique (3) Stats local weapon no physical damage 1 — 1 Local — Unscalable Value
-Craft Tags physical_damage Damage Physical Attack
+Family
+LocalPhysicalDamagePercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local weapon no physical damage 1 — 1 Local — Unscalable Value
+Craft Tags
+physical_damage Damage Physical Attack
 Adds (8 — 10) to (15 — 18) Cold Damage
-Family ColdDamage Domains Item (1) GenerationType Unique (3) Stats local maximum added cold damage 15 — 18 Local
+Family
+ColdDamage
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local maximum added cold damage 15 — 18 Local
 local minimum added cold damage 8 — 10 Local
-Craft Tags elemental_damage Damage Elemental Cold Attack
-Freezes targets with Opening Blows
-Family ChanceToFreeze Domains Item (1) GenerationType Unique (3) Stats local always freeze on opening strike 1 — 1 Local — Unscalable Value
-Craft Tags Elemental Cold Ailment
+Craft Tags
+elemental_damage Damage Elemental Cold Attack
+Hits with this Weapon Impale Frozen Enemies 5 times
+Family
+ImpaleOnHit
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local hits with this weapon inflict X impales against frozen enemies 5 — 5 Local
+Craft Tags
+Elemental Cold Ailment
+Treat Cold Damage as though it was Physical for determining Impale Magnitude
+Family
+ColdDamageCanImpale
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base cold damage can impale 1 — 1 Global
+Craft Tags
+Physical Elemental Cold
+Freezes targets with Opening Blows , no more than once per enemy
+Family
+ChanceToFreeze
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+local always freeze on opening strike 1 — 1 Local — Unscalable Value
+Craft Tags
+Elemental Cold Ailment
+(50 — 40) % less Freeze Duration on Enemies
+Family
+FreezeDuration
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+unique dagger freeze duration +% final -50 — -40 Global
+Craft Tags
+Elemental Cold Ailment
 Forge recipe
 Equip Recipe /1
 Offer

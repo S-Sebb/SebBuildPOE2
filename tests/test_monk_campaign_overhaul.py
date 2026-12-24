@@ -296,6 +296,10 @@ def test_r5_fixes_isolated_skill_supports_stealth_ek_extraction_and_bv_tooltip()
     # 3. Claude nit: Endgame Blade Vortex tooltip only mentions Herald of Chayula Decay when HoC is on the bar!
     data = json.loads(RESULTS_JSON.read_text(encoding="utf-8"))
     chase_inv = dict(data["v8_2_nested"]["late"])
+    chase_inv["ascendancy"] = "Invoker"
+    chase_inv["asc_nodes"] = ["9994", "17268", "7621", "55611", "64031", "44357", "63713", "23415", "8143"]
+    chase_inv["asc_overrides"] = None
+    chase_inv["herald_mode"] = "ice"
     chase_inv["use_blade_vortex"] = True
     sbar_inv = builder.stage_skill_bar(9, res_stage=chase_inv)
     bv_note_inv = next(note for sk, _, note in sbar_inv if sk == "Blade Vortex")

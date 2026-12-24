@@ -1,0 +1,307 @@
+Pragmatism Maji Platemail - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2 DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoE DB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
+Pragmatism Unique
+Empower /25
+Unique ">
+Pragmatism
+Pragmatism
+Maji Platemail
+Body Armours
+Quality : +20%
+Armour : (1090-1308)
+Evasion Rating : (993-1192)
+Base Movement Speed: -0.04
+Requires: Level 65 , 67 Str , 67 Dex
+(200 — 260) % increased Armour and Evasion
++(10 — 20) % to all Elemental Resistances
++17 % to Chaos Resistance
++(1 — 3) Charm Slots
+Charms cannot be Used
+Grants Wildwood Empowerment Bonuses based on your Charms
+The Wildwood was not Viridi's only gift -
+in time, she bestowed another upon the Maji.
+A shimmering light said to protect its wearer
+against the dangers betwixt this realm and the Unlight.
+Unique Runeforging /1
+Runemastered Maji Platemail
+Armour : 232
+Evasion Rating : 211
+Base Movement Speed: -0.04
+Runic Ward : 193
+Requires: Level 65 , 67 Str , 67 Dex
+Runeforging: Verisium 2500 , Uhtred's Crest of the Chalice 1
+Vaal Orb Corrupted Enchantment /9
+1 1 1 Armour Evasion (15 — 25) % increased Armour and Evasion
+Item Level
+Local
+Weight
+1
+(15 — 25) % increased Armour and Evasion Armour Evasion
+1
+Close
+1 1 1 (20 — 10) % reduced Attribute Requirements
+Item Level
+Local
+Weight
+1
+(20 — 10) % reduced Attribute Requirements
+1
+Close
+1 1 1 Physical (3 — 5) % additional Physical Damage Reduction
+Item Level
+Global
+Weight
+1
+(3 — 5) % additional Physical Damage Reduction Physical
+1
+Close
+1 1 1 Life (10 — 20) % of Damage taken Recouped as Life
+Item Level
+Global
+Weight
+1
+(10 — 20) % of Damage taken Recouped as Life Life
+1
+Close
+1 1 1 Life Mana (10 — 20) % of Damage taken Recouped as Mana
+Item Level
+Global
+Weight
+1
+(10 — 20) % of Damage taken Recouped as Mana Life Mana
+1
+Close
+1 1 1 Elemental Fire Cold Lightning Resistance +1 % to all Maximum Elemental Resistances
+Item Level
+Global
+Weight
+1
++1 % to all Maximum Elemental Resistances Elemental Fire Cold Lightning Resistance
+1
+Close
+1 1 1 Life +(30 — 40) to maximum Life
+Item Level
+Global
+Weight
+1
++(30 — 40) to maximum Life Life
+1
+Close
+1 1 1 Damage (40 — 50) % increased Thorns damage
+Item Level
+Global
+Weight
+1
+(40 — 50) % increased Thorns damage Damage
+1
+Close
+1 1 1 Chaos Resistance +(13 — 19) % to Chaos Resistance
+Item Level
+Global
+Weight
+1
++(13 — 19) % to Chaos Resistance Chaos Resistance
+1
+Close
+9 1 Total
+Version history /2
+Version
+Changes
+1.0.1
+* The Runemastered upgrade for the Unique body armour Pragmatism now uses a level 65 base type.
+1.0.0
+- Reworked Unique item: Pragmatism .
+- Is now found on the Maji Platemail base item type.
+- Now has 200-260% Increased Armour and Evasion (previously 200-300%).
+- Now has +17% to Chaos Resistance (previously -17% to Chaos Resistance).
+- Now also has +1-3 Charm Slots.
+- No longer has Charms use no Charges. It now has Charms cannot be used, and Grants Wildwood Empowerment Bonuses based on your Charms. Wildwood Empowerment Bonuses are buffs that are tied to each equipped charm which also includes unique bonuses for Unique charms.
+The Market
+US The Market , TW The Market , CN The Market
+Limit
+「 The King in the Mists 」Dropped by
+Acronym
+Armour , Evasion , Resistance , Empower
+Icon
+Art/2DItems/Armours/BodyArmours/Uniques/Pragmatism
+Release Version
+Version 0.1.0
+BaseType
+Maji Platemail
+(200 — 260) % increased Armour and Evasion
+Family
+DefencesPercent
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Req. level
+66 (Effective: 52)
+Stats
+local armour and evasion +% 200 — 260 Local
+Craft Tags
+defences Armour Evasion
++(10 — 20) % to all Elemental Resistances
+Family
+AllResistances
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base resist all elements % 10 — 20 Global
+Craft Tags
+cold_resistance elemental_resistance fire_resistance lightning_resistance Elemental Fire Cold Lightning Resistance
++17 % to Chaos Resistance
+Family
+ChaosResistance
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+base chaos damage resistance % 17 — 17 Global
+Craft Tags
+chaos_resistance Chaos Resistance
++(1 — 3) Charm Slots
+Family
+AdditionalCharm
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+num charm slots 1 — 3 Global
+Craft Tags
+Charm
+Charms cannot be Used
+Family
+CannotUseFlask
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+cannot use charms 1 — 1 Global
+Craft Tags
+Charm
+Grants Wildwood Empowerment Bonuses based on your Charms
+Family
+WildwoodEmpowerment
+Domains
+Item (1)
+GenerationType
+Unique (3)
+Stats
+gain wildwood empowerment bonus per charm 1 — 1 Global — Unscalable Value
+Craft Tags
+Charm
+Empower /25
+Wildwood Empowerment
+Wildwood Empowerment grants you Bonuses based on each of your Charms . Bonuses are different if the Charm is Unique .
+You can see which Bonuses you are getting for each of your Charms by hovering over them.
+You cannot benefit from multiple of the same Wildwood Empowerment Bonus.
+Thawing Charm
+75 % reduced Freeze Duration on you
+Staunching Charm
+75 % reduced Duration of Bleeding on You
+Antidote Charm
+75 % reduced Poison Duration on you
+Dousing Charm
+75 % reduced Ignite Duration on you
+Grounding Charm
+75 % reduced Shock duration on you
+Stone Charm
++1000 to Stun Threshold
+Silver Charm
+75 % reduced Slowing Potency of Debuffs on You
+Ruby Charm
++20 % to Fire Resistance
+5 % less Fire Damage taken
+Sapphire Charm
++20 % to Cold Resistance
+5 % less Cold Damage taken
+Topaz Charm
++20 % to Lightning Resistance
+5 % less Lightning Damage taken
+Amethyst Charm
++20 % to Chaos Resistance
+5 % less Chaos Damage taken
+Golden Charm
+Damage of Rare and Unique enemies Hitting you is Unlucky
+Cleansing Charm
+75 % reduced effect of Curses on you
+Nascent Hope
+10 % chance for Energy Shield Recharge to start when you Kill an Enemy
+Sanguis Heroum
+You have Consecrated Ground around you while stationary
+Arakaali's Gift
+35 % less Damage over Time taken while Poisoned
+Beira's Anguish
+Drop Ignited Ground while moving, which lasts 8 seconds and Ignites as though dealing Fire Damage equal to 20 % of your maximum Life
+The Black Cat
+Lightning Damage of Enemies Hitting you is Unlucky
+For Utopia
+30 % chance to Defend with 200% of Armour
+The Fall of the Axe
+20 % chance to gain Onslaught for 4 seconds on Kill
+Ngamahu's Chosen
+20 % chance that if you would gain Rage on Hit , you instead gain up to your maximum Rage
+Breath of the Mountains
+Gain a Power Charge every 10 seconds
+Valako's Roar
+Gain a Frenzy Charge every 10 seconds
+Forsaken Bangle
+10 % of Chaos damage you prevent when Hit Recouped as Life and Mana
+Rite of Passage
+You are Possessed by random Azmeri Spirits , changing every 20 seconds
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

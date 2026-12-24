@@ -375,6 +375,20 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("+6 to all Attributes",),
         implicit_effects={"str": 6.0, "dex": 6.0, "int": 6.0},
     ),
+    "Enriched Bloodstone Amulet": BaseItemDef(
+        "Enriched Bloodstone Amulet",
+        "Amulets",
+        65,
+        implicit_lines=("6% increased maximum Life",),
+        implicit_effects={"pct_life": 6.0, "inc_life": 6.0},
+    ),
+    "Enriched Crimson Amulet": BaseItemDef(
+        "Enriched Crimson Amulet",
+        "Amulets",
+        65,
+        implicit_lines=("Regenerate 2.5% of maximum Life per second",),
+        implicit_effects={"life_regen_pct": 2.5},
+    ),
     "Heavy Belt": BaseItemDef(
         "Heavy Belt", "Belts", 8, implicit_lines=("25% increased Stun Threshold", "Has 1 Charm Slot")
     ),

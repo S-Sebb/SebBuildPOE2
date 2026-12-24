@@ -1842,6 +1842,9 @@ def _parse_single_clause(
                 else "attack_cost_efficiency"
             )
         elif "mana" in sl:
+            if "while on low mana" in sl or "on low mana" in sl:
+                _add(buckets, "conditionals", "mana_cost_eff_low_mana", v)
+                return ParsedStatLine(s, "conditionals", "mana_cost_eff_low_mana", v)
             k = "mana_cost_eff"
         else:
             k = "cost_efficiency"
@@ -3150,6 +3153,12 @@ def _parse_single_clause(
             if "fire skills" in sl:
                 _add(buckets, "utility", "fire_ms_penalty_red", v)
                 return ParsedStatLine(s, "utility", "fire_ms_penalty_red", v)
+            if "cold skills" in sl:
+                _add(buckets, "utility", "cold_ms_penalty_red", v)
+                return ParsedStatLine(s, "utility", "cold_ms_penalty_red", v)
+            if "lightning skills" in sl:
+                _add(buckets, "utility", "light_ms_penalty_red", v)
+                return ParsedStatLine(s, "utility", "light_ms_penalty_red", v)
             _add(buckets, "utility", "ms_penalty_red", v)
             return ParsedStatLine(s, "utility", "ms_penalty_red", v)
         if "while sprinting" in sl:
