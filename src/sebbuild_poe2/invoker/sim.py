@@ -9296,6 +9296,9 @@ def eval_v7_build(
         extra_phys_add: float = 0.0,
         more_all_mult: float = 1.0,
         more_ele_mult: float = 1.0,
+        less_fire_mult: float = 1.0,
+        less_cold_mult: float = 1.0,
+        less_light_mult: float = 1.0,
         crit_chance_more: float = 1.0,
         crit_multi_add: float = 0.0,
         is_clear: bool = False,
@@ -9375,10 +9378,13 @@ def eval_v7_build(
         _cold_out = 0.0
         _phys_out = 0.0
         _chaos_out = 0.0
+        _att_less_by_dt = {
+            "fire": float(less_fire_mult),
+            "cold": float(less_cold_mult),
+            "lightning": float(less_light_mult),
+        }
         for _dt in mech.DAMAGE_TYPES:
             if has_aof_ks and _dt != "fire":
-                continue
-            if brutality and _dt != "physical":
                 continue
             _avg = 0.5 * (
                 _pipe.post_conversion_min[_dt]
@@ -9388,7 +9394,14 @@ def eval_v7_build(
             )
             if _avg <= 0.0:
                 continue
-            _dt_more = archon_avg_more_pc if _dt in ("physical", "chaos") else (_conflux_ele_more * more_ele_mult)
+            # Priority-1 `Brutality_II.txt` (1.0.0): +30% Extra Physical, 50% less Elemental Damage, NO Chaos penalty!
+            # Elemental Attunements (`Fire_Attunement.txt:46-47`): 50% less of the other two elemental damage types.
+            _brut_ele_m = 0.50 if (brutality and _dt in ("fire", "cold", "lightning")) else 1.0
+            _dt_more = (
+                archon_avg_more_pc
+                if _dt in ("physical", "chaos")
+                else (_conflux_ele_more * more_ele_mult * _brut_ele_m * _att_less_by_dt[_dt])
+            )
             _raw = _avg * max(0.0, _inc_by_dt[_dt]) * _g_m * _dt_more
             if _dt == "physical":
                 _mit = 1.0 - mech.enemy_armour_reduction(_eff_ar, max(1.0, _raw))
@@ -9639,20 +9652,31 @@ def eval_v7_build(
     _wb_boss_hits_amb = min(_wb_n_proj_amb, max(4, round(0.20 * _wb_n_proj_amb)))
     _wb_needed = bool(eff_use_wb_battery or eff_clear_mode == "whirling_blades")
     # Support-derived multipliers ONLY (Priority-1 exact for ALL socketed Whirling Blades supports!).
-    _wb_cc_boss = 1.25 if "Close Combat II" in _wb_sups_set else 1.0
+    # Close Combat II (`Close_Combat_II.txt:13-16`): 1.30x point-blank boss (<=1m), 1.15x midpoint clear
+    # (aligned identically with Shadow Assault and Herald of Chayula).
+    _wb_cc_boss = 1.30 if "Close Combat II" in _wb_sups_set else 1.0
     _wb_cc_clear = 1.15 if "Close Combat II" in _wb_sups_set else 1.0
     _wb_more_ele = (1.25 if "Elemental Armament II" in _wb_sups_set else 1.0) * (
         1.25 if "Elemental Focus" in _wb_sups_set else 1.0
     )
     _wb_extra_chaos = 0.20 if "Chaos Attunement" in _wb_sups_set else 0.0
-    _wb_extra_cold_boss = 0.25 if "Cold Attunement" in _wb_sups_set else 0.0
-    _wb_extra_cold_cl = _wb_extra_cold_boss + (0.30 if "Ice Bite II" in _wb_sups_set else 0.0)
-    _wb_extra_light = 0.25 if "Lightning Attunement" in _wb_sups_set else 0.0
-    _wb_extra_fire = 0.25 if "Fire Attunement" in _wb_sups_set else 0.0
+    _wb_has_cold_att = "Cold Attunement" in _wb_sups_set
+    _wb_has_light_att = "Lightning Attunement" in _wb_sups_set
+    _wb_has_fire_att = "Fire Attunement" in _wb_sups_set
+    _wb_extra_cold_boss = 0.25 if _wb_has_cold_att else 0.0
+    _wb_extra_light = 0.25 if _wb_has_light_att else 0.0
+    _wb_extra_fire = 0.25 if _wb_has_fire_att else 0.0
+    # Priority-1 `Fire_Attunement.txt:46-47` / `Cold_Attunement.txt` / `Lightning_Attunement.txt`:
+    # each Elemental Attunement imposes 50% less damage of the other two elements.
+    _wb_less_fire = (0.50 if _wb_has_cold_att else 1.0) * (0.50 if _wb_has_light_att else 1.0)
+    _wb_less_cold = (0.50 if _wb_has_fire_att else 1.0) * (0.50 if _wb_has_light_att else 1.0)
+    _wb_less_light = (0.50 if _wb_has_fire_att else 1.0) * (0.50 if _wb_has_cold_att else 1.0)
     _wb_extra_phys = 0.30 if "Brutality II" in _wb_sups_set else 0.0
     _wb_brut = "Brutality II" in _wb_sups_set
     _wb_heft = "Heft" in _wb_sups_set
     _wb_embitter = "Embitter" in _wb_sups_set
+    _wb_has_ib2 = "Ice Bite II" in _wb_sups_set
+    _wb_can_ail = ("Elemental Focus" not in _wb_sups_set) and (not has_aof_ks)
     # Priority-1 `Rakiatas_Flow.txt:15`: inverts enemy Elemental Resistance ONLY if Empowered;
     # Whirling Blades is not Empowered (Whispers empowers Shadow Assault).
     _wb_rakiata = False
@@ -9682,6 +9706,9 @@ def eval_v7_build(
                 extra_fire_add=_wb_extra_fire,
                 extra_phys_add=_wb_extra_phys,
                 more_ele_mult=_wb_more_ele,
+                less_fire_mult=_wb_less_fire,
+                less_cold_mult=_wb_less_cold,
+                less_light_mult=_wb_less_light,
                 crit_chance_more=_wb_crit_more,
                 crit_multi_add=_wb_cdb_add,
                 rakiata_on=_wb_rakiata,
@@ -9694,32 +9721,86 @@ def eval_v7_build(
         if _wb_needed
         else 0.0
     )
-    _wb_hit_clear_1 = (
-        float(
-            _eval_simple_attack_hit(
-                _wb_ad * _wb_sup_more_clear,
-                extra_inc=agg.get("inc_proj", 0.0),
-                extra_chaos_add=_wb_extra_chaos,
-                extra_cold_add=_wb_extra_cold_cl,
-                extra_light_add=_wb_extra_light,
-                extra_fire_add=_wb_extra_fire,
-                extra_phys_add=_wb_extra_phys,
-                more_ele_mult=_wb_more_ele,
-                crit_chance_more=_wb_crit_more,
-                crit_multi_add=_wb_cdb_add,
-                ele_res=0.25,
-                chaos_res=0.0,
-                armour_mult=1.0,
-                rakiata_on=_wb_rakiata,
-                embitter=_wb_embitter,
-                heft=_wb_heft,
-                brutality=_wb_brut,
-                is_clear=True,
-            )
+    # Priority-1 `Ice_Bite_II.txt:39-44,71-88`: grants +30% as Extra Cold for 6s ONLY when Freezing a target.
+    # Gate Ice Bite II strictly on whether unbuffed Whirling Blades Cold hits actually Freeze pack enemies!
+    _wb_frz_mult_cl = max(0.1, 1.0 + (agg.get("freeze_buildup_inc", 0.0) + g.get("freeze_buildup_inc", 0.0)) / 100.0)
+
+    def _wb_ice_bite_uptime(hit_no_ib: float, cold_no_ib: float, hp_mult: float = 1.0) -> float:
+        if not (_wb_has_ib2 and _wb_can_ail) or cold_no_ib <= 1e-9 or hit_no_ib <= 1e-9:
+            return 0.0
+        _poise82 = float(mech.MONSTER_POISE_THRESHOLD_TABLE[81])
+        _life82 = float(mech.MONSTER_LIFE_TABLE[81]) * float(hp_mult)
+        _hits_per_mob_avg = min(6.0, max(1.0, float(_wb_n_proj_norm) / 10.0))
+        _fb_white_1 = mech.freeze_buildup_fraction(
+            cold_no_ib * _hits_per_mob_avg, _poise82, _wb_frz_mult_cl, boss_threshold_mult=1.0
         )
-        if eff_clear_mode == "whirling_blades"
-        else 0.0
-    )
+        if _fb_white_1 >= 1.0 - 1e-9:
+            return 1.0
+        # Check if a Rare pack monster (12x life, 4x poise) accumulates >= 100% Freeze buildup before dying
+        _hits_rare_kill = min(24.0, (12.0 * _life82) / max(1.0, hit_no_ib))
+        _fb_rare = mech.freeze_buildup_fraction(
+            cold_no_ib * _hits_rare_kill, 4.0 * _poise82, _wb_frz_mult_cl, boss_threshold_mult=1.0
+        )
+        return 1.0 if _fb_rare >= 1.0 - 1e-9 else 0.0
+
+    _wb_extra_cold_cl = _wb_extra_cold_boss
+    if eff_clear_mode == "whirling_blades":
+        _wb_h_no_ib, _wb_c_no_ib, _, _ = _eval_simple_attack_hit(
+            _wb_ad * _wb_sup_more_clear,
+            extra_inc=agg.get("inc_proj", 0.0),
+            extra_chaos_add=_wb_extra_chaos,
+            extra_cold_add=_wb_extra_cold_boss,
+            extra_light_add=_wb_extra_light,
+            extra_fire_add=_wb_extra_fire,
+            extra_phys_add=_wb_extra_phys,
+            more_ele_mult=_wb_more_ele,
+            less_fire_mult=_wb_less_fire,
+            less_cold_mult=_wb_less_cold,
+            less_light_mult=_wb_less_light,
+            crit_chance_more=_wb_crit_more,
+            crit_multi_add=_wb_cdb_add,
+            ele_res=0.25,
+            chaos_res=0.0,
+            armour_mult=1.0,
+            rakiata_on=_wb_rakiata,
+            embitter=_wb_embitter,
+            heft=_wb_heft,
+            brutality=_wb_brut,
+            is_clear=True,
+            return_breakdown=True,
+        )
+        _wb_ib_u_cl = _wb_ice_bite_uptime(_wb_h_no_ib, _wb_c_no_ib, hp_mult=1.0)
+        _wb_extra_cold_cl = _wb_extra_cold_boss + 0.30 * _wb_ib_u_cl
+        if _wb_ib_u_cl > 0.0:
+            _wb_hit_clear_1 = float(
+                _eval_simple_attack_hit(
+                    _wb_ad * _wb_sup_more_clear,
+                    extra_inc=agg.get("inc_proj", 0.0),
+                    extra_chaos_add=_wb_extra_chaos,
+                    extra_cold_add=_wb_extra_cold_cl,
+                    extra_light_add=_wb_extra_light,
+                    extra_fire_add=_wb_extra_fire,
+                    extra_phys_add=_wb_extra_phys,
+                    more_ele_mult=_wb_more_ele,
+                    less_fire_mult=_wb_less_fire,
+                    less_cold_mult=_wb_less_cold,
+                    less_light_mult=_wb_less_light,
+                    crit_chance_more=_wb_crit_more,
+                    crit_multi_add=_wb_cdb_add,
+                    ele_res=0.25,
+                    chaos_res=0.0,
+                    armour_mult=1.0,
+                    rakiata_on=_wb_rakiata,
+                    embitter=_wb_embitter,
+                    heft=_wb_heft,
+                    brutality=_wb_brut,
+                    is_clear=True,
+                )
+            )
+        else:
+            _wb_hit_clear_1 = float(_wb_h_no_ib)
+    else:
+        _wb_hit_clear_1 = 0.0
     _wb_impale_stored_1 = (
         0.30 * (1.0 + _impale_mag_inc / 100.0) * 3.0 * _premit_impale_base(_wb_ad * _wb_impale_more, _vol_boss_inc)
     )
@@ -13627,9 +13708,11 @@ def eval_v7_build(
     hot_bolts_per_kill = float(3 + int(_herald_q_eff * 0.1))
     r_hoa_m = 1.20 * math.sqrt(herald_aoe_mult)
     r_hob_m = 1.50 * math.sqrt(herald_aoe_mult)  # `Herald_of_Blood.txt:121-123`
-    # `Herald_of_Chayula.txt:78-79,95-99`: derive AoE strictly from Herald of Chayula's OWN socketed supports!
+    # `Herald_of_Chayula.txt:78-79,95-99`, `Voranas_Siege.txt:39-41`: derive AoE strictly from HoC's OWN supports!
     _hoc_aoe_inc_add = (
-        45.0 if "Magnified Area II" in _hoc_sups_set else (35.0 if "Magnified Area I" in _hoc_sups_set else 0.0)
+        45.0
+        if "Magnified Area II" in _hoc_sups_set
+        else (35.0 if ("Magnified Area I" in _hoc_sups_set or "Vorana's Siege" in _hoc_sups_set) else 0.0)
     ) + agg.get("herald_aoe_inc", 0.0)
     _hoc_aoe_mult = max(
         0.25,
@@ -16309,15 +16392,18 @@ def eval_v7_build(
         _exp_ch_exp_m = max(0.10, 1.0 - (_fc_mod.EXPEDITION_CLEAR_CHAOS_RES - _exp_d_pen))
 
     if eff_clear_mode == "whirling_blades":
-        _wb_exp_h, _wb_exp_c, _, _ = _eval_simple_attack_hit(
+        _wb_exp_h0, _wb_exp_c0, _, _ = _eval_simple_attack_hit(
             _wb_ad * _wb_sup_more_clear,
             extra_inc=agg.get("inc_proj", 0.0),
             extra_chaos_add=_wb_extra_chaos,
-            extra_cold_add=_wb_extra_cold_cl,
+            extra_cold_add=_wb_extra_cold_boss,
             extra_light_add=_wb_extra_light,
             extra_fire_add=_wb_extra_fire,
             extra_phys_add=_wb_extra_phys,
             more_ele_mult=_wb_more_ele,
+            less_fire_mult=_wb_less_fire,
+            less_cold_mult=_wb_less_cold,
+            less_light_mult=_wb_less_light,
             crit_chance_more=_wb_crit_more,
             crit_multi_add=_wb_cdb_add,
             ele_res=_fc_mod.EXPEDITION_CLEAR_ELE_RES,
@@ -16330,6 +16416,34 @@ def eval_v7_build(
             is_clear=True,
             return_breakdown=True,
         )
+        _wb_ib_u_exp = _wb_ice_bite_uptime(_wb_exp_h0, _wb_exp_c0, hp_mult=_fc_mod.EXPEDITION_CLEAR_HP_MULT)
+        if _wb_ib_u_exp > 0.0:
+            _wb_exp_h, _wb_exp_c, _, _ = _eval_simple_attack_hit(
+                _wb_ad * _wb_sup_more_clear,
+                extra_inc=agg.get("inc_proj", 0.0),
+                extra_chaos_add=_wb_extra_chaos,
+                extra_cold_add=_wb_extra_cold_boss + 0.30 * _wb_ib_u_exp,
+                extra_light_add=_wb_extra_light,
+                extra_fire_add=_wb_extra_fire,
+                extra_phys_add=_wb_extra_phys,
+                more_ele_mult=_wb_more_ele,
+                less_fire_mult=_wb_less_fire,
+                less_cold_mult=_wb_less_cold,
+                less_light_mult=_wb_less_light,
+                crit_chance_more=_wb_crit_more,
+                crit_multi_add=_wb_cdb_add,
+                ele_res=_fc_mod.EXPEDITION_CLEAR_ELE_RES,
+                chaos_res=_fc_mod.EXPEDITION_CLEAR_CHAOS_RES,
+                armour_mult=_fc_mod.EXPEDITION_CLEAR_ARMOUR_MULT,
+                rakiata_on=_wb_rakiata,
+                embitter=_wb_embitter,
+                heft=_wb_heft,
+                brutality=_wb_brut,
+                is_clear=True,
+                return_breakdown=True,
+            )
+        else:
+            _wb_exp_h, _wb_exp_c = _wb_exp_h0, _wb_exp_c0
         _wb_ord_h, _wb_ord_c, _, _ = _eval_simple_attack_hit(
             _wb_ad * _wb_sup_more_clear,
             extra_inc=agg.get("inc_proj", 0.0),
@@ -16339,6 +16453,9 @@ def eval_v7_build(
             extra_fire_add=_wb_extra_fire,
             extra_phys_add=_wb_extra_phys,
             more_ele_mult=_wb_more_ele,
+            less_fire_mult=_wb_less_fire,
+            less_cold_mult=_wb_less_cold,
+            less_light_mult=_wb_less_light,
             crit_chance_more=_wb_crit_more,
             crit_multi_add=_wb_cdb_add,
             ele_res=0.25,

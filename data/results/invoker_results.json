@@ -9794,15 +9794,15 @@
       "4": {
         "stage": 4,
         "level": 54,
-        "score": 131.8358,
+        "score": 132.5591,
         "boss_dps": 34807,
         "clear_skill_mode": "blade_of_night",
-        "clear_dps": 6955,
-        "clear_time_6packs_s": 25.68,
+        "clear_dps": 7239,
+        "clear_time_6packs_s": 24.67,
         "clear_earned_grasps": 48,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 7605,
-        "clear_tough_pack_time_s": 29.57,
+        "clear_tough_pack_dps": 7442,
+        "clear_tough_pack_time_s": 30.22,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
         "pool": 1566,
@@ -9811,7 +9811,7 @@
         "evasion": 1398,
         "mana": 664,
         "sa_cost": 13.0,
-        "bon_cost": 23.0,
+        "bon_cost": 28.0,
         "mana_rec_s": 74.4,
         "mana_spend_s": 45.8,
         "boss_leech_mps": 0.0,
@@ -9829,7 +9829,7 @@
           "despair": 15,
           "dreamers_wrath": 36,
           "shroud_clear": 6,
-          "blade_of_night_clear": 18
+          "blade_of_night_clear": 12
         },
         "failed_casts": {},
         "spirit": {
@@ -9853,8 +9853,8 @@
         "bon_supports": [
           "Magnified Area II",
           "Chaos Attunement",
-          "Cold Attunement",
-          "Rapid Attacks II"
+          "Brutality II",
+          "Heavy Swing"
         ],
         "dagger_base": "Parrying Dagger",
         "weapon_style": "phys",
@@ -9885,7 +9885,7 @@
           "chayula_explosions": 48,
           "damaging_chayula_explosions": 0,
           "chayula_hits": 0,
-          "chayula_decay_consumed": 10035.0,
+          "chayula_decay_consumed": 8100.0,
           "packs_with_chayula_damage": 0
         },
         "tough_pack_herald_events": {
@@ -9905,8 +9905,8 @@
           "blood_hits": 0,
           "chayula_explosions": 20,
           "damaging_chayula_explosions": 16,
-          "chayula_hits": 40,
-          "chayula_decay_consumed": 7695.0,
+          "chayula_hits": 39,
+          "chayula_decay_consumed": 6885.0,
           "packs_with_chayula_damage": 0
         },
         "use_wind_dancer": true,
@@ -9955,38 +9955,38 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "momentum_procs": 0,
               "packs_failed": 0
             }
           },
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 8082,
-              "clear_time_6packs_s": 22.1,
+              "clear_dps": 7896,
+              "clear_time_6packs_s": 22.62,
               "shroud_casts": 3,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -10026,9 +10026,9 @@
           "56045": "int",
           "61196": "str"
         },
-        "clear_standard_dps": 7637,
-        "clear_spread_dps": 7637,
-        "clear_scattered_dps": 5486,
+        "clear_standard_dps": 7911,
+        "clear_spread_dps": 7911,
+        "clear_scattered_dps": 5768,
         "tough_packs_with_grasp_damage": 4,
         "ev_chance_pct": 31.0,
         "shroud_cost": 9.0,
@@ -10037,7 +10037,7 @@
         "bv_cost_s": 0.0,
         "boss_oom_60s": 0,
         "boss_min_mana_pct": 92.9,
-        "clear_min_mana_pct": 95.5,
+        "clear_min_mana_pct": 95.2,
         "herald_lv": 13,
         "tough_pack_2x_herald_events": {
           "shatters": 0,
@@ -10054,10 +10054,10 @@
           "blood_explosions": 0,
           "damaging_blood_explosions": 0,
           "blood_hits": 0,
-          "chayula_explosions": 27,
-          "damaging_chayula_explosions": 23,
-          "chayula_hits": 49,
-          "chayula_decay_consumed": 15300.0,
+          "chayula_explosions": 26,
+          "damaging_chayula_explosions": 22,
+          "chayula_hits": 52,
+          "chayula_decay_consumed": 13635.0,
           "packs_with_chayula_damage": 0,
           "sustained": true,
           "packs_with_grasp_damage": 4,
@@ -10072,7 +10072,7 @@
           "str": 40,
           "dex": 85,
           "int": 115,
-          "req_s": 20,
+          "req_s": 30,
           "req_d": 82,
           "req_i": 92
         },
@@ -10150,22 +10150,22 @@
         "passes_campaign_herald_gate": true,
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "clear_dps": 7637,
-            "clear_time_6packs_s": 23.38,
+            "clear_dps": 7911,
+            "clear_time_6packs_s": 22.57,
             "shroud_casts": 6,
             "shroud_resets": 5,
             "packs_failed": 0
           },
           "non_ambush_only": {
-            "clear_dps": 7637,
-            "clear_time_6packs_s": 23.38,
+            "clear_dps": 7911,
+            "clear_time_6packs_s": 22.57,
             "shroud_casts": 6,
             "shroud_resets": 5,
             "packs_failed": 0
           },
           "never": {
-            "clear_dps": 8082,
-            "clear_time_6packs_s": 22.1,
+            "clear_dps": 7896,
+            "clear_time_6packs_s": 22.62,
             "shroud_casts": 3,
             "shroud_resets": 0,
             "packs_failed": 0
@@ -10175,16 +10175,16 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "clear_dps": 7637,
-            "clear_time_6packs_s": 23.38,
+            "clear_dps": 7911,
+            "clear_time_6packs_s": 22.57,
             "momentum_procs": 0,
             "packs_failed": 0
           },
           "spaced_3_2m": {
             "entry_dist_m": 3.2,
             "measured_dash_m": 2.8,
-            "clear_dps": 7637,
-            "clear_time_6packs_s": 23.38,
+            "clear_dps": 7911,
+            "clear_time_6packs_s": 22.57,
             "momentum_procs": 0,
             "packs_failed": 0
           }
@@ -10202,15 +10202,15 @@
       "5": {
         "stage": 5,
         "level": 60,
-        "score": 112.9565,
+        "score": 113.636,
         "boss_dps": 51284,
         "clear_skill_mode": "blade_of_night",
-        "clear_dps": 10075,
-        "clear_time_6packs_s": 25.91,
-        "clear_earned_grasps": 48,
+        "clear_dps": 10114,
+        "clear_time_6packs_s": 25.81,
+        "clear_earned_grasps": 36,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 11327,
-        "clear_tough_pack_time_s": 29.02,
+        "clear_tough_pack_dps": 12311,
+        "clear_tough_pack_time_s": 26.7,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
         "pool": 1845,
@@ -10219,7 +10219,7 @@
         "evasion": 1746,
         "mana": 776,
         "sa_cost": 18.0,
-        "bon_cost": 38.0,
+        "bon_cost": 29.0,
         "mana_rec_s": 93.4,
         "mana_spend_s": 60.6,
         "boss_leech_mps": 0.0,
@@ -10260,9 +10260,9 @@
         "bon_lv": 14,
         "bon_supports": [
           "Magnified Area II",
-          "Close Combat II",
+          "Rapid Attacks II",
           "Chaos Attunement",
-          "Heft"
+          "Execute II"
         ],
         "dagger_base": "Parrying Dagger",
         "weapon_style": "phys",
@@ -10285,15 +10285,15 @@
           "ash_overkills": 0,
           "damaging_ash_explosions": 0,
           "ash_hits": 0,
-          "packs_with_herald_damage": 0,
+          "packs_with_herald_damage": 6,
           "thunder_bolts": 0.0,
           "blood_explosions": 0,
           "damaging_blood_explosions": 0,
           "blood_hits": 0,
-          "chayula_explosions": 48,
-          "damaging_chayula_explosions": 0,
-          "chayula_hits": 0,
-          "chayula_decay_consumed": 15132.780000000002,
+          "chayula_explosions": 36,
+          "damaging_chayula_explosions": 12,
+          "chayula_hits": 12,
+          "chayula_decay_consumed": 9771.839999999997,
           "packs_with_chayula_damage": 0
         },
         "tough_pack_herald_events": {
@@ -10311,10 +10311,10 @@
           "blood_explosions": 0,
           "damaging_blood_explosions": 0,
           "blood_hits": 0,
-          "chayula_explosions": 20,
-          "damaging_chayula_explosions": 16,
-          "chayula_hits": 40,
-          "chayula_decay_consumed": 11196.899999999998,
+          "chayula_explosions": 26,
+          "damaging_chayula_explosions": 22,
+          "chayula_hits": 46,
+          "chayula_decay_consumed": 13639.859999999999,
           "packs_with_chayula_damage": 0
         },
         "use_wind_dancer": true,
@@ -10363,38 +10363,38 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "momentum_procs": 0,
               "packs_failed": 0
             }
           },
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 11748,
-              "clear_time_6packs_s": 22.22,
+              "clear_dps": 11507,
+              "clear_time_6packs_s": 22.69,
               "shroud_casts": 3,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -10434,9 +10434,9 @@
           "56045": "int",
           "61196": "str"
         },
-        "clear_standard_dps": 11138,
-        "clear_spread_dps": 11138,
-        "clear_scattered_dps": 7833,
+        "clear_standard_dps": 11419,
+        "clear_spread_dps": 11419,
+        "clear_scattered_dps": 7533,
         "tough_packs_with_grasp_damage": 4,
         "ev_chance_pct": 31.0,
         "shroud_cost": 9.0,
@@ -10445,7 +10445,7 @@
         "bv_cost_s": 0.0,
         "boss_oom_60s": 0,
         "boss_min_mana_pct": 93.6,
-        "clear_min_mana_pct": 92.0,
+        "clear_min_mana_pct": 94.7,
         "herald_lv": 14,
         "tough_pack_2x_herald_events": {
           "shatters": 0,
@@ -10465,7 +10465,7 @@
           "chayula_explosions": 26,
           "damaging_chayula_explosions": 22,
           "chayula_hits": 48,
-          "chayula_decay_consumed": 21986.639999999996,
+          "chayula_decay_consumed": 23886.72,
           "packs_with_chayula_damage": 0,
           "sustained": true,
           "packs_with_grasp_damage": 4,
@@ -10568,22 +10568,22 @@
         "passes_campaign_herald_gate": true,
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "clear_dps": 11138,
-            "clear_time_6packs_s": 23.44,
+            "clear_dps": 11419,
+            "clear_time_6packs_s": 22.86,
             "shroud_casts": 6,
             "shroud_resets": 5,
             "packs_failed": 0
           },
           "non_ambush_only": {
-            "clear_dps": 11138,
-            "clear_time_6packs_s": 23.44,
+            "clear_dps": 11419,
+            "clear_time_6packs_s": 22.86,
             "shroud_casts": 6,
             "shroud_resets": 5,
             "packs_failed": 0
           },
           "never": {
-            "clear_dps": 11748,
-            "clear_time_6packs_s": 22.22,
+            "clear_dps": 11507,
+            "clear_time_6packs_s": 22.69,
             "shroud_casts": 3,
             "shroud_resets": 0,
             "packs_failed": 0
@@ -10593,16 +10593,16 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "clear_dps": 11138,
-            "clear_time_6packs_s": 23.44,
+            "clear_dps": 11419,
+            "clear_time_6packs_s": 22.86,
             "momentum_procs": 0,
             "packs_failed": 0
           },
           "spaced_3_2m": {
             "entry_dist_m": 3.2,
             "measured_dash_m": 2.8,
-            "clear_dps": 11138,
-            "clear_time_6packs_s": 23.44,
+            "clear_dps": 11419,
+            "clear_time_6packs_s": 22.86,
             "momentum_procs": 0,
             "packs_failed": 0
           }
@@ -10620,15 +10620,15 @@
       "6": {
         "stage": 6,
         "level": 65,
-        "score": 106.5704,
+        "score": 106.5725,
         "boss_dps": 82479,
         "clear_skill_mode": "blade_of_night",
-        "clear_dps": 13440,
-        "clear_time_6packs_s": 26.34,
-        "clear_earned_grasps": 37,
+        "clear_dps": 13513,
+        "clear_time_6packs_s": 26.19,
+        "clear_earned_grasps": 48,
         "clear_packs_failed": 0,
-        "clear_tough_pack_dps": 16924,
-        "clear_tough_pack_time_s": 26.34,
+        "clear_tough_pack_dps": 16714,
+        "clear_tough_pack_time_s": 26.67,
         "clear_tough_pack_oom": 0,
         "clear_tough_pack_failed": 0,
         "pool": 2193,
@@ -10655,7 +10655,7 @@
           "despair": 14,
           "dreamers_wrath": 37,
           "shroud_clear": 6,
-          "blade_of_night_clear": 19
+          "blade_of_night_clear": 18
         },
         "failed_casts": {},
         "spirit": {
@@ -10682,7 +10682,7 @@
           "Magnified Area II",
           "Execute II",
           "Chaos Attunement",
-          "Rapid Attacks II"
+          "Cold Attunement"
         ],
         "dagger_base": "Phantom Kris",
         "weapon_style": "phys",
@@ -10705,15 +10705,15 @@
           "ash_overkills": 0,
           "damaging_ash_explosions": 0,
           "ash_hits": 0,
-          "packs_with_herald_damage": 6,
+          "packs_with_herald_damage": 0,
           "thunder_bolts": 0.0,
           "blood_explosions": 0,
           "damaging_blood_explosions": 0,
           "blood_hits": 0,
-          "chayula_explosions": 37,
-          "damaging_chayula_explosions": 11,
-          "chayula_hits": 11,
-          "chayula_decay_consumed": 14238.840000000006,
+          "chayula_explosions": 48,
+          "damaging_chayula_explosions": 0,
+          "chayula_hits": 0,
+          "chayula_decay_consumed": 21225.59999999999,
           "packs_with_chayula_damage": 0
         },
         "tough_pack_herald_events": {
@@ -10734,7 +10734,7 @@
           "chayula_explosions": 28,
           "damaging_chayula_explosions": 24,
           "chayula_hits": 48,
-          "chayula_decay_consumed": 18837.720000000005,
+          "chayula_decay_consumed": 17776.44000000001,
           "packs_with_chayula_damage": 0
         },
         "use_wind_dancer": true,
@@ -10783,38 +10783,38 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "momentum_procs": 0,
               "packs_failed": 0
             }
           },
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "shroud_casts": 6,
               "shroud_resets": 6,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "shroud_casts": 6,
               "shroud_resets": 6,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 15713,
-              "clear_time_6packs_s": 22.53,
+              "clear_dps": 15378,
+              "clear_time_6packs_s": 23.02,
               "shroud_casts": 2,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -10854,9 +10854,9 @@
           "56045": "int",
           "61196": "str"
         },
-        "clear_standard_dps": 15546,
-        "clear_spread_dps": 15546,
-        "clear_scattered_dps": 9557,
+        "clear_standard_dps": 15315,
+        "clear_spread_dps": 15315,
+        "clear_scattered_dps": 9987,
         "tough_packs_with_grasp_damage": 4,
         "ev_chance_pct": 30.0,
         "shroud_cost": 6.0,
@@ -10865,7 +10865,7 @@
         "bv_cost_s": 0.0,
         "boss_oom_60s": 0,
         "boss_min_mana_pct": 92.9,
-        "clear_min_mana_pct": 92.8,
+        "clear_min_mana_pct": 94.5,
         "herald_lv": 15,
         "tough_pack_2x_herald_events": {
           "shatters": 0,
@@ -10882,10 +10882,10 @@
           "blood_explosions": 0,
           "damaging_blood_explosions": 0,
           "blood_hits": 0,
-          "chayula_explosions": 26,
-          "damaging_chayula_explosions": 22,
+          "chayula_explosions": 22,
+          "damaging_chayula_explosions": 18,
           "chayula_hits": 48,
-          "chayula_decay_consumed": 33341.880000000005,
+          "chayula_decay_consumed": 27504.84000000001,
           "packs_with_chayula_damage": 0,
           "sustained": true,
           "packs_with_grasp_damage": 4,
@@ -10997,22 +10997,22 @@
         "passes_campaign_herald_gate": true,
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "clear_dps": 15546,
-            "clear_time_6packs_s": 22.77,
+            "clear_dps": 15315,
+            "clear_time_6packs_s": 23.11,
             "shroud_casts": 6,
             "shroud_resets": 6,
             "packs_failed": 0
           },
           "non_ambush_only": {
-            "clear_dps": 15546,
-            "clear_time_6packs_s": 22.77,
+            "clear_dps": 15315,
+            "clear_time_6packs_s": 23.11,
             "shroud_casts": 6,
             "shroud_resets": 6,
             "packs_failed": 0
           },
           "never": {
-            "clear_dps": 15713,
-            "clear_time_6packs_s": 22.53,
+            "clear_dps": 15378,
+            "clear_time_6packs_s": 23.02,
             "shroud_casts": 2,
             "shroud_resets": 0,
             "packs_failed": 0
@@ -11022,16 +11022,16 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "clear_dps": 15546,
-            "clear_time_6packs_s": 22.77,
+            "clear_dps": 15315,
+            "clear_time_6packs_s": 23.11,
             "momentum_procs": 0,
             "packs_failed": 0
           },
           "spaced_3_2m": {
             "entry_dist_m": 3.2,
             "measured_dash_m": 2.8,
-            "clear_dps": 15546,
-            "clear_time_6packs_s": 22.77,
+            "clear_dps": 15315,
+            "clear_time_6packs_s": 23.11,
             "momentum_procs": 0,
             "packs_failed": 0
           }
@@ -13661,7 +13661,7 @@
       "hoc_supports": []
     },
     "late": {
-      "score": 1510.0179,
+      "score": 1510.0379,
       "variant": "v8_ele_honed",
       "label": "Acolyte of Chayula 1.0 Triple-Ele (Waking Dream + Lucid Dreaming + Herald of the Dreamer + Archon | Lapis Amulet)",
       "tier": "late",
@@ -14183,7 +14183,7 @@
         "Rapid Attacks II",
         "Execute III"
       ],
-      "jewel_eval_score": 1510.0179,
+      "jewel_eval_score": 1510.0379,
       "skill_gem_slots_used": 9,
       "clear_std_spread_oneshot": true,
       "use_mana_remnants": true,
@@ -14257,23 +14257,23 @@
         "chaos": 100
       },
       "bossing": {
-        "boss_score": 592.1259,
-        "sustained_dps": 22250678,
-        "player_dps": 3780955,
-        "shade_echo_dps": 17863758,
+        "boss_score": 592.1459,
+        "sustained_dps": 22263409,
+        "player_dps": 3790690,
+        "shade_echo_dps": 17866754,
         "ee_boss_dps": 0,
         "volatile_shades_boss_dps": 0,
         "boss_volatile_shades_procs": 0,
-        "player_share_pct": 17.47,
-        "shade_echo_share_pct": 82.53,
+        "player_share_pct": 17.5,
+        "shade_echo_share_pct": 82.5,
         "ee_share_pct": 0.0,
         "volatile_shades_share_pct": 0.0,
-        "ecl_burst_dps": 31751989,
-        "player_ecl_dps": 5068108,
-        "shade_echo_ecl_dps": 26683880,
-        "nonecl_dps": 3682261,
-        "player_nonecl_dps": 1493450,
-        "shade_echo_nonecl_dps": 2188811,
+        "ecl_burst_dps": 31757358,
+        "player_ecl_dps": 5068975,
+        "shade_echo_ecl_dps": 26688383,
+        "nonecl_dps": 3708074,
+        "player_nonecl_dps": 1518946,
+        "shade_echo_nonecl_dps": 2189129,
         "ss_player_swings": 1545,
         "ss_final_strikes": 1545,
         "ss_shade_dash_echoes": 4657,
@@ -14299,7 +14299,7 @@
         ]
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.054,
+        "biting_frost_uptime": 0.078,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_clear": 1.0,
         "chakra_as_uptime_ecl": 1.0,
@@ -14307,7 +14307,7 @@
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
         "echoing_frost_uptime": 0.3945,
-        "echoing_thunder_uptime": 0.5784,
+        "echoing_thunder_uptime": 0.5836,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 1.0,
         "killer_instinct_low_life_uptime": 1.0,
@@ -14471,7 +14471,7 @@
         "Efficiency II"
       ],
       "fun_comfort_breakdown": {
-        "total": 128.4225,
+        "total": 128.4276,
         "mobility_blink": 15.7692,
         "clear_feel": 23.2308,
         "flashy_triggers": 29.6667,
@@ -14480,8 +14480,8 @@
         "comfort_defense": 0.5965,
         "comfort_sustain": 18.0,
         "criteria_bonus": 30.0,
-        "dps_tiebreak": 5.6594,
-        "boss_ratio": 0.8646,
+        "dps_tiebreak": 5.6644,
+        "boss_ratio": 0.8651,
         "clear_ratio": 0.966,
         "expedition_clear_ratio": 1.0,
         "passes_floor": true,
@@ -14514,7 +14514,7 @@
         ],
         "verified_other_fun_sources": [],
         "metrics": {
-          "boss_dps": 22250678.0,
+          "boss_dps": 22263409.0,
           "clear_dps": 1105298.0,
           "clear_active_buttons": 2,
           "boss_active_buttons": 4,
@@ -14644,8 +14644,8 @@
         "boss_skill_mode": "shadow_assault",
         "use_wb_glory_battery": true,
         "use_blade_vortex": true,
-        "wrath_boss_dps": 575408.2,
-        "wb_boss_dps": 234881.1,
+        "wrath_boss_dps": 575489.4,
+        "wb_boss_dps": 244030.4,
         "bv_boss_dps": 0.0,
         "bv_mana_per_s": 35.825,
         "bv_clear_blades_created": 3,
@@ -14810,15 +14810,15 @@
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 0.0,
         "freezes_ss": 13,
-        "ecl_burst_dps": 31751989,
+        "ecl_burst_dps": 31757358,
         "opener_ecl_burst_dps": 35267318,
-        "nonecl_boss_dps": 3682261,
-        "sustained_boss_dps": 22250678,
-        "player_boss_dps": 3780955,
-        "shade_echo_boss_dps": 17863758,
+        "nonecl_boss_dps": 3708074,
+        "sustained_boss_dps": 22263409,
+        "player_boss_dps": 3790690,
+        "shade_echo_boss_dps": 17866754,
         "volatile_shades_boss_dps": 0,
-        "player_share_pct": 17.47,
-        "shade_echo_share_pct": 82.53,
+        "player_share_pct": 17.5,
+        "shade_echo_share_pct": 82.5,
         "ee_share_pct": 0.0,
         "volatile_shades_share_pct": 0.0,
         "clear_uncond_dps": 1105298,
@@ -15158,7 +15158,7 @@
       }
     },
     "chase": {
-      "score": 1538.6124,
+      "score": 1538.3977,
       "variant": "v8_ele_honed",
       "label": "Acolyte of Chayula 1.0 Triple-Ele (Waking Dream + Lucid Dreaming + Herald of the Dreamer + Archon | Lapis Amulet)",
       "tier": "chase",
@@ -15296,8 +15296,8 @@
       "herald_mode": "none",
       "herald_of_chayula_active": true,
       "skill_gem_slots_used": 8,
-      "clear_avg_swings_per_pack": 1.36,
-      "clear_std_spread_oneshot": false,
+      "clear_avg_swings_per_pack": 1.3,
+      "clear_std_spread_oneshot": true,
       "clear_freeze_margin_packs": 0,
       "clear_2x_sustained": true,
       "clear_packs_with_herald_damage": 8,
@@ -15313,7 +15313,7 @@
       "clear_2x_thunder_bolts": 0.0,
       "clear_blood_explosions": 0,
       "clear_2x_damaging_blood_explosions": 0,
-      "clear_chayula_explosions": 73,
+      "clear_chayula_explosions": 72,
       "clear_damaging_chayula_explosions": 26,
       "clear_2x_damaging_chayula_explosions": 32,
       "clear_packs_with_chayula_damage": 8,
@@ -15704,7 +15704,7 @@
           "corrupt_implicit": null
         }
       ],
-      "jewel_eval_score": 1538.6124,
+      "jewel_eval_score": 1538.3977,
       "ascendancy_key": "chayula_archon_herald_of_dreamer_lucid_dreaming_waking_dream",
       "asc_overrides": {
         "chayula_waking_dream": true,
@@ -15773,23 +15773,23 @@
         "chaos": 100
       },
       "bossing": {
-        "boss_score": 606.8289,
-        "sustained_dps": 33867535,
-        "player_dps": 5047280,
-        "shade_echo_dps": 27778800,
+        "boss_score": 606.7935,
+        "sustained_dps": 33833337,
+        "player_dps": 5016808,
+        "shade_echo_dps": 27775075,
         "ee_boss_dps": 0,
-        "volatile_shades_boss_dps": 8842,
+        "volatile_shades_boss_dps": 8841,
         "boss_volatile_shades_procs": 66,
-        "player_share_pct": 15.37,
-        "shade_echo_share_pct": 84.6,
+        "player_share_pct": 15.29,
+        "shade_echo_share_pct": 84.68,
         "ee_share_pct": 0.0,
         "volatile_shades_share_pct": 0.03,
-        "ecl_burst_dps": 49591220,
-        "player_ecl_dps": 7094442,
-        "shade_echo_ecl_dps": 42482635,
-        "nonecl_dps": 4884224,
-        "player_nonecl_dps": 1632467,
-        "shade_echo_nonecl_dps": 3251757,
+        "ecl_burst_dps": 49584531,
+        "player_ecl_dps": 7093495,
+        "shade_echo_ecl_dps": 42476895,
+        "nonecl_dps": 4804139,
+        "player_nonecl_dps": 1552745,
+        "shade_echo_nonecl_dps": 3251394,
         "ss_player_swings": 1671,
         "ss_final_strikes": 1671,
         "ss_shade_dash_echoes": 5527,
@@ -15814,7 +15814,7 @@
         ]
       },
       "conditional_uptimes": {
-        "biting_frost_uptime": 0.0787,
+        "biting_frost_uptime": 0.0545,
         "chakra_as_uptime": 1.0,
         "chakra_as_uptime_clear": 1.0,
         "chakra_as_uptime_ecl": 1.0,
@@ -15822,7 +15822,7 @@
         "crashing_wave_uptime": 1.0,
         "vile_wounds_uptime": 1.0,
         "echoing_frost_uptime": 0.4194,
-        "echoing_thunder_uptime": 0.6603,
+        "echoing_thunder_uptime": 0.6466,
         "echoing_flames_uptime": 1.0,
         "killer_instinct_uptime": 1.0,
         "killer_instinct_low_life_uptime": 0.0,
@@ -16023,9 +16023,9 @@
         "dominion_tornado_scaled_dps": 1032613.3,
         "void_illusion_dps": 0.0,
         "herald_of_chayula_active": true,
-        "clear_chayula_explosions": 73,
+        "clear_chayula_explosions": 72,
         "clear_damaging_chayula_explosions": 26,
-        "clear_chayula_decay_consumed": 50834.6,
+        "clear_chayula_decay_consumed": 48734.8,
         "despair_enemy_res_pen_pct": 0.0,
         "despair_paid_casts": 0,
         "despair_failed_casts": 0,
@@ -16056,12 +16056,12 @@
         "boss_skill_mode": "shadow_assault",
         "use_wb_glory_battery": true,
         "use_blade_vortex": true,
-        "wrath_boss_dps": 530727.8,
-        "wb_boss_dps": 296198.1,
+        "wrath_boss_dps": 530667.7,
+        "wb_boss_dps": 266345.5,
         "bv_boss_dps": 0.0,
         "bv_mana_per_s": 39.337,
         "bv_clear_blades_created": 6,
-        "bv_clear_share_pct": 16.55,
+        "bv_clear_share_pct": 16.04,
         "ek_se_boss_dps": 0.0,
         "boss_wrath_procs": 187,
         "boss_decay_detonated": 2490357.9,
@@ -16144,7 +16144,7 @@
         "Rapid Attacks II",
         "Heft",
         "Supercritical",
-        "Execute II",
+        "Brutality II",
         "Efficiency II"
       ],
       "hoc_supports": [
@@ -16236,18 +16236,18 @@
         "shock_chance_inc": 0.0,
         "chill_mag_inc": 0.0,
         "freezes_ss": 16,
-        "ecl_burst_dps": 49591220,
+        "ecl_burst_dps": 49584531,
         "opener_ecl_burst_dps": 62161332,
-        "nonecl_boss_dps": 4884224,
-        "sustained_boss_dps": 33867535,
-        "player_boss_dps": 5047280,
-        "shade_echo_boss_dps": 27778800,
-        "volatile_shades_boss_dps": 8842,
-        "player_share_pct": 15.37,
-        "shade_echo_share_pct": 84.6,
+        "nonecl_boss_dps": 4804139,
+        "sustained_boss_dps": 33833337,
+        "player_boss_dps": 5016808,
+        "shade_echo_boss_dps": 27775075,
+        "volatile_shades_boss_dps": 8841,
+        "player_share_pct": 15.29,
+        "shade_echo_share_pct": 84.68,
         "ee_share_pct": 0.0,
         "volatile_shades_share_pct": 0.03,
-        "clear_uncond_dps": 1201277,
+        "clear_uncond_dps": 1240820,
         "ttk_arbiter_5m": 0.89,
         "ttk_uber_22m": 1.51,
         "ttk_uber_22m_empty_start": null,
@@ -16256,34 +16256,34 @@
         "sa_aoe_inc_pct": -50.0
       },
       "clearing": {
-        "clear_score": 419.9669,
-        "expedition_clear_score": 511.2251,
+        "clear_score": 420.9385,
+        "expedition_clear_score": 510.074,
         "clear_skill_mode": "whirling_blades",
         "clear_skill": "Whirling Blades",
         "clear_supports": [
           "Rapid Attacks II",
           "Heft",
           "Supercritical",
-          "Execute II",
+          "Brutality II",
           "Efficiency II"
         ],
         "bon_lv": null,
         "bon_quality": 0,
-        "clear_dps": 1201277,
-        "expedition_clear_dps": 2205424,
-        "expedition_pack_ttk_s": 2.51,
+        "clear_dps": 1240820,
+        "expedition_clear_dps": 2134076,
+        "expedition_pack_ttk_s": 2.594,
         "clear_standard_dps": 1419863,
-        "clear_spread_dps": 1233946,
+        "clear_spread_dps": 1419863,
         "clear_scattered_dps": 958732,
-        "clear_primary_dps": 970660,
+        "clear_primary_dps": 1004272,
         "clear_shade_dps": 0,
         "clear_grasp_dps": 0,
-        "clear_herald_dps": 225041,
+        "clear_herald_dps": 230701,
         "ee_clear_dps": 0,
         "ee_clear_hit": 0,
         "ee_clear_radius_m": 2.1,
-        "raw_uncapped_clear_dps": 2457634,
-        "raw_uncapped_clear_primary_dps": 2053079,
+        "raw_uncapped_clear_dps": 2489006,
+        "raw_uncapped_clear_primary_dps": 2084451,
         "raw_uncapped_clear_shade_dps": 0,
         "raw_uncapped_clear_grasp_dps": 0,
         "raw_uncapped_ee_clear_dps": 0,
@@ -16296,12 +16296,12 @@
         "clear_remnant_collection_prob": 0.0,
         "clear_shade_echoes_fired": 0,
         "clear_shade_echoes_skipped_dead": 0,
-        "clear_swings_per_pack": 1.36,
-        "clear_pack_time_s": 0.658,
-        "clear_pack_ttk_s": 0.658,
-        "clear_mixed_pack_ttk_s": 0.658,
+        "clear_swings_per_pack": 1.3,
+        "clear_pack_time_s": 0.637,
+        "clear_pack_ttk_s": 0.637,
+        "clear_mixed_pack_ttk_s": 0.637,
         "clear_standard_pack_ttk_s": 0.557,
-        "clear_spread_pack_ttk_s": 0.641,
+        "clear_spread_pack_ttk_s": 0.557,
         "clear_scattered_pack_ttk_s": 0.825,
         "ice_events_4packs": {
           "standard": {
@@ -16348,17 +16348,17 @@
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 37,
+            "chayula_explosions": 36,
             "damaging_chayula_explosions": 12,
             "chayula_hits": 12,
-            "chayula_decay_consumed": 26467.214730239306,
+            "chayula_decay_consumed": 24367.41030021755,
             "packs_with_chayula_damage": 4
           }
         },
         "clear_pack_actual_time_s": 0.557,
         "clear_packs_cleared_frac": 1.0,
         "clear_surviving_hp_frac": 0.0,
-        "clear_mana_spend_s": 82.0,
+        "clear_mana_spend_s": 89.2,
         "clear_darkness_remnants_per_pack": 0.0,
         "clear_oneshot_white_prob": 0.0,
         "clear_oneshot_magic_prob": 0.0,
@@ -16366,8 +16366,8 @@
         "clear_pack_kill_magic_prob": 1.0,
         "clear_oneshot_lv82_magic": false,
         "clear_lv82_magic_kill_ratio": 0.0,
-        "clear_rare_pack_dps": 1201277,
-        "clear_mapping_pack_score": 303.76,
+        "clear_rare_pack_dps": 1240820,
+        "clear_mapping_pack_score": 313.76,
         "pack_geometry_sensitivity": {
           "dense": {
             "coord_scale": 0.75,
@@ -16389,10 +16389,10 @@
           },
           "spread": {
             "coord_scale": 1.45,
-            "pack_ttk_s": 0.641,
-            "clear_dps": 1233946,
+            "pack_ttk_s": 0.557,
+            "clear_dps": 1419863,
             "packs_cleared_frac": 1.0,
-            "avg_swings_per_pack": 1.25,
+            "avg_swings_per_pack": 1.0,
             "earned_grasp_explosions_per_pack": 0.0,
             "grasp_overlap_hits_per_pack": 0.0
           },
@@ -16408,24 +16408,24 @@
         },
         "shroud_reset_sensitivity": {
           "break_on_use": {
-            "mixed_clear_dps": 1201277,
-            "mixed_pack_ttk_s": 0.658,
+            "mixed_clear_dps": 1240820,
+            "mixed_pack_ttk_s": 0.637,
             "shroud_casts_4packs_std": 0,
             "shroud_resets_4packs_std": 0,
             "packs_cleared_frac": 1.0,
             "sustain_ok": true
           },
           "non_ambush_only": {
-            "mixed_clear_dps": 1201277,
-            "mixed_pack_ttk_s": 0.658,
+            "mixed_clear_dps": 1240820,
+            "mixed_pack_ttk_s": 0.637,
             "shroud_casts_4packs_std": 0,
             "shroud_resets_4packs_std": 0,
             "packs_cleared_frac": 1.0,
             "sustain_ok": true
           },
           "never": {
-            "mixed_clear_dps": 1201277,
-            "mixed_pack_ttk_s": 0.658,
+            "mixed_clear_dps": 1240820,
+            "mixed_pack_ttk_s": 0.637,
             "shroud_casts_4packs_std": 0,
             "shroud_resets_4packs_std": 0,
             "packs_cleared_frac": 1.0,
@@ -16437,8 +16437,8 @@
           "close_0m": {
             "entry_dist_m": 0.0,
             "measured_dash_m": 0.0,
-            "mixed_clear_dps": 1201277,
-            "mixed_pack_ttk_s": 0.658,
+            "mixed_clear_dps": 1240820,
+            "mixed_pack_ttk_s": 0.637,
             "ambush_dmg_sample": 0,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
@@ -16446,8 +16446,8 @@
           "spaced_2_6m": {
             "entry_dist_m": 2.6,
             "measured_dash_m": 2.2,
-            "mixed_clear_dps": 860237,
-            "mixed_pack_ttk_s": 0.919,
+            "mixed_clear_dps": 880327,
+            "mixed_pack_ttk_s": 0.898,
             "ambush_dmg_sample": 0,
             "momentum_procs_4packs_std": 0,
             "sustain_ok": true
@@ -16526,7 +16526,7 @@
         "boss_oom_events": 0,
         "clear_oom_events": 0,
         "mana_cost_ecl": 423.6,
-        "mana_cost_norm": 87.6,
+        "mana_cost_norm": 92.9,
         "rec_ecl": 555.3,
         "rec_norm": 162.6,
         "min_mana_pct": 72.3,
@@ -16551,7 +16551,7 @@
           "shroud": 4830.0,
           "shadow_assault": 182204.0,
           "shroud_clear": 414.0,
-          "shadow_assault_clear": 2623.0
+          "shadow_assault_clear": 2867.0
         }
       },
       "travel_map": {
@@ -16581,7 +16581,7 @@
         "Rapid Attacks II",
         "Heft",
         "Supercritical",
-        "Execute II",
+        "Brutality II",
         "Efficiency II"
       ],
       "hoc_supports_override": [
@@ -16592,19 +16592,19 @@
         "Chaos Mastery"
       ],
       "fun_comfort_breakdown": {
-        "total": 164.4809,
+        "total": 164.8159,
         "mobility_blink": 32.5229,
-        "clear_feel": 22.8235,
+        "clear_feel": 23.2308,
         "flashy_triggers": 27.5,
         "other_fun": 17.0,
         "comfort_buttons": 5.5,
         "comfort_defense": 0.5856,
         "comfort_sustain": 18.0,
         "criteria_bonus": 36.0,
-        "dps_tiebreak": 4.5489,
-        "boss_ratio": 0.7585,
-        "clear_ratio": 0.9705,
-        "expedition_clear_ratio": 1.0,
+        "dps_tiebreak": 4.4766,
+        "boss_ratio": 0.7577,
+        "clear_ratio": 1.0,
+        "expedition_clear_ratio": 0.9676,
         "passes_floor": true,
         "criteria_met_count": 6,
         "passes_fun_gate": true,
@@ -16642,11 +16642,11 @@
           "shade_swarm_6plus"
         ],
         "metrics": {
-          "boss_dps": 33867535.0,
-          "clear_dps": 1201277.0,
+          "boss_dps": 33833337.0,
+          "clear_dps": 1240820.0,
           "clear_active_buttons": 2,
           "boss_active_buttons": 4,
-          "clear_coverage_score": 0.7353,
+          "clear_coverage_score": 0.7692,
           "herald_active_and_verified": true,
           "flashy_trigger_count": 5,
           "flashy_trigger_sources": [
@@ -16691,7 +16691,7 @@
           "travel_skill_cd_s": 2.871,
           "travel_skill_distance_m": 12.0,
           "periodic_buff_buttons": 1,
-          "expedition_clear_dps": 2205424.0
+          "expedition_clear_dps": 2134076.0
         }
       }
     },
@@ -19151,15 +19151,15 @@
         "winner": {
           "stage": 4,
           "level": 54,
-          "score": 131.8358,
+          "score": 132.5591,
           "boss_dps": 34807,
           "clear_skill_mode": "blade_of_night",
-          "clear_dps": 6955,
-          "clear_time_6packs_s": 25.68,
+          "clear_dps": 7239,
+          "clear_time_6packs_s": 24.67,
           "clear_earned_grasps": 48,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 7605,
-          "clear_tough_pack_time_s": 29.57,
+          "clear_tough_pack_dps": 7442,
+          "clear_tough_pack_time_s": 30.22,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
           "pool": 1566,
@@ -19168,7 +19168,7 @@
           "evasion": 1398,
           "mana": 664,
           "sa_cost": 13.0,
-          "bon_cost": 23.0,
+          "bon_cost": 28.0,
           "mana_rec_s": 74.4,
           "mana_spend_s": 45.8,
           "boss_leech_mps": 0.0,
@@ -19186,7 +19186,7 @@
             "despair": 15,
             "dreamers_wrath": 36,
             "shroud_clear": 6,
-            "blade_of_night_clear": 18
+            "blade_of_night_clear": 12
           },
           "failed_casts": {},
           "spirit": {
@@ -19210,8 +19210,8 @@
           "bon_supports": [
             "Magnified Area II",
             "Chaos Attunement",
-            "Cold Attunement",
-            "Rapid Attacks II"
+            "Brutality II",
+            "Heavy Swing"
           ],
           "dagger_base": "Parrying Dagger",
           "weapon_style": "phys",
@@ -19242,7 +19242,7 @@
             "chayula_explosions": 48,
             "damaging_chayula_explosions": 0,
             "chayula_hits": 0,
-            "chayula_decay_consumed": 10035.0,
+            "chayula_decay_consumed": 8100.0,
             "packs_with_chayula_damage": 0
           },
           "tough_pack_herald_events": {
@@ -19262,8 +19262,8 @@
             "blood_hits": 0,
             "chayula_explosions": 20,
             "damaging_chayula_explosions": 16,
-            "chayula_hits": 40,
-            "chayula_decay_consumed": 7695.0,
+            "chayula_hits": 39,
+            "chayula_decay_consumed": 6885.0,
             "packs_with_chayula_damage": 0
           },
           "use_wind_dancer": true,
@@ -19312,38 +19312,38 @@
               "close_0m": {
                 "entry_dist_m": 0.0,
                 "measured_dash_m": 0.0,
-                "clear_dps": 7637,
-                "clear_time_6packs_s": 23.38,
+                "clear_dps": 7911,
+                "clear_time_6packs_s": 22.57,
                 "momentum_procs": 0,
                 "packs_failed": 0
               },
               "spaced_3_2m": {
                 "entry_dist_m": 3.2,
                 "measured_dash_m": 2.8,
-                "clear_dps": 7637,
-                "clear_time_6packs_s": 23.38,
+                "clear_dps": 7911,
+                "clear_time_6packs_s": 22.57,
                 "momentum_procs": 0,
                 "packs_failed": 0
               }
             },
             "shroud_reset_sensitivity": {
               "break_on_use": {
-                "clear_dps": 7637,
-                "clear_time_6packs_s": 23.38,
+                "clear_dps": 7911,
+                "clear_time_6packs_s": 22.57,
                 "shroud_casts": 6,
                 "shroud_resets": 5,
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 7637,
-                "clear_time_6packs_s": 23.38,
+                "clear_dps": 7911,
+                "clear_time_6packs_s": 22.57,
                 "shroud_casts": 6,
                 "shroud_resets": 5,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 8082,
-                "clear_time_6packs_s": 22.1,
+                "clear_dps": 7896,
+                "clear_time_6packs_s": 22.62,
                 "shroud_casts": 3,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -19383,9 +19383,9 @@
             "56045": "int",
             "61196": "str"
           },
-          "clear_standard_dps": 7637,
-          "clear_spread_dps": 7637,
-          "clear_scattered_dps": 5486,
+          "clear_standard_dps": 7911,
+          "clear_spread_dps": 7911,
+          "clear_scattered_dps": 5768,
           "tough_packs_with_grasp_damage": 4,
           "ev_chance_pct": 31.0,
           "shroud_cost": 9.0,
@@ -19394,7 +19394,7 @@
           "bv_cost_s": 0.0,
           "boss_oom_60s": 0,
           "boss_min_mana_pct": 92.9,
-          "clear_min_mana_pct": 95.5,
+          "clear_min_mana_pct": 95.2,
           "herald_lv": 13,
           "tough_pack_2x_herald_events": {
             "shatters": 0,
@@ -19411,10 +19411,10 @@
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 27,
-            "damaging_chayula_explosions": 23,
-            "chayula_hits": 49,
-            "chayula_decay_consumed": 15300.0,
+            "chayula_explosions": 26,
+            "damaging_chayula_explosions": 22,
+            "chayula_hits": 52,
+            "chayula_decay_consumed": 13635.0,
             "packs_with_chayula_damage": 0,
             "sustained": true,
             "packs_with_grasp_damage": 4,
@@ -19429,7 +19429,7 @@
             "str": 40,
             "dex": 85,
             "int": 115,
-            "req_s": 20,
+            "req_s": 30,
             "req_d": 82,
             "req_i": 92
           },
@@ -19507,22 +19507,22 @@
           "passes_campaign_herald_gate": true,
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 8082,
-              "clear_time_6packs_s": 22.1,
+              "clear_dps": 7896,
+              "clear_time_6packs_s": 22.62,
               "shroud_casts": 3,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -19532,16 +19532,16 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 7637,
-              "clear_time_6packs_s": 23.38,
+              "clear_dps": 7911,
+              "clear_time_6packs_s": 22.57,
               "momentum_procs": 0,
               "packs_failed": 0
             }
@@ -20046,15 +20046,15 @@
         "winner": {
           "stage": 5,
           "level": 60,
-          "score": 112.9565,
+          "score": 113.636,
           "boss_dps": 51284,
           "clear_skill_mode": "blade_of_night",
-          "clear_dps": 10075,
-          "clear_time_6packs_s": 25.91,
-          "clear_earned_grasps": 48,
+          "clear_dps": 10114,
+          "clear_time_6packs_s": 25.81,
+          "clear_earned_grasps": 36,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 11327,
-          "clear_tough_pack_time_s": 29.02,
+          "clear_tough_pack_dps": 12311,
+          "clear_tough_pack_time_s": 26.7,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
           "pool": 1845,
@@ -20063,7 +20063,7 @@
           "evasion": 1746,
           "mana": 776,
           "sa_cost": 18.0,
-          "bon_cost": 38.0,
+          "bon_cost": 29.0,
           "mana_rec_s": 93.4,
           "mana_spend_s": 60.6,
           "boss_leech_mps": 0.0,
@@ -20104,9 +20104,9 @@
           "bon_lv": 14,
           "bon_supports": [
             "Magnified Area II",
-            "Close Combat II",
+            "Rapid Attacks II",
             "Chaos Attunement",
-            "Heft"
+            "Execute II"
           ],
           "dagger_base": "Parrying Dagger",
           "weapon_style": "phys",
@@ -20129,15 +20129,15 @@
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
-            "packs_with_herald_damage": 0,
+            "packs_with_herald_damage": 6,
             "thunder_bolts": 0.0,
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 48,
-            "damaging_chayula_explosions": 0,
-            "chayula_hits": 0,
-            "chayula_decay_consumed": 15132.780000000002,
+            "chayula_explosions": 36,
+            "damaging_chayula_explosions": 12,
+            "chayula_hits": 12,
+            "chayula_decay_consumed": 9771.839999999997,
             "packs_with_chayula_damage": 0
           },
           "tough_pack_herald_events": {
@@ -20155,10 +20155,10 @@
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 20,
-            "damaging_chayula_explosions": 16,
-            "chayula_hits": 40,
-            "chayula_decay_consumed": 11196.899999999998,
+            "chayula_explosions": 26,
+            "damaging_chayula_explosions": 22,
+            "chayula_hits": 46,
+            "chayula_decay_consumed": 13639.859999999999,
             "packs_with_chayula_damage": 0
           },
           "use_wind_dancer": true,
@@ -20207,38 +20207,38 @@
               "close_0m": {
                 "entry_dist_m": 0.0,
                 "measured_dash_m": 0.0,
-                "clear_dps": 11138,
-                "clear_time_6packs_s": 23.44,
+                "clear_dps": 11419,
+                "clear_time_6packs_s": 22.86,
                 "momentum_procs": 0,
                 "packs_failed": 0
               },
               "spaced_3_2m": {
                 "entry_dist_m": 3.2,
                 "measured_dash_m": 2.8,
-                "clear_dps": 11138,
-                "clear_time_6packs_s": 23.44,
+                "clear_dps": 11419,
+                "clear_time_6packs_s": 22.86,
                 "momentum_procs": 0,
                 "packs_failed": 0
               }
             },
             "shroud_reset_sensitivity": {
               "break_on_use": {
-                "clear_dps": 11138,
-                "clear_time_6packs_s": 23.44,
+                "clear_dps": 11419,
+                "clear_time_6packs_s": 22.86,
                 "shroud_casts": 6,
                 "shroud_resets": 5,
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 11138,
-                "clear_time_6packs_s": 23.44,
+                "clear_dps": 11419,
+                "clear_time_6packs_s": 22.86,
                 "shroud_casts": 6,
                 "shroud_resets": 5,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 11748,
-                "clear_time_6packs_s": 22.22,
+                "clear_dps": 11507,
+                "clear_time_6packs_s": 22.69,
                 "shroud_casts": 3,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -20278,9 +20278,9 @@
             "56045": "int",
             "61196": "str"
           },
-          "clear_standard_dps": 11138,
-          "clear_spread_dps": 11138,
-          "clear_scattered_dps": 7833,
+          "clear_standard_dps": 11419,
+          "clear_spread_dps": 11419,
+          "clear_scattered_dps": 7533,
           "tough_packs_with_grasp_damage": 4,
           "ev_chance_pct": 31.0,
           "shroud_cost": 9.0,
@@ -20289,7 +20289,7 @@
           "bv_cost_s": 0.0,
           "boss_oom_60s": 0,
           "boss_min_mana_pct": 93.6,
-          "clear_min_mana_pct": 92.0,
+          "clear_min_mana_pct": 94.7,
           "herald_lv": 14,
           "tough_pack_2x_herald_events": {
             "shatters": 0,
@@ -20309,7 +20309,7 @@
             "chayula_explosions": 26,
             "damaging_chayula_explosions": 22,
             "chayula_hits": 48,
-            "chayula_decay_consumed": 21986.639999999996,
+            "chayula_decay_consumed": 23886.72,
             "packs_with_chayula_damage": 0,
             "sustained": true,
             "packs_with_grasp_damage": 4,
@@ -20412,22 +20412,22 @@
           "passes_campaign_herald_gate": true,
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "shroud_casts": 6,
               "shroud_resets": 5,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 11748,
-              "clear_time_6packs_s": 22.22,
+              "clear_dps": 11507,
+              "clear_time_6packs_s": 22.69,
               "shroud_casts": 3,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -20437,16 +20437,16 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 11138,
-              "clear_time_6packs_s": 23.44,
+              "clear_dps": 11419,
+              "clear_time_6packs_s": 22.86,
               "momentum_procs": 0,
               "packs_failed": 0
             }
@@ -20900,15 +20900,15 @@
         "winner": {
           "stage": 6,
           "level": 65,
-          "score": 106.5704,
+          "score": 106.5725,
           "boss_dps": 82479,
           "clear_skill_mode": "blade_of_night",
-          "clear_dps": 13440,
-          "clear_time_6packs_s": 26.34,
-          "clear_earned_grasps": 37,
+          "clear_dps": 13513,
+          "clear_time_6packs_s": 26.19,
+          "clear_earned_grasps": 48,
           "clear_packs_failed": 0,
-          "clear_tough_pack_dps": 16924,
-          "clear_tough_pack_time_s": 26.34,
+          "clear_tough_pack_dps": 16714,
+          "clear_tough_pack_time_s": 26.67,
           "clear_tough_pack_oom": 0,
           "clear_tough_pack_failed": 0,
           "pool": 2193,
@@ -20935,7 +20935,7 @@
             "despair": 14,
             "dreamers_wrath": 37,
             "shroud_clear": 6,
-            "blade_of_night_clear": 19
+            "blade_of_night_clear": 18
           },
           "failed_casts": {},
           "spirit": {
@@ -20962,7 +20962,7 @@
             "Magnified Area II",
             "Execute II",
             "Chaos Attunement",
-            "Rapid Attacks II"
+            "Cold Attunement"
           ],
           "dagger_base": "Phantom Kris",
           "weapon_style": "phys",
@@ -20985,15 +20985,15 @@
             "ash_overkills": 0,
             "damaging_ash_explosions": 0,
             "ash_hits": 0,
-            "packs_with_herald_damage": 6,
+            "packs_with_herald_damage": 0,
             "thunder_bolts": 0.0,
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 37,
-            "damaging_chayula_explosions": 11,
-            "chayula_hits": 11,
-            "chayula_decay_consumed": 14238.840000000006,
+            "chayula_explosions": 48,
+            "damaging_chayula_explosions": 0,
+            "chayula_hits": 0,
+            "chayula_decay_consumed": 21225.59999999999,
             "packs_with_chayula_damage": 0
           },
           "tough_pack_herald_events": {
@@ -21014,7 +21014,7 @@
             "chayula_explosions": 28,
             "damaging_chayula_explosions": 24,
             "chayula_hits": 48,
-            "chayula_decay_consumed": 18837.720000000005,
+            "chayula_decay_consumed": 17776.44000000001,
             "packs_with_chayula_damage": 0
           },
           "use_wind_dancer": true,
@@ -21063,38 +21063,38 @@
               "close_0m": {
                 "entry_dist_m": 0.0,
                 "measured_dash_m": 0.0,
-                "clear_dps": 15546,
-                "clear_time_6packs_s": 22.77,
+                "clear_dps": 15315,
+                "clear_time_6packs_s": 23.11,
                 "momentum_procs": 0,
                 "packs_failed": 0
               },
               "spaced_3_2m": {
                 "entry_dist_m": 3.2,
                 "measured_dash_m": 2.8,
-                "clear_dps": 15546,
-                "clear_time_6packs_s": 22.77,
+                "clear_dps": 15315,
+                "clear_time_6packs_s": 23.11,
                 "momentum_procs": 0,
                 "packs_failed": 0
               }
             },
             "shroud_reset_sensitivity": {
               "break_on_use": {
-                "clear_dps": 15546,
-                "clear_time_6packs_s": 22.77,
+                "clear_dps": 15315,
+                "clear_time_6packs_s": 23.11,
                 "shroud_casts": 6,
                 "shroud_resets": 6,
                 "packs_failed": 0
               },
               "non_ambush_only": {
-                "clear_dps": 15546,
-                "clear_time_6packs_s": 22.77,
+                "clear_dps": 15315,
+                "clear_time_6packs_s": 23.11,
                 "shroud_casts": 6,
                 "shroud_resets": 6,
                 "packs_failed": 0
               },
               "never": {
-                "clear_dps": 15713,
-                "clear_time_6packs_s": 22.53,
+                "clear_dps": 15378,
+                "clear_time_6packs_s": 23.02,
                 "shroud_casts": 2,
                 "shroud_resets": 0,
                 "packs_failed": 0
@@ -21134,9 +21134,9 @@
             "56045": "int",
             "61196": "str"
           },
-          "clear_standard_dps": 15546,
-          "clear_spread_dps": 15546,
-          "clear_scattered_dps": 9557,
+          "clear_standard_dps": 15315,
+          "clear_spread_dps": 15315,
+          "clear_scattered_dps": 9987,
           "tough_packs_with_grasp_damage": 4,
           "ev_chance_pct": 30.0,
           "shroud_cost": 6.0,
@@ -21145,7 +21145,7 @@
           "bv_cost_s": 0.0,
           "boss_oom_60s": 0,
           "boss_min_mana_pct": 92.9,
-          "clear_min_mana_pct": 92.8,
+          "clear_min_mana_pct": 94.5,
           "herald_lv": 15,
           "tough_pack_2x_herald_events": {
             "shatters": 0,
@@ -21162,10 +21162,10 @@
             "blood_explosions": 0,
             "damaging_blood_explosions": 0,
             "blood_hits": 0,
-            "chayula_explosions": 26,
-            "damaging_chayula_explosions": 22,
+            "chayula_explosions": 22,
+            "damaging_chayula_explosions": 18,
             "chayula_hits": 48,
-            "chayula_decay_consumed": 33341.880000000005,
+            "chayula_decay_consumed": 27504.84000000001,
             "packs_with_chayula_damage": 0,
             "sustained": true,
             "packs_with_grasp_damage": 4,
@@ -21277,22 +21277,22 @@
           "passes_campaign_herald_gate": true,
           "shroud_reset_sensitivity": {
             "break_on_use": {
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "shroud_casts": 6,
               "shroud_resets": 6,
               "packs_failed": 0
             },
             "non_ambush_only": {
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "shroud_casts": 6,
               "shroud_resets": 6,
               "packs_failed": 0
             },
             "never": {
-              "clear_dps": 15713,
-              "clear_time_6packs_s": 22.53,
+              "clear_dps": 15378,
+              "clear_time_6packs_s": 23.02,
               "shroud_casts": 2,
               "shroud_resets": 0,
               "packs_failed": 0
@@ -21302,16 +21302,16 @@
             "close_0m": {
               "entry_dist_m": 0.0,
               "measured_dash_m": 0.0,
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "momentum_procs": 0,
               "packs_failed": 0
             },
             "spaced_3_2m": {
               "entry_dist_m": 3.2,
               "measured_dash_m": 2.8,
-              "clear_dps": 15546,
-              "clear_time_6packs_s": 22.77,
+              "clear_dps": 15315,
+              "clear_time_6packs_s": 23.11,
               "momentum_procs": 0,
               "packs_failed": 0
             }
@@ -21844,14 +21844,14 @@
             "finalized_ok": true,
             "failure_reason": null,
             "steady_no_flask_acts_ok": 6,
-            "total_act1_to_act6_score": 982.4704,
+            "total_act1_to_act6_score": 983.8753,
             "per_act_scores": {
               "act_1": 248.263,
               "act_2": 225.7606,
               "act_3": 157.0841,
-              "act_4": 131.8358,
-              "act_5": 112.9565,
-              "act_6": 106.5704
+              "act_4": 132.5591,
+              "act_5": 113.636,
+              "act_6": 106.5725
             },
             "single_support_swap_upgrades": [
               {
@@ -28391,7 +28391,7 @@
           }
         },
         "winner_tag": "best_overall_4sock",
-        "winner_score": 1510.0179,
+        "winner_score": 1510.0379,
         "winner_sockets": 3,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -34376,7 +34376,7 @@
           }
         },
         "fun_comfort_breakdown": {
-          "total": 128.4225,
+          "total": 128.4276,
           "mobility_blink": 15.7692,
           "clear_feel": 23.2308,
           "flashy_triggers": 29.6667,
@@ -34385,8 +34385,8 @@
           "comfort_defense": 0.5965,
           "comfort_sustain": 18.0,
           "criteria_bonus": 30.0,
-          "dps_tiebreak": 5.6594,
-          "boss_ratio": 0.8646,
+          "dps_tiebreak": 5.6644,
+          "boss_ratio": 0.8651,
           "clear_ratio": 0.966,
           "expedition_clear_ratio": 1.0,
           "passes_floor": true,
@@ -34419,7 +34419,7 @@
           ],
           "verified_other_fun_sources": [],
           "metrics": {
-            "boss_dps": 22250678.0,
+            "boss_dps": 22263409.0,
             "clear_dps": 1105298.0,
             "clear_active_buttons": 2,
             "boss_active_buttons": 4,
@@ -67051,7 +67051,7 @@
           }
         },
         "winner_tag": "ci_pure_es",
-        "winner_score": 1538.6124,
+        "winner_score": 1538.3977,
         "winner_sockets": 4,
         "winner_special_variant": null,
         "socket_count_comparison": {
@@ -71747,7 +71747,7 @@
         "damage_optimum_ref": {
           "stage": "chase",
           "boss_dps": 44651790,
-          "clear_dps": 1237747,
+          "clear_dps": 1240820,
           "expedition_clear_dps": 2205424,
           "boss_metric": "sustained_boss_dps",
           "clear_metric": "clear_dps",
@@ -73560,19 +73560,19 @@
           }
         },
         "fun_comfort_breakdown": {
-          "total": 164.4809,
+          "total": 164.8159,
           "mobility_blink": 32.5229,
-          "clear_feel": 22.8235,
+          "clear_feel": 23.2308,
           "flashy_triggers": 27.5,
           "other_fun": 17.0,
           "comfort_buttons": 5.5,
           "comfort_defense": 0.5856,
           "comfort_sustain": 18.0,
           "criteria_bonus": 36.0,
-          "dps_tiebreak": 4.5489,
-          "boss_ratio": 0.7585,
-          "clear_ratio": 0.9705,
-          "expedition_clear_ratio": 1.0,
+          "dps_tiebreak": 4.4766,
+          "boss_ratio": 0.7577,
+          "clear_ratio": 1.0,
+          "expedition_clear_ratio": 0.9676,
           "passes_floor": true,
           "criteria_met_count": 6,
           "passes_fun_gate": true,
@@ -73610,11 +73610,11 @@
             "shade_swarm_6plus"
           ],
           "metrics": {
-            "boss_dps": 33867535.0,
-            "clear_dps": 1201277.0,
+            "boss_dps": 33833337.0,
+            "clear_dps": 1240820.0,
             "clear_active_buttons": 2,
             "boss_active_buttons": 4,
-            "clear_coverage_score": 0.7353,
+            "clear_coverage_score": 0.7692,
             "herald_active_and_verified": true,
             "flashy_trigger_count": 5,
             "flashy_trigger_sources": [
@@ -73659,7 +73659,7 @@
             "travel_skill_cd_s": 2.871,
             "travel_skill_distance_m": 12.0,
             "periodic_buff_buttons": 1,
-            "expedition_clear_dps": 2205424.0
+            "expedition_clear_dps": 2134076.0
           }
         },
         "fun_comfort_runner_ups": {
@@ -120426,14 +120426,14 @@
             "finalized_ok": true,
             "failure_reason": null,
             "steady_no_flask_acts_ok": 6,
-            "total_act1_to_act6_score": 982.4704,
+            "total_act1_to_act6_score": 983.8753,
             "per_act_scores": {
               "act_1": 248.263,
               "act_2": 225.7606,
               "act_3": 157.0841,
-              "act_4": 131.8358,
-              "act_5": 112.9565,
-              "act_6": 106.5704
+              "act_4": 132.5591,
+              "act_5": 113.636,
+              "act_6": 106.5725
             },
             "single_support_swap_upgrades": [
               {
@@ -121482,7 +121482,7 @@
     }
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "bb99c07ec6e47a73564f5a69604934dfdb1d9aca30bd9d37b11dc05c98da1f37",
+    "gameplay_sha256": "51e51a730cfac451bd58ca1c1656e9a44afdcdd1ad3f6f608bb732597d94151c",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",

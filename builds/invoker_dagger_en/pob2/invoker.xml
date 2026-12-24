@@ -1,8 +1,8 @@
 <PathOfBuilding2>
   <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Acolyte of Chayula" mainSocketGroup="1" viewMode="TREE">
-    <PlayerStat stat="TotalDPS" value="33867535" />
-    <PlayerStat stat="CombinedDPS" value="49591220" />
-    <PlayerStat stat="FullDPS" value="33867535" />
+    <PlayerStat stat="TotalDPS" value="33833337" />
+    <PlayerStat stat="CombinedDPS" value="49584531" />
+    <PlayerStat stat="FullDPS" value="33833337" />
     <PlayerStat stat="Life" value="1" />
     <PlayerStat stat="EnergyShield" value="7066" />
     <PlayerStat stat="Mana" value="1083" />
@@ -138,8 +138,8 @@
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="13" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Heavy Swing" gemId="Metadata/Items/Gems/SupportGemHeavySwing" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="0" enabled="true" />
@@ -187,9 +187,9 @@
       <Skill enabled="true" mainActiveSkill="1" label="Blade of Night" set1="true" set2="true">
         <Gem nameSpec="Blade of Night" gemId="Metadata/Items/Gems/SkillGemBladeOfNight" level="14" quality="0" enabled="true" />
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="14" quality="0" enabled="true" />
@@ -242,7 +242,7 @@
         <Gem nameSpec="Magnified Area II" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="15" quality="0" enabled="true" />
@@ -497,7 +497,7 @@
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Heft" gemId="Metadata/Items/Gem/SupportGemHeft" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Supercritical" gemId="Metadata/Items/Gems/SupportGemSupercritical" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Brutality II" gemId="Metadata/Items/Gems/SupportGemBrutalityTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Blade Vortex" set1="true" set2="false">

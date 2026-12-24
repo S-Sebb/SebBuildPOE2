@@ -613,6 +613,7 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
             "utility_gem_lv_cap": 20,
             "sa_supports_override": list(_wb_sa),
             "supports_list": list(_wb_sa),
+            "wb_supports_override": ["Rapid Attacks II", "Close Combat II", "Brutality II", "Heft", "Efficiency II"],
         },
     )
     wb_coc = fcs._apply_patch(wb_base, {"meta_trigger_mode": "coc_comet"})

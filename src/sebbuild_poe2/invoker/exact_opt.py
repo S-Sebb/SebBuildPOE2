@@ -603,23 +603,54 @@ def _eval_campaign_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[st
     cc_dict: dict[str, str] | None = job.get("campaign_choices")
     require_steady_no_flask: bool = bool(job.get("require_steady_no_flask", False))
     base_set = set(job["base_nodes"])
+    c_nodes_all: dict[int, list[str]] | None = job.get("c_nodes_all")
+    c_meta_all: dict[str, dict[str, Any]] | None = job.get("c_meta_all")
     out: list[tuple[float, dict[str, Any]] | None] = []
     for cand_nodes in job["nodes_list"]:
         if core_scoring.find_banned_playfeel_keystones(cand_nodes):
             out.append(None)
             continue
-        sym = base_set.symmetric_difference(cand_nodes)
+        c_set = set(cand_nodes)
+        sym = base_set.symmetric_difference(c_set)
         touches_attr = bool(sym & v10.ATTR_NODES) or any(
             any((v7sim.V7_NODE_STATS.get(n) or {}).get(k) for k in ("str", "dex", "int")) for n in sym
         )
+        tm_use = tmap_stage
+        added_attrs = (c_set - base_set) & v10.ATTR_NODES
+        if added_attrs and c_nodes_all is not None and c_meta_all is not None:
+            tr_nodes = {i: (list(cand_nodes) if i == stage_num else list(nl)) for i, nl in c_nodes_all.items()}
+            try:
+                tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(c_meta_all)
+                tm_use = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs)
+            except (AssertionError, KeyError, RuntimeError, ValueError):
+                tm_use = dict(tmap_stage)
+                rem_attrs = sorted((base_set - c_set) & v10.ATTR_NODES, key=int)
+                fallback_attr = tmap_stage.get(rem_attrs[0], "int") if rem_attrs else "int"
+                for na in added_attrs:
+                    tm_use[na] = fallback_attr
         rc = inv_opt.replay_campaign_clear(
             stage_num,
             sm,
             cand_nodes,
-            tmap_stage,
+            tm_use,
             karui_lesson,
             campaign_choices=cc_dict,
         )
+        if rc is None and touches_attr and c_nodes_all is not None and c_meta_all is not None and tm_use is tmap_stage:
+            tr_nodes = {i: (list(cand_nodes) if i == stage_num else list(nl)) for i, nl in c_nodes_all.items()}
+            try:
+                tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(c_meta_all)
+                tm_replan = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs)
+                rc = inv_opt.replay_campaign_clear(
+                    stage_num,
+                    sm,
+                    cand_nodes,
+                    tm_replan,
+                    karui_lesson,
+                    campaign_choices=cc_dict,
+                )
+            except (AssertionError, KeyError, RuntimeError, ValueError):
+                rc = None
         if rc is None:
             out.append(None)
             continue
@@ -631,6 +662,69 @@ def _eval_campaign_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[st
                 float(rc["score"]),
                 {
                     "touches_attr": touches_attr,
+                    "boss_dps": int(rc["boss_dps"]),
+                    "clear_dps": int(rc["clear_dps"]),
+                    "pool": int(rc["pool"]),
+                },
+            )
+        )
+    return out
+
+
+def _eval_campaign_supports_chunk(job: dict[str, Any]) -> list[tuple[float, dict[str, Any]] | None]:
+    """Evaluate a chunk of campaign support-gem tuples (SA or BoN) for Act ``stage_num`` inside a worker process."""
+    stage_num: int = int(job["stage_num"])
+    sk = str(stage_num)
+    field: str = str(job["field"])  # "sa_supports" or "bon_supports"
+    sm: dict[str, Any] = job["sm"]
+    tmap_stage: dict[str, str] = job["tmap_stage"]
+    karui_lesson: str = str(job["karui_lesson"])
+    cc_dict: dict[str, str] | None = job.get("campaign_choices")
+    require_steady_no_flask: bool = bool(job.get("require_steady_no_flask", False))
+    c_nodes_all: dict[int, list[str]] = job["c_nodes_all"]
+    c_meta_all: dict[str, dict[str, Any]] = job["c_meta_all"]
+    cur_nodes = c_nodes_all[stage_num]
+    out: list[tuple[float, dict[str, Any]] | None] = []
+    for sups in job["supports_list"]:
+        sups_l = list(sups)
+        sm_tr = {**sm, field: sups_l}
+        rc = inv_opt.replay_campaign_clear(
+            stage_num,
+            sm_tr,
+            cur_nodes,
+            tmap_stage,
+            karui_lesson,
+            campaign_choices=cc_dict,
+        )
+        used_replan = False
+        if rc is None:
+            # Support attribute requirement may require re-planning campaign travel map
+            tr_meta = {k: (sm_tr if k == sk else v) for k, v in c_meta_all.items()}
+            try:
+                tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(tr_meta)
+                tm_try = inv_b._plan_campaign_travel(c_nodes_all, tr_reqs, tr_gattrs)
+                rc = inv_opt.replay_campaign_clear(
+                    stage_num,
+                    sm_tr,
+                    cur_nodes,
+                    tm_try,
+                    karui_lesson,
+                    campaign_choices=cc_dict,
+                )
+                used_replan = True
+            except (AssertionError, KeyError, RuntimeError, ValueError):
+                rc = None
+        if rc is None:
+            out.append(None)
+            continue
+        if require_steady_no_flask and not rc.get("steady_no_flask_sustain_ok", False):
+            out.append(None)
+            continue
+        out.append(
+            (
+                float(rc["score"]),
+                {
+                    "used_replan": used_replan,
                     "boss_dps": int(rc["boss_dps"]),
                     "clear_dps": int(rc["clear_dps"]),
                     "pool": int(rc["pool"]),
@@ -1222,6 +1316,93 @@ def polish_endgame_stage_exact_parallel(
                     outer_changed = True
                     total_changed = True
 
+            # Exhaustive reconnecting bridge 1-for-1 passive swap sweep (covers articulation nodes u where
+            # adding v reconnects `(alloc - {u}) | {v}`, which non-articulation-only sweeps skip!).
+            for _br_round in range(12):
+                rec_br = copy.deepcopy(pack[t])
+                br_base_nodes = list(rec_br.get("jewel_base_nodes") or rec_br["nodes"])
+                br_disc_nodes = list(rec_br.get("disconnected_nodes") or ())
+                br_cur_set = set(br_base_nodes)
+                br_socks = {n for n in br_cur_set if n in v10.JEWEL_NODES}
+                br_req = set(br_socks)
+                if "56349" in br_cur_set:
+                    br_req.add("56349")
+                br_an = v7sim._resolve_anoint_nid(rec_br.get("amulet_anoint"))
+                br_forb = (
+                    set(br_disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({br_an} if br_an else set())
+                )
+                br_pairs = _legal_endgame_1for1_candidates(br_cur_set, br_req, br_forb, bridges_only=True)
+                if not br_pairs:
+                    break
+                br_base_ver = _verify_full_endgame_candidate(
+                    pack,
+                    t,
+                    rec_br,
+                    tmaps,
+                    eff_ref,
+                    early_ceil_div=ceils["early"],
+                    mid_ceil_div=ceils["mid"],
+                    late_ceil_div=ceils["late"],
+                )
+                if br_base_ver is None:
+                    break
+                br_base_obj = br_base_ver[0]
+                br_evals = _parallel_map_chunks(
+                    ex,
+                    _eval_endgame_nodes_chunk,
+                    [p[2] for p in br_pairs],
+                    lambda nl, _rc=rec_br, _tm=tmaps[st_i], _cb=check_budget, _ceils=ceils, _a6=a6_set, _a6a=a6_asc_rem, _ea=e_all_set, _ma=m_all_set, _ema=em_asc_rem: {
+                        "tier": t,
+                        "rec": _rc,
+                        "tmap_base": _tm,
+                        "fun_ref": ref_dict,
+                        "check_budget": _cb,
+                        "early_ceil_div": _ceils["early"],
+                        "mid_ceil_div": _ceils["mid"],
+                        "late_ceil_div": _ceils["late"],
+                        "a6_set": _a6,
+                        "a6_asc_rem": _a6a,
+                        "e_all_set": _ea,
+                        "m_all_set": _ma,
+                        "em_asc_rem": _ema,
+                        "nodes_list": nl,
+                    },
+                    workers=eff_workers,
+                )
+                br_ranked = [
+                    (float(ev[0]), p[2])
+                    for p, ev in zip(br_pairs, br_evals, strict=True)
+                    if ev is not None and float(ev[0]) > br_base_obj + tol
+                ]
+                br_ranked.sort(key=lambda x: (-x[0], x[1]))
+                adopted_br = False
+                for _cand_sc, cand_nl in br_ranked[:12]:
+                    cand_rec = copy.deepcopy(rec_br)
+                    cand_rec["jewel_base_nodes"] = list(cand_nl)
+                    cand_rec["nodes"] = sorted(set(cand_nl) | set(br_disc_nodes), key=int)
+                    ver = _verify_full_endgame_candidate(
+                        pack,
+                        t,
+                        cand_rec,
+                        tmaps,
+                        eff_ref,
+                        early_ceil_div=ceils["early"],
+                        mid_ceil_div=ceils["mid"],
+                        late_ceil_div=ceils["late"],
+                    )
+                    if ver is not None and ver[0] > br_base_obj + tol:
+                        _, r_full, new_tmaps = ver
+                        inv_opt._sync_endgame_record_metrics(cand_rec, r_full, t, travel_map=new_tmaps[st_i])
+                        pack[t] = cand_rec
+                        tmaps = new_tmaps
+                        total_1for1 += 1
+                        outer_changed = True
+                        total_changed = True
+                        adopted_br = True
+                        break
+                if not adopted_br:
+                    break
+
             # Now run exact 2-swap support optimization on all active primary skills
             sup_changed, sup_summary = optimize_monk_supports_2swap(
                 pack,
@@ -1278,12 +1459,138 @@ def _non_articulation_nodes_local(nodes: set[str], root: str) -> list[str]:
     return out
 
 
+def _reconnecting_bridge_swaps(
+    nodes: set[str],
+    root: str,
+    *,
+    req_set: set[str],
+    forb_set: set[str],
+    allowed_add_pool: set[str] | None = None,
+) -> list[tuple[str, str]]:
+    """Enumerate ALL reconnecting bridge 1-for-1 swaps ``(u, v)`` where ``u`` is an articulation node.
+
+    Removing an articulation node ``u`` splits ``(nodes | {root}) - {u}`` into ``C_root`` plus one or more
+    disconnected components ``D_1, ..., D_m``. Adding ``v not in (nodes | {root})`` reconnects the tree
+    if and only if ``v`` is adjacent to ``C_root`` AND to EVERY disconnected component ``D_j``.
+    """
+    full = nodes | {root}
+    out: list[tuple[str, str]] = []
+    for u in sorted(nodes - req_set, key=int):
+        rem = full - {u}
+        # BFS from root to find C_root
+        c_root = {root}
+        stack = [root]
+        while stack:
+            x = stack.pop()
+            for nb in v10.ADJ.get(x, ()):
+                if nb in rem and nb not in c_root:
+                    c_root.add(nb)
+                    stack.append(nb)
+        if len(c_root) == len(rem):
+            continue  # non-articulation node (handled separately)
+
+        # Partition remaining nodes into disconnected components D_1..D_m
+        unvisited = rem - c_root
+        comps: list[set[str]] = [c_root]
+        while unvisited:
+            seed = next(iter(unvisited))
+            comp = {seed}
+            st = [seed]
+            while st:
+                x = st.pop()
+                for nb in v10.ADJ.get(x, ()):
+                    if nb in unvisited and nb not in comp:
+                        comp.add(nb)
+                        st.append(nb)
+            comps.append(comp)
+            unvisited -= comp
+
+        # Candidate v must be outside `full` and adjacent to EVERY component in `comps`
+        cand_v: set[str] | None = None
+        for comp in comps:
+            nbs = {nb for x in comp for nb in v10.ADJ.get(x, ()) if nb not in full}
+            cand_v = nbs if cand_v is None else (cand_v & nbs)
+            if not cand_v:
+                break
+        if not cand_v:
+            continue
+
+        for v in sorted(cand_v, key=int):
+            if v in forb_set or v in v10.JEWEL_NODES:
+                continue
+            if allowed_add_pool is not None:
+                if v not in allowed_add_pool:
+                    continue
+            else:
+                nd = v10.RAW_NODES.get(v) or {}
+                if not nd.get("stats") or nd.get("ascendancyName"):
+                    continue
+            out.append((u, v))
+    return out
+
+
+def _legal_endgame_1for1_candidates(
+    cur_set: set[str],
+    req_set: set[str],
+    forb_set: set[str],
+    *,
+    bridges_only: bool = False,
+) -> list[tuple[str, str, list[str]]]:
+    """Generate 100% of legal 1-for-1 endgame passive swaps, including reconnecting bridge swaps."""
+    full = cur_set | {v10.START_ID}
+    pairs: list[tuple[str, str, list[str]]] = []
+    seen_uv: set[tuple[str, str]] = set()
+
+    if not bridges_only:
+        removable = [u for u in _non_articulation_nodes_local(cur_set, v10.START_ID) if u not in req_set]
+        frontier = sorted(
+            {
+                v
+                for u in full
+                for v in v10.ADJ.get(u, ())
+                if v not in full
+                and v not in forb_set
+                and v not in v10.ATTR_NODES
+                and v not in v10.JEWEL_NODES
+                and (v10.RAW_NODES.get(v) or {}).get("stats")
+                and not (v10.RAW_NODES.get(v) or {}).get("ascendancyName")
+            },
+            key=int,
+        )
+        for u in removable:
+            rem_u = cur_set - {u}
+            f_u = rem_u | {v10.START_ID}
+            for v in frontier:
+                if not any(nb in f_u for nb in v10.ADJ.get(v, ())):
+                    continue
+                cand = rem_u | {v}
+                if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand):
+                    continue
+                if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                    continue
+                seen_uv.add((u, v))
+                pairs.append((u, v, sorted(cand, key=int)))
+
+    # Reconnecting bridge swaps (u is an articulation node; v reconnects all components of (cur_set - {u}) | {root})
+    for u, v in _reconnecting_bridge_swaps(cur_set, v10.START_ID, req_set=req_set, forb_set=forb_set):
+        if (u, v) in seen_uv:
+            continue
+        cand = (cur_set - {u}) | {v}
+        if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand):
+            continue
+        if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+            continue
+        seen_uv.add((u, v))
+        pairs.append((u, v, sorted(cand, key=int)))
+    return pairs
+
+
 def _legal_campaign_1for1_candidates(
     pack: Mapping[str, Any],
     stage_num: int,
     tmaps: Mapping[int, Mapping[str, str]],
 ) -> list[tuple[str, str, list[str]]]:
-    """Generate 100% of legal nested 1-for-1 passive swaps for Campaign Act ``stage_num`` (1..6)."""
+    """Generate 100% of legal nested 1-for-1 passive swaps (incl. reconnecting bridges) for Campaign Act ``stage_num``."""
     camp = pack["campaign_nodes"]
     cur_set = set(camp[str(stage_num)])
     prev_set = set(camp[str(stage_num - 1)]) if stage_num > 1 else set()
@@ -1336,6 +1643,7 @@ def _legal_campaign_1for1_candidates(
         )
 
     cands: list[tuple[str, str, list[str]]] = []
+    seen_uv: set[tuple[str, str]] = set()
     for u in removable:
         rem_minus_u = cur_set - {u}
         full_minus_u = rem_minus_u | {v10.START_ID}
@@ -1349,7 +1657,24 @@ def _legal_campaign_1for1_candidates(
                 continue
             if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
                 continue
+            seen_uv.add((u, v))
             cands.append((u, v, sorted(cand, key=int)))
+
+    # Reconnecting bridge swaps (u is an articulation node; v reconnects all components)
+    for u, v in _reconnecting_bridge_swaps(
+        cur_set, v10.START_ID, req_set=req_set, forb_set=forb, allowed_add_pool=next_set
+    ):
+        if (u, v) in seen_uv:
+            continue
+        cand = (cur_set - {u}) | {v}
+        if stage_num == 6 and (len(cand - e_all) + asc_rem_67) > 10:
+            continue
+        if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand):
+            continue
+        if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+            continue
+        seen_uv.add((u, v))
+        cands.append((u, v, sorted(cand, key=int)))
     return cands
 
 
@@ -1457,137 +1782,259 @@ def _legal_campaign_2node_candidates(
     return out
 
 
-def polish_campaign_sa_supports_exact(
+def _campaign_support_1and2_candidates(
+    cur_sups: Sequence[str],
+    legal_pool: Sequence[str],
+    other_sups: Sequence[str],
+) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """Enumerate 100% of legal fixed-length 1-swap and 2-swap support tuples for a campaign skill."""
+    from itertools import combinations
+
+    cur_t = tuple(cur_sups)
+    cur_s = set(cur_t)
+    used_lin = {lk for s in other_sups if (lk := _lineage_key(s)) is not None}
+
+    def _ok(c: tuple[str, ...]) -> bool:
+        if len(set(c)) != len(c):
+            return False
+        fams: set[str] = set()
+        for s in c:
+            lk = _lineage_key(s)
+            if lk is not None and lk in used_lin:
+                return False
+            fm = _support_family(s)
+            if fm in fams:
+                return False
+            fams.add(fm)
+        return True
+
+    avail_adds = [s for s in legal_pool if s not in cur_s]
+    c1_map: dict[tuple[str, ...], tuple[str, ...]] = {}
+    for i in range(len(cur_t)):
+        for a in avail_adds:
+            nxt = (*cur_t[:i], a, *cur_t[i + 1 :])
+            if _ok(nxt):
+                c1_map[tuple(sorted(nxt))] = nxt
+
+    c2_map: dict[tuple[str, ...], tuple[str, ...]] = {}
+    if len(cur_t) >= 2 and len(avail_adds) >= 2:
+        for i1, i2 in combinations(range(len(cur_t)), 2):
+            for a1, a2 in combinations(avail_adds, 2):
+                nl = list(cur_t)
+                nl[i1] = a1
+                nl[i2] = a2
+                nxt = tuple(nl)
+                k = tuple(sorted(nxt))
+                if k not in c1_map and _ok(nxt):
+                    c2_map[k] = nxt
+    return list(c1_map.values()), list(c2_map.values())
+
+
+def _campaign_skill_specs_for_act(
+    sm: Mapping[str, Any], stage_num: int
+) -> list[tuple[str, str, tuple[str, ...], list[str]]]:
+    """Return ``(skill_name, meta_field, legal_pool, other_skill_supports)`` for BOTH SA and BoN on Act ``stage_num``."""
+    is_sa_clr = str(sm.get("clear_skill_mode") or "blade_of_night") == "shadow_assault"
+    sa_pool = tuple(
+        s for s in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[stage_num] if not (is_sa_clr and s == "Concentrated Area")
+    )
+    bon_pool = tuple(v7sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[stage_num])
+    sa_cur = list(sm.get("sa_supports") or ())
+    bon_cur = list(sm.get("bon_supports") or ())
+    specs: list[tuple[str, str, tuple[str, ...], list[str]]] = []
+    if sa_cur:
+        specs.append(("Shadow Assault", "sa_supports", sa_pool, bon_cur))
+    if bon_cur:
+        specs.append(("Blade of Night", "bon_supports", bon_pool, sa_cur))
+    return specs
+
+
+def _verify_campaign_pack_change(
+    pack: Mapping[str, Any],
+    trial_pack: dict[str, Any],
+    stage_num: int,
+    base_tmaps: Mapping[int, Mapping[str, str]],
+    base_sc: float,
+    req_steady: bool,
+    karui: str,
+    cc_dict: dict[str, str] | None,
+    tol: float,
+) -> tuple[float, dict[str, Any], dict[int, dict[str, str]]] | None:
+    """Canonical full 10-stage verification for a campaign passive or support change on Act ``stage_num``.
+
+    Returns ``(gain_key, rc_new, new_tmaps)`` iff the change strictly improves Act ``stage_num`` (and 6-Act
+    total if any travel map changes), preserves ``steady_no_flask_sustain_ok`` on all Acts, respects the
+    Act 6 -> Early and Early -> Mid ``<= 10`` respec caps, and keeps all endgame stages legal.
+    """
+    sk = str(stage_num)
+    try:
+        new_tmaps = inv_b.plan_10stage_travel_maps_for_results(trial_pack)
+    except (AssertionError, KeyError, RuntimeError, ValueError):
+        return None
+    if not _check_respec_for_nodes(
+        trial_pack,
+        "early",
+        trial_pack["early"].get("jewel_base_nodes") or trial_pack["early"]["nodes"],
+        new_tmaps[7],
+        new_tmaps,
+    ):
+        return None
+    sm_new = trial_pack["campaign_stage_meta"][sk]
+    rc_new = inv_opt.replay_campaign_clear(
+        stage_num,
+        sm_new,
+        trial_pack["campaign_nodes"][sk],
+        new_tmaps[stage_num],
+        karui,
+        campaign_choices=cc_dict,
+    )
+    if rc_new is None or float(rc_new["score"]) <= base_sc + tol:
+        return None
+    if req_steady and not rc_new.get("steady_no_flask_sustain_ok", False):
+        return None
+
+    tmaps_changed = any(new_tmaps.get(j) != base_tmaps.get(j) for j in range(1, 11))
+    if not tmaps_changed:
+        return (float(rc_new["score"]) - base_sc, rc_new, new_tmaps)
+
+    old_6_tot = base_sc
+    new_6_tot = float(rc_new["score"])
+    for j in range(1, 7):
+        if j == stage_num:
+            continue
+        sj = str(j)
+        rj_old = inv_opt.replay_campaign_clear(
+            j,
+            pack["campaign_stage_meta"][sj],
+            pack["campaign_nodes"][sj],
+            base_tmaps[j],
+            karui,
+            campaign_choices=cc_dict,
+        )
+        rj_new = inv_opt.replay_campaign_clear(
+            j,
+            trial_pack["campaign_stage_meta"][sj],
+            trial_pack["campaign_nodes"][sj],
+            new_tmaps[j],
+            karui,
+            campaign_choices=cc_dict,
+        )
+        if rj_old is None or rj_new is None:
+            return None
+        if rj_old.get("steady_no_flask_sustain_ok") and not rj_new.get("steady_no_flask_sustain_ok"):
+            return None
+        old_6_tot += float(rj_old["score"])
+        new_6_tot += float(rj_new["score"])
+    if new_6_tot <= old_6_tot + tol:
+        return None
+
+    for st_eg, tk_eg in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
+        if new_tmaps.get(st_eg) == base_tmaps.get(st_eg):
+            continue
+        r_eg = inv_opt._eval_endgame_record_on_tmap(
+            trial_pack[tk_eg],
+            tk_eg,
+            travel_map=new_tmaps[st_eg],
+            detailed=False,
+            skip_diagnostics=True,
+        )
+        if r_eg is None or not inv_opt.passes_endgame_acceptance(r_eg, tk_eg):
+            return None
+    return (new_6_tot - old_6_tot, rc_new, new_tmaps)
+
+
+def polish_campaign_supports_2swap_parallel(
     pack: dict[str, Any],
     *,
+    workers: int | None = None,
+    executor: ProcessPoolExecutor | None = None,
     tol: float = 1e-4,
-) -> tuple[bool, dict[str, int]]:
-    """Exhaustive 1-swap polish of Campaign Acts 1-6 Shadow Assault supports under canonical 6-Act travel planning.
-
-    Guarantees 0 improving legal same-travel or canonical 6-Act-total-improving SA support swaps remain
-    after nested campaign passive polish.
-    """
+) -> tuple[bool, dict[str, dict[str, int]]]:
+    """Exhaustive parallel 1-swap + 2-swap polish of BOTH Shadow Assault and Blade of Night across Acts 1-6."""
+    eff_workers = default_max_workers(workers)
+    own_pool = executor is None and eff_workers > 1
+    ex_ctx = make_process_pool(eff_workers) if own_pool else None
+    ex = ex_ctx.__enter__() if ex_ctx is not None else executor
     karui = str(pack["early"].get("karui_lesson") or "kaom")
     cc_dict = pack.get("campaign_choices")
     changed = False
-    swaps_by_act: dict[str, int] = {str(s): 0 for s in range(1, 7)}
+    swaps_by_act: dict[str, dict[str, int]] = {str(s): {"Shadow Assault": 0, "Blade of Night": 0} for s in range(1, 7)}
 
-    def _fam(name: str) -> str:
-        parts = name.split()
-        return " ".join(parts[:-1]) if parts and parts[-1] in ("I", "II", "III", "IV", "V") else name
-
-    for _round in range(6):
-        round_changed = False
-        for st_i in range(1, 7):
-            sk = str(st_i)
-            tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
-            sm = pack["campaign_stage_meta"][sk]
-            cur_sups = list(sm["sa_supports"])
-            c_nodes_int = {i: list(pack["campaign_nodes"][str(i)]) for i in range(1, 7)}
-            r_cur = inv_opt.replay_campaign_clear(
-                st_i, sm, c_nodes_int[st_i], tmaps[st_i], karui, campaign_choices=cc_dict
-            )
-            if r_cur is None:
-                continue
-            cur_sc = float(r_cur["score"])
-            req_steady = bool(r_cur.get("steady_no_flask_sustain_ok", False))
-            cur_tot_6 = sum(
-                float(
-                    (
-                        inv_opt.replay_campaign_clear(
-                            oi,
-                            pack["campaign_stage_meta"][str(oi)],
-                            c_nodes_int[oi],
-                            tmaps[oi],
-                            karui,
-                            campaign_choices=cc_dict,
-                        )
-                        or {}
-                    ).get("score", 0.0)
-                )
-                for oi in range(1, 7)
-            )
-            best_trial: tuple[float, list[str], dict[str, Any], dict[int, dict[str, str]]] | None = None
-            for j in range(len(cur_sups)):
-                other_fams = {_fam(cur_sups[idx]) for idx in range(len(cur_sups)) if idx != j}
-                for cand_sup in v7sim.CAMPAIGN_LEGAL_SA_SUPPORTS_BY_ACT[st_i]:
-                    if cand_sup in cur_sups or _fam(cand_sup) in other_fams:
-                        continue
-                    trial_sups = cur_sups[:j] + [cand_sup] + cur_sups[j + 1 :]
-                    sm_tr = {**sm, "sa_supports": trial_sups}
-                    r_tr = inv_opt.replay_campaign_clear(
-                        st_i, sm_tr, c_nodes_int[st_i], tmaps[st_i], karui, campaign_choices=cc_dict
+    try:
+        for _round in range(8):
+            round_changed = False
+            for st_i in range(1, 7):
+                sk = str(st_i)
+                for _skill_round in range(6):
+                    skill_round_changed = False
+                    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+                    sm = pack["campaign_stage_meta"][sk]
+                    c_nodes_int = {i: list(pack["campaign_nodes"][str(i)]) for i in range(1, 7)}
+                    c_meta_all = {str(i): dict(pack["campaign_stage_meta"][str(i)]) for i in range(1, 7)}
+                    r_cur = inv_opt.replay_campaign_clear(
+                        st_i, sm, c_nodes_int[st_i], tmaps[st_i], karui, campaign_choices=cc_dict
                     )
-                    if r_tr is None or float(r_tr["score"]) <= cur_sc + tol:
-                        continue
-                    if req_steady and not r_tr.get("steady_no_flask_sustain_ok", False):
-                        continue
-                    trial_pack = copy.deepcopy(pack)
-                    trial_pack["campaign_stage_meta"][sk]["sa_supports"] = list(trial_sups)
-                    try:
-                        new_tmaps = inv_b.plan_10stage_travel_maps_for_results(trial_pack)
-                    except (AssertionError, KeyError, RuntimeError, ValueError):
-                        continue
-                    # Keep Act 6 -> Early <= 10 and Early -> Mid <= 10
-                    if not _check_respec_for_nodes(
-                        trial_pack,
-                        "early",
-                        trial_pack["early"].get("jewel_base_nodes") or trial_pack["early"]["nodes"],
-                        new_tmaps[7],
-                        new_tmaps,
-                    ):
-                        continue
-                    tot_try = 0.0
-                    all_ok = True
-                    r_st_new: dict[str, Any] | None = None
-                    for oi in range(1, 7):
-                        smo = trial_pack["campaign_stage_meta"][str(oi)]
-                        ro = inv_opt.replay_campaign_clear(
-                            oi, smo, c_nodes_int[oi], new_tmaps[oi], karui, campaign_choices=cc_dict
-                        )
-                        if ro is None or not ro.get("steady_no_flask_sustain_ok", False):
-                            all_ok = False
-                            break
-                        tot_try += float(ro["score"])
-                        if oi == st_i:
-                            r_st_new = ro
-                    if not all_ok or r_st_new is None:
-                        continue
-                    # Ensure any endgame stage whose travel map changed remains legal
-                    for st_eg, tk_eg in ((7, "early"), (8, "mid"), (9, "late"), (10, "chase")):
-                        if new_tmaps.get(st_eg) == tmaps.get(st_eg):
+                    if r_cur is None:
+                        break
+                    cur_sc = float(r_cur["score"])
+                    req_steady = bool(r_cur.get("steady_no_flask_sustain_ok", False))
+
+                    for skill_name, field, legal_pool, other_sups in _campaign_skill_specs_for_act(sm, st_i):
+                        cur_sups = list(sm.get(field) or ())
+                        c1_list, c2_list = _campaign_support_1and2_candidates(cur_sups, legal_pool, other_sups)
+                        all_cands = c1_list + c2_list
+                        if not all_cands:
                             continue
-                        r_eg = inv_opt._eval_endgame_record_on_tmap(
-                            trial_pack[tk_eg],
-                            tk_eg,
-                            travel_map=new_tmaps[st_eg],
-                            detailed=False,
-                            skip_diagnostics=True,
+                        evals = _parallel_map_chunks(
+                            ex,
+                            _eval_campaign_supports_chunk,
+                            all_cands,
+                            lambda sl, _st=st_i, _fld=field, _sm=dict(sm), _tm=dict(tmaps[st_i]), _rs=req_steady, _cn=c_nodes_int, _cm=c_meta_all: {
+                                "stage_num": _st,
+                                "field": _fld,
+                                "sm": _sm,
+                                "tmap_stage": _tm,
+                                "karui_lesson": karui,
+                                "campaign_choices": cc_dict,
+                                "require_steady_no_flask": _rs,
+                                "c_nodes_all": _cn,
+                                "c_meta_all": _cm,
+                                "supports_list": sl,
+                            },
+                            workers=eff_workers,
                         )
-                        if r_eg is None or not inv_opt.passes_endgame_acceptance(r_eg, tk_eg):
-                            all_ok = False
-                            break
-                    if not all_ok:
-                        continue
-                    gain_key = tot_try - cur_tot_6
-                    if new_tmaps[st_i] == tmaps[st_i]:
-                        if float(r_st_new["score"]) <= cur_sc + tol:
-                            continue
-                        gain_key = float(r_st_new["score"]) - cur_sc
-                    elif gain_key <= tol:
-                        continue
-                    if best_trial is None or gain_key > best_trial[0]:
-                        best_trial = (gain_key, trial_sups, r_st_new, new_tmaps)
-            if best_trial is not None:
-                _, win_sups, win_rc, win_tmaps = best_trial
-                pack["campaign_stage_meta"][sk]["sa_supports"] = list(win_sups)
-                pack["campaign_stage_meta"][sk].update(win_rc)
-                pack["campaign_stage_meta"][sk]["travel_map"] = dict(win_tmaps[st_i])
-                swaps_by_act[sk] += 1
-                round_changed = True
-                changed = True
-        if not round_changed:
-            break
+                        ranked = [
+                            (float(ev[0]), cand)
+                            for cand, ev in zip(all_cands, evals, strict=True)
+                            if ev is not None and float(ev[0]) > cur_sc + tol
+                        ]
+                        ranked.sort(key=lambda x: (-x[0], x[1]))
+                        best_ver: tuple[float, list[str], dict[str, Any], dict[int, dict[str, str]]] | None = None
+                        for _sc_est, cand_sups in ranked[:24]:
+                            tp = copy.deepcopy(pack)
+                            tp["campaign_stage_meta"][sk][field] = list(cand_sups)
+                            ver = _verify_campaign_pack_change(
+                                pack, tp, st_i, tmaps, cur_sc, req_steady, karui, cc_dict, tol
+                            )
+                            if ver is not None and (best_ver is None or ver[0] > best_ver[0]):
+                                best_ver = (ver[0], list(cand_sups), ver[1], ver[2])
+                        if best_ver is not None:
+                            _, win_sups, win_rc, win_tmaps = best_ver
+                            pack["campaign_stage_meta"][sk][field] = list(win_sups)
+                            pack["campaign_stage_meta"][sk].update(win_rc)
+                            pack["campaign_stage_meta"][sk]["travel_map"] = dict(win_tmaps[st_i])
+                            swaps_by_act[sk][skill_name] += 1
+                            skill_round_changed = True
+                            round_changed = True
+                            changed = True
+                            break  # re-sync tmaps/cur_sc before next skill on this Act
+                    if not skill_round_changed:
+                        break
+            if not round_changed:
+                break
+    finally:
+        if ex_ctx is not None:
+            ex_ctx.__exit__(None, None, None)
     return changed, swaps_by_act
 
 
@@ -1599,7 +2046,7 @@ def polish_campaign_nested_exact_parallel(
     max_sweeps: int = 8,
     tol: float = 1e-4,
 ) -> tuple[bool, dict[str, Any]]:
-    """Run uncapped parallel 1-for-1 + 2-node branch convergence on Campaign Acts 1-6 (strict 0-respec nested)."""
+    """Run uncapped parallel 1-for-1 (incl. bridges) + 2-node branch + SA/BoN 2-swap support convergence on Acts 1-6."""
     eff_workers = default_max_workers(workers)
     own_pool = executor is None and eff_workers > 1
     ex_ctx = make_process_pool(eff_workers) if own_pool else None
@@ -1607,7 +2054,9 @@ def polish_campaign_nested_exact_parallel(
     t0 = time.time()
     total_changed = False
     swaps_by_act: dict[str, int] = {str(s): 0 for s in range(1, 7)}
-    sa_swaps_by_act: dict[str, int] = {str(s): 0 for s in range(1, 7)}
+    sup_swaps_by_act: dict[str, dict[str, int]] = {
+        str(s): {"Shadow Assault": 0, "Blade of Night": 0} for s in range(1, 7)
+    }
     karui = str(pack["early"].get("karui_lesson") or "kaom")
     cc_dict = pack.get("campaign_choices")
 
@@ -1621,6 +2070,8 @@ def polish_campaign_nested_exact_parallel(
                     tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
                     sm = pack["campaign_stage_meta"][sk]
                     cur_nodes = list(pack["campaign_nodes"][sk])
+                    c_nodes_all = {i: list(pack["campaign_nodes"][str(i)]) for i in range(1, 7)}
+                    c_meta_all = {str(i): dict(pack["campaign_stage_meta"][str(i)]) for i in range(1, 7)}
                     base_rc = inv_opt.replay_campaign_clear(
                         st_i, sm, cur_nodes, tmaps[st_i], karui, campaign_choices=cc_dict
                     )
@@ -1632,7 +2083,16 @@ def polish_campaign_nested_exact_parallel(
                     cands_1 = _legal_campaign_1for1_candidates(pack, st_i, tmaps)
                     nodes_batch = [c[2] for c in cands_1]
 
-                    def _mk_cjob(nl: list[list[str]], _st=st_i, _sm=sm, _tm=tmaps[st_i], _cn=cur_nodes, _rs=req_steady):
+                    def _mk_cjob(
+                        nl: list[list[str]],
+                        _st=st_i,
+                        _sm=sm,
+                        _tm=tmaps[st_i],
+                        _cn=cur_nodes,
+                        _rs=req_steady,
+                        _cna=c_nodes_all,
+                        _cma=c_meta_all,
+                    ):
                         return {
                             "stage_num": _st,
                             "sm": _sm,
@@ -1641,6 +2101,8 @@ def polish_campaign_nested_exact_parallel(
                             "campaign_choices": cc_dict,
                             "require_steady_no_flask": _rs,
                             "base_nodes": _cn,
+                            "c_nodes_all": _cna,
+                            "c_meta_all": _cma,
                             "nodes_list": nl,
                         }
 
@@ -1747,10 +2209,11 @@ def polish_campaign_nested_exact_parallel(
                         break
                     if not adopted_act:
                         break
-            sa_chg, sa_sw = polish_campaign_sa_supports_exact(pack, tol=tol)
-            if sa_chg:
-                for sk_s, cnt_s in sa_sw.items():
-                    sa_swaps_by_act[sk_s] += cnt_s
+            sup_chg, sup_sw = polish_campaign_supports_2swap_parallel(pack, workers=eff_workers, executor=ex, tol=tol)
+            if sup_chg:
+                for sk_s, by_sk in sup_sw.items():
+                    for k_sk, cnt_s in by_sk.items():
+                        sup_swaps_by_act[sk_s][k_sk] += cnt_s
                 sweep_changed = True
                 total_changed = True
             if not sweep_changed:
@@ -1762,7 +2225,7 @@ def polish_campaign_nested_exact_parallel(
     return total_changed, {
         "changed": total_changed,
         "swaps_by_act": swaps_by_act,
-        "sa_swaps_by_act": sa_swaps_by_act,
+        "support_swaps_by_act": sup_swaps_by_act,
         "elapsed_s": round(time.time() - t0, 2),
     }
 
@@ -1978,11 +2441,13 @@ def audit_all_10_stages_optimality(
     all_passed = True
 
     with make_process_pool(eff_workers) as ex:
-        # Acts 1-6 audit
+        # Acts 1-6 audit (100% exhaustive 1-for-1 passives incl. bridges + 1-swap & 2-swap on SA & BoN)
         for st_i in range(1, 7):
             sk = str(st_i)
             nodes = list(pack["campaign_nodes"][sk])
             sm = pack["campaign_stage_meta"][sk]
+            c_nodes_all = {i: list(pack["campaign_nodes"][str(i)]) for i in range(1, 7)}
+            c_meta_all = {str(i): dict(pack["campaign_stage_meta"][str(i)]) for i in range(1, 7)}
             base_rc = inv_opt.replay_campaign_clear(st_i, sm, nodes, tmaps[st_i], karui, campaign_choices=cc_dict)
             assert base_rc is not None, f"Act {st_i} failed replay in audit"
             base_sc = float(base_rc["score"])
@@ -2000,7 +2465,7 @@ def audit_all_10_stages_optimality(
                 ex,
                 _eval_campaign_nodes_chunk,
                 [c[2] for c in cands_1],
-                lambda nl, _st=st_i, _sm=sm, _tm=tmaps[st_i], _cn=nodes, _rs=req_steady: {
+                lambda nl, _st=st_i, _sm=sm, _tm=tmaps[st_i], _cn=nodes, _rs=req_steady, _cna=c_nodes_all, _cma=c_meta_all: {
                     "stage_num": _st,
                     "sm": _sm,
                     "tmap_stage": _tm,
@@ -2008,6 +2473,8 @@ def audit_all_10_stages_optimality(
                     "campaign_choices": cc_dict,
                     "require_steady_no_flask": _rs,
                     "base_nodes": _cn,
+                    "c_nodes_all": _cna,
+                    "c_meta_all": _cma,
                     "nodes_list": nl,
                 },
                 workers=eff_workers,
@@ -2016,25 +2483,96 @@ def audit_all_10_stages_optimality(
             for (u, v, nl), ev in zip(cands_1, evals_1, strict=True):
                 if ev is None or float(ev[0]) <= base_sc + tol:
                     continue
-                # Confirm on canonical travel-map + respec cap
                 tp = copy.deepcopy(dict(pack))
                 tp["campaign_nodes"][sk] = list(nl)
-                try:
-                    ntm = inv_b.plan_10stage_travel_maps_for_results(tp)
-                except (AssertionError, KeyError, RuntimeError, ValueError):
-                    continue
-                if not _check_respec_for_nodes(
-                    tp, "early", tp["early"].get("jewel_base_nodes") or tp["early"]["nodes"], ntm[7], ntm
-                ):
-                    continue
-                rc_v = inv_opt.replay_campaign_clear(st_i, sm, nl, ntm[st_i], karui, campaign_choices=cc_dict)
-                if rc_v is None or float(rc_v["score"]) <= base_sc + tol:
-                    continue
-                if req_steady and not rc_v.get("steady_no_flask_sustain_ok", False):
-                    continue
-                improving_1.append({"drop": u, "add": v, "delta": round(float(rc_v["score"]) - base_sc, 5)})
+                ver = _verify_campaign_pack_change(pack, tp, st_i, tmaps, base_sc, req_steady, karui, cc_dict, tol)
+                if ver is not None:
+                    improving_1.append({"drop": u, "add": v, "delta": round(float(ver[0]), 5)})
 
-            stage_ok = len(improving_1) == 0 and len(banned) == 0 and unlock_ok and hyg.is_clean and nested_ok
+            # Exhaustive 1-swap AND 2-swap support audit on BOTH Shadow Assault AND Blade of Night!
+            camp_sup_audit: dict[str, Any] = {}
+            camp_impr_s1 = 0
+            camp_impr_s2 = 0
+            for skill_name, field, legal_pool, other_sups in _campaign_skill_specs_for_act(sm, st_i):
+                cur_sups = list(sm.get(field) or ())
+                c1_list, c2_list = _campaign_support_1and2_candidates(cur_sups, legal_pool, other_sups)
+                ev1 = _parallel_map_chunks(
+                    ex,
+                    _eval_campaign_supports_chunk,
+                    c1_list,
+                    lambda sl, _st=st_i, _fld=field, _sm=dict(sm), _tm=dict(tmaps[st_i]), _rs=req_steady, _cna=c_nodes_all, _cma=c_meta_all: {
+                        "stage_num": _st,
+                        "field": _fld,
+                        "sm": _sm,
+                        "tmap_stage": _tm,
+                        "karui_lesson": karui,
+                        "campaign_choices": cc_dict,
+                        "require_steady_no_flask": _rs,
+                        "c_nodes_all": _cna,
+                        "c_meta_all": _cma,
+                        "supports_list": sl,
+                    },
+                    workers=eff_workers,
+                )
+                impr_c1: list[dict[str, Any]] = []
+                for cand_s, ev in zip(c1_list, ev1, strict=True):
+                    if ev is None or float(ev[0]) <= base_sc + tol:
+                        continue
+                    tp = copy.deepcopy(dict(pack))
+                    tp["campaign_stage_meta"][sk][field] = list(cand_s)
+                    ver = _verify_campaign_pack_change(pack, tp, st_i, tmaps, base_sc, req_steady, karui, cc_dict, tol)
+                    if ver is not None:
+                        impr_c1.append({"supports": list(cand_s), "delta": round(float(ver[0]), 5)})
+
+                ev2 = _parallel_map_chunks(
+                    ex,
+                    _eval_campaign_supports_chunk,
+                    c2_list,
+                    lambda sl, _st=st_i, _fld=field, _sm=dict(sm), _tm=dict(tmaps[st_i]), _rs=req_steady, _cna=c_nodes_all, _cma=c_meta_all: {
+                        "stage_num": _st,
+                        "field": _fld,
+                        "sm": _sm,
+                        "tmap_stage": _tm,
+                        "karui_lesson": karui,
+                        "campaign_choices": cc_dict,
+                        "require_steady_no_flask": _rs,
+                        "c_nodes_all": _cna,
+                        "c_meta_all": _cma,
+                        "supports_list": sl,
+                    },
+                    workers=eff_workers,
+                )
+                impr_c2: list[dict[str, Any]] = []
+                for cand_s, ev in zip(c2_list, ev2, strict=True):
+                    if ev is None or float(ev[0]) <= base_sc + tol:
+                        continue
+                    tp = copy.deepcopy(dict(pack))
+                    tp["campaign_stage_meta"][sk][field] = list(cand_s)
+                    ver = _verify_campaign_pack_change(pack, tp, st_i, tmaps, base_sc, req_steady, karui, cc_dict, tol)
+                    if ver is not None:
+                        impr_c2.append({"supports": list(cand_s), "delta": round(float(ver[0]), 5)})
+
+                camp_impr_s1 += len(impr_c1)
+                camp_impr_s2 += len(impr_c2)
+                camp_sup_audit[skill_name] = {
+                    "supports": list(cur_sups),
+                    "tested_1swap": len(c1_list),
+                    "improving_1swap": len(impr_c1),
+                    "tested_2swap": len(c2_list),
+                    "improving_2swap": len(impr_c2),
+                    "examples_1swap": impr_c1[:3],
+                    "examples_2swap": impr_c2[:3],
+                }
+
+            stage_ok = (
+                len(improving_1) == 0
+                and camp_impr_s1 == 0
+                and camp_impr_s2 == 0
+                and len(banned) == 0
+                and unlock_ok
+                and hyg.is_clean
+                and nested_ok
+            )
             if not stage_ok:
                 all_passed = False
             stages_out[f"act_{st_i}"] = {
@@ -2046,6 +2584,9 @@ def audit_all_10_stages_optimality(
                 "passive_1for1_tested": len(cands_1),
                 "improving_passive_1for1": len(improving_1),
                 "improving_passive_examples": improving_1[:5],
+                "improving_support_1swap": camp_impr_s1,
+                "improving_support_2swap": camp_impr_s2,
+                "supports_audit": camp_sup_audit,
                 "banned_keystones": banned,
                 "unlock_ok": unlock_ok,
                 "attr_hygiene_clean": hyg.is_clean,
@@ -2078,7 +2619,7 @@ def audit_all_10_stages_optimality(
             hyg = ta.audit_attribute_node_hygiene(set(base_nodes), v10.ADJ, v10.RAW_NODES, root=v10.START_ID)
             dead = inv_ps.find_dead_passive_nodes(dict(rec))
 
-            # 1) Exhaustive uncapped 1-for-1 passive swap check
+            # 1) Exhaustive uncapped 1-for-1 passive swap check (including reconnecting bridge swaps!)
             cur_set = set(base_nodes)
             cur_socks = {n for n in cur_set if n in v10.JEWEL_NODES}
             req_set = set(cur_socks)
@@ -2086,30 +2627,7 @@ def audit_all_10_stages_optimality(
                 req_set.add("56349")
             an_nid = v7sim._resolve_anoint_nid(rec.get("amulet_anoint"))
             forb_set = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
-            full = cur_set | {v10.START_ID}
-            removable = [u for u in _non_articulation_nodes_local(cur_set, v10.START_ID) if u not in req_set]
-            frontier = sorted(
-                {
-                    v
-                    for u in full
-                    for v in v10.ADJ.get(u, ())
-                    if v not in full and v not in forb_set and v not in v10.ATTR_NODES and v not in v10.JEWEL_NODES
-                },
-                key=int,
-            )
-            pairs_1: list[tuple[str, str, list[str]]] = []
-            for u in removable:
-                rem_u = cur_set - {u}
-                f_u = rem_u | {v10.START_ID}
-                for v in frontier:
-                    if not any(nb in f_u for nb in v10.ADJ.get(v, ())):
-                        continue
-                    cand = rem_u | {v}
-                    if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand):
-                        continue
-                    if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
-                        continue
-                    pairs_1.append((u, v, sorted(cand, key=int)))
+            pairs_1 = _legal_endgame_1for1_candidates(cur_set, req_set, forb_set, bridges_only=False)
 
             a6_set = sorted(pack["campaign_nodes"]["6"], key=int) if tk == "early" else None
             a6_asc_rem = (

@@ -169,3 +169,138 @@ def test_legal_invoker_support_pool_matches_priority1_case_insensitively() -> No
     assert "Magnified Area II" in hoc_pool
     assert "Chaos Mastery" in hoc_pool
     assert "Fork" not in hoc_pool
+
+
+def test_whirling_blades_brutality2_attunements_and_ice_bite2_freeze_gating() -> None:
+    """Priority-1 PoE2 1.0+ mechanics on Whirling Blades:
+    - Brutality II (`Brutality_II.txt` 1.0.0): +30% Extra Phys, 50% less Ele, NO Chaos penalty (must NOT zero Original Sin Chaos!).
+    - Elemental Attunements (`Fire_Attunement.txt:46-47`): 50% less damage of the other two elemental types.
+    - Ice Bite II (`Ice_Bite_II.txt:71-88`): gated on real Freeze uptime (0% under Original Sin / Elemental Focus).
+    - Vorana's Siege (`Voranas_Siege.txt:39-41`): +35% inc AoE on Herald of Chayula.
+    """
+    nested = _load_nested()
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(nested)
+    base_chase = copy.deepcopy(nested["chase"])
+
+    # 1. Brutality II under Original Sin MUST preserve Chaos damage (positive WB clear DPS, NOT zeroed!)
+    rec_brut = {
+        **base_chase,
+        "clear_skill_mode": "whirling_blades",
+        "ring_original_sin": True,
+        "wb_supports_override": ["Rapid Attacks II", "Brutality II", "Close Combat II", "Execute II", "Efficiency II"],
+    }
+    r_brut = inv_opt._eval_endgame_record_on_tmap(
+        rec_brut, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    assert r_brut is not None
+    assert float(r_brut["clearing"]["clear_dps"]) > 500_000.0
+    assert float(r_brut["monk_open_diag"]["wb_boss_dps"]) > 10_000.0
+
+    # 2. Ice Bite II under Original Sin has 0% Cold/Freeze -> MUST grant ZERO extra clear DPS vs a 4-link without Ice Bite II!
+    rec_4link = {
+        **base_chase,
+        "clear_skill_mode": "whirling_blades",
+        "ring_original_sin": True,
+        "wb_supports_override": ["Rapid Attacks II", "Close Combat II", "Execute II", "Efficiency II"],
+    }
+    rec_4link_ib = {
+        **base_chase,
+        "clear_skill_mode": "whirling_blades",
+        "ring_original_sin": True,
+        "wb_supports_override": ["Rapid Attacks II", "Close Combat II", "Execute II", "Efficiency II", "Ice Bite II"],
+    }
+    r_4 = inv_opt._eval_endgame_record_on_tmap(
+        rec_4link, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    r_4_ib = inv_opt._eval_endgame_record_on_tmap(
+        rec_4link_ib, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    assert r_4 is not None and r_4_ib is not None
+    assert float(r_4_ib["clearing"]["clear_dps"]) == pytest.approx(float(r_4["clearing"]["clear_dps"]), rel=1e-4)
+
+    # 3. Elemental Attunement 50% less penalty on other elements: Cold Attunement vs Lightning Attunement on non-OSin Triple-Ele
+    rec_no_att = {
+        **base_chase,
+        "clear_skill_mode": "whirling_blades",
+        "ring_original_sin": False,
+        "wb_supports_override": ["Rapid Attacks II", "Close Combat II", "Execute II", "Efficiency II"],
+    }
+    rec_cold_att = {
+        **rec_no_att,
+        "wb_supports_override": [
+            "Rapid Attacks II",
+            "Close Combat II",
+            "Execute II",
+            "Efficiency II",
+            "Cold Attunement",
+        ],
+    }
+    r_na = inv_opt._eval_endgame_record_on_tmap(
+        rec_no_att, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    r_ca = inv_opt._eval_endgame_record_on_tmap(
+        rec_cold_att, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    assert r_na is not None and r_ca is not None
+    # On a triple-ele weapon, +25% Cold with 50% less Fire & Lightning must be strictly LESS than +25% unpenalized gain
+    assert float(r_ca["monk_open_diag"]["wb_boss_dps"]) < float(r_na["monk_open_diag"]["wb_boss_dps"]) * 1.15
+
+    # 4. Vorana's Siege adds +35% inc AoE on Herald of Chayula (larger clear radius than plain 4-link HoC)
+    rec_hoc_base = {
+        **base_chase,
+        "hoc_supports_override": ["Chaos Attunement", "Close Combat II", "Execute II", "Chaos Mastery"],
+    }
+    rec_hoc_vor = {
+        **base_chase,
+        "hoc_supports_override": [
+            "Vorana's Siege",
+            "Chaos Attunement",
+            "Close Combat II",
+            "Execute II",
+            "Chaos Mastery",
+        ],
+    }
+    r_hb = inv_opt._eval_endgame_record_on_tmap(
+        rec_hoc_base, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    r_hv = inv_opt._eval_endgame_record_on_tmap(
+        rec_hoc_vor, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+    )
+    assert r_hb is not None and r_hv is not None
+    assert float(r_hv["monk_open_diag"]["clear_effective_radius_m"]) >= float(
+        r_hb["monk_open_diag"]["clear_effective_radius_m"]
+    )
+
+
+def test_reconnecting_bridge_swaps_and_campaign_2swap_enumeration() -> None:
+    """Verify bridge 1-for-1 swaps (articulation nodes reconnected by v) and campaign SA/BoN 1-/2-swaps are enumerated."""
+    v10 = exact_opt.v10
+
+    nested = _load_nested()
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(nested)
+
+    # Reconnecting bridges must be non-empty on endgame trees (previously skipped by non-articulation-only filter!)
+    chase_rec = nested["chase"]
+    chase_base = set(chase_rec.get("jewel_base_nodes") or chase_rec["nodes"])
+    req = {n for n in chase_base if n in v10.JEWEL_NODES} | ({"56349"} if "56349" in chase_base else set())
+    an = v7sim._resolve_anoint_nid(chase_rec.get("amulet_anoint"))
+    forb = (
+        set(chase_rec.get("disconnected_nodes") or ())
+        | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES)
+        | ({an} if an else set())
+    )
+    br_endgame = exact_opt._legal_endgame_1for1_candidates(chase_base, req, forb, bridges_only=True)
+    assert len(br_endgame) > 0, "Expected reconnecting bridge swaps on Chase tree!"
+
+    # Campaign Act 1-6 support enumeration must cover BOTH Shadow Assault and Blade of Night (1-swap & 2-swap)
+    sm4 = nested["campaign_stage_meta"]["4"]
+    specs4 = exact_opt._campaign_skill_specs_for_act(sm4, 4)
+    names4 = [s[0] for s in specs4]
+    assert "Shadow Assault" in names4 and "Blade of Night" in names4
+    for _name, field, pool, other in specs4:
+        c1, c2 = exact_opt._campaign_support_1and2_candidates(sm4[field], pool, other)
+        assert len(c1) > 0 and len(c2) > 0
+
+    # Campaign Act 1 must include reconnecting bridge swaps when present
+    c1_all = exact_opt._legal_campaign_1for1_candidates(nested, 1, tmaps)
+    assert len(c1_all) >= 17
