@@ -13,13 +13,6 @@
       ]
     },
     {
-      "id": "armour_and_evasion55",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks12",
       "level_interval": [
         1,
@@ -27,7 +20,7 @@
       ]
     },
     {
-      "id": "armour_and_evasion52",
+      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -111,13 +104,6 @@
     },
     {
       "id": "armour5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion10",
       "level_interval": [
         1,
         100
@@ -260,14 +246,14 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "minion_attack3",
+      "id": "minion_attack2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "armour_and_evasion48",
+      "id": "minion_attack3",
       "level_interval": [
         1,
         100
@@ -281,6 +267,13 @@
       ],
       "weapon_set": 2,
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
+    },
+    {
+      "id": "melee56",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot1993_",
@@ -300,6 +293,13 @@
     },
     {
       "id": "area_attacks30",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks25_",
       "level_interval": [
         1,
         100
@@ -386,13 +386,6 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
-    },
-    {
-      "id": "strength102",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "two_handed18",
@@ -525,6 +518,13 @@
       ]
     },
     {
+      "id": "slow_mitigation5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "armour_and_evasion3",
       "level_interval": [
         1,
@@ -575,6 +575,13 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "slow_mitigation3",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "attributes44",
@@ -725,13 +732,6 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
-      "id": "armour_and_evasion20_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "being_surrounded15",
       "level_interval": [
         1,
@@ -746,7 +746,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "two_handed5_",
@@ -884,6 +884,13 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "slow_mitigation8",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "area_attacks22",
       "level_interval": [
         1,
@@ -971,20 +978,6 @@
       ]
     },
     {
-      "id": "strength107",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed28",
       "level_interval": [
         1,
@@ -1002,6 +995,13 @@
     },
     {
       "id": "physical37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee19",
       "level_interval": [
         1,
         100
@@ -1124,7 +1124,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "id": "Metadata/Items/Gems/SupportGemHeavySwing",
           "level_interval": [
             1,
             100
@@ -1162,7 +1162,7 @@
       "additional_text": "<rgb(105, 220, 135)>{【套裝 II】}<rgb(105, 220, 135)>{王戰專屬（僅套裝 II）：}III 交鋒命中後切套裝 II 旋風，看連擊數滿 8 再放滅世天切並拔出穿刺（疊連擊勿切武）。",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
           "level_interval": [
             1,
             100
@@ -1266,7 +1266,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -1494,7 +1494,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：薩卡瓦爾的天空符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%\n<rgb(255, 220, 110)>{【套裝 III 雙持綠牙】}第 3 套武器主副手各裝 1 把「綠牙（庇護長劍）」專放「交鋒」（必須命中才給招架與 3 球）。"
+      "additional_text": "<rgb(105, 220, 135)>{頂配：}稀有雙手巨劍（宏偉巨劍）｜符文：費努姆斯的苦痛符文、完美鍛鐵符文\n基底詞綴：此武器近戰打擊範圍提高 25%\n物理傷害提高 166%；附加 47 至 79 點物理傷害；物理傷害提高 73%；+170 命中值；所有近戰技能等級 +5；攻擊速度提高 25%；暴擊率提高 54%\n<rgb(255, 220, 110)>{【套裝 III 雙持綠牙】}第 3 套武器主副手各裝 1 把「綠牙（庇護長劍）」專放「交鋒」（必須命中才給招架與 3 球）。"
     },
     {
       "inventory_id": "Helm1",
@@ -1504,7 +1504,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}血之代價（兇猛巨盔）｜符文：完美肉體符文\n護甲值提高 96%；+210 最大生命；攻擊獲得相當於生命消耗 19% 的附加物理傷害；在你存在範圍內的敵人至少擁有 10% 生命保留；祭血術",
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}血之代價（兇猛巨盔）｜符文：塔卡提靈魂核心\n護甲值提高 96%；+210 最大生命；攻擊獲得相當於生命消耗 19% 的附加物理傷害；在你存在範圍內的敵人至少擁有 10% 生命保留；祭血術",
       "unique_name": "Blood Price"
     },
     {
@@ -1515,8 +1515,8 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}雷語（先祖鎖甲）｜符文：完美風暴符文、完美肉體符文\n賦予技能：等級 12 瓦拉科的充能；護甲與閃避值提高 112%；+96 最大生命；+28 敏捷；閃電抗性 -32%；擊中承受的 46% 物理傷害轉為閃電傷害",
-      "unique_name": "Lightning Coil"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}烈炎之袍（絲質之袍）｜符文：完美肉體符文、完美肉體符文\n+46 最大能量護盾；+46% 火焰抗性；你身上的點燃持續時間縮短 44%；承受的 50% 物理傷害轉為火焰傷害；25 至 35 火焰荊棘傷害",
+      "unique_name": "Cloak of Flame"
     },
     {
       "inventory_id": "Gloves1",
@@ -1526,7 +1526,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有護甲手套（巨型長手套）｜符文：塔卡提靈魂核心\n+138 最大生命；攻擊附加 15 至 25 點物理傷害；護甲值提高 90%；所有近戰技能等級 +2；+32 力量；攻擊速度提高 13%"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有護甲手套（巨型長手套）｜符文：完美肉體符文\n+138 最大生命；攻擊附加 15 至 25 點物理傷害；護甲值提高 90%；所有近戰技能等級 +2；+32 力量；攻擊速度提高 13%"
     },
     {
       "inventory_id": "Boots1",
@@ -1536,7 +1536,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有護甲鞋子（塔薩里奧脛甲）｜符文：踐踏傳承符文\n移動速度提高 35%；+138 最大生命；護甲值提高 90%；+40% 冰冷抗性；+40% 閃電抗性；+25% 混沌抗性"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有護甲鞋子（塔薩里奧脛甲）｜符文：踐踏傳承符文\n移動速度提高 35%；+138 最大生命；護甲值提高 90%；+29 力量；+43% 冰冷抗性；+18% 混沌抗性"
     },
     {
       "inventory_id": "Amulet1",
@@ -1556,7 +1556,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有戒指 1（紫晶戒指）\n基底詞綴：+11% 混沌抗性\n攻擊附加 15 至 25 點物理傷害；+118 最大生命；偷取 7.8% 物理攻擊傷害作為生命；+23% 混沌抗性；+14% 全部元素抗性"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有戒指 1（紫晶戒指）\n基底詞綴：+11% 混沌抗性\n攻擊附加 15 至 25 點物理傷害；+118 最大生命；偷取 7.8% 物理攻擊傷害作為生命；+14% 全部元素抗性；+25% 混沌抗性"
     },
     {
       "inventory_id": "Ring2",
@@ -1566,7 +1566,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有潛能之戒（+1 技能格）（潛能之戒）\n基底詞綴：賦予 1 個額外技能槽\n攻擊附加 15 至 25 點物理傷害；+118 最大生命；+25% 混沌抗性；+14% 全部元素抗性；+40% 火焰抗性"
+      "additional_text": "<rgb(255, 220, 110)>{頂配：}稀有潛能之戒（+1 技能格）（潛能之戒）\n基底詞綴：賦予 1 個額外技能槽\n攻擊附加 15 至 25 點物理傷害；+118 最大生命；+10 點全部能力值；+43% 閃電抗性；+25% 混沌抗性"
     },
     {
       "inventory_id": "Belt1",

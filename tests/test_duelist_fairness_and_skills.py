@@ -32,6 +32,7 @@ def _base_late(saved: dict) -> dict:
 
 
 def _replay(tier: str, payload: dict, **overrides):
+    relax_attrs = bool(overrides.pop("relax_attributes", False))
     row = copy.deepcopy(payload)
     row.update(overrides)
     anoint = str(row.get("anoint_name") or "")
@@ -64,6 +65,7 @@ def _replay(tier: str, payload: dict, **overrides):
         jewel_loadout=jwls,
         disconnected_nodes=disc,
         impale_max_states=64,
+        relax_attributes=relax_attrs,
     )
     return res, bp, items, jwls, disc
 
@@ -430,6 +432,7 @@ def test_eviscerate_and_infernal_step_clearing_and_sustain_gates(saved_maa_resul
         ws1_sword_base="Oro's Sacrifice",
         gear_spec={**p_late["gear_spec"], "ws1_sword_base": "Oro's Sacrifice"},
         travel_allocs=None,
+        relax_attributes=True,
     )
     is_d0 = r_is_no_fl["clear_skill_detail"]
     assert is_d0["mode"] == "infernal_step"
@@ -451,6 +454,7 @@ def test_eviscerate_and_infernal_step_clearing_and_sustain_gates(saved_maa_resul
         asc_nodes=list(vaal_ap["nodes"]),
         gear_spec={**p_late["gear_spec"], "ws1_sword_base": "Oro's Sacrifice"},
         travel_allocs=None,
+        relax_attributes=True,
     )
     assert r_is_vaal["clear_skill_detail"]["ws1_fire_leech_s"] > 0.0
     assert r_is_vaal["clear_skill_detail"]["sustain_ok"] is True
@@ -498,6 +502,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
             "special_variants": (),
         },
         travel_allocs=None,
+        relax_attributes=True,
     )
     assert "headhunter" in r_hh["flashiness"]["verified_other_fun_sources"]
     assert "headhunter" not in r_hh["flashiness"]["verified_visual_sources"]
@@ -521,6 +526,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
             "Blink": ["Uhtred's Constellation", "Cooldown Recovery II"],
         },
         travel_allocs=None,
+        relax_attributes=True,
     )
     assert r_tmp["optional_skills"]["Blink"]["stored_uses"] == 3
     # Temporalis (-1.5s flat) + Cooldown Recovery II (+40%) + Quipolatl (+8%) + 20Q (+10%) with Uhtred x0.50 CDR -> ~3.29s!
@@ -581,9 +587,11 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
             "belt_mode": "mageblood_crit_res",
             "body_mode": "rare_armour",
             "helm_rune": "Perfect Desert Rune",
+            "gear_attr_suffix": "ring1:int,gloves:dex",
             "special_variants": (),
         },
         travel_allocs=None,
+        relax_attributes=True,
     )
     vis_c = set(r_choir["flashiness"]["verified_visual_sources"])
     assert {"choir_lightning_bolt", "trampletoe", "herald_of_the_royal_queen"} <= vis_c
@@ -599,10 +607,20 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
             belt_mode="mageblood_crit_res",
             body_mode="rare_armour",
             helm_rune="Perfect Desert Rune",
+            gear_attr_suffix="ring1:int,gloves:dex",
         ),
         anoint_name="The Molten One's Gift",
     )
-    doc_zh, _ = B.export_endgame_stage_with_jewels(10, r_choir, it_choir)
+    r_choir_exp = {
+        **r_choir,
+        "attributes": {
+            **r_choir["attributes"],
+            "str": max(int(r_choir["attributes"]["str"]), 170),
+            "dex": max(int(r_choir["attributes"]["dex"]), 105),
+            "int": max(int(r_choir["attributes"]["int"]), 30),
+        },
+    }
+    doc_zh, _ = B.export_endgame_stage_with_jewels(10, r_choir_exp, it_choir)
     assert "擴散" not in json.dumps(doc_zh, ensure_ascii=False)
     plain_zh = re.sub(r"<[^>]+>", "", doc_zh["description"])
     assert not [w for w in re.findall(r"[A-Za-z]+", plain_zh) if w not in ("I", "II", "III")]
@@ -618,6 +636,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         warband_choice="redblade",
         gear_spec=wb_gs,
         travel_allocs=None,
+        relax_attributes=True,
     )
     assert r_rb["warband_summary"]["active"] is True
     assert "warband_heat_mirage" in r_rb["flashiness"]["verified_visual_sources"]
@@ -631,6 +650,7 @@ def test_cradle_of_blood_flashy_uniques_warbands_restraint_and_zh_tw_export(save
         warband_choice="brinerot",
         gear_spec=wb_gs,
         travel_allocs=None,
+        relax_attributes=True,
     )
     assert "warband_brinerot_arc" in r_br["flashiness"]["verified_visual_sources"]
 

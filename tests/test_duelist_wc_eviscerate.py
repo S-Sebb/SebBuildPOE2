@@ -206,13 +206,19 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
 
     # 4. Rage isolation: removing Rage III from Eviscerate (while Cyclone still has Rage III and Rending Dash has no Rage)
     # must lower Eviscerate Rageforged uptime/DPS (zero bleed from Cyclone's Rage III!)
+    cyc_bar_iso = ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"]
     rd_nor3 = ["Rapid Attacks II", "Momentum", "Brutality II", "Heft", "Close Combat II"]
     p_ruin_rd_nor3 = opt._make_fc_variant_payload(
         base_chase,
         clear_skill_mode="eviscerate",
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": True},
-        ss_override={"Eviscerate": ev_bars, "Rending Dash": rd_nor3, "Engage": ["Rapid Attacks II"]},
+        ss_override={
+            "Cyclone": cyc_bar_iso,
+            "Eviscerate": ev_bars,
+            "Rending Dash": rd_nor3,
+            "Engage": ["Rapid Attacks II"],
+        },
         drop_travel=True,
     )
     r_ruin_rd_nor3, *_ = opt._replay_tier("chase", p_ruin_rd_nor3, impale_max_states=32)
@@ -222,7 +228,7 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
         asc_preset_override="malice_ruin_karui_bs",
         gs_override={"use_ws3_greentusk": True},
         ss_override={
-            "Cyclone": ["Magnified Area II", "Close Combat II", "Rageforged II", "Burgeon II", "Rage III"],
+            "Cyclone": cyc_bar_iso,
             "Eviscerate": ["Heavy Swing", "Close Combat II", "Rageforged II", "Supercritical"],
             "Rending Dash": rd_nor3,
             "Engage": ["Rapid Attacks II"],
@@ -231,7 +237,21 @@ def test_eviscerate_splash_gating_uncapped_flickers_and_ws1_isolation(saved_maa_
     )
     r_nor3, *_ = opt._replay_tier("chase", p_nor3, impale_max_states=32)
     assert "Rage III" not in r_nor3["clear_skill_detail"]["supports"]
-    assert float(r_nor3["clearing"]["clear_dps"]) < float(r_ruin_rd_nor3["clearing"]["clear_dps"])
+    # Removing Rage III from Eviscerate (while Cyclone still carries Rage III) MUST drop Eviscerate's own Rage
+    # generation, Rageforged uptime, and tough-target / Expedition clear DPS (zero Rage bleed from Cyclone!).
+    assert float(r_nor3["clear_skill_detail"]["ev_avg_rage"]) < float(
+        r_ruin_rd_nor3["clear_skill_detail"]["ev_avg_rage"]
+    )
+    assert float(r_nor3["clear_skill_detail"]["ev_rage_gen_s"]) < float(
+        r_ruin_rd_nor3["clear_skill_detail"]["ev_rage_gen_s"]
+    )
+    assert float(r_nor3["clear_skill_detail"]["rageforged_rage_s"]) < float(
+        r_ruin_rd_nor3["clear_skill_detail"]["rageforged_rage_s"]
+    )
+    assert float(r_nor3["clearing"]["expedition_clear_dps"]) < float(r_ruin_rd_nor3["clearing"]["expedition_clear_dps"])
+    assert float(r_nor3["clear_skill_detail"]["scenarios"]["tough_rare"]["effective_dps"]) < float(
+        r_ruin_rd_nor3["clear_skill_detail"]["scenarios"]["tough_rare"]["effective_dps"]
+    )
 
 
 def test_infernal_step_ws1_fire_ignite_and_elemental_focus_gating(saved_maa_results: dict) -> None:

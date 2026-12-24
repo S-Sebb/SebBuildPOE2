@@ -140,12 +140,24 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
     vr_coil = r_coil["combat_defenses"]["valako_roar_engine"]
     assert vr_coil["active"] is False
     assert vr_coil["combo_belt_active"] is False
-    assert 500.0 < float(vr_coil["valako_charge_clear_dps"]) < 25000.0  # Real Lv12 spell DPS, never +8% more!
+    vc_clr = float(vr_coil["valako_charge_clear_dps"])
+    vc_boss = float(vr_coil["valako_charge_boss_dps"])
+    assert 500.0 < vc_clr < 25000.0  # Real Lv12 spell DPS, never +8% more!
+    # Cosmetic-only trigger gate (< 1.0% of clear_dps AND < 1.0% of boss_dps) MUST NOT earn flashy/auto/other-fun credit!
+    assert vc_clr < 0.01 * float(r_coil["clearing"]["clear_dps"])
+    assert vc_boss < 0.01 * float(r_coil["offense"]["std"]["eff_dps_32m"])
+    vis_coil = set(r_coil["flashiness"]["verified_visual_sources"])
+    auto_coil = set(r_coil["flashiness"]["verified_auto_trigger_sources"])
     ofun_coil = set(r_coil["flashiness"]["verified_other_fun_sources"])
+    assert "valako_charge_bolts" not in vis_coil
+    assert "valako_charge_bolts" not in auto_coil
     assert "valako_charge_bolts" not in ofun_coil
     assert "valako_roar_frenzy_engine" not in ofun_coil
+    m_coil = opt.extract_maa_fun_comfort_metrics(r_coil, "chase")
+    assert "valako_charge_bolts" not in m_coil.verified_flashy_visual_sources
+    assert "valako_charge_bolts" not in m_coil.verified_auto_trigger_sources
 
-    # 2. Real Lightning Coil + Valako's Roar + Bijouborne (with Rare Helm to cap res cleanly & Charge Regulation)
+    # 2. Real Lightning Coil + Valako's Roar + Bijouborne (with Rare Helm + Polymathy anoint to cap res & attrs cleanly)
     p_bijou = opt._make_fc_variant_payload(
         chase,
         gs_override={
@@ -156,6 +168,7 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
             "use_valakos_roar": True,
             "special_variants": (),
         },
+        anoint_override="Polymathy",
         sp_pre="hob_cr_berserk_vit2",
         drop_travel=True,
     )

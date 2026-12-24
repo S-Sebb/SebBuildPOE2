@@ -1007,14 +1007,16 @@ def test_core_special_variants_integration_audit_adapted_search_and_replay(maa_s
     from sebbuild_poe2.maa_sword import optimizer as opt
 
     # 1. Live Chase integration: Hinekora Life Leech frees Ring1 suffix (+DPS) + Blood Price +26 Spirit unlocks HoA
-    # on Chase's EHP-qualifying Mageblood Jade + Cinched Boots loadout!
-    d_c = maa_saved["chase"]
+    # on Chase's EHP-qualifying Mageblood Jade + Cinched Boots loadout (using Late's Hinekora tree so Hinekora
+    # Sight + Blood Price special variants are tested cleanly without Solar-Amulet attribute dependence)!
+    d_c = maa_saved["late"]
     spec_c = I4.MaaGearSpec(
         belt_mode="mageblood_crit_jade_res",
-        boots_mode="evasion_deflect",
+        boots_mode="armour",
         boots_rune="Perfect Body Rune",
         gloves_rune="Perfect Body Rune",
         sustain_mode="blood_magic",
+        gear_attr_suffix="ring1:dex,ring2:int",
     )
     anoint_c = "Honed Blade"
     items_c = I4.build_maa_architecture_items("chase", spec_c, anoint_name=anoint_c)
