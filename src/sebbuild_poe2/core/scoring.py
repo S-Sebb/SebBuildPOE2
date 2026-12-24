@@ -37,10 +37,11 @@ assert abs((UNIFIED_BOSS_WEIGHT + UNIFIED_CLEAR_WEIGHT + UNIFIED_EXPEDITION_CLEA
 MAX_DEFENSE_TIEBREAK_LOG: float = 0.010
 
 # PoE2 1.0+ keystones banned globally for mandatory play-feel reasons.
-# 14540 = Unwavering Stance ("Double your Stun Threshold, Cannot Dodge Roll", tree-1.0.0.json:53201).
+# 14540 = Unwavering Stance ("Cannot be Light Stunned; Movement Speed bonus from Sprinting is halved",
+# tree-1.0.0.json:53201-53212).
 BANNED_PLAYFEEL_KEYSTONES: frozenset[str] = frozenset({"14540"})
 BANNED_PLAYFEEL_KEYSTONE_NAMES: dict[str, str] = {
-    "14540": "Unwavering Stance (Cannot Dodge Roll)",
+    "14540": "Unwavering Stance (halves Sprint Movement Speed bonus)",
 }
 
 

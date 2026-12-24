@@ -139,6 +139,10 @@ def test_2swap_support_search_finds_synergistic_pair_missed_by_1swap() -> None:
     assert res_2.swaps_2 >= 1
     assert res_2.converged
 
+    # Real PoE2 1.0+ case-insensitive `supported_by` pool filtering
+    legal_sa = ss.legal_support_pool_for_skill("Shadow Assault", ["Close Combat II", "Rapid Attacks II"])
+    assert legal_sa == ["Close Combat II", "Rapid Attacks II"]
+
 
 def test_unwavering_stance_14540_banned_in_validators_and_solver() -> None:
     assert "14540" in core_scoring.BANNED_PLAYFEEL_KEYSTONES
