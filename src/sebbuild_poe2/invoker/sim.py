@@ -19953,18 +19953,18 @@ def resolve_campaign_skill_bar_config(
     max_act_sups = 2 if stage_num == 1 else (3 if stage_num in (2, 3) else 4)
     eff_sup = "Efficiency I" if stage_num <= 3 else "Efficiency II"
     mag_sup = "Magnified Area I" if stage_num <= 2 else "Magnified Area II"
-    eff_shroud_sw2 = (
-        (stage_num >= 4) if use_shroud_second_wind2 is None else bool(use_shroud_second_wind2 and stage_num >= 4)
-    )
+    eff_shroud_sw2 = False if use_shroud_second_wind2 is None else bool(use_shroud_second_wind2 and stage_num >= 4)
     shroud_sups = ["Conceal", eff_sup]
     if stage_num >= 4:
         shroud_sups.append("Rapid Attacks II")
+    elif stage_num == 3:
+        shroud_sups.append("Cooldown Recovery I")
     elif stage_num >= 2:
         shroud_sups.append("Resilient Shades I")
     if eff_shroud_sw2 and len(shroud_sups) < max_act_sups:
         shroud_sups.append("Second Wind II")
     elif stage_num >= 4 and len(shroud_sups) < max_act_sups:
-        shroud_sups.append("Deatheater")
+        shroud_sups.append("Cooldown Recovery II")
 
     if stage_num <= 2:
         whisp_sups = ["Efficiency I", "Tireless"]
@@ -20847,12 +20847,18 @@ def eval_campaign_stage_build(
         ),
     )
     # Exact Priority-1 literal support cost multipliers & CDRs for Shroud, Whispers, Eclipse, EE:
-    # - Shroud (`Conceal.txt:10` = 120%, `Second_Wind_II.txt:49,55-58` = 150% cost, 40% less CDR, 2 uses in Act 4+)
+    # - Shroud (`Conceal.txt:10` = 120%, `Cooldown_Recovery_I.txt` = 130% & +30% CDR in Act 3,
+    #   `Cooldown_Recovery_II.txt` = 130% & +40% CDR in Acts 4-6; legacy optional `Second_Wind_II.txt` = 150%, 40% less CDR, 2 uses)
     # - Whispers (`Tireless.txt:71` = 120% in Acts 1-2; `Cooldown_Recovery_I.txt:71,81` = 130% & +30% CDR in Act 3;
     #   `Cooldown_Recovery_II.txt:48,58,158` = 130% & +40% CDR in Acts 4-6)
     # - Eclipse (`Glorious_Carnage.txt`: 100% cost, +1 Glory on kill; `Efficiency II`: 0.60x more cost)
+    whisp_sups_c = set(bar_cfg.get("whispers_supports") or ())
+    shroud_sups_c = set(bar_cfg.get("shroud_supports") or ())
+    ecl_sups_c = set(bar_cfg.get("eclipse_supports") or ())
+    shroud_has_cdr1 = "Cooldown Recovery I" in shroud_sups_c
+    shroud_has_cdr2 = "Cooldown Recovery II" in shroud_sups_c
     shroud_more_cost = 0.60 if stage_num >= 4 else 0.70
-    shroud_sup_m = 1.20 * (1.50 if has_shroud_sw2 else 1.0)
+    shroud_sup_m = 1.20 * (1.50 if has_shroud_sw2 else 1.0) * (1.30 if (shroud_has_cdr1 or shroud_has_cdr2) else 1.0)
     shroud_cost = max(
         1.0,
         _pob2_staged_mana_cost(
@@ -20864,9 +20870,6 @@ def eval_campaign_stage_build(
             cost_eff_pct=cost_eff_tot + agg.get("attack_cost_efficiency", 0.0),
         ),
     )
-    whisp_sups_c = set(bar_cfg.get("whispers_supports") or ())
-    shroud_sups_c = set(bar_cfg.get("shroud_supports") or ())
-    ecl_sups_c = set(bar_cfg.get("eclipse_supports") or ())
     whisp_lv_c = sa_lv + (1 if "Chaos Mastery" in whisp_sups_c else 0)
     whisp_base_cost = _CAMP_WHISPERS_MANA.get(whisp_lv_c, _CAMP_WHISPERS_MANA.get(sa_lv, 56.0))
     whisp_more_cost = 0.60 if stage_num >= 4 else 0.70
@@ -20924,7 +20927,8 @@ def eval_campaign_stage_build(
     )
 
     # Cooldowns & Shade duration (exact Priority-1 1.0 values)
-    shroud_cdr_mult = max(0.1, (1.0 + agg["cdr"] / 100.0) * (0.60 if has_shroud_sw2 else 1.0))
+    shroud_cdr_add = 40.0 if shroud_has_cdr2 else (30.0 if shroud_has_cdr1 else 0.0)
+    shroud_cdr_mult = max(0.1, (1.0 + (agg["cdr"] + shroud_cdr_add) / 100.0) * (0.60 if has_shroud_sw2 else 1.0))
     shroud_cd_s = 9.0 / shroud_cdr_mult
     shroud_max_uses = 2 if has_shroud_sw2 else 1
     whisp_cdr_add = 30.0 if stage_num == 3 else (40.0 if stage_num >= 4 else 0.0)

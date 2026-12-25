@@ -1,7 +1,7 @@
 {
   "name": "Act 4 - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/322da",
+  "link": "https://poe.ninja/poe2/pob/32a25",
   "description": "<rgb(255, 210, 100)>{Quest:} 30% increased Armour, Evasion and Energy Shield | +5 Strength, +5 Intelligence, +5 Dexterity | 30% increased Mana Recovery from Flasks\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Despair -> Shroud -> Ethereal Knives -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; skip Eclipse until Endgame",
   "ascendancy": "Monk3",
   "passives": [
@@ -610,7 +610,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -679,7 +679,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSecondWindTwo",
+          "id": "Metadata/Items/Gems/SupportGemIngenuityTwo",
           "level_interval": [
             1,
             100

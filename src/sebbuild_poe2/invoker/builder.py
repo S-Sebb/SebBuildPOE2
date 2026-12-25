@@ -1234,8 +1234,8 @@ def stage_skill_bar(
             ),
             (
                 "Shroud",
-                ["Conceal", "Efficiency I"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER:} Dash into packs, +10 Darkness + Shade; resets cooldown on kill when out of uses outside Stealth.",
+                ["Conceal", "Efficiency I", "Cooldown Recovery I"],
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (6.9s CD):} Dash into packs, +10 Darkness + Shade; resets cooldown on kill when out of uses outside Stealth.",
             ),
             (
                 "Whispers of the Damned",
@@ -1263,8 +1263,8 @@ def stage_skill_bar(
             ),
             (
                 "Shroud",
-                ["Conceal", "Efficiency II", "Second Wind II"],
-                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1, 2 Charges, ~10 Mana/cast):} 2-dash buffer + double-Ambush boss opener; still resets 0->1 on kill when empty!",
+                ["Conceal", "Efficiency II", "Rapid Attacks II", "Cooldown Recovery II"],
+                "<rgb(110, 195, 255)>{TRAVEL & CLEAR OPENER (Keep Lv1, 6.4s CD, ~11 Mana/cast):} Faster Stealth/Ambush uptime on bosses; resets 0->1 on kill outside Stealth!",
             ),
             (
                 "Whispers of the Damned",
@@ -1297,8 +1297,8 @@ def stage_skill_bar(
             ),
             (
                 "Shroud",
-                ["Conceal", "Efficiency II", "Second Wind II"],
-                "<rgb(110, 195, 255)>{TRAVEL, STEALTH & GLORY (Keep Lv1, 2 Charges, ~10 Mana/cast):} 2-dash buffer + double-Ambush opener (+20 Darkness); resets 0->1 on kill when empty!",
+                ["Conceal", "Efficiency II", "Rapid Attacks II", "Cooldown Recovery II"],
+                "<rgb(110, 195, 255)>{TRAVEL, STEALTH & GLORY (Keep Lv1, 6.4s CD, ~11 Mana/cast):} Faster Darkness/Glory uptime on bosses; resets 0->1 on kill outside Stealth!",
             ),
             (
                 "Whispers of the Damned",
@@ -1331,8 +1331,8 @@ def stage_skill_bar(
             ),
             (
                 "Shroud",
-                ["Conceal", "Efficiency II", "Resilient Shades II"],
-                "<rgb(110, 195, 255)>{TRAVEL, STEALTH & SHADES (Level up for Resilient Shades II, or keep Lv1 + Second Wind II):} Tankier decoy Shade (+50% Life, +30% Res) + 9s base CD (ordinary 20Q grants +20% Shade Life).",
+                ["Conceal", "Efficiency II", "Rapid Attacks II", "Cooldown Recovery II"],
+                "<rgb(110, 195, 255)>{TRAVEL, STEALTH & SHADES (Keep Lv1, 6.4s CD):} Faster Stealth/Glory uptime on bosses; resets 0->1 on kill outside Stealth.",
             ),
             (
                 "Whispers of the Damned",

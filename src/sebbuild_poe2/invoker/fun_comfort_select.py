@@ -3327,13 +3327,6 @@ def _joint_damage_moves(tier: str, rec: Mapping[str, Any]) -> list[tuple[str, st
         out.append(
             (
                 "util_tech",
-                f"shroud_blazing_sw3_{_wcm_m}",
-                {"utility_supports": {**_us_noeff_blz, "shroud_second_wind3": True, "whispers_cast_mode": _wcm_m}},
-            )
-        )
-        out.append(
-            (
-                "util_tech",
                 f"shroud_blazing_cdr_{_wcm_m}",
                 {"utility_supports": {**_us_noeff_blz, "shroud_cdr": True, "whispers_cast_mode": _wcm_m}},
             )

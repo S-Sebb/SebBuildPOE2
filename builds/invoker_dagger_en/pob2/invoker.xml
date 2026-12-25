@@ -97,7 +97,7 @@
       <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
         <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="11" quality="0" enabled="true" />
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Cold Attunement" gemId="Metadata/Items/Gems/SupportGemColdInfusion" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Ethereal Knives" set1="true" set2="true">
@@ -110,7 +110,7 @@
         <Gem nameSpec="Shroud" gemId="Metadata/Items/Gems/SkillGemShroud" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency I" gemId="Metadata/Items/Gems/SupportGemInspiration" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Resilient Shades I" gemId="Metadata/Items/Gems/SupportGemResilientShades" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cooldown Recovery I" gemId="Metadata/Items/Gems/SupportGemIngenuity" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Freezing Mark" set1="true" set2="true">
         <Gem nameSpec="Freezing Mark" gemId="Metadata/Items/Gem/SkillGemFreezingMark" level="11" quality="0" enabled="true" />
@@ -146,7 +146,7 @@
         <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Overabundance II" gemId="Metadata/Items/Gems/SupportGemOverabundanceTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Chaos Attunement" gemId="Metadata/Items/Gems/SupportGemChaosInfusion" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Ethereal Knives" set1="true" set2="true">
         <Gem nameSpec="Ethereal Knives" gemId="Metadata/Items/Gems/SkillGemEtherealKnives" level="13" quality="0" enabled="true" />
@@ -159,7 +159,7 @@
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Second Wind II" gemId="Metadata/Items/Gems/SupportGemSecondWindTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Despair" set1="true" set2="true">
         <Gem nameSpec="Despair" gemId="Metadata/Items/Gems/SkillGemDespair" level="13" quality="0" enabled="true" />
@@ -203,7 +203,7 @@
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Second Wind II" gemId="Metadata/Items/Gems/SupportGemSecondWindTwo" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Despair" set1="true" set2="true">
         <Gem nameSpec="Despair" gemId="Metadata/Items/Gems/SkillGemDespair" level="14" quality="0" enabled="true" />
@@ -256,7 +256,7 @@
         <Gem nameSpec="Conceal" gemId="Metadata/Items/Gem/SupportGemConceal" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Efficiency II" gemId="Metadata/Items/Gems/SupportGemInspirationTwo" level="1" quality="0" enabled="true" />
         <Gem nameSpec="Rapid Attacks II" gemId="Metadata/Items/Gems/SupportGemMartialTempoTwo" level="1" quality="0" enabled="true" />
-        <Gem nameSpec="Deatheater" gemId="Metadata/Items/Gem/SupportGemDeatheater" level="1" quality="0" enabled="true" />
+        <Gem nameSpec="Cooldown Recovery II" gemId="Metadata/Items/Gems/SupportGemIngenuityTwo" level="1" quality="0" enabled="true" />
       </Skill>
       <Skill enabled="true" mainActiveSkill="1" label="Despair" set1="true" set2="true">
         <Gem nameSpec="Despair" gemId="Metadata/Items/Gems/SkillGemDespair" level="15" quality="0" enabled="true" />
@@ -2754,7 +2754,7 @@ Implicits: 0
         <AttributeOverride strNodes="61196" dexNodes="3463,4328,11604,16387,17088" intNodes="4059,8569,16705,24165,25557,41029,42379,46034,47177,56045" />
       </Overrides>
     </Spec>
-    <Spec title="Acolyte of Chayula Dagger Act 5 (Lv60, 79 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="74,535,630,1347,1420,1506,3463,4059,4157,4328,7054,7576,8569,10364,11604,11672,12419,13419,14725,16387,16705,17088,18913,20024,20677,20782,20820,21336,22613,24165,25557,25971,26885,27910,29408,32399,32545,32771,33104,33866,34168,34233,34473,34621,34817,36931,37250,37593,37691,38676,39987,40166,40783,41029,42064,42339,42379,42750,42857,44223,44628,46034,46124,47009,47177,49220,50098,50635,52191,53938,54883,55088,55901,56045,56063,56176,56453,57724,59775,60974,61196,62984,63009,64340" masteryEffects="{3463,14927},{4059,57022},{4328,14927},{8569,57022},{11604,14927},{11672,57022},{16387,14927},{16705,57022},{17088,14927},{24165,57022},{25557,57022},{40783,57022},{41029,57022},{42379,57022},{46034,57022},{47177,57022},{56045,57022},{61196,26297}">
+    <Spec title="Acolyte of Chayula Dagger Act 5 (Lv60, 79 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="74,535,630,1347,1420,1506,3463,4059,4157,4328,7054,7576,8569,10364,11604,11672,12419,13419,14725,16387,16705,17088,18913,20024,20677,20782,20820,21336,22613,24165,25557,25971,26885,27910,29408,32399,32545,32771,33866,34168,34233,34473,34621,34817,36931,37250,37593,37691,38541,38676,39987,40166,40783,41029,42064,42339,42379,42750,42857,44223,44628,46034,46124,47009,47177,49220,50098,50635,52191,53938,54883,55088,55901,56045,56063,56176,56453,57724,59775,60974,61196,62984,63009,64340" masteryEffects="{3463,14927},{4059,57022},{4328,14927},{8569,57022},{11604,14927},{11672,57022},{16387,14927},{16705,57022},{17088,14927},{24165,57022},{25557,57022},{40783,57022},{41029,57022},{42379,57022},{46034,57022},{47177,57022},{56045,57022},{61196,26297}">
       <Sockets>
         <Socket nodeId="22613" itemId="72" />
       </Sockets>
@@ -2762,7 +2762,7 @@ Implicits: 0
         <AttributeOverride strNodes="61196" dexNodes="3463,4328,11604,16387,17088" intNodes="4059,8569,11672,16705,24165,25557,40783,41029,42379,46034,47177,56045" />
       </Overrides>
     </Spec>
-    <Spec title="Acolyte of Chayula Dagger Act 6 (Lv65, 88 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="74,535,630,1347,1420,1506,3463,4059,4157,4328,7054,7576,8569,9050,10364,11604,11672,11771,12419,13419,14725,16387,16705,17088,18913,20024,20677,20782,20820,21336,22613,24165,25557,25971,26885,27910,28021,29408,31888,32399,32545,32671,32771,33104,33866,34168,34233,34300,34473,34621,34817,36130,36931,37250,37593,37691,38541,38676,39987,40166,40783,41029,42064,42339,42379,42750,42857,44223,44420,44628,46034,46124,47009,47177,48030,49220,50098,50635,52191,52395,53938,54883,55088,55901,56045,56063,56176,56453,57724,59775,60974,61196,62984,63009,64340" masteryEffects="{3463,14927},{4059,57022},{4328,14927},{8569,57022},{11604,14927},{11672,57022},{16387,14927},{16705,57022},{17088,14927},{24165,57022},{25557,57022},{40783,57022},{41029,57022},{42379,57022},{46034,57022},{47177,57022},{56045,57022},{61196,26297},{52395,664}">
+    <Spec title="Acolyte of Chayula Dagger Act 6 (Lv65, 88 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="74,535,630,1347,1420,1506,3463,4059,4157,4328,4346,7054,7576,8569,10364,11604,11672,11771,12419,13419,14725,16387,16705,17088,18913,20024,20677,20782,20820,21336,22613,24165,25557,25971,26885,27910,28021,29408,31888,32399,32545,32671,32771,33104,33866,34168,34233,34300,34473,34621,34817,36130,36931,37250,37593,37691,38541,38676,39987,40166,40783,41029,42064,42339,42379,42750,42857,44223,44420,44628,46034,46124,47009,47177,48030,49220,50098,50635,52191,52395,53938,54883,55088,55901,56045,56063,56176,56453,57724,59775,60974,61196,62984,63009,64340" masteryEffects="{3463,14927},{4059,57022},{4328,14927},{8569,57022},{11604,14927},{11672,57022},{16387,14927},{16705,57022},{17088,14927},{24165,57022},{25557,57022},{40783,57022},{41029,57022},{42379,57022},{46034,57022},{47177,57022},{56045,57022},{61196,26297},{52395,664}">
       <Sockets>
         <Socket nodeId="22613" itemId="87" />
         <Socket nodeId="32671" itemId="88" />

@@ -3601,39 +3601,11 @@ def _optimize_utility_supports_by_usage(
             },
         ),
         (
-            "no_util_eff_blazing_sw3_never",
-            {
-                **base_u,
-                "shroud_eff": "none",
-                "shroud_blazing_crit": True,
-                "shroud_second_wind3": True,
-                "eclipse_eff": "none",
-                "whispers_eff": "none",
-                "whispers_tireless": False,
-                "whispers_cast_mode": "never",
-                "shroud_cdr": True,
-            },
-        ),
-        (
             "no_util_eff_all",
             {
                 **base_u,
                 "shroud_eff": "none",
                 "shroud_blazing_crit": True,
-                "eclipse_eff": "none",
-                "whispers_eff": "none",
-                "whispers_tireless": False,
-                "whispers_cast_mode": "eclipse_only",
-                "shroud_cdr": True,
-            },
-        ),
-        (
-            "no_util_eff_blazing_sw3",
-            {
-                **base_u,
-                "shroud_eff": "none",
-                "shroud_blazing_crit": True,
-                "shroud_second_wind3": True,
                 "eclipse_eff": "none",
                 "whispers_eff": "none",
                 "whispers_tireless": False,
@@ -3724,21 +3696,6 @@ def _optimize_utility_supports_by_usage(
                 **base_u,
                 "shroud_eff": "none",
                 "shroud_blazing_crit": True,
-                "eclipse_eff": "none",
-                "whispers_eff": "none",
-                "whispers_cdr": True,
-                "whispers_tireless": False,
-                "whispers_cast_mode": "on_cooldown",
-                "shroud_cdr": True,
-            },
-        ),
-        (
-            "no_util_eff_on_cd_blazing_sw3",
-            {
-                **base_u,
-                "shroud_eff": "none",
-                "shroud_blazing_crit": True,
-                "shroud_second_wind3": True,
                 "eclipse_eff": "none",
                 "whispers_eff": "none",
                 "whispers_cdr": True,
@@ -6014,7 +5971,7 @@ def optimize_campaign_stages(
             "clarity_tier": 0,
             "use_whispers": s_i >= 2,
             "use_eclipse": s_i >= 5,
-            "use_shroud_second_wind2": s_i >= 4,
+            "use_shroud_second_wind2": False,
             "clear_skill_mode": "blade_of_night",
             "use_ethereal_knives": False,
             "use_blade_vortex": False,
@@ -6032,7 +5989,7 @@ def optimize_campaign_stages(
         wh_opts = (False, True)
         # Skip 2-level Lv52-54 Act 4 Eclipse detour (dropped in Acts 5-6) so Eclipse unlocks cleanly once in Early Endgame.
         ec_opts = (False, True) if s_i >= 5 else (False,)
-        sw2_opts = (False, True) if s_i >= 4 else (False,)
+        sw2_opts = (False,)
         cl_opts = (0, 1) if s_i <= 3 else (0, 1, 2)
         h_modes: list[str] = ["ice", "thunder", "ash", "none"]
         if camp_asc_class == "acolyte_of_chayula" and s_i >= 2:
@@ -8138,7 +8095,7 @@ def _finalize_and_select_campaign_paths(
                     ]
                     cl_opts_r = (0, 1) if st_i <= 3 else (0, 1, 2)
                     wh_opts_r = (False, True) if sm.get("has_whispers") else (False,)
-                    sw2_opts_r = (False, True) if st_i >= 4 else (False,)
+                    sw2_opts_r = (False,)
                     for s_try in sup_cands_r:
                         for ap_try in ap_opts_r:
                             if sm.get("weapon_style") == "ele" and ap_try == "phys_leech":
@@ -10336,7 +10293,7 @@ def evaluate_stage_ladder_support_benchmark(
                 },
                 {
                     "source": "Maxroll — ZiggyD Dagger Invoker",
-                    "core_tech": "Shroud -> Blade of Night clear + Shadow Assault bossing with Utility Shroud (Blazing Critical / Second Wind / CDR) and honest Mana Flask sustain.",
+                    "core_tech": "Shroud -> Blade of Night clear + Shadow Assault bossing with Utility Shroud (Blazing Critical / CDR II) and honest Mana Flask sustain.",
                     "comparison": (
                         f"Aligned with the 2-skill Shadow Assault + Blade of Night loop; {t.title()} competes every support, "
                         f"Spirit preset, and jewel under <=9 Skill Gem Slots ({int(r0.get('skill_gem_slots_used', 0))}/9 used), "
@@ -10601,8 +10558,6 @@ def polish_stage_utility_and_herald_links(
         _try_upgrade("shroud_deatheater", "Shroud", {"shroud_deatheater": True}, prefer_on_tie=True)
     if not (cur_rec.get("utility_supports") or {}).get("shroud_cdr"):
         _try_upgrade("shroud_cdr2", "Shroud", {"shroud_cdr": True}, prefer_on_tie=False)
-    if not (cur_rec.get("utility_supports") or {}).get("shroud_second_wind3"):
-        _try_upgrade("shroud_second_wind3", "Shroud", {"shroud_second_wind3": True}, prefer_on_tie=False)
     if not (cur_rec.get("utility_supports") or {}).get("shroud_mag_area"):
         _try_upgrade("shroud_mag_area2", "Shroud", {"shroud_mag_area": True}, prefer_on_tie=False)
 
