@@ -1440,6 +1440,40 @@ BLEED_DURATION_PLAYER_S: float = 5.0  # 5s on players
 BLEED_AGGRAVATED_MULT: float = 2.0  # +100% extra damage while moving or Aggravated
 
 #: PoE2 1.0 Rage constants (`data/poe2db_1.0/Rage.txt:794-806`, `CalcPerform.lua:1000-1018`).
+
+
+def close_combat_more(dist_m: float, max_more: float) -> float:
+    """Priority-1 GGPK `SupportCloseCombatPlayer*` distance ramp (`DistanceRamp = {{10, 1}, {35, 0}}`).
+
+    Returns total multiplier (`1.0 + max_more * ramp`): 100% of `max_more` at `<= 1.0m`,
+    90% at `1.25m` (`1.27x` for Close Combat II, `1.18x` for Close Combat I), 0% at `>= 3.5m`.
+    """
+    d = float(dist_m)
+    if d <= 1.0:
+        frac = 1.0
+    elif d >= 3.5:
+        frac = 0.0
+    else:
+        frac = (3.5 - d) / 2.5
+    return 1.0 + float(max_more) * frac
+
+
+def bait_and_switch_deflect_prob(base_deflect: float, landed_hit_interval_s: float, cd_s: float = 4.0) -> float:
+    """Exact steady-state Deflect probability with Master at Arms `Bait and Switch` (`Master_at_Arms.txt:116-120`).
+
+    Guaranteed Deflect iff you have not Deflected in the last `cd_s` (4.0s). Any regular Deflect resets
+    the 4.0s timer, so marginal value shrinks as `base_deflect` increases.
+    """
+    p = min(1.0, max(0.0, float(base_deflect)))
+    if p >= 1.0 - 1e-12:
+        return 1.0
+    dt = max(0.05, float(landed_hit_interval_s))
+    k = max(0, math.floor(float(cd_s) / dt))
+    if p <= 1e-12:
+        return 1.0 / float(k + 1)
+    return min(1.0, p / max(1e-12, 1.0 - (1.0 - p) ** (k + 1)))
+
+
 RAGE_BASE_MAX: int = 30
 RAGE_GAIN_ICD_S: float = 0.5  # only one Hit every 0.5s can grant Rage
 RAGE_DECAY_DELAY_S: float = 4.0  # Rage loss paused for 4s upon gaining Rage or taking damage

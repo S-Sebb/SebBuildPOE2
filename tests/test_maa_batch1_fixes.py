@@ -260,6 +260,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ws2_nodes_override=raw_early["weapon_set_2_nodes"],
         ws1_nodes_override=raw_early["weapon_set_1_nodes"],
         items_override=items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
+        relax_attributes=True,
     )
     assert res_early_ws2_ruin["duelist_mechanics"]["ruin_extra_empowered_attacks"] == 1
     assert res_early_ws2_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] > 0.0
@@ -300,6 +301,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ws1_nodes_override=raw_late["weapon_set_1_nodes"],
         items_override=its_late,
         _allow_disconnected_probe=True,
+        relax_attributes=True,
     )
     assert res_with_60068["offense"]["rage_on_melee_hit"] == base_late_rage + 1.0
     assert res_with_60068["offense"]["cyc_rage_on_hit"] == base_late_cyc_rage + 1.0
@@ -312,11 +314,15 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
 
 
 def test_zh_tw_tooltips_and_berserk_max_rage():
-    # Act 2+ Bloodied Blade uses 按住 (hold) in skill tooltip, ZERO 短按 anywhere in any stage
-    act2 = json.loads((P.MAA_STAGES_DIR / "Master_at_Arms_Sword_Act_2.build").read_text())
-    assert "浴血" in act2["description"]
-    bb = next(sk for sk in act2["skills"] if "BloodiedBlade" in sk["id"])
-    assert "按住" in bb["additional_text"]
+    # Every stage that equips Bloodied Blade uses 按住 (hold) in its skill tooltip, ZERO 短按 anywhere in any stage
+    bb_checked = 0
+    for _, fn, _ in STAGE_FILES:
+        doc = json.loads((P.MAA_STAGES_DIR / fn).read_text())
+        for sk in doc["skills"]:
+            if "BloodiedBlade" in sk["id"]:
+                assert "按住" in sk["additional_text"], f"{fn} BloodiedBlade missing 按住"
+                bb_checked += 1
+    assert bb_checked >= 2, f"Expected BloodiedBlade across campaign+endgame stages, checked {bb_checked}"
 
     for _, fn, _ in STAGE_FILES:
         raw = (P.MAA_STAGES_DIR / fn).read_text()

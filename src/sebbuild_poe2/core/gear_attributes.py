@@ -312,6 +312,8 @@ def apply_decoupled_gear_attr_suffixes(
     headroom (preferring existing attribute suffixes first, then the most overcapped resistance).
     """
     ring_attr_reqs: dict[str, tuple[str, tuple[float, ...]]] = {}
+    if str(tier).strip().lower() in ("campaign", "early", "mid"):
+        return ring_attr_reqs
     parsed = parse_gear_attr_suffix_spec(spec_str)
     if not parsed:
         return ring_attr_reqs
@@ -414,9 +416,12 @@ def rebalance_rare_resists(
     ``of the Rainbow`` +16% / ``of Variegation`` +14%) and preserves affix-cap amulet bases.
     """
     out = list(items)
+    t_low = str(tier).strip().lower()
+    if t_low in ("campaign", "early", "mid"):
+        return out
     agg = aggregate_fn(out)
     g = dict(agg["global"])
-    eff_chaos_target = (0.0 if is_ci else (70.0 if tier == "early" else 75.0)) if chaos_target is None else chaos_target
+    eff_chaos_target = (0.0 if is_ci else 75.0) if chaos_target is None else chaos_target
     deficits = {
         "fire_res": max(0.0, ele_target - float(g.get("fire_res", 0.0))),
         "cold_res": max(0.0, ele_target - float(g.get("cold_res", 0.0))),
@@ -426,12 +431,36 @@ def rebalance_rare_resists(
     if all(v <= 1e-6 for v in deficits.values()):
         return out
 
-    res_meta = {
-        "fire_res": ("of Magma", "FireResistance", 40.0, "+40% to Fire Resistance"),
-        "cold_res": ("of the Ice", "ColdResistance", 40.0, "+40% to Cold Resistance"),
-        "light_res": ("of the Lightning", "LightningResistance", 40.0, "+40% to Lightning Resistance"),
-        "chaos_res": ("of Exile", "ChaosResistance", 23.0, "+23% to Chaos Resistance"),
-    }
+    use_t3_early = False
+    ele_val = 33.0 if t_low == "early" else (34.0 if t_low == "mid" else (39.0 if t_low == "late" else 40.0))
+    ch_val = 18.0 if t_low == "early" else (18.0 if t_low == "mid" else (22.0 if t_low == "late" else 23.0))
+    res_meta = (
+        {
+            "fire_res": ("of the Volcano", "FireResistance", ele_val, f"+{int(ele_val)}% to Fire Resistance"),
+            "cold_res": ("of the Polar Bear", "ColdResistance", ele_val, f"+{int(ele_val)}% to Cold Resistance"),
+            "light_res": (
+                "of the Maelstrom",
+                "LightningResistance",
+                ele_val,
+                f"+{int(ele_val)}% to Lightning Resistance",
+            ),
+            "chaos_res": ("of Expulsion", "ChaosResistance", ch_val, f"+{int(ch_val)}% to Chaos Resistance"),
+        }
+        if use_t3_early
+        else {
+            "fire_res": ("of Magma", "FireResistance", ele_val, f"+{int(ele_val)}% to Fire Resistance"),
+            "cold_res": ("of the Ice", "ColdResistance", ele_val, f"+{int(ele_val)}% to Cold Resistance"),
+            "light_res": (
+                "of the Lightning",
+                "LightningResistance",
+                ele_val,
+                f"+{int(ele_val)}% to Lightning Resistance",
+            ),
+            "chaos_res": ("of Exile", "ChaosResistance", ch_val, f"+{int(ch_val)}% to Chaos Resistance"),
+        }
+    )
+    fallback_affix_tier = 3 if use_t3_early else 2
+    fallback_affix_lv = 60 if use_t3_early else 72
 
     def _is_multi_ele_deficit() -> bool:
         return sum(1 for rk in ("fire_res", "cold_res", "light_res") if deficits[rk] > 1e-6) >= 2
@@ -455,11 +484,11 @@ def rebalance_rare_resists(
                 table=old_af.table,
                 mod_name=af_name,
                 gen="S",
-                level=72,
+                level=fallback_affix_lv,
                 families=("AllResistances",),
                 values=(af_val,),
                 text=af_line,
-                affix_tier=2,
+                affix_tier=fallback_affix_tier,
             )
         affs[ai] = new_af
         for rk in ("fire_res", "cold_res", "light_res"):
@@ -474,11 +503,35 @@ def rebalance_rare_resists(
         it.slot for it in out if it.rarity == "Rare" and any("mana regeneration" in a.text.lower() for a in it.affixes)
     ]
     can_drop_one_nirvana = len(nirvana_slots) >= 2
-    for slot_name, ar_name, ar_val, ar_line in (
-        ("Amulet1", "of the Rainbow", 16.0, "+16% to all Elemental Resistances"),
-        ("Ring1", "of Variegation", 14.0, "+14% to all Elemental Resistances"),
-        ("Ring2", "of Variegation", 14.0, "+14% to all Elemental Resistances"),
-    ):
+    all_res_candidates = (
+        (
+            ("Amulet1", "of Variegation", 13.0, "+13% to all Elemental Resistances"),
+            ("Ring1", "of the Kaleidoscope", 10.0, "+10% to all Elemental Resistances"),
+            ("Ring2", "of the Kaleidoscope", 10.0, "+10% to all Elemental Resistances"),
+        )
+        if use_t3_early
+        else (
+            (
+                "Amulet1",
+                "of the Rainbow",
+                16.0 if t_low == "chase" else 15.0,
+                f"+{16 if t_low == 'chase' else 15}% to all Elemental Resistances",
+            ),
+            (
+                "Ring1",
+                "of Variegation",
+                14.0 if t_low == "chase" else 13.0,
+                f"+{14 if t_low == 'chase' else 13}% to all Elemental Resistances",
+            ),
+            (
+                "Ring2",
+                "of Variegation",
+                14.0 if t_low == "chase" else 13.0,
+                f"+{14 if t_low == 'chase' else 13}% to all Elemental Resistances",
+            ),
+        )
+    )
+    for slot_name, ar_name, ar_val, ar_line in all_res_candidates:
         if not _is_multi_ele_deficit():
             break
         idx = next((i for i, it in enumerate(out) if it.slot == slot_name), None)
@@ -603,11 +656,11 @@ def rebalance_rare_resists(
                         table=af.table,
                         mod_name=af_name,
                         gen="S",
-                        level=72,
+                        level=fallback_affix_lv,
                         families=(af_fam,),
                         values=(af_val,),
                         text=af_line,
-                        affix_tier=2,
+                        affix_tier=fallback_affix_tier,
                     )
                 affs[ai] = new_af
                 glob[pick_k] = glob.get(pick_k, 0.0) + af_val

@@ -237,11 +237,14 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
         )
         assert ba["eff_dps_32m"] > bn["eff_dps_32m"] * 1.15
         # Attrition scales Hits only (never Bleed DoT); small <=1% bleed delta is solely from hitting low-life earlier.
-        assert abs(float(ba["bleed_dps"]) / max(1.0, float(bn["bleed_dps"])) - 1.0) < 0.01, (
-            prof,
-            ba["bleed_dps"],
-            bn["bleed_dps"],
-        )
+        if float(bn["bleed_dps"]) > 0.0:
+            assert abs(float(ba["bleed_dps"]) / float(bn["bleed_dps"]) - 1.0) < 0.01, (
+                prof,
+                ba["bleed_dps"],
+                bn["bleed_dps"],
+            )
+        else:
+            assert float(ba["bleed_dps"]) == 0.0
 
     # R1 Blocker #4: Sandblast & Blade Conduit compute crit/base damage from their OWN linked supports
     # (never inheriting boss skill supports or boss Channelling scaling).
@@ -327,13 +330,17 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
 
     # R2 Codex #1: Slicing Winds clear wave MUST use its own linked supports (e.g. Heft) & non-channel scaling!
     sk5_sw_base_buffs = [b for b in sk5_base["buffs"] if b[0] != "Slicing Winds"]
+    _sw_base_clean = [b for b in sk5_sw_base_buffs if b[0] != "Attrition"]
+    _sw_extra = (
+        [("Sniper's Mark", ())] if not any(b[0] in ("Combat Frenzy", "Sniper's Mark") for b in _sw_base_clean) else []
+    )
     sk5_sw_heft = dict(
         sk5_base,
-        buffs=[*sk5_sw_base_buffs, ("Slicing Winds", ("Heft", "Perpetual Charge"))],
+        buffs=[*_sw_base_clean, *_sw_extra, ("Slicing Winds", ("Heft", "Perpetual Charge"))],
     )
     sk5_sw_plain = dict(
         sk5_base,
-        buffs=[*sk5_sw_base_buffs, ("Slicing Winds", ("Perpetual Charge",))],
+        buffs=[*_sw_base_clean, *_sw_extra, ("Slicing Winds", ("Perpetual Charge",))],
     )
     ev_sw_heft = CO.evaluate_campaign_act(
         5,
@@ -342,7 +349,6 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
         act5["gear_profile"],
         sk5_sw_heft,
         act5["asc_nodes"],
-        travel_map_override=act5["travel_allocs"],
         jewel_loadout=jwls5,
         karui_lesson=karui,
     )
@@ -353,7 +359,6 @@ def test_r1_blockers_rageforged_clear_spend_attrition_hit_only_and_skill_isolati
         act5["gear_profile"],
         sk5_sw_plain,
         act5["asc_nodes"],
-        travel_map_override=act5["travel_allocs"],
         jewel_loadout=jwls5,
         karui_lesson=karui,
     )

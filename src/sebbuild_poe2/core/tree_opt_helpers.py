@@ -1951,7 +1951,7 @@ def optimize_tree_clusters_and_stubs(
                 if nb in seen:
                     continue
                 nd = raw_nodes.get(nb) or {}
-                if nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
+                if nd.get("ascendancyId") or nd.get("ascendancyName") or nd.get("isMastery") or nd.get("isKeystone"):
                     continue
                 seen.add(nb)
                 q.append([nb])
@@ -1967,7 +1967,12 @@ def optimize_tree_clusters_and_stubs(
                 if nb in seen:
                     continue
                 nd2 = raw_nodes.get(nb) or {}
-                if nd2.get("ascendancyName") or nd2.get("isMastery") or nd2.get("isKeystone"):
+                if (
+                    nd2.get("ascendancyId")
+                    or nd2.get("ascendancyName")
+                    or nd2.get("isMastery")
+                    or nd2.get("isKeystone")
+                ):
                     continue
                 seen.add(nb)
                 q.append([*p, nb])
@@ -1993,6 +1998,9 @@ def optimize_tree_clusters_and_stubs(
         n_paths = _notable_paths(bb)
         if not n_paths:
             break
+        if node_heuristic_fn is not None and len(n_paths) > 24:
+            n_paths.sort(key=lambda p: (-(sum(float(node_heuristic_fn(x)) for x in p) / len(p)), len(p), p))
+            n_paths = n_paths[:24]
 
         best_move: tuple[float, tuple[str, ...], tuple[str, ...], set[str]] | None = None
         for p in n_paths:

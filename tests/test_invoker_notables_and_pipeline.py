@@ -108,6 +108,8 @@ def test_campaign_choices_stat_tattoos_and_venom_draught_in_sim() -> None:
 
 @pytest.mark.parametrize("tier", ("early", "mid", "late", "chase"))
 def test_lapis_stellar_amulets_and_decoupled_int_suffixes_legal(tier: str) -> None:
+    from sebbuild_poe2.core import roll_policy as rp
+
     for am in ("lapis", "stellar"):
         its_base = v7it.build_v7_dagger_loadout(
             tier, amulet_mode=am, weapon_style="triple_ele", gear_suffix_profile="helm_ruin"
@@ -122,20 +124,40 @@ def test_lapis_stellar_amulets_and_decoupled_int_suffixes_legal(tier: str) -> No
         g_int = dit.aggregate_dagger_loadout(its_int)["global"]
         g_int2 = dit.aggregate_dagger_loadout(its_int2)["global"]
 
-        # Orthogonal +INT adds +27..+30 per suffix WITHOUT losing resistances or Helm T1 Crit!
-        assert g_int["int"] >= g_base["int"] + 27.0
-        assert g_int2["int"] >= g_int["int"] + 27.0
-        for res_k in ("fire_res", "cold_res", "light_res"):
-            assert g_int2[res_k] >= 125.0, f"{tier} {am} dropped {res_k}={g_int2[res_k]}"
-        assert g_int2["chaos_res"] >= (70.0 if tier == "early" else 75.0)
-        helm = next(it for it in its_int2 if it.slot == "Helm1")
-        assert any(a.mod_name in ("of Ruin", "of Calamity") for a in helm.affixes)
         am_it = next(it for it in its_int2 if it.slot == "Amulet1")
         assert am_it.base_name == ("Lapis Amulet" if am == "lapis" else "Stellar Amulet")
+        if tier in rp.GENERIC_ONLY_RARE_TIERS:
+            # Generic-only Early/Mid policy: amulet implicit supplies base INT, while explicit rare +INT,
+            # Ele/Chaos Res suffixes, and Helm Crit mods are strictly disallowed.
+            assert g_base["int"] == (14.0 if am == "lapis" else 6.0)
+            assert g_int["int"] == g_base["int"]
+            assert g_int2["int"] == g_base["int"]
+            for it in its_int2:
+                if it.rarity == "Rare" and not it.slot.startswith("Jewel"):
+                    errs = rp.validate_rare_item_policy(
+                        tier,
+                        slot=it.slot,
+                        item_name=it.name,
+                        explicit_lines=[a.text for a in it.affixes],
+                        affix_tiers=[a.affix_tier for a in it.affixes],
+                    )
+                    assert not errs, f"{tier} {am} {it.name} violated generic-only policy: {errs}"
+        else:
+            # Late/Chase: orthogonal +INT adds +27..+30 per suffix WITHOUT losing resistances or Helm Crit!
+            assert g_int["int"] >= g_base["int"] + 27.0
+            assert g_int2["int"] >= g_int["int"] + 27.0
+            for res_k in ("fire_res", "cold_res", "light_res"):
+                assert g_int2[res_k] >= 125.0, f"{tier} {am} dropped {res_k}={g_int2[res_k]}"
+            assert g_int2["chaos_res"] >= 75.0
+            helm = next(it for it in its_int2 if it.slot == "Helm1")
+            assert any(a.mod_name in ("of Ruin", "of Calamity") for a in helm.affixes)
 
 
 def test_non_grace_ee_with_rare_garb_spirit_and_solar_amulet_legal() -> None:
-    for tier in ("early", "mid", "late", "chase"):
+    for generic_tier in ("early", "mid"):
+        with pytest.raises(ValueError, match="generic-only tier"):
+            v7it.make_rare_garb_spirit(generic_tier)
+    for tier in ("late", "chase"):
         it_sp = v7it.make_rare_garb_spirit(tier)
         assert it_sp.base_name == "Assassin Garb"
         assert float(it_sp.computed_global.get("spirit", 0.0)) >= 44.0

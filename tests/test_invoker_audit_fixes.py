@@ -158,25 +158,27 @@ def test_p0_2_belmunds_bane_ws2_does_not_leak_impales_to_ws1_and_parity() -> Non
 def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
     """Herald of Ash deals Fire overkill damage; Lightning/Cold Attunement give 50% less Fire damage."""
     nested = _load_nested()
-    mid = dict(nested["mid"])
-    mid["nodes"] = [n for n in mid["nodes"] if n not in {"34473", "59451"}]
-    if "jewel_base_nodes" in mid:
-        mid["jewel_base_nodes"] = [n for n in mid["jewel_base_nodes"] if n not in {"34473", "59451"}]
-    mid["ascendancy"] = "invoker"
-    mid["asc_nodes"] = ["9994", "23415", "8143"]
-    mid["asc_overrides"] = {"use_grace": True}
-    mid["herald_mode"] = "ash"
-    mid["use_her_decl"] = False
-    mid["extra_spirit_buff"] = "none"
-    mid["use_wind_dancer"] = False
-    mid["use_ghost_dance"] = False
+    late = dict(nested["late"])
+    late.pop("travel_map", None)
+    late["nodes"] = [n for n in late["nodes"] if n not in {"34473", "59451"}]
+    if "jewel_base_nodes" in late:
+        late["jewel_base_nodes"] = [n for n in late["jewel_base_nodes"] if n not in {"34473", "59451"}]
+    late["ascendancy"] = "invoker"
+    late["asc_nodes"] = ["9994", "23415", "8143"]
+    late["asc_overrides"] = {"use_grace": True}
+    late["herald_mode"] = "ash"
+    late["clear_skill_mode"] = "shadow_assault"
+    late["use_her_decl"] = False
+    late["extra_spirit_buff"] = "none"
+    late["use_wind_dancer"] = False
+    late["use_ghost_dance"] = False
 
     def _eval_hoa(h_sups: list[str]) -> dict:
-        rec = dict(mid)
+        rec = dict(late)
         us = dict(rec.get("utility_supports") or {})
         us["herald_supports"] = list(h_sups)
         rec["utility_supports"] = us
-        nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "mid", detailed=True)
+        nodes, kw = opt._canonical_endgame_eval_kwargs(rec, "late", detailed=True)
         res = v7sim.eval_v7_build(nodes, **kw)
         assert res is not None
         return res
@@ -184,14 +186,15 @@ def test_p0_3_herald_of_ash_penalizes_and_excludes_wrong_attunements() -> None:
     r_clean = _eval_hoa(["Magnified Area II"])
     r_la = _eval_hoa(["Magnified Area II", "Lightning Attunement"])
     r_ef = _eval_hoa(["Magnified Area II", "Elemental Focus"])
-    assert r_la["clearing"]["clear_herald_dps"] <= r_clean["clearing"]["clear_herald_dps"]
+    assert r_clean["clearing"]["clear_herald_dps"] > 0.0
+    assert r_la["clearing"]["clear_herald_dps"] < r_clean["clearing"]["clear_herald_dps"]
     assert r_ef["clearing"]["clear_herald_dps"] == 0.0
 
     # _apply_patch must strip self-sabotaging Lightning/Cold Attunement when switching to Herald of Ash.
-    dirty = dict(mid)
+    dirty = dict(late)
     dirty["herald_mode"] = "thunder"
     dirty["utility_supports"] = {
-        **dict(mid.get("utility_supports") or {}),
+        **dict(late.get("utility_supports") or {}),
         "herald_supports": ["Magnified Area II", "Lightning Attunement"],
     }
     patched = fcs._apply_patch(dirty, {"herald_mode": "ash"})
@@ -571,8 +574,10 @@ def test_r2_pair_extension_moves_no_imbibed_power_and_mid_amulet_hint() -> None:
         assert "mana regeneration" not in am_hint
 
 
-def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None:
+def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring(monkeypatch) -> None:
     """R2-final polish: WB clear triggers & pays for Comet with Python==C++ parity; ABC docstring matches Lavianga P1."""
+    from sebbuild_poe2.core import mechanics as _mech
+
     abc_doc = v7sim.INVOKER_CONDITIONAL_ASSUMPTIONS["altered_brain_chemistry"]
     assert "Laviangas_Spirits.txt:59" in abc_doc["parameter_or_rule"]
     assert "NEVER" in abc_doc["parameter_or_rule"]
@@ -620,6 +625,9 @@ def test_r2_final_whirling_blades_clear_comet_parity_and_abc_docstring() -> None
     wb_none = fcs._apply_patch(wb_base, {"meta_trigger_mode": "none"})
     nodes_c, kw_c = opt._canonical_endgame_eval_kwargs(wb_coc, "chase", travel_map=None, detailed=True)
     nodes_n, kw_n = opt._canonical_endgame_eval_kwargs(wb_none, "chase", travel_map=None, detailed=True)
+    # Under honest 2.5x geometric spiral WB hits, 2x monster HP keeps packs alive long enough in the
+    # 4 measured packs to cross 240 CoC Energy and trigger discrete Comet casts.
+    monkeypatch.setattr(_mech, "MONSTER_LIFE_TABLE", tuple(x * 2 for x in _mech.MONSTER_LIFE_TABLE))
     r_py_c, r_cpp_c = _eval_py_and_cpp(nodes_c, kw_c)
     _r_py_n, r_cpp_n = _eval_py_and_cpp(nodes_n, kw_n)
     assert r_cpp_c["meta_comet_clear_procs"] >= 1.0

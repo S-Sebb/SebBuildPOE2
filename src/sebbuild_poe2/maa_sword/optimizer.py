@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from sebbuild_poe2.core import campaign_choices as CC
+from sebbuild_poe2.core import exact_polish as core_exact_polish
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import gear_attributes as GA
@@ -31,6 +32,7 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as PR
 from sebbuild_poe2.core import roll_policy as RP
 from sebbuild_poe2.core import scoring as core_scoring
+from sebbuild_poe2.core import skill_search as core_skill_search
 from sebbuild_poe2.core import support_search as core_sup_search
 from sebbuild_poe2.core import tree_audit as TA
 from sebbuild_poe2.core import tree_opt_helpers as TOH
@@ -590,10 +592,12 @@ def _trim_leaves_for_disconnected(
     )
 
 
-# Tier survivability floors (Life, Static Phys Max Hit, Static Ele Max Hit, Static Chaos Max Hit)
+# Tier survivability floors (Life, Static Phys Max Hit, Static Ele Max Hit, Static Chaos Max Hit).
+# Early & Mid drop hard Ele/Chaos Res requirements (generic survival rares without assumed res suffixes);
+# Late & Chase strictly enforce >= 75% Ele & Chaos Res plus full Phys/Ele/Chaos Max Hit & PoB2 TotalEHP floors.
 MAA_SURVIVABILITY_FLOORS: dict[str, tuple[float, float, float, float]] = {
-    "early": (2850.0, 5100.0, 11800.0, 7200.0),
-    "mid": (2900.0, 5250.0, 12100.0, 11600.0),
+    "early": (2500.0, 3400.0, 0.0, 0.0),
+    "mid": (2700.0, 3800.0, 0.0, 0.0),
     "late": (3050.0, 5500.0, 12800.0, 12200.0),
     "chase": (3050.0, 5500.0, 12800.0, 12200.0),
 }
@@ -784,9 +788,9 @@ def _maa_loadout_objective(res: dict) -> float:
         floor_pen += 5.0 * ((f_life - life) / f_life)
     if phys_mh < f_pmh:
         floor_pen += 5.0 * ((f_pmh - phys_mh) / f_pmh)
-    if ele_mh < f_emh:
+    if f_emh > 0.0 and ele_mh < f_emh:
         floor_pen += 3.0 * ((f_emh - ele_mh) / f_emh)
-    if chaos_mh < f_cmh:
+    if f_cmh > 0.0 and chaos_mh < f_cmh:
         floor_pen += 2.5 * ((f_cmh - chaos_mh) / f_cmh)
     if f_ehp > 0.0 and est_ehp < f_ehp:
         floor_pen += 8.0 * ((f_ehp - est_ehp) / f_ehp)
@@ -809,7 +813,11 @@ def _maa_loadout_objective(res: dict) -> float:
     exp_clear_raw = max(1.0, float(c.get("expedition_clear_dps") or c.get("clear_dps") or o["clear_dps"]))
     exp_clear_dps_axis = exp_clear_raw * pack_mult
 
-    def_ratios: list[float] = [life / f_life, phys_mh / f_pmh, ele_mh / f_emh, chaos_mh / f_cmh]
+    def_ratios: list[float] = [life / f_life, phys_mh / f_pmh]
+    if f_emh > 0.0:
+        def_ratios.append(ele_mh / f_emh)
+    if f_cmh > 0.0:
+        def_ratios.append(chaos_mh / f_cmh)
     if f_ehp > 0.0:
         def_ratios.append(est_ehp / f_ehp)
 
@@ -3534,15 +3542,19 @@ def optimize_maa_jewels(
     base_st, _ = v4.parse_v3_passive_stats(
         alloc_base, eff_nodes, anoint_node=bp.anoint_node, is_dw=(bp.weapon_mode in ("crit_dw", "crit_dw_2h"))
     )
-    raw_ele_margin = min(
-        base_st["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen - 75.0,
-        base_st["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen - 75.0,
-        base_st["light_res"] + gg.get("light_res", 0.0) - ele_res_pen - 75.0,
+    raw_ele_margin = (
+        999.0
+        if tier in ("early", "mid")
+        else min(
+            base_st["fire_res"] + gg.get("fire_res", 0.0) - ele_res_pen - 75.0,
+            base_st["cold_res"] + gg.get("cold_res", 0.0) - ele_res_pen - 75.0,
+            base_st["light_res"] + gg.get("light_res", 0.0) - ele_res_pen - 75.0,
+        )
     )
     has_blood_magic = (gg.get("blood_magic", 0.0) > 0.0) or ("51749" in alloc_set)
     raw_chaos_margin = (
         base_st["chaos_res"] + gg.get("chaos_res", 0.0) - (86.0 if gg.get("blood_price_pct", 0.0) > 0.0 else 75.0)
-        if tier != "early"
+        if tier not in ("early", "mid")
         else 999.0
     )
     if amulet_anoint is not None:
@@ -4070,8 +4082,16 @@ def _eval_rank_key(res: dict | None, tier: str) -> tuple[int, int, float]:
             def_pen = (
                 max(0.0, 1.0 - float(d_f.get("life", 0.0)) / max(1.0, float(fl_t[0])))
                 + max(0.0, 1.0 - float(d_f.get("static_phys_mh", 0.0)) / max(1.0, float(fl_t[1])))
-                + max(0.0, 1.0 - float(d_f.get("static_ele_mh", 0.0)) / max(1.0, float(fl_t[2])))
-                + max(0.0, 1.0 - float(d_f.get("static_chaos_mh", 0.0)) / max(1.0, float(fl_t[3])))
+                + (
+                    max(0.0, 1.0 - float(d_f.get("static_ele_mh", 0.0)) / float(fl_t[2]))
+                    if float(fl_t[2]) > 0.0
+                    else 0.0
+                )
+                + (
+                    max(0.0, 1.0 - float(d_f.get("static_chaos_mh", 0.0)) / float(fl_t[3]))
+                    if float(fl_t[3]) > 0.0
+                    else 0.0
+                )
             )
             ehp_fl = MAA_POB_EHP_FLOORS.get(tier.strip().lower())
             if ehp_fl is not None:
@@ -4453,10 +4473,10 @@ def _grow_mid_from_early(
                     )
                 )
             if attr_boost:
-                # When Mid inherits a super-lean Early tree and hits an attribute shortfall, route through
-                # Attribute-clean paths that include Attribute travel / +Attributes notables!
+                # When Mid inherits a super-lean Early tree and hits an attribute shortfall without rare gear
+                # attribute suffixes, strongly prefer Attribute-clean paths through Attribute travel / +Attributes notables!
                 val += sum(
-                    8.0
+                    65.0
                     for p in path
                     if _is_attr_node(p, tg.eff_nodes)
                     or any(
@@ -5824,6 +5844,9 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "blink_hot",
         "blink_hob_berserk",
         "blink_hot_berserk",
+        "blink_wb_berserk",
+        "blink_hob_wb",
+        "blink_hob_wb_berserk",
         "wd_wb_berserk_prec1",
         "hob_wb_cr_berserk",
         "hob_cr_berserk_vit2",
@@ -5859,6 +5882,9 @@ _MAA_SPIRIT_PRESETS_BY_TIER: dict[str, tuple[str, ...]] = {
         "blink_hot",
         "blink_hob_berserk",
         "blink_hot_berserk",
+        "blink_wb_berserk",
+        "blink_hob_wb",
+        "blink_hob_wb_berserk",
         "wd_wb_berserk_prec1",
         "berserk_vit2",
     ),
@@ -6272,6 +6298,37 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_wb_berserk_prec1",
             ),
+            # Deterministic sustain candidates for generic-only Early rares (no rare ring/glove leech):
+            (
+                "early_cloak_bp_hungering_bm",
+                "cloak_bp_hungering",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Hungering Longsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
+            (
+                "early_cloak_bp_covetous_bm",
+                "cloak_bp_covetous",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_crit",
+                    belt_mode="rare_heavy",
+                    sword_base="Covetous Blade",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
         ]
     elif t == "mid":
         specs = [
@@ -6492,6 +6549,84 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                 ),
                 "hob_wb_vit1",
             ),
+            # Deterministic sustain candidates for generic-only Mid rares (no rare ring/glove leech,
+            # strictly within Mid's 6 Div total / 4.5 Div known budget cap):
+            (
+                "mid_cloak_bp_hinekora_hungering_bm",
+                "cloak_bp_hungering",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Hungering Longsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
+            (
+                "mid_cloak_bp_hinekora_acuity_bm",
+                "cloak_bp_acuity",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    gloves_mode="atziris_acuity",
+                    sword_base="Greatsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
+            (
+                "mid_cloak_bp_hinekora_covetous_bm",
+                "cloak_bp_covetous",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    sword_base="Covetous Blade",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
+            (
+                "mid_cloak_bp_rare_covetous_bm",
+                "cloak_bp_rare_covetous",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    sword_base="Covetous Blade",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
+            (
+                "mid_cloak_bp_rare_hungering_bm",
+                "cloak_bp_rare_hungering",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    sword_base="Hungering Longsword",
+                    sword_suffixes="berserk_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_vit1",
+            ),
         ]
     elif t == "late":
         specs = [
@@ -6507,6 +6642,42 @@ def _generate_diverse_arch_candidates(tier: str, default_sockets: tuple[str, ...
                     sword_suffixes="berserk_ruin",
                     weapon_runes="iron_iron",
                     sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_bp_hinekora_bereks",
+                "cloak_bp_hinekora_bereks",
+                GS(
+                    helm_mode="blood_price",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="hinekora",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion",
+                    boots_rune="Greater Body Rune",
+                    sword_base="Hungering Longsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="blood_magic",
+                ),
+                "hob_wb_berserk_prec1",
+            ),
+            (
+                "late_cloak_rarehelm_solar_bereks",
+                "cloak_rarehelm_solar_bereks",
+                GS(
+                    helm_mode="rare_crit",
+                    body_mode="cloak_of_flame",
+                    amulet_mode="rare_melee_spirit",
+                    belt_mode="rare_heavy",
+                    ring2_mode="bereks_grip",
+                    boots_mode="evasion",
+                    boots_rune="Greater Body Rune",
+                    sword_base="Hungering Longsword",
+                    sword_suffixes="infamy_ruin",
+                    weapon_runes="iron_iron",
+                    sustain_mode="passive_bm",
                 ),
                 "hob_wb_berserk_prec1",
             ),
@@ -9657,9 +9828,17 @@ def _optimize_tier_diverse_joint(
             #     Spirit preset lacks Vitality/Clarity for this family's sustain mode!)
             _p2_sp_fallbacks = (
                 (
-                    (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_attr_vit2", "hob_vit2", "vit2")
+                    (
+                        bp_p2.spirit_preset,
+                        "hob_wb_vit2",
+                        "hob_wb_vit1",
+                        "hob_berserk_vit2",
+                        "hob_attr_vit2",
+                        "hob_vit2",
+                        "vit2",
+                    )
                     if t == "early"
-                    else (bp_p2.spirit_preset, "hob_wb_vit1", "hob_berserk_vit2", "hob_vit2", "vit2")
+                    else (bp_p2.spirit_preset, "hob_wb_vit2", "hob_wb_vit1", "hob_berserk_vit2", "hob_vit2", "vit2")
                 )
                 if c_p2.gear_spec.sustain_mode in ("blood_magic", "passive_bm")
                 else (bp_p2.spirit_preset, "hob_wb_clarity1", "hob_clarity1_vit1", "hob_wb_vit1", "clarity1_vit1")
@@ -12115,7 +12294,9 @@ def _tier_cache_input_files() -> tuple[Path, ...]:
     """Enumerate ALL relevant MAA modules, core modules, economy snapshots, and tree data for content-addressed caching."""
     maa_dir = Path(__file__).resolve().parent
     core_dir = Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "core"
-    files: list[Path] = sorted(maa_dir.glob("*.py")) + sorted(core_dir.glob("*.py"))
+    files: list[Path] = [p for p in sorted(maa_dir.glob("*.py")) if p.name != "campaign_opt.py"] + sorted(
+        core_dir.glob("*.py")
+    )
     files.extend(
         [
             Path(_P.REPO_ROOT) / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json",
@@ -12971,9 +13152,9 @@ def refine_tier_simple_playstyle_and_aoe(
         )
     )
     _sp_wb_base = (
-        ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_clarity1")
+        ("hob_wb_berserk_prec1", "hob_wb_vit2", "hob_wb_vit1", "hob_wb_clarity1")
         if not has_bm
-        else ("hob_wb_berserk_prec1", "hob_wb_vit1", "hob_wb_berserk_vit2")
+        else ("hob_wb_berserk_prec1", "hob_wb_vit2", "hob_wb_vit1", "hob_wb_berserk_vit2")
     )
     _sp_no_wb = tuple(dict.fromkeys(((_seed_sp,) if (_seed_sp and not _seed_sp_has_wb) else ()) + _sp_no_wb_base))
     _sp_wb = tuple(dict.fromkeys(((_seed_sp,) if (_seed_sp and _seed_sp_has_wb) else ()) + _sp_wb_base))
@@ -15223,24 +15404,29 @@ def build_maa_damage_optimum_ref(
     best_boss = (-1.0, "")
     best_clr = (-1.0, "")
     best_exp_clr = (-1.0, "")
+    axis_tuples: list[tuple[float, float, float | None]] = []
     for rec in records:
         lbl = str(rec.get("label") or "")
         b_val = float(rec.get("std_eff_dps_32m") or rec.get("min_boss_eff_dps_32m") or 0.0)
         c_val = float(rec.get("clear_dps") or 0.0)
         ec_val = float(rec.get("expedition_clear_dps") or c_val)
+        axis_tuples.append((b_val, c_val, ec_val))
         best_boss = max(best_boss, (b_val, lbl))
         best_clr = max(best_clr, (c_val, lbl))
         best_exp_clr = max(best_exp_clr, (ec_val, lbl))
-    ref = fc.DamageOptimumRef(
-        stage=t,
-        boss_dps=max(1.0, best_boss[0]),
-        clear_dps=max(1.0, best_clr[0]),
-        expedition_clear_dps=max(1.0, best_exp_clr[0]),
+    ref, used_unified, unified_idx = fc.build_feasible_damage_ref(
+        t,
+        axis_tuples,
         boss_metric="eff_dps_32m",
         clear_metric="clear_dps",
         expedition_clear_metric="expedition_clear_dps",
         threshold_frac=threshold_frac,
     )
+    if used_unified and 0 <= unified_idx < len(records):
+        u_lbl = str(records[unified_idx].get("label") or "")
+        best_boss = (ref.boss_dps, u_lbl)
+        best_clr = (ref.clear_dps, u_lbl)
+        best_exp_clr = (float(ref.expedition_clear_dps or ref.clear_dps), u_lbl)
     meta: dict[str, object] = {
         "stage": t,
         "boss_metric": ref.boss_metric,
@@ -15366,6 +15552,16 @@ def select_maa_fun_comfort_winner(
             if pass_floor_cnt > 0
             else f"damage_floor(<{thr:.2f} Boss/Clear/ExpeditionClear)"
         )
+
+        def _fmt_cand(s: dict[str, object]) -> str:
+            _cm = s.get("criteria") or {}
+            _miss = "".join(k for k in ("A", "B", "C", "D", "E", "F", "G") if not _cm.get(k))
+            return (
+                f"{s['label']}(boss={s['boss_min_ratio']:.3f},clr={s['clear_ratio']:.3f},"
+                f"exp_clr={s['expedition_clear_ratio']:.3f},crit={s['criteria_met_count']}/7"
+                f"[miss={_miss}],rad={s['cyc_radius_m']}m,ms={s['map_ms_pct']}%,life={s['life']})"
+            )
+
         _closest = sorted(
             [s for s in summaries if s["hard_ok"]],
             key=lambda x: min(
@@ -15375,15 +15571,35 @@ def select_maa_fun_comfort_winner(
             ),
             reverse=True,
         )[:5]
-        _closest_str = [
-            f"{s['label']}(boss={s['boss_min_ratio']:.3f},clr={s['clear_ratio']:.3f},exp_clr={s['expedition_clear_ratio']:.3f})"
-            for s in _closest
-        ]
+        _closest_str = [_fmt_cand(s) for s in _closest]
+        _top_high_crit = sorted(
+            [s for s in summaries if s["hard_ok"]],
+            key=lambda x: (
+                int(x["criteria_met_count"]),
+                min(
+                    float(x["boss_min_ratio"]),
+                    float(x["clear_ratio"]),
+                    float(x["expedition_clear_ratio"]),
+                ),
+            ),
+            reverse=True,
+        )[:5]
+        _top_high_crit_str = [_fmt_cand(s) for s in _top_high_crit]
+        _top_fun = sorted(
+            [s for s in summaries if s["hard_ok"] and s["passes_fun_gate"]],
+            key=lambda x: min(
+                float(x["boss_min_ratio"]),
+                float(x["clear_ratio"]),
+                float(x["expedition_clear_ratio"]),
+            ),
+            reverse=True,
+        )[:5]
+        _top_fun_str = [_fmt_cand(s) for s in _top_fun]
         raise RuntimeError(
             f"No {tier!r} Duelist candidate passed {fail_kind} "
             f"(pool={len(candidates)}, hard_ok={hard_ok_cnt}, passing_floor={pass_floor_cnt}, "
             f"passing_fun_gate={pass_fun_cnt}, passing_both={pass_both_cnt}, ref={ref_meta}, "
-            f"top_closest={_closest_str})"
+            f"top_closest={_closest_str}, top_high_crit={_top_high_crit_str}, top_fun_gate={_top_fun_str})"
         )
     (_win_idx, win_label, win_res, win_metrics), win_bd = picked
     win_bd_out: dict[str, object] = {k: round(float(v), 4) for k, v in win_bd.items()}
@@ -15885,6 +16101,7 @@ def _make_fc_variant_payload(
     anoint_override: str | None = None,
     prism_cyclone: tuple[str, int] | None = None,
     jewel_override: Mapping[str, Mapping[str, object]] | None = None,
+    skill_prune_eval_fn: Callable[[list[str]], tuple[float, dict[str, object]] | None] | None = None,
 ) -> dict:
     """Copy ``base`` with Pass-2 comfort/fun or pure-Boss/Clear probe overrides applied.
 
@@ -15896,7 +16113,7 @@ def _make_fc_variant_payload(
     p.pop("search_evidence", None)
     if not preserve_exact:
         p["clear_cyclone_ws1"] = True
-    if drop_travel:
+    if not preserve_exact and (drop_travel or sp_pre is not None or gs_override or asc_preset_override):
         p.pop("travel_allocs", None)
         p.pop("ws1_travel_allocs", None)
     if clear_skill_mode is not None:
@@ -15982,7 +16199,23 @@ def _make_fc_variant_payload(
     if gs_override and "use_ws3_greentusk" in gs_override:
         rf["use_ws3_greentusk"] = bool(gs_override["use_ws3_greentusk"])
     if rot_override:
+        _prev_rf = dict(rf)
         rf.update(rot_override)
+        # When enabling a previously disabled auxiliary skill without an explicit support override,
+        # avoid carrying stale 4L/5L supports (e.g. a leftover 5L Perfect Jeweller's Orb) that were
+        # unpriced while the skill was disabled; let 1-gem search upgrade 3L->4L->5L if budget allows.
+        for _aux_flag, _aux_sk in (("use_sandblast", "Sandblast"), ("use_bloodied_blade", "Bloodied Blade")):
+            if (
+                not preserve_exact
+                and bool(rf.get(_aux_flag))
+                and not bool(_prev_rf.get(_aux_flag, True))
+                and (not ss_override or _aux_sk not in ss_override)
+            ):
+                _cur_aux_ss = list((p.get("searched_supports") or {}).get(_aux_sk) or ())
+                if len(_cur_aux_ss) > 3:
+                    _ss_aux_d = dict(p.get("searched_supports") or {})
+                    _ss_aux_d[_aux_sk] = _cur_aux_ss[:3]
+                    p["searched_supports"] = _ss_aux_d
         p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
         p["map_charge_route"] = str(rf.get("map_charge_route", p.get("map_charge_route", "none")))
     if opt_override:
@@ -16002,117 +16235,131 @@ def _make_fc_variant_payload(
         _rot_keys_keep = set(rot_override.keys()) if rot_override else set()
         _explicit_keep = {k for k in (_opt_keys_keep | _rot_keys_keep) if bool(rf.get(k, False))}
 
-        def _count_payload_slots() -> int:
-            sks: set[str] = {"Worldcutter", "Cyclone"}
-            if rf.get("use_rending_dash", True):
-                sks.add("Rending Dash")
-            if rf.get("use_bloodied_blade", True):
-                sks.add("Bloodied Blade")
-            if rf.get("use_sand_scour", True):
-                sks.add("Sand Scour")
-            if rf.get("use_icry", True):
-                sks.add("Infernal Cry")
-            if rf.get("use_blade_conduit", False):
-                sks.add("Blade Conduit")
-            if rf.get("use_sandblast", True):
-                sks.add("Sandblast")
-            if rf.get("use_smark", True):
-                sks.add("Sniper's Mark")
-            for _spn in _sp_p_list:
-                sks.add(_spn)
-            if _clr_p == "eviscerate":
-                sks.add("Eviscerate")
-            elif _clr_p == "blade_plunge":
-                sks.add("Blade Plunge")
-            elif _clr_p == "rain_of_steel":
-                sks.add("Rain of Steel")
-            if rf.get("use_rain_of_steel", False):
-                sks.add("Rain of Steel")
-            if rf.get("use_blood_rage", False):
-                sks.add("Blood Rage")
-            if rf.get("use_slicing_winds", False):
-                sks.add("Slicing Winds")
-            if rf.get("use_echoing_strikes", False):
-                sks.add("Echoing Strikes")
-            if rf.get("use_shock_and_awe", False):
-                sks.add("Shock and Awe")
-            if rf.get("use_ancestral_cry", False):
-                sks.add("Ancestral Cry")
-            if rf.get("use_seething_metal", False):
-                sks.add("Seething Metal")
-            if rf.get("use_ws3_greentusk", False):
-                sks.add("Engage")
-            if rf.get("use_gladiators_prowess", False) and bool(gs_d.get("giants_blood", False)):
-                sks.add("Gladiator's Prowess")
-            return len(sks)
+        _aux_skill_flags: tuple[tuple[str, str, bool], ...] = (
+            ("Rending Dash", "use_rending_dash", True),
+            ("Bloodied Blade", "use_bloodied_blade", True),
+            ("Sand Scour", "use_sand_scour", True),
+            ("Infernal Cry", "use_icry", True),
+            ("Blade Conduit", "use_blade_conduit", False),
+            ("Sandblast", "use_sandblast", True),
+            ("Sniper's Mark", "use_smark", True),
+            ("Rain of Steel", "use_rain_of_steel", False),
+            ("Blood Rage", "use_blood_rage", False),
+            ("Slicing Winds", "use_slicing_winds", False),
+            ("Echoing Strikes", "use_echoing_strikes", False),
+            ("Shock and Awe", "use_shock_and_awe", False),
+            ("Ancestral Cry", "use_ancestral_cry", False),
+            ("Seething Metal", "use_seething_metal", False),
+        )
+
+        # Build the locked core/Spirit/clear-mode skill set and full unique active skill list.
+        _locked_skills: set[str] = {"Worldcutter", "Cyclone", *_sp_p_list}
+        if _clr_p == "eviscerate":
+            _locked_skills.add("Eviscerate")
+        elif _clr_p == "blade_plunge":
+            _locked_skills.add("Blade Plunge")
+        elif _clr_p == "rain_of_steel":
+            _locked_skills.add("Rain of Steel")
+        if rf.get("use_ws3_greentusk", False):
+            _locked_skills.add("Engage")
+        if rf.get("use_gladiators_prowess", False) and bool(gs_d.get("giants_blood", False)):
+            _locked_skills.add("Gladiator's Prowess")
+
+        _active_skills_list: list[str] = list(dict.fromkeys(_locked_skills))
+        for _sk_name, _rf_flag, _default_on in _aux_skill_flags:
+            if bool(rf.get(_rf_flag, _default_on)) and _sk_name not in _active_skills_list:
+                _active_skills_list.append(_sk_name)
 
         _max_slots = GM.BASE_SKILL_GEM_SLOTS + (1 if str(gs_d.get("ring2_mode") or "") == "unset_ring" else 0)
-        if clear_benchmark:
-            # Clear-benchmark candidates prune boss-only skills (Infernal Cry, Sniper's Mark, Sand Scour)
-            # BEFORE clear skills (Rending Dash, Eviscerate, Blood Rage) so 9-slot Clear references keep Rending Dash!
-            _prune_seq: tuple[str, ...] = (
-                "use_seething_metal",
-                "use_slicing_winds",
-                "use_echoing_strikes",
-                "use_shock_and_awe",
-                "use_ancestral_cry",
-                "use_rain_of_steel",
-                "use_bloodied_blade",
-                "use_sandblast",
-                "use_blade_conduit",
-                "use_icry",
-                "use_smark",
-                "use_sand_scour",
-                "use_blood_rage",
-                "use_rending_dash",
+        if len(_active_skills_list) > _max_slots:
+            # Lock essential mode-core rotation skills unless clear-benchmark pruning is requested.
+            if not clear_benchmark:
+                if _clr_p == "eviscerate":
+                    _locked_skills.update({"Infernal Cry", "Sniper's Mark"})
+                    if not rf.get("use_ws3_greentusk", False):
+                        _locked_skills.add("Rending Dash")
+                else:
+                    _locked_skills.update({"Rending Dash", "Sniper's Mark"})
+
+            if skill_prune_eval_fn is not None:
+                _prune_eval = skill_prune_eval_fn
+            else:
+                if clear_benchmark:
+                    # Clear-benchmark candidates value clear skills (Rending Dash, Blood Rage) above boss-only
+                    # skills (Infernal Cry, Sniper's Mark, Sand Scour) so 9-slot Clear references keep Rending Dash.
+                    _base_vals: dict[str, float] = {
+                        "Rending Dash": 140.0,
+                        "Blood Rage": 130.0,
+                        "Sand Scour": 120.0,
+                        "Sniper's Mark": 110.0,
+                        "Infernal Cry": 100.0,
+                        "Blade Conduit": 90.0,
+                        "Sandblast": 80.0,
+                        "Bloodied Blade": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                elif _clr_p == "eviscerate":
+                    _base_vals = {
+                        "Blood Rage": 120.0,
+                        "Sand Scour": 110.0,
+                        "Rending Dash": 100.0,
+                        "Blade Conduit": 90.0,
+                        "Sandblast": 80.0,
+                        "Bloodied Blade": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                else:
+                    _base_vals = {
+                        "Bloodied Blade": 120.0,
+                        "Sandblast": 110.0,
+                        "Infernal Cry": 100.0,
+                        "Sand Scour": 90.0,
+                        "Blade Conduit": 80.0,
+                        "Blood Rage": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                _skill_keep_val: dict[str, float] = {}
+                for _sk_name, _rf_flag, _ in _aux_skill_flags:
+                    _skill_keep_val[_sk_name] = _base_vals.get(_sk_name, 5.0) + (
+                        1000.0 if _rf_flag in _explicit_keep else 0.0
+                    )
+
+                def _prune_eval(
+                    cand_sks: list[str],
+                    _vals: dict[str, float] = _skill_keep_val,
+                ) -> tuple[float, dict[str, object]]:
+                    return sum(_vals.get(sk, 10000.0) for sk in cand_sks), {}
+
+            _locked_active = _locked_skills & set(_active_skills_list)
+            _kept_skills, _, _ = core_skill_search.prune_skill_bar_by_value(
+                _active_skills_list,
+                _prune_eval,
+                max_slots=max(_max_slots, len(_locked_active)),
+                locked_skills=_locked_active,
             )
-        else:
-            _prune_seq = (
-                (
-                    "use_seething_metal",
-                    "use_slicing_winds",
-                    "use_echoing_strikes",
-                    "use_shock_and_awe",
-                    "use_ancestral_cry",
-                    "use_rain_of_steel",
-                    "use_bloodied_blade",
-                    "use_sandblast",
-                    "use_blade_conduit",
-                    *(("use_rending_dash",) if rf.get("use_ws3_greentusk", False) else ()),
-                    "use_sand_scour",
-                    "use_blood_rage",
-                )
-                if _clr_p == "eviscerate"
-                else (
-                    "use_seething_metal",
-                    "use_slicing_winds",
-                    "use_echoing_strikes",
-                    "use_shock_and_awe",
-                    "use_ancestral_cry",
-                    "use_rain_of_steel",
-                    "use_blood_rage",
-                    "use_bloodied_blade",
-                    "use_sandblast",
-                    "use_blade_conduit",
-                    "use_sand_scour",
-                )
-            )
-        # First drop non-explicitly-requested optional skills, then any remaining auxiliary skills if still > cap
-        for _pass_idx in (0, 1):
-            for _pf in _prune_seq:
-                if _count_payload_slots() <= _max_slots:
-                    break
-                if _pass_idx == 0 and _pf in _explicit_keep:
-                    continue
-                if _pf == "use_rending_dash":
-                    if rf.get("use_rending_dash", True):
-                        rf["use_rending_dash"] = False
-                elif bool(rf.get(_pf, False)):
-                    rf[_pf] = False
-                    if _pf == "use_bloodied_blade" and rf.get("map_stance_mode") == "blood":
-                        rf["map_stance_mode"] = "sand" if rf.get("use_sand_scour", True) else "none"
-                    elif _pf == "use_sand_scour" and rf.get("map_stance_mode") == "sand":
-                        rf["map_stance_mode"] = "blood" if rf.get("use_bloodied_blade", True) else "none"
+            _kept_set = set(_kept_skills)
+            for _sk_name, _rf_flag, _default_on in _aux_skill_flags:
+                if _sk_name not in _kept_set and bool(rf.get(_rf_flag, _default_on)):
+                    rf[_rf_flag] = False
+            if rf.get("map_stance_mode") == "blood" and not rf.get("use_bloodied_blade", True):
+                rf["map_stance_mode"] = "sand" if rf.get("use_sand_scour", True) else "none"
+            if rf.get("map_stance_mode") == "sand" and not rf.get("use_sand_scour", True):
+                rf["map_stance_mode"] = "blood" if rf.get("use_bloodied_blade", True) else "none"
         p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
     ma_d["rotation_flags"] = rf
     p["manual_actions"] = ma_d
@@ -21156,8 +21403,8 @@ def _expand_and_select_late_chase_fun_comfort(
             "Sniper's Mark",
         )
         _clr_keys = ("Eviscerate", "Rending Dash", "War Banner", "Herald of Blood")
-        _boss_ss_graft = {k: list(_ss_b[k]) for k in _boss_keys if k in _ss_b}
-        _clr_ss_graft = {k: list(_ss_c[k]) for k in _clr_keys if k in _ss_c}
+        _boss_ss_graft = {k: list(_ss_b[k]) for k in _boss_keys if _ss_b.get(k) is not None}
+        _clr_ss_graft = {k: list(_ss_c[k]) for k in _clr_keys if _ss_c.get(k) is not None}
         _pb_gs = dict(_pb.get("gear_spec") or {})
         _pc_gs = dict(_pc.get("gear_spec") or {})
         _pb_rot = dict((_pb.get("manual_actions") or {}).get("rotation_flags") or {})
@@ -21271,23 +21518,65 @@ def _expand_and_select_late_chase_fun_comfort(
         if len(tasks) > _x_start:
             _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_x_start:], chunksize=4)))
 
-    # Pass-2 round 4e: Closest-Hybrid Lift + 1-gem Local Polish!
-    # When pure boss and pure clear peaks diverge (e.g. 1.0.1 Cyclone/Worldcutter boss peak vs Eviscerate clear peak),
-    # top balanced hybrids can sit right below 0.75 on one axis (e.g. std=0.745, exp=0.822, clr=0.943) before
-    # combining boss anoints + 1-gem support upgrades. Lift the top-4 closest legal hybrids via anoint/spirit/1-gem
-    # polish and re-converge any newly passing finalists so the shipped winner is a true local optimum.
-    _lifted_hyb_lbls: set[str] = set()
+    # Pass-2 round 4e: Unified Orthogonal Coordinate Beam Search (`core.gear_search.search_orthogonal_beam`)!
+    # Explores Spirit presets, anoints, skill toggles, clear mode, and key gear/rune slots orthogonally PLUS
+    # physically coupled 2-slot moves (`boots_rune x spirit_preset`, `amulet_mode x spirit_preset`, `ring2_mode x use_sandblast`)
+    # while keeping a diverse Pareto beam (overall, per-axis specialists, fun-gate passers, near-passers, and
+    # survival-headroom states) — ZERO hardcoded multi-axis combo recipes!
+    from sebbuild_poe2.core import gear_search as _core_gs
+
+    # Dynamically derive top unallocated legal anoints directly from Priority-1 `tree-1.0.0.json` (zero hardcoded lists!)
+    from sebbuild_poe2.maa_sword import sim_base as _sb_an
+
+    _base_alloc_set = (
+        {str(x) for x in (payload_of[_x_boss_lbl].get("alloc_nodes") or ())} if _x_boss_lbl in payload_of else set()
+    )
+    _an_cap_div = 2.5 if t == "late" else None
+    _dyn_an_rows: list[tuple[float, float, str]] = []
+    for _an_nid, _an_nd in v4.RAW_NODES.items():
+        if (
+            _an_nid in _base_alloc_set
+            or not _an_nd.get("isNotable")
+            or _an_nd.get("ascendancyName")
+            or not _an_nd.get("recipe")
+        ):
+            continue
+        _an_nm = str(_an_nd.get("name") or "")
+        if not _an_nm:
+            continue
+        _an_p, _ = _verified_anoint_price_div(_an_nid)
+        if _an_cap_div is not None and (_an_p is None or _an_p > _an_cap_div):
+            continue
+        _an_d, _ = _sb_an.parse_passive_stats([_an_nid], v4.RAW_NODES)
+        _an_sc = (
+            float(_an_d.get("inc_attack", 0.0))
+            + float(_an_d.get("inc_melee", 0.0))
+            + float(_an_d.get("inc_sword", 0.0))
+            + float(_an_d.get("inc_2h", 0.0))
+            + float(_an_d.get("inc_phys", 0.0))
+            + float(_an_d.get("inc_atk_while_moving", 0.0))
+            + 4.5 * float(_an_d.get("inc_as", 0.0))
+            + 4.5 * float(_an_d.get("inc_skill_speed", 0.0))
+            + 1.5 * float(_an_d.get("inc_crit", 0.0))
+            + 2.5 * float(_an_d.get("inc_crit_dmg", 0.0))
+            + 2.5 * float(_an_d.get("flat_crit_dmg", 0.0))
+            + 2.5 * float(_an_d.get("flat_crit_dmg_2h", 0.0))
+            + 2.0 * float(_an_d.get("boss_only_crit_dmg", 0.0))
+            + 2.0 * float(_an_d.get("bleeding_enemy_crit_dmg", 0.0))
+            + 1.0 * float(_an_d.get("boss_only_dmg", 0.0))
+            + 8.0 * float(_an_d.get("inc_ms", 0.0))
+            + 4.0 * float(_an_d.get("ms_penalty_red", 0.0))
+            + 0.4 * float(_an_d.get("flat_life", 0.0))
+            + 5.0 * float(_an_d.get("pct_life", 0.0))
+            + 0.6 * float(_an_d.get("str", 0.0))
+        )
+        if _an_sc >= 30.0:
+            _dyn_an_rows.append((_an_sc, float(_an_p or 0.0), _an_nm))
+    _dyn_an_rows.sort(key=lambda x: (-x[0], x[1], x[2]))
     _hyb_anoints = tuple(
         dict.fromkeys(
             [
-                "Perpetual Motion",
-                "Greatsword",
-                "Tenfold Attacks",
-                "Swift Interruption",
-                "Viciousness",
-                "Bloodletting",
-                "Battle Trance",
-                "Hale Heart",
+                *[r[2] for r in _dyn_an_rows[:18]],
                 *(
                     [str(payload_of[_x_boss_lbl].get("anoint_name"))]
                     if _x_boss_lbl in payload_of and payload_of[_x_boss_lbl].get("anoint_name")
@@ -21296,82 +21585,567 @@ def _expand_and_select_late_chase_fun_comfort(
             ]
         )
     )
-    for _hyb_iter in range(3):
-        _hyb_start = len(tasks)
-        _hyb_ref, _hyb_meta = build_maa_damage_optimum_ref(
+    _body_rune_h = "Greater Body Rune" if t == "late" else "Perfect Body Rune"
+    _h_life_floor = float(MAA_SURVIVABILITY_FLOORS[t][0])
+
+    # Extract top diverse seeds from existing legal candidates to initialize the central orthogonal beam
+    _init_ref, _init_meta = build_maa_damage_optimum_ref(
+        t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
+    )
+    _i_opt_b = max(1.0, float(_init_meta["opt_boss_std"]))
+    _i_opt_c = max(1.0, float(_init_meta["opt_clear"]))
+    _i_opt_ec = max(1.0, float(_init_meta.get("opt_expedition_clear") or _i_opt_c))
+    _seed_rows: list[tuple[int, int, float, str, tuple[str, ...]]] = []
+    for (r_c, ok_sel_c, lbl_c), (_, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
+        if not ok_ref_c or lbl_c not in payload_of:
+            continue
+        _off_i = r_c.get("offense") or {}
+        _clr_i = r_c.get("clearing") or {}
+        _br_i = float(((_off_i.get("std") or {}).get("eff_dps_32m")) or 0.0) / _i_opt_b
+        _cr_i = float(_clr_i.get("clear_dps") or 0.0) / _i_opt_c
+        _ecr_i = float(_clr_i.get("expedition_clear_dps") or _clr_i.get("clear_dps") or 0.0) / _i_opt_ec
+        _bd_i = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_c, t), _init_ref)
+        _sig_i = (
+            str(r_c.get("asc_name") or ""),
+            str(r_c.get("clear_skill_mode") or ""),
+            ",".join(sorted(str(x) for x in (r_c.get("alloc_nodes") or ()))),
+            ",".join(sorted(str(x) for x in (r_c.get("ws1_clear_nodes") or ()))),
+        )
+        _seed_rows.append(
+            (
+                1 if _bd_i["passes_fun_gate"] >= 0.5 else 0,
+                1 if ok_sel_c else 0,
+                min(_br_i, _cr_i, _ecr_i),
+                lbl_c,
+                _sig_i,
+            )
+        )
+
+    def _pick_unique_seeds(rows: list[tuple[int, int, float, str, tuple[str, ...]]], limit: int) -> list[str]:
+        out_l: list[str] = []
+        seen_sig: set[tuple[str, ...]] = set()
+        for _row_u in rows:
+            if _row_u[4] in seen_sig:
+                continue
+            seen_sig.add(_row_u[4])
+            out_l.append(_row_u[3])
+            if len(out_l) >= limit:
+                break
+        return out_l
+
+    _fun_rows = sorted([r for r in _seed_rows if r[0] == 1], key=lambda x: (-x[2], -x[1], x[3]))
+    _dmg_rows_all = sorted([r for r in _seed_rows if r[0] == 0], key=lambda x: (-x[2], -x[1], x[3]))
+    _dmg_rows_margin = sorted([r for r in _seed_rows if r[0] == 0 and r[1] == 1], key=lambda x: (-x[2], x[3]))
+    _seed_lbls_beam: list[str] = []
+    for _sl_pick in (
+        _pick_unique_seeds(_fun_rows, 3)
+        + _pick_unique_seeds(_dmg_rows_all, 3)
+        + _pick_unique_seeds(_dmg_rows_margin, 2)
+    ):
+        if _sl_pick not in _seed_lbls_beam:
+            _seed_lbls_beam.append(_sl_pick)
+
+    def _detect_beam_asc_preset(p_in: dict) -> str:
+        _an_s = {str(x) for x in (p_in.get("asc_nodes") or ())}
+        if "52303" in _an_s:
+            return "maa_slumborn_sand_disks_karui_bs"
+        if "32805" in _an_s:
+            return "malice_ruin_karui_bs"
+        return str(p_in.get("asc_preset") or "malice_pinpoint_karui_bs")
+
+    def _payload_to_beam_state(anc_lbl: str, p_in: dict) -> dict:
+        _gs_p = p_in.get("gear_spec") or {}
+        _rf_p = (p_in.get("manual_actions") or {}).get("rotation_flags") or {}
+        return {
+            "anchor_lbl": anc_lbl,
+            "asc_preset": _detect_beam_asc_preset(p_in),
+            "spirit_preset": str(p_in.get("spirit_preset") or "hob_berserk_vit2"),
+            "anoint_name": str(p_in.get("anoint_name") or ""),
+            "clear_skill_mode": str(p_in.get("clear_skill_mode") or "cyclone"),
+            "cyc_comfort_sup": next(
+                (
+                    s
+                    for s in (
+                        "Magnified Area II",
+                        "Mobility",
+                        "Haemocrystals",
+                        "Fan The Flames II",
+                        "Sevira's Devotion",
+                    )
+                    if s in ((p_in.get("searched_supports") or {}).get("Cyclone") or ())
+                ),
+                "none",
+            ),
+            "wc_budget_sup": "keep",
+            "helm_sustain": (
+                str(_gs_p.get("helm_mode") or "rare_crit"),
+                str(_gs_p.get("sustain_mode") or "passive_bm"),
+            ),
+            "amulet_mode": str(_gs_p.get("amulet_mode") or "hinekora"),
+            "ring2_mode": str(_gs_p.get("ring2_mode") or "bereks_grip"),
+            "boots_rune": str(_gs_p.get("boots_rune") or "Farrul's Rune of the Chase"),
+            "gloves_rune": str(_gs_p.get("gloves_rune") or _body_rune_h),
+            "use_icry": bool(_rf_p.get("use_icry", True)),
+            "use_sandblast": bool(_rf_p.get("use_sandblast", True)),
+            "use_sand_scour": bool(_rf_p.get("use_sand_scour", True)),
+            "use_bloodied_blade": bool(_rf_p.get("use_bloodied_blade", True)),
+            "use_smark": bool(_rf_p.get("use_smark", True)),
+            "use_rending_dash": bool(_rf_p.get("use_rending_dash", True)),
+            "use_slicing_winds": bool(_rf_p.get("use_slicing_winds", False)),
+            "use_echoing_strikes": bool(_rf_p.get("use_echoing_strikes", False)),
+            "use_shock_and_awe": bool(_rf_p.get("use_shock_and_awe", False)),
+        }
+
+    def _beam_state_to_payload(st: dict) -> tuple[str, dict, dict]:
+        _al = str(st["anchor_lbl"])
+        _base_p = payload_of[_al]
+        _base_rf = (_base_p.get("manual_actions") or {}).get("rotation_flags") or {}
+        _hm, _sm = st["helm_sustain"]
+        _rot_all = {
+            "use_icry": bool(st["use_icry"]),
+            "use_sandblast": bool(st["use_sandblast"]),
+            "use_sand_scour": bool(st["use_sand_scour"]),
+            "use_bloodied_blade": bool(st["use_bloodied_blade"]),
+            "use_smark": bool(st["use_smark"]),
+            "use_rending_dash": bool(st["use_rending_dash"]),
+            "use_slicing_winds": bool(st["use_slicing_winds"]),
+            "use_echoing_strikes": bool(st["use_echoing_strikes"]),
+            "use_shock_and_awe": bool(st["use_shock_and_awe"]),
+        }
+        # Only pass flags that actually changed vs `_base_rf` in `rot_override` so `_make_variant_payload`
+        # knows which toggle was explicitly requested and can still cleanly prune unchanged optional skills!
+        _rot_ov = {
+            k: v
+            for k, v in _rot_all.items()
+            if bool(_base_rf.get(k, k not in ("use_slicing_winds", "use_echoing_strikes", "use_shock_and_awe"))) != v
+        }
+        if str(st["clear_skill_mode"]) == "eviscerate":
+            _rot_ov["use_rending_dash"] = True
+            _rot_ov["map_charge_route"] = "rd_kill"
+        _gs_ov = {
+            "helm_mode": _hm,
+            "sustain_mode": _sm,
+            "amulet_mode": str(st["amulet_mode"]),
+            "ring2_mode": str(st["ring2_mode"]),
+            "boots_rune": str(st["boots_rune"]),
+            "gloves_rune": str(st["gloves_rune"]),
+        }
+        _base_asc_p = _detect_beam_asc_preset(_base_p)
+        _asc_ov = str(st["asc_preset"]) if str(st["asc_preset"]) != _base_asc_p else None
+        _ss_ov: dict[str, list[str]] | None = None
+        _csup = str(st.get("cyc_comfort_sup") or "none")
+        if _csup != "none":
+            _cur_cyc = list((_base_p.get("searched_supports") or {}).get("Cyclone") or ())
+            if _cur_cyc and _csup not in _cur_cyc:
+                # Replace the last non-Rage/non-Momentum slot with the requested clear-feel support
+                _rep_idx = next(
+                    (i for i in range(len(_cur_cyc) - 1, -1, -1) if _cur_cyc[i] not in ("Rage III", "Momentum")),
+                    len(_cur_cyc) - 1,
+                )
+                _new_cyc = list(_cur_cyc)
+                _new_cyc[_rep_idx] = _csup
+                _ss_ov = {"Cyclone": _new_cyc}
+        _wcsup = str(st.get("wc_budget_sup") or "keep")
+        if _wcsup != "keep":
+            _cur_wc = list((_base_p.get("searched_supports") or {}).get("Worldcutter") or ())
+            if _cur_wc and _wcsup not in _cur_wc:
+                # Replace any expensive Lineage support (e.g. Uruk's Smelting / Zerphi's Infamy) first to free budget
+                _lin_idx = next(
+                    (i for i in range(len(_cur_wc) - 1, -1, -1) if "'" in _cur_wc[i]),
+                    len(_cur_wc) - 1,
+                )
+                _new_wc = list(_cur_wc)
+                _new_wc[_lin_idx] = _wcsup
+                _ss_ov = {**(_ss_ov or {}), "Worldcutter": _new_wc}
+        _p_out = _make_variant_payload(
+            _base_p,
+            asc_preset_override=_asc_ov,
+            sp_pre=str(st["spirit_preset"]),
+            anoint_override=str(st["anoint_name"]) if st["anoint_name"] else None,
+            clear_skill_mode=str(st["clear_skill_mode"]),
+            gs_override=_gs_ov,
+            rot_override=_rot_ov or None,
+            ss_override=_ss_ov,
+            fit_skill_slots=True,
+        )
+        _lbl_out = (
+            f"{_al}|gbeam_{str(st['asc_preset'])[:8]}_{st['spirit_preset']}_{_hm[:4]}_{st['amulet_mode'][:4]}_{st['ring2_mode'][:4]}_"
+            f"{'b' if 'Body' in st['boots_rune'] else 'f'}_{'i' if 'Iron' in st['gloves_rune'] else 'b'}_{_csup[:3]}_{_wcsup[:3]}_"
+            f"ic{int(st['use_icry'])}sb{int(st['use_sandblast'])}ss{int(st['use_sand_scour'])}"
+            f"bb{int(st['use_bloodied_blade'])}sm{int(st['use_smark'])}rd{int(st['use_rending_dash'])}"
+            f"sw{int(st['use_slicing_winds'])}es{int(st['use_echoing_strikes'])}sa{int(st['use_shock_and_awe'])}_"
+            f"{str(st['anoint_name'])[:6]}_{str(st['clear_skill_mode'])[:4]}"
+        )
+        return _lbl_out, _p_out, tmpl_by_label[_al]
+
+    _beam_slot_domains: dict[str, list] = {
+        "asc_preset": [
+            "malice_pinpoint_karui_bs",
+            "maa_slumborn_sand_disks_karui_bs",
+            "malice_ruin_karui_bs",
+        ],
+        "cyc_comfort_sup": [
+            "none",
+            "Magnified Area II",
+            "Mobility",
+            "Haemocrystals",
+            "Fan The Flames II",
+            "Sevira's Devotion",
+        ],
+        "wc_budget_sup": ["keep", "Concentrated Area", "Heft", "Brutality II"],
+        "spirit_preset": [
+            "hob_wb_berserk_prec1",
+            "wb_berserk_vit2",
+            "hob_berserk_vit2",
+            "blink_berserk",
+            "blink_wb",
+            "blink_hob",
+            "blink_hob_berserk",
+            "blink_wb_berserk",
+            "blink_hob_wb",
+            "blink_hob_wb_berserk",
+        ],
+        "anoint_name": list(_hyb_anoints),
+        "clear_skill_mode": ["cyclone", "eviscerate"],
+        "helm_sustain": [("blood_price", "blood_magic"), ("rare_crit", "passive_bm")],
+        "amulet_mode": ["hinekora", "rare_melee_spirit"],
+        "ring2_mode": ["bereks_grip", "unset_ring"],
+        "boots_rune": [_body_rune_h, "Farrul's Rune of the Chase"],
+        "gloves_rune": [_body_rune_h, "Greater Iron Rune" if t == "late" else "Perfect Iron Rune"],
+        "use_icry": [True, False],
+        "use_sandblast": [True, False],
+        "use_sand_scour": [True, False],
+        "use_bloodied_blade": [True, False],
+        "use_smark": [True, False],
+        "use_rending_dash": [True, False],
+        "use_slicing_winds": [True, False],
+        "use_echoing_strikes": [True, False],
+        "use_shock_and_awe": [True, False],
+    }
+
+    def _eval_beam_batch(states: list[dict]) -> list[_core_gs.EvaluatedState | None]:
+        _b_start = len(tasks)
+        _batch_lbls: list[str] = []
+        for _st in states:
+            _bl, _bp, _bt = _beam_state_to_payload(_st)
+            _lbl_reg = _enqueue(_bl, _bp, _bt)
+            _batch_lbls.append(_lbl_reg)
+        if len(tasks) > _b_start:
+            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_b_start:], chunksize=4)))
+        _cur_ref, _cur_meta = build_maa_damage_optimum_ref(
             t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
         )
-        _h_opt_boss = max(1.0, float(_hyb_meta["opt_boss_std"]))
-        _h_opt_clr = max(1.0, float(_hyb_meta["opt_clear"]))
-        _h_opt_exp_clr = max(1.0, float(_hyb_meta.get("opt_expedition_clear") or _h_opt_clr))
-        _hyb_ranked: list[tuple[int, float, float, str, dict]] = []
-        for (r_c, ok_sel_c, lbl_c), (_, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
+        _ob = max(1.0, float(_cur_meta["opt_boss_std"]))
+        _oc = max(1.0, float(_cur_meta["opt_clear"]))
+        _oec = max(1.0, float(_cur_meta.get("opt_expedition_clear") or _oc))
+        _outs: list[_core_gs.EvaluatedState | None] = []
+        for _st, _bl in zip(states, _batch_lbls, strict=True):
+            _got = res_by_label.get(_bl)
+            if _got is None:
+                _outs.append(None)
+                continue
+            _r_b, _ok_b = _got
+            _off_b = _r_b.get("offense") or {}
+            _clr_b = _r_b.get("clearing") or {}
+            _def_b = _r_b.get("defenses") or {}
+            _boss_v = float(((_off_b.get("std") or {}).get("eff_dps_32m")) or 0.0)
+            _clr_v = float(_clr_b.get("clear_dps") or 0.0)
+            _exp_v = float(_clr_b.get("expedition_clear_dps") or _clr_v)
+            _min_r = min(_boss_v / _ob, _clr_v / _oc, _exp_v / _oec)
+            _bd_b = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(_r_b, t), _cur_ref)
+            _outs.append(
+                _core_gs.EvaluatedState(
+                    state=_st,
+                    objective=_min_r,
+                    hard_ok=bool(_ok_b),
+                    boss_dps=_boss_v,
+                    clear_dps=_clr_v,
+                    expedition_clear_dps=_exp_v,
+                    fun_score=float(_bd_b["total"]),
+                    fun_criteria_count=round(float(_bd_b.get("criteria_met_count") or 0)),
+                    passes_fun_gate=bool(_bd_b["passes_fun_gate"] >= 0.5),
+                    has_survival_headroom=bool(float(_def_b.get("life") or 0.0) >= _h_life_floor + 35.0),
+                    diverse_bucket=(_st["spirit_preset"], _st["ring2_mode"], _st["clear_skill_mode"]),
+                    meta={"label": _bl},
+                )
+            )
+        return _outs
+
+    if _seed_lbls_beam:
+        _core_gs.search_orthogonal_beam(
+            [_payload_to_beam_state(_sl, payload_of[_sl]) for _sl in _seed_lbls_beam],
+            _beam_slot_domains,
+            _eval_beam_batch,
+            coupled_pairs=[
+                ("boots_rune", "spirit_preset"),
+                ("asc_preset", "spirit_preset"),
+                ("amulet_mode", "spirit_preset"),
+                ("helm_sustain", "spirit_preset"),
+                ("helm_sustain", "anoint_name"),
+                ("helm_sustain", "wc_budget_sup"),
+                ("anoint_name", "spirit_preset"),
+                ("wc_budget_sup", "spirit_preset"),
+                ("wc_budget_sup", "anoint_name"),
+                ("cyc_comfort_sup", "spirit_preset"),
+                ("spirit_preset", "use_sandblast"),
+                ("cyc_comfort_sup", "anoint_name"),
+            ],
+            config=_core_gs.GearBeamConfig(
+                max_rounds=4,
+                top_overall_seeds=2,
+                top_per_axis_seeds=1,
+                top_fun_seeds=3,
+                top_near_fun_seeds=4,
+                top_headroom_seeds=2,
+                top_diverse_buckets=4,
+                max_coupled_per_pair=180,
+            ),
+        )
+        # Final 1-gem support polish + central exact 1-for-1 passive tree optimization on top fun-gate beam winners
+        # so newly discovered Spirit/gear combos (e.g. Blink + Herald of Blood) get their OWN optimal supports AND
+        # passive tree instead of borrowing a Berserk tree!
+        for _pb_rnd in range(2):
+            _fin_ref, _fin_meta = build_maa_damage_optimum_ref(
+                t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
+            )
+            _fob = max(1.0, float(_fin_meta["opt_boss_std"]))
+            _foc = max(1.0, float(_fin_meta["opt_clear"]))
+            _foe = max(1.0, float(_fin_meta.get("opt_expedition_clear") or _foc))
+            _post_beam_ranked: list[tuple[int, int, float, float, str, dict]] = []
+            for (r_c, ok_sel_c, lbl_c), (_, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
+                if not ok_ref_c or lbl_c not in payload_of:
+                    continue
+                _m_p = extract_maa_fun_comfort_metrics(r_c, t)
+                _bd_p = fc.compute_fun_comfort_score(_m_p, _fin_ref)
+                _min_p = min(
+                    _m_p.boss_dps / _fob,
+                    _m_p.clear_dps / _foc,
+                    (_m_p.expedition_clear_dps or _m_p.clear_dps) / _foe,
+                )
+                if _bd_p["passes_fun_gate"] >= 0.5 and _min_p >= 0.62:
+                    _post_beam_ranked.append(
+                        (
+                            1 if _bd_p["passes_floor"] >= 0.5 else 0,
+                            1 if ok_sel_c else 0,
+                            _min_p,
+                            float(_bd_p["total"]),
+                            lbl_c,
+                            r_c,
+                        )
+                    )
+            _post_beam_ranked.sort(key=lambda x: (-x[0], -x[2], -x[3], -x[1], x[4]))
+            _pb_start = len(tasks)
+            for _, _, _, _, _p_lbl, _r_p in _post_beam_ranked[:4]:
+                _pp = payload_of[_p_lbl]
+                _pt = tmpl_by_label[_p_lbl]
+                for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _pp, _r_p):
+                    _enqueue(
+                        f"{_p_lbl}|pb1g{_pb_rnd}_{_m_tag}",
+                        _make_variant_payload(_pp, ss_override={_m_sk: _m_bar}, drop_travel=False),
+                        _pt,
+                    )
+            if len(tasks) > _pb_start:
+                _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_pb_start:], chunksize=4)))
+            else:
+                break
+
+        # Central `core.exact_tree_solver` 1-for-1 passive-tree ascent on top fun-gate candidates
+        # (including articulation-reconnecting bridge swaps!) so a Blink/HoB build adapts its passive tree
+        # to its own Spirit/gem loadout rather than being stuck on the Berserk damage-first tree.
+        from sebbuild_poe2.core import exact_tree_solver as _core_ets
+        from sebbuild_poe2.core import scoring as _core_sc_ft
+
+        _pt_ref, _pt_meta = build_maa_damage_optimum_ref(
+            t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC
+        )
+        _pt_ob = max(1.0, float(_pt_meta["opt_boss_std"]))
+        _pt_oc = max(1.0, float(_pt_meta["opt_clear"]))
+        _pt_oe = max(1.0, float(_pt_meta.get("opt_expedition_clear") or _pt_oc))
+        _fun_tree_seeds: list[tuple[int, float, float, str]] = []
+        _seen_ft_sig: set[tuple[str, ...]] = set()
+        for (_, _, lbl_c), (r_c, ok_ref_c, _) in zip(fc_candidates, fc_candidates_nomargin, strict=True):
             if not ok_ref_c or lbl_c not in payload_of:
                 continue
-            _off_h = r_c.get("offense") or {}
-            _clr_h = r_c.get("clearing") or {}
-            _br = float(((_off_h.get("std") or {}).get("eff_dps_32m")) or 0.0) / _h_opt_boss
-            _cr = float(_clr_h.get("clear_dps") or 0.0) / _h_opt_clr
-            _ecr = float(_clr_h.get("expedition_clear_dps") or _clr_h.get("clear_dps") or 0.0) / _h_opt_exp_clr
-            _min_r = min(_br, _cr, _ecr)
-            _hyb_ranked.append((1 if ok_sel_c else 0, _min_r, _br + _cr + _ecr, lbl_c, r_c))
-        _hyb_ranked.sort(key=lambda x: (-x[0], -x[1], -x[2], x[3]))
-        _hyb_seeds: list[tuple[str, dict]] = []
-        for _row_h in _hyb_ranked[:4]:
-            if _row_h[3] not in _lifted_hyb_lbls:
-                _lifted_hyb_lbls.add(_row_h[3])
-                _hyb_seeds.append((_row_h[3], _row_h[4]))
-        if not _hyb_seeds:
-            break
-        for _s_lbl, _r_s in _hyb_seeds:
-            _p_s = payload_of[_s_lbl]
-            _t_s = tmpl_by_label[_s_lbl]
-            for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _p_s, _r_s):
-                _enqueue(
-                    f"{_s_lbl}|h1g{_hyb_iter}_{_m_tag}",
-                    _make_variant_payload(_p_s, ss_override={_m_sk: _m_bar}, drop_travel=False),
-                    _t_s,
-                )
-            if _hyb_iter == 0:
-                for _h_an in _hyb_anoints:
-                    if str(_p_s.get("anoint_name") or "") != _h_an:
-                        _enqueue(
-                            f"{_s_lbl}|han_{_h_an[:10]}",
-                            _make_variant_payload(_p_s, anoint_override=_h_an, drop_travel=False),
-                            _t_s,
-                        )
-                for _h_sp in ("hob_wb_berserk_prec1", "wb_berserk_vit2", "hob_berserk_vit2"):
-                    if str(_p_s.get("spirit_preset") or "") != _h_sp:
-                        _enqueue(
-                            f"{_s_lbl}|hsp_{_h_sp}",
-                            _make_variant_payload(_p_s, sp_pre=_h_sp, drop_travel=False),
-                            _t_s,
-                        )
-                # Also try 5-link Cyclone boss upgrades on Eviscerate/4L-Cyclone hybrids
-                _cyc_cur = list((_p_s.get("searched_supports") or {}).get("Cyclone") or ())
-                if len(_cyc_cur) == 4:
-                    for _add_g in (
-                        "Rageforged II",
-                        "Brutality II",
-                        "Heft",
-                        "Heavy Swing",
-                        "Supercritical",
-                        "Burgeon II",
+            _m_ft = extract_maa_fun_comfort_metrics(r_c, t)
+            _bd_ft = fc.compute_fun_comfort_score(_m_ft, _pt_ref)
+            if _bd_ft["passes_fun_gate"] < 0.5:
+                continue
+            _min_ft = min(
+                _m_ft.boss_dps / _pt_ob,
+                _m_ft.clear_dps / _pt_oc,
+                (_m_ft.expedition_clear_dps or _m_ft.clear_dps) / _pt_oe,
+            )
+            if _min_ft < 0.65:
+                continue
+            _fun_tree_seeds.append((1 if _bd_ft["passes_floor"] >= 0.5 else 0, _min_ft, float(_bd_ft["total"]), lbl_c))
+        _fun_tree_seeds.sort(key=lambda x: (-x[0], -x[1], -x[2], x[3]))
+        _ft_picked: list[str] = []
+        for _, _, _, _fl in _fun_tree_seeds:
+            _fp_rec = payload_of[_fl]
+            _fsig = (
+                str(_fp_rec.get("spirit_preset") or ""),
+                str(_fp_rec.get("anoint_name") or ""),
+                str((_fp_rec.get("gear_spec") or {}).get("helm_mode") or ""),
+            )
+            if _fsig in _seen_ft_sig:
+                continue
+            _seen_ft_sig.add(_fsig)
+            _ft_picked.append(_fl)
+            if len(_ft_picked) >= 3:
+                break
+
+        for _ft_idx, _ft_lbl in enumerate(_ft_picked):
+            _cur_lbl_ft = _ft_lbl
+            _cur_p_ft = copy.deepcopy(payload_of[_cur_lbl_ft])
+            _cur_t_ft = tmpl_by_label[_cur_lbl_ft]
+            _cur_r_ft = res_by_label[_cur_lbl_ft][0]
+            _m0_ft = extract_maa_fun_comfort_metrics(_cur_r_ft, t)
+            _cur_b_ft = _m0_ft.boss_dps / _pt_ob
+            _cur_c_ft = _m0_ft.clear_dps / _pt_oc
+            _cur_e_ft = (_m0_ft.expedition_clear_dps or _m0_ft.clear_dps) / _pt_oe
+            _cur_key_ft = (
+                min(_cur_b_ft, _cur_c_ft, _cur_e_ft),
+                0.35 * _cur_b_ft + 0.30 * _cur_c_ft + 0.35 * _cur_e_ft,
+            )
+
+            def _ft_accept_best(cands: list[str]) -> bool:
+                nonlocal _cur_key_ft, _cur_b_ft, _cur_c_ft, _cur_e_ft, _cur_lbl_ft, _cur_p_ft, _cur_r_ft
+                _best_step: tuple[tuple[float, float], float, float, float, float, str] | None = None
+                for _cl_sw in cands:
+                    _got_sw = res_by_label.get(_cl_sw)
+                    if not _got_sw or not _got_sw[1]:
+                        continue
+                    _r_sw = _got_sw[0]
+                    _m_sw = extract_maa_fun_comfort_metrics(_r_sw, t)
+                    _bd_sw = fc.compute_fun_comfort_score(_m_sw, _pt_ref)
+                    if _bd_sw["passes_fun_gate"] < 0.5:
+                        continue
+                    _b_sw = _m_sw.boss_dps / _pt_ob
+                    _c_sw = _m_sw.clear_dps / _pt_oc
+                    _e_sw = (_m_sw.expedition_clear_dps or _m_sw.clear_dps) / _pt_oe
+                    _key_sw = (min(_b_sw, _c_sw, _e_sw), 0.35 * _b_sw + 0.30 * _c_sw + 0.35 * _e_sw)
+                    if _key_sw[0] > _cur_key_ft[0] + 1e-4 or (
+                        _key_sw[0] >= _cur_key_ft[0] - 1e-4 and _key_sw[1] > _cur_key_ft[1] + 5e-4
                     ):
-                        if _add_g not in _cyc_cur:
-                            _enqueue(
-                                f"{_s_lbl}|hcyc5_{_add_g[:6]}",
-                                _make_variant_payload(
-                                    _p_s,
-                                    ss_override={"Cyclone": [*_cyc_cur, _add_g]},
-                                    drop_travel=False,
-                                ),
-                                _t_s,
-                            )
-        if len(tasks) > _hyb_start:
-            _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_hyb_start:], chunksize=4)))
-        else:
-            break
+                        _rk_sw = (_key_sw, float(_bd_sw["total"]), _b_sw, _c_sw, _e_sw, _cl_sw)
+                        if _best_step is None or (_rk_sw[0], _rk_sw[1]) > (_best_step[0], _best_step[1]):
+                            _best_step = _rk_sw
+                if _best_step is None:
+                    return False
+                _cur_key_ft, _, _cur_b_ft, _cur_c_ft, _cur_e_ft, _cur_lbl_ft = _best_step
+                _cur_p_ft = copy.deepcopy(payload_of[_cur_lbl_ft])
+                _cur_r_ft = res_by_label[_cur_lbl_ft][0]
+                return True
+
+            def _ft_support_rounds(prefix: str, max_rounds: int = 3) -> None:
+                for _sr in range(max_rounds):
+                    _st_s = len(tasks)
+                    _c_s: list[str] = []
+                    for _m_tag, _m_sk, _m_bar in _generate_1gem_support_neighbors(t, _cur_p_ft, _cur_r_ft):  # noqa: B023
+                        _reg_s = _enqueue(
+                            f"{_cur_lbl_ft}|{prefix}{_sr}_{_m_tag}",  # noqa: B023
+                            _make_variant_payload(_cur_p_ft, ss_override={_m_sk: _m_bar}, drop_travel=False),  # noqa: B023
+                            _cur_t_ft,  # noqa: B023
+                        )
+                        _c_s.append(_reg_s)
+                    if len(tasks) > _st_s:
+                        _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_st_s:], chunksize=4)))
+                    if not _ft_accept_best(_c_s):
+                        break
+
+            # Pre-tree 3-round 1-gem support polish (combines boss + clear/expedition gem upgrades)
+            _ft_support_rounds(f"ft{_ft_idx}pre", max_rounds=3)
+
+            _jewel_s_all = {str(k) for k, nd in v4.RAW_NODES.items() if nd.get("isJewelSocket")}
+            for _trnd in range(12):
+                _cur_alloc = {str(x) for x in (_cur_p_ft.get("alloc_nodes") or ())}
+                _ws1_lock = {str(x) for x in (_cur_p_ft.get("weapon_set_1_nodes") or ())}
+                _sock_lock = {str(x) for x in (_cur_p_ft.get("socket_nids") or ())} | (_cur_alloc & _jewel_s_all)
+                _prot_ft = _sock_lock | (_cur_alloc & _ws1_lock) | set(tg.roots)
+                _swaps_ft = _core_ets.enumerate_all_legal_1for1_swaps(
+                    _cur_alloc,
+                    next(iter(tg.roots)),
+                    tg,
+                    required_nodes=_prot_ft,
+                    forbidden_nodes=set(_core_sc_ft.BANNED_PLAYFEEL_KEYSTONES),
+                    max_sockets=len(_sock_lock),
+                    min_sockets=len(_sock_lock),
+                    allow_attribute_frontier=True,
+                )
+                if not _swaps_ft:
+                    break
+                # Dynamically weight swaps toward whichever axis (boss vs clear/expedition) is currently bottlenecking
+                _w_b_ft = 1.0 if _cur_b_ft <= min(_cur_c_ft, _cur_e_ft) + 0.02 else 0.45
+                _w_c_ft = 1.0 if min(_cur_c_ft, _cur_e_ft) <= _cur_b_ft + 0.02 else 0.35
+                _scored_sw: list[tuple[float, str, str]] = []
+                for _rm_n, _ad_n in _swaps_ft:
+                    _ba = _score_maa_passive_node_breakdown(_ad_n)
+                    _br = _score_maa_passive_node_breakdown(_rm_n)
+                    _g_add = _w_b_ft * float(_ba.boss_score) + _w_c_ft * float(_ba.clear_score)
+                    _l_rm = _w_b_ft * float(_br.boss_score) + _w_c_ft * float(_br.clear_score)
+                    _scored_sw.append((_g_add - _l_rm, _rm_n, _ad_n))
+                _scored_sw.sort(key=lambda x: (-x[0], x[1], x[2]))
+                _ft_start = len(tasks)
+                _cand_lbls_ft: list[str] = []
+                for _, _rm_n, _ad_n in _scored_sw[:72]:
+                    _new_alloc = sorted((_cur_alloc - {_rm_n}) | {_ad_n}, key=int)
+                    _p_sw = copy.deepcopy(_cur_p_ft)
+                    _p_sw["alloc_nodes"] = _new_alloc
+                    _p_sw.pop("travel_allocs", None)
+                    _lbl_sw = f"{_cur_lbl_ft}|ft{_ft_idx}r{_trnd}_{_rm_n}to{_ad_n}"
+                    _reg_sw = _enqueue(_lbl_sw, _p_sw, _cur_t_ft)
+                    _cand_lbls_ft.append(_reg_sw)
+                if len(tasks) > _ft_start:
+                    _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_ft_start:], chunksize=4)))
+                if not _ft_accept_best(_cand_lbls_ft):
+                    break
+
+            # WS1 (clear / expedition) 1-for-1 + bridge passive-tree ascent on the fun-gate build!
+            _ws1_cur_list = [str(x) for x in (_cur_p_ft.get("weapon_set_1_nodes") or ())]
+            if _ws1_cur_list:
+                for _wrnd in range(8):
+                    _cur_alloc_w = {str(x) for x in (_cur_p_ft.get("alloc_nodes") or ())}
+                    _ws1_set = {str(x) for x in (_cur_p_ft.get("weapon_set_1_nodes") or ())}
+                    _ws2_set = {str(x) for x in (_cur_p_ft.get("weapon_set_2_nodes") or ())}
+                    _shared_base = _cur_alloc_w - _ws2_set
+                    _ws1_tree = _shared_base | _ws1_set
+                    _ws1_forb = set(_core_sc_ft.BANNED_PLAYFEEL_KEYSTONES) | _ws2_set | _jewel_s_all
+                    _ws1_swaps = _core_ets.enumerate_all_legal_1for1_swaps(
+                        _ws1_tree,
+                        next(iter(tg.roots)),
+                        tg,
+                        required_nodes=_shared_base | set(tg.roots),
+                        forbidden_nodes=_ws1_forb,
+                        max_sockets=len(_ws1_tree & _jewel_s_all),
+                        min_sockets=len(_ws1_tree & _jewel_s_all),
+                        allow_attribute_frontier=True,
+                    )
+                    if not _ws1_swaps:
+                        break
+                    _w_scored: list[tuple[float, str, str]] = []
+                    for _rm_w, _ad_w in _ws1_swaps:
+                        if _rm_w not in _ws1_set or _ad_w in _cur_alloc_w:
+                            continue
+                        _ba_w = _score_maa_passive_node_breakdown(_ad_w)
+                        _br_w = _score_maa_passive_node_breakdown(_rm_w)
+                        _w_scored.append((float(_ba_w.clear_score) - float(_br_w.clear_score), _rm_w, _ad_w))
+                    _w_scored.sort(key=lambda x: (-x[0], x[1], x[2]))
+                    _w_start = len(tasks)
+                    _w_cands: list[str] = []
+                    for _, _rm_w, _ad_w in _w_scored[:48]:
+                        _new_ws1 = sorted((_ws1_set - {_rm_w}) | {_ad_w}, key=int)
+                        _p_w = copy.deepcopy(_cur_p_ft)
+                        _p_w["weapon_set_1_nodes"] = _new_ws1
+                        _p_w.pop("travel_allocs", None)
+                        _reg_w = _enqueue(f"{_cur_lbl_ft}|fw{_ft_idx}r{_wrnd}_{_rm_w}to{_ad_w}", _p_w, _cur_t_ft)
+                        _w_cands.append(_reg_w)
+                    if len(tasks) > _w_start:
+                        _absorb(list(pool.map(_worker_maa_fun_comfort_eval, tasks[_w_start:], chunksize=4)))
+                    if not _ft_accept_best(_w_cands):
+                        break
+
+            # Post-tree 3-round 1-gem support polish on the tree-optimized fun-gate candidate
+            _ft_support_rounds(f"ft{_ft_idx}post", max_rounds=3)
 
     ref, ref_meta = build_maa_damage_optimum_ref(t, all_records_for_ref, threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC)
     try:
@@ -22170,31 +22944,69 @@ def refine_final_clusters_and_stubs(
                 flush=True,
             )
 
-        # PASS 2: Decoupled rare gear attribute suffixes & amulet implicit polish
+        # PASS 2: Decoupled rare gear attribute suffixes & amulet implicit polish via `core.exact_polish`
         gs_cur = dict(row.get("gear_spec") or {})
-        attr_trial_specs: list[tuple[str, dict]] = []
+        disc_init: dict[str, object] = {"gear_attr_suffix": str(gs_cur.get("gear_attr_suffix") or "")}
+        disc_domains: dict[str, list[object]] = {"gear_attr_suffix": list(MAA_COMBINED_GEAR_ATTR_PROFILES)}
         if str(gs_cur.get("amulet_mode") or "") == "rare_melee_crit":
-            for ab_cand in GA.ATTRIBUTE_AMULET_BASE_NAMES:
-                if ab_cand != str(gs_cur.get("amulet_base") or ""):
-                    attr_trial_specs.append((f"amulet_base:{ab_cand}", {**gs_cur, "amulet_base": ab_cand}))
-        for gas_cand in MAA_COMBINED_GEAR_ATTR_PROFILES:
-            if gas_cand != str(gs_cur.get("gear_attr_suffix") or ""):
-                attr_trial_specs.append((f"gear_attr:{gas_cand or 'none'}", {**gs_cur, "gear_attr_suffix": gas_cand}))
-        best_gas: tuple[float, dict, str] | None = None
-        for gas_lbl, gs_try in attr_trial_specs:
-            trial_g = dict(row, gear_spec=gs_try, travel_allocs=None)
+            disc_init["amulet_base"] = str(gs_cur.get("amulet_base") or "")
+            disc_domains["amulet_base"] = list(GA.ATTRIBUTE_AMULET_BASE_NAMES)
+        _p2_nodes = sorted({str(n) for n in (row.get("alloc_nodes") or ())} - {root}, key=int)
+        _p2_ws1 = sorted({str(n) for n in (row.get("weapon_set_1_nodes") or ())} - {root}, key=int)
+        _p2_ws2 = sorted({str(n) for n in (row.get("weapon_set_2_nodes") or ())} - {root}, key=int)
+        _p2_cache: dict[tuple[tuple[str, object], ...], tuple[float, dict[str, object]] | None] = {
+            tuple(sorted(disc_init.items())): (float(sc0), {"row": row, "gear_spec": gs_cur})
+        }
+
+        def _eval_disc_p2(
+            _nodes: list[str],
+            _w1: list[str],
+            _w2: list[str],
+            _bars: dict[str, tuple[str, ...]],
+            disc: dict[str, object],
+            _t: str = t,
+            _row: dict = row,
+            _gs_base: dict = gs_cur,
+            _cache: dict[tuple[tuple[str, object], ...], tuple[float, dict[str, object]] | None] = _p2_cache,
+        ) -> tuple[float, dict[str, object]] | None:
+            dk = tuple(sorted(disc.items()))
+            if dk in _cache:
+                return _cache[dk]
+            gs_try = {**_gs_base, **disc}
+            trial_g = dict(_row, gear_spec=gs_try, travel_allocs=None)
             try:
-                r_g, _, its_g, _, _ = _replay_tier(t, trial_g)
+                r_g, _, its_g, _, _ = _replay_tier(_t, trial_g)
             except (ValueError, AssertionError, RuntimeError):
-                continue
+                _cache[dk] = None
+                return None
             ok_g, sc_g = _score_row(r_g)
             if not ok_g or not _validate_stage_legal(r_g, its_g):
-                continue
-            if sc_g > sc0 + 1e-4 and (best_gas is None or sc_g > best_gas[0]):
-                merged_g = {**row, **r_g, "gear_spec": gs_try}
-                best_gas = (sc_g, merged_g, gas_lbl)
-        if best_gas is not None:
-            sc_g, row_g, gas_lbl = best_gas
+                _cache[dk] = None
+                return None
+            res_p2 = (float(sc_g), {"row": {**_row, **r_g, "gear_spec": gs_try}, "gear_spec": gs_try})
+            _cache[dk] = res_p2
+            return res_p2
+
+        p2_res = core_exact_polish.polish_stage_to_fixed_point(
+            _p2_nodes,
+            {},
+            tg,
+            root,
+            _eval_disc_p2,
+            initial_ws1=_p2_ws1,
+            initial_ws2=_p2_ws2,
+            initial_discrete=disc_init,
+            discrete_domains=disc_domains,
+            required_nodes=_p2_nodes,
+            enable_ws_split=False,
+            max_cycles=2,
+            tol=1e-4,
+        )
+        if p2_res.score > sc0 + 1e-4 and isinstance(p2_res.meta.get("row"), dict):
+            sc_g = float(p2_res.score)
+            row_g = p2_res.meta["row"]
+            changed_disc = {k: v for k, v in p2_res.discrete_choices.items() if v != disc_init.get(k)}
+            gas_lbl = ", ".join(f"{k}:{v or 'none'}" for k, v in sorted(changed_disc.items()))
             old_se = copy.deepcopy(row.get("search_evidence") or se)
             met_g = extract_maa_fun_comfort_metrics(row_g, t)
             old_se["fun_comfort_score"] = fc.compute_fun_comfort_score(met_g, ref_obj)
@@ -22461,7 +23273,7 @@ def _generate_exhaustive_1for1_tree_swaps(
         if nid in occupied0 or nid in banned or nid not in tg.eff_nodes:
             return False
         raw = v4.RAW_NODES.get(nid) or {}
-        if raw.get("ascendancyName") or raw.get("isMastery") or raw.get("isKeystone") or raw.get("isJewelSocket"):
+        if raw.get("ascendancyId") or raw.get("isMastery") or raw.get("isKeystone") or raw.get("isJewelSocket"):
             return False
         if not raw.get("stats"):
             return False
@@ -22585,7 +23397,7 @@ def converge_maa_endgame_trees_exact(
     workers: int,
     tiers: Sequence[str] = ("early", "mid", "late", "chase"),
     max_rounds: int = 25,
-    time_budget_s_per_tier: float = 180.0,
+    time_budget_s_per_tier: float | None = None,
 ) -> dict[str, dict]:
     """Uncapped parallel exact 1-for-1 passive tree convergence across `shared`, `WS1`, AND `WS2` for ALL 4 endgame stages.
 
@@ -22822,7 +23634,7 @@ def converge_maa_endgame_trees_exact(
             converged = False
             total_evals = 0
             for rnd in range(max_rounds):
-                if time.time() - t_start > time_budget_s_per_tier:
+                if time_budget_s_per_tier is not None and (time.time() - t_start > time_budget_s_per_tier):
                     break
                 has_bm = "Blood Magic" in str((cur_full.get("offense") or {}).get("sustain_type") or "")
                 cands = _generate_exhaustive_1for1_tree_swaps(cur_full, tg, root=root, has_blood_magic=has_bm)
@@ -22939,7 +23751,9 @@ def converge_maa_endgame_trees_exact(
                     met_w = extract_maa_fun_comfort_metrics(win_row, t)
                     _bd_w = fc.compute_fun_comfort_score(met_w, ref_obj)
                     _bd_w["std_ratio"] = _bd_w["boss_ratio"]
-                    _bd_w["exp_ratio"] = _bd_w["boss_ratio"]
+                    _exp_b_w = float((win_row.get("offense") or {}).get("exp", {}).get("eff_dps_32m") or 0.0)
+                    _exp_ref_w = float((old_se_c.get("damage_optimum_ref") or {}).get("opt_boss_exp") or 0.0)
+                    _bd_w["exp_ratio"] = round(_exp_b_w / _exp_ref_w, 4) if _exp_ref_w > 0.0 else _bd_w["boss_ratio"]
                     old_se_c["fun_comfort_score"] = _bd_w
                     old_se_c["fun_comfort_breakdown"] = _bd_w
                     old_se_c["fun_comfort_metrics"] = dataclasses.asdict(met_w)
@@ -22969,12 +23783,426 @@ def converge_maa_endgame_trees_exact(
                 "evals": total_evals,
                 "elapsed_s": round(time.time() - t_start, 2),
             }
-            if not swaps_applied:
+            if converged and not swaps_applied:
                 print(
                     f"  [EXACT-1FOR1] {t.upper():5s}: verified 0 improving legal 1-for-1 swaps across shared+WS1+WS2 "
                     f"({total_evals} evals in {time.time() - t_start:.1f}s)!",
                     flush=True,
                 )
+
+        # Joint (Early, Mid) simultaneous shared-leaf 1-for-1 replacement pass:
+        # Breaks respec-cap deadlocks (e.g. Early->Mid at 10/10) where a dead or low-value shared leaf `u`
+        # sits in BOTH Early and Mid so neither tier can drop `u` alone without tripping Early->Mid > 10.
+        # Replacing `u -> v` simultaneously in BOTH Early and Mid preserves `Early - Mid` identically (0 extra respecs!).
+        if "early" in tiers and "mid" in tiers and "E" in synced and "M" in synced:
+            _attr_nids_em = {
+                nid for nid, nd in v4.RAW_NODES.items() if nd.get("name") == "Attribute" or nd.get("isGenericAttribute")
+            }
+
+            def _score_em_tier(r_d: dict, _t: str) -> tuple[bool, float]:
+                if not meets_all_tier_gates(r_d, _t, use_search_margin=False):
+                    return False, -1e18
+                if not (r_d.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
+                    return False, -1e18
+                if not (r_d.get("clearing") or {}).get("clear_sustain_ok", False):
+                    return False, -1e18
+                if int((r_d.get("spirit") or {}).get("used", 999)) > int((r_d.get("spirit") or {}).get("total", 0)):
+                    return False, -1e18
+                if not bool((r_d.get("skill_gem_slots") or {}).get("legal", True)):
+                    return False, -1e18
+                return True, float(_maa_loadout_objective(r_d))
+
+            def _check_joint_em_caps(e_row: dict, m_row: dict) -> bool:
+                e_a, e_w1, e_w2 = (
+                    set(e_row["alloc_nodes"]),
+                    set(e_row.get("weapon_set_1_nodes") or ()),
+                    set(e_row.get("weapon_set_2_nodes") or ()),
+                )
+                m_a, m_w1, m_w2 = (
+                    set(m_row["alloc_nodes"]),
+                    set(m_row.get("weapon_set_1_nodes") or ()),
+                    set(m_row.get("weapon_set_2_nodes") or ()),
+                )
+                if 6 in camp_trees:
+                    a6_a = camp_trees[6]
+                    a6_w1, a6_w2 = ws1_by_st.get(6, ()), ws2_by_st.get(6, ())
+                    a6_asc = (synced.get("camp_asc_stages") or B.ASC_STAGES)[6]
+                    rep6 = B.measure_complete_stage_respec(
+                        a6_a,
+                        e_a,
+                        prev_ws1=a6_w1,
+                        next_ws1=e_w1,
+                        next_disc=set(e_row.get("disconnected_nodes") or ()),
+                        prev_asc=a6_asc,
+                        next_asc=list(e_row.get("asc_nodes") or ()),
+                        prev_travel=tmaps_all.get(6),
+                        next_travel=dict(e_row.get("travel_allocs") or {}),
+                    )
+                    ws6 = _audit_ws_reassignments(a6_a, a6_w1, a6_w2, e_a, e_w1, e_w2)
+                    comb6 = (
+                        set(rep6.removed_nodes) | set(rep6.travel_flips) | {x["node"] for x in ws6["ws_reassignments"]}
+                    )
+                    if len(comb6) > 10 or rep6.respec_points > 10:
+                        return False
+                rep_em = B.measure_complete_stage_respec(
+                    e_a,
+                    m_a,
+                    prev_ws1=e_w1,
+                    next_ws1=m_w1,
+                    prev_disc=set(e_row.get("disconnected_nodes") or ()),
+                    next_disc=set(m_row.get("disconnected_nodes") or ()),
+                    prev_asc=list(e_row.get("asc_nodes") or ()),
+                    next_asc=list(m_row.get("asc_nodes") or ()),
+                    prev_travel=dict(e_row.get("travel_allocs") or {}),
+                    next_travel=dict(m_row.get("travel_allocs") or {}),
+                )
+                ws_em = _audit_ws_reassignments(e_a, e_w1, e_w2, m_a, m_w1, m_w2)
+                comb_em = (
+                    set(rep_em.removed_nodes)
+                    | set(rep_em.travel_flips)
+                    | {x["node"] for x in ws_em["ws_reassignments"]}
+                )
+                return len(comb_em) <= 10 and rep_em.respec_points <= 10
+
+            joint_moves: list[str] = []
+            for j_rnd in range(max_rounds):
+                e_cur = synced["E"]
+                m_cur = synced["M"]
+                ok_e0, sc_e0 = _score_em_tier(e_cur, "early")
+                ok_m0, sc_m0 = _score_em_tier(m_cur, "mid")
+                if not (ok_e0 and ok_m0):
+                    break
+                e_a0 = set(e_cur["alloc_nodes"])
+                m_a0 = set(m_cur["alloc_nodes"])
+                e_w1_0, e_w2_0 = set(e_cur.get("weapon_set_1_nodes") or ()), set(e_cur.get("weapon_set_2_nodes") or ())
+                m_w1_0, m_w2_0 = set(m_cur.get("weapon_set_1_nodes") or ()), set(m_cur.get("weapon_set_2_nodes") or ())
+                e_disc = set(e_cur.get("disconnected_nodes") or ())
+                m_disc = set(m_cur.get("disconnected_nodes") or ())
+                e_lock = {root} | e_w1_0 | e_w2_0 | e_disc | set(e_cur.get("alloc_jewel_sockets") or ())
+                m_lock = {root} | m_w1_0 | m_w2_0 | m_disc | set(m_cur.get("alloc_jewel_sockets") or ())
+                e_sh0 = e_a0 - e_lock
+                m_sh0 = m_a0 - m_lock
+                # Shared leaves present in BOTH Early and Mid whose minimal stem removal leaves both trees clean
+                common_leaves = sorted(
+                    u
+                    for u in (e_sh0 & m_sh0)
+                    if not tg.eff_nodes.get(u, {}).get("isJewelSocket")
+                    and not tg.eff_nodes.get(u, {}).get("isKeystone")
+                    and sum(1 for nb in tg.adj.get(u, ()) if nb in e_a0) == 1
+                    and sum(1 for nb in tg.adj.get(u, ()) if nb in m_a0) == 1
+                    and sum(1 for nb in tg.adj.get(u, ()) if nb in (e_a0 - e_w2_0) | e_w1_0) == 1
+                    and sum(1 for nb in tg.adj.get(u, ()) if nb in (m_a0 - m_w2_0) | m_w1_0) == 1
+                )
+                if not common_leaves:
+                    break
+
+                # Build minimal clean-removable shared branches (size 1..6): walks inward along degree-2 small stems
+                # until removing the branch leaves BOTH Early and Mid hygiene-clean (handles 2..6 node notable clusters!).
+                removable_branches: list[tuple[str, ...]] = []
+                seen_branches: set[tuple[str, ...]] = set()
+                for u_leaf in common_leaves:
+                    branch = [u_leaf]
+                    b_set = {u_leaf}
+                    cur_tip = u_leaf
+                    for _step in range(6):
+                        e_rem_b = e_a0 - b_set
+                        m_rem_b = m_a0 - b_set
+                        if (
+                            verify_connected(e_rem_b, root, tg.adj)
+                            and verify_connected(m_rem_b, root, tg.adj)
+                            and verify_connected((e_rem_b - e_w2_0) | e_w1_0, root, tg.adj)
+                            and verify_connected((m_rem_b - m_w2_0) | m_w1_0, root, tg.adj)
+                            and audit_attribute_node_hygiene(e_rem_b, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(m_rem_b, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(
+                                (e_rem_b - e_w2_0) | e_w1_0, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                            and audit_attribute_node_hygiene(
+                                (m_rem_b - m_w2_0) | m_w1_0, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                        ):
+                            bt = tuple(sorted(b_set, key=int))
+                            if bt not in seen_branches:
+                                seen_branches.add(bt)
+                                removable_branches.append(bt)
+                            break
+                        # Walk inward to the unique remaining neighbor in both Early & Mid
+                        nbs_e = [nb for nb in tg.adj.get(cur_tip, ()) if nb in e_rem_b]
+                        nbs_m = [nb for nb in tg.adj.get(cur_tip, ()) if nb in m_rem_b]
+                        if len(nbs_e) != 1 or nbs_e != nbs_m:
+                            break
+                        nxt = nbs_e[0]
+                        if (
+                            nxt not in (e_sh0 & m_sh0)
+                            or tg.eff_nodes.get(nxt, {}).get("isJewelSocket")
+                            or tg.eff_nodes.get(nxt, {}).get("isKeystone")
+                        ):
+                            break
+                        # Only walk through degree-2 stem nodes in both Early & Mid
+                        if (
+                            sum(1 for nb in tg.adj.get(nxt, ()) if nb in e_rem_b) != 1
+                            or sum(1 for nb in tg.adj.get(nxt, ()) if nb in m_rem_b) != 1
+                        ):
+                            break
+                        branch.append(nxt)
+                        b_set.add(nxt)
+                        cur_tip = nxt
+
+                if not removable_branches:
+                    break
+
+                def _valid_common_add(nid: str, occupied: set[str]) -> bool:
+                    if nid in occupied or nid not in tg.eff_nodes:
+                        return False
+                    raw_n = v4.RAW_NODES.get(nid) or {}
+                    return not (
+                        raw_n.get("ascendancyId")
+                        or raw_n.get("isMastery")
+                        or raw_n.get("isKeystone")
+                        or raw_n.get("isJewelSocket")
+                        or not raw_n.get("stats")
+                        or core_scoring.find_banned_playfeel_keystones([nid])
+                    )
+
+                # Precompute ranked clean k-node addition clusters from the shared Early&Mid core (k = 1..6)
+                from collections import deque as _dq
+
+                def _common_k_add_clusters(
+                    e_rem: set[str],
+                    m_rem: set[str],
+                    k: int,
+                    max_cands: int = 24,
+                    *,
+                    _ew1: set[str] = e_w1_0,
+                    _ew2: set[str] = e_w2_0,
+                    _mw1: set[str] = m_w1_0,
+                    _mw2: set[str] = m_w2_0,
+                    _ed: set[str] = e_disc,
+                    _md: set[str] = m_disc,
+                ) -> list[tuple[str, ...]]:
+                    occ = e_rem | m_rem | _ew1 | _mw1 | _ed | _md
+                    base_common = (e_rem - _ew2) & (m_rem - _mw2)
+                    if k == 1:
+                        c1 = [(v,) for x in base_common for v in tg.adj.get(x, ()) if _valid_common_add(v, occ)]
+                        return sorted(set(c1))
+                    # BFS up to depth k from base_common to find reachable high-value notables & clean shortest paths
+                    parent: dict[str, str | None] = {}
+                    dist: dict[str, int] = {}
+                    q_bfs: _dq[str] = _dq()
+                    for x in base_common:
+                        for nb in tg.adj.get(x, ()):
+                            if nb not in dist and _valid_common_add(nb, occ):
+                                dist[nb] = 1
+                                parent[nb] = None
+                                q_bfs.append(nb)
+                    while q_bfs:
+                        cur_n = q_bfs.popleft()
+                        if dist[cur_n] >= k:
+                            continue
+                        for nb in tg.adj.get(cur_n, ()):
+                            if nb not in dist and _valid_common_add(nb, occ):
+                                dist[nb] = dist[cur_n] + 1
+                                parent[nb] = cur_n
+                                q_bfs.append(nb)
+
+                    # Rank reachable nodes by static MAA passive heuristic value
+                    def _nval(nid: str) -> float:
+                        bd_n = _score_maa_passive_node_breakdown(nid)
+                        return float(bd_n.boss_score + bd_n.clear_score)
+
+                    targets = sorted(
+                        (nid for nid in dist if tg.eff_nodes.get(nid, {}).get("isNotable") or _nval(nid) > 0.0),
+                        key=lambda nid: (_nval(nid) / max(1, dist[nid]), _nval(nid)),
+                        reverse=True,
+                    )
+                    out_cl: list[tuple[str, ...]] = []
+                    seen_cl: set[tuple[str, ...]] = set()
+                    for tgt in targets[:48]:
+                        path_s: set[str] = set()
+                        p_cur: str | None = tgt
+                        while p_cur is not None:
+                            path_s.add(p_cur)
+                            p_cur = parent.get(p_cur)
+                        if len(path_s) > k:
+                            continue
+                        # If len(path_s) < k, greedily pad with best adjacent clean nodes (preferring notables/high value)
+                        while len(path_s) < k:
+                            fr = {
+                                nb
+                                for x in (base_common | path_s)
+                                for nb in tg.adj.get(x, ())
+                                if nb not in path_s and _valid_common_add(nb, occ)
+                            }
+                            if not fr:
+                                break
+                            best_pad = max(
+                                fr,
+                                key=lambda nid: (
+                                    1 if not _is_attr_node(nid, tg.eff_nodes) else 0,
+                                    1 if tg.eff_nodes.get(nid, {}).get("isNotable") else 0,
+                                    _nval(nid),
+                                ),
+                            )
+                            path_s.add(best_pad)
+                        if len(path_s) != k:
+                            continue
+                        ct = tuple(sorted(path_s, key=int))
+                        if ct in seen_cl:
+                            continue
+                        e_try_c = e_rem | path_s
+                        m_try_c = m_rem | path_s
+                        if (
+                            audit_attribute_node_hygiene(e_try_c, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(m_try_c, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(
+                                (e_try_c - _ew2) | _ew1, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                            and audit_attribute_node_hygiene(
+                                (m_try_c - _mw2) | _mw1, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                        ):
+                            seen_cl.add(ct)
+                            out_cl.append(ct)
+                            if len(out_cl) >= max_cands:
+                                break
+                    return out_cl
+
+                # Baseline fast (48-state) scores so 48-state screening compares apples-to-apples!
+                re_f0, *_ = _replay_tier("early", e_cur, impale_max_states=48, stress=False)
+                rm_f0, *_ = _replay_tier("mid", m_cur, impale_max_states=48, stress=False)
+                _, sc_e0_fast = _score_em_tier({**e_cur, **re_f0}, "early")
+                _, sc_m0_fast = _score_em_tier({**m_cur, **rm_f0}, "mid")
+
+                e_jobs: list[tuple[int, str, dict, int]] = []
+                m_jobs: list[tuple[int, str, dict, int]] = []
+                pair_meta: list[tuple[tuple[str, ...], tuple[str, ...], dict, dict]] = []
+                for b_tup in removable_branches:
+                    b_set = set(b_tup)
+                    e_rem = e_a0 - b_set
+                    m_rem = m_a0 - b_set
+                    add_clusters = _common_k_add_clusters(
+                        e_rem, m_rem, len(b_tup), max_cands=(96 if len(b_tup) == 1 else 24)
+                    )
+                    for v_tup in add_clusters:
+                        v_set = set(v_tup)
+                        e_try_set = e_rem | v_set
+                        m_try_set = m_rem | v_set
+                        if not (
+                            audit_attribute_node_hygiene(e_try_set, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(m_try_set, tg.adj, tg.eff_nodes, root=root).is_clean
+                            and audit_attribute_node_hygiene(
+                                (e_try_set - e_w2_0) | e_w1_0, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                            and audit_attribute_node_hygiene(
+                                (m_try_set - m_w2_0) | m_w1_0, tg.adj, tg.eff_nodes, root=root
+                            ).is_clean
+                        ):
+                            continue
+                        e_sh_try = e_try_set - e_w2_0 - {root}
+                        m_sh_try = m_try_set - m_w2_0 - {root}
+                        if TOH.audit_open_attribute_bridges(
+                            e_sh_try,
+                            root,
+                            tg.adj,
+                            _attr_nids_em,
+                            max_k=4,
+                            dual_sets=(e_sh_try | e_w1_0, e_sh_try | e_w2_0) if (e_w1_0 or e_w2_0) else None,
+                        ) or TOH.audit_open_attribute_bridges(
+                            m_sh_try,
+                            root,
+                            tg.adj,
+                            _attr_nids_em,
+                            max_k=4,
+                            dual_sets=(m_sh_try | m_w1_0, m_sh_try | m_w2_0) if (m_w1_0 or m_w2_0) else None,
+                        ):
+                            continue
+                        e_tm = {k: val for k, val in (e_cur.get("travel_allocs") or {}).items() if k in e_try_set}
+                        m_tm = {k: val for k, val in (m_cur.get("travel_allocs") or {}).items() if k in m_try_set}
+                        for vn in v_tup:
+                            if _is_attr_node(vn, tg.eff_nodes):
+                                e_tm[vn] = "str"
+                                m_tm[vn] = "str"
+                        pe = dict(e_cur, alloc_nodes=sorted(e_try_set, key=int), travel_allocs=e_tm or None)
+                        pm = dict(m_cur, alloc_nodes=sorted(m_try_set, key=int), travel_allocs=m_tm or None)
+                        pe.pop("search_evidence", None)
+                        pm.pop("search_evidence", None)
+                        pidx = len(pair_meta)
+                        pair_meta.append((b_tup, v_tup, pe, pm))
+                        e_jobs.append((pidx, "early", pe, 48))
+                        m_jobs.append((pidx, "mid", pm, 48))
+                if not pair_meta:
+                    break
+                if pool is not None and len(e_jobs) > 1:
+                    e_res = list(
+                        pool.map(_worker_maa_exact_tree_eval, e_jobs, chunksize=max(1, len(e_jobs) // (workers * 3)))
+                    )
+                    m_res = list(
+                        pool.map(_worker_maa_exact_tree_eval, m_jobs, chunksize=max(1, len(m_jobs) // (workers * 3)))
+                    )
+                else:
+                    e_res = [_worker_maa_exact_tree_eval(j) for j in e_jobs]
+                    m_res = [_worker_maa_exact_tree_eval(j) for j in m_jobs]
+                e_map = {idx_r: row_r for idx_r, row_r, _ in e_res if row_r is not None}
+                m_map = {idx_r: row_r for idx_r, row_r, _ in m_res if row_r is not None}
+                ranked_joint: list[tuple[float, int]] = []
+                for pidx in range(len(pair_meta)):
+                    re_f = e_map.get(pidx)
+                    rm_f = m_map.get(pidx)
+                    if re_f is None or rm_f is None:
+                        continue
+                    ok_ef, sc_ef = _score_em_tier({**pair_meta[pidx][2], **re_f}, "early")
+                    ok_mf, sc_mf = _score_em_tier({**pair_meta[pidx][3], **rm_f}, "mid")
+                    if (
+                        ok_ef
+                        and ok_mf
+                        and (sc_ef >= sc_e0_fast - 1e-4)
+                        and (sc_mf >= sc_m0_fast - 1e-4)
+                        and (sc_ef + sc_mf > sc_e0_fast + sc_m0_fast + 1e-5)
+                    ):
+                        ranked_joint.append((sc_ef + sc_mf, pidx))
+                if not ranked_joint:
+                    break
+                ranked_joint.sort(key=lambda x: x[0], reverse=True)
+                accepted_joint = False
+                for _, pidx in ranked_joint[:16]:
+                    b_j, v_j, pe_j, pm_j = pair_meta[pidx]
+                    try:
+                        re_full, *_ = _replay_tier("early", pe_j, impale_max_states=160, stress=True)
+                        rm_full, *_ = _replay_tier("mid", pm_j, impale_max_states=160, stress=True)
+                    except (AssertionError, ValueError, RuntimeError):
+                        continue
+                    me_j = {**pe_j, **re_full}
+                    mm_j = {**pm_j, **rm_full}
+                    if not _check_joint_em_caps(me_j, mm_j):
+                        continue
+                    ok_ej, sc_ej = _score_em_tier(me_j, "early")
+                    ok_mj, sc_mj = _score_em_tier(mm_j, "mid")
+                    if (
+                        ok_ej
+                        and ok_mj
+                        and (sc_ej >= sc_e0 - 1e-6)
+                        and (sc_mj >= sc_m0 - 1e-6)
+                        and (sc_ej + sc_mj > sc_e0 + sc_m0 + 1e-6)
+                    ):
+                        synced["E"] = me_j
+                        synced["M"] = mm_j
+                        if 7 in tmaps_all and me_j.get("travel_allocs"):
+                            tmaps_all[7] = dict(me_j["travel_allocs"])
+                        if 8 in tmaps_all and mm_j.get("travel_allocs"):
+                            tmaps_all[8] = dict(mm_j["travel_allocs"])
+                        tag_j = f"joint(E+M) shared:-{list(b_j)}(+{list(v_j)})"
+                        joint_moves.append(tag_j)
+                        print(
+                            f"  [EXACT-JOINT-EM] round {j_rnd + 1}: {tag_j} -> E={sc_ej:.4f} (Δ={sc_ej - sc_e0:+.4f}), "
+                            f"M={sc_mj:.4f} (Δ={sc_mj - sc_m0:+.4f})",
+                            flush=True,
+                        )
+                        accepted_joint = True
+                        break
+                if not accepted_joint:
+                    break
+            if joint_moves:
+                stats_out["joint_early_mid"] = {"swaps": len(joint_moves), "moves": joint_moves}
 
     if workers > 1:
         with make_process_pool(workers) as pool:
@@ -22982,6 +24210,167 @@ def converge_maa_endgame_trees_exact(
     else:
         _run_with_pool(None)
     return stats_out
+
+
+def audit_maa_stage_local_optimality(
+    tier: str,
+    row: Mapping[str, object],
+    *,
+    tg: v4.TreeGraph | None = None,
+    root: str = "50986",
+    discrete_domains: Mapping[str, Sequence[object]] | None = None,
+    audit_passives: bool = True,
+    impale_max_states: int = 160,
+    tol: float = 1e-5,
+) -> core_exact_polish.StageOptimalityAudit:
+    """Independent exhaustive local-optimality audit for one MAA stage via `core.exact_polish.audit_stage_optimality`.
+
+    Audits 100% of legal 1-for-1 (including articulation-reconnecting bridge) passive swaps when unsplit,
+    plus discrete slot choices (default: decoupled rare `gear_attr_suffix` and `amulet_base` when rare amulet),
+    enforcing survivability, sustain, Spirit, Skill Gem Slots, budget, and stage legality gates.
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+
+    t = str(tier).strip().lower()
+    stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+    tg_use = tg if tg is not None else v4.TreeGraph("Duelist", roots=[root])
+    row_base = copy.deepcopy(dict(row))
+    gs_base = dict(row_base.get("gear_spec") or {})
+    se = row_base.get("search_evidence") or {}
+    ref_m = se.get("damage_optimum_ref") if isinstance(se, Mapping) else None
+    use_fc = t in ("late", "chase") and isinstance(ref_m, dict)
+    ref_obj: fc.DamageOptimumRef | None = None
+    if use_fc and isinstance(ref_m, dict):
+        ref_obj = fc.DamageOptimumRef(
+            stage=t,
+            boss_dps=float(ref_m["opt_boss_std"]),
+            clear_dps=float(ref_m["opt_clear"]),
+            expedition_clear_dps=float(ref_m.get("opt_expedition_clear") or ref_m["opt_clear"]),
+            boss_metric=str(ref_m.get("boss_metric", "eff_dps_32m")),
+            clear_metric=str(ref_m.get("clear_metric", "clear_dps")),
+            expedition_clear_metric=str(ref_m.get("expedition_clear_metric", "expedition_clear_dps")),
+            threshold_frac=float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC)),
+        )
+
+    disc_init: dict[str, object] = {"gear_attr_suffix": str(gs_base.get("gear_attr_suffix") or "")}
+    default_domains: dict[str, Sequence[object]] = {"gear_attr_suffix": list(MAA_COMBINED_GEAR_ATTR_PROFILES)}
+    if str(gs_base.get("amulet_mode") or "") == "rare_melee_crit":
+        disc_init["amulet_base"] = str(gs_base.get("amulet_base") or "")
+        default_domains["amulet_base"] = list(GA.ATTRIBUTE_AMULET_BASE_NAMES)
+    domains_use = dict(default_domains if discrete_domains is None else discrete_domains)
+    for k_d in domains_use:
+        if k_d not in disc_init:
+            disc_init[k_d] = row_base.get(k_d, gs_base.get(k_d))
+
+    base_nodes = sorted({str(n) for n in (row_base.get("alloc_nodes") or ())} - {root}, key=int)
+    ws1_nodes = sorted({str(n) for n in (row_base.get("weapon_set_1_nodes") or ())} - {root}, key=int)
+    ws2_nodes = sorted({str(n) for n in (row_base.get("weapon_set_2_nodes") or ())} - {root}, key=int)
+    jwl_all = {nid for nid, nd in tg_use.eff_nodes.items() if nd.get("isJewelSocket")}
+    req_nodes = (set(base_nodes) & jwl_all) | {n for n in base_nodes if tg_use.eff_nodes.get(n, {}).get("isKeystone")}
+    disc_nodes = {str(n) for n in (row_base.get("disconnected_nodes") or ())}
+    forb_nodes = set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | disc_nodes
+
+    def _eval_audit(
+        nodes_l: list[str],
+        w1_l: list[str],
+        w2_l: list[str],
+        _bars: dict[str, tuple[str, ...]],
+        disc: dict[str, object],
+    ) -> tuple[float, dict[str, object]] | None:
+        trial = copy.deepcopy(row_base)
+        # MAA's engine convention stores `alloc_nodes = shared | ws2` (full Set II tree),
+        # whereas `core.exact_polish` strips `ws2` from `nodes_l`. Re-combine them here!
+        trial["alloc_nodes"] = sorted(({str(n) for n in nodes_l} | {str(n) for n in w2_l}) - {root}, key=int)
+        if w1_l:
+            trial["weapon_set_1_nodes"] = list(w1_l)
+        if w2_l:
+            trial["weapon_set_2_nodes"] = list(w2_l)
+        gs_t = dict(gs_base)
+        changed_disc = False
+        for k_d, v_d in disc.items():
+            if k_d == "anoint_name":
+                if str(v_d or "") != str(row_base.get("anoint_name") or ""):
+                    trial["anoint_name"] = str(v_d or "")
+                    trial.pop("anoint_node", None)
+                    changed_disc = True
+            else:
+                if v_d != gs_base.get(k_d):
+                    gs_t[k_d] = v_d
+                    changed_disc = True
+        trial["gear_spec"] = gs_t
+        if changed_disc or set(trial["alloc_nodes"]) != set(base_nodes) or set(w1_l) != set(ws1_nodes):
+            trial["travel_allocs"] = None
+        try:
+            r_sim, _, its_sim, _, _ = _replay_tier(t, trial, impale_max_states=impale_max_states, stress=False)
+        except (ValueError, AssertionError, RuntimeError):
+            return None
+        r_merged = {**trial, **r_sim}
+        if not meets_all_tier_gates(r_merged, t, use_search_margin=False):
+            return None
+        if not (r_merged.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
+            return None
+        if not (r_merged.get("clearing") or {}).get("clear_sustain_ok", False):
+            return None
+        if int((r_merged.get("spirit") or {}).get("used", 999)) > int((r_merged.get("spirit") or {}).get("total", 0)):
+            return None
+        if not bool((r_merged.get("skill_gem_slots") or {}).get("legal", True)):
+            return None
+        try:
+            extra_slots = sum(
+                1 for it in its_sim if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+            )
+            no_res = frozenset(B._granted_no_res_skill_levels(its_sim).keys())
+            at_s = r_merged["attributes"]
+            B.assert_stage_legal(
+                stage_by_tier[t],
+                B.stage_skill_bar(stage_by_tier[t], r_merged),
+                r_merged["char_lv"],
+                at_s["str"],
+                at_s["dex"],
+                at_s["int"],
+                5,
+                r_merged["spirit"]["total"],
+                no_reservation_skills=no_res,
+                extra_skill_slots=extra_slots,
+            )
+            if MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t) is not None:
+                _led_a = build_maa_whole_build_cost_ledger(
+                    t,
+                    r_merged,
+                    its_sim,
+                    (r_merged.get("gear_spec") or {}).get("special_variants", ()),
+                    anoint_name=str(r_merged.get("anoint_name") or ""),
+                )
+                if not _led_a["within_known_budget_gate"]:
+                    return None
+        except (AssertionError, ValueError, RuntimeError):
+            return None
+        if use_fc and ref_obj is not None:
+            bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_merged, t), ref_obj)
+            if float(bd["passes_floor"]) < 0.5 or float(bd["passes_fun_gate"]) < 0.5:
+                return None
+            return float(bd["total"]), {"row": r_merged}
+        return float(_maa_loadout_objective(r_merged)), {"row": r_merged}
+
+    n_socks = len(set(base_nodes) & jwl_all)
+    return core_exact_polish.audit_stage_optimality(
+        f"maa_{t}",
+        base_nodes,
+        {},
+        tg_use,
+        root,
+        _eval_audit,
+        ws1_nodes=ws1_nodes,
+        ws2_nodes=ws2_nodes,
+        discrete_choices=disc_init,
+        discrete_domains=domains_use,
+        required_nodes=req_nodes,
+        forbidden_nodes=forb_nodes,
+        max_sockets=n_socks,
+        min_sockets=n_socks,
+        audit_passives=audit_passives,
+        tol=tol,
+    )
 
 
 def refine_final_1gem_supports(
@@ -23140,12 +24529,14 @@ def refine_final_1gem_supports(
                         forb_sk.update({"Fan The Flames I", "Fan The Flames II"})
                         if any(g in ("Fan The Flames I", "Fan The Flames II") for g in init_bar):
                             init_bar = tuple(g for g in init_bar if g not in ("Fan The Flames I", "Fan The Flames II"))
-                    cand_pool = core_sup_search.legal_support_pool_for_skill(
+                    cand_pool = core_skill_search.datamined_legal_supports(
                         sk,
-                        raw_pool,
+                        char_lv=int(cur.get("char_lv") or M.TIER_LEVELS[t.capitalize()]),
+                        max_support_tier=5,
+                        allow_lineage=allow_lineage,
+                        candidate_pool=raw_pool,
                         other_skills_supports=other_bars,
                         forbidden_supports=forb_sk,
-                        allow_lineage=allow_lineage,
                     )
                     locked_sk: tuple[str, ...] = ()
                     if sk == "Engage" and "Rapid Attacks II" in init_bar:
@@ -23211,23 +24602,6 @@ def refine_final_1gem_supports(
                                 )
                             except (ValueError, AssertionError):
                                 continue
-                            if _use_fc and isinstance(_ref_m, dict):
-                                bv = float(_res_e["offense"]["std"]["eff_dps_32m"])
-                                cv = float(_res_e["clearing"]["clear_dps"])
-                                ecv = float(_res_e["clearing"].get("expedition_clear_dps", cv))
-                                if bv > float(_ref_m["opt_boss_std"]):
-                                    _ref_m["opt_boss_std"] = round(bv, 1)
-                                    _ref_m["opt_boss_std_label"] = f"fin2g_{_sk}"
-                                    _ref_m["opt_boss_exp"] = round(bv, 1)
-                                    _ref_m["opt_boss_exp_label"] = f"fin2g_{_sk}"
-                                    _ref_m["opt_boss_min"] = round(bv, 1)
-                                    _ref_m["opt_boss_min_label"] = f"fin2g_{_sk}"
-                                if cv > float(_ref_m["opt_clear"]):
-                                    _ref_m["opt_clear"] = round(cv, 1)
-                                    _ref_m["opt_clear_label"] = f"fin2g_{_sk}"
-                                if ecv > float(_ref_m.get("opt_expedition_clear") or 0.0):
-                                    _ref_m["opt_expedition_clear"] = round(ecv, 1)
-                                    _ref_m["opt_expedition_clear_label"] = f"fin2g_{_sk}"
                             ok_c, sc_c, bd_c = _score_fn(_res_e)
                             if not ok_c:
                                 if bar_t == _init_bar:
@@ -23272,10 +24646,31 @@ def refine_final_1gem_supports(
                         _win_bd = sres.meta.get("bd") or {}
                         _old_se = dict(cur.get("search_evidence") or {})
                         if use_fc and isinstance(ref_m, dict):
+                            bv_w = float(_win_res["offense"]["std"]["eff_dps_32m"])
+                            ebv_w = float(_win_res["offense"]["exp"]["eff_dps_32m"])
+                            cv_w = float(_win_res["clearing"]["clear_dps"])
+                            ecv_w = float(_win_res["clearing"].get("expedition_clear_dps", cv_w))
+                            if bv_w > float(ref_m["opt_boss_std"]):
+                                ref_m["opt_boss_std"] = round(bv_w, 1)
+                                ref_m["opt_boss_std_label"] = f"fin2g_{sk}"
+                                ref_m["opt_boss_min"] = round(min(bv_w, float(ref_m.get("opt_boss_exp") or ebv_w)), 1)
+                                ref_m["opt_boss_min_label"] = f"fin2g_{sk}"
+                            if ebv_w > float(ref_m.get("opt_boss_exp") or 0.0):
+                                ref_m["opt_boss_exp"] = round(ebv_w, 1)
+                                ref_m["opt_boss_exp_label"] = f"fin2g_{sk}"
+                            if cv_w > float(ref_m["opt_clear"]):
+                                ref_m["opt_clear"] = round(cv_w, 1)
+                                ref_m["opt_clear_label"] = f"fin2g_{sk}"
+                            if ecv_w > float(ref_m.get("opt_expedition_clear") or 0.0):
+                                ref_m["opt_expedition_clear"] = round(ecv_w, 1)
+                                ref_m["opt_expedition_clear_label"] = f"fin2g_{sk}"
                             _win_bd_out = dict(_win_bd)
                             if "boss_ratio" in _win_bd_out:
-                                _win_bd_out.setdefault("std_ratio", _win_bd_out["boss_ratio"])
-                                _win_bd_out.setdefault("exp_ratio", _win_bd_out["boss_ratio"])
+                                _win_bd_out["std_ratio"] = _win_bd_out["boss_ratio"]
+                                _er_w = float(ref_m.get("opt_boss_exp") or 0.0)
+                                _win_bd_out["exp_ratio"] = (
+                                    round(ebv_w / _er_w, 4) if _er_w > 0.0 else _win_bd_out["boss_ratio"]
+                                )
                             _old_se["damage_optimum_ref"] = ref_m
                             _old_se["fun_comfort_breakdown"] = _win_bd_out
                             _old_se["fun_comfort_score"] = _win_bd_out
@@ -23451,13 +24846,24 @@ def main() -> None:
                     lane_res[t_name] = cached_r
                     print(f"  [{t_name.upper():5s}] Verified replay hit on input-keyed tier cache!", flush=True)
                     continue
-                r_t = _optimize_tier_diverse_joint(
-                    t_name,
-                    tg,
-                    pool,
-                    early_anchor=e_anc,
-                    incumbent_baseline=incumbent_bench.get(t_name),
-                )
+                _p3_seed_path = cache_dir / f"{t_name}_phase3_seed.json"
+                _reuse_p3 = os.environ.get("MAA_REUSE_PHASE3_SEED", "0").strip().lower() in ("1", "true", "yes")
+                if _reuse_p3 and t_name in ("late", "chase") and _p3_seed_path.exists():
+                    r_t = json.loads(_p3_seed_path.read_text(encoding="utf-8"))
+                    print(
+                        f"  [{t_name.upper():5s}] Reused cached Phase-3 seed ({_p3_seed_path.name}) for fast Pass-2 iteration.",
+                        flush=True,
+                    )
+                else:
+                    r_t = _optimize_tier_diverse_joint(
+                        t_name,
+                        tg,
+                        pool,
+                        early_anchor=e_anc,
+                        incumbent_baseline=incumbent_bench.get(t_name),
+                    )
+                    if t_name in ("late", "chase"):
+                        _p3_seed_path.write_text(json.dumps(r_t), encoding="utf-8")
                 r_t = _refine_with_alt(
                     t_name,
                     r_t,
@@ -24033,8 +25439,17 @@ def main() -> None:
         return _cur_row
 
     _repaired_sync = False
-    for _rep_t in ("late", "chase"):
+    for _rep_t in ("early", "mid", "late", "chase"):
         _ev_sync = _eval_endgame_passive_candidate(pack[_rep_t], tier=_rep_t)
+        _rep_prot = (
+            set(pack["early"]["alloc_nodes"])
+            if _rep_t == "mid"
+            else (
+                set(((camp_res.get("acts") or {}).get("act_6") or {}).get("alloc_nodes") or ())
+                if _rep_t == "early"
+                else None
+            )
+        )
         if not _ev_sync or not _ev_sync["legal"]:
             try:
                 _rep_res, _rep_st = apply_recursive_passive_search(
@@ -24042,6 +25457,7 @@ def main() -> None:
                     pack[_rep_t],
                     tg,
                     modes=("shared", "ws2"),
+                    protected_shared=_rep_prot,
                     max_iters=8,
                     max_hops=10,
                     dp_limit=16,
@@ -24271,8 +25687,8 @@ def main() -> None:
         for _tier_a, _key_a in zip(passive_search.TIERS, "EMLC", strict=True):
             pack[_tier_a] = synced[_key_a]
         pack["campaign_stages"] = camp_res
-        # Guard against post-anoint monotonic travel sync pushing a tier below its survivability/legality OR fun_comfort floor!
-        for _chk_t in ("late", "chase"):
+        # Guard against post-anoint monotonic travel sync pushing ANY tier below its survivability/legality OR fun_comfort floor!
+        for _chk_t in ("early", "mid", "late", "chase"):
             _ev_pa = _eval_endgame_passive_candidate(pack[_chk_t], tier=_chk_t)
             if _ev_pa and _ev_pa["legal"] and _passes_fc_polish_gate(_chk_t, pack[_chk_t]):
                 continue

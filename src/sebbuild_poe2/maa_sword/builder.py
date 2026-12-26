@@ -833,12 +833,27 @@ def measure_complete_stage_respec(
     return M.measure_stage_respec(full_prev | asc_prev, full_next | asc_next, pt, nt)
 
 
+# Priority-1 PoE2 1.0+ cumulative Books of Specialisation Weapon Set passive caps (`Quest_us.txt:2245-2420`):
+# 12 Books x 2 pts across Acts 1-6 (Act 1 keeps 0 split before 1st Ascendancy; Acts 2-6: 8/12/16/20/24).
+# Manifold Master (`50042`) grants +6 additional Weapon Set Passive Skill Points once allocated (`tree-1.0.0.json`).
+CAMPAIGN_QUEST_WS_POINT_CAPS: dict[int, int] = {
+    1: 0,
+    2: 8,
+    3: 12,
+    4: 16,
+    5: 20,
+    6: 24,
+}
+
+
 def _plan_campaign_weapon_sets(
     camp_trees: dict[int, list[str]],
     early_alloc: Sequence[str],
     early_ws1: Sequence[str],
     early_ws2: Sequence[str],
     tg: TreeGraph,
+    *,
+    asc_nodes_by_act: Mapping[int, Sequence[str]] | None = None,
 ) -> tuple[dict[int, list[str]], dict[int, list[str]]]:
     """Compute strictly monotonic, ZERO-reassignment Act 2..6 `(ws1_by_stage, ws2_by_stage)` inside Early's WS split.
 
@@ -846,11 +861,35 @@ def _plan_campaign_weapon_sets(
       - `prev_shared <= next_shared <= early_shared`
       - `prev_ws1 <= next_ws1 <= early_ws1`
       - `prev_ws2 <= next_ws2 <= early_ws2`
-    Delays weapon-set splits in early acts until Early's actual `ws2` & `ws1` branches are reached and Attribute-clean.
+    Enforces Priority-1 PoE2 per-Act Weapon Set Passive Skill Point caps (`CAMPAIGN_QUEST_WS_POINT_CAPS` +
+    any `weaponPassivePointsGranted` from `asc_nodes_by_act`), Attribute hygiene, and zero open Attribute bridges
+    on BOTH Weapon Set I and Weapon Set II.
     """
     ws1_end = sorted({str(n) for n in early_ws1}, key=int)
     ws2_end = sorted({str(n) for n in early_ws2}, key=int)
     ws2_end_set = set(ws2_end)
+    all_camp_nids = set(ws1_end) | set(ws2_end) | set().union(*(camp_trees[a] for a in range(1, 7)))
+    attr_nids = {
+        nid
+        for nid in all_camp_nids
+        if (RAW_NODES.get(nid) or {}).get("isAttribute")
+        or (RAW_NODES.get(nid) or {}).get("name") == "Attribute"
+        or any("+5 to any" in s for s in ((RAW_NODES.get(nid) or {}).get("stats") or ()))
+    }
+
+    def _ws1_clear_node_score(nid: str) -> float:
+        base_sc = float(v4r._score_maa_passive_node(nid, tg.eff_nodes, has_blood_magic=False))
+        # Set I is the Clear weapon set (Cyclone AoE scales with w_area=0.45 in evaluate_campaign_act).
+        aoe_pct = 0.0
+        for st_line in (RAW_NODES.get(nid) or {}).get("stats") or ():
+            low = str(st_line).lower()
+            if "increased area of effect" in low:
+                m_aoe = re.search(r"(\d+(?:\.\d+)?)%", low)
+                if m_aoe:
+                    aoe_pct += float(m_aoe.group(1))
+        return base_sc + 1.5 * aoe_pct
+
+    ws1_node_scores = {n: _ws1_clear_node_score(n) for n in ws1_end}
 
     def _camp_s1_ok(node_set: set[str], ws1_part: set[str] | None = None) -> bool:
         if not v4r.audit_attribute_node_hygiene(node_set, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean:
@@ -876,38 +915,64 @@ def _plan_campaign_weapon_sets(
         return len(vis - {DUELIST_ROOT}) == len(node_set - {DUELIST_ROOT})
 
     def _connected_ws1_prefix(
-        base_set: set[str], ws1_full_pool: list[str], k_want: int, *, prev_ws1_set: set[str] | None = None
+        base_set: set[str],
+        ws1_full_pool: list[str],
+        k_want: int,
+        *,
+        prev_ws1_set: set[str] | None = None,
+        sh_set_check: set[str] | None = None,
     ) -> list[str]:
         if k_want <= 0 or not ws1_full_pool:
             return []
-        pool_set = set(ws1_full_pool)
+        pool_set = set(ws1_full_pool) - base_set
+        if len(pool_set) < k_want:
+            return []
         prev_w = set(prev_ws1_set or ())
-        picked: list[str] = []
-        vis = set(base_set)
-        q = sorted(base_set, key=int)
-        for u in q:
-            for nb in sorted(tg.adj.get(u, ()), key=int):
-                if nb in pool_set and nb not in vis:
-                    vis.add(nb)
-                    picked.append(nb)
-                    q.append(nb)
-                    if len(picked) == k_want:
-                        cand_w1 = prev_w | set(picked)
-                        if _camp_s1_ok(base_set | set(picked), cand_w1):
-                            return sorted(picked, key=int)
-                        break
-            if len(picked) == k_want:
-                break
-        # If BFS prefix hit a dead WS1 leaf (e.g. `19802` Critical Armour Break with 0 Armour Break),
-        # search connected `k_want`-node subsets inside `ws1_full_pool` that have zero dead leaves!
-        sh_only = base_set - prev_w
-        for nodes in TOH.connected_allocations(
-            DUELIST_ROOT, tg.adj, base_set | set(picked[:k_want]), base_set | pool_set, required=base_set
-        ):
-            extra = nodes - base_set
-            if len(extra) == k_want and _camp_s1_ok(sh_only | prev_w | extra, prev_w | extra):
-                return sorted(extra, key=int)
-        return sorted(picked, key=int)
+        sh_only = (base_set - prev_w) if sh_set_check is None else set(sh_set_check)
+        init_front = frozenset(nb for u in (base_set | {DUELIST_ROOT}) for nb in tg.adj.get(u, ()) if nb in pool_set)
+        if not init_front:
+            return []
+        # Enumerate connected k_want-node additions inside pool_set (bounded to 512 subsets),
+        # rank cheaply first (preferring complete Notables over stray small stubs!), then verify hygiene
+        # lazily in descending rank order so the #1 candidate succeeds in O(1) checks!
+        ranked_cands: list[tuple[tuple[int, float, int, tuple[int, ...]], frozenset[str]]] = []
+        visited = 0
+        stack: list[tuple[frozenset[str], frozenset[str], frozenset[str]]] = [
+            (frozenset(), init_front, frozenset(pool_set))
+        ]
+        while stack and visited < 512:
+            taken, front, rem = stack.pop()
+            if len(taken) == k_want:
+                visited += 1
+                full_s1 = sh_only | prev_w | set(taken) | {DUELIST_ROOT}
+                n_notables = sum(1 for x in taken if (RAW_NODES.get(x) or {}).get("isNotable"))
+                n_small_leaves = sum(
+                    1
+                    for x in taken
+                    if not (RAW_NODES.get(x) or {}).get("isNotable")
+                    and sum(1 for nb in tg.adj.get(x, ()) if nb in full_s1) <= 1
+                )
+                sc_sum = sum(ws1_node_scores.get(x, 0.0) for x in taken)
+                rk = (n_notables, round(sc_sum, 6), -n_small_leaves, tuple(-int(x) for x in sorted(taken, key=int)))
+                ranked_cands.append((rk, taken))
+                continue
+            if not front or len(taken) + len(rem) < k_want:
+                continue
+            v = min(front, key=int)
+            rem2 = rem - {v}
+            front2 = front - {v}
+            if len(taken) + len(rem2) >= k_want and front2:
+                stack.append((taken, front2, rem2))
+            new_nbs = frozenset(nb for nb in tg.adj.get(v, ()) if nb in rem2)
+            stack.append((taken | {v}, front2 | new_nbs, rem2))
+        ranked_cands.sort(key=lambda kv: kv[0], reverse=True)
+        for _, taken in ranked_cands:
+            cand_w1 = prev_w | set(taken)
+            active_s1 = sh_only | cand_w1
+            if not _camp_s1_ok(active_s1, cand_w1):
+                continue
+            return sorted(taken, key=int)
+        return []
 
     ws1_by_stage: dict[int, list[str]] = {}
     ws2_by_stage: dict[int, list[str]] = {}
@@ -917,6 +982,15 @@ def _plan_campaign_weapon_sets(
 
     for s_c in range(2, 7):
         c_set = set(camp_trees[s_c])
+        asc_bonus_ws = (
+            sum(
+                int(RAW_NODES.get(str(n), {}).get("weaponPassivePointsGranted", 0))
+                for n in asc_nodes_by_act.get(s_c, ())
+            )
+            if asc_nodes_by_act is not None
+            else 0
+        )
+        act_ws_cap = int(CAMPAIGN_QUEST_WS_POINT_CAPS[s_c]) + asc_bonus_ws
         # Eligible WS2 nodes in Act s_c: strictly inside Early's WS2, never previously shared, preserving prev_ws2!
         avail_w2 = sorted((c_set & ws2_end_set) - prev_shared, key=int)
         # Peel leaves from avail_w2 (highest dist from root first) so sh_try = c_set - w2_try stays connected!
@@ -927,10 +1001,23 @@ def _plan_campaign_weapon_sets(
                 if nb in c_set and nb not in dist_r:
                     dist_r[nb] = dist_r[u] + 1
                     q_d.append(nb)
-        # Build nested valid WS2 candidate subsets `prev_ws2 <= w2_cand <= avail_w2` keeping `c_set - w2_cand`
-        # connected AND never severing any non-WS2 node in future acts `sf in s_c..6`.
-        future_non_ws2_ok = [set(camp_trees[sf]) - (set(camp_trees[sf]) & ws2_end_set) for sf in range(s_c + 1, 7)]
-        w2_ordered_add = sorted([n for n in avail_w2 if n not in prev_ws2], key=lambda x: (-dist_r.get(x, 0), int(x)))
+        future_trees = [set(camp_trees[sf]) for sf in range(s_c + 1, 7)]
+
+        def _future_non_ws2_connected(w2_trial: set[str], _ftrees: list[set[str]] = future_trees) -> bool:
+            for ft in _ftrees:
+                rem_f = ft - w2_trial
+                non_w2_f = ft - ws2_end_set
+                vis_f = {DUELIST_ROOT}
+                qf = [DUELIST_ROOT]
+                for uf in qf:
+                    for nbf in tg.adj.get(uf, ()):
+                        if nbf in rem_f and nbf not in vis_f:
+                            vis_f.add(nbf)
+                            qf.append(nbf)
+                if not non_w2_f.issubset(vis_f):
+                    return False
+            return True
+
         # Any new `avail_w2` node whose ONLY path to DUELIST_ROOT passes through `prev_ws2` MUST also be placed in
         # `cur_w2` (mandatory WS2 subtree behind `prev_ws2`, zero reassignments!).
         cur_w2 = set(prev_ws2)
@@ -946,25 +1033,55 @@ def _plan_campaign_weapon_sets(
             unreach_sh = sh_base - vis_sh
             if unreach_sh and unreach_sh.issubset(set(avail_w2)):
                 cur_w2 |= unreach_sh
-        valid_w2_by_k: dict[int, list[str]] = {}
-        if (
-            _is_connected(c_set - cur_w2)
-            and all(_is_connected(fnw) for fnw in future_non_ws2_ok)
-            and _camp_s2_ok(c_set - cur_w2)
-        ):
-            valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
-        for cand_n in w2_ordered_add:
-            if cand_n in cur_w2:
+
+        # Group remaining `avail_w2 - cur_w2` into connected components (non-Attribute components first,
+        # then Attribute-rooted chains like `58814 -> ... -> 9020` peeled deepest-first as a whole chain so
+        # an Attribute root is never orphaned in `shared`!).
+        rem_avail = set(avail_w2) - cur_w2
+        w2_comps: list[set[str]] = []
+        seen_c: set[str] = set()
+        for n_s in sorted(rem_avail, key=int):
+            if n_s in seen_c:
                 continue
-            trial_w2 = cur_w2 | {cand_n}
-            sh_trial = c_set - trial_w2
-            if _is_connected(sh_trial) and _camp_s2_ok(sh_trial):
-                cur_w2 = trial_w2
-                valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+            comp: set[str] = {n_s}
+            qc = [n_s]
+            seen_c.add(n_s)
+            for uc in qc:
+                for nbc in tg.adj.get(uc, ()):
+                    if nbc in rem_avail and nbc not in seen_c:
+                        seen_c.add(nbc)
+                        comp.add(nbc)
+                        qc.append(nbc)
+            w2_comps.append(comp)
+        w2_comps.sort(key=lambda cp: (1 if (cp & attr_nids) else 0, len(cp), min(int(x) for x in cp)))
+
+        valid_w2_by_k: dict[int, list[str]] = {}
+        if _is_connected(c_set - cur_w2) and _future_non_ws2_connected(cur_w2) and _camp_s2_ok(c_set - cur_w2):
+            valid_w2_by_k[len(cur_w2)] = sorted(cur_w2, key=int)
+
+        peel_w2 = set(cur_w2)
+        for comp in w2_comps:
+            comp_rem = set(comp)
+            # Iteratively peel leaves from `comp_rem` (deepest first), allowing temporary dangling Attribute
+            # nodes inside `comp_rem` while recording every clean intermediate/final state in `valid_w2_by_k`!
+            while comp_rem:
+                peeled_one = False
+                for cand_n in sorted(comp_rem, key=lambda x: (-dist_r.get(x, 0), int(x))):
+                    trial_w2 = peel_w2 | {cand_n}
+                    sh_trial = c_set - trial_w2
+                    if _is_connected(sh_trial) and _future_non_ws2_connected(trial_w2):
+                        peel_w2 = trial_w2
+                        comp_rem.remove(cand_n)
+                        peeled_one = True
+                        if _camp_s2_ok(sh_trial):
+                            valid_w2_by_k[len(peel_w2)] = sorted(peel_w2, key=int)
+                        break
+                if not peeled_one:
+                    break
 
         chosen_ws1: list[str] = sorted(prev_ws1, key=int)
         chosen_ws2: list[str] = sorted(prev_ws2, key=int)
-        max_k = min(len(ws1_end), max(valid_w2_by_k.keys(), default=len(prev_ws2)))
+        max_k = min(len(ws1_end), act_ws_cap, max(valid_w2_by_k.keys(), default=len(prev_ws2)))
         for k_try in range(max_k, len(prev_ws1) - 1, -1):
             w2_try = valid_w2_by_k.get(k_try)
             if w2_try is None:
@@ -978,6 +1095,7 @@ def _plan_campaign_weapon_sets(
                     [n for n in ws1_end if n not in prev_ws1],
                     k_try - len(prev_ws1),
                     prev_ws1_set=prev_ws1,
+                    sh_set_check=sh_try,
                 )
                 w1_try = sorted(prev_ws1 | set(extra), key=int)
             if (
@@ -993,6 +1111,7 @@ def _plan_campaign_weapon_sets(
         assert len(chosen_ws1) == len(chosen_ws2), (
             f"Act {s_c}: unbalanced WS split {len(chosen_ws1)} vs {len(chosen_ws2)}"
         )
+        assert len(chosen_ws1) <= act_ws_cap, f"Act {s_c}: WS split {len(chosen_ws1)} exceeds cap {act_ws_cap}"
         assert prev_ws1.issubset(set(chosen_ws1)) and prev_ws2.issubset(set(chosen_ws2))
         ws1_by_stage[s_c] = chosen_ws1
         ws2_by_stage[s_c] = chosen_ws2
@@ -1013,6 +1132,13 @@ def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
     pool = set(early["weapon_set_1_nodes"])
     if not pool or any(v4r._is_attr_node(n, tg.eff_nodes) or tg.eff_nodes[n].get("isJewelSocket") for n in pool):
         return
+    attr_nids = {
+        nid
+        for nid, nd in RAW_NODES.items()
+        if nd.get("isAttribute")
+        or nd.get("name") == "Attribute"
+        or any("+5 to any" in s for s in (nd.get("stats") or ()))
+    }
     layers, scores, evidence = [], [], []
     for stage in range(2, 7):
         row = acts[stage]
@@ -1033,6 +1159,12 @@ def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
                 branch & set(trees[stage])
                 or not v4r.audit_attribute_node_hygiene(nodes, tg.adj, RAW_NODES, root=DUELIST_ROOT).is_clean
                 or v4r.has_dead_ws1_leaf(shared, branch, tg.adj, RAW_NODES, root=DUELIST_ROOT, has_blood_magic=False)
+                or (
+                    branch
+                    and TOH.audit_open_attribute_bridges(
+                        shared, DUELIST_ROOT, tg.adj, attr_nids, max_k=4, dual_sets=(nodes, set(trees[stage]))
+                    )
+                )
             ):
                 continue
             trial = co.evaluate_campaign_act(
@@ -1049,7 +1181,12 @@ def optimize_campaign_mapping(trees, acts, early, tg, ws1, ws2, maps, lesson):
             )
             if trial["legal"]:
                 choices.append(branch)
-                values.append(spec["w_clear"] * math.log(max(1, trial["clear"])) + spec["w_ms"] * 0.015 * trial["spin"])
+                values.append(
+                    float(spec["w_clear"]) * math.log(max(1.0, float(trial["clear"])))
+                    + float(spec.get("w_area", 0.45)) * math.log(max(0.1, float(trial.get("eff_clear_reach", 1.0))))
+                    + float(spec.get("w_ms_pos", 0.0055)) * float(trial["spin"])
+                    - float(spec.get("w_ms_neg", 0.0040)) * max(0.0, -float(trial["spin"]))
+                )
         layers.append(choices)
         scores.append(values)
         evidence.append({"checked": checked, "complete": complete, "passed": len(values)})
@@ -1181,6 +1318,8 @@ def plan_per_stage_travel_maps(
         stage_jewels=stage_jewels or None,
         stage_disconnected_nodes=stage_disc or None,
         default_attr="str",
+        attr_safety_buffer=(10, 10, 5),
+        surplus_attr_weights=(2.0, 1.0, 0.5),
         respec_limits=pr_respec_limits,
         bonus_asc_passives_by_stage=bonus_asc_passives_by_stage,
         strict=False,
@@ -1380,24 +1519,173 @@ def plan_per_stage_travel_maps(
             donor_pool.sort(key=lambda k: (_camp_min_surplus(k, cur_m[k]), -int(k)), reverse=True)
             progressed_c = False
             for k in donor_pool:
-                if _camp_min_surplus(k, cur_m[k]) < 5:
-                    continue
-                trial = {s: dict(m) for s, m in maps_by_snum.items()}
-                for s_i in camp_snums:
-                    if k in trial[s_i]:
-                        trial[s_i][k] = need_a
-                # Also align Stage 7 (Early) if flipping `k` stays within respec limit or keeps Early legal
-                if 7 in trial and k in trial[7] and trial[7][k] != need_a and not _transitions_legal(trial):
-                    trial_e = {s: dict(m) for s, m in trial.items()}
-                    trial_e[7][k] = need_a
-                    if _stage_sets_legal(7, trial_e[7]) and _transitions_legal(trial_e):
-                        trial = trial_e
-                if _transitions_legal(trial):
-                    maps_by_snum = trial
-                    progressed_c = True
-                    break
+                old_a = cur_m[k]
+                if _camp_min_surplus(k, old_a) >= 5:
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    for s_i in camp_snums:
+                        if k in trial[s_i]:
+                            trial[s_i][k] = need_a
+                    # Also align Stage 7 (and Stage 8 if needed) if flipping `k` stays within respec limit & legal;
+                    # if Stage 7 loses a tight attribute `old_a`, compensate on an Early-only surplus travel node!
+                    if not _transitions_legal(trial):
+                        _fixed_t = False
+                        for _prop_s in ((7,), (7, 8)):
+                            if all(ps in trial and k in trial[ps] for ps in _prop_s):
+                                trial_e = {s: dict(m) for s, m in trial.items()}
+                                for ps in _prop_s:
+                                    trial_e[ps][k] = need_a
+                                if all(_stage_sets_legal(ps, trial_e[ps]) for ps in _prop_s) and _transitions_legal(
+                                    trial_e
+                                ):
+                                    trial = trial_e
+                                    _fixed_t = True
+                                    break
+                                # Compensate `old_a` on an Early-only travel node (not in Act 6!) with surplus!
+                                _e_only = [
+                                    ke
+                                    for ke in sorted(trial_e.get(7, {}), key=int)
+                                    if ke != k
+                                    and ke not in maps_by_snum.get(6, {})
+                                    and ke not in ws2_by_snum.get(7, set())
+                                    and trial_e[7][ke] != old_a
+                                ]
+                                for ke in _e_only:
+                                    trial_ec = {s: dict(m) for s, m in trial_e.items()}
+                                    for ps in _prop_s:
+                                        if ke in trial_ec[ps]:
+                                            trial_ec[ps][ke] = old_a
+                                    if all(
+                                        _stage_sets_legal(ps, trial_ec[ps]) for ps in _prop_s
+                                    ) and _transitions_legal(trial_ec):
+                                        trial = trial_ec
+                                        _fixed_t = True
+                                        break
+                                if _fixed_t:
+                                    break
+                    if _transitions_legal(trial):
+                        maps_by_snum = trial
+                        progressed_c = True
+                        break
+            if not progressed_c:
+                # Paired compensating swap: flip `k` (`old_a -> need_a`) uniformly across Acts 1..6 and restore
+                # `old_a` on later acts via a later-act travel node `k2` not present in `s_bad` (0 campaign flips!).
+                for k in donor_pool:
+                    old_a = cur_m[k]
+                    later_nodes = [
+                        k2
+                        for k2 in sorted(all_tr_nids, key=int)
+                        if k2 != k
+                        and k2 not in cur_m
+                        and k2 not in camp_ws2_union
+                        and k2 not in camp_ws1_union
+                        and any(k2 in maps_by_snum[s_i] and maps_by_snum[s_i][k2] != old_a for s_i in camp_snums)
+                    ]
+                    for k2 in later_nodes:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_i in camp_snums:
+                            if k in trial[s_i]:
+                                trial[s_i][k] = need_a
+                            if k2 in trial[s_i]:
+                                trial[s_i][k2] = old_a
+                        if not all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums if s_i != bad_s):
+                            continue
+                        if not _transitions_legal(trial):
+                            for _prop_s in ((7,), (7, 8)):
+                                trial_e = {s: dict(m) for s, m in trial.items()}
+                                for ps in _prop_s:
+                                    if ps in trial_e:
+                                        if k in trial_e[ps]:
+                                            trial_e[ps][k] = need_a
+                                        if k2 in trial_e[ps]:
+                                            trial_e[ps][k2] = old_a
+                                if all(
+                                    _stage_sets_legal(ps, trial_e[ps]) for ps in _prop_s if ps in trial_e
+                                ) and _transitions_legal(trial_e):
+                                    trial = trial_e
+                                    break
+                        if _transitions_legal(trial):
+                            maps_by_snum = trial
+                            progressed_c = True
+                            break
+                    if progressed_c:
+                        break
             if not progressed_c:
                 break
+
+    # 1c. Priority-2 0-gear-first campaign travel polish:
+    #     Campaign modeled gear includes a Stellar Amulet (+15..+24 All Attributes), which can hide
+    #     STR/DEX/INT gem/weapon shortfalls for real players who haven't dropped a high-attribute amulet.
+    #     Minimise worst 0-gear shortfall across Acts 1-6 uniformly (0 campaign flips, keeping Priority-1
+    #     modeled-gear legality & Act 6 -> Early <= 10 intact!).
+    def _camp_0gear_shortfall(candidate_maps: dict[int, dict[str, str]]) -> tuple[int, int]:
+        worst = 0
+        total = 0
+        for s_i in camp_snums:
+            _, an_i, rs_i, rd_i, ri_i, _, _, _ = input_by_snum[s_i]
+            jl_i, jd_i, ja_i = extras.get(s_i, (None, None, None))
+            _, ts_i, td_i, ti_i = eval_stage_attrs(
+                an_i,
+                candidate_maps[s_i],
+                0.0,
+                0.0,
+                0.0,
+                jewel_loadout=jl_i,
+                disconnected_nodes=jd_i,
+                amulet_anoint=ja_i,
+            )
+            gaps = (max(0, rs_i - ts_i), max(0, rd_i - td_i), max(0, ri_i - ti_i))
+            worst = max(worst, max(gaps))
+            total += sum(gaps)
+        return (worst, total)
+
+    if camp_snums:
+        camp_ws1_union_0g = {n for s in camp_snums for n in ws1_by_snum[s]}
+        shared_camp_tr = [
+            k
+            for k in sorted(all_tr_nids, key=int)
+            if k not in camp_ws2_union and k not in camp_ws1_union_0g and any(k in maps_by_snum[s] for s in camp_snums)
+        ]
+        for _ in range(32):
+            cur_obj = _camp_0gear_shortfall(maps_by_snum)
+            if cur_obj == (0, 0):
+                break
+            best_trial: dict[int, dict[str, str]] | None = None
+            best_obj = cur_obj
+            for k in shared_camp_tr:
+                cur_ch = next((maps_by_snum[s][k] for s in camp_snums if k in maps_by_snum[s]), None)
+                if cur_ch is None:
+                    continue
+                for target_a in ("dex", "int", "str"):
+                    if target_a == cur_ch:
+                        continue
+                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                    for s_i in camp_snums:
+                        if k in trial[s_i]:
+                            trial[s_i][k] = target_a
+                    if not all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                        continue
+                    if not _transitions_legal(trial):
+                        if (
+                            7 in trial
+                            and k in trial[7]
+                            and target_a not in ("dex", "int")
+                            or (7 in trial and k in trial[7] and k not in ws2_by_snum.get(7, set()))
+                        ):
+                            trial_e = {s: dict(m) for s, m in trial.items()}
+                            trial_e[7][k] = target_a
+                            if _stage_sets_legal(7, trial_e[7]) and _transitions_legal(trial_e):
+                                trial = trial_e
+                            else:
+                                continue
+                        else:
+                            continue
+                    cand_obj = _camp_0gear_shortfall(trial)
+                    if cand_obj < best_obj:
+                        best_obj = cand_obj
+                        best_trial = trial
+            if best_trial is None:
+                break
+            maps_by_snum = best_trial
 
     # 2b. Eliminate unnecessary Early (stage 7) travel flips that are immediately undone at Mid (stage 8)
     # whenever keeping the Act 6 == Mid attribute on Early remains 100% legal on both weapon sets!
@@ -1480,34 +1768,94 @@ def plan_per_stage_travel_maps(
                         reverse=True,
                     )
                 )
-                for k in donor_cands:
-                    trial = {s: dict(m) for s, m in maps_by_snum.items()}
-                    trial[snum][k] = need_a
-                    if _transitions_legal(trial):
-                        maps_by_snum = trial
-                        progressed = True
-                        break
-                    # If flipping only `snum` violates transition respec/0-flip limits (e.g. Early -> Mid),
-                    # propagate the same attribute choice backwards onto earlier stages sharing `k` (0 flips!),
-                    # falling back to propagating onto (7, 8) only if Acts 1-6 cannot spare the attribute.
-                    trial_prop = {s: dict(m) for s, m in maps_by_snum.items()}
-                    for s_prev in snums:
-                        if s_prev <= snum and k in trial_prop[s_prev]:
-                            trial_prop[s_prev][k] = need_a
-                    if all(_stage_sets_legal(sp, trial_prop[sp]) for sp in snums if sp < snum) and _transitions_legal(
-                        trial_prop
-                    ):
-                        maps_by_snum = trial_prop
-                        progressed = True
-                        break
-                    if snum == 8 and 7 in maps_by_snum and k in maps_by_snum[7]:
-                        trial_78 = {s: dict(m) for s, m in maps_by_snum.items()}
-                        trial_78[7][k] = need_a
-                        trial_78[8][k] = need_a
-                        if _stage_sets_legal(7, trial_78[7]) and _transitions_legal(trial_78):
-                            maps_by_snum = trial_78
+                # First: if `need_a` is stranded on a WS2-only node `bn` (starving Set I!), swap `bn -> "str"`
+                # with a shared `"str"` node `k -> need_a` (conserving Set II totals while giving Set I +5 `need_a`!).
+                _ws2_need = [n for n in sorted(w2, key=int) if cur_m.get(n) == need_a]
+                for bn in _ws2_need:
+                    for k in shared_tr:
+                        if cur_m[k] != "str":
+                            continue
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial[snum][bn] = "str"
+                        trial[snum][k] = need_a
+                        if _transitions_legal(trial):
+                            maps_by_snum = trial
                             progressed = True
                             break
+                        if snum == 7 and 8 in trial:
+                            trial_78 = {s: dict(m) for s, m in trial.items()}
+                            if bn in trial_78[8]:
+                                trial_78[8][bn] = "str"
+                            if k in trial_78[8]:
+                                trial_78[8][k] = need_a
+                            if _stage_sets_legal(8, trial_78[8]) and _transitions_legal(trial_78):
+                                maps_by_snum = trial_78
+                                progressed = True
+                                break
+                    if progressed:
+                        break
+                if not progressed:
+                    for k in donor_cands:
+                        trial = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial[snum][k] = need_a
+                        if _transitions_legal(trial):
+                            maps_by_snum = trial
+                            progressed = True
+                            break
+                        if snum == 7 and 8 in trial and k in trial[8]:
+                            trial_f78 = {s: dict(m) for s, m in trial.items()}
+                            trial_f78[8][k] = need_a
+                            if _stage_sets_legal(8, trial_f78[8]) and _transitions_legal(trial_f78):
+                                maps_by_snum = trial_f78
+                                progressed = True
+                                break
+                        # If flipping only `snum` violates transition respec/0-flip limits (e.g. Early -> Mid),
+                        # propagate the same attribute choice backwards onto earlier stages sharing `k` (0 flips!),
+                        # falling back to propagating onto (7, 8) only if Acts 1-6 cannot spare the attribute.
+                        trial_prop = {s: dict(m) for s, m in maps_by_snum.items()}
+                        for s_prev in snums:
+                            if s_prev <= snum and k in trial_prop[s_prev]:
+                                trial_prop[s_prev][k] = need_a
+                        if all(
+                            _stage_sets_legal(sp, trial_prop[sp]) for sp in snums if sp < snum
+                        ) and _transitions_legal(trial_prop):
+                            maps_by_snum = trial_prop
+                            progressed = True
+                            break
+                        if snum == 8 and 7 in maps_by_snum and k in maps_by_snum[7]:
+                            trial_78 = {s: dict(m) for s, m in maps_by_snum.items()}
+                            trial_78[7][k] = need_a
+                            trial_78[8][k] = need_a
+                            if _stage_sets_legal(7, trial_78[7]) and _transitions_legal(trial_78):
+                                maps_by_snum = trial_78
+                                progressed = True
+                                break
+                            # If flipping `k` on Stage 7 drained `old_a`, compensate `old_a` on a surplus Stage-7 node
+                            # (or undo an unnecessary Stage 7->8 flip to free flip budget on Stage 8!).
+                            old_k7 = maps_by_snum[7][k]
+                            for k_u in sorted(set(maps_by_snum[7]) & set(maps_by_snum[8]), key=int):
+                                if k_u == k or maps_by_snum[8][k_u] == maps_by_snum[7][k_u]:
+                                    continue
+                                trial_u = {s: dict(m) for s, m in maps_by_snum.items()}
+                                trial_u[8][k] = need_a
+                                trial_u[8][k_u] = maps_by_snum[7][k_u]
+                                if _transitions_legal(trial_u) and _stage_sets_legal(8, trial_u[8]):
+                                    maps_by_snum = trial_u
+                                    progressed = True
+                                    break
+                            if progressed:
+                                break
+                            for k_c in sorted(maps_by_snum[7], key=int):
+                                if k_c == k or maps_by_snum[7][k_c] == old_k7 or k_c in ws2_by_snum.get(7, set()):
+                                    continue
+                                trial_c = {s: dict(m) for s, m in trial_78.items()}
+                                trial_c[7][k_c] = old_k7
+                                if _stage_sets_legal(7, trial_c[7]) and _transitions_legal(trial_c):
+                                    maps_by_snum = trial_c
+                                    progressed = True
+                                    break
+                            if progressed:
+                                break
             else:
                 bad_ws2 = [n for n in sorted(w2, key=int) if cur_m.get(n) in ("dex", "int")]
                 if bad_ws2:
@@ -1543,6 +1891,9 @@ def plan_per_stage_travel_maps(
             _sub = [s for s in snums if s <= _cut]
             if _sub and _sub != snums and _sub not in _pref_groups:
                 _pref_groups.append(_sub)
+        _end_snums_p = [s for s in snums if s >= 7]
+        if _end_snums_p and _end_snums_p != snums and _end_snums_p not in _pref_groups:
+            _pref_groups.append(_end_snums_p)
         if camp_snums and camp_snums not in _pref_groups:
             _pref_groups.append(camp_snums)
         for stages in _pref_groups:
@@ -1554,7 +1905,37 @@ def plan_per_stage_travel_maps(
             trial = {i: dict(m) for i, m in maps_by_snum.items()}
             for i in stages:
                 trial[i].update({n: stat for n, stat in preferred_travel.get(i, {}).items() if n in trial[i]})
-            if stages != snums:
+            if stages == _end_snums_p and 6 in trial and 7 in trial and camp_snums:
+                # Align shared campaign travel nodes (Acts 1..6 uniformly, 0 campaign flips) to Early's exact node IDs
+                # via attribute-total-preserving swaps first, then minimal legal single-node alignments.
+                camp_sh_tr = [
+                    n
+                    for n in sorted(trial[6], key=int)
+                    if n in trial[7] and n not in camp_ws2_union and n not in ws2_by_snum.get(7, set())
+                ]
+                for _ in range(16):
+                    flips_67 = [n for n in camp_sh_tr if trial[6][n] != trial[7][n]]
+                    if not flips_67:
+                        break
+                    swapped_67 = False
+                    for i_a, na in enumerate(flips_67):
+                        for nb in flips_67[i_a + 1 :]:
+                            if trial[6][na] == trial[7][nb] and trial[6][nb] == trial[7][na]:
+                                t_sw = {s: dict(m) for s, m in trial.items()}
+                                for sc in camp_snums:
+                                    if na in t_sw[sc]:
+                                        t_sw[sc][na] = trial[7][na]
+                                    if nb in t_sw[sc]:
+                                        t_sw[sc][nb] = trial[7][nb]
+                                if all(_stage_sets_legal(sc, t_sw[sc]) for sc in camp_snums):
+                                    trial = t_sw
+                                    swapped_67 = True
+                                    break
+                        if swapped_67:
+                            break
+                    if not swapped_67:
+                        break
+            elif stages != snums:
                 # Different endgame gear can require a fresh plan. Preserve its
                 # totals while aligning shared nodes to the campaign choices.
                 for i, j in itertools.pairwise(snums):
@@ -1615,13 +1996,19 @@ def plan_per_stage_travel_maps(
                     break
             if progressed_align:
                 continue
-            # 3b. Single remaining flip: try aligning uniformly across Acts 1-6 to Early, else Early(+Mid) to Act 6.
+            # 3b. Single remaining flip: try aligning uniformly across Acts 1-6 to Early (only if it does not
+            #     worsen 0-gear campaign shortfalls!), else Early(+Mid) to Act 6.
+            cur_0g_3b = _camp_0gear_shortfall(maps_by_snum)
             for k in flips:
                 trial = {s: dict(m) for s, m in maps_by_snum.items()}
                 for s_i in camp_snums:
                     if k in trial[s_i]:
                         trial[s_i][k] = t7[k]
-                if _transitions_legal(trial) and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums):
+                if (
+                    _transitions_legal(trial)
+                    and all(_stage_sets_legal(s_i, trial[s_i]) for s_i in camp_snums)
+                    and _camp_0gear_shortfall(trial) <= cur_0g_3b
+                ):
                     maps_by_snum = trial
                     progressed_align = True
                     break
@@ -2015,6 +2402,25 @@ def plan_per_stage_travel_maps(
                     maps_by_snum = trial_c
                     progressed_910 = True
                     break
+                # Option A2: when Chase holds a required non-STR attr `have` on `k` while Late holds `want`,
+                # shift `have` onto a surplus Chase-only STR node `d not in t9` so `k` matches Late with 0 flips!
+                if t10[k] in ("dex", "int") and not (t9[k] in ("dex", "int") and k in w2_10):
+                    c_str_donors = sorted(
+                        [d for d in t10 if d != k and d not in t9 and t10[d] == "str" and d not in w2_10],
+                        key=lambda d: (1 if d in w1_10 else 0, int(d)),
+                    )
+                    swapped_a2 = False
+                    for d in c_str_donors:
+                        trial_a2 = {s: dict(m) for s, m in maps_by_snum.items()}
+                        trial_a2[10][k] = t9[k]
+                        trial_a2[10][d] = t10[k]
+                        if _transitions_legal(trial_a2) and _stage_sets_legal(10, trial_a2[10]):
+                            maps_by_snum = trial_a2
+                            progressed_910 = True
+                            swapped_a2 = True
+                            break
+                    if swapped_a2:
+                        break
                 # Option B: align Late to Chase ONLY if `k` is not pinned by Mid (never re-introduce Mid -> Late flips!).
                 if k in t8_pin and t8_pin[k] == t9[k]:
                     continue
@@ -2137,6 +2543,8 @@ def build_monotonic_travel_plan(
         stage_jewels=stage_jewels or None,
         stage_disconnected_nodes=stage_disc or None,
         default_attr="str",
+        attr_safety_buffer=(10, 10, 5),
+        surplus_attr_weights=(2.0, 1.0, 0.5),
         respec_limits=zero_flip_limits,
         strict=False,
     )
@@ -2344,7 +2752,11 @@ def stage_skill_bar(
             ),
             "Slicing Winds": f"{_CLR_SHARED}{{風刃增益：}}消狂怒球令劍擊附帶風波與風刃爆發。",
             "Infernal Cry": f"{_CLR_WS2}{{打王賦能：}}強化{_c_boss_zh}並附加火焰傷害。",
-            "Sandblast": f"{_CLR_WS2}{{100 榮耀：}}滿榮耀召喚環繞沙盤持續輸出（運作期間不累積榮耀）。",
+            "Sandblast": (
+                f"{_CLR_WS1}{{套裝 I 100 榮耀清怪：}}清圖滿榮耀召喚環繞沙盤持續輸出（打王不施放，不搶天切蓄力）。"
+                if bool(ss.get("sandblast_mapping_only", False))
+                else f"{_CLR_WS2}{{100 榮耀：}}滿榮耀召喚環繞沙盤持續輸出（運作期間不累積榮耀）。"
+            ),
             "Sniper's Mark": (
                 f"{_CLR_WS2}{{印記回球（上限 {mark_cap} 級，控敏捷）：}}"
                 + (
@@ -3707,6 +4119,7 @@ ZH_NOTABLE_MAP: dict[str, str] = {
     "Frantic Fighter": "瘋狂鬥士",
     "Swift Interruption": "迅速打斷",
     "Tempered Defences": "緩和防禦",
+    "Unyielding": "屹立不搖",
     "Admonisher": "告誡者",
     "Adrenaline Rush": "腎上腺素激增",
     "Agile Succession": "敏捷演替",
@@ -4490,11 +4903,7 @@ def _general_stage_gear_text(
             "Ring2": (
                 f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 附加物傷 ＞ 回魔或最大魔力。"
                 if stage_num == 1
-                else (
-                    f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 物攻魔力偷取（保"
-                    + ("旋風斬" if (equipped_skills is None or "Cyclone" in equipped_skills) else "清怪")
-                    + "續航）＞ 附加物傷。"
-                )
+                else f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 最大魔力／回魔 ＞ 附加物傷（有物攻吸魔更好，非必要）。"
             ),
             "Belt1": f"{_CLR_SHARED}{{腰帶：}}最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。",
         }
@@ -5319,6 +5728,7 @@ _MAA_SKILL_ZH = {
     "Cast on Critical": "暴擊時施放",
     "Comet": "彗星",
     "Eviscerate": "剔骨",
+    "Skewer": "穿刺突襲",
     "Infernal Step": "煉獄步伐",
     "Seething Metal": "沸騰之鐵",
     "Rain of Steel": "鋼鐵之雨",
@@ -5376,6 +5786,7 @@ _MAA_SKILL_WS_BINDING = {
     "Cast on Critical": ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2})),
     "Comet": ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2})),
     "Eviscerate": ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1})),
+    "Skewer": ("II", f"{_CLR_WS2}{{【套裝 II】}}", frozenset({2})),
     "Infernal Step": ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1})),
     "Seething Metal": ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2})),
     "Rain of Steel": ("BOTH", f"{_CLR_SHARED}{{【兩套】}}", frozenset({1, 2})),
@@ -5467,6 +5878,16 @@ def _resolve_skill_ws_binding(
         # never swaps weapons and wipes Combo (`Keywords.txt:2594`)! Set I clear uses Rending Dash -> Eviscerate.
         return ("II", f"{_CLR_WS2}{{【套裝 II】}}", frozenset({2}))
     if snum is not None and snum >= 7 and sk_name == "Blood Rage":
+        return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
+    if snum is not None and snum <= 6 and sk_name == "Eviscerate":
+        return ("II", f"{_CLR_WS2}{{【套裝 II】}}", frozenset({2}))
+    if (
+        sk_name == "Sandblast"
+        and snum is not None
+        and snum <= 6
+        and isinstance(end_result, dict)
+        and bool((end_result.get("skill_setup") or {}).get("sandblast_mapping_only", False))
+    ):
         return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
     # Campaign Acts 2-6: when mapping uses Cyclone or Charged Slash + stance/mark, bind clear & stance/mark
     # to BOTH sets so WS1 Dash/clear never swaps off WS1! Campaign Worldcutter never links Combo Finisher II.
@@ -5670,7 +6091,7 @@ def _make_pob_stage_spec(
                 camp_sword_base = (
                     campaign_weapon_base
                     or {
-                        1: "Rippled Longsword",
+                        1: "Vampiric Longsword",
                         2: "Arced Blade",
                         3: "Saw Blade",
                         4: "Claymore",
@@ -6159,7 +6580,7 @@ def _build_stage_guide_zh(
                 elif map_stance_used and "Sand Scour" in exported:
                     clr_body = "風切突刺 → 旋風斬（有狂怒球開沙塵斬沙盤）"
                 else:
-                    clr_body = "風切突刺 → 按住旋風斬清圖"
+                    clr_body = "按住旋風斬清圖（風切突刺趕路／切回套裝 I）"
             else:
                 clr_body = (
                     "風切突刺趕路，冷卻時浴血之刃 → 充能斬"
@@ -6226,9 +6647,9 @@ def _build_stage_guide_zh(
         else:
             boss_steps.append("充能斬")
     boss_tail = ""
-    if snum == 4 and "War Banner" in exported and "Sandblast" in exported:
+    if "War Banner" in exported and "Sandblast" in exported:
         boss_tail = "；戰爭之旗與沙暴衝擊各滿 100 榮耀再放"
-    elif snum in (2, 3, 5, 6) and "War Banner" in exported:
+    elif "War Banner" in exported:
         boss_tail = "；滿 100 榮耀放戰爭之旗"
     lines.append(f"{_CLR_WS2}{{打王：}}{' → '.join(boss_steps)}{boss_tail}")
 
@@ -6300,13 +6721,19 @@ def _build_stage_guide_zh(
         else:
             caut_zh.append("缺魔用普攻補刀，武器優先換高物理秒傷雙手劍")
     elif snum == 2:
-        caut_zh.append("先點完一昇武器專精再分配雙套裝天賦點")
+        if any(str(n) for n in (end_r or {}).get("weapon_set_1_nodes", ())):
+            caut_zh.append("先點完一昇武器專精再分配雙套裝天賦點")
+        else:
+            caut_zh.append("先點完一昇武器專精，進第二章換高物傷雙手劍並備齊藍紅藥")
     elif snum == 3:
-        caut_zh.append("轉旋風斬前務必備好物理吸魔戒；二昇選「競技場之血」")
+        caut_zh.append("保持藍藥充能應對連擊消耗（有物理吸魔戒更順手）；二昇選「競技場之血」")
     elif snum == 4:
-        caut_zh.append("戰爭之旗與沙暴衝擊榮耀分開計算，未滿別乾等")
+        if "War Banner" in exported and "Sandblast" in exported:
+            caut_zh.append("戰爭之旗與沙暴衝擊榮耀分開計算，未滿別乾等")
+        else:
+            caut_zh.append("章節天切不需連擊；蓄力遇致命招立刻翻滾取消，進第四章補抗性與高物傷劍")
     elif snum == 5:
-        caut_zh.append("章節天切不需連擊；蓄力遇致命招立刻翻滾取消，戰前備好吸魔戒")
+        caut_zh.append("章節天切不需連擊；蓄力遇致命招立刻翻滾取消，保持藍藥充能")
     elif snum == 6:
         caut_zh.append("進終局前補齊三抗與高物傷雙手劍；天切蓄力遇大招先翻滾取消")
     elif snum == 7:
@@ -6315,7 +6742,12 @@ def _build_stage_guide_zh(
         if wc_has_cf2:
             caut_zh.append("放天切前確認滿 8 連擊與戰吼")
     elif snum == 8:
-        caut_zh.append("裝備血之代價改以生命施放技能，保持吸血抵抗狂戰扣血")
+        if "Berserk" in exported:
+            caut_zh.append("裝備血之代價改以生命施放技能，保持吸血抵抗狂戰扣血")
+        else:
+            caut_zh.append("裝備血之代價改以生命施放技能，保持吸血續航")
+        if wc_has_cf2:
+            caut_zh.append("集滿連擊後嚴禁切換武器（切武連擊歸零）")
     else:
         if wc_has_cf2:
             caut_zh.append("集滿連擊後嚴禁切換武器（切武連擊歸零）")
@@ -7013,8 +7445,18 @@ def sync_endgame_with_monotonic_travel(
                 )
             )
 
+    _camp_asc_pts_map = {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
+    _camp_asc_by_act = {
+        act_i: list((camp_acts_meta.get(act_i) or {}).get("asc_nodes") or ASC_STAGES[_camp_asc_pts_map[act_i]])
+        for act_i in range(1, 7)
+    }
     ws1_by_stage, ws2_by_stage = _plan_campaign_weapon_sets(
-        camp_trees, E_raw["alloc_nodes"], E_raw["weapon_set_1_nodes"], E_raw["weapon_set_2_nodes"], tg
+        camp_trees,
+        E_raw["alloc_nodes"],
+        E_raw["weapon_set_1_nodes"],
+        E_raw["weapon_set_2_nodes"],
+        tg,
+        asc_nodes_by_act=_camp_asc_by_act,
     )
     stage_ws_splits: dict[int, tuple[Sequence[str], Sequence[str]]] = {1: ((), ())}
     for s_c in range(2, 7):
@@ -7033,7 +7475,6 @@ def sync_endgame_with_monotonic_travel(
                 raise ValueError(f"Stage {stage} weapon set {weapon} has unfinished or redundant travel: {report}")
 
     bonus_asc_by_stage: dict[str, int] = {}
-    _camp_asc_pts_map = {1: 0, 2: 2, 3: 4, 4: 4, 5: 6, 6: 6}
     for act_i in range(1, 7):
         _act_d = camp_acts_meta.get(act_i) or {}
         _asc_n_c = _act_d.get("asc_nodes") or ASC_STAGES[_camp_asc_pts_map[act_i]]
@@ -7678,17 +8119,17 @@ def main() -> None:
         assert _d["static_chaos_mh"] >= _fl[3], (
             f"Export blocked: {_t_name} Chaos MH {_d['static_chaos_mh']} < floor {_fl[3]}"
         )
-        _res_vals = [int(x) for x in _d["res"].split("/")]
-        assert _res_vals[0] >= 75 and _res_vals[1] >= 75 and _res_vals[2] >= 75, (
-            f"Export blocked: {_t_name} Ele Res below 75% cap: {_d['res']}"
-        )
-        _uses_bp = any(it.computed_global.get("blood_price_pct", 0.0) > 0.0 for it in _t_items)
-        if _t_name != "early":
-            assert _res_vals[3] >= 75, f"Export blocked: {_t_name} Chaos Res below 75% cap: {_d['res']}"
-        if _uses_bp:
-            assert _d["raw_res"]["chaos"] >= 86.0, (
-                f"Export blocked: {_t_name} Blood Price raw Chaos Res below 86% overcap gate: {_d['raw_res']}"
+        if _t_name not in ("early", "mid"):
+            _res_vals = [int(x) for x in _d["res"].split("/")]
+            assert _res_vals[0] >= 75 and _res_vals[1] >= 75 and _res_vals[2] >= 75, (
+                f"Export blocked: {_t_name} Ele Res below 75% cap: {_d['res']}"
             )
+            assert _res_vals[3] >= 75, f"Export blocked: {_t_name} Chaos Res below 75% cap: {_d['res']}"
+            _uses_bp = any(it.computed_global.get("blood_price_pct", 0.0) > 0.0 for it in _t_items)
+            if _uses_bp:
+                assert _d["raw_res"]["chaos"] >= 86.0, (
+                    f"Export blocked: {_t_name} Blood Price raw Chaos Res below 86% overcap gate: {_d['raw_res']}"
+                )
 
     STAGES = [
         (
@@ -8217,7 +8658,12 @@ def main() -> None:
             _sid_i = int(_iset.attrib.get("id", "0")) if str(_iset.attrib.get("id", "")).isdigit() else 0
             if not (1 <= _sid_i <= 6):
                 continue
-            _clv_cap = int(_CO_ilvl.CAMPAIGN_STAGE_SPECS[_sid_i]["char_lv"])
+            from sebbuild_poe2.core import roll_policy as _rp_ilvl
+
+            _clv_cap = min(
+                int(_CO_ilvl.CAMPAIGN_STAGE_SPECS[_sid_i]["char_lv"]),
+                int(_rp_ilvl.CAMPAIGN_ACT_MAX_AREA_LEVEL[_sid_i]),
+            )
             for _sl in _iset.findall("Slot"):
                 _iid = _sl.attrib.get("itemId", "")
                 _it_el = _it_by_id.get(_iid)

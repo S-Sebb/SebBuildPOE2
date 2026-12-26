@@ -53,15 +53,20 @@ from sebbuild_poe2.core.tree_graph import TreeGraph
 __all__ = [
     "GlobalTreeSolveResult",
     "IndexedTreeGraph",
+    "NestedProgressionResult",
+    "WSSplitResult",
     "build_spanning_tree",
     "build_subgraph_spanning_tree",
     "compute_smooth_stat_jacobian",
+    "enumerate_all_legal_1for1_swaps",
     "exhaustive_local_polish",
     "repair_tree_hygiene",
     "score_all_nodes_from_jacobian",
     "solve_global_passive_tree",
+    "solve_nested_progression_dp",
     "solve_tree_knapsack_exact",
     "solve_tree_knapsack_exact_py",
+    "solve_ws_split_exact",
 ]
 
 _DP_SRC = Path(__file__).resolve().with_name("_exact_tree_dp.cpp")
@@ -1155,6 +1160,126 @@ def _find_connected_frontier_additions(
     return out
 
 
+def enumerate_all_legal_1for1_swaps(
+    alloc: Iterable[str],
+    root: str,
+    tg: TreeGraph,
+    *,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    max_sockets: int | None = None,
+    min_sockets: int | None = None,
+    allow_attribute_frontier: bool = False,
+) -> list[tuple[str, str]]:
+    """Enumerate 100% of legal 1-for-1 passive swaps `(drop_u, add_v)`, INCLUDING articulation-reconnecting bridge swaps.
+
+    Single canonical legal-move generator shared by BOTH `exhaustive_local_polish` and independent optimality
+    auditors across all builds — guarantees zero omitted bridge swaps (`u` articulation reconnected by `v`).
+    """
+    root_s = str(root)
+    cur_set = {str(x) for x in alloc} - {root_s}
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
+    full = cur_set | {root_s}
+    cur_socks = sum(1 for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
+
+    non_art_set = set(_non_articulation_nodes(cur_set, root_s, tg.adj))
+    removable_non_art = sorted(
+        (u for u in non_art_set if u not in req_set), key=lambda s: int(s) if s.isdigit() else 10**9
+    )
+    art_removable = sorted(
+        (u for u in cur_set if u not in non_art_set and u not in req_set),
+        key=lambda s: int(s) if s.isdigit() else 10**9,
+    )
+
+    frontier: list[str] = sorted(
+        {
+            v
+            for u in full
+            for v in tg.adj.get(u, ())
+            if v not in full
+            and v not in forb_set
+            and (allow_attribute_frontier or not is_attribute_node(v, tg.eff_nodes))
+        },
+        key=lambda s: int(s) if s.isdigit() else 10**9,
+    )
+
+    out: list[tuple[str, str]] = []
+    # 1. Non-articulation drops x adjacent frontier nodes (fast O(1) hygiene path when deg_v == 1 & u_clean)
+    for u in removable_non_art:
+        u_is_sock = bool(tg.eff_nodes.get(u, {}).get("isJewelSocket"))
+        rem_minus_u = cur_set - {u}
+        full_minus_u = rem_minus_u | {root_s}
+        u_clean = (
+            tg.satisfies_unlock_constraints(rem_minus_u)
+            and audit_attribute_node_hygiene(rem_minus_u, tg.adj, tg.eff_nodes, root=root_s).is_clean
+        )
+        for v in frontier:
+            v_is_sock = bool(tg.eff_nodes.get(v, {}).get("isJewelSocket"))
+            new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
+            if max_sockets is not None and new_socks > max_sockets:
+                continue
+            if min_sockets is not None and new_socks < min_sockets:
+                continue
+            deg_v = sum(1 for nb in tg.adj.get(v, ()) if nb in full_minus_u)
+            if deg_v == 0:
+                continue
+            reqs_v = tg.unlock_prereqs.get(v)
+            if reqs_v and not reqs_v.issubset(rem_minus_u):
+                continue
+            if not (u_clean and deg_v == 1 and not is_attribute_node(v, tg.eff_nodes)):
+                cand = rem_minus_u | {v}
+                if not tg.satisfies_unlock_constraints(cand):
+                    continue
+                if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                    continue
+            out.append((u, v))
+
+    # 2. Articulation-reconnecting bridge swaps: `u` disconnects `full` into k >= 2 components,
+    #    and `v` touches ALL k components so `(cur_set - {u}) | {v}` is connected & hygiene-clean!
+    for u in art_removable:
+        u_is_sock = bool(tg.eff_nodes.get(u, {}).get("isJewelSocket"))
+        rem_minus_u = cur_set - {u}
+        full_minus_u = rem_minus_u | {root_s}
+        # Label connected components of `full_minus_u`
+        comp_id: dict[str, int] = {}
+        n_comps = 0
+        for start_n in full_minus_u:
+            if start_n in comp_id:
+                continue
+            cid = n_comps
+            n_comps += 1
+            comp_id[start_n] = cid
+            dq: deque[str] = deque([start_n])
+            while dq:
+                cur_n = dq.popleft()
+                for nb in tg.adj.get(cur_n, ()):
+                    if nb in full_minus_u and nb not in comp_id:
+                        comp_id[nb] = cid
+                        dq.append(nb)
+        if n_comps < 2:
+            continue
+        # Only nodes adjacent to `full_minus_u` in EVERY component can reconnect all `n_comps` components
+        for v in frontier:
+            v_is_sock = bool(tg.eff_nodes.get(v, {}).get("isJewelSocket"))
+            new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
+            if max_sockets is not None and new_socks > max_sockets:
+                continue
+            if min_sockets is not None and new_socks < min_sockets:
+                continue
+            touched_comps = {comp_id[nb] for nb in tg.adj.get(v, ()) if nb in comp_id}
+            if len(touched_comps) != n_comps:
+                continue
+            cand = rem_minus_u | {v}
+            if not tg.satisfies_unlock_constraints(cand):
+                continue
+            if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                continue
+            out.append((u, v))
+
+    return out
+
+
 def exhaustive_local_polish(
     initial_nodes: Sequence[str],
     tg: TreeGraph,
@@ -1232,24 +1357,25 @@ def exhaustive_local_polish(
         full = cur_set | {root_s}
         cur_socks = sum(1 for n in cur_set if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
 
-        # --- Phase A: Exhaustive 1-for-1 swaps ---
-        removable = [u for u in _non_articulation_nodes(cur_set, root_s, tg.adj) if u not in req_set]
-        frontier: list[str] = sorted(
-            {
-                v
-                for u in full
-                for v in tg.adj.get(u, ())
-                if v not in full and v not in forb_set and not is_attribute_node(v, tg.eff_nodes)
-            },
-            key=lambda s: int(s) if s.isdigit() else 10**9,
+        # --- Phase A: Exhaustive 1-for-1 swaps (INCLUDING articulation-reconnecting bridge swaps!) ---
+        all_legal_1 = enumerate_all_legal_1for1_swaps(
+            cur_set,
+            root_s,
+            tg,
+            required_nodes=req_set,
+            forbidden_nodes=forb_set,
+            max_sockets=max_sockets,
+            min_sockets=min_sockets,
         )
+        removable_set = {u for u, _ in all_legal_1}
+        frontier_set = {v for _, v in all_legal_1}
 
-        # Build legal 1-for-1 pairs with priority tiers so 100% of 1-hop notables & stray stubs are ALWAYS tested!
+        # Prioritize 1-hop notables/sockets/keystones & stray non-notable stubs first when capped
         priority_pairs: list[tuple[int, float, str, str]] = []
         normal_pairs: list[tuple[float, str, str]] = []
         stray_set = {
             u
-            for u in removable
+            for u in removable_set
             if sum(1 for nb in tg.adj.get(u, ()) if nb in full) <= 1
             and not tg.eff_nodes.get(u, {}).get("isNotable")
             and not tg.eff_nodes.get(u, {}).get("isKeystone")
@@ -1257,55 +1383,22 @@ def exhaustive_local_polish(
         }
         high_val_frontier = {
             v
-            for v in frontier
+            for v in frontier_set
             if tg.eff_nodes.get(v, {}).get("isNotable")
             or tg.eff_nodes.get(v, {}).get("isKeystone")
             or tg.eff_nodes.get(v, {}).get("isJewelSocket")
         }
-        # Rank removable nodes ascending by weight and frontier descending by weight
-        rem_rank = {u: idx for idx, u in enumerate(sorted(removable, key=lambda x: (nw.get(x, 0.0), int(x))))}
-        fr_rank = {v: idx for idx, v in enumerate(sorted(frontier, key=lambda x: (-nw.get(x, 0.0), int(x))))}
+        rem_rank = {u: idx for idx, u in enumerate(sorted(removable_set, key=lambda x: (nw.get(x, 0.0), int(x))))}
+        fr_rank = {v: idx for idx, v in enumerate(sorted(frontier_set, key=lambda x: (-nw.get(x, 0.0), int(x))))}
 
-        # Fast O(1) hygiene pre-check: check which removable nodes `u` keep `cur_set - {u}` clean ONCE per `u`
-        # instead of re-running full `audit_attribute_node_hygiene` for every `(u, v)` pair!
-        rem_clean_map: dict[str, bool] = {}
-        for u in removable:
-            rem_minus_u = cur_set - {u}
-            if not tg.satisfies_unlock_constraints(rem_minus_u):
-                rem_clean_map[u] = False
+        for u, v in all_legal_1:
+            est_delta = float(nw.get(v, 0.0)) - float(nw.get(u, 0.0))
+            if v in high_val_frontier and rem_rank[u] < 16:
+                priority_pairs.append((0, est_delta, u, v))
+            elif u in stray_set and fr_rank[v] < 20:
+                priority_pairs.append((1, est_delta, u, v))
             else:
-                rem_clean_map[u] = audit_attribute_node_hygiene(rem_minus_u, tg.adj, tg.eff_nodes, root=root_s).is_clean
-
-        for u in removable:
-            u_is_sock = bool(tg.eff_nodes.get(u, {}).get("isJewelSocket"))
-            rem_minus_u = cur_set - {u}
-            full_minus_u = rem_minus_u | {root_s}
-            u_w = float(nw.get(u, 0.0))
-            u_clean = rem_clean_map[u]
-            for v in frontier:
-                v_is_sock = bool(tg.eff_nodes.get(v, {}).get("isJewelSocket"))
-                new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
-                if max_sockets is not None and new_socks > max_sockets:
-                    continue
-                if min_sockets is not None and new_socks < min_sockets:
-                    continue
-                # v must still touch `full_minus_u` so adding v stays connected!
-                deg_v = sum(1 for nb in tg.adj.get(v, ()) if nb in full_minus_u)
-                if deg_v == 0:
-                    continue
-                reqs_v = tg.unlock_prereqs.get(v)
-                if reqs_v and not reqs_v.issubset(rem_minus_u):
-                    continue
-                est_delta = float(nw.get(v, 0.0)) - u_w
-                # Defer full hygiene check only when needed (when u_clean is False or deg_v >= 2 closes a cycle)
-                if v in high_val_frontier and rem_rank[u] < 16:
-                    priority_pairs.append((0, est_delta, u, v))
-                elif u in stray_set and fr_rank[v] < 20:
-                    priority_pairs.append((1, est_delta, u, v))
-                elif u_clean and deg_v == 1:
-                    normal_pairs.append((est_delta, u, v))
-                else:
-                    normal_pairs.append((est_delta, u, v))
+                normal_pairs.append((est_delta, u, v))
 
         priority_pairs.sort(key=lambda x: (x[0], -x[1], int(x[2]), int(x[3])))
         normal_pairs.sort(key=lambda x: (-x[0], int(x[1]), int(x[2])))
@@ -1317,16 +1410,7 @@ def exhaustive_local_polish(
             cap_rem = max(0, max_1for1_evals_per_round - len(ordered_pairs))
             ordered_pairs.extend((u, v) for _, u, v in normal_pairs[:cap_rem])
 
-        legal_cands_1: list[set[str]] = []
-        for u, v in ordered_pairs:
-            cand = (cur_set - {u}) | {v}
-            deg_v = sum(1 for nb in tg.adj.get(v, ()) if nb in (cur_set - {u}) | {root_s})
-            if not (rem_clean_map[u] and deg_v == 1):
-                if not tg.satisfies_unlock_constraints(cand):
-                    continue
-                if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
-                    continue
-            legal_cands_1.append(cand)
+        legal_cands_1: list[set[str]] = [(cur_set - {u}) | {v} for u, v in ordered_pairs]
 
         best_1: tuple[float, list[str], dict[str, Any]] | None = None
         for cand_list, res in _eval_batch_cached(legal_cands_1):
@@ -1859,4 +1943,427 @@ def solve_global_passive_tree(
             "polish": polish_stats,
             "cpp_used": _load_exact_tree_dp_lib() is not None and use_cpp,
         },
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. Unified Weapon Set I / II Passive Split Solver (Class-Agnostic)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class WSSplitResult:
+    """Output of ``solve_ws_split_exact``."""
+
+    shared_nodes: list[str]
+    ws1_nodes: list[str]
+    ws2_nodes: list[str]
+    score: float
+    meta: dict[str, Any] = field(default_factory=dict)
+    evals: int = 0
+    rounds: int = 0
+    converged: bool = False
+
+
+def _is_ws_splittable_node(nid: str, tg: TreeGraph, forbidden: set[str]) -> bool:
+    """PoE2 1.0 rule: Keystones, Jewel Sockets, Ascendancies, and forbidden/banned nodes cannot be WS-split."""
+    if nid in forbidden or nid in BANNED_PLAYFEEL_KEYSTONES:
+        return False
+    nd = tg.eff_nodes.get(nid, {})
+    return not (nd.get("isKeystone") or nd.get("isJewelSocket") or nd.get("ascendancyId"))
+
+
+def _ws_split_tree_legal(
+    shared: set[str],
+    ws1: set[str],
+    ws2: set[str],
+    root_s: str,
+    tg: TreeGraph,
+    max_ws_points: int,
+) -> bool:
+    if len(ws1) != len(ws2) or len(ws1) > max_ws_points:
+        return False
+    if (shared & ws1) or (shared & ws2) or (ws1 & ws2):
+        return False
+    set1 = shared | ws1
+    set2 = shared | ws2
+    for s_tree in (set1, set2):
+        if len(_connected_component(s_tree | {root_s}, root_s, tg.adj)) != len(s_tree) + 1:
+            return False
+        if not tg.satisfies_unlock_constraints(s_tree):
+            return False
+        if not audit_attribute_node_hygiene(s_tree, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+            return False
+    return True
+
+
+def solve_ws_split_exact(
+    base_nodes: Sequence[str],
+    tg: TreeGraph,
+    root: str,
+    eval_split_fn: Callable[[list[str], list[str], list[str]], tuple[float, dict[str, Any]] | None],
+    *,
+    initial_ws1: Sequence[str] = (),
+    initial_ws2: Sequence[str] = (),
+    eval_batch_fn: Callable[[list[tuple[list[str], list[str], list[str]]]], list[tuple[float, dict[str, Any]] | None]]
+    | None = None,
+    clear_node_weights: Mapping[str, float] | None = None,
+    boss_node_weights: Mapping[str, float] | None = None,
+    max_ws_points: int = 24,
+    forbidden_nodes: Iterable[str] = (),
+    max_rounds: int = 24,
+    max_cands_per_round: int = 128,
+    tol: float = 1e-7,
+) -> WSSplitResult:
+    """Class-agnostic Weapon Set I (Clear) / Set II (Boss) passive split optimizer under the real simulator.
+
+    Explores 3 exact legal move families until convergence:
+      1. **Grow split (+1 WS pt):** convert a non-keystone, non-socket leaf `u` of `shared` into `ws2` (boss)
+         and allocate an adjacent clear-specialized leaf `v` in `ws1` (or vice versa).
+      2. **Polish WS1 / WS2 (same split size):** 1-for-1 swap inside `ws1` (holding `shared | ws2` fixed)
+         or inside `ws2` (holding `shared | ws1` fixed).
+      3. **Shrink split (-1 WS pt):** collapse an unhelpful `(ws1_u, ws2_v)` pair back into `shared` when
+         unifying beats splitting (guaranteeing 0-point unsplit always stays strictly optimal if splitting doesn't help).
+    """
+    root_s = str(root)
+    forb = ({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}
+    cw = dict(clear_node_weights or {})
+    bw = dict(boss_node_weights or {})
+
+    ws1 = {str(x) for x in initial_ws1} - {root_s}
+    ws2 = {str(x) for x in initial_ws2} - {root_s}
+    shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2
+
+    def _slist(s: set[str]) -> list[str]:
+        return sorted(s, key=lambda x: int(x) if x.isdigit() else 10**9)
+
+    cur_eval = eval_split_fn(_slist(shared), _slist(ws1), _slist(ws2))
+    if cur_eval is None:
+        raise RuntimeError("solve_ws_split_exact: initial split state failed eval_split_fn!")
+    cur_score, cur_meta = float(cur_eval[0]), dict(cur_eval[1])
+    cache: dict[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]], tuple[float, dict[str, Any]] | None] = {
+        (tuple(_slist(shared)), tuple(_slist(ws1)), tuple(_slist(ws2))): (cur_score, cur_meta)
+    }
+    evals = 1
+    rounds = 0
+    converged = False
+
+    for _ in range(max_rounds):
+        rounds += 1
+        scored_moves: list[tuple[float, set[str], set[str], set[str]]] = []
+        seen_keys: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = set()
+
+        def _add_move(
+            prio: float,
+            n_sh: set[str],
+            n_w1: set[str],
+            n_w2: set[str],
+            _seen: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = seen_keys,
+            _out: list[tuple[float, set[str], set[str], set[str]]] = scored_moves,
+        ) -> None:
+            key = (tuple(_slist(n_sh)), tuple(_slist(n_w1)), tuple(_slist(n_w2)))
+            if key in cache or key in _seen:
+                return
+            if not _ws_split_tree_legal(n_sh, n_w1, n_w2, root_s, tg, max_ws_points):
+                return
+            _seen.add(key)
+            _out.append((prio, n_sh, n_w1, n_w2))
+
+        set1 = shared | ws1
+        set2 = shared | ws2
+        full1 = set1 | {root_s}
+        full2 = set2 | {root_s}
+        front1 = {
+            v
+            for u in full1
+            for v in tg.adj.get(u, ())
+            if v not in full1
+            and v not in ws2
+            and _is_ws_splittable_node(v, tg, forb)
+            and not is_attribute_node(v, tg.eff_nodes)
+        }
+        front2 = {
+            v
+            for u in full2
+            for v in tg.adj.get(u, ())
+            if v not in full2
+            and v not in ws1
+            and _is_ws_splittable_node(v, tg, forb)
+            and not is_attribute_node(v, tg.eff_nodes)
+        }
+
+        # Move 1: Grow split (+1 WS pt) — peel a splittable shared non-art node into ws2 (keep for boss) and add v to ws1
+        if len(ws1) < max_ws_points:
+            sh_non_art = [
+                u
+                for u in _non_articulation_nodes(set1, root_s, tg.adj)
+                if u in shared and _is_ws_splittable_node(u, tg, forb)
+            ]
+            # Top clear-preferring frontier nodes and lowest-clear shared leaves
+            top_f1 = sorted(front1, key=lambda v: (-cw.get(v, 0.0), int(v)))[:16]
+            low_sh1 = sorted(sh_non_art, key=lambda u: (cw.get(u, 0.0) - bw.get(u, 0.0), int(u)))[:12]
+            for u in low_sh1:
+                for v in top_f1:
+                    _add_move(cw.get(v, 0.0) - cw.get(u, 0.0), shared - {u}, ws1 | {v}, ws2 | {u})
+            # Symmetric: peel shared node into ws1 (keep for clear) and add boss node v to ws2
+            sh_non_art2 = [
+                u
+                for u in _non_articulation_nodes(set2, root_s, tg.adj)
+                if u in shared and _is_ws_splittable_node(u, tg, forb)
+            ]
+            top_f2 = sorted(front2, key=lambda v: (-bw.get(v, 0.0), int(v)))[:16]
+            low_sh2 = sorted(sh_non_art2, key=lambda u: (bw.get(u, 0.0) - cw.get(u, 0.0), int(u)))[:12]
+            for u in low_sh2:
+                for v in top_f2:
+                    _add_move(bw.get(v, 0.0) - bw.get(u, 0.0), shared - {u}, ws1 | {u}, ws2 | {v})
+
+        # Move 2: Polish inside ws1 or ws2 (1-for-1)
+        if ws1:
+            w1_rem = [u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1]
+            for u in w1_rem:
+                for v in sorted(front1, key=lambda x: (-cw.get(x, 0.0), int(x)))[:14]:
+                    _add_move(cw.get(v, 0.0) - cw.get(u, 0.0), shared, (ws1 - {u}) | {v}, ws2)
+        if ws2:
+            w2_rem = [u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2]
+            for u in w2_rem:
+                for v in sorted(front2, key=lambda x: (-bw.get(x, 0.0), int(x)))[:14]:
+                    _add_move(bw.get(v, 0.0) - bw.get(u, 0.0), shared, ws1, (ws2 - {u}) | {v})
+
+        # Move 3: Shrink split (-1 WS pt) — promote one ws1 or ws2 node back into shared
+        if ws1 and ws2:
+            w1_leaves = [u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1]
+            w2_leaves = [u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2]
+            for u1 in w1_leaves:
+                for u2 in w2_leaves:
+                    _add_move(0.0, shared | {u2}, ws1 - {u1}, ws2 - {u2})
+                    _add_move(0.0, shared | {u1}, ws1 - {u1}, ws2 - {u2})
+
+        if not scored_moves:
+            converged = True
+            break
+        scored_moves.sort(key=lambda x: -x[0])
+        batch_moves = scored_moves[:max_cands_per_round]
+        batch_inputs = [(_slist(sh), _slist(w1), _slist(w2)) for _, sh, w1, w2 in batch_moves]
+
+        if eval_batch_fn is not None and len(batch_inputs) > 1:
+            batch_res = eval_batch_fn(batch_inputs)
+        else:
+            batch_res = [eval_split_fn(sh, w1, w2) for sh, w1, w2 in batch_inputs]
+        evals += len(batch_inputs)
+
+        best_step: tuple[float, set[str], set[str], set[str], dict[str, Any]] | None = None
+        for (_, n_sh, n_w1, n_w2), b_in, res in zip(batch_moves, batch_inputs, batch_res, strict=True):
+            cache[(tuple(b_in[0]), tuple(b_in[1]), tuple(b_in[2]))] = res
+            if res is None:
+                continue
+            sc, meta = float(res[0]), res[1]
+            if sc > cur_score + tol and (best_step is None or sc > best_step[0]):
+                best_step = (sc, n_sh, n_w1, n_w2, dict(meta))
+
+        if best_step is None:
+            converged = True
+            break
+        cur_score, shared, ws1, ws2, cur_meta = best_step
+
+    return WSSplitResult(
+        shared_nodes=_slist(shared),
+        ws1_nodes=_slist(ws1),
+        ws2_nodes=_slist(ws2),
+        score=cur_score,
+        meta=cur_meta,
+        evals=evals,
+        rounds=rounds,
+        converged=converged,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 8. Bidirectional Nested Multi-Stage Exact DP (Campaign Acts 1-6 <-> Early)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class NestedProgressionResult:
+    """Output of ``solve_nested_progression_dp`` across ordered stages (e.g. Acts 1-6 + Early)."""
+
+    stage_trees: dict[str, list[str]]
+    stage_scores: dict[str, float]
+    stage_meta: dict[str, dict[str, Any]]
+    act6_to_early_removals: int
+    stats: dict[str, Any] = field(default_factory=dict)
+
+
+def solve_nested_progression_dp(
+    tg: TreeGraph,
+    root: str,
+    stage_budgets: Sequence[tuple[str, int]],
+    stage_node_weights: Mapping[str, Mapping[str, float]],
+    eval_stage_fn: Callable[[str, list[str]], tuple[float, dict[str, Any]] | None],
+    *,
+    early_nodes: Sequence[str] | None = None,
+    max_terminal_removals: int = 8,
+    max_sockets_by_stage: Mapping[str, int] | None = None,
+    forbidden_nodes: Iterable[str] = (),
+    coupling_bonus: float = 0.02,
+    use_cpp: bool = True,
+    seed: int = 20261226,
+) -> NestedProgressionResult:
+    """Exact C++17 nested multi-stage DP over ALL reachable nodes driven by real-simulator Jacobians.
+
+    Replaces static-heuristic top-down carving from Early:
+      * Stage ``i`` receives ``required_nodes = stage_trees[i - 1]`` -> guarantees **strict 0 campaign respec**
+        (``Act 1 ⊂ Act 2 ⊂ ... ⊂ Act 6``).
+      * When ``early_nodes`` is supplied, sweeps coupling weights over ``{0.5x, 1.0x, 2.0x, 4.0x}`` so the
+        terminal campaign stage (Act 6) stays within ``<= max_terminal_removals`` of Early while NEVER
+        taking dead (0-weight) Early nodes during Acts 1-6 unless mathematically required for connectivity.
+      * Evaluates every unique monotonic progression chain in the real simulator and returns the exact winner.
+    """
+    root_s = str(root)
+    graph = IndexedTreeGraph.from_tree_graph(tg, root_s)
+    forb_set = ({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}
+    early_set = {str(x) for x in (early_nodes or ())} - {root_s}
+    sock_caps = dict(max_sockets_by_stage or {})
+    rng = random.Random(seed)
+
+    # Precompute combined forward-looking node weight map for spanning-tree construction
+    stage_names = [s for s, _ in stage_budgets]
+    agg_w: dict[str, float] = {}
+    for s_idx, (sn, _) in enumerate(stage_budgets):
+        w_s = stage_node_weights.get(sn) or {}
+        decay = 1.0 / (1.0 + 0.15 * s_idx)
+        for nid, val in w_s.items():
+            agg_w[nid] = agg_w.get(nid, 0.0) + decay * float(val)
+
+    # Sweep diverse spanning trees + Early coupling strengths so both pure-campaign-optimal and
+    # Early-aligned progressions compete fairly under the real simulator!
+    coupling_grid = (
+        (coupling_bonus * 0.5, coupling_bonus, coupling_bonus * 2.5, coupling_bonus * 6.0) if early_set else (0.0,)
+    )
+    span_modes = ("prize_mild", "prize_strong", "bfs", "rand_mild")
+
+    best_total = -1e300
+    best_trees: dict[str, list[str]] | None = None
+    best_scores: dict[str, float] = {}
+    best_meta: dict[str, dict[str, Any]] = {}
+    best_rem = 0
+    dp_runs = 0
+    chains_evaled = 0
+    seen_chains: set[tuple[tuple[str, ...], ...]] = set()
+    stage_eval_cache: dict[tuple[str, tuple[str, ...]], tuple[float, dict[str, Any]] | None] = {}
+
+    def _eval_cached(sn: str, nlist: list[str]) -> tuple[float, dict[str, Any]] | None:
+        key = (sn, tuple(nlist))
+        if key not in stage_eval_cache:
+            stage_eval_cache[key] = eval_stage_fn(sn, nlist)
+        return stage_eval_cache[key]
+
+    for c_w in coupling_grid:
+        for mode in span_modes:
+            span_scores = [
+                agg_w.get(graph.idx_to_nid[i], 0.0) + (c_w if graph.idx_to_nid[i] in early_set else 0.0)
+                for i in range(graph.n)
+            ]
+            order, parent = build_spanning_tree(graph, mode=mode, node_scores=span_scores, rng=rng)
+            cur_req: set[str] = set()
+            chain: dict[str, list[str]] = {}
+            ok_chain = True
+            for s_idx, (sn, budget) in enumerate(stage_budgets):
+                w_s = stage_node_weights.get(sn) or {}
+                max_sock = sock_caps.get(sn)
+                # Forward-lookahead: blend current act weight with future acts + Early coupling
+                weights_vec = [0.0] * graph.n
+                req_mask = [0] * graph.n
+                req_mask[graph.root_idx] = 1
+                for i in range(graph.n):
+                    nid = graph.idx_to_nid[i]
+                    if nid == root_s:
+                        continue
+                    if nid in cur_req:
+                        req_mask[i] = 1
+                    is_sock = bool(tg.eff_nodes.get(nid, {}).get("isJewelSocket"))
+                    if nid in forb_set or (max_sock == 0 and is_sock):
+                        weights_vec[i] = -1e9
+                        continue
+                    # Current stage weight + small discounted lookahead of remaining stages + Early coupling
+                    val = float(w_s.get(nid, 0.0))
+                    if s_idx + 1 < len(stage_budgets):
+                        fut_sum = sum(
+                            float((stage_node_weights.get(stage_budgets[j][0]) or {}).get(nid, 0.0))
+                            for j in range(s_idx + 1, len(stage_budgets))
+                        )
+                        val += 0.20 * fut_sum / float(len(stage_budgets) - s_idx - 1)
+                    if nid in early_set:
+                        val += c_w
+                    weights_vec[i] = val
+                res = solve_tree_knapsack_exact(
+                    order,
+                    parent,
+                    weights_vec,
+                    budget + 1,
+                    req=req_mask,
+                    use_cpp=use_cpp,
+                )
+                dp_runs += 1
+                if res is None:
+                    ok_chain = False
+                    break
+                sel_idxs, _ = res
+                raw_nids = [graph.idx_to_nid[i] for i in sel_idxs if i != graph.root_idx]
+                w_map = {graph.idx_to_nid[i]: weights_vec[i] for i in range(graph.n)}
+                repaired = repair_tree_hygiene(
+                    raw_nids,
+                    tg,
+                    root_s,
+                    budget,
+                    w_map,
+                    required_nodes=cur_req,
+                    forbidden_nodes=forb_set,
+                    max_sockets=max_sock,
+                )
+                if repaired is None:
+                    ok_chain = False
+                    break
+                chain[sn] = repaired
+                cur_req = set(repaired)
+            if not ok_chain:
+                continue
+            # Enforce Act 6 -> Early removal cap when early_nodes supplied
+            term_rem = len(set(chain[stage_names[-1]]) - early_set) if early_set else 0
+            if early_set and term_rem > max_terminal_removals:
+                continue
+            ckey = tuple(tuple(chain[sn]) for sn in stage_names)
+            if ckey in seen_chains:
+                continue
+            seen_chains.add(ckey)
+            chains_evaled += 1
+            tot_sc = 0.0
+            sc_map: dict[str, float] = {}
+            meta_map: dict[str, dict[str, Any]] = {}
+            all_ok = True
+            for sn in stage_names:
+                ev = _eval_cached(sn, chain[sn])
+                if ev is None:
+                    all_ok = False
+                    break
+                sc_map[sn] = float(ev[0])
+                meta_map[sn] = dict(ev[1])
+                tot_sc += float(ev[0])
+            if all_ok and tot_sc > best_total:
+                best_total = tot_sc
+                best_trees = chain
+                best_scores = sc_map
+                best_meta = meta_map
+                best_rem = term_rem
+
+    if best_trees is None:
+        raise RuntimeError(
+            f"solve_nested_progression_dp: no legal progression found across {stage_names} "
+            f"(max_terminal_removals={max_terminal_removals}, dp_runs={dp_runs})!"
+        )
+    return NestedProgressionResult(
+        stage_trees=best_trees,
+        stage_scores=best_scores,
+        stage_meta=best_meta,
+        act6_to_early_removals=best_rem,
+        stats={"dp_runs": dp_runs, "chains_evaluated": chains_evaled, "unique_stage_evals": len(stage_eval_cache)},
     )

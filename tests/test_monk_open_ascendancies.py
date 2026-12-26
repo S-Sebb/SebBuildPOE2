@@ -59,6 +59,7 @@ def _chayula_base_rec(tier: str = "late", *, dominion: bool = True, despair: boo
     rec["belt_cowards_legacy"] = False
     rec["gear_suffix_profile"] = "balanced+dex_gloves"
     rec["rune_profile"] = "default"
+    rec["archon_supports"] = []
     rec["use_despair"] = despair
     if dominion:
         rec["amulet_anoint"] = "Dominion"
@@ -190,7 +191,8 @@ def test_non_herald_build_not_hard_rejected_and_soft_flashiness_bounded() -> Non
     rec["use_withering_presence"] = False
     rec["herald_mode"] = "none"
     rec["shroud_gem_lv_cap"] = 1
-    # Stripping ascendancy to Grace-only drops damage/leech; use Efficiency II so the Grace-only fixture stays OOM-free.
+    # Stripping ascendancy to Grace-only drops damage/leech; use Efficiency II on SA & BoN so the Grace-only fixture
+    # stays OOM-free and above the >=50% clear_min_mana_pct floor.
     _no_her_sups = [
         "Efficiency II",
         "Close Combat II",
@@ -198,8 +200,17 @@ def test_non_herald_build_not_hard_rejected_and_soft_flashiness_bounded() -> Non
         "Overabundance II",
         "Concentrated Area",
     ]
+    _no_her_bon = [
+        "Magnified Area II",
+        "Efficiency II",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Embitter",
+    ]
     rec["sa_supports_override"] = list(_no_her_sups)
     rec["supports_list"] = list(_no_her_sups)
+    rec["bon_supports_override"] = list(_no_her_bon)
+    rec["bon_supports"] = list(_no_her_bon)
     r_no_her = opt._eval_endgame_record_on_tmap(
         rec, "late", rec.get("travel_map"), detailed=True, skip_diagnostics=True
     )
@@ -392,8 +403,9 @@ def test_cowards_legacy_and_execute_iii_and_ci_vs_hybrid_despair() -> None:
             belt_cowards_legacy=False,
             gear_suffix_profile="balanced+dex_gloves",
         )
+        # Exclude Heavy Buffer (27491, 5% damage bypasses ES), which eval_v7_build legally rejects under CI (1 Life).
         r_ci = sim.eval_v7_build(
-            list(base["nodes"]) + ["56349"],
+            [str(n) for n in base["nodes"] if str(n) != "27491"] + ["56349"],
             variant_key=base["variant"],
             tier="late",
             sup_key=opt.DEFAULT_SUP_BY_TIER["late"],
@@ -477,7 +489,10 @@ def test_acolyte_of_chayula_sim_wither_dominion_keeper_and_export() -> None:
     assert r_dom["ascendancy"] == "acolyte_of_chayula"
     assert r_dom["res"]["chaos"] == 85  # Chayula's Gift +10% max Chaos Res & doubled
     assert d_d["purple_flame_stacks"] > 0 and d_d["purple_flame_stacks"] < 10.0  # Conservative pickup uptime
-    assert d_d["archon_uptime"] > 0.85 and d_nd["archon_uptime"] < 0.40
+    # Base 10s Archon + Rune of Renown (1.5x Glory gen -> 1.67s charge) + 1.0s cast:
+    # Dominion (0s rec) = 10 / 12.67 = 0.7895 vs non-Dominion (20s rec) = 10 / 32.67 = 0.3061.
+    assert d_d["archon_uptime"] > 0.75 and d_nd["archon_uptime"] < 0.40
+    assert d_d["archon_uptime"] > d_nd["archon_uptime"] * 2.0
     assert d_nd["archon_more_pc_pct"] == pytest.approx(20.0, abs=0.1)  # Ascendancy-granted 0%Q Archon
     assert d_d["archon_more_pc_pct"] == pytest.approx(6.8, abs=0.1)  # 66% less effect (20 * 0.34)
     assert d_d["chayula_tornado_dps"] > d_nd["chayula_tornado_dps"] * 2.0  # Unscaled tornado * higher uptime

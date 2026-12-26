@@ -438,14 +438,49 @@ def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_
     assert "everlasting_gaze_moonbeams" not in m_eg.verified_auto_trigger_sources
     assert fc.evaluate_fun_criteria(m_eg)["C"] is False
 
-    # 2. _ranked_recs in select_tier_fun_comfort MUST exclude any candidate with < 5/7 criteria (even if >=75% DPS!)
+    # 2. _ranked_recs in select_tier_fun_comfort MUST exclude any candidate with < 5/7 criteria (even if legal!)
+    from unittest import mock
+
+    from sebbuild_poe2.invoker import optimizer as inv_opt
+    from sebbuild_poe2.invoker import sim as v7sim
+
     doc = json.loads(P.INVOKER_RESULTS_JSON.read_text(encoding="utf-8"))["v8_2_nested"]
     seed = doc["chase"]
-    # The full Chase search is ~6 CPU-minutes; a 16-process pool keeps this end-to-end check fast under xdist.
-    _w, ev = fcs.select_tier_fun_comfort(
-        "chase", seed, pool_recs=(), incumbent_rec=seed, workers=16, run_global_tree_opt=False
+    # Build a real legal <5/7 Chase candidate (drop Herald of the Dreamer, Belmund's Bane, and Legacy of Trampletoe)
+    # so the filter is exercised on genuine simulator outputs without running a 6-CPU-minute full Chase sweep.
+    cha_no_hoc = next(
+        a
+        for a in v7sim.enumerate_chayula_ascendancies()
+        if not a["asc_overrides"].get("chayula_herald_of_dreamer")
+        and a["asc_overrides"].get("chayula_archon")
+        and a["asc_overrides"].get("chayula_lucid_dreaming")
+        and a["asc_overrides"].get("chayula_waking_dream")
     )
+    sub5_cand = fcs._apply_patch(
+        seed,
+        {
+            "asc_nodes": list(cha_no_hoc["asc_nodes"]),
+            "asc_overrides": dict(cha_no_hoc["asc_overrides"]),
+            "ascendancy_key": cha_no_hoc["key"],
+            "use_belmunds_bane": False,
+            "boots_mode": "rare",
+        },
+    )
+    sub5_sig = inv_opt._endgame_loadout_dedup_key(sub5_cand, "chase")
+    # Stub only the heavy outer sweep/ascent candidate generators; keep _eval_batch, _build_ref,
+    # extract_fun_comfort_metrics, select_fun_comfort_winner, and _ranked_recs 100% real (workers=1, ~1.4s).
+    with (
+        mock.patch.object(fcs, "_ensure_all_three_ascendancy_bases", return_value=[]),
+        mock.patch.object(fcs, "_generate_damage_sweep_variants", return_value=[]),
+        mock.patch.object(fcs, "_generate_comfort_variants", return_value=[]),
+        mock.patch.object(fcs, "_generate_unique_gear_repair_tasks", return_value=[]),
+        mock.patch.object(fcs, "_joint_coordinate_ascent", return_value=[]),
+    ):
+        _w, ev = fcs.select_tier_fun_comfort(
+            "chase", seed, pool_recs=(sub5_cand,), incumbent_rec=seed, workers=1, run_global_tree_opt=False
+        )
     ref_d = ev["damage_optimum_ref"]
+    assert ref_d["total_legal_candidates_evaluated"] > ref_d["qualifying_candidates_count"]
     assert ev["fun_comfort_breakdown"]["passes_floor"] is True
     assert ev["fun_comfort_breakdown"]["passes_fun_gate"] is True
     assert ev["fun_comfort_breakdown"]["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
@@ -454,6 +489,8 @@ def test_ranked_recs_filters_out_sub5_candidates_and_everlasting_gaze_gets_zero_
         assert ru["passes_fun_gate"] is True
         assert ru["criteria_met_count"] >= fc.MIN_FUN_CRITERIA_MET
     assert len(ev["_ranked_recs"]) <= ref_d["qualifying_candidates_count"]
+    ranked_sigs = {inv_opt._endgame_loadout_dedup_key(r, "chase") for r in ev["_ranked_recs"]}
+    assert sub5_sig not in ranked_sigs
 
 
 def test_lineage_oisin_breachlord_blackflame_rules_and_honest_pricing() -> None:
@@ -592,7 +629,10 @@ def test_lineage_oisin_breachlord_blackflame_rules_and_honest_pricing() -> None:
         "late", "sorrowshroud", "rare_tiara", "triple_ele", include_jewels=False, ring_blackflame=True
     )
     assert g_bf["g"]["flat_life"] < g_rare["g"]["flat_life"]
-    assert g_bf["g"]["flat_mana"] < g_rare["g"]["flat_mana"]
+    assert g_bf["g"]["mreg"] < g_rare["g"]["mreg"]
+    assert g_bf["g"]["cold_res"] < g_rare["g"]["cold_res"]
+    assert g_bf["g"]["chaos_res"] < g_rare["g"]["chaos_res"]
+    assert g_bf["g"]["glob_phys"][0] < g_rare["g"]["glob_phys"][0]
     assert g_bf["g"]["blackflame"] == 1.0
     assert g_bf["g"]["ignite_mag_inc"] == 90.0
     assert g_bf["g"]["reduced_ignite_dur"] == 68.0

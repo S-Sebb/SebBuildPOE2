@@ -23,6 +23,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as M
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as RP
+from sebbuild_poe2.core import scoring as _SCORING
 from sebbuild_poe2.core import stage_export as SE
 from sebbuild_poe2.core import sustain_combat as SC
 from sebbuild_poe2.core.jewel_engine import (
@@ -127,8 +128,8 @@ _MATH_FLOOR = math.floor
 
 # Fast-eval survivability floors (Life, Static Phys Max Hit), synced with `optimizer.MAA_SURVIVABILITY_FLOORS`
 MAA_FAST_EVAL_SURVIVABILITY_FLOORS: dict[str, tuple[float, float]] = {
-    "early": (2850.0, 5100.0),
-    "mid": (2900.0, 5250.0),
+    "early": (2500.0, 3400.0),
+    "mid": (2700.0, 3800.0),
     "late": (3050.0, 5500.0),
     "chase": (3050.0, 5500.0),
 }
@@ -3632,7 +3633,7 @@ def simulate_v3_build_tier(
     # Only actual gear and allocated keystones can convert mana costs.
     # Blood_Price.txt:77 and 1.0 history, tree-1.0.0.json:36087-36095.
     gear_blood_magic = gg.get("blood_magic", 0.0) > 0.0
-    mon_lv82 = M.monster_stats(82)
+    mon_lv82 = _SCORING.endgame_boss_profile()
     rt_node_ids = frozenset(nid for nid, nd in eff_nodes.items() if nd.get("name") == "Resolute Technique")
     f_life_fast, f_pmh_fast = MAA_FAST_EVAL_SURVIVABILITY_FLOORS.get(tier_norm, (3050.0, 5500.0))
 
@@ -4223,7 +4224,9 @@ def simulate_v3_build_tier(
             elif ch == "int":
                 cur_i += tr_step * pm_i
     else:
-        for tnid in sorted(travel_nodes, key=int):
+        _ws2_tr_set = set(ws2_nodes)
+        # Allocate shared travel nodes BEFORE WS2-only travel nodes so required Dex/Int are never stranded on WS2!
+        for tnid in sorted(travel_nodes, key=lambda n: (1 if n in _ws2_tr_set else 0, int(n))):
             tr_step = 5.0 * max(0.0, 1.0 + tl_travel_ratio_ws2.get(tnid, 0.0))
             if cur_s < req_str:
                 travel_allocs[tnid] = "str"
@@ -4245,6 +4248,29 @@ def simulate_v3_build_tier(
     assert tot_str >= req_str and tot_dex >= req_dex and tot_int >= req_int, (
         f"{bp.key} ({tier_norm}): attr shortfall {tot_str}/{tot_dex}/{tot_int} vs {req_str}/{req_dex}/{req_int}"
     )
+    # In-game legality invariant: when a Weapon Set I/II passive split is active, Set I (`alloc_all_ws1`)
+    # MUST also be able to satisfy `(req_str, req_dex, req_int)` (prevents stranding `Polymathy` or required
+    # travel attributes in WS2-only and unequipping gear/gems on weapon swap!).
+    if ws1_nodes and not relax_attributes:
+        _la1 = math.exp(tst_ws1.get("less_attr_log", 0.0))
+        _pm_s1 = max(
+            0.1,
+            (1.0 + (tst_ws1["pct_attr"] + tst_ws1.get("pct_str", 0.0) + maraketh_pct_str) / 100.0) * _la1,
+        )
+        _pm_d1 = max(0.1, (1.0 + (tst_ws1["pct_attr"] + tst_ws1.get("pct_dex", 0.0)) / 100.0) * _la1)
+        _pm_i1 = max(0.1, (1.0 + (tst_ws1["pct_attr"] + tst_ws1.get("pct_int", 0.0)) / 100.0) * _la1)
+        _b_s1 = (cb_s + tst_ws1["str"] + gg.get("str", 0.0) + camp_flat_str) * _pm_s1
+        _b_d1 = (cb_d + tst_ws1["dex"] + gg.get("dex", 0.0) + camp_flat_dex) * _pm_d1
+        _b_i1 = (cb_i + tst_ws1["int"] + gg.get("int", 0.0) + camp_flat_int) * _pm_i1
+        _need_tr_s1 = max(0, math.ceil((req_str - _b_s1 - 1e-9) / (5.0 * _pm_s1)))
+        _need_tr_d1 = max(0, math.ceil((req_dex - _b_d1 - 1e-9) / (5.0 * _pm_d1)))
+        _need_tr_i1 = max(0, math.ceil((req_int - _b_i1 - 1e-9) / (5.0 * _pm_i1)))
+        if not relax_attributes:
+            assert (_need_tr_s1 + _need_tr_d1 + _need_tr_i1) <= len(ws1_travel_nodes), (
+                f"{bp.key} ({tier_norm}): Set I attr infeasible "
+                f"(base {math.floor(_b_s1)}/{math.floor(_b_d1)}/{math.floor(_b_i1)}, "
+                f"need {_need_tr_s1}+{_need_tr_d1}+{_need_tr_i1} travel nodes > {len(ws1_travel_nodes)})"
+            )
     # Validate optional distinct Weapon1 swap item (e.g. WS1 Oro's Sacrifice: Lv54, 62 Str, 44 Dex)
     _ws1_item = next((it for it in items if it.slot == "Weapon1"), None)
     if _ws1_item is not None:
@@ -4382,7 +4408,16 @@ def simulate_v3_build_tier(
         return (
             raw_base_l
             * max(
-                0.1, 1.0 + (stats["pct_life"] + gg.get("pct_life", 0.0) + camp_pct_life + _sup_pct_life_bonus) / 100.0
+                0.1,
+                1.0
+                + (
+                    stats["pct_life"]
+                    + gg.get("pct_life", 0.0)
+                    + gg.get("inc_life", 0.0)
+                    + camp_pct_life
+                    + _sup_pct_life_bonus
+                )
+                / 100.0,
             )
             * (1.0 + bp.asc_more_life)
             * math.exp(stats.get("less_life_log", 0.0))
@@ -4626,20 +4661,20 @@ def simulate_v3_build_tier(
     net_cold = def_sum.net_cold_res_pct
     net_light = def_sum.net_light_res_pct
     net_chaos = def_sum.net_chaos_res_pct
-    min_ch_req = 35.0 if tier_norm == "early" else 75.0
-    assert net_fire >= 75.0 and net_cold >= 75.0 and net_light >= 75.0 and net_chaos >= min_ch_req, (
-        f"{bp.key} ({tier_norm}): Uncapped Res {net_fire}/{net_cold}/{net_light}/{net_chaos} "
-        f"(raw {raw_fire:.1f}/{raw_cold:.1f}/{raw_light:.1f}/{raw_chaos:.1f})"
-    )
-    if (
-        bp.key == "master_at_arms_blood_sand_sword"
-        and has_blood_magic
-        and gg.get("blood_price_pct", 0.0) > 0.0
-        and "Chaos Inoculation" not in active_keystones
-    ):
-        assert raw_chaos >= 86.0 - 1e-9, (
-            f"{bp.key} ({tier_norm}): Blood Price raw Chaos Res {raw_chaos:.1f}% < 86.0% overcap gate!"
+    if tier_norm not in ("early", "mid"):
+        assert net_fire >= 75.0 and net_cold >= 75.0 and net_light >= 75.0 and net_chaos >= 75.0, (
+            f"{bp.key} ({tier_norm}): Uncapped Res {net_fire}/{net_cold}/{net_light}/{net_chaos} "
+            f"(raw {raw_fire:.1f}/{raw_cold:.1f}/{raw_light:.1f}/{raw_chaos:.1f})"
         )
+        if (
+            bp.key == "master_at_arms_blood_sand_sword"
+            and has_blood_magic
+            and gg.get("blood_price_pct", 0.0) > 0.0
+            and "Chaos Inoculation" not in active_keystones
+        ):
+            assert raw_chaos >= 86.0 - 1e-9, (
+                f"{bp.key} ({tier_norm}): Blood Price raw Chaos Res {raw_chaos:.1f}% < 86.0% overcap gate!"
+            )
 
     # Separate configured Pinnacle 3% Ele Pen defense report (preserving original unpenetrated static floor definition!)
     def_sum_pen = SC.compute_defense_summary(
@@ -12466,9 +12501,13 @@ def simulate_v3_build_tier(
         std_res = dict(_stub_boss)
         exp_res = dict(_stub_boss)
     else:
-        # Unified Pinnacle Bossing benchmark (Lv82, 32M HP, 50% Ele Res, 30% Chaos Res — identical to Monk).
+        # Unified Pinnacle Bossing benchmark sourced directly from `core.scoring` (Lv82, 32M HP, 50% Ele / 0% Chaos Res).
         # Expedition has NO Pinnacle bosses (tougher non-boss monsters are evaluated in `expedition_clear_dps`).
-        std_res = eval_profile(float(mon_lv82.armour), 0.50, 0.30)
+        std_res = eval_profile(
+            float(mon_lv82.armour),
+            float(_SCORING.ENDGAME_BOSS_ELE_RES),
+            float(_SCORING.ENDGAME_BOSS_CHAOS_RES),
+        )
         exp_res = std_res
 
     # 9. Honest Clearing Model (Multi-target map clear — Herald of Blood 19% pop NEVER self-chains!;
@@ -13040,6 +13079,7 @@ def simulate_v3_build_tier(
         _fc_mod.EXPEDITION_CLEAR_ELE_RES,
         False,
         False,
+        boss_chaos=_fc_mod.EXPEDITION_CLEAR_CHAOS_RES,
         is_boss=False,
         use_ws1=use_ws1_clear,
         return_split=True,
@@ -13474,8 +13514,8 @@ def simulate_v3_build_tier(
                 tot_charges_earned += 1.10
                 next_cf_t = t_s + cf_icd
             # Real Lightning Coil + Valako's Roar passive Frenzy on physical-converted-to-lightning hits taken in combat
-            # Steady-state charge-limited: 0 kill-charge replenishment on lone `rare` (`continuous_combat` without pack kills).
-            if _vr_active and _vr_map_frenzy_s > 0.0 and dt_sl > 1e-6 and overlap_mode != "rare":
+            # Steady-state charge-limited: 0 kill-charge replenishment on lone `tough_rare` (`continuous_combat` without pack kills).
+            if _vr_active and _vr_map_frenzy_s > 0.0 and dt_sl > 1e-6 and overlap_mode not in ("rare", "tough_rare"):
                 _vr_gain_sl = min(_MAX_FRENZY_CLR - frenzy, _vr_map_frenzy_s * dt_sl * contact_frac)
                 if _vr_gain_sl > 0.0:
                     frenzy = min(_MAX_FRENZY_CLR, frenzy + _vr_gain_sl)
@@ -16188,7 +16228,16 @@ def simulate_v3_build_tier(
         float(_wc_mit_full.components["physical"].taken) if "physical" in _wc_mit_full.components else 0.0
     )
     _wc_non_phys_taken_full = max(0.0, float(_wc_mit_full.taken) - _wc_phys_taken_full)
-    _wc_defl_p = min(1.0, max(0.0, float(def_sum.deflect_chance) + (0.25 if eff_bait_and_switch else 0.0)))
+    _boss_immob_frac = 0.22 if bp.use_sand_scour else 0.12
+    _p_hit_lands = (1.0 - min(0.95, max(0.0, float(combat_evade_chance)))) * (
+        1.0 - min(0.75, max(0.0, float(block_chance_pct) / 100.0))
+    )
+    _landed_hit_iv_s = 1.6 / max(0.05, _p_hit_lands * (1.0 - _boss_immob_frac))
+    _wc_defl_p = (
+        M.bait_and_switch_deflect_prob(float(def_sum.deflect_chance), _landed_hit_iv_s, 4.0)
+        if eff_bait_and_switch
+        else min(1.0, max(0.0, float(def_sum.deflect_chance)))
+    )
     _wc_defl_scale = 1.0 - max(0.0, min(1.0, deflect_eff_pct / 100.0))
     _wc_unwavering = tst.get("unwavering_stance", 0.0) > 0.5
     _wc_ls_full = compute_monster_melee_light_stun_chance(
@@ -16209,23 +16258,23 @@ def simulate_v3_build_tier(
     # Perpetual Motion (`15435`): 50% chance to Avoid being Stunned while Channelling
     _wc_ls_p *= max(0.0, 1.0 - min(1.0, float(tst.get("avoid_stun_channelling_pct", 0.0)) / 100.0))
     wc_light_stun_chance_pct = round(_wc_ls_p * 100.0, 2)
-    _boss_immob_frac = 0.22 if bp.use_sand_scour else 0.12
-    _p_hit_lands = (1.0 - min(0.95, max(0.0, float(combat_evade_chance)))) * (
-        1.0 - min(0.75, max(0.0, float(block_chance_pct) / 100.0))
-    )
     _wc_exp_hits = (wc_channel_s / 1.6) * _p_hit_lands * (1.0 - _boss_immob_frac)
     _wc_p_cancel = 1.0 - (1.0 - _wc_ls_p) ** max(0.0, _wc_exp_hits)
     _wc_long_chan_m = 1.0 / (1.0 + max(0.0, wc_channel_s - 2.0) * 0.25)
     wc_effective_landing_mult = round(max(0.65, 1.0 - _wc_p_cancel) * _wc_long_chan_m, 4)
-    _wc_share_frac = max(
+    _wc_share_std = max(
+        0.0, min(1.0, float(std_res.get("wc_dps_share_high_life", std_res.get("wc_dps_share", 0.0))) / 100.0)
+    )
+    _wc_share_exp = max(
         0.0, min(1.0, float(exp_res.get("wc_dps_share_high_life", exp_res.get("wc_dps_share", 0.0))) / 100.0)
     )
-    _wc_stun_boss_scale = 1.0 - _wc_share_frac * (1.0 - wc_effective_landing_mult)
-    if _wc_stun_boss_scale < 1.0 - 1e-9:
-        _boss_mult_extra *= _wc_stun_boss_scale
+    _wc_stun_boss_scale_std = 1.0 - _wc_share_std * (1.0 - wc_effective_landing_mult)
+    _wc_stun_boss_scale_exp = 1.0 - _wc_share_exp * (1.0 - wc_effective_landing_mult)
 
     if (
         _boss_mult_extra != 1.0
+        or _wc_stun_boss_scale_std < 1.0 - 1e-9
+        or _wc_stun_boss_scale_exp < 1.0 - 1e-9
         or _taming_std_m != 1.0
         or _taming_exp_m != 1.0
         or _boss_add_dps > 0.0
@@ -16234,8 +16283,8 @@ def simulate_v3_build_tier(
     ):
         _tot_add_std = _boss_add_dps + _sd_boss_dps_std
         _tot_add_exp = _boss_add_dps + _sd_boss_dps_exp
-        _std_m = _boss_mult_extra * _taming_std_m
-        _exp_m = _boss_mult_extra * _taming_exp_m
+        _std_m = _boss_mult_extra * _wc_stun_boss_scale_std * _taming_std_m
+        _exp_m = _boss_mult_extra * _wc_stun_boss_scale_exp * _taming_exp_m
         _new_std_eff = round(float(std_res["eff_dps_32m"]) * _std_m + _tot_add_std)
         _new_exp_eff = round(float(exp_res["eff_dps_32m"]) * _exp_m + _tot_add_exp)
         std_res = {
@@ -16285,7 +16334,7 @@ def simulate_v3_build_tier(
                 if "steady_state_dps_low_life" in exp_res
                 else {}
             ),
-            "wc_dps": round(float(exp_res.get("wc_dps", 0.0)) * _wc_stun_boss_scale),
+            "wc_dps": round(float(exp_res.get("wc_dps", 0.0)) * _wc_stun_boss_scale_exp),
         }
     _cyc_tot_clear_m = _clear_mult_extra * _cyc_only_clear_mult
     _cyc_tot_clear_add = _clear_add_dps + _cyc_only_clear_add_dps

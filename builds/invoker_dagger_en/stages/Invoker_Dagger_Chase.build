@@ -1,19 +1,19 @@
 {
   "name": "Chase - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/32a25",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Crushing Verdict\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~63 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Hexed Blades):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock",
+  "link": "https://poe.ninja/poe2/pob/33190",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Crushing Verdict\n<rgb(255, 210, 100)>{Transition:} Buy Chase gear & jewels before respeccing (~74 pts)\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; switch to Shadow Assault on tanky rares\n<orange>{Boss:} Batwing Brume (Set II) -> Blade of Night -> Shroud (<75G) -> Eclipse (100G, 15+D) -> Shadow Assault\n<rgb(235, 90, 80)>{Set I (Ornate Knife (MH) + Hexed Blade (OH)):} Shadow Assault, Blade of Night, Whirling Blades, Blade Vortex\n<rgb(120, 210, 110)>{Set II (Belmund's Bane):} Batwing Brume\n<rgb(110, 195, 255)>{Set I+II:} Into the Breach, Herald of Chayula, Archon of Chayula, Eclipse, Shroud, Grim Bargain, Wind Dancer, Mana Remnants\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1; Archon of Chayula (2 pts) stays hidden (6/8) until Atlas Breach Hive Colony unlock",
   "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "shadow_stealth23_",
+      "id": "criticals45",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals45",
+      "id": "criticals42",
       "level_interval": [
         1,
         100
@@ -32,7 +32,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attributes1",
@@ -40,7 +40,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dagger4",
@@ -86,14 +86,14 @@
       ]
     },
     {
-      "id": "chaos25",
+      "id": "chaos9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_stealth4",
+      "id": "chaos25",
       "level_interval": [
         1,
         100
@@ -107,7 +107,7 @@
       ]
     },
     {
-      "id": "area_attacks44",
+      "id": "criticals89",
       "level_interval": [
         1,
         100
@@ -115,6 +115,13 @@
     },
     {
       "id": "shadow_stealth20",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack25",
       "level_interval": [
         1,
         100
@@ -133,7 +140,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack_speed25",
@@ -148,7 +155,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "evasion_and_energy_shield9_",
@@ -187,7 +194,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "shadow_stealth12",
+      "id": "attack_speed46",
       "level_interval": [
         1,
         100
@@ -229,7 +236,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -275,6 +282,13 @@
       ]
     },
     {
+      "id": "chaos10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals14",
       "level_interval": [
         1,
@@ -304,6 +318,13 @@
     },
     {
       "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "decay8_",
       "level_interval": [
         1,
         100
@@ -341,13 +362,6 @@
     },
     {
       "id": "chaos24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack42",
       "level_interval": [
         1,
         100
@@ -394,14 +408,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "shadow_stealth21",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "mana_regeneration8",
@@ -498,13 +505,6 @@
       ]
     },
     {
-      "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack24",
       "level_interval": [
         1,
@@ -526,19 +526,12 @@
       ]
     },
     {
-      "id": "attack41__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "jewel_slot1997",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Evasion Rating"
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n16% increased Damage with Hits against Rare and Unique Enemies\n16% increased Critical Damage Bonus"
     },
     {
       "id": "attack22",
@@ -562,6 +555,13 @@
       ]
     },
     {
+      "id": "chaos7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals15",
       "level_interval": [
         1,
@@ -570,6 +570,20 @@
     },
     {
       "id": "chaos38",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals16",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "decay5",
       "level_interval": [
         1,
         100
@@ -588,7 +602,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "jewel_slot1999",
@@ -599,19 +613,12 @@
       "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n3% increased Attack Speed\n11% increased Attack Damage\n16% increased Critical Damage Bonus"
     },
     {
-      "id": "shadow_stealth6",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes12",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "shadow_monk_notable2",
@@ -643,13 +650,6 @@
       ]
     },
     {
-      "id": "shadow_stealth10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed5",
       "level_interval": [
         1,
@@ -669,7 +669,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "chaos33_",
@@ -693,7 +693,7 @@
       ]
     },
     {
-      "id": "attack43",
+      "id": "evasion_and_energy_shield15",
       "level_interval": [
         1,
         100
@@ -733,7 +733,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals90",
@@ -751,6 +751,13 @@
     },
     {
       "id": "dagger13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack27",
       "level_interval": [
         1,
         100
@@ -815,13 +822,6 @@
       ]
     },
     {
-      "id": "shadow_stealth24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield32",
       "level_interval": [
         1,
@@ -852,6 +852,13 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
+      "id": "dagger18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "energy_shield33_",
       "level_interval": [
         1,
@@ -867,13 +874,6 @@
     },
     {
       "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "shadow_stealth11",
       "level_interval": [
         1,
         100
@@ -952,7 +952,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Hexed Blades (17.5% base crit) | Mana Remnants | Lavianga's Spirits (passive \u2014 don't press).",
+      "additional_text": "<orange>{MAIN SKILL (Lv21 / 20% Quality):} Triple-Ele Ornate Knife (MH, Lucky Ambush) + Hexed Blade (OH, 17.5% base crit) | Mana Remnants | Lavianga's Spirits (passive \u2014 don't press).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemOverabundanceTwo",
@@ -997,7 +997,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR (0% Quality):} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares. Set I combat; swap Set II for Batwing Brume travel.",
+      "additional_text": "<orange>{AMBUSH / BOSS OPENER (0% Quality):} Tap after Shroud for Ambush Darkness burst (+3 Darkness per Remnant, distinct from blue Mana Remnants); clear maps primarily with Whirling Blades. Set I combat; swap Set II for Batwing Brume travel.",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
@@ -1031,14 +1031,14 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemFork",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemIceBiteTwo",
+          "id": "Metadata/Items/Gems/SupportGemSupercritical",
           "level_interval": [
             1,
             100
@@ -1166,7 +1166,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
             1,
             100
@@ -1232,7 +1232,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS BURST (100 Glory, >=15 Darkness, ~5.9s window, Lv21 / 20% Quality):} Hold Shroud at 75+ Glory so you don't spend Darkness before burst; cast Eclipse at 100 Glory with >=15 Darkness. 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
+      "additional_text": "<orange>{BOSS BURST (100 Glory, >=15 Darkness, ~5.5s window, Lv21 / 20% Quality):} Hold Shroud at 75+ Glory so you don't spend Darkness before burst; cast Eclipse at 100 Glory with >=15 Darkness. 3s grace then stepped 1s Darkness drain; 20% Quality gives 25% chance to retain 40% Glory (Rapid Casting II increases cast speed).",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemGloriousCarnage",
@@ -1341,6 +1341,44 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gem/SkillGemWindDancer",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 210, 100)>{30 SPIRIT \u2014 CAP AT LV12 (82 Dex):} Grants up to 30% more Evasion at 3 stages; triggers Gale Force when Hit.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPin",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemCullingStrikeTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gem/SkillGemManaRemnants",
       "level_interval": [
         1,
@@ -1405,7 +1443,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Hexed Blade (Req Lv67) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
+      "additional_text": "<rgb(235, 90, 80)>{Main Hand:} Ornate Knife (Req Lv77) \u2014 Augments: Saqawal's Rune of the Sky | Triple flat Ele dmg, Attack Speed, Crit Chance/Bonus, +Melee Skill Lv"
     },
     {
       "inventory_id": "Weapon1",

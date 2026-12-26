@@ -313,8 +313,33 @@ BASES: dict[str, BaseItemDef] = {
     "Iron Cuirass": BaseItemDef("Iron Cuirass", "Body Armours", 11, req_str=21, base_armour=115.0, base_ms_pen=-5.0),
     "Steel Plate": BaseItemDef("Steel Plate", "Body Armours", 27, req_str=45, base_armour=228.0, base_ms_pen=-5.0),
     "Vaal Cuirass": BaseItemDef("Vaal Cuirass", "Body Armours", 37, req_str=60, base_armour=298.0, base_ms_pen=-5.0),
+    "Chieftain Cuirass": BaseItemDef(
+        "Chieftain Cuirass", "Body Armours", 50, req_str=80, base_armour=390.0, base_ms_pen=-5.0
+    ),
     "Colosseum Plate": BaseItemDef(
         "Colosseum Plate", "Body Armours", 54, req_str=86, base_armour=418.0, base_ms_pen=-5.0
+    ),
+    "Arming Longsword": BaseItemDef(
+        "Arming Longsword",
+        "Two Hand Swords",
+        45,
+        req_str=52,
+        req_dex=37,
+        phys_min=46.0,
+        phys_max=96.0,
+        base_crit=5.0,
+        base_aps=1.20,
+    ),
+    "Closed Helm": BaseItemDef(
+        "Closed Helm", "Helmets", 45, req_str=36, req_dex=36, base_armour=128.0, base_evasion=115.0
+    ),
+    "Detailed Mitts": BaseItemDef("Detailed Mitts", "Gloves", 45, req_str=56, base_armour=116.0),
+    "Plate Gauntlets": BaseItemDef(
+        "Plate Gauntlets", "Gloves", 45, req_str=32, req_dex=32, base_armour=64.0, base_evasion=58.0
+    ),
+    "Reefsteel Greaves": BaseItemDef("Reefsteel Greaves", "Boots", 45, req_str=60, base_armour=174.0),
+    "Covered Sabatons": BaseItemDef(
+        "Covered Sabatons", "Boots", 45, req_str=34, req_dex=34, base_armour=96.0, base_evasion=86.0
     ),
     "Champion Cuirass": BaseItemDef(
         "Champion Cuirass", "Body Armours", 58, req_str=92, base_armour=446.0, base_ms_pen=-5.0
@@ -1204,9 +1229,26 @@ def build_rare(
             anoint_name=anoint_name,
             tier=tier,
         )
-    affs = [make_affix(table, mname, vals) for mname, vals in affix_specs]
+    tbl_data = load_mod_table(table)
+    affs = []
+    ranges_and_vals: list[tuple[str, list[tuple[float, float]], tuple[float, ...]]] = []
+    for mname, vals in affix_specs:
+        raw_html = str((tbl_data.get(mname) or {}).get("str", ""))
+        eff_vals = rp.clamp_rare_affix_values(raw_html, vals, tier) if tier is not None else vals
+        aff = make_affix(table, mname, eff_vals)
+        affs.append(aff)
+        ranges_and_vals.append((mname, rp.parse_rare_mod_ranges(raw_html), tuple(aff.values)))
     if tier is not None:
-        errs = rp.validate_rare_tier_density([a.affix_tier for a in affs], tier, item_name=name)
+        exp_lines = [ln for a in affs for ln in a.text.split("\n") if ln.strip()]
+        errs = rp.validate_rare_item_policy(
+            tier,
+            slot=slot,
+            item_name=name,
+            explicit_lines=exp_lines,
+            affix_tiers=[a.affix_tier for a in affs],
+            affix_mod_count=len(affs),
+            affix_ranges_and_values=ranges_and_vals,
+        )
         if errs:
             raise ValueError("; ".join(errs))
     return finalize_item(
@@ -1233,13 +1275,13 @@ def build_rare(
 
 def make_greatsword(tier: str) -> LiteralItem:
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Tyrannical", (162,)),
             ("Tempered", (35, 58)),
             ("Emperor's", (70, 165)),
             ("of Battle", ()),
             ("of Ruin", (52,)),
-            ("of Berserking", (15,)),
         ]
         augs = ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
         name = "Sovereign Cleaver"
@@ -1259,12 +1301,12 @@ def make_greatsword(tier: str) -> LiteralItem:
 
 def make_flamberge(tier: str) -> LiteralItem:
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Tyrannical", (162,)),
             ("Tempered", (35, 58)),
             ("Emperor's", (70, 165)),
             ("of Battle", ()),
-            ("of Infamy", (24,)),
             ("of Ruin", (52,)),
         ]
         augs = ["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"]
@@ -1339,12 +1381,13 @@ def make_blood_price(tier: str, res_rune: str | None = None) -> LiteralItem:
 
 def make_body_armour(tier: str, need_str: bool = False) -> LiteralItem:
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         s_mods = [
-            ("of Immortality", (31.0,)),
+            ("of Immortality", (30.0,)),
             ("of the Leviathan", (29,)) if need_str else ("of Magma", (39,)),
-            ("of Exile", (23,)),
+            ("of Exile", (22,)),
         ]
-        specs = [("Rapturous", (212,)), ("Impenetrable", (104,)), ("Unmoving", (262,)), *s_mods]
+        specs = [("Rapturous", (210,)), ("Impregnable", (96,)), *s_mods]
         name = "Ironclad Cuirass"
     else:
         specs = [
@@ -1374,7 +1417,6 @@ def make_temporal_blade(tier: str, slot: str = "Weapon2") -> LiteralItem:
             ("Tempered", (25, 44)),
             ("Emperor's", (70, 165)),
             ("of Battle", ()),
-            ("of Infamy", (24,)),
             ("of Ruin", (52,)),
         ]
         augs = ["Greater Iron Rune (Weapon)"]
@@ -1394,18 +1436,19 @@ def make_temporal_blade(tier: str, slot: str = "Weapon2") -> LiteralItem:
 
 
 def make_gloves(tier: str, crit_suffix: bool = False) -> LiteralItem:
-    s3 = ("of Ruin", (32,)) if crit_suffix else ("of Mastery", (13,))
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
+        s3 = ("of Calamity", (28,)) if crit_suffix else ("of Mastery", (13,))
         specs = [
-            ("Virile", (136,)),
+            ("Virile", (135,)),
             ("Tempered", (13, 22)),
-            ("Girded", (88,)),
-            ("of Dueling", ()),
-            ("of the Lamprey", (8.8,)),
+            ("of Combat", ()),
+            ("of the Lamprey", (8.6,)),
             s3,
         ]
         name = "Vampire's Mitts"
     else:
+        s3 = ("of Ruin", (32,)) if crit_suffix else ("of Mastery", (13,))
         specs = [
             ("Virile", (138,)),
             ("Tempered", (15, 25)),
@@ -1440,13 +1483,13 @@ def make_boots(tier: str, birth_of_fury: bool = False) -> LiteralItem:
             augments=["Farrul's Rune of the Chase"],
         )
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Cheetah's", ()),
-            ("Virile", (136,)),
-            ("Girded", (88,)),
-            ("of the Ice", (40,)),
-            ("of the Lightning", (40,)),
-            ("of Exile", (23,)),
+            ("Virile", (135,)),
+            ("of the Ice", (39,)),
+            ("of the Lightning", (39,)),
+            ("of Exile", (22,)),
         ]
         name = "Strider's Greaves"
     else:
@@ -1485,10 +1528,10 @@ def make_amulet(
             anoint_name=anoint_name,
         )
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Virile", (130,)),
             ("Marchioness'", (44,)),
-            ("Girded", (41,)),
             ("of Dueling", ()),
             ("of Ruin", (32,)),
             ("of Ferocity", (32,)),
@@ -1518,15 +1561,15 @@ def make_amulet(
 
 
 def make_ring1(tier: str) -> LiteralItem:
-    """Amethyst Ring (+11% Chaos Res): Flat Phys, Flat Fire, Life, Phys Life Leech, Cold Res, Chaos Res."""
+    """Amethyst Ring (+11% Chaos Res): Flat Phys, Life, Phys Life Leech, Cold Res, Chaos Res."""
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Tempered", (13, 22)),
-            ("Blasting", (22, 34)),
             ("Rotund", (112,)),
-            ("of the Remora", (7.5,)),
-            ("of the Ice", (40,)),
-            ("of Exile", (23,)),
+            ("of the Locust", (6.7,)),
+            ("of the Ice", (39,)),
+            ("of Exile", (22,)),
         ]
         name = "Bloodband"
     else:
@@ -1545,18 +1588,18 @@ def make_ring1(tier: str) -> LiteralItem:
 def make_ring2(tier: str, attr_focus: str = "chaos", cold_instead_of_fire: bool = False) -> LiteralItem:
     """Amethyst Ring (+11% Chaos Res): guarantees >= 86% Blood Price Chaos Res & >= 120% raw Ele Res (-45% net)."""
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         s3 = (
-            ("of Exile", (23,))
+            ("of Exile", (22,))
             if attr_focus == "chaos"
             else (("of the Jaguar", (29,)) if attr_focus == "dex" else ("of the Leviathan", (29,)))
         )
-        res1 = ("of the Ice", (40,)) if cold_instead_of_fire else ("of Magma", (40,))
+        res1 = ("of the Ice", (39,)) if cold_instead_of_fire else ("of Magma", (39,))
         specs = [
             ("Tempered", (13, 22)),
-            ("Blasting", (22, 34)),
             ("Rotund", (112,)),
             res1,
-            ("of the Lightning", (40,)),
+            ("of the Lightning", (39,)),
             s3,
         ]
         name = "Stormforge Band"
@@ -1619,12 +1662,13 @@ def make_belt(tier: str, belt_kind: str = "rare", mb_preset: str = "crit_res") -
             )
         )
     if tier == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             ("Athlete's", (152,)),
-            ("Abating", (285,)),
-            ("of Tzteosh", (43,)),
-            ("of the Ice", (40,)),
-            ("of the Lightning", (40,)),
+            ("Abating", (282,)),
+            ("of Magma", (39,)),
+            ("of the Ice", (39,)),
+            ("of the Lightning", (39,)),
         ]
         name = "Titan's Clasp"
     else:

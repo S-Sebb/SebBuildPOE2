@@ -1,26 +1,40 @@
 {
   "name": "萬兵之主雙手劍 第 1 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/32357",
-  "description": "<rgb(255, 105, 105)>{清怪：}小怪直接放充能斬；大群先按住浴血之刃再接充能斬\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 裂地刺穿\n<orange>{注意：}14 等用風切突刺趕路；缺魔用普攻補刀，優先換高物理秒傷雙手劍",
+  "link": "https://poe.ninja/poe2/pob/3319a",
+  "description": "<rgb(255, 105, 105)>{清怪：}小怪直接放充能斬；大群先按住浴血之刃再接充能斬\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 貫地劍刃；滿 100 榮耀放戰爭之旗\n<orange>{注意：}14 等用風切突刺趕路；缺魔用普攻補刀，優先換高物理秒傷雙手劍",
   "ascendancy": "Duelist1",
   "passives": [
     {
-      "id": "projectiles19",
+      "id": "attack_speed2_",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles21_",
+      "id": "marauder_brute_notable1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity70",
+      "id": "armour5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "marauder_brute_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength27",
       "level_interval": [
         1,
         100
@@ -28,28 +42,51 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "melee23_",
+      "id": "strength86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
+    },
+    {
+      "id": "armour14",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack11",
+      "id": "strength32",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "armour35",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack10",
+      "id": "armour_and_evasion3",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "dexterity66",
+      "id": "melee55",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength31",
       "level_interval": [
         1,
         100
@@ -57,85 +94,47 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "attack7",
+      "id": "area_attacks28",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "projectiles28_",
+      "id": "attack_speed1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "melee37_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "melee24_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles4__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "duelist_mercenary_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles20",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dexterity30_",
+      "id": "strength24_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "dexterity29",
+      "id": "area_attacks22",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
-      "id": "dexterity69",
+      "id": "duelist_mercenary_notable1",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
-      "id": "dexterity28",
+      "id": "melee54",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
+      ]
     },
     {
       "id": "projectiles18",
@@ -147,12 +146,12 @@
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gems/SkillGemPerforate",
+      "id": "Metadata/Items/Gems/SkillGemBladePlunge",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{打王主力：}接在煉獄戰吼後打出流血鑽擊爆發。",
+      "additional_text": "<rgb(105, 220, 135)>{埋劍爆發：}插入地面生成裂縫並引爆充能埋劍。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
@@ -224,7 +223,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(105, 220, 135)>{打王賦能：}強化裂地刺穿並附加火焰傷害。",
+      "additional_text": "<rgb(105, 220, 135)>{打王賦能：}強化充能斬並附加火焰傷害。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gem/SupportGemTireless",
@@ -267,13 +266,28 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(255, 220, 110)>{30 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
-      "support_skills": []
+      "additional_text": "<rgb(255, 220, 110)>{30 精魂：}滿 100 榮耀插旗，+25% 更多攻擊傷害、提高 25% 攻擊速度、提高 50% 命中值。",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistence",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     },
     {
       "id": "Metadata/Items/Gem/SkillGemPlayerDefault2HSword",

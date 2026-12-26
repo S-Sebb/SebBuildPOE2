@@ -1,7 +1,7 @@
 // C++17 whole-loop combat accelerator for Invoker (`invoker/sim.py`).
-// Compiled on demand with -O3 -std=c++17 -shared -fPIC -ffp-contract=off -fno-builtin-pow.
+// Compiled on demand with -O3 -std=c++17 -shared -fPIC -ffp-contract=off -fno-fast-math -fno-builtin-pow.
 // Bit-exact with Python reference implementations (same operation order,
-// std::to_chars/from_chars round-half-to-even, host Python sum() semantics).
+// std::to_chars/from_chars round-half-to-even, host Python sum() & math.hypot() semantics).
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -58,6 +58,53 @@ inline double float_sum(It first, It last, Fn&& fn, bool compensated) noexcept {
 // (e.g. 0.9477 ** 2 == 0.8981352899999999 via libm pow vs 0.89813529 via x * x).
 inline double pow_small_int(double x, int n) noexcept {
     return std::pow(x, static_cast<double>(n));
+}
+
+inline void two_prod_dd(double a, double b, double& hi, double& lo) noexcept {
+    constexpr double SPLIT = 134217729.0;  // 2^27 + 1 (Veltkamp split; exact with -ffp-contract=off)
+    double ca = SPLIT * a;
+    double a_hi = ca - (ca - a);
+    double a_lo = a - a_hi;
+    double cb = SPLIT * b;
+    double b_hi = cb - (cb - b);
+    double b_lo = b - b_hi;
+    hi = a * b;
+    lo = ((a_hi * b_hi - hi) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo;
+}
+
+inline void two_sum_dd(double a, double b, double& s, double& e) noexcept {
+    s = a + b;
+    double v = s - a;
+    e = (a - (s - v)) + (b - v);
+}
+
+// Bit-exact replacement for std::hypot matching CPython 3.8+ `math.hypot(x, y)` (correctly-rounded
+// double-double Euclidean norm, independent of glibc/libm `hypot` 1-ULP differences across runners).
+inline double hypot_py(double x, double y) noexcept {
+    x = std::fabs(x);
+    y = std::fabs(y);
+    if (std::isinf(x) || std::isinf(y)) return INFINITY;
+    if (std::isnan(x) || std::isnan(y)) return NAN;
+    if (x < y) std::swap(x, y);
+    if (x == 0.0 || y == 0.0) return x;
+    int exp = 0;
+    double sx = std::frexp(x, &exp);
+    double sy = std::ldexp(y, -exp);
+    if (sy <= sx * 1e-17) return x;
+    double xx_hi, xx_lo, yy_hi, yy_lo;
+    two_prod_dd(sx, sx, xx_hi, xx_lo);
+    two_prod_dd(sy, sy, yy_hi, yy_lo);
+    double s_hi, s_lo;
+    two_sum_dd(xx_hi, yy_hi, s_hi, s_lo);
+    s_lo += xx_lo + yy_lo;
+    double t_hi, t_lo;
+    two_sum_dd(s_hi, s_lo, t_hi, t_lo);
+    double r = std::sqrt(t_hi);
+    double r2_hi, r2_lo;
+    two_prod_dd(r, r, r2_hi, r2_lo);
+    double rem = (t_hi - r2_hi) + (t_lo - r2_lo);
+    double dr = rem / (2.0 * r);
+    return std::ldexp(r + dr, exp);
 }
 
 inline double enemy_armour_red_cpp(double armour, double raw_hit, double max_dr = 0.75) noexcept {
@@ -1972,7 +2019,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     ail.shock_val = in->shock_val;
     ail.shock_dur_mult = (in->shock_dur_mult > 0.0) ? in->shock_dur_mult : 1.0;
     ail.shock_val_crit = (in->shock_val_crit > 0.0) ? in->shock_val_crit : in->shock_val;
-    ail.ignite_chance_mult = (in->ignite_chance_mult > 0.0) ? in->ignite_chance_mult : 1.0;
+    ail.ignite_chance_mult = (in->ignite_chance_mult >= 0.0) ? in->ignite_chance_mult : 1.0;
     ail.create_chilled_ground_on_freeze = in->create_chilled_ground_on_freeze != 0;
     ail.create_shocked_ground_on_shock = in->create_shocked_ground_on_shock != 0;
     ail.frozen_cold_taken_add = in->frozen_cold_taken_add;
@@ -2738,32 +2785,33 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         if (in_ss_flag && fb_until_t > t_start + 1e-9) {
             out->ss_fb_time += std::max(0.0, std::min(t_end, fb_until_t) - t_start);
         }
-        if (!ignite_dot_on) return;
         double ignited_dt = 0.0, ign_energy = 0.0;
-        eval_active_ignites_step_cpp(active_ignites, t_start, dt_s, ignited_dt, ign_energy);
-        if (ign_energy > 0.0) {
-            ail.prune(t_start);
-            double tm_dot = 1.0, h_d = 0.0, e_d = 0.0;
-            ail.taken_and_harness(t_start, tm_dot, h_d, e_d);
-            if (in->her_decl_active && t_start < her_decl_until - 1e-9) tm_dot += 0.10;
-            double dot_tm = tm_dot + 0.05 * cur_wither_stacks;
-            double ign_dmg = ign_energy * in->ignite_res_mult * dot_tm;
-            if (ign_dmg > 0.0) {
-                out->cum_dmg_from_0 += ign_dmg;
-                if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
-                    out->ttk_5m = round2_py(t_end);
-                }
-                if (out->ttk_22m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_uber) {
-                    out->ttk_22m = round2_py(t_end);
-                }
-                if (!in->empty_start && in_ecl && ecl_cycle_count == 1) {
-                    out->opener_ecl_dmg += ign_dmg;
-                }
-                if (in_ss_flag) {
-                    out->ss_dmg_ignite += ign_dmg;
-                    out->ss_dmg_tot += ign_dmg;
-                    if (in_ecl) out->ss_dmg_ecl += ign_dmg;
-                    else out->ss_dmg_norm += ign_dmg;
+        if (ignite_dot_on) {
+            eval_active_ignites_step_cpp(active_ignites, t_start, dt_s, ignited_dt, ign_energy);
+            if (ign_energy > 0.0) {
+                ail.prune(t_start);
+                double tm_dot = 1.0, h_d = 0.0, e_d = 0.0;
+                ail.taken_and_harness(t_start, tm_dot, h_d, e_d);
+                if (in->her_decl_active && t_start < her_decl_until - 1e-9) tm_dot += 0.10;
+                double dot_tm = tm_dot + 0.05 * cur_wither_stacks;
+                double ign_dmg = ign_energy * in->ignite_res_mult * dot_tm;
+                if (ign_dmg > 0.0) {
+                    out->cum_dmg_from_0 += ign_dmg;
+                    if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
+                        out->ttk_5m = round2_py(t_end);
+                    }
+                    if (out->ttk_22m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_uber) {
+                        out->ttk_22m = round2_py(t_end);
+                    }
+                    if (!in->empty_start && in_ecl && ecl_cycle_count == 1) {
+                        out->opener_ecl_dmg += ign_dmg;
+                    }
+                    if (in_ss_flag) {
+                        out->ss_dmg_ignite += ign_dmg;
+                        out->ss_dmg_tot += ign_dmg;
+                        if (in_ecl) out->ss_dmg_ecl += ign_dmg;
+                        else out->ss_dmg_norm += ign_dmg;
+                    }
                 }
             }
         }
@@ -3982,7 +4030,7 @@ static inline void dash_capsule_end_cpp(
 ) {
     double dx = tx - x0;
     double dy = ty - y0;
-    double d = std::hypot(dx, dy);
+    double d = hypot_py(dx, dy);
     if (d > 1e-9) {
         double dash_len = std::min(max_len_m, d + ext_m);
         double inv_d = dash_len / d;
@@ -4000,11 +4048,11 @@ static inline double point_to_segment_dist_cpp(
     double vx = bx - ax;
     double vy = by - ay;
     double len2 = vx * vx + vy * vy;
-    if (len2 <= 1e-12) return std::hypot(px - ax, py - ay);
+    if (len2 <= 1e-12) return hypot_py(px - ax, py - ay);
     double t = ((px - ax) * vx + (py - ay) * vy) / len2;
     if (t < 0.0) t = 0.0;
     else if (t > 1.0) t = 1.0;
-    return std::hypot(px - (ax + t * vx), py - (ay + t * vy));
+    return hypot_py(px - (ax + t * vx), py - (ay + t * vy));
 }
 
 struct CampEnemy {
@@ -4951,7 +4999,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                     for (int oi = 0; oi < n_tmpl; ++oi) {
                         if (oi == si || enemies[oi].hp <= 1e-9) continue;
                         auto& o = enemies[oi];
-                        if (std::hypot(o.x - enemies[si].x, o.y - enemies[si].y) <= in->r_grasp_c_m + 1e-9) {
+                        if (hypot_py(o.x - enemies[si].x, o.y - enemies[si].y) <= in->r_grasp_c_m + 1e-9) {
                             double eff_gh = (in->bon_has_exec2 && o.hp <= 0.35 * o.max_hp + 1e-9) ? (g_h * 1.50) : g_h;
                             apply_dmg(o, eff_gh, 3, in->bon_can_ail ? (g_c * eff_gh / std::max(1e-9, g_h)) : 0.0, in->camp_frz_mult * in->bon_frz_more_c);
                             if (o.engulfed && !o.grasp_exploded) {
@@ -4984,7 +5032,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                             for (int oi = 0; oi < n_tmpl; ++oi) {
                                 auto& o = enemies[oi];
                                 if (o.hp <= 1e-9) continue;
-                                if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoi_c_m + 1e-9) {
+                                if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoi_c_m + 1e-9) {
                                     ++out->ice_hits;
                                     if (!hit_any) { ++out->damaging_ice_explosions; hit_any = true; }
                                     apply_dmg(o, in->camp_hoi_hit, 4, 0.0, in->camp_frz_mult);
@@ -4998,7 +5046,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                         for (int oi = 0; oi < n_tmpl; ++oi) {
                             auto& o = enemies[oi];
                             if (o.hp <= 1e-9) continue;
-                            if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoa_c_m + 1e-9) {
+                            if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoa_c_m + 1e-9) {
                                 ++out->ash_hits;
                                 if (!hit_any) { ++out->damaging_ash_explosions; hit_any = true; }
                                 o.ignites.push_back({now_t, fire_base});
@@ -5036,7 +5084,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                         for (int oi = 0; oi < n_tmpl; ++oi) {
                             auto& o = enemies[oi];
                             if (o.hp <= 1e-9) continue;
-                            if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoc_c_m + 1e-9) {
+                            if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoc_c_m + 1e-9) {
                                 ++out->chayula_hits;
                                 if (!hit_any) { ++out->damaging_chayula_explosions; hit_any = true; }
                                 apply_dmg(o, hd, 4, 0.0, in->camp_frz_mult);
@@ -5052,7 +5100,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
             double best_hp = -1.0, best_nd = -1e30;
             for (int i = 0; i < n_tmpl; ++i) {
                 if (enemies[i].hp <= 1e-9) continue;
-                double nd = use_dist ? -std::hypot(enemies[i].x - px, enemies[i].y - py) : 0.0;
+                double nd = use_dist ? -hypot_py(enemies[i].x - px, enemies[i].y - py) : 0.0;
                 if (best < 0 || enemies[i].hp > best_hp || (use_dist && enemies[i].hp == best_hp && nd > best_nd)) {
                     best = i; best_hp = enemies[i].hp; best_nd = nd;
                 }
@@ -5067,7 +5115,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
             int ti = find_max_hp(true, px_p, py_p);
             if (ti < 0) break;
             for (int i = 0; i < n_tmpl; ++i) was_living[i] = (enemies[i].hp > 1e-9) ? 1 : 0;
-            double dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
+            double dist_to_tgt = hypot_py(enemies[ti].x - px_p, enemies[ti].y - py_p);
             if (!in_stealth_p && shroud_uses_p >= 1 && enemies[ti].hp > 2.0 * in->mon_life &&
                 m_p >= in->shroud_cost + (in->clear_mode == 1 ? in->bon_cost : in->sa_cost)) {
                 m_p -= in->shroud_cost;
@@ -5090,9 +5138,9 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                     int ti2 = find_max_hp(true, px_p, py_p);
                     if (ti2 < 0) break;
                     ti = ti2;
-                    dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
+                    dist_to_tgt = hypot_py(enemies[ti].x - px_p, enemies[ti].y - py_p);
                 } else {
-                    dist_to_tgt = std::hypot(enemies[ti].x - px_p, enemies[ti].y - py_p);
+                    dist_to_tgt = hypot_py(enemies[ti].x - px_p, enemies[ti].y - py_p);
                 }
                 for (int i = 0; i < n_tmpl; ++i) was_living[i] = (enemies[i].hp > 1e-9) ? 1 : 0;
             }
@@ -5134,7 +5182,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                     }
                     in_r.clear();
                     for (int i = 0; i < n_tmpl; ++i) {
-                        if (was_living[i] && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= rad_p + 1e-9) {
+                        if (was_living[i] && hypot_py(enemies[i].x - px_p, enemies[i].y - py_p) <= rad_p + 1e-9) {
                             in_r.push_back(i);
                         }
                     }
@@ -5176,7 +5224,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                                 ++out->paid[3];
                                 ee_ready_p = t_p + in->ee_cd_s;
                                 for (int i = 0; i < n_tmpl; ++i) {
-                                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_ee_c_m + 1e-9) {
+                                    if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_ee_c_m + 1e-9) {
                                         apply_dmg(enemies[i], p_cr * in->cl_ee_hit, 5, 0.0, in->camp_frz_mult);
                                     }
                                 }
@@ -5248,7 +5296,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                         }
                     } else {
                         for (int i = 0; i < n_tmpl; ++i) {
-                            if (was_living[i] && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_sa_c_m + 1e-9) {
+                            if (was_living[i] && hypot_py(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_sa_c_m + 1e-9) {
                                 in_r.push_back(i);
                             }
                         }
@@ -5273,7 +5321,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                         // the player's Final Strike target and dash line (no per-shade re-aiming at stragglers!).
                         double sh_dx_p = px_p - orig_x_p;
                         double sh_dy_p = py_p - orig_y_p;
-                        double sh_dist_p = std::hypot(sh_dx_p, sh_dy_p);
+                        double sh_dist_p = hypot_py(sh_dx_p, sh_dy_p);
                         double sh_sx_p = orig_x_p, sh_sy_p = orig_y_p;
                         if (sh_dist_p > 4.8) {
                             double sh_sc_p = 4.8 / sh_dist_p;
@@ -5323,7 +5371,7 @@ void inv_run_camp_pack_sim(const CampPackInput* in, CampPackOutput* out) {
                                 ++out->paid[3];
                                 ee_ready_p = t_p + in->ee_cd_s;
                                 for (int i = 0; i < n_tmpl; ++i) {
-                                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_ee_c_m + 1e-9) {
+                                    if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_p, enemies[i].y - py_p) <= in->r_ee_c_m + 1e-9) {
                                         apply_dmg(enemies[i], p_cr * in->cl_ee_hit, 5, 0.0, in->camp_frz_mult);
                                     }
                                 }
@@ -6147,7 +6195,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 if (in->shroud_blazing_crit && in->shroud_crit_p > 0.0) {
                     bool hit_any_sh = false;
                     for (int oi = 0; oi < n_tmpl; ++oi) {
-                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - px_cur, enemies[oi].y - (py_cur - 4.5)) <= 2.5 + 1e-9) {
+                        if (enemies[oi].hp > 1e-9 && hypot_py(enemies[oi].x - px_cur, enemies[oi].y - (py_cur - 4.5)) <= 2.5 + 1e-9) {
                             hit_any_sh = true;
                             break;
                         }
@@ -6349,7 +6397,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 for (int oi = 0; oi < n_tmpl; ++oi) {
                     auto& o = enemies[oi];
                     if (o.hp <= 1e-9) continue;
-                    if (std::hypot(o.x - px_cur, o.y - py_cur) <= in->volatile_shades_radius_m + 1e-9) {
+                    if (hypot_py(o.x - px_cur, o.y - py_cur) <= in->volatile_shades_radius_m + 1e-9) {
                         if (!hit_any) {
                             if (meas) ++out->volatile_shades_procs;
                             hit_any = true;
@@ -6401,7 +6449,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         for (int oi = 0; oi < n_tmpl && frags_hit < 3; ++oi) {
                             auto& o = enemies[oi];
                             if (o.hp <= 1e-9) continue;
-                            if (std::hypot(o.x - pf.x, o.y - pf.y) <= in->frozen_spite_radius_m + 1e-9) {
+                            if (hypot_py(o.x - pf.x, o.y - pf.y) <= in->frozen_spite_radius_m + 1e-9) {
                                 if (frags_hit == 0 && meas) ++out->frozen_spite_procs;
                                 ++frags_hit;
                                 apply_dmg(o, pf.dmg, 7, 0.0, in->cl_frz_mult_base);
@@ -6450,7 +6498,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     for (int oi = 0; oi < n_tmpl; ++oi) {
                         if (oi == si || enemies[oi].hp <= 1e-9) continue;
                         auto& o = enemies[oi];
-                        if (std::hypot(o.x - enemies[si].x, o.y - enemies[si].y) <= in->r_grasp_m + 1e-9) {
+                        if (hypot_py(o.x - enemies[si].x, o.y - enemies[si].y) <= in->r_grasp_m + 1e-9) {
                             double g_ex3 = ((in->bon_has_execute3 && in->player_low_life) ? 1.30 : 1.0)
                                          * ((in->bon_has_execute3 && o.hp <= 0.35 * o.max_hp + 1e-9) ? 1.30 : 1.0);
                             double g_ob = is_opening_blow(o) ? grasp_open_mult : 1.0;
@@ -6482,7 +6530,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             for (int oi = 0; oi < n_tmpl; ++oi) {
                                 auto& o = enemies[oi];
                                 if (o.hp <= 1e-9) continue;
-                                if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoi_m + 1e-9) {
+                                if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoi_m + 1e-9) {
                                     if (meas) {
                                         ++out->ice_hits;
                                         if (!hit_any) { ++out->damaging_ice_explosions; hit_any = true; }
@@ -6499,7 +6547,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         for (int oi = 0; oi < n_tmpl; ++oi) {
                             auto& o = enemies[oi];
                             if (o.hp <= 1e-9) continue;
-                            if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoa_m + 1e-9) {
+                            if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoa_m + 1e-9) {
                                 if (meas) {
                                     ++out->ash_hits;
                                     if (!hit_any) { ++out->damaging_ash_explosions; ++out->ash_explosions; hit_any = true; }
@@ -6518,7 +6566,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         for (int oi = 0; oi < n_tmpl; ++oi) {
                             auto& o = enemies[oi];
                             if (o.hp <= 1e-9) continue;
-                            if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hob_m + 1e-9) {
+                            if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hob_m + 1e-9) {
                                 if (meas) {
                                     ++out->blood_hits;
                                     if (!hit_any) { ++out->damaging_blood_explosions; ++out->blood_explosions; hit_any = true; }
@@ -6548,7 +6596,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         double best_d = 3.0 + 1e-9;
                         for (int oi = 0; oi < n_tmpl; ++oi) {
                             if (enemies[oi].hp <= 1e-9) continue;
-                            double d = std::hypot(enemies[oi].x - de.x, enemies[oi].y - de.y);
+                            double d = hypot_py(enemies[oi].x - de.x, enemies[oi].y - de.y);
                             if (d <= best_d) { best_d = d; best_n = oi; }
                         }
                         if (best_n >= 0) enemies[best_n].decay += cd * in->necrolyte_decay_spread;
@@ -6559,7 +6607,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     for (int oi = 0; oi < n_tmpl; ++oi) {
                         auto& o = enemies[oi];
                         if (o.hp <= 1e-9) continue;
-                        if (std::hypot(o.x - de.x, o.y - de.y) <= in->r_hoc_m + 1e-9) {
+                        if (hypot_py(o.x - de.x, o.y - de.y) <= in->r_hoc_m + 1e-9) {
                             if (meas) {
                                 ++out->chayula_hits;
                                 if (!hit_any) { ++out->damaging_chayula_explosions; hit_any = true; }
@@ -6587,7 +6635,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     for (int oi = 0; oi < n_tmpl; ++oi) {
                         auto& o = enemies[oi];
                         if (o.hp <= 1e-9) continue;
-                        if (std::hypot(o.x - de.x, o.y - de.y) <= in->trampletoe_radius_m + 1e-9) {
+                        if (hypot_py(o.x - de.x, o.y - de.y) <= in->trampletoe_radius_m + 1e-9) {
                             if (!hit_any) {
                                 if (meas) ++out->trampletoe_procs;
                                 hit_any = true;
@@ -6619,7 +6667,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
             double best_hp = -1.0, best_nd = -1e30;
             for (int i = 0; i < n_tmpl; ++i) {
                 if (enemies[i].hp <= 1e-9) continue;
-                double nd = use_dist ? -std::hypot(enemies[i].x - px, enemies[i].y - py) : 0.0;
+                double nd = use_dist ? -hypot_py(enemies[i].x - px, enemies[i].y - py) : 0.0;
                 if (best < 0 || enemies[i].hp > best_hp || (use_dist && enemies[i].hp == best_hp && nd > best_nd)) {
                     best = i; best_hp = enemies[i].hp; best_nd = nd;
                 }
@@ -6682,7 +6730,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         }
                         double ee_dmg_e = p_ee * ee_cl_h;
                         for (int i = 0; i < n_tmpl; ++i) {
-                            if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_ee_m + 1e-9) {
+                            if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_ee_m + 1e-9) {
                                 apply_dmg(enemies[i], ee_dmg_e * (is_opening_blow(enemies[i]) ? ee_open_mult : 1.0), 5, 0.0, in->cl_frz_mult_base, t_cur);
                             }
                         }
@@ -6703,7 +6751,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 double best_d = 1e18;
                 for (int i = 0; i < n_tmpl; ++i) {
                     if (enemies[i].hp > 1e-9) {
-                        double dd = std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur);
+                        double dd = hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur);
                         if (dd < best_d) { best_d = dd; cti = i; }
                     }
                 }
@@ -6719,7 +6767,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     }
                     double cx = enemies[cti].x, cy = enemies[cti].y;
                     for (int oi = 0; oi < n_tmpl; ++oi) {
-                        if (enemies[oi].hp > 1e-9 && std::hypot(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
+                        if (enemies[oi].hp > 1e-9 && hypot_py(enemies[oi].x - cx, enemies[oi].y - cy) <= in->meta_comet_radius_m + 1e-9) {
                             double before_hp = enemies[oi].hp;
                             apply_dmg(enemies[oi], in->meta_comet_clear_hit, 7, 0.0, in->cl_frz_mult_base);
                             if (meas) out->cap_meta_comet += before_hp - enemies[oi].hp;
@@ -6736,7 +6784,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
         while (attempts < in->max_pack_swings) {
             int ti = find_max_hp(true, px_cur, py_cur);
             if (ti < 0) break;
-            double dist_to_tgt = std::hypot(enemies[ti].x - px_cur, enemies[ti].y - py_cur);
+            double dist_to_tgt = hypot_py(enemies[ti].x - px_cur, enemies[ti].y - py_cur);
             if (!in_stealth_cl && dist_to_tgt > in->melee_reach_m) {
                 double step_dt = std::max(0.02, (dist_to_tgt - 0.90) / in->player_base_move_mps);
                 tick_ash(t_cur, t_cur + step_dt);
@@ -6782,15 +6830,17 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 int n_proj = is_amb ? in->wb_clear_n_proj_amb : in->wb_clear_n_proj_norm;
                 int in_rad = 0;
                 for (int i = 0; i < n_tmpl; ++i) {
-                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) ++in_rad;
+                    if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) ++in_rad;
                 }
-                double hits_per_mob = std::min(6.0, std::max(1.0, static_cast<double>(n_proj) / std::max(1, in_rad)));
+                double geo_per_mob = std::max(1.0, 0.075 * static_cast<double>(n_proj));
+                double cons_per_mob = std::max(1.0, static_cast<double>(n_proj) / std::max(1, in_rad));
+                double hits_per_mob = std::max(1.0, std::min(is_amb ? 4.0 : 2.5, std::min(geo_per_mob, cons_per_mob)));
                 int32_t wb_hits_int = static_cast<int32_t>(std::floor(hits_per_mob + 1e-9));
                 double h_tot = hits_per_mob * in->wb_clear_hit_1 * amb_dm;
                 if (pack_i == 2 && is_amb) { ambush_dmg_sample = h_tot; ambush_dark_sample = amb_dm; }
                 for (int i = 0; i < n_tmpl; ++i) {
                     if (enemies[i].hp <= 1e-9) continue;
-                    if (std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) {
+                    if (hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) {
                         if (in->wb_impales_per_hit > 0) {
                             enemies[i].impales = std::min(20, enemies[i].impales + wb_hits_int * in->wb_impales_per_hit);
                         }
@@ -6809,7 +6859,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         double wear_per_blade = 0.0;
                         for (int i = 0; i < n_tmpl; ++i) {
                             if (enemies[i].hp <= 1e-9) continue;
-                            if (std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_m + 1e-9) {
+                            if (hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_m + 1e-9) {
                                 if (in->ho_chayula_active && in->hoc_decay_per_hit > 0.0) {
                                     enemies[i].decay += bv_hits * in->hoc_decay_per_hit;
                                 }
@@ -6832,14 +6882,14 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 if (in->midnight_zenith_hit > 0.0) {
                     for (int i = 0; i < n_tmpl; ++i) {
-                        if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->midnight_zenith_r_m + 1e-9) {
+                        if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->midnight_zenith_r_m + 1e-9) {
                             apply_dmg(enemies[i], in->midnight_zenith_hit, 7, 0.0, in->cl_frz_mult_base);
                         }
                     }
                 }
                 resolve_gh(t_cur);
                 try_trigger_clear_comet(t_cur);
-                if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0) {
+                if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0 && in->hoc_wrath_clear_dt > 0.0) {
                     int n_dec = 0;
                     for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9 && enemies[i].decay > 1e-9) ++n_dec;
                     if (n_dec >= 2) {
@@ -6860,7 +6910,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                             bool hit_any = false;
                             for (int oi = 0; oi < n_tmpl; ++oi) {
                                 if (enemies[oi].hp <= 1e-9) continue;
-                                if (std::hypot(enemies[oi].x - enemies[i].x, enemies[oi].y - enemies[i].y) <= in->r_hoc_m + 1e-9) {
+                                if (hypot_py(enemies[oi].x - enemies[i].x, enemies[oi].y - enemies[i].y) <= in->r_hoc_m + 1e-9) {
                                     if (meas) {
                                         ++out->chayula_hits;
                                         if (!hit_any) { ++out->damaging_chayula_explosions; hit_any = true; }
@@ -6884,7 +6934,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 if (in->use_blade_vortex && in->bv_clear_hit_1 > 0.0 && in->bv_extract_dt > 0.0 && in->bv_impales_per_blade > 0 && static_cast<int32_t>(bv_blades_dur.size()) < 12) {
                     int32_t max_from_imp = 0;
                     for (int i = 0; i < n_tmpl; ++i) {
-                        if (enemies[i].impales >= in->bv_impales_per_blade && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
+                        if (enemies[i].impales >= in->bv_impales_per_blade && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
                             max_from_imp += enemies[i].impales / in->bv_impales_per_blade;
                         }
                     }
@@ -6897,7 +6947,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         if (spend_m(t_cur, pulse_cost)) {
                             int32_t rem_blades = n_chan;
                             for (int i = 0; i < n_tmpl && rem_blades > 0; ++i) {
-                                if (enemies[i].impales >= in->bv_impales_per_blade && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
+                                if (enemies[i].impales >= in->bv_impales_per_blade && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_bv_ext_m + 1e-9) {
                                     int32_t take_bl = std::min(rem_blades, enemies[i].impales / in->bv_impales_per_blade);
                                     enemies[i].impales -= take_bl * in->bv_impales_per_blade;
                                     rem_blades -= take_bl;
@@ -6991,7 +7041,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 in_r.clear();
                 for (int i = 0; i < n_tmpl; ++i) {
-                    if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= hit_rad + 1e-9) {
+                    if (enemies[i].hp > 1e-9 && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= hit_rad + 1e-9) {
                         in_r.push_back(i);
                     }
                 }
@@ -7008,12 +7058,12 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         int oa = in_r_mask[a] ? 1 : 0;
                         int ob = in_r_mask[b] ? 1 : 0;
                         if (oa != ob) return oa < ob;
-                        return std::hypot(enemies[a].x - px_cur, enemies[a].y - py_cur)
-                             < std::hypot(enemies[b].x - px_cur, enemies[b].y - py_cur);
+                        return hypot_py(enemies[a].x - px_cur, enemies[a].y - py_cur)
+                             < hypot_py(enemies[b].x - px_cur, enemies[b].y - py_cur);
                     });
                     std::vector<int> picked_anc;
                     for (int oi : others) {
-                        if (std::hypot(enemies[oi].x - px_cur, enemies[oi].y - py_cur) <= hit_rad + 2.5 + 1e-9) {
+                        if (hypot_py(enemies[oi].x - px_cur, enemies[oi].y - py_cur) <= hit_rad + 2.5 + 1e-9) {
                             picked_anc.push_back(oi);
                             if (picked_anc.size() >= 2) break;
                         }
@@ -7024,7 +7074,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         for (int ai : picked_anc) {
                             for (int oi = 0; oi < n_tmpl; ++oi) {
                                 if (oi == ti || enemies[oi].hp <= 1e-9 || seen_anc[oi]) continue;
-                                double d_ae = std::hypot(enemies[oi].x - enemies[ai].x, enemies[oi].y - enemies[ai].y);
+                                double d_ae = hypot_py(enemies[oi].x - enemies[ai].x, enemies[oi].y - enemies[ai].y);
                                 if (d_ae <= hit_rad + 1e-9) {
                                     seen_anc[oi] = true;
                                     anc_r.push_back({oi, d_ae <= 2.0 + 1e-9});
@@ -7107,7 +7157,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                         }
                     }
                 };
-                for (int ei : in_r) apply_bon_target(ei, 1.0, std::hypot(enemies[ei].x - px_cur, enemies[ei].y - py_cur) <= 2.0 + 1e-9);
+                for (int ei : in_r) apply_bon_target(ei, 1.0, hypot_py(enemies[ei].x - px_cur, enemies[ei].y - py_cur) <= 2.0 + 1e-9);
                 for (const auto& ap : anc_r) apply_bon_target(ap.first, 0.50, ap.second);
                 fire_hot_bolts(n_hits);
                 double p_any_c_bon = 1.0 - pow_small_int(1.0 - in->clear_hit_chance * p_sw_pc, n_hits);
@@ -7227,7 +7277,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     double r_lim = in->r_sa_m + 1e-9;
                     for (int i = 0; i < n_tmpl; ++i) {
                         if (enemies[i].hp > 1e-9 && std::fabs(enemies[i].x - px_cur) <= r_lim && std::fabs(enemies[i].y - py_cur) <= r_lim
-                            && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= r_lim) {
+                            && hypot_py(enemies[i].x - px_cur, enemies[i].y - py_cur) <= r_lim) {
                             in_r.push_back(i);
                         }
                     }
@@ -7247,7 +7297,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     auto& e = enemies[ei];
                     bool sa_in_2m = is_amb
                         ? (point_to_segment_dist_cpp(e.x, e.y, orig_x, orig_y, bx, by) <= 2.0 + 1e-9)
-                        : (std::hypot(e.x - px_cur, e.y - py_cur) <= 2.0 + 1e-9);
+                        : (hypot_py(e.x - px_cur, e.y - py_cur) <= 2.0 + 1e-9);
                     double sa_dm = sa_in_2m ? sa_2m_m : 1.0;
                     for (int hi = 0; hi < n_hits; ++hi) {
                         if (e.hp <= 1e-9) break;
@@ -7337,7 +7387,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                     // the player's Final Strike target (`tgt`) and dash line (no per-shade re-aiming at stragglers!).
                     double sh_dx = px_cur - orig_x;
                     double sh_dy = py_cur - orig_y;
-                    double sh_dist = std::hypot(sh_dx, sh_dy);
+                    double sh_dist = hypot_py(sh_dx, sh_dy);
                     double sh_sx = orig_x, sh_sy = orig_y;
                     if (sh_dist > 4.8) {
                         double sh_sc = 4.8 / sh_dist;

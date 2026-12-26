@@ -500,7 +500,15 @@ def _load_combat_accel() -> ctypes.CDLL | None:
 
                 target_dir = default_scratch_dir() / "cache" / "bin"
                 target_dir.mkdir(parents=True, exist_ok=True)
-                compile_flags = ["-O3", "-std=c++17", "-shared", "-fPIC", "-ffp-contract=off", "-fno-builtin-pow"]
+                compile_flags = [
+                    "-O3",
+                    "-std=c++17",
+                    "-shared",
+                    "-fPIC",
+                    "-ffp-contract=off",
+                    "-fno-fast-math",
+                    "-fno-builtin-pow",
+                ]
                 digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
                 so_path = target_dir / f"invoker_combat_accel_{digest}.so"
                 if not so_path.is_file():

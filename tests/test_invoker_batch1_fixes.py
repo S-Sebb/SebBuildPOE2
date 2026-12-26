@@ -65,7 +65,8 @@ def test_hinekora_never_double_counts_stellar_implicit_and_mid_str_is_legal():
         assert hin.computed_global.get("dex", 0.0) == 6.0
         assert hin.computed_global.get("int", 0.0) == 6.0
 
-    # Invoker Mid must meet 40 Str even before Stellar Amulet's +6 implicit (7 base + 33 belt = 40 >= 40)
+    # Mid generic survival rares assume zero rare attribute suffixes (only Hinekora's +6 Stellar implicit),
+    # while the shipped Mid build satisfies all Str requirements via passive tree travel nodes + Act 4 tattoo.
     mid_its = v7it.build_v7_dagger_loadout(
         "mid", body_mode="rare_garb", helm_mode="rare_tiara", use_hinekora=True, weapon_style="triple_ele"
     )
@@ -73,8 +74,14 @@ def test_hinekora_never_double_counts_stellar_implicit_and_mid_str_is_legal():
     hin_mid = next(it for it in mid_its if it.name == "Hinekora's Sight")
     mid_str_with_hin = v10.BASE_STR + int(mid_agg["global"].get("str", 0.0))
     mid_str_no_hin = mid_str_with_hin - int(hin_mid.computed_global.get("str", 0.0))
-    assert mid_str_no_hin >= 40, f"Mid pre-amulet Str shortfall: {mid_str_no_hin} < 40"
-    assert mid_str_with_hin >= 46
+    assert mid_str_no_hin == v10.BASE_STR, f"Mid generic rares must not assume rare Str: got {mid_str_no_hin}"
+    assert mid_str_with_hin == v10.BASE_STR + 6
+
+    mid_shipped = _v8_nested()["mid"]
+    assert mid_shipped["attrs"]["req_s"] > 0
+    assert mid_shipped["attrs"]["str"] >= mid_shipped["attrs"]["req_s"], (
+        f"Shipped Mid Str shortfall: {mid_shipped['attrs']['str']} < {mid_shipped['attrs']['req_s']}"
+    )
 
 
 def test_early_kamasan_tiara_and_all_10_stages_zero_self_equip_gaps():
@@ -235,17 +242,13 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
     assert r["offense"]["freeze_buildup_inc"] == pytest.approx(exp_frz)
     assert r["offense"]["shock_chance_inc"] == pytest.approx(exp_shk)
 
-    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out (scale poise so Mid isn't freeze-capped)
-    from sebbuild_poe2.core import mechanics as _mech_frz
-
+    # Confirm Freeze Buildup actually increases boss freezes when enabled vs zeroed out at real Lv82 Pinnacle poise.
     mn = [n for n in v8["mid"]["nodes"] if n != "34473"]
-    for fnid in ("53149", "32683"):
+    for fnid in ("53149", "32683", "144", "61246", "64213"):
         if fnid not in mn:
             mn.append(fnid)
-    orig_poise = _mech_frz.MONSTER_POISE_THRESHOLD_TABLE
     saved = {k: dict(v7sim.V7_NODE_STATS[k]) for k in ("144", "61246", "64213", "53149", "32683")}
     try:
-        _mech_frz.MONSTER_POISE_THRESHOLD_TABLE = tuple(x * 10 for x in orig_poise)
         r_mid_frz = v7sim.eval_v7_build(mn, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
         for k in saved:
             v7sim.V7_NODE_STATS[k]["freeze_buildup_inc"] = 0.0
@@ -253,7 +256,6 @@ def test_freeze_buildup_shock_chance_and_first_principle_parsing():
         assert r_mid_frz is not None and r_no_frz is not None
         assert r_mid_frz["offense"]["freezes_ss"] > r_no_frz["offense"]["freezes_ss"]
     finally:
-        _mech_frz.MONSTER_POISE_THRESHOLD_TABLE = orig_poise
         for k, orig in saved.items():
             v7sim.V7_NODE_STATS[k] = orig
 
@@ -410,11 +412,12 @@ def test_honest_ailment_and_unbound_fury_math():
         "v8_eff2_cc2_ea2_rapid2_ib2",
         detailed=True,
     )
+    late_no_wd = [n for n in v8["late"]["nodes"] if n != "59451"]
     r_late = v7sim.eval_v7_build(
-        v8["late"]["nodes"], "v8_ele_honed", "late", "v8_late_eff2_cc2_vorana_ea2_rapid2", detailed=True
+        late_no_wd, "v8_ele_honed", "late", "v8_late_eff2_cc2_vorana_ea2_rapid2", detailed=True
     )
     r_chase = v7sim.eval_v7_build(
-        v8["late"]["nodes"],
+        late_no_wd,
         "v8_ele_honed",
         "chase",
         "v8_late_eff2_cc2_vorana_ea2_rapid2",

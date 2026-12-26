@@ -405,20 +405,41 @@ def test_saved_damage_optimum_ref_local_optimum_and_head_to_head_evidence() -> N
         assert not (
             all_fun_tokens & {"unbound_avatar", "mageblood", "archon_of_chayula", "into_the_breach", "hollow_focus"}
         )
-        assert h2h.get("invoker_perma_eclipse") is not None
+        assert "invoker_perma_eclipse" in h2h
         assert h2h.get("invoker_standard_eclipse") is not None
+        assert h2h.get("acolyte_of_decay") is not None
+        assert h2h.get("whirling_blades_clear") is not None
+        assert h2h.get("blade_vortex") is not None
         if tier == "chase":
-            assert h2h.get("acolyte_of_decay") is not None
+            # Under Late's 5x T2 rare policy + 25D cap + >=50% clear mana floor, Invoker Perma-Eclipse has no legal
+            # Late candidate; Chase (6-mod rares + Lavianga) populates both Perma-Eclipse and Legacy of Winter's Bite.
+            assert h2h.get("invoker_perma_eclipse") is not None
             assert h2h.get("legacy_winters_bite") is not None
-        # Verify saved boss/clear reference champions match or beat all single-node legal tree swaps
+        # Verify saved reference champions match or beat all single-node legal tree swaps:
+        # - When build_feasible_damage_ref used a unified 35/30/35 optimum (champ_recs[0] == champ_recs[1]),
+        #   no single-node swap may beat the champion's unified 35/30/35 objective.
+        # - When specialist boss/clear champions are distinct, neither may be beaten on its own axis.
         champ_recs = ref_d.get("champion_recs") or []
         assert len(champ_recs) == 2
         boss_ref = float(ref_d["boss_dps"])
         clear_ref = float(ref_d["clear_dps"])
-        for champ_rec, ref_val, is_boss in (
-            (champ_recs[0], boss_ref, True),
-            (champ_recs[1], clear_ref, False),
-        ):
+        is_unified_ref = champ_recs[0] == champ_recs[1]
+        checks = (
+            [(champ_recs[0], None, True)]
+            if is_unified_ref
+            else [(champ_recs[0], boss_ref, True), (champ_recs[1], clear_ref, False)]
+        )
+        for champ_rec, ref_val, is_boss in checks:
+            base_unified = None
+            if is_unified_ref:
+                n0, kw0 = opt._canonical_endgame_eval_kwargs(champ_rec, tier, detailed=True)
+                r0 = sim.eval_v7_build(n0, **kw0)
+                assert r0 is not None
+                base_unified = fc.compute_unified_endgame_objective(
+                    r0["offense"]["sustained_boss_dps"],
+                    r0["clearing"]["clear_dps"],
+                    r0["clearing"]["expedition_clear_dps"],
+                )
             # Spot-check a deterministic sample of legal single-node swaps (incl. non-articulation cycle nodes & 4552->49320)
             moves = fcs._tree_swap_moves(champ_rec, include_cycle_nodes=True)
             sample = [m for m in moves if m[1] == "tree_4552_49320"] + moves[:: max(1, len(moves) // 25)]
@@ -438,7 +459,19 @@ def test_saved_damage_optimum_ref_local_optimum_and_head_to_head_evidence() -> N
                     aud = builder.audit_stage_budget_from_record("late", trial, res_stage=r)
                     if not aud.get("passes_whole_build_budget_gate"):
                         continue
-                val = r["offense"]["sustained_boss_dps"] if is_boss else r["clearing"]["clear_dps"]
-                assert val <= ref_val * 1.005, (
-                    f"{tier} {'boss' if is_boss else 'clear'} ref {ref_val:.0f} beaten by legal swap {patch}: {val:.0f}"
-                )
+                if is_unified_ref:
+                    assert base_unified is not None
+                    u_val = fc.compute_unified_endgame_objective(
+                        r["offense"]["sustained_boss_dps"],
+                        r["clearing"]["clear_dps"],
+                        r["clearing"]["expedition_clear_dps"],
+                    )
+                    assert u_val <= base_unified * 1.005, (
+                        f"{tier} unified ref {base_unified:.4f} beaten by legal swap {patch}: {u_val:.4f}"
+                    )
+                else:
+                    assert ref_val is not None
+                    val = r["offense"]["sustained_boss_dps"] if is_boss else r["clearing"]["clear_dps"]
+                    assert val <= ref_val * 1.005, (
+                        f"{tier} {'boss' if is_boss else 'clear'} ref {ref_val:.0f} beaten by legal swap {patch}: {val:.0f}"
+                    )

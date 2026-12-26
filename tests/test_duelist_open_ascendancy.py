@@ -443,6 +443,9 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         defensive_style="none",
         spirit_preset="wb_berserk_vit2",
         heralds=[],
+        manual_actions={
+            "rotation_flags": {**(p_late.get("manual_actions") or {}).get("rotation_flags", {}), "use_icry": True}
+        },
     )
     assert r_ez["offense"]["std"]["steady_state_dps"] > r_ka["offense"]["std"]["steady_state_dps"]
 
@@ -463,6 +466,9 @@ def test_cyclone_dw_mitigates_hands_independently_and_ezomyte_curse_and_cold_lee
         spirit_preset="wb_berserk_vit2",
         heralds=[],
         squire_skills=[],
+        manual_actions={
+            "rotation_flags": {**(p_late.get("manual_actions") or {}).get("rotation_flags", {}), "use_icry": True}
+        },
     )
     assert r_ka["duelist_mechanics"]["squire_auto_warcry_mark"] is True
     assert r_sq_off["duelist_mechanics"]["squire_auto_warcry_mark"] is False
@@ -942,6 +948,9 @@ def test_r2_squire_icry_no_player_empowerment_and_sig(saved_maa_results: dict) -
         "disconnected_nodes": sorted(disc, key=int),
         "weapon_set_1_nodes": [],
         "weapon_set_2_nodes": [],
+        "manual_actions": {
+            "rotation_flags": {**(p_late.get("manual_actions") or {}).get("rotation_flags", {}), "use_icry": True}
+        },
     }
     with pytest.raises(ValueError, match="not supported for Summon Squire"):
         _replay_quick("late", p_late, **common, squire_skills=["Worldcutter"])
@@ -1113,7 +1122,7 @@ def test_r2_mixed_dw_local_no_phys_and_per_hand_leech(saved_maa_results: dict) -
                 it,
                 computed_global={
                     **{k: v for k, v in it.computed_global.items() if k != "phys_life_leech"},
-                    "dex": it.computed_global.get("dex", 0.0) + 40.0,
+                    "dex": it.computed_global.get("dex", 0.0) + 55.0,
                     "int": it.computed_global.get("int", 0.0) + 20.0,
                 },
             )

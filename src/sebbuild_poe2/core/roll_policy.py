@@ -3,11 +3,19 @@ User-confirmed publishing roll-realism policy shared by every SebBuildPOE2 build
 
 Published stages must assume gear a real player can buy or craft at that tier — never perfect rolls:
 
-* Rare items (affix tiers, 1 = T1):
-    Early  T3/T4 — zero T1, at most one T2
-    Mid    T2/T3 — at most one T1
-    Late   T2/T3 — at most one T1
-    Chase  at most TWO T1 affixes per item (never 6/6 T1)
+* Rare items (affix count, tiers [1 = T1], within-tier numeric rolls, and generic-only early stages):
+    Campaign (Act 1-6): generic survival rares only (<= 3 mods: Life / local Armour-EV-ES / Boots MS / flat Mana)
+        + simple 2-mod generic damage weapon (zero assumed attributes, zero Ele/Chaos Res suffixes, zero mana/life
+        leech or mana regen, zero +skill levels, zero crit/AS/acc/spirit/flat-dmg on non-weapons); within-tier
+        rolls capped at <= 0.50.
+    Early  (Lv75): generic survival rares only (<= 3 mods, 0 T1, <=1 T2, rest T3/T4) + simple 2-mod damage weapon;
+        zero build-specific rare mods or Ele/Chaos Res suffixes assumed; within-tier rolls capped at <= 0.55.
+    Mid    (Lv85): generic survival rares only (<= 3 mods, 0 T1, <=2 T2, rest T3) + simple 3-mod damage weapon;
+        zero build-specific rare mods or Ele/Chaos Res suffixes assumed; within-tier rolls capped at <= 0.60.
+    Late   (Lv95): build-specific rare mods allowed, strictly <= 5 mods per rare, 0 T1 (all T2 or lower);
+        within-tier rolls capped at <= 0.70. Hard 75% Elemental & Chaos Resistance gates strictly enforced.
+    Chase  (Lv98): <= 6 mods per rare, at most TWO T1 affixes per item (never 6/6 T1); unchanged rolls.
+        Hard 75% Elemental & Chaos Resistance gates strictly enforced.
 * Uniques & desecrated / Time-Lost jewels (continuous numeric rolls):
     normalized roll position `(v - lo) / (hi - lo)` capped at Early 0.55 / Mid 0.60 / Late 0.70 / Chase 0.80;
     discrete rolls with only two possible values (e.g. `2-3%` Attack Speed) are exempt from the per-roll cap, but an
@@ -22,6 +30,7 @@ Published stages must assume gear a real player can buy or craft at that tier �
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -29,6 +38,7 @@ from dataclasses import dataclass
 from sebbuild_poe2.core import jewel_engine as je
 
 TIERS: tuple[str, ...] = ("early", "mid", "late", "chase")
+RARE_POLICY_TIERS: tuple[str, ...] = ("campaign", "early", "mid", "late", "chase")
 
 #: Earliest campaign act where passive-tree jewel sockets & jewels are allowed (Act 1 = 0 jewel sockets).
 CAMPAIGN_JEWEL_MIN_ACT: int = 2
@@ -39,12 +49,78 @@ EARLY_JEWEL_MAX_MODS: int = 2
 #: Campaign jewel tiers accepted by `validate_jewel_roll_realism`.
 CAMPAIGN_JEWEL_TIERS: tuple[str, ...] = ("campaign", "act2", "act3", "act4", "act5", "act6")
 
+#: Priority-1 PoE2 1.0 maximum Area Level per Campaign Act (`poe2db.tw`: Act 1 Ogham 1-15, Act 2 Vastiri 16-31,
+#: Act 3 Vaal Jungle 33-45, Act 4 Karui Islands 46-53, Act 5 Oriath 54-60, Act 6 Dreams & Beast 61-64).
+#: No campaign stage may equip or recommend a base item whose `req_lv` exceeds its Act's maximum area level!
+CAMPAIGN_ACT_MAX_AREA_LEVEL: dict[int, int] = {1: 15, 2: 31, 3: 45, 4: 53, 5: 60, 6: 64}
+
 #: Max normalized roll position for continuous unique / jewel rolls.
 UNIQUE_ROLL_POSITION_CAP: dict[str, float] = {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80}
 
-#: Rare affix tier density limits per item.
-RARE_MAX_T1: dict[str, int] = {"early": 0, "mid": 1, "late": 1, "chase": 2}
-RARE_MAX_T2: dict[str, int | None] = {"early": 1, "mid": None, "late": None, "chase": None}
+#: Max normalized within-tier roll position for rare affixes (`None` = unchanged on Chase).
+RARE_ROLL_POSITION_CAP: dict[str, float | None] = {
+    "campaign": 0.50,
+    "early": 0.55,
+    "mid": 0.60,
+    "late": 0.70,
+    "chase": None,
+}
+
+#: Rare affix tier density limits per item (1 = T1). Late is strictly 0 T1 (5x T2 max); Chase <= 2 T1.
+RARE_MAX_T1: dict[str, int] = {"campaign": 0, "early": 0, "mid": 0, "late": 0, "chase": 2}
+RARE_MAX_T2: dict[str, int | None] = {"campaign": 0, "early": 1, "mid": 2, "late": None, "chase": None}
+
+#: Max explicit affix count per rare item (non-jewel).
+RARE_MAX_MODS: dict[str, int] = {"campaign": 3, "early": 3, "mid": 3, "late": 5, "chase": 6}
+#: Max explicit affix count per rare weapon (Campaign & Early = 2 generic dmg mods; Mid = 3; Late = 5; Chase = 6).
+RARE_WEAPON_MAX_MODS: dict[str, int] = {"campaign": 2, "early": 2, "mid": 3, "late": 5, "chase": 6}
+
+#: Tiers where rares MUST NOT assume build-specific / guide-specific mods (generic survival + simple weapon only).
+GENERIC_ONLY_RARE_TIERS: frozenset[str] = frozenset({"campaign", "early", "mid"})
+
+#: Explicit line patterns forbidden on ALL rare slots (including weapons) in Campaign / Early / Mid.
+_FORBIDDEN_GENERIC_RARE_ALL_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("attribute", re.compile(r"\bto\s+(?:strength|dexterity|intelligence|all\s+attributes)\b", re.IGNORECASE)),
+    ("resistance", re.compile(r"\bto\s+(?:fire|cold|lightning|chaos|all\s+elemental)\s+resistance", re.IGNORECASE)),
+    ("mana_regen", re.compile(r"\bmana\s+regeneration\b", re.IGNORECASE)),
+    ("leech", re.compile(r"\bleech(?:es)?\b.*\bas\s+(?:life|mana)\b", re.IGNORECASE)),
+    ("mana_on_kill", re.compile(r"\bmana\s+per\s+enemy\s+killed\b", re.IGNORECASE)),
+    ("skill_level", re.compile(r"\bto\s+level\s+of\s+all\b", re.IGNORECASE)),
+    ("crit", re.compile(r"\bcritical\s+(?:hit\s+chance|damage\s+bonus)\b", re.IGNORECASE)),
+    ("attack_speed", re.compile(r"\bincreased\s+attack\s+speed\b", re.IGNORECASE)),
+    ("accuracy", re.compile(r"\baccuracy\s+rating\b", re.IGNORECASE)),
+    ("spirit", re.compile(r"\bto\s+spirit\b", re.IGNORECASE)),
+)
+#: Additional explicit line patterns forbidden on NON-weapon rares in Campaign / Early / Mid.
+_FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("flat_attack_damage", re.compile(r"\badds\b.*\bdamage\s+to\s+attacks\b", re.IGNORECASE)),
+)
+#: Strict survival allowlist for NON-weapon explicit lines in Campaign / Early / Mid
+#: (Life, Mana, Energy Shield, Armour, Evasion, Life Regen; Movement Speed allowed on Boots only).
+_ALLOWED_GENERIC_RARE_NON_WEAPON_RE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\+?\d+(?:\.\d+)?\s+to\s+maximum\s+(?:life|mana|energy\s+shield)$", re.IGNORECASE),
+    re.compile(r"^\+?\d+(?:\.\d+)?\s+to\s+(?:armour|evasion(?:\s+rating)?)$", re.IGNORECASE),
+    re.compile(
+        r"^\d+(?:\.\d+)?%\s+increased\s+(?:maximum\s+(?:life|mana|energy\s+shield)|"
+        r"(?:armour|evasion(?:\s+rating)?|energy\s+shield)"
+        r"(?:\s*(?:,|and)\s*(?:armour|evasion(?:\s+rating)?|energy\s+shield))*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\d+(?:\.\d+)?\s+life\s+regeneration\s+per\s+second$", re.IGNORECASE),
+)
+_ALLOWED_GENERIC_RARE_BOOTS_MS_RE = re.compile(r"^\d+(?:\.\d+)?%\s+increased\s+movement\s+speed$", re.IGNORECASE)
+#: Strict generic damage allowlist for WEAPON explicit lines in Campaign / Early / Mid
+#: (local % increased Physical Damage and local flat Physical / Fire / Cold / Lightning Damage only).
+_ALLOWED_GENERIC_RARE_WEAPON_RE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\d+(?:\.\d+)?%\s+increased\s+physical\s+damage$", re.IGNORECASE),
+    re.compile(
+        r"^adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:physical|fire|cold|lightning)\s+damage$",
+        re.IGNORECASE,
+    ),
+)
+_BOOTS_SLOTS: frozenset[str] = frozenset({"Boots", "Boots1", "Boots2"})
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_RANGE_RE = re.compile(r"\((\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\)")
 
 #: Absolute caps on specific named rolls (`(item, roll) -> tier -> max value`).
 TIME_LOST_EFFECT_CAP: dict[str, float] = {"early": 20.0, "mid": 20.0, "late": 20.0, "chase": 22.0}
@@ -293,9 +369,56 @@ def validate_prism_of_belief(level_bonus: int, tier: str) -> list[str]:
     return []
 
 
+def _rare_tier(tier: str) -> str:
+    raw = str(tier).strip().lower()
+    if raw in RARE_POLICY_TIERS:
+        return raw
+    if _parse_campaign_jewel_tier(raw) is not None:
+        return "campaign"
+    raise KeyError(f"Unknown rare policy tier {tier!r}; expected one of {RARE_POLICY_TIERS}")
+
+
+def parse_rare_mod_ranges(raw_mod_html: str) -> list[tuple[float, float]]:
+    """Extract all numeric ``(lo, hi)`` roll ranges from a PoE2DB ``mods_json`` ``str`` entry."""
+    clean = _HTML_TAG_RE.sub("", str(raw_mod_html or ""))
+    return [(float(lo), float(hi)) for lo, hi in _RANGE_RE.findall(clean)]
+
+
+def clamp_rare_affix_values(
+    raw_mod_html: str,
+    values: Sequence[float],
+    tier: str,
+) -> tuple[float, ...]:
+    """Clamp rare affix numeric values to `RARE_ROLL_POSITION_CAP[tier]` (leaves Chase unchanged)."""
+    t = _rare_tier(tier)
+    cap = RARE_ROLL_POSITION_CAP.get(t)
+    if cap is None or not values:
+        return tuple(float(v) for v in values)
+    ranges = parse_rare_mod_ranges(raw_mod_html)
+    if not ranges:
+        return tuple(float(v) for v in values)
+    out: list[float] = []
+    for idx, v_raw in enumerate(values):
+        v = float(v_raw)
+        if idx < len(ranges):
+            lo, hi = min(ranges[idx][0], ranges[idx][1]), max(ranges[idx][0], ranges[idx][1])
+            if hi > lo + _EPS:
+                step = _infer_roll_step(lo, hi, v)
+                possible = round((hi - lo) / step) + 1
+                if possible > 2:
+                    max_allowed_raw = lo + (hi - lo) * cap
+                    # Floor onto the valid discrete grid `lo + k * step` so position <= cap strictly!
+                    k_max = math.floor((max_allowed_raw - lo) / step + 1e-9)
+                    max_allowed = round(lo + max(0, k_max) * step, 6)
+                    if v > max_allowed + _EPS:
+                        v = max_allowed
+        out.append(v)
+    return tuple(out)
+
+
 def validate_rare_tier_density(affix_tiers: Sequence[int], tier: str, *, item_name: str = "Rare item") -> list[str]:
     """Validate a rare item's affix tiers (1 = T1) against the tier's density policy."""
-    t = _tier(tier)
+    t = _rare_tier(tier)
     errors: list[str] = []
     n_t1 = sum(1 for x in affix_tiers if int(x) == 1)
     n_t2 = sum(1 for x in affix_tiers if int(x) == 2)
@@ -306,6 +429,90 @@ def validate_rare_tier_density(affix_tiers: Sequence[int], tier: str, *, item_na
     max_t2 = RARE_MAX_T2[t]
     if max_t2 is not None and n_t2 > max_t2:
         errors.append(f"{item_name}: {n_t2} T2 affixes exceeds {t} max {max_t2}")
+    return errors
+
+
+def validate_rare_item_policy(
+    tier: str,
+    *,
+    slot: str,
+    item_name: str,
+    explicit_lines: Sequence[str],
+    affix_tiers: Sequence[int] = (),
+    affix_mod_count: int | None = None,
+    affix_ranges_and_values: Sequence[tuple[str, Sequence[tuple[float, float]], Sequence[float]]] = (),
+) -> list[str]:
+    """Unified rare item policy validator shared identically by Monk and Master at Arms across all 10 stages.
+
+    Enforces:
+    1. Max explicit mod count (`RARE_WEAPON_MAX_MODS` for weapons, `RARE_MAX_MODS` for armour/jewellery).
+    2. Affix tier density (`RARE_MAX_T1`, `RARE_MAX_T2`; skipped on campaign where ilvl caps apply).
+    3. Within-tier numeric roll cap (`RARE_ROLL_POSITION_CAP`: 0.50 campaign / 0.55 early / 0.60 mid / 0.70 late).
+    4. Generic-only rare mod rule on `campaign`, `early`, and `mid` (zero build-specific dependency mods).
+    """
+    if str(slot).startswith("Jewel"):
+        return []
+    t = _rare_tier(tier)
+    is_weapon = str(slot) in ("Weapon1", "Offhand1", "Weapon2", "Offhand2")
+    errors: list[str] = []
+
+    n_mods = len(affix_tiers) if affix_mod_count is None else int(affix_mod_count)
+    if n_mods == 0 and explicit_lines:
+        n_mods = len(explicit_lines)
+    max_mods = RARE_WEAPON_MAX_MODS[t] if is_weapon else RARE_MAX_MODS[t]
+    if n_mods > max_mods:
+        errors.append(f"{item_name} ({slot}): {n_mods} explicit mods exceeds {t} max {max_mods}")
+
+    if t != "campaign" and affix_tiers:
+        errors.extend(validate_rare_tier_density(affix_tiers, t, item_name=item_name))
+
+    cap = RARE_ROLL_POSITION_CAP.get(t)
+    if cap is not None:
+        for mname, ranges, vals in affix_ranges_and_values:
+            for (lo, hi), v in zip(ranges, vals):
+                lo_c, hi_c = min(lo, hi), max(lo, hi)
+                if hi_c <= lo_c + _EPS:
+                    continue
+                step = _infer_roll_step(lo_c, hi_c, float(v))
+                if round((hi_c - lo_c) / step) + 1 <= 2:
+                    continue
+                pos = (float(v) - lo_c) / (hi_c - lo_c)
+                if pos > cap + 1e-6:
+                    errors.append(
+                        f"{item_name} ({slot}): affix {mname}={float(v):g} is at within-tier roll {pos:.2f} > {t} cap {cap:.2f} "
+                        f"(range [{lo_c:g}, {hi_c:g}])"
+                    )
+
+    if t in GENERIC_ONLY_RARE_TIERS:
+        is_boots = str(slot) in _BOOTS_SLOTS
+        for raw_ln in explicit_lines:
+            for sub_ln in str(raw_ln).splitlines():
+                ln = sub_ln.strip()
+                if not ln:
+                    continue
+                matched_forbidden = False
+                for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:
+                    if pat.search(ln):
+                        errors.append(f"{item_name} ({slot}): forbidden build-specific rare mod ({tag}) in {t}: {ln!r}")
+                        matched_forbidden = True
+                if not is_weapon:
+                    for tag, pat in _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE:
+                        if pat.search(ln):
+                            errors.append(
+                                f"{item_name} ({slot}): forbidden non-weapon offensive rare mod ({tag}) in {t}: {ln!r}"
+                            )
+                            matched_forbidden = True
+                if matched_forbidden:
+                    continue
+                if is_weapon:
+                    if not any(pat.match(ln) for pat in _ALLOWED_GENERIC_RARE_WEAPON_RE):
+                        errors.append(f"{item_name} ({slot}): non-generic weapon rare mod disallowed in {t}: {ln!r}")
+                else:
+                    allowed = any(pat.match(ln) for pat in _ALLOWED_GENERIC_RARE_NON_WEAPON_RE) or (
+                        is_boots and _ALLOWED_GENERIC_RARE_BOOTS_MS_RE.match(ln) is not None
+                    )
+                    if not allowed:
+                        errors.append(f"{item_name} ({slot}): non-survival rare mod disallowed in {t}: {ln!r}")
     return errors
 
 

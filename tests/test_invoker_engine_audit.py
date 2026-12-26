@@ -154,7 +154,7 @@ def test_hinekoras_sight_and_additive_inevitable_crit_formula():
 
 
 def test_elemental_expression_5type_damage_supports_competition_and_ailments(monkeypatch: pytest.MonkeyPatch):
-    cn = [n for n in _v8_nested()["chase"]["nodes"] if n not in {"56349", "34473"}]
+    cn = [n for n in _v8_nested()["late"]["nodes"] if n not in {"56349", "34473"}]
 
     # 3a. Open Ascendancy competition: all v10_* presets evaluate cleanly without hardcoded use_ee=False lock!
     for preset in ("v10_ee_unbound", "v10_ee_sunder", "v10_ee_protect", "v10_protect_unbound", "v10_thunder_ee"):
@@ -688,6 +688,14 @@ def test_review3_builder_propagates_ee_variant_supports_20q_and_asc_nodes(
         "Vorana's Siege",
         "Rigwald's Ferocity",
     ]
+    ch_opt["bon_supports_override"] = [
+        "Efficiency II",
+        "Magnified Area II",
+        "Elemental Armament II",
+        "Close Combat II",
+        "Rapid Attacks II",
+    ]
+    ch_opt["bon_supports"] = list(ch_opt["bon_supports_override"])
     ch_opt["supports_list"] = list(ch_opt["sa_supports_override"])
     ch_opt["supports"] = "v8_chase_eff2_cc2_vorana_ea2_rig2"
 
@@ -806,7 +814,8 @@ def test_review5_ee_gem_level_matches_poe2db_per_tier():
         ("chase", [n for n in v8["chase"]["nodes"] if n != "34473"], "v8_chase_eff2_cc2_vorana_ea2_rig2", 20),
     ]
     for tier, nodes, spk, exp_lv in expected:
-        r = v7sim.eval_v7_build(list(nodes), "v10_ee_sunder", tier, spk, detailed=True)
+        kw_extra = {"herald_mode": "none"} if tier in ("early", "mid") else {}
+        r = v7sim.eval_v7_build(list(nodes), "v10_ee_sunder", tier, spk, detailed=True, **kw_extra)
         assert r is not None, f"v10_ee_sunder failed on {tier}"
         assert r["offense"]["ee_lv"] == exp_lv, f"{tier}: expected EE Lv{exp_lv}, got {r['offense']['ee_lv']}"
 
@@ -861,7 +870,9 @@ def test_review7_ee_probabilistic_cooldown_tracking():
 
     # Non-Hinekora Early build (<100% hit/crit) produces non-zero EE Boss DPS cleanly
     en = [n for n in _v8_nested()["early"]["nodes"] if n != "34473"]
-    r_e = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    r_e = v7sim.eval_v7_build(
+        en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True, herald_mode="none"
+    )
     assert r_e is not None and r_e["offense"]["ee_boss_dps"] > 0
 
 
@@ -898,16 +909,16 @@ def test_review9_optimizer_competes_all_ascendancies_tiers_and_ee_profiles():
         assert req_vk in opt.OPEN_COMPETITION_VARIANTS
 
     v8 = _v8_nested()
-    # Compete across Mid & Chase with multiple variants and all 3 EE support profiles
-    mid_ranked = opt.compete_ascendancy_and_ee_profiles(
-        [n for n in v8["mid"]["nodes"] if n != "34473"],
-        "mid",
+    # Compete across Late (where rare attributes allow all EE support profiles) with multiple variants
+    late_ranked = opt.compete_ascendancy_and_ee_profiles(
+        list(v8["late"]["nodes"]),
+        "late",
         variants=("v8_ele_honed", "v10_ee_sunder", "v10_thunder_ee"),
-        sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
+        sup_keys=("v8_late_eff2_cc2_vorana_ea2_rapid2",),
         detailed=False,
     )
-    assert len(mid_ranked) >= 7  # 1 non-EE + 2 EE * 3 EE profiles
-    ee_profs_seen = {r["ee_support_profile"] for r in mid_ranked if r["variant"] == "v10_ee_sunder"}
+    assert len(late_ranked) >= 7  # 1 non-EE + 2 EE * all EE profiles
+    ee_profs_seen = {r["ee_support_profile"] for r in late_ranked if r["variant"] == "v10_ee_sunder"}
     assert ee_profs_seen == set(v7sim.EE_SUPPORT_PROFILES.keys())
 
 
@@ -950,7 +961,9 @@ def test_r2_ee_hit_chance_not_double_counted_for_non_inevitable(monkeypatch: pyt
     # 1a. Non-Inevitable Early (inev=False, hit_chance=0.80):
     # CalcOffence.lua:4059-4061: P(hit AND crit) = hit_chance * (raw_crit * hit_chance) = raw_crit * 0.80^2.
     # On 2-hit Ambush swings, p_swing_crit MUST equal 1 - (1 - raw_amb * 0.80^2)^2!
-    r_early = v7sim.eval_v7_build(en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    r_early = v7sim.eval_v7_build(
+        en, "v10_ee_sunder", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True, herald_mode="none"
+    )
     assert r_early is not None
     assert r_early["offense"]["inev_crit"] is False
     assert r_early["offense"]["hit_pct"] == pytest.approx(80.0, abs=0.1)
@@ -1038,8 +1051,9 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
     r_ee_chase = None
     r_unb_chase = None
     for st, tier, nodes, spk in stage_tiers:
-        r_ee = v7sim.eval_v7_build(nodes, "v10_ee_sunder", tier, spk, detailed=True)
-        r_unb = v7sim.eval_v7_build(nodes, "v8_ele_honed", tier, spk, detailed=True)
+        kw_m = {"herald_mode": "none"} if tier == "mid" else {}
+        r_ee = v7sim.eval_v7_build(nodes, "v10_ee_sunder", tier, spk, detailed=True, **kw_m)
+        r_unb = v7sim.eval_v7_build(nodes, "v8_ele_honed", tier, spk, detailed=True, **kw_m)
         assert r_ee is not None and r_unb is not None
         assert "64031" not in r_ee["asc_nodes"]
         assert "64031" in r_unb["asc_nodes"]
@@ -1105,16 +1119,20 @@ def test_r2_builder_descriptions_and_pob_notes_match_selected_ascendancy():
 
 
 def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
-    """R3 Fix (Codex #1 & Claude nit): All 31 connected allocations compete cleanly across Early/Mid/Late/Chase,
-    and Mid/Late/Chase non-Grace Solar Amulet builds preserve Clarity II when Spirit allows (162 <= 163)."""
+    """R3 Fix (Codex #1 & Claude nit): All legal connected allocations compete cleanly across Early/Mid/Late/Chase,
+    and Late/Chase non-Grace Solar Amulet builds preserve Clarity II when Spirit allows (156 <= 162) and step down
+    cleanly when equipment+campaign Spirit cannot fund Clarity II (Late 145 <= 157 < 162; generic-only Early/Mid
+    Solar Amulet grants only its +13 implicit Spirit)."""
     v8 = _v8_nested()
+    # Early/Mid generic-only rare policy forbids explicit Spirit on rare amulets (Solar Amulet = +13 implicit only ->
+    # 113 Spirit total), so only the 21 Grace Invoker ascendancies can fund default 4 Spirit skills on Early; Late &
+    # Chase allow rare attributes + explicit Solar Amulet Spirit so all 31/31 Invoker ascendancies compete cleanly.
     tier_specs = [
-        ("early", [n for n in v8["early"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2"),
-        ("mid", [n for n in v8["mid"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2"),
-        ("late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2"),
-        ("chase", [n for n in v8["chase"]["nodes"] if n != "34473"], "v8_chase_eff2_cc2_vorana_ea2_rig2"),
+        ("early", [n for n in v8["early"]["nodes"] if n != "34473"], "v8_eff2_cc2_ea2_rapid2_ib2", None, 21),
+        ("late", list(v8["late"]["nodes"]), "v8_late_eff2_cc2_vorana_ea2_rapid2", None, 31),
+        ("chase", list(v8["late"]["nodes"]), "v8_chase_eff2_cc2_vorana_ea2_rig2", "Hexed Blade", 31),
     ]
-    for tier, nodes, spk in tier_specs:
+    for tier, nodes, spk, wb, min_expected in tier_specs:
         ranked = opt.compete_ascendancy_and_ee_profiles(
             nodes,
             tier,
@@ -1122,53 +1140,31 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
             ee_profiles=("ee_default_5link",),
             compete_amulet=False,
             detailed=False,
-            weapon_base=v8[tier].get("weapon_base"),
+            weapon_base=wb or v8[tier].get("weapon_base"),
         )
-        ranked_keys = {row["ascendancy_key"] for row in ranked}
-        # Mid's tight 29-travel-node non-EE tree cannot satisfy simultaneous EE+Unbound+Daggerfoot Shoes (30 travel pts)
-        # without adding 1 travel node; Early/Late/Chase (33-34 travel nodes) evaluate all 31/31 directly.
-        min_expected = 29 if tier == "mid" else 31
-        assert len(ranked_keys) >= min_expected, (
-            f"{tier}: expected >= {min_expected} ascendancies to compete, got {len(ranked_keys)}"
+        inv_keys = {row["ascendancy_key"] for row in ranked if row["ascendancy_key"].startswith("asc_")}
+        assert len(inv_keys) >= min_expected, (
+            f"{tier}: expected >= {min_expected} Invoker ascendancies to compete, got {len(inv_keys)}"
         )
-        assert "asc_grace_protect_sunder_thunder" in ranked_keys
-    # Verify all 31/31 ascendancies ALSO compete at tier='mid' on a tree with >=30 travel nodes
-    ranked_mid_full = opt.compete_ascendancy_and_ee_profiles(
-        list(v8["late"]["nodes"]),
-        "mid",
-        sup_keys=("v8_eff2_cc2_ea2_rapid2_ib2",),
-        ee_profiles=("ee_default_5link",),
-        compete_amulet=False,
-        detailed=False,
-        weapon_base=v8["mid"].get("weapon_base"),
-    )
-    mid_keys = {row["ascendancy_key"] for row in ranked_mid_full}
-    assert len(mid_keys) == len(opt.get_monk_ascendancies(include_all_monk=True))
-    assert len({k for k in mid_keys if k.startswith("asc_")}) == 31
+        assert "asc_grace_protect_sunder_thunder" in inv_keys
+
+    # Generic-only Early & Mid Solar Amulet grants ONLY its +13 implicit Spirit (zero explicit rare Spirit suffix).
+    for gen_t in ("early", "mid"):
+        gen_its = v7it.build_v7_dagger_loadout(gen_t, use_solar_amulet=True, weapon_style="triple_ele")
+        assert sum(it.computed_global.get("spirit", 0.0) for it in gen_its) == pytest.approx(13.0)
 
     # Verify non-Grace Solar Amulet keeps Clarity II when affordable (Chase 156 <= 162) and steps down cleanly
-    # when equipment+campaign Spirit cannot fund Clarity II (Early 145 <= 153, Mid 145 <= 161 < 162)
+    # when equipment+campaign Spirit cannot fund Clarity II (Late 145 <= 157 < 162)
     no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"] and not a["use_ee"])
-    r_early = v7sim.eval_v7_build(
-        [n for n in v8["early"]["nodes"] if n not in {"52971", "34473"}],
-        "v8_ele_early",
-        "early",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
-        detailed=True,
-        asc_overrides=no_grace["asc_overrides"],
-        use_solar_amulet=True,
-        weapon_base=v8["early"].get("weapon_base"),
-    )
-    r_mid = v7sim.eval_v7_build(
-        # Isolate the zero-reservation-efficiency boundary from The Soul Meridian.
-        [n for n in v8["mid"]["nodes"] if n not in {"52971", "34473"}],
+    r_late = v7sim.eval_v7_build(
+        [n for n in v8["late"]["nodes"] if n not in {"52971", "34473"}],
         "v8_ele_honed",
-        "mid",
-        "v8_eff2_cc2_ea2_rapid2_ib2",
+        "late",
+        "v8_late_eff2_cc2_vorana_ea2_rapid2",
         detailed=True,
         asc_overrides=no_grace["asc_overrides"],
         use_solar_amulet=True,
-        weapon_base=v8["mid"].get("weapon_base"),
+        weapon_base="Hexed Blade",
     )
     r_chase = v7sim.eval_v7_build(
         [n for n in v8["chase"]["nodes"] if n != "34473"],
@@ -1178,13 +1174,11 @@ def test_r3_all_31_ascendancies_compete_across_all_four_tiers():
         detailed=True,
         asc_overrides=no_grace["asc_overrides"],
         use_solar_amulet=True,
-        weapon_base=v8["chase"].get("weapon_base"),
+        weapon_base="Hexed Blade",
     )
-    assert r_early is not None and r_mid is not None and r_chase is not None
-    assert r_early["spirit"]["avail"] == 153 and r_early["spirit"]["used"] == 145
-    assert r_early["spirit"]["clarity2"] is False and r_early["spirit"]["her_decl"] is False
-    assert r_mid["spirit"]["avail"] == 161 and r_mid["spirit"]["used"] == 145
-    assert r_mid["spirit"]["clarity2"] is False and r_mid["spirit"]["her_decl"] is False
+    assert r_late is not None and r_chase is not None
+    assert r_late["spirit"]["avail"] == 157 and r_late["spirit"]["used"] == 145
+    assert r_late["spirit"]["clarity2"] is False and r_late["spirit"]["her_decl"] is False
     assert r_chase["spirit"]["avail"] == 162 and r_chase["spirit"]["used"] <= r_chase["spirit"]["avail"]
     assert r_chase["spirit"]["clarity2"] is True and r_chase["spirit"]["her_decl"] is False
 
@@ -1193,14 +1187,17 @@ def test_r3_builder_exports_gate_clarity2_and_her_decl_on_spirit_flags():
     """R3 Fix (Codex #2): Ghost Dance Clarity II, Wind Dancer Her Declaration, and stage/flask notes track spirit flags."""
     v8 = _v8_nested()
     no_grace = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"])
+    no_grace_no_ee = next(a for a in v7sim.enumerate_invoker_ascendancies() if not a["use_grace"] and not a["use_ee"])
     r_early = v7sim.eval_v7_build(
         [n for n in v8["early"]["nodes"] if n not in {"52971", "34473"}],
         "v8_ele_early",
         "early",
         "v8_eff2_cc2_ea2_rapid2_ib2",
         detailed=True,
-        asc_overrides=no_grace["asc_overrides"],
-        use_solar_amulet=True,
+        asc_overrides=no_grace_no_ee["asc_overrides"],
+        use_solar_amulet=False,
+        herald_mode="none",
+        use_wind_dancer=False,
     )
     r_late = v7sim.eval_v7_build(
         list(v8["late"]["nodes"]),
@@ -1256,14 +1253,6 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     a6_meta = raw["v8_2_nested"]["campaign_stage_meta"]["6"]
     a6_meta["asc_nodes"] = opt.build_campaign_asc_list(["blizzard", "sunder", "ee"])
     a6_meta["herald_mode"] = "none"
-    a6_meta["use_wind_dancer"] = False
-    a6_meta["use_ghost_dance"] = False
-    a6_meta["clarity_tier"] = 1
-    a6_meta["weapon_style"] = "ele"
-    a6_meta["accessory_profile"] = "flat_ele_dmg+double_leech"
-    a6_meta["clear_skill_mode"] = "blade_of_night"
-    a6_meta["bon_supports"] = ["Magnified Area II", "Cold Attunement", "Rapid Attacks II", "Efficiency II"]
-    a6_meta["sa_supports"] = ["Efficiency II", "Rapid Attacks II", "Crescendo II", "Elemental Armament II"]
     early_opt = raw["v8_2_nested"]["early"]
     early_opt["ascendancy"] = "invoker"
     early_opt["ascendancy_key"] = non_grace["key"]
@@ -1273,6 +1262,8 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     early_opt["itb_supports"] = []
     early_opt["archon_supports"] = []
     early_opt["use_despair"] = False
+    early_opt["ring_original_sin"] = False
+    early_opt["herald_mode"] = "none"
     early_opt["use_solar_amulet"] = True
     early_opt["amulet_mode"] = "solar"
     early_opt["extra_spirit_buff"] = "none"
@@ -1280,43 +1271,11 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     early_opt["use_ghost_dance"] = False
     early_opt["utility_supports"] = {}
     early_opt["precision_tier"] = 0
-    early_opt["gear_suffix_profile"] = "dual_leech_regen"
+    early_opt["gear_suffix_profile"] = "balanced"
     early_opt["clarity_tier"] = 2
     early_opt["amulet_anoint"] = "Ancient Aegis"
-    # Swapping Amber -> Solar Amulet drops +27 Str (-54 Life); swap one non-socket offensive leaf for adjacent +12% ES
-    # node (keeping Act 6 -> Early -> Mid respec <= 10 and jewel roll realism untouched).
-    _e_nodes = list(early_opt.get("jewel_base_nodes") or early_opt["nodes"])
-    _e_set = set(_e_nodes)
-    _adj_es = next(
-        nb
-        for n in _e_nodes
-        for nb in (*v10.RAW_NODES[n].get("out", ()), *v10.RAW_NODES[n].get("in", ()))
-        if nb not in _e_set and v7sim.V7_NODE_STATS.get(nb, {}).get("es_pct", 0) >= 12
-    )
-    _a6_set = set(raw["v8_2_nested"]["campaign_nodes"]["6"])
-    _e_leaf = next(
-        n
-        for n in reversed(_e_nodes)
-        if n not in v10.JEWEL_NODES
-        and n not in _a6_set
-        and v7sim.V7_NODE_STATS.get(n, {}).get("es_pct", 0) == 0
-        and sum(1 for nb in (*v10.RAW_NODES[n].get("out", ()), *v10.RAW_NODES[n].get("in", ())) if nb in _e_set) == 1
-    )
-    _e_new = sorted((_e_set - {_e_leaf, "34473"}) | {_adj_es}, key=int)
-    early_opt["nodes"] = _e_new
-    early_opt["jewel_base_nodes"] = _e_new
-    early_opt["weapon_set_1_nodes"] = []
-    early_opt["weapon_set_2_nodes"] = []
     early_opt.pop("travel_map", None)
     raw["v8_2_nested"].pop("settled_endgame_travel_maps", None)
-    # Keep Early -> Mid connected with <=10 respec when mutating Early/Mid from Chayula to Invoker.
-    mid_opt = raw["v8_2_nested"]["mid"]
-    mid_opt["nodes"] = list(_e_new)
-    mid_opt["jewel_base_nodes"] = list(_e_new)
-    mid_opt["weapon_set_1_nodes"] = []
-    mid_opt["weapon_set_2_nodes"] = []
-    mid_opt["disconnected_nodes"] = []
-    mid_opt.pop("travel_map", None)
     early_opt["use_lavianga"] = False
     early_opt["clear_skill_mode"] = "shadow_assault"
     early_opt["bon_supports"] = []
@@ -1327,6 +1286,7 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
 
     # Mutate Mid stage in tmp RES_JSON to an enumerated Grace+EE winner under base variant v8_ele_honed + Amber Amulet
     mid_opt = raw["v8_2_nested"]["mid"]
+    mid_opt.pop("travel_map", None)
     mid_opt["variant"] = "v8_ele_honed"
     mid_opt["ascendancy"] = "invoker"
     mid_opt["ascendancy_key"] = tsgp["key"]
@@ -1335,9 +1295,11 @@ def test_r3_builder_main_preserves_enumerated_ascendancy_and_solar_amulet(
     mid_opt["itb_supports"] = []
     mid_opt["archon_supports"] = []
     mid_opt["use_despair"] = False
+    mid_opt["ring_original_sin"] = False
+    mid_opt["herald_mode"] = "none"
     mid_opt["use_solar_amulet"] = False
     mid_opt["amulet_mode"] = "amber"
-    mid_opt["gear_suffix_profile"] = "dual_leech_regen"
+    mid_opt["gear_suffix_profile"] = "balanced"
     mid_opt["clarity_tier"] = 2
     mid_opt["amulet_anoint"] = "Direct Approach"
     mid_opt["use_lavianga"] = False
@@ -2247,6 +2209,7 @@ def test_reproducibility_cli_replay_and_stage_prose_parity(monkeypatch):
             use_mana_remnants=bool(kw.get("use_mana_remnants", False)),
             mana_remnants_supports=kw.get("mana_remnants_supports"),
             shroud_gem_lv_cap=kw.get("shroud_gem_lv_cap"),
+            use_hoc_wrath=bool(kw.get("use_hoc_wrath", True)),
             ws1_nodes=kw.get("ws1_nodes", ()),
             ws2_nodes=kw.get("ws2_nodes", ()),
         )

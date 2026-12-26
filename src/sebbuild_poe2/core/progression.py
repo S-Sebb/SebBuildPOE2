@@ -584,6 +584,8 @@ def plan_stage_travel_attributes(
     stage_support_gems: Mapping[str, Sequence[v.SupportGemRequirement]] | None = None,
     weapon_sets: Sequence[int] | None = None,
     default_attr: AttrName = "int",
+    attr_safety_buffer: tuple[int, int, int] = (0, 0, 0),
+    surplus_attr_weights: tuple[float, float, float] | None = None,
     respec_limits: Mapping[str, int | None] | None = None,
     tree_graph: TreeGraph | None = None,
     geom: je.PassiveTreeGeometry | None = None,
@@ -711,6 +713,45 @@ def plan_stage_travel_attributes(
         ml = mult_map.get(s, (1.0, 1.0, 1.0))
         stage_mul[s] = (max(0.1, float(ml[0])), max(0.1, float(ml[1])), max(0.1, float(ml[2])))
 
+    def _surplus_attr_choice(
+        stage_name: str,
+        cur_tmap: Mapping[str, AttrName],
+    ) -> AttrName:
+        """Choose the best attribute for a surplus travel node once hard requirements are met.
+
+        1. First fills any configured `attr_safety_buffer` `(buf_str, buf_dex, buf_int)` above
+           the stage's hard requirements so in-game leveling doesn't starve Str/Dex/Int.
+        2. Then picks the attribute with the highest real-simulator weight (`surplus_attr_weights`),
+           falling back to `default_attr` only when no simulator weights are provided.
+        """
+        buf_s, buf_d, buf_i = attr_safety_buffer
+        if buf_s > 0 or buf_d > 0 or buf_i > 0:
+            req_s_b, req_d_b, req_i_b = stage_reqs.get(stage_name, (0, 0, 0))
+            cs_b, cd_b, ci_b = _eval_stage_pool(
+                stage_base[stage_name],
+                stage_fix_plan[stage_name],
+                stage_mul[stage_name],
+                stage_tr[stage_name],
+                cur_tmap,
+                stage_tl[stage_name],
+            )
+            gaps = {
+                "str": (req_s_b + buf_s) - cs_b,
+                "dex": (req_d_b + buf_d) - cd_b,
+                "int": (req_i_b + buf_i) - ci_b,
+            }
+            best_buf_attr = max(_ATTR_ORDER, key=lambda a: (gaps[a], a == default_attr))
+            if gaps[best_buf_attr] > 0:
+                return best_buf_attr
+        if surplus_attr_weights is not None:
+            w_map = {
+                "str": float(surplus_attr_weights[0]),
+                "dex": float(surplus_attr_weights[1]),
+                "int": float(surplus_attr_weights[2]),
+            }
+            return max(_ATTR_ORDER, key=lambda a: (w_map[a], a == default_attr))
+        return default_attr
+
     def _future_lookahead_choice(
         idx_cur: int,
         cur_tnid: str,
@@ -725,7 +766,7 @@ def plan_stage_travel_attributes(
             horizon.append(j)
 
         if not horizon:
-            return default_attr
+            return _surplus_attr_choice(stage_names[idx_cur], cur_tmap)
 
         critical: list[tuple[int, int, int, int, int]] = []
         earliest_need: tuple[int, int, int, int] | None = None
@@ -771,7 +812,7 @@ def plan_stage_travel_attributes(
             for attr, need in order:
                 if need > 0:
                     return attr
-        return default_attr
+        return _surplus_attr_choice(stage_names[idx_cur], cur_tmap)
 
     for idx_s, s in enumerate(stage_names):
         tr_s = stage_tr[s]
