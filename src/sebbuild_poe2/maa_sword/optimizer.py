@@ -24219,6 +24219,7 @@ def audit_maa_stage_local_optimality(
     tg: v4.TreeGraph | None = None,
     root: str = "50986",
     discrete_domains: Mapping[str, Sequence[object]] | None = None,
+    audit_passives: bool = True,
     impale_max_states: int = 160,
     tol: float = 1e-5,
 ) -> core_exact_polish.StageOptimalityAudit:
@@ -24277,7 +24278,9 @@ def audit_maa_stage_local_optimality(
         disc: dict[str, object],
     ) -> tuple[float, dict[str, object]] | None:
         trial = copy.deepcopy(row_base)
-        trial["alloc_nodes"] = sorted({str(n) for n in nodes_l} - {root}, key=int)
+        # MAA's engine convention stores `alloc_nodes = shared | ws2` (full Set II tree),
+        # whereas `core.exact_polish` strips `ws2` from `nodes_l`. Re-combine them here!
+        trial["alloc_nodes"] = sorted(({str(n) for n in nodes_l} | {str(n) for n in w2_l}) - {root}, key=int)
         if w1_l:
             trial["weapon_set_1_nodes"] = list(w1_l)
         if w2_l:
@@ -24295,58 +24298,59 @@ def audit_maa_stage_local_optimality(
                     gs_t[k_d] = v_d
                     changed_disc = True
         trial["gear_spec"] = gs_t
-        if changed_disc or set(trial["alloc_nodes"]) != set(base_nodes):
+        if changed_disc or set(trial["alloc_nodes"]) != set(base_nodes) or set(w1_l) != set(ws1_nodes):
             trial["travel_allocs"] = None
         try:
             r_sim, _, its_sim, _, _ = _replay_tier(t, trial, impale_max_states=impale_max_states, stress=False)
         except (ValueError, AssertionError, RuntimeError):
             return None
-        if not meets_all_tier_gates(r_sim, t, use_search_margin=False):
+        r_merged = {**trial, **r_sim}
+        if not meets_all_tier_gates(r_merged, t, use_search_margin=False):
             return None
-        if not (r_sim.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
+        if not (r_merged.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
             return None
-        if not (r_sim.get("clearing") or {}).get("clear_sustain_ok", False):
+        if not (r_merged.get("clearing") or {}).get("clear_sustain_ok", False):
             return None
-        if int((r_sim.get("spirit") or {}).get("used", 999)) > int((r_sim.get("spirit") or {}).get("total", 0)):
+        if int((r_merged.get("spirit") or {}).get("used", 999)) > int((r_merged.get("spirit") or {}).get("total", 0)):
             return None
-        if not bool((r_sim.get("skill_gem_slots") or {}).get("legal", True)):
+        if not bool((r_merged.get("skill_gem_slots") or {}).get("legal", True)):
             return None
         try:
             extra_slots = sum(
                 1 for it in its_sim if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
             )
             no_res = frozenset(B._granted_no_res_skill_levels(its_sim).keys())
-            at_s = r_sim["attributes"]
+            at_s = r_merged["attributes"]
             B.assert_stage_legal(
                 stage_by_tier[t],
-                B.stage_skill_bar(stage_by_tier[t], r_sim),
-                r_sim["char_lv"],
+                B.stage_skill_bar(stage_by_tier[t], r_merged),
+                r_merged["char_lv"],
                 at_s["str"],
                 at_s["dex"],
                 at_s["int"],
                 5,
-                r_sim["spirit"]["total"],
+                r_merged["spirit"]["total"],
                 no_reservation_skills=no_res,
                 extra_skill_slots=extra_slots,
             )
             if MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t) is not None:
                 _led_a = build_maa_whole_build_cost_ledger(
                     t,
-                    r_sim,
+                    r_merged,
                     its_sim,
-                    (r_sim.get("gear_spec") or {}).get("special_variants", ()),
-                    anoint_name=str(r_sim.get("anoint_name") or ""),
+                    (r_merged.get("gear_spec") or {}).get("special_variants", ()),
+                    anoint_name=str(r_merged.get("anoint_name") or ""),
                 )
                 if not _led_a["within_known_budget_gate"]:
                     return None
         except (AssertionError, ValueError, RuntimeError):
             return None
         if use_fc and ref_obj is not None:
-            bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_sim, t), ref_obj)
+            bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_merged, t), ref_obj)
             if float(bd["passes_floor"]) < 0.5 or float(bd["passes_fun_gate"]) < 0.5:
                 return None
-            return float(bd["total"]), {"row": r_sim}
-        return float(_maa_loadout_objective(r_sim)), {"row": r_sim}
+            return float(bd["total"]), {"row": r_merged}
+        return float(_maa_loadout_objective(r_merged)), {"row": r_merged}
 
     n_socks = len(set(base_nodes) & jwl_all)
     return core_exact_polish.audit_stage_optimality(
@@ -24364,6 +24368,7 @@ def audit_maa_stage_local_optimality(
         forbidden_nodes=forb_nodes,
         max_sockets=n_socks,
         min_sockets=n_socks,
+        audit_passives=audit_passives,
         tol=tol,
     )
 

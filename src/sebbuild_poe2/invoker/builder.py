@@ -29,6 +29,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as prog
+from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import validators as val
 from sebbuild_poe2.core.versions import get_build_manifest
@@ -3190,9 +3191,10 @@ def generate_pob2_xml(
                         + acc_mods
                     )
                 l_base, m_base = "Medium Life Flask", "Medium Mana Flask"
+            _fl_ilv = min(int(sd["char_lv"]), int(rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[s]))
             f_defs = [
-                ("MAGIC", f"Act {s} {l_base}", l_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
-                ("MAGIC", f"Act {s} {m_base}", m_base, [f"Item Level: {sd['char_lv']}", "Implicits: 0"]),
+                ("MAGIC", f"Act {s} {l_base}", l_base, [f"Item Level: {_fl_ilv}", "Implicits: 0"]),
+                ("MAGIC", f"Act {s} {m_base}", m_base, [f"Item Level: {_fl_ilv}", "Implicits: 0"]),
             ]
         elif s == 7 or not bool(sd.get("use_lavianga", s >= 8)):
             f_defs = [
@@ -3267,7 +3269,10 @@ def generate_pob2_xml(
 
         # Equip GGPK-verified Charms matching Act 2 Kabala Clan Relic (+1 Charm Slot) & Belt slots (`Data/Bases/flask.lua`).
         _m_ch_q = 20 if s >= 7 else 0
-        _m_ch_ilv = max(12, int(sd["char_lv"]))
+        _m_ch_ilv = max(
+            12,
+            min(int(sd["char_lv"]), int(rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[s])) if s <= 6 else int(sd["char_lv"]),
+        )
         if int(sd["char_lv"]) >= 12:
             items_by_slot["Charm 1"] = (
                 f"Rarity: NORMAL\nThawing Charm\nThawing Charm\nQuality: {_m_ch_q}\nItem Level: {_m_ch_ilv}\n"
@@ -3451,8 +3456,12 @@ def generate_pob2_xml(
     # so emitting them in `customMods` would double-count them!
     quest_inputs = format_campaign_choices_pob2_inputs(cc_export)
     root_el = ET.fromstring(xml_text)
-    # Override campaign rare jewel placeholder `Item Level: 80` to actual stage character level (campaign Acts 1–6 only!)
-    stage_lv_by_iset = {str(i): int(sd["char_lv"]) for i, sd in enumerate(stages_data, 1) if int(sd["stage"]) <= 6}
+    # Override campaign rare jewel placeholder `Item Level: 80` to <= min(char_lv, CAMPAIGN_ACT_MAX_AREA_LEVEL[act])!
+    stage_lv_by_iset = {
+        str(i): min(int(sd["char_lv"]), int(rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[int(sd["stage"])]))
+        for i, sd in enumerate(stages_data, 1)
+        if int(sd["stage"]) <= 6
+    }
     item_el_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Items/Item")}
     skill_set_by_id = {el.attrib.get("id"): el for el in root_el.findall("./Skills/SkillSet")}
     _grant_re = re.compile(r"^Grants Skill:\s*Level\s+\d+\s+(.+?)\s*$")

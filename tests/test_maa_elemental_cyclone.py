@@ -749,21 +749,52 @@ def test_campaign_causal_stance_charge_events_and_60s_boss_sustain():
     assert st_real["stance_ms_extra"] > 2.0
     assert st_real["extra_wave_ad_per_spin"] > 0.0
 
-    # 3. Every saved Act 1-6 winner MUST pass the 25s campaign boss & pack sustain checks (finite flasks, generic-only gear)!
+    # 3. Every saved Act 1-6 winner MUST pass the 25s campaign boss & pack sustain checks AND zero-flask self-drain!
     saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     for act_i in range(1, 7):
         m = saved["campaign_stages"]["acts"][f"act_{act_i}"]["metrics"]
         btl = m.get("boss_timeline") or {}
-        assert btl.get("mana_ok") is True and btl.get("life_ok") is True and btl.get("failed_casts") == 0, (
-            f"Act {act_i} failed 25s campaign boss sustain: {btl}"
-        )
+        assert (
+            btl.get("mana_ok") is True
+            and btl.get("life_ok") is True
+            and btl.get("self_drain_ok") is True
+            and btl.get("failed_casts") == 0
+        ), f"Act {act_i} failed 25s campaign boss sustain or self-drain gate: {btl}"
         # Keep the honest 60s finite-flask stress diagnostic check (under zero-rare-mod generic campaign gear with
         # 7 finite flask charges, real 25s boss fights pass 6/6 acts whereas artificial 60s/120s fights without
         # rare leech/regen exhaust finite flasks).
         b60 = m.get("boss_timeline_60s_stress") or {}
         assert b60.get("duration_s") == 60.0, f"Act {act_i} missing 60s boss stress diag: {b60}"
         ptl = m.get("pack_timeline") or {}
-        assert ptl.get("mana_ok") is True and ptl.get("life_ok") is True, f"Act {act_i} failed pack sustain: {ptl}"
+        assert ptl.get("mana_ok") is True and ptl.get("life_ok") is True and ptl.get("self_drain_ok") is True, (
+            f"Act {act_i} failed pack sustain or self-drain gate: {ptl}"
+        )
+
+    # 4. Self-drain regression guard: an Act 5 setup adding unsustainable Berserk without solving its drain MUST fail!
+    import copy
+
+    act5 = saved["campaign_stages"]["acts"]["act_5"]
+    sk5_bsk = copy.deepcopy(act5["skill_setup"])
+    sk5_bsk["buffs"] = [
+        (b[0], tuple(b[1])) for b in sk5_bsk["buffs"] if b[0] not in ("War Banner", "Jagged Edge", "Wind Dancer")
+    ] + [("Berserk", ())]
+    ev_bsk = CO.evaluate_campaign_act(
+        5,
+        act5["alloc_nodes"],
+        act5["weapon_base"],
+        act5["gear_profile"],
+        sk5_bsk,
+        act5["asc_nodes"],
+        travel_map_override=act5.get("travel_allocs"),
+        jewel_loadout=(act5.get("jewel_decision") or {}).get("jewels", ()),
+        karui_lesson=str(saved.get("karui_lesson", "kaom")),
+        clear_nodes=act5.get("clear_nodes"),
+    )
+    assert ev_bsk["legal"] is False, "Unsustainable campaign Berserk must be rejected by zero-flask self-drain gate"
+    assert not (
+        (ev_bsk.get("boss_timeline") or {}).get("self_drain_ok", True)
+        and (ev_bsk.get("pack_timeline") or {}).get("self_drain_ok", True)
+    )
 
 
 def test_saved_xml_matches_results_campaign_travel_and_caps_campaign_jewel_ilvl():

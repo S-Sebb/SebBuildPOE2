@@ -314,3 +314,63 @@ def test_audit_stage_optimality_splits_ws1_ws2_and_never_falsely_certifies():
     assert aud_incomplete.passive_audit_complete is False
     assert aud_incomplete.checked_passive_1for1 == 0
     assert aud_incomplete.is_provably_local_optimum is False
+
+    # WS1-internal 1-for-1 swap MUST be detected on a split tree (never certify a suboptimal WS1 branch!)
+    tg5 = TreeGraph.__new__(TreeGraph)
+    tg5.adj = {
+        "0": ["1", "2"],
+        "1": ["0", "3"],
+        "2": ["0", "3"],
+        "3": ["1", "2", "4", "5"],
+        "4": ["3"],
+        "5": ["3"],
+    }
+    tg5.eff_nodes = {k: {"name": f"N{k}", "stats": ["+10% increased Damage"]} for k in tg5.adj}
+    tg5.satisfies_unlock_constraints = lambda _nodes: True  # type: ignore[method-assign]
+    w5 = {"0": 0.0, "1": 1.0, "2": 2.0, "3": 1.0, "4": 1.0, "5": 50.0}
+
+    def _eval5(nodes, ws1, ws2, bars, disc):
+        s1 = set(nodes) | set(ws1)
+        s2 = set(nodes) | set(ws2)
+        return sum(w5[n] for n in s1) + sum(w5[n] for n in s2), {}
+
+    aud_ws1_sub = ep.audit_stage_optimality(
+        "split_ws1_subopt",
+        ["2", "3"],
+        {},
+        tg5,
+        "0",
+        _eval5,
+        ws1_nodes=["4"],
+        ws2_nodes=["1"],
+    )
+    assert aud_ws1_sub.passive_audit_complete is True
+    assert any(u == "ws1:4" and v == "ws1:5" and d > 40.0 for u, v, d in aud_ws1_sub.improving_passive_swaps)
+    assert aud_ws1_sub.is_provably_local_optimum is False
+
+    aud_ws1_opt = ep.audit_stage_optimality(
+        "split_ws1_opt",
+        ["2", "3"],
+        {},
+        tg5,
+        "0",
+        _eval5,
+        ws1_nodes=["5"],
+        ws2_nodes=["1"],
+    )
+    assert aud_ws1_opt.passive_audit_complete is True
+    assert aud_ws1_opt.improving_passive_swaps == []
+    assert aud_ws1_opt.is_provably_local_optimum is True
+
+    # Truncated 2-swap support audit MUST withhold local-optimum certification
+    aud_trunc = ep.StageOptimalityAudit(
+        stage_name="trunc_sup",
+        baseline_score=10.0,
+        checked_passive_1for1=5,
+        checked_support_1swap=5,
+        checked_support_2swap=5,
+        checked_discrete=0,
+        passive_audit_complete=True,
+        support_audit_complete=False,
+    )
+    assert aud_trunc.is_provably_local_optimum is False

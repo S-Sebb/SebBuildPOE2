@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主雙手劍 第 4 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/33176",
+  "link": "https://poe.ninja/poe2/pob/3319a",
   "description": "<rgb(255, 220, 110)>{任務：}+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%｜+5% 火焰、冰冷、閃電抗性｜增加 30% 藥劑的生命恢復\n<rgb(255, 105, 105)>{清怪：}按住旋風斬清圖（風切突刺趕路／切回套裝 I）\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、鮮血之捷、耗損\n<orange>{注意：}章節天切不需連擊；蓄力遇致命招立刻翻滾取消，進第四章補抗性與高物傷劍",
   "ascendancy": "Duelist1",
   "passives": [
@@ -93,14 +93,6 @@
       ]
     },
     {
-      "id": "jewel_slot1986",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
-    },
-    {
       "id": "projectiles21_",
       "level_interval": [
         1,
@@ -143,6 +135,13 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "stun_threshold7",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "warcries2",
@@ -292,13 +291,6 @@
     },
     {
       "id": "area_attacks16_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed29",
       "level_interval": [
         1,
         100
@@ -511,6 +503,13 @@
     },
     {
       "id": "attack_speed28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed45",
       "level_interval": [
         1,
         100
@@ -847,7 +846,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}最大生命 ＞ 元素抗性 ＞ 物攻魔力偷取（保旋風斬續航）＞ 附加物傷。"
+      "additional_text": "<rgb(170, 205, 235)>{戒指 2：}最大生命 ＞ 元素抗性 ＞ 最大魔力／回魔 ＞ 附加物傷（有物攻吸魔更好，非必要）。"
     },
     {
       "inventory_id": "Belt1",

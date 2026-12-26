@@ -4408,6 +4408,8 @@ def audit_monk_stage_via_core_exact_polish(
     *,
     discrete_domains: Mapping[str, Sequence[Any]] | None = None,
     fun_ref: fc.DamageOptimumRef | None = None,
+    audit_passives: bool = True,
+    audit_2swap_supports: bool = True,
     tol: float = 1e-4,
 ) -> core_ep.StageOptimalityAudit:
     """Audit a Monk endgame stage through central ``core.exact_polish.audit_stage_optimality``."""
@@ -4480,7 +4482,8 @@ def audit_monk_stage_via_core_exact_polish(
         max_support_tier=5,
         allow_lineage=True,
         candidate_pools_by_skill=pools,
-        audit_2swap_supports=True,
+        audit_passives=audit_passives,
+        audit_2swap_supports=audit_2swap_supports,
         tol=tol,
     )
 

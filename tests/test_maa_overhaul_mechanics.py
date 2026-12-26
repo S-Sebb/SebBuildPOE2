@@ -74,7 +74,7 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
         cands = orig_sk(act_i)
         need = 3 if act_i in (2, 3) else 4
         saved_sid = saved_acts[f"act_{act_i}"]["skill_setup"]["id"]
-        saved_base = saved_sid.removesuffix("__opt")
+        saved_base = saved_sid.split("__opt")[0]
         with_mark = [
             c
             for c in cands

@@ -3559,6 +3559,7 @@ def evaluate_campaign_act(
     has_blade_conduit = "Blade Conduit" in buff_map
     has_slicing_winds = "Slicing Winds" in buff_map
     has_sandblast = "Sandblast" in buff_map
+    boss_sandblast = has_sandblast and not bool(skill_cand.get("sandblast_mapping_only", False))
     has_skewer = "Skewer" in buff_map
     has_evisc_boss = "Eviscerate" in buff_map
     has_combat_frenzy = "Combat Frenzy" in buff_map
@@ -3579,11 +3580,13 @@ def evaluate_campaign_act(
     has_cf_main_pin = has_combat_frenzy and main_clear_has_pin
     has_cf_dash_pin = has_combat_frenzy and (not main_clear_has_pin) and dash_has_pin
     has_cf_pin = has_cf_main_pin or has_cf_dash_pin
-    if has_jagged_edge and (asc_malice or any("Impale" in sl for _, sl in sbar)):
-        _je_shards, _je_avg_p = _JAGGED_EDGE_TBL.get(gem_lvs["Jagged Edge"], (10.0, 2.0))
-        _je_bonus = 0.50 * _je_shards * _je_avg_p
-        pmin += _je_bonus
-        pmax += _je_bonus
+    # Priority-1 `Jagged_Edge.txt:46-61`: extracting Impales grants shards (8s duration).
+    # `Weapon Mastery: Malice` (8478) is WS2-only and ONLY Impales on Empowered Attacks (`Infernal Cry`).
+    # Never leak shards onto WS1 pack clear unless `main_clear` itself has an Impale source!
+    _je_shards, _je_avg_p = _JAGGED_EDGE_TBL.get(gem_lvs["Jagged Edge"], (10.0, 2.0)) if has_jagged_edge else (0.0, 0.0)
+    _je_boss_has_impale_sup = any("Impale" in sl for _, sl in (skill_cand["main_boss"], *skill_cand["buffs"]))
+    _je_clr_has_impale_sup = "Impale" in skill_cand["main_clear"][1]
+    _je_clr_bonus = (0.50 * _je_shards * _je_avg_p) if (has_jagged_edge and _je_clr_has_impale_sup) else 0.0
 
     # `bs.accuracy` already includes `6 * tot_d` (`Keywords.txt:136-147`) — do NOT double-add Dex!
     acc_base = (bs.accuracy + st["flat_acc"] + gg.get("flat_acc", 0.0)) * (
@@ -3736,6 +3739,13 @@ def evaluate_campaign_act(
         wb_dur_c = 10.0 * (1.0 + wb_prol)
     # Priority-1 `Infernal_Cry.txt:46`: Use Time: 0.80 sec
     icry_cast_s = 0.80 / max(0.5, 1.0 + st["inc_skill_speed"] / 100.0)
+    if has_jagged_edge and _je_boss_has_impale_sup:
+        _je_boss_bonus = 0.50 * _je_shards * _je_avg_p
+    elif has_jagged_edge and asc_malice and has_icry:
+        # 1 empowered hit per Infernal Cry cooldown (~5-6s), 8s shard duration -> ~1.3-1.6 sustained shards
+        _je_boss_bonus = min(_je_shards, 8.0 / max(1.0, icry_cd_s)) * _je_avg_p
+    else:
+        _je_boss_bonus = 0.0
 
     boss_is_lifetap = bm["has_lifetap"] > 0.5
     boss_has_karui = "49874" in asc_set
@@ -3842,7 +3852,7 @@ def evaluate_campaign_act(
         icry_fire_now = icry_ex_fire if icry_emp else 0.0
         emp_inc_now = inc_empowered_dmg if icry_emp else 0.0
         unit_m = (
-            (base_hit_b + karui_flat_phys)
+            (base_hit_b + karui_flat_phys + _je_boss_bonus)
             * bm["more_dmg"]
             * bm["more_area_dmg"]
             * wc_combo_m
@@ -4576,7 +4586,7 @@ def evaluate_campaign_act(
                 glory = max(0.0, glory - 100.0)
                 state = "wb_cast"
                 state_rem = wb_cast_s
-            elif has_sandblast and sb_disk_rem <= 1e-9 and sb_glory >= 100.0:
+            elif boss_sandblast and sb_disk_rem <= 1e-9 and sb_glory >= 100.0:
                 if _pay_mana_upfront(sb_cost_b):
                     sb_glory = max(0.0, sb_glory - 100.0)
                     state = "sb_cast"
@@ -4709,7 +4719,7 @@ def evaluate_campaign_act(
                     glory = min(100.0, glory + 10.0 * hc_boss_no_wb)
                     glory_icd_rem = 0.50
                 # Priority-1 `Keywords.txt:4444`: cannot gain Glory for a non-Banner skill while an instance is active!
-                if has_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
+                if boss_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
                     sb_glory = min(100.0, sb_glory + 10.0 * hc_boss_no_wb)
                     sb_glory_icd = 0.50
                 state = "idle"
@@ -4941,7 +4951,7 @@ def evaluate_campaign_act(
                     glory = min(100.0, glory + 10.0 * landed_p)
                     glory_icd_rem = 0.50
                 # Priority-1 `Keywords.txt:4444`: cannot gain Glory for a non-Banner skill while an instance is active!
-                if has_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
+                if boss_sandblast and sb_disk_rem <= 1e-9 and sb_glory_icd <= 1e-9:
                     sb_glory = min(100.0, sb_glory + 10.0 * landed_p)
                     sb_glory_icd = 0.50
                 if cur_atk_stance_enh:
@@ -5103,7 +5113,7 @@ def evaluate_campaign_act(
     }
 
     # Pack Clear Skill — 100% Priority-1 datamined AD%, APS, Exact Herald/Channel Scopes & Conservative Triggered Heralds!
-    base_hit_c = _heft_base_hit(cm["heft_max_phys"])
+    base_hit_c = _heft_base_hit(cm["heft_max_phys"]) + _je_clr_bonus
     cdb_c = (100.0 + st["flat_crit_dmg"]) * (1.0 + (st["inc_crit_dmg"] + cm["inc_cdb"]) / 100.0) / 100.0
     crit_m_c = 1.0 + p_crit_c * cdb_c
     # Causal clear Rage over a 6.0s pack clear window starting at 0.0 Rage (`Keywords.txt:555-561`, `Rage_III.txt:45-47,82`):
@@ -6015,6 +6025,7 @@ def _optimize_act_skill_links(
     best_cand = {
         "id": str(base_cand["id"]),
         "mark_mapping_only": base_cand.get("mark_mapping_only", False),
+        "sandblast_mapping_only": base_cand.get("sandblast_mapping_only", False),
         "ready_stance_chain": base_cand.get("ready_stance_chain", False),
         "main_boss": (base_cand["main_boss"][0], tuple(base_cand["main_boss"][1])),
         "main_clear": (base_cand["main_clear"][0], tuple(base_cand["main_clear"][1])),
@@ -6489,6 +6500,53 @@ def _optimize_act_skill_links(
                     "objective": best_ev["objective"],
                 }
             )
+
+        # Act 5+ (lv >= 52): test 0-Spirit Glory skill `Sandblast` (both full and mapping-only WS1!)
+        # whenever a free Skill Gem Slot (< 9) is available.
+        if act_num >= 5 and "Sandblast" not in {sk for sk, _ in best_cand["buffs"]}:
+            sb_raw_sups = ("Concentrated Area", "Close Combat II", "Heft")
+            valid_sb_sups = tuple(s for s in sb_raw_sups if GM.get_gem_meta(s).tier <= max_tier)[:cap]
+            best_sb_add = None
+            for sb_map_only in (True, False):
+                trial_sb = dict(
+                    best_cand,
+                    id=f"{base_cand['id']}__opt",
+                    sandblast_mapping_only=sb_map_only,
+                    buffs=[*best_cand["buffs"], ("Sandblast", valid_sb_sups)],
+                )
+                if not _is_legal_cand(trial_sb):
+                    continue
+                ev_sb = evaluate_campaign_act(
+                    act_num,
+                    alloc_nodes,
+                    weapon_base,
+                    gear_profile,
+                    trial_sb,
+                    asc_nodes,
+                    travel_map_override=travel_map_override,
+                    clear_nodes=clear_nodes,
+                    jewel_loadout=jewel_loadout,
+                    karui_lesson=karui_lesson,
+                )
+                if (
+                    ev_sb.get("legal")
+                    and float(ev_sb["objective"]) > float(best_ev["objective"]) + 1e-6
+                    and (best_sb_add is None or float(ev_sb["objective"]) > float(best_sb_add[1]["objective"]))
+                ):
+                    best_sb_add = (trial_sb, ev_sb, sb_map_only)
+            if best_sb_add is not None:
+                best_cand, best_ev, _sb_mo = best_sb_add
+                tested_rows.append(
+                    {
+                        "slot": f"active+Sandblast({'map_only' if _sb_mo else 'both'})",
+                        "main_clear": list(best_cand["main_clear"][1]),
+                        "main_boss": list(best_cand["main_boss"][1]),
+                        "boss_dps": best_ev["boss_dps"],
+                        "clear_dps": best_ev["clear_dps"],
+                        "eff_ms_pct": best_ev["eff_ms_pct"],
+                        "objective": best_ev["objective"],
+                    }
+                )
 
         # Spend leftover 10..25 Spirit on persistent Spirit supports (`Precision I/II`, `Clarity I`, `Vitality I`, `Cannibalism I`, `Herbalism I`)
         sp_sup_pool = [
@@ -8429,6 +8487,7 @@ def optimize_campaign_acts_1_to_6(
                     skc_b["main_boss"][0],
                     skc_b["main_clear"][0],
                     skc_b.get("mark_mapping_only", False),
+                    skc_b.get("sandblast_mapping_only", False),
                     skc_b.get("ready_stance_chain", False),
                     tuple((b[0], tuple(b[1])) for b in skc_b["buffs"]),
                 )
@@ -10116,6 +10175,7 @@ def optimize_campaign_acts_1_to_6(
             "skill_setup": {
                 "id": best_sk["id"],
                 "mark_mapping_only": best_sk.get("mark_mapping_only", False),
+                "sandblast_mapping_only": best_sk.get("sandblast_mapping_only", False),
                 "ready_stance_chain": best_sk.get("ready_stance_chain", False),
                 "main_boss": [best_sk["main_boss"][0], list(best_sk["main_boss"][1])],
                 "main_clear": [best_sk["main_clear"][0], list(best_sk["main_clear"][1])],

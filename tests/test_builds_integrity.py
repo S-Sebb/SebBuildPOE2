@@ -951,12 +951,9 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
         return False, seen_matches
 
     _SLOT_MOD_TABLES: dict[str, tuple[str, ...]] = {
-        "Weapon1": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
-        "Offhand1": ("Daggers", "One_Hand_Swords"),
-        "Weapon2": ("Two_Hand_Swords", "Daggers", "One_Hand_Swords"),
-        "Weapon 1": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
-        "Weapon 2": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
-        "Weapon 1 Swap": ("Two_Hand_Swords", "Daggers", "One_Hand_Swords"),
+        "Weapon1": ("Daggers",),
+        "Offhand1": ("Daggers",),
+        "Weapon2": ("Two_Hand_Swords",),
         "BodyArmour1": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
         "Body Armour": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
         "Helm1": ("Body_Armours_dex_int", "Helmets_int", "Helmets_str", "Helmets_str_dex"),
@@ -973,6 +970,10 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
         "Ring 2": ("Rings",),
         "Belt1": ("Belts",),
         "Belt": ("Belts",),
+    }
+    _XML_WEAPON_TABLES: dict[str, tuple[str, ...]] = {
+        "Monk XML": ("Daggers",),
+        "MAA XML": ("Two_Hand_Swords",),
     }
 
     def _check_rare(it, tier_name: str, label: str, *, act_cap: int | None = None) -> None:
@@ -1028,7 +1029,8 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
                 assert it.req_lv <= cap, f"MAA Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
                 _check_rare(it, "campaign", f"MAA Act {act} ({wb})", act_cap=cap)
 
-    # 1b. Exported PoB2 XML campaign rares (Acts 1-6 ItemSets) MUST ALSO satisfy mods_json ilvl <= act_cap & roll <= 0.50!
+    # 1b. Exported PoB2 XML campaign items (Acts 1-6 ItemSets — including ALL jewels, flasks, charms, and rares!)
+    #     MUST satisfy ilvl <= act_cap, and every exported campaign rare MUST satisfy mods_json Level & roll <= 0.50!
     for build_lbl, xml_path in (
         ("Monk XML", P.INVOKER_POB_DIR / "invoker.xml"),
         ("MAA XML", P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
@@ -1041,16 +1043,24 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
             iset = isets[act - 1]
             for sl in iset.findall("Slot"):
                 sl_name = sl.attrib["name"]
-                if sl_name not in _SLOT_MOD_TABLES:
-                    continue
                 raw_txt = item_map.get(sl.attrib["itemId"], "")
                 lines = [ln.strip() for ln in raw_txt.splitlines() if ln.strip()]
-                if not lines or lines[0] != "Rarity: RARE":
+                if not lines:
                     continue
                 ilvl_line = next((ln for ln in lines if ln.startswith("Item Level:")), None)
+                if ilvl_line is not None:
+                    item_ilvl = int(ilvl_line.split(":", 1)[1].strip())
+                    assert item_ilvl <= cap, f"{build_lbl} Act {act} {sl_name} ilvl={item_ilvl} > Act cap {cap}"
+                if sl_name in ("Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"):
+                    slot_tables = _XML_WEAPON_TABLES[build_lbl]
+                elif sl_name in _SLOT_MOD_TABLES:
+                    slot_tables = _SLOT_MOD_TABLES[sl_name]
+                else:
+                    continue
+                if lines[0] != "Rarity: RARE":
+                    continue
                 assert ilvl_line is not None, f"{build_lbl} Act {act} {sl_name} missing Item Level line"
                 item_ilvl = int(ilvl_line.split(":", 1)[1].strip())
-                assert item_ilvl <= cap, f"{build_lbl} Act {act} {sl_name} ilvl={item_ilvl} > Act cap {cap}"
                 imp_idx = next((idx for idx, ln in enumerate(lines) if ln.startswith("Implicits:")), None)
                 assert imp_idx is not None, f"{build_lbl} Act {act} {sl_name} missing Implicits line"
                 n_imps = int(lines[imp_idx].split(":", 1)[1].strip())
@@ -1061,9 +1071,7 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
                 ]
                 eff_max_ilvl = min(item_ilvl, cap)
                 for ln in expl_lines:
-                    ok_m, cands_m = _line_matches_mod_legal(
-                        _SLOT_MOD_TABLES[sl_name], ln, max_ilvl=eff_max_ilvl, max_roll_frac=0.50
-                    )
+                    ok_m, cands_m = _line_matches_mod_legal(slot_tables, ln, max_ilvl=eff_max_ilvl, max_roll_frac=0.50)
                     assert ok_m, (
                         f"{build_lbl} Act {act} {sl_name} (ilvl={item_ilvl}, cap={cap}) illegal exported campaign mod "
                         f"{ln!r} (requires mods_json Level <= {eff_max_ilvl} and roll <= 0.50; matches={cands_m})"

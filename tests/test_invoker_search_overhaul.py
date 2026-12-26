@@ -2811,7 +2811,9 @@ def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
             for hand in ("Weapon 1", "Weapon 2"):
                 assert slot_map[hand] == slot_map[f"{hand} Swap"]
         if idx <= 6:
-            exp_lv = int(v7sim.CAMPAIGN_STAGE_CONFIG[idx]["level"])
+            from sebbuild_poe2.core import roll_policy as _rp
+
+            exp_lv = min(int(v7sim.CAMPAIGN_STAGE_CONFIG[idx]["level"]), int(_rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[idx]))
             for sname, iid in slot_map.items():
                 if sname.startswith("Jewel "):
                     jtxt = item_by_id[iid]

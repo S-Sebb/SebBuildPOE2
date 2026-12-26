@@ -1568,9 +1568,12 @@ CAMPAIGN_MANA_FLASKS: dict[int, dict] = {
     },
 }
 
-# Priority-1 PoE2 1.0 campaign item-level cap per Act (strictly <= `rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]`
-# and <= Act character level so every drop/craft base and affix is 100% area-level legal).
-CAMPAIGN_ACT_ILVL: dict[int, int] = {1: 15, 2: 28, 3: 44, 4: 53, 5: 60, 6: 64}
+# Priority-1 PoE2 1.0 campaign item-level cap per Act (strictly derived from `rp.CAMPAIGN_ACT_MAX_AREA_LEVEL`
+# and capped at each Act's character level so every drop/craft base and affix is 100% area-level legal).
+_CAMPAIGN_ACT_CHAR_LV: dict[int, int] = {1: 16, 2: 28, 3: 44, 4: 54, 5: 60, 6: 65}
+CAMPAIGN_ACT_ILVL: dict[int, int] = {
+    act: min(_CAMPAIGN_ACT_CHAR_LV[act], rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]) for act in range(1, 7)
+}
 
 # Exact Priority-1 EV/ES leveling armour bases (`Data/Bases/{body,helmet,gloves,boots}.lua`).
 # Explicit affix lines and values are NEVER hardcoded — they are resolved live from `data/poe2db_1.0/mods_json/`

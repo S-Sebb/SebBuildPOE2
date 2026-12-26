@@ -682,14 +682,14 @@ Has 1 Charm Slot
 Rarity: MAGIC
 Act 1 Greater Life Flask
 Greater Life Flask
-Item Level: 16
+Item Level: 15
 Implicits: 0
 </Item>
     <Item id="12">
 Rarity: MAGIC
 Act 1 Greater Mana Flask
 Greater Mana Flask
-Item Level: 16
+Item Level: 15
 Implicits: 0
 </Item>
     <Item id="13">
@@ -697,7 +697,7 @@ Rarity: NORMAL
 Thawing Charm
 Thawing Charm
 Quality: 0
-Item Level: 16
+Item Level: 15
 Implicits: 1
 Used when you become Frozen
 </Item>
@@ -1127,14 +1127,14 @@ Has 1 Charm Slot
 Rarity: MAGIC
 Act 4 Transcendent Life Flask
 Transcendent Life Flask
-Item Level: 54
+Item Level: 53
 Implicits: 0
 </Item>
     <Item id="55">
 Rarity: MAGIC
 Act 4 Transcendent Mana Flask
 Transcendent Mana Flask
-Item Level: 54
+Item Level: 53
 Implicits: 0
 </Item>
     <Item id="56">
@@ -1142,7 +1142,7 @@ Rarity: NORMAL
 Thawing Charm
 Thawing Charm
 Quality: 0
-Item Level: 54
+Item Level: 53
 Implicits: 1
 Used when you become Frozen
 </Item>
@@ -1151,7 +1151,7 @@ Rarity: NORMAL
 Stone Charm
 Stone Charm
 Quality: 0
-Item Level: 54
+Item Level: 53
 Implicits: 1
 Used when you become Stunned
 </Item>
@@ -1159,7 +1159,7 @@ Used when you become Stunned
 Rarity: RARE
 Rare Emerald
 Emerald
-Item Level: 54
+Item Level: 53
 Implicits: 0
 10% increased Attack Damage
 </Item>
@@ -1436,14 +1436,14 @@ Has 1 Charm Slot
 Rarity: MAGIC
 Act 6 Ultimate Life Flask
 Ultimate Life Flask
-Item Level: 65
+Item Level: 64
 Implicits: 0
 </Item>
     <Item id="85">
 Rarity: MAGIC
 Act 6 Ultimate Mana Flask
 Ultimate Mana Flask
-Item Level: 65
+Item Level: 64
 Implicits: 0
 </Item>
     <Item id="86">
@@ -1451,7 +1451,7 @@ Rarity: NORMAL
 Thawing Charm
 Thawing Charm
 Quality: 0
-Item Level: 65
+Item Level: 64
 Implicits: 1
 Used when you become Frozen
 </Item>
@@ -1460,7 +1460,7 @@ Rarity: NORMAL
 Stone Charm
 Stone Charm
 Quality: 0
-Item Level: 65
+Item Level: 64
 Implicits: 1
 Used when you become Stunned
 </Item>
@@ -1468,7 +1468,7 @@ Used when you become Stunned
 Rarity: RARE
 Rare Emerald
 Emerald
-Item Level: 65
+Item Level: 64
 Implicits: 0
 15% increased Damage with Hits against Rare and Unique Enemies
 </Item>

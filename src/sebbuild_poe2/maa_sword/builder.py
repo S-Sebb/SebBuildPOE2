@@ -2752,7 +2752,11 @@ def stage_skill_bar(
             ),
             "Slicing Winds": f"{_CLR_SHARED}{{風刃增益：}}消狂怒球令劍擊附帶風波與風刃爆發。",
             "Infernal Cry": f"{_CLR_WS2}{{打王賦能：}}強化{_c_boss_zh}並附加火焰傷害。",
-            "Sandblast": f"{_CLR_WS2}{{100 榮耀：}}滿榮耀召喚環繞沙盤持續輸出（運作期間不累積榮耀）。",
+            "Sandblast": (
+                f"{_CLR_WS1}{{套裝 I 100 榮耀清怪：}}清圖滿榮耀召喚環繞沙盤持續輸出（打王不施放，不搶天切蓄力）。"
+                if bool(ss.get("sandblast_mapping_only", False))
+                else f"{_CLR_WS2}{{100 榮耀：}}滿榮耀召喚環繞沙盤持續輸出（運作期間不累積榮耀）。"
+            ),
             "Sniper's Mark": (
                 f"{_CLR_WS2}{{印記回球（上限 {mark_cap} 級，控敏捷）：}}"
                 + (
@@ -4899,11 +4903,7 @@ def _general_stage_gear_text(
             "Ring2": (
                 f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 附加物傷 ＞ 回魔或最大魔力。"
                 if stage_num == 1
-                else (
-                    f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 物攻魔力偷取（保"
-                    + ("旋風斬" if (equipped_skills is None or "Cyclone" in equipped_skills) else "清怪")
-                    + "續航）＞ 附加物傷。"
-                )
+                else f"{_CLR_SHARED}{{戒指 2：}}最大生命 ＞ 元素抗性 ＞ 最大魔力／回魔 ＞ 附加物傷（有物攻吸魔更好，非必要）。"
             ),
             "Belt1": f"{_CLR_SHARED}{{腰帶：}}最大生命 ＞ 元素抗性 ＞ 護甲／力量／暈眩門檻。",
         }
@@ -5881,6 +5881,14 @@ def _resolve_skill_ws_binding(
         return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
     if snum is not None and snum <= 6 and sk_name == "Eviscerate":
         return ("II", f"{_CLR_WS2}{{【套裝 II】}}", frozenset({2}))
+    if (
+        sk_name == "Sandblast"
+        and snum is not None
+        and snum <= 6
+        and isinstance(end_result, dict)
+        and bool((end_result.get("skill_setup") or {}).get("sandblast_mapping_only", False))
+    ):
+        return ("I", f"{_CLR_WS1}{{【套裝 I】}}", frozenset({1}))
     # Campaign Acts 2-6: when mapping uses Cyclone or Charged Slash + stance/mark, bind clear & stance/mark
     # to BOTH sets so WS1 Dash/clear never swaps off WS1! Campaign Worldcutter never links Combo Finisher II.
     if (
@@ -6713,9 +6721,12 @@ def _build_stage_guide_zh(
         else:
             caut_zh.append("缺魔用普攻補刀，武器優先換高物理秒傷雙手劍")
     elif snum == 2:
-        caut_zh.append("先點完一昇武器專精再分配雙套裝天賦點")
+        if any(str(n) for n in (end_r or {}).get("weapon_set_1_nodes", ())):
+            caut_zh.append("先點完一昇武器專精再分配雙套裝天賦點")
+        else:
+            caut_zh.append("先點完一昇武器專精，進第二章換高物傷雙手劍並備齊藍紅藥")
     elif snum == 3:
-        caut_zh.append("轉旋風斬前務必備好物理吸魔戒；二昇選「競技場之血」")
+        caut_zh.append("保持藍藥充能應對連擊消耗（有物理吸魔戒更順手）；二昇選「競技場之血」")
     elif snum == 4:
         if "War Banner" in exported and "Sandblast" in exported:
             caut_zh.append("戰爭之旗與沙暴衝擊榮耀分開計算，未滿別乾等")
@@ -8647,7 +8658,12 @@ def main() -> None:
             _sid_i = int(_iset.attrib.get("id", "0")) if str(_iset.attrib.get("id", "")).isdigit() else 0
             if not (1 <= _sid_i <= 6):
                 continue
-            _clv_cap = int(_CO_ilvl.CAMPAIGN_STAGE_SPECS[_sid_i]["char_lv"])
+            from sebbuild_poe2.core import roll_policy as _rp_ilvl
+
+            _clv_cap = min(
+                int(_CO_ilvl.CAMPAIGN_STAGE_SPECS[_sid_i]["char_lv"]),
+                int(_rp_ilvl.CAMPAIGN_ACT_MAX_AREA_LEVEL[_sid_i]),
+            )
             for _sl in _iset.findall("Slot"):
                 _iid = _sl.attrib.get("itemId", "")
                 _it_el = _it_by_id.get(_iid)

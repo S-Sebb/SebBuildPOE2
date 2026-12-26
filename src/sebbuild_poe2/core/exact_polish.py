@@ -63,11 +63,14 @@ class StageOptimalityAudit:
     improving_support_swaps: list[tuple[str, tuple[str, ...], float]] = field(default_factory=list)
     improving_discrete_swaps: list[tuple[str, Any, float]] = field(default_factory=list)
     passive_audit_complete: bool = True
+    support_audit_complete: bool = True
 
     @property
     def is_provably_local_optimum(self) -> bool:
-        return bool(self.passive_audit_complete) and not (
-            self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps
+        return (
+            bool(self.passive_audit_complete)
+            and bool(self.support_audit_complete)
+            and not (self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps)
         )
 
 
@@ -377,6 +380,102 @@ def polish_stage_to_fixed_point(
     )
 
 
+def _enumerate_legal_ws_branch_1for1_swaps(
+    shared_nodes: Iterable[str],
+    own_ws: Iterable[str],
+    other_ws: Iterable[str],
+    root: str,
+    tg: TreeGraph,
+    *,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+) -> list[tuple[str, str]]:
+    """Enumerate 100% of legal 1-for-1 swaps ``(drop_u, add_v)`` within one weapon-set branch.
+
+    Enforces PoE2 weapon-set rules: no keystones or jewel sockets in a weapon-set branch,
+    disjointness from ``shared_nodes | other_ws | {root}``, connectivity of ``shared | new_own_ws``
+    from ``root``, ``unlockConstraint`` satisfaction, and clean attribute-node hygiene.
+    """
+    root_s = str(root)
+    sh_set = {str(x) for x in shared_nodes} - {root_s}
+    own_set = {str(x) for x in own_ws} - {root_s} - sh_set
+    oth_set = {str(x) for x in other_ws} - {root_s} - sh_set - own_set
+    if not own_set:
+        return []
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
+    blocked = sh_set | own_set | oth_set | forb_set | {root_s}
+    swaps: list[tuple[str, str]] = []
+    for u in sorted(own_set, key=lambda s: int(s) if s.isdigit() else 10**9):
+        if u in req_set:
+            continue
+        rem_tree = (sh_set | (own_set - {u})) | {root_s}
+        comp_id, n_comps = _label_connected_components(rem_tree, tg)
+        # Candidate replacement `v` must connect all components of `rem_tree` and be legal in a WS branch
+        cands: set[str] = set()
+        for n in rem_tree:
+            for nb in tg.adj.get(n, ()):
+                if nb in blocked or nb not in tg.eff_nodes:
+                    continue
+                nd = tg.eff_nodes[nb]
+                if nd.get("isKeystone") or nd.get("isJewelSocket") or nd.get("ascendancyName"):
+                    continue
+                cands.add(nb)
+        for v in sorted(cands, key=lambda s: int(s) if s.isdigit() else 10**9):
+            if n_comps > 1:
+                touched = {comp_id[nb] for nb in tg.adj.get(v, ()) if nb in comp_id}
+                if len(touched) != n_comps:
+                    continue
+            new_tree = sh_set | (own_set - {u}) | {v}
+            if not tg.satisfies_unlock_constraints(new_tree):
+                continue
+            if not audit_attribute_node_hygiene(new_tree, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                continue
+            swaps.append((u, v))
+    return swaps
+
+
+def _enumerate_legal_ws_cross_swaps(
+    shared_nodes: Iterable[str],
+    ws1_nodes: Iterable[str],
+    ws2_nodes: Iterable[str],
+    root: str,
+    tg: TreeGraph,
+    *,
+    required_nodes: Iterable[str] = (),
+) -> list[tuple[str, str]]:
+    """Enumerate 100% of legal single-node swaps ``(u_from_ws1, v_from_ws2)`` exchanging one WS1 node and one WS2 node."""
+    root_s = str(root)
+    sh_set = {str(x) for x in shared_nodes} - {root_s}
+    w1_set = {str(x) for x in ws1_nodes} - {root_s} - sh_set
+    w2_set = {str(x) for x in ws2_nodes} - {root_s} - sh_set - w1_set
+    if not w1_set or not w2_set:
+        return []
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    swaps: list[tuple[str, str]] = []
+    for u in sorted(w1_set, key=lambda s: int(s) if s.isdigit() else 10**9):
+        if u in req_set:
+            continue
+        for v in sorted(w2_set, key=lambda s: int(s) if s.isdigit() else 10**9):
+            if v in req_set:
+                continue
+            t1 = sh_set | (w1_set - {u}) | {v}
+            t2 = sh_set | (w2_set - {v}) | {u}
+            if _label_connected_components(t1 | {root_s}, tg)[1] != 1:
+                continue
+            if _label_connected_components(t2 | {root_s}, tg)[1] != 1:
+                continue
+            if not (tg.satisfies_unlock_constraints(t1) and tg.satisfies_unlock_constraints(t2)):
+                continue
+            if not (
+                audit_attribute_node_hygiene(t1, tg.adj, tg.eff_nodes, root=root_s).is_clean
+                and audit_attribute_node_hygiene(t2, tg.adj, tg.eff_nodes, root=root_s).is_clean
+            ):
+                continue
+            swaps.append((u, v))
+    return swaps
+
+
 def audit_stage_optimality(
     stage_name: str,
     nodes: Sequence[str],
@@ -408,10 +507,10 @@ def audit_stage_optimality(
     forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
     audit_passives: bool = True,
     audit_2swap_supports: bool = True,
-    top_m_2swap: int = 12,
+    top_m_2swap: int | None = None,
     tol: float = 1e-6,
 ) -> StageOptimalityAudit:
-    """Independently verify 0 improving legal moves across passives (incl. bridge swaps & WS1/WS2 shared swaps), 1+2-swap supports, and discrete slots."""
+    """Independently verify 0 improving legal moves across passives (shared, bridge, WS1, WS2 & cross-set), 1+2-swap supports, and discrete slots."""
     w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
     w2 = sorted({str(n) for n in ws2_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
     ws_union = set(w1) | set(w2)
@@ -438,12 +537,16 @@ def audit_stage_optimality(
             return eval_batch_fn(items)
         return [eval_fn(*it) for it in items]
 
-    # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps
-    #    (and shared-tree swaps with dual WS1/WS2 connectivity + disjointness when split)!
+    # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps,
+    #    plus WS1-branch, WS2-branch, and WS1<->WS2 swaps when split!
     imp_pas: list[tuple[str, str, float]] = []
     checked_pas = 0
     passive_audit_complete = False
+    _sort_n = lambda xs: sorted(xs, key=lambda s: int(s) if s.isdigit() else 10**9)
     if audit_passives:
+        cur_set = set(base_nodes)
+        w1_set = set(w1)
+        w2_set = set(w2)
         if not w1 and not w2:
             swaps_1 = ets.enumerate_all_legal_1for1_swaps(
                 base_nodes,
@@ -454,8 +557,13 @@ def audit_stage_optimality(
                 max_sockets=max_sockets,
                 min_sockets=min_sockets,
             )
+            checked_pas = len(swaps_1)
+            batch_p = [(_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc) for u, v in swaps_1]
+            for (u, v), ev in zip(swaps_1, _run_batch(batch_p), strict=True):
+                if ev is not None and float(ev[0]) > base_sc + tol:
+                    imp_pas.append((u, v, float(ev[0]) - base_sc))
         else:
-            swaps_1 = _enumerate_legal_shared_ws_1for1_swaps(
+            swaps_sh = _enumerate_legal_shared_ws_1for1_swaps(
                 base_nodes,
                 w1,
                 w2,
@@ -466,21 +574,65 @@ def audit_stage_optimality(
                 max_sockets=max_sockets,
                 min_sockets=min_sockets,
             )
-        checked_pas = len(swaps_1)
-        cur_set = set(base_nodes)
-        batch_p = [
-            (sorted((cur_set - {u}) | {v}, key=lambda s: int(s) if s.isdigit() else 10**9), w1, w2, bars, disc)
-            for u, v in swaps_1
-        ]
-        for (u, v), ev in zip(swaps_1, _run_batch(batch_p), strict=True):
-            if ev is not None and float(ev[0]) > base_sc + tol:
-                imp_pas.append((u, v, float(ev[0]) - base_sc))
+            swaps_w1 = _enumerate_legal_ws_branch_1for1_swaps(
+                base_nodes,
+                w1,
+                w2,
+                root,
+                tg,
+                required_nodes=required_nodes,
+                forbidden_nodes=forbidden_nodes,
+            )
+            swaps_w2 = _enumerate_legal_ws_branch_1for1_swaps(
+                base_nodes,
+                w2,
+                w1,
+                root,
+                tg,
+                required_nodes=required_nodes,
+                forbidden_nodes=forbidden_nodes,
+            )
+            swaps_cross = _enumerate_legal_ws_cross_swaps(
+                base_nodes,
+                w1,
+                w2,
+                root,
+                tg,
+                required_nodes=required_nodes,
+            )
+            tags_and_batch: list[
+                tuple[str, str, tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]]
+            ] = []
+            for u, v in swaps_sh:
+                tags_and_batch.append((u, v, (_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc)))
+            for u, v in swaps_w1:
+                tags_and_batch.append(
+                    (f"ws1:{u}", f"ws1:{v}", (base_nodes, _sort_n((w1_set - {u}) | {v}), w2, bars, disc))
+                )
+            for u, v in swaps_w2:
+                tags_and_batch.append(
+                    (f"ws2:{u}", f"ws2:{v}", (base_nodes, w1, _sort_n((w2_set - {u}) | {v}), bars, disc))
+                )
+            for u, v in swaps_cross:
+                tags_and_batch.append(
+                    (
+                        f"ws1:{u}",
+                        f"ws2:{v}",
+                        (base_nodes, _sort_n((w1_set - {u}) | {v}), _sort_n((w2_set - {v}) | {u}), bars, disc),
+                    )
+                )
+            checked_pas = len(tags_and_batch)
+            outs_p = _run_batch([item for _, _, item in tags_and_batch])
+            for (u_lbl, v_lbl, _), ev in zip(tags_and_batch, outs_p, strict=True):
+                if ev is not None and float(ev[0]) > base_sc + tol:
+                    imp_pas.append((u_lbl, v_lbl, float(ev[0]) - base_sc))
         passive_audit_complete = True
 
     # 2. 100% Exhaustive 1-swap + 2-swap supports on EVERY skill on the bar
     imp_sup: list[tuple[str, tuple[str, ...], float]] = []
     checked_s1 = 0
     checked_s2 = 0
+    support_audit_complete = True
     for sk, cur_sups in bars.items():
         if not cur_sups:
             continue
@@ -495,6 +647,7 @@ def audit_stage_optimality(
             forbidden_supports=forb_map.get(sk, ()),
         )
         cur_set_s = set(cur_sups)
+        used_lin = frozenset(lk for osk_s in other_sups for s in osk_s if (lk := ss._lineage_key(s)) is not None)
         s1_cands: list[tuple[str, ...]] = []
         seen_s: set[frozenset[str]] = {frozenset(cur_sups)}
         for idx in range(len(cur_sups)):
@@ -506,13 +659,13 @@ def audit_stage_optimality(
                 fs = frozenset(trial)
                 if fs in seen_s:
                     continue
-                if not ss._bar_is_legal(sk, trial, other_sups, allow_lineage=allow_lineage):
+                if not ss._is_combo_legal(sk, trial, used_lineage_elsewhere=used_lin):
                     continue
                 seen_s.add(fs)
                 s1_cands.append(tuple(trial))
         checked_s1 += len(s1_cands)
         s1_outs = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s1_cands])
-        # Rank candidates by their best 1-swap score for exact 2-swap audit
+        # Rank candidates by their best 1-swap score for 2-swap audit
         cand_best_sc: dict[str, float] = {}
         for c, ev in zip(s1_cands, s1_outs, strict=True):
             if ev is None:
@@ -527,7 +680,12 @@ def audit_stage_optimality(
                     cand_best_sc[g_add] = sc_v
 
         if audit_2swap_supports and len(cur_sups) >= 2 and len(cand_best_sc) >= 2:
-            top_m = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: -kv[1])[:top_m_2swap]]
+            ranked_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: -kv[1])]
+            if top_m_2swap is not None and len(ranked_cands) > int(top_m_2swap):
+                support_audit_complete = False
+                top_m = ranked_cands[: int(top_m_2swap)]
+            else:
+                top_m = ranked_cands
             s2_cands: list[tuple[str, ...]] = []
             for i, j in combinations(range(len(cur_sups)), 2):
                 for g1, g2 in combinations(top_m, 2):
@@ -537,7 +695,7 @@ def audit_stage_optimality(
                     fs = frozenset(trial)
                     if fs in seen_s:
                         continue
-                    if not ss._bar_is_legal(sk, trial, other_sups, allow_lineage=allow_lineage):
+                    if not ss._is_combo_legal(sk, trial, used_lineage_elsewhere=used_lin):
                         continue
                     seen_s.add(fs)
                     s2_cands.append(tuple(trial))
@@ -576,4 +734,5 @@ def audit_stage_optimality(
         improving_support_swaps=imp_sup,
         improving_discrete_swaps=imp_disc,
         passive_audit_complete=passive_audit_complete,
+        support_audit_complete=support_audit_complete,
     )
