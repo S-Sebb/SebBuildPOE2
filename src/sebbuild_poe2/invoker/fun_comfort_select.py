@@ -660,6 +660,7 @@ def _compact_eval_worker(task: dict[str, Any]) -> dict[str, Any] | None:
             "sig": sig,
             "boss": extract_boss_dps(r_rej),
             "clear": extract_clear_dps(r_rej),
+            "exp_clear": extract_expedition_clear_dps(r_rej),
             "kind": kind,
         }
 
@@ -3054,6 +3055,58 @@ def _sa_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, di
     return out
 
 
+def _sa_2swap_cands(rec: Mapping[str, Any], tier: str, tag_prefix: str) -> list[tuple[str, dict[str, Any]]]:
+    """All PoE2DB-legal Shadow Assault 2-gem swaps around ``rec`` (breaks 2-gem cost/AoE local minima)."""
+    import itertools
+
+    cur = _current_sa_supports(rec, tier)
+    if len(cur) < 2:
+        return []
+    _gp_leech = str(rec.get("gear_suffix_profile") or "balanced") in (
+        "mana_leech_ring",
+        "mana_leech_gloves",
+        "dual_leech_regen",
+    )
+    # Cap `avail` to the highest-impact legal SA supports on this tier so 2-swap stays < 0.5s on 24 workers.
+    _CORE_2SWAP_ORDER = (
+        "Efficiency II",
+        "Overabundance II",
+        "Supercritical",
+        "Crescendo II",
+        "Concentrated Area",
+        "Close Combat II",
+        "Rapid Attacks II",
+        "Heavy Swing",
+        "Execute II",
+        "Execute III",
+        "Vorana's Siege",
+        "Elemental Armament II",
+        "Elemental Focus",
+        "Chaos Attunement",
+        "Cold Attunement",
+        "Rakiata's Flow",
+        "Ice Bite II",
+        "Dark Torture",
+    )
+    avail = [s for s in _CORE_2SWAP_ORDER if s in _SA_SWAP_POOL and s not in cur and _legal_sa([*cur[:-1], s], tier)]
+    out: list[tuple[str, dict[str, Any]]] = []
+    seen: set[tuple[str, ...]] = {tuple(sorted(cur))}
+    for i, j in itertools.combinations(range(len(cur)), 2):
+        rem = [cur[k] for k in range(len(cur)) if k != i and k != j]
+        for s1, s2 in itertools.combinations(avail, 2):
+            new = [*rem, s1, s2]
+            if "Breachlord's Rift" in new and ("Elemental Focus" in new or "Elemental Confluence" in new):
+                continue
+            if "Oisin's Oath" in new and not _gp_leech:
+                continue
+            k = tuple(sorted(new))
+            if k in seen or not _legal_sa(new, tier):
+                continue
+            seen.add(k)
+            out.append((f"{tag_prefix}_{'+'.join(s[:4] for s in (s1, s2))}", _apply_patch(rec, _sa_patch(new, tier))))
+    return out
+
+
 def _bon_swap_moves(rec: Mapping[str, Any], tier: str) -> list[tuple[str, str, dict[str, Any]]]:
     """All PoE2DB-legal Blade of Night 1-swaps / 1-adds (keeping Magnified Area II coverage) at 20 quality."""
     cur = _current_bon_supports(rec, tier)
@@ -4632,13 +4685,20 @@ def _joint_coordinate_ascent(
     Returns the best row reached by every (start lineage, objective).
     """
 
-    def _raw_obj(boss: float, clear: float, obj: str, ref_o: fc.DamageOptimumRef | None) -> float:
+    def _raw_obj(
+        boss: float, clear: float, obj: str, ref_o: fc.DamageOptimumRef | None, exp_clear: float | None = None
+    ) -> float:
         if obj == "boss":
             return boss
         if obj == "clear":
             return clear
+        if obj == "expedition_clear":
+            return float(exp_clear if exp_clear is not None else clear)
         assert ref_o is not None
-        return min(boss / ref_o.boss_dps, clear / ref_o.clear_dps)
+        _rs = [boss / ref_o.boss_dps, clear / ref_o.clear_dps]
+        if ref_o.expedition_clear_dps is not None:
+            _rs.append(float(exp_clear if exp_clear is not None else clear) / ref_o.expedition_clear_dps)
+        return min(_rs)
 
     frontier = [(row, obj) for row, obj in starts]
     lineage = list(range(len(frontier)))
@@ -4729,7 +4789,13 @@ def _joint_coordinate_ascent(
             rej_sorted = sorted(
                 (
                     (
-                        _raw_obj(float(rj["boss"]), float(rj["clear"]), frontier[f_idx][1], ref),
+                        _raw_obj(
+                            float(rj["boss"]),
+                            float(rj["clear"]),
+                            frontier[f_idx][1],
+                            ref,
+                            float(rj["exp_clear"]) if rj.get("exp_clear") is not None else None,
+                        ),
                         rj["sig"],
                         rj["origin"],
                         str(rj.get("kind")),
@@ -6693,36 +6759,37 @@ def select_tier_fun_comfort(
     # previously rejected Mana-starved move with a repairing move even if an earlier pass evaluated it first.
     rej_all: list[dict[str, Any]] = []
 
+    def _is_ship_shroud_noeff(r_chk: Mapping[str, Any]) -> bool:
+        return str(((r_chk.get("rec") or {}).get("utility_supports") or {}).get("shroud_eff") or "none") == "none"
+
     def _build_ref(rows: Sequence[dict[str, Any]]) -> tuple[fc.DamageOptimumRef, dict[str, Any], dict[str, Any]]:
         boss_ch = max(rows, key=lambda r: (r["metrics"].boss_dps, r["score"], r["sig"]))
         clear_ch = max(rows, key=lambda r: (r["metrics"].clear_dps, r["score"], r["sig"]))
-        exp_clr_ch = max(
-            rows,
-            key=lambda r: (
+        noeff_idxs = [i for i, r in enumerate(rows) if _is_ship_shroud_noeff(r)]
+        axis_tuples = [
+            (
+                float(r["metrics"].boss_dps),
+                float(r["metrics"].clear_dps),
                 float(
                     r["metrics"].expedition_clear_dps
                     if r["metrics"].expedition_clear_dps is not None
                     else r["metrics"].clear_dps
                 ),
-                r["score"],
-                r["sig"],
-            ),
-        )
-        exp_clr_max = float(
-            exp_clr_ch["metrics"].expedition_clear_dps
-            if exp_clr_ch["metrics"].expedition_clear_dps is not None
-            else exp_clr_ch["metrics"].clear_dps
-        )
-        ref_obj = fc.DamageOptimumRef(
-            stage=t,
-            boss_dps=max(1.0, float(boss_ch["metrics"].boss_dps)),
-            clear_dps=max(1.0, float(clear_ch["metrics"].clear_dps)),
-            expedition_clear_dps=max(1.0, exp_clr_max),
+            )
+            for r in rows
+        ]
+        ref_obj, used_unified, unified_idx = fc.build_feasible_damage_ref(
+            t,
+            axis_tuples,
             boss_metric="sustained_boss_dps",
             clear_metric="clear_dps",
             expedition_clear_metric="expedition_clear_dps",
             threshold_frac=fc.MIN_DAMAGE_FLOOR_FRAC,
+            eligible_indices=noeff_idxs if noeff_idxs else None,
         )
+        if used_unified and 0 <= unified_idx < len(rows):
+            boss_ch = rows[unified_idx]
+            clear_ch = rows[unified_idx]
         return ref_obj, boss_ch, clear_ch
 
     from contextlib import nullcontext
@@ -7460,7 +7527,15 @@ def select_tier_fun_comfort(
         ]
         has_p3_winner = bool(p3_winners)
         tight_headroom = has_p3_winner and max(_objective_value(r, "fun", ref_p3b) for r in p3_winners) < 0.752
-        ref_shifted = ref_p3b.boss_dps > ref_p3.boss_dps * 1.01 or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
+        ref_shifted = (
+            ref_p3b.boss_dps > ref_p3.boss_dps * 1.01
+            or ref_p3b.clear_dps > ref_p3.clear_dps * 1.01
+            or (
+                ref_p3b.expedition_clear_dps is not None
+                and ref_p3.expedition_clear_dps is not None
+                and ref_p3b.expedition_clear_dps > ref_p3.expedition_clear_dps * 1.01
+            )
+        )
 
         def _seed_invoker_hybrids(tag_prefix: str) -> None:
             """Seed balanced Invoker hybrid candidates (combining Invoker's top Boss & Clear champions +
@@ -7704,7 +7779,7 @@ def select_tier_fun_comfort(
                     ]
                     has_p3_winner = bool(p3_winners)
                     has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
-            if not has_inv_winner:
+            if not has_inv_winner and (allowed_asc_set is None or "invoker" in allowed_asc_set):
                 _seed_invoker_hybrids("inv_hyb")
                 ref_p3b = _live_ref()
                 p3_winners = [
@@ -7715,12 +7790,257 @@ def select_tier_fun_comfort(
                 ]
                 has_p3_winner = bool(p3_winners)
                 has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
+
+            # Equal-footing cross-champion hybrid seeder across ALL eligible Monk ascendancies when no winner exists:
+            # crosses each ascendancy's top Boss/Expedition champion with its top Clear champion's clear skill,
+            # non-conflicting supports, utility/shroud settings, mobility/Herald comfort, and attribute suffixes.
+            def _seed_cross_champion_hybrids(xtag: str) -> None:
+                _elig_ascs_x = tuple(allowed_asc_set) if allowed_asc_set is not None else MONK_ASCENDANCIES
+                _cross_hybs: list[tuple[str, dict[str, Any]]] = []
+                for _asc_x in _elig_ascs_x:
+                    _ax_rows = [r for r in all_legal if r["ascendancy"] == _asc_x]
+                    if not _ax_rows:
+                        continue
+                    _ax_bc = max(_ax_rows, key=lambda r: (float(r["metrics"].boss_dps), float(r["score"])))
+                    _ax_cc = max(_ax_rows, key=lambda r: (float(r["metrics"].clear_dps), float(r["score"])))
+                    _ax_ec = max(
+                        _ax_rows,
+                        key=lambda r: (
+                            float(r["metrics"].expedition_clear_dps or r["metrics"].clear_dps),
+                            float(r["score"]),
+                        ),
+                    )
+                    _cc_rec = _ax_cc["rec"]
+                    _bc_rec = _ax_bc["rec"]
+                    _cc_cm = str(_cc_rec.get("clear_skill_mode") or "blade_of_night")
+                    _cc_bon = list(_cc_rec.get("bon_supports") or _cc_rec.get("bon_supports_override") or ())
+                    _cc_wb = list(_cc_rec.get("wb_supports") or _cc_rec.get("wb_supports_override") or ())
+                    _cc_her = str(_cc_rec.get("herald_mode") or "none")
+                    _cc_clear_patch: dict[str, Any] = {
+                        "clear_skill_mode": _cc_cm,
+                        "herald_mode": _cc_her,
+                    }
+                    for _ck in (
+                        "use_herald_of_chayula",
+                        "use_hoc_wrath",
+                        "use_blade_vortex",
+                        "use_wb_glory_battery",
+                        "hoc_supports",
+                        "bv_supports",
+                    ):
+                        if _ck in _cc_rec:
+                            _cc_clear_patch[_ck] = copy.deepcopy(_cc_rec[_ck])
+                    if _cc_wb:
+                        _cc_clear_patch["wb_supports"] = list(_cc_wb)
+                        _cc_clear_patch["wb_supports_override"] = list(_cc_wb)
+                    # Direction A: Start from Boss / Expedition champions and graft Clear champion's clear engine.
+                    for _bi, _src_row in enumerate([_ax_bc] + ([_ax_ec] if _ax_ec["sig"] != _ax_bc["sig"] else [])):
+                        _srec = _src_row["rec"]
+                        _sa_cur_set = set(_current_sa_supports(_srec, t))
+                        _clean_bon = [s for s in _cc_bon if s not in _sa_cur_set]
+                        for _fb_s in (
+                            "Magnified Area II",
+                            "Elemental Armament II",
+                            "Chaos Attunement",
+                            "Execute II",
+                            "Momentum",
+                            "Elemental Focus",
+                            "Close Combat II",
+                            "Efficiency II",
+                        ):
+                            if len(_clean_bon) >= 5:
+                                break
+                            if _fb_s not in _clean_bon and _fb_s not in _sa_cur_set:
+                                _clean_bon.append(_fb_s)
+                        _gp_base_x = str(_srec.get("gear_suffix_profile") or "balanced").split("+", 1)[0]
+                        _gp_cands_x = [
+                            str(_srec.get("gear_suffix_profile") or "balanced"),
+                            f"{_gp_base_x}+dex_gloves",
+                            f"{_gp_base_x}+int_gloves",
+                        ]
+                        _min_patch = dict(_cc_clear_patch)
+                        if _cc_cm == "blade_of_night" and _clean_bon:
+                            _min_patch["bon_supports"] = list(_clean_bon[:5])
+                            _min_patch["bon_supports_override"] = list(_clean_bon[:5])
+                        _min_rec = _apply_patch(_srec, _min_patch)
+                        _cross_hybs.append((f"{xtag}_min_{_asc_x[:3]}_{_bi}", _min_rec))
+                        # Budget-safe jewel-trimmed variant when grafting BV/WB onto a budget-tight Late Boss champ
+                        # (e.g. 24.63 Div + 2.09 Div BV -> trim 3-mod jewels to cheaper 2-mod jewels to stay <= 25 Div!).
+                        _min_rec_bud = _min_rec
+                        if t == "late" and _min_rec.get("jewel_loadout"):
+                            _trim_jw = []
+                            for _jw_d in _min_rec.get("jewel_loadout") or ():
+                                if isinstance(_jw_d, Mapping) and len(_jw_d.get("mods") or ()) >= 3:
+                                    _j2 = dict(_jw_d)
+                                    # Keep ES/Life + best crit/dmg mod (2-mod rare jewel drops ~1.0+ Div each!)
+                                    _mods_j = list(_jw_d.get("mods") or ())
+                                    _es_m = [
+                                        m
+                                        for m in _mods_j
+                                        if "es" in str(m.get("stat_key") or "")
+                                        or "life" in str(m.get("stat_key") or "")
+                                    ]
+                                    _ot_m = [m for m in _mods_j if m not in _es_m]
+                                    _j2["mods"] = (_es_m[:1] + _ot_m[:1])[:2]
+                                    _trim_jw.append(_j2)
+                                else:
+                                    _trim_jw.append(_jw_d)
+                            _min_rec_bud = _apply_patch(_min_rec, {"jewel_loadout": _trim_jw})
+                            _cross_hybs.append((f"{xtag}_minbud_{_asc_x[:3]}_{_bi}", _min_rec_bud))
+                        # Exhaustive legal 2-gem Shadow Assault swap search on BOTH the Boss+Clear hybrid AND Clear champ!
+                        if _bi == 0:
+                            _cross_hybs.extend(_sa_2swap_cands(_min_rec, t, f"{xtag}_sa2_{_asc_x[:3]}"))
+                            if _min_rec_bud is not _min_rec:
+                                _cross_hybs.extend(_sa_2swap_cands(_min_rec_bud, t, f"{xtag}_sa2bud_{_asc_x[:3]}"))
+                            _cross_hybs.extend(_sa_2swap_cands(_cc_rec, t, f"{xtag}_cc_sa2_{_asc_x[:3]}"))
+                            for _base_b_tag, _base_b_rec in (
+                                ("mb", _min_rec_bud),
+                                ("cc", _cc_rec),
+                            ):
+                                _blk_r = _apply_patch(
+                                    _base_b_rec,
+                                    {
+                                        "use_blink": True,
+                                        "blink_quality": 20,
+                                        "blink_support_mode": "cdr2",
+                                        "use_blasphemy_curse": False,
+                                        "blasphemy_curse": None,
+                                        "use_wind_dancer": False,
+                                    },
+                                )
+                                _cross_hybs.extend(
+                                    _sa_2swap_cands(_blk_r, t, f"{xtag}_sa2_{_base_b_tag}b_{_asc_x[:3]}")
+                                )
+                        for _cm_x in {_cc_cm, "whirling_blades", "blade_of_night"}:
+                            for _her_x in {str(_srec.get("herald_mode") or "none"), _cc_her}:
+                                for _blk_x in (False, True):
+                                    for _bm_x in (str(_srec.get("boots_mode") or "rare"), "nightwalker", "trampletoe"):
+                                        for _vol_x in (bool(_srec.get("use_volatile_shades", False)), True):
+                                            _patch_x: dict[str, Any] = {
+                                                **_cc_clear_patch,
+                                                "clear_skill_mode": _cm_x,
+                                                "herald_mode": _her_x,
+                                                "use_blink": _blk_x,
+                                                "boots_mode": _bm_x,
+                                                "use_volatile_shades": _vol_x,
+                                            }
+                                            if _blk_x:
+                                                _patch_x["blink_quality"] = 20
+                                                _patch_x["blink_support_mode"] = "cdr2"
+                                                _patch_x["use_blasphemy_curse"] = False
+                                                _patch_x["blasphemy_curse"] = None
+                                                _patch_x["use_wind_dancer"] = False
+                                            if _cm_x == "blade_of_night" and _clean_bon:
+                                                _patch_x["bon_supports"] = list(_clean_bon[:5])
+                                                _patch_x["bon_supports_override"] = list(_clean_bon[:5])
+                                            _cross_hybs.append(
+                                                (
+                                                    f"{xtag}_{_asc_x[:3]}_{_bi}_{_cm_x[:3]}_{_her_x[:3]}_b{int(_blk_x)}_{_bm_x[:3]}_v{int(_vol_x)}",
+                                                    _apply_patch(_srec, _patch_x),
+                                                )
+                                            )
+                                            for _gp_x in _gp_cands_x[1:]:
+                                                if not _vol_x:
+                                                    _cross_hybs.append(
+                                                        (
+                                                            f"{xtag}_{_asc_x[:3]}_{_bi}_{_cm_x[:3]}_b{int(_blk_x)}_{_bm_x[:3]}_{_gp_x}",
+                                                            _apply_patch(
+                                                                _srec, {**_patch_x, "gear_suffix_profile": _gp_x}
+                                                            ),
+                                                        )
+                                                    )
+                    # Direction B: Start from Clear champion and graft Boss champion's boss engine / supports / tree / utility!
+                    _bc_boss_patch: dict[str, Any] = {}
+                    for _bk in (
+                        "boss_skill_mode",
+                        "sa_supports_override",
+                        "supports_list",
+                        "supports",
+                        "use_blade_vortex",
+                        "use_wb_glory_battery",
+                        "use_herald_of_chayula",
+                        "use_hoc_wrath",
+                        "hoc_supports",
+                        "bv_supports",
+                        "amulet_anoint",
+                        "ring_original_sin",
+                        "use_despair",
+                        "ascendancy_key",
+                        "asc_nodes",
+                        "asc_overrides",
+                        "lucid_flame",
+                        "variant",
+                        "utility_supports",
+                        "shroud_gem_lv_cap",
+                    ):
+                        if _bk in _bc_rec:
+                            _bc_boss_patch[_bk] = copy.deepcopy(_bc_rec[_bk])
+                    _bc_tree_patch = {
+                        k: copy.deepcopy(_bc_rec[k])
+                        for k in (
+                            "nodes",
+                            "jewel_base_nodes",
+                            "disconnected_nodes",
+                            "jewel_loadout",
+                            "gear_suffix_profile",
+                        )
+                        if k in _bc_rec
+                    }
+                    _cross_hybs.append((f"{xtag}_c2b_eng_{_asc_x[:3]}", _apply_patch(_cc_rec, _bc_boss_patch)))
+                    _cross_hybs.append(
+                        (f"{xtag}_c2b_full_{_asc_x[:3]}", _apply_patch(_cc_rec, {**_bc_boss_patch, **_bc_tree_patch}))
+                    )
+                    for _blk_b in (False, True):
+                        for _bm_b in (str(_cc_rec.get("boots_mode") or "rare"), "nightwalker", "trampletoe"):
+                            _pb_b: dict[str, Any] = {
+                                **_bc_boss_patch,
+                                **_bc_tree_patch,
+                                "use_blink": _blk_b,
+                                "boots_mode": _bm_b,
+                                "use_volatile_shades": True,
+                            }
+                            if _blk_b:
+                                _pb_b["blink_quality"] = 20
+                                _pb_b["blink_support_mode"] = "cdr2"
+                                _pb_b["use_blasphemy_curse"] = False
+                                _pb_b["blasphemy_curse"] = None
+                                _pb_b["use_wind_dancer"] = False
+                            _cross_hybs.append(
+                                (f"{xtag}_c2b_{_asc_x[:3]}_b{int(_blk_b)}_{_bm_b[:3]}", _apply_patch(_cc_rec, _pb_b))
+                            )
+                if _cross_hybs:
+                    _eval_into_pool(_cross_hybs)
+
+            _elig_ascs_p3b = tuple(allowed_asc_set) if allowed_asc_set is not None else MONK_ASCENDANCIES
+            if not any(r["ascendancy"] in _elig_ascs_p3b for r in p3_winners):
+                _seed_cross_champion_hybrids("xhyb")
+                ref_p3b = _live_ref()
+                p3_winners = [
+                    r
+                    for r in all_legal
+                    if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)
+                    and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                ]
+                has_p3_winner = bool(p3_winners)
+                has_inv_winner = any(r["ascendancy"] == "invoker" for r in p3_winners)
+
             fun_p3b = [
-                r for r in all_legal if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                r
+                for r in all_legal
+                if (allowed_asc_set is None or r["ascendancy"] in allowed_asc_set)
+                and fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
             ]
+            if not fun_p3b:
+                fun_p3b = [
+                    r
+                    for r in all_legal
+                    if fc.compute_fun_comfort_score(r["metrics"], ref_p3b)["passes_fun_gate"] >= 0.5
+                ]
             rec_starts: list[tuple[dict[str, Any], str]] = []
             seen_rec_sigs: set[str] = set()
-            need_deep_fd2 = (not has_p3_winner) or (not has_inv_winner)
+            need_deep_fd2 = (not has_p3_winner) or (
+                (allowed_asc_set is None or "invoker" in allowed_asc_set) and not has_inv_winner
+            )
             max_rec_starts = 5 if need_deep_fd2 else 2
 
             def _add_rec_start(row: dict[str, Any] | None) -> None:
@@ -7729,7 +8049,11 @@ def select_tier_fun_comfort(
                     rec_starts.append((row, "fun"))
 
             if fun_p3b:
-                _fun_inv = [r for r in fun_p3b if r["ascendancy"] == "invoker"]
+                _fun_inv = (
+                    [r for r in fun_p3b if r["ascendancy"] == "invoker"]
+                    if (allowed_asc_set is None or "invoker" in allowed_asc_set)
+                    else []
+                )
                 if _fun_inv:
                     _inv_q = [r for r in _fun_inv if fc.metrics_pass_damage_floor(r["metrics"], ref_p3b)]
                     if _inv_q:
@@ -7754,12 +8078,24 @@ def select_tier_fun_comfort(
                 )
                 clear_floor_p3b = ref_p3b.threshold_frac * ref_p3b.clear_dps
                 boss_floor_p3b = ref_p3b.threshold_frac * ref_p3b.boss_dps
+                exp_floor_p3b = (
+                    ref_p3b.threshold_frac * ref_p3b.expedition_clear_dps
+                    if ref_p3b.expedition_clear_dps is not None
+                    else 0.0
+                )
                 clear_ok = [r for r in fun_p3b if r["metrics"].clear_dps >= clear_floor_p3b]
                 if clear_ok:
                     _add_rec_start(min(clear_ok, key=lambda r: (-float(r["metrics"].boss_dps), r["sig"])))
                 boss_ok = [r for r in fun_p3b if r["metrics"].boss_dps >= boss_floor_p3b]
                 if boss_ok:
                     _add_rec_start(min(boss_ok, key=lambda r: (-float(r["metrics"].clear_dps), r["sig"])))
+                exp_ok = [
+                    r
+                    for r in fun_p3b
+                    if float(r["metrics"].expedition_clear_dps or r["metrics"].clear_dps) >= exp_floor_p3b
+                ]
+                if exp_ok:
+                    _add_rec_start(min(exp_ok, key=lambda r: (-_objective_value(r, "fun", ref_p3b), r["sig"])))
                 for r in sorted(fun_p3b, key=lambda r: (-_objective_value(r, "fun", ref_p3b), r["sig"])):
                     _add_rec_start(r)
             if rec_starts:
@@ -8004,9 +8340,9 @@ def select_tier_fun_comfort(
                         "rec": _best_g4["rec"],
                         "blank_slate": True,
                         "required_nodes": _req_g4,
-                        "max_iters": 4,
-                        "pareto_profile": "full",
-                        "polish_rounds": 10,
+                        "max_iters": 3,
+                        "pareto_profile": "standard",
+                        "polish_rounds": 6,
                         "polish_branch": True,
                         "w_boss": _core_scoring.UNIFIED_BOSS_WEIGHT,
                         "w_clear": _core_scoring.UNIFIED_CLEAR_WEIGHT,
@@ -8020,9 +8356,9 @@ def select_tier_fun_comfort(
                         "rec": _best_g4["rec"],
                         "blank_slate": False,
                         "required_nodes": _req_g4,
-                        "max_iters": 3,
+                        "max_iters": 2,
                         "pareto_profile": "standard",
-                        "polish_rounds": 10,
+                        "polish_rounds": 6,
                         "polish_branch": True,
                         "w_boss": _core_scoring.UNIFIED_BOSS_WEIGHT,
                         "w_clear": _core_scoring.UNIFIED_CLEAR_WEIGHT,
@@ -8052,11 +8388,23 @@ def select_tier_fun_comfort(
                     and not fc.metrics_pass_damage_floor(r["metrics"], _ref_conv)
                     and r["metrics"].boss_dps >= 0.72 * _ref_conv.boss_dps
                     and r["metrics"].clear_dps >= 0.72 * _ref_conv.clear_dps
+                    and (
+                        _ref_conv.expedition_clear_dps is None
+                        or float(r["metrics"].expedition_clear_dps or 0.0) >= 0.72 * _ref_conv.expedition_clear_dps
+                    )
                     and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
                 ),
                 key=lambda r: (
                     -fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["total"],
-                    -min(r["metrics"].boss_dps / _ref_conv.boss_dps, r["metrics"].clear_dps / _ref_conv.clear_dps),
+                    -min(
+                        r["metrics"].boss_dps / _ref_conv.boss_dps,
+                        r["metrics"].clear_dps / _ref_conv.clear_dps,
+                        (
+                            float(r["metrics"].expedition_clear_dps or 0.0) / _ref_conv.expedition_clear_dps
+                            if _ref_conv.expedition_clear_dps
+                            else 1.0
+                        ),
+                    ),
                     r["sig"],
                 ),
             )[:3]
@@ -8078,9 +8426,23 @@ def select_tier_fun_comfort(
                 r
                 for r in all_legal
                 if r["sig"] not in _reset_fail_sigs
+                and (allowed_asc_set is None or r["ascendancy"] in allowed_asc_set)
                 and fc.metrics_pass_damage_floor(r["metrics"], _ref_conv)
                 and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
             ]
+            # If post-margin / post-gopt reference verification raised Boss/Clear/Exp maxima above all existing
+            # qualifying finalists, re-run the equal-footing bidirectional cross-champion hybrid seeder immediately!
+            if not _conv_qual_all and _conv_it == 0:
+                _seed_cross_champion_hybrids(f"xhyb_c{_conv_it}")
+                _ref_conv = _live_ref()
+                _conv_qual_all = [
+                    r
+                    for r in all_legal
+                    if r["sig"] not in _reset_fail_sigs
+                    and (allowed_asc_set is None or r["ascendancy"] in allowed_asc_set)
+                    and fc.metrics_pass_damage_floor(r["metrics"], _ref_conv)
+                    and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+                ]
             _conv_qual_noeff = [r for r in _conv_qual_all if _is_shroud_noeff(r)]
             _conv_qual = sorted(
                 _conv_qual_noeff if _conv_qual_noeff else _conv_qual_all,
@@ -8114,6 +8476,21 @@ def select_tier_fun_comfort(
                 ):
                     _conv_seen.add(_nfr["sig"])
                     _conv_starts.append((_nfr, "fun_score"))
+            if not _conv_qual and not _conv_starts and _conv_it <= 2:
+                _rec_fallback = sorted(
+                    (
+                        r
+                        for r in all_legal
+                        if r["sig"] not in _reset_fail_sigs
+                        and r["sig"] not in _conv_expanded_sigs
+                        and (allowed_asc_set is None or r["ascendancy"] in allowed_asc_set)
+                        and fc.compute_fun_comfort_score(r["metrics"], _ref_conv)["passes_fun_gate"] >= 0.5
+                    ),
+                    key=lambda r: (-_objective_value(r, "fun", _ref_conv), r["sig"]),
+                )[:3]
+                for _rf_row in _rec_fallback:
+                    _conv_seen.add(_rf_row["sig"])
+                    _conv_starts.append((_rf_row, "fun_score"))
             if not _conv_starts:
                 _conv_converged = True
                 break
@@ -8326,18 +8703,46 @@ def select_tier_fun_comfort(
                 key=lambda r: min(
                     r["metrics"].boss_dps / ref.boss_dps,
                     r["metrics"].clear_dps / ref.clear_dps,
+                    (
+                        (r["metrics"].expedition_clear_dps / ref.expedition_clear_dps)
+                        if (r["metrics"].expedition_clear_dps is not None and ref.expedition_clear_dps)
+                        else 1.0
+                    ),
                 ),
                 reverse=True,
             )[:3]
+            exp_champ = max(
+                all_legal,
+                key=lambda r: (
+                    float(r["metrics"].expedition_clear_dps or r["metrics"].clear_dps),
+                    r["score"],
+                    r["sig"],
+                ),
+            )
+
+            def _fmt_ch(rc: Mapping[str, Any]) -> str:
+                rr = rc.get("rec") or {}
+                m = rc["metrics"]
+                return (
+                    f"{rc['ascendancy']}[bm={rr.get('boss_skill_mode')},cm={rr.get('clear_skill_mode')},"
+                    f"bv={int(bool(rr.get('use_blade_vortex')))},osin={int(bool(rr.get('ring_original_sin')))},"
+                    f"her={rr.get('herald_mode')},hoc={int(bool(rr.get('use_herald_of_chayula')))},"
+                    f"blk={int(bool(rr.get('use_blink')))},bt={rr.get('boots_mode')},"
+                    f"sa={rr.get('sa_supports_override') or rr.get('supports_list')}]"
+                    f"({m.boss_dps:.0f}/{m.clear_dps:.0f}/{float(m.expedition_clear_dps or 0):.0f})"
+                )
+
             diag_str = "; ".join(
-                f"{r['ascendancy']} boss={r['metrics'].boss_dps:.0f} ({r['metrics'].boss_dps / ref.boss_dps:.3f}) "
-                f"clear={r['metrics'].clear_dps:.0f} ({r['metrics'].clear_dps / ref.clear_dps:.3f})"
+                f"{_fmt_ch(r)} ratios=({r['metrics'].boss_dps / ref.boss_dps:.3f}/"
+                f"{r['metrics'].clear_dps / ref.clear_dps:.3f}/"
+                f"{(float(r['metrics'].expedition_clear_dps or 0) / ref.expedition_clear_dps) if ref.expedition_clear_dps else 1.0:.3f})"
                 for r in top_diag
             )
             raise RuntimeError(
-                f"select_tier_fun_comfort({t}): damage-floor failure — no legal candidate met both "
-                f"0.75*boss ({ref.boss_dps:.0f} [{boss_champ.get('origin', '')}: {boss_champ['ascendancy']}]) and "
-                f"0.75*clear ({ref.clear_dps:.0f} [{clear_champ.get('origin', '')}: {clear_champ['ascendancy']}]) "
+                f"select_tier_fun_comfort({t}): damage-floor failure — no legal candidate met "
+                f"0.75*boss ({ref.boss_dps:.0f} {_fmt_ch(boss_champ)}), "
+                f"0.75*clear ({ref.clear_dps:.0f} {_fmt_ch(clear_champ)}), and "
+                f"0.75*exp ({float(ref.expedition_clear_dps or 0):.0f} {_fmt_ch(exp_champ)}) "
                 f"separately! Closest: {diag_str}"
             )
         scored_floor = [(r, fc.compute_fun_comfort_score(r["metrics"], ref)) for r in floor_passers]

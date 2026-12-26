@@ -506,10 +506,15 @@ def test_time_lost_potency_and_prism_caps():
 def test_rare_tier_density():
     assert rp.validate_rare_tier_density([1] * 6, "chase")
     assert rp.validate_rare_tier_density([1, 1, 2, 2, 2, 2], "chase") == []
-    assert rp.validate_rare_tier_density([1, 1, 2, 3], "mid")
-    assert rp.validate_rare_tier_density([1, 2, 2, 3], "late") == []
-    assert rp.validate_rare_tier_density([2, 2, 3, 4], "early")
-    assert rp.validate_rare_tier_density([2, 3, 3, 4], "early") == []
+    assert rp.validate_rare_tier_density([1, 2, 3], "mid")
+    assert rp.validate_rare_tier_density([2, 2, 3], "mid") == []
+    assert rp.validate_rare_tier_density([1, 2, 2, 3], "late")
+    assert rp.validate_rare_item_policy(
+        "late", slot="Ring1", item_name="Ring", explicit_lines=["+1"] * 6, affix_tiers=[2] * 6
+    )
+    assert rp.validate_rare_tier_density([2, 2, 2, 2, 2], "late") == []
+    assert rp.validate_rare_tier_density([2, 2, 3], "early")
+    assert rp.validate_rare_tier_density([2, 3, 3], "early") == []
 
 
 def test_standard_rare_jewel_publishability_and_recomputed_roll_quality():

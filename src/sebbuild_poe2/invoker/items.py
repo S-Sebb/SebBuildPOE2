@@ -708,46 +708,25 @@ def make_rare_legacy_trampletoe_boots(base_boots: LiteralItem) -> LiteralItem:
 def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_ci: bool = False) -> LiteralItem:
     """Rare EV/ES Body Armour with Priority-1 Body Armour Spirit prefix (``ModItem.lua`` IncreasedSpirit5-8).
 
-    Strictly incompatible with ``Lead me through Grace`` (which strips equipment Spirit).
+    Strictly incompatible with ``Lead me through Grace`` (which strips equipment Spirit), and restricted to
+    Late/Chase (generic-only Early/Mid policy forbids explicit Spirit on rare armour).
     """
     t = tier.strip().lower()
     if t not in rp.TIERS:
         raise ValueError(f"Unknown tier {tier!r}")
-    spirit_val = {"early": 44.0, "mid": 54.0, "late": 59.0, "chase": 60.0}[t]
-    spirit_mod = (
-        ("Marchioness'", (spirit_val,))
-        if t == "early"
-        else (("Princess'", (spirit_val,)) if t == "mid" else ("Queen's", (spirit_val,)))
-    )
+    if t in rp.GENERIC_ONLY_RARE_TIERS:
+        raise ValueError(f"Rare Spirit Body Armour is disallowed in generic-only tier {t!r}")
+    spirit_val = {"late": 56.0, "chase": 60.0}[t]
+    spirit_mod = ("Princess'", (spirit_val,)) if t == "late" else ("Queen's", (spirit_val,))
     b_base = "Assassin Garb"
-    if t == "early":
+    if t == "late":
+        # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
         specs = [
             spirit_mod,
-            ("Unreal", (85.0,)),
-            ("Phantom's", (25.0, 9.0, 29.0)),
-            ("of the Volcano", (35.0,)),
-            ("of the Polar Bear", (35.0,)),
+            ("Illusory", (96.0,)),
+            ("of Magma", (39.0,)),
+            ("of the Ice", (39.0,)),
             ("of Exile", (22.0,)),
-        ]
-        augs = ["Greater Iron Rune (EV/ES)", "Greater Iron Rune (EV/ES)"]
-    elif t == "mid":
-        specs = [
-            spirit_mod,
-            ("Illusory", (95.0,)),
-            ("Phantom's", (28.0, 10.0, 31.0)),
-            ("of Magma", (40.0,)),
-            ("of the Ice", (40.0,)),
-            ("of Exile", (22.0,)),
-        ]
-        augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
-    elif t == "late":
-        specs = [
-            spirit_mod,
-            ("Illusory", (98.0,)),
-            ("Rogue's", (35.0, 12.0, 36.0)),
-            ("of Magma", (40.0,)),
-            ("of the Ice", (40.0,)),
-            ("of Exile", (23.0,)),
         ]
         augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
     else:
@@ -762,7 +741,7 @@ def make_rare_garb_spirit(tier: str = "late", *, slot: str = "BodyArmour1", is_c
         augs = ["Perfect Iron Rune (EV/ES)", "Perfect Iron Rune (EV/ES)"]
     if is_ci:
         specs = [
-            (("of the Lightning", (38.0 if t == "early" else 40.0,)) if nm == "of Exile" else (nm, vals))
+            (("of the Lightning", (39.0 if t == "late" else 40.0,)) if nm == "of Exile" else (nm, vals))
             for nm, vals in specs
         ]
     item = dit.build_rare_dagger_item(
@@ -2342,33 +2321,30 @@ def build_v7_dagger_loadout(
         by_slot["Helm1"] = make_fidelio()
 
     # Rebalance resistances legally for Zero Expedition Boons (-45% Ele Res -> >=120% raw Ele, >=75% Chaos)
-    # while preserving core.roll_policy rare tier density (Mid/Late <=1 T1, Chase <=2 T1).
-    if t in ("mid", "late"):
-        r_phys = ("Tempered", (13.0, 22.0)) if t == "mid" else ("Tempered", (14.0, 25.0))
-        r_life = ("Rotund", (114.0,)) if t == "mid" else ("Rotund", (116.0,))
-        r_mana = ("Mazarine", (138.0,)) if t == "mid" else ("Blue", (158.0,))
+    # on Late & Chase ONLY (Mid is generic-only rares and drops hard Ele/Chaos Res gates).
+    if t == "mid":
+        pass
+    elif t == "late":
+        # Late: strictly max 5 mods per rare, 0 T1 (all T2), roll <= 0.70!
+        r_phys = ("Tempered", (13.0, 22.0))
+        r_life = ("Rotund", (112.0,))
         r_mreg = dit.ring_mana_suffix(t, rings == "double_leech")
-        ch_val = 22.0 if t == "mid" else 23.0
-        es_pct = 94.0 if t == "mid" else 96.0
-        ev_es = 88.0 if t == "mid" else 90.0
-        life_b = 134.0 if t == "mid" else 136.0
-        life_belt = 164.0 if t == "mid" else 170.0
-        belt_name = "Mid Shadow Sash" if t == "mid" else "Shadow Sash"
+        ch_val = 22.0
+        es_pct = 88.0
+        ev_es = 88.0
 
         if helm_mode == "rare_tiara":
-            # Sorrowshroud + Rare Tiara: Helm carries Fire+Cold+Chaos; Boots Cold+Light+Chaos; Belt Fire+Light+Chaos
-            # + Ring1 Prismatic (+10 all) Fire+Light, Ring2 Amethyst (+13 chaos) Cold+Chaos -> F=130, C=130, L=130, Ch=101!
+            # Sorrowshroud + Rare Tiara: Helm (F+C+Ch), Boots (C+L+Ch), Belt (F+L+Ch), Ring1 Prismatic (F+L), Ring2 Amethyst (C+Ch)
             by_slot["Helm1"] = dit.build_rare_dagger_item(
                 "Helm1",
                 "Shadow Crown",
                 "Ancestral Tiara",
                 "Helmets_int",
                 [
-                    ("Blazing", (58.0 if t == "mid" else 60.0,)),
-                    ("Unassailable", (es_pct,)),
-                    ("Athlete's", (154.0 if t == "mid" else 156.0,)),
-                    ("of Magma", (40.0,)),
-                    ("of the Ice", (40.0,)),
+                    ("Blazing", (58.0,)),
+                    ("Indomitable", (es_pct,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Ice", (39.0,)),
                     ("of Exile", (ch_val,)),
                 ],
                 ["Perfect Iron Rune (EV/ES)"],
@@ -2382,9 +2358,8 @@ def build_v7_dagger_loadout(
                 [
                     ("Cheetah's", ()),
                     ("Unreal", (ev_es,)),
-                    ("Virile", (life_b,)),
-                    ("of the Ice", (40.0,)),
-                    ("of the Lightning", (40.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
                     ("of Exile", (ch_val,)),
                 ],
                 ["Farrul's Rune of the Chase"],
@@ -2392,13 +2367,14 @@ def build_v7_dagger_loadout(
             )
             by_slot["Belt1"] = dit.build_rare_dagger_item(
                 "Belt1",
-                belt_name,
+                "Shadow Sash",
                 "Heavy Belt",
                 "Belts",
                 [
-                    ("Fecund", (life_belt,)),
-                    ("of Magma", (40.0,)),
-                    ("of the Lightning", (40.0,)),
+                    ("Athlete's", (152.0,)),
+                    ("Abating", (282.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Lightning", (39.0,)),
                     ("of Exile", (ch_val,)),
                 ],
                 [],
@@ -2410,7 +2386,7 @@ def build_v7_dagger_loadout(
                 "Gale Loop",
                 "Prismatic Ring",
                 "Rings",
-                [r_phys, r_life, r_mana, r_mreg, ("of Magma", (40.0,)), ("of the Lightning", (40.0,))],
+                [r_phys, r_life, r_mreg, ("of Magma", (39.0,)), ("of the Lightning", (39.0,))],
                 [],
                 quality=0,
                 tier=t,
@@ -2423,9 +2399,8 @@ def build_v7_dagger_loadout(
                 [
                     r_phys,
                     r_life,
-                    r_mana,
                     dit.ring_mana_suffix(t, rings in ("leech", "double_leech")),
-                    ("of the Ice", (40.0,)),
+                    ("of the Ice", (39.0,)),
                     ("of Exile", (ch_val,)),
                 ],
                 [],
@@ -2435,19 +2410,19 @@ def build_v7_dagger_loadout(
         else:
             if rings in ("leech", "double_leech"):
                 raise ValueError("Fidelio Ring 2 has no free mana suffix")
-            # Sorrowshroud/RareGarb + Fidelio (0 res on helm) + Hinekora (0 res on amulet):
-            # Belt (F+C+L), Boots (C+L+Ch), Gloves (+2 Melee + AS + Ch), Ring1 Prismatic (F+L+Nirvana), Ring2 Amethyst (F+C+Ch)
-            # -> F=130, C=130, L=130, Ch=79+!
+            # Sorrowshroud/RareGarb + Fidelio + Hinekora (Late 5x T2, 0 T1):
+            # Belt (F+C+L), Boots (C+L+Ch), Gloves (+1 Melee + AS + Ch), Ring1 Prismatic (F+L+Euphoria), Ring2 Amethyst (F+C+Ch)
             by_slot["Belt1"] = dit.build_rare_dagger_item(
                 "Belt1",
-                belt_name,
+                "Shadow Sash",
                 "Heavy Belt",
                 "Belts",
                 [
-                    ("Fecund", (life_belt,)),
-                    ("of Magma", (40.0,)),
-                    ("of the Ice", (40.0,)),
-                    ("of the Lightning", (40.0,)),
+                    ("Athlete's", (152.0,)),
+                    ("Abating", (282.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
                 ],
                 [],
                 quality=0,
@@ -2461,9 +2436,8 @@ def build_v7_dagger_loadout(
                 [
                     ("Cheetah's", ()),
                     ("Unreal", (ev_es,)),
-                    ("Virile", (life_b,)),
-                    ("of the Ice", (40.0,)),
-                    ("of the Lightning", (40.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
                     ("of Exile", (ch_val,)),
                 ],
                 ["Farrul's Rune of the Chase"],
@@ -2477,8 +2451,7 @@ def build_v7_dagger_loadout(
                 [
                     r_phys,
                     ("Unreal", (ev_es,)),
-                    ("Virile", (life_b,)),
-                    ("of Dueling", ()),
+                    ("of Combat", ()),
                     ("of Mastery", (13.0,)),
                     ("of Exile", (ch_val,)),
                 ],
@@ -2490,7 +2463,7 @@ def build_v7_dagger_loadout(
                 "Gale Loop",
                 "Prismatic Ring",
                 "Rings",
-                [r_phys, r_life, r_mana, r_mreg, ("of Magma", (40.0,)), ("of the Lightning", (40.0,))],
+                [r_phys, r_life, r_mreg, ("of Magma", (39.0,)), ("of the Lightning", (39.0,))],
                 [],
                 quality=0,
                 tier=t,
@@ -2500,7 +2473,7 @@ def build_v7_dagger_loadout(
                 "Void Band",
                 "Amethyst Ring",
                 "Rings",
-                [r_phys, r_life, r_mana, ("of Magma", (40.0,)), ("of the Ice", (40.0,)), ("of Exile", (ch_val,))],
+                [r_phys, r_life, ("of Magma", (39.0,)), ("of the Ice", (39.0,)), ("of Exile", (ch_val,))],
                 [],
                 quality=0,
                 tier=t,

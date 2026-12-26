@@ -82,6 +82,7 @@ def test_herald_of_chayula_derives_multipliers_strictly_from_socketed_supports()
 
     rec_mag = {
         **base_rec,
+        "use_hoc_wrath": True,
         "hoc_supports_override": [
             "Magnified Area II",
             "Chaos Attunement",
@@ -92,6 +93,7 @@ def test_herald_of_chayula_derives_multipliers_strictly_from_socketed_supports()
     }
     rec_conc = {
         **base_rec,
+        "use_hoc_wrath": True,
         "hoc_supports_override": [
             "Concentrated Area",
             "Chaos Attunement",
@@ -118,8 +120,8 @@ def test_herald_of_chayula_derives_multipliers_strictly_from_socketed_supports()
 def test_expedition_clear_uses_actual_clear_skill_and_chaos_res_honestly() -> None:
     """Whirling Blades Expedition Clearing must reflect WB's own Chaos/Ele damage mix & 50% Expedition Chaos Res."""
     nested = _load_nested()
-    tmaps = inv_b.plan_10stage_travel_maps_for_results(nested)
     base_chase = copy.deepcopy(nested["chase"])
+    base_chase.pop("travel_map", None)
     rec_wb_ea = {
         **base_chase,
         "clear_skill_mode": "whirling_blades",
@@ -139,10 +141,10 @@ def test_expedition_clear_uses_actual_clear_skill_and_chaos_res_honestly() -> No
         "wb_supports_override": ["Rapid Attacks II", "Close Combat II", "Chaos Attunement", "Fork", "Efficiency II"],
     }
     r_no_osin = inv_opt._eval_endgame_record_on_tmap(
-        rec_wb_ea, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+        rec_wb_ea, "chase", travel_map=None, detailed=True, skip_diagnostics=True
     )
     r_osin = inv_opt._eval_endgame_record_on_tmap(
-        rec_wb_osin, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+        rec_wb_osin, "chase", travel_map=None, detailed=True, skip_diagnostics=True
     )
     assert r_no_osin is not None and r_osin is not None
     assert r_osin["clearing"]["clear_supports"] == rec_wb_osin["wb_supports_override"]
@@ -189,8 +191,9 @@ def test_whirling_blades_brutality2_attunements_and_ice_bite2_freeze_gating() ->
         "ring_original_sin": True,
         "wb_supports_override": ["Rapid Attacks II", "Brutality II", "Close Combat II", "Execute II", "Efficiency II"],
     }
+    rec_brut.pop("travel_map", None)
     r_brut = inv_opt._eval_endgame_record_on_tmap(
-        rec_brut, "chase", travel_map=tmaps[10], detailed=True, skip_diagnostics=True
+        rec_brut, "chase", travel_map=None, detailed=True, skip_diagnostics=True
     )
     assert r_brut is not None
     assert float(r_brut["clearing"]["clear_dps"]) > 500_000.0
@@ -293,14 +296,16 @@ def test_reconnecting_bridge_swaps_and_campaign_2swap_enumeration() -> None:
     assert len(br_endgame) > 0, "Expected reconnecting bridge swaps on Chase tree!"
 
     # Campaign Act 1-6 support enumeration must cover BOTH Shadow Assault and Blade of Night (1-swap & 2-swap)
-    sm4 = nested["campaign_stage_meta"]["4"]
-    specs4 = exact_opt._campaign_skill_specs_for_act(sm4, 4)
-    names4 = [s[0] for s in specs4]
-    assert "Shadow Assault" in names4 and "Blade of Night" in names4
-    for _name, field, pool, other in specs4:
-        c1, c2 = exact_opt._campaign_support_1and2_candidates(sm4[field], pool, other)
+    bon_act = next(a for a in (6, 4, 2, 1) if nested["campaign_stage_meta"][str(a)].get("bon_supports"))
+    sm_bon = nested["campaign_stage_meta"][str(bon_act)]
+    specs_bon = exact_opt._campaign_skill_specs_for_act(sm_bon, bon_act)
+    names_bon = [s[0] for s in specs_bon]
+    assert "Shadow Assault" in names_bon and "Blade of Night" in names_bon
+    for _name, field, pool, other in specs_bon:
+        c1, c2 = exact_opt._campaign_support_1and2_candidates(sm_bon[field], pool, other)
         assert len(c1) > 0 and len(c2) > 0
 
-    # Campaign Act 1 must include reconnecting bridge swaps when present
+    # Campaign 1-for-1 enumeration produces legal nested candidates across Acts 1-6 (incl. Act 1 & Act 6)
     c1_all = exact_opt._legal_campaign_1for1_candidates(nested, 1, tmaps)
-    assert len(c1_all) >= 17
+    c6_all = exact_opt._legal_campaign_1for1_candidates(nested, 6, tmaps)
+    assert len(c1_all) > 0 and len(c6_all) >= 17

@@ -216,6 +216,18 @@ BASES: dict[str, BaseItemDef] = {
         implicit_lines=("10% increased Skill Speed",),
         implicit_effects={"inc_skill_speed": 10.0},
     ),
+    "Winged Dagger": BaseItemDef(
+        "Winged Dagger",
+        "Daggers",
+        61,
+        req_dex=69,
+        req_int=49,
+        phys_min=23.0,
+        phys_max=69.0,
+        base_crit=15.0,
+        base_aps=1.40,
+        implicit_lines=("Projectile Attacks Chain an additional time",),
+    ),
     "Honed Dagger": BaseItemDef(
         "Honed Dagger",
         "Daggers",
@@ -1500,9 +1512,26 @@ def build_rare(
     """Construct and validate a rare item from PoE2DB `mods_json` (enforcing base-class compatibility & `roll_policy`)."""
     base = BASES[base_name]
     validate_mod_table_for_base(table, base)
-    affs = [make_affix(table, mname, vals, mods_dir=mods_dir) for mname, vals in affix_specs]
+    tbl_data = load_mod_table(table, mods_dir)
+    affs = []
+    ranges_and_vals: list[tuple[str, list[tuple[float, float]], tuple[float, ...]]] = []
+    for mname, vals in affix_specs:
+        raw_html = str((tbl_data.get(mname) or {}).get("str", ""))
+        eff_vals = rp.clamp_rare_affix_values(raw_html, vals, tier) if tier is not None else vals
+        aff = make_affix(table, mname, eff_vals, mods_dir=mods_dir)
+        affs.append(aff)
+        ranges_and_vals.append((mname, rp.parse_rare_mod_ranges(raw_html), tuple(aff.values)))
     if tier is not None:
-        errs = rp.validate_rare_tier_density([a.affix_tier for a in affs], tier, item_name=name)
+        exp_lines = [ln for a in affs for ln in a.text.split("\n") if ln.strip()]
+        errs = rp.validate_rare_item_policy(
+            tier,
+            slot=slot,
+            item_name=name,
+            explicit_lines=exp_lines,
+            affix_tiers=[a.affix_tier for a in affs],
+            affix_mod_count=len(affs),
+            affix_ranges_and_values=ranges_and_vals,
+        )
         if errs:
             raise ValueError("; ".join(errs))
     return finalize_item(

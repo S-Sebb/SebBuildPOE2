@@ -527,10 +527,10 @@ _NAMED_FLAGS: dict[str, str] = {
 _MAA_PARSE_PROFILE_2H: tp.BuildArchetypeProfile = replace(
     tp.MAA_2H_SWORD_PROFILE,
     uses_mana=True,
-    uses_parry=True,
+    uses_parry=False,
     uses_curses=True,
     uses_meta_skills=True,
-    uses_block=True,
+    uses_block=False,
 )
 _MAA_PARSE_PROFILE_DW_1H: tp.BuildArchetypeProfile = replace(
     _MAA_PARSE_PROFILE_2H,
@@ -750,6 +750,8 @@ _UNMODELED_CONDITIONAL_SUBSTRS: tuple[str, ...] = (
     "meta skills",
     "when you use a warcry",
     "parried debuff",
+    "while blocking",
+    "each time you've blocked",
     "on targets with ailments",
     "on killing a bleeding enemy",
     "when you kill a bleeding enemy",

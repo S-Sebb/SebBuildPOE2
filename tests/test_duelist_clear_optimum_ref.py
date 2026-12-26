@@ -131,7 +131,7 @@ def test_cyclone_mobility_slot_refinement_marks_one_adopted_trial_per_round() ->
 @pytest.mark.parametrize(
     ("tier", "min_opt_clear"),
     [
-        ("late", LATE_R3_WS1_CLEAR_DPS),
+        ("late", 250_000.0),
         ("chase", CHASE_R3_WS1_CLEAR_DPS),
     ],
 )

@@ -415,9 +415,14 @@ def test_blasphemy_despair_and_elemental_weakness_and_buttons() -> None:
     assert r_ew["monk_open_diag"]["ew_blocked_by_level_cap"] is False
 
     # Clear curse effectiveness uses explicit is_clear (0.70 rare mult) rather than unique 0.50 on 0.25 res clear mobs.
-    # Pin BoN to 1-link Magnified Area II so Pack-TTK isn't quantized to the same integer swing count.
+    # Pin BoN to 1-link Magnified Area II so Pack-TTK isn't quantized to the same integer swing count, and drop
+    # Dimensional Weakspot (2344, 15% invert enemy Ele Res) so res inversion doesn't oppose EW on 25%-res clear mobs.
+    _no_inv_nodes = [str(n) for n in base_rec["nodes"] if str(n) != "2344"]
+    _no_inv_jnodes = [str(n) for n in base_rec.get("jewel_base_nodes", base_rec["nodes"]) if str(n) != "2344"]
     clr_base = dict(
         base_rec,
+        nodes=_no_inv_nodes,
+        jewel_base_nodes=_no_inv_jnodes,
         use_despair=False,
         clear_skill_mode="blade_of_night",
         use_volatile_shades=False,
@@ -984,6 +989,7 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
             blink_level=None,
             use_solar_amulet=False,
             use_withering_presence=False,
+            clarity_tier=0,
             gear_suffix_profile="balanced",
         ),
         "chase",
@@ -1001,6 +1007,7 @@ def test_nightwalker_trampletoe_hh_belmunds_temporalis_chase_amulets_original_si
             blink_level=None,
             use_solar_amulet=False,
             use_withering_presence=False,
+            clarity_tier=0,
             gear_suffix_profile="balanced",
         ),
         "chase",
@@ -1171,6 +1178,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             blink_level=None,
             use_solar_amulet=False,
             use_withering_presence=False,
+            clarity_tier=0,
             gear_suffix_profile="balanced",
         ),
         "chase",
@@ -1277,6 +1285,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             blink_level=20,
             use_solar_amulet=False,
             use_withering_presence=False,
+            clarity_tier=0,
             gear_suffix_profile="balanced",
         ),
         "chase",
@@ -1303,7 +1312,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     )
 
     # (B) Frozen Spite replacing 5th Blade of Night support MUST rebuild bon_sp (cannot retain displaced support damage!)
-    bon_5 = ["Magnified Area II", "Close Combat II", "Efficiency II", "Ice Bite II", "Elemental Armament II"]
+    bon_5 = ["Magnified Area II", "Close Combat II", "Embitter", "Blazing Critical", "Elemental Armament II"]
     r_bon_nofs = opt._eval_endgame_record_on_tmap(
         dict(
             late,
@@ -1359,11 +1368,27 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     assert r_bon_fs["clearing"]["clear_dps"] < r_bon_nofs["clearing"]["clear_dps"]
     assert abs(r_bon_fs["clearing"]["clear_dps"] - r_bon_explicit["clearing"]["clear_dps"]) < 1e-6
     # Chase Freeze displacement parity: use_frozen_spite=True matches explicit Frozen Spite on acceptance & shatters!
-    ch_bon = list(chase["bon_supports"])
-    c_fs = opt._eval_endgame_record_on_tmap(dict(chase, use_frozen_spite=True), "chase", travel_map=None, detailed=True)
+    ch_bon = list(chase["bon_supports"]) or [
+        "Magnified Area II",
+        "Close Combat II",
+        "Elemental Armament II",
+        "Ice Bite II",
+        "Freeze",
+    ]
+    ch_bon_rec = dict(
+        chase,
+        clear_skill_mode="blade_of_night",
+        use_wb_glory_battery=False,
+        use_blade_vortex=False,
+        bon_supports_override=list(ch_bon),
+        bon_supports=list(ch_bon),
+    )
+    c_fs = opt._eval_endgame_record_on_tmap(
+        dict(ch_bon_rec, use_frozen_spite=True), "chase", travel_map=None, detailed=True
+    )
     c_exp = opt._eval_endgame_record_on_tmap(
         dict(
-            chase,
+            ch_bon_rec,
             bon_supports_override=[*ch_bon[:4], "Frozen Spite"],
             bon_supports=[*ch_bon[:4], "Frozen Spite"],
             use_frozen_spite=True,
@@ -1383,6 +1408,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     r_mc4 = opt._eval_endgame_record_on_tmap(
         dict(
             chase,
+            travel_map=None,
             amulet_mode="absent_coea",
             use_solar_amulet=False,
             use_withering_presence=False,
@@ -1393,6 +1419,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             sa_supports_override=mc_sa,
             supports_list=mc_sa,
             use_mana_remnants=True,
+            use_wind_dancer=False,
             clarity_tier=0,
             precision_tier=0,
             use_blink=False,
@@ -1404,6 +1431,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
     r_mc5 = opt._eval_endgame_record_on_tmap(
         dict(
             chase,
+            travel_map=None,
             amulet_mode="absent_coea",
             use_solar_amulet=False,
             use_withering_presence=False,
@@ -1414,6 +1442,7 @@ def test_pr62_review_fixes_frozen_spite_item_exports_choir_trampletoe_cache_and_
             sa_supports_override=mc_sa,
             supports_list=mc_sa,
             use_mana_remnants=True,
+            use_wind_dancer=False,
             clarity_tier=0,
             precision_tier=0,
             use_blink=False,

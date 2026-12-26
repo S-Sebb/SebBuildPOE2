@@ -1972,7 +1972,7 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
     ail.shock_val = in->shock_val;
     ail.shock_dur_mult = (in->shock_dur_mult > 0.0) ? in->shock_dur_mult : 1.0;
     ail.shock_val_crit = (in->shock_val_crit > 0.0) ? in->shock_val_crit : in->shock_val;
-    ail.ignite_chance_mult = (in->ignite_chance_mult > 0.0) ? in->ignite_chance_mult : 1.0;
+    ail.ignite_chance_mult = (in->ignite_chance_mult >= 0.0) ? in->ignite_chance_mult : 1.0;
     ail.create_chilled_ground_on_freeze = in->create_chilled_ground_on_freeze != 0;
     ail.create_shocked_ground_on_shock = in->create_shocked_ground_on_shock != 0;
     ail.frozen_cold_taken_add = in->frozen_cold_taken_add;
@@ -2738,32 +2738,33 @@ void inv_run_boss_loop(const BossLoopInput* in, BossLoopOutput* out) {
         if (in_ss_flag && fb_until_t > t_start + 1e-9) {
             out->ss_fb_time += std::max(0.0, std::min(t_end, fb_until_t) - t_start);
         }
-        if (!ignite_dot_on) return;
         double ignited_dt = 0.0, ign_energy = 0.0;
-        eval_active_ignites_step_cpp(active_ignites, t_start, dt_s, ignited_dt, ign_energy);
-        if (ign_energy > 0.0) {
-            ail.prune(t_start);
-            double tm_dot = 1.0, h_d = 0.0, e_d = 0.0;
-            ail.taken_and_harness(t_start, tm_dot, h_d, e_d);
-            if (in->her_decl_active && t_start < her_decl_until - 1e-9) tm_dot += 0.10;
-            double dot_tm = tm_dot + 0.05 * cur_wither_stacks;
-            double ign_dmg = ign_energy * in->ignite_res_mult * dot_tm;
-            if (ign_dmg > 0.0) {
-                out->cum_dmg_from_0 += ign_dmg;
-                if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
-                    out->ttk_5m = round2_py(t_end);
-                }
-                if (out->ttk_22m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_uber) {
-                    out->ttk_22m = round2_py(t_end);
-                }
-                if (!in->empty_start && in_ecl && ecl_cycle_count == 1) {
-                    out->opener_ecl_dmg += ign_dmg;
-                }
-                if (in_ss_flag) {
-                    out->ss_dmg_ignite += ign_dmg;
-                    out->ss_dmg_tot += ign_dmg;
-                    if (in_ecl) out->ss_dmg_ecl += ign_dmg;
-                    else out->ss_dmg_norm += ign_dmg;
+        if (ignite_dot_on) {
+            eval_active_ignites_step_cpp(active_ignites, t_start, dt_s, ignited_dt, ign_energy);
+            if (ign_energy > 0.0) {
+                ail.prune(t_start);
+                double tm_dot = 1.0, h_d = 0.0, e_d = 0.0;
+                ail.taken_and_harness(t_start, tm_dot, h_d, e_d);
+                if (in->her_decl_active && t_start < her_decl_until - 1e-9) tm_dot += 0.10;
+                double dot_tm = tm_dot + 0.05 * cur_wither_stacks;
+                double ign_dmg = ign_energy * in->ignite_res_mult * dot_tm;
+                if (ign_dmg > 0.0) {
+                    out->cum_dmg_from_0 += ign_dmg;
+                    if (out->ttk_5m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_arbiter) {
+                        out->ttk_5m = round2_py(t_end);
+                    }
+                    if (out->ttk_22m < 0.0 && out->cum_dmg_from_0 >= in->scenario_hp_uber) {
+                        out->ttk_22m = round2_py(t_end);
+                    }
+                    if (!in->empty_start && in_ecl && ecl_cycle_count == 1) {
+                        out->opener_ecl_dmg += ign_dmg;
+                    }
+                    if (in_ss_flag) {
+                        out->ss_dmg_ignite += ign_dmg;
+                        out->ss_dmg_tot += ign_dmg;
+                        if (in_ecl) out->ss_dmg_ecl += ign_dmg;
+                        else out->ss_dmg_norm += ign_dmg;
+                    }
                 }
             }
         }
@@ -6784,7 +6785,9 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 for (int i = 0; i < n_tmpl; ++i) {
                     if (enemies[i].hp > 1e-9 && std::hypot(enemies[i].x - px_cur, enemies[i].y - py_cur) <= in->r_wb_m + 1e-9) ++in_rad;
                 }
-                double hits_per_mob = std::min(6.0, std::max(1.0, static_cast<double>(n_proj) / std::max(1, in_rad)));
+                double geo_per_mob = std::max(1.0, 0.075 * static_cast<double>(n_proj));
+                double cons_per_mob = std::max(1.0, static_cast<double>(n_proj) / std::max(1, in_rad));
+                double hits_per_mob = std::max(1.0, std::min(is_amb ? 4.0 : 2.5, std::min(geo_per_mob, cons_per_mob)));
                 int32_t wb_hits_int = static_cast<int32_t>(std::floor(hits_per_mob + 1e-9));
                 double h_tot = hits_per_mob * in->wb_clear_hit_1 * amb_dm;
                 if (pack_i == 2 && is_amb) { ambush_dmg_sample = h_tot; ambush_dark_sample = amb_dm; }
@@ -6839,7 +6842,7 @@ void inv_run_pack_clear_sim(const PackClearInput* in, PackClearOutput* out) {
                 }
                 resolve_gh(t_cur);
                 try_trigger_clear_comet(t_cur);
-                if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0) {
+                if (in->ho_chayula_active && in->hoc_dmg_per_decay > 0.0 && in->hoc_wrath_clear_dt > 0.0) {
                     int n_dec = 0;
                     for (int i = 0; i < n_tmpl; ++i) if (enemies[i].hp > 1e-9 && enemies[i].decay > 1e-9) ++n_dec;
                     if (n_dec >= 2) {

@@ -1544,29 +1544,35 @@ def _load_impale_accel() -> ctypes.CDLL | None:
                 digest = hashlib.sha256(_ACCEL_SRC.read_bytes() + " ".join(compile_flags).encode()).hexdigest()[:12]
                 so_path = target_dir / f"impale_stream_accel_{digest}.so"
                 if not so_path.is_file():
-                    tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
-                    env = dict(os.environ, TMPDIR=str(target_dir))
-                    try:
-                        subprocess.run(
-                            [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
-                            check=True,
-                            capture_output=True,
-                            text=True,
-                            env=env,
-                        )
-                        os.replace(tmp_so, so_path)
-                    except subprocess.CalledProcessError as exc:
-                        tmp_so.unlink(missing_ok=True)
+                    lock_path = target_dir / f".impale_stream_accel_{digest}.lock"
+                    import fcntl
+
+                    with lock_path.open("w") as _lf:
+                        fcntl.flock(_lf.fileno(), fcntl.LOCK_EX)
                         if not so_path.is_file():
-                            stderr_lines = (exc.stderr or "").strip().splitlines()
-                            stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
-                            _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
-                            return None
-                    except (OSError, subprocess.SubprocessError) as exc:
-                        tmp_so.unlink(missing_ok=True)
-                        if not so_path.is_file():
-                            _warn_accel_fallback(f"g++ invocation failed: {exc}")
-                            return None
+                            tmp_so = target_dir / f".tmp_isa_{digest}_{os.getpid()}_{random.randint(0, 1_000_000)}.so"
+                            env = dict(os.environ, TMPDIR=str(target_dir))
+                            try:
+                                subprocess.run(
+                                    [gxx, *compile_flags, "-o", str(tmp_so), str(_ACCEL_SRC)],
+                                    check=True,
+                                    capture_output=True,
+                                    text=True,
+                                    env=env,
+                                )
+                                os.replace(tmp_so, so_path)
+                            except subprocess.CalledProcessError as exc:
+                                tmp_so.unlink(missing_ok=True)
+                                if not so_path.is_file():
+                                    stderr_lines = (exc.stderr or "").strip().splitlines()
+                                    stderr_tail = stderr_lines[-1] if stderr_lines else f"exit {exc.returncode}"
+                                    _warn_accel_fallback(f"g++ compile failed: {stderr_tail}")
+                                    return None
+                            except (OSError, subprocess.SubprocessError) as exc:
+                                tmp_so.unlink(missing_ok=True)
+                                if not so_path.is_file():
+                                    _warn_accel_fallback(f"g++ invocation failed: {exc}")
+                                    return None
                 lib = ctypes.CDLL(str(so_path))
                 c_d = ctypes.c_double
                 c_i = ctypes.c_int

@@ -590,11 +590,11 @@ def test_shattering_increases_freeze_buildup_chill_duration_and_boss_freezes():
     assert tr.chill_until_t == pytest.approx(10.6)  # 1.0 + 8.0 * 1.20
 
     v8 = _v8_nested()
-    # Use the lower-damage Early setup so the boss is not already freeze-saturated.
-    early_nodes = [n for n in v8["early"]["nodes"] if n not in {"48658", "34473"}]
-    r_base = v7sim.eval_v7_build(early_nodes, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
+    # Use the realistic Mid setup (not freeze-saturated on Lv82 Pinnacle poise, and enough Cold hit damage to cross another Freeze).
+    mid_nodes = [n for n in v8["mid"]["nodes"] if n not in {"48658", "34473"}]
+    r_base = v7sim.eval_v7_build(mid_nodes, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True)
     r_shat = v7sim.eval_v7_build(
-        early_nodes + ["48658"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
+        mid_nodes + ["48658"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", detailed=True
     )
     assert r_base and r_shat
     assert r_shat["offense"]["freeze_buildup_inc"] == r_base["offense"]["freeze_buildup_inc"] + 30.0

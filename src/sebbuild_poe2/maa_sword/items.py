@@ -56,9 +56,26 @@ def build_rare_v3(
     tier: str | None = None,
 ) -> LiteralItem:
     """Build and finalize a PoE2DB-validated rare item (enforcing `roll_policy` when `tier` is given)."""
-    affs = [make_affix(table, mname, vals) for mname, vals in affix_specs]
+    tbl_data = v2.load_mod_table(table)
+    affs = []
+    ranges_and_vals: list[tuple[str, list[tuple[float, float]], tuple[float, ...]]] = []
+    for mname, vals in affix_specs:
+        raw_html = str((tbl_data.get(mname) or {}).get("str", ""))
+        eff_vals = rp.clamp_rare_affix_values(raw_html, vals, tier) if tier is not None else vals
+        aff = make_affix(table, mname, eff_vals)
+        affs.append(aff)
+        ranges_and_vals.append((mname, rp.parse_rare_mod_ranges(raw_html), tuple(aff.values)))
     if tier is not None:
-        errs = rp.validate_rare_tier_density([a.affix_tier for a in affs], tier, item_name=name)
+        exp_lines = [ln for a in affs for ln in a.text.split("\n") if ln.strip()]
+        errs = rp.validate_rare_item_policy(
+            tier,
+            slot=slot,
+            item_name=name,
+            explicit_lines=exp_lines,
+            affix_tiers=[a.affix_tier for a in affs],
+            affix_mod_count=len(affs),
+            affix_ranges_and_values=ranges_and_vals,
+        )
         if errs:
             raise ValueError("; ".join(errs))
     return finalize_v3_item(
@@ -186,14 +203,13 @@ def make_oros_sacrifice(tier: str, *, slot: str = "Weapon2", augments: list[str]
 
 
 def make_crit_greatsword(tier: str) -> LiteralItem:
-    """Roll-policy-compliant Crit Greatsword (Late <= 1 T1, Chase <= 2 T1)."""
+    """Roll-policy-compliant Crit Greatsword (Late <= 5 T2 mods, 0 T1; Chase <= 6 mods, <= 2 T1)."""
     if tier == "late":
         specs = [
             ("Tyrannical", (162.0,)),
-            ("Flaring", (36.0, 62.0)),
+            ("Tempered", (35.0, 58.0)),
             ("Emperor's", (70.0, 162.0)),
-            ("of Ruin", (54.0,)),
-            ("of Ferocity", (21.0,)),
+            ("of Ruin", (52.0,)),
             ("of Battle", ()),
         ]
     else:
@@ -217,14 +233,13 @@ def make_crit_greatsword(tier: str) -> LiteralItem:
 
 
 def make_crit_temporal_blade(slot: str, tier: str) -> LiteralItem:
-    """Roll-policy-compliant Crit Temporal Blade (Late <= 1 T1, Chase <= 2 T1)."""
+    """Roll-policy-compliant Crit Temporal Blade (Late <= 5 T2 mods, 0 T1; Chase <= 6 mods, <= 2 T1)."""
     if tier == "late":
         specs = [
             ("Tyrannical", (160.0,)),
-            ("Flaring", (28.0, 46.0)),
+            ("Tempered", (25.0, 44.0)),
             ("Emperor's", (70.0, 162.0)),
-            ("of Ruin", (54.0,)),
-            ("of Ferocity", (21.0,)),
+            ("of Ruin", (52.0,)),
             ("of Battle", ()),
         ]
     else:

@@ -164,14 +164,19 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
             "body_mode": "lightning_coil",
             "belt_mode": "bijouborne",
             "helm_mode": "rare_crit",
+            "ring2_mode": "rare",
             "sustain_mode": "passive_bm",
             "use_valakos_roar": True,
+            "boots_rune": "Perfect Desert Rune",
+            "gloves_rune": "Perfect Glacial Rune",
             "special_variants": (),
         },
         anoint_override="Polymathy",
         sp_pre="hob_cr_berserk_vit2",
         drop_travel=True,
     )
+    p_bijou_cc = dict(chase.get("campaign_choices") or {}, tattoo_tasalio="cold_res", tattoo_ngamahu="fire_res")
+    p_bijou["campaign_choices"] = p_bijou_cc
     r_bijou, _, its_bijou, _, _ = opt._replay_tier(
         "chase", p_bijou, impale_max_states=16, stress=False, relax_attributes=True
     )
@@ -200,13 +205,19 @@ def test_no_fake_valako_multiplier_and_real_valako_roar_charm_belt_engine(saved_
             "body_mode": "lightning_coil",
             "belt_mode": "zerphis_genesis",
             "helm_mode": "rare_crit",
+            "ring2_mode": "rare",
             "sustain_mode": "passive_bm",
             "use_valakos_roar": True,
+            "boots_rune": "Perfect Desert Rune",
+            "gloves_rune": "Perfect Glacial Rune",
             "special_variants": (),
         },
+        anoint_override="Polymathy",
         sp_pre="hob_cr_berserk_vit2",
         drop_travel=True,
     )
+    p_bijou_cc = dict(chase.get("campaign_choices") or {}, tattoo_tasalio="cold_res", tattoo_ngamahu="fire_res")
+    p_bijou["campaign_choices"] = p_bijou_cc
     r_zerphi, _, _its_zerphi, _, _ = opt._replay_tier(
         "chase", p_zerphi, impale_max_states=16, stress=False, relax_attributes=True
     )

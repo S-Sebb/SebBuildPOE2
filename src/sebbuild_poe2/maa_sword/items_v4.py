@@ -111,184 +111,42 @@ def build_maa_tier_items(
     if use_cloak:
         by_slot["BodyArmour1"] = make_cloak_of_flame(t)
         if t == "early":
-            by_slot["Helm1"] = v3it.build_rare_v3(
-                "Helm1",
-                "Starter Greathelm",
-                "Fierce Greathelm",
-                "Helmets_str",
-                [
-                    ("Virile", (132.0,)),
-                    ("Thickened", (76.0,)),
-                    ("of Disaster", (24.0,)),
-                    ("of the Polar Bear", (35.0,)),
-                    ("of Exile", (22.0,)),
-                ],
-                ["Greater Body Rune"],
-                quality=20,
-                tier="early",
-            )
-            by_slot["Amulet1"] = v3it.build_rare_v3(
-                "Amulet1",
-                "Starter Amber Pendant",
-                "Amber Amulet",
-                "Amulets",
-                [
-                    ("Rotund", (112.0,)),
-                    ("of Dueling", ()),
-                    ("of the Universe", (20.0,)),
-                    ("of Fury", (29.0,)),
-                ],
-                [],
-                quality=0,
-                tier="early",
-            )
-            by_slot["Ring1"] = v3it.build_rare_v3(
-                "Ring1",
-                "Starter Bloodband",
-                "Prismatic Ring",
-                "Rings",
-                [
-                    ("Razor-sharp", (10.0, 17.0)),
-                    ("Robust", (92.0,)),
-                    ("Mazarine", (135.0,)),
-                    ("of the Ice", (38.0,)),
-                    ("of the Maelstrom", (35.0,)),
-                    ("of Expulsion", (19.0,)),
-                ],
-                [],
-                quality=0,
-                tier="early",
-            )
-            by_slot["Ring2"] = v3it.build_rare_v3(
-                "Ring2",
-                "Starter Leech Band",
-                "Prismatic Ring",
-                "Rings",
-                [
-                    ("Razor-sharp", (9.0, 16.0)),
-                    ("Robust", (92.0,)),
-                    ("Mazarine", (135.0,)),
-                    ("of the Parched", (5.8,)),
-                    ("of the Volcano", (35.0,)),
-                    ("of Expulsion", (19.0,)),
-                ],
-                [],
-                quality=0,
-                tier="early",
-            )
-            by_slot["Boots1"] = v3it.build_rare_v3(
-                "Boots1",
-                "Starter Strider Greaves",
-                "Vaal Greaves",
-                "Boots_str",
-                [
-                    ("Cheetah's", ()),
-                    ("Rotund", (112.0,)),
-                    ("Thickened", (76.0,)),
-                    ("of the Polar Bear", (35.0,)),
-                    ("of the Maelstrom", (35.0,)),
-                    ("of Expulsion", (19.0,)),
-                ],
-                ["Greater Body Rune"],
-                quality=20,
-                tier="early",
-            )
+            # Early generic-only policy: keep generic survival rares untouched (Cloak of Flame replaces Body only!)
+            pass
         elif t == "mid":
+            # Mid generic-only policy: keep generic survival rares untouched (Cloak of Flame replaces Body only!)
+            if gloves_rune is not None:
+                glv_m = by_slot["Gloves1"]
+                by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=[gloves_rune]))
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70; hits >=75% Ele & >=86% Blood Price Chaos Res!
             by_slot["Ring1"] = v3it.build_rare_v3(
                 "Ring1",
                 "Bloodband",
+                "Prismatic Ring",
+                "Rings",
+                [
+                    ("Tempered", (13.0, 22.0)),
+                    ("Rotund", (112.0,)),
+                    ("of the Locust", (6.7,)),
+                    ("of Magma", (39.0,)),
+                    ("of Exile", (22.0,)),
+                ],
+                [],
+                quality=0,
+                tier="late",
+            )
+            by_slot["Ring2"] = v3it.build_rare_v3(
+                "Ring2",
+                "Stormforge Band",
                 "Amethyst Ring",
                 "Rings",
                 [
-                    ("Tempered", (13.0, 23.0)),
-                    ("Rotund", (114.0,)),
-                    ("of the Remora", (7.4,)),
-                    ("of Variegation", (14.0,)),
-                    ("of Exile", (23.0,)),
-                ],
-                [],
-                quality=0,
-                tier="mid",
-            )
-            by_slot["Ring2"] = v3it.build_rare_v3(
-                "Ring2",
-                "Stormforge Band",
-                "Prismatic Ring",
-                "Rings",
-                [
-                    ("Tempered", (13.0, 23.0)),
-                    ("Rotund", (114.0,)),
-                    ("of Variegation", (14.0,)),
-                    ("of Haast", (43.0,)),
-                    ("of the Lightning", (40.0,)),
-                ],
-                [],
-                quality=0,
-                tier="mid",
-            )
-            by_slot["Boots1"] = v3it.build_rare_v3(
-                "Boots1",
-                "Strider's Greaves",
-                "Tasalian Greaves",
-                "Boots_str",
-                [
-                    ("Cheetah's", ()),
-                    ("Virile", (136.0,)),
-                    ("Girded", (88.0,)),
-                    ("of the Ice", (40.0,)),
-                    ("of Ephij", (43.0,)),
-                    ("of Exile", (23.0,)),
-                ],
-                ["Farrul's Rune of the Chase"],
-                quality=20,
-                tier="mid",
-            )
-            glv_m = by_slot["Gloves1"]
-            mid_g_rune = gloves_rune or "Greater Body Rune"
-            by_slot["Gloves1"] = v3it.finalize_v3_item(dataclasses.replace(glv_m, augments=[mid_g_rune]))
-            by_slot["Belt1"] = v3it.build_rare_v3(
-                "Belt1",
-                "Titan's Clasp",
-                "Heavy Belt",
-                "Belts",
-                [
-                    ("Athlete's", (152.0,)),
-                    ("of Tzteosh", (44.0,)),
-                    ("of the Leviathan", (29.0,)),
-                    ("of Exile", (23.0,)),
-                ],
-                [],
-                quality=0,
-                tier="mid",
-            )
-        elif t == "late":
-            by_slot["Ring1"] = v3it.build_rare_v3(
-                "Ring1",
-                "Bloodband",
-                "Prismatic Ring",
-                "Rings",
-                [
-                    ("Tempered", (14.0, 24.0)),
-                    ("Rotund", (116.0,)),
-                    ("of the Locust", (6.9,)),
-                    ("of Variegation", (14.0,)),
-                    ("of Bameth", (25.0,)),
-                ],
-                [],
-                quality=0,
-                tier="late",
-            )
-            by_slot["Ring2"] = v3it.build_rare_v3(
-                "Ring2",
-                "Stormforge Band",
-                "Prismatic Ring",
-                "Rings",
-                [
-                    ("Tempered", (14.0, 24.0)),
-                    ("Rotund", (116.0,)),
-                    ("of Variegation", (14.0,)),
-                    ("of the Ice", (40.0,)),
-                    ("of Ephij", (44.0,)),
+                    ("Tempered", (13.0, 22.0)),
+                    ("Rotund", (112.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
+                    ("of Exile", (22.0,)),
                 ],
                 [],
                 quality=0,
@@ -301,11 +159,10 @@ def build_maa_tier_items(
                 "Boots_str",
                 [
                     ("Cheetah's", ()),
-                    ("Virile", (136.0,)),
-                    ("Girded", (90.0,)),
-                    ("of Haast", (44.0,)),
-                    ("of the Lightning", (40.0,)),
-                    ("of Exile", (23.0,)),
+                    ("Virile", (135.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
+                    ("of Exile", (22.0,)),
                 ],
                 ["Farrul's Rune of the Chase"],
                 quality=20,
@@ -319,7 +176,13 @@ def build_maa_tier_items(
                 "Titan's Clasp",
                 "Heavy Belt",
                 "Belts",
-                [("Athlete's", (156.0,)), ("of Magma", (40.0,)), ("of the Titan", (32.0,)), ("of Bameth", (25.0,))],
+                [
+                    ("Athlete's", (152.0,)),
+                    ("Abating", (282.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of the Lightning", (39.0,)),
+                ],
                 [],
                 quality=0,
                 tier="late",
@@ -398,55 +261,55 @@ def build_maa_tier_items(
 
     if use_soul_tether and t in ("mid", "late"):
         by_slot["Belt1"] = make_soul_tether(t)
-        by_slot["Gloves1"] = v3it.build_rare_v3(
-            "Gloves1",
-            "Vampire's Mitts",
-            "Massive Mitts",
-            "Gloves_str",
-            [
-                ("Virile", (136.0,)),
-                ("Tempered", (13.0, 22.0)),
-                ("Girded", (88.0,)),
-                ("of Dueling", ()),
-                ("of the Lamprey", (8.8,)),
-                ("of the Lightning", (40.0,)),
-            ],
-            [],
-            quality=20,
-            tier=t,
-        )
-        by_slot["Ring1"] = v3it.build_rare_v3(
-            "Ring1",
-            "Bloodband",
-            "Amethyst Ring",
-            "Rings",
-            [
-                ("Tempered", (14.0, 24.0)),
-                ("Rotund", (116.0,)),
-                ("of the Remora", (7.5,)),
-                ("of Magma", (40.0,)),
-                ("of Exile", (23.0,)),
-            ],
-            [],
-            quality=0,
-            tier=t,
-        )
-        by_slot["Ring2"] = v3it.build_rare_v3(
-            "Ring2",
-            "Stormforge Band",
-            "Amethyst Ring",
-            "Rings",
-            [
-                ("Tempered", (14.0, 24.0)),
-                ("Rotund", (116.0,)),
-                ("of Magma", (40.0,)),
-                ("of Haast", (43.0,)),
-                ("of Exile", (23.0,)),
-            ],
-            [],
-            quality=0,
-            tier=t,
-        )
+        if t == "late":
+            by_slot["Gloves1"] = v3it.build_rare_v3(
+                "Gloves1",
+                "Vampire's Mitts",
+                "Massive Mitts",
+                "Gloves_str",
+                [
+                    ("Virile", (135.0,)),
+                    ("Tempered", (13.0, 22.0)),
+                    ("of Combat", ()),
+                    ("of the Lamprey", (8.6,)),
+                    ("of the Lightning", (39.0,)),
+                ],
+                [],
+                quality=20,
+                tier=t,
+            )
+            by_slot["Ring1"] = v3it.build_rare_v3(
+                "Ring1",
+                "Bloodband",
+                "Amethyst Ring",
+                "Rings",
+                [
+                    ("Tempered", (13.0, 22.0)),
+                    ("Rotund", (112.0,)),
+                    ("of the Locust", (6.7,)),
+                    ("of Magma", (39.0,)),
+                    ("of Exile", (22.0,)),
+                ],
+                [],
+                quality=0,
+                tier=t,
+            )
+            by_slot["Ring2"] = v3it.build_rare_v3(
+                "Ring2",
+                "Stormforge Band",
+                "Amethyst Ring",
+                "Rings",
+                [
+                    ("Tempered", (13.0, 22.0)),
+                    ("Rotund", (112.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Ice", (39.0,)),
+                    ("of Exile", (22.0,)),
+                ],
+                [],
+                quality=0,
+                tier=t,
+            )
 
     if chase_bp_spirit and t == "chase":
         bp_helm = by_slot["Helm1"]
@@ -1297,43 +1160,55 @@ def make_mageblood_variant(preset: str) -> v2.LiteralItem:
 
 @lru_cache(maxsize=4)
 def physical_sword_crafts(tier: str) -> dict[str, tuple]:
-    """Allocate the scarce high-tier affixes across all six slots on a physical sword.
-
-    Names and roll ranges come from mods_json/Two_Hand_Swords.json. Each
-    entry uses the same representative roll across all bases and rune pairs.
+    """Allocate rare affixes cleanly under `core.roll_policy`:
+    - Early: 2-mod generic physical sword (0 T1, <=1 T2)
+    - Mid:   3-mod generic damage sword (0 T1, <=2 T2)
+    - Late:  5-mod T2-only sword (0 T1, roll <= 0.70)
+    - Chase: 6-mod sword (<=2 T1, rest T2; unchanged)
     """
-    i = ("early", "mid", "late", "chase").index(tier)
-    # The prefix families are local physical, added physical and hybrid accuracy.
-    ordinary = (
-        (("Cruel", (142,)), ("Razor-sharp", (24, 40)), ("Conqueror's", (58, 132))),
-        (("Tyrannical", (160,)), ("Tempered", (33, 56)), ("Emperor's", (68, 158))),
-        (("Tyrannical", (164,)), ("Tempered", (36, 60)), ("Emperor's", (71, 166))),
-        (("Tyrannical", (166,)), ("Tempered", (39, 65)), ("Emperor's", (73, 170))),
-    )[i]
-    premium = (
-        (("Tyrannical", (161,)), ("Tempered", (33, 56)), ("Emperor's", (69, 161))),
-        (("Merciless", (174,)), ("Flaring", (41, 70)), ("Dictator's", (77, 185))),
-        (("Merciless", (175,)), ("Flaring", (42, 72)), ("Dictator's", (77, 188))),
-        (("Merciless", (175,)), ("Flaring", (47, 79)), ("Dictator's", (78, 192))),
-    )[i]
+    t = str(tier).strip().lower()
+    if t == "early":
+        mods = (("Cruel", (142,)), ("Razor-sharp", (24, 40)))
+        return {"craft_cruel_razor-sharp": mods}
+    if t == "mid":
+        mods = (("Tyrannical", (160,)), ("Tempered", (32, 54)), ("Polar", (66, 100)))
+        return {"craft_tyrannical_tempered_polar": mods}
+    if t == "late":
+        # Late: strictly 5 mods, 0 T1 (all T2). Compete all 3P+2S and 2P+3S T2 combinations!
+        t2_prefixes = (
+            ("Tyrannical", (162,)),
+            ("Tempered", (35, 58)),
+            ("Emperor's", (70, 162)),
+        )
+        t2_suffixes = (
+            ("of Battle", ()),
+            ("of Infamy", (24,)),
+            ("of Ruin", (52,)),
+            ("of Ferocity", (21,)),
+            ("of Raging", (10,)),
+        )
+        crafts: dict[str, tuple] = {}
+        for s_grp in combinations(t2_suffixes, 2):
+            mods = (*t2_prefixes, *s_grp)
+            key = "craft_" + "_".join(m[0].removeprefix("of ").lower() for m in mods)
+            crafts[key] = mods
+        for p_grp in combinations(t2_prefixes, 2):
+            for s_grp in combinations(t2_suffixes, 3):
+                mods = (*p_grp, *s_grp)
+                key = "craft_" + "_".join(m[0].removeprefix("of ").lower() for m in mods)
+                crafts[key] = mods
+        return crafts
+    # Chase: unchanged (<= 2 T1, 6 mods)
+    ordinary = (("Tyrannical", (166,)), ("Tempered", (39, 65)), ("Emperor's", (73, 170)))
+    premium = (("Merciless", (175,)), ("Flaring", (47, 79)), ("Dictator's", (78, 192)))
     suffixes = (
-        (
-            (("of Conflict", ()), ("of Battle", ())),
-            (("of Fame", (21,)), ("of Infamy", (24,))),
-            (("of Calamity", (42,)), ("of Ruin", (51,))),
-            (("of Fury", (18,)), ("of Ferocity", (21,))),
-            (None, ("of Raging", (10,))),
-        )
-        if not i
-        else (
-            (("of Battle", ()), ("of War", ())),
-            (("of Infamy", (24 if i < 3 else 25,)), ("of Celebration", (27,))),
-            (("of Ruin", ((51, 53, 54)[i - 1],)), ("of Unmaking", (61 + i,))),
-            (("of Ferocity", (21 if i == 1 else 22,)), ("of Destruction", (24,))),
-            (("of Raging", (10 if i == 1 else 11,)), ("of Berserking", (15 if i < 3 else 16,))),
-        )
+        (("of Battle", ()), ("of War", ())),
+        (("of Infamy", (25,)), ("of Celebration", (27,))),
+        (("of Ruin", (54,)), ("of Unmaking", (64,))),
+        (("of Ferocity", (22,)), ("of Destruction", (24,))),
+        (("of Raging", (11,)), ("of Berserking", (16,))),
     )
-    quota = rp.RARE_MAX_T1[tier] if i else rp.RARE_MAX_T2[tier]
+    quota = rp.RARE_MAX_T1["chase"]
     crafts = {}
     for suffix_group in combinations(suffixes, 3):
         for promoted in combinations(range(6), quota):
@@ -1507,62 +1382,33 @@ def make_2h_sword_for_spec(
         return make_sable_edge(t, slot=slot, used_limited=used_limited_augments)
     if base_name == "Oro's Sacrifice":
         return v3it.make_oros_sacrifice(t, slot=slot, augments=[])
-    if suffix_preset.startswith("craft_"):
-        craft = physical_sword_crafts(t)[suffix_preset]
-        prefixes, s_melee, s_pair = craft[:3], craft[3], craft[4:]
+    if suffix_preset.startswith("craft_") and suffix_preset in physical_sword_crafts(t):
+        all_mods = list(physical_sword_crafts(t)[suffix_preset])
     elif t == "early":
-        # Early: 0 T1, <=1 T2 (Tyrannical T2 or Tempered T2 -> use Cruel T3 + Razor-sharp T3 + Conqueror's T3 + of Battle T2!)
-        prefixes = [("Cruel", (142.0,)), ("Razor-sharp", (24.0, 40.0)), ("Conqueror's", (58.0, 132.0))]
-        s_melee = ("of Battle", ())  # T2 (+4 Melee Skills) -> consumes the 1 allowed T2!
-        # Remaining suffixes MUST be T3+ in Early!
-        # Two_Hand_Swords.json: Fame, Calamity and Fury are distinct T3
-        # families. Match whole presets ("as" also occurs in "disaster").
-        if suffix_preset == "fame_calamity":
-            s_pair = [("of Fame", (21.0,)), ("of Calamity", (42.0,))]
-        elif suffix_preset == "fame_fury":
-            s_pair = [("of Fame", (21.0,)), ("of Fury", (18.0,))]
-        elif suffix_preset == "calamity_fury":
-            s_pair = [("of Calamity", (42.0,)), ("of Fury", (18.0,))]
-        elif "infamy" in suffix_preset.split("_") or "as" in suffix_preset.split("_"):
-            s_pair = [("of Mastery", (13.0,)), ("of Fury", (18.0,))]  # T6 AS + T3 CDB
-        else:
-            s_pair = [("of Disaster", (34.0,)), ("of Mastery", (13.0,))]  # T4 Crit + T6 AS
+        # Early generic-only weapon policy: 2 generic damage mods, 0 T1, <=1 T2
+        all_mods = [("Cruel", (142.0,)), ("Razor-sharp", (24.0, 40.0))]
     elif t == "mid":
-        # Mid: <=1 T1
-        prefixes = [("Tyrannical", (160.0,)), ("Tempered", (33.0, 56.0)), ("Emperor's", (68.0, 158.0))]
-        s_melee = ("of Battle", ())  # T2 (+4)
-        s_map = {
-            "berserk_ruin": [("of Berserking", (15.0,)), ("of Ruin", (51.0,))],
-            "berserk_infamy": [("of Berserking", (15.0,)), ("of Infamy", (24.0,))],
-            "berserk_ferocity": [("of Berserking", (15.0,)), ("of Ferocity", (21.0,))],
-            "infamy_ruin": [("of Infamy", (24.0,)), ("of Ruin", (51.0,))],
-            "infamy_ferocity": [("of Infamy", (24.0,)), ("of Ferocity", (21.0,))],
-            "ruin_ferocity": [("of Ruin", (51.0,)), ("of Ferocity", (21.0,))],
-        }
-        s_pair = s_map.get(suffix_preset, s_map["berserk_ruin"])
+        # Mid generic-only weapon policy: 3 generic damage mods, 0 T1, <=2 T2
+        all_mods = [("Tyrannical", (160.0,)), ("Tempered", (32.0, 54.0)), ("Polar", (66.0, 100.0))]
     elif t == "late":
-        # Late: <=1 T1 -> if berserk used, prefixes stay T2 (Tyrannical/Tempered/Emperor's); else Flaring T1!
-        if suffix_preset.startswith("berserk"):
-            prefixes = [("Tyrannical", (164.0,)), ("Tempered", (36.0, 60.0)), ("Emperor's", (71.0, 166.0))]
-        else:
-            prefixes = [("Tyrannical", (164.0,)), ("Flaring", (42.0, 72.0)), ("Emperor's", (71.0, 166.0))]
+        # Late policy: max 5 mods, 0 T1 (all T2), roll <= 0.70
+        prefixes = [("Tyrannical", (162.0,)), ("Tempered", (35.0, 58.0))]
         s_melee = ("of Battle", ())  # T2 (+4)
         s_map = {
-            "berserk_ruin": [("of Berserking", (15.0,)), ("of Ruin", (53.0,))],
-            "berserk_infamy": [("of Berserking", (15.0,)), ("of Infamy", (24.0,))],
-            "berserk_ferocity": [("of Berserking", (15.0,)), ("of Ferocity", (22.0,))],
-            "infamy_ruin": [("of Infamy", (24.0,)), ("of Ruin", (53.0,))],
-            "infamy_ferocity": [("of Infamy", (24.0,)), ("of Ferocity", (22.0,))],
-            "ruin_ferocity": [("of Ruin", (53.0,)), ("of Ferocity", (22.0,))],
+            "berserk_ruin": [("of Raging", (10.0,)), ("of Ruin", (52.0,))],
+            "berserk_infamy": [("of Raging", (10.0,)), ("of Infamy", (24.0,))],
+            "berserk_ferocity": [("of Raging", (10.0,)), ("of Ferocity", (21.0,))],
+            "infamy_ruin": [("of Infamy", (24.0,)), ("of Ruin", (52.0,))],
+            "infamy_ferocity": [("of Infamy", (24.0,)), ("of Ferocity", (21.0,))],
+            "ruin_ferocity": [("of Ruin", (52.0,)), ("of Ferocity", (21.0,))],
         }
-        s_pair = s_map.get(suffix_preset, s_map["berserk_ruin"])
+        s_pair = s_map.get(suffix_preset, s_map["infamy_ruin"])
+        all_mods = [*prefixes, s_melee, *s_pair]
     else:
-        # Of War uses one of the two T1 rolls. With speed + crit the other
-        # buys more local physical damage as Flaring than as Merciless.
+        # Chase: unchanged (<= 2 T1, 6 mods)
         if suffix_preset.startswith("berserk"):
             prefixes = [("Tyrannical", (166.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
         elif suffix_preset == "infamy_ruin":
-            # Two_Hand_Swords.json: Flaring ilvl 75 adds (34–51) to (58–86).
             prefixes = [("Tyrannical", (166.0,)), ("Flaring", (47.0, 79.0)), ("Emperor's", (73.0, 170.0))]
         else:
             prefixes = [("Merciless", (175.0,)), ("Tempered", (39.0, 65.0)), ("Emperor's", (73.0, 170.0))]
@@ -1576,6 +1422,7 @@ def make_2h_sword_for_spec(
             "ruin_ferocity": [("of Ruin", (54.0,)), ("of Ferocity", (22.0,))],
         }
         s_pair = s_map.get(suffix_preset, s_map["ruin_ferocity"])
+        all_mods = [*prefixes, s_melee, *s_pair]
 
     iron = "Greater Iron Rune (Weapon)" if t in ("early", "mid") else "Perfect Iron Rune (Weapon)"
     if rune_preset == "saqawal_iron" and t != "early":
@@ -1601,7 +1448,7 @@ def make_2h_sword_for_spec(
         tag_name if slot == "Weapon2" else f"{tag_name} (Offhand)",
         base_name,
         "Two_Hand_Swords",
-        [*prefixes, s_melee, *s_pair],
+        all_mods,
         augments=augs,
         quality=20,
         tier=t,
@@ -1694,19 +1541,22 @@ def build_maa_architecture_items(
         )
         if t == "early":
             h_specs = [
-                ("Virile", (132.0,)),
-                ("Thickened", (76.0,)),
-                ("of Disaster", (24.0,)),
-                ("of the Polar Bear", (35.0,)),
-                ("of Exile", (22.0,)),
+                ("Virile", (130.0,)),
+                ("Thickened", (74.0,)),
             ]
-        elif t in ("mid", "late"):
+        elif t == "mid":
+            h_specs = [
+                ("Athlete's", (150.0,)),
+                ("Girded", (85.0,)),
+            ]
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
             h_specs = [
                 ("Athlete's", (152.0,)),
                 ("Girded", (88.0,)),
-                ("of Ruin", (33.0,)),
-                ("of the Ice", (40.0,)),
-                ("of Exile", (23.0,)),
+                ("of Calamity", (28.0,)),
+                ("of the Ice", (39.0,)),
+                ("of Exile", (22.0,)),
             ]
         else:
             h_specs = [
@@ -1743,21 +1593,26 @@ def build_maa_architecture_items(
         b_base = "Warlord Cuirass" if (spec.body_mode == "warlord_cuirass" and t == "chase") else "Abyssal Cuirass"
         if t == "early":
             b_specs = [
-                ("Athlete's", (152.0,)),
-                ("Thickened", (76.0,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Polar Bear", (35.0,)),
-                ("of Exile", (22.0,)),
+                ("Vigorous", (184.0,)),
+                ("Girded", (84.0,)),
+                ("Carapaced", (142.0,)),
             ]
             b_augs = ["Greater Body Rune", "Greater Body Rune"]
-        elif t in ("mid", "late"):
+        elif t == "mid":
             b_specs = [
-                ("Rapturous", (212.0,)),
-                ("Impenetrable", (104.0,)),
-                ("Unmoving", (262.0,)),
-                ("of Immortality", (31.0,)),
-                ("of Magma", (40.0,)),
-                ("of Exile", (23.0,)),
+                ("Rapturous", (206.0,)),
+                ("Impregnable", (95.0,)),
+                ("Carapaced", (145.0,)),
+            ]
+            b_augs = ["Greater Body Rune", "Greater Body Rune"]
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
+            b_specs = [
+                ("Rapturous", (210.0,)),
+                ("Impregnable", (96.0,)),
+                ("of Immortality", (30.0,)),
+                ("of Magma", (39.0,)),
+                ("of Exile", (22.0,)),
             ]
             b_augs = ["Soul Core of Ticaba", "Greater Body Rune"]
         else:
@@ -1847,21 +1702,17 @@ def build_maa_architecture_items(
     elif spec.amulet_mode in ("rare_melee_spirit", "rare_melee_spirit_attr"):
         use_attr_suf = spec.amulet_mode == "rare_melee_spirit_attr"
         if t == "early":
+            a_specs = [("Rotund", (112.0,))]
+        elif t == "mid":
+            a_specs = [("Virile", (132.0,)), ("Girded", (39.0,))]
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
             a_specs = [
-                ("Rotund", (112.0,)),
-                ("Viscountess'", (41.0,)),
+                ("Virile", (132.0,)),
+                ("Marchioness'", (44.0,)),
                 ("of Dueling", ()),
-                ("of the Universe", (20.0,)),
-                ("of Fury", (28.0,)),
-            ]
-        elif t in ("mid", "late"):
-            a_specs = [
-                ("Virile", (134.0,)),
-                ("Marchioness'", (45.0,)),
-                ("Optimistic", (6.0,)),
-                ("of Battle", ()),
-                ("of the Universe", (20.0,)) if use_attr_suf else ("of Ferocity", (33.0,)),
-                ("of Variegation", (14.0,)),
+                ("of the Universe", (19.0,)) if use_attr_suf else ("of Ferocity", (32.0,)),
+                ("of the Rainbow", (15.0,)),
             ]
         else:
             a_specs = [
@@ -1884,19 +1735,17 @@ def build_maa_architecture_items(
         )
     else:  # rare_melee_crit
         if t == "early":
+            a_specs = [("Rotund", (112.0,))]
+        elif t == "mid":
+            a_specs = [("Virile", (132.0,)), ("Girded", (39.0,))]
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
             a_specs = [
-                ("Rotund", (112.0,)),
-                ("of Dueling", ()),
-                ("of the Universe", (20.0,)),
-                ("of Variegation", (14.0,)),
-            ]
-        elif t in ("mid", "late"):
-            a_specs = [
-                ("Virile", (134.0,)),
+                ("Virile", (132.0,)),
                 ("Optimistic", (6.0,)),
-                ("of Battle", ()),
-                ("of Ruin", (33.0,)),
-                ("of Ferocity", (33.0,)),
+                ("of Dueling", ()),
+                ("of Ruin", (32.0,)),
+                ("of Ferocity", (32.0,)),
             ]
         else:
             a_specs = [
@@ -1908,7 +1757,7 @@ def build_maa_architecture_items(
             ]
         _am_base_crit = GA.resolve_attribute_amulet_base(
             spec.amulet_base,
-            default=("Stellar Amulet" if t != "early" else "Amber Amulet"),
+            default=("Stellar Amulet" if t not in ("early", "mid") else "Bloodstone Amulet"),
         )
         by_slot["Amulet1"] = v2.build_rare(
             "Amulet1",
@@ -1938,19 +1787,27 @@ def build_maa_architecture_items(
         by_slot["Belt1"] = make_mageblood_variant(spec.belt_mode)
     else:
         if t == "early":
-            bl_specs = [
-                ("Virile", (132.0,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Leviathan", (29.0,)),
-                ("of Expulsion", (19.0,)),
-            ]
+            bl_specs = [("Virile", (130.0,)), ("Enveloped", (240.0,))]
         elif t == "mid":
-            bl_specs = [
-                ("Athlete's", (152.0,)),
-                ("of Tzteosh", (44.0,)),
-                ("of the Ice", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Leviathan", (29.0,)),
-                ("of Exile", (23.0,)),
-            ]
+            bl_specs = [("Athlete's", (150.0,)), ("Abating", (275.0,))]
+        elif t == "late":
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
+            if spec.belt_mode == "rare_heavy_armour_str":
+                bl_specs = [
+                    ("Athlete's", (152.0,)),
+                    ("Abating", (282.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Titan", (31.0,)),
+                    ("of Exile", (22.0,)),
+                ]
+            else:
+                bl_specs = [
+                    ("Athlete's", (152.0,)),
+                    ("Abating", (282.0,)),
+                    ("of Magma", (39.0,)),
+                    ("of the Ice", (39.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Lightning", (39.0,)),
+                    ("of Exile", (22.0,)),
+                ]
         elif spec.belt_mode == "rare_heavy_armour_str":
             bl_specs = [
                 ("Athlete's", (156.0,)),
@@ -1973,13 +1830,13 @@ def build_maa_architecture_items(
         by_slot["Gloves1"] = make_atziris_acuity(t)
     elif spec.gloves_mode == "masters_reach" and t in ("late", "chase"):
         by_slot["Gloves1"] = make_masters_reach(t)
-    elif t in ("mid", "late", "chase"):
+    elif t in ("late", "chase"):
         glv = by_slot["Gloves1"]
         if spec.gloves_crit:
-            glv = v2.make_gloves("late" if t in ("mid", "late") else "chase", crit_suffix=True)
+            glv = v2.make_gloves(t, crit_suffix=True)
         g_rune = spec.gloves_rune
         if g_rune == "auto":
-            g_rune = "Greater Body Rune" if t in ("mid", "late") else "Idol of Sirrius"
+            g_rune = "Greater Body Rune" if t == "late" else "Idol of Sirrius"
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(glv, augments=[g_rune]))
     elif spec.gloves_rune not in ("auto", ""):
         by_slot["Gloves1"] = v2.finalize_item(dataclasses.replace(by_slot["Gloves1"], augments=[spec.gloves_rune]))
@@ -2007,10 +1864,13 @@ def build_maa_architecture_items(
             b_ev_affs = [
                 ("Cheetah's", ()),
                 ("Rotund", (112.0,)),
-                ("Phantasm's", (76.0,)),
-                (("of Curvation", (16.0,)) if spec.boots_mode == "evasion_deflect" else ("of the Maelstrom", (35.0,))),
-                ("of the Polar Bear", (35.0,)),
-                ("of Expulsion", (19.0,)),
+                ("Phantasm's", (74.0,)),
+            ]
+        elif t == "mid":
+            b_ev_affs = [
+                ("Cheetah's", ()),
+                ("Virile", (132.0,)),
+                ("Phantasm's", (74.0,)),
             ]
         elif t == "chase":
             b_ev_affs = [
@@ -2022,17 +1882,17 @@ def build_maa_architecture_items(
                 ("of Exile", (23.0,)),
             ]
         else:
+            # Late: max 5 mods, 0 T1 (all T2), roll <= 0.70
             b_ev_affs = [
                 ("Cheetah's", ()),
-                ("Virile", (136.0,)),
-                ("Nightmare's", (88.0,)),
+                ("Virile", (135.0,)),
                 (
                     ("of Diversion", (19.0,))
                     if spec.boots_mode == "evasion_deflect"
-                    else (("of Magma", (40.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Lightning", (40.0,)))
+                    else (("of Magma", (39.0,)) if spec.ring2_mode == "bereks_grip" else ("of the Lightning", (39.0,)))
                 ),
-                ("of Haast", (44.0,)),
-                ("of Exile", (23.0,)),
+                ("of the Ice", (39.0,)),
+                ("of Exile", (22.0,)),
             ]
         by_slot["Boots1"] = v2.build_rare(
             "Boots1",
@@ -2047,58 +1907,36 @@ def build_maa_architecture_items(
     elif spec.boots_rune not in ("auto", "") and "Boots1" in by_slot and by_slot["Boots1"].rarity == "Rare":
         by_slot["Boots1"] = v2.finalize_item(dataclasses.replace(by_slot["Boots1"], augments=[spec.boots_rune]))
 
-    # 7. Adaptive Ring & Boot Resist / Sustain balancing so EVERY chassis gets adapted gear!
-    # Check current raw Ele & Chaos Res and Leech; adapt Ring1/Ring2/Boots1/Helm rune cleanly if short.
+    # 7. Adaptive Ring & Boot Resist / Sustain balancing (Late & Chase ONLY — Early/Mid stay generic-only!)
     need_bm_chaos = spec.helm_mode == "blood_price"
-    target_chaos = 86.0 if need_bm_chaos else (40.0 if t == "early" else 75.0)
+    target_chaos = 86.0 if need_bm_chaos else 75.0
     target_ele = 140.0 if spec.need_cm_ele_buffer else 120.0
-    if spec.sustain_mode == "blood_magic" and t == "early":
-        # Early Blood Price needs Life Leech on Ring1 instead of Mana Leech!
-        by_slot["Ring1"] = v2.build_rare(
-            "Ring1",
-            "Starter Bloodband",
-            "Amethyst Ring",
-            "Rings",
+    if spec.sustain_mode == "mana" and t in ("late", "chase"):
+        # Non-BM Rare Helmet Mana build in Late/Chase needs Mana + Mana Leech on Ring2 while keeping Life Leech on Ring1!
+        r2_mana_specs = (
             [
-                ("Razor-sharp", (10.0, 17.0)),
-                ("Robust", (92.0,)),
-                ("of the Locust", (6.5,)),
-                ("of the Polar Bear", (34.0,)),
-                ("of Expulsion", (19.0,)),
-            ],
-            quality=0,
-            tier="early",
-        )
-        by_slot["Ring2"] = v2.build_rare(
-            "Ring2",
-            "Starter Stormband",
-            "Amethyst Ring",
-            "Rings",
-            [
-                ("Razor-sharp", (9.0, 16.0)),
-                ("Robust", (92.0,)),
-                ("of Variegation", (14.0,)),
-                ("of the Maelstrom", (35.0,)),
-                ("of Expulsion", (19.0,)),
-            ],
-            quality=0,
-            tier="early",
-        )
-    elif spec.sustain_mode == "mana" and t in ("mid", "late", "chase"):
-        # Non-BM Rare Helmet Mana build in Mid/Late/Chase needs Mana + Mana Leech on Ring2 while keeping Life Leech on Ring1!
-        by_slot["Ring2"] = v2.build_rare(
-            "Ring2",
-            "Azure Leech Band",
-            "Prismatic Ring",
-            "Rings",
-            [
+                ("Tempered", (13.0, 22.0)),
+                ("Rotund", (112.0,)),
+                ("of the Parched", (5.5,)),
+                ("of the Ice", (39.0,)),
+                ("of the Lightning", (39.0,)),
+            ]
+            if t == "late"
+            else [
                 ("Tempered", (14.0, 24.0)),
                 ("Rotund", (116.0,)),
                 ("Mazarine", (145.0,)),
                 ("of the Parched", (5.6,)),
                 ("of the Ice", (40.0,)),
                 ("of Ephij", (43.0,)),
-            ],
+            ]
+        )
+        by_slot["Ring2"] = v2.build_rare(
+            "Ring2",
+            "Azure Leech Band",
+            "Prismatic Ring",
+            "Rings",
+            r2_mana_specs,
             quality=0,
             tier=t,
         )
@@ -2155,8 +1993,10 @@ def build_maa_architecture_items(
     )
 
     rf, rc, rl, rch = _res_totals()
-    # If missing Chaos Res or Ele Res (or explicit Ring attribute suffix requested), adapt Rings/Boots!
-    if rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos or bool(_ring_attr_reqs):
+    # Early & Mid drop Ele/Chaos Res requirements & generic-only rares (never inject Res/Leech/Attr suffixes!).
+    if t not in ("early", "mid") and (
+        rf < target_ele or rc < target_ele or rl < target_ele or rch < target_chaos or bool(_ring_attr_reqs)
+    ):
         # Step A: If Blood Price is wearing Perfect Body Rune and Chaos Res < target, swap Helm rune to Soul Core of Tacati (+13% Chaos)
         if (
             spec.helm_mode == "blood_price"
@@ -2175,15 +2015,15 @@ def build_maa_architecture_items(
             g_oth = v2.aggregate_gear(base_other, giants_blood=spec.giants_blood, weapon_attr_red_pct=20.0)["global"]
             need_ch_rings = max(0.0, target_chaos - g_oth.get("chaos_res", 0.0))
             if use_unique_ring2:
-                max_1suf_ch = 19.0 if t == "early" else (23.0 if t == "mid" else 25.0)
+                max_1suf_ch = 22.0 if t == "late" else 25.0
                 r1_base = "Amethyst Ring" if need_ch_rings > max_1suf_ch + 1e-6 else "Prismatic Ring"
                 r2_base = ""
             elif use_unset_ring2:
-                max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
+                max_2suf_ch = 44.0 if t == "late" else 50.0
                 r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
                 r2_base = "Unset Ring"
             else:
-                max_2suf_ch = 38.0 if t == "early" else (46.0 if t == "mid" else 50.0)
+                max_2suf_ch = 44.0 if t == "late" else 50.0
                 r1_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 1e-6 else "Prismatic Ring"
                 r2_base = "Amethyst Ring" if need_ch_rings > max_2suf_ch + 11.0 + 1e-6 else "Prismatic Ring"
             f_def = (
@@ -2211,19 +2051,11 @@ def build_maa_architecture_items(
                 - (11.0 if r2_base == "Amethyst Ring" else 0.0)
             )
 
-            r_phys = (
-                ("Razor-sharp", (10.0, 17.0))
-                if t == "early"
-                else (("Tempered", (15.0, 25.0)) if t == "chase" else ("Tempered", (14.0, 24.0)))
-            )
-            r_life = (
-                ("Robust", (92.0,))
-                if t == "early"
-                else (("Rotund", (118.0,)) if t == "chase" else ("Rotund", (116.0,)))
-            )
+            r_phys = ("Tempered", (15.0, 25.0)) if t == "chase" else ("Tempered", (13.0, 22.0))
+            r_life = ("Rotund", (118.0,)) if t == "chase" else ("Rotund", (112.0,))
             r1_p = [r_phys, r_life]
             r2_p = [r_phys, r_life]
-            if spec.sustain_mode == "mana":
+            if spec.sustain_mode == "mana" and t == "chase":
                 r1_p.append(("Mazarine", (140.0,)))
                 r2_p.append(("Mazarine", (140.0,)))
 
@@ -2231,17 +2063,14 @@ def build_maa_architecture_items(
             r1_s: list[tuple[str, tuple[float, ...]]] = []
             r2_s: list[tuple[str, tuple[float, ...]]] = []
             if spec.sustain_mode in ("blood_magic", "passive_bm"):
-                # Blood Magic in Mid/Late/Chase (+4..+6 Melee gems) spends ~280-340 Life/s and needs
-                # dual-source Phys Life Leech (Gloves + Ring1, ~15% total) unless the sword base
-                # already carries implicit Phys Life Leech (Hungering Longsword) or other gear >= 13%.
-                leech_floor = 5.0 if t == "early" else 13.0
+                leech_floor = 13.0
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < leech_floor:
-                    r1_s.append(("of the Locust", (6.9,)) if t != "chase" else ("of the Remora", (7.8,)))
+                    r1_s.append(("of the Locust", (6.7,)) if t == "late" else ("of the Remora", (7.8,)))
             else:
                 if use_unique_ring2:
-                    r1_s.append(("of the Parched", (5.6,)))
+                    r1_s.append(("of the Parched", (5.5,)))
                 else:
-                    r2_s.append(("of the Parched", (5.6,)))
+                    r2_s.append(("of the Parched", (5.5,)))
                 if spec.sword_base != "Hungering Longsword" and g_oth.get("phys_life_leech", 0.0) < 5.0:
                     r1_s.append(("of the Locust", (6.5,)))
             if "ring1" in _ring_attr_reqs and len(r1_s) < 3:
@@ -2249,56 +2078,37 @@ def build_maa_architecture_items(
             if "ring2" in _ring_attr_reqs and (not use_unique_ring2) and len(r2_s) < 3:
                 r2_s.append(_ring_attr_reqs["ring2"])
 
-            # Greedily fill remaining ring suffixes (up to 3 each) with Chaos / All-Res / Single-Res to hit targets cleanly!
+            # Greedily fill remaining ring suffixes (up to 3 each; strictly 0 T1 on Late!)
             def _pick_res_suf(
                 used_fams: set[str], allow_t1: bool
             ) -> tuple[str, tuple[float, ...], float, float, float, float]:
                 nonlocal f_def, c_def, l_def, ch_def
                 if ch_def > 1e-6 and "chaos" not in used_fams:
                     used_fams.add("chaos")
-                    if t == "early":
-                        return "of Expulsion", (19.0,), 0.0, 0.0, 0.0, 19.0
-                    if allow_t1 and t in ("late", "chase"):
+                    if allow_t1 and t == "chase":
                         return "of Bameth", (25.0,), 0.0, 0.0, 0.0, 25.0
-                    return "of Exile", (23.0,), 0.0, 0.0, 0.0, 23.0
-                # If all 3 ele short, All-Res suffix gives 33-42 total res!
+                    cv = 22.0 if t == "late" else 23.0
+                    return "of Exile", (cv,), 0.0, 0.0, 0.0, cv
                 n_ele_short = sum(1 for x in (f_def, c_def, l_def) if x > 1e-6)
                 if n_ele_short >= 2 and "all" not in used_fams:
                     used_fams.add("all")
-                    if t == "early":
-                        return "of the Kaleidoscope", (11.0,), 11.0, 11.0, 11.0, 0.0
-                    return "of Variegation", (14.0,), 14.0, 14.0, 14.0, 0.0
-                # Otherwise pick largest single-ele deficit
+                    av = 13.0 if t == "late" else 14.0
+                    return "of Variegation", (av,), av, av, av, 0.0
                 cands = [(f_def, "fire"), (c_def, "cold"), (l_def, "light")]
                 cands.sort(reverse=True)
+                ev = 39.0 if t == "late" else 40.0
                 for val, ek in cands:
                     if val > 1e-6 and ek not in used_fams:
                         used_fams.add(ek)
                         if ek == "fire":
-                            return (
-                                ("of the Volcano", (35.0,), 35.0, 0.0, 0.0, 0.0)
-                                if t == "early"
-                                else ("of Magma", (40.0,), 40.0, 0.0, 0.0, 0.0)
-                            )
+                            return "of Magma", (ev,), ev, 0.0, 0.0, 0.0
                         if ek == "cold":
-                            return (
-                                ("of the Polar Bear", (35.0,), 0.0, 35.0, 0.0, 0.0)
-                                if t == "early"
-                                else ("of the Ice", (40.0,), 0.0, 40.0, 0.0, 0.0)
-                            )
-                        return (
-                            ("of the Maelstrom", (35.0,), 0.0, 0.0, 35.0, 0.0)
-                            if t == "early"
-                            else ("of the Lightning", (40.0,), 0.0, 0.0, 40.0, 0.0)
-                        )
-                # Surplus suffix: All-Res or Str
+                            return "of the Ice", (ev,), 0.0, ev, 0.0, 0.0
+                        return "of the Lightning", (ev,), 0.0, 0.0, ev, 0.0
                 if "all" not in used_fams:
                     used_fams.add("all")
-                    if t == "early":
-                        return "of the Kaleidoscope", (11.0,), 11.0, 11.0, 11.0, 0.0
-                    return "of Variegation", (14.0,), 14.0, 14.0, 14.0, 0.0
-                if t == "early":
-                    return "of the Goliath", (25.0,), 0.0, 0.0, 0.0, 0.0
+                    av = 13.0 if t == "late" else 14.0
+                    return "of Variegation", (av,), av, av, av, 0.0
                 return "of the Leviathan", (29.0,), 0.0, 0.0, 0.0, 0.0
 
             used1: set[str] = set()

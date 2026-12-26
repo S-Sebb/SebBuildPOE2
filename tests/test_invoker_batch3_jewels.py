@@ -225,44 +225,101 @@ def test_controlled_metamorphosis_unlocks_ring_notable_and_enforces_ele_res_cap(
     assert res_ring["conditional_uptimes"]["mom_pct"] == pytest.approx(8.0)
 
     # Strict -Ele Res penalty enforcement:
-    # Under Zero Expedition Boons (-45% Ele Res), -20% All Ele Res Controlled Metamorphosis drops Early < 75% -> rejected!
-    early_nodes = list(v8["early"]["nodes"])
-    cm_early = je.ControlledMetamorphosisJewel(ring_name="very_small", socket_nid="31683", all_ele_res_penalty=-20.0)
-    res_early_fail = v7sim.eval_v7_build(
+    # Early dropped the hard 75% Ele Res gate (generic-survival-rare policy): a cheap <=2 Div very_small -20% roll
+    # evaluates and subtracts exact -20% from Fire/Cold/Lightning Res, while an expensive massive roll is price-gated.
+    early_nodes = [n for n in v8["early"]["nodes"] if n != "34473"]
+    early_sock = next(n for n in sorted(early_nodes, key=int) if n in v10.JEWEL_NODES)
+    cm_early_cheap = je.ControlledMetamorphosisJewel(
+        ring_name="very_small", socket_nid=early_sock, all_ele_res_penalty=-20.0
+    )
+    cm_early_pricey = je.ControlledMetamorphosisJewel(
+        ring_name="massive", socket_nid=early_sock, all_ele_res_penalty=-14.0
+    )
+    r_early_base = v7sim.eval_v7_build(
         early_nodes,
         "v8_ele_early",
         "early",
         "v8_eff2_cc2_ea2_rapid2_ib2",
         detailed=True,
-        jewel_loadout=[cm_early],
+        jewel_loadout=[],
     )
-    assert res_early_fail is None
+    r_early_cm = v7sim.eval_v7_build(
+        early_nodes,
+        "v8_ele_early",
+        "early",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        jewel_loadout=[cm_early_cheap],
+    )
+    assert r_early_base is not None and r_early_cm is not None
+    for res_k in ("fire", "cold", "light"):
+        assert r_early_base["res"][res_k] - r_early_cm["res"][res_k] == 20
+    assert (
+        v7sim.eval_v7_build(
+            early_nodes,
+            "v8_ele_early",
+            "early",
+            "v8_eff2_cc2_ea2_rapid2_ib2",
+            detailed=True,
+            jewel_loadout=[cm_early_pricey],
+        )
+        is None
+    )
 
-    # Mid gear has +11% Ele Res headroom (raw 86/86/86) -> -10% passes, -15% drops to 71% (<75%) and is rejected!
-    # Strip Spaghettification (34473, -7% Chaos Res) when testing Invoker Ele Res headroom on Chayula's Mid tree.
+    # Mid dropped the hard 75% Ele Res gate (generic-survival-rare policy), so both -10% and -15% evaluate
+    # while still reducing reported Fire/Cold/Lightning Res by the exact -5% difference.
     mid_nodes = [n for n in v8["mid"]["nodes"] if n != "34473"]
     mid_sock = next(n for n in sorted(mid_nodes, key=int) if n in v10.JEWEL_NODES)
-    cm_mid_ok = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-10.0)
-    cm_mid_fail = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-15.0)
-    assert (
-        v7sim.eval_v7_build(
-            mid_nodes,
-            "v8_ele_honed",
-            "mid",
-            "v8_eff2_cc2_ea2_rapid2_ib2",
-            detailed=True,
-            jewel_loadout=[cm_mid_ok],
-        )
-        is not None
+    cm_mid_10 = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-10.0)
+    cm_mid_15 = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid=mid_sock, all_ele_res_penalty=-15.0)
+    r_mid_10 = v7sim.eval_v7_build(
+        mid_nodes,
+        "v8_ele_honed",
+        "mid",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        jewel_loadout=[cm_mid_10],
     )
+    r_mid_15 = v7sim.eval_v7_build(
+        mid_nodes,
+        "v8_ele_honed",
+        "mid",
+        "v8_eff2_cc2_ea2_rapid2_ib2",
+        detailed=True,
+        jewel_loadout=[cm_mid_15],
+    )
+    assert r_mid_10 is not None and r_mid_15 is not None
+    for res_k in ("fire", "cold", "light"):
+        assert r_mid_10["res"][res_k] - r_mid_15["res"][res_k] == 5
+
+    # Late enforces the hard 75% Ele Res gate under Zero Expedition Boons (-45%):
+    # Late gear (123% raw Ele Res -> +3% headroom) + All Natural (58016, +5% All Ele Res -> +8% headroom):
+    # -5% passes at 75/75/75, while -10% drops Fire Res to 73% (<75%) and is strictly rejected!
+    late_res_base = opt._trim_base_leaves_for_disconnected(
+        chase_nodes, len(chase_nodes) - (v7sim.STAGE_BUDGETS["late"] - 1), {"25809", "31683", "53779"}
+    )
+    assert late_res_base is not None
+    late_res_nodes = [*late_res_base, "58016"]
+    cm_late_ok = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid="25809", all_ele_res_penalty=-5.0)
+    cm_late_fail = je.ControlledMetamorphosisJewel(ring_name="small", socket_nid="25809", all_ele_res_penalty=-10.0)
+    r_late_ok = v7sim.eval_v7_build(
+        late_res_nodes,
+        "v8_ele_honed",
+        "late",
+        "v8_late_eff2_cc2_vorana_ea2_rapid2",
+        detailed=True,
+        jewel_loadout=[cm_late_ok],
+    )
+    assert r_late_ok is not None
+    assert (r_late_ok["res"]["fire"], r_late_ok["res"]["cold"], r_late_ok["res"]["light"]) == (75, 75, 75)
     assert (
         v7sim.eval_v7_build(
-            mid_nodes,
+            late_res_nodes,
             "v8_ele_honed",
-            "mid",
-            "v8_eff2_cc2_ea2_rapid2_ib2",
+            "late",
+            "v8_late_eff2_cc2_vorana_ea2_rapid2",
             detailed=True,
-            jewel_loadout=[cm_mid_fail],
+            jewel_loadout=[cm_late_fail],
         )
         is None
     )
@@ -397,28 +454,36 @@ def test_prism_of_belief_shadow_assault_dps_and_tier_gating(chase_default_empty_
     )
 
     # +3 Shadow Assault (68 Div) strictly REJECTED in Early (2 Div) and Mid (15 Div), ALLOWED in Late (75 Div) & Chase (400 Div)
-    p3 = je.PrismOfBeliefJewel("Shadow Assault", 3, "31683")
-    late_sock = next(n for n in sorted(v8["late"]["nodes"], key=int) if n in v10.JEWEL_NODES)
-    p3_late = je.PrismOfBeliefJewel("Shadow Assault", 3, late_sock)
-    assert (
-        v7sim.eval_v7_build(
-            v8["early"]["nodes"], "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3]
-        )
-        is None
-    )
-    assert (
-        v7sim.eval_v7_build(v8["mid"]["nodes"], "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3])
-        is None
-    )
-    assert (
-        v7sim.eval_v7_build(v8["late"]["nodes"], "v8_ele_honed", "late", late_sup, jewel_loadout=[p3_late]) is not None
-    )
-
-    # +1 Shadow Assault (4 Div) rejected in Early (2 Div), allowed in Mid (15 Div)
     early_nodes_inv = [n for n in v8["early"]["nodes"] if n != "34473"]
     mid_nodes_inv = [n for n in v8["mid"]["nodes"] if n != "34473"]
     early_sock = next(n for n in sorted(early_nodes_inv, key=int) if n in v10.JEWEL_NODES)
     mid_sock = next(n for n in sorted(mid_nodes_inv, key=int) if n in v10.JEWEL_NODES)
+    late_nodes_with_sock = list(v8["late"]["nodes"])
+    late_sock = next((n for n in sorted(late_nodes_with_sock, key=int) if n in v10.JEWEL_NODES), None)
+    if late_sock is None:
+        late_nodes_with_sock = opt._trim_base_leaves_for_disconnected(
+            chase_nodes, len(chase_nodes) - v7sim.STAGE_BUDGETS["late"], {"31683"}
+        )
+        assert late_nodes_with_sock is not None
+        late_sock = "31683"
+    p3_early = je.PrismOfBeliefJewel("Shadow Assault", 3, early_sock)
+    p3_mid = je.PrismOfBeliefJewel("Shadow Assault", 3, mid_sock)
+    p3_late = je.PrismOfBeliefJewel("Shadow Assault", 3, late_sock)
+    assert (
+        v7sim.eval_v7_build(
+            early_nodes_inv, "v8_ele_early", "early", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3_early]
+        )
+        is None
+    )
+    assert (
+        v7sim.eval_v7_build(mid_nodes_inv, "v8_ele_honed", "mid", "v8_eff2_cc2_ea2_rapid2_ib2", jewel_loadout=[p3_mid])
+        is None
+    )
+    assert (
+        v7sim.eval_v7_build(late_nodes_with_sock, "v8_ele_honed", "late", late_sup, jewel_loadout=[p3_late]) is not None
+    )
+
+    # +1 Shadow Assault (4 Div) rejected in Early (2 Div), allowed in Mid (15 Div)
     p1_e = je.PrismOfBeliefJewel("Shadow Assault", 1, early_sock)
     p1_m = je.PrismOfBeliefJewel("Shadow Assault", 1, mid_sock)
     assert (
@@ -1161,68 +1226,39 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
     assert v10.NODE_STATS["10295"]["mana_cost_inc"] == 15.0  # Overzealous
 
     v8 = _v8_nested()
+    # Part 1: Isolated Late Megalomaniac test (use deterministic 118-node Late tree if shipped Late has 0 sockets).
     late_cfg = v8["late"]
     late_nodes = list(late_cfg["nodes"])
     late_socks = sorted([n for n in late_nodes if n in v10.JEWEL_NODES], key=int)
-    test_sock = late_socks[0]
-    late_vcfg = v7sim.V7_VARIANTS.get(late_cfg["variant"], v7sim.V7_VARIANTS["v8_ele_honed"])
-    late_ext = inv_builder._extract_endgame_stage_kwargs(late_cfg, "late", late_vcfg)
-    late_kw_common = {
-        "utility_gem_lv_cap": late_ext["utility_gem_lv_cap"],
-        "shroud_gem_lv_cap": late_ext.get("shroud_gem_lv_cap"),
-        "use_lavianga": late_ext.get("use_lavianga"),
-        "clear_skill_mode": late_ext.get("clear_skill_mode", "shadow_assault"),
-        "bon_supports_override": late_ext.get("bon_supports_override"),
-        "bon_quality": late_ext.get("bon_quality", 20),
-        "use_blasphemy_curse": bool(late_ext.get("use_blasphemy_curse", False)),
-        "blasphemy_curse": late_ext.get("blasphemy_curse"),
-        "amulet_anoint": late_cfg.get("amulet_anoint", "Celestial Concoction"),
-        "karui_lesson": late_cfg.get("karui_lesson", "kaom"),
-        "asc_overrides": late_cfg.get("asc_overrides"),
-        "use_solar_amulet": late_ext["use_solar_amulet"],
-        "amulet_mode": late_ext["amulet_mode"],
-        "weapon_base": late_ext["weapon_base"],
-        "weapon_style": late_ext["weapon_style"],
-        "extra_spirit_buff": late_ext["extra_spirit_buff"],
-        "gear_suffix_profile": late_ext["gear_suffix_profile"],
-        "rune_profile": late_ext["rune_profile"],
-        "herald_mode": late_ext["herald_mode"],
-        "use_wind_dancer": late_ext["use_wind_dancer"],
-        "use_ghost_dance": late_ext["use_ghost_dance"],
-        "clarity_tier": late_ext["clarity_tier"],
-        "precision_tier": late_ext["precision_tier"],
-        "use_her_decl": late_ext["use_her_decl"],
-        "use_cloak": late_ext["use_cloak"],
-        "sa_supports_override": late_ext["sa_supports_override"],
-        "utility_supports": late_ext["utility_supports"],
-        "ee_support_profile": late_cfg.get("ee_support_profile"),
-        "ee_quality": int(late_cfg.get("ee_quality", 20)),
-        "use_blink": bool(late_ext.get("use_blink", False)),
-        "blink_support_mode": str(late_ext.get("blink_support_mode") or "none"),
-        "use_mana_remnants": bool(late_ext.get("use_mana_remnants", False)),
-        "mana_remnants_supports": late_ext.get("mana_remnants_supports"),
-        "enforce_pool_floor": False,
-    }
-    late_sup = late_cfg.get("supports", "v8_late_eff2_cc2_vorana_ea2_rapid2")
+    if late_socks:
+        late_test_sock = late_socks[0]
+    else:
+        chase_seed, _ = _chase_base_and_sockets()
+        late_nodes = opt._trim_base_leaves_for_disconnected(
+            chase_seed, len(chase_seed) - v7sim.STAGE_BUDGETS["late"], {"25809", "31683", "53779"}
+        )
+        assert late_nodes is not None
+        late_test_sock = "25809"
+    late_sup = "v8_late_eff2_cc2_vorana_ea2_rapid2"
     res_base = v7sim.eval_v7_build(
         late_nodes,
-        late_cfg["variant"],
+        "v8_ele_honed",
         "late",
         late_sup,
         detailed=True,
         jewel_loadout=[],
-        **late_kw_common,
+        enforce_pool_floor=False,
     )
-    mg_barbaric = je.MegalomaniacJewel(notables=("Barbaric Strength", "Patient Barrier"), socket_nid=test_sock)
+    mg_barbaric = je.MegalomaniacJewel(notables=("Barbaric Strength", "Patient Barrier"), socket_nid=late_test_sock)
     res_barb = v7sim.eval_v7_build(
         late_nodes,
-        late_cfg["variant"],
+        "v8_ele_honed",
         "late",
         late_sup,
         detailed=True,
         jewel_loadout=[mg_barbaric],
         enforce_jewel_obtainability=False,
-        **late_kw_common,
+        enforce_pool_floor=False,
     )
     assert res_base is not None and res_barb is not None
     # +10% increased Mana Cost raises Shadow Assault mana cost AND peak steady-state mana/sec
@@ -1232,52 +1268,60 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         max(res_barb["sustain"]["mana_cost_norm"], res_barb["sustain"]["mana_cost_ecl"])
         > max(res_base["sustain"]["mana_cost_norm"], res_base["sustain"]["mana_cost_ecl"]) * 1.01
     )
-    # Verify Barbaric Strength's +10% mana cost is enforced under tight Lavianga sustain (causes higher spend / OOM cliff)
+    # Part 2: Verify Barbaric Strength's +10% mana cost on a shipped endgame build with an allocated socket under 75% Lavianga.
+    ship_tier = next(
+        tk
+        for tk in ("late", "chase")
+        if any(n in v10.JEWEL_NODES for n in v8[tk].get("jewel_base_nodes", v8[tk]["nodes"]))
+    )
+    ship_cfg = v8[ship_tier]
+    ship_nodes = list(ship_cfg.get("jewel_base_nodes") or ship_cfg["nodes"])
+    ship_sock = next(n for n in sorted(ship_nodes, key=int) if n in v10.JEWEL_NODES)
     alloc_dup_notable = next(
         v10.RAW_NODES[n]["name"]
-        for n in late_nodes
+        for n in ship_nodes
         if v10.RAW_NODES.get(n, {}).get("isNotable")
         and v10.RAW_NODES[n].get("name") in je.get_default_geometry().notable_name_to_nids
     )
-    late_shipped_jws = [v7sim.deserialize_jewel(d) for d in late_cfg["jewel_loadout"]]
-    other_late_jws = [j for j in late_shipped_jws if j.socket_nid != test_sock]
-    _, late_canon_kw = opt._canonical_endgame_eval_kwargs(
-        late_cfg, "late", travel_map=late_cfg.get("travel_map"), detailed=True, skip_diagnostics=True
+    ship_jws = [v7sim.deserialize_jewel(d) for d in ship_cfg["jewel_loadout"]]
+    other_ship_jws = [j for j in ship_jws if j.socket_nid != ship_sock]
+    _, ship_canon_kw = opt._canonical_endgame_eval_kwargs(
+        ship_cfg, ship_tier, travel_map=ship_cfg.get("travel_map"), detailed=True, skip_diagnostics=True
     )
-    late_kw = {
-        **late_canon_kw,
+    ship_kw = {
+        **ship_canon_kw,
         "enforce_jewel_tier_budget": False,
         "enforce_jewel_obtainability": False,
         "lavianga_roll_pct": 75.0,
     }
-    late_kw.pop("jewel_loadout", None)
-    late_kw.pop("variant_key", None)
-    late_kw.pop("tier", None)
-    late_kw.pop("sup_key", None)
-    late_kw.pop("detailed", None)
+    ship_kw.pop("jewel_loadout", None)
+    ship_kw.pop("variant_key", None)
+    ship_kw.pop("tier", None)
+    ship_kw.pop("sup_key", None)
+    ship_kw.pop("detailed", None)
     res_marg_base = v7sim.eval_v7_build(
-        late_nodes,
-        late_cfg["variant"],
-        "late",
-        late_sup,
+        ship_nodes,
+        ship_cfg["variant"],
+        ship_tier,
+        ship_cfg["supports"],
         detailed=True,
         jewel_loadout=[
-            *other_late_jws,
-            je.MegalomaniacJewel(notables=(alloc_dup_notable, "Enhanced Barrier"), socket_nid=test_sock),
+            *other_ship_jws,
+            je.MegalomaniacJewel(notables=(alloc_dup_notable, "Enhanced Barrier"), socket_nid=ship_sock),
         ],
-        **late_kw,
+        **ship_kw,
     )
     res_marg_barb = v7sim.eval_v7_build(
-        late_nodes,
-        late_cfg["variant"],
-        "late",
-        late_sup,
+        ship_nodes,
+        ship_cfg["variant"],
+        ship_tier,
+        ship_cfg["supports"],
         detailed=True,
         jewel_loadout=[
-            *other_late_jws,
-            je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid=test_sock),
+            *other_ship_jws,
+            je.MegalomaniacJewel(notables=("Barbaric Strength", "Enhanced Barrier"), socket_nid=ship_sock),
         ],
-        **late_kw,
+        **ship_kw,
     )
     assert res_marg_barb is not None and res_marg_base is not None
     assert res_marg_barb["sustain"]["sa_cost"] > res_marg_base["sustain"]["sa_cost"]
@@ -1285,7 +1329,7 @@ def test_barbaric_strength_mana_cost_increase_parsed_and_enforced():
         res_marg_base["sustain"]["mana_cost_norm"], res_marg_base["sustain"]["mana_cost_ecl"]
     )
     assert res_marg_base["sustain"]["oom_events"] == 0
-    assert opt.passes_hard_acceptance(res_marg_base, "late")
+    assert opt.passes_hard_acceptance(res_marg_base, ship_tier)
 
 
 def test_limit1_never_bypassed_when_tier_budget_disabled_and_fallback_hardened(monkeypatch):
@@ -1827,7 +1871,11 @@ def test_invoker_results_json_matches_fresh_post_jewel_eval():
     v8 = _v8_nested()
     for tier_k, fname in stage_files.items():
         saved = v8[tier_k]
-        assert saved.get("jewel_loadout"), f"{tier_k} missing persisted jewel_loadout"
+        assert "jewel_loadout" in saved, f"{tier_k} missing persisted jewel_loadout key"
+        alloc_socks = {n for n in saved["nodes"] if n in v10.JEWEL_NODES}
+        assert {j["socket_nid"] for j in saved["jewel_loadout"]} == alloc_socks, (
+            f"{tier_k} persisted jewel_loadout sockets mismatch allocated sockets {sorted(alloc_socks)}"
+        )
         doc = json.loads((P.INVOKER_STAGES_DIR / fname).read_text())
         tmap = {
             id2nid[p["id"]]: lbl2attr[p["additional_text"]]

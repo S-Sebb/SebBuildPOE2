@@ -471,6 +471,13 @@ def _eval_endgame_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[str
         rec_try = dict(base_rec)
         rec_try["jewel_base_nodes"] = list(cand_nodes)
         rec_try["nodes"] = sorted(c_all, key=int)
+        _ws1_chk = base_rec.get("weapon_set_1_nodes") or ()
+        _ws2_chk = base_rec.get("weapon_set_2_nodes") or ()
+        if (_ws1_chk or _ws2_chk) and not v7sim.validate_monk_ws_split(
+            cand_nodes, _ws1_chk, _ws2_chk, disconnected_nodes=disc, check_connectivity=True
+        )[0]:
+            out.append(None)
+            continue
         # Reject any dead leaves immediately
         dead = inv_ps.find_dead_passive_nodes(rec_try)
         if dead["dead_leaves"]:
@@ -806,7 +813,7 @@ def _eval_campaign_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[st
             tr_nodes = {i: (list(cand_nodes) if i == stage_num else list(nl)) for i, nl in c_nodes_all.items()}
             try:
                 tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(c_meta_all)
-                tm_use = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs)
+                tm_use = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs, campaign_choices=cc_dict)
             except (AssertionError, KeyError, RuntimeError, ValueError):
                 tm_use = dict(tmap_stage)
                 rem_attrs = sorted((base_set - c_set) & v10.ATTR_NODES, key=int)
@@ -825,7 +832,7 @@ def _eval_campaign_nodes_chunk(job: dict[str, Any]) -> list[tuple[float, dict[st
             tr_nodes = {i: (list(cand_nodes) if i == stage_num else list(nl)) for i, nl in c_nodes_all.items()}
             try:
                 tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(c_meta_all)
-                tm_replan = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs)
+                tm_replan = inv_b._plan_campaign_travel(tr_nodes, tr_reqs, tr_gattrs, campaign_choices=cc_dict)
                 rc = inv_opt.replay_campaign_clear(
                     stage_num,
                     sm,
@@ -887,7 +894,7 @@ def _eval_campaign_supports_chunk(job: dict[str, Any]) -> list[tuple[float, dict
             tr_meta = {k: (sm_tr if k == sk else v) for k, v in c_meta_all.items()}
             try:
                 tr_reqs, tr_gattrs = inv_b.compute_campaign_stage_reqs_and_gear(tr_meta)
-                tm_try = inv_b._plan_campaign_travel(c_nodes_all, tr_reqs, tr_gattrs)
+                tm_try = inv_b._plan_campaign_travel(c_nodes_all, tr_reqs, tr_gattrs, campaign_choices=cc_dict)
                 rc = inv_opt.replay_campaign_clear(
                     stage_num,
                     sm_tr,
@@ -968,6 +975,16 @@ def _verify_full_endgame_candidate(
 ) -> tuple[float, dict[str, Any], dict[int, dict[str, str]]] | None:
     """Exact full verification: canonical 10-stage travel maps + respec caps + all 3 Shroud reset modes + budget + fun gate."""
     st_i = _STAGE_IDX_BY_TIER[tier]
+    _ws1_v = cand_rec.get("weapon_set_1_nodes") or ()
+    _ws2_v = cand_rec.get("weapon_set_2_nodes") or ()
+    if (_ws1_v or _ws2_v) and not v7sim.validate_monk_ws_split(
+        cand_rec.get("jewel_base_nodes") or cand_rec["nodes"],
+        _ws1_v,
+        _ws2_v,
+        disconnected_nodes=cand_rec.get("disconnected_nodes") or (),
+        check_connectivity=True,
+    )[0]:
+        return None
     trial_pack = {**pack, tier: cand_rec}
     try:
         planned = inv_b.plan_10stage_travel_maps_for_results(trial_pack)
@@ -1812,20 +1829,27 @@ def _legal_endgame_1for1_candidates(
                 and v not in v10.ATTR_NODES
                 and v not in v10.JEWEL_NODES
                 and (v10.RAW_NODES.get(v) or {}).get("stats")
-                and not (v10.RAW_NODES.get(v) or {}).get("ascendancyName")
+                and not (v10.RAW_NODES.get(v) or {}).get("ascendancyId")
             },
             key=int,
         )
+        # O(1) hygiene fast-path (matching `core/exact_tree_solver.py`): precompute `rem_clean_u` once per `u`;
+        # adding a non-attribute leaf `v` (`deg(v, f_u) == 1`) preserves cleanliness without re-running full audit!
         for u in removable:
             rem_u = cur_set - {u}
             f_u = rem_u | {v10.START_ID}
+            rem_clean_u = ta.audit_attribute_node_hygiene(rem_u, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
             for v in frontier:
-                if not any(nb in f_u for nb in v10.ADJ.get(v, ())):
+                deg_v = sum(1 for nb in v10.ADJ.get(v, ()) if nb in f_u)
+                if deg_v == 0:
                     continue
                 cand = rem_u | {v}
                 if not v10.MONK_GRAPH.satisfies_unlock_constraints(cand):
                     continue
-                if not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean:
+                if (
+                    not (rem_clean_u and deg_v == 1)
+                    and not ta.audit_attribute_node_hygiene(cand, v10.ADJ, v10.RAW_NODES, root=v10.START_ID).is_clean
+                ):
                     continue
                 if not _ws1_also_legal(cand):
                     continue

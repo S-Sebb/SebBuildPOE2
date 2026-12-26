@@ -30,7 +30,7 @@ def _items_to_summary(objs: list[v2items.LiteralItem]) -> list[dict]:
 
 
 def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v2items.LiteralItem], list[dict]]:
-    """Genuine Lv75 Early Endgame starter gear compliant with `core.roll_policy` (0 T1, <=1 T2) & -45% Ele Res."""
+    """Genuine Lv75 Early Endgame starter gear compliant with `core.roll_policy` (generic-only rares, 0 T1, <=1 T2)."""
     early_objs: list[v2items.LiteralItem] = [
         v2items.build_rare(
             "Weapon2",
@@ -40,10 +40,6 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
             [
                 ("Cruel", (142.0,)),
                 ("Razor-sharp", (25.0, 44.0)),
-                ("Conqueror's", (58.0, 132.0)),
-                ("of Calamity", (41.0,)),
-                ("of Fury", (18.0,)),
-                ("of Conflict", ()),
             ],
             augments=["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"],
             tier="early",
@@ -54,11 +50,8 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
             "Fierce Greathelm",
             "Helmets_str",
             [
-                ("Virile", (132.0,)),
-                ("Thickened", (76.0,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Polar Bear", (35.0,)),
-                ("of Exile", (22.0,)),
+                ("Virile", (130.0,)),
+                ("Thickened", (74.0,)),
             ],
             augments=["Greater Body Rune"],
             tier="early",
@@ -69,28 +62,21 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
             "Abyssal Cuirass",
             "Body_Armours_str",
             [
-                ("Vigorous", (186.0,)),
-                ("Thickened", (76.0,)),
-                ("Carapaced", (145.0,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Maelstrom", (35.0,)),
-                ("of the Troll", (11.0,)),
+                ("Vigorous", (184.0,)),
+                ("Girded", (84.0,)),
+                ("Carapaced", (142.0,)),
             ],
             augments=["Greater Body Rune", "Greater Body Rune"],
             tier="early",
         ),
         v2items.build_rare(
             "Gloves1",
-            "Starter Vampire Mitts",
+            "Starter Vaal Mitts",
             "Vaal Mitts",
             "Gloves_str",
             [
                 ("Rotund", (112.0,)),
-                ("Razor-sharp", (9.0, 16.0)),
-                ("Thickened", (76.0,)),
-                ("of Combat", ()),
-                ("of the Remora", (7.5,)),
-                ("of Ease", (10.0,)),
+                ("Thickened", (74.0,)),
             ],
             augments=["Greater Body Rune"],
             tier="early",
@@ -103,24 +89,18 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
             [
                 ("Cheetah's", ()),
                 ("Rotund", (112.0,)),
-                ("Thickened", (76.0,)),
-                ("of the Polar Bear", (35.0,)),
-                ("of the Maelstrom", (35.0,)),
-                ("of Expulsion", (19.0,)),
+                ("Thickened", (74.0,)),
             ],
             augments=["Greater Body Rune"],
             tier="early",
         ),
         v2items.build_rare(
             "Amulet1",
-            "Starter Amber Pendant",
-            "Amber Amulet",
+            "Starter Bloodstone Pendant",
+            "Bloodstone Amulet",
             "Amulets",
             [
                 ("Rotund", (112.0,)),
-                ("of Dueling", ()),
-                ("of the Volcano", (35.0,)),
-                ("of the Polar Bear", (35.0,)),
             ],
             augments=[],
             quality=0,
@@ -128,16 +108,12 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
         ),
         v2items.build_rare(
             "Ring1",
-            "Starter Bloodband",
-            "Prismatic Ring",
+            "Starter Iron Band",
+            "Iron Ring",
             "Rings",
             [
-                ("Razor-sharp", (10.0, 17.0)),
-                ("Robust", (92.0,)),
+                ("Robust", (90.0,)),
                 ("Mazarine", (135.0,)),
-                ("of the Locust", (6.8,)),
-                ("of the Maelstrom", (35.0,)),
-                ("of Expulsion", (19.0,)),
             ],
             augments=[],
             quality=0,
@@ -145,16 +121,12 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
         ),
         v2items.build_rare(
             "Ring2",
-            "Starter Leech Band",
-            "Prismatic Ring",
+            "Starter Ruby Band",
+            "Ruby Ring",
             "Rings",
             [
-                ("Razor-sharp", (9.0, 16.0)),
-                ("Robust", (92.0,)),
+                ("Robust", (90.0,)),
                 ("Mazarine", (135.0,)),
-                ("of the Parched", (5.8,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Polar Bear", (35.0,)),
             ],
             augments=[],
             quality=0,
@@ -166,11 +138,8 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
             "Heavy Belt",
             "Belts",
             [
-                ("Virile", (132.0,)),
-                ("Gentian", (98.0,)),
-                ("of the Goliath", (27.0,)),
-                ("of the Volcano", (35.0,)),
-                ("of the Maelstrom", (35.0,)),
+                ("Virile", (130.0,)),
+                ("Enveloped", (240.0,)),
             ],
             augments=[],
             quality=0,
@@ -195,34 +164,101 @@ def build_early_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v
 
 
 def build_mid_endgame_items_and_summary(L: dict | None = None) -> tuple[list[v2items.LiteralItem], list[dict]]:
-    """Genuine Lv85 Mid Endgame gear compliant with `core.roll_policy` (<=1 T1) & -45% Ele Res."""
-    base_items = v3items.build_v3_loadout(
-        "crit_2h",
-        "armour_bp",
-        "late",
-        85,
-        use_hinekora=True,
-        anoint_name="Burning Strikes",
-        prism_skill="Worldcutter",
-    )
-    mid_sword = v2items.build_rare(
-        "Weapon2",
-        "Mid Greatsword",
-        "Greatsword",
-        "Two_Hand_Swords",
-        [
-            ("Cruel", (150.0,)),
-            ("Tempered", (31.0, 54.0)),
-            ("Conqueror's", (62.0, 140.0)),
-            ("of Ruin", (49.0,)),
-            ("of Ferocity", (20.0,)),
-            ("of Conflict", ()),
-        ],
-        augments=["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"],
-        tier="mid",
-    )
-    mid_amulet = v3items.make_hinekoras_sight("mid", "Burning Strikes")
-    mid_objs = [
-        mid_sword if it.slot == "Weapon2" else (mid_amulet if it.slot == "Amulet1" else it) for it in base_items
+    """Genuine Lv85 Mid Endgame gear compliant with `core.roll_policy` (generic-only rares, 0 T1, <=2 T2)."""
+    mid_objs: list[v2items.LiteralItem] = [
+        v2items.build_rare(
+            "Weapon2",
+            "Mid Greatsword",
+            "Greatsword",
+            "Two_Hand_Swords",
+            [
+                ("Tyrannical", (160.0,)),
+                ("Tempered", (32.0, 54.0)),
+                ("Polar", (66.0, 100.0)),
+            ],
+            augments=["Greater Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"],
+            tier="mid",
+        ),
+        v2items.make_blood_price("mid", res_rune="Greater Body Rune"),
+        v2items.build_rare(
+            "BodyArmour1",
+            "Mid Cuirass",
+            "Abyssal Cuirass",
+            "Body_Armours_str",
+            [
+                ("Rapturous", (206.0,)),
+                ("Impregnable", (95.0,)),
+                ("Carapaced", (145.0,)),
+            ],
+            augments=["Greater Body Rune", "Greater Body Rune"],
+            tier="mid",
+        ),
+        v2items.build_rare(
+            "Gloves1",
+            "Mid Massive Mitts",
+            "Massive Mitts",
+            "Gloves_str",
+            [
+                ("Virile", (132.0,)),
+                ("Girded", (85.0,)),
+            ],
+            augments=["Greater Body Rune"],
+            tier="mid",
+        ),
+        v2items.build_rare(
+            "Boots1",
+            "Mid Strider Greaves",
+            "Tasalian Greaves",
+            "Boots_str",
+            [
+                ("Cheetah's", ()),
+                ("Virile", (132.0,)),
+                ("Thickened", (74.0,)),
+            ],
+            augments=["Farrul's Rune of the Chase"],
+            tier="mid",
+        ),
+        v3items.make_hinekoras_sight("mid", "Burning Strikes"),
+        v2items.build_rare(
+            "Ring1",
+            "Mid Iron Band",
+            "Iron Ring",
+            "Rings",
+            [
+                ("Rotund", (112.0,)),
+                ("Mazarine", (140.0,)),
+            ],
+            augments=[],
+            quality=0,
+            tier="mid",
+        ),
+        v2items.build_rare(
+            "Ring2",
+            "Mid Ruby Band",
+            "Ruby Ring",
+            "Rings",
+            [
+                ("Rotund", (112.0,)),
+                ("Mazarine", (140.0,)),
+            ],
+            augments=[],
+            quality=0,
+            tier="mid",
+        ),
+        v2items.build_rare(
+            "Belt1",
+            "Mid Heavy Belt",
+            "Heavy Belt",
+            "Belts",
+            [
+                ("Athlete's", (150.0,)),
+                ("Abating", (275.0,)),
+            ],
+            augments=[],
+            quality=0,
+            tier="mid",
+        ),
+        v2items.make_ruby_jewel(1, "late", mode="worldcutter"),
+        v2items.make_ruby_jewel(2, "late", mode="worldcutter"),
     ]
     return mid_objs, _items_to_summary(mid_objs)

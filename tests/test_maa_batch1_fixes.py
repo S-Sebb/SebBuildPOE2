@@ -260,6 +260,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ws2_nodes_override=raw_early["weapon_set_2_nodes"],
         ws1_nodes_override=raw_early["weapon_set_1_nodes"],
         items_override=items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False),
+        relax_attributes=True,
     )
     assert res_early_ws2_ruin["duelist_mechanics"]["ruin_extra_empowered_attacks"] == 1
     assert res_early_ws2_ruin["offense"]["exp"]["emp_diag"]["ss_emp_avg"] > 0.0
@@ -300,6 +301,7 @@ def test_empowered_sandblast_tireless_rage_and_ruin_metadata():
         ws1_nodes_override=raw_late["weapon_set_1_nodes"],
         items_override=its_late,
         _allow_disconnected_probe=True,
+        relax_attributes=True,
     )
     assert res_with_60068["offense"]["rage_on_melee_hit"] == base_late_rage + 1.0
     assert res_with_60068["offense"]["cyc_rage_on_hit"] == base_late_cyc_rage + 1.0

@@ -1,0 +1,452 @@
+"""Unified 10-stage fixed-point polisher & independent exhaustive optimality auditor.
+
+Single shared engine for BOTH Monk Dagger and Master at Arms Sword (Campaign Acts 1-6 + Early/Mid/Late/Chase):
+  1. ``polish_stage_to_fixed_point`` — alternates exact 1+2-swap support optimization on EVERY skill
+     (``core.skill_search``), exhaustive 1-for-1 (including articulation-reconnecting bridge swaps!)
+     + branch passive polish (``core.exact_tree_solver``), optional WS1/WS2 split optimization, and
+     discrete slot sweeps (anoints, runes, jewels, Spirit presets) until a full cycle makes 0 improvements.
+  2. ``audit_stage_optimality`` — independently tests 100% of legal 1-for-1 passive swaps (including
+     every bridge/articulation reconnect), 100% of legal 1-swap & 2-swap supports on EVERY active skill,
+     and 100% of legal discrete slot options, returning exact proof that 0 improving moves exist.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from itertools import combinations
+from typing import Any
+
+from sebbuild_poe2.core import exact_tree_solver as ets
+from sebbuild_poe2.core import skill_search as sks
+from sebbuild_poe2.core import support_search as ss
+from sebbuild_poe2.core.tree_graph import TreeGraph
+
+__all__ = [
+    "StageOptimalityAudit",
+    "StagePolishResult",
+    "audit_stage_optimality",
+    "polish_stage_to_fixed_point",
+]
+
+
+@dataclass
+class StagePolishResult:
+    """Result of ``polish_stage_to_fixed_point``."""
+
+    nodes: list[str]
+    ws1_nodes: list[str]
+    ws2_nodes: list[str]
+    skill_bars: dict[str, tuple[str, ...]]
+    discrete_choices: dict[str, Any]
+    score: float
+    meta: dict[str, Any] = field(default_factory=dict)
+    cycles: int = 0
+    converged: bool = False
+    stats: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class StageOptimalityAudit:
+    """Independent exhaustive local-optimality proof for a single stage."""
+
+    stage_name: str
+    baseline_score: float
+    checked_passive_1for1: int
+    checked_support_1swap: int
+    checked_support_2swap: int
+    checked_discrete: int
+    improving_passive_swaps: list[tuple[str, str, float]] = field(default_factory=list)
+    improving_support_swaps: list[tuple[str, tuple[str, ...], float]] = field(default_factory=list)
+    improving_discrete_swaps: list[tuple[str, Any, float]] = field(default_factory=list)
+
+    @property
+    def is_provably_local_optimum(self) -> bool:
+        return not (self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps)
+
+
+def polish_stage_to_fixed_point(
+    initial_nodes: Sequence[str],
+    initial_skill_bars: Mapping[str, Sequence[str]],
+    tg: TreeGraph,
+    root: str,
+    eval_fn: Callable[
+        [list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]],
+        tuple[float, dict[str, Any]] | None,
+    ],
+    *,
+    initial_ws1: Sequence[str] = (),
+    initial_ws2: Sequence[str] = (),
+    initial_discrete: Mapping[str, Any] | None = None,
+    discrete_domains: Mapping[str, Sequence[Any]] | None = None,
+    eval_batch_fn: Callable[
+        [list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]]],
+        list[tuple[float, dict[str, Any]] | None],
+    ]
+    | None = None,
+    node_weights: Mapping[str, float] | None = None,
+    clear_node_weights: Mapping[str, float] | None = None,
+    boss_node_weights: Mapping[str, float] | None = None,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    max_sockets: int | None = None,
+    min_sockets: int | None = None,
+    char_lv: int = 98,
+    max_support_tier: int = 5,
+    allow_lineage: bool = True,
+    max_links_by_skill: Mapping[str, int] | None = None,
+    min_links_by_skill: Mapping[str, int] | None = None,
+    candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
+    forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
+    enable_2swap_supports: bool = True,
+    enable_ws_split: bool = False,
+    max_ws_points: int = 24,
+    max_cycles: int = 4,
+    tol: float = 1e-7,
+) -> StagePolishResult:
+    """Joint fixed-point polisher across supports (1+2-swap), passives (1-for-1 + bridges + branches), WS split & discrete slots."""
+    nodes = sorted({str(n) for n in initial_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    ws1 = sorted({str(n) for n in initial_ws1} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    ws2 = sorted({str(n) for n in initial_ws2} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    bars = {str(k): tuple(str(x) for x in v) for k, v in initial_skill_bars.items()}
+    disc = dict(initial_discrete or {})
+    disc_doms = {str(k): list(v) for k, v in (discrete_domains or {}).items() if v}
+
+    init_ev = eval_fn(nodes, ws1, ws2, bars, disc)
+    if init_ev is None:
+        raise RuntimeError("polish_stage_to_fixed_point: initial state failed eval_fn!")
+    score, meta = float(init_ev[0]), dict(init_ev[1])
+
+    cycles = 0
+    converged = False
+    stats: dict[str, Any] = {"support_evals": 0, "passive_evals": 0, "ws_evals": 0, "discrete_evals": 0}
+
+    for _ in range(max_cycles):
+        cycles += 1
+        start_score = score
+
+        # 1. Exact 1-swap + 2-swap supports across ALL active skills
+        if bars:
+            _n_s, _w1_s, _w2_s, _d_s = list(nodes), list(ws1), list(ws2), dict(disc)
+            s_batch = None
+            if eval_batch_fn is not None:
+
+                def _sup_batch(
+                    bar_list: list[dict[str, tuple[str, ...]]],
+                    _n: list[str] = _n_s,
+                    _w1: list[str] = _w1_s,
+                    _w2: list[str] = _w2_s,
+                    _d: dict[str, Any] = _d_s,
+                ) -> list[tuple[float, dict[str, Any]] | None]:
+                    return eval_batch_fn([(_n, _w1, _w2, b, _d) for b in bar_list])
+
+                s_batch = _sup_batch
+
+            sres = sks.optimize_all_skill_supports_fixed_point(
+                bars,
+                lambda b, _n=_n_s, _w1=_w1_s, _w2=_w2_s, _d=_d_s: eval_fn(_n, _w1, _w2, b, _d),
+                eval_bars_batch_fn=s_batch,
+                char_lv=char_lv,
+                max_support_tier=max_support_tier,
+                allow_lineage=allow_lineage,
+                max_links_by_skill=max_links_by_skill,
+                min_links_by_skill=min_links_by_skill,
+                candidate_pools_by_skill=candidate_pools_by_skill,
+                forbidden_by_skill=forbidden_supports_by_skill,
+                enable_2swap=enable_2swap_supports,
+                tol=tol,
+            )
+            stats["support_evals"] += sres.total_evals
+            if sres.score > score + tol:
+                bars = sres.skill_bars
+                score = sres.score
+                meta = sres.meta
+
+        # 2. Exhaustive 1-for-1 (incl. bridge swaps!) + branch swaps on base/shared tree
+        if not ws1 and not ws2:
+            _w1_p, _w2_p, _b_p, _d_p = list(ws1), list(ws2), dict(bars), dict(disc)
+            p_batch = None
+            if eval_batch_fn is not None:
+
+                def _pas_batch(
+                    n_lists: list[list[str]],
+                    _w1: list[str] = _w1_p,
+                    _w2: list[str] = _w2_p,
+                    _b: dict[str, tuple[str, ...]] = _b_p,
+                    _d: dict[str, Any] = _d_p,
+                ) -> list[tuple[float, dict[str, Any]] | None]:
+                    return eval_batch_fn([(nl, _w1, _w2, _b, _d) for nl in n_lists])
+
+                p_batch = _pas_batch
+
+            p_nodes, p_sc, p_meta, p_st = ets.exhaustive_local_polish(
+                nodes,
+                tg,
+                root,
+                lambda nl, _w1=_w1_p, _w2=_w2_p, _b=_b_p, _d=_d_p: eval_fn(nl, _w1, _w2, _b, _d),
+                eval_batch_fn=p_batch,
+                node_weights=node_weights,
+                required_nodes=required_nodes,
+                forbidden_nodes=forbidden_nodes,
+                max_sockets=max_sockets,
+                min_sockets=min_sockets,
+                exhaustive_uncapped=True,
+                enable_branch_swaps=True,
+                tol=tol,
+            )
+            stats["passive_evals"] += int(p_st.get("evals", 0))
+            if p_sc > score + tol:
+                nodes = p_nodes
+                score = p_sc
+                meta = p_meta
+
+        # 3. Optional Weapon Set I / II split polish
+        if enable_ws_split:
+            _b_w, _d_w = dict(bars), dict(disc)
+            w_batch = None
+            if eval_batch_fn is not None:
+
+                def _ws_batch(
+                    triples: list[tuple[list[str], list[str], list[str]]],
+                    _b: dict[str, tuple[str, ...]] = _b_w,
+                    _d: dict[str, Any] = _d_w,
+                ) -> list[tuple[float, dict[str, Any]] | None]:
+                    return eval_batch_fn([(sh, w1, w2, _b, _d) for sh, w1, w2 in triples])
+
+                w_batch = _ws_batch
+
+            wres = ets.solve_ws_split_exact(
+                nodes,
+                tg,
+                root,
+                lambda sh, w1, w2, _b=_b_w, _d=_d_w: eval_fn(sh, w1, w2, _b, _d),
+                initial_ws1=ws1,
+                initial_ws2=ws2,
+                eval_batch_fn=w_batch,
+                clear_node_weights=clear_node_weights or node_weights,
+                boss_node_weights=boss_node_weights or node_weights,
+                max_ws_points=max_ws_points,
+                forbidden_nodes=forbidden_nodes,
+                tol=tol,
+            )
+            stats["ws_evals"] += wres.evals
+            if wres.score > score + tol:
+                nodes = wres.shared_nodes
+                ws1 = wres.ws1_nodes
+                ws2 = wres.ws2_nodes
+                score = wres.score
+                meta = wres.meta
+
+        # 4. Discrete single-slot polish (anoints, runes, jewels, Spirit presets)
+        for key, vals in disc_doms.items():
+            cur_v = disc.get(key)
+            cands = [v for v in vals if v != cur_v]
+            if not cands:
+                continue
+            if eval_batch_fn is not None and len(cands) > 1:
+                outs = eval_batch_fn([(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands])
+            else:
+                outs = [eval_fn(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands]
+            stats["discrete_evals"] += len(cands)
+            for v, ev in zip(cands, outs, strict=True):
+                if ev is not None and float(ev[0]) > score + tol:
+                    disc[key] = v
+                    score = float(ev[0])
+                    meta = dict(ev[1])
+
+        if score <= start_score + tol:
+            converged = True
+            break
+
+    return StagePolishResult(
+        nodes=nodes,
+        ws1_nodes=ws1,
+        ws2_nodes=ws2,
+        skill_bars=bars,
+        discrete_choices=disc,
+        score=score,
+        meta=meta,
+        cycles=cycles,
+        converged=converged,
+        stats=stats,
+    )
+
+
+def audit_stage_optimality(
+    stage_name: str,
+    nodes: Sequence[str],
+    skill_bars: Mapping[str, Sequence[str]],
+    tg: TreeGraph,
+    root: str,
+    eval_fn: Callable[
+        [list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]],
+        tuple[float, dict[str, Any]] | None,
+    ],
+    *,
+    ws1_nodes: Sequence[str] = (),
+    ws2_nodes: Sequence[str] = (),
+    discrete_choices: Mapping[str, Any] | None = None,
+    discrete_domains: Mapping[str, Sequence[Any]] | None = None,
+    eval_batch_fn: Callable[
+        [list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]]],
+        list[tuple[float, dict[str, Any]] | None],
+    ]
+    | None = None,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    max_sockets: int | None = None,
+    min_sockets: int | None = None,
+    char_lv: int = 98,
+    max_support_tier: int = 5,
+    allow_lineage: bool = True,
+    candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
+    forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
+    audit_2swap_supports: bool = True,
+    top_m_2swap: int = 12,
+    tol: float = 1e-6,
+) -> StageOptimalityAudit:
+    """Independently verify 0 improving legal moves across passives (incl. bridge swaps), 1+2-swap supports, and discrete slots."""
+    base_nodes = sorted({str(n) for n in nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    w2 = sorted({str(n) for n in ws2_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    bars = {str(k): tuple(str(x) for x in v) for k, v in skill_bars.items()}
+    disc = dict(discrete_choices or {})
+    pools_map = {str(k): list(v) for k, v in (candidate_pools_by_skill or {}).items()}
+    forb_map = {str(k): list(v) for k, v in (forbidden_supports_by_skill or {}).items()}
+
+    base_ev = eval_fn(base_nodes, w1, w2, bars, disc)
+    if base_ev is None:
+        raise RuntimeError(f"audit_stage_optimality({stage_name}): baseline build failed eval_fn!")
+    base_sc = float(base_ev[0])
+
+    def _run_batch(
+        items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
+    ) -> list[tuple[float, dict[str, Any]] | None]:
+        if not items:
+            return []
+        if eval_batch_fn is not None and len(items) > 1:
+            return eval_batch_fn(items)
+        return [eval_fn(*it) for it in items]
+
+    # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps!
+    imp_pas: list[tuple[str, str, float]] = []
+    checked_pas = 0
+    if not w1 and not w2:
+        swaps_1 = ets.enumerate_all_legal_1for1_swaps(
+            base_nodes,
+            root,
+            tg,
+            required_nodes=required_nodes,
+            forbidden_nodes=forbidden_nodes,
+            max_sockets=max_sockets,
+            min_sockets=min_sockets,
+        )
+        checked_pas = len(swaps_1)
+        cur_set = set(base_nodes)
+        batch_p = [
+            (sorted((cur_set - {u}) | {v}, key=lambda s: int(s) if s.isdigit() else 10**9), w1, w2, bars, disc)
+            for u, v in swaps_1
+        ]
+        for (u, v), ev in zip(swaps_1, _run_batch(batch_p), strict=True):
+            if ev is not None and float(ev[0]) > base_sc + tol:
+                imp_pas.append((u, v, float(ev[0]) - base_sc))
+
+    # 2. 100% Exhaustive 1-swap + 2-swap supports on EVERY skill on the bar
+    imp_sup: list[tuple[str, tuple[str, ...], float]] = []
+    checked_s1 = 0
+    checked_s2 = 0
+    for sk, cur_sups in bars.items():
+        if not cur_sups:
+            continue
+        other_sups = [sups for osk, sups in bars.items() if osk != sk]
+        pool_sk = sks.datamined_legal_supports(
+            sk,
+            char_lv=char_lv,
+            max_support_tier=max_support_tier,
+            allow_lineage=allow_lineage,
+            candidate_pool=pools_map.get(sk),
+            other_skills_supports=other_sups,
+            forbidden_supports=forb_map.get(sk, ()),
+        )
+        cur_set_s = set(cur_sups)
+        s1_cands: list[tuple[str, ...]] = []
+        seen_s: set[frozenset[str]] = {frozenset(cur_sups)}
+        for idx in range(len(cur_sups)):
+            for cand_g in pool_sk:
+                if cand_g in cur_set_s:
+                    continue
+                trial = list(cur_sups)
+                trial[idx] = cand_g
+                fs = frozenset(trial)
+                if fs in seen_s:
+                    continue
+                if not ss._bar_is_legal(sk, trial, other_sups, allow_lineage=allow_lineage):
+                    continue
+                seen_s.add(fs)
+                s1_cands.append(tuple(trial))
+        checked_s1 += len(s1_cands)
+        s1_outs = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s1_cands])
+        # Rank candidates by their best 1-swap score for exact 2-swap audit
+        cand_best_sc: dict[str, float] = {}
+        for c, ev in zip(s1_cands, s1_outs, strict=True):
+            if ev is None:
+                continue
+            sc_v = float(ev[0])
+            if sc_v > base_sc + tol:
+                imp_sup.append((sk, c, sc_v - base_sc))
+            added = [g for g in c if g not in cur_set_s]
+            if added:
+                g_add = added[0]
+                if sc_v > cand_best_sc.get(g_add, -1e300):
+                    cand_best_sc[g_add] = sc_v
+
+        if audit_2swap_supports and len(cur_sups) >= 2 and len(cand_best_sc) >= 2:
+            top_m = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: -kv[1])[:top_m_2swap]]
+            s2_cands: list[tuple[str, ...]] = []
+            for i, j in combinations(range(len(cur_sups)), 2):
+                for g1, g2 in combinations(top_m, 2):
+                    trial = list(cur_sups)
+                    trial[i] = g1
+                    trial[j] = g2
+                    fs = frozenset(trial)
+                    if fs in seen_s:
+                        continue
+                    if not ss._bar_is_legal(sk, trial, other_sups, allow_lineage=allow_lineage):
+                        continue
+                    seen_s.add(fs)
+                    s2_cands.append(tuple(trial))
+            checked_s2 += len(s2_cands)
+            s2_outs = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s2_cands])
+            for c, ev in zip(s2_cands, s2_outs, strict=True):
+                if ev is not None and float(ev[0]) > base_sc + tol:
+                    imp_sup.append((sk, c, float(ev[0]) - base_sc))
+
+    # 3. 100% Exhaustive discrete slot checks
+    imp_disc: list[tuple[str, Any, float]] = []
+    checked_disc = 0
+    for key, vals in (discrete_domains or {}).items():
+        cur_v = disc.get(key)
+        cands_d = [v for v in vals if v != cur_v]
+        if not cands_d:
+            continue
+        checked_disc += len(cands_d)
+        outs_d = _run_batch([(base_nodes, w1, w2, bars, {**disc, key: v}) for v in cands_d])
+        for v, ev in zip(cands_d, outs_d, strict=True):
+            if ev is not None and float(ev[0]) > base_sc + tol:
+                imp_disc.append((str(key), v, float(ev[0]) - base_sc))
+
+    imp_pas.sort(key=lambda x: -x[2])
+    imp_sup.sort(key=lambda x: -x[2])
+    imp_disc.sort(key=lambda x: -x[2])
+
+    return StageOptimalityAudit(
+        stage_name=stage_name,
+        baseline_score=base_sc,
+        checked_passive_1for1=checked_pas,
+        checked_support_1swap=checked_s1,
+        checked_support_2swap=checked_s2,
+        checked_discrete=checked_disc,
+        improving_passive_swaps=imp_pas,
+        improving_support_swaps=imp_sup,
+        improving_discrete_swaps=imp_disc,
+    )

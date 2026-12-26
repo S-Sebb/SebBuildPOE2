@@ -1,26 +1,19 @@
 {
   "name": "Act 3 - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/32a25",
-  "description": "<rgb(255, 210, 100)>{Quest:} 25% increased Mana Regeneration Rate\n<rgb(110, 195, 255)>{Clear:} Shroud -> Blade of Night; finish rares with Shadow Assault\n<orange>{Boss:} Freezing Mark -> Shroud -> (Ethereal Knives optional) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling causes map Mana stalls)",
+  "link": "https://poe.ninja/poe2/pob/330e7",
+  "description": "<rgb(255, 210, 100)>{Quest:} 25% increased Mana Regeneration Rate\n<rgb(110, 195, 255)>{Clear:} Shroud -> Whirling Blades; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling causes map Mana stalls)",
   "ascendancy": "Monk3",
   "passives": [
     {
-      "id": "criticals45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "area_attacks58",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
         100
@@ -35,14 +28,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "intelligence64",
+      "id": "intelligence81",
       "level_interval": [
         1,
         100
@@ -64,7 +50,21 @@
       ]
     },
     {
+      "id": "criticals44",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "area_attacks54",
       "level_interval": [
         1,
         100
@@ -76,14 +76,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "criticals43_",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
@@ -106,7 +99,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence7",
@@ -117,7 +110,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "criticals14",
+      "id": "evasion_and_energy_shield16",
       "level_interval": [
         1,
         100
@@ -138,26 +131,18 @@
       ]
     },
     {
-      "id": "attack_speed10",
+      "id": "area_attacks51",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield26",
+      "id": "area_attacks53",
       "level_interval": [
         1,
         100
       ]
-    },
-    {
-      "id": "jewel_slot1996",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
       "id": "attack_speed30",
@@ -181,18 +166,19 @@
       ]
     },
     {
-      "id": "mana_regeneration11",
+      "id": "criticals9",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed11",
+      "id": "attributes40",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed47",
@@ -202,14 +188,15 @@
       ]
     },
     {
-      "id": "attack_damage3",
+      "id": "jewel_slot2003",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "<green>{JEWEL:} Invoker Emerald (Emerald)\n15% increased Damage with Hits against Rare and Unique Enemies"
     },
     {
-      "id": "criticals3",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
@@ -223,14 +210,14 @@
       ]
     },
     {
-      "id": "chaos32",
+      "id": "mana_regeneration17",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals10",
+      "id": "chaos32",
       "level_interval": [
         1,
         100
@@ -251,13 +238,6 @@
       ]
     },
     {
-      "id": "attack24",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -265,7 +245,7 @@
       ]
     },
     {
-      "id": "attack_speed36",
+      "id": "area_attacks56",
       "level_interval": [
         1,
         100
@@ -277,7 +257,15 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attributes39",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack22",
@@ -294,14 +282,7 @@
       ]
     },
     {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed26",
+      "id": "mana_regeneration10",
       "level_interval": [
         1,
         100
@@ -329,7 +310,22 @@
       ]
     },
     {
+      "id": "intelligence25",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "chaos33_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration12",
       "level_interval": [
         1,
         100
@@ -343,6 +339,14 @@
       ]
     },
     {
+      "id": "intelligence5",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "chaos21",
       "level_interval": [
         1,
@@ -350,7 +354,7 @@
       ]
     },
     {
-      "id": "criticals12",
+      "id": "area_attacks52",
       "level_interval": [
         1,
         100
@@ -362,14 +366,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "chaos20_",
@@ -379,11 +376,27 @@
       ]
     },
     {
+      "id": "dexterity9",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "chaos23",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "intelligence19",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -392,13 +405,6 @@
         100
       ],
       "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "AscendancyMonk3Start",
@@ -438,29 +444,29 @@
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "id": "Metadata/Items/Gems/SkillGemWhirlingBlades",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares.",
+      "additional_text": "<rgb(110, 195, 255)>{AREA CLEAR:} 6m dash firing spiral knives with high Impale magnitude.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "id": "Metadata/Items/Gems/SupportGemFork",
           "level_interval": [
             1,
             100
@@ -474,8 +480,15 @@
         1,
         100
       ],
-      "additional_text": "<orange>{BOSS SKILL & RARE FINISHER:} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
+      "additional_text": "<orange>{BOSS SKILL:} Single-target boss attack; Final Strikes command Shades to dash through the boss.",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
@@ -485,13 +498,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMartialTempo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemChaosInfusion",
           "level_interval": [
             1,
             100
@@ -531,6 +537,37 @@
       ]
     },
     {
+      "id": "Metadata/Items/Gems/SkillGemBladeVortex",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(110, 195, 255)>{ORBITING BLADES:} Extracts Impales into orbiting blades that continuously hit nearby enemies.",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemExcision",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
       "id": "Metadata/Items/Gems/SkillGemShroud",
       "level_interval": [
         1,
@@ -554,23 +591,6 @@
         },
         {
           "id": "Metadata/Items/Gems/SupportGemIngenuity",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemFreezingMark",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<orange>{BOSS MARK:} Boosts Freeze buildup; Freezing the target grants Extra Cold damage.",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -654,7 +674,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Obsidian Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{MAIN HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "Weapon1",
@@ -664,7 +684,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Obsidian Dagger \u2014 high flat damage, Attack Speed, Crit."
+      "additional_text": "<rgb(235, 90, 80)>{OFF-HAND:} Physical Bloodletting Dagger \u2014 high flat damage, Attack Speed, Crit."
     },
     {
       "inventory_id": "BodyArmour1",
@@ -724,7 +744,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring \u2014 Life, Flat Attack dmg, Mana Regen, Dex."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring \u2014 Life."
     },
     {
       "inventory_id": "Ring2",
@@ -734,7 +754,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen, Int."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life."
     },
     {
       "inventory_id": "Belt1",

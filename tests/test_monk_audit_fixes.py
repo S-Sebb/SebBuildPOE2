@@ -259,10 +259,12 @@ def test_coc_coea_energy_scales_by_gem_level() -> None:
 
 def test_everlasting_gaze_requires_cold_spell_not_attack_ee() -> None:
     """Fix #7: Everlasting Gaze Blessing of Lunaris triggers strictly on Cold Spells, never on Attack-tagged EE."""
-    rec, tmap = _load_stage_rec("late")
+    rec, _tmap = _load_stage_rec("late")
+    rec.pop("travel_map", None)
     ascs = {a["key"]: a for a in inv_opt.get_monk_ascendancies(include_all_monk=True)}
     ee_key = "asc_blizzard_ee_grace_sunder"
     ee_spec = ascs[ee_key]
+    sa_coc = ["Efficiency II", "Close Combat II", "Elemental Armament II", "Overabundance II", "Concentrated Area"]
     base = {
         **rec,
         "ascendancy": "invoker",
@@ -270,6 +272,11 @@ def test_everlasting_gaze_requires_cold_spell_not_attack_ee() -> None:
         "asc_nodes": list(ee_spec["asc_nodes"]),
         "asc_overrides": dict(ee_spec["asc_overrides"]),
         "amulet_mode": "everlasting_gaze",
+        "use_solar_amulet": False,
+        "gear_suffix_profile": "balanced+dex_gloves",
+        "amulet_anoint": "Celestial Concoction",
+        "sa_supports_override": sa_coc,
+        "supports_list": sa_coc,
         "use_blink": False,
         "use_blasphemy_curse": False,
         "blasphemy_curse": None,
@@ -285,12 +292,12 @@ def test_everlasting_gaze_requires_cold_spell_not_attack_ee() -> None:
         "ring_original_sin": False,
     }
     r_ee_only = inv_opt._eval_endgame_record_on_tmap(
-        {**base, "meta_trigger_mode": "none"}, "late", tmap, detailed=True, skip_diagnostics=True
+        {**base, "meta_trigger_mode": "none"}, "late", None, detailed=True, skip_diagnostics=True
     )
     r_with_comet = inv_opt._eval_endgame_record_on_tmap(
         {**base, "meta_trigger_mode": "coc_comet", "precision_tier": 0, "clarity_tier": 2},
         "late",
-        tmap,
+        None,
         detailed=True,
         skip_diagnostics=True,
     )
@@ -552,6 +559,9 @@ def test_volatile_shades_spatial_at_pack_and_honest_clear_share_gate() -> None:
         {
             **chase_rec,
             "clear_skill_mode": "blade_of_night",
+            "use_whirling_blades": False,
+            "use_wb_glory_battery": False,
+            "use_blade_vortex": False,
             "bon_supports": [
                 "Magnified Area II",
                 "Close Combat II",

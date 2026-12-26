@@ -1463,6 +1463,27 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_int=0,
     ),
     GemMeta(
+        name="Impaling Blade II",
+        metadata_id="Metadata/Items/Gems/SupportGemImpalingBladeTwo",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SupportGemImpalingBladeTwo",
+            "Metadata/Items/Gems/SkillGemImpalingBladeSupportTwo",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:24832-24855,sup_dex.lua:7267-7410",
+        tier=3,
+        min_level=1,
+        req_level=None,
+        cost_multiplier_pct=110,
+        categories=("Impaling Blade",),
+        tags=("Support", "Attack", "Trigger", "Melee", "Strike", "AoE"),
+        is_lineage=False,
+        support_req_str=0,
+        support_req_dex=5,
+        support_req_int=0,
+    ),
+    GemMeta(
         name="Execute I",
         metadata_id="Metadata/Items/Gems/SupportGemExecute",
         all_metadata_ids=(

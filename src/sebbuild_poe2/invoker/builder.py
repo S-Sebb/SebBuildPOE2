@@ -347,6 +347,8 @@ def skill_level_cap(
     """Single canonical skill level cap shared by attr-req calculation, legality validation, XML export, and stage prose."""
     if stage <= 6 and sk_name == "Shroud":
         return 1
+    if stage <= 6 and sk_name == "Despair":
+        return {3: 9, 4: 11, 5: 12, 6: 13}.get(stage, 13)
     if sk_name == "Shroud" and shroud_gem_lv_cap is not None:
         slv = max(1, min(20, int(shroud_gem_lv_cap)))
         if utility_gem_lv_cap is not None:
@@ -602,13 +604,16 @@ def _campaign_travel_plan(
             for s in range(1, 7)
         },
         default_attr="int",
+        attr_safety_buffer=(5, 10, 10),
+        surplus_attr_weights=(0.8, 1.2, 1.5),
         tree_graph=v10.TREE_GRAPH,
         strict=False,
     )
     if res.errors:
         raise AssertionError(f"Campaign travel planning failed: {res.errors}")
-    # Acts 1-6 are strictly 0-flip so Act 6's map covers every campaign travel node consistently
-    return tuple((k, str(v)) for k, v in res.travel_by_stage[stage_names[-1]].items())
+    return tuple(
+        sorted(((k, str(v)) for k, v in res.travel_by_stage[stage_names[-1]].items()), key=lambda kv: int(kv[0]))
+    )
 
 
 @lru_cache(maxsize=512)
@@ -976,6 +981,7 @@ def _plan_endgame_travel_maps(
             use_wb_glory_battery=bool(kw_p.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw_p.get("use_blade_vortex", False)),
             use_hoc_decay_support=bool(kw_p.get("use_hoc_decay_support", True)),
+            use_hoc_wrath=bool(kw_p.get("use_hoc_wrath", True)),
             use_ethereal_knives=bool(kw_p.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw_p.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw_p.get("use_hollow_form", False)),
@@ -1672,8 +1678,24 @@ def stage_skill_bar(
         "LAMENT AMULET Lv18 / 0% Quality" if am_low_bar == "lament_herald" else f"20% Quality = 5 bolts{_hot_cap_txt}"
     )
     has_batwing_bar = any(sk == "Batwing Brume" for sk, _ in bar_cfg["skill_entries"])
+    has_mana_rem_bar = any(sk == "Mana Remnants" for sk, _ in bar_cfg["skill_entries"])
+    has_ws_split_stage = bool(
+        (res_stage or {}).get("weapon_set_1_nodes") or (res_stage or {}).get("weapon_set_2_nodes")
+    )
+    clr_mode_bar = str((res_stage or {}).get("clear_skill_mode") or "blade_of_night").strip().lower()
     bon_swap_hint = (
-        " Set I combat; swap Set II for Batwing Brume travel." if has_batwing_bar else " No weapon swap needed."
+        " Set I combat; swap Set II for Batwing Brume travel."
+        if has_batwing_bar
+        else (
+            " Automatic weapon swap between Set I (clear) & Set II (boss)."
+            if has_ws_split_stage
+            else " No weapon swap needed."
+        )
+    )
+    _bon_rem_dist = (
+        " (+3 Darkness per Remnant, distinct from blue Mana Remnants)"
+        if has_mana_rem_bar
+        else " (+3 Darkness per Remnant)"
     )
     blas_curse_nm = (
         "Despair"
@@ -1683,9 +1705,17 @@ def stage_skill_bar(
     note_by_skill: dict[str, str] = {
         "Shadow Assault": sa_note,
         "Blade of Night": (
-            f"<rgb(110, 195, 255)>{{AREA CLEAR ({bon_q_show}% Quality):}} "
-            f"Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts (+3 Darkness per Remnant, distinct from blue Mana Remnants). Hold Shadow Assault to melt surviving rares."
-            f"{bon_swap_hint}{bon_ac2_note}{bon_mom_note}{freeze_note}"
+            (
+                f"<orange>{{AMBUSH / BOSS OPENER ({bon_q_show}% Quality):}} "
+                f"Tap after Shroud for Ambush Darkness burst{_bon_rem_dist}; clear maps primarily with Whirling Blades."
+                f"{bon_swap_hint}{bon_ac2_note}{bon_mom_note}{freeze_note}"
+            )
+            if (stage >= 7 and clr_mode_bar == "whirling_blades")
+            else (
+                f"<rgb(110, 195, 255)>{{AREA CLEAR ({bon_q_show}% Quality):}} "
+                f"Tap after Shroud for wide Ambush cleave and Grasp of Darkness bursts{_bon_rem_dist}. Hold Shadow Assault to melt surviving rares."
+                f"{bon_swap_hint}{bon_ac2_note}{bon_mom_note}{freeze_note}"
+            )
         ),
         "Whirling Blades": (
             "<rgb(110, 195, 255)>{AREA CLEAR & IMPALE:} 6m spin-dash firing knives with high Impale magnitude to sweep packs and build Glory."
@@ -2279,13 +2309,21 @@ def stage_gear_slots(
         _has_grace_am = "8143" in {str(n) for n in ((res_stage or {}).get("asc_nodes") or ())} or bool(
             (res_stage or {}).get("use_grace")
         )
+        _is_invoker_asc = str((res_stage or {}).get("ascendancy_id") or "Monk1") == "Monk1"
+        _has_solar_am = bool((res_stage or {}).get("use_solar_amulet")) or (
+            str((res_stage or {}).get("amulet_mode") or "").strip().lower() == "solar"
+        )
         am_hint_78 = (
             "Life, Energy Shield, Crit, +Melee skills, attributes."
             if _has_grace_am
             else (
                 "Requires +35 Spirit on Amulet/gear BEFORE dropping Lead me through Grace; add ES, Mana regen, attributes."
-                if stage == 8
-                else "Energy Shield, +Spirit, Mana regen, attributes."
+                if (stage == 8 and _is_invoker_asc)
+                else (
+                    "Solar Amulet (+Spirit), Energy Shield, Life, Crit, +Melee skills, Mana regen, attributes."
+                    if _has_solar_am
+                    else "Energy Shield, Life, Crit, +Melee skills, Mana regen, attributes."
+                )
             )
         )
         hints = {
@@ -2564,44 +2602,44 @@ CAMPAIGN_XML_DAGGERS: dict[int, tuple[str, str, int, list[str], list[str]]] = {
     1: (
         "Act 1 Starter Dagger",
         "Simple Dagger",
-        16,
+        15,
         [],
-        ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage", "8% increased Attack Speed"],
+        ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage"],
     ),
     2: (
         "Act 2 Cold Dagger",
         "Engraved Knife",
         28,
         ["Damage of Ambushing Hits with this weapon is Lucky"],
-        ["Adds 8 to 14 Cold Damage", "Adds 7 to 13 Physical Damage", "11% increased Attack Speed"],
+        ["Adds 8 to 14 Cold Damage", "Adds 7 to 13 Physical Damage"],
     ),
     3: (
         "Act 3 Obsidian Dagger",
         "Obsidian Dagger",
         44,
         ["Ambushing Hits with this weapon inflict Bleeding"],
-        ["Adds 13 to 21 Cold Damage", "Adds 2 to 44 Lightning Damage", "12% increased Attack Speed"],
+        ["Adds 13 to 21 Cold Damage", "Adds 2 to 44 Lightning Damage"],
     ),
     4: (
         "Act 4 Shadow Kris",
         "Phantom Kris",
-        54,
+        53,
         ["+6 to Maximum Darkness"],
-        ["Adds 25 to 39 Cold Damage", "Adds 22 to 34 Fire Damage", "14% increased Attack Speed"],
+        ["Adds 18 to 29 Cold Damage", "Adds 22 to 34 Fire Damage"],
     ),
     5: (
         "Act 5 Parrying Dagger",
         "Parrying Dagger",
         60,
         ["Grants Skill: Parry"],
-        ["Adds 33 to 52 Cold Damage", "Adds 3 to 72 Lightning Damage", "15% increased Attack Speed"],
+        ["Adds 33 to 52 Cold Damage", "Adds 3 to 72 Lightning Damage"],
     ),
     6: (
         "Act 6 Cinquedea",
         "Cinquedea",
-        65,
+        64,
         ["Extracts up to 1 additional Impales on Hit"],
-        ["Adds 35 to 54 Cold Damage", "Adds 28 to 48 Fire Damage", "16% increased Attack Speed"],
+        ["Adds 35 to 54 Cold Damage", "Adds 28 to 48 Fire Damage"],
     ),
 }
 
@@ -3477,6 +3515,23 @@ def generate_pob2_xml(
                     g_name = str(g_el.attrib.get("nameSpec") or "").strip()
                     if g_name in granted_by_skill:
                         sk_el.attrib["source"], sk_el.attrib["slot"] = granted_by_skill[g_name]
+            # Bind ascendancy-tree-granted skills (GGPK `tree.lua:90060`: `34817` grants Herald of Chayula,
+            # `50098` grants Into the Breach, `34567` grants Archon of Chayula) to `source="Tree:<nodeId>"`
+            # so PoB2 merges their support links instead of creating duplicate skill groups!
+            _tree_granted_sources = {
+                "Herald of Chayula": "Tree:34817",
+                "Into the Breach": "Tree:50098",
+                "Archon of Chayula": "Tree:34567",
+            }
+            for sk_el in sset_el.findall("Skill"):
+                if sk_el.attrib.get("source"):
+                    continue
+                g_el = sk_el.find("Gem")
+                if g_el is None:
+                    continue
+                g_name = str(g_el.attrib.get("nameSpec") or "").strip()
+                if g_name in _tree_granted_sources:
+                    sk_el.attrib["source"] = _tree_granted_sources[g_name]
         if iset_id not in stage_lv_by_iset:
             continue
         c_lv = stage_lv_by_iset[iset_id]
@@ -3684,6 +3739,7 @@ def _extract_endgame_stage_kwargs(r_opt: dict, tier_name: str, vcfg: dict) -> di
         "use_wb_glory_battery": bool(r_opt.get("use_wb_glory_battery", False)),
         "use_blade_vortex": bool(r_opt.get("use_blade_vortex", False)),
         "use_hoc_decay_support": bool(r_opt.get("use_hoc_decay_support", True)),
+        "use_hoc_wrath": bool(r_opt.get("use_hoc_wrath", True)),
         "use_ethereal_knives": bool(r_opt.get("use_ethereal_knives", False)),
         "use_shadow_extraction": bool(r_opt.get("use_shadow_extraction", False)),
         "use_hollow_form": bool(r_opt.get("use_hollow_form", False)),
@@ -3774,7 +3830,36 @@ def _align_campaign_endgame_travel_maps(
     cur_flips = _early_mid_flips(travel_map_camp, endgame_maps)
     if cur_flips > 0:
         shared_67 = sorted(travel_map_camp.keys() & endgame_maps[7].keys(), key=int)
+        # Fast path: try aligning all differing shared Act 6 -> Early nodes in ONE shot first!
+        flips_all = [n for n in shared_67 if travel_map_camp[n] != endgame_maps[7][n]]
+        if flips_all:
+            bulk_camp = dict(travel_map_camp)
+            for fn in flips_all:
+                bulk_camp[fn] = endgame_maps[7][fn]
+            if _camp_map_legal(bulk_camp):
+                try:
+                    bulk_end = _plan_endgame_travel_maps(
+                        bulk_camp,
+                        stages_nodes,
+                        stage_meta,
+                        opt_by_stage,
+                        items_by_stage,
+                        custom_jewels_by_stage,
+                        disc_nodes_by_stage,
+                        anoint_by_stage=anoint_by_stage,
+                        camp6_asc_nodes=camp6_asc_nodes,
+                        campaign_choices=campaign_choices,
+                    )
+                    bulk_flips = _early_mid_flips(bulk_camp, bulk_end)
+                    if bulk_flips < cur_flips:
+                        travel_map_camp = bulk_camp
+                        endgame_maps = bulk_end
+                        cur_flips = bulk_flips
+                except AssertionError:
+                    pass
         for _ in range(cur_flips):
+            if cur_flips == 0:
+                break
             flips_67 = [n for n in shared_67 if travel_map_camp[n] != endgame_maps[7][n]]
             if not flips_67:
                 break
@@ -3787,8 +3872,10 @@ def _align_campaign_endgame_travel_maps(
                         n
                         for n in reversed(shared_67)
                         if n != flip_n and travel_map_camp[n] == "int" and travel_map_camp[n] != want_attr
+                    ][:3]
+                    + [n for n in reversed(shared_67) if n != flip_n and travel_map_camp[n] not in ("int", want_attr)][
+                        :2
                     ]
-                    + [n for n in reversed(shared_67) if n != flip_n and travel_map_camp[n] not in ("int", want_attr)]
                 )
                 for cn in cand_nodes:
                     cand_camp = dict(travel_map_camp)
@@ -4219,6 +4306,7 @@ def audit_stage_budget_from_record(
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
             use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_hoc_wrath=bool(kw.get("use_hoc_wrath", True)),
             use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),
@@ -4701,6 +4789,7 @@ def assemble_invoker_pack(results_doc: dict | None = None) -> dict:
             use_wb_glory_battery=bool(kw.get("use_wb_glory_battery", False)),
             use_blade_vortex=bool(kw.get("use_blade_vortex", False)),
             use_hoc_decay_support=bool(kw.get("use_hoc_decay_support", True)),
+            use_hoc_wrath=bool(kw.get("use_hoc_wrath", True)),
             use_ethereal_knives=bool(kw.get("use_ethereal_knives", False)),
             use_shadow_extraction=bool(kw.get("use_shadow_extraction", False)),
             use_hollow_form=bool(kw.get("use_hollow_form", False)),

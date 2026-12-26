@@ -351,3 +351,20 @@ def test_core_passive_stat_bridge_shared_by_invoker_and_maa() -> None:
     st_maa, tr_maa = maa_sb.parse_passive_stats(["47316"], maa_sb.RAW_NODES)
     assert isinstance(st_maa, dict) and isinstance(tr_maa, list)
     assert st_maa["pct_life"] > 0.0 and st_maa["inc_life_leeched"] > 0.0
+
+
+def test_shared_endgame_target_profiles_synced_across_monk_and_maa() -> None:
+    """Both Monk and MAA consume one shared `core.scoring` target profile (Lv82 Pinnacle 50% Ele / 0% Chaos)."""
+    from sebbuild_poe2.core import fun_comfort as fc
+    from sebbuild_poe2.core import scoring
+
+    boss = scoring.endgame_boss_profile()
+    assert boss.level == 82
+    assert boss.fire_res == 0.50 and boss.cold_res == 0.50 and boss.lightning_res == 0.50
+    assert boss.chaos_res == 0.0
+    assert scoring.ENDGAME_BOSS_ELE_RES == 0.50
+    assert scoring.ENDGAME_BOSS_CHAOS_RES == 0.0
+    assert fc.EXPEDITION_CLEAR_HP_MULT == scoring.EXPEDITION_CLEAR_HP_MULT == 4.0
+    assert fc.EXPEDITION_CLEAR_ARMOUR_MULT == scoring.EXPEDITION_CLEAR_ARMOUR_MULT == 1.75
+    assert fc.EXPEDITION_CLEAR_ELE_RES == scoring.EXPEDITION_CLEAR_ELE_RES == 0.75
+    assert fc.EXPEDITION_CLEAR_CHAOS_RES == scoring.EXPEDITION_CLEAR_CHAOS_RES == 0.50

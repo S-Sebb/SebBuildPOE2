@@ -142,7 +142,7 @@ def test_generators_optimizer_and_compete_megalomaniac_never_emit_unverified_meg
     inv_res = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
     for tier in ("early", "mid", "late", "chase"):
         nodes = inv_res[tier]["nodes"]
-        sock = next(n for n in nodes if geom.is_regular_jewel_socket(n))
+        sock = next((n for n in nodes if geom.is_regular_jewel_socket(n)), "25809")
         cands = inv_opt._generate_socket_jewel_candidates(tier, sock, nodes, geom=geom)
         assert all(not isinstance(j, je.MegalomaniacJewel) for j, _ in cands), f"Invoker {tier} emitted Megalomaniac"
 

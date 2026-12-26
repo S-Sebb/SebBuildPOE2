@@ -7,8 +7,8 @@ import json
 import math
 
 from sebbuild_poe2.core import paths as P
+from sebbuild_poe2.maa_sword import builder, items_v4
 from sebbuild_poe2.maa_sword import engine as v4
-from sebbuild_poe2.maa_sword import items_v4
 from sebbuild_poe2.maa_sword import sim_base as v2sim
 
 FINALITY_NID = "51867"
@@ -65,11 +65,7 @@ def _sim_tier(
     for nid in extra_ws1_nodes or []:
         if nid not in ws1:
             ws1.append(nid)
-    its = (
-        items_override
-        if items_override is not None
-        else items_v4.build_maa_tier_items(tier, use_cloak=True, use_soul_tether=False)
-    )
+    its = items_override if items_override is not None else builder._rebuild_tier_items_from_raw(tier, raw)
     res = v4.simulate_v3_build_tier(
         bp,
         tier,
@@ -79,6 +75,7 @@ def _sim_tier(
         ws1_nodes_override=ws1,
         items_override=its,
         _allow_disconnected_probe=bool(extra_nodes or extra_ws1_nodes),
+        relax_attributes=True,
     )
     if is_baseline:
         _BASELINE_CACHE[tier] = res
@@ -125,8 +122,9 @@ def test_conditional_passive_parsing_is_isolated_from_unconditional_buckets():
 
 def test_finality_and_dispatch_foes_use_exact_harmonic_mean_and_zero_clear():
     # 1. With Blood Price (Late tier: 10% enemy Life reserved -> 35/90 = 38.89% Low Life HP share)
-    base_late = _sim_tier("late")
-    ll_late = _sim_tier("late", extra_nodes=[FINALITY_NID, DISPATCH_FOES_NID])
+    late_bp_items = items_v4.build_maa_tier_items("late", use_cloak=True, use_soul_tether=False)
+    base_late = _sim_tier("late", items_override=late_bp_items)
+    ll_late = _sim_tier("late", extra_nodes=[FINALITY_NID, DISPATCH_FOES_NID], items_override=late_bp_items)
 
     cu = ll_late["conditional_uptimes"]
     assert math.isclose(cu["boss_low_life_hp_share"], 35.0 / 90.0, abs_tol=1e-4)
@@ -158,9 +156,10 @@ def test_finality_and_dispatch_foes_use_exact_harmonic_mean_and_zero_clear():
     # Clear DPS (1-shot trash at 90-100% HP) must get strictly 0% from Finality & Dispatch Foes!
     assert ll_late["offense"]["clear_dps"] == base_late["offense"]["clear_dps"]
 
-    # 2. Without Blood Price (Early tier: 0% enemy Life reserved -> 35/100 = 35.0% Low Life HP share)
-    base_early = _sim_tier("early")
-    ll_early = _sim_tier("early", extra_nodes=[FINALITY_NID, DISPATCH_FOES_NID])
+    # 2. Without Blood Price (Early tier with generic Rare Helm: 0% enemy Life reserved -> 35/100 = 35.0% Low Life HP share)
+    early_nobp_items = items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    base_early = _sim_tier("early", items_override=early_nobp_items)
+    ll_early = _sim_tier("early", extra_nodes=[FINALITY_NID, DISPATCH_FOES_NID], items_override=early_nobp_items)
     cu_e = ll_early["conditional_uptimes"]
     assert math.isclose(cu_e["boss_low_life_hp_share"], 0.35, abs_tol=1e-4)
     assert cu_e["clear_low_life_uptime"] == 0.0
@@ -201,9 +200,10 @@ def test_hale_heart_scales_blood_magic_life_regen_and_leech_by_1_15x_not_mana():
     assert math.isclose(sd1["peak_instance_leech_s"], sd0["peak_instance_leech_s"] * 1.15, abs_tol=0.25)
     assert math.isclose(hale_late["offense"]["recovery_s"], base_late["offense"]["recovery_s"] * 1.15, abs_tol=0.35)
 
-    # Non-Blood-Magic (Early Mana tier): Hale Heart scales Life recovery by 1.15x, NEVER Mana Regen or Mana Leech!
-    base_early = _sim_tier("early")
-    hale_early = _sim_tier("early", extra_nodes=[HALE_HEART_NID])
+    # Non-Blood-Magic (Early Mana tier with Rare Helm): Hale Heart scales Life recovery by 1.15x, NEVER Mana Regen or Mana Leech!
+    early_mana_items = items_v4.build_maa_tier_items("early", use_cloak=True, use_soul_tether=False)
+    base_early = _sim_tier("early", items_override=early_mana_items)
+    hale_early = _sim_tier("early", extra_nodes=[HALE_HEART_NID], items_override=early_mana_items)
     sd_e0 = base_early["offense"]["sustain_detail"]
     sd_e1 = hale_early["offense"]["sustain_detail"]
     assert sd_e1["base_m_regen_s"] == sd_e0["base_m_regen_s"]

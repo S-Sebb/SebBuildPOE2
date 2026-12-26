@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import multiprocessing as _mp
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
@@ -199,9 +200,13 @@ def _replay_fast(job):
 
 
 def _replay(job):
-    stage, rec, nodes, tmap, lesson = job
+    if len(job) == 6:
+        stage, rec, nodes, tmap, lesson, campaign_choices = job
+    else:
+        stage, rec, nodes, tmap, lesson = job
+        campaign_choices = rec.get("campaign_choices") if isinstance(rec, dict) else None
     if stage < 7:
-        result = optimizer.replay_campaign_clear(stage, rec, nodes, tmap, lesson)
+        result = optimizer.replay_campaign_clear(stage, rec, nodes, tmap, lesson, campaign_choices=campaign_choices)
         return result["score"] if result else None
     tier = TIERS[stage - 7]
     result = optimizer._eval_endgame_record_on_tmap(rec, tier, tmap, detailed=True, skip_diagnostics=True)
@@ -219,9 +224,12 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     meta = pack["campaign_stage_meta"]
     lesson = pack["early"]["karui_lesson"]
+    pack_cc = pack.get("campaign_choices") or pack["early"].get("campaign_choices")
     jobs = []
     for n in range(1, 7):
         row = meta[str(n)]
+        if pack_cc is not None:
+            row["campaign_choices"] = dict(pack_cc)
         _asc_n = {str(x) for x in (row.get("asc_nodes") or ())}
         _is_cha_n = (
             sim.infer_ascendancy_from_nodes(row.get("asc_nodes"), row.get("asc_overrides")) == "acolyte_of_chayula"
@@ -245,13 +253,34 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                 if mode == row["herald_mode"] and set(links) == set(row["bon_supports"]):
                     continue
                 candidates.append((mode, links))
-        weapons = [(row["dagger_base"], row["weapon_style"])]
-        weapons.extend(
+        all_weapons = [(row["dagger_base"], row["weapon_style"])]
+        all_weapons.extend(
             (base, style)
             for base in items_base.CAMPAIGN_DAGGER_OPTIONS_BY_ACT[n]
             for style in ("phys", "ele")
-            if (base, style) != weapons[0]
+            if (base, style) != all_weapons[0]
         )
+        # Pre-screen all Act-legal (base, style) options across modes on incumbent links so we never
+        # waste 90% of worker time crossing Act 1 starter daggers against Act 6 4-link combinations.
+        if len(all_weapons) > 4:
+            _w_scores: dict[tuple[str, str], float] = {}
+            for _wb, _ws in all_weapons:
+                _best_w = -1.0
+                for _wm in modes:
+                    _rec_w = dict(row, herald_mode=_wm, dagger_base=_wb, weapon_style=_ws)
+                    _sc_w = _replay((n, _rec_w, pack["campaign_nodes"][str(n)], maps[n], lesson))
+                    if _sc_w is not None and _sc_w > _best_w:
+                        _best_w = _sc_w
+                _w_scores[(_wb, _ws)] = _best_w
+            _top_phys = sorted(
+                [w for w in all_weapons if w[1] == "phys"], key=lambda w: _w_scores.get(w, -1.0), reverse=True
+            )[:2]
+            _top_ele = sorted(
+                [w for w in all_weapons if w[1] == "ele"], key=lambda w: _w_scores.get(w, -1.0), reverse=True
+            )[:2]
+            weapons = list(dict.fromkeys([all_weapons[0], *_top_phys, *_top_ele]))
+        else:
+            weapons = all_weapons
         for mode, links in candidates:
             for base, style in weapons:
                 rec = dict(row, herald_mode=mode, bon_supports=list(links), dagger_base=base, weapon_style=style)
@@ -264,12 +293,27 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
     for stage in range(1, 7):
         candidates = [(sc, job[1]) for sc, job in zip(results, jobs) if job[0] == stage and sc is not None]
         picked_stage = False
+        _base_meta_s = meta[str(stage)]
+        _base_key = builder._campaign_travel_inputs(
+            stage,
+            json.dumps({k: _base_meta_s[k] for k in builder._CAMPAIGN_TRAVEL_FIELDS if k in _base_meta_s}),
+        )
+        _tmap_cache: dict[tuple, dict[int, dict[str, str]] | None] = {_base_key: maps}
         for score, row in sorted(candidates, key=lambda pair: pair[0], reverse=True):
-            trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
-            try:
-                if builder.plan_10stage_travel_maps_for_results(trial) != maps:
-                    continue
-            except (AssertionError, ValueError, RuntimeError):
+            _row_key = builder._campaign_travel_inputs(
+                stage,
+                json.dumps({k: row[k] for k in builder._CAMPAIGN_TRAVEL_FIELDS if k in row}),
+            )
+            if _row_key in _tmap_cache:
+                _planned = _tmap_cache[_row_key]
+            else:
+                trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
+                try:
+                    _planned = builder.plan_10stage_travel_maps_for_results(trial)
+                except (AssertionError, ValueError, RuntimeError):
+                    _planned = None
+                _tmap_cache[_row_key] = _planned
+            if _planned != maps:
                 continue
             selected = optimizer.replay_campaign_clear(
                 stage, row, pack["campaign_nodes"][str(stage)], maps[stage], lesson
@@ -315,18 +359,33 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                     )
                 )
             )
-            for sa_links in combinations(sa_opts, sa_len):
-                for mode in _fb_modes:
-                    for cl_t in (int(base_row.get("clarity_tier", 0)), 1, 0):
-                        for wd_t in (bool(base_row.get("use_wind_dancer", True)), False):
-                            rec = dict(
-                                base_row,
-                                sa_supports=list(sa_links),
-                                herald_mode=mode,
-                                clarity_tier=cl_t,
-                                use_wind_dancer=wd_t,
-                            )
-                            fb_jobs.append((stage, rec, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
+            _bon_fb_opts: list[list[str]] = [list(base_row.get("bon_supports") or ())]
+            if _bon_fb_opts[0]:
+                _bon_fb_opts.append([])
+                _bon_eff_nm = (
+                    "Efficiency II"
+                    if "Efficiency II" in sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[stage]
+                    else ("Efficiency I" if "Efficiency I" in sim.CAMPAIGN_LEGAL_BON_SUPPORTS_BY_ACT[stage] else None)
+                )
+                if _bon_eff_nm and _bon_eff_nm not in _bon_fb_opts[0]:
+                    for _bi in range(len(_bon_fb_opts[0])):
+                        _b_try = list(_bon_fb_opts[0])
+                        _b_try[_bi] = _bon_eff_nm
+                        _bon_fb_opts.append(_b_try)
+            for bon_links in _bon_fb_opts:
+                for sa_links in combinations(sa_opts, sa_len):
+                    for mode in _fb_modes:
+                        for cl_t in (int(base_row.get("clarity_tier", 0)), 1, 0):
+                            for wd_t in (bool(base_row.get("use_wind_dancer", True)), False):
+                                rec = dict(
+                                    base_row,
+                                    sa_supports=list(sa_links),
+                                    bon_supports=list(bon_links),
+                                    herald_mode=mode,
+                                    clarity_tier=cl_t,
+                                    use_wind_dancer=wd_t,
+                                )
+                                fb_jobs.append((stage, rec, pack["campaign_nodes"][str(stage)], maps[stage], lesson))
             if workers > 1 and fb_jobs:
                 with _pool_ctx(workers) as executor:
                     fb_results = list(executor.map(_replay, fb_jobs, chunksize=8))
@@ -337,10 +396,20 @@ def search_campaign_links(pack: dict, *, workers: int = 4) -> None:
                 if picked_stage:
                     break
                 for score, row in sorted(fb_cands, key=lambda pair: pair[0], reverse=True):
-                    trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
-                    try:
-                        new_maps = builder.plan_10stage_travel_maps_for_results(trial)
-                    except (AssertionError, ValueError, RuntimeError):
+                    _row_key = builder._campaign_travel_inputs(
+                        stage,
+                        json.dumps({k: row[k] for k in builder._CAMPAIGN_TRAVEL_FIELDS if k in row}),
+                    )
+                    if _row_key in _tmap_cache:
+                        new_maps = _tmap_cache[_row_key]
+                    else:
+                        trial = dict(pack, campaign_stage_meta={**meta, str(stage): row})
+                        try:
+                            new_maps = builder.plan_10stage_travel_maps_for_results(trial)
+                        except (AssertionError, ValueError, RuntimeError):
+                            new_maps = None
+                        _tmap_cache[_row_key] = new_maps
+                    if new_maps is None:
                         continue
                     if strict_maps and new_maps != maps:
                         continue
@@ -737,7 +806,15 @@ def recover_clear(pack: dict, tier: str, *, workers: int = 4) -> dict:
             continue
         pack[tier] = trial
         return {"screened": len(jobs), "passed": len(passing), "retained": False, "score": result["score"]}
-    raise ValueError(f"No affordable, reliable clear skill and Herald setup on the {tier} travel map")
+    _diag = (
+        f"inc_none={incumbent is None} asc={row.get('ascendancy')} "
+        f"pool={(incumbent.get('defenses') or {}).get('pool') if incumbent else None} "
+        f"res={incumbent.get('res') if incumbent else None} "
+        f"attrs={incumbent.get('attrs') if incumbent else None} "
+        f"sust={(incumbent.get('sustain') or {}).get('sustain_ok') if incumbent else None} "
+        f"cc={row.get('campaign_choices')} passed={len(passing)}/{len(jobs)}"
+    )
+    raise ValueError(f"No affordable, reliable clear skill and Herald setup on the {tier} travel map ({_diag})")
 
 
 def _eval_branch(job):
@@ -1080,7 +1157,11 @@ def search_branches(pack: dict, tier: str, *, workers: int = 4, width: int = 16,
     option_items = list(options.items())
     ranks = screen(option_items)
     initial = optimizer._eval_endgame_record_on_tmap(rec, tier, maps[stage], detailed=True)
-    best = optimizer._endgame_rank_key(initial, tier)
+    best = (
+        optimizer._endgame_rank_key(initial, tier)
+        if (initial is not None and optimizer.passes_endgame_acceptance(initial, tier))
+        else (-1, -1, -1e18)
+    )
     winner = rec
     finalists = 0
     replans = 0
@@ -1280,12 +1361,30 @@ def search_joint_campaign_links(pack: dict, *, workers: int = 4, stages: tuple[i
             (sc, job[1]) for sc, job in zip(results, pairs, strict=True) if job[0] == stage and sc is not None
         ]
         winner = initial
+        _jt_base_key = builder._campaign_travel_inputs(
+            stage,
+            json.dumps({k: old[k] for k in builder._CAMPAIGN_TRAVEL_FIELDS if k in old}),
+        )
+        _jt_cache: dict[tuple, dict[int, dict[str, str]] | None] = {_jt_base_key: maps}
         for score, trial in sorted(candidates, key=lambda pair: -pair[0]):
             if initial and score <= initial["score"]:
                 break
             try:
+                _tr_key = builder._campaign_travel_inputs(
+                    stage,
+                    json.dumps({k: trial[k] for k in builder._CAMPAIGN_TRAVEL_FIELDS if k in trial}),
+                )
                 proposed = dict(pack, campaign_stage_meta={**meta, str(stage): trial})
-                replanned = builder.plan_10stage_travel_maps_for_results(proposed)
+                if _tr_key in _jt_cache:
+                    replanned = _jt_cache[_tr_key]
+                else:
+                    try:
+                        replanned = builder.plan_10stage_travel_maps_for_results(proposed)
+                    except (AssertionError, RuntimeError, ValueError):
+                        replanned = None
+                    _jt_cache[_tr_key] = replanned
+                if replanned is None:
+                    continue
                 if replanned != maps:
                     # A support colour can move an attribute between two nodes
                     # without changing any totals. Replay the exact assignments
@@ -2708,6 +2807,11 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
         disc = {str(x) for x in (rec.get("disconnected_nodes") or ())}
         budget = len(set(base_nodes) | disc)
         prot = {n for n in base_nodes if n in graph.JEWEL_NODES}
+        _maps_cur = builder.plan_10stage_travel_maps_for_results(pack)
+        _cur_tm = _maps_cur[idx]
+        _cur_attr_set = set(base_nodes) & graph.ATTR_NODES
+        _ev_base = optimizer._eval_endgame_record_on_tmap(rec, tier, _cur_tm, skip_diagnostics=True)
+        _best_end_ref = [float(_ev_base["score"])]
 
         def _eval_end(
             cset: set[str],
@@ -2715,6 +2819,9 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
             _idx: int = idx,
             _rec: dict = rec,
             _disc: set[str] = disc,
+            _tm_ref: dict[str, str] = _cur_tm,
+            _attr_ref: set[str] = _cur_attr_set,
+            _best_ref: list[float] = _best_end_ref,
         ) -> tuple[bool, float]:
             bb = sorted(cset - _disc, key=int)
             full_n = sorted(set(bb) | _disc, key=int)
@@ -2725,6 +2832,18 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
             ):
                 return False, -1e9
             trial = dict(_rec, nodes=full_n, jewel_base_nodes=bb)
+            # Fast lossless pre-screen on current travel map (assigning any newly added attr node to
+            # "int" with a generous 5.0-point margin for any color shift): avoids 0.57s 10-stage
+            # travel-map replanning on thousands of non-improving cluster swaps.
+            _tm_q = {k: v for k, v in _tm_ref.items() if k in bb}
+            for _an in set(bb) & graph.ATTR_NODES:
+                if _an not in _tm_q:
+                    _tm_q[_an] = "int"
+            _ev_q = optimizer._eval_endgame_record_on_tmap(trial, _tier, _tm_q, skip_diagnostics=True)
+            _q_attrs_ok = bool((_ev_q.get("attrs") or {}).get("ok", True))
+            _q_margin = 0.05 if _q_attrs_ok else 5.0
+            if float(_ev_q["score"]) < _best_ref[0] - _q_margin:
+                return False, float(_ev_q["score"])
             pack2 = dict(pack)
             pack2[_tier] = trial
             try:
@@ -2762,7 +2881,9 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
                 aud2 = builder.audit_stage_budget_from_record(_tier, trial, travel_map=tm2, res_stage=ev2)
                 if not aud2["passes_whole_build_budget_gate"]:
                     return False, -1e9
-            return True, float(ev2["score"])
+            _sc2 = float(ev2["score"])
+            _best_ref[0] = max(_best_ref[0], _sc2)
+            return True, _sc2
 
         new_all, moves = trees.optimize_tree_clusters_and_stubs(
             sorted(set(base_nodes) | disc, key=int),
@@ -2799,7 +2920,8 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
             float(_replay((a, pack["campaign_stage_meta"][str(a)], sorted(camp[a], key=int), maps0[a], lesson)) or 0.0)
             for a in range(act_a, 7)
         )
-        _ = base_sum
+        _best_camp_ref = [float(base_sum)]
+        _camp_attr_sets = {a: camp[a] & graph.ATTR_NODES for a in range(act_a, 7)}
 
         def _build_nested_camp_after(
             cur_c: dict[int, set[str]], act_i: int, drop_a: set[str], add_a: set[str]
@@ -2822,24 +2944,37 @@ def _polish_invoker_clusters_and_stubs(pack: dict) -> dict[str, int]:
                 return None
             return tc
 
-        def _eval_camp_act(cset: set[str], _act_a: int = act_a) -> tuple[bool, float]:
+        def _eval_camp_act(
+            cset: set[str],
+            _act_a: int = act_a,
+            _maps0: dict[int, dict[str, str]] = maps0,
+            _best_ref: list[float] = _best_camp_ref,
+            _attr_sets: dict[int, set[str]] = _camp_attr_sets,
+        ) -> tuple[bool, float]:
             cur_c = {a: set(pack["campaign_nodes"][str(a)]) for a in range(1, 7)}
             drop_a = cur_c[_act_a] - cset
             add_a = cset - cur_c[_act_a]
             if not drop_a and not add_a:
-                maps_b = builder.plan_10stage_travel_maps_for_results(pack)
-                tot_b = 0.0
-                for a in range(_act_a, 7):
-                    sc_b = _replay(
-                        (a, pack["campaign_stage_meta"][str(a)], sorted(cur_c[a], key=int), maps_b[a], lesson)
-                    )
-                    if sc_b is None:
-                        return False, -1e9
-                    tot_b += float(sc_b)
-                return True, tot_b
+                return True, float(_best_ref[0])
             tc = _build_nested_camp_after(cur_c, _act_a, drop_a, add_a)
             if tc is None:
                 return False, -1e9
+            # Fast lossless pre-screen on `_maps0` (assigning any newly added attr node to "int"
+            # with a generous 5.0-point margin across remaining Acts).
+            _q_tot = 0.0
+            _q_ok = True
+            for a in range(_act_a, 7):
+                _tm_qa = {k: v for k, v in _maps0[a].items() if k in tc[a]}
+                for _an in tc[a] & graph.ATTR_NODES:
+                    if _an not in _tm_qa:
+                        _tm_qa[_an] = "int"
+                _sc_q = _replay((a, pack["campaign_stage_meta"][str(a)], sorted(tc[a], key=int), _tm_qa, lesson))
+                if _sc_q is None:
+                    _q_ok = False
+                    break
+                _q_tot += float(_sc_q)
+            if _q_ok and _q_tot < _best_ref[0] - 0.05:
+                return False, _q_tot
             pack2 = dict(pack, campaign_nodes={str(a): sorted(tc[a], key=int) for a in range(1, 7)})
             try:
                 maps2 = builder.plan_10stage_travel_maps_for_results(pack2)
@@ -2979,6 +3114,7 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
     refunds = len(set(campaign["6"]) - set(early["nodes"]))
     refunds += sum(maps[6][i] != maps[7][i] for i in maps[6].keys() & maps[7].keys())
     layers, scores, stats = [], [], []
+    pack_cc = builder.resolve_pack_campaign_choices(pack)
     with _pool_ctx(workers) as executor:
         for stage in range(1, 7):
             key = str(stage)
@@ -2992,7 +3128,14 @@ def refine_campaign_ascendancies(pack: dict, *, workers: int = 4) -> dict:
                 and (stage != 6 or refunds + len(nodes - set(early["asc_nodes"])) <= 10)
             ]
             jobs = [
-                (stage, dict(row, asc_nodes=sorted(asc, key=int)), campaign[key], maps[stage], early["karui_lesson"])
+                (
+                    stage,
+                    dict(row, asc_nodes=sorted(asc, key=int)),
+                    campaign[key],
+                    maps[stage],
+                    early["karui_lesson"],
+                    pack_cc,
+                )
                 for asc in options
             ]
             values = executor.map(_replay, jobs, chunksize=2) if executor else map(_replay, jobs)
@@ -3709,10 +3852,11 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
     maps = builder.plan_10stage_travel_maps_for_results(pack)
     rows = pack["campaign_stage_meta"]
     lesson = pack["early"]["karui_lesson"]
+    pack_cc = builder.resolve_pack_campaign_choices(pack)
     with _pool_ctx(workers) as executor:
 
         def evaluate(stage, choices):
-            jobs = [(stage, rows[str(stage)], ids, maps[6], lesson) for ids in choices]
+            jobs = [(stage, rows[str(stage)], ids, maps[6], lesson, pack_cc) for ids in choices]
             return executor.map(_replay, jobs, chunksize=6) if executor else map(_replay, jobs)
 
         chosen, history = trees.retime_campaign(
@@ -3734,7 +3878,9 @@ def retime_campaign(pack: dict, *, workers: int = 4) -> list[dict]:
         return history
     pack["campaign_nodes"] = campaign
     for key, ids in campaign.items():
-        result = optimizer.replay_campaign_clear(int(key), rows[key], ids, maps[int(key)], lesson)
+        result = optimizer.replay_campaign_clear(
+            int(key), rows[key], ids, maps[int(key)], lesson, campaign_choices=pack_cc
+        )
         if result is None:
             raise ValueError(f"Act {key} failed travel replay after retiming")
         rows[key].update(result, travel_map=maps[int(key)], nodes=ids)

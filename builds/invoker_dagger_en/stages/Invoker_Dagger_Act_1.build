@@ -1,17 +1,10 @@
 {
   "name": "Act 1 - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/32a25",
+  "link": "https://poe.ninja/poe2/pob/330e7",
   "description": "<rgb(110, 195, 255)>{Clear:} Dagger Stab Lv1-5, Blade of Night Lv6+; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault (Lv14+)\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling spikes Mana cost without adding stealth damage)",
   "ascendancy": "Monk3",
   "passives": [
-    {
-      "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
     {
       "id": "attack_damage1",
       "level_interval": [
@@ -27,11 +20,12 @@
       ]
     },
     {
-      "id": "criticals43_",
+      "id": "attributes28",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed46",
@@ -41,7 +35,15 @@
       ]
     },
     {
-      "id": "criticals14",
+      "id": "intelligence7",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "attack_speed30",
       "level_interval": [
         1,
         100
@@ -69,13 +71,6 @@
       ]
     },
     {
-      "id": "criticals3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack_speed37",
       "level_interval": [
         1,
@@ -97,6 +92,13 @@
       ]
     },
     {
+      "id": "attack22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attack_speed27",
       "level_interval": [
         1,
@@ -104,14 +106,14 @@
       ]
     },
     {
-      "id": "criticals15",
+      "id": "shadow_monk_notable1",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "shadow_monk_notable1",
+      "id": "attack_speed5",
       "level_interval": [
         1,
         100
@@ -130,7 +132,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "intelligence10",
@@ -199,14 +201,14 @@
       "additional_text": "<orange>{BOSS SKILL & RARE FINISHER (Lv14+):} Hold on bosses and surviving rares after Blade of Night clears packs; Final Strikes command Shades to dash through targets.",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemColdInfusion",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -351,7 +353,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Sapphire Ring \u2014 Life, Flat Attack dmg, Mana Regen."
+      "additional_text": "<rgb(110, 195, 255)>{RING 1:} Ruby Ring \u2014 Life."
     },
     {
       "inventory_id": "Ring2",
@@ -361,7 +363,7 @@
         1,
         100
       ],
-      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Topaz Ring \u2014 Life, Flat Attack dmg, Mana Regen."
+      "additional_text": "<rgb(110, 195, 255)>{RING 2:} Sapphire Ring \u2014 Life."
     },
     {
       "inventory_id": "Belt1",

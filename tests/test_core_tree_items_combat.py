@@ -546,7 +546,7 @@ def test_cloak_of_flame_soul_tether_mageblood_kalandra_lavianga() -> None:
         "Rings",
         [("Tempered", (13.0, 22.0)), ("Virile", (130.0,)), ("of Magma", (38.0,))],
         quality=0,
-        tier="late",
+        tier="chase",
     )
     kt = im.make_kalandras_touch(slot="Ring2")
     agg = im.aggregate_loadout([r1, kt])
