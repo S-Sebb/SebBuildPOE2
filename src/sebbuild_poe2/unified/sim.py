@@ -12,6 +12,7 @@ class/weapon) across ALL 10 stages (Acts 1–6 campaign and Early/Mid/Late/Chase
 
 from __future__ import annotations
 
+import functools
 import math
 from collections import deque
 from collections.abc import Mapping
@@ -554,6 +555,33 @@ def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...])
     )
 
 
+@functools.lru_cache(maxsize=65536)
+def _cached_node_delta(
+    nid: str,
+    profile: tp.BuildArchetypeProfile,
+) -> tuple[bool, tuple[tuple[str, float], ...]]:
+    """Cache bit-exact ``(is_travel, stat_delta_pairs)`` for ``(nid, profile)``."""
+    nd = tg.load_raw_tree()["nodes"].get(nid)
+    if nd is None:
+        return (False, ())
+    pns = tp.parse_single_node(nid, nd, profile)
+    if pns.is_travel:
+        return (True, ())
+    d: dict[str, float] = {}
+    # Skip generic downside on `...and Protect me from Harm (65173)`; applied explicitly once!
+    psb.project_parsed_node_buckets(
+        pns,
+        d,
+        allowed_downsides=frozenset() if nid == NODE_PROTECT_ME_FROM_HARM else None,
+    )
+    for fk, fv in pns.flat_stats.items():
+        if fk.startswith("downside_"):
+            continue
+        if fk not in d:
+            d[fk] = float(fv)
+    return (False, tuple(d.items()))
+
+
 def _aggregate_ws_tree_stats(
     state: BuildState,
     ws_nodes_all: list[str],
@@ -564,33 +592,6 @@ def _aggregate_ws_tree_stats(
     Note: ``psb.project_parsed_node_buckets`` ALREADY applies ``apply_common_downsides`` internally
     (zero double-subtraction of downsides like ``Crushing Verdict`` or ``Brute Strength``!).
     """
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    parsed_cache: dict[str, tp.ParsedNodeStats] = {}
-    for nid in ws_nodes_all:
-        nd = raw_nodes.get(str(nid))
-        if nd is not None:
-            parsed_cache[str(nid)] = tp.parse_single_node(str(nid), nd, profile)
-    if state.anoint_node and str(state.anoint_node) not in parsed_cache:
-        nd = raw_nodes.get(str(state.anoint_node))
-        if nd is not None:
-            parsed_cache[str(state.anoint_node)] = tp.parse_single_node(str(state.anoint_node), nd, profile)
-
-    node_deltas: dict[str, dict[str, float]] = {}
-    for nid, pns in parsed_cache.items():
-        d: dict[str, float] = {}
-        # Skip generic downside on `...and Protect me from Harm (65173)`; applied explicitly once!
-        psb.project_parsed_node_buckets(
-            pns,
-            d,
-            allowed_downsides=frozenset() if nid == NODE_PROTECT_ME_FROM_HARM else None,
-        )
-        for fk, fv in pns.flat_stats.items():
-            if fk.startswith("downside_"):
-                continue
-            if fk not in d:
-                d[fk] = float(fv)
-        node_deltas[nid] = d
-
     totals: dict[str, float] = {}
     seen: set[str] = set()
     for nid in ws_nodes_all:
@@ -598,21 +599,25 @@ def _aggregate_ws_tree_stats(
         if sid in seen:
             continue
         seen.add(sid)
-        pns = parsed_cache.get(sid)
-        if pns is not None and pns.is_travel:
+        is_travel, pairs = _cached_node_delta(sid, profile)
+        if is_travel:
             attr_pick = str(state.travel_map.get(sid, "dex")).lower()
             if attr_pick in ("str", "dex", "int"):
                 totals[attr_pick] = totals.get(attr_pick, 0.0) + 5.0
             continue
-        for k, v in node_deltas.get(sid, {}).items():
-            totals[k] = totals.get(k, 0.0) + float(v)
+        for k, v in pairs:
+            totals[k] = totals.get(k, 0.0) + v
 
     if state.anoint_node and str(state.anoint_node) not in seen:
-        for k, v in node_deltas.get(str(state.anoint_node), {}).items():
-            totals[k] = totals.get(k, 0.0) + float(v)
+        _, pairs = _cached_node_delta(str(state.anoint_node), profile)
+        for k, v in pairs:
+            totals[k] = totals.get(k, 0.0) + v
 
     if state.jewels:
-        geom = je.load_tree_geometry()
+        node_deltas: dict[str, dict[str, float]] = {sid: dict(_cached_node_delta(sid, profile)[1]) for sid in seen}
+        if state.anoint_node and str(state.anoint_node) not in node_deltas:
+            node_deltas[str(state.anoint_node)] = dict(_cached_node_delta(str(state.anoint_node), profile)[1])
+        geom = je.get_default_geometry()
         alloc_set = set(seen)
         for jw in state.jewels.values():
             raw_j: Mapping[str, float] = {}
@@ -1791,6 +1796,13 @@ def simulate_timeline(
     total_herald_dmg = 0.0
     war_banner_active_s = 0.0
     first_hit_sample: HitBreakdown | None = None
+    _hit_memo: dict[tuple[Any, ...], HitBreakdown] = {}
+    _sb_hit_cached: HitBreakdown | None = None
+    if sandblast_eq is not None:
+        sb_row = cat.load_skill_spec("Sandblast").row_at(sandblast_eq.gem_lv)
+        _sb_hit_cached = evaluate_skill_hit(
+            stats, sandblast_eq, monster, context=context, ad_pct_override=sb_row.ad_pct
+        )
 
     def _spend_cost(now_t: float, m_cost: float, l_cost: float) -> None:
         if stats.blood_magic:
@@ -1996,40 +2008,79 @@ def simulate_timeline(
             if jagged_edge_eq is not None and len(jagged_shards) < 20:
                 jagged_shards.append(t + 8.0)
 
-        hit = evaluate_skill_hit(
-            stats,
+        j_shards_val = float(len(jagged_shards)) if jagged_edge_eq is not None else 0.0
+        ib_extra_cold = ice_bite_val if ib_on else 0.0
+        e_low_life = t >= 0.65 * dur_s
+        e_maimed = any(se.always_maim for se in a_sups)
+        e_weak = t < weakness_until
+        is_moving = a_spec.name == "Cyclone" or a_spec.is_travel
+        is_surrounded = context != "boss"
+        chan_s = min(4.0, t) if a_spec.is_channel else 0.0
+        _hkey = (
             active_eq,
-            monster,
-            context=context,
-            rage=rage,
-            rage_effect_mult=berserk_rage_eff,
-            frenzy_charges=frenzy,
-            charge_reg_speed_inc=charge_reg_speed_inc,
-            wither_stacks=wither_stacks,
-            archon_active=archon_on,
-            empowered_extra_fire=emp_fire,
-            freezing_mark_active=fmark_on,
-            ice_bite_extra_cold=ice_bite_val if ib_on else 0.0,
-            jagged_shards=float(len(jagged_shards)) if jagged_edge_eq is not None else 0.0,
-            jagged_flat_phys=jagged_flat_phys,
-            purple_flames=eff_purple_stacks,
-            purple_flame_extra_chaos_per_stack=purple_extra_chaos_per_stack,
-            enemy_low_life=(t >= 0.65 * dur_s),
-            enemy_bleeding=bleed_on,
-            enemy_frozen=enemy_frz_now,
-            enemy_maimed=any(se.always_maim for se in a_sups),
-            enemy_weakness=(t < weakness_until),
-            enemy_shocked_mult=shock_mult,
-            moving=(a_spec.name == "Cyclone" or a_spec.is_travel),
-            surrounded=(context != "boss"),
-            channel_s=min(4.0, t) if a_spec.is_channel else 0.0,
-            attrition_more=attrition_m,
-            war_banner_active=banner_on,
-            meginord_ready=meginord_ready,
-            rageforged_has_rage=rageforged_ok,
-            combo_consumed=combo_consumed,
-            extracted_impale_phys=extracted_pre_phys,
+            rage,
+            berserk_rage_eff,
+            frenzy,
+            wither_stacks,
+            archon_on,
+            emp_fire,
+            fmark_on,
+            ib_extra_cold,
+            j_shards_val,
+            eff_purple_stacks,
+            e_low_life,
+            bleed_on,
+            enemy_frz_now,
+            e_maimed,
+            e_weak,
+            shock_mult,
+            is_moving,
+            is_surrounded,
+            chan_s,
+            attrition_m,
+            banner_on,
+            meginord_ready,
+            rageforged_ok,
+            combo_consumed,
+            extracted_pre_phys,
         )
+        hit = _hit_memo.get(_hkey)
+        if hit is None:
+            hit = evaluate_skill_hit(
+                stats,
+                active_eq,
+                monster,
+                context=context,
+                rage=rage,
+                rage_effect_mult=berserk_rage_eff,
+                frenzy_charges=frenzy,
+                charge_reg_speed_inc=charge_reg_speed_inc,
+                wither_stacks=wither_stacks,
+                archon_active=archon_on,
+                empowered_extra_fire=emp_fire,
+                freezing_mark_active=fmark_on,
+                ice_bite_extra_cold=ib_extra_cold,
+                jagged_shards=j_shards_val,
+                jagged_flat_phys=jagged_flat_phys,
+                purple_flames=eff_purple_stacks,
+                purple_flame_extra_chaos_per_stack=purple_extra_chaos_per_stack,
+                enemy_low_life=e_low_life,
+                enemy_bleeding=bleed_on,
+                enemy_frozen=enemy_frz_now,
+                enemy_maimed=e_maimed,
+                enemy_weakness=e_weak,
+                enemy_shocked_mult=shock_mult,
+                moving=is_moving,
+                surrounded=is_surrounded,
+                channel_s=chan_s,
+                attrition_more=attrition_m,
+                war_banner_active=banner_on,
+                meginord_ready=meginord_ready,
+                rageforged_has_rage=rageforged_ok,
+                combo_consumed=combo_consumed,
+                extracted_impale_phys=extracted_pre_phys,
+            )
+            _hit_memo[_hkey] = hit
         if first_hit_sample is None and active_eq is primary:
             first_hit_sample = hit
 
@@ -2068,13 +2119,9 @@ def simulate_timeline(
             next_impaling_blade_t = t + imp_blade_sup.impaling_blade_cd_s
 
         # Sandblast 10s disk 0.15s interval ticks (exact parsed Priority-1 Level Effect AD%: 23% Lv13 -> 36% Lv20!)
-        if sandblast_eq is not None and t < sandblast_until:
-            sb_row = cat.load_skill_spec("Sandblast").row_at(sandblast_eq.gem_lv)
+        if _sb_hit_cached is not None and t < sandblast_until:
             while next_sandblast_tick_t <= t + dt + 1e-9 and next_sandblast_tick_t <= sandblast_until:
-                sb_hit = evaluate_skill_hit(
-                    stats, sandblast_eq, monster, context=context, ad_pct_override=sb_row.ad_pct
-                )
-                total_direct_dmg += sb_hit.total_post_mit
+                total_direct_dmg += _sb_hit_cached.total_post_mit
                 next_sandblast_tick_t += 0.15
 
         total_direct_dmg += cycle_dmg
@@ -2453,6 +2500,11 @@ def _ascendancy_id_to_name(raw_tree: Mapping[str, Any]) -> dict[str, str]:
     return out
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_tree_graph(class_name: str, ascendancy_id: str, tree_root: str) -> tg.TreeGraph:
+    return tg.TreeGraph(class_name=class_name, ascendancy_id=ascendancy_id, roots=[tree_root])
+
+
 def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: list[str]) -> None:
     """Validate passive budget, WS1/WS2/WS3 connectivity, ascendancy node ownership, and disconnected jewels."""
     raw_tree = tg.load_raw_tree()
@@ -2471,10 +2523,13 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
                 if nd is None:
                     violations.append(f"Unknown ascendancy node {anid!r}")
                     continue
-                nd_asc = str(nd.get("ascendancyName") or "")
-                if expected_asc_name and nd_asc != expected_asc_name:
+                nd_asc_id = str(nd.get("ascendancyId") or "")
+                nd_asc_name = str(nd.get("ascendancyName") or asc_id_to_name.get(nd_asc_id, ""))
+                if (nd_asc_id and nd_asc_id != state.ascendancy_id) or (
+                    not nd_asc_id and expected_asc_name and nd_asc_name != expected_asc_name
+                ):
                     violations.append(
-                        f"Ascendancy node {anid} ({nd.get('name')}) belongs to {nd_asc!r}, not {expected_asc_name!r}"
+                        f"Ascendancy node {anid} ({nd.get('name')}) belongs to {nd_asc_name or nd_asc_id!r}, not {expected_asc_name or state.ascendancy_id!r}"
                     )
                 if not nd.get("isAscendancyStart"):
                     non_start_asc += 1
@@ -2509,11 +2564,7 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
 
     if not (shared or ws1 or ws2 or ws3):
         return
-    graph = tg.TreeGraph(
-        class_name=state.spec.class_name,
-        ascendancy_id=state.ascendancy_id,
-        roots=[state.spec.tree_root],
-    )
+    graph = _cached_tree_graph(state.spec.class_name, state.ascendancy_id, state.spec.tree_root)
     sets_to_check: list[tuple[str, set[str]]] = [("WS1", shared | ws1), ("WS2", shared | ws2)]
     if ws3:
         sets_to_check.append(("WS3", shared | ws3))

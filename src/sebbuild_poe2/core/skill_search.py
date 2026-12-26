@@ -202,17 +202,15 @@ def optimize_all_skill_supports_fixed_point(
                 bars[sk],
                 pool_sk,
                 _eval_one,
-                eval_batch_fn=_batch_fn,
+                max_sockets=max_k,
+                min_sockets=min_k,
                 other_skills_supports=other_sups,
-                forbidden_supports=forb_map.get(sk, ()),
-                allow_lineage=allow_lineage,
-                max_links=max_k,
-                min_links=min_k,
-                allow_add_drop=allow_add_drop,
+                eval_batch_fn=_batch_fn,
                 enable_2swap=enable_2swap,
-                top_m_2swap=top_m_2swap,
+                two_swap_top_m=top_m_2swap,
                 max_rounds=max_inner_rounds,
                 tol=tol,
+                allow_drop=allow_add_drop,
             )
             total_evals += int(sres.evals)
             total_s1 += int(sres.swaps_1)

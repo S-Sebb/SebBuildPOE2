@@ -453,7 +453,7 @@ def validate_rare_item_policy(
     if str(slot).startswith("Jewel"):
         return []
     t = _rare_tier(tier)
-    is_weapon = str(slot) in ("Weapon1", "Offhand1", "Weapon2", "Offhand2")
+    is_weapon = str(slot) in ("Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3")
     errors: list[str] = []
 
     n_mods = len(affix_tiers) if affix_mod_count is None else int(affix_mod_count)
