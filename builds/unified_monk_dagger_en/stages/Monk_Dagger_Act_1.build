@@ -1,0 +1,277 @@
+{
+  "name": "Act 1 - Monk (Monk Dagger)",
+  "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
+  "link": "https://poe.ninja/poe2/pob/local-dry-run",
+  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} War Banner -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault | <orange>{Set II:} Shadow Assault\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 21 STR / 21 DEX / 21 INT | F -45% / C -45% / L -45%",
+  "passives": [
+    {
+      "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_damage1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed25",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed46",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield26",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold39__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_damage3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning41",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "lightning42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold28",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_monk_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "shadow_monk_notable1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield35_",
+      "level_interval": [
+        1,
+        100
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gem/SkillGemShadowAssault",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv5)\nSupports: Rage I, Execute I",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemRage",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemExecute",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv5)"
+    }
+  ],
+  "inventory_slots": [
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+    },
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+    },
+    {
+      "inventory_id": "BodyArmour1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Runeforged Grasping Mail (iLvl 6)\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
+    },
+    {
+      "inventory_id": "Helm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Wicker Tiara (iLvl 11)\n+24 to maximum Life\n20% increased Energy Shield\n+21 to maximum Energy Shield"
+    },
+    {
+      "inventory_id": "Gloves1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Gauze Wraps (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+19 to maximum Mana"
+    },
+    {
+      "inventory_id": "Boots1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Laced Boots (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+19 to maximum Mana"
+    },
+    {
+      "inventory_id": "Amulet1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Amber Amulet (iLvl 11)\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
+    },
+    {
+      "inventory_id": "Ring1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Ring (iLvl 11)\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
+    },
+    {
+      "inventory_id": "Ring2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Iron Ring (iLvl 11)\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
+    },
+    {
+      "inventory_id": "Belt1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Heavy Belt (iLvl 11)\n+24 to maximum Life\n+37 to Armour\n+19 to maximum Mana"
+    }
+  ]
+}

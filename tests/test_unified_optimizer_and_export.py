@@ -844,3 +844,40 @@ def test_wave2_round2_blockers_regressions(
         ]
     )
     assert rc_missing_exp == 1
+
+
+def test_wave3_production_engine_fixes_regressions(tmp_path: Path, monk_results: UnifiedBuildResults):
+    """Focused regressions for Wave 3 production fixes (Priority-1 reactive/DW skills, XML lookup, no dup Original Sin)."""
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import sim
+
+    # 1) Priority-1 reactive block & Dual-Wield skill flags (`Duplicity.txt:23`, `Gladiators_Prowess.txt`)
+    dup_sp = cat.load_skill_spec("Duplicity")
+    assert dup_sp.special_flags.get("is_reactive_block") is True
+    assert dup_sp.special_flags.get("requires_dual_wield") is True
+    gp_sp = cat.load_skill_spec("Gladiator's Prowess")
+    assert gp_sp.special_flags.get("requires_dual_wield") is True
+
+    # Single-dagger Duplicity fails Dual-Wield legality in unified sim
+    st_late = copy.deepcopy(monk_results.stage("Late").state)
+    st_late.items.pop("Offhand1", None)
+    st_late.skills = (sim.EquippedSkill("Duplicity", gem_lv=20, role="boss"),)
+    res_dup = sim.evaluate_build_state(st_late)
+    assert res_dup.legal is False
+    assert any("requires Dual Wielding" in v for v in res_dup.violations)
+
+    # 2) Auditor selects `<build_id>_1.0.xml` even if an alphabetically earlier legacy XML exists in `pob2/`
+    sub_early = _clone_single_stage(monk_results, "Early")
+    exp_dir = tmp_path / "mixed_pob_dir"
+    export_unified_build(sub_early, output_dir=exp_dir, upload=False, verify_pob_ehp=False)
+    (exp_dir / "pob2" / "aaa_legacy_stale.xml").write_text(
+        "<PathOfBuilding><Build/></PathOfBuilding>", encoding="utf-8"
+    )
+    rep_xml = audit_unified_results(sub_early, export_dir=exp_dir, recheck_optimality=False)
+    assert not any(f.code.startswith("XML_") for f in rep_xml.findings)
+
+    # 3) Never equip duplicate Original Sin rings in Late/Chase gear search
+    for sr in monk_results.ordered_stages():
+        r1 = sr.state.items.get("Ring1")
+        r2 = sr.state.items.get("Ring2")
+        assert not (r1 and r2 and r1.name == "Original Sin" and r2.name == "Original Sin")

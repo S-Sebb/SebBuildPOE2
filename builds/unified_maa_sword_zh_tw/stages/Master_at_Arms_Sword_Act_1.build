@@ -1,0 +1,272 @@
+{
+  "name": "萬兵之主劍士 第一章",
+  "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
+  "link": "https://poe.ninja/poe2/pob/local-dry-run",
+  "description": "<rgb(255, 105, 105)>{清怪：}充能斬\n<rgb(105, 220, 135)>{打王：}戰爭之旗 → 充能斬\n<rgb(255, 105, 105)>{套裝 I：}充能斬｜<rgb(105, 220, 135)>{套裝 II：}充能斬\n<rgb(170, 205, 235)>{精魂（30/30）：}戰爭之旗\n<rgb(200, 220, 255)>{屬性與抗性：}力 45／敏 26／智 22｜火 -45%／冰 -45%／電 -45%",
+  "passives": [
+    {
+      "id": "attack_speed2_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles19",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity26",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "projectiles7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles21_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee23_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles28_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee37_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity27",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "melee24_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "projectiles4__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "duelist_mercenary_notable2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity30_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "attack_speed1",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity69",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇智慧（+5 智慧）"
+    },
+    {
+      "id": "projectiles6__",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dexterity28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemChargedSlash",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}充能斬（等級 5）\n輔助：集中範圍、閃電同調",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemWarBanner",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}戰爭之旗（等級 5）"
+    }
+  ],
+  "inventory_slots": [
+    {
+      "inventory_id": "Weapon1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}單手劍（物品等級 10）\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
+    },
+    {
+      "inventory_id": "BodyArmour1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}閃避護盾胸甲（物品等級 6）\n+24 最大生命\n閃避與能量護盾提高 20%"
+    },
+    {
+      "inventory_id": "Helm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}護盾頭盔（物品等級 11）\n+24 最大生命\n能量護盾提高 20%\n+21 最大能量護盾"
+    },
+    {
+      "inventory_id": "Gloves1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}閃避護盾手套（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%\n+19 最大魔力"
+    },
+    {
+      "inventory_id": "Boots1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}閃避護盾鞋子（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%\n+19 最大魔力"
+    },
+    {
+      "inventory_id": "Amulet1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}琥珀護身符（物品等級 11）\n+24 最大生命\n護甲值提高 12%\n+17 最大能量護盾"
+    },
+    {
+      "inventory_id": "Ring1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}戒指（物品等級 11）\n+24 最大生命\n+28 閃避值\n+19 最大魔力"
+    },
+    {
+      "inventory_id": "Ring2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 11）\n+24 最大生命\n+28 閃避值\n+19 最大魔力"
+    },
+    {
+      "inventory_id": "Belt1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{基底：}重革腰帶（物品等級 11）\n+24 最大生命\n+37 護甲值\n+19 最大魔力"
+    }
+  ]
+}

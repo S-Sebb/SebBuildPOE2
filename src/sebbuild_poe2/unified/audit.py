@@ -1108,13 +1108,17 @@ def _audit_pillar_4_exports(
                     AuditFinding(4, "CRITICAL", "Pack", "MISSING_POB_DIR", f"Missing PoB2 directory: {pob_dir}")
                 )
             else:
-                xml_files = sorted(pob_dir.glob("*.xml"))
-                if not xml_files:
-                    findings.append(
-                        AuditFinding(4, "CRITICAL", "Pack", "MISSING_POB_XML", f"No PoB2 .xml found in {pob_dir}")
-                    )
+                expected_xml = pob_dir / f"{results.spec.build_id}_1.0.xml"
+                if expected_xml.is_file():
+                    xml_text = expected_xml.read_text(encoding="utf-8")
                 else:
-                    xml_text = xml_files[0].read_text(encoding="utf-8")
+                    xml_files = sorted(pob_dir.glob("*.xml"))
+                    if not xml_files:
+                        findings.append(
+                            AuditFinding(4, "CRITICAL", "Pack", "MISSING_POB_XML", f"No PoB2 .xml found in {pob_dir}")
+                        )
+                    else:
+                        xml_text = xml_files[0].read_text(encoding="utf-8")
 
     for sr in results.ordered_stages():
         doc = docs_to_check.get(sr.stage_num)

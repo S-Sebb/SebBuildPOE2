@@ -1,0 +1,1702 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="98" targetVersion="0_1" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="TREE">
+    <PlayerStat stat="Life" value="2799" />
+    <PlayerStat stat="EnergyShield" value="2999" />
+    <PlayerStat stat="Mana" value="623" />
+    <PlayerStat stat="TotalEHP" value="15900" />
+  </Build>
+  <Skills activeSkillSet="10">
+    <SkillSet id="1" title="Stage 01 Act 1 Lv16">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="5" quality="0" enabled="true" />
+        <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Execute I" gemId="Metadata/Items/Gems/SupportGemExecute" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="5" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="2" title="Stage 02 Act 2 Lv28">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="6" quality="0" enabled="true" />
+        <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="6" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="3" title="Stage 03 Act 3 Lv44">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="11" quality="0" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage I" gemId="Metadata/Items/Gems/SupportGemRage" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat I" gemId="Metadata/Items/Gems/SupportGemCloseCombat" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="4" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="4" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="4" title="Stage 04 Act 4 Lv54">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="12" quality="0" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage II" gemId="Metadata/Items/Gems/SupportGemRageTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="5" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="5" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="5" title="Stage 05 Act 5 Lv60">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="0" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="6" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="6" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="14" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="6" title="Stage 06 Act 6 Lv65">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="0" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="6" quality="0" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="6" quality="0" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="14" quality="0" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="7" title="Stage 07 Early Lv75">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="20" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Ancestral Call II" gemId="Metadata/Items/Gem/SupportGemAncestralCallTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="6" quality="20" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="6" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="14" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="8" title="Stage 08 Mid Lv85">
+      <Skill enabled="true" mainActiveSkill="1" label="Shadow Assault" set1="true" set2="true">
+        <Gem nameSpec="Shadow Assault" gemId="Metadata/Items/Gem/SkillGemShadowAssault" level="13" quality="20" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Rage III" gemId="Metadata/Items/Gems/SupportGemRageThree" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Ancestral Call II" gemId="Metadata/Items/Gem/SupportGemAncestralCallTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="6" quality="20" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="6" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Herald of Ice" set1="true" set2="true">
+        <Gem nameSpec="Herald of Ice" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" level="14" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="9" title="Stage 09 Late Lv95">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Vortex" set1="true" set2="true">
+        <Gem nameSpec="Blade Vortex" gemId="Metadata/Items/Gems/SkillGemBladeVortex" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Precision II" gemId="Metadata/Items/Gems/SupportGemPrecisionTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Clarity I" gemId="Metadata/Items/Gems/SupportGemClarity" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Cannibalism I" gemId="Metadata/Items/Gems/SupportGemCannibalism" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Cannibalism II" gemId="Metadata/Items/Gems/SupportGemCannibalismTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+    <SkillSet id="10" title="Stage 10 Chase Lv98">
+      <Skill enabled="true" mainActiveSkill="1" label="Blade Vortex" set1="true" set2="true">
+        <Gem nameSpec="Blade Vortex" gemId="Metadata/Items/Gems/SkillGemBladeVortex" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Burgeon II" gemId="Metadata/Items/Gem/SupportGemBurgeonTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Close Combat II" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Concentrated Area" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Execute II" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Fire Attunement" gemId="Metadata/Items/Gems/SupportGemFireInfusion" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="War Banner" set1="true" set2="true">
+        <Gem nameSpec="War Banner" gemId="Metadata/Items/Gem/SkillGemWarBanner" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Precision II" gemId="Metadata/Items/Gems/SupportGemPrecisionTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Clarity I" gemId="Metadata/Items/Gems/SupportGemClarity" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Cannibalism I" gemId="Metadata/Items/Gems/SupportGemCannibalism" level="20" quality="20" enabled="true" />
+      </Skill>
+      <Skill enabled="true" mainActiveSkill="1" label="Attrition" set1="true" set2="true">
+        <Gem nameSpec="Attrition" gemId="Metadata/Items/Gem/SkillGemAttrition" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Precision I" gemId="Metadata/Items/Gems/SupportGemPrecision" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Cannibalism II" gemId="Metadata/Items/Gems/SupportGemCannibalismTwo" level="20" quality="20" enabled="true" />
+        <Gem nameSpec="Clarity II" gemId="Metadata/Items/Gems/SupportGemClarityTwo" level="20" quality="20" enabled="true" />
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="10" useSecondWeaponSet="false">
+    <ItemSet id="1" title="Stage 01 Act 1 Lv16" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="1" />
+      <Slot name="Weapon 2" itemId="2" />
+      <Slot name="Body Armour" itemId="3" />
+      <Slot name="Helmet" itemId="4" />
+      <Slot name="Gloves" itemId="5" />
+      <Slot name="Boots" itemId="6" />
+      <Slot name="Amulet" itemId="7" />
+      <Slot name="Ring 1" itemId="8" />
+      <Slot name="Ring 2" itemId="9" />
+      <Slot name="Belt" itemId="10" />
+      <Slot name="Weapon 1 Swap" itemId="11" />
+      <Slot name="Weapon 2 Swap" itemId="12" />
+    </ItemSet>
+    <Item id="1">
+Rarity: RARE
+Act 1 Simple Dagger
+Simple Dagger
+Item Level: 10
+Implicits: 0
+57% increased Physical Damage
+Adds 5 to 9 Physical Damage
+</Item>
+    <Item id="2">
+Rarity: RARE
+Act 1 Simple Dagger
+Simple Dagger
+Item Level: 10
+Implicits: 0
+57% increased Physical Damage
+Adds 5 to 9 Physical Damage
+</Item>
+    <Item id="3">
+Rarity: RARE
+Act 1 Runeforged Grasping Mail
+Runeforged Grasping Mail
+Item Level: 6
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
+</Item>
+    <Item id="4">
+Rarity: RARE
+Act 1 Wicker Tiara
+Wicker Tiara
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Energy Shield
++21 to maximum Energy Shield
+</Item>
+    <Item id="5">
+Rarity: RARE
+Act 1 Gauze Wraps
+Gauze Wraps
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
++19 to maximum Mana
+</Item>
+    <Item id="6">
+Rarity: RARE
+Act 1 Laced Boots
+Laced Boots
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
++19 to maximum Mana
+</Item>
+    <Item id="7">
+Rarity: RARE
+Act 1 Amber Amulet
+Amber Amulet
+Item Level: 11
+Implicits: 1
++14 to Strength
++24 to maximum Life
+12% increased Armour
++17 to maximum Energy Shield
+</Item>
+    <Item id="8">
+Rarity: RARE
+Act 1 Ring
+Ring
+Item Level: 11
+Implicits: 0
++24 to maximum Life
++28 to Evasion Rating
++19 to maximum Mana
+</Item>
+    <Item id="9">
+Rarity: RARE
+Act 1 Iron Ring
+Iron Ring
+Item Level: 11
+Implicits: 0
++24 to maximum Life
++28 to Evasion Rating
++19 to maximum Mana
+</Item>
+    <Item id="10">
+Rarity: RARE
+Act 1 Heavy Belt
+Heavy Belt
+Item Level: 11
+Implicits: 2
+25% increased Stun Threshold
+Has 1 Charm Slot
++24 to maximum Life
++37 to Armour
++19 to maximum Mana
+</Item>
+    <Item id="11">
+Rarity: RARE
+Act 1 Simple Dagger
+Simple Dagger
+Item Level: 10
+Implicits: 0
+57% increased Physical Damage
+Adds 5 to 9 Physical Damage
+</Item>
+    <Item id="12">
+Rarity: RARE
+Act 1 Simple Dagger
+Simple Dagger
+Item Level: 10
+Implicits: 0
+57% increased Physical Damage
+Adds 5 to 9 Physical Damage
+</Item>
+    <ItemSet id="2" title="Stage 02 Act 2 Lv28" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="13" />
+      <Slot name="Weapon 2" itemId="14" />
+      <Slot name="Body Armour" itemId="15" />
+      <Slot name="Helmet" itemId="16" />
+      <Slot name="Gloves" itemId="17" />
+      <Slot name="Boots" itemId="18" />
+      <Slot name="Amulet" itemId="19" />
+      <Slot name="Ring 1" itemId="20" />
+      <Slot name="Ring 2" itemId="21" />
+      <Slot name="Belt" itemId="22" />
+      <Slot name="Weapon 1 Swap" itemId="23" />
+      <Slot name="Weapon 2 Swap" itemId="24" />
+    </ItemSet>
+    <Item id="13">
+Rarity: RARE
+Act 2 Skinning Knife
+Skinning Knife
+Item Level: 16
+Implicits: 0
+74% increased Physical Damage
+Adds 7 to 13 Physical Damage
+</Item>
+    <Item id="14">
+Rarity: RARE
+Act 2 Skinning Knife
+Skinning Knife
+Item Level: 16
+Implicits: 0
+74% increased Physical Damage
+Adds 7 to 13 Physical Damage
+</Item>
+    <Item id="15">
+Rarity: RARE
+Act 1 Runeforged Grasping Mail
+Runeforged Grasping Mail
+Item Level: 6
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
+</Item>
+    <Item id="16">
+Rarity: RARE
+Act 1 Wicker Tiara
+Wicker Tiara
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Energy Shield
++21 to maximum Energy Shield
+</Item>
+    <Item id="17">
+Rarity: RARE
+Act 1 Gauze Wraps
+Gauze Wraps
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
++19 to maximum Mana
+</Item>
+    <Item id="18">
+Rarity: RARE
+Act 1 Laced Boots
+Laced Boots
+Item Level: 11
+Implicits: 0
++24 to maximum Life
+20% increased Evasion and Energy Shield
++19 to maximum Mana
+</Item>
+    <Item id="19">
+Rarity: RARE
+Act 1 Amber Amulet
+Amber Amulet
+Item Level: 11
+Implicits: 1
++14 to Strength
++24 to maximum Life
+12% increased Armour
++17 to maximum Energy Shield
+</Item>
+    <Item id="20">
+Rarity: RARE
+Act 1 Ring
+Ring
+Item Level: 11
+Implicits: 0
++24 to maximum Life
++28 to Evasion Rating
++19 to maximum Mana
+</Item>
+    <Item id="21">
+Rarity: RARE
+Act 1 Iron Ring
+Iron Ring
+Item Level: 11
+Implicits: 0
++24 to maximum Life
++28 to Evasion Rating
++19 to maximum Mana
+</Item>
+    <Item id="22">
+Rarity: RARE
+Act 1 Heavy Belt
+Heavy Belt
+Item Level: 11
+Implicits: 2
+25% increased Stun Threshold
+Has 1 Charm Slot
++24 to maximum Life
++37 to Armour
++19 to maximum Mana
+</Item>
+    <Item id="23">
+Rarity: RARE
+Act 2 Skinning Knife
+Skinning Knife
+Item Level: 16
+Implicits: 0
+74% increased Physical Damage
+Adds 7 to 13 Physical Damage
+</Item>
+    <Item id="24">
+Rarity: RARE
+Act 2 Skinning Knife
+Skinning Knife
+Item Level: 16
+Implicits: 0
+74% increased Physical Damage
+Adds 7 to 13 Physical Damage
+</Item>
+    <ItemSet id="3" title="Stage 03 Act 3 Lv44" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="25" />
+      <Slot name="Weapon 2" itemId="26" />
+      <Slot name="Body Armour" itemId="27" />
+      <Slot name="Helmet" itemId="28" />
+      <Slot name="Gloves" itemId="29" />
+      <Slot name="Boots" itemId="30" />
+      <Slot name="Amulet" itemId="31" />
+      <Slot name="Ring 1" itemId="32" />
+      <Slot name="Ring 2" itemId="33" />
+      <Slot name="Belt" itemId="34" />
+      <Slot name="Weapon 1 Swap" itemId="35" />
+      <Slot name="Weapon 2 Swap" itemId="36" />
+    </ItemSet>
+    <Item id="25">
+Rarity: RARE
+Act 3 Bloodletting Dagger
+Bloodletting Dagger
+Item Level: 39
+Implicits: 0
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
+</Item>
+    <Item id="26">
+Rarity: RARE
+Act 3 Bloodletting Dagger
+Bloodletting Dagger
+Item Level: 39
+Implicits: 0
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
+</Item>
+    <Item id="27">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="28">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="29">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="30">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="31">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="32">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="33">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="34">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="35">
+Rarity: RARE
+Act 3 Bloodletting Dagger
+Bloodletting Dagger
+Item Level: 39
+Implicits: 0
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
+</Item>
+    <Item id="36">
+Rarity: RARE
+Act 3 Bloodletting Dagger
+Bloodletting Dagger
+Item Level: 39
+Implicits: 0
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
+</Item>
+    <ItemSet id="4" title="Stage 04 Act 4 Lv54" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="37" />
+      <Slot name="Weapon 2" itemId="38" />
+      <Slot name="Body Armour" itemId="39" />
+      <Slot name="Helmet" itemId="40" />
+      <Slot name="Gloves" itemId="41" />
+      <Slot name="Boots" itemId="42" />
+      <Slot name="Amulet" itemId="43" />
+      <Slot name="Ring 1" itemId="44" />
+      <Slot name="Ring 2" itemId="45" />
+      <Slot name="Belt" itemId="46" />
+      <Slot name="Weapon 1 Swap" itemId="47" />
+      <Slot name="Weapon 2 Swap" itemId="48" />
+    </ItemSet>
+    <Item id="37">
+Rarity: RARE
+Act 4 Mail Breaker
+Mail Breaker
+Item Level: 46
+Implicits: 0
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
+</Item>
+    <Item id="38">
+Rarity: RARE
+Act 4 Mail Breaker
+Mail Breaker
+Item Level: 46
+Implicits: 0
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
+</Item>
+    <Item id="39">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="40">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="41">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="42">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="43">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="44">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="45">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="46">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="47">
+Rarity: RARE
+Act 4 Mail Breaker
+Mail Breaker
+Item Level: 46
+Implicits: 0
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
+</Item>
+    <Item id="48">
+Rarity: RARE
+Act 4 Mail Breaker
+Mail Breaker
+Item Level: 46
+Implicits: 0
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
+</Item>
+    <ItemSet id="5" title="Stage 05 Act 5 Lv60" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="49" />
+      <Slot name="Weapon 2" itemId="50" />
+      <Slot name="Body Armour" itemId="51" />
+      <Slot name="Helmet" itemId="52" />
+      <Slot name="Gloves" itemId="53" />
+      <Slot name="Boots" itemId="54" />
+      <Slot name="Amulet" itemId="55" />
+      <Slot name="Ring 1" itemId="56" />
+      <Slot name="Ring 2" itemId="57" />
+      <Slot name="Belt" itemId="58" />
+      <Slot name="Weapon 1 Swap" itemId="59" />
+      <Slot name="Weapon 2 Swap" itemId="60" />
+    </ItemSet>
+    <Item id="49">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="50">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="51">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="52">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="53">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="54">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="55">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="56">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="57">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="58">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="59">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="60">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <ItemSet id="6" title="Stage 06 Act 6 Lv65" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="61" />
+      <Slot name="Weapon 2" itemId="62" />
+      <Slot name="Body Armour" itemId="63" />
+      <Slot name="Helmet" itemId="64" />
+      <Slot name="Gloves" itemId="65" />
+      <Slot name="Boots" itemId="66" />
+      <Slot name="Amulet" itemId="67" />
+      <Slot name="Ring 1" itemId="68" />
+      <Slot name="Ring 2" itemId="69" />
+      <Slot name="Belt" itemId="70" />
+      <Slot name="Weapon 1 Swap" itemId="71" />
+      <Slot name="Weapon 2 Swap" itemId="72" />
+    </ItemSet>
+    <Item id="61">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="62">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="63">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="64">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="65">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="66">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="67">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="68">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="69">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="70">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="71">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="72">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <ItemSet id="7" title="Stage 07 Early Lv75" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="73" />
+      <Slot name="Weapon 2" itemId="74" />
+      <Slot name="Body Armour" itemId="75" />
+      <Slot name="Helmet" itemId="76" />
+      <Slot name="Gloves" itemId="77" />
+      <Slot name="Boots" itemId="78" />
+      <Slot name="Amulet" itemId="79" />
+      <Slot name="Ring 1" itemId="80" />
+      <Slot name="Ring 2" itemId="81" />
+      <Slot name="Belt" itemId="82" />
+      <Slot name="Weapon 1 Swap" itemId="83" />
+      <Slot name="Weapon 2 Swap" itemId="84" />
+    </ItemSet>
+    <Item id="73">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="74">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="75">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="76">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="77">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="78">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="79">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="80">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="81">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="82">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="83">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="84">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <ItemSet id="8" title="Stage 08 Mid Lv85" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="85" />
+      <Slot name="Weapon 2" itemId="86" />
+      <Slot name="Body Armour" itemId="87" />
+      <Slot name="Helmet" itemId="88" />
+      <Slot name="Gloves" itemId="89" />
+      <Slot name="Boots" itemId="90" />
+      <Slot name="Amulet" itemId="91" />
+      <Slot name="Ring 1" itemId="92" />
+      <Slot name="Ring 2" itemId="93" />
+      <Slot name="Belt" itemId="94" />
+      <Slot name="Weapon 1 Swap" itemId="95" />
+      <Slot name="Weapon 2 Swap" itemId="96" />
+    </ItemSet>
+    <Item id="85">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="86">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="87">
+Rarity: RARE
+Act 3 Anchorite Garb
+Anchorite Garb
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
+</Item>
+    <Item id="88">
+Rarity: RARE
+Act 3 Gold Circlet
+Gold Circlet
+Item Level: 40
+Implicits: 0
++89 to maximum Life
+49% increased Energy Shield
++38 to maximum Energy Shield
+</Item>
+    <Item id="89">
+Rarity: RARE
+Act 3 Gauze Wraps
+Gauze Wraps
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="90">
+Rarity: RARE
+Act 3 Hunting Shoes
+Hunting Shoes
+Item Level: 38
+Implicits: 0
++89 to maximum Life
+49% increased Evasion and Energy Shield
++72 to maximum Mana
+</Item>
+    <Item id="91">
+Rarity: RARE
+Act 3 Stellar Amulet
+Stellar Amulet
+Item Level: 38
+Implicits: 1
++6 to all Attributes
++89 to maximum Life
+23% increased Armour
++37 to maximum Energy Shield
+</Item>
+    <Item id="92">
+Rarity: RARE
+Act 3 Unset Ring
+Unset Ring
+Item Level: 44
+Implicits: 1
+Grants 1 additional Skill Slot
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="93">
+Rarity: RARE
+Act 3 Amethyst Ring
+Amethyst Ring
+Item Level: 40
+Implicits: 1
++11% to Chaos Resistance
++89 to maximum Life
++93 to Evasion Rating
++72 to maximum Mana
+</Item>
+    <Item id="94">
+Rarity: RARE
+Act 3 Ornate Belt
+Ornate Belt
+Item Level: 38
+Implicits: 1
+12% reduced Charm Charges used
++89 to maximum Life
++124 to Armour
++72 to maximum Mana
+</Item>
+    <Item id="95">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <Item id="96">
+Rarity: RARE
+Act 5 Phantom Kris
+Phantom Kris
+Item Level: 60
+Implicits: 0
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
+</Item>
+    <ItemSet id="9" title="Stage 09 Late Lv95" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="97" />
+      <Slot name="Weapon 2" itemId="98" />
+      <Slot name="Body Armour" itemId="99" />
+      <Slot name="Helmet" itemId="100" />
+      <Slot name="Gloves" itemId="101" />
+      <Slot name="Boots" itemId="102" />
+      <Slot name="Amulet" itemId="103" />
+      <Slot name="Ring 1" itemId="104" />
+      <Slot name="Ring 2" itemId="105" />
+      <Slot name="Belt" itemId="106" />
+      <Slot name="Weapon 1 Swap" itemId="107" />
+      <Slot name="Weapon 2 Swap" itemId="108" />
+    </ItemSet>
+    <Item id="97">
+Rarity: RARE
+Late Crescent Dagger
+Crescent Dagger
+Quality: 20
+Sockets: S S
+Item Level: 79
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+164% increased Physical Damage
+Adds 28 to 47 Physical Damage
+Adds 78 to 120 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+{crafted}20% increased Physical Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <Item id="98">
+Rarity: RARE
+Late Crescent Dagger
+Crescent Dagger
+Quality: 20
+Sockets: S S
+Item Level: 79
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+164% increased Physical Damage
+Adds 28 to 47 Physical Damage
+Adds 78 to 120 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+{crafted}20% increased Physical Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <Item id="99">
+Rarity: RARE
+Late Assassin Garb
+Assassin Garb
+Quality: 20
+Sockets: S S
+Item Level: 75
+Implicits: 0
++216 to maximum Life
+97% increased Evasion and Energy Shield
++38% to Fire Resistance
++38% to Cold Resistance
++38% to Lightning Resistance
+{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}+90 to maximum Life
+</Item>
+    <Item id="100">
+Rarity: RARE
+Late Ancestral Tiara
+Ancestral Tiara
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++153 to maximum Life
+87% increased Energy Shield
++38% to Cold Resistance
++38% to Lightning Resistance
++22% to Chaos Resistance
+{crafted}+22% to Fire Resistance
+</Item>
+    <Item id="101">
+Rarity: RARE
+Late Secured Wraps
+Secured Wraps
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++133 to maximum Life
+87% increased Evasion and Energy Shield
+Leech 7.6% of Physical Attack Damage as Mana
+12% increased Attack Speed
++38% to Fire Resistance
+{crafted}+22% to Cold Resistance
+</Item>
+    <Item id="102">
+Rarity: RARE
+Late Daggerfoot Shoes
+Daggerfoot Shoes
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++133 to maximum Life
+87% increased Evasion and Energy Shield
++38% to Lightning Resistance
++38% to Fire Resistance
++38% to Cold Resistance
+{crafted}+22% to Lightning Resistance
+</Item>
+    <Item id="103">
+Rarity: RARE
+Late Enriched Bloodstone Amulet
+Enriched Bloodstone Amulet
+Quality: 20
+Item Level: 75
+Implicits: 2
+6% increased maximum Life
+Allocates Frantic Fighter
++133 to maximum Life
+42% increased Evasion Rating
++15% to all Elemental Resistances
++21 to all Attributes
+56% increased Mana Regeneration Rate
+</Item>
+    <Item id="104">
+Rarity: UNIQUE
+Original Sin
+Amethyst Ring
+Quality: 20
+Item Level: 82
+Implicits: 1
++11% to Chaos Resistance
++20% to Chaos Resistance
+100% of Elemental Damage Converted to Chaos Damage
+</Item>
+    <Item id="105">
+Rarity: RARE
+Late Unset Ring
+Unset Ring
+Quality: 20
+Item Level: 71
+Implicits: 1
+Grants 1 additional Skill Slot
++113 to maximum Life
++193 to Evasion Rating
++13% to all Elemental Resistances
++22% to Chaos Resistance
++38% to Cold Resistance
+</Item>
+    <Item id="106">
+Rarity: RARE
+Late Utility Belt
+Utility Belt
+Quality: 20
+Item Level: 71
+Implicits: 1
+20% of Flask Recovery applied Instantly
++153 to maximum Life
++298 to Armour
++38% to Fire Resistance
++38% to Cold Resistance
++22% to Chaos Resistance
+</Item>
+    <Item id="107">
+Rarity: RARE
+Late Crescent Dagger
+Crescent Dagger
+Quality: 20
+Sockets: S S
+Item Level: 79
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+164% increased Physical Damage
+Adds 28 to 47 Physical Damage
+Adds 78 to 120 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+{crafted}20% increased Physical Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <Item id="108">
+Rarity: RARE
+Late Crescent Dagger
+Crescent Dagger
+Quality: 20
+Sockets: S S
+Item Level: 79
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+164% increased Physical Damage
+Adds 28 to 47 Physical Damage
+Adds 78 to 120 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+{crafted}20% increased Physical Damage
+{crafted}20% increased Physical Damage
+</Item>
+    <ItemSet id="10" title="Stage 10 Chase Lv98" useSecondWeaponSet="false">
+      <Slot name="Weapon 1" itemId="109" />
+      <Slot name="Weapon 2" itemId="110" />
+      <Slot name="Body Armour" itemId="111" />
+      <Slot name="Helmet" itemId="112" />
+      <Slot name="Gloves" itemId="113" />
+      <Slot name="Boots" itemId="114" />
+      <Slot name="Amulet" itemId="115" />
+      <Slot name="Ring 1" itemId="116" />
+      <Slot name="Ring 2" itemId="117" />
+      <Slot name="Belt" itemId="118" />
+      <Slot name="Weapon 1 Swap" itemId="119" />
+      <Slot name="Weapon 2 Swap" itemId="120" />
+    </ItemSet>
+    <Item id="109">
+Rarity: RARE
+Chase Crescent Dagger
+Crescent Dagger
+Quality: 20
+Item Level: 82
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+176% increased Physical Damage
+Adds 35 to 60 Physical Damage
+Adds 79 to 122 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+</Item>
+    <Item id="110">
+Rarity: RARE
+Chase Crescent Dagger
+Crescent Dagger
+Quality: 20
+Item Level: 82
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+176% increased Physical Damage
+Adds 35 to 60 Physical Damage
+Adds 79 to 122 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+</Item>
+    <Item id="111">
+Rarity: RARE
+Late Assassin Garb
+Assassin Garb
+Quality: 20
+Sockets: S S
+Item Level: 75
+Implicits: 0
++216 to maximum Life
+97% increased Evasion and Energy Shield
++38% to Fire Resistance
++38% to Cold Resistance
++38% to Lightning Resistance
+{crafted}20% increased Armour, Evasion and Energy Shield
+{crafted}+90 to maximum Life
+</Item>
+    <Item id="112">
+Rarity: RARE
+Late Ancestral Tiara
+Ancestral Tiara
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++153 to maximum Life
+87% increased Energy Shield
++38% to Cold Resistance
++38% to Lightning Resistance
++22% to Chaos Resistance
+{crafted}+22% to Fire Resistance
+</Item>
+    <Item id="113">
+Rarity: RARE
+Late Secured Wraps
+Secured Wraps
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++133 to maximum Life
+87% increased Evasion and Energy Shield
+Leech 7.6% of Physical Attack Damage as Mana
+12% increased Attack Speed
++38% to Fire Resistance
+{crafted}+22% to Cold Resistance
+</Item>
+    <Item id="114">
+Rarity: RARE
+Late Daggerfoot Shoes
+Daggerfoot Shoes
+Quality: 20
+Sockets: S
+Item Level: 80
+Implicits: 0
++133 to maximum Life
+87% increased Evasion and Energy Shield
++38% to Lightning Resistance
++38% to Fire Resistance
++38% to Cold Resistance
+{crafted}+22% to Lightning Resistance
+</Item>
+    <Item id="115">
+Rarity: RARE
+Late Enriched Bloodstone Amulet
+Enriched Bloodstone Amulet
+Quality: 20
+Item Level: 75
+Implicits: 2
+6% increased maximum Life
+Allocates Frantic Fighter
++133 to maximum Life
+42% increased Evasion Rating
++15% to all Elemental Resistances
++21 to all Attributes
+56% increased Mana Regeneration Rate
+</Item>
+    <Item id="116">
+Rarity: UNIQUE
+Original Sin
+Amethyst Ring
+Quality: 20
+Item Level: 82
+Implicits: 1
++11% to Chaos Resistance
++20% to Chaos Resistance
+100% of Elemental Damage Converted to Chaos Damage
+</Item>
+    <Item id="117">
+Rarity: RARE
+Late Unset Ring
+Unset Ring
+Quality: 20
+Item Level: 71
+Implicits: 1
+Grants 1 additional Skill Slot
++113 to maximum Life
++193 to Evasion Rating
++13% to all Elemental Resistances
++22% to Chaos Resistance
++38% to Cold Resistance
+</Item>
+    <Item id="118">
+Rarity: RARE
+Late Utility Belt
+Utility Belt
+Quality: 20
+Item Level: 71
+Implicits: 1
+20% of Flask Recovery applied Instantly
++153 to maximum Life
++298 to Armour
++38% to Fire Resistance
++38% to Cold Resistance
++22% to Chaos Resistance
+</Item>
+    <Item id="119">
+Rarity: RARE
+Chase Crescent Dagger
+Crescent Dagger
+Quality: 20
+Item Level: 82
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+176% increased Physical Damage
+Adds 35 to 60 Physical Damage
+Adds 79 to 122 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+</Item>
+    <Item id="120">
+Rarity: RARE
+Chase Crescent Dagger
+Crescent Dagger
+Quality: 20
+Item Level: 82
+Implicits: 1
+Ambushing Strikes are Lunaris Boosted
+176% increased Physical Damage
+Adds 35 to 60 Physical Damage
+Adds 79 to 122 Fire Damage
+24% increased Attack Speed
++21% to Critical Damage Bonus
+</Item>
+  </Items>
+  <Tree activeSpec="10">
+    <Spec title="Stage 01 Act 1 Lv16" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="0" ascendancyInternalId="" nodes="4157,7576,10364,14725,15975,20024,21336,32545,32683,33866,34233,36479,36778,40068,42857,44223,48198,49220,62984">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="" dexNodes="" intNodes="" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 02 Act 2 Lv28" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="630,4157,7576,7621,10364,11938,12925,13419,14725,14958,15975,17268,17366,17548,18970,20024,21336,29361,32545,32683,33866,34168,34233,36479,36778,39964,40068,42857,44223,48198,49220,52980,53149,55088,61196,62984,63064,65437" masteryEffects="{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="" dexNodes="" intNodes="61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 03 Act 3 Lv44" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="116,630,2254,4157,4203,6715,7576,7621,8569,9141,10364,11672,11938,12925,13419,13748,14725,14958,15975,17268,17366,17548,18970,20024,21336,22359,23587,25434,29361,30555,32545,32683,33866,34168,34233,35760,36479,36778,38338,39964,40068,41372,42736,42857,44223,47177,48030,48198,49046,49220,52980,53149,53960,55088,55507,60685,61196,62984,63064,65437" masteryEffects="{4203,14927},{8569,14927},{11672,57022},{30555,14927},{42736,57022},{47177,14927},{49046,57022},{53960,26297},{60685,14927},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960" dexNodes="4203,8569,30555,47177,60685" intNodes="11672,42736,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 04 Act 4 Lv54" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="116,630,2254,4157,4203,5257,5703,6715,7576,7621,8569,9141,10364,11672,11938,12925,13419,13748,14725,14958,15408,15443,15975,16367,17268,17366,17548,18970,19426,20024,21336,22359,23587,25434,27176,29361,30555,32545,32683,33866,34168,34233,35760,36479,36778,38338,39964,40068,41372,42736,42857,44223,46034,47177,48030,48198,49046,49220,50574,52980,53149,53960,55088,55507,56360,58329,60685,60692,61196,62436,62984,63064,64643,65437" masteryEffects="{4203,14927},{8569,14927},{11672,57022},{30555,14927},{42736,57022},{46034,14927},{47177,14927},{49046,57022},{53960,26297},{58329,26297},{60685,14927},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960,58329" dexNodes="4203,8569,30555,46034,47177,60685" intNodes="11672,42736,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 05 Act 5 Lv60" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="116,517,630,2254,3215,4157,4203,4850,5188,5257,5703,6715,7405,7576,7621,8569,9141,9642,10364,10677,11672,11938,12925,13419,13748,14666,14725,14958,15408,15443,15975,16367,17268,17366,17548,18970,19426,20024,21336,22359,23587,25434,27176,29361,30555,32545,32683,33866,34168,34233,35760,36479,36778,38338,39964,40068,41372,42736,42857,44223,46034,47177,48030,48198,49046,49220,50574,52980,53149,53935,53960,55088,55507,56360,56638,58329,60685,60692,61196,62436,62984,63064,64643,65437" masteryEffects="{4203,14927},{8569,14927},{11672,57022},{30555,14927},{42736,57022},{46034,14927},{47177,14927},{49046,57022},{53960,26297},{58329,26297},{60685,14927},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960,58329" dexNodes="4203,8569,30555,46034,47177,60685" intNodes="11672,42736,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 06 Act 6 Lv65" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="116,517,630,2254,3215,4157,4203,4850,5188,5257,5703,6715,7405,7576,7621,8569,9141,9642,10364,10677,11672,11938,12925,13419,13748,14666,14725,14958,15408,15443,15975,16367,17268,17366,17548,18970,19426,20024,21336,22359,23587,25434,27176,27910,29361,30555,32545,32683,33866,34168,34233,35503,35760,36479,36778,36931,38338,38676,39964,40068,41372,42736,42857,44223,44357,46034,47177,48030,48198,49046,49220,50574,52980,53149,53935,53938,53941,53960,55088,55507,56045,56360,56638,58329,60685,60692,61027,61196,62436,62841,62984,63064,63713,64643,65437" masteryEffects="{4203,14927},{8569,14927},{11672,57022},{30555,14927},{42736,57022},{46034,14927},{47177,14927},{49046,57022},{53960,26297},{56045,14927},{58329,26297},{60685,14927},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960,58329" dexNodes="4203,8569,30555,46034,47177,56045,60685" intNodes="11672,42736,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 07 Early Lv75" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="630,1420,2254,4157,4203,5188,5257,5703,6715,7054,7576,7621,8569,9050,9141,10364,10677,11604,11672,11938,12925,13065,13367,13419,13748,14725,14958,15443,15975,16367,17088,17268,17366,17548,18970,19426,20024,21336,21713,22359,23587,24035,25434,25971,27176,27910,29361,30555,32545,32683,33866,33922,34168,34233,35760,36479,36778,36931,37250,37691,38338,38668,38676,38969,39964,40068,40783,41372,42736,42750,42857,44223,44357,46034,47009,47177,48030,48198,49046,49220,50574,50635,52980,53149,53935,53938,53941,53960,55088,55507,56045,56360,56638,58329,60685,60692,60741,61196,62436,62841,62984,63064,63236,63713,64643,65437" masteryEffects="{4203,14927},{8569,14927},{11604,57022},{11672,57022},{17088,57022},{30555,14927},{40783,14927},{42736,57022},{46034,14927},{47177,14927},{49046,57022},{53960,26297},{56045,14927},{58329,26297},{60685,14927},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960,58329" dexNodes="4203,8569,30555,40783,46034,47177,56045,60685" intNodes="11604,11672,17088,42736,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 08 Mid Lv85" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="630,1420,4157,4203,4850,5163,5188,5257,5703,6715,7054,7405,7576,7621,8569,9050,9141,10364,10677,11604,11672,11938,12925,13065,13367,13419,13748,14725,14958,15443,15975,16367,17088,17268,17366,17548,18970,19426,20024,21336,21713,22359,23587,24035,24958,25434,25971,26726,27176,27875,27910,29361,30555,32123,32545,32683,33866,33922,34168,34233,35760,36479,36778,36931,37250,37691,38338,38668,38676,38969,39964,40068,40783,41372,41877,42750,42857,44223,44357,46034,47009,47177,48030,48103,48198,49046,49220,50574,50635,52980,53149,53935,53938,53941,53960,54176,54678,55088,55463,55507,56045,56360,56453,56638,58329,60692,60741,61196,62436,62841,62984,63064,63236,63713,64643,65437" masteryEffects="{4203,14927},{8569,14927},{11604,57022},{11672,57022},{17088,57022},{24958,57022},{30555,14927},{40783,14927},{41877,57022},{46034,14927},{47177,14927},{49046,57022},{53960,26297},{56045,14927},{58329,26297},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="53960,58329" dexNodes="4203,8569,30555,40783,46034,47177,56045" intNodes="11604,11672,17088,24958,41877,49046,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 09 Late Lv95" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="506,630,722,858,1420,1502,1546,2138,2254,2653,3041,3215,3242,3336,3419,4157,4203,6416,6744,6891,7054,7621,8143,8569,8908,8975,9050,10156,10260,10364,11087,11604,11672,12232,12419,13419,13711,13769,14725,14958,15343,15775,16387,17088,17268,17548,18822,18913,19203,20024,20429,21081,23415,23587,24165,25434,25557,25745,27910,28002,29959,30494,30555,30562,30615,30973,31765,31890,32194,33730,33866,34233,34308,36231,36478,36931,37250,37691,38676,38827,38856,39710,39987,41029,42635,42736,42750,42857,43014,44223,44357,46034,46604,47009,47177,47555,48030,49046,49220,49320,49356,49357,49938,50062,51184,51741,51821,52215,52454,53697,53938,53960,55088,56045,56063,57821,58387,59636,59795,60239,60362,60685,61196,62436,63713,64357" masteryEffects="{722,14927},{3041,26297},{4203,14927},{6744,26297},{8569,57022},{8975,14927},{10156,26297},{11604,57022},{11672,14927},{15775,26297},{16387,57022},{17088,14927},{24165,26297},{25557,57022},{28002,14927},{30494,26297},{30555,57022},{31765,14927},{32194,26297},{38856,57022},{39710,14927},{41029,26297},{42736,57022},{46034,14927},{47177,26297},{47555,57022},{49046,14927},{49357,26297},{49938,57022},{51741,14927},{51821,26297},{53697,57022},{53960,14927},{56045,26297},{57821,57022},{59795,14927},{60685,26297},{61196,57022}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="3041,6744,10156,15775,24165,30494,32194,41029,47177,49357,51821,56045,60685" dexNodes="722,4203,8975,11672,17088,28002,31765,39710,46034,49046,51741,53960,59795" intNodes="8569,11604,16387,25557,30555,38856,42736,47555,49938,53697,57821,61196" />
+      </Overrides>
+    </Spec>
+    <Spec title="Stage 10 Chase Lv98" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="2" ascendancyInternalId="Monk2" nodes="506,632,722,858,1420,1502,1546,2138,2254,2653,3041,3215,3242,3336,3419,4203,6416,6744,7054,7621,8143,8569,8908,9050,10156,10260,10364,11087,11604,11672,12232,12419,13419,13711,13769,14725,14958,15343,15775,16387,17088,17268,17548,18822,18913,19203,20024,20429,21081,23415,23587,24165,25434,25557,25745,27910,28002,28797,28950,29959,30494,30555,30562,30615,30896,30973,31765,31890,32194,32545,33730,34233,34308,36231,36478,36931,37250,37691,38676,38827,38856,39710,39987,41029,42635,42736,42750,42857,43014,44223,44357,46034,46604,47009,47177,47555,48030,48714,49046,49172,49220,49320,49356,49357,49938,50062,50635,51184,51741,51821,52215,52454,53697,53938,53960,55088,56045,56063,57821,58387,59636,59795,60239,60362,60685,61196,62436,63713,64357" masteryEffects="{722,14927},{3041,14927},{4203,26297},{6744,14927},{8569,26297},{10156,57022},{11604,14927},{11672,26297},{15775,57022},{16387,14927},{17088,26297},{24165,57022},{25557,14927},{28002,26297},{30494,57022},{30555,14927},{31765,26297},{32194,57022},{38856,14927},{39710,26297},{41029,57022},{42736,14927},{46034,26297},{47177,57022},{47555,14927},{49046,26297},{49357,57022},{49938,14927},{51741,26297},{51821,57022},{53697,14927},{53960,26297},{56045,57022},{57821,14927},{59795,26297},{60685,57022},{61196,14927}">
+      <Sockets />
+      <Overrides>
+        <AttributeOverride strNodes="4203,8569,11672,17088,28002,31765,39710,46034,49046,51741,53960,59795" dexNodes="722,3041,6744,11604,16387,25557,30555,38856,42736,47555,49938,53697,57821,61196" intNodes="10156,15775,24165,30494,32194,41029,47177,49357,51821,56045,60685" />
+      </Overrides>
+    </Spec>
+  </Tree>
+  <Notes>Monk Dagger — Unified PoE2 1.0+ Engine Export
+- Act 1 (Lv16): Boss 334 DPS | Clear 892 DPS | Est EHP 728 | Skills: Shadow Assault, War Banner
+- Act 2 (Lv28): Boss 647 DPS | Clear 1,847 DPS | Est EHP 867 | Skills: Shadow Assault, War Banner
+- Act 3 (Lv44): Boss 2,645 DPS | Clear 7,985 DPS | Est EHP 1,923 | Skills: Shadow Assault, War Banner, Attrition
+- Act 4 (Lv54): Boss 4,915 DPS | Clear 14,912 DPS | Est EHP 2,141 | Skills: Shadow Assault, War Banner, Attrition
+- Act 5 (Lv60): Boss 8,073 DPS | Clear 24,845 DPS | Est EHP 2,340 | Skills: Shadow Assault, War Banner, Attrition, Herald of Ice
+- Act 6 (Lv65): Boss 13,194 DPS | Clear 40,034 DPS | Est EHP 2,383 | Skills: Shadow Assault, War Banner, Attrition, Herald of Ice
+- Early (Lv75): Boss 14,299 DPS | Clear 53,321 DPS | Est EHP 2,137 | Skills: Shadow Assault, War Banner, Attrition, Herald of Ice
+- Mid (Lv85): Boss 15,521 DPS | Clear 57,537 DPS | Est EHP 2,168 | Skills: Shadow Assault, War Banner, Attrition, Herald of Ice
+- Late (Lv95): Boss 32,034 DPS | Clear 83,769 DPS | Est EHP 15,668 | Skills: Blade Vortex, War Banner, Attrition
+- Chase (Lv98): Boss 34,920 DPS | Clear 91,605 DPS | Est EHP 15,900 | Skills: Blade Vortex, War Banner, Attrition</Notes>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1" title="Default">
+      <Input name="resistancePenalty" number="-60" />
+    </ConfigSet>
+  </Config>
+</PathOfBuilding2>

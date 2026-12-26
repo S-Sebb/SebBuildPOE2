@@ -159,6 +159,13 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Blade of Night": {
         "dw_more_as": 0.30,  # Blade_of_Night.txt:64 ("30% more attack speed while Dual Wielding")
         "quality_extra_chaos_per_q": 0.01,  # Blade_of_Night.txt:74 ("Gains (0-20)% of damage as Chaos damage")
+        "grasp_explosion_ad_lo": 48.0,  # Blade_of_Night.txt:23 + Duplicity.txt:39 (Grasp of Darkness kill explosion)
+        "grasp_explosion_ad_hi": 102.0,
+    },
+    "Shadow Assault": {
+        # Shadow_Assault.txt:25-77: 3-strike combo (1st & 3rd hit both weapons while DW) + Shade Dash (128-281% AD, DW hits both)
+        "shade_dash_ad_lo": 128.0,
+        "shade_dash_ad_hi": 281.0,
     },
     "Whirling Blades": {
         "impales_on_hit": 1,  # Whirling_Blades.txt:22 (inherently Impales -> NEVER extracts!)
@@ -575,6 +582,20 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             weapon_reqs = ("One Hand Swords", "Two Hand Swords")
         elif "dagger" in st_lower:
             weapon_reqs = ("Daggers",)
+
+    # Priority-1 reactive block / parry counter-skills (`Duplicity.txt:23`: "Can Block Damage from enemies")
+    # and strict Dual-Wield-only weapon requirements (`Gladiators_Prowess.txt`, `Duplicity.txt`).
+    if re.search(r"Can\s+Block\s+Damage\s+from\s+enemies", raw_txt, re.IGNORECASE):
+        flags["is_reactive_block"] = True
+    req_line_m = re.search(r"Requires:\s*([^\n]+)", card)
+    if req_line_m:
+        req_txt = req_line_m.group(1)
+        if re.search(r"\bDual\s+(?:Daggers|Swords)\b", req_txt, re.IGNORECASE) and not re.search(
+            r"\b(?:Two\s+Hand|One\s+Hand)\b", req_txt, re.IGNORECASE
+        ):
+            flags["requires_dual_wield"] = True
+            if re.search(r"Parrying\s+Shield", req_txt, re.IGNORECASE):
+                flags["allows_parrying_shield"] = True
 
     is_melee = "melee" in st_lower and g.name not in ("Whirling Blades", "Blade Vortex", "Chayula's Will")
     is_area = ("area" in st_lower or "aoe" in st_lower) and g.name != "Whirling Blades"

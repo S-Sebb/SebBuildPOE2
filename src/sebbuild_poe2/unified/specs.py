@@ -170,8 +170,8 @@ MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
     dual_wield_allowed=True,
     default_armour_archetypes=("ev_es", "ev", "es"),
     locale="en",
-    results_path=_P.INVOKER_RESULTS_JSON,
-    build_dir=_P.INVOKER_BUILD_ROOT,
+    results_path=_P.RESULTS_DIR / "unified_monk_dagger_results.json",
+    build_dir=_P.BUILDS_DIR / "unified_monk_dagger_en",
     stages=DEFAULT_STAGES,
 )
 
@@ -185,8 +185,8 @@ MAA_SWORD_SPEC: BuildSpec = BuildSpec(
     dual_wield_allowed=True,
     default_armour_archetypes=("ar", "ar_ev", "ar_es"),
     locale="zh_TW",
-    results_path=_P.MAA_RESULTS_JSON,
-    build_dir=_P.MAA_BUILD_ROOT,
+    results_path=_P.RESULTS_DIR / "unified_maa_sword_results.json",
+    build_dir=_P.BUILDS_DIR / "unified_maa_sword_zh_tw",
     stages=DEFAULT_STAGES,
 )
 

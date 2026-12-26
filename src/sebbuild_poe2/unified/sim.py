@@ -16,7 +16,7 @@ import functools
 import math
 from collections import deque
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from sebbuild_poe2.core import campaign_choices as cc_mod
@@ -555,6 +555,14 @@ def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...])
     )
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_profile_node_table(
+    profile: tp.BuildArchetypeProfile,
+) -> dict[str, tuple[bool, tuple[tuple[str, float], ...]]]:
+    """Per-profile lazily populated node-delta dict (1 profile hash per WS instead of ~120)."""
+    return {}
+
+
 @functools.lru_cache(maxsize=65536)
 def _cached_node_delta(
     nid: str,
@@ -592,6 +600,7 @@ def _aggregate_ws_tree_stats(
     Note: ``psb.project_parsed_node_buckets`` ALREADY applies ``apply_common_downsides`` internally
     (zero double-subtraction of downsides like ``Crushing Verdict`` or ``Brute Strength``!).
     """
+    node_tbl = _cached_profile_node_table(profile)
     totals: dict[str, float] = {}
     seen: set[str] = set()
     for nid in ws_nodes_all:
@@ -599,7 +608,11 @@ def _aggregate_ws_tree_stats(
         if sid in seen:
             continue
         seen.add(sid)
-        is_travel, pairs = _cached_node_delta(sid, profile)
+        entry = node_tbl.get(sid)
+        if entry is None:
+            entry = _cached_node_delta(sid, profile)
+            node_tbl[sid] = entry
+        is_travel, pairs = entry
         if is_travel:
             attr_pick = str(state.travel_map.get(sid, "dex")).lower()
             if attr_pick in ("str", "dex", "int"):
@@ -609,7 +622,12 @@ def _aggregate_ws_tree_stats(
             totals[k] = totals.get(k, 0.0) + v
 
     if state.anoint_node and str(state.anoint_node) not in seen:
-        _, pairs = _cached_node_delta(str(state.anoint_node), profile)
+        an_sid = str(state.anoint_node)
+        an_entry = node_tbl.get(an_sid)
+        if an_entry is None:
+            an_entry = _cached_node_delta(an_sid, profile)
+            node_tbl[an_sid] = an_entry
+        _, pairs = an_entry
         for k, v in pairs:
             totals[k] = totals.get(k, 0.0) + v
 
@@ -2092,11 +2110,36 @@ def simulate_timeline(
         # DW Cyclone hits separately with both weapons (2 hits per cycle at 35% less AS)
         n_hits_this_step = 2 if (a_spec.name == "Cyclone" and stats.loadout.is_dual_wield) else 1
         cycle_dmg = hit.total_post_mit * n_hits_this_step * frac
-        if a_spec.name == "Whirling Blades":
+        if a_spec.name == "Shadow Assault":
+            # Priority-1 `Shadow_Assault.txt:25-77`: 3-strike combo (1st & 3rd hit separately with both weapons
+            # while DW -> avg 5/3 hits/strike) + Shade Dash every 3rd strike (128-281% AD, both weapons hit while DW).
+            sd_lo = float(a_spec.special_flags.get("shade_dash_ad_lo", 128.0))
+            sd_hi = float(a_spec.special_flags.get("shade_dash_ad_hi", 281.0))
+            t_lv = max(0.0, min(1.0, (active_eq.gem_lv - a_spec.min_level) / max(1.0, 20.0 - a_spec.min_level)))
+            sd_ad = sd_lo + (sd_hi - sd_lo) * t_lv
+            base_ad = max(1.0, a_spec.row_at(active_eq.gem_lv).ad_pct)
+            if stats.loadout.is_dual_wield:
+                # Over 3 strikes: (2+1+2) base hits + 2 Shade Dash hits -> ((5/3) + (2/3)*(sd_ad/base_ad)) per strike
+                sa_mult = (5.0 / 3.0) + (2.0 / 3.0) * (sd_ad / base_ad)
+            else:
+                # Over 3 strikes: 3 base hits + 1 Shade Dash hit -> (1 + (1/3)*(sd_ad/base_ad)) per strike
+                sa_mult = 1.0 + (1.0 / 3.0) * (sd_ad / base_ad)
+            cycle_dmg *= sa_mult
+            if context != "boss":
+                cycle_dmg *= 2.5
+        elif a_spec.name == "Whirling Blades":
             overlap = float(a_spec.special_flags.get("boss_overlap_hits", 2.0)) if context == "boss" else 3.0
             cycle_dmg *= overlap
         elif context != "boss":
             cycle_dmg *= 2.5 if a_spec.is_area else 1.5
+            # Priority-1 `Blade_of_Night.txt:23` + `Duplicity.txt:39`: Grasp of Darkness explosion on kill
+            if a_spec.name == "Blade of Night":
+                g_lo = float(a_spec.special_flags.get("grasp_explosion_ad_lo", 48.0))
+                g_hi = float(a_spec.special_flags.get("grasp_explosion_ad_hi", 102.0))
+                t_lv = max(0.0, min(1.0, (active_eq.gem_lv - a_spec.min_level) / max(1.0, 20.0 - a_spec.min_level)))
+                g_ad = g_lo + (g_hi - g_lo) * t_lv
+                base_ad = max(1.0, a_spec.row_at(active_eq.gem_lv).ad_pct)
+                cycle_dmg += hit.total_post_mit * (g_ad / base_ad) * 1.5 * frac
 
         if new_impales > 0 and hit.pre_phys > 0.0:
             stored = 0.30 * hit.pre_phys * impale_mag
@@ -2674,19 +2717,49 @@ def _estimate_pob2_total_ehp(
 def evaluate_build_state(state: BuildState) -> SimResult:
     """Evaluate ANY stage of ANY build through ONE unified Priority-1 PoE2 1.0+ engine."""
     ws1 = resolve_character_stats(state, weapon_set=1)
-    ws2 = resolve_character_stats(state, weapon_set=2)
+    ws2_same_as_ws1 = (
+        state.ws1_nodes == state.ws2_nodes
+        and "Weapon2" not in state.items
+        and "Offhand2" not in state.items
+        and state.asc_choices.get("ws1_mastery") == state.asc_choices.get("ws2_mastery")
+        and all(
+            (1 in eq.weapon_sets) == (2 in eq.weapon_sets)
+            for eq in state.skills
+            if eq.enabled and (cat.load_skill_spec(eq.name).is_persistent or eq.role in ("spirit", "herald", "banner"))
+        )
+    )
+    ws2 = replace(ws1, weapon_set=2) if ws2_same_as_ws1 else resolve_character_stats(state, weapon_set=2)
+
     has_ws3 = ws1.has_manifold_master or bool(state.ws3_nodes) or "Weapon3" in state.items or "Offhand3" in state.items
-    ws3 = resolve_character_stats(state, weapon_set=3) if has_ws3 else None
+    ws3_same_as_ws1 = (
+        has_ws3
+        and not state.ws3_nodes
+        and not state.ws1_nodes
+        and "Weapon3" not in state.items
+        and "Offhand3" not in state.items
+        and state.asc_choices.get("ws3_mastery") == state.asc_choices.get("ws1_mastery")
+        and all(
+            (1 in eq.weapon_sets) == (3 in eq.weapon_sets)
+            for eq in state.skills
+            if eq.enabled and (cat.load_skill_spec(eq.name).is_persistent or eq.role in ("spirit", "herald", "banner"))
+        )
+    )
+    if not has_ws3:
+        ws3 = None
+    elif ws3_same_as_ws1:
+        ws3 = replace(ws1, weapon_set=3)
+    else:
+        ws3 = resolve_character_stats(state, weapon_set=3)
 
     boss_rep, boss_hit = simulate_timeline(state, ws2, "boss", ws3_stats=ws3)
     clear_rep, clear_hit = simulate_timeline(state, ws1, "clear", ws3_stats=ws3)
     exp_rep, _ = simulate_timeline(state, ws1, "expedition", ws3_stats=ws3)
 
     def_ws1 = _compute_defense_for_ws(state, ws1)
-    def_ws2 = _compute_defense_for_ws(state, ws2)
+    def_ws2 = def_ws1 if ws2_same_as_ws1 else _compute_defense_for_ws(state, ws2)
     spirit_ws1 = _compute_spirit_for_ws(state, ws1)
-    spirit_ws2 = _compute_spirit_for_ws(state, ws2)
-    spirit_ws3 = _compute_spirit_for_ws(state, ws3) if ws3 is not None else None
+    spirit_ws2 = spirit_ws1 if ws2_same_as_ws1 else _compute_spirit_for_ws(state, ws2)
+    spirit_ws3 = (spirit_ws1 if ws3_same_as_ws1 else _compute_spirit_for_ws(state, ws3)) if ws3 is not None else None
 
     violations: list[str] = []
 
@@ -2777,6 +2850,20 @@ def evaluate_build_state(state: BuildState) -> SimResult:
                     violations.append(
                         f"{eq.name} on WS{ws_id} requires {sp.weapon_classes_required}, equipped {wst.weapon_classes}"
                     )
+        if sp.special_flags.get("requires_dual_wield"):
+            for ws_id in eq.weapon_sets:
+                wst = ws_map.get(ws_id)
+                if wst is None:
+                    continue
+                off_slot = f"Offhand{ws_id}"
+                off_it = state.items.get(off_slot)
+                has_shield = off_it is not None and cat.get_base_def(off_it.base_name).item_class in (
+                    "Bucklers",
+                    "Shields",
+                )
+                allow_shield = bool(sp.special_flags.get("allows_parrying_shield"))
+                if not wst.loadout.is_dual_wield and not (allow_shield and has_shield):
+                    violations.append(f"{eq.name} on WS{ws_id} requires Dual Wielding")
         for sn in eq.supports:
             se = cat.get_support_effect(sn)
             if se.is_lineage and not state.stage.allow_lineage:
