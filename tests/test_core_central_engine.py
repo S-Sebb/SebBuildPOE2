@@ -374,3 +374,38 @@ def test_audit_stage_optimality_splits_ws1_ws2_and_never_falsely_certifies():
         support_audit_complete=False,
     )
     assert aud_trunc.is_provably_local_optimum is False
+
+
+def test_core_shared_spirit_mechanics_wind_dancer_ghost_dance_and_supports():
+    """Shared Priority-1 Wind Dancer Markov stages, Ghost Dance ES regen, and persistent Spirit support tables."""
+    import pytest
+
+    from sebbuild_poe2.core import mechanics as M
+
+    # Wind Dancer (`Wind_Dancer.txt:21-25,237`): 1.44s (Lv4) -> 1.12s (Lv20); resets all stages on hit
+    assert M.wind_dancer_stage_interval_s(4) == pytest.approx(1.44)
+    assert M.wind_dancer_stage_interval_s(10) == pytest.approx(1.32)
+    assert M.wind_dancer_stage_interval_s(20) == pytest.approx(1.12)
+    # Zero evasion under 1 hit/s cannot sustain 3 stages (must be strictly < 1.30x, around ~1.09x)
+    wd_low = M.wind_dancer_expected_evasion_mult(1350.0, 1200.0, gem_lv=10, incoming_attack_rate_s=1.0)
+    wd_high = M.wind_dancer_expected_evasion_mult(25000.0, 1200.0, gem_lv=20, incoming_attack_rate_s=1.0)
+    assert 1.05 < wd_low < 1.18
+    assert wd_low < wd_high < 1.30
+
+    # Ghost Dance (`Ghost_Dance.txt:14-19`): 2% EV as ES regen/s while a Shroud was lost Recently (4s window)
+    assert M.ghost_dance_shroud_interval_s(4) == pytest.approx(11.7)
+    assert M.ghost_dance_shroud_interval_s(20) == pytest.approx(10.1)
+    gd_regen = M.ghost_dance_es_regen_s(10000.0, 1200.0, gem_lv=20, incoming_attack_rate_s=1.0)
+    assert 0.0 < gd_regen <= 200.0 * (4.0 / 10.1) + 1e-6
+
+    # Priority-1 persistent Spirit supports exact values
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Clarity I"]["mana_regen_inc_pct"] == 30.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Clarity II"]["mana_regen_inc_pct"] == 50.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Vitality I"]["life_regen_pct_s"] == 1.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Vitality II"]["life_regen_pct_s"] == 2.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Cannibalism I"]["life_on_kill_pct"] == 2.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Cannibalism II"]["life_on_kill_pct"] == 3.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Herbalism I"]["life_flask_rec_inc_pct"] == 30.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Herbalism II"]["life_flask_rec_inc_pct"] == 50.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Precision I"]["accuracy_inc_pct"] == 30.0
+    assert M.PERSISTENT_SPIRIT_SUPPORT_EFFECTS["Precision II"]["accuracy_inc_pct"] == 50.0

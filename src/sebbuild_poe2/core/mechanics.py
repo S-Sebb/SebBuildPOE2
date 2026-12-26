@@ -2066,3 +2066,103 @@ def resolve_damage_pipeline(
         gained_min=gained_min,
         gained_max=gained_max,
     )
+
+
+# ===========================================================================
+# 14. Shared Persistent Spirit Buffs & Supports (Priority-1 PoE2 1.0+ Datamine)
+# ===========================================================================
+
+#: Exact Priority-1 PoE2 1.0+ persistent Spirit support effects (`data/poe2db_1.0/{Clarity,Vitality,Cannibalism,Herbalism,Precision}_{I,II}.txt`).
+PERSISTENT_SPIRIT_SUPPORT_EFFECTS: dict[str, dict[str, float]] = {
+    "Clarity I": {"spirit": 10.0, "mana_regen_inc_pct": 30.0},
+    "Clarity II": {"spirit": 20.0, "mana_regen_inc_pct": 50.0},
+    "Vitality I": {"spirit": 20.0, "life_regen_pct_s": 1.0},
+    "Vitality II": {"spirit": 40.0, "life_regen_pct_s": 2.0},
+    "Cannibalism I": {"spirit": 15.0, "life_on_kill_pct": 2.0},
+    "Cannibalism II": {"spirit": 30.0, "life_on_kill_pct": 3.0},
+    "Herbalism I": {"spirit": 15.0, "life_flask_rec_inc_pct": 30.0},
+    "Herbalism II": {"spirit": 30.0, "life_flask_rec_inc_pct": 50.0},
+    "Precision I": {"spirit": 10.0, "accuracy_inc_pct": 30.0},
+    "Precision II": {"spirit": 20.0, "accuracy_inc_pct": 50.0},
+}
+
+
+def wind_dancer_stage_interval_s(gem_lv: int) -> float:
+    """PoE2 1.0+ Wind Dancer stage gain interval: `1.44s` (Lv4) -> `1.12s` (Lv20) (`Wind_Dancer.txt:23,237`)."""
+    lv = max(4, min(20, int(gem_lv)))
+    return round(1.52 - 0.02 * lv, 4)
+
+
+def wind_dancer_expected_stages(
+    base_evasion: float,
+    monster_accuracy: float,
+    *,
+    gem_lv: int = 20,
+    incoming_attack_rate_s: float = 1.0,
+) -> float:
+    """Exact 4-state continuous-time Markov steady-state stages for PoE2 1.0+ Wind Dancer.
+
+    Priority-1 `Wind_Dancer.txt:21-25,237`: 3 maximum stages, +10% more Evasion Rating per stage,
+    gain 1 stage every `(1.52 - 0.02 * lv)` s (Lv4..20), lose ALL stages when hit by an enemy.
+    """
+    if incoming_attack_rate_s <= 0.0:
+        return 3.0
+    g = 1.0 / max(0.5, wind_dancer_stage_interval_s(gem_lv))
+    h = []
+    for k in range(4):
+        ev_k = max(0.0, float(base_evasion)) * (1.0 + 0.10 * k)
+        p_ev = min(0.95, float(player_evade_chance(ev_k, monster_accuracy))) if ev_k > 0.0 else 0.0
+        h.append(incoming_attack_rate_s * (1.0 - p_ev))
+    pi0 = 1.0
+    pi1 = pi0 * g / (g + h[1])
+    pi2 = pi1 * g / (g + h[2])
+    pi3 = pi2 * g / max(1e-6, h[3])
+    return (pi1 + 2.0 * pi2 + 3.0 * pi3) / (pi0 + pi1 + pi2 + pi3)
+
+
+def wind_dancer_expected_evasion_mult(
+    base_evasion: float,
+    monster_accuracy: float,
+    *,
+    gem_lv: int = 20,
+    incoming_attack_rate_s: float = 1.0,
+) -> float:
+    """Expected `1 + 0.10 * E[stages]` Evasion multiplier for Wind Dancer (`Wind_Dancer.txt:21-25`)."""
+    return 1.0 + 0.10 * wind_dancer_expected_stages(
+        base_evasion,
+        monster_accuracy,
+        gem_lv=gem_lv,
+        incoming_attack_rate_s=incoming_attack_rate_s,
+    )
+
+
+def ghost_dance_shroud_interval_s(gem_lv: int) -> float:
+    """PoE2 1.0+ Ghost Dance shroud gain interval: `11.7s` (Lv4) -> `10.1s` (Lv20) (`Ghost_Dance.txt:14`)."""
+    lv = max(4, min(20, int(gem_lv)))
+    return round(12.1 - 0.1 * lv, 4)
+
+
+def ghost_dance_es_regen_s(
+    evasion: float,
+    monster_accuracy: float,
+    *,
+    gem_lv: int = 20,
+    incoming_attack_rate_s: float = 1.0,
+) -> float:
+    """Expected steady-state ES regeneration/s from PoE2 1.0+ Ghost Dance (`Ghost_Dance.txt:14-19`).
+
+    Priority-1 `Ghost_Dance.txt:14-19`: Gain a Ghost Shroud every `11.7..10.1s` (max 3), lose a Shroud
+    when hit, and regenerate Energy Shield equal to `2%` of Evasion Rating per second for 4.0s
+    ("Recently") after losing a Shroud. Steady-state Shroud consumption rate is bounded by both
+    the Shroud gain rate `1 / interval_s` and incoming un-evaded hit rate `r_hit`, giving
+    expected "Recently" (4.0s) uptime `min(1.0, 4.0 * min(r_hit, 1 / interval_s))`.
+    """
+    ev = max(0.0, float(evasion))
+    if ev <= 0.0 or incoming_attack_rate_s <= 0.0:
+        return 0.0
+    p_ev = min(0.95, float(player_evade_chance(ev, monster_accuracy)))
+    r_hit = incoming_attack_rate_s * (1.0 - p_ev)
+    r_gain = 1.0 / max(1.0, ghost_dance_shroud_interval_s(gem_lv))
+    r_consume = min(r_hit, r_gain)
+    recent_uptime = min(1.0, 4.0 * r_consume)
+    return 0.02 * ev * recent_uptime
