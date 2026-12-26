@@ -2591,6 +2591,85 @@ _TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
 )
 
 
+def _estimate_pob2_total_ehp(
+    dsum: sc.DefenseSummary,
+    stats: ResolvedWeaponSetStats,
+    *,
+    is_campaign: bool,
+) -> float:
+    """Calibrated PoB2 v0.26.0 TotalEHP estimator matching Priority-2 ``CalcDefence.lua`` + ``ConfigOptions.lua``.
+
+    Models PoB2's default Average-luck Pinnacle Boss incoming hit mix (`Data.lua:307-308`, `ConfigOptions.lua:2130-2139`):
+      - 5-type hit: Physical/Fire/Cold/Lightning = `D`, Chaos = `D / 2.5` (`total_in = 4.4 * D`), `3%` Ele Pen on Pinnacle
+      - `Average` hit category: Attack Evasion applies to Melee + Projectile (2/4 categories -> `0.5 * evade_chance`
+        unless Acrobatics is allocated) (`CalcDefence.lua:3366`)
+      - Energy Shield takes 2x damage from Chaos (`CalcDefence.lua:3179`) unless Chaos Inoculation
+      - Enemy crit multiplier (`5%` crit chance * `30%` crit damage bonus scaled by `(1 - ev_avg)`)
+      - Deflection (`deflect_chance * 0.40`) and Block (`block_chance`, capped at 75%)
+    """
+    base_d = 965.0 if not is_campaign else max(50.0, 12.0 * dsum.level)
+    d_chaos = round(base_d / 2.5)
+    total_in = 4.0 * base_d + d_chaos
+    ele_pen = 0.0 if is_campaign else 3.0  # `data.misc.pinnacleBossPen = 15 / 5 = 3`
+
+    ev_avg = dsum.evade_chance * 0.5
+    crit_eff = 1.0 + 0.05 * (1.0 - ev_avg) * 0.30
+
+    def _ar_dr(arm: float, dmg: float) -> float:
+        if arm <= 0.0 or dmg <= 0.0:
+            return 0.0
+        return min(0.90, arm / (arm + 10.0 * dmg))
+
+    p_to_fire = min(
+        1.0, max(0.0, (stats.loadout.phys_taken_as_fire_pct + stats.gear_stats.get("phys_taken_as_fire", 0.0)) / 100.0)
+    )
+    p_to_chaos = 0.20 if stats.chayulas_gift else 0.0
+    if p_to_fire + p_to_chaos > 1.0:
+        scale = 1.0 / (p_to_fire + p_to_chaos)
+        p_to_fire *= scale
+        p_to_chaos *= scale
+    p_rem = max(0.0, 1.0 - p_to_fire - p_to_chaos)
+
+    ele_arm = dsum.armour * max(0.0, dsum.armour_applies_to_ele_pct) / 100.0
+    phys_arm = dsum.effective_armour_for_phys
+
+    f_mult = max(0.0, 1.0 - (dsum.net_fire_res_pct - ele_pen) / 100.0)
+    c_mult = max(0.0, 1.0 - (dsum.net_cold_res_pct - ele_pen) / 100.0)
+    l_mult = max(0.0, 1.0 - (dsum.net_light_res_pct - ele_pen) / 100.0)
+    ch_mult = 0.0 if stats.chaos_inoculation else max(0.0, 1.0 - dsum.net_chaos_res_pct / 100.0)
+
+    p_raw = base_d * crit_eff
+    p_phys = p_raw * p_rem
+    p_fire = p_raw * p_to_fire
+    p_ch = p_raw * p_to_chaos
+    taken_phys = p_phys * (1.0 - _ar_dr(phys_arm, p_phys))
+    taken_fire = (
+        p_fire * (1.0 - _ar_dr(ele_arm, p_fire)) * f_mult
+        + (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * f_mult
+    )
+    taken_cold = (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * c_mult
+    taken_light = (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * l_mult
+    taken_chaos = (d_chaos * crit_eff + p_ch) * ch_mult
+
+    # Block (from shield/buckler/tree, capped at 75%) and Deflection (`0.40` DR)
+    raw_block = min(75.0, max(0.0, stats.tree_stats.get("block_pct", 0.0) + stats.gear_stats.get("block_pct", 0.0)))
+    block_c = raw_block / 100.0
+    mit_mult = max(0.05, (1.0 - block_c) * (1.0 - dsum.deflect_chance * mech.BASE_DEFLECT_DR))
+
+    non_ch = (taken_phys + taken_fire + taken_cold + taken_light) * mit_mult
+    ch_hit = taken_chaos * mit_mult
+
+    es_pool = max(0.0, dsum.energy_shield)
+    life_pool = 1.0 if stats.chaos_inoculation else max(1.0, dsum.mom_effective_life)
+    es_rate = non_ch + (0.0 if stats.chaos_inoculation else 2.0 * ch_hit)
+    life_rate = non_ch + ch_hit
+    if es_pool > 0.0 and es_rate > 1e-9:
+        hits_to_die = (es_pool / es_rate) + (life_pool / max(1e-9, life_rate))
+    else:
+        hits_to_die = life_pool / max(1e-9, life_rate)
+    return float(hits_to_die * total_in / max(0.05, 1.0 - ev_avg))
+
+
 def evaluate_build_state(state: BuildState) -> SimResult:
     """Evaluate ANY stage of ANY build through ONE unified Priority-1 PoE2 1.0+ engine."""
     ws1 = resolve_character_stats(state, weapon_set=1)
@@ -2792,8 +2871,10 @@ def evaluate_build_state(state: BuildState) -> SimResult:
             f"Expedition self-life drain unsustainable (min_self_life_pct={exp_rep.min_self_life_pct:.2%})"
         )
 
-    # 9. Late/Chase 75% Ele Res & Estimated PoB EHP floors
-    pob_ehp_est = min(def_ws1.phys_ehp, def_ws1.ele_ehp, def_ws2.phys_ehp, def_ws2.ele_ehp)
+    # 9. Late/Chase 75% Ele Res & Calibrated PoB2 TotalEHP floors (conservative match to live PoB2 v0.26.0!)
+    pob_ehp_ws1 = _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=state.stage.is_campaign)
+    pob_ehp_ws2 = _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=state.stage.is_campaign)
+    pob_ehp_est = min(pob_ehp_ws1, pob_ehp_ws2)
     if state.stage.require_ele_res_cap:
         for label, dsum in (("WS1", def_ws1), ("WS2", def_ws2)):
             for rname, rval in (

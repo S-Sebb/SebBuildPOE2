@@ -78,6 +78,7 @@ class _StagePlan:
 class _PackPlan:
     expected_main_socket_group: int
     config_set_count: int
+    expected_stage_count: int
     stages: tuple[_StagePlan, ...]
 
 
@@ -210,14 +211,15 @@ if not build or not build.targetVersion then
     failValidation("PoB2 build failed to initialize targetVersion")
 end
 
-if #build.treeTab.specList ~= 10 then
-    failValidation("Expected 10 passive specs in PoB2, got " .. tostring(#build.treeTab.specList))
+local expectedStageCount = tonumber(plan.expectedStageCount) or 10
+if #build.treeTab.specList ~= expectedStageCount then
+    failValidation("Expected " .. tostring(expectedStageCount) .. " passive specs in PoB2, got " .. tostring(#build.treeTab.specList))
 end
-if #build.itemsTab.itemSetOrderList ~= 10 then
-    failValidation("Expected 10 item sets in PoB2, got " .. tostring(#build.itemsTab.itemSetOrderList))
+if #build.itemsTab.itemSetOrderList ~= expectedStageCount then
+    failValidation("Expected " .. tostring(expectedStageCount) .. " item sets in PoB2, got " .. tostring(#build.itemsTab.itemSetOrderList))
 end
-if #build.skillsTab.skillSetOrderList ~= 10 then
-    failValidation("Expected 10 skill sets in PoB2, got " .. tostring(#build.skillsTab.skillSetOrderList))
+if #build.skillsTab.skillSetOrderList ~= expectedStageCount then
+    failValidation("Expected " .. tostring(expectedStageCount) .. " skill sets in PoB2, got " .. tostring(#build.skillsTab.skillSetOrderList))
 end
 local expectedCfgCount = tonumber(plan.configSetCount)
 if expectedCfgCount and #build.configTab.configSetOrderList ~= expectedCfgCount then
@@ -490,10 +492,23 @@ for _, st in ipairs(plan.stages) do
         failValidation(tier .. ": PoB2 returned invalid/nonfinite TotalEHP=" .. tostring(totalEHP))
     end
 
+    local resolvedWs = tonumber(env.weaponSet) or 1
+    local expectedWs = tonumber(plan.expectedWeaponSet)
+    if expectedWs and resolvedWs ~= expectedWs then
+        failValidation(
+            tier .. ": PoB2 resolved weaponSet=" .. tostring(resolvedWs)
+            .. " ~= expectedWeaponSet=" .. tostring(expectedWs)
+        )
+    end
+    local activeItemSet = build.itemsTab.itemSets and build.itemsTab.itemSets[itemSetId]
+    local useSecondWs = (activeItemSet and activeItemSet.useSecondWeaponSet == true) or false
+
     results[tier] = {
         totalEHPExact = string.format("%.17g", totalEHP),
         level = build.characterLevel,
         mainSocketGroup = env.mainSocketGroup,
+        weaponSet = resolvedWs,
+        useSecondWeaponSet = useSecondWs,
         enemyIsBoss = envCfg.enemyIsBoss,
         ehpUnluckyWorstOf = envCfg.EHPUnluckyWorstOf or 1,
         resistancePenalty = envCfg.resistancePenalty,
@@ -683,7 +698,7 @@ def _validate_config_container(container: ET.Element, label: str) -> set[str]:
     return quest_inputs
 
 
-def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
+def _parse_and_validate_xml(xml_text: str, *, allow_partial_pack: bool = False) -> _PackPlan:
     if not isinstance(xml_text, str) or not xml_text.strip():
         raise ValueError("PoB2 XML text must be a non-empty string")
 
@@ -754,12 +769,21 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
     specs = tree_el.findall("Spec")
     item_sets = items_el.findall("ItemSet")
     skill_sets = skills_el.findall("SkillSet")
-    if len(specs) != _EXPECTED_STAGE_COUNT:
-        raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <Spec> stages, found {len(specs)}")
-    if len(item_sets) != _EXPECTED_STAGE_COUNT:
-        raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <ItemSet> stages, found {len(item_sets)}")
-    if len(skill_sets) != _EXPECTED_STAGE_COUNT:
-        raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <SkillSet> stages, found {len(skill_sets)}")
+    stage_count = len(specs)
+    if allow_partial_pack:
+        if stage_count < 1:
+            raise ValueError("Expected at least 1 <Spec> stage, found 0")
+        if len(item_sets) != stage_count:
+            raise ValueError(f"Expected {stage_count} <ItemSet> stages, found {len(item_sets)}")
+        if len(skill_sets) != stage_count:
+            raise ValueError(f"Expected {stage_count} <SkillSet> stages, found {len(skill_sets)}")
+    else:
+        if len(specs) != _EXPECTED_STAGE_COUNT:
+            raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <Spec> stages, found {len(specs)}")
+        if len(item_sets) != _EXPECTED_STAGE_COUNT:
+            raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <ItemSet> stages, found {len(item_sets)}")
+        if len(skill_sets) != _EXPECTED_STAGE_COUNT:
+            raise ValueError(f"Expected {_EXPECTED_STAGE_COUNT} <SkillSet> stages, found {len(skill_sets)}")
 
     if items_el.findall("Slot"):
         raise ValueError("Mixed <Items> form is forbidden: direct <Slot> siblings alongside <ItemSet>")
@@ -787,7 +811,7 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
             tree_el.attrib.get("activeSpec"),
             "Tree/@activeSpec",
             min_value=1,
-            max_value=_EXPECTED_STAGE_COUNT,
+            max_value=stage_count,
         )
 
     active_item_pos: int | None = None
@@ -834,13 +858,27 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
             f"cannot honor exported mainSocketGroup={exported_main_group}"
         )
 
+    # Determine target stages to measure:
+    # Full 10-stage pack -> Late (9) and Chase (10); partial pack -> any stage titled Late/Chase!
+    if allow_partial_pack and stage_count != _EXPECTED_STAGE_COUNT:
+        target_stages_list: list[tuple[str, int]] = []
+        for idx, sp_el in enumerate(specs, start=1):
+            t_low = (sp_el.attrib.get("title") or "").strip().lower()
+            if "late" in t_low:
+                target_stages_list.append(("late", idx))
+            elif "chase" in t_low:
+                target_stages_list.append(("chase", idx))
+        target_stages: tuple[tuple[str, int], ...] = tuple(target_stages_list)
+    else:
+        target_stages = _TARGET_STAGES
+
     # Validate <Config> (rejecting mixed ConfigSet + sibling forms) and map target stages to ConfigSets
-    # using PoB2's exact named-loadout resolution (Build.lua:936-942) for 10-ConfigSet packs.
+    # using PoB2's exact named-loadout resolution (Build.lua:936-942) for multi-ConfigSet packs.
     stage_config_ids: dict[int, int] = {}
     stage_quest_inputs: dict[int, set[str]] = {}
     config_set_count = 1
     if config_el is None:
-        for _, stage_idx in _TARGET_STAGES:
+        for _, stage_idx in target_stages:
             stage_config_ids[stage_idx] = 1
             stage_quest_inputs[stage_idx] = set()
     else:
@@ -857,7 +895,7 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
 
         if not config_sets:
             q_inputs = _validate_config_container(config_el, "Config")
-            for _, stage_idx in _TARGET_STAGES:
+            for _, stage_idx in target_stages:
                 stage_config_ids[stage_idx] = 1
                 stage_quest_inputs[stage_idx] = set(q_inputs)
         elif len(config_sets) == 1:
@@ -871,11 +909,11 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
                 if active_cid != cid:
                     raise ValueError(f"Config/@activeConfigSet={active_cid} does not match ConfigSet/@id={cid}")
             q_inputs = _validate_config_container(config_sets[0], f"ConfigSet(id={cid})")
-            for _, stage_idx in _TARGET_STAGES:
+            for _, stage_idx in target_stages:
                 stage_config_ids[stage_idx] = cid
                 stage_quest_inputs[stage_idx] = set(q_inputs)
-        elif len(config_sets) == _EXPECTED_STAGE_COUNT:
-            config_set_count = _EXPECTED_STAGE_COUNT
+        elif len(config_sets) == stage_count:
+            config_set_count = stage_count
             cfg_ids: list[int] = []
             title_to_cfg: dict[str, tuple[int, set[str]]] = {}
             for idx, cset in enumerate(config_sets, start=1):
@@ -885,9 +923,11 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
                 cfg_ids.append(cid)
                 ctitle = (cset.attrib.get("title") or "").strip()
                 if not ctitle:
-                    raise ValueError(f"ConfigSet[{idx}] (id={cid}) in 10-ConfigSet pack is missing required title")
+                    raise ValueError(
+                        f"ConfigSet[{idx}] (id={cid}) in {stage_count}-ConfigSet pack is missing required title"
+                    )
                 if ctitle in title_to_cfg:
-                    raise ValueError(f"Duplicate ConfigSet title {ctitle!r} in 10-ConfigSet pack")
+                    raise ValueError(f"Duplicate ConfigSet title {ctitle!r} in {stage_count}-ConfigSet pack")
                 q_inputs = _validate_config_container(cset, f"ConfigSet(title={ctitle!r}, id={cid})")
                 title_to_cfg[ctitle] = (cid, q_inputs)
 
@@ -905,21 +945,21 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
                         f"named ConfigSet id={title_to_cfg[active_spec_title][0]} ({active_spec_title!r})"
                     )
 
-            for tier, stage_idx in _TARGET_STAGES:
+            for tier, stage_idx in target_stages:
                 spec_title = (specs[stage_idx - 1].attrib.get("title") or "").strip()
                 matched = title_to_cfg.get(spec_title)
                 if matched is None:
                     raise ValueError(
-                        f"10-ConfigSet pack has no <ConfigSet> matching stage {stage_idx} ({tier}) "
+                        f"{stage_count}-ConfigSet pack has no <ConfigSet> matching stage {stage_idx} ({tier}) "
                         f"title {spec_title!r} (PoB2 Build.lua:936-942 matches ConfigSets by loadout name)"
                     )
                 stage_config_ids[stage_idx], stage_quest_inputs[stage_idx] = matched
         else:
-            raise ValueError(f"Expected 1 or {_EXPECTED_STAGE_COUNT} <ConfigSet> elements, found {len(config_sets)}")
+            raise ValueError(f"Expected 1 or {stage_count} <ConfigSet> elements, found {len(config_sets)}")
 
-    # Validate stage 9 (late) and stage 10 (chase) alignment, levels, and mainSocketGroup.
+    # Validate target stages alignment, levels, and mainSocketGroup.
     stage_plans: list[_StagePlan] = []
-    for tier, stage_idx in _TARGET_STAGES:
+    for tier, stage_idx in target_stages:
         spec_el = specs[stage_idx - 1]
         iset_el = item_sets[stage_idx - 1]
         sset_el = skill_sets[stage_idx - 1]
@@ -972,6 +1012,7 @@ def _parse_and_validate_xml(xml_text: str) -> _PackPlan:
     return _PackPlan(
         expected_main_socket_group=exported_main_group,
         config_set_count=config_set_count,
+        expected_stage_count=stage_count,
         stages=tuple(stage_plans),
     )
 
@@ -1054,15 +1095,16 @@ def _build_lua_env(pob_src: Path) -> dict[str, str]:
     return env
 
 
-def measure_pob_ehp(xml_text: str) -> dict[str, float]:
-    """Measure unrounded PoB2 v0.26.0 ``TotalEHP`` for ``late`` (stage 9) and ``chase`` (stage 10).
-
-    Validates the 10-stage XML pack structure, active selections, exported
-    ``mainSocketGroup``, stage levels, and default Average luck Pinnacle settings
-    without rewriting the XML (preserving literal multiline quest strings), without
-    inflating configuration, and without reading ``<PlayerStat>``.
-    """
-    plan = _parse_and_validate_xml(xml_text)
+def measure_pob_ehp_detailed(
+    xml_text: str,
+    *,
+    expected_weapon_set: int | None = None,
+    allow_partial_pack: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """Measure unrounded PoB2 v0.26.0 ``TotalEHP`` + resolved ``weaponSet`` per target stage."""
+    plan = _parse_and_validate_xml(xml_text, allow_partial_pack=allow_partial_pack)
+    if not plan.stages:
+        return {}
     pob_src, luajit_path = _resolve_pob2_runtime()
     scratch_root = _resolve_scratch_root()
     env = _build_lua_env(pob_src)
@@ -1070,6 +1112,8 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
     plan_payload: dict[str, Any] = {
         "expectedMainSocketGroup": plan.expected_main_socket_group,
         "configSetCount": plan.config_set_count,
+        "expectedStageCount": plan.expected_stage_count,
+        "expectedWeaponSet": int(expected_weapon_set) if expected_weapon_set is not None else None,
         "stages": [
             {
                 "tier": st.tier,
@@ -1141,8 +1185,9 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
         if not isinstance(stages_raw, dict):
             raise Pob2DependencyError("Headless PoB2 runner returned malformed stages payload")
 
-        measured: dict[str, float] = {}
-        for tier, _ in _TARGET_STAGES:
+        detailed: dict[str, dict[str, Any]] = {}
+        for st in plan.stages:
+            tier = st.tier
             entry = stages_raw.get(tier)
             if not isinstance(entry, dict):
                 raise Pob2DependencyError(f"Headless PoB2 runner output missing stage {tier!r}")
@@ -1155,17 +1200,59 @@ def measure_pob_ehp(xml_text: str) -> dict[str, float]:
                 raise Pob2DependencyError(f"Headless PoB2 runner emitted invalid totalEHPExact for {tier!r}") from exc
             if not math.isfinite(ehp_val) or ehp_val <= 0.0:
                 raise ValueError(f"PoB2 returned invalid TotalEHP for {tier!r}: {ehp_val!r}")
-            measured[tier] = ehp_val
+            resolved_ws = int(entry.get("weaponSet") or 1)
+            if expected_weapon_set is not None and resolved_ws != int(expected_weapon_set):
+                raise ValueError(
+                    f"{tier}: PoB2 resolved weaponSet={resolved_ws} != expected_weapon_set={expected_weapon_set}"
+                )
+            detailed[tier] = {
+                "total_ehp": ehp_val,
+                "weapon_set": resolved_ws,
+                "use_second_weapon_set": bool(entry.get("useSecondWeaponSet", False)),
+                "level": int(entry.get("level") or st.level),
+            }
 
-        return measured
+        return detailed
 
 
-def assert_pob_ehp(xml_text: str) -> dict[str, float]:
-    """Measure unrounded PoB2 ``TotalEHP`` for ``late`` and ``chase`` and raise ``ValueError`` if floors fail."""
-    ehp = measure_pob_ehp(xml_text)
+def measure_pob_ehp(
+    xml_text: str,
+    *,
+    expected_weapon_set: int | None = None,
+    allow_partial_pack: bool = False,
+) -> dict[str, float]:
+    """Measure unrounded PoB2 v0.26.0 ``TotalEHP`` for target stages (default: ``late`` and ``chase``)."""
+    detailed = measure_pob_ehp_detailed(
+        xml_text,
+        expected_weapon_set=expected_weapon_set,
+        allow_partial_pack=allow_partial_pack,
+    )
+    return {tier: float(info["total_ehp"]) for tier, info in detailed.items()}
+
+
+def assert_pob_ehp(
+    xml_text: str,
+    *,
+    expected_weapon_set: int | None = None,
+    allow_partial_pack: bool = False,
+) -> dict[str, float]:
+    """Measure unrounded PoB2 ``TotalEHP`` for present Late/Chase stages and raise ``ValueError`` if floors fail."""
+    if expected_weapon_set is None and not allow_partial_pack:
+        ehp = measure_pob_ehp(xml_text)
+    else:
+        ehp = measure_pob_ehp(
+            xml_text,
+            expected_weapon_set=expected_weapon_set,
+            allow_partial_pack=allow_partial_pack,
+        )
 
     failures: list[str] = []
-    for tier, req_desc in (("late", f">= {LATE_EHP_FLOOR:g}"), ("chase", f"> {CHASE_EHP_FLOOR:g}")):
+    tiers_to_check = (
+        tuple((t, f">= {LATE_EHP_FLOOR:g}" if t == "late" else f"> {CHASE_EHP_FLOOR:g}") for t in ehp)
+        if allow_partial_pack
+        else (("late", f">= {LATE_EHP_FLOOR:g}"), ("chase", f"> {CHASE_EHP_FLOOR:g}"))
+    )
+    for tier, req_desc in tiers_to_check:
         if tier not in ehp:
             failures.append(f"{tier}: missing measured TotalEHP (required {req_desc})")
             continue

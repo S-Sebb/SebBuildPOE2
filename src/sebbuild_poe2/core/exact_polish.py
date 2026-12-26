@@ -505,6 +505,7 @@ def audit_stage_optimality(
     allow_lineage: bool = True,
     candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
     forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
+    max_links_by_skill: Mapping[str, int] | None = None,
     audit_passives: bool = True,
     audit_2swap_supports: bool = True,
     top_m_2swap: int | None = None,
@@ -522,6 +523,7 @@ def audit_stage_optimality(
     disc = dict(discrete_choices or {})
     pools_map = {str(k): list(v) for k, v in (candidate_pools_by_skill or {}).items()}
     forb_map = {str(k): list(v) for k, v in (forbidden_supports_by_skill or {}).items()}
+    max_links_map = {str(k): int(v) for k, v in (max_links_by_skill or {}).items()}
 
     base_ev = eval_fn(base_nodes, w1, w2, bars, disc)
     if base_ev is None:
@@ -628,13 +630,14 @@ def audit_stage_optimality(
                     imp_pas.append((u_lbl, v_lbl, float(ev[0]) - base_sc))
         passive_audit_complete = True
 
-    # 2. 100% Exhaustive 1-swap + 2-swap supports on EVERY skill on the bar
+    # 2. 100% Exhaustive 1-swap + support additions + 2-swap supports on EVERY skill on the bar
     imp_sup: list[tuple[str, tuple[str, ...], float]] = []
     checked_s1 = 0
     checked_s2 = 0
     support_audit_complete = True
     for sk, cur_sups in bars.items():
-        if not cur_sups:
+        max_sups_sk = max_links_map.get(sk, len(cur_sups))
+        if not cur_sups and max_sups_sk <= 0:
             continue
         other_sups = [sups for osk, sups in bars.items() if osk != sk]
         pool_sk = sks.datamined_legal_supports(
@@ -650,6 +653,20 @@ def audit_stage_optimality(
         used_lin = frozenset(lk for osk_s in other_sups for s in osk_s if (lk := ss._lineage_key(s)) is not None)
         s1_cands: list[tuple[str, ...]] = []
         seen_s: set[frozenset[str]] = {frozenset(cur_sups)}
+        # 2a. Support additions whenever `len(cur_sups) < max_sups_sk` (including empty bars!)
+        if len(cur_sups) < max_sups_sk:
+            for cand_g in pool_sk:
+                if cand_g in cur_set_s:
+                    continue
+                trial = [*cur_sups, cand_g]
+                fs = frozenset(trial)
+                if fs in seen_s:
+                    continue
+                if not ss._is_combo_legal(sk, trial, used_lineage_elsewhere=used_lin):
+                    continue
+                seen_s.add(fs)
+                s1_cands.append(tuple(trial))
+        # 2b. 1-for-1 support replacements
         for idx in range(len(cur_sups)):
             for cand_g in pool_sk:
                 if cand_g in cur_set_s:

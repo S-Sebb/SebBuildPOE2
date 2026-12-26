@@ -175,6 +175,22 @@ def main(argv: list[str] | None = None) -> int:
 
         targets = ["monk_dagger", "maa_sword"] if args.target == "all" else [args.target]
         stage_list = [s.strip() for s in args.stages.split(",") if s.strip()] if args.stages else None
+
+        # CLI Safety: NEVER overwrite live builds/ or upload to poe.ninja when --fast is passed!
+        if args.fast and not args.audit_only:
+            if args.output_dir is None:
+                print(
+                    "Error: --fast requires an explicit --output-dir so live builds/ are never overwritten.",
+                    file=sys.stderr,
+                )
+                return 2
+            if not args.no_upload:
+                print(
+                    "Error: --fast builds cannot be uploaded to poe.ninja (pass --no-upload).",
+                    file=sys.stderr,
+                )
+                return 2
+
         cfg = OptimizerConfig.fast() if args.fast else OptimizerConfig.full()
         all_ok = True
         for bid in targets:
@@ -205,10 +221,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 results = optimize_build(spec, stages=stage_list, config=cfg)
                 results.save_json(res_path)
+                # Always export OFFLINE first and run 4-pillar audit BEFORE any poe.ninja upload!
                 exp_summary = export_unified_build(
                     results,
                     output_dir=out_dir,
-                    upload=not args.no_upload,
+                    upload=False,
                     verify_pob_ehp=not args.skip_pob_ehp,
                 )
                 report = audit_unified_results(
@@ -216,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
                     export_dir=exp_summary.output_dir,
                     stage_docs=exp_summary.stage_docs,
                 )
+                if report.passed and not args.no_upload:
+                    export_unified_build(
+                        results,
+                        output_dir=out_dir,
+                        upload=True,
+                        verify_pob_ehp=False,
+                    )
             print(json.dumps(report.summary, indent=2))
             if not report.passed:
                 all_ok = False

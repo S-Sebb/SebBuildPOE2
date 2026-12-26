@@ -36,42 +36,53 @@ from sebbuild_poe2.unified import (
     MONK_DAGGER_SPEC,
     EquippedSkill,
     OptimizerConfig,
+    StageSpec,
     UnifiedBuildResults,
     audit_unified_results,
     build_stage_build_doc,
     build_stage_rare_item,
+    build_unified_pob2_xml,
     evaluate_build_state,
     export_unified_build,
     make_custom_build_spec,
     optimize_build,
     verify_dual_weapon_set_pob_ehp,
 )
-
-_REP_STAGES = ("act1", "act2", "act6", "early", "late")
+from sebbuild_poe2.unified import catalog as ucat
+from sebbuild_poe2.unified import export as uexp
+from sebbuild_poe2.unified import sim as usim
 
 
 @pytest.fixture(scope="module")
 def monk_results() -> UnifiedBuildResults:
-    return optimize_build(MONK_DAGGER_SPEC, stages=_REP_STAGES, config=OptimizerConfig.fast())
+    return optimize_build(MONK_DAGGER_SPEC, config=OptimizerConfig.fast())
 
 
 @pytest.fixture(scope="module")
 def maa_results() -> UnifiedBuildResults:
-    return optimize_build(MAA_SWORD_SPEC, stages=_REP_STAGES, config=OptimizerConfig.fast())
+    return optimize_build(MAA_SWORD_SPEC, config=OptimizerConfig.fast())
 
 
 @pytest.fixture(scope="module")
-def custom_ranger_results() -> UnifiedBuildResults:
+def custom_ranger_bow_results(tmp_path_factory: pytest.TempPathFactory) -> UnifiedBuildResults:
+    custom_root = tmp_path_factory.mktemp("ranger_bow_custom")
+    custom_stages = (
+        StageSpec(1, "Act 1", "campaign", 16, 15, 0, 16, 1, False, 3, None, False, 0.0, None),
+        StageSpec(7, "Early", "early", 75, 85, 4, 75, 4, False, 5, 2.0, False, 0.0, 10),
+    )
     ranger_spec = make_custom_build_spec(
-        build_id="ranger_1h_sword_test",
-        display_name="Ranger Sword Test",
+        build_id="ranger_bow_custom_test",
+        display_name="Ranger Bow Test",
         class_name="Ranger",
         allowed_ascendancies=("Ranger1", "Ranger3"),
-        allowed_weapon_classes=("One Hand Swords",),
-        dual_wield_allowed=True,
+        allowed_weapon_classes=("Bows",),
+        dual_wield_allowed=False,
         default_armour_archetypes=("ev", "ev_es"),
+        stages=custom_stages,
+        results_path=custom_root / "ranger_bow_results.json",
+        build_dir=custom_root / "builds",
     )
-    return optimize_build(ranger_spec, stages=("act1", "early"), config=OptimizerConfig.fast())
+    return optimize_build(ranger_spec, config=OptimizerConfig.fast())
 
 
 # ---------------------------------------------------------------------------
@@ -177,20 +188,30 @@ def test_unified_optimizer_maa_sword(maa_results: UnifiedBuildResults) -> None:
     _assert_build_results_healthy(maa_results, expect_late=True)
 
 
-def test_unified_optimizer_custom_ranger_spec(custom_ranger_results: UnifiedBuildResults) -> None:
-    _assert_build_results_healthy(custom_ranger_results, expect_late=False)
-    # Also verify a custom Ranger Bow BuildSpec configures cleanly without Monk/MAA assumptions
-    bow_spec = make_custom_build_spec(
-        build_id="ranger_bow_smoke",
-        display_name="Ranger Bow Smoke",
-        class_name="Ranger",
-        allowed_ascendancies=("Ranger1", "Ranger3"),
-        allowed_weapon_classes=("Bows",),
-        dual_wield_allowed=False,
+def test_unified_optimizer_custom_ranger_bow_and_spec_roundtrip(
+    custom_ranger_bow_results: UnifiedBuildResults,
+    tmp_path: Path,
+) -> None:
+    _assert_build_results_healthy(custom_ranger_bow_results, expect_late=False)
+    # Verify Bows.json mod table was used cleanly (zero sword fallback!)
+    w1 = custom_ranger_bow_results.stage("Early").state.items["Weapon1"]
+    assert ucat.get_base_def(w1.base_name).item_class == "Bows"
+    assert all(a.table == "Bows" for a in w1.affixes)
+
+    # Full custom BuildSpec JSON round-trip (WITHOUT passing spec=...) restores custom stages & paths!
+    jpath = tmp_path / "custom_ranger_bow.json"
+    custom_ranger_bow_results.save_json(jpath)
+    reloaded = UnifiedBuildResults.load_json(jpath)
+    assert reloaded.spec.build_id == custom_ranger_bow_results.spec.build_id
+    assert reloaded.spec.allowed_weapon_classes == ("Bows",)
+    assert reloaded.spec.dual_wield_allowed is False
+    assert reloaded.spec.results_path == custom_ranger_bow_results.spec.results_path
+    assert reloaded.spec.build_dir == custom_ranger_bow_results.spec.build_dir
+    assert len(reloaded.spec.stages) == 2
+    assert [s.stage_num for s in reloaded.spec.stages] == [1, 7]
+    assert reloaded.stage("Early").sim.objective == pytest.approx(
+        custom_ranger_bow_results.stage("Early").sim.objective, rel=1e-6
     )
-    assert bow_spec.class_name == "Ranger"
-    assert bow_spec.allowed_weapon_classes == ("Bows",)
-    assert bow_spec.dual_wield_allowed is False
 
 
 # ---------------------------------------------------------------------------
@@ -475,3 +496,207 @@ def test_core_skill_search_fixed_point_kwargs_regression() -> None:
     )
     assert len(res.skill_bars["Viper Strike"]) == 2
     assert res.converged is True
+
+
+# ---------------------------------------------------------------------------
+# 6. Wave 2 PR #128 Review Regression Tests (Items 1-12)
+# ---------------------------------------------------------------------------
+
+
+def test_auditor_adversarial_wave2_review_regressions(
+    monk_results: UnifiedBuildResults,
+    tmp_path: Path,
+) -> None:
+    """Cover nonexistent export_dir, empty .build skills=[], stripped XML items, Act 1 WS>0, HIGH missing support, and respec-bounded swap recheck."""
+    sub_a1 = _clone_single_stage(monk_results, "Act 1")
+    sr_a1 = sub_a1.stage("Act 1")
+
+    # (1) Nonexistent export_dir -> CRITICAL EXPORT_DIR_MISSING
+    rep_missing = audit_unified_results(sub_a1, export_dir=tmp_path / "does_not_exist", recheck_optimality=False)
+    assert rep_missing.passed is False
+    assert any(f.code == "EXPORT_DIR_MISSING" and f.severity == "CRITICAL" for f in rep_missing.findings)
+
+    # (2) Empty .build skills=[] -> CRITICAL BUILD_SKILLS_MISMATCH
+    doc_empty_sk = build_stage_build_doc(sr_a1, pob_url="https://poe.ninja/poe2/pob/local-test")
+    doc_empty_sk["skills"] = []
+    rep_empty_sk = audit_unified_results(sub_a1, stage_docs={1: doc_empty_sk}, recheck_optimality=False)
+    assert rep_empty_sk.passed is False
+    assert any(f.code == "BUILD_SKILLS_MISMATCH" and f.severity == "CRITICAL" for f in rep_empty_sk.findings)
+
+    # (3) Stripped XML <Item> elements -> CRITICAL XML_ITEMS_MISSING
+    xml_ok = build_unified_pob2_xml(sub_a1, validate=True)
+    root_x = ET.fromstring(xml_ok)
+    items_el = root_x.find("./Items")
+    assert items_el is not None
+    for it_el in list(items_el.findall("Item")):
+        items_el.remove(it_el)
+    xml_stripped = ET.tostring(root_x, encoding="unicode")
+    rep_xml = audit_unified_results(sub_a1, pob_xml_text=xml_stripped, recheck_optimality=False)
+    assert rep_xml.passed is False
+    assert any(f.code == "XML_ITEMS_MISSING" and f.severity == "CRITICAL" for f in rep_xml.findings)
+
+    # (4) Act 1 with WS point > 0 -> CRITICAL WS_CAP_EXCEEDED
+    sub_ws = _clone_single_stage(monk_results, "Act 1")
+    sr_ws = sub_ws.stage("Act 1")
+    sr_ws.state.ws1_nodes = (sr_ws.state.shared_nodes[-1],)
+    sr_ws.state.shared_nodes = sr_ws.state.shared_nodes[:-1]
+    rep_ws = audit_unified_results(sub_ws, recheck_optimality=False)
+    assert rep_ws.passed is False
+    assert any(f.code == "WS_CAP_EXCEEDED" and f.severity == "CRITICAL" for f in rep_ws.findings)
+
+    # (5) Missing support on incomplete primary bar -> HIGH UNUSED_GEM_LINK (not MEDIUM!)
+    sub_sup = _clone_single_stage(monk_results, "Early")
+    sr_sup = sub_sup.stage("Early")
+    stripped_skills = []
+    for eq in sr_sup.state.skills:
+        if eq.role == "boss":
+            stripped_skills.append(
+                EquippedSkill(
+                    name=eq.name,
+                    supports=eq.supports[:1],
+                    gem_lv=eq.gem_lv,
+                    quality=eq.quality,
+                    weapon_sets=eq.weapon_sets,
+                    role=eq.role,
+                    enabled=eq.enabled,
+                    is_ascendancy_granted=eq.is_ascendancy_granted,
+                )
+            )
+        else:
+            stripped_skills.append(eq)
+    sr_sup.state.skills = tuple(stripped_skills)
+    sr_sup.sim = evaluate_build_state(sr_sup.state)
+    rep_sup = audit_unified_results(sub_sup, recheck_optimality=False)
+    assert rep_sup.passed is False
+    assert any(f.code == "UNUSED_GEM_LINK" and f.severity == "HIGH" for f in rep_sup.findings)
+
+    # (6) Respec-bounded passive swap recheck: Act 6 -> Early respects max_respec_from_prev cleanly (0 false positives)
+    sr_a6 = monk_results.stage("Act 6")
+    sr_early = monk_results.stage("Early")
+    sub_pair = UnifiedBuildResults(spec=monk_results.spec, stages={6: sr_a6, 7: sr_early})
+    rep_pair = audit_unified_results(sub_pair, recheck_optimality=False)
+    assert rep_pair.passed is True
+
+
+def test_mastery_export_diff_tooltip_non_truncation_and_zh_tw_localization(
+    maa_results: UnifiedBuildResults,
+) -> None:
+    """Verify mastery choice diff changes BOTH XML & .build, 5-affix tooltips aren't truncated, and zh_TW doesn't leak EN."""
+    # (1) Mastery export diff: changing ws1_mastery visibly alters BOTH PoB2 XML AND .build JSON!
+    sub = _clone_single_stage(maa_results, "Late")
+    sr = sub.stage("Late")
+    st1 = copy.copy(sr.state)
+    st1.ascendancy_id = "Duelist1"
+    if usim.NODE_MANIFOLD_MASTER not in st1.asc_nodes:
+        st1.asc_nodes = (*st1.asc_nodes, usim.NODE_MANIFOLD_MASTER)
+    st1.asc_choices = {**st1.asc_choices, "ws1_mastery": usim.NODE_MASTERY_CONVICTION, "ws2_mastery": "18262"}
+
+    st2 = copy.copy(st1)
+    st2.asc_choices = {**st1.asc_choices, "ws1_mastery": "32805", "ws2_mastery": "18262"}
+
+    sr1, sr2 = copy.copy(sr), copy.copy(sr)
+    sr1.state, sr2.state = st1, st2
+    xml1 = build_unified_pob2_xml(UnifiedBuildResults(spec=sub.spec, stages={sr.stage_num: sr1}), validate=False)
+    xml2 = build_unified_pob2_xml(UnifiedBuildResults(spec=sub.spec, stages={sr.stage_num: sr2}), validate=False)
+    assert xml1 != xml2
+    assert usim.NODE_MASTERY_CONVICTION in xml1 and "32805" in xml2
+
+    doc1 = build_stage_build_doc(sr1, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    doc2 = build_stage_build_doc(sr2, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    assert doc1 != doc2
+
+    # (2) 5-affix tooltip non-truncation: Late/Chase rare items must show ALL explicit affixes (not sliced to 4!)
+    ar_base = ucat.legal_armour_bases("BodyArmour1", "ar", 82)[0].base_name
+    late_body = build_stage_rare_item("BodyArmour1", ar_base, MAA_SWORD_SPEC.stage("Late"), "ar")
+    assert len(late_body.all_explicit_lines()) >= 5
+    tip_en = uexp._item_slot_tooltip(late_body, "en")
+    for mod_ln in late_body.all_explicit_lines():
+        assert mod_ln in tip_en, f"Tooltip truncated explicit affix {mod_ln!r}!"
+
+    # (3) zh_TW localization: Herald of Ice -> 冰霜之捷 (NOT 寒冰之捷), Precision I -> 精準 I, Balanced Longsword -> 平衡長劍
+    assert uexp._loc_skill("Herald of Ice", "zh_TW") == "冰霜之捷"
+    assert uexp._loc_support("Precision I", "zh_TW") == "精準 I"
+    assert uexp._loc_support("Backup Plan", "zh_TW") == "備用方案"
+    assert uexp._loc_base("Balanced Longsword", "zh_TW") == "平衡長劍"
+    assert "Master at Arms Sword" not in doc1["name"]
+    for inv in doc1["inventory_slots"]:
+        assert "Balanced Longsword" not in inv["additional_text"]
+        assert "Precision I" not in inv["additional_text"]
+
+
+def test_dual_set_ehp_per_stage_primary_skill_validation_and_cli_safety(
+    monk_results: UnifiedBuildResults,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify dual-set EHP rejects stages without a WS primary attack, checks every stage, and CLI guards --fast & audit-before-upload."""
+    # (1) Dual-set EHP refuses a stage that has NO primary active attack on WS2 (never falls back to War Banner!)
+    sub_bad = _clone_single_stage(monk_results, "Late")
+    sr_bad = sub_bad.stage("Late")
+    sr_bad.state.skills = (
+        EquippedSkill(
+            name="Viper Strike",
+            supports=(),
+            gem_lv=18,
+            quality=20,
+            weapon_sets=frozenset({1}),
+            role="boss",
+            enabled=True,
+        ),
+        EquippedSkill(
+            name="War Banner",
+            supports=(),
+            gem_lv=18,
+            quality=0,
+            weapon_sets=frozenset({1, 2}),
+            role="banner",
+            enabled=True,
+        ),
+    )
+    with pytest.raises(ValueError, match="no primary active Attack/Spell skill is enabled on Weapon Set 2"):
+        verify_dual_weapon_set_pob_ehp(sub_bad, measure_fn=lambda _: {"late": 15000.0})
+
+    # (2) Partial stage pack without Late/Chase returns {} cleanly without crashing
+    sub_camp = _clone_single_stage(monk_results, "Act 1")
+    assert verify_dual_weapon_set_pob_ehp(sub_camp, measure_fn=lambda _: {}) == {}
+
+    # (3) CLI safety: --fast without --output-dir or without --no-upload must abort with exit code 2
+    assert cli.main(["unified", "monk_dagger", "--fast", "--no-upload", "--stages", "act1"]) == 2
+    assert cli.main(["unified", "monk_dagger", "--fast", "--output-dir", str(tmp_path), "--stages", "act1"]) == 2
+
+    # (4) CLI audit-before-upload: if audit fails, export_unified_build(upload=True) is NEVER called!
+    upload_calls: list[bool] = []
+    real_export = uexp.export_unified_build
+
+    def _spy_export(*args, **kwargs):
+        if kwargs.get("upload"):
+            upload_calls.append(True)
+        return real_export(*args, **kwargs)
+
+    from sebbuild_poe2 import unified as unified_pkg
+    from sebbuild_poe2.unified import audit as uaudit
+
+    monkeypatch.setattr(unified_pkg, "export_unified_build", _spy_export)
+    monkeypatch.setattr(
+        unified_pkg,
+        "audit_unified_results",
+        lambda *a, **kw: uaudit.UnifiedAuditReport(
+            passed=False,
+            findings=[uaudit.AuditFinding(1, "CRITICAL", "Act 1", "INJECTED_FAIL", "forced fail")],
+            summary={"passed": False},
+        ),
+    )
+    monkeypatch.setattr(unified_pkg, "optimize_build", lambda *a, **kw: sub_camp)
+    rc_abort = cli.main(
+        [
+            "unified",
+            "monk_dagger",
+            "--skip-pob-ehp",
+            "--stages",
+            "act1",
+            "--output-dir",
+            str(tmp_path / "abort_out"),
+        ]
+    )
+    assert rc_abort == 1
+    assert upload_calls == [], "CLI uploaded to poe.ninja even though 4-pillar audit failed!"

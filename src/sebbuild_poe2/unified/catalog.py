@@ -1494,12 +1494,31 @@ def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> 
         "Daggers": "Daggers",
         "Two Hand Swords": "Two_Hand_Swords",
         "One Hand Swords": "One_Hand_Swords",
+        "Bows": "Bows",
+        "Quarterstaves": "Quarterstaves",
+        "Two Hand Maces": "Two_Hand_Maces",
+        "One Hand Maces": "One_Hand_Maces",
+        "Two Hand Axes": "Two_Hand_Axes",
+        "One Hand Axes": "One_Hand_Axes",
+        "Spears": "Spears",
+        "Crossbows": "Crossbows",
+        "Claws": "Claws",
+        "Flails": "Flails",
+        "Wands": "Wands",
+        "Staves": "Staves",
+        "Sceptres": "Sceptres",
+        "Shields": "Shields_str",
+        "Bucklers": "Bucklers_dex",
+        "Foci": "Foci_int",
         "Amulets": "Amulets",
         "Rings": "Rings",
         "Belts": "Belts",
     }
     if cls in direct:
-        return direct[cls]
+        tbl = direct[cls]
+        if (_P.MODS_DIR / f"{tbl}.json").exists():
+            return tbl
+        raise ValueError(f"Missing PoE2DB mods_json table {tbl!r} for {slot} ({base_def.base_name}, class={cls!r})")
     prefix = cls.replace(" ", "_")
     base_tag = _base_def_tag(base_def)
     if base_tag and (_P.MODS_DIR / f"{prefix}_{base_tag}.json").exists():
@@ -1515,18 +1534,9 @@ def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> 
     cand = f"{prefix}_{arch_suffix}"
     if (_P.MODS_DIR / f"{cand}.json").exists():
         return cand
-    if cls in im.WEAPON_CLASSES:
-        two_hand = {
-            "Two Hand Swords",
-            "Two Hand Axes",
-            "Two Hand Maces",
-            "Quarterstaves",
-            "Bows",
-            "Crossbows",
-            "Staves",
-        }
-        return "Two_Hand_Swords" if cls in two_hand else "One_Hand_Swords"
-    raise FileNotFoundError(f"No PoE2DB mods_json table found for {slot} ({base_def.base_name}, {base_tag})")
+    raise ValueError(
+        f"Unmapped PoE2DB mods_json table for {slot} ({base_def.base_name!r}, item_class={cls!r}, tag={base_tag!r})"
+    )
 
 
 def _pick_legal_affix(

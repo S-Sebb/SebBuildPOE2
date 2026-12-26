@@ -1,0 +1,154 @@
+Lightning_Arrow - PoE2DB, Path of Exile Wiki us (GGPK Data/Skills/act_dex.lua + Data/Gems.lua)
+Lightning Arrow SkillGemLightningArrow
+Lightning Arrow
+Attack
+Projectile , AoE , Lightning , Chaining
+Tier: 1
+Level: (1 — 20)
+Cost: (6 — 40) Mana
+Attack Speed: 100% of base
+Attack Damage: (80 — 250)% of base
+Requires: Level (1 — 90) , (4 — 157) Dex
+Requires: Bows
+Fire a charged arrow at the target. On hitting an enemy or wall, the arrow will fire Chaining Lightning beams at nearby enemies.
+Converts 40% of Physical Damage to Lightning Damage
+Level Effect /21
+Level
+Requires Level
+Dex
+Mana
+Base Damage
+1
+1
+4
+6
+80%
+2
+3
+7
+7
+88%
+3
+6
+14
+8
+97%
+4
+10
+21
+9
+106%
+5
+14
+28
+10
+114%
+6
+18
+35
+11
+122%
+7
+22
+41
+12
+131%
+8
+26
+48
+14
+139%
+9
+31
+57
+15
+146%
+10
+36
+65
+17
+153%
+11
+41
+74
+19
+161%
+12
+46
+82
+21
+169%
+13
+52
+92
+23
+177%
+14
+58
+103
+25
+186%
+15
+64
+113
+27
+196%
+16
+66
+116
+29
+205%
+17
+72
+126
+32
+216%
+18
+78
+137
+35
+226%
+19
+84
+147
+37
+238%
+20
+90
+157
+40
+250%
+21
+90
+157
+44
+262%
+ItemType
+Metadata/Items/Gems/SkillGemLightningArrow
+BaseType
+Lightning Arrow
+Class
+Skill Gems
+Type
+Attack, Hit, RangedAttack, Area, Projectile, Lightning, Chains, Bow
+Supported By /10
+Brutality I Tier: 1
+Rapid Attacks I Tier: 1
+Rapid Attacks II Tier: 4
+Lightning Attunement Tier: 1
+Lightning Penetration Tier: 2
+Martial Tempo Tier: 1
+Primal Armament Tier: 1
+Concentrated Area Tier: 1
+Efficiency I Tier: 1
+Efficiency II Tier: 4
+Heft Tier: 5
+Elemental Armament I Tier: 1
+Elemental Armament II Tier: 3
+Elemental Armament III Tier: 5
+Innervate Tier: 2
+Chain I Tier: 2
+Chain II Tier: 4
+Fork Tier: 2
+Longshot I Tier: 1
+Longshot II Tier: 4
