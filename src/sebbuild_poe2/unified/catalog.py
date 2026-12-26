@@ -100,7 +100,10 @@ class SkillSpec:
     is_banner: bool = False
     is_herald: bool = False
     is_persistent: bool = False
+    is_triggered: bool = False
     has_limit: bool = False
+    min_level: int = 1
+    ascendancy_owner: str | None = None
     weapon_classes_required: tuple[str, ...] = ()
     glory_cost: float = 0.0
     reservation_spirit: int = 0
@@ -144,7 +147,6 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Blade Plunge": {
         "primed_attack_time_mult": 2.0,  # Blade_Plunge.txt:49
         "primed_explosion_more": 2.50,  # Blade_Plunge.txt:75 ("150% more damage")
-        "channel_max_s": 4.0,
     },
     "Worldcutter": {
         "max_stages": mech.WORLDCUTTER_MAX_STAGES,  # Worldcutter.txt:53 (3)
@@ -152,20 +154,12 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     },
     "Cyclone": {
         "dw_less_as": 0.35,  # Cyclone.txt:53 ("While Dual Wielding, 35% less attack speed and both weapons Hit separately")
-        "dw_both_weapons_hit": True,
-    },
-    "Shadow Assault": {
-        "combo_strikes": 3,  # Shadow_Assault.txt:16
-        "shade_dash_ad_pct_lv20": 281.0,  # Shadow_Assault.txt:42
-        "shade_dash_as_mult": 0.90,
-        "ambush_skips_to_final": True,
     },
     "Blade of Night": {
-        "stealth_ambush": True,
+        "dw_more_as": 0.30,  # Blade_of_Night.txt:64 ("30% more attack speed while Dual Wielding")
+        "quality_extra_chaos_per_q": 0.01,  # Blade_of_Night.txt:74 ("Gains (0-20)% of damage as Chaos damage")
     },
     "Whirling Blades": {
-        "base_projectiles": 20,  # Whirling_Blades.txt:18
-        "dw_more_proj": 0.35,
         "impales_on_hit": 1,  # Whirling_Blades.txt:22 (inherently Impales -> NEVER extracts!)
         "more_impale_mag": 2.0,  # Whirling_Blades.txt:23
         "boss_overlap_hits": 2.0,
@@ -173,40 +167,24 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Herald of Blood": {
         "unscalable_blood_loss_pct": 0.15,  # Herald_of_Blood.txt:104-131 (+0.2% per ordinary quality)
         "explosion_radius_m": 1.5,
-        "no_self_bleed": True,
     },
     "Herald of Chayula": {
         "base_crit_pct": 14.0,  # GGPK Skills/other.lua:27599 statSets[2] (14% base crit on Decay explosion)
-        "is_chaos_explosion": True,
-        "inflicts_decay": True,
         "explosion_radius_m": 2.0,  # Herald_of_Chayula.txt:78
     },
-    "Herald of Ice": {
-        "no_self_freeze": True,
-        "explosion_radius_m": 1.6,  # Herald_of_Ice.txt
-    },
-    "Herald of Thunder": {
-        "no_self_shock": True,
-        "explosion_radius_m": 1.0,  # Herald_of_Thunder.txt
-    },
-    "Herald of Ash": {
-        "no_self_ignite": True,
-        "explosion_radius_m": 1.2,  # Herald_of_Ash.txt
-        "min_overkill_life_frac": 0.20,
-    },
+    "Herald of Ice": {"explosion_radius_m": 1.6},
+    "Herald of Thunder": {"explosion_radius_m": 1.0},
+    "Herald of Ash": {"explosion_radius_m": 1.2, "min_overkill_life_frac": 0.20},
     "Sandblast": {
-        "glory_cost": 100.0,  # Sandblast.txt (Lv52/T13)
+        "glory_cost": 100.0,  # Sandblast.txt (Lv52/T13; exact disk AD% 23%..36% comes from Level Effect table!)
         "duration_s": 10.0,
         "hit_interval_s": 0.15,
         "cast_time_s": 0.75,  # mechanics.py:1780
-        "unique_glory_mult": 0.5,
-        "disk_ad_pct_lv20": 80.0,
     },
     "War Banner": {
         "glory_cost": 100.0,  # War_Banner.txt (50 with Daresso's Passion)
         "duration_s": 10.0,
         "cast_time_s": 1.0,  # mechanics.py:1785
-        "unique_glory_mult": 0.5,
         "aura_atk_more": 1.25,  # War_Banner.txt: 25% MORE Attack Damage
         "aura_as_inc": 0.25,  # War_Banner.txt: 25% increased Attack Speed
         "aura_acc_inc": 0.50,  # War_Banner.txt: 50% increased Accuracy Rating
@@ -214,7 +192,6 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Eclipse": {
         "glory_cost": 100.0,  # Eclipse.txt (Lv52/T13)
         "cast_time_s": 0.75,
-        "all_attacks_stealth": True,
     },
     "Archon of Chayula": {
         "glory_cost": 100.0,  # Archon_of_Chayula.txt
@@ -222,32 +199,21 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "recovery_s": 20.0,
         "cast_time_s": 1.0,
         "more_phys_chaos": 0.20,
-        "wither_chance_on_hit": 0.25,
-        "chayulas_will_interval_s": 3.0,
-        "boss_only": True,
     },
     "Skewer": {
         "open_weakness_mult": 1.20,  # Skewer.txt
-        "weakness_life_pct": 0.08,
-        "weakness_immune_until_heavy_stun": True,
     },
     "Infernal Cry": {
-        "empower_attacks_boss": 2,  # Infernal_Cry.txt
         "cast_time_s": 0.80,
         "cooldown_s": 8.0,
     },
     "Freezing Mark": {
         "extra_cold_on_freeze": 0.30,  # Freezing_Mark.txt
         "buff_duration_s": 10.0,  # Freezing_Mark.txt ("Buff duration is 10 seconds")
-        "mark_duration_s": 8.0,
         "cooldown_s": 0.50,
         "cast_time_s": 0.50,
-        "requires_freeze_trigger": True,
     },
     "Sniper's Mark": {
-        "frenzy_normal": 1,  # Snipers_Mark.txt:327
-        "frenzy_rare": 2,
-        "frenzy_unique": 3,
         "duration_s": 8.0,
         "cooldown_s": 6.0,
         "cast_time_s": 0.50,  # mechanics.py:1751
@@ -255,10 +221,8 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Jagged Edge": {
         "shard_duration_s": 8.0,  # Jagged_Edge.txt
         "max_shards": 20,
-        "requires_extracted_impale": True,
     },
     "Attrition": {
-        "hit_only_ramp": True,  # GGPK act_str.lua:1185-1230
         "ramp_per_s": 0.02,
         "max_more_hit_lv20": 0.29,
     },
@@ -266,30 +230,20 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "life_drain_pct_per_rage_s": 0.001,  # Berserk.txt:48 (0.1% max Life / Rage / s)
     },
     "Charge Regulation": {
-        "frenzy_skill_speed_inc_lv14": 0.18,  # Charge_Regulation.txt
-        "frenzy_skill_speed_inc_lv20": 0.19,
-        "power_crit_inc_lv20": 0.30,
-        "endurance_more_def_lv20": 0.20,
         "consume_interval_s": 10.0,
     },
     "Withering Presence": {
         "wither_interval_s": 2.0,
-        "wither_dur_s": 4.0,
-        "wither_chaos_taken_per_stack": 0.05,
         "max_wither_stacks": 10,
     },
     "Mana Remnants": {
-        "spawn_on_crit_ele_ailment": True,
         "spawn_cd_s": 2.0,
         "mana_per_remnant_lv20": 75.0,
     },
     "Into the Breach": {
         "spawn_radius_m": 8.5,
-        "spawn_interval_s_lv1": 1.40,
-        "spawn_interval_s_lv20": 1.21,
         "flame_dur_s": 25.0,
         "purple_extra_chaos_pct": 7.0,
-        "effect_inc_lv20": 0.50,
     },
     "Blade Vortex": {
         "cannot_impale": True,
@@ -513,6 +467,16 @@ def _parse_level_effect_table(
                     extra["shard_phys_min"] = float(pm.group(1))
                     extra["shard_phys_max"] = float(pm.group(2))
                     break
+        elif skill_name == "Charge Regulation":
+            # `Charge_Regulation.txt`: Level | ReqLv | Int | Dex | Frenzy Skill Speed (18..19) | Power Crit | End Def
+            if stride >= 5 and _NUM_TOK_RE.match(cells[4]):
+                extra["frenzy_skill_speed_pct"] = float(cells[4].rstrip("%"))
+        elif skill_name == "Into the Breach":
+            # `Into_the_Breach.txt`: Level | ReqLv | spawn_interval_s (1.40..1.21) | [effect_inc_pct (0..50)]
+            if stride >= 3 and _NUM_TOK_RE.match(cells[2]):
+                extra["spawn_interval_s"] = float(cells[2])
+            if stride >= 4 and _NUM_TOK_RE.match(cells[3]):
+                extra["flame_effect_inc_pct"] = float(cells[3].rstrip("%"))
         elif "Base Damage" in hdr_joined and skill_name == "Blade Plunge" and stride >= 8 and cells[7].endswith("%"):
             extra["explosion_ad_pct"] = float(cells[7].rstrip("%"))
 
@@ -569,11 +533,18 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             continue
         glr = g.level_table.get(lv) if g.level_table else None
         req_lv = int(glr.req_level) if glr is not None else int(gm.GEM_REQ_LV.get(lv, req_lv_min))
+        extra_fb: dict[str, float] = {}
+        if g.name == "Charge Regulation":
+            extra_fb["frenzy_skill_speed_pct"] = round(_interp(18.0, 19.0, lv, 14, 20), 2)
+        elif g.name == "Into the Breach":
+            extra_fb["spawn_interval_s"] = round(_interp(1.40, 1.21, lv, 1, 20), 4)
+            extra_fb["flame_effect_inc_pct"] = round(_interp(0.0, 50.0, lv, 1, 20), 2)
         levels[lv] = SkillLevelRow(
             level=lv,
             req_lv=req_lv,
             mana=_interp(mana_lo, mana_hi, lv, min_lv),
             ad_pct=_interp(ad_lo, ad_hi, lv, min_lv),
+            extra_fields=extra_fb,
         )
 
     # Pull canonical attack_time_override_s & cast_time_s from `core.mechanics.SKILL_QUALITY_SPECS` when present
@@ -635,7 +606,10 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         is_banner="banner" in st_lower,
         is_herald="herald" in st_lower,
         is_persistent="persistent" in st_lower or "ongoingskill" in st_lower,
+        is_triggered="triggered" in st_lower,
         has_limit="limit" in st_lower,
+        min_level=min_lv,
+        ascendancy_owner=_ASCENDANCY_SKILL_OWNERS.get(g.name),
         weapon_classes_required=weapon_reqs,
         glory_cost=glory_cost,
         reservation_spirit=int(g.reservation_spirit),
@@ -769,6 +743,7 @@ class SupportEffect:
     cannot_extract_impale: bool = False
     impaling_blade_tier: int = 0
     impaling_blade_cd_s: float = 0.0
+    impaling_blade_impales: int = 0
     combo_cost: int = 0
     combo_finisher_more: float = 1.0
     requires_limit_skill: bool = False
@@ -989,13 +964,14 @@ def _support_catalog() -> dict[str, SupportEffect]:
             impales_on_hit=1,
             cannot_extract_impale=True,
         ),
-        # Impaling Blade I/II/III (`Impaling_Blade_I/III.txt`): triggered 5.0s CD forward sword hit (Impales on T2/T3)
+        # Impaling Blade I/II/III (`Impaling_Blade_I/III.txt`): triggered 5.0s CD forward sword hit (0 / 1 / 3 Impales)
         "Impaling Blade I": SupportEffect(
             "Impaling Blade I",
             tier=_gem_tier_from_meta("Impaling Blade I", 1),
             cost_mult=1.10,
             impaling_blade_tier=1,
             impaling_blade_cd_s=5.0,
+            impaling_blade_impales=0,
         ),
         "Impaling Blade II": SupportEffect(
             "Impaling Blade II",
@@ -1003,6 +979,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             cost_mult=1.10,
             impaling_blade_tier=2,
             impaling_blade_cd_s=5.0,
+            impaling_blade_impales=1,
         ),
         "Impaling Blade III": SupportEffect(
             "Impaling Blade III",
@@ -1010,6 +987,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             cost_mult=1.10,
             impaling_blade_tier=3,
             impaling_blade_cd_s=5.0,
+            impaling_blade_impales=3,
         ),
         # Combo Finisher II (`Combo_Finisher_II.txt`): +50% more ONLY when consuming 8 Combo!
         "Combo Finisher II": SupportEffect(

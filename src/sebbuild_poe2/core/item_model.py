@@ -2008,11 +2008,12 @@ _MAX_MERGE_KEYS: frozenset[str] = frozenset(
 def aggregate_loadout(
     items: Sequence[LiteralItem],
     *,
-    weapon_set: Literal[1, 2] = 1,
+    weapon_set: Literal[1, 2, 3] = 1,
     lead_me_through_grace: bool = False,
     giants_blood: bool = False,
     weapon_attr_red_pct: float = 0.0,
     enforce_limited_augments: bool = True,
+    bases: Mapping[str, BaseItemDef] | None = None,
 ) -> LoadoutAggregation:
     """Aggregate weapon DPS (all 5 types), global flat damage, local/global defences, attributes, resists, Spirit, and flags.
 
@@ -2021,11 +2022,13 @@ def aggregate_loadout(
       `stripped_equipment_spirit`.
     * Automatically resolves `Kalandra's Touch` reflection if it was constructed without `opposite_ring`.
     * Enforces PoE2 1.0 `Limited to: 1` augments via `core.validators.validate_limited_augments` when enabled.
+    * Optional `bases` overrides `BASES` lookup without mutating the global registry.
     """
+    base_map = BASES if bases is None else bases
     if enforce_limited_augments:
         aug_inputs = []
         for it in items:
-            base = BASES.get(it.base_name)
+            base = base_map.get(it.base_name)
             wsets: frozenset[int]
             if it.slot in ("Weapon1", "Offhand1"):
                 wsets = frozenset({1})
@@ -2034,7 +2037,7 @@ def aggregate_loadout(
             elif it.slot in ("Weapon3", "Offhand3"):
                 wsets = frozenset({3})
             else:
-                wsets = frozenset({1, 2})
+                wsets = frozenset({1, 2, 3})
             sock_ov = int(it.computed_global.get("augment_socket_override", 0.0))
             if base is not None:
                 add_slots = parse_additional_augment_slot_types(it.all_explicit_lines())
@@ -2069,24 +2072,30 @@ def aggregate_loadout(
         if aug_errs:
             raise ValueError("; ".join(aug_errs))
 
-    # Select active weapon slots for the requested weapon_set (fall back cleanly if only one set is present)
-    mh_pref, oh_pref = ("Weapon1", "Offhand1") if weapon_set == 1 else ("Weapon2", "Offhand2")
-    mh_alt, oh_alt = ("Weapon2", "Offhand2") if weapon_set == 1 else ("Weapon1", "Offhand1")
+    # Select active weapon slots for the requested weapon_set (fall back cleanly to WS1 if only WS1 is present)
+    all_ws_slots = {"Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3"}
+    mh_pref, oh_pref = f"Weapon{weapon_set}", f"Offhand{weapon_set}"
     by_slot = {it.slot: it for it in items}
-    mh = by_slot.get(mh_pref) or by_slot.get(mh_alt)
-    oh = by_slot.get(oh_pref) if mh_pref in by_slot else by_slot.get(oh_alt)
-    inactive_slots = ({mh_alt, oh_alt} if mh_pref in by_slot else set()) | {"Weapon3", "Offhand3"}
+    if mh_pref in by_slot or oh_pref in by_slot:
+        active_ws_slots = {mh_pref, oh_pref}
+        mh = by_slot.get(mh_pref)
+        oh = by_slot.get(oh_pref)
+    else:
+        active_ws_slots = {"Weapon1", "Offhand1"}
+        mh = by_slot.get("Weapon1")
+        oh = by_slot.get("Offhand1")
+    inactive_slots = all_ws_slots - active_ws_slots
 
     active_items = [it for it in items if it.slot not in inactive_slots]
     is_dw = bool(
         mh is not None
         and oh is not None
-        and BASES[mh.base_name].item_class in WEAPON_CLASSES
-        and BASES[oh.base_name].item_class in WEAPON_CLASSES
+        and base_map[mh.base_name].item_class in WEAPON_CLASSES
+        and base_map[oh.base_name].item_class in WEAPON_CLASSES
     )
 
     # Active weapon local averages (5 damage types)
-    active_weapons = [w for w in (mh, oh) if w is not None and BASES[w.base_name].item_class in WEAPON_CLASSES]
+    active_weapons = [w for w in (mh, oh) if w is not None and base_map[w.base_name].item_class in WEAPON_CLASSES]
     n_w = max(1, len(active_weapons))
 
     def _wavg(k: str, default: float = 0.0) -> float:
@@ -2102,11 +2111,12 @@ def aggregate_loadout(
     stripped_spirit = 0.0
 
     ring_by_slot = {it.slot: it for it in active_items if it.slot in ("Ring1", "Ring2")}
+    martial_classes = WEAPON_CLASSES - {"Wands", "Staves", "Sceptres", "Talismans"}
 
     for it in active_items:
-        base = BASES[it.base_name]
+        base = base_map[it.base_name]
         s_req, d_req, i_req = it.req_str, it.req_dex, it.req_int
-        if base.item_class in ("Two Hand Swords", "Two Hand Axes", "Two Hand Maces"):
+        if base.item_class in martial_classes:
             mult = 3.0 if giants_blood else 1.0
             scale = max(0.0, 1.0 - weapon_attr_red_pct / 100.0)
             s_req = math.floor(s_req * mult * scale)

@@ -24,6 +24,7 @@ from sebbuild_poe2.unified.catalog import (
     make_valakos_roar,
 )
 from sebbuild_poe2.unified.sim import (
+    GEAR_STAT_KEY_MAP,
     KS_AVATAR_OF_FIRE,
     KS_BLOOD_MAGIC,
     KS_CHAOS_INOCULATION,
@@ -58,6 +59,7 @@ from sebbuild_poe2.unified.specs import (
 __all__ = [
     "BUILD_SPECS",
     "DEFAULT_STAGES",
+    "GEAR_STAT_KEY_MAP",
     "KS_AVATAR_OF_FIRE",
     "KS_BLOOD_MAGIC",
     "KS_CHAOS_INOCULATION",

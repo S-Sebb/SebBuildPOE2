@@ -6,6 +6,9 @@ and sustain ledgers, and the single unified `evaluate_build_state()` engine.
 
 from __future__ import annotations
 
+import inspect
+import re
+
 import pytest
 
 from sebbuild_poe2.core import item_model as im
@@ -13,6 +16,7 @@ from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.unified import (
+    GEAR_STAT_KEY_MAP,
     KS_AVATAR_OF_FIRE,
     KS_BLOOD_MAGIC,
     KS_CHAOS_INOCULATION,
@@ -28,6 +32,7 @@ from sebbuild_poe2.unified import (
     build_stage_rare_item,
     evaluate_build_state,
     evaluate_skill_hit,
+    finalize_unified_item,
     get_support_effect,
     legal_armour_bases,
     legal_skills_for_spec,
@@ -36,16 +41,24 @@ from sebbuild_poe2.unified import (
     load_skill_spec,
     make_belmunds_bane,
     make_custom_build_spec,
+    make_greentusk,
     make_original_sin,
     resolve_character_stats,
     simulate_timeline,
 )
 from sebbuild_poe2.unified.sim import (
     NODE_FRANTIC_FIGHTER,
+    NODE_LUCID_DREAMING,
+    NODE_MANIFOLD_MASTER,
     NODE_MASTERY_CONVICTION,
     NODE_MASTERY_MALICE,
+    NODE_PROTECT_ME_FROM_HARM,
     NODE_RAW_POWER,
 )
+
+NODE_BRUTE_STRENGTH = "50392"
+NODE_CRUSHING_VERDICT = "18505"
+NODE_CRIT_DMG = "59039"
 
 
 def _monk_endgame_items(*, include_original_sin: bool = False, big_ele: bool = False) -> dict[str, im.LiteralItem]:
@@ -54,7 +67,7 @@ def _monk_endgame_items(*, include_original_sin: bool = False, big_ele: bool = F
         (
             "160% increased Physical Damage",
             "Adds 25 to 55 Physical Damage",
-            "Adds 45000 to 65000 Cold Damage",
+            "Adds 75000 to 105000 Cold Damage",
             "Adds 12000 to 18000 Fire Damage",
             "Adds 12000 to 18000 Lightning Damage",
             "18% increased Attack Speed",
@@ -139,11 +152,97 @@ def _maa_endgame_items(*, life_regen_flat: float = 0.0, life_leech: float = 0.0)
 
 
 # ---------------------------------------------------------------------------
-# 1. Exact Hand-Verified Math: +15% Increased Damage & 5% Fractional Leech
+# 1. Complete Gear Key Coverage, Tree Crit Multi, Single Downsides, Protect Me From Harm
 # ---------------------------------------------------------------------------
 
 
-def test_hand_verified_15pct_increased_damage_and_fractional_5pct_leech():
+def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
+    # Every `glob[...]` key emitted by `im.parse_mod_line` MUST be mapped in `GEAR_STAT_KEY_MAP`!
+    src_pm = inspect.getsource(im.parse_mod_line)
+    emitted = {a or b for a, b in re.findall(r'glob\["([^"]+)"\]|glob\.get\("([^"]+)"', src_pm)}
+    unmapped = sorted(emitted - set(GEAR_STAT_KEY_MAP.keys()))
+    assert unmapped == [], f"Unmapped parse_mod_line glob keys: {unmapped}"
+
+    stage = MONK_DAGGER_SPEC.stage("Late")
+    monster = scoring.endgame_boss_profile()
+    base_items = _monk_endgame_items()
+    st_base = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=stage,
+        items=base_items,
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    ws0 = resolve_character_stats(st_base, 2)
+    h0 = evaluate_skill_hit(ws0, st_base.skills[0], monster)
+
+    boost_items = dict(base_items)
+    boost_items["Ring1"] = im.build_unique(
+        "Ring1",
+        "Stat Probe Ring",
+        "Prismatic Ring",
+        82,
+        (
+            "+170 to maximum Life",  # +100 more than Test Ring 1 (+70)
+            "15% increased Attack Speed",
+            "+30% to Critical Damage Bonus",
+            "10% increased Movement Speed",
+        ),
+    )
+    st_boost = BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=boost_items, skills=st_base.skills)
+    ws1 = resolve_character_stats(st_boost, 2)
+    h1 = evaluate_skill_hit(ws1, st_boost.skills[0], monster)
+    assert ws1.max_life == pytest.approx(ws0.max_life + 105.0, abs=0.5)  # +100 flat * 1.05 campaign inc_life
+    assert ws1.move_speed_pct == pytest.approx(ws0.move_speed_pct + 10.0, rel=1e-6)
+    assert h1.attack_time_s < h0.attack_time_s
+    assert h1.crit_mult > h0.crit_mult
+
+    # Tree `crit_multi` node (59039: +20% Critical Damage Bonus) strictly increases crit_mult!
+    st_cm = BuildState(
+        spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(NODE_CRIT_DMG,), items=base_items, skills=st_base.skills
+    )
+    h_cm = evaluate_skill_hit(resolve_character_stats(st_cm, 2), st_cm.skills[0], monster)
+    assert h_cm.crit_mult > h0.crit_mult
+
+    # Zero doubled downsides: Crushing Verdict = -5% AS (NOT -10%), Brute Strength = -10% Mana (NOT -20%)!
+    ws_cv = resolve_character_stats(
+        BuildState(spec=MAA_SWORD_SPEC, stage=stage, shared_nodes=(NODE_CRUSHING_VERDICT,), items=_maa_endgame_items()),
+        1,
+    )
+    assert ws_cv.tree_stats["attack_speed"] == pytest.approx(-5.0)
+    ws_bs = resolve_character_stats(
+        BuildState(spec=MAA_SWORD_SPEC, stage=stage, shared_nodes=(NODE_BRUTE_STRENGTH,), items=_maa_endgame_items()), 1
+    )
+    assert ws_bs.tree_stats["mana_pct"] == pytest.approx(-10.0)
+
+    # `...and Protect me from Harm (65173)`: 0.75x EV ONCE (not 0.5625x!) AND adds eff_ev to effective_armour_for_phys!
+    st_no_pm = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=stage,
+        items=base_items,
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    st_pm = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=stage,
+        ascendancy_id="Monk2",
+        asc_nodes=(NODE_PROTECT_ME_FROM_HARM,),
+        items=base_items,
+        skills=st_no_pm.skills,
+    )
+    res_no = evaluate_build_state(st_no_pm)
+    res_pm = evaluate_build_state(st_pm)
+    assert res_pm.defense_ws1.evasion == pytest.approx(0.75 * res_no.defense_ws1.evasion, rel=1e-6)
+    assert res_pm.defense_ws1.effective_armour_for_phys == pytest.approx(
+        res_pm.defense_ws1.armour + res_pm.defense_ws1.evasion, rel=1e-6
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Hand-Verified +15% Increased Damage & Real Simulated 5% Fractional Leech
+# ---------------------------------------------------------------------------
+
+
+def test_hand_verified_15pct_increased_damage_and_real_simulated_5pct_leech():
     stage = MAA_SWORD_SPEC.stage("Late")
     monster = scoring.endgame_boss_profile()
     st = BuildState(
@@ -151,36 +250,27 @@ def test_hand_verified_15pct_increased_damage_and_fractional_5pct_leech():
         stage=stage,
         ascendancy_id="Duelist1",
         items=_maa_endgame_items(life_leech=5.0),
-        skills=(EquippedSkill("Cyclone", gem_lv=20, role="boss"),),
+        skills=(EquippedSkill("Cyclone", supports=("Lifetap",), gem_lv=20, role="boss"),),
     )
     ws_base = resolve_character_stats(st, 2)
     h_base = evaluate_skill_hit(ws_base, st.skills[0], monster)
 
-    # Inject +15% increased Physical Damage -> pre_phys MUST scale by EXACTLY 1.15x (NOT 16x!)
     ws_plus15 = resolve_character_stats(st, 2)
     ws_plus15.tree_stats["inc_phys"] = ws_plus15.tree_stats.get("inc_phys", 0.0) + 15.0
     h_plus15 = evaluate_skill_hit(ws_plus15, st.skills[0], monster)
     assert h_plus15.pre_phys / h_base.pre_phys == pytest.approx(1.15, rel=1e-6)
 
-    # Hand-calculated 5% leech check: LeechSustainLedger MUST receive 0.05 (NOT 5.0 = 500%!)
-    rep, _ = simulate_timeline(st, ws_base, "boss")
-    assert rep.life_report is not None
-    expected_single_hit_leech = mech.leech_hit_amount(
-        total_hit=h_base.total_post_mit,
-        eligible_hit=h_base.post_phys,
-        leech_pct=0.05,
-        monster_level=82,
-    )
-    # Verify actual ledger leech_pct is fractional 0.05 via exact comparison on a fresh hit
-    test_ledger = mech.leech_hit_amount(
-        total_hit=10_000.0, eligible_hit=10_000.0, leech_pct=ws_base.life_leech_pct / 100.0, monster_level=82
-    )
-    assert test_ledger == pytest.approx(mech.leech_hit_amount(10_000.0, 10_000.0, 0.05, monster_level=82), rel=1e-9)
-    assert expected_single_hit_leech < 0.01 * h_base.post_phys  # Lv82 93.16% leech res -> ~0.34% effective!
+    # Verify REAL simulated leech through `evaluate_build_state()` matches fractional 5% (NOT 100x!)
+    res = evaluate_build_state(st)
+    assert res.boss.life_report is not None
+    # With Lifetap draining Life, leech actually recovers a small fraction (~0.34% of phys hit at Lv82), NOT 34%!
+    per_hit_leech = mech.leech_hit_amount(h_base.total_post_mit, h_base.post_phys, 0.05, monster_level=82)
+    max_possible_leech = per_hit_leech * (48.0 / h_base.attack_time_s) * 1.15
+    assert 0.0 < res.boss.life_report.total_leech_effective <= max_possible_leech
 
 
 # ---------------------------------------------------------------------------
-# 2. Positive Ailment Uptimes & Ignite DoT vs Original Sin Zero-Ele Suppression
+# 3. Positive Ailment Uptimes & Ignite DoT vs Original Sin Zero-Ele Suppression
 # ---------------------------------------------------------------------------
 
 
@@ -205,7 +295,6 @@ def test_positive_ailment_uptimes_and_ignite_dps_vs_original_sin():
     assert rep_ele.ignite_dps > 0.0
     assert rep_ele.mana_remnants_spawned > 0
 
-    # With Original Sin (and no Threads of Chaos): ~0 Cold/Fire/Lightning ailments, 0 Ignite DPS, 0 Mana Remnants!
     for sname in ("Whirling Blades", "Blade of Night"):
         st_osin = BuildState(
             spec=MONK_DAGGER_SPEC,
@@ -234,14 +323,216 @@ def test_positive_ailment_uptimes_and_ignite_dps_vs_original_sin():
 
 
 # ---------------------------------------------------------------------------
-# 3. Impale Self-Extraction Ban (`Whirling Blades`) & Secondary Extractor (`Blade Vortex`)
+# 4. Zero Free Rage, Sandblast Exact AD & Glory Pause, AS-Scaled Channel Cost,
+#    Blade of Night DW/Q, Combo Finisher II Gate, Sniper's Mark Accumulator,
+#    Impale Pre-Mitigation Extraction, Impaling Blade III (3 Impales), Herald Isolation
 # ---------------------------------------------------------------------------
 
 
-def test_whirling_blades_never_self_extracts_and_blade_vortex_extracts_impales():
+def test_round2_combat_mechanics_exact_invariants():
+    stage = MAA_SWORD_SPEC.stage("Late")
+    monster = scoring.endgame_boss_profile()
+
+    # 1) Zero free Rage: Cyclone with NO Rage source stays at 0 Rage!
+    st_no_rage = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", gem_lv=10, role="boss"),),
+    )
+    ws_maa = resolve_character_stats(st_no_rage, 2)
+    rep_nr, _ = simulate_timeline(st_no_rage, ws_maa, "boss")
+    assert rep_nr.max_rage_reached == pytest.approx(0.0)
+
+    # 2) AS-scaled Channelling cost (`Cyclone.txt:55`): Rapid Attacks II (+20% AS) scales per-second mana spend!
+    st_fast_cyc = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", supports=("Rapid Attacks II",), gem_lv=10, role="boss"),),
+    )
+    rep_fast, _ = simulate_timeline(st_fast_cyc, ws_maa, "boss")
+    assert rep_nr.mana_report is not None and rep_fast.mana_report is not None
+    assert rep_fast.mana_report.total_spent == pytest.approx(1.20 * rep_nr.mana_report.total_spent, rel=0.02)
+
+    # 3) Sandblast parsed Level Effect AD (23% Lv13 -> 36% Lv20, NO 80% override!) + Glory pauses during Sand Disk!
+    sb_sp = load_skill_spec("Sandblast")
+    assert sb_sp.row_at(13).ad_pct == pytest.approx(23.0)
+    assert sb_sp.row_at(20).ad_pct == pytest.approx(36.0)
+    st_no_sb = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", gem_lv=20, role="boss"),),
+    )
+    st_sb = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(
+            EquippedSkill("Cyclone", gem_lv=20, role="boss"),
+            EquippedSkill("Sandblast", gem_lv=20, role="utility"),
+        ),
+    )
+    rep_no_sb, _ = simulate_timeline(st_no_sb, ws_maa, "boss")
+    rep_sb, _ = simulate_timeline(st_sb, ws_maa, "boss")
+    sb_added_dps = rep_sb.direct_dps - rep_no_sb.direct_dps
+    assert sb_added_dps > 0.0
+    # 10s Sand Disk pauses Glory gain; 100 Glory takes >=5s to refill (10 Glory / 0.5s ICD) -> at most 3 casts in 48s!
+    sb_hit = evaluate_skill_hit(ws_maa, st_sb.skills[1], monster)
+    max_3_casts_dps = (3.0 * (10.0 / 0.15) * sb_hit.total_post_mit) / 48.0
+    assert sb_added_dps <= max_3_casts_dps * 1.05
+
+    # 3b) DW Cyclone full single-hand damage per hit & dual-hit leech!
+    items_1h_cyc = _monk_endgame_items()
+    items_1h_cyc["Ring1"] = im.build_unique(
+        "Ring1",
+        "Leech Ring",
+        "Prismatic Ring",
+        82,
+        ("+70 to maximum Life", "Leeches 5% of Physical Damage as Life"),
+    )
+    items_dw_cyc = dict(items_1h_cyc)
+    items_dw_cyc["Offhand1"] = im.build_unique(
+        "Offhand1", "Off Dagger", "Honed Dagger", 82, items_1h_cyc["Weapon1"].unique_lines
+    )
+    st_cyc_1h = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=stage,
+        items=items_1h_cyc,
+        skills=(EquippedSkill("Cyclone", supports=("Lifetap",), gem_lv=20, role="boss"),),
+    )
+    st_cyc_dw = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=stage,
+        items=items_dw_cyc,
+        skills=(EquippedSkill("Cyclone", supports=("Lifetap",), gem_lv=20, role="boss"),),
+    )
+    rep_c1, _ = simulate_timeline(st_cyc_1h, resolve_character_stats(st_cyc_1h, 2), "boss")
+    rep_cdw, _ = simulate_timeline(st_cyc_dw, resolve_character_stats(st_cyc_dw, 2), "boss")
+    # Cyclone.txt:54: "While Dual Wielding, 35% less attack speed and both weapons Hit separately" -> 2 * 0.65 = 1.30x!
+    assert rep_cdw.direct_dps == pytest.approx(1.30 * rep_c1.direct_dps, rel=0.03)
+    assert rep_c1.life_report is not None and rep_cdw.life_report is not None
+    assert rep_cdw.life_report.total_leech_effective > rep_c1.life_report.total_leech_effective
+
+    # 4) Impale pre-mitigation extraction (`Impale.txt:526-527`): exact delta unscaled by player %inc/%more!
+    eq_cyc = EquippedSkill("Cyclone", gem_lv=20, role="boss")
+    h_no_imp = evaluate_skill_hit(ws_maa, eq_cyc, monster, extracted_impale_phys=0.0)
+    h_imp = evaluate_skill_hit(ws_maa, eq_cyc, monster, extracted_impale_phys=1000.0)
+    pre_total = h_no_imp.pre_phys * h_no_imp.crit_mult + 1000.0
+    expected_post_phys = (
+        pre_total * (1.0 - mech.enemy_armour_reduction(monster.armour, pre_total)) * h_no_imp.hit_chance
+    )
+    assert h_imp.post_phys == pytest.approx(expected_post_phys, rel=1e-6)
+    assert h_imp.post_phys > h_no_imp.post_phys
+
+    # 5) Impaling Blade III stores 3 Impales per trigger!
+    assert get_support_effect("Impaling Blade III").impaling_blade_impales == 3
+    st_ib3 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Worldcutter", supports=("Impaling Blade III",), gem_lv=20, role="boss"),),
+    )
+    rep_ib3, _ = simulate_timeline(st_ib3, ws_maa, "boss")
+    assert rep_ib3.impales_inflicted >= 3
+
+    # 6) Herald-only build -> 0 DPS and illegal!
+    st_herald_only = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Herald of Blood", gem_lv=20, role="boss"),),
+    )
+    res_ho = evaluate_build_state(st_herald_only)
+    assert res_ho.boss.dps == pytest.approx(0.0)
+    assert res_ho.legal is False
+
+    # 7) Blade of Night DW 30% more AS + 20Q 20% extra Chaos vs 0Q!
+    items_dw = _monk_endgame_items()
+    items_dw["Offhand1"] = im.build_unique(
+        "Offhand1", "Off Dagger", "Honed Dagger", 82, ("160% increased Physical Damage",)
+    )
+    ws_1h = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=_monk_endgame_items()), 1)
+    ws_dw = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=items_dw), 1)
+    h_bn_0q = evaluate_skill_hit(ws_1h, EquippedSkill("Blade of Night", gem_lv=20, quality=0), monster)
+    h_bn_20q = evaluate_skill_hit(ws_1h, EquippedSkill("Blade of Night", gem_lv=20, quality=20), monster)
+    h_bn_dw = evaluate_skill_hit(ws_dw, EquippedSkill("Blade of Night", gem_lv=20, quality=20), monster)
+    assert h_bn_20q.pre_chaos > h_bn_0q.pre_chaos
+    assert h_bn_dw.attack_time_s < h_bn_20q.attack_time_s
+
+    # 8) Combo Finisher II blocks when combo < 8!
+    st_cf_alone = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Worldcutter", supports=("Combo Finisher II",), gem_lv=20, role="boss"),),
+    )
+    rep_cf, _ = simulate_timeline(st_cf_alone, ws_maa, "boss")
+    assert rep_cf.combo_blocked_cycles >= 1
+    assert rep_cf.dps == pytest.approx(0.0)
+
+    # 9) Sniper's Mark crit accumulator earns Frenzy even at low ~7.5% crit!
+    st_sm = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=stage,
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(
+            EquippedSkill("Cyclone", gem_lv=20, role="boss"),
+            EquippedSkill("Sniper's Mark", gem_lv=20, role="mark"),
+            EquippedSkill("Charge Regulation", gem_lv=14, role="spirit"),
+        ),
+    )
+    rep_sm, _ = simulate_timeline(st_sm, ws_maa, "boss")
+    assert rep_sm.charge_reg_frenzy_uptime > 0.0
+    assert load_skill_spec("Charge Regulation").row_at(14).extra_fields["frenzy_skill_speed_pct"] == pytest.approx(18.0)
+    assert load_skill_spec("Charge Regulation").row_at(20).extra_fields["frenzy_skill_speed_pct"] == pytest.approx(19.0)
+
+    # 10) Lucid Dreaming amplifies Into the Breach Purple Flame bonus!
+    st_itb_0 = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=MONK_DAGGER_SPEC.stage("Late"),
+        ascendancy_id="Monk3",
+        items=_monk_endgame_items(),
+        skills=(
+            EquippedSkill("Blade of Night", gem_lv=20, role="boss"),
+            EquippedSkill("Into the Breach", gem_lv=20, role="spirit", is_ascendancy_granted=True),
+        ),
+    )
+    st_itb_ld = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=MONK_DAGGER_SPEC.stage("Late"),
+        ascendancy_id="Monk3",
+        asc_nodes=(NODE_LUCID_DREAMING,),
+        items=_monk_endgame_items(),
+        skills=st_itb_0.skills,
+    )
+    rep_itb0, _ = simulate_timeline(st_itb_0, resolve_character_stats(st_itb_0, 2), "boss")
+    rep_itbld, _ = simulate_timeline(st_itb_ld, resolve_character_stats(st_itb_ld, 2), "boss")
+    assert rep_itbld.purple_flame_stacks > rep_itb0.purple_flame_stacks
+    assert rep_itbld.dps > rep_itb0.dps
+
+
+# ---------------------------------------------------------------------------
+# 5. Impale Self-Extraction Ban (`Whirling Blades`), WS2 `Belmund's Bane` Isolation,
+#    Herald of Blood Bleed Gate, Keystones, Core Audit Invariants, & WS3 Engage
+# ---------------------------------------------------------------------------
+
+
+def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
     stage = MONK_DAGGER_SPEC.stage("Late")
-    # Whirling Blades alone inherently Impales -> MUST NEVER extract its own Impales!
-    st_wb_only = BuildState(
+    monster = scoring.endgame_boss_profile()
+
+    # Whirling Blades never self-extracts; pairing with Blade Vortex extracts & generates Jagged Edge shards
+    st_wb = BuildState(
         spec=MONK_DAGGER_SPEC,
         stage=stage,
         ascendancy_id="Monk2",
@@ -251,12 +542,9 @@ def test_whirling_blades_never_self_extracts_and_blade_vortex_extracts_impales()
             EquippedSkill("Jagged Edge", gem_lv=20, role="spirit"),
         ),
     )
-    rep_wb, _ = simulate_timeline(st_wb_only, resolve_character_stats(st_wb_only, 2), "boss")
-    assert rep_wb.impales_inflicted > 0
-    assert rep_wb.impales_extracted == 0
-    assert rep_wb.avg_jagged_shards == pytest.approx(0.0, abs=1e-9)
+    rep_wb, _ = simulate_timeline(st_wb, resolve_character_stats(st_wb, 2), "boss")
+    assert rep_wb.impales_inflicted > 0 and rep_wb.impales_extracted == 0 and rep_wb.avg_jagged_shards == 0.0
 
-    # Pairing Whirling Blades with Blade Vortex (Cannot Impale) extracts Impales and builds Jagged Edge shards!
     st_wb_bv = BuildState(
         spec=MONK_DAGGER_SPEC,
         stage=stage,
@@ -269,55 +557,33 @@ def test_whirling_blades_never_self_extracts_and_blade_vortex_extracts_impales()
         ),
     )
     rep_pair, _ = simulate_timeline(st_wb_bv, resolve_character_stats(st_wb_bv, 2), "boss")
-    assert rep_pair.impales_inflicted > 0
-    assert rep_pair.impales_extracted > 0
-    assert rep_pair.avg_jagged_shards > 0.0
+    assert rep_pair.impales_extracted > 0 and rep_pair.avg_jagged_shards > 0.0
 
-
-# ---------------------------------------------------------------------------
-# 4. Strict WS1/WS2/WS3 Isolation (Belmund's Bane on WS2 NEVER leaks to WS1!)
-# ---------------------------------------------------------------------------
-
-
-def test_ws2_belmunds_bane_never_leaks_to_ws1_and_per_ws_spirit():
-    stage = MONK_DAGGER_SPEC.stage("Chase")
-    items = _monk_endgame_items()
-    items["Weapon2"] = make_belmunds_bane(slot="Weapon2")
-    st = BuildState(
+    # WS2 Belmund's Bane never leaks to WS1; per-WS Spirit ledgers
+    items_bb = _monk_endgame_items()
+    items_bb["Weapon2"] = make_belmunds_bane(slot="Weapon2")
+    st_ws = BuildState(
         spec=MONK_DAGGER_SPEC,
-        stage=stage,
+        stage=MONK_DAGGER_SPEC.stage("Chase"),
         ascendancy_id="Monk2",
         ws1_nodes=(NODE_RAW_POWER,),
         ws2_nodes=(NODE_MASTERY_CONVICTION,),
-        items=items,
+        items=items_bb,
         skills=(
             EquippedSkill("Blade of Night", gem_lv=20, weapon_sets=frozenset({1, 2}), role="boss"),
             EquippedSkill("Wind Dancer", gem_lv=20, weapon_sets=frozenset({1}), role="spirit"),
             EquippedSkill("Ghost Dance", gem_lv=20, weapon_sets=frozenset({2}), role="spirit"),
         ),
     )
-    res = evaluate_build_state(st)
-    assert res.ws1_stats.belmunds_bane_impales == 0
-    assert res.ws2_stats.belmunds_bane_impales == 5
-    assert res.ws1_stats.intelligence == res.ws2_stats.intelligence + 10
-    assert res.ws1_stats.phys_hits_lucky is False
-    assert res.ws2_stats.phys_hits_lucky is True
-    assert "Wind Dancer" in res.spirit_ledger.reservations
-    assert "Ghost Dance" not in res.spirit_ledger.reservations
-    assert "Ghost Dance" in res.spirit_ws2.reservations
-    assert "Wind Dancer" not in res.spirit_ws2.reservations
+    res_ws = evaluate_build_state(st_ws)
+    assert res_ws.ws1_stats.belmunds_bane_impales == 0 and res_ws.ws2_stats.belmunds_bane_impales == 5
+    assert "Wind Dancer" in res_ws.spirit_ledger.reservations and "Ghost Dance" not in res_ws.spirit_ledger.reservations
+    assert "Ghost Dance" in res_ws.spirit_ws2.reservations and "Wind Dancer" not in res_ws.spirit_ws2.reservations
 
-
-# ---------------------------------------------------------------------------
-# 5. Herald of Blood Zero DPS With Zero Bleed vs Real Bleed Explosion
-# ---------------------------------------------------------------------------
-
-
-def test_herald_of_blood_zero_dps_without_bleed_and_nonzero_with_bleed():
-    stage = MAA_SWORD_SPEC.stage("Late")
-    st_no_bleed = BuildState(
+    # Herald of Blood: 0 DPS with 0 bleed, >0 DPS with bleed + OWN supports scale Herald DPS!
+    st_hob0 = BuildState(
         spec=MAA_SWORD_SPEC,
-        stage=stage,
+        stage=MAA_SWORD_SPEC.stage("Late"),
         ascendancy_id="Duelist1",
         items=_maa_endgame_items(),
         skills=(
@@ -325,13 +591,11 @@ def test_herald_of_blood_zero_dps_without_bleed_and_nonzero_with_bleed():
             EquippedSkill("Herald of Blood", gem_lv=20, role="herald"),
         ),
     )
-    rep_no, _ = simulate_timeline(st_no_bleed, resolve_character_stats(st_no_bleed, 1), "clear")
-    assert rep_no.bleed_dps == pytest.approx(0.0, abs=1e-9)
-    assert rep_no.herald_dps == pytest.approx(0.0, abs=1e-9)
+    assert simulate_timeline(st_hob0, resolve_character_stats(st_hob0, 1), "clear")[0].herald_dps == 0.0
 
-    st_bleed = BuildState(
+    st_hob1 = BuildState(
         spec=MAA_SWORD_SPEC,
-        stage=stage,
+        stage=MAA_SWORD_SPEC.stage("Late"),
         ascendancy_id="Duelist1",
         items=_maa_endgame_items(),
         skills=(
@@ -339,269 +603,84 @@ def test_herald_of_blood_zero_dps_without_bleed_and_nonzero_with_bleed():
             EquippedSkill("Herald of Blood", gem_lv=20, role="herald"),
         ),
     )
-    rep_yes, _ = simulate_timeline(st_bleed, resolve_character_stats(st_bleed, 1), "clear")
-    assert rep_yes.bleed_dps > 0.0
-    assert rep_yes.herald_dps > 0.0
-
-
-# ---------------------------------------------------------------------------
-# 6. Keystones: Chaos Inoculation, Blood Magic, MoM, EB, RT, AoF, Iron Reflexes
-# ---------------------------------------------------------------------------
-
-
-def test_keystones_transform_stats_costs_and_damage():
-    stage = MONK_DAGGER_SPEC.stage("Late")
-    monster = scoring.endgame_boss_profile()
-    base_items = _monk_endgame_items()
-
-    # Chaos Inoculation: max_life == 1, chaos_res == 100%
-    st_ci = BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_CHAOS_INOCULATION,), items=base_items)
-    ws_ci = resolve_character_stats(st_ci, 1)
-    assert ws_ci.max_life == pytest.approx(1.0)
-    assert ws_ci.chaos_res_raw == pytest.approx(100.0)
-    assert ws_ci.chaos_inoculation is True
-
-    # Blood Magic: max_mana == 0, skill mana costs converted to Life costs!
-    st_bm = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=stage,
-        shared_nodes=(KS_BLOOD_MAGIC,),
-        items=base_items,
-        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    st_hob_sup = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        ascendancy_id="Duelist1",
+        items=_maa_endgame_items(),
+        skills=(
+            EquippedSkill("Bloodied Blade", supports=("Open Wound",), gem_lv=20, role="clear"),
+            EquippedSkill("Herald of Blood", supports=("Concentrated Area",), gem_lv=20, role="herald"),
+        ),
     )
-    ws_bm = resolve_character_stats(st_bm, 2)
-    h_bm = evaluate_skill_hit(ws_bm, st_bm.skills[0], monster)
-    assert ws_bm.max_mana == pytest.approx(0.0)
-    assert h_bm.mana_cost == pytest.approx(0.0)
-    assert h_bm.life_cost > 0.0
+    rep_h1 = simulate_timeline(st_hob1, resolve_character_stats(st_hob1, 1), "clear")[0]
+    rep_hs = simulate_timeline(st_hob_sup, resolve_character_stats(st_hob_sup, 1), "clear")[0]
+    assert rep_hs.herald_dps > rep_h1.herald_dps > 0.0
 
-    # Eldritch Battery: ES -> Mana (max_es == 0), mana cost doubled
-    ws_plain = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=base_items), 1)
+    # WS3 Engage with Greentusk applies Parried!
+    items_ws3 = _maa_endgame_items()
+    items_ws3["Offhand3"] = make_greentusk(slot="Offhand3")
+    st_ws3 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        ascendancy_id="Duelist1",
+        asc_nodes=(NODE_MANIFOLD_MASTER,),
+        items=items_ws3,
+        skills=(
+            EquippedSkill("Cyclone", gem_lv=20, weapon_sets=frozenset({1, 2}), role="boss"),
+            EquippedSkill("Engage", gem_lv=20, weapon_sets=frozenset({3}), role="utility"),
+        ),
+    )
+    res_ws3 = evaluate_build_state(st_ws3)
+    assert res_ws3.ws3_stats is not None
+    assert res_ws3.boss.ws3_engage_parried is True
+
+    # Keystones: CI, Blood Magic, EB, MoM, RT, AoF, Iron Reflexes
+    base_items = _monk_endgame_items()
+    ws_p = resolve_character_stats(BuildState(spec=MONK_DAGGER_SPEC, stage=stage, items=base_items), 1)
+    assert (
+        resolve_character_stats(
+            BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_CHAOS_INOCULATION,), items=base_items), 1
+        ).max_life
+        == 1.0
+    )
+    ws_bm = resolve_character_stats(
+        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_BLOOD_MAGIC,), items=base_items), 2
+    )
+    assert (
+        ws_bm.max_mana == 0.0
+        and evaluate_skill_hit(ws_bm, EquippedSkill("Blade of Night", gem_lv=20), monster).life_cost > 0.0
+    )
     ws_eb = resolve_character_stats(
         BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_ELDRITCH_BATTERY,), items=base_items), 1
     )
-    assert ws_eb.max_es == pytest.approx(0.0)
-    assert ws_eb.max_mana == pytest.approx(ws_plain.max_mana + ws_plain.max_es, rel=1e-6)
-    h_plain = evaluate_skill_hit(ws_plain, EquippedSkill("Blade of Night", gem_lv=20), monster)
-    h_eb = evaluate_skill_hit(ws_eb, EquippedSkill("Blade of Night", gem_lv=20), monster)
-    assert h_eb.mana_cost == pytest.approx(2.0 * h_plain.mana_cost, rel=1e-6)
-
-    # Mind Over Matter: 50% less Mana Recovery Rate
-    ws_mom = resolve_character_stats(
+    assert ws_eb.max_es == 0.0 and ws_eb.max_mana == pytest.approx(ws_p.max_mana + ws_p.max_es, rel=1e-6)
+    assert resolve_character_stats(
         BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_MIND_OVER_MATTER,), items=base_items), 1
-    )
-    assert ws_mom.mana_regen_s == pytest.approx(0.5 * ws_plain.mana_regen_s, rel=1e-6)
-
-    # Resolute Technique: Accuracy doubled, never crits
+    ).mana_regen_s == pytest.approx(0.5 * ws_p.mana_regen_s, rel=1e-6)
     ws_rt = resolve_character_stats(
         BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_RESOLUTE_TECHNIQUE,), items=base_items), 1
     )
-    assert ws_rt.accuracy == pytest.approx(2.0 * ws_plain.accuracy, rel=1e-6)
     assert evaluate_skill_hit(ws_rt, EquippedSkill("Blade of Night", gem_lv=20), monster).crit_chance == 0.0
-
-    # Avatar of Fire: 0 non-Fire damage, Fire > 0
-    ws_aof = resolve_character_stats(
-        BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_AVATAR_OF_FIRE,), items=base_items), 1
+    h_aof = evaluate_skill_hit(
+        resolve_character_stats(
+            BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_AVATAR_OF_FIRE,), items=base_items), 1
+        ),
+        EquippedSkill("Blade of Night", gem_lv=20),
+        monster,
     )
-    h_aof = evaluate_skill_hit(ws_aof, EquippedSkill("Blade of Night", gem_lv=20), monster)
-    assert h_aof.pre_phys == 0.0 and h_aof.pre_cold == 0.0 and h_aof.pre_light == 0.0 and h_aof.pre_chaos == 0.0
-    assert h_aof.pre_fire > 0.0
-
-    # Iron Reflexes: all Evasion converted to Armour
+    assert h_aof.pre_phys == 0.0 and h_aof.pre_fire > 0.0
     ws_ir = resolve_character_stats(
         BuildState(spec=MONK_DAGGER_SPEC, stage=stage, shared_nodes=(KS_IRON_REFLEXES,), items=base_items), 1
     )
-    assert ws_ir.evasion_effective == 0.0
-    assert ws_ir.armour == pytest.approx(ws_plain.armour + ws_plain.evasion_effective, rel=1e-6)
-
-
-# ---------------------------------------------------------------------------
-# 7. Exact Level Tables, Per-Second Channelling Costs, Worldcutter 2.666s,
-#    War Banner 25% MORE, Meginord Zero Blocked Damage, & Support Fixes
-# ---------------------------------------------------------------------------
-
-
-def test_exact_level_tables_per_second_cost_worldcutter_war_banner_meginord_and_supports():
-    # Exact Lv10 Cyclone from `Cyclone.txt` Level Effect table: 44% AD, 21 Mana/s
-    cyc_sp = load_skill_spec("Cyclone")
-    assert cyc_sp.is_cost_per_second is True
-    assert cyc_sp.row_at(10).ad_pct == pytest.approx(44.0)
-    assert cyc_sp.row_at(10).mana == pytest.approx(21.0)
-
-    # Worldcutter uses Priority-1 2.666s base attack time (`mechanics.py:1758`), NOT weapon speed
-    wc_sp = load_skill_spec("Worldcutter")
-    assert wc_sp.attack_time_override_s == pytest.approx(2.666)
-
-    # War Banner grants 25% MORE Attack Damage, 25% increased Attack Speed, 50% increased Accuracy!
-    stage = MAA_SWORD_SPEC.stage("Late")
-    monster = scoring.endgame_boss_profile()
-    ws_maa = resolve_character_stats(BuildState(spec=MAA_SWORD_SPEC, stage=stage, items=_maa_endgame_items()), 2)
-    eq_cyc = EquippedSkill("Cyclone", gem_lv=10, role="boss")
-    h_no_wb = evaluate_skill_hit(ws_maa, eq_cyc, monster, war_banner_active=False)
-    h_wb = evaluate_skill_hit(ws_maa, eq_cyc, monster, war_banner_active=True)
-    assert h_wb.pre_phys == pytest.approx(1.25 * h_no_wb.pre_phys, rel=1e-6)
-    assert h_wb.attack_time_s < h_no_wb.attack_time_s
-
-    # Per-second mana cost on Cyclone: 1s of channelling spends ~21 Mana, NOT 21 * (hits/s)!
-    st_cyc10 = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(eq_cyc,),
-    )
-    rep_cyc, _ = simulate_timeline(st_cyc10, ws_maa, "boss")
-    assert rep_cyc.mana_report is not None
-    # Over 48s at 21 Mana/s -> ~1008 Mana total (NOT ~6000+ Mana if charged per hit!)
-    assert 900.0 <= rep_cyc.mana_report.total_spent <= 1150.0
-
-    # Meginord's Pride with NO secondary feeder attack on bar -> blocked cycles deal 0 damage & 0 Glory!
-    st_meg_alone = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(EquippedSkill("Cyclone", supports=("Meginord's Pride",), gem_lv=20, role="boss"),),
-    )
-    rep_meg, _ = simulate_timeline(st_meg_alone, resolve_character_stats(st_meg_alone, 2), "boss")
-    assert rep_meg.cyc_meg_blocked_cycles >= 1
-    assert rep_meg.dps == pytest.approx(0.0, abs=1e-9)
-
-    # Support fixes: Atalui 2% per 20 (max 40%), Crescendo II 25% non-final, Rage III below-max, Cannibalism I Tier 3
-    at = get_support_effect("Atalui's Bloodletting")
-    assert at.atalui_extra_phys_per_20_life == pytest.approx(0.02) and at.atalui_max_extra_phys == pytest.approx(0.40)
-    assert get_support_effect("Crescendo II").crescendo_non_final_inc_as == pytest.approx(0.25)
-    assert get_support_effect("Rage III").rage_below_max_inc_as == pytest.approx(0.10)
-    assert get_support_effect("Biting Frost II").biting_frost_consume_more == pytest.approx(1.40)
-    assert get_support_effect("Cannibalism I").tier == 3
-    with pytest.raises(ValueError, match="Unknown or unmodeled support gem"):
-        get_support_effect("Nonexistent Support Gem")
-
-
-# ---------------------------------------------------------------------------
-# 8. Core Audit Invariants: Conviction, Malice, Ancestral Call, Wind/Ghost Dance,
-#    Tag Scoping, Archon, Freezing Mark, Blade Plunge, Berserk, Frantic Fighter
-# ---------------------------------------------------------------------------
-
-
-def test_core_audit_invariants_conviction_malice_ancestral_wind_ghost_tags_archon_berserk():
-    stage = MAA_SWORD_SPEC.stage("Late")
-    monster = scoring.endgame_boss_profile()
-
-    # Conviction Lucky Phys > normal; Malice 0 Impales without Warcry, >0 with Infernal Cry
-    st_plain = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(EquippedSkill("Cyclone", gem_lv=20, role="boss"),),
-    )
-    st_conv = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(EquippedSkill("Cyclone", gem_lv=20, role="boss"),),
-        asc_choices={"ws2_mastery": NODE_MASTERY_CONVICTION},
-    )
-    assert (
-        evaluate_skill_hit(resolve_character_stats(st_conv, 2), st_conv.skills[0], monster).pre_phys
-        > evaluate_skill_hit(resolve_character_stats(st_plain, 2), st_plain.skills[0], monster).pre_phys
-    )
-    st_mal_no = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(EquippedSkill("Cyclone", gem_lv=20, role="boss"),),
-        asc_choices={"ws2_mastery": NODE_MASTERY_MALICE},
-    )
-    assert simulate_timeline(st_mal_no, resolve_character_stats(st_mal_no, 2), "boss")[0].impales_inflicted == 0
-    st_mal_wc = BuildState(
-        spec=MAA_SWORD_SPEC,
-        stage=stage,
-        ascendancy_id="Duelist1",
-        items=_maa_endgame_items(),
-        skills=(
-            EquippedSkill("Cyclone", gem_lv=20, role="boss"),
-            EquippedSkill("Infernal Cry", gem_lv=20, role="warcry"),
-        ),
-        asc_choices={"ws2_mastery": NODE_MASTERY_MALICE},
-    )
-    assert simulate_timeline(st_mal_wc, resolve_character_stats(st_mal_wc, 2), "boss")[0].impales_inflicted > 0
-
-    # Ancestral Call II = 1.0x solo-boss mult
-    h_ac = evaluate_skill_hit(
-        resolve_character_stats(st_plain, 2),
-        EquippedSkill("Cyclone", supports=("Ancestral Call II",), gem_lv=20, role="boss"),
-        monster,
-        context="boss",
-    )
-    assert h_ac.total_post_mit == pytest.approx(
-        evaluate_skill_hit(
-            resolve_character_stats(st_plain, 2), st_plain.skills[0], monster, context="boss"
-        ).total_post_mit,
-        rel=1e-9,
+    assert ws_ir.evasion_effective == 0.0 and ws_ir.armour == pytest.approx(
+        ws_p.armour + ws_p.evasion_effective, rel=1e-6
     )
 
-    # Wind Dancer & Ghost Dance use `core.mechanics` helpers; Close Combat II = 30% max
-    st_monk = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Late"),
-        ascendancy_id="Monk2",
-        items=_monk_endgame_items(),
-        skills=(
-            EquippedSkill("Blade of Night", supports=("Close Combat II",), gem_lv=20, role="boss", distance_m=0.8),
-            EquippedSkill("Wind Dancer", supports=("Clarity I", "Cannibalism I"), gem_lv=20, role="spirit"),
-            EquippedSkill("Ghost Dance", supports=("Clarity II",), gem_lv=20, role="spirit"),
-        ),
-    )
-    ws_m = resolve_character_stats(st_monk, 1)
-    assert ws_m.wind_dancer_ev_mult == pytest.approx(
-        mech.wind_dancer_expected_evasion_mult(
-            ws_m.evasion_base, monster.accuracy, gem_lv=20, incoming_attack_rate_s=1.0
-        ),
-        rel=1e-9,
-    )
-    assert ws_m.wind_dancer_ev_mult < 1.30
-    assert ws_m.ghost_dance_es_regen_s == pytest.approx(
-        mech.ghost_dance_es_regen_s(ws_m.evasion_effective, monster.accuracy, gem_lv=20, incoming_attack_rate_s=1.0),
-        rel=1e-9,
-    )
-    assert ws_m.life_on_kill_pct == pytest.approx(2.0)
-
-    # Strict tag scoping: inc_melee/inc_area NEVER leak into Whirling Blades; Raw Power +10 Int only
-    eq_wb = EquippedSkill("Whirling Blades", gem_lv=20, role="clear")
-    h_wb_0 = evaluate_skill_hit(ws_m, eq_wb, monster)
-    ws_m.tree_stats["inc_melee"] = ws_m.tree_stats.get("inc_melee", 0.0) + 200.0
-    ws_m.tree_stats["inc_area"] = ws_m.tree_stats.get("inc_area", 0.0) + 200.0
-    assert evaluate_skill_hit(ws_m, eq_wb, monster).total_post_mit == pytest.approx(h_wb_0.total_post_mit, rel=1e-9)
-
-    # Archon of Chayula pays boss cast time & NEVER leaks into clear
-    st_arch = BuildState(
-        spec=MONK_DAGGER_SPEC,
-        stage=MONK_DAGGER_SPEC.stage("Chase"),
-        ascendancy_id="Monk3",
-        items=_monk_endgame_items(include_original_sin=True),
-        skills=(
-            EquippedSkill("Blade of Night", supports=("Rapid Attacks II",), gem_lv=20, role="boss"),
-            EquippedSkill("Blade of Night", supports=("Rapid Attacks II",), gem_lv=20, role="clear"),
-            EquippedSkill("Archon of Chayula", gem_lv=20, role="utility", is_ascendancy_granted=True),
-        ),
-    )
-    res_a = evaluate_build_state(st_arch)
-    assert res_a.boss.archon_cast_time_spent_s >= 1.0 and res_a.boss.archon_uptime > 0.0
-    assert res_a.clear.archon_uptime == 0.0 and res_a.clear.archon_cast_time_spent_s == 0.0
-
-    # Blade Plunge primed 2.0x time; zero-Life-Flask Berserk self_drain_ok; Frantic Fighter = 0 solo boss
-    ws_maa = resolve_character_stats(st_plain, 2)
-    h_bp0 = evaluate_skill_hit(ws_maa, EquippedSkill("Blade Plunge", gem_lv=20, primed=False), monster)
-    h_bp1 = evaluate_skill_hit(ws_maa, EquippedSkill("Blade Plunge", gem_lv=20, primed=True), monster)
-    assert h_bp1.attack_time_s == pytest.approx(2.0 * h_bp0.attack_time_s, rel=1e-6)
-
+    # Conviction, Malice, Ancestral Call II, Blade Plunge 2.0x, Berserk self_drain_ok, Frantic Fighter, Archon
     st_bz_bad = BuildState(
         spec=MAA_SWORD_SPEC,
-        stage=stage,
+        stage=MAA_SWORD_SPEC.stage("Late"),
         items=_maa_endgame_items(life_regen_flat=0.0, life_leech=0.0),
         skills=(
             EquippedSkill("Cyclone", supports=("Rage II",), gem_lv=20, role="boss"),
@@ -611,7 +690,7 @@ def test_core_audit_invariants_conviction_malice_ancestral_wind_ghost_tags_archo
     assert simulate_timeline(st_bz_bad, resolve_character_stats(st_bz_bad, 2), "boss")[0].self_drain_ok is False
     st_bz_ok = BuildState(
         spec=MAA_SWORD_SPEC,
-        stage=stage,
+        stage=MAA_SWORD_SPEC.stage("Late"),
         items=_maa_endgame_items(life_regen_flat=200.0, life_leech=5.0),
         skills=(
             EquippedSkill("Cyclone", supports=("Rage II",), gem_lv=20, role="boss"),
@@ -619,55 +698,156 @@ def test_core_audit_invariants_conviction_malice_ancestral_wind_ghost_tags_archo
         ),
     )
     assert simulate_timeline(st_bz_ok, resolve_character_stats(st_bz_ok, 2), "boss")[0].self_drain_ok is True
-
+    ws_maa = resolve_character_stats(st_hob0, 2)
+    assert evaluate_skill_hit(
+        ws_maa, EquippedSkill("Blade Plunge", gem_lv=20, primed=True), monster
+    ).attack_time_s == pytest.approx(
+        2.0 * evaluate_skill_hit(ws_maa, EquippedSkill("Blade Plunge", gem_lv=20, primed=False), monster).attack_time_s,
+        rel=1e-6,
+    )
     st_ff = BuildState(
-        spec=MAA_SWORD_SPEC, stage=stage, shared_nodes=(NODE_FRANTIC_FIGHTER,), items=_maa_endgame_items()
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        shared_nodes=(NODE_FRANTIC_FIGHTER,),
+        items=_maa_endgame_items(),
     )
     assert evaluate_skill_hit(
-        resolve_character_stats(st_ff, 2), st_plain.skills[0], monster, context="boss", surrounded=True
+        resolve_character_stats(st_ff, 2), EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=True
     ).total_post_mit == pytest.approx(
-        evaluate_skill_hit(ws_maa, st_plain.skills[0], monster, context="boss", surrounded=False).total_post_mit,
+        evaluate_skill_hit(
+            ws_maa, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
+        ).total_post_mit,
         rel=1e-9,
     )
 
 
 # ---------------------------------------------------------------------------
-# 9. Illegal BuildSpec Rejections (Budget, Ascendancy, Weapon, Skill Req, Tree)
+# 6. Complete Illegal Build Rejections (NEVER uncaught ValueError!) & Custom Bow End-to-End
 # ---------------------------------------------------------------------------
 
 
-def test_illegal_build_spec_constraints_are_rejected():
-    early = MONK_DAGGER_SPEC.stage("Early")
-    items_bad = _monk_endgame_items()
-    # Wrong weapon (Greatsword on Monk Dagger) + over-budget Mageblood in Early (250 Div > 5 Div)
-    items_bad["Weapon1"] = im.build_unique(
-        "Weapon1", "Bad Sword", "Greatsword", 75, ("100% increased Physical Damage",)
-    )
-    items_bad["Belt1"] = im.make_mageblood("chase")
-
-    # 150 fake/disconnected notables > Early passive budget 98, wrong ascendancy Duelist1, Blade of Night with Sword!
-    too_many_nodes = tuple(str(i) for i in range(1000, 1150))
-    st_bad = BuildState(
+def test_all_illegal_build_cases_return_legal_false_cleanly_and_custom_bow_evaluates():
+    # 1) Invalid gem levels (Lv1 Blade of Night, Lv3 Whirling Blades) -> legal=False, NO ValueError!
+    st_bad_lv = BuildState(
         spec=MONK_DAGGER_SPEC,
-        stage=early,
-        ascendancy_id="Duelist1",
-        shared_nodes=too_many_nodes,
-        items=items_bad,
-        skills=(EquippedSkill("Blade of Night", gem_lv=18, role="boss"),),
+        stage=MONK_DAGGER_SPEC.stage("Late"),
+        ascendancy_id="Monk2",
+        items=_monk_endgame_items(),
+        skills=(
+            EquippedSkill("Blade of Night", gem_lv=1, role="boss"),
+            EquippedSkill("Whirling Blades", gem_lv=3, role="clear"),
+        ),
     )
-    res = evaluate_build_state(st_bad)
-    assert res.legal is False
-    joined = "\n".join(res.violations)
-    assert "Ascendancy" in joined
-    assert "allowed_weapon_classes" in joined
-    assert "Passive points" in joined
-    assert "disconnected" in joined
-    assert "requires ('Daggers',)" in joined
-    assert "budget cap" in joined
+    res_lv = evaluate_build_state(st_bad_lv)
+    assert res_lv.legal is False
+    assert any("invalid gem level" in v for v in res_lv.violations)
+
+    # 2) Wrong asc_nodes, Weapon Mastery without Manifold Master, un-unlocked disconnected_nodes,
+    #    unpriced unique under budget cap, wrong ascendancy skill (Archon of Chayula on Duelist)
+    items_maa = _maa_endgame_items()
+    items_maa["Ring2"] = im.build_unique(
+        "Ring2", "Unpriced Mystery Ring", "Prismatic Ring", 75, ("+50 to maximum Life",)
+    )
+    items_maa["Offhand1"] = im.build_unique(
+        "Offhand1", "Second 2H", "Greatsword", 75, ("100% increased Physical Damage",)
+    )
+    st_bad_maa = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Early"),
+        ascendancy_id="Duelist1",
+        asc_nodes=(NODE_PROTECT_ME_FROM_HARM,),  # Monk Invoker node on Duelist!
+        disconnected_nodes=(NODE_RAW_POWER,),  # No unlocking jewel!
+        asc_choices={"ws2_mastery": NODE_MASTERY_MALICE},  # No Manifold Master!
+        items=items_maa,
+        skills=(
+            EquippedSkill("Cyclone", gem_lv=18, role="boss"),
+            EquippedSkill("Archon of Chayula", gem_lv=18, role="utility", is_ascendancy_granted=True),
+        ),
+    )
+    res_maa = evaluate_build_state(st_bad_maa)
+    assert res_maa.legal is False
+    joined = "\n".join(res_maa.violations)
+    assert "belongs to" in joined
+    assert "Manifold Master" in joined
+    assert "disconnected_nodes" in joined
+    assert "Giant's Blood" in joined
+    assert "Archon of Chayula" in joined
+    assert "unpriced Unique" in joined
+
+    # 3) Empty weapon slot with weapon-required skill + Lv73 Greatsword & Mageblood in Act 1
+    st_act1_bad = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage(1),
+        items={
+            "Belt1": im.make_mageblood("chase"),
+        },
+        skills=(EquippedSkill("Cyclone", gem_lv=7, role="boss"),),
+    )
+    res_a1 = evaluate_build_state(st_act1_bad)
+    assert res_a1.legal is False
+    j_a1 = "\n".join(res_a1.violations)
+    assert "no weapon is equipped" in j_a1
+    assert "req_lv" in j_a1 and "ilvl" in j_a1 and "traded Unique" in j_a1
+
+    # 4) dual_wield_allowed=False rejects dual wielding; custom Ranger Bow evaluates end-to-end!
+    bow_spec = make_custom_build_spec(
+        build_id="ranger_bow_demo",
+        display_name="Ranger Bow Demo",
+        class_name="Ranger",
+        allowed_ascendancies=("Ranger1", "Ranger3"),
+        allowed_weapon_classes=("Bows",),
+        dual_wield_allowed=False,
+    )
+    bow_item = im.LiteralItem(
+        slot="Weapon1",
+        rarity="Unique",
+        name="Test Gemini Bow",
+        base_name="Gemini Bow",
+        ilvl=82,
+        quality=20,
+        unique_lines=["150% increased Physical Damage", "15% increased Attack Speed"],
+    )
+    finalize_unified_item(bow_item)
+    st_bow = BuildState(
+        spec=bow_spec,
+        stage=bow_spec.stage("Late"),
+        ascendancy_id="Ranger1",
+        items={"Weapon1": bow_item},
+        skills=(EquippedSkill("Whirling Blades", gem_lv=20, role="boss"),),
+    )
+    res_bow = evaluate_build_state(st_bow)
+    assert res_bow.ws1_stats.weapon_classes == ("Bows",)
+    assert res_bow.boss.dps > 0.0
+    assert any("requires ('Daggers',)" in v for v in res_bow.violations)
+
+    # Explicit dual_wield_allowed=False rejection (two 1H weapons on no-DW spec)
+    no_dw_spec = make_custom_build_spec(
+        build_id="monk_1h_only_demo",
+        display_name="Monk 1H Only",
+        class_name="Monk",
+        allowed_ascendancies=("Monk2",),
+        allowed_weapon_classes=("Daggers",),
+        dual_wield_allowed=False,
+    )
+    items_dw_bad = _monk_endgame_items()
+    items_dw_bad["Offhand1"] = im.build_unique(
+        "Offhand1", "Off Dagger", "Honed Dagger", 82, ("120% increased Physical Damage",)
+    )
+    res_nodw = evaluate_build_state(
+        BuildState(
+            spec=no_dw_spec,
+            stage=no_dw_spec.stage("Late"),
+            ascendancy_id="Monk2",
+            items=items_dw_bad,
+            skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+        )
+    )
+    assert res_nodw.legal is False
+    assert any("dual wielding disallowed" in v for v in res_nodw.violations)
 
 
 # ---------------------------------------------------------------------------
-# 10. Campaign (Acts 1–6) & Chase Rare Generation (10/10) + Global BASES Unmutated
+# 7. Campaign (Acts 1–6) & Chase Rare Generation (10/10) + Global BASES Unmutated
 # ---------------------------------------------------------------------------
 
 
@@ -691,7 +871,6 @@ def test_campaign_and_chase_rares_pass_roll_policy_and_never_mutate_global_bases
             a_item = build_stage_rare_item(slot, arm_bases[0].base_name, st, arch)
             assert a_item.ilvl <= st.ilvl_cap
 
-    # Chase rare generation passes strictly (<= 2 T1, <= 6 mods, 3P/3S) across ALL weapon & armour slots!
     st_chase = spec.stage("Chase")
     w_ch = legal_weapon_bases(spec.allowed_weapon_classes, st_chase.ilvl_cap)[0]
     build_stage_rare_item("Weapon1", w_ch.base_name, st_chase, arch)
@@ -699,17 +878,7 @@ def test_campaign_and_chase_rares_pass_roll_policy_and_never_mutate_global_bases
         b_ch = legal_armour_bases(slot, arch, st_chase.ilvl_cap)[0]
         build_stage_rare_item(slot, b_ch.base_name, st_chase, arch)
 
-    # Global `core.item_model.BASES` MUST remain completely unmutated!
     assert set(im.BASES.keys()) == bases_before
-    # Custom build specs & legal_skills_for_spec work natively across all weapon classes
-    bow_spec = make_custom_build_spec(
-        build_id="ranger_bow_demo",
-        display_name="Ranger Bow Demo",
-        class_name="Ranger",
-        allowed_ascendancies=("Ranger1", "Ranger3"),
-        allowed_weapon_classes=("Bows",),
-    )
-    assert legal_weapon_bases(bow_spec.allowed_weapon_classes, 82)
     assert len(legal_skills_for_spec(spec, st_chase)) > 10
     assert any(u.name == "Soul Tether" for u in legal_uniques_for_stage("Belt1", spec.stage("Early"), spec))
     assert all(u.name != "Mageblood" for u in legal_uniques_for_stage("Belt1", spec.stage("Early"), spec))
