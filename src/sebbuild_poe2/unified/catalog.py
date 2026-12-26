@@ -109,6 +109,7 @@ class SkillSpec:
     reservation_spirit: int = 0
     base_crit_pct: float | None = None
     added_damage_effectiveness: float = 1.0
+    skill_conversions: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     special_flags: Mapping[str, Any] = field(default_factory=dict)
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
@@ -579,6 +580,22 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     is_area = ("area" in st_lower or "aoe" in st_lower) and g.name != "Whirling Blades"
     is_projectile = "projectile" in st_lower or "rangedattack" in st_lower
 
+    # Parse primary skill-native damage conversion (e.g. `Converts 80% of Physical damage to Lightning damage`)
+    # Stop before secondary stat-set headers (like `Beam` or `Version history`) so primary conversion wins!
+    primary_block = re.split(r"\b(?:Beam|Version history|Level Effect)\b", raw_txt, maxsplit=1)[0]
+    skill_conv_map: dict[str, dict[str, float]] = {}
+    for m_conv in re.finditer(
+        r"Converts\s+(\d+(?:\.\d+)?)%\s+of\s+(Physical|Fire|Cold|Lightning)\s+[Dd]amage\s+to\s+(Fire|Cold|Lightning|Chaos)\s+[Dd]amage",
+        primary_block,
+    ):
+        pct_v = float(m_conv.group(1)) / 100.0
+        src_t = m_conv.group(2).lower()
+        dst_t = m_conv.group(3).lower()
+        if src_t not in skill_conv_map:
+            skill_conv_map[src_t] = {}
+        if dst_t not in skill_conv_map[src_t]:
+            skill_conv_map[src_t][dst_t] = pct_v
+
     return SkillSpec(
         name=g.name,
         source_file=g.source_file,
@@ -615,6 +632,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         reservation_spirit=int(g.reservation_spirit),
         base_crit_pct=base_crit_pct,
         added_damage_effectiveness=round(levels[max(levels)].ad_pct / 100.0, 4) if levels else 1.0,
+        skill_conversions=skill_conv_map,
         special_flags=flags,
     )
 

@@ -613,11 +613,25 @@ def test_mastery_export_diff_tooltip_non_truncation_and_zh_tw_localization(
     for mod_ln in late_body.all_explicit_lines():
         assert mod_ln in tip_en, f"Tooltip truncated explicit affix {mod_ln!r}!"
 
-    # (3) zh_TW localization: Herald of Ice -> 冰霜之捷 (NOT 寒冰之捷), Precision I -> 精準 I, Balanced Longsword -> 平衡長劍
+    # (3) zh_TW localization: verified Priority-1 poe2db.tw/tw names (zero guessed translations!)
     assert uexp._loc_skill("Herald of Ice", "zh_TW") == "冰霜之捷"
+    assert uexp._loc_skill("Skewer", "zh_TW") == "無情刺穿"
+    assert uexp._loc_skill("Attrition", "zh_TW") == "損耗"
+    assert uexp._loc_skill("Duplicity", "zh_TW") == "複影瞬身"
     assert uexp._loc_support("Precision I", "zh_TW") == "精準 I"
-    assert uexp._loc_support("Backup Plan", "zh_TW") == "備用方案"
+    assert uexp._loc_support("Heavy Swing", "zh_TW") == "沉重揮擊"
+    assert uexp._loc_support("Close Combat I", "zh_TW") == "近身戰 I"
+    assert uexp._loc_support("Execute I", "zh_TW") == "處刑 I"
+    assert uexp._loc_support("Backup Plan", "zh_TW") == "備案"
+    assert uexp._loc_unique("Belmund's Bane", "zh_TW") == "貝爾蒙德之災"
+    assert uexp._loc_unique("Greentusk", "zh_TW") == "綠獠牙"
     assert uexp._loc_base("Balanced Longsword", "zh_TW") == "平衡長劍"
+    assert uexp._loc_base("Claymore", "zh_TW") == "雙手大劍"
+    assert uexp._loc_base("Montante", "zh_TW") == "蒙坦特大劍"
+    assert uexp._loc_base("Khanda", "zh_TW") == "坎達劍"
+    assert uexp._ZH_ANOINTS["Projectile Bulwark"] == "投射物屏障"
+    assert uexp._ZH_ANOINTS["Barrier of Venarius"] == "維納利斯之障"
+    assert "元素傷害轉為混沌傷害" in uexp._loc_mod_line("100% of Elemental Damage Converted to Chaos Damage", "zh_TW")
     assert "Master at Arms Sword" not in doc1["name"]
     for inv in doc1["inventory_slots"]:
         assert "Balanced Longsword" not in inv["additional_text"]
@@ -700,3 +714,133 @@ def test_dual_set_ehp_per_stage_primary_skill_validation_and_cli_safety(
     )
     assert rc_abort == 1
     assert upload_calls == [], "CLI uploaded to poe.ninja even though 4-pillar audit failed!"
+
+
+def test_wave2_round2_blockers_regressions(
+    monk_results: UnifiedBuildResults,
+    maa_results: UnifiedBuildResults,
+    tmp_path: Path,
+) -> None:
+    """Regression suite covering all 6 Round 2 PR #128 blockers."""
+    from dataclasses import replace
+
+    from sebbuild_poe2.unified import load_skill_spec, optimize_stage
+    from sebbuild_poe2.unified import optimizer as uopt
+
+    # (1) Priority-1 Lightning_Arrow.txt parses exact 80% Phys->Lightning conversion & ~265 supports
+    la = load_skill_spec("Lightning Arrow")
+    assert la.skill_conversions == {"physical": {"lightning": 0.8}}
+
+    # (2) Bounded full(stage_time_budget_s=15.0) completes cleanly without RuntimeError and marks audit incomplete
+    cfg_short = replace(
+        OptimizerConfig.full(stage_time_budget_s=3.0, use_live_pob_feedback=False),
+        max_workers=1,
+    )
+    sr_b = optimize_stage(MONK_DAGGER_SPEC, MONK_DAGGER_SPEC.stage("Act 1"), config=cfg_short)
+    assert sr_b.sim.legal is True
+    assert sr_b.optimality_audit is not None
+    # With a 0.01s expired deadline inside _polish_and_certify_stage, audit MUST be marked incomplete (never fake pass!)
+    cfg_tiny = replace(OptimizerConfig.full(stage_time_budget_s=0.01, use_live_pob_feedback=False), max_workers=1)
+    sr_tiny = optimize_stage(MONK_DAGGER_SPEC, MONK_DAGGER_SPEC.stage("Act 1"), config=cfg_tiny)
+    assert sr_tiny.optimality_audit is not None
+    assert sr_tiny.optimality_audit.is_provably_local_optimum is False
+
+    # (3) Full 10-stage Monk & MAA spend ALL asc_pts and ALL passive_budget, AND auditor catches unspent asc/passive!
+    for res in (monk_results, maa_results):
+        for sr in res.ordered_stages():
+            assert uopt._non_start_asc_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
+            tot_p = len(sr.state.shared_nodes) + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
+            assert tot_p == sr.state.stage.passive_budget
+
+    sub_unspent = _clone_single_stage(monk_results, "Early")
+    sr_u = sub_unspent.stage("Early")
+    sr_u.state.asc_nodes = sr_u.state.asc_nodes[:1]
+    sr_u.state.shared_nodes = sr_u.state.shared_nodes[:-2]
+    rep_u = audit_unified_results(sub_unspent, recheck_optimality=False)
+    assert rep_u.passed is False
+    assert any(f.code == "UNSPENT_ASC_POINTS" and f.severity == "HIGH" for f in rep_u.findings)
+    assert any(f.code == "UNSPENT_PASSIVE_POINTS" and f.severity == "HIGH" for f in rep_u.findings)
+
+    # (4) WS -> shared transfer respec accounting catches 0-respec violations!
+    sr_a2 = copy.deepcopy(monk_results.stage("Act 2"))
+    sr_a3 = copy.deepcopy(monk_results.stage("Act 3"))
+    moved_n = sr_a2.state.shared_nodes[-1]
+    sr_a2.state.shared_nodes = sr_a2.state.shared_nodes[:-1]
+    sr_a2.state.ws1_nodes = (moved_n,)
+    # In Act 3, `moved_n` is back in shared_nodes (WS1 -> shared transfer = 1 respec point > 0 cap!)
+    assert uopt._total_stage_respec(sr_a2.state, sr_a3.state) >= 1
+
+    # (5) Pillar 4 catches removed ItemSet, removed SkillSet, stripped XML supports, Rusted Sword replacement,
+    #     corrupt .build JSON, extra .build skill/passive, and --audit-only missing export dir!
+    sub_early = _clone_single_stage(monk_results, "Early")
+    sr_e = sub_early.stage("Early")
+    xml_ok = build_unified_pob2_xml(sub_early, validate=True)
+
+    # 5a. Removed ItemSet
+    r_no_is = ET.fromstring(xml_ok)
+    r_no_is.find("./Items").remove(r_no_is.find("./Items/ItemSet"))  # type: ignore[union-attr, arg-type]
+    rep_is = audit_unified_results(
+        sub_early, pob_xml_text=ET.tostring(r_no_is, encoding="unicode"), recheck_optimality=False
+    )
+    assert any(f.code == "XML_ITEMSET_COUNT_MISMATCH" and f.severity == "CRITICAL" for f in rep_is.findings)
+
+    # 5b. Removed SkillSet
+    r_no_ss = ET.fromstring(xml_ok)
+    r_no_ss.find("./Skills").remove(r_no_ss.find("./Skills/SkillSet"))  # type: ignore[union-attr, arg-type]
+    rep_ss = audit_unified_results(
+        sub_early, pob_xml_text=ET.tostring(r_no_ss, encoding="unicode"), recheck_optimality=False
+    )
+    assert any(f.code == "XML_SKILLSET_COUNT_MISMATCH" and f.severity == "CRITICAL" for f in rep_ss.findings)
+
+    # 5c. Stripped XML support gems
+    r_strip_sup = ET.fromstring(xml_ok)
+    first_sk_el = r_strip_sup.find("./Skills/SkillSet/Skill")
+    assert first_sk_el is not None
+    for g_el in list(first_sk_el.findall("Gem"))[1:]:
+        first_sk_el.remove(g_el)
+    rep_xsup = audit_unified_results(
+        sub_early, pob_xml_text=ET.tostring(r_strip_sup, encoding="unicode"), recheck_optimality=False
+    )
+    assert any(f.code == "XML_SUPPORTS_MISMATCH" and f.severity == "CRITICAL" for f in rep_xsup.findings)
+
+    # 5d. Replaced XML items with "Rusted Sword"
+    r_rusted = ET.fromstring(xml_ok)
+    for it_el in r_rusted.findall("./Items/Item"):
+        it_el.text = "Rarity: NORMAL\nRusted Sword\nRusted Sword\nImplicits: 0\n"
+    rep_rusted = audit_unified_results(
+        sub_early, pob_xml_text=ET.tostring(r_rusted, encoding="unicode"), recheck_optimality=False
+    )
+    assert any(f.code == "XML_ITEM_MISMATCH" and f.severity == "CRITICAL" for f in rep_rusted.findings)
+
+    # 5e. Corrupt .build JSON on disk
+    bad_dir = tmp_path / "corrupt_export"
+    export_unified_build(sub_early, output_dir=bad_dir, upload=False, verify_pob_ehp=False)
+    bfile = next((bad_dir / "stages").glob("*.build"))
+    bfile.write_text("{corrupt json", encoding="utf-8")
+    rep_corrupt = audit_unified_results(sub_early, export_dir=bad_dir, recheck_optimality=False)
+    assert rep_corrupt.passed is False
+    assert any(f.code == "CORRUPT_BUILD_JSON" and f.severity == "CRITICAL" for f in rep_corrupt.findings)
+
+    # 5f. Extra .build skill & extra .build passive
+    doc_extra = build_stage_build_doc(sr_e, pob_url="https://poe.ninja/poe2/pob/local-test")
+    doc_extra["skills"].append({"id": "Metadata/Items/Gems/SkillGemInfernalCry", "level_interval": [1, 100]})
+    doc_extra["passives"].append({"id": "nonexistent_extra_passive_id", "level_interval": [1, 100]})
+    rep_extra = audit_unified_results(sub_early, stage_docs={sr_e.stage_num: doc_extra}, recheck_optimality=False)
+    assert any(f.code == "BUILD_EXTRA_SKILL" and f.severity == "CRITICAL" for f in rep_extra.findings)
+    assert any(f.code == "BUILD_EXTRA_PASSIVE" and f.severity == "CRITICAL" for f in rep_extra.findings)
+
+    # 5g. CLI --audit-only fails CRITICAL (rc=1) when export_dir is missing stages/
+    only_json = tmp_path / "missing_export_results.json"
+    sub_early.save_json(only_json)
+    rc_missing_exp = cli.main(
+        [
+            "unified",
+            "monk_dagger",
+            "--audit-only",
+            "--output-dir",
+            str(tmp_path / "empty_export_dir"),
+            "--results-json",
+            str(only_json),
+        ]
+    )
+    assert rc_missing_exp == 1

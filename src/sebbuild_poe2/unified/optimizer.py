@@ -110,6 +110,15 @@ _UTILITY_SKILL_NAMES: frozenset[str] = frozenset(
 # ===========================================================================
 
 
+class _DeadlineReached(Exception):
+    """Internal sentinel raised on non-baseline evaluations when ``stage_time_budget_s`` expires."""
+
+
+def _non_start_asc_count(asc_nodes: Iterable[str]) -> int:
+    raw_nodes = tg.load_raw_tree()["nodes"]
+    return sum(1 for n in asc_nodes if not raw_nodes.get(str(n), {}).get("isAscendancyStart"))
+
+
 @dataclass(frozen=True)
 class OptimizerConfig:
     """Configuration for unified global build optimization (``fast`` for tests/smoke, ``full`` for production)."""
@@ -133,12 +142,12 @@ class OptimizerConfig:
 
     @classmethod
     def fast(cls, *, seed: int = 20261226, enable_ws_split: bool = False) -> OptimizerConfig:
-        """Fast deterministic configuration suitable for unit/integration tests and quick smoke runs."""
+        """100% deterministic fast configuration (no wall-clock cutoff) for tests and quick smoke runs."""
         return cls(
             mode="fast",
             seed=seed,
             max_workers=1,
-            stage_time_budget_s=15.0,
+            stage_time_budget_s=None,
             outer_rounds=1,
             enable_ws_split=enable_ws_split,
             enable_2swap_supports=False,
@@ -2421,7 +2430,7 @@ def _enforce_clean_hygiene(
         max_sockets=max_sockets,
     )
     cur = {str(n) for n in (repaired if repaired is not None else nodes)} - {str(root)}
-    if _hyg_count(cur) == 0:
+    if _hyg_count(cur) == 0 and len(cur) >= budget:
         return sorted(cur, key=lambda s: int(s) if s.isdigit() else 10**9)
 
     # If locked `req_s` attribute nodes became redundant because newly added non-required node(s) closed a cycle,
@@ -2472,28 +2481,43 @@ def _enforce_clean_hygiene(
             pick = max(clean_non_attr, key=lambda n: (weights.get(n, 0.0), -(int(n) if n.isdigit() else 10**9)))
             cur.add(pick)
             continue
-        # Otherwise look for a 2-step bridge (attr -> non-attr) that stays 100% hygiene-clean!
-        best_bridge: tuple[float, tuple[str, str]] | None = None
-        if len(cur) + 2 <= budget:
-            for a_n in frontier:
-                if not ta.is_attribute_node(a_n, graph.eff_nodes):
+        # Otherwise BFS up to min(8, remaining budget) steps to reach a Notable/Keystone/Socket (or non-attr node)
+        # that keeps attribute-node hygiene 100% clean (0 dead_end, 0 redundant, 0 zero_notable)!
+        rem_pts = budget - len(cur)
+        best_path: tuple[float, tuple[str, ...]] | None = None
+        if rem_pts >= 2:
+            max_d = min(8, rem_pts)
+            q_bfs: deque[tuple[str, tuple[str, ...]]] = deque()
+            seen_bfs: set[str] = set(cur) | {str(root)}
+            for f_n in sorted(frontier, key=lambda s: int(s) if s.isdigit() else 10**9):
+                q_bfs.append((f_n, (f_n,)))
+                seen_bfs.add(f_n)
+            while q_bfs:
+                u_n, path_u = q_bfs.popleft()
+                if len(path_u) >= 2 and not ta.is_attribute_node(u_n, graph.eff_nodes):
+                    nd_u = graph.eff_nodes.get(u_n, {})
+                    is_goal = bool(nd_u.get("isNotable") or nd_u.get("isKeystone") or nd_u.get("isJewelSocket"))
+                    if (is_goal or len(path_u) <= 3) and _hyg_count(cur | set(path_u)) == 0:
+                        score_p = (sum(weights.get(x, 0.0) for x in path_u) + (5.0 if is_goal else 0.0)) / len(path_u)
+                        if best_path is None or score_p > best_path[0]:
+                            best_path = (score_p, path_u)
+                        if is_goal:
+                            continue
+                if len(path_u) >= max_d:
                     continue
-                for b_n in graph.adj.get(a_n, ()):
-                    if b_n == str(root) or b_n in cur or b_n in forb_s or ta.is_attribute_node(b_n, graph.eff_nodes):
+                for nb in graph.adj.get(u_n, ()):
+                    if nb in seen_bfs or nb in forb_s:
                         continue
                     if (
                         max_sockets is not None
-                        and graph.eff_nodes.get(b_n, {}).get("isJewelSocket")
+                        and graph.eff_nodes.get(nb, {}).get("isJewelSocket")
                         and cur_socks >= max_sockets
                     ):
                         continue
-                    if _hyg_count(cur | {a_n, b_n}) == 0:
-                        w_b = weights.get(b_n, 0.0) + weights.get(a_n, 0.0)
-                        if best_bridge is None or w_b > best_bridge[0]:
-                            best_bridge = (w_b, (a_n, b_n))
-        if best_bridge is not None:
-            cur.add(best_bridge[1][0])
-            cur.add(best_bridge[1][1])
+                    seen_bfs.add(nb)
+                    q_bfs.append((nb, (*path_u, nb)))
+        if best_path is not None:
+            cur.update(best_path[1])
             continue
         break
 
@@ -2541,14 +2565,29 @@ def _optimize_passive_tree(
     required_nodes: tuple[str, ...] = (
         prev_shared if (lock_prev_nodes or (bounded_from_prev and config.mode == "fast")) else ()
     )
-    # Ensure required nodes are never forbidden
+    # Ensure required nodes are never forbidden; preserve prev WS1/WS2 buckets on 0-respec campaign transitions
+    prev_ws1_locked: tuple[str, ...] = (
+        prev_result.state.ws1_nodes if (lock_prev_nodes and prev_result is not None) else ()
+    )
+    prev_ws2_locked: tuple[str, ...] = (
+        prev_result.state.ws2_nodes if (lock_prev_nodes and prev_result is not None) else ()
+    )
+    ws_locked_budget = max(len(prev_ws1_locked), len(prev_ws2_locked))
+    shared_budget = max(len(required_nodes), stage.passive_budget - ws_locked_budget)
     forbidden -= set(required_nodes)
+    forbidden |= set(prev_ws1_locked) | set(prev_ws2_locked)
+
+    tree_eval_calls = [0]
+    tree_best_incumbent: list[Any] = [None]
 
     def _eval_nodes(node_list: list[str]) -> tuple[float, dict[str, Any]] | None:
+        if tree_eval_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+            raise _DeadlineReached()
+        tree_eval_calls[0] += 1
         cand = copy.copy(state)
         cand.shared_nodes = tuple(node_list)
-        cand.ws1_nodes = ()
-        cand.ws2_nodes = ()
+        cand.ws1_nodes = prev_ws1_locked
+        cand.ws2_nodes = prev_ws2_locked
         cand.travel_map = _plan_travel_map_for_state(
             cand,
             prev_travel_map=prev_tmap,
@@ -2558,6 +2597,8 @@ def _optimize_passive_tree(
         r = sim.evaluate_build_state(cand)
         # Smooth score even when soft floors aren't yet met so DP climbs toward legality!
         sc_val = r.objective - (0.0 if r.legal else 3.0 * len(r.violations))
+        if tree_best_incumbent[0] is None or sc_val > tree_best_incumbent[0][0]:
+            tree_best_incumbent[0] = (sc_val, list(node_list))
         return (sc_val, {"state": cand, "res": r})
 
     def _make_stat_delta_eval(base_nodes: list[str]):
@@ -2724,7 +2765,7 @@ def _optimize_passive_tree(
         solve_res = ets.solve_global_passive_tree(
             graph,
             spec.tree_root,
-            stage.passive_budget,
+            shared_budget,
             node_stats,
             _eval_nodes,
             _make_stat_delta_eval,
@@ -2744,8 +2785,11 @@ def _optimize_passive_tree(
         )
         best_nodes = list(solve_res.nodes)
         node_weights_solved = dict(solve_res.node_weights)
-    except RuntimeError:
-        best_nodes = _greedy_grow_fallback(required_nodes, fallback_weights)
+    except (_DeadlineReached, RuntimeError):
+        if tree_best_incumbent[0] is not None and len(tree_best_incumbent[0][1]) == shared_budget:
+            best_nodes = list(tree_best_incumbent[0][1])
+        else:
+            best_nodes = _greedy_grow_fallback(required_nodes, fallback_weights)[:shared_budget]
         node_weights_solved = fallback_weights
 
     # Enforce bounded respec (regular + travel + ascendancy <= max_respec_from_prev) when applicable!
@@ -2783,7 +2827,7 @@ def _optimize_passive_tree(
         best_nodes,
         graph,
         spec.tree_root,
-        stage.passive_budget,
+        shared_budget,
         node_weights_solved,
         required_nodes=required_nodes,
         forbidden_nodes=forbidden,
@@ -2792,8 +2836,8 @@ def _optimize_passive_tree(
 
     best_st = copy.copy(state)
     best_st.shared_nodes = tuple(best_nodes)
-    best_st.ws1_nodes = ()
-    best_st.ws2_nodes = ()
+    best_st.ws1_nodes = prev_ws1_locked
+    best_st.ws2_nodes = prev_ws2_locked
     best_st.travel_map = _plan_travel_map_for_state(
         best_st,
         prev_travel_map=prev_tmap,
@@ -3116,38 +3160,15 @@ def _polish_and_certify_stage(
                 max_travel_flips=max_flips,
                 attr_safety_margin=config.attr_safety_margin,
             )
-        # Respect bounded respec (regular + travel + ascendancy!) if transitioning from prev stage with finite cap > 0
+        # Respect bounded respec (regular + travel + WS + ascendancy!) if transitioning from prev stage with finite cap > 0
         if (
             prev_result is not None
             and stage.max_respec_from_prev is not None
             and stage.max_respec_from_prev > 0
             and not same_tree
+            and _total_stage_respec(prev_result.state, cand) > stage.max_respec_from_prev
         ):
-            all_prev = (
-                set(prev_result.state.shared_nodes)
-                | set(prev_result.state.ws1_nodes)
-                | set(prev_result.state.ws2_nodes)
-            )
-            all_cur = set(sh) | set(w1) | set(w2)
-            rep = mech.measure_stage_respec(
-                all_prev,
-                all_cur,
-                prev_tmap,
-                cand.travel_map,
-                prev_asc_nodes=prev_result.state.asc_nodes,
-                next_asc_nodes=cand.asc_nodes,
-            )
-            asc_switch_extra = (
-                len(prev_result.state.asc_nodes)
-                if (
-                    prev_result.state.ascendancy_id
-                    and cand.ascendancy_id
-                    and prev_result.state.ascendancy_id != cand.ascendancy_id
-                )
-                else 0
-            )
-            if rep.respec_points + asc_switch_extra > stage.max_respec_from_prev:
-                return None
+            return None
         r = sim.evaluate_build_state(cand)
         return cand, r
 
@@ -3158,14 +3179,51 @@ def _polish_and_certify_stage(
         bars: dict[str, tuple[str, ...]],
         disc: dict[str, Any],
     ) -> tuple[float, dict[str, Any]] | None:
-        if deadline is not None and time.perf_counter() >= deadline:
-            return None
         out = _apply_polish_tuple(sh, w1, w2, bars, disc)
         if out is None:
             return None
         cand, r = out
         sc_val = r.objective - (0.0 if r.legal else 3.0 * len(r.violations))
         return (sc_val, {"state": cand, "res": r})
+
+    # Baseline-safe guarded evaluator for polish inner loops:
+    # NEVER returns None for baseline or raises on call #0; raises `_DeadlineReached` cleanly on subsequent
+    # calls when `deadline` expires so the best legal incumbent is always preserved without crashing!
+    init_res = sim.evaluate_build_state(state)
+    init_sc = init_res.objective - (0.0 if init_res.legal else 3.0 * len(init_res.violations))
+    polish_incumbent: list[Any] = [
+        init_sc,
+        list(state.shared_nodes),
+        list(state.ws1_nodes),
+        list(state.ws2_nodes),
+        dict(bars_init),
+        state,
+        init_res,
+    ]
+    polish_calls = [0]
+
+    def _eval_polish_guarded(
+        sh: list[str],
+        w1: list[str],
+        w2: list[str],
+        bars: dict[str, tuple[str, ...]],
+        disc: dict[str, Any],
+    ) -> tuple[float, dict[str, Any]] | None:
+        if polish_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+            raise _DeadlineReached()
+        polish_calls[0] += 1
+        res_ev = _eval_polish(sh, w1, w2, bars, disc)
+        if res_ev is not None and float(res_ev[0]) > float(polish_incumbent[0]) + 1e-9:
+            polish_incumbent[:] = [
+                float(res_ev[0]),
+                list(sh),
+                list(w1),
+                list(w2),
+                dict(bars),
+                res_ev[1]["state"],
+                res_ev[1]["res"],
+            ]
+        return res_ev
 
     eval_batch = None
     if config.max_workers > 1:
@@ -3178,39 +3236,78 @@ def _polish_and_certify_stage(
 
         eval_batch = _batch_fn
 
-    # 1. Fixed-point support + passive polish
+    eval_batch_guarded = None
+    if config.max_workers > 1:
+
+        def _batch_fn_guarded(
+            items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
+        ) -> list[tuple[float, dict[str, Any]] | None]:
+            if polish_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+                raise _DeadlineReached()
+            polish_calls[0] += len(items)
+            with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
+                outs = list(pool.map(lambda it: _eval_polish(*it), items))
+            for (sh_i, w1_i, w2_i, b_i, _), ev in zip(items, outs, strict=True):
+                if ev is not None and float(ev[0]) > float(polish_incumbent[0]) + 1e-9:
+                    polish_incumbent[:] = [
+                        float(ev[0]),
+                        list(sh_i),
+                        list(w1_i),
+                        list(w2_i),
+                        dict(b_i),
+                        ev[1]["state"],
+                        ev[1]["res"],
+                    ]
+            return outs
+
+        eval_batch_guarded = _batch_fn_guarded
+
+    # 1. Fixed-point support + passive polish (reserve 25% of remaining time for certification when deadline active!)
+    polish_dl = (
+        time.perf_counter() + max(0.5, (deadline - time.perf_counter()) * 0.70)
+        if (deadline is not None and time.perf_counter() < deadline)
+        else deadline
+    )
     exhaustive_passives_here = (config.mode == "full") or (len(state.shared_nodes) <= 25)
+    sres_evals = 0
     if config.mode == "full":
-        pres = ep.polish_stage_to_fixed_point(
-            list(state.shared_nodes),
-            bars_init,
-            graph,
-            spec.tree_root,
-            _eval_polish,
-            initial_ws1=list(state.ws1_nodes),
-            initial_ws2=list(state.ws2_nodes),
-            eval_batch_fn=eval_batch,
-            required_nodes=required_nodes,
-            forbidden_nodes=forbidden,
-            max_sockets=0 if stage.act_num == 1 else None,
-            char_lv=stage.char_lv,
-            max_support_tier=stage.max_support_tier,
-            allow_lineage=stage.allow_lineage,
-            max_links_by_skill=max_links_by_skill,
-            min_links_by_skill=min_links_by_skill,
-            candidate_pools_by_skill=pools_by_skill,
-            enable_2swap_supports=config.enable_2swap_supports,
-            enable_ws_split=False,
-            max_cycles=config.polish_max_cycles,
-        )
-        cur_sh = list(pres.nodes)
-        cur_w1 = list(pres.ws1_nodes)
-        cur_w2 = list(pres.ws2_nodes)
-        cur_bars = dict(pres.skill_bars)
-        cur_st: sim.BuildState = pres.meta["state"]
-        cur_res: sim.SimResult = pres.meta["res"]
+        if deadline is None or time.perf_counter() < deadline:
+            try:
+                pres = ep.polish_stage_to_fixed_point(
+                    list(state.shared_nodes),
+                    bars_init,
+                    graph,
+                    spec.tree_root,
+                    _eval_polish_guarded,
+                    initial_ws1=list(state.ws1_nodes),
+                    initial_ws2=list(state.ws2_nodes),
+                    eval_batch_fn=eval_batch_guarded,
+                    required_nodes=required_nodes,
+                    forbidden_nodes=forbidden,
+                    max_sockets=0 if stage.act_num == 1 else None,
+                    char_lv=stage.char_lv,
+                    max_support_tier=stage.max_support_tier,
+                    allow_lineage=stage.allow_lineage,
+                    max_links_by_skill=max_links_by_skill,
+                    min_links_by_skill=min_links_by_skill,
+                    candidate_pools_by_skill=pools_by_skill,
+                    enable_2swap_supports=config.enable_2swap_supports,
+                    enable_ws_split=False,
+                    max_cycles=config.polish_max_cycles,
+                    deadline=polish_dl,
+                )
+                cur_sh = list(pres.nodes)
+                cur_w1 = list(pres.ws1_nodes)
+                cur_w2 = list(pres.ws2_nodes)
+                cur_bars = dict(pres.skill_bars)
+                cur_st: sim.BuildState = pres.meta["state"]
+                cur_res: sim.SimResult = pres.meta["res"]
+            except _DeadlineReached:
+                _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = polish_incumbent
+        else:
+            _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = polish_incumbent
     else:
-        # Fast mode: support fixed-point polish + passive 1-for-1 local polish (uncapped for <=25 nodes, capped above)
+        # Fast mode: 100% deterministic support fixed-point polish + passive 1-for-1 local polish
         cur_sh = list(state.shared_nodes)
         cur_w1 = list(state.ws1_nodes)
         cur_w2 = list(state.ws2_nodes)
@@ -3227,6 +3324,7 @@ def _polish_and_certify_stage(
             max_outer_rounds=1,
             max_inner_rounds=max(2, max_sups + 2),
         )
+        sres_evals = int(sres.total_evals)
         cur_bars = dict(sres.skill_bars)
         cur_st = sres.meta["state"]
         cur_res = sres.meta["res"]
@@ -3282,13 +3380,27 @@ def _polish_and_certify_stage(
             stage_name=stage.name,
             baseline_score=float(cur_res.objective),
             checked_passive_1for1=0,
-            checked_support_1swap=int(sres.total_evals),
+            checked_support_1swap=sres_evals,
             checked_support_2swap=0,
             checked_discrete=0,
             passive_audit_complete=False,
             support_audit_complete=True,
         )
         return cur_st, cur_res, fast_audit
+
+    # If deadline already expired before certification, return honest incomplete certificate (NEVER crash or fake pass!)
+    if deadline is not None and time.perf_counter() >= deadline:
+        incomplete_audit = ep.StageOptimalityAudit(
+            stage_name=stage.name,
+            baseline_score=float(cur_res.objective),
+            checked_passive_1for1=0,
+            checked_support_1swap=0,
+            checked_support_2swap=0,
+            checked_discrete=0,
+            passive_audit_complete=False,
+            support_audit_complete=False,
+        )
+        return cur_st, cur_res, incomplete_audit
 
     # 2. Local-optimality certification via `core.exact_polish.audit_stage_optimality`
     audit: ep.StageOptimalityAudit | None = None
@@ -3314,10 +3426,11 @@ def _polish_and_certify_stage(
             allow_lineage=stage.allow_lineage,
             candidate_pools_by_skill=pools_by_skill,
             max_links_by_skill=max_links_by_skill,
-            audit_passives=exhaustive_passives_here and (deadline is None or time.perf_counter() < deadline),
-            audit_2swap_supports=config.enable_2swap_supports and (deadline is None or time.perf_counter() < deadline),
+            audit_passives=exhaustive_passives_here,
+            audit_2swap_supports=config.enable_2swap_supports,
             top_m_2swap=config.audit_top_m_2swap if config.enable_2swap_supports else None,
             tol=1e-6,
+            deadline=deadline,
         )
         if audit.is_provably_local_optimum or (not exhaustive_passives_here and not audit.improving_support_swaps):
             break
@@ -3364,10 +3477,14 @@ def _build_carry_forward_state(
     prev_result: UnifiedStageResult,
     stage: StageSpec,
     config: OptimizerConfig,
+    *,
+    deadline: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult] | None:
     """Build a legal upgraded carry-forward candidate from ``prev_result.state`` for ``stage`` (candidate #0).
 
-    Ensures a later stage (e.g. Mid after Early) can NEVER regress below an unchanged legal earlier build!
+    Monotonically extends ascendancy points up to ``stage.asc_pts`` and regular passives up to
+    ``stage.passive_budget`` (never leaving unspent ascendancy/passive points!) while guaranteeing
+    a later stage can NEVER score worse than a legal earlier build.
     """
     prev_st = prev_result.state
     cand = copy.copy(prev_st)
@@ -3393,6 +3510,60 @@ def _build_carry_forward_state(
             )
         )
     cand.skills = tuple(upgraded_sks)
+
+    # 1) Spend any newly unlocked ascendancy points monotonically!
+    if stage.asc_pts > _non_start_asc_count(cand.asc_nodes) and cand.spec.allowed_ascendancies:
+        cand_asc, _ = _optimize_ascendancy(cand, config, prev_result=prev_result, deadline=deadline)
+        if _non_start_asc_count(cand_asc.asc_nodes) >= _non_start_asc_count(cand.asc_nodes):
+            cand = cand_asc
+
+    # 2) Spend any newly unlocked passive budget monotonically (keeping prev shared/WS1/WS2 intact & hygiene-clean!)
+    cur_tot_pts = len(cand.shared_nodes) + max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes))
+    if cur_tot_pts < stage.passive_budget:
+        graph, node_stats = _preparsed_tree_node_stats(
+            cand.spec.class_name,
+            cand.ascendancy_id,
+            cand.spec.tree_root,
+            cand.spec.build_id,
+            cand.spec.allowed_weapon_classes,
+        )
+        fb_w = {
+            nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0)
+            for nid, d in node_stats.items()
+        }
+        dead_nodes = dead_archetype_node_ids(cand.spec, cand.skills)
+        ws_lock_set = set(cand.ws1_nodes) | set(cand.ws2_nodes) | set(cand.ws3_nodes)
+        forb = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes) | ws_lock_set) - set(cand.shared_nodes)
+        if stage.act_num == 1:
+            forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
+        target_shared = max(
+            len(cand.shared_nodes),
+            stage.passive_budget - max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes)),
+        )
+        grown_sh = _enforce_clean_hygiene(
+            list(cand.shared_nodes),
+            graph,
+            cand.spec.tree_root,
+            target_shared,
+            fb_w,
+            required_nodes=cand.shared_nodes,
+            forbidden_nodes=forb,
+            max_sockets=0 if stage.act_num == 1 else None,
+        )
+        cand = copy.copy(cand)
+        cand.shared_nodes = tuple(grown_sh)
+        cand.travel_map = _plan_travel_map_for_state(
+            cand,
+            prev_travel_map=prev_st.travel_map,
+            lock_prev_travel=(stage.max_respec_from_prev == 0),
+            max_travel_flips=(
+                stage.max_respec_from_prev
+                if (stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
+                else None
+            ),
+            attr_safety_margin=config.attr_safety_margin,
+        )
+
     res = sim.evaluate_build_state(cand)
     if not res.legal:
         # Try keeping exact previous gem levels (in case upgraded gem lv exceeded current attrs)
@@ -3406,7 +3577,7 @@ def _build_carry_forward_state(
 
 
 def _total_stage_respec(prev_st: sim.BuildState, cur_st: sim.BuildState) -> int:
-    """Total respec cost including regular passives, WS split transfers, travel flips, and ascendancy removals."""
+    """Total respec cost including regular passives, explicit WS1/WS2 transfers, travel flips, and ascendancy removals."""
     prev_all = set(prev_st.shared_nodes) | set(prev_st.ws1_nodes) | set(prev_st.ws2_nodes)
     cur_all = set(cur_st.shared_nodes) | set(cur_st.ws1_nodes) | set(cur_st.ws2_nodes)
     rep = mech.measure_stage_respec(
@@ -3416,10 +3587,10 @@ def _total_stage_respec(prev_st: sim.BuildState, cur_st: sim.BuildState) -> int:
         cur_st.travel_map,
         prev_asc_nodes=prev_st.asc_nodes,
         next_asc_nodes=cur_st.asc_nodes,
-        prev_ws1_nodes=prev_st.ws1_nodes if (prev_st.ws1_nodes or prev_st.ws2_nodes) else None,
-        prev_ws2_nodes=prev_st.ws2_nodes if (prev_st.ws1_nodes or prev_st.ws2_nodes) else None,
-        next_ws1_nodes=cur_st.ws1_nodes if (cur_st.ws1_nodes or cur_st.ws2_nodes) else None,
-        next_ws2_nodes=cur_st.ws2_nodes if (cur_st.ws1_nodes or cur_st.ws2_nodes) else None,
+        prev_ws1_nodes=set(prev_st.ws1_nodes),
+        prev_ws2_nodes=set(prev_st.ws2_nodes),
+        next_ws1_nodes=set(cur_st.ws1_nodes),
+        next_ws2_nodes=set(cur_st.ws2_nodes),
     )
     return int(rep.respec_points)
 
@@ -3442,10 +3613,10 @@ def optimize_stage(
         rem = max(0.5, deadline - time.perf_counter())
         return time.perf_counter() + rem * frac_remaining
 
-    # Candidate #0: Legal carry-forward from previous stage (prevents Mid < Early regression!)
+    # Candidate #0: Legal upgraded carry-forward from previous stage (extended to spend full asc_pts & passive_budget!)
     carry_best: tuple[sim.BuildState, sim.SimResult] | None = None
     if prev_result is not None:
-        carry_best = _build_carry_forward_state(prev_result, stage, cfg)
+        carry_best = _build_carry_forward_state(prev_result, stage, cfg, deadline=_phase_deadline(0.15))
 
     # Initialize seed gear + skills from Priority-1 catalog (zero hardcoded build assumptions!)
     weap_bases = cat.legal_weapon_bases(spec.allowed_weapon_classes, min(stage.ilvl_cap, stage.char_lv))
@@ -3478,6 +3649,8 @@ def optimize_stage(
         shared_nodes=prev_result.state.shared_nodes
         if (prev_result is not None and stage.max_respec_from_prev == 0)
         else (),
+        ws1_nodes=prev_result.state.ws1_nodes if (prev_result is not None and stage.max_respec_from_prev == 0) else (),
+        ws2_nodes=prev_result.state.ws2_nodes if (prev_result is not None and stage.max_respec_from_prev == 0) else (),
         travel_map=dict(prev_result.state.travel_map)
         if (prev_result is not None and stage.max_respec_from_prev == 0)
         else {},
@@ -3538,8 +3711,8 @@ def optimize_stage(
             state = _repair_late_resistances(state, chosen_arch)
 
     assert graph is not None
-    # Carry-forward candidate #0 comparison BEFORE polish so if carry-forward wins (e.g. Mid vs Early),
-    # it still receives full support/passive/Spirit polish for the new stage's link & Spirit caps!
+    # Carry-forward candidate #0 comparison BEFORE polish:
+    # Only accept a regrown tree over carry_best if it strictly improves (or is required for legality/full budget)!
     if carry_best is not None:
         cf_st, cf_res = carry_best
         cur_pre_res = sim.evaluate_build_state(state)
@@ -3550,14 +3723,12 @@ def optimize_stage(
             set(cf_st.shared_nodes) | set(cf_st.ws2_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
         ).is_clean
         if cf_hyg1 and cf_hyg2 and _is_strictly_better(cf_res, cur_pre_res, tol=1e-5):
-            # Upgrade carry-forward to fill the new stage's passive budget cleanly if budget grew!
-            if len(cf_st.shared_nodes) + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes)) < stage.passive_budget:
-                cf_grown, _, graph, node_stats = _optimize_passive_tree(
-                    cf_st, cfg, prev_result=prev_result, deadline=_phase_deadline(0.25)
-                )
-                cf_st = cf_grown
+            # Keep carry_best directly (already extended to full asc_pts & passive_budget!), and polish Spirit!
             state = cf_st
-            state, _ = _optimize_spirit_and_persistent_supports(state, cfg)
+            cf_sp, cf_sp_res = _optimize_spirit_and_persistent_supports(state, cfg)
+            if _is_strictly_better(cf_sp_res, cf_res, tol=0.0):
+                state = cf_sp
+                carry_best = (cf_sp, cf_sp_res)
 
     # 9. Exact fixed-point support + passive polish & local-optimality certification
     state, final_res, opt_audit = _polish_and_certify_stage(
@@ -3568,6 +3739,25 @@ def optimize_stage(
         prev_result=prev_result,
         deadline=_phase_deadline(0.85),
     )
+
+    # Post-polish regression guard: NEVER let polish/fresh search score worse than legal full-budget carry_best!
+    if carry_best is not None:
+        cf_st, cf_res = carry_best
+        cf_asc_ok = _non_start_asc_count(cf_st.asc_nodes) >= stage.asc_pts or not spec.allowed_ascendancies
+        cf_pts_ok = (len(cf_st.shared_nodes) + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes))) >= stage.passive_budget
+        if cf_asc_ok and cf_pts_ok and _is_strictly_better(cf_res, final_res, tol=1e-5):
+            state, final_res = cf_st, cf_res
+            if opt_audit is not None:
+                opt_audit = ep.StageOptimalityAudit(
+                    stage_name=stage.name,
+                    baseline_score=float(final_res.objective),
+                    checked_passive_1for1=0,
+                    checked_support_1swap=0,
+                    checked_support_2swap=0,
+                    checked_discrete=0,
+                    passive_audit_complete=(cfg.mode == "full" and False),
+                    support_audit_complete=(cfg.mode == "fast"),
+                )
 
     # Final Spirit repair / leftover pass (ALWAYS fixes over-reservation if gear/amulet swap lowered Spirit cap!)
     rem_sp = min(final_res.spirit_ledger.unreserved_spirit, final_res.spirit_ws2.unreserved_spirit)

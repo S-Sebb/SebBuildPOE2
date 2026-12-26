@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                 results = UnifiedBuildResults.load_json(res_path, spec=spec)
                 report = audit_unified_results(
                     results,
-                    export_dir=out_dir if (out_dir / "stages").is_dir() else None,
+                    export_dir=out_dir,
                 )
             else:
                 results = optimize_build(spec, stages=stage_list, config=cfg)

@@ -12,6 +12,7 @@ Single shared engine for BOTH Monk Dagger and Master at Arms Sword (Campaign Act
 
 from __future__ import annotations
 
+import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -211,6 +212,7 @@ def polish_stage_to_fixed_point(
     max_ws_points: int = 24,
     max_cycles: int = 4,
     tol: float = 1e-7,
+    deadline: float | None = None,
 ) -> StagePolishResult:
     """Joint fixed-point polisher across supports (1+2-swap), passives (1-for-1 + bridges + branches), WS split & discrete slots."""
     nodes = sorted({str(n) for n in initial_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
@@ -230,11 +232,13 @@ def polish_stage_to_fixed_point(
     stats: dict[str, Any] = {"support_evals": 0, "passive_evals": 0, "ws_evals": 0, "discrete_evals": 0}
 
     for _ in range(max_cycles):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         cycles += 1
         start_score = score
 
         # 1. Exact 1-swap + 2-swap supports across ALL active skills
-        if bars:
+        if bars and (deadline is None or time.perf_counter() < deadline):
             _n_s, _w1_s, _w2_s, _d_s = list(nodes), list(ws1), list(ws2), dict(disc)
             s_batch = None
             if eval_batch_fn is not None:
@@ -271,7 +275,7 @@ def polish_stage_to_fixed_point(
                 meta = sres.meta
 
         # 2. Exhaustive 1-for-1 (incl. bridge swaps!) + branch swaps on base/shared tree
-        if not ws1 and not ws2:
+        if not ws1 and not ws2 and (deadline is None or time.perf_counter() < deadline):
             _w1_p, _w2_p, _b_p, _d_p = list(ws1), list(ws2), dict(bars), dict(disc)
             p_batch = None
             if eval_batch_fn is not None:
@@ -309,7 +313,7 @@ def polish_stage_to_fixed_point(
                 meta = p_meta
 
         # 3. Optional Weapon Set I / II split polish
-        if enable_ws_split:
+        if enable_ws_split and (deadline is None or time.perf_counter() < deadline):
             _b_w, _d_w = dict(bars), dict(disc)
             w_batch = None
             if eval_batch_fn is not None:
@@ -347,6 +351,8 @@ def polish_stage_to_fixed_point(
 
         # 4. Discrete single-slot polish (anoints, runes, jewels, Spirit presets)
         for key, vals in disc_doms.items():
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
             cur_v = disc.get(key)
             cands = [v for v in vals if v != cur_v]
             if not cands:
@@ -510,6 +516,7 @@ def audit_stage_optimality(
     audit_2swap_supports: bool = True,
     top_m_2swap: int | None = None,
     tol: float = 1e-6,
+    deadline: float | None = None,
 ) -> StageOptimalityAudit:
     """Independently verify 0 improving legal moves across passives (shared, bridge, WS1, WS2 & cross-set), 1+2-swap supports, and discrete slots."""
     w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
@@ -532,12 +539,25 @@ def audit_stage_optimality(
 
     def _run_batch(
         items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
-    ) -> list[tuple[float, dict[str, Any]] | None]:
+    ) -> tuple[list[tuple[float, dict[str, Any]] | None], bool]:
         if not items:
-            return []
-        if eval_batch_fn is not None and len(items) > 1:
-            return eval_batch_fn(items)
-        return [eval_fn(*it) for it in items]
+            return [], False
+        if deadline is None:
+            if eval_batch_fn is not None and len(items) > 1:
+                return eval_batch_fn(items), False
+            return [eval_fn(*it) for it in items], False
+        # With an active deadline, process in small chunks so we stop promptly and report incompleteness!
+        out_all: list[tuple[float, dict[str, Any]] | None] = []
+        chunk_sz = 16 if (eval_batch_fn is not None and len(items) > 1) else 1
+        for i in range(0, len(items), chunk_sz):
+            if time.perf_counter() >= deadline:
+                return out_all, True
+            chunk = items[i : i + chunk_sz]
+            if eval_batch_fn is not None and len(chunk) > 1:
+                out_all.extend(eval_batch_fn(chunk))
+            else:
+                out_all.extend(eval_fn(*it) for it in chunk)
+        return out_all, False
 
     # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps,
     #    plus WS1-branch, WS2-branch, and WS1<->WS2 swaps when split!
@@ -545,7 +565,7 @@ def audit_stage_optimality(
     checked_pas = 0
     passive_audit_complete = False
     _sort_n = lambda xs: sorted(xs, key=lambda s: int(s) if s.isdigit() else 10**9)
-    if audit_passives:
+    if audit_passives and (deadline is None or time.perf_counter() < deadline):
         cur_set = set(base_nodes)
         w1_set = set(w1)
         w2_set = set(w2)
@@ -559,11 +579,13 @@ def audit_stage_optimality(
                 max_sockets=max_sockets,
                 min_sockets=min_sockets,
             )
-            checked_pas = len(swaps_1)
             batch_p = [(_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc) for u, v in swaps_1]
-            for (u, v), ev in zip(swaps_1, _run_batch(batch_p), strict=True):
+            outs_p, hit_dl = _run_batch(batch_p)
+            checked_pas = len(outs_p)
+            for (u, v), ev in zip(swaps_1[: len(outs_p)], outs_p, strict=True):
                 if ev is not None and float(ev[0]) > base_sc + tol:
                     imp_pas.append((u, v, float(ev[0]) - base_sc))
+            passive_audit_complete = not hit_dl
         else:
             swaps_sh = _enumerate_legal_shared_ws_1for1_swaps(
                 base_nodes,
@@ -623,12 +645,12 @@ def audit_stage_optimality(
                         (base_nodes, _sort_n((w1_set - {u}) | {v}), _sort_n((w2_set - {v}) | {u}), bars, disc),
                     )
                 )
-            checked_pas = len(tags_and_batch)
-            outs_p = _run_batch([item for _, _, item in tags_and_batch])
-            for (u_lbl, v_lbl, _), ev in zip(tags_and_batch, outs_p, strict=True):
+            outs_p, hit_dl = _run_batch([item for _, _, item in tags_and_batch])
+            checked_pas = len(outs_p)
+            for (u_lbl, v_lbl, _), ev in zip(tags_and_batch[: len(outs_p)], outs_p, strict=True):
                 if ev is not None and float(ev[0]) > base_sc + tol:
                     imp_pas.append((u_lbl, v_lbl, float(ev[0]) - base_sc))
-        passive_audit_complete = True
+            passive_audit_complete = not hit_dl
 
     # 2. 100% Exhaustive 1-swap + support additions + 2-swap supports on EVERY skill on the bar
     imp_sup: list[tuple[str, tuple[str, ...], float]] = []
@@ -636,6 +658,9 @@ def audit_stage_optimality(
     checked_s2 = 0
     support_audit_complete = True
     for sk, cur_sups in bars.items():
+        if deadline is not None and time.perf_counter() >= deadline:
+            support_audit_complete = False
+            break
         max_sups_sk = max_links_map.get(sk, len(cur_sups))
         if not cur_sups and max_sups_sk <= 0:
             continue
@@ -680,11 +705,13 @@ def audit_stage_optimality(
                     continue
                 seen_s.add(fs)
                 s1_cands.append(tuple(trial))
-        checked_s1 += len(s1_cands)
-        s1_outs = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s1_cands])
+        s1_outs, hit_s1 = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s1_cands])
+        checked_s1 += len(s1_outs)
+        if hit_s1:
+            support_audit_complete = False
         # Rank candidates by their best 1-swap score for 2-swap audit
         cand_best_sc: dict[str, float] = {}
-        for c, ev in zip(s1_cands, s1_outs, strict=True):
+        for c, ev in zip(s1_cands[: len(s1_outs)], s1_outs, strict=True):
             if ev is None:
                 continue
             sc_v = float(ev[0])
@@ -697,6 +724,9 @@ def audit_stage_optimality(
                     cand_best_sc[g_add] = sc_v
 
         if audit_2swap_supports and len(cur_sups) >= 2 and len(cand_best_sc) >= 2:
+            if deadline is not None and time.perf_counter() >= deadline:
+                support_audit_complete = False
+                continue
             ranked_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: -kv[1])]
             if top_m_2swap is not None and len(ranked_cands) > int(top_m_2swap):
                 support_audit_complete = False
@@ -716,9 +746,11 @@ def audit_stage_optimality(
                         continue
                     seen_s.add(fs)
                     s2_cands.append(tuple(trial))
-            checked_s2 += len(s2_cands)
-            s2_outs = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s2_cands])
-            for c, ev in zip(s2_cands, s2_outs, strict=True):
+            s2_outs, hit_s2 = _run_batch([(base_nodes, w1, w2, {**bars, sk: c}, disc) for c in s2_cands])
+            checked_s2 += len(s2_outs)
+            if hit_s2:
+                support_audit_complete = False
+            for c, ev in zip(s2_cands[: len(s2_outs)], s2_outs, strict=True):
                 if ev is not None and float(ev[0]) > base_sc + tol:
                     imp_sup.append((sk, c, float(ev[0]) - base_sc))
 
@@ -726,13 +758,15 @@ def audit_stage_optimality(
     imp_disc: list[tuple[str, Any, float]] = []
     checked_disc = 0
     for key, vals in (discrete_domains or {}).items():
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         cur_v = disc.get(key)
         cands_d = [v for v in vals if v != cur_v]
         if not cands_d:
             continue
-        checked_disc += len(cands_d)
-        outs_d = _run_batch([(base_nodes, w1, w2, bars, {**disc, key: v}) for v in cands_d])
-        for v, ev in zip(cands_d, outs_d, strict=True):
+        outs_d, _ = _run_batch([(base_nodes, w1, w2, bars, {**disc, key: v}) for v in cands_d])
+        checked_disc += len(outs_d)
+        for v, ev in zip(cands_d[: len(outs_d)], outs_d, strict=True):
             if ev is not None and float(ev[0]) > base_sc + tol:
                 imp_disc.append((str(key), v, float(ev[0]) - base_sc))
 

@@ -326,18 +326,50 @@ def _audit_pillar_2_optimality(
     stage = st.stage
     sname = stage.name
 
+    # 2.0 Unspent Ascendancy Points & Unspent Passive Points checks (Item 2)
+    if stage.asc_pts > 0 and st.spec.allowed_ascendancies:
+        spent_asc = opt._non_start_asc_count(st.asc_nodes)
+        if spent_asc < stage.asc_pts:
+            # Verify legal ascendancy subtrees of size `stage.asc_pts` actually exist for this spec
+            has_legal_full = any(
+                bool(opt._ascendancy_subtrees(aid, stage.asc_pts)) for aid in st.spec.allowed_ascendancies
+            )
+            if has_legal_full:
+                findings.append(
+                    AuditFinding(
+                        2,
+                        "HIGH",
+                        sname,
+                        "UNSPENT_ASC_POINTS",
+                        f"Allocated {spent_asc}/{stage.asc_pts} ascendancy points ({stage.asc_pts - spent_asc} unspent)",
+                    )
+                )
+    tot_pas = len(st.shared_nodes) + max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
+    if tot_pas < stage.passive_budget:
+        findings.append(
+            AuditFinding(
+                2,
+                "HIGH",
+                sname,
+                "UNSPENT_PASSIVE_POINTS",
+                f"Allocated {tot_pas}/{stage.passive_budget} passive points ({stage.passive_budget - tot_pas} unspent)",
+            )
+        )
+
     # 2.1 Local-optimality verification (check cached audit + re-verify passive 1-for-1 swaps!)
+    # NEVER clear an already-recorded incomplete certificate (`passive_audit_complete=False` or
+    # `support_audit_complete=False`) via a partial recheck that skips 2-swap supports!
     audit_obj = sr.optimality_audit
     is_fast_large = (sr.search_metadata.get("mode") == "fast") and (len(st.shared_nodes) > 25)
+    prior_pas_incomplete = bool(audit_obj is not None and not audit_obj.passive_audit_complete)
+    prior_sup_incomplete = bool(audit_obj is not None and not audit_obj.support_audit_complete)
     stale_or_missing = (
         audit_obj is None
         or abs(fresh_sim.objective - audit_obj.baseline_score) > 1e-4
         or bool(audit_obj.improving_passive_swaps)
         or bool(audit_obj.improving_support_swaps)
     )
-    need_recheck = recheck_optimality and (
-        stale_or_missing or (not is_fast_large and not audit_obj.passive_audit_complete)
-    )
+    need_recheck = recheck_optimality and stale_or_missing
     if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes):
         graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
         dead_nodes = opt.dead_archetype_node_ids(st.spec, st.skills)
@@ -422,8 +454,23 @@ def _audit_pillar_2_optimality(
             audit_2swap_supports=False,
             tol=1e-5,
         )
+        # Preserve any prior support-2swap incompleteness so partial recheck never falsely marks it complete!
+        if prior_sup_incomplete:
+            audit_obj.support_audit_complete = False
+        if prior_pas_incomplete and not audit_obj.passive_audit_complete:
+            audit_obj.passive_audit_complete = False
 
-    if audit_obj is not None:
+    if audit_obj is None:
+        findings.append(
+            AuditFinding(
+                2,
+                "HIGH",
+                sname,
+                "MISSING_OPTIMALITY_AUDIT",
+                "Stage is missing a local-optimality audit certificate",
+            )
+        )
+    else:
         if not audit_obj.passive_audit_complete and not is_fast_large:
             findings.append(
                 AuditFinding(
@@ -437,7 +484,7 @@ def _audit_pillar_2_optimality(
                     "INFO",
                     sname,
                     "FAST_MODE_LARGE_TREE_AUDIT_SKIPPED",
-                    f"Fast mode skipped >40-node exhaustive passive sweep ({len(st.shared_nodes)} nodes); run full mode for deploy",
+                    f"Fast mode skipped >25-node exhaustive passive sweep ({len(st.shared_nodes)} nodes); run full mode for deploy",
                 )
             )
         if not audit_obj.support_audit_complete:
@@ -871,10 +918,12 @@ def _audit_stage_doc_consistency(
             }
             doc_skills_by_id[str(sk_obj["id"])] = sup_ids
 
+    expected_skill_ids: set[str] = set()
     for eq in st.skills:
         if not eq.enabled:
             continue
         exp_id = gm.get_gem_meta(eq.name, meta=gem_map).metadata_id
+        expected_skill_ids.add(exp_id)
         if exp_id not in doc_skills_by_id:
             findings.append(
                 AuditFinding(
@@ -888,27 +937,39 @@ def _audit_stage_doc_consistency(
             continue
         exp_sups = {gm.get_gem_meta(sn, meta=gem_map).metadata_id for sn in eq.supports}
         missing_sups = sorted(exp_sups - doc_skills_by_id[exp_id])
-        if missing_sups:
+        extra_sups = sorted(doc_skills_by_id[exp_id] - exp_sups)
+        if missing_sups or extra_sups:
             findings.append(
                 AuditFinding(
                     4,
                     "CRITICAL",
                     sname,
                     "BUILD_SKILLS_MISMATCH",
-                    f".build skill {eq.name!r} is missing support_skills {missing_sups}",
+                    f".build skill {eq.name!r} support mismatch: missing={missing_sups}, extra={extra_sups}",
                 )
             )
+    extra_doc_skills = sorted(set(doc_skills_by_id.keys()) - expected_skill_ids)
+    if extra_doc_skills:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_EXTRA_SKILL",
+                f".build skills array contains extra unequipped skill(s): {extra_doc_skills}",
+            )
+        )
 
-    doc_inv_keys: set[tuple[str, int, int]] = set()
+    doc_inv_by_key: dict[tuple[str, int, int], Mapping[str, Any]] = {}
     for inv_obj in doc.get("inventory_slots") or ():
         if isinstance(inv_obj, Mapping) and inv_obj.get("inventory_id"):
-            doc_inv_keys.add(
-                (str(inv_obj["inventory_id"]), int(inv_obj.get("slot_x", 0)), int(inv_obj.get("slot_y", 0)))
-            )
-    for sl_key in st.items:
+            k_inv = (str(inv_obj["inventory_id"]), int(inv_obj.get("slot_x", 0)), int(inv_obj.get("slot_y", 0)))
+            doc_inv_by_key[k_inv] = inv_obj
+    loc_doc = st.spec.locale
+    for sl_key, it_obj in st.items.items():
         if sl_key in exp._SLOT_TO_INVENTORY_ID:
             exp_inv_key = exp._SLOT_TO_INVENTORY_ID[sl_key]
-            if exp_inv_key not in doc_inv_keys:
+            if exp_inv_key not in doc_inv_by_key:
                 findings.append(
                     AuditFinding(
                         4,
@@ -918,6 +979,23 @@ def _audit_stage_doc_consistency(
                         f".build inventory is missing equipped item slot {sl_key!r} ({exp_inv_key})",
                     )
                 )
+            else:
+                tip_txt = str(doc_inv_by_key[exp_inv_key].get("additional_text") or "")
+                exp_tokens = (
+                    (it_obj.name, exp._loc_unique(it_obj.name, loc_doc))
+                    if it_obj.rarity == "Unique"
+                    else (it_obj.base_name, exp._loc_base(it_obj.base_name, loc_doc))
+                )
+                if not any(tok and tok in tip_txt for tok in exp_tokens):
+                    findings.append(
+                        AuditFinding(
+                            4,
+                            "CRITICAL",
+                            sname,
+                            "BUILD_ITEM_TOOLTIP_MISMATCH",
+                            f".build inventory slot {sl_key!r} tooltip does not reference expected item {exp_tokens}",
+                        )
+                    )
 
     raw_nodes = tg.load_raw_tree()["nodes"]
     doc_pids = {str(p["id"]) for p in (doc.get("passives") or ()) if isinstance(p, Mapping) and p.get("id")}
@@ -927,14 +1005,18 @@ def _audit_stage_doc_consistency(
         | set(st.ws1_nodes)
         | set(st.ws2_nodes)
         | set(st.ws3_nodes)
+        | set(st.disconnected_nodes)
         | set(clean_asc)
         | {m for m in (ws1_m, ws2_m, ws3_m) if m}
     )
+    expected_pids: set[str] = set()
     missing_pids = []
     for nid in sorted(expected_nids):
         pid = str(raw_nodes.get(str(nid), {}).get("id") or "")
-        if pid and pid not in doc_pids:
-            missing_pids.append(f"{nid}({pid})")
+        if pid:
+            expected_pids.add(pid)
+            if pid not in doc_pids:
+                missing_pids.append(f"{nid}({pid})")
     if missing_pids:
         findings.append(
             AuditFinding(
@@ -943,6 +1025,17 @@ def _audit_stage_doc_consistency(
                 sname,
                 "BUILD_PASSIVES_MISMATCH",
                 f".build passives missing {len(missing_pids)} allocated passive/mastery node(s): {missing_pids[:5]}",
+            )
+        )
+    extra_pids = sorted(doc_pids - expected_pids)
+    if extra_pids:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_EXTRA_PASSIVE",
+                f".build passives contains {len(extra_pids)} extra unallocated passive(s): {extra_pids[:5]}",
             )
         )
 
@@ -995,7 +1088,18 @@ def _audit_pillar_4_exports(
                             )
                         )
                         continue
-                    docs_to_check[sr.stage_num] = json.loads(expected_f.read_text(encoding="utf-8"))
+                    try:
+                        docs_to_check[sr.stage_num] = json.loads(expected_f.read_text(encoding="utf-8"))
+                    except (json.JSONDecodeError, OSError) as exc:
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "CRITICAL",
+                                sr.stage_name,
+                                "CORRUPT_BUILD_JSON",
+                                f"Failed to parse exported .build JSON ({expected_f}): {exc}",
+                            )
+                        )
 
         pob_dir = edir / "pob2"
         if xml_text is None:
@@ -1045,6 +1149,26 @@ def _audit_pillar_4_exports(
                     f"PoB2 XML has {len(specs)} <Spec> elements, expected {len(ordered)}",
                 )
             )
+        if len(item_sets) < len(ordered):
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    "Pack",
+                    "XML_ITEMSET_COUNT_MISMATCH",
+                    f"PoB2 XML has {len(item_sets)} <ItemSet> elements, expected {len(ordered)}",
+                )
+            )
+        if len(skill_sets) < len(ordered):
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    "Pack",
+                    "XML_SKILLSET_COUNT_MISMATCH",
+                    f"PoB2 XML has {len(skill_sets)} <SkillSet> elements, expected {len(ordered)}",
+                )
+            )
         if not xml_items_by_id:
             findings.append(
                 AuditFinding(4, "CRITICAL", "Pack", "XML_ITEMS_MISSING", "PoB2 XML <Items> has 0 <Item> definitions")
@@ -1052,16 +1176,18 @@ def _audit_pillar_4_exports(
         for idx_s, sr in enumerate(ordered):
             st = sr.state
             sname = sr.stage_name
-            # Cross-check XML Items per stage
+            # Cross-check XML Items (slot presence AND item name/base match!) per stage
             if idx_s < len(item_sets):
                 slot_map = {
                     str(sl.attrib.get("name")): str(sl.attrib.get("itemId"))
                     for sl in item_sets[idx_s].findall("Slot")
                     if sl.attrib.get("itemId") and sl.attrib.get("itemId") != "0"
                 }
-                for sl_k in st.items:
+                for sl_k, it_obj in st.items.items():
                     pob_sl = exp._SLOT_TO_POB_NAME.get(sl_k)
-                    if pob_sl and (pob_sl not in slot_map or slot_map[pob_sl] not in xml_items_by_id):
+                    if not pob_sl:
+                        continue
+                    if pob_sl not in slot_map or slot_map[pob_sl] not in xml_items_by_id:
                         findings.append(
                             AuditFinding(
                                 4,
@@ -1071,6 +1197,21 @@ def _audit_pillar_4_exports(
                                 f"PoB2 XML ItemSet[{idx_s + 1}] missing equipped slot {pob_sl!r} ({sl_k})",
                             )
                         )
+                    else:
+                        item_txt = xml_items_by_id[slot_map[pob_sl]]
+                        if it_obj.base_name not in item_txt or (
+                            it_obj.rarity == "Unique" and it_obj.name not in item_txt
+                        ):
+                            findings.append(
+                                AuditFinding(
+                                    4,
+                                    "CRITICAL",
+                                    sname,
+                                    "XML_ITEM_MISMATCH",
+                                    f"PoB2 XML ItemSet[{idx_s + 1}] slot {pob_sl!r} item text does not match "
+                                    f"{it_obj.name!r} ({it_obj.base_name!r})",
+                                )
+                            )
             # Cross-check XML Passives & Masteries per stage
             if idx_s < len(specs):
                 sp_el = specs[idx_s]
@@ -1096,16 +1237,19 @@ def _audit_pillar_4_exports(
                             f"PoB2 XML Spec[{idx_s + 1}] missing {len(missing_xn)} passive/mastery node(s): {missing_xn[:5]}",
                         )
                     )
-            # Cross-check XML Skills per stage
+            # Cross-check XML Skills AND Support Gems per stage
             if idx_s < len(skill_sets):
-                xml_sk_names = {
-                    str(g.attrib.get("nameSpec"))
-                    for sk_el in skill_sets[idx_s].findall("Skill")
-                    for g in sk_el.findall("Gem")
-                    if g.attrib.get("nameSpec")
-                }
+                xml_groups_by_host: dict[str, set[str]] = {}
+                for sk_el in skill_sets[idx_s].findall("Skill"):
+                    gems = [
+                        str(g.attrib.get("nameSpec") or "") for g in sk_el.findall("Gem") if g.attrib.get("nameSpec")
+                    ]
+                    if gems:
+                        xml_groups_by_host[gems[0]] = set(gems[1:])
                 for eq in st.skills:
-                    if eq.enabled and eq.name not in xml_sk_names:
+                    if not eq.enabled:
+                        continue
+                    if eq.name not in xml_groups_by_host:
                         findings.append(
                             AuditFinding(
                                 4,
@@ -1115,6 +1259,18 @@ def _audit_pillar_4_exports(
                                 f"PoB2 XML SkillSet[{idx_s + 1}] missing equipped skill {eq.name!r}",
                             )
                         )
+                    else:
+                        missing_xml_sups = sorted(set(eq.supports) - xml_groups_by_host[eq.name])
+                        if missing_xml_sups:
+                            findings.append(
+                                AuditFinding(
+                                    4,
+                                    "CRITICAL",
+                                    sname,
+                                    "XML_SUPPORTS_MISMATCH",
+                                    f"PoB2 XML SkillSet[{idx_s + 1}] skill {eq.name!r} missing support gem(s): {missing_xml_sups}",
+                                )
+                            )
 
         xml_errs = val.validate_pob_xml_export(xml_text)
         for xe in xml_errs:

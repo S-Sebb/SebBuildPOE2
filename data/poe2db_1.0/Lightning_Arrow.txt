@@ -1,154 +1,1408 @@
-Lightning_Arrow - PoE2DB, Path of Exile Wiki us (GGPK Data/Skills/act_dex.lua + Data/Gems.lua)
+Lightning Arrow - PoE2DB, Path of Exile Wiki us
+Update cookie preferences
+PoE2DB
+Item
+Item
+Gem
+Skill Gems
+Support Gems
+Spirit Gems
+Lineage Supports
+Modifiers
+Modifiers
+Keywords
+Desecrated Modifiers
+Crafting
+Quest
+Quest
+Ascendancy Classes
+Passive Skill Tree
+Act
+Waystones
+Patreon
+PoEDB
+TW 繁體中文
+CN 简体中文
+US English
+KR 한국어
+RU Русский
+JP Japanese
+FR Français
+DE Deutsch
+TH ภาษาไทย
+PO Português
+ES Spanish
+TR Turkish
 Lightning Arrow SkillGemLightningArrow
+Supported By /265
+Microtransactions /3
 Lightning Arrow
 Attack
-Projectile , AoE , Lightning , Chaining
+Projectile, AoE, Lightning, Chaining, Repeatable
 Tier: 1
-Level: (1 — 20)
-Cost: (6 — 40) Mana
-Attack Speed: 100% of base
-Attack Damage: (80 — 250)% of base
-Requires: Level (1 — 90) , (4 — 157) Dex
+Level: (1—20)
+Cost: (6—40) Mana
+Attack Damage: (80—250)% of base
+Projectile Speed: 54 metres per Second
+Requires: Level (1—90), (4—157) Dex
 Requires: Bows
 Fire a charged arrow at the target. On hitting an enemy or wall, the arrow will fire Chaining Lightning beams at nearby enemies.
-Converts 40% of Physical Damage to Lightning Damage
-Level Effect /21
+Projectile
+Converts 80% of Physical damage to Lightning damage
+Cannot Chain
+Beam targeting radius is 3.2 metres
+Fires beams at up to (2—4) additional Enemies near the target
+base is projectile [1]
+can perform skill while moving [1]
+check for targets between initiator and projectile source [1]
+has modular projectiles enabled [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+precise cursor targeting uses contact point height offset [1]
+projectile uses contact direction [1]
+projectile uses contact position [1]
+should use additive aiming animation [1]
+skill lightning rod burst delay ms override on damaging lightning rod [100]
+Additional Effects From Quality:
+(0—40)% more chance to Shock
+(0—30)% chance for Lightning Damage with Hits to be Lucky
+Beam
+Converts 100% of Physical damage to Lightning damage
+Chains 2 times
+active skill base area of effect radius [32]
+base is projectile [1]
+can perform skill while moving [1]
+check for targets between initiator and projectile source [1]
+has modular projectiles enabled [1]
+is source of chaining lightning damage [1]
+movement speed +% final while performing action [-70]
+movement speed acceleration +% per second while performing action [160]
+movement speed while performing action locked duration % [50]
+precise cursor targeting uses contact point height offset [1]
+projectile uses contact direction [1]
+projectile uses contact position [1]
+quality display lightning arrow is gem [1]
+should use additive aiming animation [1]
+skill lightning rod burst delay ms override on damaging lightning rod [100]
+Additional Effects From Quality:
+(0—40)% more chance to Shock
+(0—30)% chance for Lightning Damage with Hits to be Lucky
+Skills can be managed in the Skills Panel.
+Show hidden stats Open Video
+Recommended Support Gems /5
+Tier
+Gems
+1
+Lightning Attunement, Chain I, Innervate
+2
+Shock Conduction I, Electrocute, Volt
+3
+Fork, Salvo, Charged Shots I
+4
+Phasing, Spectral Volley, Burst Nova
+5
+Chain III, Charged Shots II
+From /1
+Uncut Skill Gem (Level 1)
+Level Effect /40
 Level
 Requires Level
 Dex
 Mana
 Base Damage
+Projectile
+Fires beams at up to 2 additional Enemies near the target
 1
-1
+0
 4
 6
 80%
+80%
+2, 1
 2
 3
-7
+9
 7
 88%
+88%
+2, 1
 3
 6
 14
 8
 97%
+97%
+2, 1
 4
 10
 21
 9
 106%
+106%
+2, 1
 5
 14
 28
 10
 114%
+114%
+2, 1
 6
 18
 35
 11
 122%
+122%
+2, 1
 7
 22
 41
 12
 131%
+131%
+2, 1
 8
 26
 48
 14
 139%
+139%
+2, 1
 9
 31
 57
 15
 146%
+146%
+2, 1
 10
 36
 65
 17
 153%
+153%
+3, 1
 11
 41
 74
 19
 161%
+161%
+3, 1
 12
 46
 82
 21
 169%
+169%
+3, 1
 13
 52
 92
 23
 177%
+177%
+3, 1
 14
 58
 103
 25
 186%
+186%
+3, 1
 15
 64
 113
 27
 196%
+196%
+3, 1
 16
 66
 116
 29
 205%
+205%
+3, 1
 17
 72
 126
 32
 216%
+216%
+3, 1
 18
 78
 137
 35
 226%
+226%
+3, 1
 19
 84
 147
 37
 238%
+238%
+3, 1
 20
 90
 157
 40
 250%
+250%
+4, 1
 21
-90
-157
 44
 262%
-ItemType
-Metadata/Items/Gems/SkillGemLightningArrow
+262%
+4, 1
+22
+47
+275%
+275%
+4, 1
+23
+51
+289%
+289%
+4, 1
+24
+55
+303%
+303%
+4, 1
+25
+59
+318%
+318%
+4, 1
+26
+63
+334%
+334%
+4, 1
+27
+68
+351%
+351%
+4, 1
+28
+73
+369%
+369%
+5, 1
+29
+78
+387%
+387%
+5, 1
+30
+83
+406%
+406%
+5, 1
+31
+89
+427%
+427%
+5, 1
+32
+95
+448%
+448%
+5, 1
+33
+102
+470%
+470%
+5, 1
+34
+109
+494%
+494%
+5, 1
+35
+116
+519%
+519%
+5, 1
+36
+124
+545%
+545%
+5, 1
+37
+132
+572%
+572%
+5, 1
+38
+141
+600%
+600%
+5, 1
+39
+150
+631%
+631%
+5, 1
+40
+159
+662%
+662%
+5, 1
+Acronym
+Physical damage, Lightning damage, Chain
+Id
+LightningArrow
 BaseType
 Lightning Arrow
 Class
 Skill Gems
+TargetTypes
+Ground, Enemy
 Type
-Attack, Hit, RangedAttack, Area, Projectile, Lightning, Chains, Bow
-Supported By /10
-Brutality I Tier: 1
-Rapid Attacks I Tier: 1
-Rapid Attacks II Tier: 4
-Lightning Attunement Tier: 1
-Lightning Penetration Tier: 2
-Martial Tempo Tier: 1
-Primal Armament Tier: 1
-Concentrated Area Tier: 1
-Efficiency I Tier: 1
-Efficiency II Tier: 4
-Heft Tier: 5
-Elemental Armament I Tier: 1
-Elemental Armament II Tier: 3
-Elemental Armament III Tier: 5
-Innervate Tier: 2
-Chain I Tier: 2
-Chain II Tier: 4
-Fork Tier: 2
-Longshot I Tier: 1
-Longshot II Tier: 4
+Attack, Hit, RangedAttack, MirageArcherCanUse, Area, Projectile, ProjectilesFromUser, Totemable, Lightning, Triggerable, Barrageable, UsableWhileMoving, CanBecomeArrowRain, Chains, Bow
+ItemType
+Metadata/Items/Gems/SkillGemLightningArrow
+ActiveSkillsCode
+lightning_arrow
+Version history /7
+Version
+Changes
+1.0.0
+- Lightning Arrow:Attack speed is now 100% of base (previously 90%).
+0.5.4b
+* Fixed a bug where Lightning Arrow could not chain to Lightning Rods created by Shockchain Arrow.
+0.5.0
+* Lightning Arrow: Multiple Lighting Beams are no longer be able to chain onto the same target.
+0.4.0
+- Lightning Arrow: No longer bypasses the charge-up time on Lightning Rod's burst. Instead, The burst caused by Lightning Arrow can occur once every 0.1 seconds. Projectile now converts 80% of Physical damage to Lightning damage (previously 40%). Beam now converts 100% of Physical damage to Lightning damage (previously 80%).
+- Ancient Ezomyte: Adjusted the Lightning Arrow skill to correctly be Attack damage.
+0.2.0e
+* Lightning Arrow's beam targeting radius is now 3.2 metres (previously 2.4).
+0.2.0
+- Lightning Arrow now fires beams at up to 2-4 additional Enemies near the target at Gem levels 1-20 (previously 2 at all levels). Quality now provides 0-40% more chance to Shock (previously fires beams at up to +0-1 additional Enemies near the target).
+- Lightning Rod Arrow now disappears after being Chained to 6 times at all Gem levels (previously 8-14 times at Gem levels 1-20). Arrows now take 1 second to charge up before releasing a Lightning Burst when chained to. Lightning Arrows that chain to Lightning Rod arrows cause the pulse to happen instantly instead of needing to charge up.
+- Fixed a bug where projectiles that cannot chain, such as Lightning arrow, were chaning off of terrain.
+- Lightning Arrow now fires beams at up to 2-4 additional Enemies near the target at Gem levels 1-20 (previously 2 at all levels). Quality now provides 0-40% more chance to Shock (previously fires beams at up to +0-1 additional Enemies near the target).
+0.1.0e
+* Magnetic Salvo can now only use your stuck Lightning Arrows as opposed to those created by your Party Members.
+Supported By /265
+Fire Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Fire damage but deal less Cold and Lightning damage.
+Lightning Arrow
+Efficiency I
+Tier: 1
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Arrow
+Efficiency II
+Tier: 4 (Item Level 45)
+Supports any Skill with a cost, making it cost less to use. Cannot Support Skills which reserve Spirit.
+Lightning Arrow
+Knockback
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Knock Back targets.
+Lightning Arrow
+Life Leech I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing their Physical damage to Leech Life.
+Lightning Arrow
+Life Leech II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing their Physical damage to Leech Life.
+Lightning Arrow
+Life Leech III
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing their Physical damage to Leech Life and preventing Leech gained this way from being removed at full Life.
+Lightning Arrow
+Fire Penetration II
+Supports any Skill that Hits, making those Hits ignore the target's Fire resistance.
+Lightning Arrow
+Bleed I
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Arrow
+Bleed II
+Supports any Skill that Hits, giving it a chance to inflict Bleeding.
+Lightning Arrow
+Bleed III
+Supports any Skill that Hits, causing it to inflict Bleeding.
+Lightning Arrow
+Bleed IV
+Supports any Skill that Hits, causing it to deal more Melee Physical damage to Bleeding targets, but be unable to inflict Bleeding itself. Supported Skills also inflict Incision on Hit.
+Lightning Arrow
+Immolate
+Tier: 3 (Item Level 33)
+Supports Attacks, granting them extra Fire Damage against Ignited enemies but making them unable to Ignite enemies themselves.
+Lightning Arrow
+Brutality I
+Tier: 1
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Arrow
+Brutality II
+Tier: 2 (Item Level 16)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Arrow
+Pure Brutality
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, boosting its Physical damage at the expense of all other Damage Types.
+Lightning Arrow
+Lifetap
+Tier: 2 (Item Level 16)
+Supports any Skill, turning its Mana cost into a Life cost. Cannot Support Skills which reserve Spirit.
+Lightning Arrow
+Atalui's Bloodletting
+Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also Gain a portion of their Life cost as extra Physical damage. Cannot Support Skills which reserve Spirit.
+Lightning Arrow
+Execute I
+Tier: 1
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Arrow
+Execute II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life.
+Lightning Arrow
+Execute III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage against targets on Low Life, as well as dealing more damage while you are on Low Life.
+Lightning Arrow
+Ignite I
+Tier: 1
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Arrow
+Ignite II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Arrow
+Ignite III
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, making it more likely to Ignite and causing inflicted Ignites to deal their damage more quickly.
+Lightning Arrow
+Searing Flame I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Arrow
+Searing Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Arrow
+Searing Flame III
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage.
+Lightning Arrow
+Eternal Flame I
+Tier: 1
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Arrow
+Eternal Flame II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing its Ignites to last longer.
+Lightning Arrow
+Inferno
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to refresh Ignites on Critical Hit.
+Lightning Arrow
+Exploit Weakness
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal more damage against targets with Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Lightning Arrow
+Combustion
+Tier: 3 (Item Level 33)
+Supports Attacks Skills. Killing an enemy Ignited by Supported Skills imbues your Attacks with Fire damage for a short time.
+Lightning Arrow
+Stun I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Arrow
+Stun II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to build up Stun more quickly.
+Lightning Arrow
+Relentless Stun
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to build up Stun significantly more quickly, at the cost of damage.
+Lightning Arrow
+Break Endurance
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing the Skill to have a chance based on the target's Power to grant an Endurance Charge when Fully Breaking target Armour.
+Lightning Arrow
+Armour Demolisher I
+Tier: 1
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Arrow
+Armour Demolisher II
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Armour Break it inflicts to be stronger.
+Lightning Arrow
+Rageforged I
+Tier: 4 (Item Level 45)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Arrow
+Rageforged II
+Tier: 5 (Item Level 55)
+Supports any damaging Skill that you use or Trigger yourself, causing it to spend Rage to deal more damage, with a chance to skip spending Rage while still benefitting as though it had. If you don't have enough Rage to spend, the damage bonus will not apply.
+Lightning Arrow
+Armour Explosion
+Tier: 1
+Supports Attacks and Warcries that Hit, causing them to Trigger a Fiery Explosion when they Fully Break an enemy's Armour.
+Lightning Arrow
+Armour Implosion
+Tier: 3 (Item Level 33)
+Supports Attacks and Warcries that Hit, causing them to Trigger an Implosion when they Hit an enemy with Fully Broken Armour but preventing it from Breaking Armour itself. Cannot Support Skills that Consume Broken Armour.
+Lightning Arrow
+Fire Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Ignite
+Lightning Arrow
+Deep Cuts I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Arrow
+Deep Cuts II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Bleeding.
+Lightning Arrow
+Compound Fracture
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. Supported Skills Aggravate Bleeding on Hitting Heavily Stunned targets.
+Lightning Arrow
+Armour Break II
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Arrow
+Armour Break III
+Supports Skills that Hit, causing those Hits to Break Armour based on a portion of Physical damage dealt. On Fully Breaking Armour with Supported Skills, you have a chance to gain an Endurance Charge.
+Lightning Arrow
+Elemental Armament I
+Tier: 1
+Supports Attacks that Hit, causing them to deal more Elemental damage.
+Lightning Arrow
+Elemental Armament II
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to deal more Elemental damage.
+Lightning Arrow
+Elemental Confluence
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing them to deal more Elemental damage and to deal more damage for each Elemental Ailment on targets they Hit. Supported Skills cannot themselves inflict Elemental Ailments.
+Lightning Arrow
+Heft
+Tier: 5 (Item Level 55)
+Supports Skills which deal damage, increasing the maximum Physical damage of their Hits.
+Lightning Arrow
+Innocence's Ambition
+Supports Projectiles Skills. Initial Projectiles created by Supported Skills will always Pierce Ignited targets, but Supported Skills cannot inflict Ignite themselves.
+Lightning Arrow
+Rusted Spikes
+Supports Skills which deal damage with Hits. When Supported Skills Pin a target, they also Aggravate Bleeding on that target.
+Lightning Arrow
+Concoct I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Lightning Arrow
+Concoct II
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Life Flask charges, inflicting more powerful Bleeding based on Life Flask charges consumed.
+Lightning Arrow
+Defy I
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit. Hit damage from Supported Skills is Lucky if you are Surrounded.
+Lightning Arrow
+Defy II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit. Hit damage from Supported Skills is Lucky if you are Surrounded.
+Lightning Arrow
+Haemocrystals
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit. Supported Skills cannot inflict Bleeding and Trigger Haemocrystals on Hitting a Bleeding target, to launch explosive blood-filled Fragments.
+Lightning Arrow
+Dauntless
+Supports any Skill that Hits. Supported Skills cannot be used unless you have been stationary for a certain duration, but deal increasingly more damage the longer you are stationary. Cannot Support Skills which have a Cooldown or an existing Usage Condition.
+Lightning Arrow
+Incision
+Supports Attacks that Hit. Supported Skills inflict Incision on Hit, which causes targets to be increasingly more likely to be inflicted with Bleeding. All Incision is removed from a target on inflicting it with Bleeding.
+Lightning Arrow
+Stoicism I
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Lightning Arrow
+Stoicism II
+Tier: 5 (Item Level 55)
+Supports Attacks you use yourself that Hit. Supported Skills steadily gain more damage, up to a cap. This damage bonus is reset if you Dodge Roll or use a Travel Skill.
+Lightning Arrow
+Enduring Impact I
+Tier: 1
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Arrow
+Enduring Impact II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, giving it a chance to grant an Endurance Charge when causing a Heavy Stun.
+Lightning Arrow
+Xoph's Pyre
+Supports Skills thatHit, granting extra Chaos damage and causing Chaos damage to Contribute to Ignite.
+Lightning Arrow
+Uul-Netol's Embrace
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Break Armour.
+Lightning Arrow
+Uhtred's Exodus
+Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.
+Lightning Arrow
+Uhtred's Omen
+Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.
+Lightning Arrow
+Uhtred's Augury
+Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.
+Lightning Arrow
+Amanamu's Tithe
+Supports any Skill that Hits, granting an Abyssal Monster Modifier when it Culls a target.
+Lightning Arrow
+Zerphi's Infamy
+Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly
+increased area of effect.
+Lightning Arrow
+Overpowering Fury
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Heavily Stunning a target with Supported Skills infuses your damage with Physical damage for a short time.
+Lightning Arrow
+Open Wound
+Tier: 1
+Supports Attacks that Hit, causing targets to take increased Physical damage from all sources while inflicted with Bleeding from those skills.
+Lightning Arrow
+Open Wound II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, increasing the duration of Bleeding they inflict and making targets take increased Physical damage from all sources for as long as that Bleeding lasts.
+Lightning Arrow
+Gouge
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets when inflicting Bleeding.
+Lightning Arrow
+Sevira's Devotion
+Supports Attacks that Hit, triggering Blood Nova from the struck enemy.
+Lightning Arrow
+Breaking Pin
+Tier: 1
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also have their Armour Broken when Hit.
+Lightning Arrow
+Inner Rage
+Tier: 5 (Item Level 55)
+Supports Attacks, causing them to grant Rage when Consuming Darkness.
+Lightning Arrow
+Rapid Attacks I
+Tier: 1
+Supports Attacks, causing them to Attack faster.
+Lightning Arrow
+Rapid Attacks II
+Tier: 4 (Item Level 45)
+Supports Attacks, causing them to Attack faster.
+Lightning Arrow
+Multishot I
+Tier: 1
+Supports Projectile Skills, making them fire extra Projectiles. Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Lightning Arrow
+Multishot II
+Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire extra Projectiles. Also lowers Attack and Cast speed of Supported Skills, as well as lessening their damage.
+Lightning Arrow
+Nova Projectiles
+Tier: 2 (Item Level 16)
+Supports Projectile Skills, making them fire Projectiles in a circle. Does not Support Skills which rain down Projectiles from above.
+Lightning Arrow
+Projectile Acceleration
+Tier: 1
+Supports Projectile Skills, making those Projectiles travel faster.
+Lightning Arrow
+Phasing
+Tier: 4 (Item Level 45)
+Supports Projectile Skills, making those Projectiles travel faster, and causing them to not collide with nearby targets.
+Lightning Arrow
+Heightened Accuracy I
+Tier: 1
+Supports Attacks that Hit, causing them to gain Accuracy.
+Lightning Arrow
+Heightened Accuracy II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to gain Accuracy, and never miss against targets on full Life.
+Lightning Arrow
+Lightning Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Lightning damage but deal less Cold and Fire damage.
+Lightning Arrow
+Pierce I
+Tier: 1
+Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so.
+Lightning Arrow
+Pierce II
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Pierce a target.
+Lightning Arrow
+Pierce III
+Tier: 5 (Item Level 55)
+Supports Projectile Skills, making their Projectiles Pierce an unlimited number of targets, losing damage as they do so.
+Lightning Arrow
+Surprise Attack
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to Blind on Hit against targets on full life.
+Lightning Arrow
+Blinding Potency
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing Blind it inflicts to have increased effect.
+Lightning Arrow
+Chain I
+Tier: 1
+Supports Projectile Skills and any other Skills that Chain, causing them to Chain additional times.
+Lightning Arrow
+Chain II
+Tier: 2 (Item Level 16)
+Supports Projectile Skills and any other Skills that Chain, causing them to Chain additional times.
+Lightning Arrow
+Chain III
+Tier: 5 (Item Level 55)
+Supports Projectile Skills and any other Skills that Chain, causing them to Chain additional times.
+Lightning Arrow
+Fork
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making their Projectiles Fork.
+Lightning Arrow
+Heavy Projectiles I
+Tier: 1
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Lightning Arrow
+Heavy Projectiles II
+Tier: 3 (Item Level 33)
+Supports Projectile Skills, making those Projectiles travel more slowly but deal more damage.
+Lightning Arrow
+Shock
+Tier: 1
+Supports any Skill that Hits, making it more likely to Shock.
+Lightning Arrow
+Poison I
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Arrow
+Poison II
+Supports any Skill that Hits, giving it a chance to Poison targets.
+Lightning Arrow
+Poison III
+Supports any Skill that Hits, giving it a chance to Poison targets and causing it to inflict more powerful Poisons against Bleeding targets.
+Lightning Arrow
+Maim
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to Maim targets.
+Lightning Arrow
+Lasting Shock
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits or inflicts Shock, causing its Shocks to be inflicted less often but last longer.
+Lightning Arrow
+Momentum
+Tier: 2 (Item Level 16)
+Supports any damaging Skill that you use yourself, causing it to deal more damage if you move a sufficient distance while using the Skill. Teleportation does not count towards the distance travelled.
+Lightning Arrow
+Close Combat I
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to deal more damage to targets based on how close they are to you.
+Lightning Arrow
+Close Combat II
+Tier: 5 (Item Level 55)
+Supports Attacks that Hit, causing them to deal more damage to targets based on how close they are to you.
+Lightning Arrow
+Overamplification
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, making its Shocks more effective but reflecting them back to you as well.
+Lightning Arrow
+Neural Overload
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Nearby targets are marked when they are Primed for Electrocution, and hitting a marked target with a Supported Skill will Electrocute them.
+Lightning Arrow
+Corrosion
+Tier: 1
+Supports any Skill that Hits, causing Poison it applies to also Break target Armour. Cannot Support Skills that Consume Fully Broken Armour.
+Lightning Arrow
+Bursting Plague
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions.
+Lightning Arrow
+Electrocute
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets.
+Lightning Arrow
+Eonyr's Thunder
+Supports any Skill that Hits, causing its Lightning damage to Electrocute targets but preventing it from inflicting Shock. Targets slain while Electrocuted by Supported Skills explode, dealing a percentage of their maximum Life as Lightning damage.
+Lightning Arrow
+Lockdown
+Supports any Skill that Hits, causing any Pin buildup it inflicts to be stronger the closer the target is to you.
+Lightning Arrow
+Mobility
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, allowing you to move faster while using them.
+Lightning Arrow
+Pin
+Tier: 1
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun.
+Lightning Arrow
+Pin II
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun, as well as granting Critical Hit Chance against Immobilised targets.
+Lightning Arrow
+Pin III
+Supports any Skill that Hits, allowing its Physical damage to Pin targets but making it unable to Stun. Pin buildup caused by Supported Skill is lessened, but Pin duration is significantly longer.
+Lightning Arrow
+Bounty
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing enemies it kills to grant Flask and Charm charges.
+Lightning Arrow
+Bounty II
+Supports any Skill that Hits, causing enemies it kills to grant more Flask and Charm charges.
+Lightning Arrow
+Mana Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Mana Flask charges.
+Lightning Arrow
+Life Bounty
+Supports any Skill that Hits, causing enemies it kills to grant more Life Flask charges.
+Lightning Arrow
+Life Drain
+Tier: 1
+Supports any Skill that Hits, causing you to recover Life when it Culls a target.
+Lightning Arrow
+Soul Drain
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing you to recover Mana when it Culls a target.
+Lightning Arrow
+Innervate
+Tier: 1
+Supports damaging Skills you use or Trigger yourself. Shocking or Electrocuting targets with Supported Skills imbues your damage with Lightning damage for a short time.
+Lightning Arrow
+Escalating Poison
+Tier: 1
+Supports any Skill that Hits, allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons.
+Lightning Arrow
+Lightning Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Shock.
+Lightning Arrow
+Deadly Poison I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Arrow
+Deadly Poison II
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to deal less damage but inflict more potent Poison.
+Lightning Arrow
+Swift Affliction I
+Tier: 1
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Arrow
+Swift Affliction II
+Tier: 3 (Item Level 33)
+Supports any Skill that deals damage, causing it to deal more damage over time but have a shorter duration.
+Lightning Arrow
+Acute Affliction
+Tier: 5 (Item Level 55)
+Supports any Skill that deals damage, causing effects with a duration of one second or less to deal more non-Ailment damage over time.
+Lightning Arrow
+Slow Potency
+Tier: 1
+Supports any Skill, causing Slows it inflicts to be more powerful.
+Lightning Arrow
+Culling Strike I
+Tier: 4 (Item Level 45)
+Supports Attack Skills that Hit, causing them to Cull Rare and Unique targets on Hit.
+Lightning Arrow
+Culling Strike II
+Tier: 5 (Item Level 55)
+Supports Attack Skills that Hit, causing them to Cull Rare and Unique targets on Hit, and increasing the threshold at which they will Cull targets.
+Lightning Arrow
+Longshot I
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing them to deal more damage from farther away.
+Lightning Arrow
+Longshot II
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to deal more damage from farther away.
+Lightning Arrow
+Break Posture
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to Daze targets when they fully Break Armour.
+Lightning Arrow
+Ricochet I
+Tier: 2 (Item Level 16)
+Supports any Skill which creates Projectiles, giving those Projectiles a chance to Chain when impacting terrain.
+Lightning Arrow
+Ricochet II
+Tier: 4 (Item Level 45)
+Supports any Skill which creates Projectiles, giving those Projectiles a chance to Chain when impacting terrain.
+Lightning Arrow
+Ricochet III
+Supports any Skill which creates Projectiles, causing those Projectiles to Chain when impacting terrain, at the cost of any additional Projectiles, as well as causing them to always Pierce.
+Lightning Arrow
+Salvo
+Tier: 3 (Item Level 33)
+Supports Attack Skills you use yourself which fire Projectiles, Sealing them over time. The Seals are broken when used, causing additional Projectiles to be fired. Projectiles from Supported Skills are fired in random directions. Cannot Support Skills which require Combo, have a Cooldown, or already gain Seals.
+Lightning Arrow
+Cadence
+Tier: 2 (Item Level 16)
+Supports Attacks you use yourself. Supported Skills gain more Attack speed each time you use them, but will become unusable if used too frequently in a short time frame. Sustained Skills will instead gain Attack speed periodically while being used.
+Lightning Arrow
+Volt
+Tier: 2 (Item Level 16)
+Supports Projectile Attack Skills you use yourself that Hit. Supported Skills gain Voltaic Charge as you move, up to a maximum. When used, Supported Skills expend that Charge to gain extra Lightning damage.
+Lightning Arrow
+Alignment I
+Tier: 3 (Item Level 33)
+Supports Bow Attacks that Hit. Supported Skills indicate one of four directions, changing indicated direction when an Attack with Supported Skill matches that direction. Attacks from Supported Skills which match the indicated direction deal much more damage. Cannot Support Channelled Skills.
+Lightning Arrow
+Alignment II
+Tier: 4 (Item Level 45)
+Supports Bow Attacks that Hit. Supported Skills indicate one of four directions, changing indicated direction when an Attack with Supported Skill matches that direction. Attacks from Supported Skills which match the indicated direction deal much more damage. Cannot Support Channelled Skills.
+Lightning Arrow
+Alignment III
+Supports Bow Attacks. Supported Skills indicate one of four directions, changing indicated direction when an Attack with Supported Skill matches that direction. Attacks from Supported Skills which match the indicated direction fire additional Projectiles. Cannot Support Channelled Skills.
+Lightning Arrow
+Charged Shots I
+Tier: 3 (Item Level 33)
+Supports Bow Attacks that Hit. Every third shot with Supported Skills restores a portion of its Mana cost and Gains damage as extra Lightning damage.
+Lightning Arrow
+Charged Shots II
+Tier: 5 (Item Level 55)
+Supports Bow Attacks that Hit. Every third shot with Supported Skills Gains damage as extra Lightning damage.
+Lightning Arrow
+Stormchain
+Supports Projectile Skills and Skills which can Chain. Supported Skills always Chain when initially Hitting a Shocked target, but cannot themselves inflict Shock. Does not Support Skills which cannot Chain.
+Lightning Arrow
+Spectral Volley
+Tier: 4 (Item Level 45)
+Supports Bow or Spear Projectile Attacks you use yourself. Supported Skills generate Spectral Projectiles, which will linger and fire a short duration after no new Spectral Projectiles have been created. Cannot Support Channelling Skills, Leaping Skills, or Skills which rain Projectiles from above.
+Lightning Arrow
+Malady
+Supports Skills which Hit, causing base chance to inflict Bleeding with Supported Skills to instead apply to base chance to Poison and vice versa.
+Lightning Arrow
+Overextend
+Supports Attacks you use yourself that Hit. Supported Skills deal more damage with Critical Hits, but Critically Hitting a target with them will Daze you for a short time.
+Lightning Arrow
+Retreat I
+Tier: 1
+Supports Skills which create Projectiles. Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Lightning Arrow
+Retreat II
+Tier: 3 (Item Level 33)
+Supports Skills which create Projectiles. Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit in the last eight seconds, but cannot themselves deal Melee damage.
+Lightning Arrow
+Retreat III
+Tier: 5 (Item Level 55)
+Supports Skills which create Projectiles. Supported Skills deal more damage with Projectiles if you have struck with a damaging Melee Hit Recently, but cannot themselves deal Melee damage.
+Lightning Arrow
+Overreach
+Supports Attacks which deal damage in an area. Supported Skills have significantly increased area of effect, but are less Accurate against nearby targets.
+Lightning Arrow
+Commiserate
+Supports Skills you use or Trigger yourself which Hit. Supported Skills inflict more powerful Ailments if you are afflicted with those Ailments when you inflict them, while also removing from you any Ailment that they inflict.
+Lightning Arrow
+Blindside
+Supports any Skill that Hits. Supported Skills are more likely to Critically Hit Blinded targets, and deal more damage with Critical Hits against Blinded targets, but cannot themselves inflict Blind.
+Lightning Arrow
+Hit and Run
+Tier: 4 (Item Level 45)
+Supports Attack Skills you use yourself. Supported Skills can only be used after you have moved a certain distance, but have massively increased Skill Speed. Cannot Support Skills which have a Cooldown or an existing Usage Condition.
+Lightning Arrow
+Frenzied Riposte
+Tier: 2 (Item Level 16)
+Supports Attacks you use or Trigger yourself that Hit, causing them to Consume the Parried Debuff on Hit to grant you a Frenzy Charge. Cannot Support Skills which already Consume the Parried Debuff.
+Lightning Arrow
+Impale
+Tier: 4 (Item Level 45)
+Supports Attacks that Hit, causing them to Impale on Hit, but be unable to extract Impales.
+Lightning Arrow
+Deliberation
+Tier: 3 (Item Level 33)
+Supports Skills that can be used while moving, causing you to move slower while using them, but granting more damage in exchange.
+Lightning Arrow
+Admixture
+Supports any Skill that Hits. Bleeding inflicted by those Hits is more effective against Poisoned targets, and Poison is more effective against Bleeding targets.
+Lightning Arrow
+Charge Inhibitor
+Tier: 2 (Item Level 16)
+Supports any Skill you use or Trigger yourself, causing it to deal more Damage if you have a Charge but prevents it from consuming Charges. Cannot Support Skills which require Charges to be used.
+Lightning Arrow
+Frozen Spite
+Tier: 2 (Item Level 16)
+Supports Skills that Hit, causing Killing Blows on Frozen targets to Trigger Ice Fragments. Cannot Support Skills used by Minions or Totems.
+Lightning Arrow
+Dominus' Grasp
+Supports Projectile Skills and any other Skills that Chain, causing them to Chain more times.
+Lightning Arrow
+Tul's Stillness
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup.
+Lightning Arrow
+Rakiata's Flow
+Supports Skills that Hit, causing those Hits to treat target Elemental Resistances as inverted.
+Lightning Arrow
+Rigwald's Ferocity
+Supports Attacks, granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions.
+Lightning Arrow
+Tacati's Ire
+Supports Skills which Hit. Poison inflicted with Supported Skills deals damage faster the higher your Rage.
+Lightning Arrow
+Garukhan's Resolve
+Supports Attacks you use yourself that Hit and do not have a Usage Condition. Supported Skills cannot be used until enough Combo has been built up, have a maximum Critical Hit chance, and will Bifurcate Critical Hit Chance.
+Lightning Arrow
+Arakaali's Lust
+Supports any Skill that Hits, causing it to deal more damage the more Poisons are on the target.
+Lightning Arrow
+Burst Nova
+Tier: 4 (Item Level 45)
+Supports Projectile Skills, making them fire extra Projectiles in a circle, at the cost of damage and gaining a Cooldown. Does not Support Skills which rain down Projectiles from above. Cannot Support Skills which already have a Cooldown.
+Lightning Arrow
+Spectral Twinshot
+Tier: 5 (Item Level 55)
+Supports Bow or Spear Projectile Attacks you use yourself. Supported Skills deal lower damage initially, but generate a Spectral Projectile which will linger and fire a short duration after no new Spectral Projectiles have been created. Cannot Support Channelling Skills, Leaping Skills, or Skills which rain Projectiles from above.
+Lightning Arrow
+Spectral Staggershot
+Tier: 5 (Item Level 55)
+Supports Bow or Spear Projectile Attacks you use yourself. Supported Skills generate Spectral Projectiles, which will linger and fire a short duration after no new Spectral Projectiles have been created. Spectral Projectiles have a delay between each shot fired. Cannot Support Channelling Skills, Leaping Skills, or Skills which rain Projectiles from above.
+Lightning Arrow
+Hyrri's Draw
+Supports Bow Attacks, making them fire extra Projectiles but lowering their Attack speed and Projectile speed.
+Lightning Arrow
+Amplification
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making its Shocks more effective.
+Lightning Arrow
+Dismember I
+Tier: 1
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets they Dismember.
+Lightning Arrow
+Dismember II
+Tier: 3 (Item Level 33)
+Supports Attacks you use yourself that Hit, causing them to carve Flesh Chunks from targets they Dismember.
+Lightning Arrow
+Sitting Duck
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing targets Pinned by Supported Skills to also take increased Physical damage while Pinned.
+Lightning Arrow
+Excision
+Tier: 3 (Item Level 33)
+Supports Attacks that Hit, causing them to remove an additional Impale on Hit.
+Lightning Arrow
+Cold Attunement
+Tier: 1
+Supports any Skill that Hits, causing it to Gain Cold damage but deal less Fire and Lightning damage.
+Lightning Arrow
+Magnified Area I
+Tier: 1
+Supports any Skill with an area of effect, making it larger.
+Lightning Arrow
+Magnified Area II
+Tier: 3 (Item Level 33)
+Supports any Skill with an area of effect, making it larger.
+Lightning Arrow
+Supercritical
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage with Critical Hits but have less Critical Hit chance.
+Lightning Arrow
+Mana Leech
+Tier: 2 (Item Level 16)
+Supports Attacks that Hit, causing their Physical damage to Leech Mana.
+Lightning Arrow
+Oisín's Oath
+Supports any Skill that Hits, causing it to Leech Mana based on Elemental damage instead of Physical damage.
+Lightning Arrow
+Chaos Attunement
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Gain Chaos damage but cost more Mana.
+Lightning Arrow
+Concentrated Area
+Tier: 1
+Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher.
+Lightning Arrow
+Ice Bite I
+Tier: 1
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Arrow
+Ice Bite II
+Tier: 3 (Item Level 33)
+Supports damaging Skills and Warcries you use or Trigger yourself. Freezing a target with Supported Skills grants a Buff that infuses your damage with Cold for a short time.
+Lightning Arrow
+Bhatair's Vengeance
+Supports Attacks and Warcries you use or Trigger yourself that Hit. Freezing a target with Supported Skills infuses you and your allies with Cold for a short time.
+Lightning Arrow
+Freeze
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, making it more effective at Freezing targets.
+Lightning Arrow
+Elemental Focus
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more Elemental damage but be unable to inflict Elemental Ailments.
+Lightning Arrow
+Wildfire
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, Spreading Ignites it inflicts to nearby targets after a delay.
+Lightning Arrow
+Withering Touch
+Tier: 1
+Supports any Skill that Hits, giving it a chance to Wither targets on Hit.
+Lightning Arrow
+Frost Nexus
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing it to create patches of Chilled Ground around Frozen targets.
+Lightning Arrow
+Shock Siphon
+Supports any Skill that Hits, causing you to recover Energy Shield when it kills a Shocked target.
+Lightning Arrow
+Shock Conduction I
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target.
+Lightning Arrow
+Shock Conduction II
+Supports any Skill that Hits, giving it a chance to also Shock nearby targets when you Shock a target. Always Shocks targets which are Drenched.
+Lightning Arrow
+Deep Freeze
+Tier: 1
+Supports any Skill that Hits, causing Freeze it inflicts to last longer.
+Lightning Arrow
+Pinpoint Critical
+Supports any Skill that Hits, causing it to Critically Hit more often but deal less damage with Critical Hits.
+Lightning Arrow
+Frostfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to Consume Freeze completely on Igniting a Frozen target to boost the effect of the Ignite. Cannot Support Skills that Consume Freeze or Ignite.
+Lightning Arrow
+Stormfire
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Targets Shocked by Supported Skills take additional Lightning damage when taking Fire damage from Ignite.
+Lightning Arrow
+Biting Frost I
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze. Cannot Support Skills that already Consume Freeze.
+Lightning Arrow
+Biting Frost II
+Tier: 5 (Item Level 55)
+Supports any Skill that Hits, causing it to deal more damage to Frozen targets but consume their Freeze, leaving them Chilled. Cannot Support Skills that already Consume Freeze.
+Lightning Arrow
+Hourglass
+Tier: 1
+Supports any damaging Skill that you use yourself, causing it to deal significantly more damage but gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Arrow
+Fiery Death
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing targets it Ignites to have a chance to explode on death.
+Lightning Arrow
+Mana Flare
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself that Hit, causing them to trigger a Mana Flare on Critical Hit. The Mana Flare consumes your Mana to deal Fire damage.
+Lightning Arrow
+Find Weakness
+Tier: 1
+Supports any Skill that Hits, causing them to apply Critical Weakness to targets on full life.
+Lightning Arrow
+Minion Pact I
+Tier: 1
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Lightning Arrow
+Minion Pact II
+Tier: 4 (Item Level 45)
+Supports damaging Skills you use yourself, draining the life from one of your Minions on use in order to boost the Skill's damage. Only takes effect if you have a Minion with enough Life to drain the full amount.
+Lightning Arrow
+Cold Exposure
+Tier: 4 (Item Level 45)
+Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Freeze.
+Lightning Arrow
+Lightning Mastery
+Tier: 5 (Item Level 55)
+Supports Lightning Skills, granting them an additional level. Cannot Support Skills which do not have levels.
+Lightning Arrow
+Potent Exposure
+Tier: 2 (Item Level 16)
+Supports Skills which can inflict Exposure on targets, increasing the effect of that Exposure.
+Lightning Arrow
+Rising Tempest
+Tier: 2 (Item Level 16)
+Supports Skills which deal damage, raising Elemental damage dealt for each Elemental Type of Skills used in the past 8 seconds. Cannot Support Skills used by Minions.
+Lightning Arrow
+Expanse
+Tier: 1
+Supports any Skill that you use yourself, granting it significantly larger area of effect but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Arrow
+Excise
+Supports any damaging Skill that you use yourself that Hits, granting it significantly higher chance to Critically Hit, but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Arrow
+Execrate
+Supports any damaging Skill that you use yourself, granting it significantly higher chance to inflict Ailments but causing it to gain a long Cooldown. Cannot Support Skills which already have a Cooldown.
+Lightning Arrow
+Bone Shrapnel
+Tier: 2 (Item Level 16)
+Lightning Arrow
+Derange
+Tier: 4 (Item Level 45)
+Supports Skills which you use yourself which can deal damage. Supported Skills gain an Energy Shield cost equal to their Mana cost, while also dealing more non-Ailment damage over time.
+Lightning Arrow
+Profanity
+Tier: 1
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Lightning Arrow
+Pervasive Profanity
+Tier: 5 (Item Level 55)
+Supports Skills you use yourself. Supported Skills consume a Corpse on use, dealing more Chaos damage if they do.
+Lightning Arrow
+Sin's Lament
+Supports Skills which can fire Projectiles. Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.
+Lightning Arrow
+Verglas
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which can Hit targets. Supported Skills Gain a percentage of their damage as Cold damage when you destroy Ice Crystals.
+Lightning Arrow
+Embitter
+Tier: 2 (Item Level 16)
+Supports Skills which can damage targets with Hits, causing all sources of damage Gained to instead be treated as damage Gained as extra Cold for Supported Skills.
+Lightning Arrow
+Ambrosia I
+Tier: 2 (Item Level 16)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Lightning Arrow
+Ambrosia II
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself which Hit. Supported Skills consume a percentage of your maximum Mana Flask charges, Gaining a percentage of damage as extra Lightning damage per Mana Flask charge consumed.
+Lightning Arrow
+Volatility
+Supports any Skill that Hits. Supported Skills grant Volatility on Critical Hit.
+Lightning Arrow
+Catharsis
+Disabled, does nothing.
+Lightning Arrow
+Gambleshot
+Tier: 3 (Item Level 33)
+Supports Skills which fire Projectiles that are not ground targeted. Projectiles from Supported Skills randomly Fork, Chain or Pierce.
+Lightning Arrow
+Static Shocks
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Shocking or Electrocuting a target with Hits from Supported Skills Triggers Static Shocks, causing that target to become a source of Lightning damage sending pulses towards nearby targets.
+Lightning Arrow
+Grounding Rod
+Tier: 3 (Item Level 33)
+Supports Attacks which Hit, applying the Grounding Rod Debuff to enemies you Electrocute with Supported Skills. Hitting an enemy afflicted by Grounding Rod with a Chaining Lightning beam Triggers Lightning Burst. Grounding Rod is removed when the enemy is no longer Electrocuted.
+Lightning Arrow
+Living Lightning I
+Tier: 2 (Item Level 16)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Arrow
+Living Lightning II
+Tier: 4 (Item Level 45)
+Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions.
+Lightning Arrow
+Electromagnetism
+Tier: 3 (Item Level 33)
+Supports Skills that Hit. When Supported Skills Hit a target that is near Shocked or Electrocuted targets, trigger Shocking Rift, sucking in nearby targets, Hindering them, and dealing Lightning damage at an interval.
+Lightning Arrow
+Esh's Radiance
+Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Shock.
+Lightning Arrow
+Varashta's Blessing
+Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions.
+Lightning Arrow
+Thrill of the Kill I
+Tier: 1
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage for a short time.
+Lightning Arrow
+Thrill of the Kill II
+Tier: 3 (Item Level 33)
+Supports any Skill you use yourself that Hits. Culling a Shocked or Electrocuted target with Supported Skills grants you Lightning damage and increased chance to Shock for a short time.
+Lightning Arrow
+Coursing Current
+Tier: 1
+Supports Skills which Hit. Shocking or Electrocuting a target with Supported Skills Triggers Coursing Current, which sends Chaining Lightning Projectiles to nearby Drenched targets.
+Lightning Arrow
+Brittle Armour
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits. Freezing a target with Supported Skills causes Physical damage against them to Break Armour. Fully Breaking Armour with Supported Skills also increases Cold damage taken from Hits.
+Lightning Arrow
+Practical Magic
+Tier: 3 (Item Level 33)
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Arrow
+Practical Magic II
+Supports Skills which Hit. Heavy Stunning a target with Supported Skills causes you to deal more Spell damage for a duration.
+Lightning Arrow
+Blazing Critical
+Tier: 4 (Item Level 45)
+Supports Skills you use yourself which Hit. Critical Hits with Supported Skills imbue all of your Attacks with Fire damage for a duration.
+Lightning Arrow
+Elemental Penetration
+Supports any Skill that Hits, making those Hits Penetrate target Elemental resistances.
+Lightning Arrow
+Pinned
+Tier: 2 (Item Level 16)
+Supports any Skill that Hits, causing any Pin it inflicts to last longer.
+Lightning Arrow
+Reprieve
+Tier: 3 (Item Level 33)
+Supports Skills you use yourself, causing nearby targets to be briefly Slowed on Skill use.
+Lightning Arrow
+Prolonged Electrocution
+Tier: 3 (Item Level 33)
+Supports any Skill that Hits, causing Electrocution it inflicts to last longer and apply Jolt stacks on targets, increasing the Lightning Damage they take.
+Lightning Arrow
+Sevira's Malice
+Supports any Skill that Hits, causing it to Consume Freeze on the target to inflict Corrupted Blood. Cannot Support Skills that already Consume Freeze.
+Lightning Arrow
+Darktongue's Reproach
+Lightning Arrow
+Prototype Seventeen
+Supports non-Channelling Skills you use yourself that Hit, causing them to gain Critical Hit chance based on your Rage, but also remove all Rage upon Critically Hitting.
+Lightning Arrow
+Esh's Prowess
+Supports Lightning Skills that Hit, granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.
+Lightning Arrow
+Breachlord's Amalgam
+Supports Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns, adding a Cooldown and making the Projectiles return, piercing through targets as they do so.
+Lightning Arrow
+Vorana's Siege
+Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.
+Lightning Arrow
+Mórrigan's Insight
+Supports any Skill that Hits, causing it to deal more damage and trigger Nature's Exchange when consuming Freeze on targets. Cannot Support Skills that already Consume Freeze.
+Lightning Arrow
+Concussive Runes
+Supports Attacks that Hit, causing a Runic Shockwave to erupt under targets they Heavy Stun. The Shockwave costs Runic Ward, and will not Trigger if you do not have enough Runic Ward.
+Lightning Arrow
+Runic Infusion
+Supports Attacks you use or Trigger yourself, causing them to cost Runic Ward to use but deal additional Physical damage based on their Runic Ward cost. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Lightning Arrow
+Runeforged Blades
+Supports Attacks you use yourself that Hit, causing them to Consume Fully Broken Armour on targets to fire a nova of runic Projectiles at the cost of Runic Ward. The Projectiles cannot Hit the target from which they originated. Cannot Support Skills that Consume Broken Armour.
+Lightning Arrow
+Runic Extraction
+Supports any Skill that deals damage. Targets you kill with Supported Skills have a chance to drop a Verisium Infusion Remnant.
+Lightning Arrow
+Scouring Flame
+Supports any Skill that Hits, causing inflicted Ignites to deal more damage but the Skill to gain a Runic Ward cost.
+Lightning Arrow
+Olroth's Hubris
+Supports Attacks you use or Trigger yourself that Hit, causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, in addition to causing Physical damage to Contribute to Freeze buildup. Cannot Support Channelling Skills, Sustained Skills, or Skills without a cost.
+Lightning Arrow
+Microtransactions /3
+Gore Lightning Arrow Effect
+Lightning Arrow Skin, Gore
+Cost: 75
+Your Lightning Arrow becomes a gory effect.
+Divine Lightning Arrow Effect
+Lightning Arrow Skin, Radiant
+Cost: 130
+Your Lightning Arrow becomes a Divine Effect.
+Faridun Lightning Arrow Effect
+Lightning Arrow Skin, Faridun
+Cost: 80
+Your Lightning Arrow becomes a Faridun Effect
+Edit
+Wikis Content is available under CC BY-NC-SA 3.0 unless otherwise noted.
+Sites
+poedb.tw
+tlidb.com
+poe2db.tw
+paldb.cc
+News
+GGG Tracker
+Concurrent Players
+About Site
+Privacy
+Disclaimers
+Patreon
+Community
+/u/chuanhsing
+Copyright © 2014-2026 PoE2DB.

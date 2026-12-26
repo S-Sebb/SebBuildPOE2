@@ -1353,10 +1353,11 @@ def evaluate_skill_hit(
             "chaos": {"fire": 0.75},
         }
 
+    eff_skill_conv = skill_conv_override if skill_conv_override is not None else (sp.skill_conversions or None)
     pipe = mech.resolve_damage_pipeline(
         base_min={"physical": p_lo, "cold": c_lo, "fire": f_lo, "lightning": l_lo, "chaos": ch_lo},
         base_max={"physical": p_hi, "cold": c_hi, "fire": f_hi, "lightning": l_hi, "chaos": ch_hi},
-        skill_conv=skill_conv_override,
+        skill_conv=eff_skill_conv,
         global_conv=global_conv or None,
         gain_from_type=gain_from_type,
         gain_from_all=gain_all,
