@@ -1,0 +1,1336 @@
+"""Built-in 4-pillar pre-deploy auditor for the unified PoE2 1.0+ build engine.
+
+Audits any ``UnifiedBuildResults`` (plus optional exported `.build` / PoB2 XML artifacts) across:
+  - **Pillar 1 — Legality, Sanity & Priority-1 Mechanics**:
+      fresh ``evaluate_build_state`` legality, ``core.roll_policy`` on every rare/unique/jewel,
+      attribute deficits & campaign/early/mid safety margins, Late/Chase 75% Ele Res, Spirit caps,
+      dead/stray passive leaves, dead archetype-mismatched passives (e.g. Parry without Parry),
+      unenabled conditional payoffs (Malice without Empower, Jagged Edge without Impale, Combo
+      Finisher without Combo), and ``self_drain_ok``.
+  - **Pillar 2 — Optimality & Dead-Capacity**:
+      independent ``StageOptimalityAudit`` verification (passive 1-for-1 + support 1-swap),
+      unspent ``>= 10`` Spirit when a legal beneficial persistent Spirit support or Spirit skill
+      fits, and unused primary gem links when a legal support strictly improves score.
+  - **Pillar 3 — Playfeel & Ergonomics**:
+      Boss & Clear mana/life sustain & 0 failed casts, active clear button bloat check, movement
+      speed sanity, and monotonic respec bounds across consecutive stages.
+  - **Pillar 4 — Export & Prose/Tooltip Consistency**:
+      Draft 2020-12 `.build` schema validation, balanced ``{}`` braces, description ``<= 8`` lines,
+      valid PoB2 XML parsing, and zero-drift prose verification catching stale skill/unique names
+      or mislabeled Weapon Set I/II/III assignments in both EN and ``zh_TW``.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import jsonschema
+
+from sebbuild_poe2.core import exact_polish as ep
+from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import scoring
+from sebbuild_poe2.core import skill_search as sks
+from sebbuild_poe2.core import stage_export as se
+from sebbuild_poe2.core import tree_audit as ta
+from sebbuild_poe2.core import tree_graph as tg
+from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.unified import catalog as cat
+from sebbuild_poe2.unified import export as exp
+from sebbuild_poe2.unified import optimizer as opt
+from sebbuild_poe2.unified import sim
+
+__all__ = [
+    "AuditFinding",
+    "Severity",
+    "UnifiedAuditReport",
+    "audit_unified_results",
+]
+
+Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+
+_FAIL_SEVERITIES: frozenset[str] = frozenset({"CRITICAL", "HIGH"})
+
+
+@dataclass(frozen=True)
+class AuditFinding:
+    """Single structured audit finding emitted by ``audit_unified_results``."""
+
+    pillar: int
+    severity: Severity
+    stage: str
+    code: str
+    message: str
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class UnifiedAuditReport:
+    """Complete 4-pillar audit verdict (``passed`` is False whenever any CRITICAL or HIGH finding exists)."""
+
+    passed: bool
+    findings: list[AuditFinding] = field(default_factory=list)
+    summary: dict[str, Any] = field(default_factory=dict)
+
+    def findings_by_pillar(self, pillar: int) -> list[AuditFinding]:
+        return [f for f in self.findings if f.pillar == pillar]
+
+    def findings_with_code(self, code: str) -> list[AuditFinding]:
+        return [f for f in self.findings if f.code == code]
+
+
+# ===========================================================================
+# Pillar 1 — Legality, Sanity & Priority-1 Mechanics
+# ===========================================================================
+
+
+def _audit_pillar_1_legality(
+    sr: opt.UnifiedStageResult,
+    fresh_sim: sim.SimResult,
+    findings: list[AuditFinding],
+) -> None:
+    st = sr.state
+    stage = st.stage
+    sname = stage.name
+
+    # 1.1 Simulator legality & violations
+    if not fresh_sim.legal or fresh_sim.violations:
+        for vmsg in fresh_sim.violations or ["sim.legal is False"]:
+            code = (
+                "ELE_RES_UNCAP"
+                if "Res " in vmsg and "< 75%" in vmsg
+                else (
+                    "ILVL_EXCEEDED"
+                    if "ilvl " in vmsg and "ilvl_cap" in vmsg
+                    else (
+                        "SPIRIT_OVERRESERVED"
+                        if "Spirit over-reserved" in vmsg
+                        else (
+                            "ATTR_DEFICIT"
+                            if "attributes (" in vmsg
+                            else ("SELF_DRAIN_FAIL" if "self-life drain" in vmsg else "SIM_VIOLATION")
+                        )
+                    )
+                )
+            )
+            findings.append(AuditFinding(1, "CRITICAL", sname, code, vmsg))
+
+    # 1.2 Explicit roll_policy verification on every item & jewel
+    tier_jewel_key = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
+    for sl, it in st.items.items():
+        if it.ilvl > stage.ilvl_cap:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "ITEM_ILVL_CAP",
+                    f"{sl} ({it.name}) ilvl={it.ilvl} exceeds {sname} ilvl_cap={stage.ilvl_cap}",
+                )
+            )
+        if it.rarity == "Rare":
+            rp_errs = rp.validate_rare_item_policy(
+                stage.tier,
+                slot=sl,
+                item_name=it.name,
+                explicit_lines=it.all_explicit_lines(),
+                affix_tiers=[a.affix_tier for a in it.affixes],
+                affix_mod_count=len(it.affixes),
+            )
+            for re_msg in rp_errs:
+                findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
+
+    for sid, jw in st.jewels.items():
+        j_errs = rp.validate_jewel_roll_realism(jw, tier_jewel_key)
+        for je_msg in j_errs:
+            findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_JEWEL", f"Socket {sid}: {je_msg}"))
+
+    # 1.3 Attribute safety margin warning (Campaign/Early/Mid)
+    if stage.tier in ("campaign", "early", "mid"):
+        req_s, req_d, req_i = opt._calc_required_attrs(st)
+        for ws_lbl, wst in (("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)):
+            for aname, cur_v, req_v in (
+                ("STR", wst.strength, req_s),
+                ("DEX", wst.dexterity, req_d),
+                ("INT", wst.intelligence, req_i),
+            ):
+                if req_v > 0 and 0 <= (cur_v - req_v) < 5:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "MEDIUM",
+                            sname,
+                            "THIN_ATTR_MARGIN",
+                            f"{ws_lbl} {aname} margin is razor-thin ({cur_v} vs req {req_v})",
+                        )
+                    )
+
+    # 1.4 Hard 75% Ele Res when stage.require_ele_res_cap
+    if stage.require_ele_res_cap:
+        for ws_lbl, dsum in (("WS1", fresh_sim.defense_ws1), ("WS2", fresh_sim.defense_ws2)):
+            for rname, rval in (
+                ("Fire", dsum.net_fire_res_pct),
+                ("Cold", dsum.net_cold_res_pct),
+                ("Lightning", dsum.net_light_res_pct),
+            ):
+                if rval < 75.0 - 1e-6:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "ELE_RES_BELOW_75",
+                            f"{ws_lbl} {rname} Resistance {rval:.1f}% < 75% hard floor",
+                        )
+                    )
+
+    # 1.5 Dead / stray attribute leaves, WS point caps & dead archetype-mismatched passives
+    ws_cap = opt.ws_point_cap_for_stage(stage, st.asc_nodes)
+    if len(st.ws1_nodes) > ws_cap or len(st.ws2_nodes) > ws_cap:
+        findings.append(
+            AuditFinding(
+                1,
+                "CRITICAL",
+                sname,
+                "WS_CAP_EXCEEDED",
+                f"Weapon Set specialization points (WS1={len(st.ws1_nodes)}, WS2={len(st.ws2_nodes)}) "
+                f"exceed {sname} cap {ws_cap}",
+            )
+        )
+    graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
+    sh = set(st.shared_nodes)
+    w1 = set(st.ws1_nodes)
+    w2 = set(st.ws2_nodes)
+    for ws_lbl, eff_nodes in (("WS1", sh | w1), ("WS2", sh | w2)):
+        if not eff_nodes:
+            continue
+        hyg = ta.audit_attribute_node_hygiene(eff_nodes, graph.adj, graph.eff_nodes, root=st.spec.tree_root)
+        if not hyg.is_clean:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "DEAD_ATTRIBUTE_LEAF",
+                    f"{ws_lbl} passive tree failed attribute-node hygiene: dead_end={sorted(hyg.dead_end_attrs)}, "
+                    f"redundant={sorted(hyg.redundant_attrs)}, zero_notable={sorted(hyg.zero_notable_sub_attrs)}",
+                )
+            )
+
+    dead_arch = opt.dead_archetype_node_ids(st.spec, st.skills)
+    alloc_reg = sh | w1 | w2 | set(st.ws3_nodes)
+    bad_arch_nodes = sorted(alloc_reg & dead_arch)
+    if bad_arch_nodes:
+        raw_nodes = tg.load_raw_tree()["nodes"]
+        names = [f"{n} ({raw_nodes.get(n, {}).get('name', '?')})" for n in bad_arch_nodes[:5]]
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "DEAD_ARCHETYPE_PASSIVE",
+                f"Allocated {len(bad_arch_nodes)} dead archetype-mismatched passive(s): {', '.join(names)}",
+                details={"node_ids": bad_arch_nodes},
+            )
+        )
+
+    # 1.6 Unenabled conditional payoffs (Malice without Empower, Jagged Edge without Impale, Combo Finisher without Combo)
+    enabled_skills = [eq for eq in st.skills if eq.enabled]
+    has_empower = any(cat.load_skill_spec(eq.name).is_warcry for eq in enabled_skills)
+    ws_masteries = {str(st.asc_choices.get(k, "")) for k in ("ws1_mastery", "ws2_mastery", "ws3_mastery")}
+    if sim.NODE_MASTERY_MALICE in ws_masteries and not has_empower:
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "UNENABLED_MALICE",
+                "Weapon Mastery: Malice allocated without an Empower source (e.g. Infernal Cry)",
+            )
+        )
+
+    has_jagged = any(eq.name == "Jagged Edge" for eq in enabled_skills)
+    if has_jagged:
+        has_impale_src = (
+            any(cat.load_skill_spec(eq.name).special_flags.get("impales_on_hit", 0) > 0 for eq in enabled_skills)
+            or any(cat.get_support_effect(sn).impales_on_hit > 0 for eq in enabled_skills for sn in eq.supports)
+            or fresh_sim.ws1_stats.belmunds_bane_impales > 0
+            or fresh_sim.ws2_stats.belmunds_bane_impales > 0
+            or (sim.NODE_MASTERY_MALICE in ws_masteries and has_empower)
+        )
+        if not has_impale_src:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "UNENABLED_JAGGED_EDGE",
+                    "Jagged Edge equipped without any Impale source on gear, skills, supports, or masteries",
+                )
+            )
+
+    has_combo_finisher = any(cat.get_support_effect(sn).combo_cost > 0 for eq in enabled_skills for sn in eq.supports)
+    if has_combo_finisher:
+        has_melee_gen = any(
+            cat.load_skill_spec(eq.name).is_melee
+            and not any(cat.get_support_effect(sn).combo_cost > 0 for sn in eq.supports)
+            for eq in enabled_skills
+        )
+        if not has_melee_gen:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "UNENABLED_COMBO_FINISHER",
+                    "Combo Finisher support equipped without a melee Combo generator attack on the skill bar",
+                )
+            )
+
+    # 1.7 Self-drain check across Expedition / Boss / Clear
+    if not (fresh_sim.expedition.self_drain_ok and fresh_sim.boss.self_drain_ok and fresh_sim.clear.self_drain_ok):
+        findings.append(
+            AuditFinding(
+                1,
+                "CRITICAL",
+                sname,
+                "SELF_DRAIN_UNSUSTAINABLE",
+                f"Self-life drain fails without flasks (expedition={fresh_sim.expedition.self_drain_ok}, "
+                f"boss={fresh_sim.boss.self_drain_ok}, clear={fresh_sim.clear.self_drain_ok})",
+            )
+        )
+
+
+# ===========================================================================
+# Pillar 2 — Optimality & Dead-Capacity
+# ===========================================================================
+
+
+def _audit_pillar_2_optimality(
+    sr: opt.UnifiedStageResult,
+    fresh_sim: sim.SimResult,
+    findings: list[AuditFinding],
+    *,
+    prev_sr: opt.UnifiedStageResult | None = None,
+    recheck_optimality: bool = True,
+) -> None:
+    st = sr.state
+    stage = st.stage
+    sname = stage.name
+
+    # 2.0 Unspent Ascendancy Points & Unspent Passive Points checks (Item 2)
+    if stage.asc_pts > 0 and st.spec.allowed_ascendancies:
+        spent_asc = opt._non_start_asc_count(st.asc_nodes)
+        if spent_asc < stage.asc_pts:
+            # Verify legal ascendancy subtrees of size `stage.asc_pts` actually exist for this spec
+            has_legal_full = any(
+                bool(opt._ascendancy_subtrees(aid, stage.asc_pts)) for aid in st.spec.allowed_ascendancies
+            )
+            if has_legal_full:
+                findings.append(
+                    AuditFinding(
+                        2,
+                        "HIGH",
+                        sname,
+                        "UNSPENT_ASC_POINTS",
+                        f"Allocated {spent_asc}/{stage.asc_pts} ascendancy points ({stage.asc_pts - spent_asc} unspent)",
+                    )
+                )
+    tot_pas = len(st.shared_nodes) + max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
+    if tot_pas < stage.passive_budget:
+        findings.append(
+            AuditFinding(
+                2,
+                "HIGH",
+                sname,
+                "UNSPENT_PASSIVE_POINTS",
+                f"Allocated {tot_pas}/{stage.passive_budget} passive points ({stage.passive_budget - tot_pas} unspent)",
+            )
+        )
+
+    # 2.1 Local-optimality verification (check cached audit + re-verify passive 1-for-1 swaps!)
+    # NEVER clear an already-recorded incomplete certificate (`passive_audit_complete=False` or
+    # `support_audit_complete=False`) via a partial recheck that skips 2-swap supports!
+    audit_obj = sr.optimality_audit
+    is_fast_large = (sr.search_metadata.get("mode") == "fast") and (len(st.shared_nodes) > 25)
+    prior_pas_incomplete = bool(audit_obj is not None and not audit_obj.passive_audit_complete)
+    prior_sup_incomplete = bool(audit_obj is not None and not audit_obj.support_audit_complete)
+    stale_or_missing = (
+        audit_obj is None
+        or abs(fresh_sim.objective - audit_obj.baseline_score) > 1e-4
+        or bool(audit_obj.improving_passive_swaps)
+        or bool(audit_obj.improving_support_swaps)
+    )
+    need_recheck = recheck_optimality and stale_or_missing
+    if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes):
+        graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
+        dead_nodes = opt.dead_archetype_node_ids(st.spec, st.skills)
+        lock_prev = bool(prev_sr is not None and stage.max_respec_from_prev == 0)
+        req_nodes: set[str] = set(prev_sr.state.shared_nodes) if lock_prev else set()
+        req_nodes.update(str(sid) for sid in st.jewels)
+        forb = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes)) - req_nodes
+        if stage.act_num == 1:
+            forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
+
+        modeled_sups = tuple(cat._support_catalog().keys())
+        primary_bars = {eq.name: tuple(eq.supports) for eq in st.skills if eq.enabled and eq.role in ("boss", "clear")}
+
+        def _eval_check(
+            sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], _d: dict[str, Any]
+        ):
+            if len(sh) + max(len(w1), len(w2)) > stage.passive_budget:
+                return None
+            cand = copy.copy(st)
+            cand.shared_nodes = tuple(sh)
+            cand.ws1_nodes = tuple(w1)
+            cand.ws2_nodes = tuple(w2)
+            cand.skills = tuple(
+                sim.EquippedSkill(
+                    name=eq.name,
+                    supports=bars.get(eq.name, eq.supports),
+                    gem_lv=eq.gem_lv,
+                    quality=eq.quality,
+                    weapon_sets=eq.weapon_sets,
+                    role=eq.role,
+                    enabled=eq.enabled,
+                    is_ascendancy_granted=eq.is_ascendancy_granted,
+                    primed=eq.primed,
+                    channel_s=eq.channel_s,
+                    distance_m=eq.distance_m,
+                )
+                for eq in st.skills
+            )
+            cand.travel_map = opt._plan_travel_map_for_state(
+                cand,
+                prev_travel_map=prev_sr.state.travel_map if prev_sr is not None else None,
+                lock_prev_travel=lock_prev,
+                max_travel_flips=(
+                    stage.max_respec_from_prev
+                    if (
+                        prev_sr is not None
+                        and stage.max_respec_from_prev is not None
+                        and stage.max_respec_from_prev > 0
+                    )
+                    else None
+                ),
+            )
+            if (
+                prev_sr is not None
+                and stage.max_respec_from_prev is not None
+                and stage.max_respec_from_prev > 0
+                and opt._total_stage_respec(prev_sr.state, cand) > stage.max_respec_from_prev
+            ):
+                return None
+            r = sim.evaluate_build_state(cand)
+            return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {})
+
+        max_sups_p2 = max(0, stage.max_links - 1)
+        audit_obj = ep.audit_stage_optimality(
+            sname,
+            list(st.shared_nodes),
+            primary_bars,
+            graph,
+            st.spec.tree_root,
+            _eval_check,
+            ws1_nodes=list(st.ws1_nodes),
+            ws2_nodes=list(st.ws2_nodes),
+            required_nodes=req_nodes,
+            forbidden_nodes=forb,
+            max_sockets=0 if stage.act_num == 1 else None,
+            char_lv=stage.char_lv,
+            max_support_tier=stage.max_support_tier,
+            allow_lineage=stage.allow_lineage,
+            candidate_pools_by_skill={k: modeled_sups for k in primary_bars},
+            max_links_by_skill={k: max_sups_p2 for k in primary_bars},
+            audit_passives=True,
+            audit_2swap_supports=False,
+            tol=1e-5,
+        )
+        # Preserve any prior support-2swap incompleteness so partial recheck never falsely marks it complete!
+        if prior_sup_incomplete:
+            audit_obj.support_audit_complete = False
+        if prior_pas_incomplete and not audit_obj.passive_audit_complete:
+            audit_obj.passive_audit_complete = False
+
+    if audit_obj is None:
+        findings.append(
+            AuditFinding(
+                2,
+                "HIGH",
+                sname,
+                "MISSING_OPTIMALITY_AUDIT",
+                "Stage is missing a local-optimality audit certificate",
+            )
+        )
+    else:
+        if not audit_obj.passive_audit_complete and not is_fast_large:
+            findings.append(
+                AuditFinding(
+                    2, "HIGH", sname, "INCOMPLETE_PASSIVE_AUDIT", "Passive local-optimality audit is incomplete"
+                )
+            )
+        elif not audit_obj.passive_audit_complete and is_fast_large:
+            findings.append(
+                AuditFinding(
+                    2,
+                    "INFO",
+                    sname,
+                    "FAST_MODE_LARGE_TREE_AUDIT_SKIPPED",
+                    f"Fast mode skipped >25-node exhaustive passive sweep ({len(st.shared_nodes)} nodes); run full mode for deploy",
+                )
+            )
+        if not audit_obj.support_audit_complete:
+            findings.append(
+                AuditFinding(
+                    2, "HIGH", sname, "INCOMPLETE_SUPPORT_AUDIT", "Support local-optimality audit is incomplete"
+                )
+            )
+        if audit_obj.improving_passive_swaps:
+            top = audit_obj.improving_passive_swaps[0]
+            findings.append(
+                AuditFinding(
+                    2,
+                    "HIGH",
+                    sname,
+                    "SUBOPTIMAL_PASSIVE_TREE",
+                    f"Found {len(audit_obj.improving_passive_swaps)} strictly improving legal 1-for-1 passive swap(s); "
+                    f"best: {top[0]} -> {top[1]} (+{top[2]:.5f})",
+                    details={"top_swaps": audit_obj.improving_passive_swaps[:5]},
+                )
+            )
+        if audit_obj.improving_support_swaps:
+            top_s = audit_obj.improving_support_swaps[0]
+            findings.append(
+                AuditFinding(
+                    2,
+                    "HIGH",
+                    sname,
+                    "SUBOPTIMAL_SUPPORTS",
+                    f"Found {len(audit_obj.improving_support_swaps)} strictly improving legal support swap(s); "
+                    f"best: {top_s[0]} -> {list(top_s[1])} (+{top_s[2]:.5f})",
+                )
+            )
+
+    # 2.2 Unspent >= 10 Spirit dead-capacity check!
+    rem_spirit = min(fresh_sim.spirit_ledger.unreserved_spirit, fresh_sim.spirit_ws2.unreserved_spirit)
+    max_sups = max(0, stage.max_links - 1)
+    if rem_spirit >= 10.0 - 1e-6:
+        used_ps = {
+            sn for eq in st.skills if eq.enabled for sn in eq.supports if sn in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS
+        }
+        spirit_hosts = [
+            (idx, eq)
+            for idx, eq in enumerate(st.skills)
+            if eq.enabled and cat.load_skill_spec(eq.name).is_persistent and len(eq.supports) < max_sups
+        ]
+        missed_ps: list[str] = []
+        for idx, host_eq in spirit_hosts:
+            legal_ps = sks.datamined_legal_supports(
+                host_eq.name,
+                char_lv=stage.char_lv,
+                max_support_tier=stage.max_support_tier,
+                allow_lineage=stage.allow_lineage,
+                candidate_pool=opt.PERSISTENT_SPIRIT_SUPPORTS,
+                other_skills_supports=[e.supports for e in st.skills if e.name != host_eq.name],
+            )
+            for ps_name in legal_ps:
+                if ps_name in host_eq.supports or ps_name in used_ps:
+                    continue
+                cost = float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[ps_name]["spirit"])
+                if cost > rem_spirit + 1e-6:
+                    continue
+                cand = copy.copy(st)
+                sks_new = list(st.skills)
+                sks_new[idx] = sim.EquippedSkill(
+                    name=host_eq.name,
+                    supports=(*host_eq.supports, ps_name),
+                    gem_lv=host_eq.gem_lv,
+                    quality=host_eq.quality,
+                    weapon_sets=host_eq.weapon_sets,
+                    role=host_eq.role,
+                    enabled=host_eq.enabled,
+                    is_ascendancy_granted=host_eq.is_ascendancy_granted,
+                )
+                cand.skills = tuple(sks_new)
+                c_res = sim.evaluate_build_state(cand)
+                if not c_res.legal:
+                    continue
+                improves_obj = c_res.objective > fresh_sim.objective + 1e-6
+                improves_sustain = (
+                    (c_res.ws1_stats.mana_regen_s > fresh_sim.ws1_stats.mana_regen_s + 0.1)
+                    or (c_res.ws1_stats.life_regen_s > fresh_sim.ws1_stats.life_regen_s + 0.1)
+                    or (c_res.ws1_stats.life_on_kill_pct > fresh_sim.ws1_stats.life_on_kill_pct + 0.1)
+                    or (c_res.ws1_stats.accuracy > fresh_sim.ws1_stats.accuracy + 1.0)
+                ) and c_res.objective >= fresh_sim.objective - 1e-6
+                if improves_obj or improves_sustain:
+                    missed_ps.append(f"{ps_name} ({cost:.0f} Spirit) on {host_eq.name}")
+                    break
+            if missed_ps:
+                break
+
+        if missed_ps:
+            findings.append(
+                AuditFinding(
+                    2,
+                    "HIGH",
+                    sname,
+                    "UNSPENT_SPIRIT_CAPACITY",
+                    f"{rem_spirit:.0f} unspent Spirit with beneficial persistent Spirit support available: {missed_ps[0]}",
+                )
+            )
+
+    # 2.3 Unused active gem links on primary skills
+    for idx, eq in enumerate(st.skills):
+        if not eq.enabled or eq.role not in ("boss", "clear"):
+            continue
+        if len(eq.supports) >= max_sups:
+            continue
+        legal_s = sks.datamined_legal_supports(
+            eq.name,
+            char_lv=stage.char_lv,
+            max_support_tier=stage.max_support_tier,
+            allow_lineage=stage.allow_lineage,
+            candidate_pool=tuple(cat._support_catalog().keys()),
+            other_skills_supports=[e.supports for e in st.skills if e.name != eq.name],
+        )
+        for sn in legal_s:
+            if sn in eq.supports:
+                continue
+            cand = copy.copy(st)
+            sks_new = list(st.skills)
+            sks_new[idx] = sim.EquippedSkill(
+                name=eq.name,
+                supports=(*eq.supports, sn),
+                gem_lv=eq.gem_lv,
+                quality=eq.quality,
+                weapon_sets=eq.weapon_sets,
+                role=eq.role,
+                enabled=eq.enabled,
+                is_ascendancy_granted=eq.is_ascendancy_granted,
+            )
+            cand.skills = tuple(sks_new)
+            c_res = sim.evaluate_build_state(cand)
+            if c_res.legal and c_res.objective > fresh_sim.objective + 1e-4:
+                findings.append(
+                    AuditFinding(
+                        2,
+                        "HIGH",
+                        sname,
+                        "UNUSED_GEM_LINK",
+                        f"{eq.name} uses {len(eq.supports)}/{max_sups} supports; adding {sn!r} improves objective by "
+                        f"+{c_res.objective - fresh_sim.objective:.4f}",
+                    )
+                )
+                break
+
+
+# ===========================================================================
+# Pillar 3 — Playfeel & Ergonomics
+# ===========================================================================
+
+
+def _audit_pillar_3_playfeel(
+    sr: opt.UnifiedStageResult,
+    fresh_sim: sim.SimResult,
+    findings: list[AuditFinding],
+    *,
+    prev_sr: opt.UnifiedStageResult | None = None,
+) -> None:
+    st = sr.state
+    stage = st.stage
+    sname = stage.name
+
+    # 3.1 Boss & Clear sustain + 0 failed casts
+    if not fresh_sim.boss.mana_ok:
+        findings.append(AuditFinding(3, "HIGH", sname, "BOSS_MANA_FAIL", "Boss rotation mana is unsustainable"))
+    if not fresh_sim.boss.life_ok:
+        findings.append(AuditFinding(3, "HIGH", sname, "BOSS_LIFE_FAIL", "Boss rotation life sustain fails"))
+    if not fresh_sim.clear.mana_ok:
+        findings.append(AuditFinding(3, "HIGH", sname, "CLEAR_MANA_FAIL", "Clear rotation mana is unsustainable"))
+    if not fresh_sim.clear.life_ok:
+        findings.append(AuditFinding(3, "HIGH", sname, "CLEAR_LIFE_FAIL", "Clear rotation life sustain fails"))
+
+    for lbl, rep in (("Boss", fresh_sim.boss), ("Clear", fresh_sim.clear)):
+        if rep.mana_report is not None and rep.mana_report.oom_events > 0:
+            findings.append(
+                AuditFinding(
+                    3,
+                    "HIGH",
+                    sname,
+                    "FAILED_CASTS",
+                    f"{lbl} timeline suffered {rep.mana_report.oom_events} OOM/failed cast event(s)",
+                )
+            )
+
+    # 3.2 Clear active button count (no 6-button piano bar on clear!)
+    clear_buttons = [
+        eq
+        for eq in st.skills
+        if eq.enabled
+        and 1 in eq.weapon_sets
+        and not cat.load_skill_spec(eq.name).is_persistent
+        and cat.load_skill_spec(eq.name).reservation_spirit == 0
+    ]
+    if len(clear_buttons) >= 6:
+        findings.append(
+            AuditFinding(
+                3,
+                "HIGH",
+                sname,
+                "PIANO_CLEAR_BAR",
+                f"Clear bar has {len(clear_buttons)} active buttons (>= 6 piano bloat): {[e.name for e in clear_buttons]}",
+            )
+        )
+
+    # 3.3 Movement speed & positive DPS sanity
+    if fresh_sim.boss.dps <= 0.0 or fresh_sim.clear.dps <= 0.0:
+        findings.append(
+            AuditFinding(
+                3,
+                "CRITICAL",
+                sname,
+                "ZERO_DPS",
+                f"Non-positive DPS: boss={fresh_sim.boss.dps:.1f}, clear={fresh_sim.clear.dps:.1f}",
+            )
+        )
+    if fresh_sim.ws1_stats.move_speed_pct < -15.0:
+        findings.append(
+            AuditFinding(
+                3,
+                "MEDIUM",
+                sname,
+                "LOW_MOVE_SPEED",
+                f"WS1 movement speed modifier is sluggish ({fresh_sim.ws1_stats.move_speed_pct:+.1f}%)",
+            )
+        )
+
+    # 3.4 Monotonic respec & campaign ascendancy continuity compliance across consecutive stages
+    if prev_sr is not None and stage.max_respec_from_prev is not None:
+        if stage.max_respec_from_prev == 0 and prev_sr.state.ascendancy_id:
+            if st.ascendancy_id != prev_sr.state.ascendancy_id:
+                findings.append(
+                    AuditFinding(
+                        3,
+                        "CRITICAL",
+                        sname,
+                        "CAMPAIGN_ASC_REGRESSION",
+                        f"Transition {prev_sr.stage_name} -> {sname} switched ascendancy "
+                        f"{prev_sr.state.ascendancy_id!r} -> {st.ascendancy_id!r} with 0 respec cap",
+                    )
+                )
+            elif not set(prev_sr.state.asc_nodes).issubset(set(st.asc_nodes)):
+                dropped_asc = sorted(set(prev_sr.state.asc_nodes) - set(st.asc_nodes))
+                findings.append(
+                    AuditFinding(
+                        3,
+                        "CRITICAL",
+                        sname,
+                        "CAMPAIGN_ASC_REGRESSION",
+                        f"Transition {prev_sr.stage_name} -> {sname} dropped campaign ascendancy node(s) "
+                        f"{dropped_asc} with 0 respec cap",
+                    )
+                )
+        total_respec = opt._total_stage_respec(prev_sr.state, st)
+        if total_respec > stage.max_respec_from_prev:
+            findings.append(
+                AuditFinding(
+                    3,
+                    "CRITICAL",
+                    sname,
+                    "RESPEC_CAP_EXCEEDED",
+                    f"Transition {prev_sr.stage_name} -> {sname} uses {total_respec} total respec points "
+                    f"(incl. ascendancy/travel/WS; limit {stage.max_respec_from_prev})",
+                )
+            )
+
+
+# ===========================================================================
+# Pillar 4 — Export & Prose / Tooltip Consistency
+# ===========================================================================
+
+_SET_SEGMENT_PATTERNS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (1, re.compile(r"(?:Set\s+I(?![I])|套裝\s*I(?![I]))\s*[:：]\}?([^|\n｜]+)")),
+    (2, re.compile(r"(?:Set\s+II(?![I])|套裝\s*II(?![I]))\s*[:：]\}?([^|\n｜]+)")),
+    (3, re.compile(r"(?:Set\s+III|套裝\s*III)\s*[:：]\}?([^|\n｜]+)")),
+)
+
+
+def _known_skill_aliases() -> dict[str, str]:
+    """Return mapping of lowercase EN & zh_TW skill display names -> canonical EN skill name."""
+    meta = gm.load_all_gem_meta()
+    out: dict[str, str] = {}
+    for g in meta.values():
+        if not g.is_support and (g.tier is not None or g.name in exp._ZH_SKILLS):
+            out[g.name.lower()] = g.name
+    for en_name, zh_name in exp._ZH_SKILLS.items():
+        out[en_name.lower()] = en_name
+        out[zh_name.lower()] = en_name
+    # Common legacy/stale names to guard against explicitly
+    out["wind slash"] = "Wind Slash"
+    return out
+
+
+def _known_unique_aliases() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for en_name, zh_name in exp._ZH_UNIQUES.items():
+        out[en_name.lower()] = en_name
+        out[zh_name.lower()] = en_name
+    return out
+
+
+def _mention_present(text: str, alias: str) -> bool:
+    if any("\u4e00" <= ch <= "\u9fff" for ch in alias):
+        return alias in text
+    return re.search(rf"(?<![A-Za-z]){re.escape(alias)}(?![A-Za-z])", text, re.IGNORECASE) is not None
+
+
+def _audit_stage_doc_consistency(
+    sr: opt.UnifiedStageResult,
+    doc: Mapping[str, Any],
+    findings: list[AuditFinding],
+    *,
+    schema_validator: jsonschema.Draft202012Validator,
+    skill_aliases: Mapping[str, str],
+    unique_aliases: Mapping[str, str],
+) -> None:
+    st = sr.state
+    sname = st.stage.name
+
+    # 4.1 Schema compliance
+    errs = sorted(schema_validator.iter_errors(doc), key=lambda e: list(e.absolute_path))
+    if errs:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_SCHEMA_INVALID",
+                f".build document failed JSON schema validation: {errs[0].message}",
+            )
+        )
+
+    # 4.2 Balanced `{}` braces & description line cap <= 8 & non-empty valid link
+    desc = str(doc.get("description") or "")
+    try:
+        se.check_balanced_braces(desc, label=f"{sname}.description")
+    except ValueError as exc:
+        findings.append(AuditFinding(4, "CRITICAL", sname, "UNBALANCED_BRACES", str(exc)))
+
+    desc_lines = [ln for ln in desc.splitlines() if ln.strip()]
+    if len(desc_lines) > 8:
+        findings.append(
+            AuditFinding(
+                4,
+                "HIGH",
+                sname,
+                "DESCRIPTION_TOO_LONG",
+                f".build description has {len(desc_lines)} lines (max 8)",
+            )
+        )
+
+    link = str(doc.get("link") or "").strip()
+    if not link or not link.startswith(("http://", "https://")):
+        findings.append(
+            AuditFinding(4, "HIGH", sname, "INVALID_POB_LINK", f".build link is missing or non-URL: {link!r}")
+        )
+
+    # 4.3 Zero-drift prose skill & unique verification
+    equipped_skill_names = {eq.name for eq in st.skills if eq.enabled}
+    equipped_by_name = {eq.name: eq for eq in st.skills if eq.enabled}
+    equipped_uniques = {it.name for it in st.items.values() if it.rarity == "Unique"}
+
+    # Check description + skill tooltips for stale skill mentions
+    prose_blobs = [desc] + [
+        str(sk.get("additional_text") or "") for sk in (doc.get("skills") or ()) if isinstance(sk, Mapping)
+    ]
+    combined_prose = "\n".join(prose_blobs)
+
+    seen_stale_sk: set[str] = set()
+    for alias, canon in skill_aliases.items():
+        if canon in equipped_skill_names or canon in seen_stale_sk:
+            continue
+        # Avoid false positives on short common words like "Shroud" inside "Sorrowshroud" (word boundary handles EN)
+        if _mention_present(combined_prose, alias):
+            seen_stale_sk.add(canon)
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    sname,
+                    "STALE_PROSE_SKILL",
+                    f".build prose mentions skill {canon!r} (matched {alias!r}) which is NOT equipped on skill bar "
+                    f"{sorted(equipped_skill_names)}",
+                )
+            )
+
+    seen_stale_u: set[str] = set()
+    for alias, canon in unique_aliases.items():
+        if canon in equipped_uniques or canon in seen_stale_u:
+            continue
+        if _mention_present(desc, alias):
+            seen_stale_u.add(canon)
+            findings.append(
+                AuditFinding(
+                    4,
+                    "HIGH",
+                    sname,
+                    "STALE_PROSE_UNIQUE",
+                    f".build description mentions unique {canon!r} which is NOT equipped in items {sorted(equipped_uniques)}",
+                )
+            )
+
+    # 4.4 Weapon Set label consistency (`Set I` / `Set II` / `Set III` & `套裝 I/II/III`)
+    for ws_num, pat in _SET_SEGMENT_PATTERNS:
+        for m in pat.finditer(desc):
+            seg = m.group(1)
+            for alias, canon in skill_aliases.items():
+                if canon not in equipped_by_name:
+                    continue
+                if _mention_present(seg, alias):
+                    eq = equipped_by_name[canon]
+                    if ws_num not in eq.weapon_sets:
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "HIGH",
+                                sname,
+                                "MISLABELED_WEAPON_SET",
+                                f".build prose lists {canon!r} under Weapon Set {ws_num}, "
+                                f"but actual weapon_sets={sorted(eq.weapon_sets)}",
+                            )
+                        )
+
+    # 4.5 Structural cross-check: .build skills, inventory items, and passives/masteries MUST match BuildState!
+    gem_map = gm.load_all_gem_meta()
+    doc_skills_by_id: dict[str, set[str]] = {}
+    for sk_obj in doc.get("skills") or ():
+        if isinstance(sk_obj, Mapping) and sk_obj.get("id"):
+            sup_ids = {
+                str(s["id"]) for s in (sk_obj.get("support_skills") or ()) if isinstance(s, Mapping) and s.get("id")
+            }
+            doc_skills_by_id[str(sk_obj["id"])] = sup_ids
+
+    expected_skill_ids: set[str] = set()
+    for eq in st.skills:
+        if not eq.enabled:
+            continue
+        exp_id = gm.get_gem_meta(eq.name, meta=gem_map).metadata_id
+        expected_skill_ids.add(exp_id)
+        if exp_id not in doc_skills_by_id:
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    sname,
+                    "BUILD_SKILLS_MISMATCH",
+                    f".build skills array is missing equipped skill {eq.name!r} ({exp_id})",
+                )
+            )
+            continue
+        exp_sups = {gm.get_gem_meta(sn, meta=gem_map).metadata_id for sn in eq.supports}
+        missing_sups = sorted(exp_sups - doc_skills_by_id[exp_id])
+        extra_sups = sorted(doc_skills_by_id[exp_id] - exp_sups)
+        if missing_sups or extra_sups:
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    sname,
+                    "BUILD_SKILLS_MISMATCH",
+                    f".build skill {eq.name!r} support mismatch: missing={missing_sups}, extra={extra_sups}",
+                )
+            )
+    extra_doc_skills = sorted(set(doc_skills_by_id.keys()) - expected_skill_ids)
+    if extra_doc_skills:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_EXTRA_SKILL",
+                f".build skills array contains extra unequipped skill(s): {extra_doc_skills}",
+            )
+        )
+
+    doc_inv_by_key: dict[tuple[str, int, int], Mapping[str, Any]] = {}
+    for inv_obj in doc.get("inventory_slots") or ():
+        if isinstance(inv_obj, Mapping) and inv_obj.get("inventory_id"):
+            k_inv = (str(inv_obj["inventory_id"]), int(inv_obj.get("slot_x", 0)), int(inv_obj.get("slot_y", 0)))
+            doc_inv_by_key[k_inv] = inv_obj
+    loc_doc = st.spec.locale
+    for sl_key, it_obj in st.items.items():
+        if sl_key in exp._SLOT_TO_INVENTORY_ID:
+            exp_inv_key = exp._SLOT_TO_INVENTORY_ID[sl_key]
+            if exp_inv_key not in doc_inv_by_key:
+                findings.append(
+                    AuditFinding(
+                        4,
+                        "CRITICAL",
+                        sname,
+                        "BUILD_ITEMS_MISMATCH",
+                        f".build inventory is missing equipped item slot {sl_key!r} ({exp_inv_key})",
+                    )
+                )
+            else:
+                tip_txt = str(doc_inv_by_key[exp_inv_key].get("additional_text") or "")
+                exp_tokens = (
+                    (it_obj.name, exp._loc_unique(it_obj.name, loc_doc))
+                    if it_obj.rarity == "Unique"
+                    else (it_obj.base_name, exp._loc_base(it_obj.base_name, loc_doc))
+                )
+                if not any(tok and tok in tip_txt for tok in exp_tokens):
+                    findings.append(
+                        AuditFinding(
+                            4,
+                            "CRITICAL",
+                            sname,
+                            "BUILD_ITEM_TOOLTIP_MISMATCH",
+                            f".build inventory slot {sl_key!r} tooltip does not reference expected item {exp_tokens}",
+                        )
+                    )
+
+    raw_nodes = tg.load_raw_tree()["nodes"]
+    doc_pids = {str(p["id"]) for p in (doc.get("passives") or ()) if isinstance(p, Mapping) and p.get("id")}
+    ws1_m, ws2_m, ws3_m, clean_asc, _ = exp._resolve_mastery_export_sets(st)
+    expected_nids = (
+        set(st.shared_nodes)
+        | set(st.ws1_nodes)
+        | set(st.ws2_nodes)
+        | set(st.ws3_nodes)
+        | set(st.disconnected_nodes)
+        | set(clean_asc)
+        | {m for m in (ws1_m, ws2_m, ws3_m) if m}
+    )
+    expected_pids: set[str] = set()
+    missing_pids = []
+    for nid in sorted(expected_nids):
+        pid = str(raw_nodes.get(str(nid), {}).get("id") or "")
+        if pid:
+            expected_pids.add(pid)
+            if pid not in doc_pids:
+                missing_pids.append(f"{nid}({pid})")
+    if missing_pids:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_PASSIVES_MISMATCH",
+                f".build passives missing {len(missing_pids)} allocated passive/mastery node(s): {missing_pids[:5]}",
+            )
+        )
+    extra_pids = sorted(doc_pids - expected_pids)
+    if extra_pids:
+        findings.append(
+            AuditFinding(
+                4,
+                "CRITICAL",
+                sname,
+                "BUILD_EXTRA_PASSIVE",
+                f".build passives contains {len(extra_pids)} extra unallocated passive(s): {extra_pids[:5]}",
+            )
+        )
+
+
+def _audit_pillar_4_exports(
+    results: opt.UnifiedBuildResults,
+    findings: list[AuditFinding],
+    *,
+    export_dir: Path | str | None = None,
+    stage_docs: Mapping[int, Mapping[str, Any]] | None = None,
+    pob_xml_text: str | None = None,
+) -> None:
+    schema = se.load_build_schema()
+    schema_validator = jsonschema.Draft202012Validator(schema)
+    skill_aliases = _known_skill_aliases()
+    unique_aliases = _known_unique_aliases()
+
+    docs_to_check: dict[int, Mapping[str, Any]] = {}
+    if stage_docs is not None:
+        docs_to_check = {int(k): v for k, v in stage_docs.items()}
+
+    xml_text = pob_xml_text
+    if export_dir is not None:
+        edir = Path(export_dir)
+        if not edir.is_dir():
+            findings.append(
+                AuditFinding(4, "CRITICAL", "Pack", "EXPORT_DIR_MISSING", f"Export directory does not exist: {edir}")
+            )
+            return
+
+        stages_dir = edir / "stages"
+        if not docs_to_check:
+            if not stages_dir.is_dir():
+                findings.append(
+                    AuditFinding(
+                        4, "CRITICAL", "Pack", "MISSING_STAGES_DIR", f"Missing exported stages directory: {stages_dir}"
+                    )
+                )
+            else:
+                for sr in results.ordered_stages():
+                    expected_f = stages_dir / exp._stage_filename(results.spec, sr.state.stage)
+                    if not expected_f.is_file():
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "CRITICAL",
+                                sr.stage_name,
+                                "MISSING_BUILD_FILE",
+                                f"Expected exported .build file not found: {expected_f}",
+                            )
+                        )
+                        continue
+                    try:
+                        docs_to_check[sr.stage_num] = json.loads(expected_f.read_text(encoding="utf-8"))
+                    except (json.JSONDecodeError, OSError) as exc:
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "CRITICAL",
+                                sr.stage_name,
+                                "CORRUPT_BUILD_JSON",
+                                f"Failed to parse exported .build JSON ({expected_f}): {exc}",
+                            )
+                        )
+
+        pob_dir = edir / "pob2"
+        if xml_text is None:
+            if not pob_dir.is_dir():
+                findings.append(
+                    AuditFinding(4, "CRITICAL", "Pack", "MISSING_POB_DIR", f"Missing PoB2 directory: {pob_dir}")
+                )
+            else:
+                xml_files = sorted(pob_dir.glob("*.xml"))
+                if not xml_files:
+                    findings.append(
+                        AuditFinding(4, "CRITICAL", "Pack", "MISSING_POB_XML", f"No PoB2 .xml found in {pob_dir}")
+                    )
+                else:
+                    xml_text = xml_files[0].read_text(encoding="utf-8")
+
+    for sr in results.ordered_stages():
+        doc = docs_to_check.get(sr.stage_num)
+        if doc is not None:
+            _audit_stage_doc_consistency(
+                sr,
+                doc,
+                findings,
+                schema_validator=schema_validator,
+                skill_aliases=skill_aliases,
+                unique_aliases=unique_aliases,
+            )
+
+    if xml_text is not None:
+        try:
+            root = ET.fromstring(xml_text)
+        except ET.ParseError as exc:
+            findings.append(AuditFinding(4, "CRITICAL", "Pack", "INVALID_POB_XML", f"XML parse error: {exc}"))
+            return
+        ordered = results.ordered_stages()
+        specs = root.findall("./Tree/Spec")
+        item_sets = root.findall("./Items/ItemSet")
+        skill_sets = root.findall("./Skills/SkillSet")
+        xml_items_by_id = {str(it_el.attrib.get("id")): (it_el.text or "") for it_el in root.findall("./Items/Item")}
+        if len(specs) != len(ordered):
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    "Pack",
+                    "XML_SPEC_COUNT_MISMATCH",
+                    f"PoB2 XML has {len(specs)} <Spec> elements, expected {len(ordered)}",
+                )
+            )
+        if len(item_sets) < len(ordered):
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    "Pack",
+                    "XML_ITEMSET_COUNT_MISMATCH",
+                    f"PoB2 XML has {len(item_sets)} <ItemSet> elements, expected {len(ordered)}",
+                )
+            )
+        if len(skill_sets) < len(ordered):
+            findings.append(
+                AuditFinding(
+                    4,
+                    "CRITICAL",
+                    "Pack",
+                    "XML_SKILLSET_COUNT_MISMATCH",
+                    f"PoB2 XML has {len(skill_sets)} <SkillSet> elements, expected {len(ordered)}",
+                )
+            )
+        if not xml_items_by_id:
+            findings.append(
+                AuditFinding(4, "CRITICAL", "Pack", "XML_ITEMS_MISSING", "PoB2 XML <Items> has 0 <Item> definitions")
+            )
+        for idx_s, sr in enumerate(ordered):
+            st = sr.state
+            sname = sr.stage_name
+            # Cross-check XML Items (slot presence AND item name/base match!) per stage
+            if idx_s < len(item_sets):
+                slot_map = {
+                    str(sl.attrib.get("name")): str(sl.attrib.get("itemId"))
+                    for sl in item_sets[idx_s].findall("Slot")
+                    if sl.attrib.get("itemId") and sl.attrib.get("itemId") != "0"
+                }
+                for sl_k, it_obj in st.items.items():
+                    pob_sl = exp._SLOT_TO_POB_NAME.get(sl_k)
+                    if not pob_sl:
+                        continue
+                    if pob_sl not in slot_map or slot_map[pob_sl] not in xml_items_by_id:
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "CRITICAL",
+                                sname,
+                                "XML_ITEMS_MISSING",
+                                f"PoB2 XML ItemSet[{idx_s + 1}] missing equipped slot {pob_sl!r} ({sl_k})",
+                            )
+                        )
+                    else:
+                        item_txt = xml_items_by_id[slot_map[pob_sl]]
+                        if it_obj.base_name not in item_txt or (
+                            it_obj.rarity == "Unique" and it_obj.name not in item_txt
+                        ):
+                            findings.append(
+                                AuditFinding(
+                                    4,
+                                    "CRITICAL",
+                                    sname,
+                                    "XML_ITEM_MISMATCH",
+                                    f"PoB2 XML ItemSet[{idx_s + 1}] slot {pob_sl!r} item text does not match "
+                                    f"{it_obj.name!r} ({it_obj.base_name!r})",
+                                )
+                            )
+            # Cross-check XML Passives & Masteries per stage
+            if idx_s < len(specs):
+                sp_el = specs[idx_s]
+                xml_nodes = {n.strip() for n in (sp_el.attrib.get("nodes") or "").split(",") if n.strip()}
+                for ws_el in sp_el.findall("./WeaponSet"):
+                    xml_nodes.update(n.strip() for n in (ws_el.attrib.get("nodes") or "").split(",") if n.strip())
+                ws1_m, ws2_m, _, clean_asc, _ = exp._resolve_mastery_export_sets(st)
+                exp_xml_nodes = (
+                    set(st.shared_nodes)
+                    | set(st.ws1_nodes)
+                    | set(st.ws2_nodes)
+                    | set(clean_asc)
+                    | {m for m in (ws1_m, ws2_m) if m}
+                )
+                missing_xn = sorted(exp_xml_nodes - xml_nodes)
+                if missing_xn:
+                    findings.append(
+                        AuditFinding(
+                            4,
+                            "CRITICAL",
+                            sname,
+                            "XML_PASSIVES_MISMATCH",
+                            f"PoB2 XML Spec[{idx_s + 1}] missing {len(missing_xn)} passive/mastery node(s): {missing_xn[:5]}",
+                        )
+                    )
+            # Cross-check XML Skills AND Support Gems per stage
+            if idx_s < len(skill_sets):
+                xml_groups_by_host: dict[str, set[str]] = {}
+                for sk_el in skill_sets[idx_s].findall("Skill"):
+                    gems = [
+                        str(g.attrib.get("nameSpec") or "") for g in sk_el.findall("Gem") if g.attrib.get("nameSpec")
+                    ]
+                    if gems:
+                        xml_groups_by_host[gems[0]] = set(gems[1:])
+                for eq in st.skills:
+                    if not eq.enabled:
+                        continue
+                    if eq.name not in xml_groups_by_host:
+                        findings.append(
+                            AuditFinding(
+                                4,
+                                "CRITICAL",
+                                sname,
+                                "XML_SKILLS_MISMATCH",
+                                f"PoB2 XML SkillSet[{idx_s + 1}] missing equipped skill {eq.name!r}",
+                            )
+                        )
+                    else:
+                        missing_xml_sups = sorted(set(eq.supports) - xml_groups_by_host[eq.name])
+                        if missing_xml_sups:
+                            findings.append(
+                                AuditFinding(
+                                    4,
+                                    "CRITICAL",
+                                    sname,
+                                    "XML_SUPPORTS_MISMATCH",
+                                    f"PoB2 XML SkillSet[{idx_s + 1}] skill {eq.name!r} missing support gem(s): {missing_xml_sups}",
+                                )
+                            )
+
+        xml_errs = val.validate_pob_xml_export(xml_text)
+        for xe in xml_errs:
+            findings.append(AuditFinding(4, "CRITICAL", "Pack", "POB_XML_VALIDATION_FAIL", xe))
+
+
+# ===========================================================================
+# Public Entrypoint
+# ===========================================================================
+
+
+def audit_unified_results(
+    results: opt.UnifiedBuildResults,
+    *,
+    export_dir: Path | str | None = None,
+    stage_docs: Mapping[int, Mapping[str, Any]] | None = None,
+    pob_xml_text: str | None = None,
+    recheck_optimality: bool = True,
+) -> UnifiedAuditReport:
+    """Run the 4-pillar pre-deploy audit on ``results`` (and optional exported `.build` / PoB2 XML)."""
+    findings: list[AuditFinding] = []
+    ordered = results.ordered_stages()
+    prev_sr: opt.UnifiedStageResult | None = None
+
+    for sr in ordered:
+        fresh_sim = sim.evaluate_build_state(sr.state)
+        use_prev = (
+            prev_sr
+            if (prev_sr is not None and (sr.state.stage.is_campaign or prev_sr.stage_num == sr.stage_num - 1))
+            else None
+        )
+        _audit_pillar_1_legality(sr, fresh_sim, findings)
+        _audit_pillar_2_optimality(sr, fresh_sim, findings, prev_sr=use_prev, recheck_optimality=recheck_optimality)
+        _audit_pillar_3_playfeel(sr, fresh_sim, findings, prev_sr=use_prev)
+        prev_sr = sr
+
+    if export_dir is not None or stage_docs is not None or pob_xml_text is not None:
+        _audit_pillar_4_exports(
+            results,
+            findings,
+            export_dir=export_dir,
+            stage_docs=stage_docs,
+            pob_xml_text=pob_xml_text,
+        )
+
+    sev_counts: dict[str, int] = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    pillar_counts: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0}
+    for f in findings:
+        sev_counts[f.severity] = sev_counts.get(f.severity, 0) + 1
+        pillar_counts[f.pillar] = pillar_counts.get(f.pillar, 0) + 1
+
+    passed = not any(f.severity in _FAIL_SEVERITIES for f in findings)
+    return UnifiedAuditReport(
+        passed=passed,
+        findings=findings,
+        summary={
+            "build_id": results.spec.build_id,
+            "stages_audited": len(ordered),
+            "passed": passed,
+            "severity_counts": sev_counts,
+            "pillar_counts": pillar_counts,
+        },
+    )

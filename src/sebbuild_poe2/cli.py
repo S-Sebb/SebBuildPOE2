@@ -118,6 +118,27 @@ def main(argv: list[str] | None = None) -> int:
     p_search.add_argument("--cache", type=str, default=None, help="Path to shared SQLite eval cache")
     p_search.add_argument("--out-dir", type=str, default=None, help="Directory for checkpoints and reports")
 
+    p_uni = sub.add_parser("unified", help="Run the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor")
+    p_uni.add_argument("target", choices=["monk_dagger", "maa_sword", "all"])
+    p_uni.add_argument(
+        "--stages",
+        type=str,
+        default=None,
+        help="Comma-separated stages to run (e.g. act1,act2,act6,early,late; default: all 10)",
+    )
+    p_uni.add_argument(
+        "--output-dir", type=Path, default=None, help="Output directory for exported .build & PoB2 files"
+    )
+    p_uni.add_argument("--fast", action="store_true", help="Use fast deterministic optimizer mode (smoke/tests)")
+    p_uni.add_argument("--no-upload", action="store_true", help="Offline export without poe.ninja upload")
+    p_uni.add_argument("--skip-pob-ehp", action="store_true", help="Skip live headless PoB2 dual-set EHP gate")
+    p_uni.add_argument(
+        "--audit-only",
+        action="store_true",
+        help="Skip optimization/export and audit an existing --results-json file",
+    )
+    p_uni.add_argument("--results-json", type=Path, default=None, help="Path to save or load unified results JSON")
+
     args = parser.parse_args(argv)
 
     if args.command == "compare":
@@ -141,6 +162,91 @@ def main(argv: list[str] | None = None) -> int:
         from sebbuild_poe2.search.runner import run_search_cli
 
         return run_search_cli(args)
+
+    if args.command == "unified":
+        from sebbuild_poe2.unified import (
+            OptimizerConfig,
+            UnifiedBuildResults,
+            audit_unified_results,
+            export_unified_build,
+            get_build_spec,
+            optimize_build,
+        )
+
+        targets = ["monk_dagger", "maa_sword"] if args.target == "all" else [args.target]
+        stage_list = [s.strip() for s in args.stages.split(",") if s.strip()] if args.stages else None
+
+        # CLI Safety: NEVER overwrite live builds/ or upload to poe.ninja when --fast is passed!
+        if args.fast and not args.audit_only:
+            if args.output_dir is None:
+                print(
+                    "Error: --fast requires an explicit --output-dir so live builds/ are never overwritten.",
+                    file=sys.stderr,
+                )
+                return 2
+            if not args.no_upload:
+                print(
+                    "Error: --fast builds cannot be uploaded to poe.ninja (pass --no-upload).",
+                    file=sys.stderr,
+                )
+                return 2
+
+        cfg = OptimizerConfig.fast() if args.fast else OptimizerConfig.full()
+        all_ok = True
+        for bid in targets:
+            spec = get_build_spec(bid)
+            out_dir = (
+                (args.output_dir / bid if (args.output_dir and len(targets) > 1) else args.output_dir)
+                if args.output_dir is not None
+                else spec.build_dir
+            )
+            res_path = (
+                (
+                    args.results_json.with_name(f"{bid}_{args.results_json.name}")
+                    if len(targets) > 1
+                    else args.results_json
+                )
+                if args.results_json is not None
+                else (out_dir / f"{bid}_unified_results.json")
+            )
+            if args.audit_only:
+                if not res_path.is_file():
+                    print(f"Error: results JSON not found for --audit-only: {res_path}", file=sys.stderr)
+                    return 2
+                results = UnifiedBuildResults.load_json(res_path, spec=spec)
+                report = audit_unified_results(
+                    results,
+                    export_dir=out_dir,
+                )
+            else:
+                results = optimize_build(spec, stages=stage_list, config=cfg)
+                results.save_json(res_path)
+                # Always export OFFLINE first and run 4-pillar audit BEFORE any poe.ninja upload!
+                exp_summary = export_unified_build(
+                    results,
+                    output_dir=out_dir,
+                    upload=False,
+                    verify_pob_ehp=not args.skip_pob_ehp,
+                )
+                report = audit_unified_results(
+                    results,
+                    export_dir=exp_summary.output_dir,
+                    stage_docs=exp_summary.stage_docs,
+                )
+                if report.passed and not args.no_upload:
+                    export_unified_build(
+                        results,
+                        output_dir=out_dir,
+                        upload=True,
+                        verify_pob_ehp=False,
+                    )
+            print(json.dumps(report.summary, indent=2))
+            if not report.passed:
+                all_ok = False
+                for f in report.findings:
+                    if f.severity in ("CRITICAL", "HIGH"):
+                        print(f"[{f.severity}] P{f.pillar} {f.stage} {f.code}: {f.message}", file=sys.stderr)
+        return 0 if all_ok else 1
 
     if args.command == "build":
         orig_argv = list(sys.argv)

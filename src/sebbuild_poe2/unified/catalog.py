@@ -109,6 +109,7 @@ class SkillSpec:
     reservation_spirit: int = 0
     base_crit_pct: float | None = None
     added_damage_effectiveness: float = 1.0
+    skill_conversions: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     special_flags: Mapping[str, Any] = field(default_factory=dict)
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
@@ -579,6 +580,22 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     is_area = ("area" in st_lower or "aoe" in st_lower) and g.name != "Whirling Blades"
     is_projectile = "projectile" in st_lower or "rangedattack" in st_lower
 
+    # Parse primary skill-native damage conversion (e.g. `Converts 80% of Physical damage to Lightning damage`)
+    # Stop before secondary stat-set headers (like `Beam` or `Version history`) so primary conversion wins!
+    primary_block = re.split(r"\b(?:Beam|Version history|Level Effect)\b", raw_txt, maxsplit=1)[0]
+    skill_conv_map: dict[str, dict[str, float]] = {}
+    for m_conv in re.finditer(
+        r"Converts\s+(\d+(?:\.\d+)?)%\s+of\s+(Physical|Fire|Cold|Lightning)\s+[Dd]amage\s+to\s+(Fire|Cold|Lightning|Chaos)\s+[Dd]amage",
+        primary_block,
+    ):
+        pct_v = float(m_conv.group(1)) / 100.0
+        src_t = m_conv.group(2).lower()
+        dst_t = m_conv.group(3).lower()
+        if src_t not in skill_conv_map:
+            skill_conv_map[src_t] = {}
+        if dst_t not in skill_conv_map[src_t]:
+            skill_conv_map[src_t][dst_t] = pct_v
+
     return SkillSpec(
         name=g.name,
         source_file=g.source_file,
@@ -615,6 +632,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         reservation_spirit=int(g.reservation_spirit),
         base_crit_pct=base_crit_pct,
         added_damage_effectiveness=round(levels[max(levels)].ad_pct / 100.0, 4) if levels else 1.0,
+        skill_conversions=skill_conv_map,
         special_flags=flags,
     )
 
@@ -1494,12 +1512,31 @@ def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> 
         "Daggers": "Daggers",
         "Two Hand Swords": "Two_Hand_Swords",
         "One Hand Swords": "One_Hand_Swords",
+        "Bows": "Bows",
+        "Quarterstaves": "Quarterstaves",
+        "Two Hand Maces": "Two_Hand_Maces",
+        "One Hand Maces": "One_Hand_Maces",
+        "Two Hand Axes": "Two_Hand_Axes",
+        "One Hand Axes": "One_Hand_Axes",
+        "Spears": "Spears",
+        "Crossbows": "Crossbows",
+        "Claws": "Claws",
+        "Flails": "Flails",
+        "Wands": "Wands",
+        "Staves": "Staves",
+        "Sceptres": "Sceptres",
+        "Shields": "Shields_str",
+        "Bucklers": "Bucklers_dex",
+        "Foci": "Foci_int",
         "Amulets": "Amulets",
         "Rings": "Rings",
         "Belts": "Belts",
     }
     if cls in direct:
-        return direct[cls]
+        tbl = direct[cls]
+        if (_P.MODS_DIR / f"{tbl}.json").exists():
+            return tbl
+        raise ValueError(f"Missing PoE2DB mods_json table {tbl!r} for {slot} ({base_def.base_name}, class={cls!r})")
     prefix = cls.replace(" ", "_")
     base_tag = _base_def_tag(base_def)
     if base_tag and (_P.MODS_DIR / f"{prefix}_{base_tag}.json").exists():
@@ -1515,7 +1552,9 @@ def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> 
     cand = f"{prefix}_{arch_suffix}"
     if (_P.MODS_DIR / f"{cand}.json").exists():
         return cand
-    raise FileNotFoundError(f"No PoE2DB mods_json table found for {slot} ({base_def.base_name}, {base_tag})")
+    raise ValueError(
+        f"Unmapped PoE2DB mods_json table for {slot} ({base_def.base_name!r}, item_class={cls!r}, tag={base_tag!r})"
+    )
 
 
 def _pick_legal_affix(
@@ -1560,10 +1599,21 @@ def _pick_legal_affix(
     ranges = rp.parse_rare_mod_ranges(raw_html)
     cap = rp.RARE_ROLL_POSITION_CAP.get(tier)
     frac = 0.75 if cap is None else min(0.50, cap) if tier == "campaign" else cap
-    vals = [round(lo + (hi - lo) * frac, 4) for lo, hi in ranges]
+    vals: list[float] = []
+    for lo, hi in ranges:
+        raw_v = lo + (hi - lo) * frac
+        if float(lo).is_integer() and float(hi).is_integer():
+            vals.append(float(int(raw_v + 1e-9)))
+        else:
+            vals.append(round(raw_v, 2))
     clamped = rp.clamp_rare_affix_values(raw_html, vals, tier)
+    # Preserve integer formatting for integer-range PoE2DB affixes so strict mod parser matches
+    norm_clamped = tuple(
+        round(v) if (float(lo).is_integer() and float(hi).is_integer()) else v
+        for v, (lo, hi) in zip(clamped, ranges, strict=True)
+    )
     used_families.update(best_m.get("ModFamilyList", ()))
-    return (best_name, clamped, best_gen, best_atier)
+    return (best_name, norm_clamped, best_gen, best_atier)
 
 
 _RE_INC_PHYS = re.compile(r"^\(\d+[-–—]\d+\)% increased Physical Damage$", re.IGNORECASE)
@@ -1582,9 +1632,42 @@ _RE_LOCAL_DEF_FLAT = re.compile(
 _RE_RES_FIRE = re.compile(r"^\+\(\d+[-–—]\d+\)% to Fire Resistance$", re.IGNORECASE)
 _RE_RES_COLD = re.compile(r"^\+\(\d+[-–—]\d+\)% to Cold Resistance$", re.IGNORECASE)
 _RE_RES_LIGHT = re.compile(r"^\+\(\d+[-–—]\d+\)% to Lightning Resistance$", re.IGNORECASE)
+_RE_RES_ALL = re.compile(r"^\+\(\d+[-–—]\d+\)% to all Elemental Resistances$", re.IGNORECASE)
+_RE_RES_CHAOS = re.compile(r"^\+\(\d+[-–—]\d+\)% to Chaos Resistance$", re.IGNORECASE)
+_RE_ATTR_STR = re.compile(r"^\+\(\d+[-–—]\d+\) to Strength$", re.IGNORECASE)
+_RE_ATTR_DEX = re.compile(r"^\+\(\d+[-–—]\d+\) to Dexterity$", re.IGNORECASE)
+_RE_ATTR_INT = re.compile(r"^\+\(\d+[-–—]\d+\) to Intelligence$", re.IGNORECASE)
+_RE_ATTR_ALL = re.compile(r"^\+\(\d+[-–—]\d+\) to all Attributes$", re.IGNORECASE)
+_RE_MANA_LEECH = re.compile(
+    r"^Leech \(\d+(?:\.\d+)?[-–—]\d+(?:\.\d+)?\)% of Physical Attack Damage as Mana$", re.IGNORECASE
+)
+_RE_LIFE_LEECH = re.compile(
+    r"^Leech \(\d+(?:\.\d+)?[-–—]\d+(?:\.\d+)?\)% of Physical Attack Damage as Life$", re.IGNORECASE
+)
+_RE_MANA_REGEN = re.compile(r"^\(\d+[-–—]\d+\)% increased Mana Regeneration Rate$", re.IGNORECASE)
+_RE_LIFE_REGEN = re.compile(r"^\(\d+(?:\.\d+)?[-–—]\d+(?:\.\d+)?\) Life Regeneration per second$", re.IGNORECASE)
 _RE_WEAP_AS = re.compile(r"^\(\d+[-–—]\d+\)% increased Attack Speed$", re.IGNORECASE)
 _RE_WEAP_CRIT = re.compile(r"^\+\(\d+(?:\.\d+)?[-–—]\d+(?:\.\d+)?\)% to Critical Hit Chance$", re.IGNORECASE)
 _RE_WEAP_CRIT_DMG = re.compile(r"^\+\(\d+[-–—]\d+\)% to Critical Damage Bonus$", re.IGNORECASE)
+
+_SUFFIX_TAG_REGEX: Mapping[str, re.Pattern[str]] = {
+    "fire_res": _RE_RES_FIRE,
+    "cold_res": _RE_RES_COLD,
+    "light_res": _RE_RES_LIGHT,
+    "all_ele_res": _RE_RES_ALL,
+    "chaos_res": _RE_RES_CHAOS,
+    "str": _RE_ATTR_STR,
+    "dex": _RE_ATTR_DEX,
+    "int": _RE_ATTR_INT,
+    "all_attr": _RE_ATTR_ALL,
+    "mana_leech": _RE_MANA_LEECH,
+    "life_leech": _RE_LIFE_LEECH,
+    "mana_regen": _RE_MANA_REGEN,
+    "life_regen": _RE_LIFE_REGEN,
+    "attack_speed": _RE_WEAP_AS,
+    "crit_chance": _RE_WEAP_CRIT,
+    "crit_dmg": _RE_WEAP_CRIT_DMG,
+}
 
 
 def build_stage_rare_item(
@@ -1596,6 +1679,9 @@ def build_stage_rare_item(
     name: str | None = None,
     augments: Sequence[str] = (),
     quality: int = 20,
+    suffix_tags: Sequence[str] = (),
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
 ) -> im.LiteralItem:
     """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
 
@@ -1609,7 +1695,14 @@ def build_stage_rare_item(
         )
 
     table_name = _mod_table_for_slot(slot, bdef, archetype)
-    is_weapon = bdef.item_class in im.WEAPON_CLASSES or slot in ("Weapon1", "Offhand1", "Weapon2", "Offhand2")
+    is_weapon = bdef.item_class in im.WEAPON_CLASSES or slot in (
+        "Weapon1",
+        "Offhand1",
+        "Weapon2",
+        "Offhand2",
+        "Weapon3",
+        "Offhand3",
+    )
     tier = stage.tier
     max_mods = rp.RARE_WEAPON_MAX_MODS[tier] if is_weapon else rp.RARE_MAX_MODS[tier]
     max_t1 = rp.RARE_MAX_T1[tier]
@@ -1621,19 +1714,31 @@ def build_stage_rare_item(
     if is_weapon:
         patterns = [_RE_INC_PHYS, _RE_FLAT_PHYS, _RE_FLAT_ELE]
         if tier not in rp.GENERIC_ONLY_RARE_TIERS:
+            if suffix_tags:
+                patterns.extend(_SUFFIX_TAG_REGEX[t] for t in suffix_tags if t in _SUFFIX_TAG_REGEX)
             patterns.extend([_RE_WEAP_AS, _RE_WEAP_CRIT, _RE_WEAP_CRIT_DMG])
     else:
         patterns = []
         if slot in ("Boots", "Boots1", "Boots2"):
             patterns.append(_RE_BOOTS_MS)
-        patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
-        if tier not in rp.GENERIC_ONLY_RARE_TIERS:
-            patterns.extend([_RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT])
+        if tier not in rp.GENERIC_ONLY_RARE_TIERS and suffix_tags:
+            # Reserve prefix budget (up to 2-3 survival prefixes) plus requested suffixes
+            patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT])
+            patterns.extend(_SUFFIX_TAG_REGEX[t] for t in suffix_tags if t in _SUFFIX_TAG_REGEX)
+            patterns.extend([_RE_MANA, _RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT])
+        else:
+            patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+            if tier not in rp.GENERIC_ONLY_RARE_TIERS:
+                patterns.extend([_RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT])
 
     n_t1 = 0
     n_t2 = 0
     p_cnt = 0
     s_cnt = 0
+    reserved_s = (
+        min(3, len(suffix_tags)) if (not is_weapon and tier not in rp.GENERIC_ONLY_RARE_TIERS and suffix_tags) else 0
+    )
+    max_p_allowed = max(1, min(3, max_mods - reserved_s))
     for pat in patterns:
         if len(affixes) >= max_mods:
             break
@@ -1651,7 +1756,7 @@ def build_stage_rare_item(
             tier=tier,
             regex=pat,
             used_families=used_fams,
-            allow_prefix=(p_cnt < 3),
+            allow_prefix=(p_cnt < max_p_allowed),
             allow_suffix=(s_cnt < 3),
             min_affix_tier=req_min_tier,
         )
@@ -1678,6 +1783,8 @@ def build_stage_rare_item(
         quality=eff_quality,
         affixes=affixes,
         augments=list(augments) if not stage.is_campaign else [],
+        anoint_node=anoint_node,
+        anoint_name=anoint_name,
     )
     finalize_unified_item(item, base_def=bdef)
     item.ilvl = min(stage.ilvl_cap, max(item.ilvl, bdef.req_lv))

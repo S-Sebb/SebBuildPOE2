@@ -12,6 +12,7 @@ class/weapon) across ALL 10 stages (Acts 1–6 campaign and Early/Mid/Late/Chase
 
 from __future__ import annotations
 
+import functools
 import math
 from collections import deque
 from collections.abc import Mapping
@@ -554,6 +555,33 @@ def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...])
     )
 
 
+@functools.lru_cache(maxsize=65536)
+def _cached_node_delta(
+    nid: str,
+    profile: tp.BuildArchetypeProfile,
+) -> tuple[bool, tuple[tuple[str, float], ...]]:
+    """Cache bit-exact ``(is_travel, stat_delta_pairs)`` for ``(nid, profile)``."""
+    nd = tg.load_raw_tree()["nodes"].get(nid)
+    if nd is None:
+        return (False, ())
+    pns = tp.parse_single_node(nid, nd, profile)
+    if pns.is_travel:
+        return (True, ())
+    d: dict[str, float] = {}
+    # Skip generic downside on `...and Protect me from Harm (65173)`; applied explicitly once!
+    psb.project_parsed_node_buckets(
+        pns,
+        d,
+        allowed_downsides=frozenset() if nid == NODE_PROTECT_ME_FROM_HARM else None,
+    )
+    for fk, fv in pns.flat_stats.items():
+        if fk.startswith("downside_"):
+            continue
+        if fk not in d:
+            d[fk] = float(fv)
+    return (False, tuple(d.items()))
+
+
 def _aggregate_ws_tree_stats(
     state: BuildState,
     ws_nodes_all: list[str],
@@ -564,33 +592,6 @@ def _aggregate_ws_tree_stats(
     Note: ``psb.project_parsed_node_buckets`` ALREADY applies ``apply_common_downsides`` internally
     (zero double-subtraction of downsides like ``Crushing Verdict`` or ``Brute Strength``!).
     """
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    parsed_cache: dict[str, tp.ParsedNodeStats] = {}
-    for nid in ws_nodes_all:
-        nd = raw_nodes.get(str(nid))
-        if nd is not None:
-            parsed_cache[str(nid)] = tp.parse_single_node(str(nid), nd, profile)
-    if state.anoint_node and str(state.anoint_node) not in parsed_cache:
-        nd = raw_nodes.get(str(state.anoint_node))
-        if nd is not None:
-            parsed_cache[str(state.anoint_node)] = tp.parse_single_node(str(state.anoint_node), nd, profile)
-
-    node_deltas: dict[str, dict[str, float]] = {}
-    for nid, pns in parsed_cache.items():
-        d: dict[str, float] = {}
-        # Skip generic downside on `...and Protect me from Harm (65173)`; applied explicitly once!
-        psb.project_parsed_node_buckets(
-            pns,
-            d,
-            allowed_downsides=frozenset() if nid == NODE_PROTECT_ME_FROM_HARM else None,
-        )
-        for fk, fv in pns.flat_stats.items():
-            if fk.startswith("downside_"):
-                continue
-            if fk not in d:
-                d[fk] = float(fv)
-        node_deltas[nid] = d
-
     totals: dict[str, float] = {}
     seen: set[str] = set()
     for nid in ws_nodes_all:
@@ -598,21 +599,25 @@ def _aggregate_ws_tree_stats(
         if sid in seen:
             continue
         seen.add(sid)
-        pns = parsed_cache.get(sid)
-        if pns is not None and pns.is_travel:
+        is_travel, pairs = _cached_node_delta(sid, profile)
+        if is_travel:
             attr_pick = str(state.travel_map.get(sid, "dex")).lower()
             if attr_pick in ("str", "dex", "int"):
                 totals[attr_pick] = totals.get(attr_pick, 0.0) + 5.0
             continue
-        for k, v in node_deltas.get(sid, {}).items():
-            totals[k] = totals.get(k, 0.0) + float(v)
+        for k, v in pairs:
+            totals[k] = totals.get(k, 0.0) + v
 
     if state.anoint_node and str(state.anoint_node) not in seen:
-        for k, v in node_deltas.get(str(state.anoint_node), {}).items():
-            totals[k] = totals.get(k, 0.0) + float(v)
+        _, pairs = _cached_node_delta(str(state.anoint_node), profile)
+        for k, v in pairs:
+            totals[k] = totals.get(k, 0.0) + v
 
     if state.jewels:
-        geom = je.load_tree_geometry()
+        node_deltas: dict[str, dict[str, float]] = {sid: dict(_cached_node_delta(sid, profile)[1]) for sid in seen}
+        if state.anoint_node and str(state.anoint_node) not in node_deltas:
+            node_deltas[str(state.anoint_node)] = dict(_cached_node_delta(str(state.anoint_node), profile)[1])
+        geom = je.get_default_geometry()
         alloc_set = set(seen)
         for jw in state.jewels.values():
             raw_j: Mapping[str, float] = {}
@@ -1348,10 +1353,11 @@ def evaluate_skill_hit(
             "chaos": {"fire": 0.75},
         }
 
+    eff_skill_conv = skill_conv_override if skill_conv_override is not None else (sp.skill_conversions or None)
     pipe = mech.resolve_damage_pipeline(
         base_min={"physical": p_lo, "cold": c_lo, "fire": f_lo, "lightning": l_lo, "chaos": ch_lo},
         base_max={"physical": p_hi, "cold": c_hi, "fire": f_hi, "lightning": l_hi, "chaos": ch_hi},
-        skill_conv=skill_conv_override,
+        skill_conv=eff_skill_conv,
         global_conv=global_conv or None,
         gain_from_type=gain_from_type,
         gain_from_all=gain_all,
@@ -1791,6 +1797,13 @@ def simulate_timeline(
     total_herald_dmg = 0.0
     war_banner_active_s = 0.0
     first_hit_sample: HitBreakdown | None = None
+    _hit_memo: dict[tuple[Any, ...], HitBreakdown] = {}
+    _sb_hit_cached: HitBreakdown | None = None
+    if sandblast_eq is not None:
+        sb_row = cat.load_skill_spec("Sandblast").row_at(sandblast_eq.gem_lv)
+        _sb_hit_cached = evaluate_skill_hit(
+            stats, sandblast_eq, monster, context=context, ad_pct_override=sb_row.ad_pct
+        )
 
     def _spend_cost(now_t: float, m_cost: float, l_cost: float) -> None:
         if stats.blood_magic:
@@ -1996,40 +2009,79 @@ def simulate_timeline(
             if jagged_edge_eq is not None and len(jagged_shards) < 20:
                 jagged_shards.append(t + 8.0)
 
-        hit = evaluate_skill_hit(
-            stats,
+        j_shards_val = float(len(jagged_shards)) if jagged_edge_eq is not None else 0.0
+        ib_extra_cold = ice_bite_val if ib_on else 0.0
+        e_low_life = t >= 0.65 * dur_s
+        e_maimed = any(se.always_maim for se in a_sups)
+        e_weak = t < weakness_until
+        is_moving = a_spec.name == "Cyclone" or a_spec.is_travel
+        is_surrounded = context != "boss"
+        chan_s = min(4.0, t) if a_spec.is_channel else 0.0
+        _hkey = (
             active_eq,
-            monster,
-            context=context,
-            rage=rage,
-            rage_effect_mult=berserk_rage_eff,
-            frenzy_charges=frenzy,
-            charge_reg_speed_inc=charge_reg_speed_inc,
-            wither_stacks=wither_stacks,
-            archon_active=archon_on,
-            empowered_extra_fire=emp_fire,
-            freezing_mark_active=fmark_on,
-            ice_bite_extra_cold=ice_bite_val if ib_on else 0.0,
-            jagged_shards=float(len(jagged_shards)) if jagged_edge_eq is not None else 0.0,
-            jagged_flat_phys=jagged_flat_phys,
-            purple_flames=eff_purple_stacks,
-            purple_flame_extra_chaos_per_stack=purple_extra_chaos_per_stack,
-            enemy_low_life=(t >= 0.65 * dur_s),
-            enemy_bleeding=bleed_on,
-            enemy_frozen=enemy_frz_now,
-            enemy_maimed=any(se.always_maim for se in a_sups),
-            enemy_weakness=(t < weakness_until),
-            enemy_shocked_mult=shock_mult,
-            moving=(a_spec.name == "Cyclone" or a_spec.is_travel),
-            surrounded=(context != "boss"),
-            channel_s=min(4.0, t) if a_spec.is_channel else 0.0,
-            attrition_more=attrition_m,
-            war_banner_active=banner_on,
-            meginord_ready=meginord_ready,
-            rageforged_has_rage=rageforged_ok,
-            combo_consumed=combo_consumed,
-            extracted_impale_phys=extracted_pre_phys,
+            rage,
+            berserk_rage_eff,
+            frenzy,
+            wither_stacks,
+            archon_on,
+            emp_fire,
+            fmark_on,
+            ib_extra_cold,
+            j_shards_val,
+            eff_purple_stacks,
+            e_low_life,
+            bleed_on,
+            enemy_frz_now,
+            e_maimed,
+            e_weak,
+            shock_mult,
+            is_moving,
+            is_surrounded,
+            chan_s,
+            attrition_m,
+            banner_on,
+            meginord_ready,
+            rageforged_ok,
+            combo_consumed,
+            extracted_pre_phys,
         )
+        hit = _hit_memo.get(_hkey)
+        if hit is None:
+            hit = evaluate_skill_hit(
+                stats,
+                active_eq,
+                monster,
+                context=context,
+                rage=rage,
+                rage_effect_mult=berserk_rage_eff,
+                frenzy_charges=frenzy,
+                charge_reg_speed_inc=charge_reg_speed_inc,
+                wither_stacks=wither_stacks,
+                archon_active=archon_on,
+                empowered_extra_fire=emp_fire,
+                freezing_mark_active=fmark_on,
+                ice_bite_extra_cold=ib_extra_cold,
+                jagged_shards=j_shards_val,
+                jagged_flat_phys=jagged_flat_phys,
+                purple_flames=eff_purple_stacks,
+                purple_flame_extra_chaos_per_stack=purple_extra_chaos_per_stack,
+                enemy_low_life=e_low_life,
+                enemy_bleeding=bleed_on,
+                enemy_frozen=enemy_frz_now,
+                enemy_maimed=e_maimed,
+                enemy_weakness=e_weak,
+                enemy_shocked_mult=shock_mult,
+                moving=is_moving,
+                surrounded=is_surrounded,
+                channel_s=chan_s,
+                attrition_more=attrition_m,
+                war_banner_active=banner_on,
+                meginord_ready=meginord_ready,
+                rageforged_has_rage=rageforged_ok,
+                combo_consumed=combo_consumed,
+                extracted_impale_phys=extracted_pre_phys,
+            )
+            _hit_memo[_hkey] = hit
         if first_hit_sample is None and active_eq is primary:
             first_hit_sample = hit
 
@@ -2068,13 +2120,9 @@ def simulate_timeline(
             next_impaling_blade_t = t + imp_blade_sup.impaling_blade_cd_s
 
         # Sandblast 10s disk 0.15s interval ticks (exact parsed Priority-1 Level Effect AD%: 23% Lv13 -> 36% Lv20!)
-        if sandblast_eq is not None and t < sandblast_until:
-            sb_row = cat.load_skill_spec("Sandblast").row_at(sandblast_eq.gem_lv)
+        if _sb_hit_cached is not None and t < sandblast_until:
             while next_sandblast_tick_t <= t + dt + 1e-9 and next_sandblast_tick_t <= sandblast_until:
-                sb_hit = evaluate_skill_hit(
-                    stats, sandblast_eq, monster, context=context, ad_pct_override=sb_row.ad_pct
-                )
-                total_direct_dmg += sb_hit.total_post_mit
+                total_direct_dmg += _sb_hit_cached.total_post_mit
                 next_sandblast_tick_t += 0.15
 
         total_direct_dmg += cycle_dmg
@@ -2453,6 +2501,11 @@ def _ascendancy_id_to_name(raw_tree: Mapping[str, Any]) -> dict[str, str]:
     return out
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_tree_graph(class_name: str, ascendancy_id: str, tree_root: str) -> tg.TreeGraph:
+    return tg.TreeGraph(class_name=class_name, ascendancy_id=ascendancy_id, roots=[tree_root])
+
+
 def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: list[str]) -> None:
     """Validate passive budget, WS1/WS2/WS3 connectivity, ascendancy node ownership, and disconnected jewels."""
     raw_tree = tg.load_raw_tree()
@@ -2471,10 +2524,13 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
                 if nd is None:
                     violations.append(f"Unknown ascendancy node {anid!r}")
                     continue
-                nd_asc = str(nd.get("ascendancyName") or "")
-                if expected_asc_name and nd_asc != expected_asc_name:
+                nd_asc_id = str(nd.get("ascendancyId") or "")
+                nd_asc_name = str(nd.get("ascendancyName") or asc_id_to_name.get(nd_asc_id, ""))
+                if (nd_asc_id and nd_asc_id != state.ascendancy_id) or (
+                    not nd_asc_id and expected_asc_name and nd_asc_name != expected_asc_name
+                ):
                     violations.append(
-                        f"Ascendancy node {anid} ({nd.get('name')}) belongs to {nd_asc!r}, not {expected_asc_name!r}"
+                        f"Ascendancy node {anid} ({nd.get('name')}) belongs to {nd_asc_name or nd_asc_id!r}, not {expected_asc_name or state.ascendancy_id!r}"
                     )
                 if not nd.get("isAscendancyStart"):
                     non_start_asc += 1
@@ -2509,11 +2565,7 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
 
     if not (shared or ws1 or ws2 or ws3):
         return
-    graph = tg.TreeGraph(
-        class_name=state.spec.class_name,
-        ascendancy_id=state.ascendancy_id,
-        roots=[state.spec.tree_root],
-    )
+    graph = _cached_tree_graph(state.spec.class_name, state.ascendancy_id, state.spec.tree_root)
     sets_to_check: list[tuple[str, set[str]]] = [("WS1", shared | ws1), ("WS2", shared | ws2)]
     if ws3:
         sets_to_check.append(("WS3", shared | ws3))
@@ -2538,6 +2590,85 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
 _TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
     {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Bows", "Crossbows", "Staves"}
 )
+
+
+def _estimate_pob2_total_ehp(
+    dsum: sc.DefenseSummary,
+    stats: ResolvedWeaponSetStats,
+    *,
+    is_campaign: bool,
+) -> float:
+    """Calibrated PoB2 v0.26.0 TotalEHP estimator matching Priority-2 ``CalcDefence.lua`` + ``ConfigOptions.lua``.
+
+    Models PoB2's default Average-luck Pinnacle Boss incoming hit mix (`Data.lua:307-308`, `ConfigOptions.lua:2130-2139`):
+      - 5-type hit: Physical/Fire/Cold/Lightning = `D`, Chaos = `D / 2.5` (`total_in = 4.4 * D`), `3%` Ele Pen on Pinnacle
+      - `Average` hit category: Attack Evasion applies to Melee + Projectile (2/4 categories -> `0.5 * evade_chance`
+        unless Acrobatics is allocated) (`CalcDefence.lua:3366`)
+      - Energy Shield takes 2x damage from Chaos (`CalcDefence.lua:3179`) unless Chaos Inoculation
+      - Enemy crit multiplier (`5%` crit chance * `30%` crit damage bonus scaled by `(1 - ev_avg)`)
+      - Deflection (`deflect_chance * 0.40`) and Block (`block_chance`, capped at 75%)
+    """
+    base_d = 965.0 if not is_campaign else max(50.0, 12.0 * dsum.level)
+    d_chaos = round(base_d / 2.5)
+    total_in = 4.0 * base_d + d_chaos
+    ele_pen = 0.0 if is_campaign else 3.0  # `data.misc.pinnacleBossPen = 15 / 5 = 3`
+
+    ev_avg = dsum.evade_chance * 0.5
+    crit_eff = 1.0 + 0.05 * (1.0 - ev_avg) * 0.30
+
+    def _ar_dr(arm: float, dmg: float) -> float:
+        if arm <= 0.0 or dmg <= 0.0:
+            return 0.0
+        return min(0.90, arm / (arm + 10.0 * dmg))
+
+    p_to_fire = min(
+        1.0, max(0.0, (stats.loadout.phys_taken_as_fire_pct + stats.gear_stats.get("phys_taken_as_fire", 0.0)) / 100.0)
+    )
+    p_to_chaos = 0.20 if stats.chayulas_gift else 0.0
+    if p_to_fire + p_to_chaos > 1.0:
+        scale = 1.0 / (p_to_fire + p_to_chaos)
+        p_to_fire *= scale
+        p_to_chaos *= scale
+    p_rem = max(0.0, 1.0 - p_to_fire - p_to_chaos)
+
+    ele_arm = dsum.armour * max(0.0, dsum.armour_applies_to_ele_pct) / 100.0
+    phys_arm = dsum.effective_armour_for_phys
+
+    f_mult = max(0.0, 1.0 - (dsum.net_fire_res_pct - ele_pen) / 100.0)
+    c_mult = max(0.0, 1.0 - (dsum.net_cold_res_pct - ele_pen) / 100.0)
+    l_mult = max(0.0, 1.0 - (dsum.net_light_res_pct - ele_pen) / 100.0)
+    ch_mult = 0.0 if stats.chaos_inoculation else max(0.0, 1.0 - dsum.net_chaos_res_pct / 100.0)
+
+    p_raw = base_d * crit_eff
+    p_phys = p_raw * p_rem
+    p_fire = p_raw * p_to_fire
+    p_ch = p_raw * p_to_chaos
+    taken_phys = p_phys * (1.0 - _ar_dr(phys_arm, p_phys))
+    taken_fire = (
+        p_fire * (1.0 - _ar_dr(ele_arm, p_fire)) * f_mult
+        + (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * f_mult
+    )
+    taken_cold = (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * c_mult
+    taken_light = (base_d * crit_eff) * (1.0 - _ar_dr(ele_arm, base_d * crit_eff)) * l_mult
+    taken_chaos = (d_chaos * crit_eff + p_ch) * ch_mult
+
+    # Block (from shield/buckler/tree, capped at 75%) and Deflection (`0.40` DR)
+    raw_block = min(75.0, max(0.0, stats.tree_stats.get("block_pct", 0.0) + stats.gear_stats.get("block_pct", 0.0)))
+    block_c = raw_block / 100.0
+    mit_mult = max(0.05, (1.0 - block_c) * (1.0 - dsum.deflect_chance * mech.BASE_DEFLECT_DR))
+
+    non_ch = (taken_phys + taken_fire + taken_cold + taken_light) * mit_mult
+    ch_hit = taken_chaos * mit_mult
+
+    es_pool = max(0.0, dsum.energy_shield)
+    life_pool = 1.0 if stats.chaos_inoculation else max(1.0, dsum.mom_effective_life)
+    es_rate = non_ch + (0.0 if stats.chaos_inoculation else 2.0 * ch_hit)
+    life_rate = non_ch + ch_hit
+    if es_pool > 0.0 and es_rate > 1e-9:
+        hits_to_die = (es_pool / es_rate) + (life_pool / max(1e-9, life_rate))
+    else:
+        hits_to_die = life_pool / max(1e-9, life_rate)
+    return float(hits_to_die * total_in / max(0.05, 1.0 - ev_avg))
 
 
 def evaluate_build_state(state: BuildState) -> SimResult:
@@ -2741,8 +2872,10 @@ def evaluate_build_state(state: BuildState) -> SimResult:
             f"Expedition self-life drain unsustainable (min_self_life_pct={exp_rep.min_self_life_pct:.2%})"
         )
 
-    # 9. Late/Chase 75% Ele Res & Estimated PoB EHP floors
-    pob_ehp_est = min(def_ws1.phys_ehp, def_ws1.ele_ehp, def_ws2.phys_ehp, def_ws2.ele_ehp)
+    # 9. Late/Chase 75% Ele Res & Calibrated PoB2 TotalEHP floors (conservative match to live PoB2 v0.26.0!)
+    pob_ehp_ws1 = _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=state.stage.is_campaign)
+    pob_ehp_ws2 = _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=state.stage.is_campaign)
+    pob_ehp_est = min(pob_ehp_ws1, pob_ehp_ws2)
     if state.stage.require_ele_res_cap:
         for label, dsum in (("WS1", def_ws1), ("WS2", def_ws2)):
             for rname, rval in (
