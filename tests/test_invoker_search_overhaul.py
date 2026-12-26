@@ -2767,12 +2767,13 @@ def test_r2_campaign_slot_parity_resists_grace_implicits_and_jewel_ilvl():
             )
         agg = dit.aggregate_campaign_loadout(c_items, lead_me_through_grace=True)
         if act == 6:
-            # Reckoner Jacket implicit preserved & Grace = 398//20 + 122//8 = 19 + 15 = 34 (+100 quest = 134 exact!)
+            # Reckoner Jacket implicit preserved & Grace with ilvl-64 datamined 73% EV/ES roll:
+            # 410//20 + 126//8 = 20 + 15 = 35 (+100 quest = 135 exact!)
             body = next(it for it in c_items if it.slot == "BodyArmour1")
             assert body.base_name == "Reckoner Jacket"
             assert "Gain 1 Tailwind when you enter Stealth" in (body.implicit_lines_override or ())
-            assert int(agg["grace_body_spirit"]) == 34, (
-                f"Act 6 Grace body spirit must be 34 (20 EV / 8 ES), got {agg['grace_body_spirit']}"
+            assert int(agg["grace_body_spirit"]) == 35, (
+                f"Act 6 Grace body spirit must be 35 (20 EV / 8 ES), got {agg['grace_body_spirit']}"
             )
             # Under generic-only campaign rares (`core.roll_policy`), Act 6 assumes zero rare Ele Res suffixes;
             # only legal ring implicits (20-30%) provide elemental resistance on campaign gear.

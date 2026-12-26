@@ -16,6 +16,7 @@ from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import gear_search as gs
 from sebbuild_poe2.core import progression as prog
+from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import skill_search as sks
 from sebbuild_poe2.core.tree_graph import TreeGraph
 
@@ -159,3 +160,157 @@ def test_orthogonal_beam_discovers_coupled_headroom_solution_without_recipes():
     )
     assert res.best_fun is not None
     assert res.best_fun.state == {"rune": "body", "sp": "blink", "sb": True}
+
+
+def test_roll_policy_generic_strict_survival_allowlist_and_weapon_leech():
+    # 1. Early Greatsword with `"Leeches 7.4% of Physical Damage as Life"` MUST be rejected
+    leech_errs = rp.validate_rare_item_policy(
+        "early",
+        slot="Weapon2",
+        item_name="Early Greatsword",
+        explicit_lines=["142% increased Physical Damage", "Leeches 7.4% of Physical Damage as Life"],
+        affix_tiers=[3, 3],
+    )
+    assert any("leech" in e.lower() for e in leech_errs), leech_errs
+
+    # 2. Campaign / Early / Mid Ring with `Searing` (`increased Fire Damage`) MUST be rejected
+    for tier in ("campaign", "early", "mid"):
+        searing_errs = rp.validate_rare_item_policy(
+            tier,
+            slot="Ring1",
+            item_name="Searing Ring",
+            explicit_lines=["+90 to maximum Life", "22% increased Fire Damage"],
+            affix_tiers=[3, 3],
+        )
+        assert searing_errs, f"Expected Searing Fire Damage ring rejected in {tier}"
+        # Movement speed on non-Boots MUST also be rejected
+        non_boots_ms = rp.validate_rare_item_policy(
+            tier,
+            slot="Ring1",
+            item_name="Swift Ring",
+            explicit_lines=["+90 to maximum Life", "10% increased Movement Speed"],
+            affix_tiers=[3, 3],
+        )
+        assert non_boots_ms, f"Expected Movement Speed on Ring1 rejected in {tier}"
+
+    # 3. Valid generic survival rares & generic phys/ele weapons PASS across Campaign / Early / Mid
+    for tier in ("campaign", "early", "mid"):
+        assert (
+            rp.validate_rare_item_policy(
+                tier,
+                slot="BodyArmour1",
+                item_name="Survival Garb",
+                explicit_lines=[
+                    "+105 to Evasion Rating\n+33 to maximum Energy Shield",
+                    "85% increased Evasion and Energy Shield",
+                    "+129 to maximum Life",
+                ],
+                affix_tiers=[3, 3, 3],
+            )
+            == []
+        )
+        assert (
+            rp.validate_rare_item_policy(
+                tier,
+                slot="Boots1",
+                item_name="Survival Boots",
+                explicit_lines=["25% increased Movement Speed", "+110 to maximum Life", "74% increased Armour"],
+                affix_tiers=[3, 3, 3],
+            )
+            == []
+        )
+        assert (
+            rp.validate_rare_item_policy(
+                tier,
+                slot="Ring1",
+                item_name="Survival Ring",
+                explicit_lines=["+90 to maximum Life", "+135 to maximum Mana", "2.5 Life Regeneration per second"],
+                affix_tiers=[3, 3, 3],
+            )
+            == []
+        )
+        assert (
+            rp.validate_rare_item_policy(
+                tier,
+                slot="Weapon1",
+                item_name="Generic Dagger",
+                explicit_lines=["142% increased Physical Damage", "Adds 46 to 70 Cold Damage"],
+                affix_tiers=[3, 3],
+            )
+            == []
+        )
+
+
+def test_audit_stage_optimality_splits_ws1_ws2_and_never_falsely_certifies():
+    tg = _diamond_graph()
+    # Node 2 beats node 1 in shared tree while ws1=["4"] hangs off shared node "3".
+    # Dropping "3" disconnects ws1=["4"] and must be rejected; bridge-swapping "1" -> "2" keeps BOTH
+    # shared|ws1 ({2,3,4}) and shared|ws2 ({2,3}) connected and improves score!
+    w = {"1": 1.0, "2": 6.0, "3": 10.0, "4": 4.0, "5": 2.0}
+
+    def _eval(nodes, ws1, ws2, bars, disc):
+        s1 = set(nodes) | set(ws1)
+        s2 = set(nodes) | set(ws2)
+        return sum(w[n] for n in s1) + sum(w[n] for n in s2), {}
+
+    aud_before = ep.audit_stage_optimality(
+        "split_ws_test",
+        ["1", "3"],
+        {},
+        tg,
+        "0",
+        _eval,
+        ws1_nodes=["4"],
+        ws2_nodes=[],
+    )
+    assert aud_before.passive_audit_complete is True
+    assert aud_before.checked_passive_1for1 > 0
+    assert any(u == "1" and v == "2" for u, v, _ in aud_before.improving_passive_swaps)
+    assert all(u != "3" for u, _, _ in aud_before.improving_passive_swaps)
+    assert aud_before.is_provably_local_optimum is False
+
+    # After applying the improving shared bridge swap ("1" -> "2"), local optimality is certified
+    aud_after = ep.audit_stage_optimality(
+        "split_ws_test_opt",
+        ["2", "3"],
+        {},
+        tg,
+        "0",
+        _eval,
+        ws1_nodes=["4"],
+        ws2_nodes=[],
+    )
+    assert aud_after.passive_audit_complete is True
+    assert aud_after.checked_passive_1for1 > 0
+    assert aud_after.improving_passive_swaps == []
+    assert aud_after.is_provably_local_optimum is True
+
+    # Disjointness check: when "2" is already in ws2, shared swap "1" -> "2" MUST NOT be proposed!
+    aud_disjoint = ep.audit_stage_optimality(
+        "split_ws_disjoint",
+        ["1", "3"],
+        {},
+        tg,
+        "0",
+        _eval,
+        ws1_nodes=["4"],
+        ws2_nodes=["2"],
+    )
+    assert aud_disjoint.passive_audit_complete is True
+    assert all(v != "2" for _, v, _ in aud_disjoint.improving_passive_swaps)
+
+    # Incomplete passive audit MUST NEVER certify local optimality even with 0 improving moves
+    aud_incomplete = ep.audit_stage_optimality(
+        "split_ws_incomplete",
+        ["2", "3"],
+        {},
+        tg,
+        "0",
+        _eval,
+        ws1_nodes=["4"],
+        ws2_nodes=[],
+        audit_passives=False,
+    )
+    assert aud_incomplete.passive_audit_complete is False
+    assert aud_incomplete.checked_passive_1for1 == 0
+    assert aud_incomplete.is_provably_local_optimum is False

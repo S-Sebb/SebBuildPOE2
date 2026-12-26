@@ -74,9 +74,15 @@ def _maa_campaign_opt_cached(maa_saved: dict) -> dict:
         cands = orig_sk(act_i)
         need = 3 if act_i in (2, 3) else 4
         saved_sid = saved_acts[f"act_{act_i}"]["skill_setup"]["id"]
-        with_mark = [c for c in cands if act_i == 1 or any(b[0] == "Sniper's Mark" for b in c["buffs"])]
+        saved_base = saved_sid.removesuffix("__opt")
+        with_mark = [
+            c
+            for c in cands
+            if (act_i == 1 or any(b[0] == "Sniper's Mark" for b in c["buffs"]))
+            and not any(b[0] == "Berserk" for b in c["buffs"])
+        ]
         pool = with_mark or cands
-        kept = [c for c in cands if c["id"] == saved_sid][:1]
+        kept = [c for c in cands if c["id"] in (saved_sid, saved_base)][:1]
         for c in pool:
             if c["id"] not in {x["id"] for x in kept}:
                 kept.append(c)

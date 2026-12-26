@@ -29,8 +29,11 @@ from dataclasses import asdict
 from typing import Any
 
 from sebbuild_poe2.core import fun_comfort as fc
+from sebbuild_poe2.core import gear_search as _core_gs
+from sebbuild_poe2.core import gem_meta as _core_gm
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import scoring as _core_scoring
+from sebbuild_poe2.core import skill_search as _core_sks
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core.parallel import default_max_workers, make_process_pool
 
@@ -4912,6 +4915,276 @@ def _joint_coordinate_ascent(
     return [final_rows[k] for k in sorted(final_rows)]
 
 
+def datamined_monk_support_pool(
+    skill_name: str,
+    tier: str,
+    *,
+    candidate_pool: Sequence[str] | None = None,
+    other_skills_supports: Sequence[Sequence[str]] = (),
+    forbidden_supports: Sequence[str] = (),
+) -> list[str]:
+    """Resolve Priority-1 datamined legal supports for a Monk skill via ``core.skill_search.datamined_legal_supports``."""
+    tier_lv = {"early": 75, "mid": 85, "late": 95, "chase": 98}.get(str(tier).strip().lower(), 98)
+    return _core_sks.datamined_legal_supports(
+        skill_name,
+        char_lv=tier_lv,
+        max_support_tier=5,
+        allow_lineage=True,
+        candidate_pool=candidate_pool,
+        other_skills_supports=other_skills_supports,
+        forbidden_supports=forbidden_supports,
+    )
+
+
+_OPTIONAL_MONK_SKILL_FLAGS: tuple[tuple[str, str], ...] = (
+    ("Blade Vortex", "use_blade_vortex"),
+    ("Ethereal Knives", "use_ethereal_knives"),
+    ("Shadow Extraction", "use_shadow_extraction"),
+    ("Volatile Shades", "use_volatile_shades"),
+    ("Frozen Spite", "use_frozen_spite"),
+    ("Despair", "use_despair"),
+    ("Jagged Edge", "use_jagged_edge"),
+    ("Withering Presence", "use_withering_presence"),
+    ("Mana Remnants", "use_mana_remnants"),
+)
+
+
+def prune_optional_monk_skills_by_value(
+    rec: Mapping[str, Any],
+    tier: str,
+    *,
+    max_slots: int = _core_gm.BASE_SKILL_GEM_SLOTS,
+    fun_ref: fc.DamageOptimumRef | None = None,
+) -> dict[str, Any]:
+    """Prune over-cap or redundant optional Monk skills via ``core.skill_search.prune_skill_bar_by_value``."""
+    from sebbuild_poe2.invoker import optimizer as opt
+
+    out = copy.deepcopy(dict(rec))
+    active_opt_flags = {sk: flag for sk, flag in _OPTIONAL_MONK_SKILL_FLAGS if bool(out.get(flag, False))}
+    if not active_opt_flags:
+        return out
+
+    # Always lock primary boss/clear/movement skills; only optional auxiliary flags are eligible for value pruning.
+    locked: list[str] = ["Shadow Assault"]
+    csm = str(out.get("clear_skill_mode") or "shadow_assault").strip().lower()
+    if csm == "blade_of_night":
+        locked.append("Blade of Night")
+    elif csm == "whirling_blades":
+        locked.append("Whirling Blades")
+    if out.get("use_blink"):
+        locked.append("Blink")
+    if out.get("use_blasphemy_curse"):
+        locked.append("Blasphemy")
+    if str(out.get("herald_mode") or "none").strip().lower() != "none":
+        locked.append(f"Herald:{out.get('herald_mode')}")
+    if out.get("use_wind_dancer"):
+        locked.append("Wind Dancer")
+    if out.get("use_ghost_dance"):
+        locked.append("Ghost Dance")
+    if out.get("use_her_decl"):
+        locked.append("Her Declaration")
+    if out.get("extra_spirit_buff") and str(out.get("extra_spirit_buff")).lower() != "none":
+        locked.append(str(out.get("extra_spirit_buff")))
+
+    active_bar = [*locked, *sorted(active_opt_flags)]
+
+    def _eval_skill_subset(kept: list[str]) -> tuple[float, dict[str, Any]] | None:
+        kept_set = set(kept)
+        trial = copy.deepcopy(out)
+        for sk_nm, flg in active_opt_flags.items():
+            if sk_nm not in kept_set:
+                trial[flg] = False
+        trial.pop("travel_map", None)
+        r = opt._eval_endgame_record_on_tmap(trial, tier, travel_map=None, detailed=True, skip_diagnostics=True)
+        if r is None or not opt.passes_endgame_acceptance(r, tier):
+            return None
+        if fun_ref is not None and tier in ("late", "chase"):
+            m = extract_fun_comfort_metrics(r, tier)
+            if not fc.metrics_pass_damage_floor(m, fun_ref):
+                return None
+            bd = fc.compute_fun_comfort_score(m, fun_ref)
+            if bd["passes_fun_gate"] < 0.5:
+                return None
+            return float(bd["total"]), {"rec": trial}
+        return float(r["score"]), {"rec": trial}
+
+    eff_cap = max(int(max_slots), len(locked))
+    if len(active_bar) > eff_cap:
+        try:
+            kept, _, meta = _core_sks.prune_skill_bar_by_value(
+                active_bar,
+                _eval_skill_subset,
+                max_slots=eff_cap,
+                locked_skills=locked,
+            )
+            if meta.get("rec") is not None:
+                out = copy.deepcopy(meta["rec"])
+                active_opt_flags = {sk: flg for sk, flg in active_opt_flags.items() if sk in set(kept)}
+        except ValueError:
+            pass
+
+    # Drop strictly non-synergistic Blade Vortex when neither Chayula Decay nor Whirling Blades clear is active.
+    if (
+        out.get("use_blade_vortex")
+        and str(out.get("boss_skill_mode") or "shadow_assault") != "chayula_decay_bv_wb"
+        and str(out.get("clear_skill_mode") or "shadow_assault") != "whirling_blades"
+    ):
+        try:
+            kept_bv, _, meta_bv = _core_sks.prune_skill_bar_by_value(
+                [*locked, "Blade Vortex"],
+                _eval_skill_subset,
+                max_slots=len(locked),
+                locked_skills=locked,
+            )
+            if "Blade Vortex" not in kept_bv and meta_bv.get("rec") is not None:
+                out = copy.deepcopy(meta_bv["rec"])
+        except ValueError:
+            out["use_blade_vortex"] = False
+    return out
+
+
+def run_monk_orthogonal_gear_beam(
+    tier: str,
+    seed_rows: Sequence[Mapping[str, Any]],
+    *,
+    eval_into_pool_fn: Any,
+    ref_fn: Any,
+    tag: str = "core_gs",
+    config: _core_gs.GearBeamConfig | None = None,
+) -> _core_gs.GearBeamResult:
+    """Run central ``core.gear_search.search_orthogonal_beam`` over Monk gear, Spirit, mobility & clear-skill slots."""
+    if not seed_rows:
+        return _core_gs.GearBeamResult(None, None, None, None, None, [], 0, 0, True)
+
+    anchor_by_idx: dict[int, dict[str, Any]] = {}
+    init_states: list[dict[str, Any]] = []
+    for idx, row in enumerate(seed_rows):
+        rec = copy.deepcopy(dict(row["rec"]))
+        anchor_by_idx[idx] = rec
+        init_states.append(
+            {
+                "anchor_idx": idx,
+                "amulet_mode": str(rec.get("amulet_mode") or "hinekora"),
+                "body_mode_override": str(rec.get("body_mode_override") or rec.get("body_mode") or "rare_garb"),
+                "boots_mode": str(rec.get("boots_mode") or "rare"),
+                "herald_mode": str(rec.get("herald_mode") or "none"),
+                "clear_skill_mode": str(rec.get("clear_skill_mode") or "blade_of_night"),
+                "use_blink": bool(rec.get("use_blink", False)),
+                "use_blasphemy_curse": bool(rec.get("use_blasphemy_curse", False)),
+                "use_volatile_shades": bool(rec.get("use_volatile_shades", False)),
+                "rune_profile": str(rec.get("rune_profile") or "default"),
+                "gear_suffix_profile": str(rec.get("gear_suffix_profile") or "balanced"),
+                **({"mageblood_preset": str(rec.get("mageblood_preset") or "crit_res")} if tier == "chase" else {}),
+            }
+        )
+
+    slot_domains: dict[str, list[Any]] = {
+        "amulet_mode": ["hinekora", "solar", "amber", "eventide_petals"],
+        "body_mode_override": ["rare_garb", "reckoner_jacket", "gloomform", "coming_calamity"],
+        "boots_mode": list(_JOINT_BOOTS_MODES),
+        "herald_mode": ["none", "ice", "ash", "thunder", "blood"],
+        "clear_skill_mode": ["blade_of_night", "whirling_blades", "shadow_assault"],
+        "use_blink": [False, True],
+        "use_blasphemy_curse": [False, True],
+        "use_volatile_shades": [False, True],
+        "rune_profile": ["default", "legacy_winters_bite"],
+        "gear_suffix_profile": ["balanced", "helm_crit_leech", "mana_leech_ring", "dual_leech_regen"],
+    }
+    if tier == "chase":
+        slot_domains["mageblood_preset"] = ["crit_res", "speed_res", "ev_crit", "balanced_ms"]
+
+    coupled_pairs: tuple[tuple[str, str], ...] = (
+        ("amulet_mode", "herald_mode"),
+        ("amulet_mode", "use_blink"),
+        ("body_mode_override", "herald_mode"),
+        ("boots_mode", "use_blink"),
+        ("clear_skill_mode", "herald_mode"),
+    )
+
+    def _mutate_monk_state(base_st: dict[str, Any], delta: Mapping[str, Any]) -> dict[str, Any] | None:
+        nxt = dict(base_st)
+        nxt.update(delta)
+        anc = anchor_by_idx[int(nxt["anchor_idx"])]
+        asc_nodes = {str(x) for x in (anc.get("asc_nodes") or ())}
+        if "8143" in asc_nodes and nxt.get("amulet_mode") == "solar":
+            return None  # Lead me through Grace forbids Spirit from Equipment
+        return nxt
+
+    pool_floor = float(v7sim.POOL_FLOORS[tier])
+    ehp_floor = float(ehp_gate.SIM_EHP_FLOORS[tier])
+    eval_counter = [0]
+
+    def _eval_beam_batch(states: list[dict[str, Any]]) -> list[_core_gs.EvaluatedState | None]:
+        cands: list[tuple[str, dict[str, Any]]] = []
+        origins: list[str] = []
+        for st in states:
+            eval_counter[0] += 1
+            org = f"{tag}:{eval_counter[0]}"
+            anc = anchor_by_idx[int(st["anchor_idx"])]
+            patch = {k: v for k, v in st.items() if k != "anchor_idx"}
+            if patch.get("use_blasphemy_curse") and not anc.get("blasphemy_curse"):
+                patch["blasphemy_curse"] = "despair" if anc.get("ring_original_sin") is False else "elemental_weakness"
+            cand_rec = _apply_patch(anc, patch)
+            origins.append(org)
+            cands.append((org, cand_rec))
+        rows = eval_into_pool_fn(cands)
+        by_origin = {str(r["origin"]): r for r in rows}
+        ref_now = ref_fn()
+        out: list[_core_gs.EvaluatedState | None] = []
+        for st, org in zip(states, origins, strict=True):
+            r = by_origin.get(org)
+            if r is None:
+                out.append(None)
+                continue
+            m = r["metrics"]
+            bd = fc.compute_fun_comfort_score(m, ref_now)
+            passes_fun = bool(bd["passes_fun_gate"] >= 0.5)
+            has_headroom = bool(
+                float(r.get("pool", 0)) >= pool_floor * 1.04
+                and float(r.get("pob_default_total_ehp_est", 0.0)) >= ehp_floor * 1.05
+            )
+            out.append(
+                _core_gs.EvaluatedState(
+                    state=dict(st),
+                    objective=float(_invoker_fun_total(r, ref_now)),
+                    hard_ok=True,
+                    boss_dps=float(m.boss_dps),
+                    clear_dps=float(m.clear_dps),
+                    expedition_clear_dps=float(m.expedition_clear_dps or m.clear_dps),
+                    fun_score=float(bd["total"]),
+                    fun_criteria_count=round(bd["criteria_met_count"]),
+                    passes_fun_gate=passes_fun,
+                    has_survival_headroom=has_headroom,
+                    diverse_bucket=(
+                        str(r.get("ascendancy", "")),
+                        str(st.get("clear_skill_mode", "")),
+                        str(st.get("herald_mode", "")),
+                    ),
+                    meta={"sig": r["sig"]},
+                )
+            )
+        return out
+
+    beam_cfg = config or _core_gs.GearBeamConfig(
+        max_rounds=2,
+        top_overall_seeds=3,
+        top_per_axis_seeds=2,
+        top_fun_seeds=2,
+        top_near_fun_seeds=2,
+        top_headroom_seeds=2,
+        top_diverse_buckets=3,
+        max_coupled_per_pair=16,
+    )
+    return _core_gs.search_orthogonal_beam(
+        init_states,
+        slot_domains,
+        _eval_beam_batch,
+        coupled_pairs=coupled_pairs,
+        apply_mutation_fn=_mutate_monk_state,
+        config=beam_cfg,
+    )
+
+
 def _generate_comfort_variants(tier: str, seed_rec: dict[str, Any], tag: str) -> list[tuple[str, dict[str, Any]]]:
     """Generate rich, fair Comfort & Fun variants around one seed record."""
     from sebbuild_poe2.invoker import optimizer as opt
@@ -8311,6 +8584,28 @@ def select_tier_fun_comfort(
 
         _ascent_verify_reference_champions("ref_post_margin")
 
+        # Central orthogonal gear/Spirit/skill beam search (`core.gear_search.search_orthogonal_beam`) across
+        # top diverse finalists of all 3 Monk ascendancies before Pass 4 & final fixed-point convergence.
+        _ref_pre_beam = _live_ref()
+        _beam_seeds: list[dict[str, Any]] = []
+        _beam_seen_sigs: set[str] = set()
+        for _asc_bm in MONK_ASCENDANCIES:
+            _asc_bm_rows = [r for r in all_legal if r["ascendancy"] == _asc_bm and r["sig"] not in _reset_fail_sigs]
+            if not _asc_bm_rows:
+                continue
+            _bm_best = max(_asc_bm_rows, key=lambda r: _invoker_rank_key(r, _ref_pre_beam))
+            if _bm_best["sig"] not in _beam_seen_sigs:
+                _beam_seen_sigs.add(_bm_best["sig"])
+                _beam_seeds.append(_bm_best)
+        if _beam_seeds:
+            run_monk_orthogonal_gear_beam(
+                t,
+                _beam_seeds,
+                eval_into_pool_fn=_eval_into_pool,
+                ref_fn=_live_ref,
+                tag="core_gs_beam",
+            )
+
         # Pass 4: Equal-Footing Global Exact Tree Solver + Full Jewel Optimization on the top fun-comfort
         # finalists of Invoker, Acolyte of Chayula, and Martial Artist BEFORE final fixed-point convergence!
         if run_global_tree_opt and n_pool_w > 1:
@@ -8971,13 +9266,7 @@ def select_tier_fun_comfort(
         },
     }
 
-    winner_out = copy.deepcopy(winner_row["rec"])
-    if (
-        winner_out.get("use_blade_vortex")
-        and str(winner_out.get("boss_skill_mode") or "shadow_assault") != "chayula_decay_bv_wb"
-        and str(winner_out.get("clear_skill_mode") or "shadow_assault") != "whirling_blades"
-    ):
-        winner_out["use_blade_vortex"] = False
+    winner_out = prune_optional_monk_skills_by_value(winner_row["rec"], t, fun_ref=ref)
     return winner_out, evidence
 
 

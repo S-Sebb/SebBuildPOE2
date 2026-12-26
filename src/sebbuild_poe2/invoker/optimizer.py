@@ -6119,7 +6119,7 @@ def optimize_campaign_stages(
             },
             default_attr="int",
             attr_safety_buffer=(5, 10, 10),
-            surplus_attr_weights=(0.8, 1.5, 1.2),
+            surplus_attr_weights=(0.8, 1.2, 1.5),
             tree_graph=v10.TREE_GRAPH,
             strict=False,
         )

@@ -901,37 +901,122 @@ def test_audit_regression_invariants_across_all_20_stages():
 
 
 def test_unified_rare_policy_and_campaign_act_area_level_gating():
-    """Enforce realistic rare-gear caps & PoE2 1.0 Act max area-level gating across BOTH Monk and MAA."""
+    """Enforce realistic rare-gear caps, PoE2 1.0 Act max area-level gating & `mods_json` ilvl/<=0.50 roll legality across BOTH Monk and MAA."""
+    from sebbuild_poe2.core import item_model as im
     from sebbuild_poe2.core import roll_policy as rp
     from sebbuild_poe2.invoker import items_base as inv_ib
     from sebbuild_poe2.maa_sword import campaign_opt as maa_co
     from sebbuild_poe2.maa_sword import items_v4 as maa_v4
 
-    def _check_rare(it, tier_name: str, label: str) -> None:
-        if it.rarity != "Rare":
+    def _clean_mod_html(raw: str) -> str:
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", str(raw or ""))).strip()
+
+    def _line_matches_mod_legal(
+        tables: tuple[str, ...], line: str, *, max_ilvl: int, max_roll_frac: float = 0.50
+    ) -> tuple[bool, list[tuple[str, int, str, float]]]:
+        """Return `(ok, candidate_matches)` verifying `line` exists in `mods_json` at `Level <= max_ilvl` and `roll <= max_roll_frac`."""
+        s = line.strip()
+        seen_matches: list[tuple[str, int, str, float]] = []
+        for tbl_name in tables:
+            tbl = im.load_mod_table(tbl_name)
+            for mod_name, entry in tbl.items():
+                tmpl = _clean_mod_html(entry.get("str", ""))
+                parts = re.split(r"\((\d+(?:\.\d+)?)[—–-](\d+(?:\.\d+)?)\)", tmpl)
+                rx = "^"
+                ranges: list[tuple[float, float]] = []
+                for i, p in enumerate(parts):
+                    if i % 3 == 0:
+                        rx += re.escape(p)
+                    elif i % 3 == 1:
+                        ranges.append((float(p), float(parts[i + 1])))
+                        rx += r"(\d+(?:\.\d+)?)"
+                rx += "$"
+                m = re.fullmatch(rx, s)
+                if not m:
+                    continue
+                vals = [float(g) for g in m.groups()]
+                if not all(lo - 1e-9 <= v <= hi + 1e-9 for (lo, hi), v in zip(ranges, vals, strict=True)):
+                    continue
+                positions: list[float] = []
+                for (lo, hi), v in zip(ranges, vals, strict=True):
+                    if hi > lo + 1e-9:
+                        step = rp._infer_roll_step(lo, hi, v)
+                        if round((hi - lo) / step) + 1 > 2:
+                            positions.append((v - lo) / (hi - lo))
+                max_pos = max(positions) if positions else 0.0
+                req_lv = int(entry.get("Level", 999))
+                seen_matches.append((tbl_name, req_lv, mod_name, round(max_pos, 4)))
+                if req_lv <= max_ilvl and max_pos <= max_roll_frac + 1e-6:
+                    return True, seen_matches
+        return False, seen_matches
+
+    _SLOT_MOD_TABLES: dict[str, tuple[str, ...]] = {
+        "Weapon1": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
+        "Offhand1": ("Daggers", "One_Hand_Swords"),
+        "Weapon2": ("Two_Hand_Swords", "Daggers", "One_Hand_Swords"),
+        "Weapon 1": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
+        "Weapon 2": ("Daggers", "Two_Hand_Swords", "One_Hand_Swords"),
+        "Weapon 1 Swap": ("Two_Hand_Swords", "Daggers", "One_Hand_Swords"),
+        "BodyArmour1": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
+        "Body Armour": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
+        "Helm1": ("Body_Armours_dex_int", "Helmets_int", "Helmets_str", "Helmets_str_dex"),
+        "Helmet": ("Body_Armours_dex_int", "Helmets_int", "Helmets_str", "Helmets_str_dex"),
+        "Gloves1": ("Gloves_dex_int", "Gloves_str", "Gloves_str_dex", "Gloves_dex"),
+        "Gloves": ("Gloves_dex_int", "Gloves_str", "Gloves_str_dex", "Gloves_dex"),
+        "Boots1": ("Boots_dex_int", "Boots_str", "Boots_str_dex", "Boots_dex"),
+        "Boots": ("Boots_dex_int", "Boots_str", "Boots_str_dex", "Boots_dex"),
+        "Amulet1": ("Amulets",),
+        "Amulet": ("Amulets",),
+        "Ring1": ("Rings",),
+        "Ring2": ("Rings",),
+        "Ring 1": ("Rings",),
+        "Ring 2": ("Rings",),
+        "Belt1": ("Belts",),
+        "Belt": ("Belts",),
+    }
+
+    def _check_rare(it, tier_name: str, label: str, *, act_cap: int | None = None) -> None:
+        if it.rarity != "Rare" or str(it.slot).startswith("Jewel"):
             return
-        expl = [ln for af in it.affixes for ln in (af.text.splitlines() if isinstance(af.text, str) else ())]
+        # Inspect BOTH `it.affixes` AND `it.unique_lines` (`all_explicit_lines()`) so synthetic lines never bypass checks!
+        expl = list(it.all_explicit_lines())
         tiers = [int(af.affix_tier) for af in it.affixes if af.affix_tier is not None]
+        aff_count = len(it.affixes) + len(it.unique_lines)
         errs = rp.validate_rare_item_policy(
             tier_name,
             slot=it.slot,
             item_name=it.name,
             explicit_lines=expl,
             affix_tiers=tiers,
-            affix_mod_count=len(it.affixes),
+            affix_mod_count=aff_count,
         )
         assert not errs, f"{label} {it.slot} ({it.name}) rare policy errors: {errs}"
+        if tier_name == "campaign":
+            assert act_cap is not None
+            assert int(it.ilvl) <= act_cap, f"{label} {it.slot} ({it.name}) ilvl={it.ilvl} > Act cap {act_cap}"
+            eff_max_ilvl = min(int(it.ilvl), int(act_cap))
+            tables = _SLOT_MOD_TABLES[it.slot]
+            for ln in expl:
+                ok_m, cands_m = _line_matches_mod_legal(tables, ln, max_ilvl=eff_max_ilvl, max_roll_frac=0.50)
+                assert ok_m, (
+                    f"{label} {it.slot} ({it.name}, ilvl={it.ilvl}, cap={act_cap}) illegal campaign affix line "
+                    f"{ln!r} (must satisfy mods_json Level <= {eff_max_ilvl} and roll <= 0.50; matches={cands_m})"
+                )
 
     # 1. Campaign Acts 1-6: every modeled weapon, armour, jewelry, and flask base MUST satisfy
-    #    req_lv <= CAMPAIGN_ACT_MAX_AREA_LEVEL[act] and obey campaign generic rare mod caps!
+    #    req_lv <= CAMPAIGN_ACT_MAX_AREA_LEVEL[act], ilvl <= act_cap, and mods_json Level/<=0.50 roll legality!
     for act in range(1, 7):
         cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]
-        # Monk campaign
-        inv_items, inv_fl = inv_ib.build_campaign_dagger_loadout(act)
-        for it in inv_items:
-            assert it.req_lv <= cap, f"Monk Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
-            _check_rare(it, "campaign", f"Monk Act {act}")
-        assert inv_fl["flask"]["req_lv"] <= cap, f"Monk Act {act} flask req_lv exceeds cap {cap}"
+        # Monk campaign (all weapon styles and all legal accessory profiles)
+        for ws in ("ele", "phys"):
+            for prof in inv_ib.CAMPAIGN_ACCESSORY_PROFILES:
+                inv_items, inv_fl = inv_ib.build_campaign_dagger_loadout(act, weapon_style=ws, accessory_profile=prof)
+                for it in inv_items:
+                    assert it.req_lv <= cap, (
+                        f"Monk Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
+                    )
+                    _check_rare(it, "campaign", f"Monk Act {act} ({ws}/{prof})", act_cap=cap)
+                assert inv_fl["flask"]["req_lv"] <= cap, f"Monk Act {act} flask req_lv exceeds cap {cap}"
 
         # MAA campaign
         spec = maa_co.CAMPAIGN_STAGE_SPECS[act]
@@ -941,7 +1026,48 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
             maa_items = maa_co.build_campaign_gear_set(act, wb, spec["gear_profiles"][0])
             for it in maa_items:
                 assert it.req_lv <= cap, f"MAA Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
-                _check_rare(it, "campaign", f"MAA Act {act}")
+                _check_rare(it, "campaign", f"MAA Act {act} ({wb})", act_cap=cap)
+
+    # 1b. Exported PoB2 XML campaign rares (Acts 1-6 ItemSets) MUST ALSO satisfy mods_json ilvl <= act_cap & roll <= 0.50!
+    for build_lbl, xml_path in (
+        ("Monk XML", P.INVOKER_POB_DIR / "invoker.xml"),
+        ("MAA XML", P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml"),
+    ):
+        root_xml = ET.parse(xml_path).getroot()
+        item_map = {el.attrib["id"]: (el.text or "") for el in root_xml.findall("./Items/Item")}
+        isets = root_xml.findall("./Items/ItemSet")
+        for act in range(1, 7):
+            cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]
+            iset = isets[act - 1]
+            for sl in iset.findall("Slot"):
+                sl_name = sl.attrib["name"]
+                if sl_name not in _SLOT_MOD_TABLES:
+                    continue
+                raw_txt = item_map.get(sl.attrib["itemId"], "")
+                lines = [ln.strip() for ln in raw_txt.splitlines() if ln.strip()]
+                if not lines or lines[0] != "Rarity: RARE":
+                    continue
+                ilvl_line = next((ln for ln in lines if ln.startswith("Item Level:")), None)
+                assert ilvl_line is not None, f"{build_lbl} Act {act} {sl_name} missing Item Level line"
+                item_ilvl = int(ilvl_line.split(":", 1)[1].strip())
+                assert item_ilvl <= cap, f"{build_lbl} Act {act} {sl_name} ilvl={item_ilvl} > Act cap {cap}"
+                imp_idx = next((idx for idx, ln in enumerate(lines) if ln.startswith("Implicits:")), None)
+                assert imp_idx is not None, f"{build_lbl} Act {act} {sl_name} missing Implicits line"
+                n_imps = int(lines[imp_idx].split(":", 1)[1].strip())
+                expl_lines = [
+                    ln
+                    for ln in lines[imp_idx + 1 + n_imps :]
+                    if not ln.startswith("{crafted}") and ln not in ("Corrupted", "Sanctified")
+                ]
+                eff_max_ilvl = min(item_ilvl, cap)
+                for ln in expl_lines:
+                    ok_m, cands_m = _line_matches_mod_legal(
+                        _SLOT_MOD_TABLES[sl_name], ln, max_ilvl=eff_max_ilvl, max_roll_frac=0.50
+                    )
+                    assert ok_m, (
+                        f"{build_lbl} Act {act} {sl_name} (ilvl={item_ilvl}, cap={cap}) illegal exported campaign mod "
+                        f"{ln!r} (requires mods_json Level <= {eff_max_ilvl} and roll <= 0.50; matches={cands_m})"
+                    )
 
     # 2. Early, Mid & Late Endgame rares obey core.roll_policy identically for Monk and MAA
     for tier in ("early", "mid", "late"):

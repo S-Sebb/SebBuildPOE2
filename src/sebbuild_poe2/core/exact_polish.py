@@ -12,6 +12,7 @@ Single shared engine for BOTH Monk Dagger and Master at Arms Sword (Campaign Act
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -20,6 +21,8 @@ from typing import Any
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import skill_search as sks
 from sebbuild_poe2.core import support_search as ss
+from sebbuild_poe2.core.scoring import BANNED_PLAYFEEL_KEYSTONES
+from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene, is_attribute_node
 from sebbuild_poe2.core.tree_graph import TreeGraph
 
 __all__ = [
@@ -59,10 +62,112 @@ class StageOptimalityAudit:
     improving_passive_swaps: list[tuple[str, str, float]] = field(default_factory=list)
     improving_support_swaps: list[tuple[str, tuple[str, ...], float]] = field(default_factory=list)
     improving_discrete_swaps: list[tuple[str, Any, float]] = field(default_factory=list)
+    passive_audit_complete: bool = True
 
     @property
     def is_provably_local_optimum(self) -> bool:
-        return not (self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps)
+        return bool(self.passive_audit_complete) and not (
+            self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps
+        )
+
+
+def _label_connected_components(nodes_with_root: set[str], tg: TreeGraph) -> tuple[dict[str, int], int]:
+    """Label connected components of ``nodes_with_root`` in ``tg.adj``."""
+    comp_id: dict[str, int] = {}
+    n_comps = 0
+    for start_n in nodes_with_root:
+        if start_n in comp_id:
+            continue
+        cid = n_comps
+        n_comps += 1
+        comp_id[start_n] = cid
+        dq: deque[str] = deque([start_n])
+        while dq:
+            cur_n = dq.popleft()
+            for nb in tg.adj.get(cur_n, ()):
+                if nb in nodes_with_root and nb not in comp_id:
+                    comp_id[nb] = cid
+                    dq.append(nb)
+    return comp_id, n_comps
+
+
+def _enumerate_legal_shared_ws_1for1_swaps(
+    shared_nodes: Iterable[str],
+    ws1_nodes: Iterable[str],
+    ws2_nodes: Iterable[str],
+    root: str,
+    tg: TreeGraph,
+    *,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    max_sockets: int | None = None,
+    min_sockets: int | None = None,
+) -> list[tuple[str, str]]:
+    """Enumerate 100% of legal shared 1-for-1 swaps ``(drop_u, add_v)`` on a split WS1/WS2 tree.
+
+    Enforces:
+      - ``shared``, ``ws1``, and ``ws2`` remain pairwise disjoint (and disjoint from ``root``).
+      - BOTH ``new_shared | ws1`` and ``new_shared | ws2`` stay connected to ``root`` (including
+        articulation-reconnecting bridge swaps across both weapon-set trees!).
+      - Both effective weapon-set trees satisfy ``unlockConstraint`` and attribute-node hygiene,
+        and ``new_shared`` obeys ``min_sockets`` / ``max_sockets``.
+    """
+    root_s = str(root)
+    w1_set = {str(x) for x in ws1_nodes} - {root_s}
+    w2_set = {str(x) for x in ws2_nodes} - {root_s}
+    shared_set = ({str(x) for x in shared_nodes} - {root_s}) - w1_set - w2_set
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
+
+    full1 = shared_set | w1_set | {root_s}
+    full2 = shared_set | w2_set | {root_s}
+    occupied = shared_set | w1_set | w2_set | {root_s}
+    cur_socks = sum(1 for n in shared_set if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
+
+    adj_full1 = {v for u in full1 for v in tg.adj.get(u, ())}
+    adj_full2 = {v for u in full2 for v in tg.adj.get(u, ())}
+    frontier = sorted(
+        (
+            v
+            for v in (adj_full1 & adj_full2)
+            if v not in occupied and v not in forb_set and not is_attribute_node(v, tg.eff_nodes)
+        ),
+        key=lambda s: int(s) if s.isdigit() else 10**9,
+    )
+    removable = sorted(
+        (u for u in shared_set if u not in req_set),
+        key=lambda s: int(s) if s.isdigit() else 10**9,
+    )
+
+    out: list[tuple[str, str]] = []
+    for u in removable:
+        u_is_sock = bool(tg.eff_nodes.get(u, {}).get("isJewelSocket"))
+        sh_minus_u = shared_set - {u}
+        comp1, n_comps1 = _label_connected_components(full1 - {u}, tg)
+        comp2, n_comps2 = _label_connected_components(full2 - {u}, tg)
+        for v in frontier:
+            v_is_sock = bool(tg.eff_nodes.get(v, {}).get("isJewelSocket"))
+            new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
+            if max_sockets is not None and new_socks > max_sockets:
+                continue
+            if min_sockets is not None and new_socks < min_sockets:
+                continue
+            nbs = tg.adj.get(v, ())
+            if len({comp1[nb] for nb in nbs if nb in comp1}) != n_comps1:
+                continue
+            if len({comp2[nb] for nb in nbs if nb in comp2}) != n_comps2:
+                continue
+            new_shared = sh_minus_u | {v}
+            eff1 = new_shared | w1_set
+            eff2 = new_shared | w2_set
+            if not tg.satisfies_unlock_constraints(eff1) or not tg.satisfies_unlock_constraints(eff2):
+                continue
+            if not audit_attribute_node_hygiene(eff1, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                continue
+            if not audit_attribute_node_hygiene(eff2, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                continue
+            out.append((u, v))
+    return out
 
 
 def polish_stage_to_fixed_point(
@@ -301,14 +406,19 @@ def audit_stage_optimality(
     allow_lineage: bool = True,
     candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
     forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
+    audit_passives: bool = True,
     audit_2swap_supports: bool = True,
     top_m_2swap: int = 12,
     tol: float = 1e-6,
 ) -> StageOptimalityAudit:
-    """Independently verify 0 improving legal moves across passives (incl. bridge swaps), 1+2-swap supports, and discrete slots."""
-    base_nodes = sorted({str(n) for n in nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    """Independently verify 0 improving legal moves across passives (incl. bridge swaps & WS1/WS2 shared swaps), 1+2-swap supports, and discrete slots."""
     w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
     w2 = sorted({str(n) for n in ws2_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
+    ws_union = set(w1) | set(w2)
+    base_nodes = sorted(
+        ({str(n) for n in nodes} - {str(root)}) - ws_union,
+        key=lambda s: int(s) if s.isdigit() else 10**9,
+    )
     bars = {str(k): tuple(str(x) for x in v) for k, v in skill_bars.items()}
     disc = dict(discrete_choices or {})
     pools_map = {str(k): list(v) for k, v in (candidate_pools_by_skill or {}).items()}
@@ -328,19 +438,34 @@ def audit_stage_optimality(
             return eval_batch_fn(items)
         return [eval_fn(*it) for it in items]
 
-    # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps!
+    # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps
+    #    (and shared-tree swaps with dual WS1/WS2 connectivity + disjointness when split)!
     imp_pas: list[tuple[str, str, float]] = []
     checked_pas = 0
-    if not w1 and not w2:
-        swaps_1 = ets.enumerate_all_legal_1for1_swaps(
-            base_nodes,
-            root,
-            tg,
-            required_nodes=required_nodes,
-            forbidden_nodes=forbidden_nodes,
-            max_sockets=max_sockets,
-            min_sockets=min_sockets,
-        )
+    passive_audit_complete = False
+    if audit_passives:
+        if not w1 and not w2:
+            swaps_1 = ets.enumerate_all_legal_1for1_swaps(
+                base_nodes,
+                root,
+                tg,
+                required_nodes=required_nodes,
+                forbidden_nodes=forbidden_nodes,
+                max_sockets=max_sockets,
+                min_sockets=min_sockets,
+            )
+        else:
+            swaps_1 = _enumerate_legal_shared_ws_1for1_swaps(
+                base_nodes,
+                w1,
+                w2,
+                root,
+                tg,
+                required_nodes=required_nodes,
+                forbidden_nodes=forbidden_nodes,
+                max_sockets=max_sockets,
+                min_sockets=min_sockets,
+            )
         checked_pas = len(swaps_1)
         cur_set = set(base_nodes)
         batch_p = [
@@ -350,6 +475,7 @@ def audit_stage_optimality(
         for (u, v), ev in zip(swaps_1, _run_batch(batch_p), strict=True):
             if ev is not None and float(ev[0]) > base_sc + tol:
                 imp_pas.append((u, v, float(ev[0]) - base_sc))
+        passive_audit_complete = True
 
     # 2. 100% Exhaustive 1-swap + 2-swap supports on EVERY skill on the bar
     imp_sup: list[tuple[str, tuple[str, ...], float]] = []
@@ -449,4 +575,5 @@ def audit_stage_optimality(
         improving_passive_swaps=imp_pas,
         improving_support_swaps=imp_sup,
         improving_discrete_swaps=imp_disc,
+        passive_audit_complete=passive_audit_complete,
     )

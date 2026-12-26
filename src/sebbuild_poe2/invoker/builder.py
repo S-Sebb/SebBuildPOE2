@@ -2598,50 +2598,32 @@ CAMPAIGN_XML_ACCESSORIES: dict[int, list[tuple[str, str, str, int, list[str], li
     ],
 }
 
-CAMPAIGN_XML_DAGGERS: dict[int, tuple[str, str, int, list[str], list[str]]] = {
-    1: (
-        "Act 1 Starter Dagger",
-        "Simple Dagger",
-        15,
-        [],
-        ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage"],
-    ),
-    2: (
-        "Act 2 Cold Dagger",
-        "Engraved Knife",
-        28,
-        ["Damage of Ambushing Hits with this weapon is Lucky"],
-        ["Adds 8 to 14 Cold Damage", "Adds 7 to 13 Physical Damage"],
-    ),
-    3: (
-        "Act 3 Obsidian Dagger",
-        "Obsidian Dagger",
-        44,
-        ["Ambushing Hits with this weapon inflict Bleeding"],
-        ["Adds 13 to 21 Cold Damage", "Adds 2 to 44 Lightning Damage"],
-    ),
-    4: (
-        "Act 4 Shadow Kris",
-        "Phantom Kris",
-        53,
-        ["+6 to Maximum Darkness"],
-        ["Adds 18 to 29 Cold Damage", "Adds 22 to 34 Fire Damage"],
-    ),
-    5: (
-        "Act 5 Parrying Dagger",
-        "Parrying Dagger",
-        60,
-        ["Grants Skill: Parry"],
-        ["Adds 33 to 52 Cold Damage", "Adds 3 to 72 Lightning Damage"],
-    ),
-    6: (
-        "Act 6 Cinquedea",
-        "Cinquedea",
-        64,
-        ["Extracts up to 1 additional Impales on Hit"],
-        ["Adds 35 to 54 Cold Damage", "Adds 28 to 48 Fire Damage"],
-    ),
-}
+
+def _build_campaign_xml_daggers() -> dict[int, tuple[str, str, int, list[str], list[str]]]:
+    """Derive fallback campaign XML daggers directly from `items_base.build_campaign_dagger_loadout` (`mods_json`)."""
+    titles = {
+        1: "Act 1 Starter Dagger",
+        2: "Act 2 Cold Dagger",
+        3: "Act 3 Obsidian Dagger",
+        4: "Act 4 Shadow Kris",
+        5: "Act 5 Parrying Dagger",
+        6: "Act 6 Cinquedea",
+    }
+    out: dict[int, tuple[str, str, int, list[str], list[str]]] = {}
+    for act_i, title in titles.items():
+        c_items, _ = dit.build_campaign_dagger_loadout(act_i, weapon_style="ele")
+        mh = next(it for it in c_items if it.slot == "Weapon1")
+        out[act_i] = (
+            title,
+            mh.base_name,
+            int(mh.ilvl),
+            list(mh.implicit_lines_override or ()),
+            list(mh.all_explicit_lines()),
+        )
+    return out
+
+
+CAMPAIGN_XML_DAGGERS: dict[int, tuple[str, str, int, list[str], list[str]]] = _build_campaign_xml_daggers()
 
 CAMPAIGN_DAGGER_REQS: dict[int, tuple[int, int, int, int]] = {
     1: (10, 0, 15, 11),

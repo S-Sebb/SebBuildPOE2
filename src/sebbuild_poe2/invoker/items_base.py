@@ -7,6 +7,9 @@ Replaces legacy ``maa_sword`` monkey-patching with centralized PoE2 1.0 bases, a
 from __future__ import annotations
 
 import dataclasses
+import functools
+import math
+import re
 from collections.abc import Sequence
 
 from sebbuild_poe2.core import gear_attributes as ga
@@ -1565,7 +1568,13 @@ CAMPAIGN_MANA_FLASKS: dict[int, dict] = {
     },
 }
 
-# Exact Priority-1 EV/ES leveling armour bases (`Data/Bases/{body,helmet,gloves,boots}.lua`)
+# Priority-1 PoE2 1.0 campaign item-level cap per Act (strictly <= `rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]`
+# and <= Act character level so every drop/craft base and affix is 100% area-level legal).
+CAMPAIGN_ACT_ILVL: dict[int, int] = {1: 15, 2: 28, 3: 44, 4: 53, 5: 60, 6: 64}
+
+# Exact Priority-1 EV/ES leveling armour bases (`Data/Bases/{body,helmet,gloves,boots}.lua`).
+# Explicit affix lines and values are NEVER hardcoded — they are resolved live from `data/poe2db_1.0/mods_json/`
+# via `_pick_campaign_affix` at `ilvl <= CAMPAIGN_ACT_ILVL[act]` and `roll_frac <= 0.50`.
 _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
     1: {
         "body": {
@@ -1575,9 +1584,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 13,
             "ev": 53.0,
             "es": 25.0,
-            "life": 28.0,
-            "ev_es_pct": 25.0,
-            "res": 12.0,
         },
         "helm": {
             "base": "Face Mask",
@@ -1586,9 +1592,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 10,
             "ev": 32.0,
             "es": 16.0,
-            "life": 22.0,
-            "ev_es_pct": 20.0,
-            "res": 10.0,
         },
         "gloves": {
             "base": "Gauze Wraps",
@@ -1597,9 +1600,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 6,
             "ev": 9.0,
             "es": 6.0,
-            "life": 18.0,
-            "ev_es_pct": 15.0,
-            "res": 8.0,
         },
         "boots": {
             "base": "Frayed Shoes",
@@ -1608,10 +1608,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 7,
             "ev": 15.0,
             "es": 10.0,
-            "life": 18.0,
-            "ev_es_pct": 15.0,
-            "ms": 10.0,
-            "res": 8.0,
         },
     },
     2: {
@@ -1622,9 +1618,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 17,
             "ev": 71.0,
             "es": 30.0,
-            "life": 42.0,
-            "ev_es_pct": 35.0,
-            "res": 18.0,
         },
         "helm": {
             "base": "Hooded Mask",
@@ -1633,9 +1626,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 15,
             "ev": 46.0,
             "es": 19.0,
-            "life": 32.0,
-            "ev_es_pct": 30.0,
-            "res": 15.0,
         },
         "gloves": {
             "base": "Linen Wraps",
@@ -1644,9 +1634,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 13,
             "ev": 23.0,
             "es": 10.0,
-            "life": 26.0,
-            "ev_es_pct": 25.0,
-            "res": 12.0,
         },
         "boots": {
             "base": "Threaded Shoes",
@@ -1655,10 +1642,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 14,
             "ev": 35.0,
             "es": 15.0,
-            "life": 26.0,
-            "ev_es_pct": 25.0,
-            "ms": 15.0,
-            "res": 12.0,
         },
     },
     3: {
@@ -1669,9 +1652,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 31,
             "ev": 132.0,
             "es": 46.0,
-            "life": 58.0,
-            "ev_es_pct": 45.0,
-            "res": 24.0,
         },
         "helm": {
             "base": "Tribal Mask",
@@ -1680,9 +1660,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 27,
             "ev": 87.0,
             "es": 30.0,
-            "life": 44.0,
-            "ev_es_pct": 40.0,
-            "res": 20.0,
         },
         "gloves": {
             "base": "Spiral Wraps",
@@ -1691,9 +1668,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 24,
             "ev": 43.0,
             "es": 15.0,
-            "life": 34.0,
-            "ev_es_pct": 35.0,
-            "res": 18.0,
         },
         "boots": {
             "base": "Hunting Shoes",
@@ -1702,10 +1676,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 26,
             "ev": 65.0,
             "es": 22.0,
-            "life": 36.0,
-            "ev_es_pct": 35.0,
-            "ms": 20.0,
-            "res": 18.0,
         },
     },
     4: {
@@ -1716,9 +1686,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 41,
             "ev": 176.0,
             "es": 57.0,
-            "life": 72.0,
-            "ev_es_pct": 55.0,
-            "res": 28.0,
         },
         "helm": {
             "base": "Solid Mask",
@@ -1727,9 +1694,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 36,
             "ev": 115.0,
             "es": 37.0,
-            "life": 55.0,
-            "ev_es_pct": 45.0,
-            "res": 24.0,
         },
         "gloves": {
             "base": "Buckled Wraps",
@@ -1738,9 +1702,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 32,
             "ev": 58.0,
             "es": 19.0,
-            "life": 44.0,
-            "ev_es_pct": 40.0,
-            "res": 22.0,
         },
         "boots": {
             "base": "Steelpoint Shoes",
@@ -1749,10 +1710,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 34,
             "ev": 86.0,
             "es": 28.0,
-            "life": 44.0,
-            "ev_es_pct": 40.0,
-            "ms": 25.0,
-            "res": 22.0,
         },
     },
     5: {
@@ -1763,9 +1720,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 48,
             "ev": 208.0,
             "es": 65.0,
-            "life": 84.0,
-            "ev_es_pct": 65.0,
-            "res": 32.0,
         },
         "helm": {
             "base": "Shaded Mask",
@@ -1774,9 +1728,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 42,
             "ev": 137.0,
             "es": 43.0,
-            "life": 64.0,
-            "ev_es_pct": 55.0,
-            "res": 28.0,
         },
         "gloves": {
             "base": "Furtive Wraps",
@@ -1785,9 +1736,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 37,
             "ev": 68.0,
             "es": 21.0,
-            "life": 50.0,
-            "ev_es_pct": 45.0,
-            "res": 24.0,
         },
         "boots": {
             "base": "Velour Shoes",
@@ -1796,10 +1744,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 40,
             "ev": 102.0,
             "es": 32.0,
-            "life": 52.0,
-            "ev_es_pct": 45.0,
-            "ms": 25.0,
-            "res": 24.0,
         },
     },
     6: {
@@ -1810,9 +1754,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 62,
             "ev": 234.0,
             "es": 72.0,
-            "life": 94.0,
-            "ev_es_pct": 70.0,
-            "res": 34.0,
             "implicits": ("Gain 1 Tailwind when you enter Stealth",),
         },
         "helm": {
@@ -1822,9 +1763,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 48,
             "ev": 153.0,
             "es": 47.0,
-            "life": 72.0,
-            "ev_es_pct": 60.0,
-            "res": 30.0,
         },
         "gloves": {
             "base": "Utility Wraps",
@@ -1833,9 +1771,6 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 42,
             "ev": 77.0,
             "es": 24.0,
-            "life": 58.0,
-            "ev_es_pct": 50.0,
-            "res": 26.0,
         },
         "boots": {
             "base": "Bladed Shoes",
@@ -1844,137 +1779,92 @@ _CAMPAIGN_ARMOUR_BY_ACT: dict[int, dict[str, dict]] = {
             "req_int": 45,
             "ev": 115.0,
             "es": 35.0,
-            "life": 58.0,
-            "ev_es_pct": 50.0,
-            "ms": 30.0,
-            "res": 26.0,
         },
     },
 }
 
-# Verified Priority-1 `Daggers.json` ilvl-legal campaign dagger explicit affixes (2 generic damage mods, <= 0.50 roll)
-_CAMPAIGN_DAGGER_AFFIXES: dict[tuple[int, str], dict] = {
-    (1, "ele"): {
-        "ilvl": 15,
-        "lines": ["Adds 4 to 8 Cold Damage", "Adds 5 to 9 Physical Damage"],
-        "add_phys": (5.0, 9.0),
-        "add_cold": (4.0, 8.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (1, "phys"): {
-        "ilvl": 15,
-        "lines": ["55% increased Physical Damage", "Adds 5 to 9 Physical Damage"],
-        "add_phys": (5.0, 9.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 55.0,
-        "local_as_pct": 0.0,
-    },
-    (2, "ele"): {
-        "ilvl": 28,
-        "lines": ["Adds 8 to 14 Cold Damage", "Adds 7 to 13 Physical Damage"],
-        "add_phys": (7.0, 13.0),
-        "add_cold": (8.0, 14.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (2, "phys"): {
-        "ilvl": 28,
-        "lines": ["75% increased Physical Damage", "Adds 7 to 13 Physical Damage"],
-        "add_phys": (7.0, 13.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 75.0,
-        "local_as_pct": 0.0,
-    },
-    (3, "ele"): {
-        "ilvl": 44,
-        "lines": ["Adds 13 to 21 Cold Damage", "Adds 2 to 44 Lightning Damage"],
-        "add_phys": (0.0, 0.0),
-        "add_cold": (13.0, 21.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (2.0, 44.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (3, "phys"): {
-        "ilvl": 44,
-        "lines": ["95% increased Physical Damage", "Adds 10 to 18 Physical Damage"],
-        "add_phys": (10.0, 18.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 95.0,
-        "local_as_pct": 0.0,
-    },
-    (4, "ele"): {
-        "ilvl": 53,
-        "lines": ["Adds 18 to 29 Cold Damage", "Adds 22 to 34 Fire Damage"],
-        "add_phys": (0.0, 0.0),
-        "add_cold": (18.0, 29.0),
-        "add_fire": (22.0, 34.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (4, "phys"): {
-        "ilvl": 53,
-        "lines": ["120% increased Physical Damage", "Adds 13 to 23 Physical Damage"],
-        "add_phys": (13.0, 23.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 120.0,
-        "local_as_pct": 0.0,
-    },
-    (5, "ele"): {
-        "ilvl": 60,
-        "lines": ["Adds 33 to 52 Cold Damage", "Adds 3 to 72 Lightning Damage"],
-        "add_phys": (0.0, 0.0),
-        "add_cold": (33.0, 52.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (3.0, 72.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (5, "phys"): {
-        "ilvl": 60,
-        "lines": ["125% increased Physical Damage", "Adds 16 to 29 Physical Damage"],
-        "add_phys": (16.0, 29.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 125.0,
-        "local_as_pct": 0.0,
-    },
-    (6, "ele"): {
-        "ilvl": 64,
-        "lines": ["Adds 35 to 54 Cold Damage", "Adds 28 to 48 Fire Damage"],
-        "add_phys": (0.0, 0.0),
-        "add_cold": (35.0, 54.0),
-        "add_fire": (28.0, 48.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 0.0,
-        "local_as_pct": 0.0,
-    },
-    (6, "phys"): {
-        "ilvl": 64,
-        "lines": ["142% increased Physical Damage", "Adds 20 to 35 Physical Damage"],
-        "add_phys": (20.0, 35.0),
-        "add_cold": (0.0, 0.0),
-        "add_fire": (0.0, 0.0),
-        "add_light": (0.0, 0.0),
-        "local_phys_pct": 142.0,
-        "local_as_pct": 0.0,
-    },
-}
+
+@functools.lru_cache(maxsize=256)
+def _pick_campaign_affix(
+    table: str,
+    *,
+    max_lv: int,
+    family: str,
+    gen: str = "P",
+    must_contain: str = "",
+    exclude_contain: str = "",
+    roll_frac: float = 0.50,
+    step_down: int = 0,
+) -> tuple[im.ValidatedAffix, tuple[tuple[float, float], ...]]:
+    """Resolve one PoE2DB `mods_json` campaign affix with `req_level <= max_lv` and roll strictly `<= 0.50`."""
+    tbl = im.load_mod_table(table)
+    gen_id = "1" if gen == "P" else "2"
+    cands: list[tuple[int, str, dict]] = []
+    for mname, entry in tbl.items():
+        if str(entry.get("ModGenerationTypeID")) != gen_id:
+            continue
+        mlv = int(entry.get("Level", 999))
+        if mlv > int(max_lv):
+            continue
+        fams = tuple(entry.get("ModFamilyList") or ())
+        if fams != (family,):
+            continue
+        txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", str(entry.get("str", "")))).strip()
+        if must_contain and must_contain.lower() not in txt.lower():
+            continue
+        if exclude_contain and exclude_contain.lower() in txt.lower():
+            continue
+        cands.append((mlv, mname, entry))
+    if not cands:
+        raise ValueError(f"No legal campaign affix in {table}.json for family={family!r} at max_lv={max_lv}")
+    cands.sort(key=lambda x: (-x[0], x[1]))
+    _, mname, entry = cands[min(len(cands) - 1, max(0, int(step_down)))]
+    raw_html = str(entry.get("str", ""))
+    ranges = tuple(rp.parse_rare_mod_ranges(raw_html))
+    raw_vals: list[float] = []
+    for lo, hi in ranges:
+        v = lo + (hi - lo) * float(roll_frac)
+        if float(lo).is_integer() and float(hi).is_integer():
+            raw_vals.append(float(math.floor(v + 1e-9)))
+        else:
+            raw_vals.append(round(math.floor(v * 10.0 + 1e-9) / 10.0, 1))
+    clamped = rp.clamp_rare_affix_values(raw_html, raw_vals, "campaign")
+    aff = im.make_affix(table, mname, clamped)
+    if aff.level > int(max_lv):
+        raise ValueError(f"{table}.{mname} requires ilvl {aff.level} > {max_lv}")
+    return aff, ranges
+
+
+def _campaign_dagger_affixes_for(
+    stage_num: int, wstyle: str
+) -> list[tuple[im.ValidatedAffix, tuple[tuple[float, float], ...]]]:
+    """Generate 2 generic damage dagger affixes directly from `Daggers.json` at `ilvl <= CAMPAIGN_ACT_ILVL[act]`."""
+    ilvl = int(CAMPAIGN_ACT_ILVL[stage_num])
+    if wstyle == "phys":
+        return [
+            _pick_campaign_affix(
+                "Daggers",
+                max_lv=ilvl,
+                family="LocalPhysicalDamagePercent",
+                must_contain="% increased Physical Damage",
+                exclude_contain="Accuracy",
+                roll_frac=0.50,
+                step_down=0,
+            ),
+            _pick_campaign_affix(
+                "Daggers",
+                max_lv=ilvl,
+                family="PhysicalDamage",
+                must_contain="Physical Damage",
+                roll_frac=0.50,
+                step_down=0,
+            ),
+        ]
+    second_fam = "PhysicalDamage" if stage_num <= 2 else ("LightningDamage" if stage_num in (3, 5) else "FireDamage")
+    return [
+        _pick_campaign_affix("Daggers", max_lv=ilvl, family="ColdDamage", roll_frac=0.50, step_down=0),
+        _pick_campaign_affix("Daggers", max_lv=ilvl, family=second_fam, roll_frac=0.50, step_down=0),
+    ]
 
 
 # Keep the default dagger first for callers without an explicit base. Earlier
@@ -1982,7 +1872,7 @@ _CAMPAIGN_DAGGER_AFFIXES: dict[tuple[int, str], dict] = {
 CAMPAIGN_DAGGER_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {}
 CAMPAIGN_AMULET_OPTIONS_BY_ACT: dict[int, tuple[str, ...]] = {}
 for _act, _preferred in _PREFERRED_CAMPAIGN_DAGGERS.items():
-    _level = _CAMPAIGN_DAGGER_AFFIXES[_act, "phys"]["ilvl"]
+    _level = CAMPAIGN_ACT_ILVL[_act]
     CAMPAIGN_DAGGER_OPTIONS_BY_ACT[_act] = _preferred + tuple(
         name for name, base in CAMPAIGN_DAGGER_BASES.items() if name not in _preferred and base["req_lv"] <= _level
     )
@@ -2001,6 +1891,9 @@ def build_campaign_dagger_loadout(
 ) -> tuple[list[LiteralItem], dict]:
     """Build exact Priority-1 exportable ``LiteralItem`` campaign gear for Act ``stage_num`` (1–6).
 
+    Every single explicit rare affix is resolved directly from ``data/poe2db_1.0/mods_json/`` via
+    ``core.item_model`` at ``ilvl <= CAMPAIGN_ACT_ILVL[stage_num] <= CAMPAIGN_ACT_MAX_AREA_LEVEL[stage_num]``
+    and within-tier roll strictly ``<= 0.50``, with strictly generic survival affixes on non-weapons.
     Used identically by BOTH ``sim.eval_campaign_stage_build`` and ``builder.generate_pob2_xml`` so
     simulated campaign stats and exported PoB2 XML / ``.build`` items match 1-to-1.
     """
@@ -2014,31 +1907,43 @@ def build_campaign_dagger_loadout(
     ):
         raise ValueError("Campaign ring mana swap needs ilvl 21 and an existing regeneration suffix")
     if stage_num == 1 and aprofile == "phys_leech":
-        # Ring/Gloves physical mana leech requires ilvl 21 (`Rings.json: of the Parched`) -> illegal in Act 1 (ilvl 16)!
+        # Ring/Gloves physical mana leech requires ilvl 21 (`Rings.json: of the Parched`) -> illegal in Act 1 (ilvl 15)!
         aprofile = "attr_life"
+
+    act_area_cap = int(rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[stage_num])
+    ilvl = min(int(CAMPAIGN_ACT_ILVL[stage_num]), act_area_cap)
+    # Realistic campaign density: Act 1 uses highest available low-level tier (Lv2/Lv6 <= 15);
+    # Acts 2-6 step down 1 tier on armour/accessory Life & %EV/ES (matching MAA `arm_step=1`).
+    surv_step = 0 if stage_num == 1 else 1
 
     legal_dags = CAMPAIGN_DAGGER_OPTIONS_BY_ACT[stage_num]
     eff_dag = dagger_base if (dagger_base in legal_dags) else legal_dags[0]
     db = CAMPAIGN_DAGGER_BASES[eff_dag]
-    da = _CAMPAIGN_DAGGER_AFFIXES[(stage_num, wstyle)]
-    ilvl = int(da["ilvl"])
+    dag_aff_pairs = _campaign_dagger_affixes_for(stage_num, wstyle)
+    dag_affs = [a for a, _ in dag_aff_pairs]
+    dag_lines = [a.text for a in dag_affs]
+    dag_ranges_vals = [(a.mod_name, list(rngs), list(a.values)) for a, rngs in dag_aff_pairs]
 
     legal_ams = CAMPAIGN_AMULET_OPTIONS_BY_ACT[stage_num]
     default_am = "Lunar Amulet"
     eff_am = amulet_base if (amulet_base in legal_ams) else default_am
     amb = CAMPAIGN_AMULET_BASES[eff_am]
 
-    # Exact PoB2 `Item.lua:2681-2735` local weapon computation
-    p_mult = 1.0 + float(da["local_phys_pct"]) / 100.0
-    p_lo = float(round((db["phys_min"] + da["add_phys"][0]) * p_mult))
-    p_hi = float(round((db["phys_max"] + da["add_phys"][1]) * p_mult))
-    c_lo = float(db["cold_min"] + da["add_cold"][0])
-    c_hi = float(db["cold_max"] + da["add_cold"][1])
-    f_lo = float(da["add_fire"][0])
-    f_hi = float(da["add_fire"][1])
-    l_lo = float(db["light_min"] + da["add_light"][0])
-    l_hi = float(db["light_max"] + da["add_light"][1])
-    w_aps = round(float(db["aps"]) * (1.0 + float(da["local_as_pct"]) / 100.0), 4)
+    # Exact PoB2 `Item.lua:2681-2735` local weapon computation derived directly from parsed `mods_json` affixes
+    loc_d: dict[str, float] = {}
+    glob_d: dict[str, float] = {}
+    for ln in dag_lines:
+        im.parse_mod_line(ln, True, False, loc_d, glob_d)
+    p_mult = 1.0 + float(loc_d.get("phys_pct", 0.0)) / 100.0
+    p_lo = float(round((db["phys_min"] + loc_d.get("phys_min", 0.0)) * p_mult))
+    p_hi = float(round((db["phys_max"] + loc_d.get("phys_max", 0.0)) * p_mult))
+    c_lo = float(db["cold_min"] + loc_d.get("cold_min", 0.0))
+    c_hi = float(db["cold_max"] + loc_d.get("cold_max", 0.0))
+    f_lo = float(loc_d.get("fire_min", 0.0))
+    f_hi = float(loc_d.get("fire_max", 0.0))
+    l_lo = float(db["light_min"] + loc_d.get("light_min", 0.0))
+    l_hi = float(db["light_max"] + loc_d.get("light_max", 0.0))
+    w_aps = round(float(db["aps"]) * (1.0 + float(loc_d.get("aps_pct", 0.0)) / 100.0), 4)
     w_crit = float(db["crit"])
     dag_local = {
         "phys_min": p_lo,
@@ -2056,6 +1961,7 @@ def build_campaign_dagger_loadout(
     }
     dag_global = dict(db["global_imp"])
     items: list[LiteralItem] = []
+    item_ranges_by_slot: dict[str, list[tuple[str, list[tuple[float, float]], list[float]]]] = {}
     for slot_k, lbl in (("Weapon1", "Main Hand"), ("Offhand1", "Off Hand")):
         items.append(
             LiteralItem(
@@ -2065,7 +1971,8 @@ def build_campaign_dagger_loadout(
                 base_name=eff_dag,
                 ilvl=ilvl,
                 quality=0,
-                unique_lines=list(da["lines"]),
+                affixes=[],
+                unique_lines=list(dag_lines),
                 computed_local=dict(dag_local),
                 computed_global=dict(dag_global),
                 req_lv=int(db["req_lv"]),
@@ -2076,9 +1983,17 @@ def build_campaign_dagger_loadout(
                 notes=f"Campaign Act {stage_num} ({wstyle}) {lbl}",
             )
         )
+        item_ranges_by_slot[slot_k] = dag_ranges_vals
 
-    # EV/ES leveling armour (Body, Helm, Gloves, Boots) — strictly generic survival only per core.roll_policy
+    # EV/ES leveling armour (Body, Helm, Gloves, Boots) — strictly generic survival only per `core.roll_policy`,
+    # generated directly from `data/poe2db_1.0/mods_json/` at `ilvl <= CAMPAIGN_ACT_ILVL[stage_num]`, `roll_frac=0.50`.
     arm_cfg = _CAMPAIGN_ARMOUR_BY_ACT[stage_num]
+    arm_tables = {
+        "body": ("Body_Armours_dex_int", "Body_Armours_dex_int"),
+        "helm": ("Body_Armours_dex_int", "Helmets_int"),
+        "gloves": ("Gloves_dex_int", "Gloves_dex_int"),
+        "boots": ("Boots_dex_int", "Boots_dex_int"),
+    }
     for key, slot_k, title in (
         ("body", "BodyArmour1", f"Act {stage_num} Leveling Garb"),
         ("helm", "Helm1", f"Act {stage_num} Leveling Mask"),
@@ -2086,17 +2001,51 @@ def build_campaign_dagger_loadout(
         ("boots", "Boots1", f"Act {stage_num} Leveling Shoes"),
     ):
         ac = arm_cfg[key]
-        mult_def = 1.0 + float(ac["ev_es_pct"]) / 100.0
-        loc_ev = float(round(ac["ev"] * mult_def))
-        loc_es = float(round(ac["es"] * mult_def))
-        lines = [
-            f"{int(ac['ev_es_pct'])}% increased Evasion and Energy Shield",
-            f"+{int(ac['life'])} to maximum Life",
-        ]
-        gstats: dict[str, float] = {"flat_life": float(ac["life"])}
+        def_tbl, life_tbl = arm_tables[key]
+        arm_pairs: list[tuple[im.ValidatedAffix, tuple[tuple[float, float], ...]]] = []
         if key == "boots":
-            lines.insert(0, f"{int(ac['ms'])}% increased Movement Speed")
-            gstats["move_speed"] = float(ac["ms"])
+            arm_pairs.append(
+                _pick_campaign_affix(
+                    "Boots_dex_int",
+                    max_lv=ilvl,
+                    family="MovementVelocity",
+                    roll_frac=0.50,
+                    step_down=0,
+                )
+            )
+        arm_pairs.append(
+            _pick_campaign_affix(
+                def_tbl,
+                max_lv=ilvl,
+                family="DefencesPercent",
+                must_contain="Evasion and Energy Shield",
+                roll_frac=0.50,
+                step_down=surv_step,
+            )
+        )
+        arm_pairs.append(
+            _pick_campaign_affix(
+                life_tbl,
+                max_lv=ilvl,
+                family="IncreasedLife",
+                must_contain="to maximum Life",
+                exclude_contain="%",
+                roll_frac=0.50,
+                step_down=surv_step,
+            )
+        )
+        arm_affs = [a for a, _ in arm_pairs]
+        loc_a: dict[str, float] = {}
+        glob_a: dict[str, float] = {}
+        for a in arm_affs:
+            im.parse_mod_line(a.text, False, True, loc_a, glob_a)
+        ev_mult = 1.0 + float(loc_a.get("ev_pct", 0.0)) / 100.0
+        es_mult = 1.0 + float(loc_a.get("es_pct", 0.0)) / 100.0
+        loc_ev = float(round(ac["ev"] * ev_mult))
+        loc_es = float(round(ac["es"] * es_mult))
+        gstats: dict[str, float] = {"flat_life": float(glob_a.get("flat_life", 0.0))}
+        if key == "boots":
+            gstats["move_speed"] = float(glob_a.get("inc_ms", 0.0))
         items.append(
             LiteralItem(
                 slot=slot_k,
@@ -2105,7 +2054,8 @@ def build_campaign_dagger_loadout(
                 base_name=ac["base"],
                 ilvl=ilvl,
                 quality=0,
-                unique_lines=lines,
+                affixes=arm_affs,
+                unique_lines=[],
                 computed_local={"evasion": loc_ev, "es": loc_es, "armour": 0.0},
                 computed_global=gstats,
                 req_lv=int(ac["req_lv"]),
@@ -2115,16 +2065,33 @@ def build_campaign_dagger_loadout(
                 implicit_lines_override=tuple(ac.get("implicits", ())),
             )
         )
+        item_ranges_by_slot[slot_k] = [(a.mod_name, list(rngs), list(a.values)) for a, rngs in arm_pairs]
 
-    # Amulet — strictly generic survival only (Life + Mana; zero assumed Attributes, Mana Regen, Spirit, Res)
-    am_life_by_act = {1: 24, 2: 34, 3: 46, 4: 58, 5: 68, 6: 76}
-    am_mana_by_act = {1: 26, 2: 40, 3: 56, 4: 72, 5: 88, 6: 102}
-    lv_a = am_life_by_act[stage_num]
-    mn_a = am_mana_by_act[stage_num]
-    am_lines: list[str] = [f"+{lv_a} to maximum Life", f"+{mn_a} to maximum Mana"]
+    # Amulet — strictly generic survival only (Life + Mana from `Amulets.json` at `ilvl <= CAMPAIGN_ACT_ILVL[act]`)
+    am_pairs = [
+        _pick_campaign_affix(
+            "Amulets",
+            max_lv=ilvl,
+            family="IncreasedLife",
+            must_contain="to maximum Life",
+            exclude_contain="%",
+            roll_frac=0.50,
+            step_down=surv_step,
+        ),
+        _pick_campaign_affix(
+            "Amulets",
+            max_lv=ilvl,
+            family="IncreasedMana",
+            must_contain="to maximum Mana",
+            exclude_contain="%",
+            roll_frac=0.50,
+            step_down=0,
+        ),
+    ]
+    am_affs = [a for a, _ in am_pairs]
     am_g: dict[str, float] = dict(amb["stats"])
-    am_g["flat_life"] = am_g.get("flat_life", 0.0) + float(lv_a)
-    am_g["flat_mana"] = am_g.get("flat_mana", 0.0) + float(mn_a)
+    for a in am_affs:
+        im.parse_mod_line(a.text, False, False, {}, am_g)
     items.append(
         LiteralItem(
             slot="Amulet1",
@@ -2133,7 +2100,8 @@ def build_campaign_dagger_loadout(
             base_name=eff_am,
             ilvl=ilvl,
             quality=0,
-            unique_lines=am_lines,
+            affixes=am_affs,
+            unique_lines=[],
             computed_local={},
             computed_global=am_g,
             req_lv=int(amb["req_lv"]),
@@ -2143,10 +2111,32 @@ def build_campaign_dagger_loadout(
             implicit_lines_override=(amb["imp_line"],),
         )
     )
+    item_ranges_by_slot["Amulet1"] = [(a.mod_name, list(rngs), list(a.values)) for a, rngs in am_pairs]
 
-    # Ring 1 & Ring 2 — strictly generic survival only (Life + Mana; zero assumed Attributes/Leech/Regen/Flat-Dmg/Res)
+    # Ring 1 & Ring 2 — strictly generic survival only (Life + Mana from `Rings.json` at `ilvl <= CAMPAIGN_ACT_ILVL[act]`)
     # Act 1 (Area Lv 1-15) uses Ruby (Lv8) + Sapphire (Lv12); Topaz Ring (Lv16) unlocks Act 2+!
-    ring_mana_by_act = {1: 28, 2: 42, 3: 70, 4: 94, 5: 112, 6: 132}
+    ring_pairs = [
+        _pick_campaign_affix(
+            "Rings",
+            max_lv=ilvl,
+            family="IncreasedLife",
+            must_contain="to maximum Life",
+            exclude_contain="%",
+            roll_frac=0.50,
+            step_down=surv_step,
+        ),
+        _pick_campaign_affix(
+            "Rings",
+            max_lv=ilvl,
+            family="IncreasedMana",
+            must_contain="to maximum Mana",
+            exclude_contain="%",
+            roll_frac=0.50,
+            step_down=0,
+        ),
+    ]
+    ring_affs = [a for a, _ in ring_pairs]
+    ring_rv = [(a.mod_name, list(rngs), list(a.values)) for a, rngs in ring_pairs]
     ring_slots = ("Ring1", "Ring2")
     for r_idx, r_slot in enumerate(ring_slots):
         if stage_num == 1:
@@ -2161,10 +2151,9 @@ def build_campaign_dagger_loadout(
             r_req_lv = 12 if r_idx == 0 else 16
         r_res_v = min(28, 20 + 2 * (stage_num - 1))
         r_imp = f"+{r_res_v}% to {r_res_lbl} Resistance"
-        r_life = 18 + 8 * stage_num
-        r_mn = ring_mana_by_act[stage_num]
-        r_lines = [f"+{r_life} to maximum Life", f"+{r_mn} to maximum Mana"]
-        r_g: dict[str, float] = {r_res_k: float(r_res_v), "flat_life": float(r_life), "flat_mana": float(r_mn)}
+        r_g: dict[str, float] = {r_res_k: float(r_res_v)}
+        for a in ring_affs:
+            im.parse_mod_line(a.text, False, False, {}, r_g)
         items.append(
             LiteralItem(
                 slot=r_slot,
@@ -2173,7 +2162,8 @@ def build_campaign_dagger_loadout(
                 base_name=r_base,
                 ilvl=ilvl,
                 quality=0,
-                unique_lines=r_lines,
+                affixes=list(ring_affs),
+                unique_lines=[],
                 computed_local={},
                 computed_global=r_g,
                 req_lv=r_req_lv,
@@ -2183,16 +2173,30 @@ def build_campaign_dagger_loadout(
                 implicit_lines_override=(r_imp,),
             )
         )
+        item_ranges_by_slot[r_slot] = ring_rv
 
-    # Belt — strictly generic survival only (Life; zero assumed Res suffixes)
-    b_life = 22 + 10 * stage_num
+    # Belt — strictly generic survival only (Life from `Belts.json` at `ilvl <= CAMPAIGN_ACT_ILVL[act]`)
+    belt_pairs = [
+        _pick_campaign_affix(
+            "Belts",
+            max_lv=ilvl,
+            family="IncreasedLife",
+            must_contain="to maximum Life",
+            exclude_contain="%",
+            roll_frac=0.50,
+            step_down=surv_step,
+        )
+    ]
+    belt_affs = [a for a, _ in belt_pairs]
     b_base = "Linen Belt" if aprofile == "mana_sustain" else "Rawhide Belt"
     b_imps = (
         ("Has 1 Charm Slot", "35% increased Mana Recovery from Flasks")
         if aprofile == "mana_sustain"
         else ("Has 1 Charm Slot", "35% increased Life Recovery from Flasks")
     )
-    b_g = {"flat_life": float(b_life)}
+    b_g: dict[str, float] = {}
+    for a in belt_affs:
+        im.parse_mod_line(a.text, False, False, {}, b_g)
     if aprofile == "mana_sustain":
         b_g["flask_mana_rec_inc"] = 35.0
     items.append(
@@ -2203,7 +2207,8 @@ def build_campaign_dagger_loadout(
             base_name=b_base,
             ilvl=ilvl,
             quality=0,
-            unique_lines=[f"+{b_life} to maximum Life"],
+            affixes=belt_affs,
+            unique_lines=[],
             computed_local={},
             computed_global=b_g,
             req_lv=0,
@@ -2213,19 +2218,30 @@ def build_campaign_dagger_loadout(
             implicit_lines_override=b_imps,
         )
     )
-    act_area_cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[stage_num]
+    item_ranges_by_slot["Belt1"] = [(a.mod_name, list(rngs), list(a.values)) for a, rngs in belt_pairs]
+
     for it_c in items:
         if int(it_c.req_lv) > act_area_cap:
             raise ValueError(
                 f"Campaign Act {stage_num} item {it_c.name} ({it_c.base_name}) requires Lv{it_c.req_lv} "
                 f"> Act {stage_num} max area level {act_area_cap}"
             )
+        if int(it_c.ilvl) > act_area_cap:
+            raise ValueError(
+                f"Campaign Act {stage_num} item {it_c.name} ilvl {it_c.ilvl} > Act {stage_num} max area level {act_area_cap}"
+            )
+        for af_c in it_c.affixes:
+            if int(af_c.level) > int(it_c.ilvl):
+                raise ValueError(
+                    f"Campaign Act {stage_num} item {it_c.name} affix {af_c.mod_name} requires ilvl {af_c.level} > {it_c.ilvl}"
+                )
         c_errs = rp.validate_rare_item_policy(
             "campaign",
             slot=it_c.slot,
             item_name=it_c.name,
             explicit_lines=it_c.all_explicit_lines(),
             affix_mod_count=len(it_c.all_explicit_lines()),
+            affix_ranges_and_values=item_ranges_by_slot.get(it_c.slot, ()),
         )
         if c_errs:
             raise ValueError("; ".join(c_errs))

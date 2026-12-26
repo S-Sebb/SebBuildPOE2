@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
+from sebbuild_poe2.core import exact_polish as core_ep
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import gem_meta as gm
@@ -38,12 +39,14 @@ __all__ = [
     "HOC_SUPPORT_POOL",
     "WB_SUPPORT_POOL",
     "audit_all_10_stages_optimality",
+    "audit_monk_stage_via_core_exact_polish",
     "legal_invoker_support_pool",
     "optimize_monk_supports_2swap",
     "plan_campaign_ws_split_monotonic",
     "polish_all_10_stages_exact_parallel",
     "polish_campaign_nested_exact_parallel",
     "polish_endgame_stage_exact_parallel",
+    "polish_monk_stage_via_core_exact_polish",
     "seed_monk_ws_split_parallel",
 ]
 
@@ -4309,6 +4312,179 @@ def polish_all_10_stages_exact_parallel(
     return summary
 
 
+def polish_monk_stage_via_core_exact_polish(
+    pack: dict[str, Any],
+    tier: str,
+    *,
+    discrete_domains: Mapping[str, Sequence[Any]] | None = None,
+    fun_ref: fc.DamageOptimumRef | None = None,
+    max_cycles: int = 2,
+    tol: float = 1e-5,
+) -> core_ep.StagePolishResult:
+    """Delegate a single non-split Monk endgame stage to central ``core.exact_polish.polish_stage_to_fixed_point``."""
+    t = tier.strip().lower()
+    st_i = _STAGE_IDX_BY_TIER[t]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(pack)
+    ceils = _stage_budget_ceilings(pack, tmaps)
+    eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    rec0 = copy.deepcopy(pack[t])
+    init_nodes = list(rec0.get("jewel_base_nodes") or rec0["nodes"])
+    disc_nodes = list(rec0.get("disconnected_nodes") or ())
+    cur_socks = {n for n in init_nodes if n in v10.JEWEL_NODES}
+    an_nid = v7sim._resolve_anoint_nid(rec0.get("amulet_anoint"))
+    forb_nodes = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+    skill_specs = _active_primary_skills_for_stage(rec0, t)
+    init_bars = {sk: tuple(cur_s) for sk, cur_s, _, _ in skill_specs}
+    pools = {
+        sk: legal_invoker_support_pool(sk, raw_p, tier=t, other_skills_supports=_other_skill_supports_for(rec0, t, sk))
+        for sk, _, raw_p, _ in skill_specs
+    }
+    max_links = {sk: mx for sk, _, _, mx in skill_specs}
+    init_disc = {str(k): rec0.get(k) for k in (discrete_domains or {})}
+
+    def _eval_core(
+        nodes: list[str],
+        ws1: list[str],
+        ws2: list[str],
+        bars: dict[str, tuple[str, ...]],
+        disc: dict[str, Any],
+    ) -> tuple[float, dict[str, Any]] | None:
+        cand = copy.deepcopy(rec0)
+        cand["jewel_base_nodes"] = sorted(nodes, key=int)
+        cand["nodes"] = sorted(set(nodes) | set(disc_nodes), key=int)
+        if ws1 or ws2:
+            cand["weapon_set_1_nodes"] = sorted(ws1, key=int)
+            cand["weapon_set_2_nodes"] = sorted(ws2, key=int)
+        for sk_nm, sups in bars.items():
+            cand = _apply_skill_supports_to_rec(cand, t, sk_nm, sups)
+        for dk, dv in disc.items():
+            cand[dk] = dv
+        ver = _verify_full_endgame_candidate(
+            pack,
+            t,
+            cand,
+            tmaps,
+            eff_ref,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if ver is None:
+            return None
+        return float(ver[0]), {"score": float(ver[1]["score"]), "stage_idx": st_i}
+
+    nw = {nid: float(inv_opt._invoker_node_heuristic(nid)) for nid in v10.RAW_NODES}
+    return core_ep.polish_stage_to_fixed_point(
+        init_nodes,
+        init_bars,
+        v10.MONK_GRAPH,
+        v10.START_ID,
+        _eval_core,
+        initial_ws1=list(rec0.get("weapon_set_1_nodes") or ()),
+        initial_ws2=list(rec0.get("weapon_set_2_nodes") or ()),
+        initial_discrete=init_disc,
+        discrete_domains=discrete_domains,
+        node_weights=nw,
+        required_nodes=cur_socks,
+        forbidden_nodes=forb_nodes,
+        max_sockets=len(cur_socks),
+        min_sockets=len(cur_socks),
+        char_lv=int(inv_b.STAGE_META[st_i][2]),
+        max_support_tier=5,
+        allow_lineage=True,
+        max_links_by_skill=max_links,
+        min_links_by_skill={sk: len(s) for sk, s in init_bars.items()},
+        candidate_pools_by_skill=pools,
+        enable_2swap_supports=True,
+        enable_ws_split=False,
+        max_cycles=max_cycles,
+        tol=tol,
+    )
+
+
+def audit_monk_stage_via_core_exact_polish(
+    pack: Mapping[str, Any],
+    tier: str,
+    *,
+    discrete_domains: Mapping[str, Sequence[Any]] | None = None,
+    fun_ref: fc.DamageOptimumRef | None = None,
+    tol: float = 1e-4,
+) -> core_ep.StageOptimalityAudit:
+    """Audit a Monk endgame stage through central ``core.exact_polish.audit_stage_optimality``."""
+    t = tier.strip().lower()
+    st_i = _STAGE_IDX_BY_TIER[t]
+    tmaps = inv_b.plan_10stage_travel_maps_for_results(dict(pack))
+    ceils = _stage_budget_ceilings(pack, tmaps)
+    eff_ref = fun_ref if fun_ref is not None else _extract_fun_ref_from_pack(pack, t)
+    rec0 = copy.deepcopy(dict(pack[t]))
+    init_nodes = list(rec0.get("jewel_base_nodes") or rec0["nodes"])
+    disc_nodes = list(rec0.get("disconnected_nodes") or ())
+    cur_socks = {n for n in init_nodes if n in v10.JEWEL_NODES}
+    an_nid = v7sim._resolve_anoint_nid(rec0.get("amulet_anoint"))
+    forb_nodes = set(disc_nodes) | set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | ({an_nid} if an_nid else set())
+    skill_specs = _active_primary_skills_for_stage(rec0, t)
+    init_bars = {sk: tuple(cur_s) for sk, cur_s, _, _ in skill_specs}
+    pools = {
+        sk: legal_invoker_support_pool(sk, raw_p, tier=t, other_skills_supports=_other_skill_supports_for(rec0, t, sk))
+        for sk, _, raw_p, _ in skill_specs
+    }
+    init_disc = {str(k): rec0.get(k) for k in (discrete_domains or {})}
+
+    def _eval_core(
+        nodes: list[str],
+        ws1: list[str],
+        ws2: list[str],
+        bars: dict[str, tuple[str, ...]],
+        disc: dict[str, Any],
+    ) -> tuple[float, dict[str, Any]] | None:
+        cand = copy.deepcopy(rec0)
+        cand["jewel_base_nodes"] = sorted(nodes, key=int)
+        cand["nodes"] = sorted(set(nodes) | set(disc_nodes), key=int)
+        if ws1 or ws2:
+            cand["weapon_set_1_nodes"] = sorted(ws1, key=int)
+            cand["weapon_set_2_nodes"] = sorted(ws2, key=int)
+        for sk_nm, sups in bars.items():
+            cand = _apply_skill_supports_to_rec(cand, t, sk_nm, sups)
+        for dk, dv in disc.items():
+            cand[dk] = dv
+        ver = _verify_full_endgame_candidate(
+            pack,
+            t,
+            cand,
+            tmaps,
+            eff_ref,
+            early_ceil_div=ceils["early"],
+            mid_ceil_div=ceils["mid"],
+            late_ceil_div=ceils["late"],
+        )
+        if ver is None:
+            return None
+        return float(ver[0]), {"score": float(ver[1]["score"]), "stage_idx": st_i}
+
+    return core_ep.audit_stage_optimality(
+        t,
+        init_nodes,
+        init_bars,
+        v10.MONK_GRAPH,
+        v10.START_ID,
+        _eval_core,
+        ws1_nodes=list(rec0.get("weapon_set_1_nodes") or ()),
+        ws2_nodes=list(rec0.get("weapon_set_2_nodes") or ()),
+        discrete_choices=init_disc,
+        discrete_domains=discrete_domains,
+        required_nodes=cur_socks,
+        forbidden_nodes=forb_nodes,
+        max_sockets=len(cur_socks),
+        min_sockets=len(cur_socks),
+        char_lv=int(inv_b.STAGE_META[st_i][2]),
+        max_support_tier=5,
+        allow_lineage=True,
+        candidate_pools_by_skill=pools,
+        audit_2swap_supports=True,
+        tol=tol,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 4. Independent 100% Exhaustive, Uncapped 10-Stage Optimality Audit
 # ---------------------------------------------------------------------------
@@ -4461,8 +4637,24 @@ def audit_all_10_stages_optimality(
                     "examples_2swap": impr_c2[:3],
                 }
 
+            core_camp_audit = core_ep.StageOptimalityAudit(
+                stage_name=f"act_{st_i}",
+                baseline_score=base_sc,
+                checked_passive_1for1=len(cands_1),
+                checked_support_1swap=sum(int(v["tested_1swap"]) for v in camp_sup_audit.values()),
+                checked_support_2swap=sum(int(v["tested_2swap"]) for v in camp_sup_audit.values()),
+                checked_discrete=0,
+                improving_passive_swaps=[(x["drop"], x["add"], float(x["delta"])) for x in improving_1],
+                improving_support_swaps=[
+                    (sk_nm, tuple(ex_s["supports"]), float(ex_s["delta"]))
+                    for sk_nm, sd_a in camp_sup_audit.items()
+                    for ex_s in (*sd_a["examples_1swap"], *sd_a["examples_2swap"])
+                ],
+                improving_discrete_swaps=[],
+            )
             stage_ok = (
-                len(improving_1) == 0
+                core_camp_audit.is_provably_local_optimum
+                and len(improving_1) == 0
                 and camp_impr_s1 == 0
                 and camp_impr_s2 == 0
                 and len(banned) == 0
@@ -4474,6 +4666,7 @@ def audit_all_10_stages_optimality(
                 all_passed = False
             stages_out[f"act_{st_i}"] = {
                 "passed": stage_ok,
+                "core_audit_passed": core_camp_audit.is_provably_local_optimum,
                 "score": round(base_sc, 4),
                 "boss_dps": int(base_rc["boss_dps"]),
                 "clear_dps": int(base_rc["clear_dps"]),
@@ -4907,8 +5100,26 @@ def audit_all_10_stages_optimality(
                     "examples_2swap": impr_s2[:3],
                 }
 
+            core_eg_audit = core_ep.StageOptimalityAudit(
+                stage_name=tk,
+                baseline_score=base_obj,
+                checked_passive_1for1=len(pairs_1) + ws1_tested + ws2_tested,
+                checked_support_1swap=sum(int(v["tested_1swap"]) for v in sup_audit.values()),
+                checked_support_2swap=sum(int(v["tested_2swap"]) for v in sup_audit.values()),
+                checked_discrete=ws_transfers_tested,
+                improving_passive_swaps=[
+                    (x["drop"], x["add"], float(x["delta"])) for x in (*impr_p, *impr_ws1, *impr_ws2)
+                ],
+                improving_support_swaps=[
+                    (sk_nm, tuple(ex_s["supports"]), float(ex_s["delta"]))
+                    for sk_nm, sd_a in sup_audit.items()
+                    for ex_s in (*sd_a["examples_1swap"], *sd_a["examples_2swap"])
+                ],
+                improving_discrete_swaps=[(x["kind"], x, float(x["delta"])) for x in impr_ws_transfers],
+            )
             stage_ok = (
-                len(impr_p) == 0
+                core_eg_audit.is_provably_local_optimum
+                and len(impr_p) == 0
                 and len(impr_ws1) == 0
                 and len(impr_ws2) == 0
                 and len(impr_ws_transfers) == 0
@@ -4924,6 +5135,7 @@ def audit_all_10_stages_optimality(
                 all_passed = False
             stages_out[tk] = {
                 "passed": stage_ok,
+                "core_audit_passed": core_eg_audit.is_provably_local_optimum,
                 "objective_name": "fun_comfort" if tk in ("late", "chase") else "unified_35_30_35",
                 "objective": round(base_obj, 4),
                 "score": round(float(base_r["score"]), 4),

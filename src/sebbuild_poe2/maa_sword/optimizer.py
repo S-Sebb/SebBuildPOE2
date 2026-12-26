@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from sebbuild_poe2.core import campaign_choices as CC
+from sebbuild_poe2.core import exact_polish as core_exact_polish
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import gear_attributes as GA
@@ -31,6 +32,7 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as PR
 from sebbuild_poe2.core import roll_policy as RP
 from sebbuild_poe2.core import scoring as core_scoring
+from sebbuild_poe2.core import skill_search as core_skill_search
 from sebbuild_poe2.core import support_search as core_sup_search
 from sebbuild_poe2.core import tree_audit as TA
 from sebbuild_poe2.core import tree_opt_helpers as TOH
@@ -16099,6 +16101,7 @@ def _make_fc_variant_payload(
     anoint_override: str | None = None,
     prism_cyclone: tuple[str, int] | None = None,
     jewel_override: Mapping[str, Mapping[str, object]] | None = None,
+    skill_prune_eval_fn: Callable[[list[str]], tuple[float, dict[str, object]] | None] | None = None,
 ) -> dict:
     """Copy ``base`` with Pass-2 comfort/fun or pure-Boss/Clear probe overrides applied.
 
@@ -16232,118 +16235,131 @@ def _make_fc_variant_payload(
         _rot_keys_keep = set(rot_override.keys()) if rot_override else set()
         _explicit_keep = {k for k in (_opt_keys_keep | _rot_keys_keep) if bool(rf.get(k, False))}
 
-        def _count_payload_slots() -> int:
-            sks: set[str] = {"Worldcutter", "Cyclone"}
-            if rf.get("use_rending_dash", True):
-                sks.add("Rending Dash")
-            if rf.get("use_bloodied_blade", True):
-                sks.add("Bloodied Blade")
-            if rf.get("use_sand_scour", True):
-                sks.add("Sand Scour")
-            if rf.get("use_icry", True):
-                sks.add("Infernal Cry")
-            if rf.get("use_blade_conduit", False):
-                sks.add("Blade Conduit")
-            if rf.get("use_sandblast", True):
-                sks.add("Sandblast")
-            if rf.get("use_smark", True):
-                sks.add("Sniper's Mark")
-            for _spn in _sp_p_list:
-                sks.add(_spn)
-            if _clr_p == "eviscerate":
-                sks.add("Eviscerate")
-            elif _clr_p == "blade_plunge":
-                sks.add("Blade Plunge")
-            elif _clr_p == "rain_of_steel":
-                sks.add("Rain of Steel")
-            if rf.get("use_rain_of_steel", False):
-                sks.add("Rain of Steel")
-            if rf.get("use_blood_rage", False):
-                sks.add("Blood Rage")
-            if rf.get("use_slicing_winds", False):
-                sks.add("Slicing Winds")
-            if rf.get("use_echoing_strikes", False):
-                sks.add("Echoing Strikes")
-            if rf.get("use_shock_and_awe", False):
-                sks.add("Shock and Awe")
-            if rf.get("use_ancestral_cry", False):
-                sks.add("Ancestral Cry")
-            if rf.get("use_seething_metal", False):
-                sks.add("Seething Metal")
-            if rf.get("use_ws3_greentusk", False):
-                sks.add("Engage")
-            if rf.get("use_gladiators_prowess", False) and bool(gs_d.get("giants_blood", False)):
-                sks.add("Gladiator's Prowess")
-            return len(sks)
+        _aux_skill_flags: tuple[tuple[str, str, bool], ...] = (
+            ("Rending Dash", "use_rending_dash", True),
+            ("Bloodied Blade", "use_bloodied_blade", True),
+            ("Sand Scour", "use_sand_scour", True),
+            ("Infernal Cry", "use_icry", True),
+            ("Blade Conduit", "use_blade_conduit", False),
+            ("Sandblast", "use_sandblast", True),
+            ("Sniper's Mark", "use_smark", True),
+            ("Rain of Steel", "use_rain_of_steel", False),
+            ("Blood Rage", "use_blood_rage", False),
+            ("Slicing Winds", "use_slicing_winds", False),
+            ("Echoing Strikes", "use_echoing_strikes", False),
+            ("Shock and Awe", "use_shock_and_awe", False),
+            ("Ancestral Cry", "use_ancestral_cry", False),
+            ("Seething Metal", "use_seething_metal", False),
+        )
+
+        # Build the locked core/Spirit/clear-mode skill set and full unique active skill list.
+        _locked_skills: set[str] = {"Worldcutter", "Cyclone", *_sp_p_list}
+        if _clr_p == "eviscerate":
+            _locked_skills.add("Eviscerate")
+        elif _clr_p == "blade_plunge":
+            _locked_skills.add("Blade Plunge")
+        elif _clr_p == "rain_of_steel":
+            _locked_skills.add("Rain of Steel")
+        if rf.get("use_ws3_greentusk", False):
+            _locked_skills.add("Engage")
+        if rf.get("use_gladiators_prowess", False) and bool(gs_d.get("giants_blood", False)):
+            _locked_skills.add("Gladiator's Prowess")
+
+        _active_skills_list: list[str] = list(dict.fromkeys(_locked_skills))
+        for _sk_name, _rf_flag, _default_on in _aux_skill_flags:
+            if bool(rf.get(_rf_flag, _default_on)) and _sk_name not in _active_skills_list:
+                _active_skills_list.append(_sk_name)
 
         _max_slots = GM.BASE_SKILL_GEM_SLOTS + (1 if str(gs_d.get("ring2_mode") or "") == "unset_ring" else 0)
-        if clear_benchmark:
-            # Clear-benchmark candidates prune boss-only skills (Infernal Cry, Sniper's Mark, Sand Scour)
-            # BEFORE clear skills (Rending Dash, Eviscerate, Blood Rage) so 9-slot Clear references keep Rending Dash!
-            _prune_seq: tuple[str, ...] = (
-                "use_seething_metal",
-                "use_slicing_winds",
-                "use_echoing_strikes",
-                "use_shock_and_awe",
-                "use_ancestral_cry",
-                "use_rain_of_steel",
-                "use_bloodied_blade",
-                "use_sandblast",
-                "use_blade_conduit",
-                "use_icry",
-                "use_smark",
-                "use_sand_scour",
-                "use_blood_rage",
-                "use_rending_dash",
+        if len(_active_skills_list) > _max_slots:
+            # Lock essential mode-core rotation skills unless clear-benchmark pruning is requested.
+            if not clear_benchmark:
+                if _clr_p == "eviscerate":
+                    _locked_skills.update({"Infernal Cry", "Sniper's Mark"})
+                    if not rf.get("use_ws3_greentusk", False):
+                        _locked_skills.add("Rending Dash")
+                else:
+                    _locked_skills.update({"Rending Dash", "Sniper's Mark"})
+
+            if skill_prune_eval_fn is not None:
+                _prune_eval = skill_prune_eval_fn
+            else:
+                if clear_benchmark:
+                    # Clear-benchmark candidates value clear skills (Rending Dash, Blood Rage) above boss-only
+                    # skills (Infernal Cry, Sniper's Mark, Sand Scour) so 9-slot Clear references keep Rending Dash.
+                    _base_vals: dict[str, float] = {
+                        "Rending Dash": 140.0,
+                        "Blood Rage": 130.0,
+                        "Sand Scour": 120.0,
+                        "Sniper's Mark": 110.0,
+                        "Infernal Cry": 100.0,
+                        "Blade Conduit": 90.0,
+                        "Sandblast": 80.0,
+                        "Bloodied Blade": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                elif _clr_p == "eviscerate":
+                    _base_vals = {
+                        "Blood Rage": 120.0,
+                        "Sand Scour": 110.0,
+                        "Rending Dash": 100.0,
+                        "Blade Conduit": 90.0,
+                        "Sandblast": 80.0,
+                        "Bloodied Blade": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                else:
+                    _base_vals = {
+                        "Bloodied Blade": 120.0,
+                        "Sandblast": 110.0,
+                        "Infernal Cry": 100.0,
+                        "Sand Scour": 90.0,
+                        "Blade Conduit": 80.0,
+                        "Blood Rage": 70.0,
+                        "Rain of Steel": 60.0,
+                        "Ancestral Cry": 50.0,
+                        "Shock and Awe": 40.0,
+                        "Echoing Strikes": 30.0,
+                        "Slicing Winds": 20.0,
+                        "Seething Metal": 10.0,
+                    }
+                _skill_keep_val: dict[str, float] = {}
+                for _sk_name, _rf_flag, _ in _aux_skill_flags:
+                    _skill_keep_val[_sk_name] = _base_vals.get(_sk_name, 5.0) + (
+                        1000.0 if _rf_flag in _explicit_keep else 0.0
+                    )
+
+                def _prune_eval(
+                    cand_sks: list[str],
+                    _vals: dict[str, float] = _skill_keep_val,
+                ) -> tuple[float, dict[str, object]]:
+                    return sum(_vals.get(sk, 10000.0) for sk in cand_sks), {}
+
+            _locked_active = _locked_skills & set(_active_skills_list)
+            _kept_skills, _, _ = core_skill_search.prune_skill_bar_by_value(
+                _active_skills_list,
+                _prune_eval,
+                max_slots=max(_max_slots, len(_locked_active)),
+                locked_skills=_locked_active,
             )
-        else:
-            _prune_seq = (
-                (
-                    "use_seething_metal",
-                    "use_slicing_winds",
-                    "use_echoing_strikes",
-                    "use_shock_and_awe",
-                    "use_ancestral_cry",
-                    "use_rain_of_steel",
-                    "use_bloodied_blade",
-                    "use_sandblast",
-                    "use_blade_conduit",
-                    *(("use_rending_dash",) if rf.get("use_ws3_greentusk", False) else ()),
-                    "use_sand_scour",
-                    "use_blood_rage",
-                )
-                if _clr_p == "eviscerate"
-                else (
-                    "use_seething_metal",
-                    "use_slicing_winds",
-                    "use_echoing_strikes",
-                    "use_shock_and_awe",
-                    "use_ancestral_cry",
-                    "use_rain_of_steel",
-                    "use_blood_rage",
-                    "use_blade_conduit",
-                    "use_sand_scour",
-                    "use_icry",
-                    "use_sandblast",
-                    "use_bloodied_blade",
-                )
-            )
-        # First drop non-explicitly-requested optional skills, then any remaining auxiliary skills if still > cap
-        for _pass_idx in (0, 1):
-            for _pf in _prune_seq:
-                if _count_payload_slots() <= _max_slots:
-                    break
-                if _pass_idx == 0 and _pf in _explicit_keep:
-                    continue
-                if _pf == "use_rending_dash":
-                    if rf.get("use_rending_dash", True):
-                        rf["use_rending_dash"] = False
-                elif bool(rf.get(_pf, False)):
-                    rf[_pf] = False
-                    if _pf == "use_bloodied_blade" and rf.get("map_stance_mode") == "blood":
-                        rf["map_stance_mode"] = "sand" if rf.get("use_sand_scour", True) else "none"
-                    elif _pf == "use_sand_scour" and rf.get("map_stance_mode") == "sand":
-                        rf["map_stance_mode"] = "blood" if rf.get("use_bloodied_blade", True) else "none"
+            _kept_set = set(_kept_skills)
+            for _sk_name, _rf_flag, _default_on in _aux_skill_flags:
+                if _sk_name not in _kept_set and bool(rf.get(_rf_flag, _default_on)):
+                    rf[_rf_flag] = False
+            if rf.get("map_stance_mode") == "blood" and not rf.get("use_bloodied_blade", True):
+                rf["map_stance_mode"] = "sand" if rf.get("use_sand_scour", True) else "none"
+            if rf.get("map_stance_mode") == "sand" and not rf.get("use_sand_scour", True):
+                rf["map_stance_mode"] = "blood" if rf.get("use_bloodied_blade", True) else "none"
         p["map_stance_mode"] = str(rf.get("map_stance_mode", p.get("map_stance_mode", "none")))
     ma_d["rotation_flags"] = rf
     p["manual_actions"] = ma_d
@@ -22928,31 +22944,69 @@ def refine_final_clusters_and_stubs(
                 flush=True,
             )
 
-        # PASS 2: Decoupled rare gear attribute suffixes & amulet implicit polish
+        # PASS 2: Decoupled rare gear attribute suffixes & amulet implicit polish via `core.exact_polish`
         gs_cur = dict(row.get("gear_spec") or {})
-        attr_trial_specs: list[tuple[str, dict]] = []
+        disc_init: dict[str, object] = {"gear_attr_suffix": str(gs_cur.get("gear_attr_suffix") or "")}
+        disc_domains: dict[str, list[object]] = {"gear_attr_suffix": list(MAA_COMBINED_GEAR_ATTR_PROFILES)}
         if str(gs_cur.get("amulet_mode") or "") == "rare_melee_crit":
-            for ab_cand in GA.ATTRIBUTE_AMULET_BASE_NAMES:
-                if ab_cand != str(gs_cur.get("amulet_base") or ""):
-                    attr_trial_specs.append((f"amulet_base:{ab_cand}", {**gs_cur, "amulet_base": ab_cand}))
-        for gas_cand in MAA_COMBINED_GEAR_ATTR_PROFILES:
-            if gas_cand != str(gs_cur.get("gear_attr_suffix") or ""):
-                attr_trial_specs.append((f"gear_attr:{gas_cand or 'none'}", {**gs_cur, "gear_attr_suffix": gas_cand}))
-        best_gas: tuple[float, dict, str] | None = None
-        for gas_lbl, gs_try in attr_trial_specs:
-            trial_g = dict(row, gear_spec=gs_try, travel_allocs=None)
+            disc_init["amulet_base"] = str(gs_cur.get("amulet_base") or "")
+            disc_domains["amulet_base"] = list(GA.ATTRIBUTE_AMULET_BASE_NAMES)
+        _p2_nodes = sorted({str(n) for n in (row.get("alloc_nodes") or ())} - {root}, key=int)
+        _p2_ws1 = sorted({str(n) for n in (row.get("weapon_set_1_nodes") or ())} - {root}, key=int)
+        _p2_ws2 = sorted({str(n) for n in (row.get("weapon_set_2_nodes") or ())} - {root}, key=int)
+        _p2_cache: dict[tuple[tuple[str, object], ...], tuple[float, dict[str, object]] | None] = {
+            tuple(sorted(disc_init.items())): (float(sc0), {"row": row, "gear_spec": gs_cur})
+        }
+
+        def _eval_disc_p2(
+            _nodes: list[str],
+            _w1: list[str],
+            _w2: list[str],
+            _bars: dict[str, tuple[str, ...]],
+            disc: dict[str, object],
+            _t: str = t,
+            _row: dict = row,
+            _gs_base: dict = gs_cur,
+            _cache: dict[tuple[tuple[str, object], ...], tuple[float, dict[str, object]] | None] = _p2_cache,
+        ) -> tuple[float, dict[str, object]] | None:
+            dk = tuple(sorted(disc.items()))
+            if dk in _cache:
+                return _cache[dk]
+            gs_try = {**_gs_base, **disc}
+            trial_g = dict(_row, gear_spec=gs_try, travel_allocs=None)
             try:
-                r_g, _, its_g, _, _ = _replay_tier(t, trial_g)
+                r_g, _, its_g, _, _ = _replay_tier(_t, trial_g)
             except (ValueError, AssertionError, RuntimeError):
-                continue
+                _cache[dk] = None
+                return None
             ok_g, sc_g = _score_row(r_g)
             if not ok_g or not _validate_stage_legal(r_g, its_g):
-                continue
-            if sc_g > sc0 + 1e-4 and (best_gas is None or sc_g > best_gas[0]):
-                merged_g = {**row, **r_g, "gear_spec": gs_try}
-                best_gas = (sc_g, merged_g, gas_lbl)
-        if best_gas is not None:
-            sc_g, row_g, gas_lbl = best_gas
+                _cache[dk] = None
+                return None
+            res_p2 = (float(sc_g), {"row": {**_row, **r_g, "gear_spec": gs_try}, "gear_spec": gs_try})
+            _cache[dk] = res_p2
+            return res_p2
+
+        p2_res = core_exact_polish.polish_stage_to_fixed_point(
+            _p2_nodes,
+            {},
+            tg,
+            root,
+            _eval_disc_p2,
+            initial_ws1=_p2_ws1,
+            initial_ws2=_p2_ws2,
+            initial_discrete=disc_init,
+            discrete_domains=disc_domains,
+            required_nodes=_p2_nodes,
+            enable_ws_split=False,
+            max_cycles=2,
+            tol=1e-4,
+        )
+        if p2_res.score > sc0 + 1e-4 and isinstance(p2_res.meta.get("row"), dict):
+            sc_g = float(p2_res.score)
+            row_g = p2_res.meta["row"]
+            changed_disc = {k: v for k, v in p2_res.discrete_choices.items() if v != disc_init.get(k)}
+            gas_lbl = ", ".join(f"{k}:{v or 'none'}" for k, v in sorted(changed_disc.items()))
             old_se = copy.deepcopy(row.get("search_evidence") or se)
             met_g = extract_maa_fun_comfort_metrics(row_g, t)
             old_se["fun_comfort_score"] = fc.compute_fun_comfort_score(met_g, ref_obj)
@@ -24158,6 +24212,162 @@ def converge_maa_endgame_trees_exact(
     return stats_out
 
 
+def audit_maa_stage_local_optimality(
+    tier: str,
+    row: Mapping[str, object],
+    *,
+    tg: v4.TreeGraph | None = None,
+    root: str = "50986",
+    discrete_domains: Mapping[str, Sequence[object]] | None = None,
+    impale_max_states: int = 160,
+    tol: float = 1e-5,
+) -> core_exact_polish.StageOptimalityAudit:
+    """Independent exhaustive local-optimality audit for one MAA stage via `core.exact_polish.audit_stage_optimality`.
+
+    Audits 100% of legal 1-for-1 (including articulation-reconnecting bridge) passive swaps when unsplit,
+    plus discrete slot choices (default: decoupled rare `gear_attr_suffix` and `amulet_base` when rare amulet),
+    enforcing survivability, sustain, Spirit, Skill Gem Slots, budget, and stage legality gates.
+    """
+    from sebbuild_poe2.maa_sword import builder as B
+
+    t = str(tier).strip().lower()
+    stage_by_tier = {"early": 7, "mid": 8, "late": 9, "chase": 10}
+    tg_use = tg if tg is not None else v4.TreeGraph("Duelist", roots=[root])
+    row_base = copy.deepcopy(dict(row))
+    gs_base = dict(row_base.get("gear_spec") or {})
+    se = row_base.get("search_evidence") or {}
+    ref_m = se.get("damage_optimum_ref") if isinstance(se, Mapping) else None
+    use_fc = t in ("late", "chase") and isinstance(ref_m, dict)
+    ref_obj: fc.DamageOptimumRef | None = None
+    if use_fc and isinstance(ref_m, dict):
+        ref_obj = fc.DamageOptimumRef(
+            stage=t,
+            boss_dps=float(ref_m["opt_boss_std"]),
+            clear_dps=float(ref_m["opt_clear"]),
+            expedition_clear_dps=float(ref_m.get("opt_expedition_clear") or ref_m["opt_clear"]),
+            boss_metric=str(ref_m.get("boss_metric", "eff_dps_32m")),
+            clear_metric=str(ref_m.get("clear_metric", "clear_dps")),
+            expedition_clear_metric=str(ref_m.get("expedition_clear_metric", "expedition_clear_dps")),
+            threshold_frac=float(ref_m.get("threshold_frac", fc.MIN_DAMAGE_FLOOR_FRAC)),
+        )
+
+    disc_init: dict[str, object] = {"gear_attr_suffix": str(gs_base.get("gear_attr_suffix") or "")}
+    default_domains: dict[str, Sequence[object]] = {"gear_attr_suffix": list(MAA_COMBINED_GEAR_ATTR_PROFILES)}
+    if str(gs_base.get("amulet_mode") or "") == "rare_melee_crit":
+        disc_init["amulet_base"] = str(gs_base.get("amulet_base") or "")
+        default_domains["amulet_base"] = list(GA.ATTRIBUTE_AMULET_BASE_NAMES)
+    domains_use = dict(default_domains if discrete_domains is None else discrete_domains)
+    for k_d in domains_use:
+        if k_d not in disc_init:
+            disc_init[k_d] = row_base.get(k_d, gs_base.get(k_d))
+
+    base_nodes = sorted({str(n) for n in (row_base.get("alloc_nodes") or ())} - {root}, key=int)
+    ws1_nodes = sorted({str(n) for n in (row_base.get("weapon_set_1_nodes") or ())} - {root}, key=int)
+    ws2_nodes = sorted({str(n) for n in (row_base.get("weapon_set_2_nodes") or ())} - {root}, key=int)
+    jwl_all = {nid for nid, nd in tg_use.eff_nodes.items() if nd.get("isJewelSocket")}
+    req_nodes = (set(base_nodes) & jwl_all) | {n for n in base_nodes if tg_use.eff_nodes.get(n, {}).get("isKeystone")}
+    disc_nodes = {str(n) for n in (row_base.get("disconnected_nodes") or ())}
+    forb_nodes = set(core_scoring.BANNED_PLAYFEEL_KEYSTONES) | disc_nodes
+
+    def _eval_audit(
+        nodes_l: list[str],
+        w1_l: list[str],
+        w2_l: list[str],
+        _bars: dict[str, tuple[str, ...]],
+        disc: dict[str, object],
+    ) -> tuple[float, dict[str, object]] | None:
+        trial = copy.deepcopy(row_base)
+        trial["alloc_nodes"] = sorted({str(n) for n in nodes_l} - {root}, key=int)
+        if w1_l:
+            trial["weapon_set_1_nodes"] = list(w1_l)
+        if w2_l:
+            trial["weapon_set_2_nodes"] = list(w2_l)
+        gs_t = dict(gs_base)
+        changed_disc = False
+        for k_d, v_d in disc.items():
+            if k_d == "anoint_name":
+                if str(v_d or "") != str(row_base.get("anoint_name") or ""):
+                    trial["anoint_name"] = str(v_d or "")
+                    trial.pop("anoint_node", None)
+                    changed_disc = True
+            else:
+                if v_d != gs_base.get(k_d):
+                    gs_t[k_d] = v_d
+                    changed_disc = True
+        trial["gear_spec"] = gs_t
+        if changed_disc or set(trial["alloc_nodes"]) != set(base_nodes):
+            trial["travel_allocs"] = None
+        try:
+            r_sim, _, its_sim, _, _ = _replay_tier(t, trial, impale_max_states=impale_max_states, stress=False)
+        except (ValueError, AssertionError, RuntimeError):
+            return None
+        if not meets_all_tier_gates(r_sim, t, use_search_margin=False):
+            return None
+        if not (r_sim.get("offense") or {}).get("sustain_detail", {}).get("sustain_ok", False):
+            return None
+        if not (r_sim.get("clearing") or {}).get("clear_sustain_ok", False):
+            return None
+        if int((r_sim.get("spirit") or {}).get("used", 999)) > int((r_sim.get("spirit") or {}).get("total", 0)):
+            return None
+        if not bool((r_sim.get("skill_gem_slots") or {}).get("legal", True)):
+            return None
+        try:
+            extra_slots = sum(
+                1 for it in its_sim if str(getattr(it, "base_name", "") or "").strip().lower() == "unset ring"
+            )
+            no_res = frozenset(B._granted_no_res_skill_levels(its_sim).keys())
+            at_s = r_sim["attributes"]
+            B.assert_stage_legal(
+                stage_by_tier[t],
+                B.stage_skill_bar(stage_by_tier[t], r_sim),
+                r_sim["char_lv"],
+                at_s["str"],
+                at_s["dex"],
+                at_s["int"],
+                5,
+                r_sim["spirit"]["total"],
+                no_reservation_skills=no_res,
+                extra_skill_slots=extra_slots,
+            )
+            if MAA_WHOLE_BUILD_KNOWN_SUBTOTAL_CAPS_DIV.get(t) is not None:
+                _led_a = build_maa_whole_build_cost_ledger(
+                    t,
+                    r_sim,
+                    its_sim,
+                    (r_sim.get("gear_spec") or {}).get("special_variants", ()),
+                    anoint_name=str(r_sim.get("anoint_name") or ""),
+                )
+                if not _led_a["within_known_budget_gate"]:
+                    return None
+        except (AssertionError, ValueError, RuntimeError):
+            return None
+        if use_fc and ref_obj is not None:
+            bd = fc.compute_fun_comfort_score(extract_maa_fun_comfort_metrics(r_sim, t), ref_obj)
+            if float(bd["passes_floor"]) < 0.5 or float(bd["passes_fun_gate"]) < 0.5:
+                return None
+            return float(bd["total"]), {"row": r_sim}
+        return float(_maa_loadout_objective(r_sim)), {"row": r_sim}
+
+    n_socks = len(set(base_nodes) & jwl_all)
+    return core_exact_polish.audit_stage_optimality(
+        f"maa_{t}",
+        base_nodes,
+        {},
+        tg_use,
+        root,
+        _eval_audit,
+        ws1_nodes=ws1_nodes,
+        ws2_nodes=ws2_nodes,
+        discrete_choices=disc_init,
+        discrete_domains=domains_use,
+        required_nodes=req_nodes,
+        forbidden_nodes=forb_nodes,
+        max_sockets=n_socks,
+        min_sockets=n_socks,
+        tol=tol,
+    )
+
+
 def refine_final_1gem_supports(
     synced: dict[str, dict],
     *,
@@ -24314,12 +24524,14 @@ def refine_final_1gem_supports(
                         forb_sk.update({"Fan The Flames I", "Fan The Flames II"})
                         if any(g in ("Fan The Flames I", "Fan The Flames II") for g in init_bar):
                             init_bar = tuple(g for g in init_bar if g not in ("Fan The Flames I", "Fan The Flames II"))
-                    cand_pool = core_sup_search.legal_support_pool_for_skill(
+                    cand_pool = core_skill_search.datamined_legal_supports(
                         sk,
-                        raw_pool,
+                        char_lv=int(cur.get("char_lv") or M.TIER_LEVELS[t.capitalize()]),
+                        max_support_tier=5,
+                        allow_lineage=allow_lineage,
+                        candidate_pool=raw_pool,
                         other_skills_supports=other_bars,
                         forbidden_supports=forb_sk,
-                        allow_lineage=allow_lineage,
                     )
                     locked_sk: tuple[str, ...] = ()
                     if sk == "Engage" and "Rapid Attacks II" in init_bar:

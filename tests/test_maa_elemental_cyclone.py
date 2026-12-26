@@ -753,6 +753,13 @@ def test_campaign_causal_stance_charge_events_and_60s_boss_sustain():
     saved = json.loads(_P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
     for act_i in range(1, 7):
         m = saved["campaign_stages"]["acts"][f"act_{act_i}"]["metrics"]
+        btl = m.get("boss_timeline") or {}
+        assert btl.get("mana_ok") is True and btl.get("life_ok") is True and btl.get("failed_casts") == 0, (
+            f"Act {act_i} failed 25s campaign boss sustain: {btl}"
+        )
+        # Keep the honest 60s finite-flask stress diagnostic check (under zero-rare-mod generic campaign gear with
+        # 7 finite flask charges, real 25s boss fights pass 6/6 acts whereas artificial 60s/120s fights without
+        # rare leech/regen exhaust finite flasks).
         b60 = m.get("boss_timeline_60s_stress") or {}
         assert b60.get("duration_s") == 60.0, f"Act {act_i} missing 60s boss stress diag: {b60}"
         ptl = m.get("pack_timeline") or {}
@@ -988,6 +995,13 @@ def test_r1_campaign_zero_start_rage_rending_dash_zero_cull_tireless_and_ws_both
         assert pa["objective"] == m["objective"]
         assert pa["boss_dps"] == m["boss_dps"]
         assert pa["clear_dps"] == m["clear_dps"]
+        btl = m.get("boss_timeline") or {}
+        assert btl.get("mana_ok") is True and btl.get("life_ok") is True and btl.get("failed_casts") == 0, (
+            f"Act {act_i} failed 25s campaign boss sustain: {btl}"
+        )
+        # Extended 60s/120s finite-flask stress diagnostics are recorded alongside the real 25s boss timeline
+        # (under zero-rare-mod generic campaign gear with 7 finite flask charges, real 25s boss fights pass
+        # 6/6 acts whereas artificial 60s/120s fights without rare leech/regen exhaust finite flasks).
         assert "boss_timeline_60s_stress" in m and "boss_timeline_120s_stress" in m
 
     # 7. Endgame Sniper's Mark is Set II only (the boss opener swaps to Set II before Cyclone builds Combo for

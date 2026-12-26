@@ -1,19 +1,12 @@
 {
   "name": "萬兵之主雙手劍 第 3 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/330e8",
+  "link": "https://poe.ninja/poe2/pob/33176",
   "description": "<rgb(255, 220, 110)>{任務：}增加 25% 暈眩門檻\n<rgb(255, 105, 105)>{清怪：}風切突刺 → 旋風斬（有狂怒球開浴血血波，沒球直接轉）\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 裂地刺穿；滿 100 榮耀放戰爭之旗\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}裂地刺穿、煉獄戰吼、穿刺突襲｜<rgb(170, 205, 235)>{I+II：}旋風斬、浴血之刃、鮮血之捷、戰爭之旗、狙擊者印記\n<orange>{注意：}轉旋風斬前務必備好物理吸魔戒；二昇選「競技場之血」",
   "ascendancy": "Duelist1",
   "passives": [
     {
       "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack21",
       "level_interval": [
         1,
         100
@@ -71,6 +64,20 @@
       ]
     },
     {
+      "id": "being_surrounded6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "being_surrounded5",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "projectiles21_",
       "level_interval": [
         1,
@@ -107,13 +114,6 @@
       ]
     },
     {
-      "id": "attack38_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength27",
       "level_interval": [
         1,
@@ -129,13 +129,6 @@
       ]
     },
     {
-      "id": "armour_break29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength86",
       "level_interval": [
         1,
@@ -145,6 +138,13 @@
     },
     {
       "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "being_surrounded10",
       "level_interval": [
         1,
         100
@@ -232,13 +232,6 @@
       ]
     },
     {
-      "id": "area_attacks15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attributes44",
       "level_interval": [
         1,
@@ -248,6 +241,13 @@
     },
     {
       "id": "area_attacks16_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed29",
       "level_interval": [
         1,
         100
@@ -292,13 +292,6 @@
     },
     {
       "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "warcries4",
       "level_interval": [
         1,
         100
@@ -357,14 +350,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "strength83",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "選擇力量（+5 力量）"
-    },
-    {
       "id": "strength24_",
       "level_interval": [
         1,
@@ -395,6 +380,13 @@
       ]
     },
     {
+      "id": "being_surrounded7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee54",
       "level_interval": [
         1,
@@ -410,6 +402,13 @@
     },
     {
       "id": "projectiles18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed28",
       "level_interval": [
         1,
         100
@@ -494,7 +493,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemImpalingBladeTwo",
+          "id": "Metadata/Items/Gems/SupportGemCloseCombat",
           "level_interval": [
             1,
             100

@@ -1,7 +1,7 @@
 {
   "name": "Act 1 - Acolyte of Chayula Dagger",
   "author": "PoE2 1.0 Acolyte of Chayula Dagger v10.0.0 10-Stage Pack",
-  "link": "https://poe.ninja/poe2/pob/330e7",
+  "link": "https://poe.ninja/poe2/pob/33114",
   "description": "<rgb(110, 195, 255)>{Clear:} Dagger Stab Lv1-5, Blade of Night Lv6+; finish rares with Shadow Assault\n<orange>{Boss:} Shroud -> (Ethereal Knives optional) -> Shadow Assault (Lv14+)\n<rgb(255, 130, 90)>{Caution:} Keep Shroud at Lv1 (leveling spikes Mana cost without adding stealth damage)",
   "ascendancy": "Monk3",
   "passives": [
@@ -78,13 +78,6 @@
       ]
     },
     {
-      "id": "attack45",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack41__",
       "level_interval": [
         1,
@@ -106,6 +99,13 @@
       ]
     },
     {
+      "id": "mana_regeneration10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -120,7 +120,7 @@
       ]
     },
     {
-      "id": "attack43",
+      "id": "mana_regeneration12",
       "level_interval": [
         1,
         100

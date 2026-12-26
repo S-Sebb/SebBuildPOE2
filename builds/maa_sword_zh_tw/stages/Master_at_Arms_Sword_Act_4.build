@@ -1,19 +1,12 @@
 {
   "name": "萬兵之主雙手劍 第 4 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/330e8",
-  "description": "<rgb(255, 220, 110)>{任務：}+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%｜+5% 火焰、冰冷、閃電抗性｜增加 30% 藥劑的生命恢復\n<rgb(255, 105, 105)>{清怪：}風切突刺 → 按住旋風斬清圖\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、鮮血之捷、耗損\n<orange>{注意：}章節天切不需連擊；蓄力遇致命招立刻翻滾取消，進第四章補抗性與高物傷劍",
+  "link": "https://poe.ninja/poe2/pob/33176",
+  "description": "<rgb(255, 220, 110)>{任務：}+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%｜+5% 火焰、冰冷、閃電抗性｜增加 30% 藥劑的生命恢復\n<rgb(255, 105, 105)>{清怪：}按住旋風斬清圖（風切突刺趕路／切回套裝 I）\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、鮮血之捷、耗損\n<orange>{注意：}章節天切不需連擊；蓄力遇致命招立刻翻滾取消，進第四章補抗性與高物傷劍",
   "ascendancy": "Duelist1",
   "passives": [
     {
       "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack21",
       "level_interval": [
         1,
         100
@@ -72,13 +65,6 @@
       "additional_text": "選擇力量（+5 力量）"
     },
     {
-      "id": "warcries14_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "marauder_brute_notable2",
       "level_interval": [
         1,
@@ -105,6 +91,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot1986",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{珠寶：}稀有紅寶石珠寶（紅寶石）\n劍類傷害提高 10%"
     },
     {
       "id": "projectiles21_",
@@ -137,13 +131,6 @@
     },
     {
       "id": "two_handed7",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack38_",
       "level_interval": [
         1,
         100
@@ -188,6 +175,13 @@
     },
     {
       "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed35",
       "level_interval": [
         1,
         100
@@ -304,6 +298,13 @@
       ]
     },
     {
+      "id": "attack_speed29",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "strength39_",
       "level_interval": [
         1,
@@ -313,6 +314,13 @@
     },
     {
       "id": "attack_speed38",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_break37",
       "level_interval": [
         1,
         100
@@ -363,13 +371,6 @@
     },
     {
       "id": "two_handed14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "warcries4",
       "level_interval": [
         1,
         100
@@ -464,7 +465,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist_mercenary_notable1",
@@ -618,6 +619,13 @@
       "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(170, 205, 235)>{主要清怪：}刷圖按住旋轉清怪。",
       "support_skills": [
         {
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
           "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
@@ -626,13 +634,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
             1,
             100
@@ -675,6 +676,13 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMaim",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
@@ -695,13 +703,6 @@
         },
         {
           "id": "Metadata/Items/Gem/SupportGemRagingCry",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gem/SupportGemTireless",
           "level_interval": [
             1,
             100

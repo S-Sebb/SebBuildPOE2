@@ -83,7 +83,7 @@ _FORBIDDEN_GENERIC_RARE_ALL_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("attribute", re.compile(r"\bto\s+(?:strength|dexterity|intelligence|all\s+attributes)\b", re.IGNORECASE)),
     ("resistance", re.compile(r"\bto\s+(?:fire|cold|lightning|chaos|all\s+elemental)\s+resistance", re.IGNORECASE)),
     ("mana_regen", re.compile(r"\bmana\s+regeneration\b", re.IGNORECASE)),
-    ("leech", re.compile(r"\bleech\b.*\bas\s+(?:life|mana)\b", re.IGNORECASE)),
+    ("leech", re.compile(r"\bleech(?:es)?\b.*\bas\s+(?:life|mana)\b", re.IGNORECASE)),
     ("mana_on_kill", re.compile(r"\bmana\s+per\s+enemy\s+killed\b", re.IGNORECASE)),
     ("skill_level", re.compile(r"\bto\s+level\s+of\s+all\b", re.IGNORECASE)),
     ("crit", re.compile(r"\bcritical\s+(?:hit\s+chance|damage\s+bonus)\b", re.IGNORECASE)),
@@ -95,6 +95,30 @@ _FORBIDDEN_GENERIC_RARE_ALL_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
 _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("flat_attack_damage", re.compile(r"\badds\b.*\bdamage\s+to\s+attacks\b", re.IGNORECASE)),
 )
+#: Strict survival allowlist for NON-weapon explicit lines in Campaign / Early / Mid
+#: (Life, Mana, Energy Shield, Armour, Evasion, Life Regen; Movement Speed allowed on Boots only).
+_ALLOWED_GENERIC_RARE_NON_WEAPON_RE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\+?\d+(?:\.\d+)?\s+to\s+maximum\s+(?:life|mana|energy\s+shield)$", re.IGNORECASE),
+    re.compile(r"^\+?\d+(?:\.\d+)?\s+to\s+(?:armour|evasion(?:\s+rating)?)$", re.IGNORECASE),
+    re.compile(
+        r"^\d+(?:\.\d+)?%\s+increased\s+(?:maximum\s+(?:life|mana|energy\s+shield)|"
+        r"(?:armour|evasion(?:\s+rating)?|energy\s+shield)"
+        r"(?:\s*(?:,|and)\s*(?:armour|evasion(?:\s+rating)?|energy\s+shield))*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\d+(?:\.\d+)?\s+life\s+regeneration\s+per\s+second$", re.IGNORECASE),
+)
+_ALLOWED_GENERIC_RARE_BOOTS_MS_RE = re.compile(r"^\d+(?:\.\d+)?%\s+increased\s+movement\s+speed$", re.IGNORECASE)
+#: Strict generic damage allowlist for WEAPON explicit lines in Campaign / Early / Mid
+#: (local % increased Physical Damage and local flat Physical / Fire / Cold / Lightning Damage only).
+_ALLOWED_GENERIC_RARE_WEAPON_RE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\d+(?:\.\d+)?%\s+increased\s+physical\s+damage$", re.IGNORECASE),
+    re.compile(
+        r"^adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:physical|fire|cold|lightning)\s+damage$",
+        re.IGNORECASE,
+    ),
+)
+_BOOTS_SLOTS: frozenset[str] = frozenset({"Boots", "Boots1", "Boots2"})
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _RANGE_RE = re.compile(r"\((\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)\)")
 
@@ -460,16 +484,35 @@ def validate_rare_item_policy(
                     )
 
     if t in GENERIC_ONLY_RARE_TIERS:
-        for ln in explicit_lines:
-            for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:
-                if pat.search(ln):
-                    errors.append(f"{item_name} ({slot}): forbidden build-specific rare mod ({tag}) in {t}: {ln!r}")
-            if not is_weapon:
-                for tag, pat in _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE:
+        is_boots = str(slot) in _BOOTS_SLOTS
+        for raw_ln in explicit_lines:
+            for sub_ln in str(raw_ln).splitlines():
+                ln = sub_ln.strip()
+                if not ln:
+                    continue
+                matched_forbidden = False
+                for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:
                     if pat.search(ln):
-                        errors.append(
-                            f"{item_name} ({slot}): forbidden non-weapon offensive rare mod ({tag}) in {t}: {ln!r}"
-                        )
+                        errors.append(f"{item_name} ({slot}): forbidden build-specific rare mod ({tag}) in {t}: {ln!r}")
+                        matched_forbidden = True
+                if not is_weapon:
+                    for tag, pat in _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE:
+                        if pat.search(ln):
+                            errors.append(
+                                f"{item_name} ({slot}): forbidden non-weapon offensive rare mod ({tag}) in {t}: {ln!r}"
+                            )
+                            matched_forbidden = True
+                if matched_forbidden:
+                    continue
+                if is_weapon:
+                    if not any(pat.match(ln) for pat in _ALLOWED_GENERIC_RARE_WEAPON_RE):
+                        errors.append(f"{item_name} ({slot}): non-generic weapon rare mod disallowed in {t}: {ln!r}")
+                else:
+                    allowed = any(pat.match(ln) for pat in _ALLOWED_GENERIC_RARE_NON_WEAPON_RE) or (
+                        is_boots and _ALLOWED_GENERIC_RARE_BOOTS_MS_RE.match(ln) is not None
+                    )
+                    if not allowed:
+                        errors.append(f"{item_name} ({slot}): non-survival rare mod disallowed in {t}: {ln!r}")
     return errors
 
 

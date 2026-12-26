@@ -1,19 +1,12 @@
 {
   "name": "萬兵之主雙手劍 第 6 章",
   "author": "流亡黯道 2 1.0 萬兵之主雙手劍 v9.0.0 十階段流派包",
-  "link": "https://poe.ninja/poe2/pob/330e8",
-  "description": "<rgb(255, 105, 105)>{清怪：}風切突刺 → 按住旋風斬清圖\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 蓄滿滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、鮮血之捷、狂戰、耗損\n<orange>{注意：}進終局前補齊三抗與高物傷雙手劍；天切蓄力遇大招先翻滾取消",
+  "link": "https://poe.ninja/poe2/pob/33176",
+  "description": "<rgb(255, 105, 105)>{清怪：}按住旋風斬清圖（風切突刺趕路／切回套裝 I）\n<rgb(105, 220, 135)>{打王：}煉獄戰吼 → 蓄滿滅世天切\n<rgb(255, 105, 105)>{套裝 I：}風切突刺｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、煉獄戰吼｜<rgb(170, 205, 235)>{I+II：}旋風斬、鮮血之捷、耗損、鋸齒刀鋒\n<orange>{注意：}進終局前補齊三抗與高物傷雙手劍；天切蓄力遇大招先翻滾取消",
   "ascendancy": "Duelist1",
   "passives": [
     {
       "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack21",
       "level_interval": [
         1,
         100
@@ -48,6 +41,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks17",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（旋風斬與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "marauder_brute_notable1",
@@ -87,13 +89,6 @@
     },
     {
       "id": "two_handed17",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "area_attacks11",
       "level_interval": [
         1,
         100
@@ -165,13 +160,6 @@
       ]
     },
     {
-      "id": "attack38_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength27",
       "level_interval": [
         1,
@@ -180,11 +168,34 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
+      "id": "stun_threshold7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "melee56",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "ranged25",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "area_attacks30",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1,
+      "additional_text": "<rgb(255, 105, 105)>{【套裝 I】清怪天賦（旋風斬與風切突刺）：}使用套裝 I 天賦點配置。"
     },
     {
       "id": "all_attributes3",
@@ -216,13 +227,6 @@
       ]
     },
     {
-      "id": "armour_and_evasion21",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "armour_break29",
       "level_interval": [
         1,
@@ -239,6 +243,13 @@
     },
     {
       "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed35",
       "level_interval": [
         1,
         100
@@ -287,13 +298,6 @@
         100
       ],
       "additional_text": "選擇智慧（+5 智慧）"
-    },
-    {
-      "id": "armour_and_evasion22",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "strength76",
@@ -363,6 +367,13 @@
     },
     {
       "id": "area_attacks16_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed29",
       "level_interval": [
         1,
         100
@@ -508,13 +519,6 @@
       "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
-      "id": "evasion38_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "two_handed20",
       "level_interval": [
         1,
@@ -535,6 +539,15 @@
         100
       ],
       "additional_text": "選擇敏捷（+5 敏捷）"
+    },
+    {
+      "id": "armour_and_evasion13",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "strength83",
@@ -573,7 +586,7 @@
         1,
         100
       ],
-      "additional_text": "選擇力量（+5 力量）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "duelist_mercenary_notable1",
@@ -581,6 +594,15 @@
         1,
         100
       ]
+    },
+    {
+      "id": "all_attributes6",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "<rgb(105, 220, 135)>{【套裝 II】王戰天賦：}使用套裝 II 天賦點配置。"
     },
     {
       "id": "attack_speed41",
@@ -625,14 +647,14 @@
       ]
     },
     {
-      "id": "armour_and_evasion46",
+      "id": "attack_speed28",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_speed28",
+      "id": "stun_threshold11",
       "level_interval": [
         1,
         100
@@ -644,7 +666,7 @@
         1,
         100
       ],
-      "additional_text": "選擇敏捷（+5 敏捷）"
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "ranged24",
@@ -748,7 +770,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "id": "Metadata/Items/Gem/SupportGemHeft",
           "level_interval": [
             1,
             100
@@ -762,7 +784,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemRageforgedTwo",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             1,
             100
@@ -923,12 +945,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemBerserk",
+      "id": "Metadata/Items/Gem/SkillGemAttrition",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}強化盛怒增傷。<orange>{注意：}未流失盛怒時每層盛怒每秒流失 0.1% 生命。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{40 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
@@ -940,12 +962,12 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "id": "Metadata/Items/Gems/SkillGemJaggedEdge",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}對稀有／傳奇隨時間累加擊中傷害，長戰斬殺。",
+      "additional_text": "<rgb(170, 205, 235)>{【兩套】}<rgb(255, 220, 110)>{30 精魂：}拔穿刺時覆蓋武器碎片，加近戰物理傷害。",
       "support_skills": []
     }
   ],

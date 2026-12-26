@@ -589,7 +589,7 @@ Act 1 Simple Dagger
 Simple Dagger
 Item Level: 15
 Implicits: 0
-55% increased Physical Damage
+57% increased Physical Damage
 Adds 5 to 9 Physical Damage
 </Item>
     <Item id="2">
@@ -598,7 +598,7 @@ Act 1 Simple Dagger
 Simple Dagger
 Item Level: 15
 Implicits: 0
-55% increased Physical Damage
+57% increased Physical Damage
 Adds 5 to 9 Physical Damage
 </Item>
     <Item id="3">
@@ -607,8 +607,8 @@ Act 1 Leveling Garb
 Waxed Jacket
 Item Level: 15
 Implicits: 0
-25% increased Evasion and Energy Shield
-+28 to maximum Life
+20% increased Evasion and Energy Shield
++24 to maximum Life
 </Item>
     <Item id="4">
 Rarity: RARE
@@ -617,7 +617,7 @@ Face Mask
 Item Level: 15
 Implicits: 0
 20% increased Evasion and Energy Shield
-+22 to maximum Life
++24 to maximum Life
 </Item>
     <Item id="5">
 Rarity: RARE
@@ -625,8 +625,8 @@ Act 1 Leveling Wraps
 Gauze Wraps
 Item Level: 15
 Implicits: 0
-15% increased Evasion and Energy Shield
-+18 to maximum Life
+20% increased Evasion and Energy Shield
++24 to maximum Life
 </Item>
     <Item id="6">
 Rarity: RARE
@@ -635,8 +635,8 @@ Frayed Shoes
 Item Level: 15
 Implicits: 0
 10% increased Movement Speed
-15% increased Evasion and Energy Shield
-+18 to maximum Life
+20% increased Evasion and Energy Shield
++24 to maximum Life
 </Item>
     <Item id="7">
 Rarity: RARE
@@ -646,7 +646,7 @@ Item Level: 15
 Implicits: 1
 25% increased Mana Regeneration Rate
 +24 to maximum Life
-+26 to maximum Mana
++19 to maximum Mana
 </Item>
     <Item id="8">
 Rarity: RARE
@@ -655,8 +655,8 @@ Ruby Ring
 Item Level: 15
 Implicits: 1
 +20% to Fire Resistance
-+26 to maximum Life
-+28 to maximum Mana
++24 to maximum Life
++19 to maximum Mana
 </Item>
     <Item id="9">
 Rarity: RARE
@@ -665,8 +665,8 @@ Sapphire Ring
 Item Level: 15
 Implicits: 1
 +20% to Cold Resistance
-+26 to maximum Life
-+28 to maximum Mana
++24 to maximum Life
++19 to maximum Mana
 </Item>
     <Item id="10">
 Rarity: RARE
@@ -676,7 +676,7 @@ Item Level: 15
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+32 to maximum Life
++24 to maximum Life
 </Item>
     <Item id="11">
 Rarity: MAGIC
@@ -725,7 +725,7 @@ Engraved Knife
 Item Level: 28
 Implicits: 1
 Damage of Ambushing Hits with this weapon is Lucky
-75% increased Physical Damage
+74% increased Physical Damage
 Adds 7 to 13 Physical Damage
 </Item>
     <Item id="15">
@@ -735,7 +735,7 @@ Engraved Knife
 Item Level: 28
 Implicits: 1
 Damage of Ambushing Hits with this weapon is Lucky
-75% increased Physical Damage
+74% increased Physical Damage
 Adds 7 to 13 Physical Damage
 </Item>
     <Item id="16">
@@ -744,8 +744,8 @@ Act 2 Leveling Garb
 Marabout Garb
 Item Level: 28
 Implicits: 0
-35% increased Evasion and Energy Shield
-+42 to maximum Life
+20% increased Evasion and Energy Shield
++34 to maximum Life
 </Item>
     <Item id="17">
 Rarity: RARE
@@ -753,8 +753,8 @@ Act 2 Leveling Mask
 Hooded Mask
 Item Level: 28
 Implicits: 0
-30% increased Evasion and Energy Shield
-+32 to maximum Life
+20% increased Evasion and Energy Shield
++34 to maximum Life
 </Item>
     <Item id="18">
 Rarity: RARE
@@ -762,8 +762,8 @@ Act 2 Leveling Wraps
 Linen Wraps
 Item Level: 28
 Implicits: 0
-25% increased Evasion and Energy Shield
-+26 to maximum Life
+20% increased Evasion and Energy Shield
++34 to maximum Life
 </Item>
     <Item id="19">
 Rarity: RARE
@@ -772,8 +772,8 @@ Threaded Shoes
 Item Level: 28
 Implicits: 0
 15% increased Movement Speed
-25% increased Evasion and Energy Shield
-+26 to maximum Life
+20% increased Evasion and Energy Shield
++34 to maximum Life
 </Item>
     <Item id="20">
 Rarity: RARE
@@ -783,7 +783,7 @@ Item Level: 28
 Implicits: 1
 +25 to maximum Energy Shield
 +34 to maximum Life
-+40 to maximum Mana
++44 to maximum Mana
 </Item>
     <Item id="21">
 Rarity: RARE
@@ -793,7 +793,7 @@ Item Level: 28
 Implicits: 1
 +22% to Cold Resistance
 +34 to maximum Life
-+42 to maximum Mana
++44 to maximum Mana
 </Item>
     <Item id="22">
 Rarity: RARE
@@ -803,7 +803,7 @@ Item Level: 28
 Implicits: 1
 +22% to Lightning Resistance
 +34 to maximum Life
-+42 to maximum Mana
++44 to maximum Mana
 </Item>
     <Item id="23">
 Rarity: RARE
@@ -813,7 +813,7 @@ Item Level: 28
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+42 to maximum Life
++34 to maximum Life
 </Item>
     <Item id="24">
 Rarity: MAGIC
@@ -879,8 +879,8 @@ Bloodletting Dagger
 Item Level: 44
 Implicits: 1
 Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt
-95% increased Physical Damage
-Adds 10 to 18 Physical Damage
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
 </Item>
     <Item id="30">
 Rarity: RARE
@@ -889,8 +889,8 @@ Bloodletting Dagger
 Item Level: 44
 Implicits: 1
 Ambushing Hits with this Weapon inflict Corrupted Blood on Hit equal to 29% of Damage dealt
-95% increased Physical Damage
-Adds 10 to 18 Physical Damage
+97% increased Physical Damage
+Adds 10 to 17 Physical Damage
 </Item>
     <Item id="31">
 Rarity: RARE
@@ -898,8 +898,8 @@ Act 3 Leveling Garb
 Anchorite Garb
 Item Level: 44
 Implicits: 0
-45% increased Evasion and Energy Shield
-+58 to maximum Life
+34% increased Evasion and Energy Shield
++69 to maximum Life
 </Item>
     <Item id="32">
 Rarity: RARE
@@ -907,8 +907,8 @@ Act 3 Leveling Mask
 Tribal Mask
 Item Level: 44
 Implicits: 0
-40% increased Evasion and Energy Shield
-+44 to maximum Life
+34% increased Evasion and Energy Shield
++69 to maximum Life
 </Item>
     <Item id="33">
 Rarity: RARE
@@ -916,8 +916,8 @@ Act 3 Leveling Wraps
 Spiral Wraps
 Item Level: 44
 Implicits: 0
-35% increased Evasion and Energy Shield
-+34 to maximum Life
+34% increased Evasion and Energy Shield
++69 to maximum Life
 </Item>
     <Item id="34">
 Rarity: RARE
@@ -926,8 +926,8 @@ Hunting Shoes
 Item Level: 44
 Implicits: 0
 20% increased Movement Speed
-35% increased Evasion and Energy Shield
-+36 to maximum Life
+34% increased Evasion and Energy Shield
++69 to maximum Life
 </Item>
     <Item id="35">
 Rarity: RARE
@@ -936,8 +936,8 @@ Lunar Amulet
 Item Level: 44
 Implicits: 1
 +25 to maximum Energy Shield
-+46 to maximum Life
-+56 to maximum Mana
++69 to maximum Life
++72 to maximum Mana
 </Item>
     <Item id="36">
 Rarity: RARE
@@ -946,8 +946,8 @@ Sapphire Ring
 Item Level: 44
 Implicits: 1
 +24% to Cold Resistance
-+42 to maximum Life
-+70 to maximum Mana
++69 to maximum Life
++72 to maximum Mana
 </Item>
     <Item id="37">
 Rarity: RARE
@@ -956,8 +956,8 @@ Topaz Ring
 Item Level: 44
 Implicits: 1
 +24% to Lightning Resistance
-+42 to maximum Life
-+70 to maximum Mana
++69 to maximum Life
++72 to maximum Mana
 </Item>
     <Item id="38">
 Rarity: RARE
@@ -967,7 +967,7 @@ Item Level: 44
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+52 to maximum Life
++69 to maximum Life
 </Item>
     <Item id="39">
 Rarity: MAGIC
@@ -1033,8 +1033,8 @@ Mail Breaker
 Item Level: 53
 Implicits: 1
 Ambushing Hits with this weapon Break 450 Armour
-120% increased Physical Damage
-Adds 13 to 23 Physical Damage
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
 </Item>
     <Item id="45">
 Rarity: RARE
@@ -1043,8 +1043,8 @@ Mail Breaker
 Item Level: 53
 Implicits: 1
 Ambushing Hits with this weapon Break 450 Armour
-120% increased Physical Damage
-Adds 13 to 23 Physical Damage
+122% increased Physical Damage
+Adds 12 to 22 Physical Damage
 </Item>
     <Item id="46">
 Rarity: RARE
@@ -1052,8 +1052,8 @@ Act 4 Leveling Garb
 Scoundrel Jacket
 Item Level: 53
 Implicits: 0
-55% increased Evasion and Energy Shield
-+72 to maximum Life
+49% increased Evasion and Energy Shield
++89 to maximum Life
 </Item>
     <Item id="47">
 Rarity: RARE
@@ -1061,8 +1061,8 @@ Act 4 Leveling Mask
 Solid Mask
 Item Level: 53
 Implicits: 0
-45% increased Evasion and Energy Shield
-+55 to maximum Life
+49% increased Evasion and Energy Shield
++89 to maximum Life
 </Item>
     <Item id="48">
 Rarity: RARE
@@ -1070,8 +1070,8 @@ Act 4 Leveling Wraps
 Buckled Wraps
 Item Level: 53
 Implicits: 0
-40% increased Evasion and Energy Shield
-+44 to maximum Life
+49% increased Evasion and Energy Shield
++89 to maximum Life
 </Item>
     <Item id="49">
 Rarity: RARE
@@ -1080,8 +1080,8 @@ Steelpoint Shoes
 Item Level: 53
 Implicits: 0
 25% increased Movement Speed
-40% increased Evasion and Energy Shield
-+44 to maximum Life
+49% increased Evasion and Energy Shield
++89 to maximum Life
 </Item>
     <Item id="50">
 Rarity: RARE
@@ -1090,8 +1090,8 @@ Lunar Amulet
 Item Level: 53
 Implicits: 1
 +25 to maximum Energy Shield
-+58 to maximum Life
-+72 to maximum Mana
++89 to maximum Life
++84 to maximum Mana
 </Item>
     <Item id="51">
 Rarity: RARE
@@ -1100,8 +1100,8 @@ Sapphire Ring
 Item Level: 53
 Implicits: 1
 +26% to Cold Resistance
-+50 to maximum Life
-+94 to maximum Mana
++89 to maximum Life
++84 to maximum Mana
 </Item>
     <Item id="52">
 Rarity: RARE
@@ -1110,8 +1110,8 @@ Topaz Ring
 Item Level: 53
 Implicits: 1
 +26% to Lightning Resistance
-+50 to maximum Life
-+94 to maximum Mana
++89 to maximum Life
++84 to maximum Mana
 </Item>
     <Item id="53">
 Rarity: RARE
@@ -1121,7 +1121,7 @@ Item Level: 53
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+62 to maximum Life
++89 to maximum Life
 </Item>
     <Item id="54">
 Rarity: MAGIC
@@ -1187,8 +1187,8 @@ Parrying Dagger
 Item Level: 60
 Implicits: 1
 Grants Skill: Parry
-125% increased Physical Damage
-Adds 16 to 29 Physical Damage
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
 </Item>
     <Item id="60">
 Rarity: RARE
@@ -1197,8 +1197,8 @@ Parrying Dagger
 Item Level: 60
 Implicits: 1
 Grants Skill: Parry
-125% increased Physical Damage
-Adds 16 to 29 Physical Damage
+144% increased Physical Damage
+Adds 20 to 35 Physical Damage
 </Item>
     <Item id="61">
 Rarity: RARE
@@ -1206,8 +1206,8 @@ Act 5 Leveling Garb
 Clandestine Jacket
 Item Level: 60
 Implicits: 0
-65% increased Evasion and Energy Shield
-+84 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="62">
 Rarity: RARE
@@ -1215,8 +1215,8 @@ Act 5 Leveling Mask
 Shaded Mask
 Item Level: 60
 Implicits: 0
-55% increased Evasion and Energy Shield
-+64 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="63">
 Rarity: RARE
@@ -1224,8 +1224,8 @@ Act 5 Leveling Wraps
 Furtive Wraps
 Item Level: 60
 Implicits: 0
-45% increased Evasion and Energy Shield
-+50 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="64">
 Rarity: RARE
@@ -1234,8 +1234,8 @@ Velour Shoes
 Item Level: 60
 Implicits: 0
 25% increased Movement Speed
-45% increased Evasion and Energy Shield
-+52 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="65">
 Rarity: RARE
@@ -1244,8 +1244,8 @@ Stellar Amulet
 Item Level: 60
 Implicits: 1
 +6 to all Attributes
-+68 to maximum Life
-+88 to maximum Mana
++129 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="66">
 Rarity: RARE
@@ -1254,8 +1254,8 @@ Sapphire Ring
 Item Level: 60
 Implicits: 1
 +28% to Cold Resistance
-+58 to maximum Life
-+112 to maximum Mana
++109 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="67">
 Rarity: RARE
@@ -1264,8 +1264,8 @@ Topaz Ring
 Item Level: 60
 Implicits: 1
 +28% to Lightning Resistance
-+58 to maximum Life
-+112 to maximum Mana
++109 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="68">
 Rarity: RARE
@@ -1275,7 +1275,7 @@ Item Level: 60
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+72 to maximum Life
++129 to maximum Life
 </Item>
     <Item id="69">
 Rarity: MAGIC
@@ -1341,7 +1341,7 @@ Parrying Dagger
 Item Level: 64
 Implicits: 1
 Grants Skill: Parry
-142% increased Physical Damage
+144% increased Physical Damage
 Adds 20 to 35 Physical Damage
 </Item>
     <Item id="75">
@@ -1351,7 +1351,7 @@ Parrying Dagger
 Item Level: 64
 Implicits: 1
 Grants Skill: Parry
-142% increased Physical Damage
+144% increased Physical Damage
 Adds 20 to 35 Physical Damage
 </Item>
     <Item id="76">
@@ -1361,8 +1361,8 @@ Reckoner Jacket
 Item Level: 64
 Implicits: 1
 Gain 1 Tailwind when you enter Stealth
-70% increased Evasion and Energy Shield
-+94 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="77">
 Rarity: RARE
@@ -1370,8 +1370,8 @@ Act 6 Leveling Mask
 Death Mask
 Item Level: 64
 Implicits: 0
-60% increased Evasion and Energy Shield
-+72 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="78">
 Rarity: RARE
@@ -1379,8 +1379,8 @@ Act 6 Leveling Wraps
 Utility Wraps
 Item Level: 64
 Implicits: 0
-50% increased Evasion and Energy Shield
-+58 to maximum Life
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="79">
 Rarity: RARE
@@ -1388,9 +1388,9 @@ Act 6 Leveling Shoes
 Bladed Shoes
 Item Level: 64
 Implicits: 0
-30% increased Movement Speed
-50% increased Evasion and Energy Shield
-+58 to maximum Life
+25% increased Movement Speed
+73% increased Evasion and Energy Shield
++129 to maximum Life
 </Item>
     <Item id="80">
 Rarity: RARE
@@ -1399,8 +1399,8 @@ Lunar Amulet
 Item Level: 64
 Implicits: 1
 +25 to maximum Energy Shield
-+76 to maximum Life
-+102 to maximum Mana
++129 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="81">
 Rarity: RARE
@@ -1409,8 +1409,8 @@ Sapphire Ring
 Item Level: 64
 Implicits: 1
 +28% to Cold Resistance
-+66 to maximum Life
-+132 to maximum Mana
++109 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="82">
 Rarity: RARE
@@ -1419,8 +1419,8 @@ Topaz Ring
 Item Level: 64
 Implicits: 1
 +28% to Lightning Resistance
-+66 to maximum Life
-+132 to maximum Mana
++109 to maximum Life
++114 to maximum Mana
 </Item>
     <Item id="83">
 Rarity: RARE
@@ -1430,7 +1430,7 @@ Item Level: 64
 Implicits: 2
 Has 1 Charm Slot
 35% increased Life Recovery from Flasks
-+82 to maximum Life
++129 to maximum Life
 </Item>
     <Item id="84">
 Rarity: MAGIC
@@ -2342,7 +2342,7 @@ Implicits: 0
 </Item>
   </Items>
   <Tree activeSpec="10">
-    <Spec title="Acolyte of Chayula Dagger Act 1 (Lv16, 19 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="7576,10364,11604,14725,17088,25971,27910,32545,33866,34233,36931,38676,42750,42857,49220,50635,53938,56045,61196" masteryEffects="{11604,57022},{17088,14927},{56045,14927},{61196,26297}">
+    <Spec title="Acolyte of Chayula Dagger Act 1 (Lv16, 19 pts)" treeVersion="1_0" classId="10" classInternalId="10" ascendClassId="3" ascendancyInternalId="Monk3" nodes="7576,10364,11604,14725,17088,25971,27910,32545,33866,34233,38676,42750,42857,45481,49220,50635,52765,56045,61196" masteryEffects="{11604,57022},{17088,14927},{56045,14927},{61196,26297}">
       <Sockets />
       <Overrides>
         <AttributeOverride strNodes="61196" dexNodes="17088,56045" intNodes="11604" />
