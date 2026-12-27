@@ -440,6 +440,7 @@ _ZH_BASES: Mapping[str, str] = {
     "Doubled Gauntlets": "雙層護手",
     "Layered Gauntlets": "層板護手",
     "Zealot Gauntlets": "狂熱護手",
+    "Steelmail Gauntlets": "鋼鎖護手",
     "Rough Greaves": "粗糙護脛",
     "Iron Greaves": "鐵製護脛",
     "Bronze Greaves": "青銅護脛",
@@ -750,6 +751,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^\+([0-9.]+)% to Lightning Resistance$", r"+\1% 閃電抗性"),
         (r"^\+([0-9.]+)% to Chaos Resistance$", r"+\1% 混沌抗性"),
         (r"^\+([0-9.]+)% to all Elemental Resistances$", r"+\1% 全部元素抗性"),
+        (r"^([0-9.]+)% increased Global Physical Damage$", r"增加 \1% 全域物理傷害"),
         (r"^([0-9.]+)% increased Physical Damage$", r"物理傷害提高 \1%"),
         (r"^([0-9.]+)% increased Armour$", r"護甲值提高 \1%"),
         (r"^([0-9.]+)% increased Evasion Rating$", r"閃避值提高 \1%"),
@@ -841,6 +843,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^Instant Recovery$", r"立即回復"),
         (r"^Gains ([0-9.]+) Charges per Second$", r"每秒獲得 \1 次充能"),
         (r"^Used when you become Frozen$", r"當你被冰凍時使用"),
+        (r"^Used when you start Bleeding$", r"當你開始流血時使用"),
         (r"^Used when you take Fire damage from a Hit$", r"當你被火焰傷害擊中時使用"),
         (r"^Used when you take Cold damage from a Hit$", r"當你被冰冷傷害擊中時使用"),
         (r"^Used when you take Lightning damage from a Hit$", r"當你被閃電傷害擊中時使用"),
@@ -1061,6 +1064,7 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
     if m := re.match(r"^Penetrates ([0-9.]+)% (Fire|Cold|Lightning|Elemental) Resistance$", s):
         return f"穿透 {m.group(1)}% {_ZH_ELE[m.group(2)]}抗性"
     for pat, repl in (
+        (r"^([0-9.]+)% increased Global Physical Damage$", r"增加 \1% 全域物理傷害"),
         (r"^([0-9.]+)% increased Critical Hit Chance for Attacks$", r"攻擊暴擊率提高 \1%"),
         (r"^([0-9.]+)% increased Critical Damage Bonus for Attacks$", r"攻擊暴擊傷害加成提高 \1%"),
         (r"^([0-9.]+)% increased Area of Effect$", r"效果範圍提高 \1%"),

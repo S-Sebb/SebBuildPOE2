@@ -3226,13 +3226,15 @@ def _build_stage_rare_item_cached(
     if is_weapon:
         if is_endgame_off:
             if style == "ele_as_crit":
+                # Secure +Melee, top flat ele, local Crit AND Attack Speed within Late's 5-mod cap (2P/3S),
+                # and all 3 flat ele + Melee + Crit + AS on 6-mod Chase (3P/3S).
                 patterns: list[re.Pattern[str]] = [
                     _RE_MELEE_SKILLS,
                     _RE_FLAT_LIGHT,
+                    _RE_WEAP_CRIT,
+                    _RE_WEAP_AS,
                     _RE_FLAT_FIRE,
                     _RE_FLAT_COLD,
-                    _RE_WEAP_AS,
-                    _RE_WEAP_CRIT,
                     _RE_WEAP_CRIT_DMG,
                 ]
             elif is_tri_ele:
@@ -3302,7 +3304,13 @@ def _build_stage_rare_item_cached(
                 prefs = [_RE_SPIRIT, _RE_LIFE, _RE_INC_MAX_ES, _RE_LOCAL_DEF_FLAT]
             else:
                 prefs = [_RE_SPIRIT, _RE_LIFE, _RE_INC_LIFE, _RE_LOCAL_DEF_INC]
-            sufs = [_RE_MELEE_SKILLS, _RE_WEAP_CRIT, _RE_WEAP_CRIT_DMG, *req_sufs, _RE_RES_ALL]
+            sufs_attr = [_SUFFIX_TAG_REGEX[t] for t in suffix_tags_t if t in ("all_attr", "str", "dex", "int")]
+            sufs_other = [
+                _SUFFIX_TAG_REGEX[t]
+                for t in suffix_tags_t
+                if t in _SUFFIX_TAG_REGEX and t not in ("all_attr", "str", "dex", "int")
+            ]
+            sufs = [_RE_MELEE_SKILLS, _RE_WEAP_CRIT, *sufs_attr, _RE_WEAP_CRIT_DMG, *sufs_other, _RE_RES_ALL]
             patterns = [sufs[0], *prefs, *sufs[1:]]
         elif slot_norm == "Gloves":
             # Gloves: +2 Melee & Flat Atk get the <=2 T1 slots on Chase!
