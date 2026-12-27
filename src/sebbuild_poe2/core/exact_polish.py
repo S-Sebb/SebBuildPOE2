@@ -66,12 +66,14 @@ class StageOptimalityAudit:
     passive_audit_complete: bool = True
     support_audit_complete: bool = True
     locked_node_count: int = 0
+    discrete_audit_complete: bool = True
 
     @property
     def is_provably_local_optimum(self) -> bool:
         return (
             bool(self.passive_audit_complete)
             and bool(self.support_audit_complete)
+            and bool(self.discrete_audit_complete)
             and not (self.improving_passive_swaps or self.improving_support_swaps or self.improving_discrete_swaps)
         )
 
@@ -305,6 +307,7 @@ def _polish_shared_split_tree(
             required_nodes=req_set,
             max_size=max_branch_size,
             min_sockets=min_sockets,
+            node_weights=nw,
         )
         # Keep only shared branches whose removal leaves BOTH eff1 and eff2 connected & hygiene-clean
         valid_rem: list[tuple[str, ...]] = []
@@ -370,7 +373,12 @@ def _polish_shared_split_tree(
             ),
             key=lambda x: (-float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
         )
-        wheel_vs = [v for v in fr_shared if sum(1 for nb in tg.adj.get(v, ()) if nb in full1) >= 2][:10]
+        wheel_vs = [
+            v
+            for v in fr_shared
+            if sum(1 for nb in tg.adj.get(v, ()) if nb in full1) >= 2
+            or sum(1 for nb in tg.adj.get(v, ()) if nb in full2) >= 2
+        ][:10]
         wheel_us = sorted(
             (u for u in sh_set if u not in req_set),
             key=lambda x: (float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
@@ -387,11 +395,19 @@ def _polish_shared_split_tree(
                     continue
                 h1 = audit_attribute_node_hygiene(e1, tg.adj, tg.eff_nodes, root=root_s)
                 h2 = audit_attribute_node_hygiene(e2, tg.adj, tg.eff_nodes, root=root_s)
-                if (h1.is_clean and h2.is_clean) or h1.dead_end_attrs or h2.dead_end_attrs:
+                if h1.is_clean and h2.is_clean:
                     continue
-                if h1.zero_notable_sub_attrs or h2.zero_notable_sub_attrs:
-                    continue
-                red_attrs = (set(h1.redundant_attrs) | set(h2.redundant_attrs)) & sh_set - req_set - {u}
+                # Collapse any newly redundant/dead-end/zero-notable shared attr node and validate
+                # `audit_attribute_node_hygiene` AFTER collapse via `_split_legal(cand_sh)`.
+                bad_attrs = (
+                    set(h1.redundant_attrs)
+                    | set(h2.redundant_attrs)
+                    | set(h1.dead_end_attrs)
+                    | set(h2.dead_end_attrs)
+                    | set(h1.zero_notable_sub_attrs)
+                    | set(h2.zero_notable_sub_attrs)
+                )
+                red_attrs = (bad_attrs & sh_set) - req_set - {u}
                 for r_attr in sorted(red_attrs):
                     for v2 in fr_shared[:8]:
                         if v2 == v:
@@ -869,6 +885,7 @@ def audit_stage_optimality(
             checked_discrete=0,
             passive_audit_complete=False,
             support_audit_complete=False,
+            discrete_audit_complete=False,
             locked_node_count=locked_cnt,
         )
 
@@ -1132,15 +1149,19 @@ def audit_stage_optimality(
     # 3. 100% Exhaustive discrete slot checks
     imp_disc: list[tuple[str, Any, float]] = []
     checked_disc = 0
+    discrete_audit_complete = True
     for key, vals in (discrete_domains or {}).items():
         if deadline is not None and time.perf_counter() >= deadline:
+            discrete_audit_complete = False
             break
         cur_v = disc.get(key)
         cands_d = [v for v in vals if v != cur_v]
         if not cands_d:
             continue
-        outs_d, _ = _run_batch([(base_nodes, w1, w2, bars, {**disc, key: v}) for v in cands_d])
+        outs_d, hit_d = _run_batch([(base_nodes, w1, w2, bars, {**disc, key: v}) for v in cands_d])
         checked_disc += len(outs_d)
+        if hit_d:
+            discrete_audit_complete = False
         for v, ev in zip(cands_d[: len(outs_d)], outs_d, strict=True):
             if ev is not None and float(ev[0]) > base_sc + tol:
                 imp_disc.append((str(key), v, float(ev[0]) - base_sc))
@@ -1161,5 +1182,6 @@ def audit_stage_optimality(
         improving_discrete_swaps=imp_disc,
         passive_audit_complete=passive_audit_complete,
         support_audit_complete=support_audit_complete,
+        discrete_audit_complete=discrete_audit_complete,
         locked_node_count=locked_cnt,
     )

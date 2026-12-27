@@ -137,6 +137,116 @@ def _has_valid_impale_source(
     return bool(direct or support or bane or (malice and has_empower))
 
 
+_NAMED_UNIQUE_LINE_PATTERNS: Mapping[str, tuple[tuple[str, re.Pattern[str]], ...]] = {
+    "Cloak of Flame": (
+        ("energy_shield", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Energy Shield$", re.IGNORECASE)),
+        ("fire_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire Resistance$", re.IGNORECASE)),
+        ("reduced_ignite_duration", re.compile(r"^(\d+(?:\.\d+)?)%\s+reduced Ignite Duration on you$", re.IGNORECASE)),
+    ),
+    "Blood Price": (
+        ("inc_armour", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Armour$", re.IGNORECASE)),
+        ("life", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Life$", re.IGNORECASE)),
+        (
+            "life_cost_as_phys",
+            re.compile(
+                r"^Attacks gain added Physical damage equal to (\d+(?:\.\d+)?)% of their Life Cost$",
+                re.IGNORECASE,
+            ),
+        ),
+    ),
+    "Hinekora's Sight": (
+        ("all_attributes", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to all Attributes$", re.IGNORECASE)),
+        ("accuracy", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Accuracy Rating$", re.IGNORECASE)),
+        ("evasion", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Evasion Rating$", re.IGNORECASE)),
+    ),
+    "Mageblood": (
+        ("charm_slots", re.compile(r"^Has (\d+) Charm Slots?$", re.IGNORECASE)),
+        (
+            "duplicate_effect",
+            re.compile(r"^All Mage's Legacies have (\d+(?:\.\d+)?)% increased effect", re.IGNORECASE),
+        ),
+    ),
+    "Lavianga's Spirits": (
+        ("reduced_amount_recovered", re.compile(r"^(\d+(?:\.\d+)?)%\s+reduced Amount Recovered$", re.IGNORECASE)),
+    ),
+    "Sorrowshroud": (
+        ("inc_ev_es", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Evasion and Energy Shield$", re.IGNORECASE)),
+        ("dexterity", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Dexterity$", re.IGNORECASE)),
+        (
+            "ambushing_crit_chance",
+            re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Critical Hit Chance with Ambushing", re.IGNORECASE),
+        ),
+    ),
+    "Fidelio": (
+        ("inc_ev_es", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Evasion and Energy Shield$", re.IGNORECASE)),
+        ("dex_and_int", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Dexterity and Intelligence$", re.IGNORECASE)),
+    ),
+    "Berek's Respite": (
+        ("str_and_dex", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength and Dexterity$", re.IGNORECASE)),
+        ("fire_and_light_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire and Lightning Resistances$", re.IGNORECASE)),
+        ("crit_dmg_while_shocked", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Critical Damage Bonus", re.IGNORECASE)),
+    ),
+    "Berek's Pass": (
+        ("str_and_int", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength and Intelligence$", re.IGNORECASE)),
+        ("fire_and_cold_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire and Cold Resistances$", re.IGNORECASE)),
+        ("life_regen_while_ignited", re.compile(r"^Regenerate (\d+(?:\.\d+)?)% of Life per second", re.IGNORECASE)),
+    ),
+    "Polcirkeln": (
+        ("cold_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Cold Resistance$", re.IGNORECASE)),
+        ("inc_cold_dmg", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Cold Damage$", re.IGNORECASE)),
+        ("mana", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Mana$", re.IGNORECASE)),
+        ("strength", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength$", re.IGNORECASE)),
+    ),
+}
+_OROS_FIRE_RE = re.compile(r"^Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Fire Damage$", re.IGNORECASE)
+_OROS_IAS_RE = re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Attack Speed$", re.IGNORECASE)
+_SOUL_TETHER_SPECS: tuple[tuple[str, float, float, re.Pattern[str]], ...] = (
+    ("energy_shield", 40.0, 60.0, re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Energy Shield$", re.IGNORECASE)),
+    ("intelligence", 20.0, 30.0, re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Intelligence$", re.IGNORECASE)),
+    (
+        "charm_effect_duration",
+        15.0,
+        20.0,
+        re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Charm Effect Duration$", re.IGNORECASE),
+    ),
+    ("charm_slots", 1.0, 3.0, re.compile(r"^Has (\d+) Charm Slots?$", re.IGNORECASE)),
+)
+
+
+def _validate_equipped_unique_rolls(it: Any, tier: str) -> list[str]:
+    """Validate numeric rolls of an equipped Unique item against ``core.roll_policy``."""
+    eff_tier = str(tier).strip().lower()
+    if eff_tier not in rp.TIERS:
+        eff_tier = "early"
+    lines = [str(ln).strip() for ln in (*it.all_explicit_lines(), *(it.implicit_lines_override or ()))]
+    if it.name == "Oro's Sacrifice":
+        vals: dict[str, float] = {}
+        for ln in lines:
+            if m := _OROS_FIRE_RE.match(ln):
+                vals["fire_min"] = float(m.group(1))
+                vals["fire_max"] = float(m.group(2))
+            elif m := _OROS_IAS_RE.match(ln):
+                vals["inc_attack_speed"] = float(m.group(1))
+        return rp.validate_named_unique(it.name, vals, eff_tier) if vals else []
+    if it.name in rp.UNIQUE_ROLL_RANGES and it.name in _NAMED_UNIQUE_LINE_PATTERNS:
+        vals = {}
+        for rname, pat in _NAMED_UNIQUE_LINE_PATTERNS[it.name]:
+            for ln in lines:
+                if m := pat.match(ln):
+                    vals[rname] = float(m.group(1))
+                    break
+        return rp.validate_named_unique(it.name, vals, eff_tier) if vals else []
+    if it.name == "Soul Tether":
+        rolls: list[rp.UniqueRoll] = []
+        for rname, lo, hi, pat in _SOUL_TETHER_SPECS:
+            for ln in lines:
+                if m := pat.match(ln):
+                    rolls.append(rp.UniqueRoll(rname, float(m.group(1)), lo, hi))
+                    break
+        return rp.validate_unique_rolls("Soul Tether", rolls, eff_tier) if rolls else []
+    return []
+
+
 def _audit_pillar_1_legality(
     sr: opt.UnifiedStageResult,
     fresh_sim: sim.SimResult,
@@ -186,9 +296,10 @@ def _audit_pillar_1_legality(
             bdef = cat.get_base_def(it.base_name)
         except KeyError:
             bdef = None
-        if (
+        is_kalandra_ring = it.name == "Kalandra's Touch" and it.base_name == "Ring"
+        if not is_kalandra_ring and (
             bdef is None
-            or (it.base_name == "Ring" and it.name != "Kalandra's Touch" and not stage.is_campaign)
+            or (it.base_name == "Ring" and not stage.is_campaign)
             or (it.req_lv == 1 and int(bdef.req_lv) > 1)
         ):
             findings.append(
@@ -201,6 +312,9 @@ def _audit_pillar_1_legality(
                     f"(req_lv={it.req_lv}, catalog_req_lv={getattr(bdef, 'req_lv', None)})",
                 )
             )
+        if it.rarity == "Unique":
+            for ue_msg in _validate_equipped_unique_rolls(it, stage.tier):
+                findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_UNIQUE", f"{sl}: {ue_msg}"))
         if it.rarity == "Rare":
             rp_errs = rp.validate_rare_item_policy(
                 stage.tier,

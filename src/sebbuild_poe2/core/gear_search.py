@@ -84,7 +84,7 @@ class GearBeamConfig:
     top_near_fun_seeds: int = 2
     top_headroom_seeds: int = 2
     top_diverse_buckets: int = 6
-    max_coupled_per_pair: int = 36
+    max_coupled_per_pair: int = 64
     tol: float = 1e-7
 
 
@@ -101,6 +101,33 @@ class GearBeamResult:
     rounds: int
     total_evals: int
     converged: bool
+
+
+def _stratify_head_tail(vals: Sequence[Any]) -> list[Any]:
+    """Order ``vals`` by alternating head and tail (``[0, -1, 1, -2, ...]``) so tail uniques are never starved."""
+    out: list[Any] = []
+    lo, hi = 0, len(vals) - 1
+    while lo <= hi:
+        out.append(vals[lo])
+        if lo != hi:
+            out.append(vals[hi])
+        lo += 1
+        hi -= 1
+    return out
+
+
+def _iter_coupled_indices(n1: int, n2: int) -> Iterable[tuple[int, int]]:
+    """Yield ``(i, j)`` pairs in expanding balanced square shells ``max(i, j) = 0, 1, 2, ...``."""
+    max_m = max(n1, n2)
+    for m in range(max_m):
+        if m < n2:
+            for i in range(min(m, n1)):
+                yield (i, m)
+        if m < n1:
+            for j in range(min(m, n2)):
+                yield (m, j)
+        if m < n1 and m < n2:
+            yield (m, m)
 
 
 def search_orthogonal_beam(
@@ -231,27 +258,26 @@ def search_orthogonal_beam(
                     if nxt is not None:
                         next_batch.append(nxt)
             # Axis 2: Physically coupled 2-slot moves (e.g. Body+Belt, Amulet+SpiritPreset)
+            # Use head+tail stratified ordering + expanding square-shell traversal so tail uniques
+            # (e.g. Mageblood, Original Sin) are ALWAYS explored even when len(v1)*len(v2) > max_coupled_per_pair!
             for s1, s2 in coupled_pairs:
                 v1s = dom_map.get(s1)
                 v2s = dom_map.get(s2)
                 if not v1s or not v2s:
                     continue
                 cur1, cur2 = base_st.get(s1), base_st.get(s2)
+                cand1 = _stratify_head_tail([v for v in v1s if v != cur1])
+                cand2 = _stratify_head_tail([v for v in v2s if v != cur2])
+                if not cand1 or not cand2:
+                    continue
                 emitted = 0
-                for v1 in v1s:
-                    if v1 == cur1:
-                        continue
-                    for v2 in v2s:
-                        if v2 == cur2:
-                            continue
-                        nxt = _mutate(base_st, {s1: v1, s2: v2})
-                        if nxt is not None:
-                            next_batch.append(nxt)
-                            emitted += 1
-                            if emitted >= config.max_coupled_per_pair:
-                                break
-                    if emitted >= config.max_coupled_per_pair:
-                        break
+                for i1, i2 in _iter_coupled_indices(len(cand1), len(cand2)):
+                    nxt = _mutate(base_st, {s1: cand1[i1], s2: cand2[i2]})
+                    if nxt is not None:
+                        next_batch.append(nxt)
+                        emitted += 1
+                        if emitted >= config.max_coupled_per_pair:
+                            break
         newly_evaled = _eval_new(next_batch)
         if not newly_evaled:
             converged = True

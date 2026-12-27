@@ -1577,6 +1577,9 @@ def _parse_single_clause(
     if "penetrate" in sl:
         v = _extract_num(sl)
         if v is not None:
+            if "requires glory in the past" in sl:
+                _add(buckets, "conditionals", "pen_ele_per_glory_skill_6s", v)
+                return ParsedStatLine(s, "conditionals", "pen_ele_per_glory_skill_6s", v)
             if "elemental" in sl:
                 k = "pen_ele"
             elif "fire" in sl:
@@ -2136,6 +2139,9 @@ def _parse_single_clause(
         elif "while moving" in sl:
             _add(buckets, "conditionals", "inc_life_regen_rate_while_moving", v)
             return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_while_moving", v)
+        elif "while on low life" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_low_life", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_low_life", v)
         else:
             k = "inc_life_regen_rate"
         _add(buckets, "sustain", k, v)
@@ -2487,6 +2493,9 @@ def _parse_single_clause(
         v := _extract_num(sl)
     ) is not None:
         if "evasion" in sl and "energy shield" in sl and "armour" in sl:
+            if "while channelling" in sl:
+                _add(buckets, "conditionals", "global_defences_channelling_pct", v)
+                return ParsedStatLine(s, "conditionals", "global_defences_channelling_pct", v)
             if profile.uses_armour:
                 _add(buckets, "defence", "armour_pct", v)
             if profile.uses_evasion:
@@ -2657,6 +2666,9 @@ def _parse_single_clause(
         if "exited your presence recently" in sl:
             _add(buckets, "conditionals", "crit_multi_enemy_exited_presence_recently", v)
             return ParsedStatLine(s, "conditionals", "crit_multi_enemy_exited_presence_recently", v)
+        if "against bleeding" in sl:
+            _add(buckets, "conditionals", "crit_multi_vs_bleeding", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_vs_bleeding", v)
         _add(buckets, "offence", "crit_multi", v)
         return ParsedStatLine(s, "offence", "crit_multi", v)
     if "critical hit chance of herald skills" in sl and (v := _extract_num(sl)) is not None:
@@ -2670,6 +2682,9 @@ def _parse_single_clause(
         _add(buckets, "offence", "crit_chance_inc", v)
         return ParsedStatLine(s, "offence", "crit_chance_inc", v)
     if ("attack speed" in sl or "attack and cast speed" in sl) and (v := _extract_num(sl)) is not None:
+        if "if you've used a flask" in sl or "used a flask in the past" in sl:
+            _add(buckets, "conditionals", "as_if_flask_recent", v)
+            return ParsedStatLine(s, "conditionals", "as_if_flask_recent", v)
         if "if you've been hit recently" in sl:
             _add(buckets, "conditionals", "as_if_hit_recently", v)
             return ParsedStatLine(s, "conditionals", "as_if_hit_recently", v)
@@ -2835,6 +2850,9 @@ def _parse_single_clause(
             _add(buckets, "offence", "rage_fill_chance_on_hit", v)
             return ParsedStatLine(s, "offence", "rage_fill_chance_on_hit", v)
         if re.search(r"\+\d+(?:\.\d+)? (?:to )?maximum rage", sl):
+            if "requires glory in the past" in sl:
+                _add(buckets, "conditionals", "max_rage_if_glory_skill_20s", v)
+                return ParsedStatLine(s, "conditionals", "max_rage_if_glory_skill_20s", v)
             k = "max_rage"
         elif "on melee hit" in sl or "on hit" in sl:
             k = "rage_on_melee_hit"
@@ -3287,6 +3305,9 @@ def _parse_single_clause(
         elif "physical damage" in sl:
             k = "inc_phys"
         elif "elemental damage with attack" in sl:
+            if "if you've used a flask" in sl or "used a flask in the past" in sl:
+                _add(buckets, "conditionals", "inc_ele_atk_flask_recent", v)
+                return ParsedStatLine(s, "conditionals", "inc_ele_atk_flask_recent", v)
             k = "inc_ele_attack"
         elif "elemental damage" in sl:
             k = "inc_ele"
@@ -3303,6 +3324,9 @@ def _parse_single_clause(
         elif "chaos damage" in sl:
             k = "inc_chaos"
         elif "melee damage" in sl:
+            if "against heavy stunned" in sl:
+                _add(buckets, "conditionals", "inc_melee_vs_heavy_stunned", v)
+                return ParsedStatLine(s, "conditionals", "inc_melee_vs_heavy_stunned", v)
             k = "inc_melee"
         elif "herald" in sl:
             k = "herald_dmg_inc"
@@ -3332,6 +3356,9 @@ def _parse_single_clause(
             if "lightning skills" in sl:
                 _add(buckets, "utility", "light_ms_penalty_red", v)
                 return ParsedStatLine(s, "utility", "light_ms_penalty_red", v)
+            if "most numerous" in sl or "support gem" in sl:
+                _add(buckets, "conditionals", "ms_penalty_red_if_green_supports", v)
+                return ParsedStatLine(s, "conditionals", "ms_penalty_red_if_green_supports", v)
             _add(buckets, "utility", "ms_penalty_red", v)
             return ParsedStatLine(s, "utility", "ms_penalty_red", v)
         if "while sprinting" in sl:

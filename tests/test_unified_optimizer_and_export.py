@@ -277,7 +277,7 @@ def test_auditor_adversarial_all_seven_injected_bugs(monk_results: UnifiedBuildR
     sr_sp = sub_sp.stage("Act 6")
     non_spirit = [e for e in sr_sp.state.skills if e.role in ("boss", "clear")]
     sr_sp.state.skills = (
-        *non_spirit[:1],
+        *non_spirit,
         EquippedSkill(
             name="Wind Dancer", supports=(), gem_lv=4, quality=0, weapon_sets=frozenset({1, 2}), role="spirit"
         ),

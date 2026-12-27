@@ -74,13 +74,16 @@ def _toks(raw: str) -> list[str]:
 
 _ID_KEYS_RAW = (
     "str dex int all_attr pct_attr life_flat life_pct mana_flat mana_pct armour_flat armour_pct evasion_flat "
-    "evasion_pct es_flat es_pct inc_block armour_to_ele armour_to_fire phys_taken_as_fire phys_dr_pct "
+    "evasion_pct es_flat es_pct inc_block block_pct armour_to_ele armour_to_fire phys_taken_as_fire phys_dr_pct "
     "life_as_extra_es_pct fire_res cold_res light_res chaos_res all_ele_res max_fire_res max_cold_res "
     "max_light_res max_chaos_res acc_flat acc_pct attack_speed skill_speed crit_chance_inc crit_dmg_bonus "
-    "move_speed inc_aoe inc_generic_dmg inc_attack inc_melee inc_phys inc_chaos inc_bleed_mag cdr cdr_inc "
+    "move_speed inc_aoe inc_area inc_proj inc_projectile inc_sword inc_2h inc_dagger inc_bow "
+    "inc_generic_dmg inc_attack inc_melee inc_phys inc_cold inc_fire inc_light inc_ele inc_chaos "
+    "pen_ele pen_cold pen_fire pen_light inc_bleed_mag cdr cdr_inc "
     "inc_mana_leeched melee_gem_lv all_gem_lv corrupted_gem_lv life_regen_flat life_regen_pct mana_regen_pct "
     "phys_life_leech phys_mana_leech inc_life_leeched life_leech_speed_pct inc_life_regen_rate "
-    "less_life_regen_rate_pct inc_es_recovery_rate mana_recovery_inc cost_efficiency attack_cost_efficiency "
+    "less_life_regen_rate_pct inc_life_recovery_rate life_recovery_inc inc_es_recovery_rate mana_recovery_inc "
+    "cost_efficiency attack_cost_efficiency "
     "rage_on_hit rage_on_melee_hit max_rage spirit extra_skill_slots laviangas_base_mps ele_to_chaos_100 "
     "belmunds_bane_impales greentusk_parry_engage es_degen_pct_per_sec soul_tether "
     "crit_ignores_ele_res inevitable_attack_crits blood_price_pct boss_life_reserved_pct "
@@ -992,6 +995,7 @@ def resolve_character_stats(
     life_regen_rate_mult = max(
         0.0, (1.0 + _s("inc_life_regen_rate") / 100.0) * (1.0 - _s("less_life_regen_rate_pct") / 100.0)
     )
+    life_rec_mult = max(0.1, 1.0 + (_s("inc_life_recovery_rate") + _s("life_recovery_inc")) / 100.0)
     life_regen_s = (life_regen_flat + max_life * (life_regen_pct_s / 100.0)) * life_regen_rate_mult
 
     boss_dur_ref = 25.0 if state.stage.is_campaign else 48.0
@@ -1001,7 +1005,7 @@ def resolve_character_stats(
         crw,
         ps_bon,
         mana_rec_mult=mana_rec_mult,
-        life_rec_mult=1.0,
+        life_rec_mult=life_rec_mult,
         boss_dur_s=boss_dur_ref,
     )
 
@@ -1300,21 +1304,21 @@ def _build_skill_hit_template(
         + t("inc_dmg_per_5_lowest_attr", 0.0) * (min(stats.strength, stats.dexterity, stats.intelligence) // 5)
         + (_s("inc_attack") if sp.is_attack else 0.0)
         + (_s("inc_melee") if sp.is_melee else 0.0)
-        + (t("inc_area", 0.0) if sp.is_area else 0.0)
-        + ((t("inc_proj", 0.0) + t("inc_projectile", 0.0)) if sp.is_projectile else 0.0)
+        + (_s("inc_area") if sp.is_area else 0.0)
+        + ((_s("inc_proj") + _s("inc_projectile")) if sp.is_projectile else 0.0)
         + (t("inc_dmg_channelling", 0.0) if sp.is_channel else 0.0)
         + ((t("inc_hit_boss", 0.0) + t("dmg_vs_rare_unique", 0.0)) if context == "boss" else 0.0)
-        + (t("inc_sword", 0.0) if (wc & {"One Hand Swords", "Two Hand Swords"}) else 0.0)
-        + (t("inc_2h", 0.0) if (wc & {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves"}) else 0.0)
-        + (t("inc_dagger", 0.0) if "Daggers" in wc else 0.0)
-        + (t("inc_bow", 0.0) if "Bows" in wc else 0.0)
+        + (_s("inc_sword") if (wc & {"One Hand Swords", "Two Hand Swords"}) else 0.0)
+        + (_s("inc_2h") if (wc & {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves"}) else 0.0)
+        + (_s("inc_dagger") if "Daggers" in wc else 0.0)
+        + (_s("inc_bow") if "Bows" in wc else 0.0)
     ) / 100.0
     ea = _s("inc_ele_attack") if sp.is_attack else 0.0
     inc_by_type = (
         _s("inc_phys") / 100.0,
-        (t("inc_cold", 0.0) + t("inc_ele", 0.0) + ea) / 100.0,
-        (t("inc_fire", 0.0) + t("inc_ele", 0.0) + ea) / 100.0,
-        (t("inc_light", 0.0) + t("inc_ele", 0.0) + ea) / 100.0,
+        (_s("inc_cold") + _s("inc_ele") + ea) / 100.0,
+        (_s("inc_fire") + _s("inc_ele") + ea) / 100.0,
+        (_s("inc_light") + _s("inc_ele") + ea) / 100.0,
         _s("inc_chaos") / 100.0,
     )
     global_conv: dict[str, dict[str, float]] | None = None
@@ -1379,9 +1383,9 @@ def _build_skill_hit_template(
         base_crit_dmg_bonus=base_cdb,
         inev=bool(stats.inevitable_attack_crits and sp.is_attack),
         pen_e=_s("pen_ele") / 100.0,
-        pen_cold=t("pen_cold", 0.0) / 100.0,
-        pen_fire=t("pen_fire", 0.0) / 100.0,
-        pen_light=t("pen_light", 0.0) / 100.0,
+        pen_cold=_s("pen_cold") / 100.0,
+        pen_fire=_s("pen_fire") / 100.0,
+        pen_light=_s("pen_light") / 100.0,
         has_open_wound=has_open_wound,
         has_invert_emp=has_invert_emp,
         has_rbm_as=has_rbm_as,
@@ -1571,6 +1575,35 @@ def _evaluate_template_hit(
         "chaos": tpl.base_more_by_type[4] * (1.20 if (archon_active and context == "boss") else 1.0),
     }
 
+    acc_eff = stats.accuracy * (1.50 if (war_banner_active and sp.is_attack) else 1.0)
+    hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
+    if stats.resolute_technique:
+        crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
+    else:
+        if grim_crit_inc > 0.0:
+            base_cr = (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) / 100.0
+            raw_cr = min(
+                1.0,
+                base_cr
+                * (1.0 + (t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0) + grim_crit_inc) / 100.0)
+                * tpl.sup_more_crit,
+            )
+        else:
+            raw_cr = min(1.0, tpl.base_crit_raw)
+        acc_c = sp.is_attack and not cannot_be_evaded
+        crit_exp = mech.effective_crit_expectation(
+            raw_cr, hit_ch, tpl.base_crit_dmg_bonus, inevitable=tpl.inev, accuracy_check=acc_c
+        )
+
+    eff_crit_8s = max(0.0, min(1.0, crit_exp.effective_crit_chance))
+    hits_per_swing_8s = sp.dw_hits_per_swing if ld.is_dual_wield else 1
+    hits_in_8s = max(0.0, (8.0 / max(0.05, atk_time)) * float(hits_per_swing_8s) * hit_ch)
+    crit_8s_uptime = (
+        0.0
+        if (stats.resolute_technique or eff_crit_8s <= 0.0 or hits_in_8s <= 0.0)
+        else max(0.0, min(1.0, 1.0 - (1.0 - eff_crit_8s) ** hits_in_8s))
+    )
+
     dyn_g_inc = (
         ((t("inc_empowered", 0.0) + g("inc_empowered", 0.0)) if empowered_extra_fire > 0.0 else 0.0)
         + (t("inc_atk_while_moving", 0.0) if moving else 0.0)
@@ -1589,7 +1622,7 @@ def _evaluate_template_hit(
             if sp.is_attack
             else 0.0
         )
-        + (t("inc_dmg_recent_crit_8s", 0.0) if (not stats.resolute_technique and tpl.base_crit_raw > 0.0) else 0.0)
+        + ((t("inc_dmg_recent_crit_8s", 0.0) + g("inc_dmg_recent_crit_8s", 0.0)) * crit_8s_uptime)
     ) / 100.0
     inc_by_type = {
         "physical": tpl.base_inc_by_type[0] + (t("inc_phys_per_10_rage", 0.0) * (eff_rage // 10)) / 100.0,
@@ -1629,26 +1662,6 @@ def _evaluate_template_hit(
     pre_c, pre_f, pre_l, pre_ch = (_avg_elem(k) for k in ("cold", "fire", "lightning", "chaos"))
     if stats.avatar_of_fire:
         pre_p = pre_c = pre_l = pre_ch = 0.0
-
-    acc_eff = stats.accuracy * (1.50 if (war_banner_active and sp.is_attack) else 1.0)
-    hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
-    if stats.resolute_technique:
-        crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
-    else:
-        if grim_crit_inc > 0.0:
-            base_cr = (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) / 100.0
-            raw_cr = min(
-                1.0,
-                base_cr
-                * (1.0 + (t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0) + grim_crit_inc) / 100.0)
-                * tpl.sup_more_crit,
-            )
-        else:
-            raw_cr = min(1.0, tpl.base_crit_raw)
-        acc_c = sp.is_attack and not cannot_be_evaded
-        crit_exp = mech.effective_crit_expectation(
-            raw_cr, hit_ch, tpl.base_crit_dmg_bonus, inevitable=tpl.inev, accuracy_check=acc_c
-        )
 
     pre_p_imp = pre_p * crit_exp.damage_multiplier + max(0.0, extracted_impale_phys)
     phys_dr = mech.enemy_armour_reduction(monster.armour, pre_p_imp, fully_broken=enemy_armour_broken)
@@ -3215,7 +3228,7 @@ def simulate_timeline(
         fmark_on = has_fmark and t < s["fmark_buff_until"]
         att_m = 1.0 + min((39.0 + float(by["Attrition"].gem_lv)) / 100.0, int(t // 2.0) * 0.01) if has_att else 1.0
         shk_p = tracker._shock_prob_fast(t) if tracker.shock_events else 0.0
-        shock_m = round(1.0 + 0.20 * shk_p, 3) if shk_p > 1e-4 else 1.0
+        shock_m = (1.0 + 0.20 * shk_p) if shk_p > 0.0 else 1.0
         eff_purple = (
             min(
                 10.0,
@@ -3260,7 +3273,7 @@ def simulate_timeline(
                 if a_spec.resets_channel_each_cast
                 else s["continuous_channel_s"]
             )
-            chan_s = round(min(4.0, raw_ch), 1)
+            chan_s = min(4.0, raw_ch)
         else:
             chan_s = 0.0
             if not a_spec.is_channel:
@@ -3835,9 +3848,10 @@ def _estimate_pob2_total_ehp(dsum: sc.DefenseSummary, stats: ResolvedWeaponSetSt
     t_fire = p_fire * (1.0 - _ar(ele_arm, p_fire)) * f_m + p_raw * eh_dr * f_m
     t_chaos = (d_chaos * crit_eff + p_raw * p_ch) * ch_m
 
-    block_c = (
-        min(75.0, max(0.0, stats.tree_stats.get("block_pct", 0.0) + stats.gear_stats.get("block_pct", 0.0))) / 100.0
-    )
+    base_blk = float(getattr(stats.loadout, "shield_block", 0.0) or 0.0)
+    inc_blk = stats.tree_stats.get("inc_block", 0.0) + stats.gear_stats.get("inc_block", 0.0)
+    flat_blk = stats.tree_stats.get("block_pct", 0.0) + stats.gear_stats.get("block_pct", 0.0)
+    block_c = min(75.0, max(0.0, base_blk * max(0.0, 1.0 + inc_blk / 100.0) + flat_blk)) / 100.0
     defl_eff = min(
         1.0,
         max(
@@ -4341,12 +4355,15 @@ def evaluate_build_state(
     )
     if slots_used > max_slots:
         add_v(f"Skill gem slots {slots_used} > cap {max_slots}")
+    spirit_over = 0.0
     for lbl, sp_l in (("WS1", sp_ws1), ("WS2", sp_ws2), ("WS3", sp_ws3)):
         if sp_l and not sp_l.is_legal:
+            spirit_over += max(0.0, float(sp_l.total_reserved) - float(sp_l.total_capacity))
             add_v(f"{lbl} Spirit over-reserved: {sp_l.total_reserved:.0f} > {sp_l.total_capacity:.0f}")
     violations.extend(bar_errors)
 
     zero_margin = 0
+    attr_deficit = 0.0
     if not relax_attrs:
         for wn, wst in ((1, ws1), (2, ws2), (3, ws3)):
             if wst is None:
@@ -4354,6 +4371,9 @@ def evaluate_build_state(
             gs_r, gd_r, gi_r = ws_gem_reqs[wn]
             rs, rd, ri = max(gs_r, wst.loadout.req_str), max(gd_r, wst.loadout.req_dex), max(gi_r, wst.loadout.req_int)
             if wst.strength < rs or wst.dexterity < rd or wst.intelligence < ri:
+                attr_deficit += float(
+                    max(0, rs - wst.strength) + max(0, rd - wst.dexterity) + max(0, ri - wst.intelligence)
+                )
                 add_v(f"WS{wn} attributes ({wst.strength}/{wst.dexterity}/{wst.intelligence}) < req ({rs}/{rd}/{ri})")
             elif wn in (1, 2):
                 zero_margin += (
@@ -4397,6 +4417,7 @@ def evaluate_build_state(
         _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=stg.is_campaign),
         _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=stg.is_campaign),
     )
+    res_deficit = 0.0
     if stg.require_ele_res_cap:
         for lbl, ds in (("WS1", def_ws1), ("WS2", def_ws2)):
             for rnm, rv in (
@@ -4405,19 +4426,29 @@ def evaluate_build_state(
                 ("Light", ds.net_light_res_pct),
             ):
                 if rv < 75.0 - 1e-6:
+                    res_deficit += max(0.0, 75.0 - float(rv))
                     add_v(f"{lbl} {rnm} Res {rv:.1f}% < 75%")
+    ehp_shortfall = 0.0
     if stg.min_pob_ehp > 0.0:
         if stg.tier == "chase":
             if pob_ehp_est <= stg.min_pob_ehp:
+                ehp_shortfall = max(0.0, float(stg.min_pob_ehp) - float(pob_ehp_est))
                 add_v(f"Estimated PoB EHP {pob_ehp_est:.0f} <= {stg.name} floor {stg.min_pob_ehp:.0f}")
         elif pob_ehp_est < stg.min_pob_ehp:
+            ehp_shortfall = max(0.0, float(stg.min_pob_ehp) - float(pob_ehp_est))
             add_v(f"Estimated PoB EHP {pob_ehp_est:.0f} < {stg.name} floor {stg.min_pob_ehp:.0f}")
 
     fun_score, fun_criteria_met, flashy_score, flashy_effects, fun_criteria = _evaluate_fun_and_flashy(
         state, ws1, ws2, boss_rep, clear_rep, exp_rep, def_ws1, def_ws2, pob_ehp_est
     )
 
-    pen = 2.0 * len(violations) + 0.40 * zero_margin
+    mag_pen = (
+        0.02 * math.log1p(attr_deficit)
+        + 0.02 * math.log1p(res_deficit)
+        + 0.50 * math.log1p(ehp_shortfall / max(1000.0, 0.25 * float(stg.min_pob_ehp or 4000.0)))
+        + 0.02 * math.log1p(spirit_over)
+    )
+    pen = 2.0 * len(violations) + mag_pen + 0.15 * zero_margin
     if stg.is_campaign:
         nudge = (0.03 * math.log(max(200.0, pob_ehp_est))) if (stg.act_num or 1) >= 2 else 0.0
         obj = 0.50 * math.log(max(1.0, boss_rep.dps)) + 0.50 * math.log(max(1.0, clear_rep.dps)) + nudge - pen
