@@ -2,17 +2,10 @@
   "name": "Act 1 - Monk (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
   "link": "https://poe.ninja/poe2/pob/local-dry-run",
-  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 21 STR / 21 DEX / 21 INT | F -45% / C -45% / L -45% (Shown without gear res rolls — cap Fire/Cold/Lightning at 75% with real drops)",
+  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> Blade of Night -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, War Banner | <orange>{Set II:} Shadow Assault, Blade of Night, War Banner\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 17 STR / 26 DEX / 35 INT | F 15% / C 15% / L 15% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)",
   "passives": [
     {
       "id": "criticals11",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_damage1",
       "level_interval": [
         1,
         100
@@ -40,11 +33,12 @@
       ]
     },
     {
-      "id": "criticals14",
+      "id": "intelligence4",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "evasion_and_energy_shield26",
@@ -61,14 +55,14 @@
       ]
     },
     {
-      "id": "attack_damage3",
+      "id": "cold39__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals3",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
@@ -96,14 +90,14 @@
       ]
     },
     {
-      "id": "attack_speed27",
+      "id": "cold28",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "criticals15",
+      "id": "attack_speed27",
       "level_interval": [
         1,
         100
@@ -124,11 +118,20 @@
       ]
     },
     {
-      "id": "criticals12",
+      "id": "intelligence5",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Strength (+5 Str)"
+    },
+    {
+      "id": "intelligence3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "evasion_and_energy_shield35_",
@@ -145,17 +148,41 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv5)\nSupports: Rage I, Fire Attunement",
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv5)\nSupports: Concentrated Area, Rage I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemFireInfusion",
+          "id": "Metadata/Items/Gems/SupportGemRage",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
+      "level_interval": [
+        14,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Blade of Night (Lv5)\nSupports: Lightning Attunement, Rage I",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemRage",
           "level_interval": [
             1,
             100
@@ -166,10 +193,10 @@
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
-        14,
+        10,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv5)"
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv4)"
     }
   ],
   "inventory_slots": [
@@ -181,7 +208,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+      "additional_text": "<green>{Base:} Storm Dagger (iLvl 8)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
     },
     {
       "inventory_id": "Weapon1",
@@ -191,7 +218,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+      "additional_text": "<green>{Base:} Storm Dagger (iLvl 8)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -201,7 +228,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Waxed Jacket (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
+      "additional_text": "<green>{Base:} Waxed Jacket (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+8 to Evasion Rating\n+6 to maximum Energy Shield"
     },
     {
       "inventory_id": "Helm1",
@@ -211,7 +238,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Wicker Tiara (iLvl 11)\n+24 to maximum Life\n20% increased Energy Shield\n+21 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Wicker Tiara (iLvl 10)\n+24 to maximum Life\n20% increased Energy Shield\n+21 to maximum Energy Shield"
     },
     {
       "inventory_id": "Gloves1",
@@ -221,7 +248,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Gauze Wraps (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Gauze Wraps (iLvl 6)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+8 to Evasion Rating\n+6 to maximum Energy Shield"
     },
     {
       "inventory_id": "Boots1",
@@ -241,7 +268,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Amber Amulet (iLvl 11)\n+14 to Strength\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Lapis Amulet (iLvl 11)\n+14 to Intelligence\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
     },
     {
       "inventory_id": "Ring1",

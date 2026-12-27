@@ -467,21 +467,29 @@ def validate_rare_item_policy(
         errors.extend(validate_rare_tier_density(affix_tiers, t, item_name=item_name))
 
     cap = RARE_ROLL_POSITION_CAP.get(t)
-    if cap is not None:
-        for mname, ranges, vals in affix_ranges_and_values:
-            for (lo, hi), v in zip(ranges, vals):
-                lo_c, hi_c = min(lo, hi), max(lo, hi)
-                if hi_c <= lo_c + _EPS:
-                    continue
-                step = _infer_roll_step(lo_c, hi_c, float(v))
-                if round((hi_c - lo_c) / step) + 1 <= 2:
-                    continue
-                pos = (float(v) - lo_c) / (hi_c - lo_c)
-                if pos > cap + 1e-6:
-                    errors.append(
-                        f"{item_name} ({slot}): affix {mname}={float(v):g} is at within-tier roll {pos:.2f} > {t} cap {cap:.2f} "
-                        f"(range [{lo_c:g}, {hi_c:g}])"
-                    )
+    for mname, ranges, vals in affix_ranges_and_values:
+        if len(ranges) != len(vals):
+            errors.append(f"{item_name} ({slot}): affix {mname} value count {len(vals)} != range count {len(ranges)}")
+            continue
+        for (lo, hi), v in zip(ranges, vals):
+            lo_c, hi_c = min(lo, hi), max(lo, hi)
+            fv = float(v)
+            if fv < lo_c - 1e-6 or fv > hi_c + 1e-6:
+                errors.append(
+                    f"{item_name} ({slot}): affix {mname}={fv:g} is out of legal tier range [{lo_c:g}, {hi_c:g}]"
+                )
+                continue
+            if cap is None or hi_c <= lo_c + _EPS:
+                continue
+            step = _infer_roll_step(lo_c, hi_c, fv)
+            if round((hi_c - lo_c) / step) + 1 <= 2:
+                continue
+            pos = (fv - lo_c) / (hi_c - lo_c)
+            if pos > cap + 1e-6:
+                errors.append(
+                    f"{item_name} ({slot}): affix {mname}={fv:g} is at within-tier roll {pos:.2f} > {t} cap {cap:.2f} "
+                    f"(range [{lo_c:g}, {hi_c:g}])"
+                )
 
     if t in GENERIC_ONLY_RARE_TIERS:
         is_boots = str(slot) in _BOOTS_SLOTS

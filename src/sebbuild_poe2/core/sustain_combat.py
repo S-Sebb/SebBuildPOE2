@@ -2203,6 +2203,7 @@ def compute_defense_summary(
     monster_level: int = 82,
     monster_profile: mech.MonsterProfileName = "pinnacle",
     include_boss_ele_pen: bool = False,
+    resistance_penalty_override: int | None = None,
 ) -> DefenseSummary:
     """Compute PoE2 1.0 Max Hits, EHP, Evade, Deflect & Resistances via `core.mechanics`.
 
@@ -2227,10 +2228,17 @@ def compute_defense_summary(
     tot_es_start = float(faster_es_recharge_start_pct) + float(rewards.faster_es_recharge_start_pct)
     defl_rating = float(flat_deflection) + eff_ev * (tot_defl_pct / 100.0)
 
-    # Resistances: raw + campaign net_res_pct (zero Expedition Boons -> -45% Ele Res with 3 Res Tattoos!)
-    net_fire = min(float(max_fire_res_pct), float(raw_fire_res_pct) + rewards.net_res_pct["fire"])
-    net_cold = min(float(max_cold_res_pct), float(raw_cold_res_pct) + rewards.net_res_pct["cold"])
-    net_light = min(float(max_light_res_pct), float(raw_light_res_pct) + rewards.net_res_pct["lightning"])
+    # Resistances: raw + campaign net_res_pct (optional per-act penalty override for campaign Acts 1-6)
+    res_pen_delta = (
+        int(resistance_penalty_override) - int(rewards.ele_res_penalty_pct)
+        if resistance_penalty_override is not None
+        else 0
+    )
+    net_fire = min(float(max_fire_res_pct), float(raw_fire_res_pct) + rewards.net_res_pct["fire"] + res_pen_delta)
+    net_cold = min(float(max_cold_res_pct), float(raw_cold_res_pct) + rewards.net_res_pct["cold"] + res_pen_delta)
+    net_light = min(
+        float(max_light_res_pct), float(raw_light_res_pct) + rewards.net_res_pct["lightning"] + res_pen_delta
+    )
     net_chaos = min(float(max_chaos_res_pct), float(raw_chaos_res_pct) + rewards.net_res_pct["chaos"])
 
     eff_life = 1.0 if chaos_inoculation else max(1.0, float(life))

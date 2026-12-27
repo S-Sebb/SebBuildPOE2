@@ -182,7 +182,7 @@ BASES: dict[str, BaseItemDef] = {
     "Vampiric Longsword": BaseItemDef(
         "Vampiric Longsword",
         "Two Hand Swords",
-        65,
+        9,
         req_str=14,
         req_dex=11,
         phys_min=15.0,

@@ -2,17 +2,10 @@
   "name": "萬兵之主劍士 第一章",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
   "link": "https://poe.ninja/poe2/pob/local-dry-run",
-  "description": "<rgb(255, 105, 105)>{清怪：}充能斬\n<rgb(105, 220, 135)>{打王：}沙塵斬 → 戰爭之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}充能斬｜<rgb(105, 220, 135)>{套裝 II：}沙塵斬、充能斬\n<rgb(170, 205, 235)>{精魂（30/30）：}戰爭之旗、閃電之捷\n<rgb(200, 220, 255)>{屬性與抗性：}力 45／敏 26／智 22｜火 -45%／冰 -45%／電 -45%（此數值未計入裝備抗性，請用實際掉落裝備將火、冰、電抗補至 75%）",
+  "description": "<rgb(255, 105, 105)>{清怪：}充能斬\n<rgb(105, 220, 135)>{打王：}沙塵斬 → 充能斬 → 戰爭之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}充能斬、戰爭之旗｜<rgb(105, 220, 135)>{套裝 II：}沙塵斬、充能斬、戰爭之旗\n<rgb(170, 205, 235)>{精魂（30/30）：}戰爭之旗\n<rgb(200, 220, 255)>{屬性與抗性：}力 31／敏 31／智 26｜火 15%／冰 15%／電 15%（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）",
   "passives": [
     {
       "id": "attack_speed2_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "projectiles19",
       "level_interval": [
         1,
         100
@@ -24,7 +17,7 @@
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "projectiles7",
@@ -35,6 +28,13 @@
     },
     {
       "id": "projectiles21_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_speed14",
       "level_interval": [
         1,
         100
@@ -84,19 +84,12 @@
       ]
     },
     {
-      "id": "duelist_mercenary_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity30_",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "選擇智慧（+5 智慧）"
+      "additional_text": "選擇敏捷（+5 敏捷）"
     },
     {
       "id": "attack_speed1",
@@ -111,6 +104,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "dexterity29",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "選擇力量（+5 力量）"
     },
     {
       "id": "dexterity69",
@@ -174,17 +175,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}充能斬（等級 5）\n輔助：閃電同調、增幅光環 I",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}充能斬（等級 5）\n輔助：增幅光環 I、閃電同調",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
             100
@@ -198,31 +199,7 @@
         10,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}戰爭之旗（等級 4）"
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
-      "level_interval": [
-        10,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}閃電之捷（等級 4）\n輔助：集中範圍、元素武裝 I",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmament",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}戰爭之旗（等級 4）"
     }
   ],
   "inventory_slots": [
@@ -234,7 +211,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}聖域之劍（物品等級 10）\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
+      "additional_text": "<green>{基底：}吸血長劍（物品等級 9）\n偷取 10% 物理傷害為生命\n物理傷害提高 57%\n附加 6 至 11 物理傷害"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -244,7 +221,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}閃避護盾胸甲（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%"
+      "additional_text": "<green>{基底：}打蠟外衣（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%\n+8 閃避值\n+6 最大能量護盾"
     },
     {
       "inventory_id": "Helm1",
@@ -254,7 +231,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}枝條頭冠（物品等級 11）\n+24 最大生命\n能量護盾提高 20%\n+21 最大能量護盾"
+      "additional_text": "<green>{基底：}枝條頭冠（物品等級 10）\n+24 最大生命\n能量護盾提高 20%\n+21 最大能量護盾"
     },
     {
       "inventory_id": "Gloves1",
@@ -264,7 +241,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}紗布裹手（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%\n+19 最大魔力"
+      "additional_text": "<green>{基底：}紗布裹手（物品等級 6）\n+24 最大生命\n閃避與能量護盾提高 20%\n+8 閃避值\n+6 最大能量護盾"
     },
     {
       "inventory_id": "Boots1",
@@ -274,7 +251,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}磨損之鞋（物品等級 6）\n移動速度提高 10%\n+24 最大生命\n閃避與能量護盾提高 20%"
+      "additional_text": "<green>{基底：}磨損輕鞋（物品等級 6）\n移動速度提高 10%\n+24 最大生命\n閃避與能量護盾提高 20%"
     },
     {
       "inventory_id": "Amulet1",
@@ -284,7 +261,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}琥珀護身符（物品等級 11）\n+14 力量\n+24 最大生命\n護甲值提高 12%\n+17 最大能量護盾"
+      "additional_text": "<green>{基底：}青金護身符（物品等級 11）\n+14 智慧\n+24 最大生命\n護甲值提高 12%\n+17 最大能量護盾"
     },
     {
       "inventory_id": "Ring1",

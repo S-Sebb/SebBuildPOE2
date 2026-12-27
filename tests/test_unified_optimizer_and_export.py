@@ -963,3 +963,28 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     sr_2h.state.shared_nodes = (*sr_2h.state.shared_nodes, "3131")  # Dual Wielding Speed
     rep_2h = audit_unified_results(sub_2h, recheck_optimality=False)
     assert any(f.code == "DEAD_ARCHETYPE_PASSIVE" and f.severity == "HIGH" for f in rep_2h.findings)
+
+    # 7) Round 2 auditor checks: UNMET_CHARGE_REQUIREMENT, DEAD_ASCENDANCY_NODE, zh_TW jewel tooltip localization!
+    sub_r2 = _clone_single_stage(maa_results, "Late")
+    sr_r2 = sub_r2.stage("Late")
+    sr_r2.state.skills = (sim.EquippedSkill("Eviscerate", gem_lv=20, role="boss"),)
+    sr_r2.state.asc_nodes = (*sr_r2.state.asc_nodes, "15234")  # Molten Offering (thrown weapon)
+    rep_r2 = audit_unified_results(sub_r2, recheck_optimality=False)
+    codes_r2 = {f.code for f in rep_r2.findings}
+    assert "UNMET_CHARGE_REQUIREMENT" in codes_r2
+    assert "DEAD_ASCENDANCY_NODE" in codes_r2
+
+    # zh_TW jewel tooltips are localized AND auditor catches English leaking into passives[*].additional_text
+    assert uexp._loc_base("Bloodstone Amulet", "zh_TW") == "血石項鍊"
+    assert uexp._loc_base("Cowled Helm", "zh_TW") == "斗篷之盔"
+    assert uexp._loc_base("Hunting Shoes", "zh_TW") == "狩獵輕鞋"
+    assert uexp._loc_base("Scale Mail", "zh_TW") == "鱗片鎖甲"
+    assert uexp._loc_base("Gallant Helm", "zh_TW") == "無畏之盔"
+    sub_j = _clone_single_stage(maa_results, "Late")
+    sr_j = sub_j.stage("Late")
+    doc_j = build_stage_build_doc(sr_j, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    doc_j["passives"].append(
+        {"id": "test_jewel_leak", "level_interval": [1, 100], "additional_text": "UNIQUE JEWEL: Prism of Belief"}
+    )
+    rep_j = audit_unified_results(sub_j, stage_docs={sr_j.stage_num: doc_j}, recheck_optimality=False)
+    assert any(f.code == "UNLOCALIZED_ZH_TW" and f.severity == "HIGH" for f in rep_j.findings)

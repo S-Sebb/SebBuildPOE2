@@ -303,13 +303,46 @@ def _audit_pillar_1_legality(
             )
         )
 
+    dead_asc = sorted(opt.dead_ascendancy_node_ids(st.asc_nodes, st.skills, st.items))
+    if dead_asc:
+        raw_nodes = tg.load_raw_tree()["nodes"]
+        anames = [f"{n} ({raw_nodes.get(n, {}).get('name', '?')})" for n in dead_asc[:5]]
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "DEAD_ASCENDANCY_NODE",
+                f"Allocated {len(dead_asc)} dead ascendancy notable(s) without prerequisite mechanic: {', '.join(anames)}",
+                details={"node_ids": dead_asc},
+            )
+        )
+
     # 1.6 Unenabled main skills & conditional payoffs (Blade Vortex without Impale, Malice without Empower, etc.)
     enabled_skills = [eq for eq in st.skills if eq.enabled]
+    has_frenzy_gen = sim.has_frenzy_charge_generator(st)
+    for eq in enabled_skills:
+        sp_eq = cat.load_skill_spec(eq.name)
+        if sp_eq.requires_frenzy_charges > 0 and not has_frenzy_gen:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "UNMET_CHARGE_REQUIREMENT",
+                    f"{eq.name} requires {sp_eq.requires_frenzy_charges} Frenzy Charge(s) to use, "
+                    "but build has 0 Frenzy Charge generators equipped",
+                )
+            )
     has_empower = any(cat.load_skill_spec(eq.name).is_warcry for eq in enabled_skills)
     ws_masteries = {str(st.asc_choices.get(k, "")) for k in ("ws1_mastery", "ws2_mastery", "ws3_mastery")}
     has_impale_src = (
         any(cat.load_skill_spec(eq.name).special_flags.get("impales_on_hit", 0) > 0 for eq in enabled_skills)
-        or any(cat.get_support_effect(sn).impales_on_hit > 0 for eq in enabled_skills for sn in eq.supports)
+        or any(
+            (se_imp := cat.get_support_effect(sn)).impales_on_hit > 0 or se_imp.impaling_blade_impales > 0
+            for eq in enabled_skills
+            for sn in eq.supports
+        )
         or fresh_sim.ws1_stats.belmunds_bane_impales > 0
         or fresh_sim.ws2_stats.belmunds_bane_impales > 0
         or (sim.NODE_MASTERY_MALICE in ws_masteries and has_empower)
@@ -508,19 +541,16 @@ def _audit_pillar_2_optimality(
                 )
                 for eq in st.skills
             )
+            rem_flips = (
+                opt._remaining_travel_flips(prev_sr, cand)
+                if (prev_sr is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
+                else None
+            )
             cand.travel_map = opt._plan_travel_map_for_state(
                 cand,
                 prev_travel_map=prev_sr.state.travel_map if prev_sr is not None else None,
-                lock_prev_travel=lock_prev,
-                max_travel_flips=(
-                    stage.max_respec_from_prev
-                    if (
-                        prev_sr is not None
-                        and stage.max_respec_from_prev is not None
-                        and stage.max_respec_from_prev > 0
-                    )
-                    else None
-                ),
+                lock_prev_travel=lock_prev or (rem_flips == 0),
+                max_travel_flips=rem_flips,
             )
             if (
                 prev_sr is not None
@@ -619,8 +649,10 @@ def _audit_pillar_2_optimality(
                 )
             )
 
-    # 2.2 Unspent >= 10 Spirit dead-capacity check!
-    rem_spirit = min(fresh_sim.spirit_ledger.unreserved_spirit, fresh_sim.spirit_ws2.unreserved_spirit)
+    # 2.2 Unspent >= 10 Spirit dead-capacity check (per-WS `rem1`, `rem2`!)
+    rem1 = fresh_sim.spirit_ledger.unreserved_spirit
+    rem2 = fresh_sim.spirit_ws2.unreserved_spirit
+    rem_spirit = max(rem1, rem2)
     max_sups = max(0, stage.max_links - 1)
     if rem_spirit >= 10.0 - 1e-6:
         used_ps = {
@@ -633,6 +665,9 @@ def _audit_pillar_2_optimality(
         ]
         missed_ps: list[str] = []
         for idx, host_eq in spirit_hosts:
+            host_rem = min(rem1 if 1 in host_eq.weapon_sets else 1e9, rem2 if 2 in host_eq.weapon_sets else 1e9)
+            if host_rem < 10.0 - 1e-6:
+                continue
             legal_ps = sks.datamined_legal_supports(
                 host_eq.name,
                 char_lv=stage.char_lv,
@@ -645,7 +680,7 @@ def _audit_pillar_2_optimality(
                 if ps_name in host_eq.supports or ps_name in used_ps:
                     continue
                 cost = float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[ps_name]["spirit"])
-                if cost > rem_spirit + 1e-6:
+                if cost > host_rem + 1e-6:
                     continue
                 cand = copy.copy(st)
                 sks_new = list(st.skills)
@@ -666,9 +701,12 @@ def _audit_pillar_2_optimality(
                 improves_obj = c_res.objective > fresh_sim.objective + 1e-6
                 improves_sustain = (
                     (c_res.ws1_stats.mana_regen_s > fresh_sim.ws1_stats.mana_regen_s + 0.1)
+                    or (c_res.ws2_stats.mana_regen_s > fresh_sim.ws2_stats.mana_regen_s + 0.1)
                     or (c_res.ws1_stats.life_regen_s > fresh_sim.ws1_stats.life_regen_s + 0.1)
+                    or (c_res.ws2_stats.life_regen_s > fresh_sim.ws2_stats.life_regen_s + 0.1)
                     or (c_res.ws1_stats.life_on_kill_pct > fresh_sim.ws1_stats.life_on_kill_pct + 0.1)
                     or (c_res.ws1_stats.accuracy > fresh_sim.ws1_stats.accuracy + 1.0)
+                    or (c_res.ws2_stats.accuracy > fresh_sim.ws2_stats.accuracy + 1.0)
                 ) and c_res.objective >= fresh_sim.objective - 1e-6
                 if improves_obj or improves_sustain:
                     missed_ps.append(f"{ps_name} ({cost:.0f} Spirit) on {host_eq.name}")
@@ -683,15 +721,16 @@ def _audit_pillar_2_optimality(
                     "HIGH",
                     sname,
                     "UNSPENT_SPIRIT_CAPACITY",
-                    f"{rem_spirit:.0f} unspent Spirit with beneficial persistent Spirit support available: {missed_ps[0]}",
+                    f"WS1={rem1:.0f}/WS2={rem2:.0f} unspent Spirit with beneficial persistent Spirit support available: {missed_ps[0]}",
                 )
             )
         elif rem_spirit >= 30.0 - 1e-6 and fresh_sim.skill_slots_used < fresh_sim.skill_slots_max:
-            # Also test eligible 30-Spirit skills at attribute-fitting gem levels!
+            # Also test eligible 30-Spirit skills at attribute-fitting gem levels (shared & per-WS)!
             cur_names_sp = {eq.name for eq in st.skills if eq.enabled}
             avail_s_a = min(fresh_sim.ws1_stats.strength, fresh_sim.ws2_stats.strength)
             avail_d_a = min(fresh_sim.ws1_stats.dexterity, fresh_sim.ws2_stats.dexterity)
             avail_i_a = min(fresh_sim.ws1_stats.intelligence, fresh_sim.ws2_stats.intelligence)
+            found_sp_miss = False
             for sk_sp in opt._eligible_stage_skills(st.spec, stage, st.ascendancy_id, st.asc_nodes):
                 if (
                     sk_sp.name in cur_names_sp
@@ -709,37 +748,49 @@ def _audit_pillar_2_optimality(
                     avail_i_a,
                     is_ascendancy_granted=(sk_sp.ascendancy_owner is not None),
                 )
-                cand_sp = copy.copy(st)
-                cand_sp.skills = (
-                    *st.skills,
-                    sim.EquippedSkill(
-                        name=sk_sp.name,
-                        supports=(),
-                        gem_lv=lv_fit,
-                        quality=opt._skill_quality(sk_sp, stage),
-                        weapon_sets=frozenset({1, 2}),
-                        role="herald" if sk_sp.is_herald else ("banner" if sk_sp.is_banner else "spirit"),
-                        enabled=True,
-                        is_ascendancy_granted=(sk_sp.ascendancy_owner is not None),
-                    ),
-                )
-                r_sp = sim.evaluate_build_state(cand_sp)
-                if r_sp.legal and r_sp.objective > fresh_sim.objective + 0.005:
-                    findings.append(
-                        AuditFinding(
-                            2,
-                            "HIGH",
-                            sname,
-                            "UNSPENT_SPIRIT_CAPACITY",
-                            f"{rem_spirit:.0f} unspent Spirit with beneficial Spirit skill available: "
-                            f"{sk_sp.name} Lv{lv_fit} ({sk_sp.reservation_spirit:.0f} Spirit, +{r_sp.objective - fresh_sim.objective:.4f})",
-                        )
+                ws_cands = []
+                if sk_sp.reservation_spirit <= min(rem1, rem2) + 1e-6:
+                    ws_cands.append(frozenset({1, 2}))
+                else:
+                    if sk_sp.reservation_spirit <= rem1 + 1e-6:
+                        ws_cands.append(frozenset({1}))
+                    if sk_sp.reservation_spirit <= rem2 + 1e-6 and not sk_sp.is_herald:
+                        ws_cands.append(frozenset({2}))
+                for ws_c in ws_cands:
+                    cand_sp = copy.copy(st)
+                    cand_sp.skills = (
+                        *st.skills,
+                        sim.EquippedSkill(
+                            name=sk_sp.name,
+                            supports=(),
+                            gem_lv=lv_fit,
+                            quality=opt._skill_quality(sk_sp, stage),
+                            weapon_sets=ws_c,
+                            role="herald" if sk_sp.is_herald else ("banner" if sk_sp.is_banner else "spirit"),
+                            enabled=True,
+                            is_ascendancy_granted=(sk_sp.ascendancy_owner is not None),
+                        ),
                     )
+                    r_sp = sim.evaluate_build_state(cand_sp)
+                    if r_sp.legal and r_sp.objective > fresh_sim.objective + 0.005:
+                        findings.append(
+                            AuditFinding(
+                                2,
+                                "HIGH",
+                                sname,
+                                "UNSPENT_SPIRIT_CAPACITY",
+                                f"WS1={rem1:.0f}/WS2={rem2:.0f} unspent Spirit with beneficial Spirit skill available: "
+                                f"{sk_sp.name} Lv{lv_fit} on WS{sorted(ws_c)} ({sk_sp.reservation_spirit:.0f} Spirit, +{r_sp.objective - fresh_sim.objective:.4f})",
+                            )
+                        )
+                        found_sp_miss = True
+                        break
+                if found_sp_miss:
                     break
 
-    # 2.3 Unused active gem links on primary skills
+    # 2.3 Unused active gem links on primary & herald skills
     for idx, eq in enumerate(st.skills):
-        if not eq.enabled or eq.role not in ("boss", "clear"):
+        if not eq.enabled or eq.role not in ("boss", "clear", "herald"):
             continue
         if len(eq.supports) >= max_sups:
             continue
@@ -907,7 +958,38 @@ def _audit_pillar_3_playfeel(
                 )
             )
 
-    # 3.4 Monotonic respec & campaign ascendancy continuity compliance across consecutive stages
+    # 3.4 Stage skill-bar regression check (prev stage bar beating current stage on current gear/tree!)
+    if prev_sr is not None and prev_sr.state.ascendancy_id == st.ascendancy_id:
+        max_s_reg = max(0, stage.max_links - 1)
+        prev_bar_cand = copy.copy(st)
+        prev_bar_cand.skills = tuple(
+            sim.EquippedSkill(
+                name=eq.name,
+                supports=tuple(eq.supports[:max_s_reg]),
+                gem_lv=max(eq.gem_lv, opt._max_gem_lv_for_stage(eq.name, stage.char_lv)),
+                quality=opt._skill_quality(cat.load_skill_spec(eq.name), stage),
+                weapon_sets=eq.weapon_sets,
+                role=eq.role,
+                enabled=eq.enabled,
+                is_ascendancy_granted=eq.is_ascendancy_granted,
+            )
+            for eq in prev_sr.state.skills
+            if eq.enabled
+        )
+        r_prev_bar = sim.evaluate_build_state(prev_bar_cand)
+        if r_prev_bar.legal and r_prev_bar.objective > fresh_sim.objective + 0.05:
+            findings.append(
+                AuditFinding(
+                    3,
+                    "HIGH",
+                    sname,
+                    "STAGE_SKILL_BAR_REGRESSION",
+                    f"{prev_sr.stage_name} skill bar beats {sname} bar on {sname} gear/tree "
+                    f"({r_prev_bar.objective:.4f} > {fresh_sim.objective:.4f})",
+                )
+            )
+
+    # 3.5 Monotonic respec & campaign ascendancy continuity compliance across consecutive stages
     if prev_sr is not None and stage.max_respec_from_prev is not None:
         if stage.max_respec_from_prev == 0 and prev_sr.state.ascendancy_id:
             if st.ascendancy_id != prev_sr.state.ascendancy_id:
@@ -1103,6 +1185,49 @@ def _audit_stage_doc_consistency(
                             )
                         )
 
+    # 4.4b Unreachable rotation step check (Boss rotation mentions a Glory/Banner skill with 0% Boss uptime or off WS2!)
+    boss_line = next(
+        (ln for ln in desc_lines if ("{Boss:}" in ln or "{打王：}" in ln)),
+        "",
+    )
+    if boss_line:
+        for alias, canon in skill_aliases.items():
+            if canon not in equipped_by_name:
+                continue
+            if not _mention_present(boss_line, alias):
+                continue
+            eq = equipped_by_name[canon]
+            if 2 not in eq.weapon_sets and canon != "Engage":
+                findings.append(
+                    AuditFinding(
+                        4,
+                        "HIGH",
+                        sname,
+                        "UNREACHABLE_ROTATION_STEP",
+                        f".build Boss rotation lists {canon!r}, which is NOT enabled on Weapon Set II ({sorted(eq.weapon_sets)})",
+                    )
+                )
+            elif canon == "War Banner" and sr.sim.boss.glory_uptime <= 0.0:
+                findings.append(
+                    AuditFinding(
+                        4,
+                        "HIGH",
+                        sname,
+                        "UNREACHABLE_ROTATION_STEP",
+                        ".build Boss rotation lists 'War Banner' with 0% simulated Boss uptime",
+                    )
+                )
+            elif canon == "Archon of Chayula" and sr.sim.boss.archon_uptime <= 0.0:
+                findings.append(
+                    AuditFinding(
+                        4,
+                        "HIGH",
+                        sname,
+                        "UNREACHABLE_ROTATION_STEP",
+                        ".build Boss rotation lists 'Archon of Chayula' with 0% simulated Boss uptime",
+                    )
+                )
+
     # 4.5 Structural cross-check: .build skills, inventory items, and passives/masteries MUST match BuildState!
     gem_map = gm.load_all_gem_meta()
     doc_skills_by_id: dict[str, set[str]] = {}
@@ -1205,6 +1330,11 @@ def _audit_stage_doc_consistency(
             str(inv.get("additional_text") or "")
             for inv in (doc.get("inventory_slots") or ())
             if isinstance(inv, Mapping)
+        )
+        zh_texts.extend(
+            str(p.get("additional_text") or "")
+            for p in (doc.get("passives") or ())
+            if isinstance(p, Mapping) and p.get("additional_text")
         )
         leaked_words: list[str] = []
         for blob in zh_texts:

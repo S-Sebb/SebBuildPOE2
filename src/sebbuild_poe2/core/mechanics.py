@@ -367,6 +367,26 @@ def base_stats(level: int, strength: int = 0, dexterity: int = 0, intelligence: 
 
 #: PoB2 default `resistancePenalty` after Act 6 (`CalcSetup.lua:980-983`): -60% Fire/Cold/Lightning, 0% Chaos.
 CAMPAIGN_ELE_RES_PENALTY_PCT: int = -60
+#: PoB2 `ConfigOptions.lua:113` per-act campaign elemental resistance penalties (Acts 1-6: 0% to -50%, Endgame: -60%).
+CAMPAIGN_ACT_ELE_RES_PENALTY_PCT: dict[int, int] = {
+    1: 0,
+    2: -10,
+    3: -20,
+    4: -30,
+    5: -40,
+    6: -50,
+}
+#: Priority-1 PoE2 1.0 support gem tier minimum unlock levels (Tier 1..5).
+SUPPORT_TIER_MIN_LEVEL: dict[int, int] = {1: 1, 2: 22, 3: 41, 4: 45, 5: 55}
+
+
+def act_ele_res_penalty_pct(act_num: int | None) -> int:
+    """Return the PoE2 1.0 elemental resistance penalty for a campaign act (1..6) or endgame (`None` -> -60)."""
+    if act_num is None:
+        return CAMPAIGN_ELE_RES_PENALTY_PCT
+    return CAMPAIGN_ACT_ELE_RES_PENALTY_PCT.get(int(act_num), CAMPAIGN_ELE_RES_PENALTY_PCT)
+
+
 CAMPAIGN_CHAOS_RES_PENALTY_PCT: int = 0
 CAMPAIGN_SPIRIT: int = 100  # King in the Mists 30 + Ignagduk 30 + Blighted Revulsion 40
 CAMPAIGN_FLAT_LIFE: int = 20  # Candlemass

@@ -630,10 +630,12 @@ def format_build_jewel_note(
     else:
         disp_name, disp_base = name, base
     unique_name = name if rarity == "UNIQUE" else None
+    u_lbl = translator("UNIQUE JEWEL:") if translator is not None else "UNIQUE JEWEL:"
+    r_lbl = translator("JEWEL:") if translator is not None else "JEWEL:"
     header = (
-        f"<orange>{{UNIQUE JEWEL:}} {disp_name} ({disp_base})"
+        f"<orange>{{{u_lbl}}} {disp_name} ({disp_base})"
         if unique_name
-        else f"<green>{{JEWEL:}} {disp_name} ({disp_base})"
+        else f"<green>{{{r_lbl}}} {disp_name} ({disp_base})"
     )
     return unique_name, header + ("\n" + "\n".join(body_lines) if body_lines else "")
 
