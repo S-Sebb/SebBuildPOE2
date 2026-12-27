@@ -54,13 +54,13 @@ from sebbuild_poe2.unified import sim as usim
 
 
 @pytest.fixture(scope="module")
-def monk_results() -> UnifiedBuildResults:
-    return optimize_build(MONK_DAGGER_SPEC, config=OptimizerConfig.fast())
+def monk_results(unified_monk_fast_results: UnifiedBuildResults) -> UnifiedBuildResults:
+    return unified_monk_fast_results
 
 
 @pytest.fixture(scope="module")
-def maa_results() -> UnifiedBuildResults:
-    return optimize_build(MAA_SWORD_SPEC, config=OptimizerConfig.fast())
+def maa_results(unified_maa_fast_results: UnifiedBuildResults) -> UnifiedBuildResults:
+    return unified_maa_fast_results
 
 
 @pytest.fixture(scope="module")
@@ -724,7 +724,7 @@ def test_wave2_round2_blockers_regressions(
     """Regression suite covering all 6 Round 2 PR #128 blockers."""
     from dataclasses import replace
 
-    from sebbuild_poe2.unified import load_skill_spec, optimize_stage
+    from sebbuild_poe2.unified import load_skill_spec, optimize_stage, sim
     from sebbuild_poe2.unified import optimizer as uopt
 
     # (1) Priority-1 Lightning_Arrow.txt parses exact 80% Phys->Lightning conversion & ~265 supports
@@ -748,9 +748,9 @@ def test_wave2_round2_blockers_regressions(
     # (3) Full 10-stage Monk & MAA spend ALL asc_pts and ALL passive_budget, AND auditor catches unspent asc/passive!
     for res in (monk_results, maa_results):
         for sr in res.ordered_stages():
-            assert uopt._non_start_asc_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
+            assert sim.paid_ascendancy_point_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
             tot_p = len(sr.state.shared_nodes) + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
-            assert tot_p == sr.state.stage.passive_budget
+            assert tot_p == sim.effective_passive_budget(sr.state.stage, sr.state.asc_nodes)
 
     sub_unspent = _clone_single_stage(monk_results, "Early")
     sr_u = sub_unspent.stage("Early")
@@ -958,8 +958,10 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     assert any(f.code == "UNLOCALIZED_ZH_TW" and f.severity == "HIGH" for f in rep_zh.findings)
 
     # 6) Auditor catches DEAD_ARCHETYPE_PASSIVE when a Dual Wielding node is allocated on a 2H Sword build
-    sub_2h = _clone_single_stage(maa_results, "Late")
-    sr_2h = sub_2h.stage("Late")
+    stage_2h = next(sr.stage_name for sr in maa_results.ordered_stages() if not sr.sim.ws1_stats.loadout.is_dual_wield)
+    sub_2h = _clone_single_stage(maa_results, stage_2h)
+    sr_2h = sub_2h.stage(stage_2h)
+    assert not sr_2h.sim.ws1_stats.loadout.is_dual_wield
     sr_2h.state.shared_nodes = (*sr_2h.state.shared_nodes, "3131")  # Dual Wielding Speed
     rep_2h = audit_unified_results(sub_2h, recheck_optimality=False)
     assert any(f.code == "DEAD_ARCHETYPE_PASSIVE" and f.severity == "HIGH" for f in rep_2h.findings)

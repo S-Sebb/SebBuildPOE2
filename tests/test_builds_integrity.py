@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import functools
-import hashlib
 import json
 import re
-import shutil
 import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from pathlib import Path
@@ -14,9 +12,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
-from sebbuild_poe2.core import validators as val
 
 SCHEMA = json.loads(P.BUILD_SCHEMA_JSON.read_text())
 TREE = json.loads(P.TREE_JSON.read_text())
@@ -127,334 +123,6 @@ def test_gemcutting_recommendations_match_enabled_pob_links(stem: str, guides: P
             if suffix == "Chase":
                 belt = next(g for g in guide["inventory_slots"] if g["inventory_id"] == "Belt1")
                 assert "雙鑽石" in belt["additional_text"], path
-
-
-def test_invoker_pack_schema_topology_and_legality():
-    stages = [
-        "Invoker_Dagger_Act_1.build",
-        "Invoker_Dagger_Act_2.build",
-        "Invoker_Dagger_Act_3.build",
-        "Invoker_Dagger_Act_4.build",
-        "Invoker_Dagger_Act_5.build",
-        "Invoker_Dagger_Act_6.build",
-        "Invoker_Dagger_Early_Endgame.build",
-        "Invoker_Dagger_Mid_Endgame.build",
-        "Invoker_Dagger_Late_Endgame.build",
-        "Invoker_Dagger_Chase.build",
-    ]
-    expected_pts = [19, 35, 55, 69, 79, 88, 98, 108, 118, 121]
-    expected_asc_points = [0, 2, 4, 4, 4, 6, 8, 8, 8, 8]
-    skill_sets = ET.parse(P.INVOKER_POB_DIR / "invoker.xml").findall("./Skills/SkillSet")
-
-    def check_guide(doc: dict, filename: str, skill_set: ET.Element) -> None:
-        guide = doc["description"]
-        lines = [ln for ln in guide.splitlines() if ln.strip()]
-        assert 3 <= len(lines) <= 9, f"{filename}: expected 3..9 guide lines, got {len(lines)}"
-        # Must include Clear, Boss, and dedicated Caution row; never redundant Spirit/Auras rows!
-        assert any(ln.startswith("<rgb(110, 195, 255)>{Clear:} ") for ln in lines), filename
-        assert any(ln.startswith("<orange>{Boss:} ") for ln in lines), filename
-        assert any("{Caution:} " in ln for ln in lines), f"{filename}: missing dedicated Caution row"
-        assert not any("{Spirit:}" in ln or "{Auras:}" in ln for ln in lines), (
-            f"{filename}: redundant Spirit/Auras row must not appear in top-left guide"
-        )
-        # Quest row ONLY on Acts 2, 3, 4 (pickable permanent choices only — zero non-choice rewards!)
-        has_quest_line = any(ln.startswith("<rgb(255, 210, 100)>{Quest:} ") for ln in lines)
-        expect_quest = any(tag in filename for tag in ("Act_2", "Act_3", "Act_4"))
-        assert has_quest_line == expect_quest, (
-            f"{filename}: Quest row mismatch (has_quest_line={has_quest_line}, expect_quest={expect_quest})"
-        )
-        # Weapon Set rows ONLY on multi-set stages (never on single-set stages!)
-        has_set2_only = any(
-            skill.get("set2") == "true" and skill.get("set1") != "true" and skill.get("enabled") != "false"
-            for skill in skill_set.findall("Skill")
-        )
-        has_set1_line = any("{Set I" in ln for ln in lines)
-        has_set2_line = any("{Set II" in ln for ln in lines)
-        assert has_set1_line == has_set2_only and has_set2_line == has_set2_only, (
-            f"{filename}: Weapon-set line mismatch (has_set1={has_set1_line}, has_set2={has_set2_line}, multi_set={has_set2_only})"
-        )
-        all_texts = [
-            guide,
-            *(str(sk.get("additional_text") or "") for sk in doc.get("skills") or ()),
-            *(str(sl.get("additional_text") or "") for sl in doc.get("inventory_slots") or ()),
-        ]
-        blob = "\n".join(all_texts)
-        for bad_tag in ("</rgb>", "</green>", "</orange>"):
-            assert bad_tag not in blob, f"{filename}: stray closing tag {bad_tag!r}"
-        for jargon in (
-            "unmodeled",
-            "ordinary 20Q",
-            "median 75%",
-            "0-OOM",
-            "full 5-type weapon",
-            "expected Ele multiplier",
-            "earned Grasp",
-            "cuts cast time +20%",
-        ):
-            assert jargon.lower() not in blob.lower(), f"{filename}: forbidden simulator jargon {jargon!r}"
-
-    # Enforce PoE2 1.0 base 9 Skill Gem Slots on ALL 10 Monk PoB2 SkillSets!
-    slot_errs = val.validate_pob_xml_export(P.INVOKER_POB_DIR / "invoker.xml", max_skill_slots=9)
-    assert not slot_errs, f"Invoker invoker.xml failed <=9 Skill Gem Slots check: {slot_errs}"
-
-    stage_canon = [
-        "Act 1",
-        "Act 2",
-        "Act 3",
-        "Act 4",
-        "Act 5",
-        "Act 6",
-        "Early",
-        "Mid",
-        "Late",
-        "Chase",
-    ]
-    asc_set = {nid for nid, nd in NODES.items() if str(nd.get("id") or "").startswith("Ascendancy")}
-    monk_start = "44683"
-    id_to_sup_name, id_to_skill_file = _load_poe2db_maps()
-
-    lbl2attr = {
-        "Select Strength (+5 Str)": "str",
-        "Select Dexterity (+5 Dex)": "dex",
-        "Select Intelligence (+5 Int)": "int",
-    }
-    stage_nodes_map: dict[str, list[str]] = {}
-    stage_ws1_map: dict[str, list[str]] = {}
-    stage_ws2_map: dict[str, list[str]] = {}
-    stage_travel_map: dict[str, dict[str, str]] = {}
-    for idx, fn in enumerate(stages):
-        fp = P.INVOKER_STAGES_DIR / fn
-        assert fp.exists(), f"Missing {fp}"
-        doc = json.loads(fp.read_text())
-        jsonschema.validate(doc, SCHEMA)
-        assert doc["description"].count("{") == doc["description"].count("}")
-        check_guide(doc, fn, skill_sets[idx])
-        paid_asc = {
-            nid
-            for entry in doc["passives"]
-            if (nid := ID2NID[entry["id"]]) in asc_set and not NODES[nid].get("isAscendancyStart")
-        }
-        assert len(paid_asc) == expected_asc_points[idx], f"{fn}: unexpected ascendancy allocations {paid_asc}"
-
-        cur_travel = {
-            ID2NID[x["id"]]: lbl2attr[x["additional_text"]]
-            for x in doc["passives"]
-            if x.get("additional_text") in lbl2attr
-        }
-        reg_entries = [x for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
-        ws1_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") == 1]
-        ws2_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") == 2]
-        shared_nids = [ID2NID[x["id"]] for x in reg_entries if x.get("weapon_set") not in (1, 2)]
-        assert len(ws1_nids) == len(ws2_nids), f"{fn}: unbalanced WS1 ({len(ws1_nids)}) vs WS2 ({len(ws2_nids)})"
-        assert len(shared_nids) + len(ws1_nids) == expected_pts[idx], (
-            f"{fn}: Set I count {len(shared_nids) + len(ws1_nids)} != {expected_pts[idx]}"
-        )
-        assert len(shared_nids) + len(ws2_nids) == expected_pts[idx], (
-            f"{fn}: Set II count {len(shared_nids) + len(ws2_nids)} != {expected_pts[idx]}"
-        )
-        # Canonical Set II (Boss) + shared nodes for stage snapshot; WS1 & WS2 tracked explicitly below
-        reg_nids = shared_nids + ws2_nids
-        stage_nodes_map[stage_canon[idx]] = reg_nids
-        stage_ws1_map[stage_canon[idx]] = ws1_nids
-        stage_ws2_map[stage_canon[idx]] = ws2_nids
-        stage_travel_map[stage_canon[idx]] = cur_travel
-
-        # Verify connectivity on BOTH active Weapon Sets (Set I = shared | ws1, Set II = shared | ws2).
-        # Any disconnected nodes must be legally unlocked by an equipped From Nothing / Controlled Metamorphosis jewel!
-        active_sets_to_check = (
-            (set(shared_nids) | set(ws1_nids), set(shared_nids) | set(ws2_nids)) if ws1_nids else (set(reg_nids),)
-        )
-        for active_reg_set in active_sets_to_check:
-            conn_nset: set[str] = {monk_start}
-            dq: deque[str] = deque([monk_start])
-            while dq:
-                u = dq.popleft()
-                for v in ADJ[u]:
-                    if v in active_reg_set and v not in conn_nset:
-                        conn_nset.add(v)
-                        dq.append(v)
-
-            disc_nids = sorted(active_reg_set - (conn_nset - {monk_start}), key=int)
-            if disc_nids:
-                geom = je.get_default_geometry()
-                unlocked: set[str] = set()
-                ring_by_lbl = {
-                    "Very Small": "very_small",
-                    "Small": "small",
-                    "Medium-Small": "medium_small",
-                    "Medium": "medium",
-                    "Medium-Large": "medium_large",
-                    "Large": "large",
-                    "Very Large": "very_large",
-                    "Massive": "massive",
-                }
-                for p_entry in doc["passives"]:
-                    pnid = ID2NID[p_entry["id"]]
-                    if pnid not in conn_nset or not geom.is_regular_jewel_socket(pnid):
-                        continue
-                    uname = p_entry.get("unique_name")
-                    atxt = p_entry.get("additional_text") or ""
-                    if uname == "From Nothing":
-                        m = re.search(r"Passives in Radius of (.+?) can be Allocated", atxt)
-                        assert m, f"{fn}: From Nothing socket {pnid} missing keystone line"
-                        unlocked |= geom.from_nothing_allocatable(m.group(1).strip())
-                    elif uname == "Controlled Metamorphosis":
-                        m = re.search(r"Only affects Passives in (.+?) Ring", atxt)
-                        assert m and m.group(1).strip() in ring_by_lbl, (
-                            f"{fn}: Controlled Metamorphosis socket {pnid} missing ring line"
-                        )
-                        unlocked |= geom.controlled_metamorphosis_allocatable(pnid, ring_by_lbl[m.group(1).strip()])
-                illegal_disc = [n for n in disc_nids if n not in unlocked]
-                assert not illegal_disc, f"{fn} has illegally disconnected passive(s): {illegal_disc}"
-
-        for sk in doc["skills"]:
-            sid = sk["id"]
-            if not sk["support_skills"] and sid == "Metadata/Items/Gem/SkillGemAttrition":
-                continue
-            if sid == "Metadata/Items/Gem/SkillGemManaRemnants":
-                from sebbuild_poe2.core import gem_meta as _gm
-                from sebbuild_poe2.invoker import sim as _v7sim
-
-                _meta_by_id = {
-                    mid: gm_entry.name
-                    for gm_entry in _gm.load_all_gem_meta().values()
-                    for mid in gm_entry.all_metadata_ids
-                }
-                for sup in sk["support_skills"]:
-                    sup_nm = _meta_by_id.get(sup["id"], id_to_sup_name.get(sup["id"], ""))
-                    assert sup_nm in _v7sim.MANA_REMNANTS_ALLOWED_SUPPORTS, (
-                        f"Illegal support {sup['id']} ({sup_nm}) on {sid} in {fn}"
-                    )
-                continue
-            if sid == "Metadata/Items/Gem/SkillGemWitheringPresence":
-                from sebbuild_poe2.core import gem_meta as _gm
-
-                _wp_allowed = {
-                    "Prolonged Duration I",
-                    "Prolonged Duration II",
-                    "Clarity I",
-                    "Clarity II",
-                    "Vitality I",
-                    "Vitality II",
-                    "Precision I",
-                    "Precision II",
-                    "Cannibalism I",
-                    "Cannibalism II",
-                    "Herbalism I",
-                    "Herbalism II",
-                }
-                _meta_by_id = {
-                    mid: gm_entry.name
-                    for gm_entry in _gm.load_all_gem_meta().values()
-                    for mid in gm_entry.all_metadata_ids
-                }
-                for sup in sk["support_skills"]:
-                    sup_nm = _meta_by_id.get(sup["id"], id_to_sup_name.get(sup["id"], ""))
-                    assert sup_nm in _wp_allowed, f"Illegal support {sup['id']} ({sup_nm}) on {sid} in {fn}"
-                continue
-            sfile = (
-                P.POE2DB_DIR / "Dagger_Stab.txt"
-                if sid == "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"
-                else id_to_skill_file[sid]
-            )
-            stxt = sfile.read_text(errors="ignore")
-            meta_socketed_txts: list[str] = []
-            if sid in (
-                "Metadata/Items/Gems/SkillGemCastOnCritical",
-                "Metadata/Items/Gems/SkillGemCastOnElementalAilment",
-            ):
-                for sup in sk["support_skills"]:
-                    if sup["id"] in id_to_skill_file:
-                        meta_socketed_txts.append(id_to_skill_file[sup["id"]].read_text(errors="ignore"))
-            for sup in sk["support_skills"]:
-                uid = sup["id"]
-                if "Dialla" in uid:
-                    continue
-                if uid == "Metadata/Items/Gems/SupportGemOisinsOath":
-                    # GGPK sup_int.lua:7442-7450: requireSkillTypes = { SkillType.Hit }, excludeSkillTypes = {}
-                    assert any(tag in stxt for tag in ("Attack", "Spell", "Strike", "Melee")), (
-                        f"Illegal support {uid} on non-Hit skill {sid} in {fn}"
-                    )
-                    continue
-                if sid == "Metadata/Items/Gems/SkillGemBlasphemy" and uid in id_to_skill_file:
-                    from sebbuild_poe2.core import gem_meta as _gm
-
-                    curse_stem = id_to_skill_file[uid].stem.replace("_", " ")
-                    assert curse_stem in _gm.BLASPHEMY_SOCKETABLE_CURSES, (
-                        f"Unsupported Blasphemy socketed gem {uid} ({curse_stem}) in {fn}"
-                    )
-                    continue
-                if meta_socketed_txts and uid in id_to_skill_file:
-                    spell_txt = id_to_skill_file[uid].read_text(errors="ignore")
-                    assert "Spell" in spell_txt, f"Meta trigger {sid} socketed non-Spell gem {uid} in {fn}"
-                    continue
-                from sebbuild_poe2.core import gem_meta as _gm
-
-                _meta_by_id = {
-                    mid: gm_entry.name
-                    for gm_entry in _gm.load_all_gem_meta().values()
-                    for mid in gm_entry.all_metadata_ids
-                }
-                sup_nm = _meta_by_id.get(uid, id_to_sup_name[uid]).replace("'", "")
-                valid_in_host = sup_nm in stxt.replace("'", "")
-                valid_in_triggered = any(sup_nm in mt.replace("'", "") for mt in meta_socketed_txts)
-                assert valid_in_host or valid_in_triggered, f"Illegal support {uid} on {sid} in {fn}"
-
-    from sebbuild_poe2.invoker import sim_base as v10
-
-    snaps = [
-        val.StageTreeSnapshot(
-            stage=st_name,
-            allocated_nodes=frozenset(stage_nodes_map[st_name]),
-            travel_attrs=stage_travel_map[st_name],
-            ws1_nodes=frozenset(stage_ws1_map[st_name]) if stage_ws1_map[st_name] else None,
-            ws2_nodes=frozenset(stage_ws2_map[st_name]) if stage_ws2_map[st_name] else None,
-        )
-        for st_name in stage_canon
-    ]
-    prog_errs = val.validate_stage_progression(snaps, tree_graph=v10.TREE_GRAPH, allow_disconnected_nodes=True)
-    assert not prog_errs, f"Invoker stage progression/respec violation: {prog_errs}"
-
-    summary = P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build"
-    check_guide(json.loads(summary.read_text()), summary.name, skill_sets[8])
-
-    # Verify Chase Body Armour, Helmet & Boots emit concise, scannable summaries (full exact rolls live in PoB2 XML)
-    chase = json.loads((P.INVOKER_STAGES_DIR / "Invoker_Dagger_Chase.build").read_text())
-    body = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "BodyArmour1")
-    helm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Helm1")
-    boots = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Boots1")
-    charm = next(s["additional_text"] for s in chase["inventory_slots"] if s["inventory_id"] == "Charm1")
-    assert len(body) <= 220 and "Res" in body
-    assert len(helm) <= 220 and "Res" in helm
-    assert len(boots) <= 220 and "Movement Speed" in boots
-    assert "3 Slots" in charm and "Mageblood" in charm and "Kabala" in charm
-
-
-def test_invoker_campaign_jewel_socket_legality():
-    """Act 1 allocates 0 jewel sockets/jewels; Acts 2-6 obey validate_campaign_jewel_socket_legality (<=1-mod standard jewel)."""
-    from sebbuild_poe2.invoker import sim as v7sim
-
-    geom = je.get_default_geometry()
-    v8 = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
-    camp_jewels_raw = v8.get("campaign_jewels") or {}
-    asc_set = {nid for nid, nd in NODES.items() if str(nd.get("id") or "").startswith("Ascendancy")}
-
-    for act in range(1, 7):
-        fp = P.INVOKER_STAGES_DIR / f"Invoker_Dagger_Act_{act}.build"
-        doc = json.loads(fp.read_text())
-        reg_nids = [ID2NID[x["id"]] for x in doc["passives"] if ID2NID[x["id"]] not in asc_set]
-        jws = [v7sim.deserialize_jewel(d) for d in camp_jewels_raw.get(str(act), ())]
-        errs = val.validate_campaign_jewel_socket_legality(f"Act {act}", reg_nids, jws, geom=geom)
-        assert not errs, f"Invoker Act {act} campaign jewel legality failed: {errs}"
-        alloc_socks = sorted((n for n in reg_nids if geom.is_regular_jewel_socket(n)), key=int)
-        if act == 1:
-            assert alloc_socks == [] and jws == []
-        else:
-            assert sorted((j.socket_nid for j in jws), key=int) == alloc_socks
-            by_nid = {ID2NID[x["id"]]: x for x in doc["passives"]}
-            for jw in jws:
-                assert isinstance(jw, je.StandardRareJewel) and len(jw.mods) == 1
-                assert jw.socket_nid in by_nid and by_nid[jw.socket_nid].get("additional_text")
 
 
 def test_maa_pack_schema_zh_clean_and_legality():
@@ -629,104 +297,6 @@ def test_maa_pack_schema_zh_clean_and_legality():
                 sup_nm = id_to_sup_name[uid]
                 stxt_norm = stxt.replace("'", "").replace("\u2019", "")
                 assert sup_nm in stxt or sup_nm.replace("'", "") in stxt_norm, f"Illegal support {uid} on {sid} in {fn}"
-
-
-def _run_invoker_offline_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
-    from sebbuild_poe2.cli import main as cli_main
-    from sebbuild_poe2.invoker import builder as inv_builder
-
-    tmp_inv_root = tmp_path / "invoker_dagger_en"
-    tmp_inv_stages = tmp_inv_root / "stages"
-    tmp_inv_pob = tmp_inv_root / "pob2"
-    tmp_inv_pob.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(P.INVOKER_POB_DIR / "pob_links.json", tmp_inv_pob / "pob_links.json")
-
-    monkeypatch.setattr(inv_builder, "OUT_ROOT", tmp_inv_root)
-    monkeypatch.setattr(inv_builder, "STAGES_DIR", tmp_inv_stages)
-    monkeypatch.setattr(inv_builder, "POB_DIR", tmp_inv_pob)
-    monkeypatch.setattr(P, "INVOKER_POB_DIR", tmp_inv_pob)
-
-    assert cli_main(["build", "invoker", "--no-upload"]) == 0
-    return tmp_inv_root, tmp_inv_stages, tmp_inv_pob
-
-
-def test_offline_rebuild_invoker_validates_and_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Invoker offline rebuild MUST succeed cleanly, pass Draft 2020-12 schema, balanced braces, XML gate, and match committed bytes."""
-    from sebbuild_poe2.core import validators as val
-
-    committed_inv_stages = sorted(P.INVOKER_STAGES_DIR.glob("*.build"))
-    assert len(committed_inv_stages) == 10
-
-    tmp_inv_root, tmp_inv_stages, tmp_inv_pob = _run_invoker_offline_rebuild(tmp_path, monkeypatch)
-    assert sorted(p.name for p in tmp_inv_stages.glob("*.build")) == [p.name for p in committed_inv_stages]
-
-    for fp in sorted(tmp_inv_stages.glob("*.build")):
-        doc = json.loads(fp.read_text())
-        jsonschema.validate(doc, SCHEMA)
-        assert doc["description"].count("{") == doc["description"].count("}"), f"Unbalanced braces in {fp.name}"
-
-    master_doc = json.loads((tmp_inv_root / "Invoker_ShadowAssault_Eclipse_1.0.build").read_text())
-    jsonschema.validate(master_doc, SCHEMA)
-    assert master_doc["description"].count("{") == master_doc["description"].count("}")
-
-    xml_path = tmp_inv_pob / "invoker.xml"
-    assert xml_path.is_file()
-    xml_errs = val.validate_pob_xml_export(xml_path.read_text())
-    assert not xml_errs, f"Rebuilt Invoker PoB2 XML failed validation: {xml_errs}"
-    assert (tmp_inv_pob / "invoker.pob2.txt").is_file()
-
-    targets: list[tuple[Path, Path]] = [
-        *((src, tmp_inv_stages / src.name) for src in committed_inv_stages),
-        (
-            P.INVOKER_BUILD_ROOT / "Invoker_ShadowAssault_Eclipse_1.0.build",
-            tmp_inv_root / "Invoker_ShadowAssault_Eclipse_1.0.build",
-        ),
-        (P.INVOKER_POB_DIR / "invoker.xml", tmp_inv_pob / "invoker.xml"),
-        (P.INVOKER_POB_DIR / "invoker.pob2.txt", tmp_inv_pob / "invoker.pob2.txt"),
-    ]
-
-    for committed, rebuilt in targets:
-        assert rebuilt.is_file(), f"Offline rebuild did not generate {rebuilt.name}"
-        h0 = hashlib.sha256(committed.read_bytes()).hexdigest()
-        h1 = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
-        assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
-
-
-def test_maa_offline_rebuild_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    from sebbuild_poe2.cli import main as cli_main
-    from sebbuild_poe2.maa_sword import builder as maa_builder
-
-    committed_maa_stages = sorted(P.MAA_STAGES_DIR.glob("*.build"))
-    assert len(committed_maa_stages) == 10
-
-    tmp_maa_root = tmp_path / "maa_sword_zh_tw"
-    tmp_maa_stages = tmp_maa_root / "stages"
-    tmp_maa_pob = tmp_maa_root / "pob2"
-    tmp_maa_pob.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(P.MAA_POB_DIR / "pob_links.json", tmp_maa_pob / "pob_links.json")
-
-    targets: list[tuple[Path, Path]] = [
-        *((src, tmp_maa_stages / src.name) for src in committed_maa_stages),
-        (P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml", tmp_maa_pob / "master_at_arms_sword_10stage.xml"),
-        (
-            P.MAA_POB_DIR / "master_at_arms_sword_10stage.pob2.txt",
-            tmp_maa_pob / "master_at_arms_sword_10stage.pob2.txt",
-        ),
-    ]
-
-    monkeypatch.setattr(maa_builder, "OUT_ROOT", tmp_maa_root)
-    monkeypatch.setattr(maa_builder, "OUT_STAGES", tmp_maa_stages)
-    monkeypatch.setattr(maa_builder, "POB_DIR", tmp_maa_pob)
-    monkeypatch.setattr(P, "MAA_POB_DIR", tmp_maa_pob)
-
-    assert cli_main(["build", "maa", "--no-upload"]) == 0
-    assert sorted(p.name for p in tmp_maa_stages.glob("*.build")) == [p.name for p in committed_maa_stages]
-
-    for committed, rebuilt in targets:
-        assert rebuilt.is_file(), f"Offline rebuild did not generate {rebuilt.name}"
-        h0 = hashlib.sha256(committed.read_bytes()).hexdigest()
-        h1 = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
-        assert h1 == h0, f"Offline rebuild changed {committed.relative_to(P.REPO_ROOT)}"
 
 
 def test_every_exported_attribute_connects_a_target_on_each_active_weapon_set():
@@ -904,23 +474,24 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
     """Enforce realistic rare-gear caps, PoE2 1.0 Act max area-level gating & `mods_json` ilvl/<=0.50 roll legality across BOTH Monk and MAA."""
     from sebbuild_poe2.core import item_model as im
     from sebbuild_poe2.core import roll_policy as rp
-    from sebbuild_poe2.invoker import items_base as inv_ib
-    from sebbuild_poe2.maa_sword import campaign_opt as maa_co
-    from sebbuild_poe2.maa_sword import items_v4 as maa_v4
+    from sebbuild_poe2.unified import catalog as ucat
+    from sebbuild_poe2.unified import specs as uspecs
 
     def _clean_mod_html(raw: str) -> str:
-        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", str(raw or ""))).strip()
+        s = re.sub(r"<br\s*/?>", " ", str(raw or ""), flags=re.IGNORECASE)
+        s = re.sub(r"<[^>]+>", "", s)
+        return re.sub(r"\s+", " ", s).strip()
 
     def _line_matches_mod_legal(
         tables: tuple[str, ...], line: str, *, max_ilvl: int, max_roll_frac: float = 0.50
     ) -> tuple[bool, list[tuple[str, int, str, float]]]:
         """Return `(ok, candidate_matches)` verifying `line` exists in `mods_json` at `Level <= max_ilvl` and `roll <= max_roll_frac`."""
-        s = line.strip()
+        s = re.sub(r"\s+", " ", line).strip()
         seen_matches: list[tuple[str, int, str, float]] = []
         for tbl_name in tables:
             tbl = im.load_mod_table(tbl_name)
             for mod_name, entry in tbl.items():
-                tmpl = _clean_mod_html(entry.get("str", ""))
+                tmpl = re.sub(r"\s+", " ", _clean_mod_html(entry.get("str", ""))).strip()
                 parts = re.split(r"\((\d+(?:\.\d+)?)[—–-](\d+(?:\.\d+)?)\)", tmpl)
                 rx = "^"
                 ranges: list[tuple[float, float]] = []
@@ -953,7 +524,7 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
     _SLOT_MOD_TABLES: dict[str, tuple[str, ...]] = {
         "Weapon1": ("Daggers",),
         "Offhand1": ("Daggers",),
-        "Weapon2": ("Two_Hand_Swords",),
+        "Weapon2": ("Two_Hand_Swords", "One_Hand_Swords"),
         "BodyArmour1": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
         "Body Armour": ("Body_Armours_dex_int", "Body_Armours_str", "Body_Armours_str_dex", "Body_Armours_dex"),
         "Helm1": ("Body_Armours_dex_int", "Helmets_int", "Helmets_str", "Helmets_str_dex"),
@@ -997,37 +568,43 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
             assert int(it.ilvl) <= act_cap, f"{label} {it.slot} ({it.name}) ilvl={it.ilvl} > Act cap {act_cap}"
             eff_max_ilvl = min(int(it.ilvl), int(act_cap))
             tables = _SLOT_MOD_TABLES[it.slot]
-            for ln in expl:
+            mod_texts = [*(af.text for af in it.affixes), *it.unique_lines]
+            for ln in mod_texts:
                 ok_m, cands_m = _line_matches_mod_legal(tables, ln, max_ilvl=eff_max_ilvl, max_roll_frac=0.50)
                 assert ok_m, (
                     f"{label} {it.slot} ({it.name}, ilvl={it.ilvl}, cap={act_cap}) illegal campaign affix line "
                     f"{ln!r} (must satisfy mods_json Level <= {eff_max_ilvl} and roll <= 0.50; matches={cands_m})"
                 )
 
-    # 1. Campaign Acts 1-6: every modeled weapon, armour, jewelry, and flask base MUST satisfy
-    #    req_lv <= CAMPAIGN_ACT_MAX_AREA_LEVEL[act], ilvl <= act_cap, and mods_json Level/<=0.50 roll legality!
-    for act in range(1, 7):
-        cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]
-        # Monk campaign (all weapon styles and all legal accessory profiles)
-        for ws in ("ele", "phys"):
-            for prof in inv_ib.CAMPAIGN_ACCESSORY_PROFILES:
-                inv_items, inv_fl = inv_ib.build_campaign_dagger_loadout(act, weapon_style=ws, accessory_profile=prof)
-                for it in inv_items:
-                    assert it.req_lv <= cap, (
-                        f"Monk Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
-                    )
-                    _check_rare(it, "campaign", f"Monk Act {act} ({ws}/{prof})", act_cap=cap)
-                assert inv_fl["flask"]["req_lv"] <= cap, f"Monk Act {act} flask req_lv exceeds cap {cap}"
-
-        # MAA campaign
-        spec = maa_co.CAMPAIGN_STAGE_SPECS[act]
-        fl_m = maa_co.CAMPAIGN_FLASKS_BY_ACT[act]
-        assert fl_m["life"]["req_lv"] <= cap and fl_m["mana"]["req_lv"] <= cap, f"MAA Act {act} flask exceeds cap {cap}"
-        for wb in spec["weapon_candidates"]:
-            maa_items = maa_co.build_campaign_gear_set(act, wb, spec["gear_profiles"][0])
-            for it in maa_items:
-                assert it.req_lv <= cap, f"MAA Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
-                _check_rare(it, "campaign", f"MAA Act {act} ({wb})", act_cap=cap)
+    # 1. Campaign Acts 1-6: every modeled weapon, armour, jewelry, and flask base from unified.catalog
+    #    MUST satisfy req_lv <= CAMPAIGN_ACT_MAX_AREA_LEVEL[act], ilvl <= act_cap, and mods_json Level/<=0.50 roll legality!
+    for spec, arch in ((uspecs.MONK_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
+        for act in range(1, 7):
+            cap = rp.CAMPAIGN_ACT_MAX_AREA_LEVEL[act]
+            stage = spec.stage(act)
+            flasks = ucat.build_stage_flasks_and_charms(stage)
+            for fl_slot, fl_it in flasks.items():
+                assert fl_it.req_lv <= cap, (
+                    f"{spec.build_id} Act {act} {fl_slot} ({fl_it.base_name}) req_lv={fl_it.req_lv} > Act cap {cap}"
+                )
+            weap_slot = "Weapon1" if spec.build_id == "monk_dagger" else "Weapon2"
+            weap_bases = ucat.legal_weapon_bases(spec.allowed_weapon_classes, cap)
+            assert weap_bases, f"{spec.build_id} Act {act}: no legal weapon bases for cap {cap}"
+            for wb in weap_bases[:2]:
+                it = ucat.build_stage_rare_item(weap_slot, wb.base_name, stage, archetype=arch)
+                assert it.req_lv <= cap, (
+                    f"{spec.build_id} Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
+                )
+                _check_rare(it, "campaign", f"{spec.build_id} Act {act} ({wb.base_name})", act_cap=cap)
+            for arm_slot in ("BodyArmour1", "Helm1", "Gloves1", "Boots1"):
+                arm_bases = ucat.legal_armour_bases(arm_slot, arch, cap)
+                if not arm_bases:
+                    continue
+                it = ucat.build_stage_rare_item(arm_slot, arm_bases[-1].base_name, stage, archetype=arch)
+                assert it.req_lv <= cap, (
+                    f"{spec.build_id} Act {act} {it.slot} ({it.base_name}) req_lv={it.req_lv} > Act cap {cap}"
+                )
+                _check_rare(it, "campaign", f"{spec.build_id} Act {act} ({arm_bases[-1].base_name})", act_cap=cap)
 
     # 1b. Exported PoB2 XML campaign items (Acts 1-6 ItemSets — including ALL jewels, flasks, charms, and rares!)
     #     MUST satisfy ilvl <= act_cap, and every exported campaign rare MUST satisfy mods_json Level & roll <= 0.50!
@@ -1077,12 +654,22 @@ def test_unified_rare_policy_and_campaign_act_area_level_gating():
                         f"{ln!r} (requires mods_json Level <= {eff_max_ilvl} and roll <= 0.50; matches={cands_m})"
                     )
 
-    # 2. Early, Mid & Late Endgame rares obey core.roll_policy identically for Monk and MAA
-    for tier in ("early", "mid", "late"):
-        inv_e = inv_ib.build_dagger_loadout(tier)
-        for it in inv_e:
-            _check_rare(it, tier, f"Monk {tier}")
-
-        maa_e = maa_v4.build_maa_architecture_items(tier, maa_v4.MaaGearSpec())
-        for it in maa_e:
-            _check_rare(it, tier, f"MAA {tier}")
+    # 2. Early, Mid & Late Endgame rares from unified.catalog obey core.roll_policy identically for Monk and MAA
+    for spec, arch in ((uspecs.MONK_DAGGER_SPEC, "ev_es"), (uspecs.MAA_SWORD_SPEC, "ar")):
+        weap_slot = "Weapon1" if spec.build_id == "monk_dagger" else "Weapon2"
+        for tier in ("early", "mid", "late"):
+            stage = spec.stage(tier)
+            wb = ucat.legal_weapon_bases(spec.allowed_weapon_classes, stage.ilvl_cap)[-1]
+            _check_rare(
+                ucat.build_stage_rare_item(weap_slot, wb.base_name, stage, archetype=arch),
+                tier,
+                f"{spec.build_id} {tier} ({wb.base_name})",
+            )
+            for arm_slot in ("BodyArmour1", "Helm1", "Gloves1", "Boots1"):
+                arm_bases = ucat.legal_armour_bases(arm_slot, arch, stage.ilvl_cap)
+                if arm_bases:
+                    _check_rare(
+                        ucat.build_stage_rare_item(arm_slot, arm_bases[-1].base_name, stage, archetype=arch),
+                        tier,
+                        f"{spec.build_id} {tier} ({arm_bases[-1].base_name})",
+                    )

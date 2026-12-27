@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from sebbuild_poe2.unified import BuildSpec, UnifiedBuildResults
 
 _BUCKET_ORDER = (0, 4, 2, 6, 1, 5, 3, 7)
 _SNAKE_BUCKETS = _BUCKET_ORDER + _BUCKET_ORDER[::-1]
@@ -104,3 +109,59 @@ def pytest_collection_modifyitems(items: list) -> None:
     for rank, (_, item) in enumerate(ranked):
         buckets[_SNAKE_BUCKETS[rank % len(_SNAKE_BUCKETS)]].append(item)
     items[:] = [item for bucket in buckets for item in bucket]
+
+
+def _load_or_build_unified_fast(
+    cache_name: str,
+    spec: BuildSpec,
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> UnifiedBuildResults:
+    """Compute unified fast optimizer results once per pytest session across xdist workers."""
+    from sebbuild_poe2.unified import OptimizerConfig, UnifiedBuildResults, optimize_build
+
+    is_xdist_worker = hasattr(request.config, "workerinput") or "PYTEST_XDIST_WORKER" in os.environ
+    if not is_xdist_worker:
+        return optimize_build(spec, config=OptimizerConfig.fast())
+
+    shared_dir = tmp_path_factory.getbasetemp().parent / "sebbuild_unified_fast_cache"
+    shared_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = shared_dir / f"{cache_name}.json"
+    lock_file = shared_dir / f"{cache_name}.lock"
+
+    with open(lock_file, "a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            if cache_file.exists():
+                return UnifiedBuildResults.load_json(cache_file, spec=spec)
+            results = optimize_build(spec, config=OptimizerConfig.fast())
+            tmp_file = shared_dir / f"{cache_name}.{os.getpid()}.tmp"
+            try:
+                results.save_json(tmp_file)
+                os.replace(tmp_file, cache_file)
+            except BaseException:
+                tmp_file.unlink(missing_ok=True)
+                raise
+            return results
+        finally:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+
+@pytest.fixture(scope="session")
+def unified_monk_fast_results(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> UnifiedBuildResults:
+    from sebbuild_poe2.unified import MONK_DAGGER_SPEC
+
+    return _load_or_build_unified_fast("unified_monk_fast_results", MONK_DAGGER_SPEC, request, tmp_path_factory)
+
+
+@pytest.fixture(scope="session")
+def unified_maa_fast_results(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> UnifiedBuildResults:
+    from sebbuild_poe2.unified import MAA_SWORD_SPEC
+
+    return _load_or_build_unified_fast("unified_maa_fast_results", MAA_SWORD_SPEC, request, tmp_path_factory)

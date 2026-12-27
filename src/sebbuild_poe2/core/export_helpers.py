@@ -25,7 +25,7 @@ import xml.sax.saxutils as sx
 import zlib
 
 from sebbuild_poe2.core import paths as _P
-from sebbuild_poe2.maa_sword.items_base import AUGMENTS, BASES
+from sebbuild_poe2.core.item_model import AUGMENTS, BASES
 
 REF_DIR = _P.REF_DIR
 RESULTS_PATH = _P.MAA_V3_BASELINE_JSON
@@ -518,7 +518,9 @@ def item_summary_to_pob_text(it: dict) -> str:
         else:
             lines.append(ln)
     for aug_key in it.get("augments", []):
-        lines.append(f"{{crafted}}{AUGMENTS[aug_key].text}")
+        aug_def = AUGMENTS.get(aug_key)
+        if aug_def is not None:
+            lines.append(f"{{crafted}}{aug_def.text}")
     return "\n".join(lines)
 
 

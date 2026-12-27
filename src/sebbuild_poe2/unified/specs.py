@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from sebbuild_poe2.core import ehp_gate as _ehp
+from sebbuild_poe2.core import fun_comfort as _fc
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import passive_stat_bridge as psb
 from sebbuild_poe2.core import paths as _P
@@ -53,6 +55,10 @@ class StageSpec:
     require_ele_res_cap: bool
     min_pob_ehp: float
     max_respec_from_prev: int | None
+    # Appended optional policy targets (defaults preserve positional construction compatibility).
+    target_pob_ehp: float | None = None
+    min_fun_criteria: int = 0
+    require_full_runes: bool = False
 
     @property
     def is_campaign(self) -> bool:
@@ -69,22 +75,32 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
     Campaign ilvl caps come directly from ``core.roll_policy.CAMPAIGN_ACT_MAX_AREA_LEVEL``.
     Endgame passive budgets come directly from ``core.mechanics.stage_passive_budget``.
     """
-    camp_rows: tuple[tuple[int, int, int, int, int, int, int | None], ...] = (
-        # (act, char_lv, passive_budget, asc_pts, max_sup_tier, max_links, max_respec)
-        (1, 16, 19, 0, 1, 3, None),
-        (2, 28, 36, 2, 2, 3, 0),
-        (3, 44, 56, 4, 3, 4, 0),
-        (4, 54, 70, 4, 4, 4, 0),
-        (5, 60, 80, 4, 5, 4, 0),
-        (6, 65, 89, 6, 5, 5, 0),
+    camp_rows: tuple[tuple[int, int, int, int, int, int], ...] = (
+        # (act, char_lv, passive_budget, asc_pts, max_sup_tier, max_links)
+        (1, 16, 19, 0, 1, 3),
+        (2, 28, 36, 2, 2, 3),
+        (3, 44, 56, 4, 3, 4),
+        (4, 54, 70, 4, 4, 4),
+        (5, 60, 80, 4, 5, 4),
+        (6, 65, 89, 6, 5, 5),
     )
-    end_rows: tuple[tuple[int, str, StageTier, int, int, bool, int, float | None, bool, float, int | None], ...] = (
-        # (num, name, tier, asc_pts, ilvl_cap, lineage, max_links, budget_div, ele_cap, min_ehp, max_respec)
-        (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, 0.0, 10),
-        (8, "Mid", "mid", 8, 82, True, 5, 6.0, False, 0.0, 10),
-        (9, "Late", "late", 8, 82, True, 6, 25.0, True, 12000.0, None),
-        (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0, 20),
+    end_rows: tuple[tuple[int, str, StageTier, int, int, bool, int, float | None, bool, float], ...] = (
+        # (num, name, tier, asc_pts, ilvl_cap, lineage, max_links, budget_div, ele_cap, min_ehp)
+        (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, 0.0),
+        (8, "Mid", "mid", 8, 82, True, 5, 6.0, False, 0.0),
+        (9, "Late", "late", 8, 82, True, 6, 25.0, True, 12000.0),
+        (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0),
     )
+    names = [f"Act {act}" for act, *_ in camp_rows] + [row[1] for row in end_rows]
+
+    def _respec_for(idx: int) -> int | None:
+        if idx == 0:
+            return None
+        return mech.STAGE_RESPEC_LIMITS[mech.stage_transition_name(names[idx - 1], names[idx])]
+
+    def _fun_criteria(tier: StageTier) -> int:
+        return _fc.MIN_FUN_CRITERIA_MET if tier in ("late", "chase") else 0
+
     stages: list[StageSpec] = [
         StageSpec(
             stage_num=act,
@@ -100,9 +116,12 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             budget_cap_div=None,
             require_ele_res_cap=False,
             min_pob_ehp=0.0,
-            max_respec_from_prev=respec,
+            max_respec_from_prev=_respec_for(act - 1),
+            target_pob_ehp=None,
+            min_fun_criteria=_fun_criteria("campaign"),
+            require_full_runes=(act >= 2),
         )
-        for act, lv, pbud, apts, stier, mlinks, respec in camp_rows
+        for act, lv, pbud, apts, stier, mlinks in camp_rows
     ]
     stages.extend(
         StageSpec(
@@ -119,9 +138,12 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             budget_cap_div=bdiv,
             require_ele_res_cap=ele_cap,
             min_pob_ehp=min_ehp,
-            max_respec_from_prev=respec,
+            max_respec_from_prev=_respec_for(num - 1),
+            target_pob_ehp=float(_ehp.DEF_EHP_TARGETS[tier]),
+            min_fun_criteria=_fun_criteria(tier),
+            require_full_runes=True,
         )
-        for num, name, tier, apts, icap, lin, mlinks, bdiv, ele_cap, min_ehp, respec in end_rows
+        for num, name, tier, apts, icap, lin, mlinks, bdiv, ele_cap, min_ehp in end_rows
     )
     return tuple(stages)
 

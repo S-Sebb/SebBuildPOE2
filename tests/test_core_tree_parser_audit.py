@@ -14,8 +14,6 @@ from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core import validators as val
-from sebbuild_poe2.invoker import sim_base as inv_sb
-from sebbuild_poe2.maa_sword import sim_base as maa_sb
 
 RAW_NODES = tp.load_tree_data()["nodes"]
 
@@ -44,11 +42,6 @@ DRUID1_ORACLE_SAMPLE: tuple[str, ...] = (
     "53910",
     "64239",
 )
-
-
-def _maa_nonzero(nid: str) -> dict[str, float]:
-    st, _ = maa_sb.parse_passive_stats([nid], maa_sb.RAW_NODES)
-    return {k: v for k, v in st.items() if abs(v) > 1e-12}
 
 
 # ===========================================================================
@@ -182,39 +175,8 @@ def test_optimizer_expands_unlock_prereqs_for_mandatory_targets() -> None:
     assert g.is_legal_allocation(alloc_set)
 
 
-def test_simulators_and_searchers_reject_unmet_unlock_constraints() -> None:
-    from sebbuild_poe2.invoker import sim as inv_sim
-    from sebbuild_poe2.maa_sword import passive_search as maa_ps
-
-    g_monk = tg.TreeGraph("Monk", roots=("44683",))
-    cur_m: set[str] = {"44683"}
-    for tgt in ("8827", "22247"):
-        p = g_monk.shortest_path(cur_m, tgt)
-        assert p is not None
-        cur_m.update(p)
-    assert "6475" not in cur_m
-    bad_monk_nodes = sorted(cur_m - {"44683"}, key=int)
-    vkey = next(iter(inv_sim.V7_VARIANTS))
-    skey = next(k for k, v in inv_sim.V7_SUPPORT_PROFILES.items() if "late" in v["tiers"])
-    assert inv_sim.eval_v7_build(bad_monk_nodes, vkey, "late", skey) is None
-
-    # MAA _is_valid_endgame_split rejects a gated node whose prerequisite is missing on Set I or Set II
-    g_duel = tg.TreeGraph("Duelist", roots=("50986",))
-    cur_d: set[str] = {"50986"}
-    for tgt in ("59657", "42078"):
-        p = g_duel.shortest_path(cur_d, tgt)
-        assert p is not None
-        cur_d.update(p)
-    assert "49356" not in cur_d
-    shared_bad = cur_d - {"50986"}
-    assert not maa_ps._is_valid_endgame_split(shared_bad, set(), set(), "50986", g_duel.adj, RAW_NODES)
-
-
 def test_retime_campaign_and_campaign_evaluators_block_unmet_unlock_constraints() -> None:
     from sebbuild_poe2.core import tree_opt_helpers as toh
-    from sebbuild_poe2.invoker import optimizer as inv_opt
-    from sebbuild_poe2.invoker import sim as inv_sim
-    from sebbuild_poe2.maa_sword import campaign_opt as maa_co
 
     g = tg.TreeGraph("Monk", roots=("44683",))
     # Build a legal 2-stage nested campaign where Act 2 has 59657 + 49356 + 42078, while Act 1 reaches the
@@ -263,21 +225,6 @@ def test_retime_campaign_and_campaign_evaluators_block_unmet_unlock_constraints(
     assert not ("42078" in chosen_guarded[0] and "49356" not in chosen_guarded[0])
     assert g.satisfies_unlock_constraints(chosen_guarded[0])
 
-    # Campaign evaluators themselves also hard-reject trees with 42078 missing 49356
-    bad_camp_nodes = sorted((pre_42078 | {"42078"}), key=int)
-    assert inv_sim.eval_campaign_stage_build(6, bad_camp_nodes, _allow_over_budget_preview=True) is None
-    assert inv_opt.replay_campaign_clear(6, {}, bad_camp_nodes, {}, "kaom") is None
-    maa_res = maa_co.evaluate_campaign_act(
-        6,
-        bad_camp_nodes,
-        "Broad Greatsword",
-        "str_ar",
-        {"main_skill": "Cyclone", "main_sups": (), "clear_skill": "Rending Dash", "clear_sups": ()},
-        (),
-    )
-    assert maa_res["legal"] is False
-    assert "unmet_unlock_constraints" in maa_res["rejected_reason"]
-
 
 # ===========================================================================
 # 2. Range Accuracy Penalty & Flat Added Attack Elemental Damage
@@ -309,14 +256,6 @@ def test_range_accuracy_penalty_and_flat_added_attack_damage(profile: tp.BuildAr
         assert sm.offence.get("flat_atk_light_min") == 1.0
         assert sm.offence.get("flat_atk_light_max") == 7.0
         assert "inc_light" not in sm.offence
-
-    # Adapters never over-credit acc_pct/inc_acc or inc_light
-    assert "acc_pct" not in inv_sb.parse_node_stats(RAW_NODES["4709"], "4709")
-    assert "acc_pct" not in inv_sb.parse_node_stats(RAW_NODES["35477"], "35477")
-    assert "inc_acc" not in _maa_nonzero("4709")
-    assert "inc_acc" not in _maa_nonzero("35477")
-    assert "inc_light" not in inv_sb.parse_node_stats(RAW_NODES["64239"], "64239")
-    assert "inc_light" not in _maa_nonzero("64239")
 
 
 # ===========================================================================
@@ -350,12 +289,6 @@ def test_gain_as_extra_source_destination_ordering_and_conditionals() -> None:
     # Climate Change (4627): Cold -> Fire against Frozen (Invoker)
     assert inv_map["4627"].offence.get("gain_cold_as_fire_frozen") == 25.0
     assert "extra_cold" not in inv_map["4627"].offence
-
-    # MAA adapter must NEVER map element-only or ele-to-ele extra into global Physical-included extra_*_all!
-    for nid in ("19715", "23907", "40073", "41972", "55708", "60878"):
-        m_st = _maa_nonzero(nid)
-        for bad_k in ("extra_cold_all", "extra_fire_all", "extra_light_all"):
-            assert bad_k not in m_st, f"MAA node {nid} leaked {bad_k}: {m_st}"
 
     # Conditional Frenzy-consumed, Empowered, Readied, Ground, Heat extra gains stay in conditionals
     assert maa_map["24344"].conditionals.get("extra_light_consumed_frenzy") == 15.0
@@ -435,7 +368,6 @@ def test_flask_recovery_and_charge_parsing_fixes() -> None:
     # 44914 Eye for Trouble: on-kill High Alert flask charges NEVER become unconditional flask_charges_gained_inc
     eft = inv_map["44914"]
     assert eft.clear.get("flask_charges_on_kill_high_alert") == 30.0
-    assert "flask_charges_gained_inc" not in inv_sb.parse_node_stats(RAW_NODES["44914"], "44914")
 
     # Flat charges/s strictly split from % increased charges gained
     assert inv_map["1594"].sustain.get("mana_flask_charges_per_s") == pytest.approx(0.25)
@@ -482,10 +414,6 @@ def test_damage_type_scoped_and_conditional_recoup() -> None:
     assert maa_map["34940"].conditionals.get("life_recoup_while_channelling_pct") == 30.0
     assert maa_map["34940"].conditionals.get("stun_thresh_channelling_pct") == 60.0
     assert "life_recoup_pct" not in maa_map["34940"].sustain
-
-    # MAA adapter must NOT leak Physical-only recoup into generic life_recoup_pct (Infernal Step self-Fire!)
-    for nid in ("15443", "44952", "48774"):
-        assert "life_recoup_pct" not in _maa_nonzero(nid)
 
 
 # ===========================================================================
@@ -598,7 +526,6 @@ def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
     assert "inc_attack" not in inv_map["6898"].offence
     assert inv_map["6898"].conditionals.get("stun_threshold_if_stunned_recently") == 15.0
     assert "stun_threshold_pct" not in inv_map["6898"].defence
-    assert _maa_nonzero("6898")["inc_generic_dmg"] == 10.0
 
     # 30392 Succour & 42760/48240 on-stun regen: never leak into unconditional inc_life_regen_rate
     assert inv_map["30392"].conditionals.get("inc_life_regen_rate_if_life_flask_recent") == 40.0
@@ -626,7 +553,6 @@ def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
     assert "inc_life_leeched" not in inv_map["8827"].sustain
     assert maa_map["8827"].conditionals.get("inc_leech_while_readied") == 30.0
     assert not inv_map["49618"].has_relevant_stats
-    assert inv_sb.parse_node_stats(RAW_NODES["49618"], "49618") == {}
     assert maa_map["49618"].conditionals.get("crit_multi_while_readied") == 50.0
     assert not inv_map["52308"].has_relevant_stats
     assert maa_map["52308"].conditionals.get("ms_penalty_red_while_readied") == 25.0
@@ -645,16 +571,6 @@ def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
     # 17788 Crystalline Phylactery: more Mana Cost is a downside, NEVER positive mana_cost_eff!
     assert inv_map["17788"].downsides.get("more_mana_cost_no_es") == 50.0
     assert "mana_cost_eff" not in inv_map["17788"].sustain
-
-    # 37778 Self Sacrificing, 34473 Spaghettification, 27491 Heavy Buffer, 35918 One For All, 50062 Barrier of Venarius
-    assert inv_sb.parse_node_stats(RAW_NODES["37778"], "37778")["spirit_res_eff"] == -20.0
-    assert _maa_nonzero("37778")["spirit_res_eff"] == -20.0
-    assert inv_sb.parse_node_stats(RAW_NODES["34473"], "34473")["chaos_res"] == -7.0
-    hb_inv = inv_sb.parse_node_stats(RAW_NODES["27491"], "27491")
-    assert hb_inv["es_pct"] == 40.0 and hb_inv["damage_bypasses_es_pct"] == 5.0
-    assert inv_sb.parse_node_stats(RAW_NODES["35918"], "35918")["inc_aoe"] == -8.0
-    assert inv_sb.parse_node_stats(RAW_NODES["50062"], "50062")["es_pct"] == 20.0
-    assert "acc_pct" not in inv_sb.parse_node_stats(RAW_NODES["59208"], "59208")
 
     # Additional Batch 1-5 core parser precision fixes
     assert maa_map["10873"].offence.get("inc_phys_per_10_rage") == 12.0

@@ -2641,6 +2641,17 @@ def _parse_single_clause(
         if "fully broken armour" in sl:
             _add(buckets, "conditionals", "crit_dmg_vs_broken_armour", v)
             return ParsedStatLine(s, "conditionals", "crit_dmg_vs_broken_armour", v)
+        if "opening blow" in sl:
+            # Preemptive Strike / Ambush Critical Damage nodes: Opening Blows-only, never unconditional crit_multi.
+            _add(buckets, "conditionals", "opening_blow_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "opening_blow_crit_multi", v)
+        if "power charge" in sl and (
+            ("consumed" in sl or "gained" in sl) and ("recently" in sl or "past 8 seconds" in sl)
+        ):
+            # Consumed/gained a Power Charge Recently (e.g. 3336/30615/36231/58198/27176): conditional only.
+            _add(buckets, "conditionals", "inc_crit_dmg_power_charge_recent", v)
+            return ParsedStatLine(s, "conditionals", "inc_crit_dmg_power_charge_recent", v)
+        # PoB2 default `CritRecently=false` keeps "if you haven't dealt a Critical Hit Recently" unconditional.
         _add(buckets, "offence", "crit_multi", v)
         return ParsedStatLine(s, "offence", "crit_multi", v)
     if "critical hit chance of herald skills" in sl and (v := _extract_num(sl)) is not None:
@@ -2657,6 +2668,10 @@ def _parse_single_clause(
         if "per enemy within 2 metres" in sl:
             _add(buckets, "conditionals", "as_per_enemy_within_2m", v)
             return ParsedStatLine(s, "conditionals", "as_per_enemy_within_2m", v)
+        if "while surrounded" in sl:
+            # Thrill of Battle (25711): conditional surrounded attack speed, never unconditional attack_speed.
+            _add(buckets, "conditionals", "inc_as_while_surrounded", v)
+            return ParsedStatLine(s, "conditionals", "inc_as_while_surrounded", v)
         if m_sk := re.search(r"with (lightning|cold|fire|chaos|elemental) skills", sl):
             el_tag = "ele" if m_sk.group(1) == "elemental" else m_sk.group(1)
             k = f"{el_tag}_skill_speed"

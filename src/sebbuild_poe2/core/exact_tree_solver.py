@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -83,16 +84,9 @@ _NEG_INF_HALF = -1e299
 
 
 def _default_bin_cache_dir() -> Path:
-    try:
-        from sebbuild_poe2.search.cache import default_scratch_dir
-
-        d = default_scratch_dir() / "cache" / "bin"
-        d.mkdir(parents=True, exist_ok=True)
-        return d
-    except (OSError, ImportError, RuntimeError):
-        d = Path(tempfile.gettempdir()) / "sebbuild_exact_tree_dp"
-        d.mkdir(parents=True, exist_ok=True)
-        return d
+    d = Path(tempfile.gettempdir()) / "sebbuild_exact_tree_dp"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def _load_exact_tree_dp_lib() -> ctypes.CDLL | None:
@@ -1299,6 +1293,7 @@ def exhaustive_local_polish(
     max_branch_size: int = 4,
     max_branch_evals_per_round: int = 80,
     tol: float = 1e-7,
+    deadline: float | None = None,
 ) -> tuple[list[str], float, dict[str, Any], dict[str, int]]:
     """Run exact nonlinear local convergence polish directly on the REAL simulator until fixed point (0 improving moves).
 
@@ -1352,6 +1347,8 @@ def exhaustive_local_polish(
         return [(nl, eval_cache[tuple(nl)]) for nl in nlists]
 
     for _r in range(max_rounds):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         stats["rounds"] += 1
         cur_set = set(cur_list)
         full = cur_set | {root_s}
@@ -1426,6 +1423,8 @@ def exhaustive_local_polish(
             continue
 
         # --- Phase B: Exhaustive 2..max_branch_size small-branch / spur swaps ---
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         if not enable_branch_swaps or max_branch_size < 2:
             stats["converged"] = 1
             break
@@ -1609,6 +1608,7 @@ def solve_global_passive_tree(
     eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]] | None = None,
     seed: int = 1337,
     use_cpp: bool = True,
+    deadline: float | None = None,
 ) -> GlobalTreeSolveResult:
     """Run the full Sequential Exact Global Tree Solver over 100% of ALL reachable passive tree nodes.
 
@@ -1649,6 +1649,31 @@ def solve_global_passive_tree(
             eval_cache[key] = eval_tree_fn(nodes)
         return eval_cache[key]
 
+    def _eval_real_batch(nodes_list: list[list[str]]) -> list[tuple[float, dict[str, Any]] | None]:
+        """Evaluate candidate trees through the real simulator, batching all uncached candidates in one call.
+
+        Preserves deterministic input order and identical results/selection whether ``eval_batch_fn`` is
+        provided or ``None``; every unique candidate is evaluated at most once and cached by node tuple.
+        """
+        if not nodes_list:
+            return []
+        keys = [tuple(n) for n in nodes_list]
+        to_run: list[list[str]] = []
+        seen_run: set[tuple[str, ...]] = set()
+        for key, nodes in zip(keys, nodes_list, strict=True):
+            if key not in eval_cache and key not in seen_run:
+                seen_run.add(key)
+                to_run.append(nodes)
+        if to_run:
+            if eval_batch_fn is not None and len(to_run) > 1:
+                batch_out = eval_batch_fn(to_run)
+                for nl, res in zip(to_run, batch_out, strict=True):
+                    eval_cache[tuple(nl)] = res
+            else:
+                for nl in to_run:
+                    eval_cache[tuple(nl)] = eval_tree_fn(nl)
+        return [eval_cache[k] for k in keys]
+
     if initial_nodes is not None:
         init_clean = sorted({str(x) for x in initial_nodes} - {root_s}, key=lambda s: int(s) if s.isdigit() else 10**9)
         if len(init_clean) == budget and tg.is_legal_allocation(set(init_clean) | {root_s}):
@@ -1668,6 +1693,8 @@ def solve_global_passive_tree(
     iters_done = 0
 
     for it in range(max(1, int(max_iters))):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         iters_done += 1
         # 1. Smooth real-simulator log-Jacobian centered at current best tree (or blank slate on it=0!)
         # Probe 100% of ALL stat keys on it=0; on subsequent iterations re-probe every key that had
@@ -1689,6 +1716,8 @@ def solve_global_passive_tree(
         )
         if active_stat_keys is None:
             active_stat_keys = sorted(k for k, row in jacobian.items() if any(abs(v) > 1e-12 for v in row.values()))
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
 
         # Estimate dimensionless base jewel socket value relative to p95 notable weight so socket_scale
         # naturally sweeps 1..6 sockets on ANY class/build without arbitrary hardcoded magic constants.
@@ -1750,6 +1779,8 @@ def solve_global_passive_tree(
         dp_candidates: dict[tuple[str, ...], float] = {}
         dp_budget_incl_root = budget + 1
         for mode in span_modes:
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
             order, parent_idx = build_spanning_tree(graph, mode=mode, node_scores=base_ref_w, rng=rng)
             batch_res = solve_tree_knapsack_batch(
                 order,
@@ -1809,8 +1840,10 @@ def solve_global_passive_tree(
 
         iter_scored: list[tuple[float, list[str], dict[str, Any]]] = []
         improved_this_iter = False
-        for cand_nodes in to_eval:
-            ev = _eval_real_cached(cand_nodes)
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        # Batch-evaluate all unique DP candidate trees in one parallel eval_batch_fn call (deterministic order).
+        for cand_nodes, ev in zip(to_eval, _eval_real_batch(to_eval), strict=True):
             if ev is None:
                 continue
             sc, meta = float(ev[0]), dict(ev[1])
@@ -1846,6 +1879,8 @@ def solve_global_passive_tree(
             ]
             union_cands: dict[tuple[str, ...], float] = {}
             for _ut in range(union_trials):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    break
                 sub_to_g, sub_order, sub_parent = build_subgraph_spanning_tree(
                     graph, union_idxs, node_scores=base_ref_w, rng=rng
                 )
@@ -1885,8 +1920,11 @@ def solve_global_passive_tree(
                     if tkey not in eval_cache and tkey not in union_cands:
                         union_cands[tkey] = sum(ref_w_map.get(nid, 0.0) for nid in repaired)
 
-            for tkey, _ in sorted(union_cands.items(), key=lambda kv: (-kv[1], kv[0]))[:24]:
-                ev = _eval_real_cached(list(tkey))
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
+            top_union_cands = sorted(union_cands.items(), key=lambda kv: (-kv[1], kv[0]))[:24]
+            union_evals = _eval_real_batch([list(tkey) for tkey, _ in top_union_cands])
+            for (tkey, _), ev in zip(top_union_cands, union_evals, strict=True):
                 if ev is None:
                     continue
                 sc, meta = float(ev[0]), dict(ev[1])
@@ -1908,7 +1946,7 @@ def solve_global_passive_tree(
 
     # 4. Exact Nonlinear Exhaustive Local Convergence Polish directly on the REAL simulator
     polish_stats: dict[str, int] = {}
-    if do_local_polish:
+    if do_local_polish and (deadline is None or time.perf_counter() < deadline):
         best_nodes, best_score, best_meta, polish_stats = exhaustive_local_polish(
             best_nodes,
             tg,
@@ -1925,6 +1963,7 @@ def solve_global_passive_tree(
             exhaustive_uncapped=polish_exhaustive_uncapped,
             enable_branch_swaps=polish_branch_swaps,
             max_branch_evals_per_round=polish_max_branch_evals,
+            deadline=deadline,
         )
 
     return GlobalTreeSolveResult(
@@ -1980,10 +2019,20 @@ def _ws_split_tree_legal(
     root_s: str,
     tg: TreeGraph,
     max_ws_points: int,
+    *,
+    allow_asymmetric: bool = True,
+    total_budget: int | None = None,
 ) -> bool:
-    if len(ws1) != len(ws2) or len(ws1) > max_ws_points:
+    if allow_asymmetric:
+        if len(ws1) > max_ws_points or len(ws2) > max_ws_points:
+            return False
+    elif len(ws1) != len(ws2) or len(ws1) > max_ws_points:
         return False
     if (shared & ws1) or (shared & ws2) or (ws1 & ws2):
+        return False
+    if total_budget is not None and len(shared) + max(len(ws1), len(ws2)) > total_budget:
+        return False
+    if len(_connected_component(shared | {root_s}, root_s, tg.adj)) != len(shared) + 1:
         return False
     set1 = shared | ws1
     set2 = shared | ws2
@@ -2013,16 +2062,24 @@ def solve_ws_split_exact(
     forbidden_nodes: Iterable[str] = (),
     max_rounds: int = 24,
     max_cands_per_round: int = 128,
+    allow_asymmetric: bool = True,
+    seed_split_budget: bool = False,
+    total_budget: int | None = None,
+    deadline: float | None = None,
     tol: float = 1e-7,
 ) -> WSSplitResult:
     """Class-agnostic Weapon Set I (Clear) / Set II (Boss) passive split optimizer under the real simulator.
 
-    Explores 3 exact legal move families until convergence:
+    Explores exact legal move families until convergence:
       1. **Grow split (+1 WS pt):** convert a non-keystone, non-socket leaf `u` of `shared` into `ws2` (boss)
-         and allocate an adjacent clear-specialized leaf `v` in `ws1` (or vice versa).
-      2. **Polish WS1 / WS2 (same split size):** 1-for-1 swap inside `ws1` (holding `shared | ws2` fixed)
+         and allocate an adjacent clear-specialized leaf `v` in `ws1` (or vice versa). Optional single-side
+         asymmetric growth / peel moves are enumerated when ``allow_asymmetric=True``.
+      2. **Seed large split budgets (multi-node peel):** from a full shared tree (`len(shared) == total_budget`),
+         peel a connected clear/boss branch into the weapon sets and grow connected frontier replacements up to
+         ``max_ws_points`` in one round (e.g. 118+0/0 -> 89+30/30) instead of needing 30 serial +1 rounds.
+      3. **Polish WS1 / WS2 (same split size):** 1-for-1 swap inside `ws1` (holding `shared | ws2` fixed)
          or inside `ws2` (holding `shared | ws1` fixed).
-      3. **Shrink split (-1 WS pt):** collapse an unhelpful `(ws1_u, ws2_v)` pair back into `shared` when
+      4. **Shrink split (-1 WS pt):** collapse an unhelpful `(ws1_u, ws2_v)` pair back into `shared` when
          unifying beats splitting (guaranteeing 0-point unsplit always stays strictly optimal if splitting doesn't help).
     """
     root_s = str(root)
@@ -2030,27 +2087,105 @@ def solve_ws_split_exact(
     cw = dict(clear_node_weights or {})
     bw = dict(boss_node_weights or {})
 
+    def _nkey(x: str) -> tuple[int, int | str]:
+        return (0, int(x)) if x.isdigit() else (1, x)
+
+    def _slist(s: set[str]) -> list[str]:
+        return sorted(s, key=_nkey)
+
     ws1 = {str(x) for x in initial_ws1} - {root_s}
     ws2 = {str(x) for x in initial_ws2} - {root_s}
     shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2
+    if total_budget is None:
+        total_budget = len(shared) + max(len(ws1), len(ws2))
+    else:
+        total_budget = int(total_budget)
 
-    def _slist(s: set[str]) -> list[str]:
-        return sorted(s, key=lambda x: int(x) if x.isdigit() else 10**9)
+    def _state_key(
+        sh: set[str], w1: set[str], w2: set[str]
+    ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+        return (tuple(_slist(sh)), tuple(_slist(w1)), tuple(_slist(w2)))
 
     cur_eval = eval_split_fn(_slist(shared), _slist(ws1), _slist(ws2))
     if cur_eval is None:
         raise RuntimeError("solve_ws_split_exact: initial split state failed eval_split_fn!")
     cur_score, cur_meta = float(cur_eval[0]), dict(cur_eval[1])
     cache: dict[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]], tuple[float, dict[str, Any]] | None] = {
-        (tuple(_slist(shared)), tuple(_slist(ws1)), tuple(_slist(ws2))): (cur_score, cur_meta)
+        _state_key(shared, ws1, ws2): (cur_score, cur_meta)
     }
     evals = 1
     rounds = 0
     converged = False
 
+    def _peel_greedy(start_shared: set[str], size: int, peel_for_ws2: bool) -> tuple[list[str], set[str]] | None:
+        """Greedily peel ``size`` splittable non-articulation leaves from shared while preserving connectivity."""
+        rem = set(start_shared)
+        peeled: list[str] = []
+        for _ in range(size):
+            removable: list[str] = []
+            for u in _non_articulation_nodes(rem, root_s, tg.adj):
+                if not _is_ws_splittable_node(u, tg, forb):
+                    continue
+                if any(w in rem and w != u and u in reqs for w, reqs in tg.unlock_prereqs.items()):
+                    continue
+                removable.append(u)
+            if not removable:
+                return None
+            if peel_for_ws2:
+                # Nodes given up by the clear tree but kept by the boss tree.
+                u_pick = min(
+                    removable,
+                    key=lambda u: (float(cw.get(u, 0.0)) - float(bw.get(u, 0.0)), _nkey(u)),
+                )
+            else:
+                # Nodes given up by the boss tree but kept by the clear tree.
+                u_pick = min(
+                    removable,
+                    key=lambda u: (float(bw.get(u, 0.0)) - float(cw.get(u, 0.0)), _nkey(u)),
+                )
+            peeled.append(u_pick)
+            rem.discard(u_pick)
+        return peeled, rem
+
+    def _grow_greedy(base_tree: set[str], blocked: set[str], size: int, target_ws: int) -> list[str] | None:
+        """Greedily grow ``size`` connected splittable frontier nodes for WS1 (clear) or WS2 (boss)."""
+        cur = set(base_tree) | {root_s}
+        added: list[str] = []
+        weights = cw if target_ws == 1 else bw
+        for _ in range(size):
+            best_v: str | None = None
+            best_key: tuple[float, tuple[int, int | str]] | None = None
+            for u in cur:
+                for v in tg.adj.get(u, ()):
+                    if v in cur or v in blocked or v in forb:
+                        continue
+                    if not _is_ws_splittable_node(v, tg, forb):
+                        continue
+                    if is_attribute_node(v, tg.eff_nodes):
+                        continue
+                    reqs_v = tg.unlock_prereqs.get(v)
+                    if reqs_v and not reqs_v.issubset(cur):
+                        continue
+                    key = (-float(weights.get(v, 0.0)), _nkey(v))
+                    if best_key is None or key < best_key:
+                        best_v, best_key = v, key
+            if best_v is None:
+                return None
+            added.append(best_v)
+            cur.add(best_v)
+        return added
+
+    batch_active = eval_batch_fn is not None
+    frontier_cap = 24 if batch_active else 16
+    leaf_cap = 20 if batch_active else 12
+    polish_frontier_cap = 20 if batch_active else 14
+
     for _ in range(max_rounds):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         rounds += 1
         scored_moves: list[tuple[float, set[str], set[str], set[str]]] = []
+        seed_moves: list[tuple[float, set[str], set[str], set[str]]] = []
         seen_keys: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = set()
 
         def _add_move(
@@ -2058,16 +2193,110 @@ def solve_ws_split_exact(
             n_sh: set[str],
             n_w1: set[str],
             n_w2: set[str],
+            target_list: list[tuple[float, set[str], set[str], set[str]]] | None = None,
             _seen: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = seen_keys,
-            _out: list[tuple[float, set[str], set[str], set[str]]] = scored_moves,
+            _normal_out: list[tuple[float, set[str], set[str], set[str]]] = scored_moves,
         ) -> None:
-            key = (tuple(_slist(n_sh)), tuple(_slist(n_w1)), tuple(_slist(n_w2)))
+            key = _state_key(n_sh, n_w1, n_w2)
             if key in cache or key in _seen:
                 return
-            if not _ws_split_tree_legal(n_sh, n_w1, n_w2, root_s, tg, max_ws_points):
+            if not _ws_split_tree_legal(
+                n_sh,
+                n_w1,
+                n_w2,
+                root_s,
+                tg,
+                max_ws_points,
+                allow_asymmetric=allow_asymmetric,
+                total_budget=total_budget,
+            ):
                 return
             _seen.add(key)
-            _out.append((prio, n_sh, n_w1, n_w2))
+            out = _normal_out if target_list is None else target_list
+            out.append((prio, n_sh, n_w1, n_w2))
+
+        # Move 0: Multi-node seed from a full shared tree (e.g. 118+0/0 -> 89+30/30 in one round).
+        # Enabled when the caller opts in OR when a parallel eval_batch_fn is available (cheap batch eval).
+        if (
+            max_ws_points > 0
+            and not ws1
+            and not ws2
+            and len(shared) == total_budget
+            and (seed_split_budget or eval_batch_fn is not None)
+        ):
+            max_k = min(max_ws_points, len(shared))
+            seed_sizes = sorted(
+                {
+                    k
+                    for k in (
+                        max_k,
+                        max_k // 2,
+                        max_k // 4,
+                        min(max_k, 24),
+                        min(max_k, 16),
+                        min(max_k, 8),
+                        min(max_k, 4),
+                        min(max_k, 2),
+                    )
+                    if 2 <= k <= max_k
+                }
+            )
+            for k in seed_sizes:
+                if deadline is not None and time.perf_counter() >= deadline:
+                    break
+                # Seed A: peel k shared nodes into ws2 (boss keeps them), grow k clear nodes into ws1.
+                peeled = _peel_greedy(shared, k, peel_for_ws2=True)
+                if peeled is not None:
+                    u_list, sh_new = peeled
+                    v_list = _grow_greedy(sh_new, set(u_list), k, 1)
+                    if v_list is not None and len(v_list) == k:
+                        prio = sum(float(cw.get(v, 0.0)) for v in v_list) - sum(float(cw.get(u, 0.0)) for u in u_list)
+                        _add_move(prio, sh_new, set(v_list), set(u_list), target_list=seed_moves)
+                # Seed B: peel k shared nodes into ws1 (clear keeps them), grow k boss nodes into ws2.
+                peeled = _peel_greedy(shared, k, peel_for_ws2=False)
+                if peeled is not None:
+                    u_list, sh_new = peeled
+                    v_list = _grow_greedy(sh_new, set(u_list), k, 2)
+                    if v_list is not None and len(v_list) == k:
+                        prio = sum(float(bw.get(v, 0.0)) for v in v_list) - sum(float(bw.get(u, 0.0)) for u in u_list)
+                        _add_move(prio, sh_new, set(u_list), set(v_list), target_list=seed_moves)
+                # Seed C: balanced two-sided peel + connected replacements.
+                if k >= 2:
+                    split_pairs: set[tuple[int, int]] = {(k // 2, k - k // 2)}
+                    if k >= 3:
+                        a3 = k // 3
+                        split_pairs.add((a3, k - a3))
+                        split_pairs.add((k - a3, a3))
+                    for a, b in sorted(split_pairs):
+                        if a <= 0 or b <= 0:
+                            continue
+                        res_c = _peel_greedy(shared, a, peel_for_ws2=False)
+                        if res_c is None:
+                            continue
+                        uc_list, rem1 = res_c
+                        res_b = _peel_greedy(rem1, b, peel_for_ws2=True)
+                        if res_b is None:
+                            continue
+                        ub_list, sh_new = res_b
+                        vc_list = _grow_greedy(sh_new | set(uc_list), set(ub_list), b, 1)
+                        if vc_list is None or len(vc_list) != b:
+                            continue
+                        vb_list = _grow_greedy(sh_new | set(ub_list), set(uc_list) | set(vc_list), a, 2)
+                        if vb_list is None or len(vb_list) != a:
+                            continue
+                        clear_delta = sum(float(cw.get(v, 0.0)) for v in vc_list) - sum(
+                            float(cw.get(u, 0.0)) for u in ub_list
+                        )
+                        boss_delta = sum(float(bw.get(v, 0.0)) for v in vb_list) - sum(
+                            float(bw.get(u, 0.0)) for u in uc_list
+                        )
+                        _add_move(
+                            clear_delta + boss_delta,
+                            sh_new,
+                            set(uc_list) | set(vc_list),
+                            set(ub_list) | set(vb_list),
+                            target_list=seed_moves,
+                        )
 
         set1 = shared | ws1
         set2 = shared | ws2
@@ -2092,57 +2321,170 @@ def solve_ws_split_exact(
             and not is_attribute_node(v, tg.eff_nodes)
         }
 
-        # Move 1: Grow split (+1 WS pt) — peel a splittable shared non-art node into ws2 (keep for boss) and add v to ws1
-        if len(ws1) < max_ws_points:
+        # Move 1: Grow split (+1 WS pt) — peel a splittable shared non-art node into ws2 and add v to ws1
+        if max_ws_points > 0 and len(ws1) + 1 <= max_ws_points and len(ws2) + 1 <= max_ws_points:
             sh_non_art = [
                 u
                 for u in _non_articulation_nodes(set1, root_s, tg.adj)
                 if u in shared and _is_ws_splittable_node(u, tg, forb)
             ]
-            # Top clear-preferring frontier nodes and lowest-clear shared leaves
-            top_f1 = sorted(front1, key=lambda v: (-cw.get(v, 0.0), int(v)))[:16]
-            low_sh1 = sorted(sh_non_art, key=lambda u: (cw.get(u, 0.0) - bw.get(u, 0.0), int(u)))[:12]
+            top_f1 = sorted(front1, key=lambda v: (-float(cw.get(v, 0.0)), _nkey(v)))[:frontier_cap]
+            low_sh1 = sorted(
+                sh_non_art,
+                key=lambda u: (float(cw.get(u, 0.0)) - float(bw.get(u, 0.0)), _nkey(u)),
+            )[:leaf_cap]
             for u in low_sh1:
                 for v in top_f1:
-                    _add_move(cw.get(v, 0.0) - cw.get(u, 0.0), shared - {u}, ws1 | {v}, ws2 | {u})
+                    _add_move(
+                        float(cw.get(v, 0.0)) - float(cw.get(u, 0.0)),
+                        shared - {u},
+                        ws1 | {v},
+                        ws2 | {u},
+                    )
             # Symmetric: peel shared node into ws1 (keep for clear) and add boss node v to ws2
             sh_non_art2 = [
                 u
                 for u in _non_articulation_nodes(set2, root_s, tg.adj)
                 if u in shared and _is_ws_splittable_node(u, tg, forb)
             ]
-            top_f2 = sorted(front2, key=lambda v: (-bw.get(v, 0.0), int(v)))[:16]
-            low_sh2 = sorted(sh_non_art2, key=lambda u: (bw.get(u, 0.0) - cw.get(u, 0.0), int(u)))[:12]
+            top_f2 = sorted(front2, key=lambda v: (-float(bw.get(v, 0.0)), _nkey(v)))[:frontier_cap]
+            low_sh2 = sorted(
+                sh_non_art2,
+                key=lambda u: (float(bw.get(u, 0.0)) - float(cw.get(u, 0.0)), _nkey(u)),
+            )[:leaf_cap]
             for u in low_sh2:
                 for v in top_f2:
-                    _add_move(bw.get(v, 0.0) - bw.get(u, 0.0), shared - {u}, ws1 | {u}, ws2 | {v})
+                    _add_move(
+                        float(bw.get(v, 0.0)) - float(bw.get(u, 0.0)),
+                        shared - {u},
+                        ws1 | {u},
+                        ws2 | {v},
+                    )
+
+        # Move 1b: Legal asymmetric moves (independent WS1/WS2 growth, peel, or shrink)
+        if allow_asymmetric:
+            if len(ws1) < max_ws_points:
+                if len(shared) + max(len(ws1) + 1, len(ws2)) <= total_budget:
+                    for v in sorted(front1, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[:frontier_cap]:
+                        _add_move(float(cw.get(v, 0.0)), shared, ws1 | {v}, ws2)
+                sh1_rem = [
+                    u
+                    for u in _non_articulation_nodes(set1, root_s, tg.adj)
+                    if u in shared and _is_ws_splittable_node(u, tg, forb)
+                ]
+                for u in sorted(sh1_rem, key=lambda x: (float(bw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
+                    _add_move(-float(bw.get(u, 0.0)), shared - {u}, ws1 | {u}, ws2)
+                top_f1_a = sorted(front1, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[: min(frontier_cap, 12)]
+                low_sh1_a = sorted(
+                    [u for u in shared if u in sh1_rem],
+                    key=lambda u: (float(cw.get(u, 0.0)), _nkey(u)),
+                )[: min(leaf_cap, 10)]
+                for u in low_sh1_a:
+                    for v in top_f1_a:
+                        _add_move(
+                            float(cw.get(v, 0.0)) - float(cw.get(u, 0.0)) - float(bw.get(u, 0.0)),
+                            shared - {u},
+                            ws1 | {v},
+                            ws2,
+                        )
+            if len(ws2) < max_ws_points:
+                if len(shared) + max(len(ws1), len(ws2) + 1) <= total_budget:
+                    for v in sorted(front2, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[:frontier_cap]:
+                        _add_move(float(bw.get(v, 0.0)), shared, ws1, ws2 | {v})
+                sh2_rem = [
+                    u
+                    for u in _non_articulation_nodes(set2, root_s, tg.adj)
+                    if u in shared and _is_ws_splittable_node(u, tg, forb)
+                ]
+                for u in sorted(sh2_rem, key=lambda x: (float(cw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
+                    _add_move(-float(cw.get(u, 0.0)), shared - {u}, ws1, ws2 | {u})
+                top_f2_a = sorted(front2, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[: min(frontier_cap, 12)]
+                low_sh2_a = sorted(
+                    [u for u in shared if u in sh2_rem],
+                    key=lambda u: (float(bw.get(u, 0.0)), _nkey(u)),
+                )[: min(leaf_cap, 10)]
+                for u in low_sh2_a:
+                    for v in top_f2_a:
+                        _add_move(
+                            float(bw.get(v, 0.0)) - float(bw.get(u, 0.0)) - float(cw.get(u, 0.0)),
+                            shared - {u},
+                            ws1,
+                            ws2 | {v},
+                        )
+            if ws1:
+                w1_leaves = [u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1]
+                for u in sorted(w1_leaves, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
+                    _add_move(float(bw.get(u, 0.0)), shared | {u}, ws1 - {u}, ws2)
+                    _add_move(-float(cw.get(u, 0.0)), shared, ws1 - {u}, ws2)
+            if ws2:
+                w2_leaves = [u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2]
+                for u in sorted(w2_leaves, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
+                    _add_move(float(cw.get(u, 0.0)), shared | {u}, ws1, ws2 - {u})
+                    _add_move(-float(bw.get(u, 0.0)), shared, ws1, ws2 - {u})
 
         # Move 2: Polish inside ws1 or ws2 (1-for-1)
         if ws1:
             w1_rem = [u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1]
+            top_f1_p = sorted(front1, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[:polish_frontier_cap]
             for u in w1_rem:
-                for v in sorted(front1, key=lambda x: (-cw.get(x, 0.0), int(x)))[:14]:
-                    _add_move(cw.get(v, 0.0) - cw.get(u, 0.0), shared, (ws1 - {u}) | {v}, ws2)
+                for v in top_f1_p:
+                    _add_move(
+                        float(cw.get(v, 0.0)) - float(cw.get(u, 0.0)),
+                        shared,
+                        (ws1 - {u}) | {v},
+                        ws2,
+                    )
         if ws2:
             w2_rem = [u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2]
+            top_f2_p = sorted(front2, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[:polish_frontier_cap]
             for u in w2_rem:
-                for v in sorted(front2, key=lambda x: (-bw.get(x, 0.0), int(x)))[:14]:
-                    _add_move(bw.get(v, 0.0) - bw.get(u, 0.0), shared, ws1, (ws2 - {u}) | {v})
+                for v in top_f2_p:
+                    _add_move(
+                        float(bw.get(v, 0.0)) - float(bw.get(u, 0.0)),
+                        shared,
+                        ws1,
+                        (ws2 - {u}) | {v},
+                    )
 
-        # Move 3: Shrink split (-1 WS pt) — promote one ws1 or ws2 node back into shared
+        # Move 3: Shrink split (-1 WS pt) — promote one ws1/ws2 node pair back into shared
         if ws1 and ws2:
-            w1_leaves = [u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1]
-            w2_leaves = [u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2]
+            w1_leaves = sorted(
+                (u for u in _non_articulation_nodes(set1, root_s, tg.adj) if u in ws1),
+                key=_nkey,
+            )
+            w2_leaves = sorted(
+                (u for u in _non_articulation_nodes(set2, root_s, tg.adj) if u in ws2),
+                key=_nkey,
+            )
             for u1 in w1_leaves:
                 for u2 in w2_leaves:
                     _add_move(0.0, shared | {u2}, ws1 - {u1}, ws2 - {u2})
                     _add_move(0.0, shared | {u1}, ws1 - {u1}, ws2 - {u2})
 
-        if not scored_moves:
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        if not scored_moves and not seed_moves:
             converged = True
             break
+        if max_cands_per_round <= 0:
+            converged = True
+            break
+        batch_moves: list[tuple[float, set[str], set[str], set[str]]] = []
+        if seed_moves:
+            seed_moves.sort(key=lambda x: -x[0])
+            n_seed_slots = min(
+                len(seed_moves),
+                max(1, min(max_cands_per_round, max(4, max_cands_per_round // 2))),
+            )
+            batch_moves.extend(seed_moves[:n_seed_slots])
         scored_moves.sort(key=lambda x: -x[0])
-        batch_moves = scored_moves[:max_cands_per_round]
+        for mv in scored_moves:
+            if len(batch_moves) >= max_cands_per_round:
+                break
+            batch_moves.append(mv)
+        if not batch_moves:
+            converged = True
+            break
         batch_inputs = [(_slist(sh), _slist(w1), _slist(w2)) for _, sh, w1, w2 in batch_moves]
 
         if eval_batch_fn is not None and len(batch_inputs) > 1:

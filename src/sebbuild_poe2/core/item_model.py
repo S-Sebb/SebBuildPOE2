@@ -113,6 +113,14 @@ class BaseItemDef:
     base_aps: float = 0.0
     implicit_lines: tuple[str, ...] = ()
     implicit_effects: Mapping[str, float] = field(default_factory=dict)
+    cold_min: float = 0.0
+    cold_max: float = 0.0
+    fire_min: float = 0.0
+    fire_max: float = 0.0
+    lightning_min: float = 0.0
+    lightning_max: float = 0.0
+    chaos_min: float = 0.0
+    chaos_max: float = 0.0
 
 
 @dataclass
@@ -139,6 +147,7 @@ class LiteralItem:
     implicit_lines_override: tuple[str, ...] | None = None
     implicit_effects_override: dict[str, float] | None = None
     notes: str = ""
+    corrupted: bool = False
 
     def all_explicit_lines(self) -> list[str]:
         out: list[str] = []
@@ -1363,8 +1372,18 @@ def parse_mod_line(
 # ===========================================================================
 
 
-def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> LiteralItem:
-    """Validate affix counts & ModFamily exclusivity, and compute exact local & global stats."""
+def finalize_item(
+    item: LiteralItem,
+    *,
+    req_lv_override: int | None = None,
+    enforce_ordinary_socket_cap: bool = False,
+) -> LiteralItem:
+    """Validate affix counts & ModFamily exclusivity, and compute exact local & global stats.
+
+    When ``enforce_ordinary_socket_cap=True`` and the item is not corrupted, augments are capped at the ordinary
+    Artificer's Orb socket limit (2 for 2H weapons/Body Armour; 1 for 1H weapons/Helm/Gloves/Boots) instead of the
+    corrupted/Exceptional hard socket limit. Default ``False`` preserves all legacy callers.
+    """
     base = BASES[item.base_name]
     is_weapon = base.item_class in WEAPON_CLASSES
     is_armour = base.item_class in ARMOUR_CLASSES
@@ -1413,10 +1432,15 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
     )
     if sock_caps is not None:
-        _, _, hard_sock_cap = sock_caps
+        ordinary_sock_cap, _, hard_sock_cap = sock_caps
         if len(item.augments) > hard_sock_cap:
             raise ValueError(
                 f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding socket cap {hard_sock_cap}"
+            )
+        if enforce_ordinary_socket_cap and not item.corrupted and len(item.augments) > ordinary_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding ordinary socket cap "
+                f"{ordinary_sock_cap} (uncorrupted item)"
             )
     additional_slot_types = parse_additional_augment_slot_types(item.all_explicit_lines())
     sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
@@ -1457,10 +1481,10 @@ def finalize_item(item: LiteralItem, *, req_lv_override: int | None = None) -> L
         else:
             pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
             pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        cmin, cmax = loc.get("cold_min", 0.0), loc.get("cold_max", 0.0)
-        fmin, fmax = loc.get("fire_min", 0.0), loc.get("fire_max", 0.0)
-        lmin, lmax = loc.get("light_min", 0.0), loc.get("light_max", 0.0)
-        chmin, chmax = loc.get("chaos_min", 0.0), loc.get("chaos_max", 0.0)
+        cmin, cmax = base.cold_min + loc.get("cold_min", 0.0), base.cold_max + loc.get("cold_max", 0.0)
+        fmin, fmax = base.fire_min + loc.get("fire_min", 0.0), base.fire_max + loc.get("fire_max", 0.0)
+        lmin, lmax = base.lightning_min + loc.get("light_min", 0.0), base.lightning_max + loc.get("light_max", 0.0)
+        chmin, chmax = base.chaos_min + loc.get("chaos_min", 0.0), base.chaos_max + loc.get("chaos_max", 0.0)
         aps = base.base_aps * (1.0 + loc.get("aps_pct", 0.0) / 100.0)
         crit = (base.base_crit + loc.get("crit_flat", 0.0)) * (1.0 + loc.get("crit_pct", 0.0) / 100.0)
         pdps = 0.5 * (pmin + pmax) * aps

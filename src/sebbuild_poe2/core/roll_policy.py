@@ -339,13 +339,26 @@ def validate_unique_rolls(
 
 
 def validate_named_unique(
-    item_name: str, values: Mapping[str, float], tier: str, *, justified: Iterable[str] = ()
+    item_name: str,
+    values: Mapping[str, float],
+    tier: str,
+    *,
+    justified: Iterable[str] = (),
+    allow_partial: bool = True,
 ) -> list[str]:
-    """Validate a unique from `UNIQUE_ROLL_RANGES` by roll name (adds Mageblood's absolute caps)."""
+    """Validate a unique from `UNIQUE_ROLL_RANGES` by roll name (adds Mageblood's absolute caps).
+
+    By default ``allow_partial=True`` validates only the supplied roll keys (legacy callers that omit fixed rolls).
+    Pass ``allow_partial=False`` to fail closed when any registered roll key is missing from ``values``.
+    """
     ranges = UNIQUE_ROLL_RANGES.get(item_name)
     if ranges is None:
         raise KeyError(f"No PoE2DB roll ranges registered for {item_name!r}")
     errors: list[str] = []
+    if not allow_partial:
+        for name in ranges:
+            if name not in values:
+                errors.append(f"{item_name}: missing registered roll {name!r}; expected all of {sorted(ranges)}")
     rolls = []
     for name, val in values.items():
         if name not in ranges:
@@ -441,6 +454,7 @@ def validate_rare_item_policy(
     affix_tiers: Sequence[int] = (),
     affix_mod_count: int | None = None,
     affix_ranges_and_values: Sequence[tuple[str, Sequence[tuple[float, float]], Sequence[float]]] = (),
+    fail_closed_missing_ranges: bool = False,
 ) -> list[str]:
     """Unified rare item policy validator shared identically by Monk and Master at Arms across all 10 stages.
 
@@ -449,12 +463,20 @@ def validate_rare_item_policy(
     2. Affix tier density (`RARE_MAX_T1`, `RARE_MAX_T2`; skipped on campaign where ilvl caps apply).
     3. Within-tier numeric roll cap (`RARE_ROLL_POSITION_CAP`: 0.50 campaign / 0.55 early / 0.60 mid / 0.70 late).
     4. Generic-only rare mod rule on `campaign`, `early`, and `mid` (zero build-specific dependency mods).
+    5. When ``fail_closed_missing_ranges=True``, explicit lines without matching roll ranges/values are rejected
+       (used by unified builders so unvalidated mods cannot bypass the within-tier roll caps).
     """
     if str(slot).startswith("Jewel"):
         return []
     t = _rare_tier(tier)
     is_weapon = str(slot) in ("Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3")
     errors: list[str] = []
+
+    if fail_closed_missing_ranges and explicit_lines and not affix_ranges_and_values:
+        errors.append(
+            f"{item_name} ({slot}): missing affix roll ranges/values for explicit line(s) in {t} "
+            "(fail-closed rare roll policy)"
+        )
 
     n_mods = len(affix_tiers) if affix_mod_count is None else int(affix_mod_count)
     if n_mods == 0 and explicit_lines:

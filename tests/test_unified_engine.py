@@ -1283,4 +1283,5 @@ def test_wave3_endgame_power_parity_lv40_mageblood_and_rare_profiles():
     )
     d0 = simulate_timeline(st_sa0, resolve_character_stats(st_sa0, 2), "boss")[0].dps
     d1 = simulate_timeline(st_sa1, resolve_character_stats(st_sa1, 2), "boss")[0].dps
-    assert d1 > d0 * 1.35
+    # PoE2 1.0 (Keywords.txt:7408): base Shade Limit = 3 -> 4 shades (+ Overabundance II's 40% less duration)
+    assert d1 > d0 * 1.15

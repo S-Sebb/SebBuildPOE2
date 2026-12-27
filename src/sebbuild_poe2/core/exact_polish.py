@@ -75,6 +75,31 @@ class StageOptimalityAudit:
         )
 
 
+def _state_cache_key(
+    nodes: Sequence[str],
+    ws1: Sequence[str],
+    ws2: Sequence[str],
+    bars: Mapping[str, Sequence[str]],
+    disc: Mapping[str, Any],
+) -> tuple[Any, ...]:
+    """Deterministic hashable memoization key for a full build-evaluation state."""
+
+    def _atom(v: Any) -> Any:
+        try:
+            hash(v)
+        except TypeError:
+            return ("__repr__", type(v).__name__, repr(v))
+        return (type(v).__name__, v)
+
+    return (
+        tuple(str(n) for n in nodes),
+        tuple(str(n) for n in ws1),
+        tuple(str(n) for n in ws2),
+        tuple(sorted((str(k), tuple(str(x) for x in v)) for k, v in bars.items())),
+        tuple(sorted((str(k), _atom(v)) for k, v in disc.items())),
+    )
+
+
 def _label_connected_components(nodes_with_root: set[str], tg: TreeGraph) -> tuple[dict[str, int], int]:
     """Label connected components of ``nodes_with_root`` in ``tg.adj``."""
     comp_id: dict[str, int] = {}
@@ -213,6 +238,7 @@ def polish_stage_to_fixed_point(
     max_cycles: int = 4,
     tol: float = 1e-7,
     deadline: float | None = None,
+    eval_cache: dict[Any, Any] | None = None,
 ) -> StagePolishResult:
     """Joint fixed-point polisher across supports (1+2-swap), passives (1-for-1 + bridges + branches), WS split & discrete slots."""
     nodes = sorted({str(n) for n in initial_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
@@ -221,8 +247,46 @@ def polish_stage_to_fixed_point(
     bars = {str(k): tuple(str(x) for x in v) for k, v in initial_skill_bars.items()}
     disc = dict(initial_discrete or {})
     disc_doms = {str(k): list(v) for k, v in (discrete_domains or {}).items() if v}
+    cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
 
-    init_ev = eval_fn(nodes, ws1, ws2, bars, disc)
+    def _eval_cached(
+        sh: list[str],
+        w1: list[str],
+        w2: list[str],
+        b: dict[str, tuple[str, ...]],
+        d: dict[str, Any],
+    ) -> tuple[float, dict[str, Any]] | None:
+        key = _state_cache_key(sh, w1, w2, b, d)
+        if key not in cache:
+            cache[key] = eval_fn(sh, w1, w2, b, d)
+        return cache[key]
+
+    def _eval_batch_cached(
+        items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
+    ) -> list[tuple[float, dict[str, Any]] | None]:
+        """Deduplicate candidate state keys and reuse memoized evaluations before calling eval_batch_fn."""
+        if not items:
+            return []
+        keys = [_state_cache_key(*it) for it in items]
+        to_run: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]] = []
+        to_run_keys: list[Any] = []
+        seen_keys: set[Any] = set()
+        for key, it in zip(keys, items, strict=True):
+            if key in cache or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            to_run_keys.append(key)
+            to_run.append(it)
+        if to_run:
+            if eval_batch_fn is not None and len(to_run) > 1:
+                outs = eval_batch_fn(to_run)
+            else:
+                outs = [eval_fn(*it) for it in to_run]
+            for key, out in zip(to_run_keys, outs, strict=True):
+                cache[key] = out
+        return [cache[key] for key in keys]
+
+    init_ev = _eval_cached(nodes, ws1, ws2, bars, disc)
     if init_ev is None:
         raise RuntimeError("polish_stage_to_fixed_point: initial state failed eval_fn!")
     score, meta = float(init_ev[0]), dict(init_ev[1])
@@ -250,13 +314,13 @@ def polish_stage_to_fixed_point(
                     _w2: list[str] = _w2_s,
                     _d: dict[str, Any] = _d_s,
                 ) -> list[tuple[float, dict[str, Any]] | None]:
-                    return eval_batch_fn([(_n, _w1, _w2, b, _d) for b in bar_list])
+                    return _eval_batch_cached([(_n, _w1, _w2, b, _d) for b in bar_list])
 
                 s_batch = _sup_batch
 
             sres = sks.optimize_all_skill_supports_fixed_point(
                 bars,
-                lambda b, _n=_n_s, _w1=_w1_s, _w2=_w2_s, _d=_d_s: eval_fn(_n, _w1, _w2, b, _d),
+                lambda b, _n=_n_s, _w1=_w1_s, _w2=_w2_s, _d=_d_s: _eval_cached(_n, _w1, _w2, b, _d),
                 eval_bars_batch_fn=s_batch,
                 char_lv=char_lv,
                 max_support_tier=max_support_tier,
@@ -287,7 +351,7 @@ def polish_stage_to_fixed_point(
                     _b: dict[str, tuple[str, ...]] = _b_p,
                     _d: dict[str, Any] = _d_p,
                 ) -> list[tuple[float, dict[str, Any]] | None]:
-                    return eval_batch_fn([(nl, _w1, _w2, _b, _d) for nl in n_lists])
+                    return _eval_batch_cached([(nl, _w1, _w2, _b, _d) for nl in n_lists])
 
                 p_batch = _pas_batch
 
@@ -295,7 +359,7 @@ def polish_stage_to_fixed_point(
                 nodes,
                 tg,
                 root,
-                lambda nl, _w1=_w1_p, _w2=_w2_p, _b=_b_p, _d=_d_p: eval_fn(nl, _w1, _w2, _b, _d),
+                lambda nl, _w1=_w1_p, _w2=_w2_p, _b=_b_p, _d=_d_p: _eval_cached(nl, _w1, _w2, _b, _d),
                 eval_batch_fn=p_batch,
                 node_weights=node_weights,
                 required_nodes=required_nodes,
@@ -323,7 +387,7 @@ def polish_stage_to_fixed_point(
                     _b: dict[str, tuple[str, ...]] = _b_w,
                     _d: dict[str, Any] = _d_w,
                 ) -> list[tuple[float, dict[str, Any]] | None]:
-                    return eval_batch_fn([(sh, w1, w2, _b, _d) for sh, w1, w2 in triples])
+                    return _eval_batch_cached([(sh, w1, w2, _b, _d) for sh, w1, w2 in triples])
 
                 w_batch = _ws_batch
 
@@ -331,7 +395,7 @@ def polish_stage_to_fixed_point(
                 nodes,
                 tg,
                 root,
-                lambda sh, w1, w2, _b=_b_w, _d=_d_w: eval_fn(sh, w1, w2, _b, _d),
+                lambda sh, w1, w2, _b=_b_w, _d=_d_w: _eval_cached(sh, w1, w2, _b, _d),
                 initial_ws1=ws1,
                 initial_ws2=ws2,
                 eval_batch_fn=w_batch,
@@ -339,6 +403,7 @@ def polish_stage_to_fixed_point(
                 boss_node_weights=boss_node_weights or node_weights,
                 max_ws_points=max_ws_points,
                 forbidden_nodes=forbidden_nodes,
+                deadline=deadline,
                 tol=tol,
             )
             stats["ws_evals"] += wres.evals
@@ -357,10 +422,7 @@ def polish_stage_to_fixed_point(
             cands = [v for v in vals if v != cur_v]
             if not cands:
                 continue
-            if eval_batch_fn is not None and len(cands) > 1:
-                outs = eval_batch_fn([(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands])
-            else:
-                outs = [eval_fn(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands]
+            outs = _eval_batch_cached([(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands])
             stats["discrete_evals"] += len(cands)
             for v, ev in zip(cands, outs, strict=True):
                 if ev is not None and float(ev[0]) > score + tol:
@@ -517,6 +579,7 @@ def audit_stage_optimality(
     top_m_2swap: int | None = None,
     tol: float = 1e-6,
     deadline: float | None = None,
+    eval_cache: dict[Any, Any] | None = None,
 ) -> StageOptimalityAudit:
     """Independently verify 0 improving legal moves across passives (shared, bridge, WS1, WS2 & cross-set), 1+2-swap supports, and discrete slots."""
     w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=lambda s: int(s) if s.isdigit() else 10**9)
@@ -532,8 +595,37 @@ def audit_stage_optimality(
     forb_map = {str(k): list(v) for k, v in (forbidden_supports_by_skill or {}).items()}
     max_links_map = {str(k): int(v) for k, v in (max_links_by_skill or {}).items()}
 
-    base_ev = eval_fn(base_nodes, w1, w2, bars, disc)
+    cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
+
+    def _incomplete_audit(base_score: float = 0.0) -> StageOptimalityAudit:
+        return StageOptimalityAudit(
+            stage_name=stage_name,
+            baseline_score=base_score,
+            checked_passive_1for1=0,
+            checked_support_1swap=0,
+            checked_support_2swap=0,
+            checked_discrete=0,
+            passive_audit_complete=False,
+            support_audit_complete=False,
+        )
+
+    base_key = _state_cache_key(base_nodes, w1, w2, bars, disc)
+    if deadline is not None and time.perf_counter() >= deadline and base_key not in cache:
+        # Never spend past-deadline time (or raise) on a baseline evaluation when no cached baseline exists.
+        return _incomplete_audit()
+    try:
+        if base_key in cache:
+            base_ev = cache[base_key]
+        else:
+            base_ev = eval_fn(base_nodes, w1, w2, bars, disc)
+            cache[base_key] = base_ev
+    except Exception:
+        if deadline is not None and time.perf_counter() >= deadline - 0.25:
+            return _incomplete_audit()
+        raise
     if base_ev is None:
+        if deadline is not None and time.perf_counter() >= deadline - 0.25:
+            return _incomplete_audit()
         raise RuntimeError(f"audit_stage_optimality({stage_name}): baseline build failed eval_fn!")
     base_sc = float(base_ev[0])
 
@@ -542,22 +634,41 @@ def audit_stage_optimality(
     ) -> tuple[list[tuple[float, dict[str, Any]] | None], bool]:
         if not items:
             return [], False
+
+        def _run_chunk(
+            chunk: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
+        ) -> list[tuple[float, dict[str, Any]] | None]:
+            keys = [_state_cache_key(*it) for it in chunk]
+            to_run: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]] = []
+            to_run_keys: list[Any] = []
+            seen_chunk: set[Any] = set()
+            for key, it in zip(keys, chunk, strict=True):
+                if key in cache or key in seen_chunk:
+                    continue
+                seen_chunk.add(key)
+                to_run_keys.append(key)
+                to_run.append(it)
+            if to_run:
+                if eval_batch_fn is not None and len(to_run) > 1:
+                    outs = eval_batch_fn(to_run)
+                else:
+                    outs = [eval_fn(*it) for it in to_run]
+                for key, out in zip(to_run_keys, outs, strict=True):
+                    cache[key] = out
+            return [cache[key] for key in keys]
+
         if deadline is None:
-            if eval_batch_fn is not None and len(items) > 1:
-                return eval_batch_fn(items), False
-            return [eval_fn(*it) for it in items], False
-        # With an active deadline, process in worker-sized chunks so parallel pools stay saturated
-        # while still stopping promptly on deadline!
+            # Single batch map when uncapped; duplicate states are evaluated at most once via cache.
+            return _run_chunk(items), False
+
+        # With an active deadline, process in large adaptive chunks (never a hardcoded 192) so parallel
+        # pools are saturated with minimal map-call overhead while deadline checks remain frequent enough.
         out_all: list[tuple[float, dict[str, Any]] | None] = []
-        chunk_sz = 192 if (eval_batch_fn is not None and len(items) > 1) else 1
+        chunk_sz = max(1024, min(len(items) // 4, 8192)) if (eval_batch_fn is not None and len(items) > 1) else 1
         for i in range(0, len(items), chunk_sz):
             if time.perf_counter() >= deadline:
                 return out_all, True
-            chunk = items[i : i + chunk_sz]
-            if eval_batch_fn is not None and len(chunk) > 1:
-                out_all.extend(eval_batch_fn(chunk))
-            else:
-                out_all.extend(eval_fn(*it) for it in chunk)
+            out_all.extend(_run_chunk(items[i : i + chunk_sz]))
         return out_all, False
 
     # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps,

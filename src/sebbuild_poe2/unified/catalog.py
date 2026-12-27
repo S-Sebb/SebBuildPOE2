@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -36,6 +37,7 @@ __all__ = [
     "SupportEffect",
     "UniqueCatalogEntry",
     "all_base_items",
+    "build_stage_flasks_and_charms",
     "build_stage_rare_item",
     "finalize_unified_item",
     "get_base_def",
@@ -47,12 +49,16 @@ __all__ = [
     "load_skill_spec",
     "load_unique_market_prices",
     "make_belmunds_bane",
+    "make_blood_price",
     "make_cradle_of_blood",
     "make_greentusk",
     "make_original_sin",
+    "make_oros_sacrifice",
     "make_unified_mageblood",
     "make_unset_ring_rare",
     "make_valakos_roar",
+    "skill_weapon_requirements_ok",
+    "weapon_reqs_compatible",
 ]
 
 # ===========================================================================
@@ -141,6 +147,11 @@ class SkillSpec:
     strikes_per_frenzy_charge: int = 0
     charge_more_as: float = 1.0
     keep_charge_chance_per_q: float = 0.0
+    # Appended optional Priority-1 traits (defaults preserve positional compatibility).
+    additional_attack_time_s: float = 0.0
+    base_deals_no_damage: bool = False
+    more_as_mult: float = 1.0
+    dw_damage_mult: float = 1.0
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -173,6 +184,33 @@ _ASCENDANCY_SKILL_OWNERS: Mapping[str, str] = {
     "Blessing of Lunaris": "Monk1",
 }
 
+_GRANTS_SKILL_NODE_RE = re.compile(r"Grants Skill:\s*(?:<[^>]+>)?\{([^}]+)\}")
+
+
+@functools.lru_cache(maxsize=1)
+def _ascendancy_skill_owners() -> dict[str, str]:
+    """Tree-derived ascendancy-owner map (`tree-1.0.0.json` Grants Skill nodes) over fallback dict."""
+    owners: dict[str, str] = dict(_ASCENDANCY_SKILL_OWNERS)
+    try:
+        raw = json.loads(_P.TREE_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return owners
+    nodes = raw.get("nodes", raw) if isinstance(raw, dict) else {}
+    if not isinstance(nodes, dict):
+        return owners
+    for node in nodes.values():
+        if not isinstance(node, dict):
+            continue
+        asc = node.get("ascendancyId")
+        if not asc:
+            continue
+        for stat in node.get("stats") or ():
+            m = _GRANTS_SKILL_NODE_RE.search(str(stat))
+            if m:
+                owners[m.group(1).strip()] = str(asc)
+    return owners
+
+
 # Verified Priority-1 mechanical metadata for skills with multi-statset / non-trivial PoE2 1.0 rules.
 _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Blade Plunge": {
@@ -183,11 +221,26 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "max_stages": mech.WORLDCUTTER_MAX_STAGES,  # Worldcutter.txt:53 (3)
         "more_per_stage": mech.WORLDCUTTER_DAMAGE_PER_ADDITIONAL_STAGE_PCT / 100.0,  # 1.50
         "resets_channel_each_cast": True,
+        # Primary staged channel has no global duration; Blood Ground/Sandstorm are secondary stat-set timers.
+        "duration_s": 0.0,
+        "blood_ground_dps_lo": 39.5,  # Worldcutter.txt:67 (Lv11..20 range)
+        "blood_ground_dps_hi": 176.9,
+        "blood_ground_duration_s": 8.0,  # Worldcutter.txt:70
+        "sand_enhanced_ad_lo": 24.0,  # Worldcutter.txt:80
+        "sand_enhanced_ad_hi": 37.0,
+        "sandstorm_duration_s": 1.2,  # Worldcutter.txt:83
+        "sandstorm_hit_interval_s": 0.15,  # Worldcutter.txt:84
+        "sandstorm_ticks": 8.0,
     },
     "Cyclone": {
         "dw_less_as": 0.35,  # Cyclone.txt:53 ("While Dual Wielding, 35% less attack speed and both weapons Hit separately")
         "dw_hits_per_swing": 2,
         "moves_while_using": True,
+        # Requires: Dual Swords, Two Hand Sword -> 1H swords require dual wield; 2H swords are always legal.
+        "or_requirements": True,
+        "weapon_requirements_or": True,
+        "dual_wield_or_two_hand": True,
+        "dual_wield_required_for_classes": ("One Hand Swords",),
     },
     "Bloodied Blade": {
         "inherent_bleed_chance": 0.25,
@@ -198,7 +251,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Blade of Night": {
         "dw_more_as": 0.30,  # Blade_of_Night.txt:64 ("30% more attack speed while Dual Wielding")
         "quality_extra_chaos_per_q": 0.01,  # Blade_of_Night.txt:74 ("Gains (0-20)% of damage as Chaos damage")
-        "grasp_explosion_ad_lo": 48.0,  # Blade_of_Night.txt:23 + Duplicity.txt:39 (Grasp of Darkness kill explosion)
+        "grasp_explosion_ad_lo": 30.0,  # Blade_of_Night.txt:127-131 + Level Effect Lv3 (Grasp of Darkness)
         "grasp_explosion_ad_hi": 102.0,
     },
     "Shadow Assault": {
@@ -217,8 +270,9 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "explosion_radius_m": 1.5,
     },
     "Herald of Chayula": {
-        "base_crit_pct": 14.0,  # GGPK Skills/other.lua:27599 statSets[2] (14% base crit on Decay explosion)
+        # Herald_of_Chayula.txt: card Critical Hit Chance: 7.00%; ascent 0 Spirit; base deal no damage.
         "explosion_radius_m": 2.0,  # Herald_of_Chayula.txt:78
+        "base_deals_no_damage": True,
     },
     "Herald of Ice": {"explosion_radius_m": 1.6},
     "Herald of Thunder": {"explosion_radius_m": 1.0},
@@ -228,6 +282,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "duration_s": 10.0,
         "hit_interval_s": 0.15,
         "cast_time_s": 0.75,  # mechanics.py:1780
+        "base_deals_no_damage": True,  # Sandblast.txt:116
     },
     "War Banner": {
         "glory_cost": 100.0,  # War_Banner.txt (50 with Daresso's Passion)
@@ -246,6 +301,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Eclipse": {
         "glory_cost": 100.0,  # Eclipse.txt (Lv52/T13)
         "cast_time_s": 0.75,
+        "base_deals_no_damage": True,  # Eclipse.txt primary
     },
     "Archon of Chayula": {
         "glory_cost": 100.0,  # Archon_of_Chayula.txt
@@ -275,7 +331,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     },
     "Jagged Edge": {
         "shard_duration_s": 8.0,  # Jagged_Edge.txt
-        "max_shards": 20,
+        "max_shards": 41,  # Jagged_Edge.txt Level Effect Lv21..40 (21 at Lv20 -> 41 at Lv40)
     },
     "Attrition": {
         # Priority-1 GGPK `act_str.lua:1255-1290`: 1% more Hit dmg per 2s (0.5%/s) vs Rare/Unique ONLY, cap (39+lv)%
@@ -301,6 +357,11 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "spawn_radius_m": 8.5,
         "flame_dur_s": 25.0,
         "purple_extra_chaos_pct": 7.0,
+        # Into_the_Breach.txt:239-240 (1.0.1): 20-30% chance to gain an additional Remnant.
+        "extra_remnant_chance": 0.25,
+        "remnant_extra_chance": 0.25,
+        "extra_remnant_chance_min": 0.20,
+        "extra_remnant_chance_max": 0.30,
     },
 }
 
@@ -387,17 +448,83 @@ def _interp(lo: float, hi: float, lv: int, min_lv: int, max_lv: int = 20) -> flo
     return round(lo + (hi - lo) * t, 4)
 
 
+_CELL_TOK_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?%?$|^[+-]?\d+(?:\.\d+)?(?:\s*,\s*[+-]?\d+(?:\.\d+)?)+$")
+_LEVEL_TABLE_END_MARKERS: frozenset[str] = frozenset(
+    {
+        "Acronym",
+        "Id",
+        "BaseType",
+        "Class",
+        "TargetTypes",
+        "Type",
+        "ItemType",
+        "ActiveSkillsCode",
+    }
+)
+
+
+def _level_req_for(gem_meta: Any | None, lv: int) -> int:
+    """Return the exact PoE2DB ``Requires Level`` token for a gem level (Lv1=0, Lv21+=90)."""
+    if lv <= 1:
+        return 0
+    if gem_meta is not None:
+        lt = getattr(gem_meta, "level_table", None) or {}
+        row = lt.get(lv) or lt.get(min(20, lv))
+        if row is not None:
+            req = int(getattr(row, "req_level", 0) or 0)
+            if req > 0:
+                return req
+    if lv >= 21:
+        return 90
+    return int(gm.GEM_REQ_LV.get(min(20, lv), 0))
+
+
+def _header_attrs_and_mana(header_tokens: Sequence[str]) -> tuple[int, bool]:
+    """Count attribute columns after ``Requires Level`` and detect a leading ``Mana`` column."""
+    try:
+        idx = list(header_tokens).index("Requires Level")
+    except ValueError:
+        return 0, False
+    j = idx + 1
+    attrs = 0
+    while j < len(header_tokens) and header_tokens[j] in ("Str", "Dex", "Int"):
+        attrs += 1
+        j += 1
+    has_mana = j < len(header_tokens) and header_tokens[j].strip().lower() == "mana"
+    return attrs, has_mana
+
+
+def _numeric_cell(tok: str) -> float | None:
+    ts = tok.strip()
+    if not ts or "," in ts or ts.endswith("%"):
+        return None
+    try:
+        return float(ts)
+    except ValueError:
+        return None
+
+
+def _pct_cell(tok: str) -> float | None:
+    ts = tok.strip()
+    if not ts.endswith("%") or "," in ts:
+        return None
+    try:
+        return float(ts[:-1])
+    except ValueError:
+        return None
+
+
 def _parse_level_effect_table(
     raw_txt: str,
     skill_name: str,
     min_lv: int,
+    *,
+    gem_meta: Any | None = None,
 ) -> dict[int, SkillLevelRow]:
     """Parse exact per-level rows from a PoE2DB ``Level Effect`` table in ``data/poe2db_1.0/<Skill>.txt``.
 
-    Handles both single-line header rows and line-per-cell PoE2DB dumps (e.g. ``Cyclone.txt``,
-    ``Blade_Plunge.txt``, ``Herald_of_Blood.txt``, ``Herald_of_Ice.txt``, ``Herald_of_Thunder.txt``,
-    ``Herald_of_Ash.txt``, ``Herald_of_Chayula.txt``, ``Infernal_Cry.txt``, ``Berserk.txt``,
-    ``Freezing_Mark.txt``, ``Snipers_Mark.txt``).
+    Handles both markdown pipe tables and line-per-cell PoE2DB dumps. At Lv21+ the ``Requires Level`` and
+    attribute columns are dropped, so effect columns are aligned using the header's attribute count.
     """
     lines = [ln.strip() for ln in raw_txt.splitlines() if ln.strip()]
     tbl_start = -1
@@ -407,164 +534,219 @@ def _parse_level_effect_table(
             break
     if tbl_start < 0:
         return {}
-
-    # Locate the first row token == str(min_lv) followed by a plausible req_lv integer
-    # First collect header tokens between `tbl_start` and the first data row.
-    headers: list[str] = []
-    data_start = -1
-    for i in range(tbl_start, min(len(lines), tbl_start + 45)):
-        tok = lines[i]
-        if tok == str(min_lv) and i + 1 < len(lines) and _INT_TOK_RE.match(lines[i + 1]):
-            req_cand = int(lines[i + 1])
-            if 0 <= req_cand <= 95:
-                data_start = i
-                break
-        headers.append(tok)
-    if data_start < 0:
+    # Trim trailing non-table dumps (`Acronym`, `Version history`, etc.).
+    tail = lines[tbl_start:]
+    for i, ln in enumerate(tail):
+        if ln in _LEVEL_TABLE_END_MARKERS or ln.startswith(
+            ("Version history", "Supported By", "Show hidden", "Skills can be managed", "$(function")
+        ):
+            tail = tail[:i]
+            break
+    if not tail:
         return {}
 
-    # Determine column stride by locating row `min_lv + 1`
-    next_lv_s = str(min_lv + 1)
-    stride = 0
-    for j in range(data_start + 2, min(len(lines), data_start + 22)):
-        if lines[j] == next_lv_s and j + 1 < len(lines) and _INT_TOK_RE.match(lines[j + 1]):
-            cand_req = int(lines[j + 1])
-            first_req = int(lines[data_start + 1])
-            if cand_req >= first_req:
-                stride = j - data_start
-                break
-    if stride < 3:
-        return {}
+    raw_rows: dict[int, list[str]] = {}
+    if tail[0].startswith("|"):
+        header_cells = [c.strip() for c in tail[0].strip("|").split("|")]
+        attrs, has_mana = _header_attrs_and_mana(header_cells)
+        for ln in tail[1:]:
+            if not ln.startswith("|"):
+                if raw_rows:
+                    break
+                continue
+            parts = [c.strip() for c in ln.strip("|").split("|")]
+            if not parts or not parts[0].isdigit():
+                continue
+            # Keep non-empty cells; Lv21+ rows omit Req/attr cells entirely.
+            raw_rows[int(parts[0])] = [p for p in parts if p]
+    else:
+        min_lv_eff = max(1, int(min_lv))
+        # Lv21..40 rows have a constant effect-column width and terminate the table.
+        start21 = width = -1
+        empty_tail = False
+        for w_cand in range(2, 20):
+            i_cand = len(tail) - 20 * w_cand
+            if i_cand < 0:
+                continue
+            if not all(tail[i_cand + k * w_cand] == str(21 + k) for k in range(20)):
+                continue
+            if not all(
+                _CELL_TOK_RE.match(tok)
+                for k in range(20)
+                for tok in tail[i_cand + k * w_cand + 1 : i_cand + (k + 1) * w_cand]
+            ):
+                continue
+            start21, width = i_cand, w_cand
+            break
+        if start21 < 0 and len(tail) >= 20 and tail[-20:] == [str(21 + k) for k in range(20)]:
+            # Degenerate tables (e.g. Vaal Standard) with empty Lv21+ rows (`21`, `22`, ...).
+            start21, width, empty_tail = len(tail) - 20, 1, True
+        if start21 < 0:
+            return {}
+        pre = tail[:start21]
 
-    # Identify column indices from headers (ignoring fragmented multi-word non-standard headers)
-    col_mana = -1
-    col_base_dmg = -1
-    # Count standard leading columns: Level(0), Requires Level(1), Str/Dex/Int..., Mana, Base Damage...
-    hdr_joined = " ".join(headers)
-    std_cols: list[str] = []
-    for h in headers:
-        if h in ("Level", "Requires Level", "Str", "Dex", "Int", "Mana", "Base Damage", "Explosion", "Bolt"):
-            std_cols.append(h)
-    for idx, h in enumerate(std_cols):
-        if h == "Mana":
-            col_mana = idx
-        elif h in ("Base Damage", "Explosion", "Bolt") and col_base_dmg < 0:
-            col_base_dmg = idx
+        @functools.cache
+        def _solve(pos: int, lv: int) -> tuple[tuple[str, ...], ...] | None:
+            if pos >= len(pre) or pre[pos] != str(lv):
+                return None
+            if pos + 1 >= len(pre) or pre[pos + 1] != str(_level_req_for(gem_meta, lv)):
+                return None
+            if lv == 20:
+                row = pre[pos:]
+                if len(row) <= 20 and all(_CELL_TOK_RE.match(t) for t in row[2:]):
+                    return (tuple(row),)
+                return None
+            nxt = str(lv + 1)
+            req_nxt = str(_level_req_for(gem_meta, lv + 1))
+            for j in range(pos + 2, len(pre) - 1):
+                if pre[j] != nxt or pre[j + 1] != req_nxt:
+                    continue
+                if not all(_CELL_TOK_RE.match(t) for t in pre[pos + 2 : j]):
+                    continue
+                rest = _solve(j, lv + 1)
+                if rest is not None:
+                    return (tuple(pre[pos:j]),) + rest
+            return None
+
+        solved: tuple[tuple[str, ...], ...] | None = None
+        data_start = -1
+        for ds in range(len(pre) - 2, -1, -1):
+            if pre[ds] == str(min_lv_eff) and pre[ds + 1] == str(_level_req_for(gem_meta, min_lv_eff)):
+                cand = _solve(ds, min_lv_eff)
+                if cand is not None:
+                    solved, data_start = cand, ds
+                    break
+        if solved is None or data_start < 0:
+            return {}
+        header_cells = pre[:data_start]
+        attrs, has_mana = _header_attrs_and_mana(header_cells)
+        for i, row in enumerate(solved):
+            raw_rows[min_lv_eff + i] = list(row)
+        for k in range(20):
+            raw_rows[21 + k] = tail[start21 + k * width : start21 + (k + 1) * width]
+        if empty_tail:
+            pass
 
     rows: dict[int, SkillLevelRow] = {}
-    pos = data_start
-    cur_stride = stride
-    cur_col_mana = col_mana
-    cur_col_dmg = col_base_dmg
-    for expected_lv in range(min_lv, 41):
-        # PoE2DB Level Effect tables drop `Requires Level` and attribute columns at Lv21+ (narrower stride!)
-        if expected_lv == 21 and pos < len(lines) and lines[pos] == "21":
-            for j in range(pos + 2, min(len(lines), pos + stride + 1)):
-                if lines[j] == "22":
-                    new_s = j - pos
-                    if 2 <= new_s < stride:
-                        dropped = stride - new_s
-                        cur_stride = new_s
-                        if cur_col_mana >= 0:
-                            cur_col_mana = max(1, cur_col_mana - dropped)
-                        if cur_col_dmg >= 0:
-                            cur_col_dmg = max(1, cur_col_dmg - dropped)
-                    break
-        if pos + cur_stride > len(lines) or lines[pos] != str(expected_lv):
-            break
-        cells = lines[pos : pos + cur_stride]
-        pos += cur_stride
-        val_start = 1 if expected_lv >= 21 else 2
-        req_lv = (
-            90
-            if expected_lv >= 21
-            else (int(cells[1]) if _INT_TOK_RE.match(cells[1]) else gm.GEM_REQ_LV.get(min(20, expected_lv), 1))
-        )
+    for lv in sorted(raw_rows):
+        cells = raw_rows[lv]
+        if not cells:
+            continue
+        if lv >= 21:
+            req_lv = 90
+            eff = cells[1:]
+        else:
+            req_lv = int(cells[1]) if len(cells) > 1 and _INT_TOK_RE.match(cells[1]) else _level_req_for(gem_meta, lv)
+            eff = cells[2 + attrs :]
 
         mana_val = 0.0
-        if 0 <= cur_col_mana < cur_stride and _NUM_TOK_RE.match(cells[cur_col_mana]):
-            mana_val = float(cells[cur_col_mana].rstrip("%"))
+        if has_mana and eff:
+            mv = _numeric_cell(eff[0])
+            if mv is not None:
+                mana_val = mv
 
-        ad_val = 100.0
-        if 0 <= cur_col_dmg < cur_stride and cells[cur_col_dmg].endswith("%"):
-            ad_val = float(cells[cur_col_dmg].rstrip("%"))
-        else:
-            # Fallback: first percentage cell in the row
-            for c in cells[val_start:]:
-                if c.endswith("%") and _NUM_TOK_RE.match(c):
-                    ad_val = float(c.rstrip("%"))
-                    break
+        pct_vals = [v for t in eff if (v := _pct_cell(t)) is not None]
+        ad_val = pct_vals[0] if pct_vals else 100.0
 
         extra: dict[str, float] = {}
-        # Extract skill-specific datamined extra columns from the exact row cells
         if skill_name == "Shadow Assault":
-            pct_cells = [float(c.rstrip("%")) for c in cells[val_start:] if c.endswith("%") and _NUM_TOK_RE.match(c)]
-            if len(pct_cells) >= 3:
-                extra["shade_dash_ad_pct"] = pct_cells[2]
+            if len(pct_vals) >= 3:
+                extra["shade_dash_ad_pct"] = pct_vals[2]
         elif skill_name == "Herald of Blood":
-            for c in cells[2:]:
-                pm = _PAIR_TOK_RE.match(c)
+            if eff:
+                bm = _numeric_cell(eff[0])
+                if bm is not None:
+                    extra["bleed_mag_inc"] = bm
+            for c in eff:
+                pm = _PAIR_TOK_RE.match(c.strip())
                 if pm:
                     extra["phys_min"] = float(pm.group(1))
                     extra["phys_max"] = float(pm.group(2))
-                elif _NUM_TOK_RE.match(c) and "bleed_mag_inc" not in extra and c != cells[2] and c != cells[3]:
-                    extra["bleed_mag_inc"] = float(c.rstrip("%"))
+                    break
         elif skill_name == "Herald of Ice":
             extra["explosion_ad_pct"] = ad_val
         elif skill_name == "Herald of Thunder":
             extra["bolt_ad_pct"] = ad_val
-            if _INT_TOK_RE.match(cells[-1]):
-                extra["bolt_count"] = float(cells[-1])
+            for c in reversed(eff):
+                if _INT_TOK_RE.match(c):
+                    extra["bolt_count"] = float(c)
+                    break
         elif skill_name == "Herald of Ash":
-            if _NUM_TOK_RE.match(cells[-1]):
-                extra["overkill_pct"] = float(cells[-1].rstrip("%"))
+            if eff:
+                last = _numeric_cell(eff[-1])
+                if last is not None:
+                    extra["overkill_pct"] = last
         elif skill_name == "Herald of Chayula":
-            if _NUM_TOK_RE.match(cells[-1]):
-                extra["decay_per_hit"] = float(cells[-1].rstrip("%"))
+            if eff:
+                last = _numeric_cell(eff[-1])
+                if last is not None:
+                    extra["decay_per_hit"] = last
         elif skill_name == "Infernal Cry":
-            if _NUM_TOK_RE.match(cells[-1]):
-                extra["empower_extra_fire_pct"] = float(cells[-1].rstrip("%"))
+            if eff and (last := _numeric_cell(eff[-1])) is not None:
+                extra["empower_extra_fire_pct"] = last
         elif skill_name == "Berserk":
-            if _NUM_TOK_RE.match(cells[-1]):
-                extra["rage_effect_pct"] = float(cells[-1].rstrip("%"))
+            if eff and (last := _numeric_cell(eff[-1])) is not None:
+                extra["rage_effect_pct"] = last
         elif skill_name == "Freezing Mark":
-            for c in cells[val_start:]:
-                pm = _PAIR_TOK_RE.match(c)
+            for c in eff:
+                pm = _PAIR_TOK_RE.match(c.strip())
                 if pm:
                     extra["freeze_buildup_more_pct"] = float(pm.group(1))
                     break
         elif skill_name == "Sniper's Mark":
-            for c in reversed(cells[val_start:]):
-                if _NUM_TOK_RE.match(c):
-                    extra["crit_dmg_bonus_pct"] = float(c.rstrip("%"))
+            for c in reversed(eff):
+                if _pct_cell(c) is not None:
+                    extra["crit_dmg_bonus_pct"] = float(_pct_cell(c) or 0.0)
+                    break
+                if _numeric_cell(c) is not None:
+                    extra["crit_dmg_bonus_pct"] = float(_numeric_cell(c) or 0.0)
                     break
         elif skill_name == "Jagged Edge":
-            for c in cells[val_start:]:
-                pm = _PAIR_TOK_RE.match(c)
+            if eff:
+                ms = _numeric_cell(eff[0])
+                if ms is not None:
+                    extra["max_shards"] = ms
+            for c in eff:
+                pm = _PAIR_TOK_RE.match(c.strip())
                 if pm:
                     extra["shard_phys_min"] = float(pm.group(1))
                     extra["shard_phys_max"] = float(pm.group(2))
                     break
         elif skill_name == "Charge Regulation":
-            # `Charge_Regulation.txt`: Level | ReqLv | Int | Dex | Frenzy Skill Speed (18..19) | Power Crit | End Def
-            c_idx = max(1, 4 - (stride - cur_stride))
-            if cur_stride > c_idx and _NUM_TOK_RE.match(cells[c_idx]):
-                extra["frenzy_skill_speed_pct"] = float(cells[c_idx].rstrip("%"))
+            if eff:
+                v = _numeric_cell(eff[0])
+                if v is not None:
+                    extra["frenzy_skill_speed_pct"] = v
         elif skill_name == "Into the Breach":
-            # `Into_the_Breach.txt`: Level | ReqLv | spawn_interval_s (1.40..1.21) | [effect_inc_pct (0..50)]
-            c2 = max(1, 2 - (stride - cur_stride))
-            c3 = c2 + 1
-            if cur_stride > c2 and _NUM_TOK_RE.match(cells[c2]):
-                extra["spawn_interval_s"] = float(cells[c2])
-            if cur_stride > c3 and _NUM_TOK_RE.match(cells[c3]):
-                extra["flame_effect_inc_pct"] = float(cells[c3].rstrip("%"))
-        elif "Base Damage" in hdr_joined and skill_name == "Blade Plunge":
-            c7 = max(1, 7 - (stride - cur_stride))
-            if cur_stride > c7 and cells[c7].endswith("%"):
-                extra["explosion_ad_pct"] = float(cells[c7].rstrip("%"))
+            if eff:
+                v = _numeric_cell(eff[0])
+                if v is not None:
+                    extra["spawn_interval_s"] = v
+            v2 = _numeric_cell(eff[1]) if len(eff) > 1 else 0.0
+            extra["flame_effect_inc_pct"] = float(v2 if v2 is not None else 0.0)
+        elif skill_name == "Blade Plunge":
+            if len(eff) > 3:
+                v = _pct_cell(eff[3])
+                if v is not None:
+                    extra["explosion_ad_pct"] = v
+        elif skill_name == "Rending Dash":
+            if len(eff) > 1:
+                v = _numeric_cell(eff[1])
+                if v is not None:
+                    extra["cooldown_s"] = v / 1000.0
+        elif skill_name == "Blade of Night":
+            if pct_vals:
+                extra["grasp_explosion_ad_pct"] = pct_vals[-1]
+        elif skill_name == "Worldcutter":
+            if len(eff) > 3 and (v := _pct_cell(eff[3])) is not None:
+                extra["sand_enhanced_ad_pct"] = v
+            if len(eff) > 4 and (v := _numeric_cell(eff[4])) is not None:
+                extra["blood_ground_dps"] = v
+        elif skill_name == "Sand Scour" and len(pct_vals) >= 2:
+            extra["sand_disk_ad_pct"] = pct_vals[-1]
 
-        rows[expected_lv] = SkillLevelRow(
-            level=expected_lv,
+        rows[lv] = SkillLevelRow(
+            level=lv,
             req_lv=req_lv,
             mana=mana_val,
             ad_pct=ad_val,
@@ -587,9 +769,17 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
 
     st_lower = {s.lower() for s in (*g.skill_types, *g.tags)}
     flags = dict(_SKILL_SPECIAL_FLAGS.get(g.name, {}))
+    qspec = mech.SKILL_QUALITY_SPECS.get(g.name)
+    # Primary stat set only: exclude secondary stat sets (Ambushing, Readied Spin, Sand-Enhanced, etc.).
+    primary_card = card.split("Additional Effects From Quality", 1)[0]
 
     as_rng = _parse_range_or_val(r"Attack Speed:\s*([^%]+%)", card)
-    base_as_mult = (as_rng[0] / 100.0) if as_rng else 1.0
+    if as_rng:
+        base_as_mult = as_rng[0] / 100.0
+    elif qspec is not None and qspec.is_attack:
+        base_as_mult = qspec.skill_as_mult
+    else:
+        base_as_mult = 1.0
     if g.name == "Cyclone" and base_as_mult == 1.0:
         base_as_mult = 3.30
 
@@ -598,7 +788,14 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     is_cost_per_s = bool(re.search(r"Cost:\s*[^\n]{1,40}Mana\s+per\s+second", card, re.IGNORECASE))
     cast_rng = _parse_range_or_val(r"(?:Cast|Use) Time:\s*(\d+(?:\.\d+)?)\s*s", card)
     cd_rng = _parse_range_or_val(r"Cooldown Time:\s*(\d+(?:\.\d+)?)\s*s", card)
-    dur_rng = _parse_range_or_val(r"(?:Base |Mark )?duration is\s*(\d+(?:\.\d+)?)\s*seconds?", card)
+    dur_val: float | None = None
+    for m_dur in re.finditer(r"(?:(?:Base|Mark) )?duration is\s*(\d+(?:\.\d+)?)\s*seconds?", card):
+        prefix = card[max(0, m_dur.start() - 20) : m_dur.start()].strip().lower()
+        if prefix.endswith(("blood ground", "sandstorm")):
+            continue
+        dur_val = float(m_dur.group(1))
+        break
+    dur_rng = (dur_val, dur_val) if dur_val is not None else None
     glory_rng = _parse_range_or_val(r"Requires\s*(\d+(?:\.\d+)?)\s*Glory", card)
     crit_rng = _parse_range_or_val(r"Critical Hit Chance:\s*(\d+(?:\.\d+)?)%", card)
 
@@ -608,7 +805,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     mana_lo, mana_hi = mana_rng if mana_rng else (0.0, 0.0)
 
     # Priority 1: parse exact per-level rows from `Level Effect` table; only fill missing levels via interpolation
-    parsed_levels = _parse_level_effect_table(raw_txt, g.name, min_lv) if raw_txt else {}
+    parsed_levels = _parse_level_effect_table(raw_txt, g.name, min_lv, gem_meta=g) if raw_txt else {}
     levels: dict[int, SkillLevelRow] = {}
     for lv in range(min_lv, 41):
         if lv in parsed_levels:
@@ -648,7 +845,6 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         )
 
     # Pull canonical attack_time_override_s & cast_time_s from `core.mechanics.SKILL_QUALITY_SPECS` when present
-    qspec = mech.SKILL_QUALITY_SPECS.get(g.name)
     atk_time_override = qspec.attack_time_override_s if (qspec and qspec.attack_time_override_s) else None
     cast_time_s = float(
         flags.get(
@@ -708,6 +904,42 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             skill_conv_map[src_t] = {}
         if dst_t not in skill_conv_map[src_t]:
             skill_conv_map[src_t][dst_t] = pct_v
+
+    # Data-driven primary stat-set modifiers (never read secondary Ambushing/Readied Spin stat sets).
+    base_deals_no_damage = bool(
+        flags.get("base_deals_no_damage") or re.search(r"\bbase\s+deal\s+no\s+damage\b", primary_card, re.IGNORECASE)
+    )
+    if base_deals_no_damage:
+        flags["base_deals_no_damage"] = True
+    more_as_mult = float(flags.get("more_as_mult", 1.0))
+    m_more_as = re.search(
+        r"(\d+(?:\.\d+)?)\s*%\s*more\s+Attack\s+Speed(?!\s+(?:while|with)\s+Dual\s+Wielding)",
+        primary_card,
+        re.IGNORECASE,
+    )
+    if m_more_as and "more_as_mult" not in flags:
+        more_as_mult = 1.0 + float(m_more_as.group(1)) / 100.0
+    if more_as_mult != 1.0:
+        flags["more_as_mult"] = more_as_mult
+        flags["more_as_pct"] = round((more_as_mult - 1.0) * 100.0, 4)
+    dw_damage_mult = float(flags.get("dw_damage_mult", 1.0))
+    m_dw_dmg = re.search(
+        r"While\s+Dual\s+Wielding\s*,?\s*both\s+weapons\s+hit\s+with\s+(\d+(?:\.\d+)?)\s*%\s*less\s+damage",
+        primary_card,
+        re.IGNORECASE,
+    )
+    if m_dw_dmg and "dw_damage_mult" not in flags:
+        dw_damage_mult = 1.0 - float(m_dw_dmg.group(1)) / 100.0
+    if dw_damage_mult != 1.0:
+        flags["dw_damage_mult"] = dw_damage_mult
+        flags["dw_damage_less_pct"] = round((1.0 - dw_damage_mult) * 100.0, 4)
+    if re.search(r"Both\s+weapons\s+Hit\s+separately\s+while\s+Dual\s+Wielding", primary_card, re.IGNORECASE):
+        flags["dw_hits_per_swing"] = 2
+    additional_attack_time_s = float(
+        flags.get("additional_attack_time_s", (qspec.additional_attack_time_s if qspec else 0.0))
+    )
+    if additional_attack_time_s > 0.0:
+        flags["additional_attack_time_s"] = additional_attack_time_s
 
     dw_as_mult = 1.0
     if "dw_more_as" in flags:
@@ -777,7 +1009,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         is_parry_opener="skillconsumesparried" in st_lower,
         has_limit="limit" in st_lower,
         min_level=min_lv,
-        ascendancy_owner=_ASCENDANCY_SKILL_OWNERS.get(g.name),
+        ascendancy_owner=_ascendancy_skill_owners().get(g.name),
         weapon_classes_required=weapon_reqs,
         glory_cost=glory_cost,
         reservation_spirit=int(g.reservation_spirit),
@@ -811,6 +1043,10 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         strikes_per_frenzy_charge=strikes_per_frenzy_charge,
         charge_more_as=charge_more_as,
         keep_charge_chance_per_q=keep_charge_chance_per_q,
+        additional_attack_time_s=additional_attack_time_s,
+        base_deals_no_damage=base_deals_no_damage,
+        more_as_mult=more_as_mult,
+        dw_damage_mult=dw_damage_mult,
     )
 
 
@@ -832,11 +1068,24 @@ _MELEE_WEAPON_CLASSES: frozenset[str] = frozenset(
 _MARTIAL_WEAPON_CLASSES: frozenset[str] = _MELEE_WEAPON_CLASSES | frozenset({"Bows", "Crossbows"})
 
 
-def weapon_reqs_compatible(reqs: tuple[str, ...], allowed: Sequence[str]) -> bool:
-    """Return True if ``reqs`` from a ``SkillSpec`` can be used with any weapon class in ``allowed``."""
+def weapon_reqs_compatible(
+    reqs: tuple[str, ...],
+    allowed: Sequence[str],
+    *,
+    is_dual_wield: bool | None = None,
+    dual_wield_classes: Sequence[str] = (),
+) -> bool:
+    """Return True if ``reqs`` from a ``SkillSpec`` can be used with any weapon class in ``allowed``.
+
+    ``dual_wield_classes`` (e.g. Cyclone's ``("One Hand Swords",)``) are only usable when dual wielding; a
+    two-handed alternative in ``reqs`` remains legal regardless. ``is_dual_wield`` defaults to True for the
+    pure weapon-class compatibility check unless explicitly False.
+    """
     if not reqs:
         return True
     allowed_set = set(allowed)
+    if is_dual_wield is False and dual_wield_classes:
+        allowed_set -= set(dual_wield_classes)
     for req in reqs:
         if req == "Any Martial Weapon" and (allowed_set & _MARTIAL_WEAPON_CLASSES):
             return True
@@ -845,6 +1094,33 @@ def weapon_reqs_compatible(reqs: tuple[str, ...], allowed: Sequence[str]) -> boo
         if req in allowed_set:
             return True
     return False
+
+
+def skill_weapon_requirements_ok(
+    skill: SkillSpec,
+    allowed: Sequence[str],
+    *,
+    is_dual_wield: bool = True,
+    weapon_class: str | None = None,
+) -> bool:
+    """Evaluate a skill's exact weapon requirements, including OR/dual-wield semantics (e.g. Cyclone)."""
+    dw_classes: tuple[str, ...] = ()
+    if bool(skill.special_flags.get("dual_wield_or_two_hand")) or bool(skill.special_flags.get("or_requirements")):
+        dw_classes = tuple(skill.special_flags.get("dual_wield_required_for_classes") or ())
+        if not dw_classes and "One Hand Swords" in skill.weapon_classes_required:
+            dw_classes = ("One Hand Swords",)
+    if bool(skill.special_flags.get("requires_dual_wield")) and not is_dual_wield:
+        return False
+    if weapon_class is not None:
+        if skill.weapon_classes_required and weapon_class not in skill.weapon_classes_required:
+            return False
+        return not (weapon_class in dw_classes and not is_dual_wield)
+    return weapon_reqs_compatible(
+        skill.weapon_classes_required,
+        allowed,
+        is_dual_wield=is_dual_wield,
+        dual_wield_classes=dw_classes,
+    )
 
 
 def legal_skills_for_spec(
@@ -860,7 +1136,7 @@ def legal_skills_for_spec(
     for g in meta_map.values():
         if g.is_support:
             continue
-        owner_asc = _ASCENDANCY_SKILL_OWNERS.get(g.name)
+        owner_asc = _ascendancy_skill_owners().get(g.name)
         if owner_asc is not None and owner_asc not in allowed_ascs:
             continue
         sk = load_skill_spec(g.name, poe2db_dir=poe2db_dir)
@@ -956,6 +1232,11 @@ class SupportEffect:
     remnant_pickup_inc: float = 0.0
     remnant_effect_inc: float = 0.0
     persistent_spirit_effects: Mapping[str, float] = field(default_factory=dict)
+    # Priority-1 `Raging_Cry.txt` / `Meginords_Pride.txt` (appended optional fields).
+    rage_per_5_power: float = 0.0
+    glory_pct_monster_power: float = 0.0
+    rage_per_power: float = 0.0
+    sundered_armour: bool = False
 
 
 def _gem_tier_from_meta(name: str, fallback: int | None) -> int | None:
@@ -1097,6 +1378,15 @@ def _support_catalog() -> dict[str, SupportEffect]:
             is_lineage=True,
             requires_glory=30.0,
             meginord_more=1.20,
+            glory_pct_monster_power=0.50,
+            sundered_armour=True,
+        ),
+        # Raging Cry (`Raging_Cry.txt:80-83`): supported Warcries grant 4 Rage per 5 counted monster Power.
+        "Raging Cry": SupportEffect(
+            "Raging Cry",
+            tier=_gem_tier_from_meta("Raging Cry", 2),
+            rage_per_5_power=4.0,
+            rage_per_power=0.8,
         ),
         "Daresso's Passion": SupportEffect("Daresso's Passion", tier=None, is_lineage=True, banner_glory_mult=0.50),
         "Ice Bite I": SupportEffect("Ice Bite I", tier=_gem_tier_from_meta("Ice Bite I", 2), ice_bite_extra_cold=0.25),
@@ -1319,11 +1609,16 @@ _ARMOUR_BASE_FILES: tuple[tuple[str, str], ...] = (
     ("Boots", "Boots_str_bases.txt"),
 )
 
-_WEAP_LINE_RE = re.compile(r"^([A-Z][A-Za-z' -]{2,32}?)\s+Physical Damage:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)")
-_WEAP_PHYS_RE = re.compile(r"^Physical Damage:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)")
-_WEAP_CRIT_RE = re.compile(r"^Critical Hit Chance:\s*(\d+(?:\.\d+)?)%")
-_WEAP_APS_RE = re.compile(r"^Attacks per Second:\s*(\d+(?:\.\d+)?)")
-_REQ_RE = re.compile(r"Requires:\s*Level\s*(\d+)(?:\s*,\s*(\d+)\s*Str)?(?:\s*,\s*(\d+)\s*Dex)?(?:\s*,\s*(\d+)\s*Int)?")
+_WEAP_DAMAGE_TYPES: Mapping[str, str] = {
+    "Physical": "physical",
+    "Cold": "cold",
+    "Fire": "fire",
+    "Lightning": "lightning",
+    "Chaos": "chaos",
+}
+_WEAP_INLINE_RE = re.compile(
+    r"^(.+?)\s+(Physical|Cold|Fire|Lightning|Chaos) Damage:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$"
+)
 # PoE2DB enriched/prefixed bases NOT present in live PoB2 v0.26.0 `Data/Bases/*.lua`
 # (kept in `all_base_items()` for backwards-compatible lookup, excluded from production base selection!)
 POB2_UNSUPPORTED_BASES: frozenset[str] = frozenset(
@@ -1344,116 +1639,345 @@ _FULL_ARMOUR_TXT_FILES: tuple[tuple[str, str], ...] = (
     ("Boots", "Boots.txt"),
 )
 
+_RANGE_PAREN_RE = re.compile(r"\(\s*(\d+(?:\.\d+)?)\s*[—–-]\s*(\d+(?:\.\d+)?)\s*\)")
+_IMPLICIT_HIDDEN_RE = re.compile(
+    r"^local weapon implicit hidden % base damage is (cold|fire|lightning|chaos) \[(\d+)\]$"
+)
+
+
+def _fmt_num(v: float) -> str:
+    if abs(v - round(v)) < 1e-9:
+        return str(round(v))
+    return f"{v:.3f}".rstrip("0").rstrip(".")
+
+
+def _normalize_implicit_line(raw: str) -> str:
+    """Replace PoE2DB ``(lo—hi)`` implicit roll ranges with their midpoint and normalize spacing."""
+    s = _RANGE_PAREN_RE.sub(lambda m: _fmt_num((float(m.group(1)) + float(m.group(2))) / 2.0), raw)
+    s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub(r"\s+%", "%", s)
+    s = re.sub(r"%\s+", "% ", s)
+    s = re.sub(r"\+\s+", "+", s)
+    s = re.sub(r"-\s+", "-", s)
+    s = re.sub(r"\s+([,.;:)])", r"\1", s)
+    s = re.sub(r"\(\s+", "(", s)
+    if s == "Grants 1 additional Skill Slots":
+        s = "Grants 1 additional Skill Slot"
+    return s
+
+
+def _implicit_effects_from_line(line: str) -> dict[str, float]:
+    """Map one normalized Priority-1 base implicit line onto canonical sim gear stat keys."""
+    s = line.strip()
+    if not s:
+        return {}
+    if s == "Bejewelled":
+        return {"bejewelled": 1.0}
+    if m := _IMPLICIT_HIDDEN_RE.fullmatch(s):
+        return {f"base_damage_is_{m.group(1)}_pct": float(m.group(2))}
+    if s.startswith("Grants Skill: Parry Dagger"):
+        return {"grants_skill_parry_dagger_if_offhand": 1.0}
+    if s == "Ambushing Strikes are Lunaris Boosted":
+        return {"lunaris_ambush": 1.0}
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Maximum Darkness", s):
+        return {"max_darkness": float(m.group(1))}
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Melee Strike Range with this weapon", s):
+        return {"melee_strike_range_pct": float(m.group(1))}
+    if m := re.fullmatch(r"Grants (\d+(?:\.\d+)?) additional Skill Slots?", s):
+        return {"extra_skill_slots": float(m.group(1))}
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Accuracy Rating", s):
+        return {"acc_flat": float(m.group(1))}
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Cast Speed", s):
+        return {"inc_cast_speed": float(m.group(1))}
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Maximum Quality", s):
+        return {"max_quality_pct": float(m.group(1))}
+    if m := re.fullmatch(
+        r"Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Fire|Lightning|Chaos) Damage to Attacks", s
+    ):
+        dt = (
+            "light"
+            if m.group(3).lower() == "lightning"
+            else ("chaos" if m.group(3).lower() == "chaos" else m.group(3).lower()[:4])
+        )
+        lo_v, hi_v = float(m.group(1)), float(m.group(2))
+        return {
+            f"glob_{dt}_min": lo_v,
+            f"glob_{dt}_max": hi_v,
+            f"flat_{dt}_min": lo_v,
+            f"flat_{dt}_max": hi_v,
+        }
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to (Fire and Cold|Fire and Lightning|Cold and Lightning) Resistances", s):
+        a, b = m.group(2).split(" and ")
+        v = float(m.group(1))
+        out: dict[str, float] = {}
+        for el in (a, b):
+            out[f"{'light' if el == 'Lightning' else el.lower()}_res"] = v
+        return out
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to all maximum Resistances", s):
+        v = float(m.group(1))
+        return {"max_fire_res": v, "max_cold_res": v, "max_light_res": v, "max_chaos_res": v}
+    if "Rage on Hit" in s and "Added Chaos damage per Rage" in s:
+        out: dict[str, float] = {}
+        if m := re.search(r"Grants? (\d+(?:\.\d+)?) Rage on Hit", s):
+            out["rage_on_hit"] = float(m.group(1))
+        if m := re.search(r"Gains? (\d+) to (\d+) Added Chaos damage per Rage", s):
+            out["added_chaos_per_rage_min"] = float(m.group(1))
+            out["added_chaos_per_rage_max"] = float(m.group(2))
+        return out
+    if m := re.fullmatch(r"Grants? (\d+(?:\.\d+)?) Rage on Hit", s):
+        return {"rage_on_hit": float(m.group(1))}
+    if m := re.fullmatch(r"Gains? (\d+) to (\d+) Added Chaos damage per Rage", s):
+        return {"added_chaos_per_rage_min": float(m.group(1)), "added_chaos_per_rage_max": float(m.group(2))}
+    if m := re.fullmatch(r"Gains? (\d+(?:\.\d+)?) Life per enemy killed", s):
+        return {"life_on_kill_flat": float(m.group(1))}
+    if m := re.fullmatch(r"([+-]\d+) Prefix Modifiers? allowed", s):
+        return {"prefix_mods_allowed": float(m.group(1))}
+    if m := re.fullmatch(r"([+-]\d+) Suffix Modifiers? allowed", s):
+        return {"suffix_mods_allowed": float(m.group(1))}
+    if "Inflict Abyssal Wasting on Hit" in s:
+        return {"inflict_abyssal_wasting": 1.0}
+    if "bonuses from Socketed Items as though it was Gloves" in s:
+        return {"socketed_as_gloves": 1.0}
+    if "Can roll Ring Modifiers" in s:
+        return {"can_roll_ring_modifiers": 1.0}
+    if "Catalysts can be applied" in s:
+        return {"catalysts_applicable": 1.0}
+    if "always Ignite targets that are on Full Life" in s:
+        return {"always_ignite_full_life": 1.0}
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", s):
+        return {"extra_fire_per_sacrificial_flame_pct": float(m.group(1))}
+    if m := re.fullmatch(r"Gain (\d+) Frenzy Charge every (\d+) second while at maximum Sacrificial Flame", s):
+        return {
+            "frenzy_per_sec_at_max_sacrificial_flame": float(m.group(1)) / max(1.0, float(m.group(2))),
+        }
+
+    out = {}
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    try:
+        im.parse_mod_line(s, False, False, loc, glob)
+    except ValueError:
+        pass
+    else:
+        for k, v in glob.items():
+            if k == "global_flat_acc" and "flat_acc" in glob:
+                continue
+            out[k] = float(v)
+
+    # Common descriptive implicit lines without dedicated `parse_mod_line` handlers.
+    if m := re.fullmatch(r"Grants Skill: (.+)", s):
+        slug = re.sub(r"[^a-z0-9]+", "_", m.group(1).lower()).strip("_")
+        out[f"grants_skill_{slug}"] = 1.0
+    elif m := re.fullmatch(r"Hits have (\d+(?:\.\d+)?)% chance to refresh Bleeding Duration", s):
+        out["bleeding_refresh_chance_pct"] = float(m.group(1))
+    elif m := re.fullmatch(r"Breaks (\d+(?:\.\d+)?) Armour on Hit", s):
+        out["armour_break_on_hit"] = float(m.group(1))
+    elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Area of Effect for Attacks", s):
+        out["inc_aoe"] = float(m.group(1))
+    elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Parried Debuff Magnitude", s):
+        out["inc_parried_debuff_mag"] = float(m.group(1))
+    elif m := re.fullmatch(r"Rallies for (\d+(?:\.\d+)?)% of Weapon Damage", s):
+        out["rally_weapon_damage_pct"] = float(m.group(1))
+    elif m := re.fullmatch(r"Ready Stance has (\d+(?:\.\d+)?)% less Movement Speed Penalty", s):
+        out["ready_stance_ms_penalty_less_pct"] = float(m.group(1))
+    elif m := re.fullmatch(r"\+(\d+) to maximum Sockets", s):
+        out["max_sockets_bonus"] = float(m.group(1))
+    elif m := re.fullmatch(r"Skills used while Readied have (\d+(?:\.\d+)?)% increased Area of Effect", s):
+        out["readied_skill_aoe_pct"] = float(m.group(1))
+    elif "Buried Blades are Ancestrally Boosted" in s:
+        out["buried_blades_ancestral"] = 1.0
+    elif "Culling Strike against Unique Enemies" in s:
+        out["culling_strike_unique"] = 1.0
+    elif "Purifies on Killing Blow" in s:
+        out["purifies_on_kill"] = 1.0
+    elif "Intimidate enemies in your Presence on kill" in s:
+        out["intimidate_on_kill"] = 1.0
+    elif "Parried Debuff lasts for an additional" in s:
+        num = _SINGLE_NUM_RE.search(s)
+        out["parried_debuff_extra_s"] = float(num.group(1)) if num else 1.0
+    elif "Vampirically Boosted once every" in s:
+        num = _SINGLE_NUM_RE.search(s)
+        out["vampiric_strikes_cd_s"] = float(num.group(1)) if num else 6.0
+    elif "Impales inflicted with this Weapon are Electrified" in s:
+        out["impales_electrified"] = 1.0
+    elif m := re.fullmatch(r"Extracts up to (\d+) additional Impales on Hit", s):
+        out["extra_impale_extractions"] = float(m.group(1))
+    elif "Projectile Attacks Chain an additional time" in s:
+        out["projectile_chain_extra"] = 1.0
+    elif "Damage of Ambushing Hits with this weapon is Lucky" in s:
+        out["ambushing_hits_lucky"] = 1.0
+    elif "Ambushing Hits with this weapon inflict Bleeding" in s:
+        out["ambushing_hits_bleed"] = 1.0
+    elif m := re.fullmatch(r"Ambushing Hits with this [Ww]eapon (?:inflict|Break).*", s):
+        if "Corrupted Blood" in s:
+            num = _SINGLE_NUM_RE.search(s)
+            if num:
+                out["ambushing_corrupted_blood_pct"] = float(num.group(1))
+        elif "Break" in s:
+            num = _SINGLE_NUM_RE.search(s)
+            if num:
+                out["ambushing_armour_break"] = float(num.group(1))
+    elif m := re.fullmatch(r"Igni?t?es? you inflict deal Damage (\d+(?:\.\d+)?)% faster", s):
+        out["ignite_damage_faster_pct"] = float(m.group(1))
+    return out
+
+
+_RAW_GGPK_HIDDEN_IMPLICIT_RE = re.compile(r"^local\s+.*\s+\[\d+\]$", re.IGNORECASE)
+
+
+def _is_raw_ggpk_hidden_implicit(line: str) -> bool:
+    """Return True for raw GGPK bracketed internal implicit strings (e.g. ``local weapon implicit hidden ... [25]``)."""
+    s = line.strip()
+    return s.startswith("local weapon implicit hidden") or bool(_RAW_GGPK_HIDDEN_IMPLICIT_RE.fullmatch(s))
+
+
+def _implicit_records_from_raw(raw: str, *, split_newlines: bool = True) -> tuple[tuple[str, ...], dict[str, float]]:
+    """Normalize raw implicit text into ``(implicit_lines, merged_effects)``.
+
+    Raw GGPK hidden implicit strings (e.g. ``local weapon implicit hidden % base damage is cold [25]``) are
+    already reflected in base elemental damage and are NOT emitted into ``implicit_lines`` (only their
+    structured ``implicit_effects`` are retained).
+    """
+    pieces = [ln.strip() for ln in raw.splitlines() if ln.strip()] if split_newlines else [raw.strip()]
+    lines: list[str] = []
+    effects: dict[str, float] = {}
+    for piece in pieces:
+        if _is_raw_ggpk_hidden_implicit(piece):
+            line = piece.rstrip()
+            for k, v in _implicit_effects_from_line(line).items():
+                effects[k] = effects.get(k, 0.0) + float(v)
+            continue
+        elif piece.lower().startswith("local grants skill parry dagger"):
+            line = "Grants Skill: Parry Dagger while in Off Hand"
+        else:
+            line = _normalize_implicit_line(piece)
+        if not line:
+            continue
+        lines.append(line)
+        for k, v in _implicit_effects_from_line(line).items():
+            effects[k] = effects.get(k, 0.0) + float(v)
+    return tuple(lines), effects
+
 
 def _parse_armour_bases_from_lines(lines: list[str], cls_name: str) -> list[im.BaseItemDef]:
-    """Parse exact Priority-1 armour bases line-by-line from `Body_Armours.txt`, `Helmets.txt`, `Gloves.txt`, `Boots.txt`.
+    """Parse Priority-1 armour bases (defences, requirements, and implicit mod lines) from PoE2DB dumps."""
+    n_lines = len(lines)
+    starts: list[int] = []
+    for si in range(1, n_lines - 1):
+        if lines[si] in ("Armour", "Evasion Rating", "Energy Shield") and lines[si + 1] == ":":
+            nb = lines[si - 1]
+            if not (
+                nb in (":", ",", "BaseItem")
+                or any(ch.isdigit() for ch in nb)
+                or len(nb) < 4
+                or len(nb) > 42
+                or nb.startswith(_BAD_BASE_PREFIXES)
+            ):
+                starts.append(si)
 
-    Never defaults an unmatched high-tier base to ``req_lv=1``; parses ``Runic Ward`` lines cleanly so
-    bases like ``Runeforged Grasping Mail`` get their exact ``req_lv=65, 61 STR, 61 DEX``.
-    """
     out: list[im.BaseItemDef] = []
     seen: set[str] = set()
-    i = 0
-    n_lines = len(lines)
-    while i < n_lines:
-        if (
-            lines[i] in ("Armour", "Evasion Rating", "Energy Shield")
-            and i >= 1
-            and i + 2 < n_lines
-            and lines[i + 1] == ":"
-        ):
-            bname = lines[i - 1]
-            if (
-                bname in (":", ",", "BaseItem")
-                or any(ch.isdigit() for ch in bname)
-                or len(bname) < 4
-                or len(bname) > 42
-                or bname.startswith(_BAD_BASE_PREFIXES)
-            ):
-                i += 1
-                continue
-            ar = ev = es = 0.0
-            ms_pen = 0.0
-            req_lv: int | None = None
-            req_s = req_d = req_i = 0
-            j = i
-            while j < min(n_lines, i + 28):
-                ln = lines[j]
-                if ln == "Armour" and j + 2 < n_lines and lines[j + 1] == ":":
-                    try:
-                        ar = float(lines[j + 2])
-                    except ValueError:
-                        break
-                    j += 3
-                    continue
-                if ln == "Evasion Rating" and j + 2 < n_lines and lines[j + 1] == ":":
-                    try:
-                        ev = float(lines[j + 2])
-                    except ValueError:
-                        break
-                    j += 3
-                    continue
-                if ln == "Energy Shield" and j + 2 < n_lines and lines[j + 1] == ":":
-                    try:
-                        es = float(lines[j + 2])
-                    except ValueError:
-                        break
-                    j += 3
-                    continue
-                if ln == "Base Movement Speed:" and j + 1 < n_lines:
-                    try:
-                        ms_pen = float(lines[j + 1]) * 100.0
-                    except ValueError:
-                        pass
-                    j += 2
-                    continue
-                if ln == "Runic Ward" and j + 2 < n_lines and lines[j + 1] == ":":
-                    j += 3
-                    continue
-                if ln == "Requires:":
-                    k = j + 1
-                    while k < min(n_lines, j + 12):
-                        tok = lines[k]
-                        m_lv = re.fullmatch(r"Level\s+(\d+)", tok)
-                        m_st = re.fullmatch(r"(\d+)\s+Str", tok)
-                        m_dx = re.fullmatch(r"(\d+)\s+Dex", tok)
-                        m_in = re.fullmatch(r"(\d+)\s+Int", tok)
-                        if m_lv:
-                            req_lv = int(m_lv.group(1))
-                        elif m_st:
-                            req_s = int(m_st.group(1))
-                        elif m_dx:
-                            req_d = int(m_dx.group(1))
-                        elif m_in:
-                            req_i = int(m_in.group(1))
-                        elif tok == ",":
-                            pass
-                        else:
-                            break
-                        k += 1
-                    j = k
+    for si_pos, i in enumerate(starts):
+        bname = lines[i - 1]
+        ar = ev = es = 0.0
+        ms_pen = 0.0
+        req_lv: int | None = None
+        req_s = req_d = req_i = 0
+        j = i
+        while j < min(n_lines, i + 28):
+            ln = lines[j]
+            if ln == "Armour" and j + 2 < n_lines and lines[j + 1] == ":":
+                try:
+                    ar = float(lines[j + 2])
+                except ValueError:
                     break
+                j += 3
+                continue
+            if ln == "Evasion Rating" and j + 2 < n_lines and lines[j + 1] == ":":
+                try:
+                    ev = float(lines[j + 2])
+                except ValueError:
+                    break
+                j += 3
+                continue
+            if ln == "Energy Shield" and j + 2 < n_lines and lines[j + 1] == ":":
+                try:
+                    es = float(lines[j + 2])
+                except ValueError:
+                    break
+                j += 3
+                continue
+            if ln == "Base Movement Speed:" and j + 1 < n_lines:
+                try:
+                    ms_pen = float(lines[j + 1]) * 100.0
+                except ValueError:
+                    pass
+                j += 2
+                continue
+            if ln == "Runic Ward" and j + 2 < n_lines and lines[j + 1] == ":":
+                j += 3
+                continue
+            if ln == "Requires:":
+                k = j + 1
+                while k < min(n_lines, j + 12):
+                    tok = lines[k]
+                    m_lv = re.fullmatch(r"Level\s+(\d+)", tok)
+                    m_st = re.fullmatch(r"(\d+)\s+Str", tok)
+                    m_dx = re.fullmatch(r"(\d+)\s+Dex", tok)
+                    m_in = re.fullmatch(r"(\d+)\s+Int", tok)
+                    if m_lv:
+                        req_lv = int(m_lv.group(1))
+                    elif m_st:
+                        req_s = int(m_st.group(1))
+                    elif m_dx:
+                        req_d = int(m_dx.group(1))
+                    elif m_in:
+                        req_i = int(m_in.group(1))
+                    elif tok == ",":
+                        pass
+                    else:
+                        break
+                    k += 1
+                j = k
                 break
-            # Only accept unmatched req_lv (Lv1 starter bases) when raw base defense <= 45!
-            if (ar + ev + es) > 0.0 and bname not in seen and (req_lv is not None or (ar + ev + es) <= 45.0):
-                seen.add(bname)
-                out.append(
-                    im.BaseItemDef(
-                        base_name=bname,
-                        item_class=cls_name,
-                        req_lv=int(req_lv if req_lv is not None else 1),
-                        req_str=req_s,
-                        req_dex=req_d,
-                        req_int=req_i,
-                        base_armour=ar,
-                        base_evasion=ev,
-                        base_es=es,
-                        base_ms_pen=ms_pen,
-                    )
+            break
+        # Only accept unmatched req_lv (Lv1 starter bases) when raw base defense <= 45!
+        if (ar + ev + es) > 0.0 and bname not in seen and (req_lv is not None or (ar + ev + es) <= 45.0):
+            next_start = starts[si_pos + 1] if si_pos + 1 < len(starts) else n_lines
+            raw_imp: list[str] = []
+            for k in range(j, max(j, min(next_start - 1, n_lines))):
+                if lines[k] in ("Show Crafting", "Close", "Ulaman", "Amanamu", "Kurgal"):
+                    break
+                raw_imp.append(lines[k])
+            raw_txt = " ".join(raw_imp).strip()
+            imp_lines: tuple[str, ...] = ()
+            imp_effects: dict[str, float] = {}
+            if raw_txt:
+                norm = _normalize_implicit_line(raw_txt)
+                if "Can roll Ring Modifiers" in norm and "Catalysts can be applied" in norm:
+                    imp_lines = ("Can roll Ring Modifiers", "Catalysts can be applied to this item")
+                else:
+                    imp_lines = (norm,)
+                for ln in imp_lines:
+                    for ek, ev2 in _implicit_effects_from_line(ln).items():
+                        imp_effects[ek] = imp_effects.get(ek, 0.0) + float(ev2)
+            seen.add(bname)
+            out.append(
+                im.BaseItemDef(
+                    base_name=bname,
+                    item_class=cls_name,
+                    req_lv=int(req_lv if req_lv is not None else 1),
+                    req_str=req_s,
+                    req_dex=req_d,
+                    req_int=req_i,
+                    base_armour=ar,
+                    base_evasion=ev,
+                    base_es=es,
+                    base_ms_pen=ms_pen,
+                    implicit_lines=imp_lines,
+                    implicit_effects=imp_effects,
                 )
-            i = max(i + 1, j)
-        else:
-            i += 1
+            )
     return out
 
 
@@ -1469,71 +1993,266 @@ _ARM_BLOCK_RE = re.compile(
 _BAD_BASE_PREFIXES: tuple[str, ...] = ("Str ", "Dex ", "Int ", "Level ", "Total ", "Close ", "Requires ")
 
 
-def _parse_weapon_bases_from_lines(lines: list[str], cls_name: str) -> list[im.BaseItemDef]:
-    out: list[im.BaseItemDef] = []
-    n = len(lines)
+def _valid_base_name(s: str) -> bool:
+    return (
+        3 <= len(s) <= 42
+        and s[0].isupper()
+        and not any(ch.isdigit() for ch in s)
+        and ":" not in s
+        and "{{{" not in s
+        and not s.startswith(("Show Crafting", "BaseItem", "Requires"))
+    )
+
+
+def _weapon_txt_section(lines: list[str], cls_name: str) -> list[str]:
+    marker = f"{cls_name} Item /"
+    idxs = [i for i, ln in enumerate(lines) if ln.startswith(marker)]
+    if not idxs:
+        return []
+    start = idxs[-1] + 1
+    end = len(lines)
+    for i in range(start, len(lines)):
+        if lines[i].startswith(("Show Crafting", "{{{")):
+            end = i
+            break
+    return lines[start:end]
+
+
+def _split_weapon_records(lines: list[str], cls_name: str) -> list[tuple[str, list[str]]]:
+    """Segment a Priority-1 weapon dump into ``(base_name, raw_field_lines)`` records."""
+    sec = _weapon_txt_section(lines, cls_name)
+    if not sec:
+        return []
+    starts: list[tuple[int, str]] = []
+    if cls_name == "Daggers":
+        for i, ln in enumerate(sec):
+            m = _WEAP_INLINE_RE.match(ln)
+            if m and _valid_base_name(m.group(1).strip()):
+                starts.append((i, m.group(1).strip()))
+    elif cls_name == "Two Hand Swords":
+        for i in range(len(sec) - 1):
+            name = sec[i]
+            if not _valid_base_name(name):
+                continue
+            nxt = sec[i + 1]
+            if re.match(r"^(?:Physical|Cold|Fire|Lightning|Chaos) Damage:", nxt) or nxt.startswith(
+                "Critical Hit Chance:"
+            ):
+                starts.append((i, name))
+    else:  # One Hand Swords token-per-line dump
+        for i in range(len(sec) - 2):
+            name = sec[i]
+            if not _valid_base_name(name):
+                continue
+            nxt = sec[i + 1]
+            if (
+                (nxt == "Physical" and sec[i + 2] == "Damage:")
+                or (nxt == "Critical Hit" and sec[i + 2] == "Chance:")
+                or (nxt in ("Cold", "Fire", "Lightning", "Chaos") and sec[i + 2] == "Damage:")
+            ):
+                starts.append((i, name))
+    out: list[tuple[str, list[str]]] = []
+    for k, (i, name) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(sec)
+        chunk = sec[i:end]
+        if cls_name == "Daggers":
+            m = _WEAP_INLINE_RE.match(chunk[0])
+            assert m is not None
+            chunk = [f"{m.group(2)} Damage: {m.group(3)}-{m.group(4)}", *chunk[1:]]
+        else:
+            chunk = chunk[1:]
+        out.append((name, chunk))
+    return out
+
+
+def _parse_weapon_record(name: str, raw_lines: list[str], cls_name: str) -> im.BaseItemDef:
+    # Split every line into whitespace tokens while remembering line boundaries for implicit grouping.
+    toks: list[tuple[str, int]] = []
+    for li, line in enumerate(raw_lines):
+        for tok in line.split():
+            toks.append((tok, li))
+    n = len(toks)
+    damage: dict[str, tuple[float, float]] = {}
+    crit, aps = 5.0, 1.25
+    req_lv, req_s, req_d, req_i = 1, 0, 0, 0
+    implicit_tokens: list[tuple[str, int]] = []
     i = 0
     while i < n:
-        ln = lines[i]
-        bname = ""
-        p_lo = p_hi = 0.0
-        m_same = _WEAP_LINE_RE.match(ln)
-        if m_same:
-            bname = m_same.group(1).strip()
-            p_lo, p_hi = float(m_same.group(2)), float(m_same.group(3))
-        elif i > 0:
-            m_sep = _WEAP_PHYS_RE.match(ln)
-            if m_sep and len(lines[i - 1]) <= 32 and lines[i - 1][0].isupper() and ":" not in lines[i - 1]:
-                bname = lines[i - 1].strip()
-                p_lo, p_hi = float(m_sep.group(1)), float(m_sep.group(2))
-        if not bname:
-            i += 1
+        tok, _li = toks[i]
+        if tok in _WEAP_DAMAGE_TYPES and i + 2 < n and toks[i + 1][0] == "Damage:":
+            m = re.fullmatch(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)", toks[i + 2][0])
+            if m:
+                damage[_WEAP_DAMAGE_TYPES[tok]] = (float(m.group(1)), float(m.group(2)))
+                i += 3
+                continue
+            i += 2
             continue
-        crit, aps = 5.0, 1.25
-        req_lv, req_s, req_d, req_i = 1, 0, 0, 0
-        seen_crit = seen_aps = seen_req = False
-        for j in range(i + 1, min(n, i + 8)):
-            lj = lines[j]
-            if (
-                _WEAP_LINE_RE.match(lj)
-                or _WEAP_PHYS_RE.match(lj)
-                or re.match(r"^(?:Cold|Fire|Lightning|Chaos)\s+Damage:", lj)
-            ):
+        if tok == "Critical" and i + 3 < n and toks[i + 1][0] == "Hit" and toks[i + 2][0] == "Chance:":
+            m = re.fullmatch(r"(\d+(?:\.\d+)?)%", toks[i + 3][0])
+            if m:
+                crit = float(m.group(1))
+            i += 4
+            continue
+        if tok == "Attacks" and i + 3 < n and toks[i + 1][0] == "per" and toks[i + 2][0] == "Second:":
+            try:
+                aps = float(toks[i + 3][0])
+            except ValueError:
+                pass
+            i += 4
+            continue
+        if tok == "Weapon" and i + 2 < n and toks[i + 1][0] == "Range:":
+            i += 3
+            continue
+        if tok == "Requires:":
+            j = i + 1
+            while j < n:
+                tj = toks[j][0]
+                if tj == ",":
+                    j += 1
+                    continue
+                if tj == "Level" and j + 1 < n and re.fullmatch(r"\d+", toks[j + 1][0]):
+                    req_lv = int(toks[j + 1][0])
+                    j += 2
+                    continue
+                if re.fullmatch(r"\d+", tj) and j + 1 < n and toks[j + 1][0] in ("Str", "Dex", "Int"):
+                    val = int(tj)
+                    attr = toks[j + 1][0]
+                    if attr == "Str":
+                        req_s = val
+                    elif attr == "Dex":
+                        req_d = val
+                    else:
+                        req_i = val
+                    j += 2
+                    continue
                 break
-            if mc := _WEAP_CRIT_RE.match(lj):
-                if seen_crit:
-                    break
-                crit = float(mc.group(1))
-                seen_crit = True
-            if ma := _WEAP_APS_RE.match(lj):
-                if seen_aps:
-                    break
-                aps = float(ma.group(1))
-                seen_aps = True
-            if mr := _REQ_RE.search(lj):
-                if seen_req:
-                    break
-                req_lv = int(mr.group(1))
-                req_s = int(mr.group(2) or 0)
-                req_d = int(mr.group(3) or 0)
-                req_i = int(mr.group(4) or 0)
-                seen_req = True
-                break
+            i = j
+            continue
+        implicit_tokens.append((tok, _li))
+        i += 1
+
+    # Reconstruct implicit lines. Token-per-line dumps (e.g. One Hand Swords) and wrapped
+    # PoE2DB lines are flattened back into full implicit clauses, while each hidden marker
+    # (`local weapon implicit hidden ...`) stays a separate line.
+    raw_imp: list[str] = []
+    if implicit_tokens:
+        phys_lines: list[tuple[int, list[str]]] = []
+        for tok, li in implicit_tokens:
+            if not phys_lines or phys_lines[-1][0] != li:
+                phys_lines.append((li, [tok]))
+            else:
+                phys_lines[-1][1].append(tok)
+        non_hidden_parts: list[str] = []
+        for _li, parts in phys_lines:
+            seg = " ".join(parts)
+            if seg.startswith("local weapon implicit hidden"):
+                if non_hidden_parts:
+                    raw_imp.append(" ".join(non_hidden_parts))
+                    non_hidden_parts = []
+                raw_imp.append(seg)
+            else:
+                non_hidden_parts.append(seg)
+        if non_hidden_parts:
+            raw_imp.append(" ".join(non_hidden_parts))
+
+    imp_lines: list[str] = []
+    imp_effects: dict[str, float] = {}
+    for raw in raw_imp:
+        lines, effs = _implicit_records_from_raw(raw, split_newlines=False)
+        imp_lines.extend(lines)
+        for ek, ev in effs.items():
+            imp_effects[ek] = imp_effects.get(ek, 0.0) + float(ev)
+    p = damage.get("physical", (0.0, 0.0))
+    return im.BaseItemDef(
+        base_name=name,
+        item_class=cls_name,
+        req_lv=req_lv,
+        req_str=req_s,
+        req_dex=req_d,
+        req_int=req_i,
+        phys_min=p[0],
+        phys_max=p[1],
+        base_crit=crit,
+        base_aps=aps,
+        cold_min=damage.get("cold", (0.0, 0.0))[0],
+        cold_max=damage.get("cold", (0.0, 0.0))[1],
+        fire_min=damage.get("fire", (0.0, 0.0))[0],
+        fire_max=damage.get("fire", (0.0, 0.0))[1],
+        lightning_min=damage.get("lightning", (0.0, 0.0))[0],
+        lightning_max=damage.get("lightning", (0.0, 0.0))[1],
+        chaos_min=damage.get("chaos", (0.0, 0.0))[0],
+        chaos_max=damage.get("chaos", (0.0, 0.0))[1],
+        implicit_lines=tuple(imp_lines),
+        implicit_effects=imp_effects,
+    )
+
+
+def _parse_weapon_bases_from_lines(lines: list[str], cls_name: str) -> list[im.BaseItemDef]:
+    """Parse all Priority-1 weapon bases (damage types, crit, APS, requirements, implicits)."""
+    out: list[im.BaseItemDef] = []
+    for name, raw in _split_weapon_records(lines, cls_name):
+        out.append(_parse_weapon_record(name, raw, cls_name))
+    return out
+
+
+def _parse_ring_bases_from_lines(lines: list[str]) -> list[im.BaseItemDef]:
+    """Parse Priority-1 ring bases from ``Rings.txt`` (token-per-line dump)."""
+    idxs = [i for i, ln in enumerate(lines) if ln.startswith("Rings Item /")]
+    if not idxs:
+        return []
+    start = idxs[-1] + 1
+    end = len(lines)
+    for i in range(start, len(lines)):
+        if lines[i].startswith(("Show Crafting", "{{{")):
+            end = i
+            break
+    sec = lines[start:end]
+    name_re = re.compile(r"^(?:[A-Z][A-Za-z' -]*(?:Ring|Hoop|Signet)|Ring)$")
+    starts = [(i, ln) for i, ln in enumerate(sec) if name_re.fullmatch(ln)]
+    out: list[im.BaseItemDef] = []
+    for k, (i, name) in enumerate(starts):
+        j_end = starts[k + 1][0] if k + 1 < len(starts) else len(sec)
+        body = [ln for ln in sec[i + 1 : j_end] if not ln.startswith("{{{")]
+        req_lv = 1
+        idx = 0
+        if idx < len(body) and body[idx].startswith("Requires:"):
+            m = re.match(r"Requires:\s*Level\s+(\d+)", body[idx])
+            if m:
+                req_lv = int(m.group(1))
+                idx += 1
+            elif idx + 1 < len(body) and (m2 := re.match(r"Level\s+(\d+)", body[idx + 1])):
+                req_lv = int(m2.group(1))
+                idx += 2
+        raw = " ".join(body[idx:]).strip()
+        if not raw:
+            if name == "Ring":
+                out.append(im.BaseItemDef("Ring", "Rings", 1))
+            continue
+        norm = _normalize_implicit_line(raw)
+        imp_lines_list: list[str] = []
+        if name in ("Dusk Ring", "Gloam Ring", "Penumbra Ring", "Tenebrous Ring"):
+            for m in re.finditer(r"([+-]\d+)\s+(Prefix|Suffix) Modifiers? allowed", norm):
+                imp_lines_list.append(
+                    f"{m.group(1)} {m.group(2)} Modifier(s) allowed".replace(
+                        "(s)", "s" if m.group(1) not in ("+1", "-1") else ""
+                    )
+                )
+        else:
+            imp_lines_list.append(norm)
+        imp_lines = tuple(imp_lines_list)
+        imp_effects: dict[str, float] = {}
+        for ln in imp_lines:
+            for ek, ev in _implicit_effects_from_line(ln).items():
+                imp_effects[ek] = imp_effects.get(ek, 0.0) + float(ev)
         out.append(
             im.BaseItemDef(
-                base_name=bname,
-                item_class=cls_name,
+                base_name=name,
+                item_class="Rings",
                 req_lv=req_lv,
-                req_str=req_s,
-                req_dex=req_d,
-                req_int=req_i,
-                phys_min=p_lo,
-                phys_max=p_hi,
-                base_crit=crit,
-                base_aps=aps,
+                implicit_lines=imp_lines,
+                implicit_effects=imp_effects,
             )
         )
-        i += 1
     return out
 
 
@@ -1668,14 +2387,47 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
     for b in extra_bases:
         merged[b.base_name] = b
 
-    # Parse low-level weapon bases line-by-line from Priority-1 `data/poe2db_1.0/`
+    # Parse Priority-1 weapon bases (first record wins for duplicate names like Golden Blade/Montante/
+    # Runemastered Vampiric Longsword) and override any stale/incomplete global `im.BASES` weapon entries.
+    parsed_weapons: dict[str, im.BaseItemDef] = {}
     for cls_name, fn in _WEAPON_BASE_FILES.items():
         p = _P.POE2DB_DIR / fn
         if not p.exists():
             continue
         lines = [ln.strip() for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()]
         for bdef in _parse_weapon_bases_from_lines(lines, cls_name):
-            merged.setdefault(bdef.base_name, bdef)
+            if bdef.base_name not in parsed_weapons:
+                parsed_weapons[bdef.base_name] = bdef
+    merged.update(parsed_weapons)
+
+    # Parse Priority-1 Ring bases from `Rings.txt` (duplicate Two-Stone Ring variants: first Fire+Cold wins).
+    ring_txt = _P.POE2DB_DIR / "Rings.txt"
+    if ring_txt.exists():
+        ring_lines = [
+            ln.strip() for ln in ring_txt.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()
+        ]
+        seen_rings: set[str] = set()
+        for bdef in _parse_ring_bases_from_lines(ring_lines):
+            if bdef.base_name in seen_rings:
+                continue
+            seen_rings.add(bdef.base_name)
+            if bdef.base_name == "Prismatic Ring":
+                bdef = im.BaseItemDef(
+                    base_name="Prismatic Ring",
+                    item_class="Rings",
+                    req_lv=bdef.req_lv,
+                    implicit_lines=("+9% to all Elemental Resistances",),
+                    implicit_effects={"fire_res": 9.0, "cold_res": 9.0, "light_res": 9.0},
+                )
+            elif bdef.base_name == "Amethyst Ring":
+                bdef = im.BaseItemDef(
+                    base_name="Amethyst Ring",
+                    item_class="Rings",
+                    req_lv=bdef.req_lv,
+                    implicit_lines=("+11% to Chaos Resistance",),
+                    implicit_effects={"chaos_res": 11.0},
+                )
+            merged[bdef.base_name] = bdef
 
     # Parse complete Priority-1 Armour bases (ALL 6 archetypes: ar, ev, es, ar_ev, ev_es, ar_es) from PoE2DB dumps
     for cls_name, fn in _FULL_ARMOUR_TXT_FILES:
@@ -1719,6 +2471,57 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
                 base_ms_pen=ms_pen,
             )
 
+    # Priority-1 flask / charm bases (local overrides — fix stale global `Gargantuan Mana Flask` req Lv49 -> 40).
+    flask_charm_bases = (
+        im.BaseItemDef("Greater Life Flask", "Life Flasks", 10),
+        im.BaseItemDef("Giant Life Flask", "Life Flasks", 23),
+        im.BaseItemDef("Gargantuan Life Flask", "Life Flasks", 40),
+        im.BaseItemDef("Transcendent Life Flask", "Life Flasks", 50),
+        im.BaseItemDef("Ultimate Life Flask", "Life Flasks", 60),
+        im.BaseItemDef("Greater Mana Flask", "Mana Flasks", 10),
+        im.BaseItemDef("Giant Mana Flask", "Mana Flasks", 23),
+        im.BaseItemDef("Gargantuan Mana Flask", "Mana Flasks", 40),
+        im.BaseItemDef("Transcendent Mana Flask", "Mana Flasks", 50),
+        im.BaseItemDef("Ultimate Mana Flask", "Mana Flasks", 60),
+        im.BaseItemDef(
+            "Anemic Flask",
+            "Mana Flasks",
+            60,
+            implicit_lines=("No Mana Recovery",),
+            implicit_effects={"no_mana_recovery": 1.0},
+        ),
+        im.BaseItemDef(
+            "Thawing Charm",
+            "Charms",
+            12,
+            implicit_lines=("Used when you become Frozen",),
+            implicit_effects={"charm_used_when_frozen": 1.0},
+        ),
+        im.BaseItemDef(
+            "Stone Charm",
+            "Charms",
+            8,
+            implicit_lines=("Used when you become Stunned",),
+            implicit_effects={"charm_used_when_stunned": 1.0},
+        ),
+        im.BaseItemDef(
+            "Staunching Charm",
+            "Charms",
+            18,
+            implicit_lines=("Used when you start Bleeding",),
+            implicit_effects={"charm_used_when_bleeding": 1.0},
+        ),
+        im.BaseItemDef(
+            "Topaz Charm",
+            "Charms",
+            12,
+            implicit_lines=("Used when you take Lightning damage from a Hit",),
+            implicit_effects={"charm_used_when_lightning_hit": 1.0},
+        ),
+    )
+    for bdef in flask_charm_bases:
+        merged[bdef.base_name] = bdef
+
     return merged
 
 
@@ -1730,17 +2533,107 @@ def get_base_def(base_name: str) -> im.BaseItemDef:
     return bases[base_name]
 
 
+def _clone_literal_item(x: im.LiteralItem) -> im.LiteralItem:
+    """Fast mutable clone of a cached ``LiteralItem`` (shares immutable frozen ``ValidatedAffix`` rows)."""
+    return im.LiteralItem(
+        slot=x.slot,
+        rarity=x.rarity,
+        name=x.name,
+        base_name=x.base_name,
+        ilvl=x.ilvl,
+        quality=x.quality,
+        affixes=list(x.affixes),
+        unique_lines=list(x.unique_lines),
+        augments=list(x.augments),
+        computed_local=dict(x.computed_local),
+        computed_global=dict(x.computed_global),
+        req_lv=x.req_lv,
+        req_str=x.req_str,
+        req_dex=x.req_dex,
+        req_int=x.req_int,
+        anoint_node=x.anoint_node,
+        anoint_name=x.anoint_name,
+        implicit_lines_override=x.implicit_lines_override,
+        implicit_effects_override=(
+            dict(x.implicit_effects_override) if x.implicit_effects_override is not None else None
+        ),
+        notes=x.notes,
+        corrupted=x.corrupted,
+    )
+
+
+_RE_UNIFIED_INC_AMOUNT = re.compile(r"^(\d+(?:\.\d+)?)% increased Amount Recovered$")
+_RE_UNIFIED_CHARGES_PER_SEC = re.compile(r"^Gains? (\d+(?:\.\d+)?) Charges per Second$")
+_RE_UNIFIED_ORO_IGNITE = re.compile(
+    r"^Hits with this Weapon always Ignite targets that are on Full Life$", re.IGNORECASE
+)
+_RE_UNIFIED_ORO_EXTRA_FIRE = re.compile(
+    r"^Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame$", re.IGNORECASE
+)
+_RE_UNIFIED_ORO_FRENZY = re.compile(
+    r"^Gain (\d+) Frenzy Charges? every (\d+(?:\.\d+)?) seconds? while at maximum Sacrificial Flame$",
+    re.IGNORECASE,
+)
+
+
+def _parse_unified_mod_line(
+    line: str,
+    is_weapon: bool,
+    is_armour: bool,
+    loc: dict[str, float],
+    glob: dict[str, float],
+) -> None:
+    """Parse one explicit line of a unified-catalog item (flask/charm/Bejewelled/Oro's additions first)."""
+    s = line.strip()
+    if not s:
+        return
+    if s == "Instant Recovery":
+        glob["instant_life_flask"] = 1.0
+        return
+    if m := _RE_UNIFIED_INC_AMOUNT.fullmatch(s):
+        glob["flask_inc_amount_pct"] = glob.get("flask_inc_amount_pct", 0.0) + float(m.group(1))
+        return
+    if m := _RE_UNIFIED_CHARGES_PER_SEC.fullmatch(s):
+        glob["flask_charges_per_second"] = glob.get("flask_charges_per_second", 0.0) + float(m.group(1))
+        return
+    if s == "Bejewelled":
+        glob["bejewelled"] = 1.0
+        return
+    if _RE_UNIFIED_ORO_IGNITE.fullmatch(s):
+        glob["always_ignite_full_life"] = 1.0
+        return
+    if m := _RE_UNIFIED_ORO_EXTRA_FIRE.fullmatch(s):
+        glob["extra_fire_per_sacrificial_flame_pct"] = glob.get("extra_fire_per_sacrificial_flame_pct", 0.0) + float(
+            m.group(1)
+        )
+        return
+    if m := _RE_UNIFIED_ORO_FRENZY.fullmatch(s):
+        glob["frenzy_per_sec_at_max_sacrificial_flame"] = glob.get("frenzy_per_sec_at_max_sacrificial_flame", 0.0) + (
+            float(m.group(1)) / max(1.0, float(m.group(2)))
+        )
+        return
+    im.parse_mod_line(s, is_weapon, is_armour, loc, glob)
+
+
 def finalize_unified_item(
     item: im.LiteralItem,
     *,
     base_def: im.BaseItemDef | None = None,
     req_lv_override: int | None = None,
 ) -> im.LiteralItem:
-    """Finalize any ``LiteralItem`` without ever mutating global ``core.item_model.BASES``."""
-    if base_def is None and item.base_name in im.BASES:
-        return im.finalize_item(item, req_lv_override=req_lv_override)
+    """Finalize any ``LiteralItem`` without ever mutating global ``core.item_model.BASES``.
 
-    base = base_def if base_def is not None else get_base_def(item.base_name)
+    Routes to the upgraded global ``im.finalize_item(..., enforce_ordinary_socket_cap=True)`` when the catalog base is
+    the exact unchanged ``im.BASES`` object; otherwise mirrors that implementation locally with catalog base data
+    (elemental weapon bases, ring/flask overrides, Bejewelled augment ban, etc.).
+    """
+    catalog_base = base_def if base_def is not None else get_base_def(item.base_name)
+    explicit_lines = item.all_explicit_lines()
+    needs_local_special = any(ln.strip() in ("Corrupted", "Sanctified", "Bejewelled") for ln in explicit_lines)
+    if catalog_base is im.BASES.get(item.base_name) and not needs_local_special:
+        return im.finalize_item(item, req_lv_override=req_lv_override, enforce_ordinary_socket_cap=True)
+
+    base = catalog_base
     is_weapon = base.item_class in im.WEAPON_CLASSES
     is_armour = base.item_class in im.ARMOUR_CLASSES
 
@@ -1753,6 +2646,8 @@ def finalize_unified_item(
         max_s = 2 if base.item_class == "Jewels" else 3
         if p_cnt > max_p or s_cnt > max_s:
             raise ValueError(f"{item.name} ({item.base_name}): illegal affix counts {p_cnt}P/{s_cnt}S")
+        if base.item_class == "Jewels" and len(item.affixes) > 3:
+            raise ValueError(f"Publishability rule: rare jewel {item.name} must have <= 3 mods")
         seen_fams: set[str] = set()
         for a in item.affixes:
             for f in a.families:
@@ -1769,17 +2664,57 @@ def finalize_unified_item(
     loc: dict[str, float] = {}
     imp_eff = item.implicit_effects_override if item.implicit_effects_override is not None else base.implicit_effects
     glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
-    for ln in item.all_explicit_lines():
-        im.parse_mod_line(ln, is_weapon, is_armour, loc, glob)
+    for ln in explicit_lines:
+        _parse_unified_mod_line(ln, is_weapon, is_armour, loc, glob)
 
-    sock_caps = val.get_augment_socket_caps(base.item_class, item.slot)
-    if sock_caps is not None and len(item.augments) > sock_caps[2]:
-        raise ValueError(f"{item.name} ({base.item_class}): {len(item.augments)} augments > cap {sock_caps[2]}")
+    if glob.get("no_attr_requirements", 0.0) > 0.0:
+        item.req_str = 0
+        item.req_dex = 0
+        item.req_int = 0
+
+    explicit_corrupted = any(ln.strip() in ("Corrupted", "Sanctified") for ln in explicit_lines)
+    effective_corrupted = bool(item.corrupted or explicit_corrupted)
+    bejewelled = glob.get("bejewelled", 0.0) > 0.0
+
+    only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
+    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    sock_caps = val.get_augment_socket_caps(
+        base.item_class,
+        item.slot,
+        explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
+    )
+    if bejewelled:
+        if item.augments:
+            raise ValueError(f"{item.name} ({base.base_name}): Bejewelled items cannot gain Augment Sockets")
+    elif sock_caps is not None:
+        ordinary_sock_cap, _, hard_sock_cap = sock_caps
+        if len(item.augments) > hard_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, "
+                f"exceeding socket cap {hard_sock_cap}"
+            )
+        if not effective_corrupted and len(item.augments) > ordinary_sock_cap:
+            raise ValueError(
+                f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding ordinary socket cap "
+                f"{ordinary_sock_cap} (uncorrupted item)"
+            )
+
+    additional_slot_types = im.parse_additional_augment_slot_types(explicit_lines)
+    sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
     for aug_key in item.augments:
-        im.validate_augment_slot_compatibility(aug_key, base.item_class, item_name=item.name)
+        im.validate_augment_slot_compatibility(
+            aug_key,
+            base.item_class,
+            additional_slot_types=additional_slot_types,
+            item_name=item.name,
+        )
         aug = im.AUGMENTS[aug_key]
+        is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
+        if only_soul_cores and not is_soul_core:
+            raise ValueError(f"{item.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})")
+        eff_mult = sc_mult if (is_soul_core and sc_mult != 1.0) else 1.0
         for k, raw_v in aug.effects.items():
-            v = float(raw_v)
+            v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
             if k == "local_phys_pct":
                 loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
             elif k == "local_ar_pct":
@@ -1797,12 +2732,18 @@ def finalize_unified_item(
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
     if is_weapon:
-        pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        cmin, cmax = loc.get("cold_min", 0.0), loc.get("cold_max", 0.0)
-        fmin, fmax = loc.get("fire_min", 0.0), loc.get("fire_max", 0.0)
-        lmin, lmax = loc.get("light_min", 0.0), loc.get("light_max", 0.0)
-        chmin, chmax = loc.get("chaos_min", 0.0), loc.get("chaos_max", 0.0)
+        if glob.get("no_phys_dmg", 0.0) > 0.0:
+            pmin, pmax = 0.0, 0.0
+        else:
+            pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+            pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+        cmin, cmax = base.cold_min + loc.get("cold_min", 0.0), base.cold_max + loc.get("cold_max", 0.0)
+        fmin, fmax = base.fire_min + loc.get("fire_min", 0.0), base.fire_max + loc.get("fire_max", 0.0)
+        lmin, lmax = (
+            base.lightning_min + loc.get("light_min", 0.0),
+            base.lightning_max + loc.get("light_max", 0.0),
+        )
+        chmin, chmax = base.chaos_min + loc.get("chaos_min", 0.0), base.chaos_max + loc.get("chaos_max", 0.0)
         aps = base.base_aps * (1.0 + loc.get("aps_pct", 0.0) / 100.0)
         crit = (base.base_crit + loc.get("crit_flat", 0.0)) * (1.0 + loc.get("crit_pct", 0.0) / 100.0)
         pdps = 0.5 * (pmin + pmax) * aps
@@ -1841,17 +2782,71 @@ def finalize_unified_item(
                 "ms_pen": base.base_ms_pen,
             }
         )
+    if base.item_class == "Mana Flasks" and glob.get("laviangas_spirits", 0.0) > 0.0:
+        red_pct = glob.get("flask_reduced_amount_pct", 75.0)
+        base_mps = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0
+        comp_loc["laviangas_base_mps"] = round(base_mps, 4)
+        glob["laviangas_base_mps"] = round(base_mps, 4)
     item.computed_local = comp_loc
     item.computed_global = glob
     return item
 
 
-def legal_weapon_bases(weapon_classes: Sequence[str], max_ilvl: int) -> list[im.BaseItemDef]:
-    """Return all Priority-1 weapon bases in ``weapon_classes`` with ``req_lv <= max_ilvl``."""
+def _weapon_base_avg_hit_dps(b: im.BaseItemDef) -> float:
+    """Ranking score: average damage across all 5 damage types * APS * (1 + crit%)."""
+    avg_dmg = 0.5 * (
+        (b.phys_min + b.phys_max)
+        + (b.cold_min + b.cold_max)
+        + (b.fire_min + b.fire_max)
+        + (b.lightning_min + b.lightning_max)
+        + (b.chaos_min + b.chaos_max)
+    )
+    crit_mult = 1.0 + float(b.base_crit) / 100.0
+    return avg_dmg * float(b.base_aps) * crit_mult
+
+
+@functools.lru_cache(maxsize=128)
+def _legal_weapon_bases_cached(
+    weapon_classes: tuple[str, ...],
+    max_ilvl: int,
+    min_req_lv: int = 0,
+) -> tuple[im.BaseItemDef, ...]:
     allowed = set(weapon_classes)
-    bases = [b for b in all_base_items().values() if b.item_class in allowed and b.req_lv <= int(max_ilvl)]
-    bases.sort(key=lambda b: (b.req_lv, (b.phys_min + b.phys_max) * b.base_aps), reverse=True)
-    return bases
+    bases = [
+        b
+        for b in all_base_items().values()
+        if b.item_class in allowed
+        and b.req_lv <= max_ilvl
+        and b.base_name not in POB2_UNSUPPORTED_BASES
+        and not b.base_name.startswith(("Runeforged ", "Runemastered "))
+    ]
+    if min_req_lv > 0:
+        filtered: list[im.BaseItemDef] = []
+        for cls in sorted(allowed):
+            cls_bases = [b for b in bases if b.item_class == cls]
+            high_lv = [b for b in cls_bases if b.req_lv >= min_req_lv]
+            filtered.extend(high_lv if high_lv else cls_bases)
+        bases = filtered
+    bases.sort(key=lambda b: (_weapon_base_avg_hit_dps(b), b.req_lv, b.base_name), reverse=True)
+    return tuple(bases)
+
+
+def legal_weapon_bases(
+    weapon_classes: Sequence[str],
+    max_ilvl: int,
+    *,
+    stage: StageSpec | None = None,
+    tier: str | None = None,
+) -> list[im.BaseItemDef]:
+    """Return all Priority-1 weapon bases in ``weapon_classes`` with ``req_lv <= max_ilvl``, best DPS first.
+
+    For ``stage.tier`` / ``tier`` in ``("late", "chase")``, excludes low-level campaign bases with
+    ``req_lv < 45`` when higher-level bases exist for that weapon class.
+    """
+    eff_tier = str(tier if tier is not None else (stage.tier if stage is not None else "")).strip().lower()
+    min_req_lv = 45 if eff_tier in ("late", "chase") else 0
+    key = tuple(sorted({str(c) for c in weapon_classes}))
+    return list(_legal_weapon_bases_cached(key, int(max_ilvl), min_req_lv))
 
 
 _SLOT_TO_ITEM_CLASS: Mapping[str, str] = {
@@ -1901,22 +2896,25 @@ def _base_def_tag(b: im.BaseItemDef) -> str:
     return "_".join(parts)
 
 
-def _has_mod_table(b: im.BaseItemDef) -> bool:
-    cls = b.item_class
+@functools.lru_cache(maxsize=512)
+def _has_mod_table_cached(cls: str, tag: str) -> bool:
     if cls in ("Daggers", "Two Hand Swords", "One Hand Swords", "Amulets", "Rings", "Belts"):
         return True
-    tag = _base_def_tag(b)
     return bool(tag) and (_P.MODS_DIR / f"{cls.replace(' ', '_')}_{tag}.json").exists()
 
 
-def legal_armour_bases(slot: str, archetype: str, max_ilvl: int) -> list[im.BaseItemDef]:
-    """Return all Priority-1 PoB2-compatible armour bases for ``slot`` & ``archetype`` with ``req_lv <= max_ilvl``."""
+def _has_mod_table(b: im.BaseItemDef) -> bool:
+    return _has_mod_table_cached(b.item_class, _base_def_tag(b))
+
+
+@functools.lru_cache(maxsize=256)
+def _legal_armour_bases_cached(slot: str, archetype: str, max_ilvl: int) -> tuple[im.BaseItemDef, ...]:
     cls = _SLOT_TO_ITEM_CLASS.get(slot, slot)
     all_for_slot = [
         b
         for b in all_base_items().values()
         if b.item_class == cls
-        and b.req_lv <= int(max_ilvl)
+        and b.req_lv <= max_ilvl
         and b.base_name not in POB2_UNSUPPORTED_BASES
         and not b.base_name.startswith(("Runeforged ", "Runemastered "))
         and _has_mod_table(b)
@@ -1932,9 +2930,16 @@ def legal_armour_bases(slot: str, archetype: str, max_ilvl: int) -> list[im.Base
     chosen = matched if matched else all_for_slot
     if archetype == "es":
         chosen.sort(key=lambda b: (b.req_lv, b.base_es, b.base_evasion + b.base_armour), reverse=True)
+    elif archetype == "ev_es":
+        chosen.sort(key=lambda b: (b.base_armour + b.base_evasion + b.base_es * 2.5, b.req_lv), reverse=True)
     else:
         chosen.sort(key=lambda b: (b.req_lv, b.base_armour + b.base_evasion + b.base_es * 2.5), reverse=True)
-    return chosen
+    return tuple(chosen)
+
+
+def legal_armour_bases(slot: str, archetype: str, max_ilvl: int) -> list[im.BaseItemDef]:
+    """Return all Priority-1 PoB2-compatible armour bases for ``slot`` & ``archetype`` with ``req_lv <= max_ilvl``."""
+    return list(_legal_armour_bases_cached(str(slot), str(archetype), int(max_ilvl)))
 
 
 def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> str:
@@ -1988,6 +2993,45 @@ def _mod_table_for_slot(slot: str, base_def: im.BaseItemDef, archetype: str) -> 
     )
 
 
+@functools.lru_cache(maxsize=4096)
+def _cached_mod_ranges(raw_html: str) -> tuple[tuple[float, float], ...]:
+    return tuple(rp.parse_rare_mod_ranges(raw_html))
+
+
+@functools.lru_cache(maxsize=8192)
+def _candidate_affixes(
+    table_name: str,
+    pattern_str: str,
+    pattern_flags: int,
+    max_ilvl: int,
+    min_affix_tier: int,
+    allow_prefix: bool,
+    allow_suffix: bool,
+) -> tuple[tuple[str, str, int, tuple[str, ...], str], ...]:
+    """Cache the sorted legal PoE2DB affix candidates for ``(table, regex, tier, flags)``."""
+    regex = re.compile(pattern_str, pattern_flags)
+    rows: list[tuple[int, int, str, str, int, tuple[str, ...], str]] = []
+    for mname, m in im.load_mod_table(table_name).items():
+        gen = "P" if str(m.get("ModGenerationTypeID", "")) == "1" else "S"
+        if gen == "P" and not allow_prefix:
+            continue
+        if gen == "S" and not allow_suffix:
+            continue
+        lv = int(m.get("Level", 1))
+        if lv > max_ilvl:
+            continue
+        atier = int(m.get("_tier", 1))
+        if atier < min_affix_tier:
+            continue
+        clean = re.sub(r"<[^>]+>", "", str(m.get("str", ""))).strip()
+        if not regex.match(clean):
+            continue
+        fams = tuple(str(f) for f in m.get("ModFamilyList", ()))
+        rows.append((lv, -atier, mname, gen, atier, fams, str(m.get("str", ""))))
+    rows.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return tuple((mname, gen, atier, fams, raw_html) for _lv, _neg, mname, gen, atier, fams, raw_html in rows)
+
+
 def _pick_legal_affix(
     table_name: str,
     *,
@@ -1998,36 +3042,31 @@ def _pick_legal_affix(
     allow_prefix: bool = True,
     allow_suffix: bool = True,
     min_affix_tier: int = 1,
-) -> tuple[str, tuple[float, ...], str, int] | None:
-    """Pick the highest legal PoE2DB affix matching ``regex`` returning ``(name, vals, gen, actual_tier)``."""
-    tbl = im.load_mod_table(table_name)
-    matches: list[tuple[int, int, str, dict[str, Any], str, int]] = []
-    for mname, m in tbl.items():
-        gen = "P" if str(m.get("ModGenerationTypeID", "")) == "1" else "S"
-        if gen == "P" and not allow_prefix:
-            continue
-        if gen == "S" and not allow_suffix:
-            continue
-        lv = int(m.get("Level", 1))
-        if lv > max_ilvl:
-            continue
-        fams = set(m.get("ModFamilyList", ()))
-        if fams & used_families:
-            continue
-        clean = re.sub(r"<[^>]+>", "", str(m.get("str", ""))).strip()
-        if not regex.match(clean):
-            continue
-        atier = int(m.get("_tier", 1))
-        if atier < min_affix_tier:
-            continue
-        matches.append((lv, -atier, mname, m, gen, atier))
+) -> tuple[str, tuple[float, ...], str, int, tuple[tuple[float, float], ...]] | None:
+    """Pick the highest legal PoE2DB affix matching ``regex``.
 
-    if not matches:
+    Returns ``(name, vals, gen, actual_tier, ranges)``.
+    """
+    candidates = _candidate_affixes(
+        table_name,
+        regex.pattern,
+        regex.flags,
+        int(max_ilvl),
+        int(min_affix_tier),
+        bool(allow_prefix),
+        bool(allow_suffix),
+    )
+    picked: tuple[str, str, int, tuple[str, ...], str] | None = None
+    for cand in candidates:
+        _mname, _gen, _atier, fams, _raw_html = cand
+        if set(fams) & used_families:
+            continue
+        picked = cand
+        break
+    if picked is None:
         return None
-    matches.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    _, _, best_name, best_m, best_gen, best_atier = matches[0]
-    raw_html = str(best_m.get("str", ""))
-    ranges = rp.parse_rare_mod_ranges(raw_html)
+    best_name, best_gen, best_atier, best_fams, raw_html = picked
+    ranges = _cached_mod_ranges(raw_html)
     cap = rp.RARE_ROLL_POSITION_CAP.get(tier)
     frac = 0.75 if cap is None else min(0.50, cap) if tier == "campaign" else cap
     vals: list[float] = []
@@ -2043,8 +3082,8 @@ def _pick_legal_affix(
         round(v) if (float(lo).is_integer() and float(hi).is_integer()) else v
         for v, (lo, hi) in zip(clamped, ranges, strict=True)
     )
-    used_families.update(best_m.get("ModFamilyList", ()))
-    return (best_name, norm_clamped, best_gen, best_atier)
+    used_families.update(best_fams)
+    return (best_name, norm_clamped, best_gen, best_atier, ranges)
 
 
 _RE_INC_PHYS = re.compile(r"^\(\d+[-–—]\d+\)% increased Physical Damage$", re.IGNORECASE)
@@ -2081,6 +3120,11 @@ _RE_LOCAL_DEF_FLAT = re.compile(
 _RE_LOCAL_DEF_HYBRID = re.compile(
     r"^(?:\+\(\d+[-–—]\d+\) to (?:Armour|Evasion Rating|maximum Energy Shield)){1,2}"
     r"\(\d+[-–—]\d+\)% increased (?:Armour|Evasion(?: Rating)?|Energy Shield)(?: and (?:Armour|Evasion|Energy Shield))?$",
+    re.IGNORECASE,
+)
+_RE_LOCAL_DEF_HYBRID_LIFE = re.compile(
+    r"^\(\d+[-–—]\d+\)% increased (?:Armour|Evasion(?: Rating)?|Energy Shield)"
+    r"(?: and (?:Armour|Evasion(?: Rating)?|Energy Shield))?\+\(\d+[-–—]\d+\) to maximum Life$",
     re.IGNORECASE,
 )
 _RE_HYBRID_ES_MANA = re.compile(
@@ -2132,27 +3176,22 @@ _SUFFIX_TAG_REGEX: Mapping[str, re.Pattern[str]] = {
 }
 
 
-def build_stage_rare_item(
+@functools.lru_cache(maxsize=8192)
+def _build_stage_rare_item_cached(
     slot: str,
     base_name: str,
     stage: StageSpec,
-    archetype: str = "ev_es",
-    *,
-    name: str | None = None,
-    augments: Sequence[str] = (),
-    quality: int = 20,
-    suffix_tags: Sequence[str] = (),
-    anoint_node: str | None = None,
-    anoint_name: str | None = None,
-    weapon_style: str = "phys_crit",
-    ci_es_mode: bool = False,
+    archetype: str,
+    name: str | None,
+    augments_t: tuple[str, ...],
+    quality: int,
+    suffix_tags_t: tuple[str, ...],
+    anoint_node: str | None,
+    anoint_name: str | None,
+    weapon_style: str,
+    ci_es_mode: bool,
+    es_hybrid_mode: bool,
 ) -> im.LiteralItem:
-    """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
-
-    Strictly tracks actual T1 and T2 counts so Campaign, Early, Mid, Late, AND Chase all satisfy
-    ``RARE_MAX_T1`` / ``RARE_MAX_T2`` / ``RARE_MAX_MODS`` / ``3P/3S`` / ``ilvl_cap`` without mutating ``im.BASES``.
-    Campaign/Early/Mid strictly emit generic survival rares; Late/Chase unlock full PoE2DB endgame offensive affixes.
-    """
     bdef = get_base_def(base_name)
     if bdef.req_lv > stage.ilvl_cap:
         raise ValueError(
@@ -2175,15 +3214,29 @@ def build_stage_rare_item(
 
     used_fams: set[str] = set()
     affixes: list[im.ValidatedAffix] = []
+    affix_ranges_and_values: list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]] = []
     is_endgame_off = tier not in rp.GENERIC_ONLY_RARE_TIERS
-    is_tri_ele = str(weapon_style) == "tri_ele_crit"
+    style = str(weapon_style)
+    is_tri_ele = style == "tri_ele_crit"
+    is_ele_style = style in ("tri_ele_crit", "ele_as_crit")
+    use_hybrid_es = bool(es_hybrid_mode) and not bool(ci_es_mode)
     slot_norm = slot.rstrip("123")
 
     if is_weapon:
         if is_endgame_off:
-            if is_tri_ele:
-                # Prioritize +Melee Skills & top flat dmg for Chase's <=2 T1 budget (3P/3S still enforced!).
+            if style == "ele_as_crit":
                 patterns: list[re.Pattern[str]] = [
+                    _RE_MELEE_SKILLS,
+                    _RE_FLAT_LIGHT,
+                    _RE_FLAT_FIRE,
+                    _RE_FLAT_COLD,
+                    _RE_WEAP_AS,
+                    _RE_WEAP_CRIT,
+                    _RE_WEAP_CRIT_DMG,
+                ]
+            elif is_tri_ele:
+                # Prioritize +Melee Skills & top flat dmg for Chase's <=2 T1 budget (3P/3S still enforced!).
+                patterns = [
                     _RE_MELEE_SKILLS,
                     _RE_FLAT_LIGHT,
                     _RE_FLAT_FIRE,
@@ -2191,6 +3244,28 @@ def build_stage_rare_item(
                     _RE_WEAP_CRIT,
                     _RE_WEAP_AS,
                     _RE_WEAP_CRIT_DMG,
+                ]
+            elif style == "phys_as_crit":
+                patterns = [
+                    _RE_MELEE_SKILLS,
+                    _RE_INC_PHYS,
+                    _RE_FLAT_PHYS,
+                    _RE_HYBRID_PHYS_ACC,
+                    _RE_WEAP_AS,
+                    _RE_WEAP_CRIT,
+                    _RE_WEAP_CRIT_DMG,
+                    _RE_FLAT_ELE,
+                ]
+            elif style == "phys_crit_critdmg":
+                patterns = [
+                    _RE_MELEE_SKILLS,
+                    _RE_INC_PHYS,
+                    _RE_FLAT_PHYS,
+                    _RE_HYBRID_PHYS_ACC,
+                    _RE_WEAP_CRIT,
+                    _RE_WEAP_CRIT_DMG,
+                    _RE_WEAP_AS,
+                    _RE_FLAT_ELE,
                 ]
             else:
                 patterns = [
@@ -2203,49 +3278,58 @@ def build_stage_rare_item(
                     _RE_WEAP_CRIT_DMG,
                     _RE_FLAT_ELE,
                 ]
-            if suffix_tags:
-                patterns.extend(_SUFFIX_TAG_REGEX[t] for t in suffix_tags if t in _SUFFIX_TAG_REGEX)
+            if suffix_tags_t:
+                patterns.extend(_SUFFIX_TAG_REGEX[t] for t in suffix_tags_t if t in _SUFFIX_TAG_REGEX)
         else:
             patterns = [_RE_INC_PHYS, _RE_FLAT_PHYS, _RE_FLAT_ELE]
     elif not is_endgame_off:
         patterns = []
         if slot_norm == "Boots":
             patterns.append(_RE_BOOTS_MS)
+        if use_hybrid_es:
+            patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
         patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
     else:
         # Late & Chase real endgame rare affix profiles (100% Priority-1 PoE2DB mods_json + roll_policy legal!)
-        req_sufs = [_SUFFIX_TAG_REGEX[t] for t in suffix_tags if t in _SUFFIX_TAG_REGEX]
+        req_sufs = [_SUFFIX_TAG_REGEX[t] for t in suffix_tags_t if t in _SUFFIX_TAG_REGEX]
         if slot_norm == "Amulet":
             # Amulet: +3 Melee & +Spirit get the <=2 T1 slots on Chase!
-            prefs = (
-                [_RE_SPIRIT, _RE_LOCAL_DEF_FLAT, _RE_INC_MAX_ES]
-                if ci_es_mode
-                else [_RE_SPIRIT, _RE_LIFE, _RE_INC_LIFE, _RE_LOCAL_DEF_INC]
-            )
+            if ci_es_mode:
+                prefs = [_RE_SPIRIT, _RE_LOCAL_DEF_FLAT, _RE_INC_MAX_ES]
+            elif use_hybrid_es:
+                prefs = [_RE_SPIRIT, _RE_LIFE, _RE_INC_MAX_ES, _RE_LOCAL_DEF_FLAT]
+            else:
+                prefs = [_RE_SPIRIT, _RE_LIFE, _RE_INC_LIFE, _RE_LOCAL_DEF_INC]
             sufs = [_RE_MELEE_SKILLS, _RE_WEAP_CRIT, _RE_WEAP_CRIT_DMG, *req_sufs, _RE_RES_ALL]
-            patterns = [sufs[0], prefs[0], *prefs[1:3], *sufs[1:]]
+            patterns = [sufs[0], *prefs, *sufs[1:]]
         elif slot_norm == "Gloves":
             # Gloves: +2 Melee & Flat Atk get the <=2 T1 slots on Chase!
-            atk_p = [_RE_ATK_FLAT_LIGHT, _RE_ATK_FLAT_COLD] if is_tri_ele else [_RE_ATK_FLAT_PHYS]
-            def_p = [_RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT] if ci_es_mode else [_RE_LIFE, _RE_LOCAL_DEF_INC]
+            atk_p = [_RE_ATK_FLAT_LIGHT, _RE_ATK_FLAT_COLD] if is_ele_style else [_RE_ATK_FLAT_PHYS]
+            if ci_es_mode:
+                def_p = [_RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT]
+            elif use_hybrid_es:
+                def_p = [_RE_LOCAL_DEF_HYBRID_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT]
+            else:
+                def_p = [_RE_LIFE, _RE_LOCAL_DEF_INC]
             sufs = [_RE_MELEE_SKILLS, *req_sufs, _RE_WEAP_AS, _RE_WEAP_CRIT, _RE_RES_FIRE, _RE_RES_COLD]
-            patterns = [sufs[0], atk_p[0], *def_p[:2], *sufs[1:]]
+            patterns = [sufs[0], atk_p[0], *def_p, *sufs[1:]]
         elif slot_norm == "Ring":
             # Rings: Flat Atk Damage prefixes (NEVER Evasion!) + Life/Mana | requested res/leech/attr suffixes
             atk_p = (
                 [_RE_ATK_FLAT_LIGHT, _RE_ATK_FLAT_COLD, _RE_MANA]
-                if is_tri_ele
+                if is_ele_style
                 else ([_RE_ATK_FLAT_PHYS, _RE_MANA] if ci_es_mode else [_RE_ATK_FLAT_PHYS, _RE_LIFE, _RE_MANA])
             )
             sufs = [*req_sufs, _RE_RES_ALL, _RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT, _RE_RES_CHAOS]
             patterns = [*atk_p[:3], *sufs]
         elif slot_norm in ("Helm", "Helmet"):
             # Helmet: High ES/AR/EV (+ Life if non-CI) prefixes | Crit Chance + Res/Int suffixes
-            def_p = (
-                [_RE_LOCAL_DEF_FLAT, _RE_LOCAL_DEF_INC, _RE_HYBRID_ES_MANA]
-                if ci_es_mode
-                else [_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT]
-            )
+            if ci_es_mode:
+                def_p = [_RE_LOCAL_DEF_FLAT, _RE_LOCAL_DEF_INC, _RE_HYBRID_ES_MANA]
+            elif use_hybrid_es:
+                def_p = [_RE_LOCAL_DEF_HYBRID_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT]
+            else:
+                def_p = [_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT]
             sufs = [_RE_WEAP_CRIT, *req_sufs, _RE_RES_COLD, _RE_RES_FIRE, _RE_RES_LIGHT]
             patterns = [*def_p[:3], *sufs]
         else:
@@ -2255,6 +3339,8 @@ def build_stage_rare_item(
                 patterns.append(_RE_BOOTS_MS)
             if ci_es_mode:
                 patterns.extend([_RE_LOCAL_DEF_FLAT, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_HYBRID])
+            elif use_hybrid_es:
+                patterns.extend([_RE_LOCAL_DEF_HYBRID_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_LIFE])
             else:
                 patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT])
             patterns.extend([*req_sufs, _RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT, _RE_RES_CHAOS])
@@ -2266,7 +3352,7 @@ def build_stage_rare_item(
     if is_weapon:
         max_p_allowed = 3
     elif is_endgame_off:
-        reserved_s = max(min(3, len(suffix_tags)), 3 if slot_norm in ("Amulet", "Gloves") else 2)
+        reserved_s = max(min(3, len(suffix_tags_t)), 3 if slot_norm in ("Amulet", "Gloves") else 2)
         max_p_allowed = max(1, min(3, max_mods - reserved_s))
     else:
         max_p_allowed = min(3, max_mods)
@@ -2292,8 +3378,11 @@ def build_stage_rare_item(
             min_affix_tier=req_min_tier,
         )
         if picked is not None:
-            mname, vals, gen, actual_tier = picked
-            affixes.append(im.make_affix(table_name, mname, vals))
+            mname, vals, gen, actual_tier, ranges = picked
+            aff = im.make_affix(table_name, mname, vals)
+            affixes.append(aff)
+            if ranges and len(ranges) == len(aff.values):
+                affix_ranges_and_values.append((mname, ranges, tuple(aff.values)))
             if gen == "P":
                 p_cnt += 1
             else:
@@ -2319,7 +3408,7 @@ def build_stage_rare_item(
         ilvl=eff_ilvl,
         quality=eff_quality,
         affixes=affixes,
-        augments=list(augments) if not stage.is_campaign else [],
+        augments=list(augments_t),
         anoint_node=anoint_node,
         anoint_name=anoint_name,
     )
@@ -2332,10 +3421,53 @@ def build_stage_rare_item(
         explicit_lines=item.all_explicit_lines(),
         affix_tiers=[a.affix_tier for a in item.affixes],
         affix_mod_count=len(item.affixes),
+        affix_ranges_and_values=affix_ranges_and_values,
+        fail_closed_missing_ranges=True,
     )
     if errs:
         raise ValueError(f"Generated rare failed roll_policy ({stage.name} {slot}): {errs}")
     return item
+
+
+def build_stage_rare_item(
+    slot: str,
+    base_name: str,
+    stage: StageSpec,
+    archetype: str = "ev_es",
+    *,
+    name: str | None = None,
+    augments: Sequence[str] = (),
+    quality: int = 20,
+    suffix_tags: Sequence[str] = (),
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+    weapon_style: str = "phys_crit",
+    ci_es_mode: bool = False,
+    es_hybrid_mode: bool = False,
+) -> im.LiteralItem:
+    """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
+
+    Strictly tracks actual T1 and T2 counts so Campaign, Early, Mid, Late, AND Chase all satisfy
+    ``RARE_MAX_T1`` / ``RARE_MAX_T2`` / ``RARE_MAX_MODS`` / ``3P/3S`` / ``ilvl_cap`` without mutating ``im.BASES``.
+    Campaign/Early/Mid strictly emit generic survival rares; Late/Chase unlock full PoE2DB endgame offensive affixes.
+    """
+    return _clone_literal_item(
+        _build_stage_rare_item_cached(
+            slot,
+            base_name,
+            stage,
+            archetype,
+            name,
+            tuple(str(a) for a in augments),
+            int(quality),
+            tuple(str(t) for t in suffix_tags),
+            anoint_node,
+            anoint_name,
+            str(weapon_style),
+            bool(ci_es_mode),
+            bool(es_hybrid_mode),
+        )
+    )
 
 
 # ===========================================================================
@@ -2367,6 +3499,8 @@ def _build_unified_unique(
     extra_lines: Sequence[str] = (),
     extra_global: Mapping[str, float] = (),
     notes: str = "",
+    augments: Sequence[str] = (),
+    quality: int = 20,
 ) -> im.LiteralItem:
     bdef = get_base_def(base_name)
     item = im.LiteralItem(
@@ -2375,8 +3509,9 @@ def _build_unified_unique(
         name=name,
         base_name=base_name,
         ilvl=ilvl,
-        quality=20,
+        quality=int(quality),
         unique_lines=list(parsed_lines),
+        augments=list(augments),
         notes=notes,
     )
     finalize_unified_item(item, base_def=bdef, req_lv_override=req_lv)
@@ -2464,9 +3599,227 @@ def make_valakos_roar(*, slot: str = "Charm1") -> im.LiteralItem:
     )
 
 
+def make_blood_price(
+    tier: str = "chase",
+    *,
+    slot: str = "Helm1",
+    inc_armour: int | None = None,
+    life: int | None = None,
+    life_cost_as_phys: int | None = None,
+    augments: Sequence[str] = (),
+) -> im.LiteralItem:
+    """PoE2 1.0 ``Blood Price`` Fierce Greathelm (`data/poe2db_1.0/Blood_Price.txt`: Req Lv 51, 73 Str)."""
+    t = str(tier).strip().lower()
+    if t == "campaign":
+        t = "early"
+    ar_roll = {"early": 90, "mid": 92, "late": 92, "chase": 96}.get(t, 96)
+    life_roll = {"early": 195, "mid": 204, "late": 204, "chase": 210}.get(t, 210)
+    bp_pct = {"early": 17, "mid": 18, "late": 18, "chase": 19}.get(t, 19)
+    if inc_armour is not None:
+        ar_roll = int(inc_armour)
+    if life is not None:
+        life_roll = int(life)
+    if life_cost_as_phys is not None:
+        bp_pct = int(life_cost_as_phys)
+    errs = rp.validate_named_unique(
+        "Blood Price",
+        {
+            "inc_armour": float(ar_roll),
+            "life": float(life_roll),
+            "life_cost_as_phys": float(bp_pct),
+        },
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return _build_unified_unique(
+        slot=slot,
+        name="Blood Price",
+        base_name="Fierce Greathelm",
+        ilvl=82,
+        req_lv=51,
+        parsed_lines=(
+            f"{ar_roll}% increased Armour",
+            f"+{life_roll} to maximum Life",
+            f"Attacks gain added Physical damage equal to {bp_pct}% of their Life Cost",
+            "Enemies in your Presence have at least 10% of Life Reserved",
+            "Blood Magic",
+        ),
+        augments=augments,
+        notes="Priority-1 Blood_Price.txt (1.0.0: Fierce Greathelm Req Lv 51, 73 Str)",
+    )
+
+
+def make_oros_sacrifice(
+    tier: str = "chase",
+    *,
+    slot: str = "Weapon1",
+    fire_min: int | None = None,
+    fire_max: int | None = None,
+    inc_attack_speed: int | None = None,
+    augments: Sequence[str] = (),
+) -> im.LiteralItem:
+    """PoE2 1.0 ``Oro's Sacrifice`` Twilight Longsword (`data/poe2db_1.0/Oros_Sacrifice.txt`).
+
+    Twilight Longsword is ``Bejewelled`` (`Two_Hand_Swords.txt:227-233`, `Bejewelled.txt:38`), so it has zero
+    Augment Sockets and rejects every socketed augment.
+    """
+    t = str(tier).strip().lower()
+    if t == "campaign":
+        t = "early"
+    if augments:
+        raise ValueError(
+            "Oro's Sacrifice is Bejewelled (`Two_Hand_Swords.txt:227-233`, `Bejewelled.txt:38`) "
+            "and cannot gain Augment Sockets."
+        )
+    if t in ("early", "mid"):
+        f_min, f_max, ias, ilvl = 242, 352, 16, 75
+    elif t == "late":
+        f_min, f_max, ias, ilvl = 250, 368, 18, 75
+    else:
+        f_min, f_max, ias, ilvl = 260, 392, 20, 82
+    if fire_min is not None:
+        f_min = int(fire_min)
+    if fire_max is not None:
+        f_max = int(fire_max)
+    if inc_attack_speed is not None:
+        ias = int(inc_attack_speed)
+    errs = rp.validate_named_unique(
+        "Oro's Sacrifice",
+        {"fire_min": float(f_min), "fire_max": float(f_max), "inc_attack_speed": float(ias)},
+        t,
+    )
+    if errs:
+        raise ValueError("; ".join(errs))
+    return _build_unified_unique(
+        slot=slot,
+        name="Oro's Sacrifice",
+        base_name="Twilight Longsword",
+        ilvl=ilvl,
+        req_lv=54,
+        parsed_lines=(
+            "Grants Skill: Level 13 Infernal Step",
+            "No Physical Damage",
+            f"Adds {f_min} to {f_max} Fire Damage",
+            "Hits with this Weapon always Ignite targets that are on Full Life",
+            "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame",
+            "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame",
+            f"{ias}% increased Attack Speed",
+        ),
+        extra_global={"bejewelled": 1.0},
+        notes="Infernal Step stacks 3 Sacrificial Flame (+36% Extra Fire + 1 Frenzy Charge/s); Bejewelled (0 augments).",
+    )
+
+
 def make_unset_ring_rare(stage: StageSpec, *, slot: str = "Ring2") -> im.LiteralItem:
     """Build a stage-legal rare ``Unset Ring`` (+1 Skill Gem Slot, Req Lv 44)."""
     return build_stage_rare_item(slot, "Unset Ring", stage, archetype="ev_es", name=f"{stage.name} Unset Ring")
+
+
+_LIFE_FLASK_LADDER: tuple[tuple[str, int], ...] = (
+    ("Ultimate Life Flask", 60),
+    ("Transcendent Life Flask", 50),
+    ("Gargantuan Life Flask", 40),
+    ("Giant Life Flask", 23),
+    ("Greater Life Flask", 10),
+)
+_MANA_FLASK_LADDER: tuple[tuple[str, int], ...] = (
+    ("Ultimate Mana Flask", 60),
+    ("Transcendent Mana Flask", 50),
+    ("Gargantuan Mana Flask", 40),
+    ("Giant Mana Flask", 23),
+    ("Greater Mana Flask", 10),
+)
+# Preferred (Life Flask, Mana Flask) base names per campaign act; each pick is
+# still gated against Priority-1 `get_base_def(name).req_lv <= max_lv`.
+_CAMPAIGN_FLASKS_BY_ACT: dict[int, tuple[str, str]] = {
+    1: ("Greater Life Flask", "Greater Mana Flask"),
+    2: ("Giant Life Flask", "Giant Mana Flask"),
+    3: ("Gargantuan Life Flask", "Gargantuan Mana Flask"),
+    4: ("Transcendent Life Flask", "Transcendent Mana Flask"),
+    5: ("Ultimate Life Flask", "Ultimate Mana Flask"),
+    6: ("Ultimate Life Flask", "Ultimate Mana Flask"),
+}
+
+
+def _pick_flask_base(preferred: str, ladder: Sequence[tuple[str, int]], max_lv: int) -> str:
+    try:
+        if get_base_def(preferred).req_lv <= max_lv:
+            return preferred
+    except KeyError:
+        pass
+    for base_name, req_lv in ladder:
+        if req_lv <= max_lv:
+            return base_name
+    return ladder[-1][0]
+
+
+@functools.lru_cache(maxsize=128)
+def _build_stage_flasks_and_charms_cached(stage: StageSpec, char_lv: int) -> tuple[tuple[str, im.LiteralItem], ...]:
+    max_lv = min(int(stage.ilvl_cap), int(char_lv))
+    if stage.is_campaign:
+        act = int(stage.stage_num)
+        pref_life, pref_mana = _CAMPAIGN_FLASKS_BY_ACT.get(act, _CAMPAIGN_FLASKS_BY_ACT[1])
+        life_base = _pick_flask_base(pref_life, _LIFE_FLASK_LADDER, max_lv)
+        mana_base = _pick_flask_base(pref_mana, _MANA_FLASK_LADDER, max_lv)
+    else:
+        life_base = _pick_flask_base("Ultimate Life Flask", _LIFE_FLASK_LADDER, max_lv)
+        mana_base = _pick_flask_base("Ultimate Mana Flask", _MANA_FLASK_LADDER, max_lv)
+
+    charm_base = "Thawing Charm" if get_base_def("Thawing Charm").req_lv <= max_lv else "Stone Charm"
+    if get_base_def(charm_base).req_lv > max_lv:
+        charm_base = "Stone Charm"
+    quality = 0 if stage.is_campaign else 20
+
+    def _ilvl_for(base_name: str) -> int:
+        return max_lv
+
+    life_bdef = get_base_def(life_base)
+    life_item = im.LiteralItem(
+        slot="LifeFlask1",
+        rarity="Magic",
+        name=f"Seething {life_base}",
+        base_name=life_base,
+        ilvl=_ilvl_for(life_base),
+        quality=quality,
+        unique_lines=["50% reduced Amount Recovered", "Instant Recovery"],
+        notes=f"Stage-legal instant Life Flask ({life_base}, req Lv {life_bdef.req_lv})",
+    )
+    finalize_unified_item(life_item, base_def=life_bdef)
+
+    mana_bdef = get_base_def(mana_base)
+    mana_item = im.LiteralItem(
+        slot="ManaFlask1",
+        rarity="Magic",
+        name=f"Abundant {mana_base} of the Sylvan",
+        base_name=mana_base,
+        ilvl=_ilvl_for(mana_base),
+        quality=quality,
+        unique_lines=["60% increased Amount Recovered", "Gains 0.25 Charges per Second"],
+        notes=f"Stage-legal Mana Flask ({mana_base}, req Lv {mana_bdef.req_lv})",
+    )
+    finalize_unified_item(mana_item, base_def=mana_bdef)
+
+    charm_bdef = get_base_def(charm_base)
+    charm_item = im.LiteralItem(
+        slot="Charm1",
+        rarity="Normal",
+        name=charm_base,
+        base_name=charm_base,
+        ilvl=_ilvl_for(charm_base),
+        quality=quality,
+        unique_lines=[],
+        notes=f"Stage-legal utility Charm ({charm_base}, req Lv {charm_bdef.req_lv})",
+    )
+    finalize_unified_item(charm_item, base_def=charm_bdef)
+
+    return (("LifeFlask1", life_item), ("ManaFlask1", mana_item), ("Charm1", charm_item))
+
+
+def build_stage_flasks_and_charms(stage: StageSpec, char_lv: int | None = None) -> dict[str, im.LiteralItem]:
+    """Build stage-legal instant Life/Mana flasks + Thawing Charm (cached templates, deep-copied outputs)."""
+    lv = int(stage.char_lv if char_lv is None else char_lv)
+    return {slot: _clone_literal_item(it) for slot, it in _build_stage_flasks_and_charms_cached(stage, lv)}
 
 
 @dataclass(frozen=True)
@@ -2481,9 +3834,22 @@ class UniqueCatalogEntry:
     builder: Callable[[str], im.LiteralItem]
 
 
-def make_unified_mageblood(tier: str = "chase", *, slot: str = "Belt1") -> im.LiteralItem:
-    """PoE2 1.0 ``Mageblood`` emitting clean PoB2-parseable lines (no ``'Mageblood Legacy (...): '`` prefix)."""
-    mb = im.make_mageblood(tier, slot=slot)
+@functools.lru_cache(maxsize=256)
+def _make_unified_mageblood_cached(tier: str, slot: str, legacies_t: tuple[str, ...] | None) -> im.LiteralItem:
+    t = str(tier).strip().lower()
+    chosen: tuple[str, ...] | None = None
+    if legacies_t is not None:
+        raw = tuple(str(x) for x in legacies_t)
+        for leg in raw:
+            if leg not in im.MAGEBLOOD_LEGACY_BASE:
+                raise KeyError(f"Unknown Mage's Legacy {leg!r}; expected one of {sorted(im.MAGEBLOOD_LEGACY_BASE)}")
+        if len(raw) == 3:
+            chosen = (raw[0], *raw)
+        elif len(raw) == 4:
+            chosen = raw
+        else:
+            raise ValueError(f"Mageblood must have 3 or 4 Mage's Legacies, got {len(raw)}")
+    mb = im.make_mageblood(t, legacies=chosen, slot=slot) if chosen is not None else im.make_mageblood(t, slot=slot)
     clean_lines = [
         ln.split("): ", 1)[1].strip() if (ln.startswith("Mageblood Legacy (") and "): " in ln) else ln
         for ln in mb.unique_lines
@@ -2502,12 +3868,33 @@ def make_unified_mageblood(tier: str = "chase", *, slot: str = "Belt1") -> im.Li
     return item
 
 
-def legal_uniques_for_stage(
+def make_unified_mageblood(
+    tier: str = "chase",
+    *,
+    slot: str = "Belt1",
+    legacies: Sequence[str] | None = None,
+) -> im.LiteralItem:
+    """PoE2 1.0 ``Mageblood`` emitting clean PoB2-parseable lines (no ``'Mageblood Legacy (...): '`` prefix).
+
+    Priority-1 ``data/poe2db_1.0/Mageblood.txt`` (lines 90-95, 535, 577-581):
+    - ``Legacy of Jade`` grants ``+2000 to Evasion Rating`` (scaled by ``1 + n_dups * dup_effect / 100``).
+    - Duplicate Mage's Legacies are allowed (each duplicate grants ``25-50%`` increased effect, capped at
+      ``40%`` per ``roll_policy``), while only one instance of each distinct legacy applies its bonus.
+
+    ``legacies`` accepts 4 Mage's Legacies (duplicates allowed) or 3 legacies (first is prepended to form a
+    duplicate pair, matching the optimizer's 4-tuple keys; the default preset is
+    Diamond/Diamond/Quicksilver/Bismuth = +105% Crit, +42% MS, +63% all Ele Res).
+    """
+    legs_t = tuple(str(x) for x in legacies) if legacies is not None else None
+    return _clone_literal_item(_make_unified_mageblood_cached(str(tier), str(slot), legs_t))
+
+
+@functools.lru_cache(maxsize=512)
+def _legal_uniques_cached(
     slot: str,
     stage: StageSpec,
     spec: BuildSpec,
-) -> list[UniqueCatalogEntry]:
-    """Return Priority-1 legal uniques for ``slot`` at ``stage`` respecting level, weapon class, and budget."""
+) -> tuple[UniqueCatalogEntry, ...]:
     prices = load_unique_market_prices()
     all_entries: tuple[UniqueCatalogEntry, ...] = (
         UniqueCatalogEntry(
@@ -2525,6 +3912,22 @@ def legal_uniques_for_stage(
             (),
             prices.get("Cloak of Flame", 0.0383),
             lambda t: im.make_cloak_of_flame(t),
+        ),
+        UniqueCatalogEntry(
+            "Blood Price",
+            "Helm1",
+            51,
+            (),
+            prices.get("Blood Price", 1.26),
+            lambda t: make_blood_price(t),
+        ),
+        UniqueCatalogEntry(
+            "Oro's Sacrifice",
+            "Weapon1",
+            54,
+            ("Two Hand Swords",),
+            prices.get("Oro's Sacrifice", 0.2309),
+            lambda t: make_oros_sacrifice(t),
         ),
         UniqueCatalogEntry(
             "Soul Tether", "Belt1", 20, (), prices.get("Soul Tether", 0.0058), lambda t: im.make_soul_tether(t)
@@ -2601,4 +4004,13 @@ def legal_uniques_for_stage(
             continue
         out.append(e)
     out.sort(key=lambda e: e.price_div)
-    return out
+    return tuple(out)
+
+
+def legal_uniques_for_stage(
+    slot: str,
+    stage: StageSpec,
+    spec: BuildSpec,
+) -> list[UniqueCatalogEntry]:
+    """Return Priority-1 legal uniques for ``slot`` at ``stage`` respecting level, weapon class, and budget."""
+    return list(_legal_uniques_cached(str(slot), stage, spec))

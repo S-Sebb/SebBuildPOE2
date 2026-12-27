@@ -15,8 +15,10 @@ Guarantees ZERO prose/tooltip drift:
 from __future__ import annotations
 
 import json
+import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -38,11 +40,15 @@ from sebbuild_poe2.unified.specs import BuildSpec, ExportLocale, StageSpec
 __all__ = [
     "UnifiedExportSummary",
     "build_stage_build_doc",
+    "build_stage_inventory_slots",
     "build_unified_pob2_xml",
+    "expected_inventory_slot_keys",
     "export_unified_build",
     "format_unified_pob_item",
     "verify_dual_weapon_set_pob_ehp",
 ]
+
+_LOG = logging.getLogger(__name__)
 
 # ===========================================================================
 # 1. Verified PoE2DB Localization Tables (zh_TW with clean EN fallback)
@@ -75,6 +81,9 @@ _ZH_BUILD_TITLES: Mapping[str, str] = {
 }
 
 _ZH_SKILLS: Mapping[str, str] = {
+    "Ancestral Cry": "先祖戰吼",
+    "Shock and Awe": "雷霆震懾",
+    "Parry": "招架",
     "Sword Slash": "劍刃斬",
     "Worldcutter": "滅世天切",
     "Cyclone": "旋風斬",
@@ -90,6 +99,7 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Skewer": "無情刺穿",
     "Engage": "無畏突刺",
     "Sandblast": "沙暴衝擊",
+    "Rain of Steel": "鋼鐵暴雨",
     "Gladiator's Prowess": "角鬥士之威",
     "Blade of Night": "夜刃",
     "Shadow Assault": "潛影突襲",
@@ -133,6 +143,7 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Time of Need": "緊急時刻",
     "Overwhelming Presence": "壓倒性的存在",
     "Alchemist's Boon": "煉金師恩惠",
+    "Blood of the Arena": "競技場之血",
 }
 
 _ZH_SUPPORTS: Mapping[str, str] = {
@@ -255,6 +266,13 @@ _ZH_RUNES: Mapping[str, str] = {
 
 _ZH_BASES: Mapping[str, str] = {
     "Balanced Longsword": "平衡長劍",
+    "Arming Longsword": "武裝長劍",
+    "Lamellar Mail": "分層鎖甲",
+    "Riveted Mitts": "鉚接長手套",
+    "Warded Helm": "保衛之盔",
+    "Commander Gauntlets": "指揮官護手",
+    "Detailed Mitts": "精細長手套",
+    "Warlord Cuirass": "總督胸甲",
     "Broad Longsword": "寬刃長劍",
     "Corroded Longsword": "腐蝕長劍",
     "Dread Longsword": "恐懼長劍",
@@ -263,6 +281,7 @@ _ZH_BASES: Mapping[str, str] = {
     "Hungering Longsword": "饑渴長劍",
     "Regalia Longsword": "王權長劍",
     "Rippled Longsword": "波紋長劍",
+    "Ornate Longsword": "華貴長劍",
     "Ritual Sword": "祭儀長劍",
     "Serrated Longsword": "鋸刃長劍",
     "Soldier's Longsword": "士兵長劍",
@@ -288,18 +307,22 @@ _ZH_BASES: Mapping[str, str] = {
     "Obsidian Dagger": "黑曜石匕首",
     "Mail Breaker": "鎖甲破壞者",
     "Crescent Dagger": "新月匕首",
+    "Storm Dagger": "風暴匕首",
     "Amber Amulet": "琥珀護身符",
     "Azure Amulet": "蒼藍項鍊",
     "Bloodstone Amulet": "血石項鍊",
     "Crimson Amulet": "赤紅項鍊",
     "Gold Amulet": "黃金護身符",
     "Jade Amulet": "翠玉護身符",
-    "Lapis Amulet": "青金護身符",
+    "Lapis Amulet": "海玉護身符",
     "Lunar Amulet": "月神護身符",
     "Solar Amulet": "日耀項鍊",
     "Stellar Amulet": "恆星項鍊",
     "Ring": "戒指",
     "Iron Ring": "鍛鐵戒指",
+    "Golden Hoop": "金環",
+    "Kinetic Ring": "動力之戒",
+    "Temporal Blade": "時空之刃",
     "Ruby Ring": "紅玉戒指",
     "Sapphire Ring": "藍玉戒指",
     "Topaz Ring": "黃玉戒指",
@@ -321,6 +344,7 @@ _ZH_BASES: Mapping[str, str] = {
     "Ancestral Tiara": "先祖頭冠",
     "Chain Tiara": "鎖鍊頭冠",
     "Beaded Circlet": "串珠頭環",
+    "Twig Circlet": "嫩枝頭環",
     "Vermeil Circlet": "鍍金頭環",
     "Gauze Wraps": "紗布裹手",
     "Adorned Wraps": "裝飾裹手",
@@ -368,7 +392,12 @@ _ZH_BASES: Mapping[str, str] = {
     "Falconer's Jacket": "訓鷹者夾克",
     "Swiftstalker Coat": "疾行潛伏者大衣",
     "Rusted Cuirass": "生鏽胸甲",
-    "Studded Vest": "鉚釘背心",
+    "Studded Vest": "鑲釘背心",
+    "Hermit Garb": "隱士裝束",
+    "Furtive Wraps": "隱秘裹手",
+    "Austere Garb": "樸素裝束",
+    "Marabout Garb": "修士裝束",
+    "Death Mail": "死亡鎖甲",
     "Quilted Vest": "絎縫背心",
     "Pathfinder Coat": "追獵者大衣",
     "Shrouded Vest": "隱蔽背心",
@@ -390,6 +419,9 @@ _ZH_BASES: Mapping[str, str] = {
     "Gallant Helm": "無畏之盔",
     "Gladiatorial Helm": "衛士之盔",
     "Soldier Helm": "士兵之盔",
+    "Champion Helm": "勇士之盔",
+    "Cryptic Helm": "隱秘之盔",
+    "Feathered Tiara": "羽毛頭冠",
     "Suede Bracers": "麂皮護腕",
     "Firm Bracers": "堅固護腕",
     "Bound Bracers": "束縛護腕",
@@ -404,6 +436,7 @@ _ZH_BASES: Mapping[str, str] = {
     "Ornate Gauntlets": "華麗護手",
     "Blacksteel Gauntlets": "烏鐵護手",
     "Captain Gauntlets": "隊長護手",
+    "Cultist Gauntlets": "教徒護手",
     "Doubled Gauntlets": "雙層護手",
     "Layered Gauntlets": "層板護手",
     "Zealot Gauntlets": "狂熱護手",
@@ -420,6 +453,9 @@ _ZH_BASES: Mapping[str, str] = {
     "Braced Sabatons": "加固鎧靴",
     "Goldwork Sabatons": "金刺繡鎧靴",
     "Stacked Sabatons": "疊層鎧靴",
+    "Fortress Sabatons": "要塞鎧靴",
+    "Daggerfoot Shoes": "捷足輕鞋",
+    "Studded Boots": "鑲釘長靴",
     "Rawhide Boots": "生皮長靴",
     "Embossed Boots": "壓花長靴",
     "Steeltoe Boots": "鋼頭長靴",
@@ -436,10 +472,34 @@ _ZH_BASES: Mapping[str, str] = {
     "Wrapped Sandals": "包覆涼鞋",
     "Silk Slippers": "絲綢拖鞋",
     "Feathered Sandals": "羽毛涼鞋",
+    "Gargantuan Mana Flask": "巨大魔力藥劑",
+    "Biostatic Ring": "恆生之戒",
+    "Oneiric Ring": "夢境之戒",
+    "Ultimate Life Flask": "終極生命藥劑",
+    "Ultimate Mana Flask": "終極魔力藥劑",
+    "Thawing Charm": "解凍護符",
+    "Staunching Charm": "止血護符",
+    "Greater Life Flask": "良質生命藥劑",
+    "Giant Life Flask": "巨型生命藥劑",
+    "Gargantuan Life Flask": "巨大生命藥劑",
+    "Transcendent Life Flask": "卓越生命藥劑",
+    "Greater Mana Flask": "良質魔力藥劑",
+    "Giant Mana Flask": "巨型魔力藥劑",
+    "Transcendent Mana Flask": "卓越魔力藥劑",
+    "Noble Sabatons": "高貴鎧靴",
+    "Ironclad Vestments": "鐵甲法衣",
+    "Seastorm Mantle": "海洋風暴披肩",
+    "Warrior Greathelm": "戰士巨盔",
+    "Commander Greathelm": "指揮官巨盔",
+    "Elegant Mitts": "優雅長手套",
+    "Reefsteel Greaves": "礁鋼脛甲",
+    "Assassin Garb": "刺客裝束",
 }
 
 _ZH_ANOINTS: Mapping[str, str] = {
     "Projectile Bulwark": "投射物屏障",
+    "Jack of all Trades": "萬事通",
+    "Inspiring Leader": "激昂之首",
     "Barrier of Venarius": "維納利斯之障",
     "Frantic Fighter": "瘋狂鬥士",
     "Barbaric Strength": "野蠻力量",
@@ -473,6 +533,11 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Honed Blade": "砥礪之刃",
     "In Your Face": "面部攻擊",
     "Unyielding": "屹立不搖",
+    "Bringer of Order": "秩序使者",
+    "Forcewave": "力量震波",
+    "Overload": "過載",
+    "Soul Meridian": "靈魂經脈",
+    "The Soul Meridian": "靈魂經脈",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -500,10 +565,10 @@ _ZH_MASTERIES: Mapping[str, str] = {
     sim.NODE_MASTERY_CONVICTION: "信念",
     "32805": "毀滅",
     sim.NODE_MASTERY_MALICE: "惡意",
-    "18262": "思慮",
-    "49122": "疾步",
-    "46444": "決心",
-    "18378": "精準",
+    "18262": "深思",
+    "49122": "精確",
+    "46444": "堅定",
+    "18378": "轟擊",
 }
 
 _MASTERY_NODE_IDS: frozenset[str] = frozenset(
@@ -556,8 +621,11 @@ _SLOT_TO_INVENTORY_ID: Mapping[str, tuple[str, int, int]] = {
     "Ring1": ("Ring1", 0, 0),
     "Ring2": ("Ring2", 0, 0),
     "Belt1": ("Belt1", 0, 0),
+    "LifeFlask1": ("Flask1", 0, 0),
     "ManaFlask1": ("Flask1", 1, 0),
     "Charm1": ("Charm1", 0, 0),
+    "Charm2": ("Charm1", 1, 0),
+    "Charm3": ("Charm1", 2, 0),
 }
 
 _SLOT_TO_POB_NAME: Mapping[str, str] = {
@@ -565,6 +633,8 @@ _SLOT_TO_POB_NAME: Mapping[str, str] = {
     "Offhand1": "Weapon 2",
     "Weapon2": "Weapon 1 Swap",
     "Offhand2": "Weapon 2 Swap",
+    "Weapon3": "Weapon 1 Set 3",
+    "Offhand3": "Weapon 2 Set 3",
     "BodyArmour1": "Body Armour",
     "Helm1": "Helmet",
     "Gloves1": "Gloves",
@@ -573,9 +643,50 @@ _SLOT_TO_POB_NAME: Mapping[str, str] = {
     "Ring1": "Ring 1",
     "Ring2": "Ring 2",
     "Belt1": "Belt",
+    "LifeFlask1": "Flask 1",
     "ManaFlask1": "Flask 2",
     "Charm1": "Charm 1",
+    "Charm2": "Charm 2",
+    "Charm3": "Charm 3",
 }
+
+# Baseline flask/charm inventory entries always present in a schema-valid `.build` stage doc.
+_BASELINE_INVENTORY_SLOTS: tuple[str, ...] = ("LifeFlask1", "ManaFlask1", "Charm1")
+
+
+def _extract_state_items(obj: Any) -> Mapping[str, Any]:
+    """Accept a BuildState, a stage result, or a plain slot->item mapping."""
+    if isinstance(obj, Mapping):
+        return obj
+    if hasattr(obj, "state") and hasattr(obj.state, "items"):
+        return obj.state.items
+    if hasattr(obj, "items"):
+        return obj.items
+    raise TypeError(f"Expected BuildState/stage result/item mapping, got {type(obj).__name__}")
+
+
+def expected_inventory_slot_keys(st_items: Any) -> set[tuple[str, int, int]]:
+    """Return the exact set of ``(inventory_id, slot_x, slot_y)`` keys expected in `.build` inventory."""
+    slots = _extract_state_items(st_items)
+    keys = {_SLOT_TO_INVENTORY_ID[sl] for sl in slots if sl in _SLOT_TO_INVENTORY_ID}
+    for fb_slot in _BASELINE_INVENTORY_SLOTS:
+        if fb_slot not in slots:
+            keys.add(_SLOT_TO_INVENTORY_ID[fb_slot])
+    return keys
+
+
+def _baseline_inventory_text(slot_name: str, locale: ExportLocale) -> str:
+    if locale == "zh_TW":
+        if slot_name == "LifeFlask1":
+            return "<green>{基準藥劑：}生命藥劑（依階段掉落替換為瞬回生命藥劑）"
+        if slot_name == "ManaFlask1":
+            return "<green>{基準藥劑：}魔力藥劑（依階段掉落替換為瞬回魔力藥劑）"
+        return "<green>{基準護符：}護符（依階段掉落替換為解控護符）"
+    if slot_name == "LifeFlask1":
+        return "<green>{Baseline Flask:} Life Flask (upgrade from drops to an instant Life Flask)"
+    if slot_name == "ManaFlask1":
+        return "<green>{Baseline Flask:} Mana Flask (upgrade from drops to an instant Mana Flask)"
+    return "<green>{Baseline Charm:} Charm (upgrade from drops to a Freeze/Bleed-clearing Charm)"
 
 
 def _loc_skill(name: str, locale: ExportLocale) -> str:
@@ -603,19 +714,7 @@ def _loc_base(base_name: str, locale: ExportLocale) -> str:
         return base_name
     if base_name in _ZH_BASES:
         return _ZH_BASES[base_name]
-    bdef = cat.all_base_items().get(base_name)
-    if bdef is not None:
-        cls_zh = _ZH_CLASS_FALLBACK.get(bdef.item_class, "裝備")
-        if bdef.item_class in ("Body Armours", "Helmets", "Gloves", "Boots"):
-            parts: list[str] = []
-            if bdef.base_armour > 0:
-                parts.append("護甲")
-            if bdef.base_evasion > 0:
-                parts.append("閃避")
-            if bdef.base_es > 0:
-                parts.append("護盾")
-            return f"{''.join(parts)}{cls_zh}" if parts else cls_zh
-        return cls_zh
+    _LOG.warning("Missing verified zh_TW base translation for %r; returning English base name", base_name)
     return base_name
 
 
@@ -626,6 +725,12 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     import re
 
     s = line.strip()
+    m_gs_lv = re.match(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$", s)
+    if m_gs_lv:
+        return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"
+    m_gs = re.match(r"^Grants Skill:\s*(.+)$", s)
+    if m_gs:
+        return f"賦予技能：{_loc_skill(m_gs.group(1).strip(), locale)}"
     pats = (
         (r"^\+([0-9.]+) to maximum Life$", r"+\1 最大生命"),
         (r"^\+([0-9.]+) to maximum Mana$", r"+\1 最大魔力"),
@@ -653,7 +758,12 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Attack Speed$", r"攻擊速度提高 \1%"),
         (r"^([0-9.]+)% increased Skill Speed$", r"技能速度提高 \1%"),
         (r"^([0-9.]+)% increased Movement Speed$", r"移動速度提高 \1%"),
+        (r"^([0-9.]+)% increased Cooldown Recovery Rate$", r"冷卻時間恢復率提高 \1%"),
         (r"^([0-9.]+)% increased Mana Regeneration Rate$", r"魔力回復速度提高 \1%"),
+        (r"^([0-9.]+)% increased Life Regeneration rate$", r"增加 \1% 生命回復率"),
+        (r"^([0-9.]+)% increased Armour from Equipped Body Armour$", r"來自已裝備身體護甲的護甲值增加 \1%"),
+        (r"^([0-9.]+)% increased Evasion Rating from Equipped Body Armour$", r"來自已裝備身體護甲的閃避值增加 \1%"),
+        (r"^([0-9.]+)% increased Energy Shield from Equipped Body Armour$", r"來自已裝備身體護甲的能量護盾增加 \1%"),
         (r"^Regenerate ([0-9.]+) Life per second$", r"每秒回復 \1 點生命"),
         (r"^([0-9.]+) Life Regeneration per second$", r"每秒回復 \1 點生命"),
         (r"^([0-9.]+)% increased Life Recovery from Flasks$", r"藥劑回復的生命提高 \1%"),
@@ -664,6 +774,11 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Light Radius$", r"照亮範圍提高 \1%"),
         (r"^([0-9.]+)% increased Rarity of Items found$", r"物品稀有度提高 \1%"),
         (r"^([0-9.]+)% increased Armour, Evasion and Energy Shield$", r"護甲、閃避與能量護盾提高 \1%"),
+        (r"^\+?([0-9.]+)% of Armour also applies to Elemental Damage$", r"護甲值的 \1% 亦套用於元素傷害"),
+        (
+            r"^([0-9.]+)% increased Armour, Evasion and Energy Shield from Equipped Shield$",
+            r"增加 \1% 來自裝備盾牌的護甲、閃避與能量護盾",
+        ),
         (r"^([0-9.]+)% increased Global Defences$", r"全域防禦提高 \1%"),
         (r"^([0-9.]+)% of Damage Recouped as Life$", r"承受傷害的 \1% 轉化為生命回復"),
         (r"^([0-9.]+)% of Damage Recouped as Mana$", r"承受傷害的 \1% 轉化為魔力回復"),
@@ -720,6 +835,29 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^This Flask cannot be Used but applies its Effect constantly$", r"此藥劑無法使用，但會持續套用其效果"),
         (r"^([0-9.]+)% reduced Amount Recovered$", r"減少 \1% 恢復量"),
         (r"^([0-9.]+)% increased maximum Charges$", r"最大充能次數提高 \1%"),
+        (r"^([0-9.]+)% increased Amount Recovered$", r"增加 \1% 恢復量"),
+        (r"^Instant Recovery$", r"立即回復"),
+        (r"^Gains ([0-9.]+) Charges per Second$", r"每秒獲得 \1 次充能"),
+        (r"^Used when you become Frozen$", r"當你被冰凍時使用"),
+        (r"^Used when you take Fire damage from a Hit$", r"當你被火焰傷害擊中時使用"),
+        (r"^Used when you take Cold damage from a Hit$", r"當你被冰冷傷害擊中時使用"),
+        (r"^Used when you take Lightning damage from a Hit$", r"當你被閃電傷害擊中時使用"),
+        (r"^Used when you take Chaos damage from a Hit$", r"當你被混沌傷害擊中時使用"),
+        (
+            r"^Skills used while Readied have ([0-9.]+)% increased Area of Effect$",
+            r"蓄勢待發時使用的技能效果範圍提高 \1%",
+        ),
+        (r"^Culling Strike against Unique Enemies$", r"對傳奇敵人具有撲殺效果"),
+        (r"^Purifies on Killing Blow$", r"致命一擊時淨化"),
+        (r"^Hits against you have ([0-9.]+)% reduced Critical Damage Bonus$", r"對你的擊中減少 \1% 暴擊傷害加成"),
+        (r"^([0-9.]+)% reduced Elemental Ailment Duration on you$", r"你身上的元素異常狀態持續時間減少 \1%"),
+        (r"^\+([0-9.]+)% to all maximum Resistances$", r"+\1% 所有最大抗性"),
+        (r"^\+([0-9.]+)% to maximum Elemental Resistances$", r"+\1% 最大元素抗性"),
+        (r"^\+([0-9.]+)% to maximum Fire Resistance$", r"+\1% 最大火焰抗性"),
+        (r"^\+([0-9.]+)% to maximum Cold Resistance$", r"+\1% 最大冰冷抗性"),
+        (r"^\+([0-9.]+)% to maximum Lightning Resistance$", r"+\1% 最大閃電抗性"),
+        (r"^\+([0-9.]+)% to maximum Chaos Resistance$", r"+\1% 最大混沌抗性"),
+        (r"^([0-9.]+)% increased Chaos Damage$", r"混沌傷害提高 \1%"),
         (r"^([0-9.]+)% of Physical Damage taken as Cold Damage$", r"承受的 \1% 物理傷害轉為冰冷傷害"),
         (r"^([0-9.]+)% of Physical Damage taken as Lightning Damage$", r"承受的 \1% 物理傷害轉為閃電傷害"),
         (r"^Reflects the effects of your other Ring$", r"複製你另一枚戒指的效果"),
@@ -765,7 +903,7 @@ _ZH_JEWEL_EXACT: Mapping[str, str] = {
     "Rare Sapphire": "稀有藍寶石",
     "Prism of Belief": "信仰稜鏡",
     "Against the Darkness": "力抗黑暗",
-    "Heart of the Well": "井之心",
+    "Heart of the Well": "水井之心",
     "From Nothing": "無中生有",
     "Controlled Metamorphosis": "受控變形",
     "Megalomaniac": "妄想症",
@@ -818,6 +956,68 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         pref = "進階" if s.startswith("Greater ") else "宏偉"
         rest = s.split(" ", 1)[1]
         return pref + _ZH_JEWEL_EXACT.get(rest, rest)
+    if m := re.match(
+        r"^([0-9.]+)% (increased|reduced) (.+) per 10 (Strength|Dexterity|Intelligence)$",
+        s,
+    ):
+        attr_zh = _ZH_ATTR[m.group(4)]
+        phrase = m.group(3)
+        phrase_map = {
+            "Spell Damage": "法術傷害",
+            "Attack Damage": "攻擊傷害",
+            "Melee Damage": "近戰傷害",
+            "Projectile Damage": "投射物傷害",
+            "Physical Damage": "物理傷害",
+            "Elemental Damage": "元素傷害",
+            "Fire Damage": "火焰傷害",
+            "Cold Damage": "冰冷傷害",
+            "Lightning Damage": "閃電傷害",
+            "Chaos Damage": "混沌傷害",
+            "Area of Effect": "效果範圍",
+            "Attack Speed": "攻擊速度",
+            "Cast Speed": "施放速度",
+            "Evasion Rating": "閃避值",
+            "Energy Shield": "能量護盾",
+            "Armour": "護甲值",
+            "Life": "生命",
+            "Mana": "魔力",
+            "Spirit": "精魂",
+        }
+        phrase_zh = phrase_map.get(phrase)
+        if phrase_zh is None:
+            phrase_zh = phrase
+            for en_w, zh_w in (
+                ("Spell", "法術"),
+                ("Attack", "攻擊"),
+                ("Melee", "近戰"),
+                ("Projectile", "投射物"),
+                ("Physical", "物理"),
+                ("Elemental", "元素"),
+                ("Fire", "火焰"),
+                ("Cold", "冰冷"),
+                ("Lightning", "閃電"),
+                ("Chaos", "混沌"),
+                ("Damage", "傷害"),
+                ("Speed", "速度"),
+                ("Area of Effect", "效果範圍"),
+                ("Evasion Rating", "閃避值"),
+                ("Energy Shield", "能量護盾"),
+                ("Armour", "護甲值"),
+                ("Life", "生命"),
+                ("Mana", "魔力"),
+                ("Spirit", "精魂"),
+            ):
+                phrase_zh = re.sub(rf"\b{re.escape(en_w)}\b", zh_w, phrase_zh)
+        verb_zh = "提高" if m.group(2) == "increased" else "降低"
+        return f"每 10 點{attr_zh}：{phrase_zh}{verb_zh} {m.group(1)}%"
+    if m := re.match(
+        r"^([0-9.]+)% increased (Armour|Evasion Rating|Energy Shield) from Equipped Body Armour$",
+        s,
+    ):
+        stat_zh = {"Armour": "護甲值", "Evasion Rating": "閃避值", "Energy Shield": "能量護盾"}[m.group(2)]
+        return f"來自已裝備身體護甲的{stat_zh}增加 {m.group(1)}%"
+    if m := re.match(r"^([0-9.]+)% increased Life Regeneration rate$", s):
+        return f"增加 {m.group(1)}% 生命回復率"
     mod_tr = _loc_mod_line(s, locale)
     if mod_tr != s:
         return mod_tr
@@ -862,11 +1062,19 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Critical Damage Bonus for Attacks$", r"攻擊暴擊傷害加成提高 \1%"),
         (r"^([0-9.]+)% increased Area of Effect$", r"效果範圍提高 \1%"),
         (r"^([0-9.]+)% increased Accuracy Rating$", r"命中值提高 \1%"),
-        (r"^([0-9.]+)% increased Cooldown Recovery Rate$", r"冷卻回復速度提高 \1%"),
+        (r"^([0-9.]+)% increased Cooldown Recovery Rate$", r"冷卻時間恢復率提高 \1%"),
         (r"^([0-9.]+)% increased Damage against Rare and Unique Enemies$", r"對稀有與傳奇敵人傷害提高 \1%"),
         (r"^([0-9.]+)% increased Damage with Hits against Rare and Unique Enemies$", r"擊中稀有與傳奇敵人傷害提高 \1%"),
         (r"^([0-9.]+)% increased (?:Magnitude of )?Bleeding(?: you inflict| Magnitude)?$", r"流血幅度提高 \1%"),
-        (r"^([0-9.]+)% of Armour also applies to Elemental Damage$", r"護甲值的 \1% 亦套用於元素傷害"),
+        (
+            r"^([0-9.]+)% increased Magnitude of Damaging Ailments you inflict with Critical Hits$",
+            r"增加 \1% 你以暴擊施加之傷害型異常狀態的幅度",
+        ),
+        (
+            r"^([0-9.]+)% increased Armour, Evasion and Energy Shield from Equipped Shield$",
+            r"增加 \1% 來自裝備盾牌的護甲、閃避與能量護盾",
+        ),
+        (r"^\+?([0-9.]+)% of Armour also applies to Elemental Damage$", r"護甲值的 \1% 亦套用於元素傷害"),
         (r"^([0-9.]+)% increased Freeze Buildup$", r"冰凍累積提高 \1%"),
         (r"^([0-9.]+)% increased Shock Chance$", r"感電機率提高 \1%"),
         (r"^([0-9.]+)% increased Ignite Chance$", r"點燃機率提高 \1%"),
@@ -935,6 +1143,7 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         ("less", "更少"),
         ("with", "使用"),
         ("from", "來自"),
+        ("per", "每"),
         ("against", "對"),
         ("while", "於"),
         ("when", "當"),
@@ -1109,12 +1318,12 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
     res = sr.sim
     enabled = [eq for eq in st.skills if eq.enabled]
 
-    boss_skills = [eq for eq in enabled if eq.role == "boss"]
-    clear_skills = [eq for eq in enabled if eq.role == "clear"]
+    boss_skills = [eq for eq in enabled if eq.role == "boss" and 2 in eq.weapon_sets]
+    clear_skills = [eq for eq in enabled if eq.role == "clear" and 1 in eq.weapon_sets]
     if not clear_skills and boss_skills:
-        clear_skills = list(boss_skills)
+        clear_skills = [eq for eq in boss_skills if 1 in eq.weapon_sets]
     if not boss_skills and clear_skills:
-        boss_skills = list(clear_skills)
+        boss_skills = [eq for eq in clear_skills if 2 in eq.weapon_sets]
 
     util_skills = [eq for eq in enabled if eq.role in ("warcry", "mark", "utility", "banner")]
     spirit_skills = [
@@ -1132,7 +1341,9 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
     # Order boss rotation faithfully to simulated timeline:
     # non-Glory WS2 openers -> WS2 primary & feeder/extractor attacks -> WS2 Glory/Banner payoffs with >0% Boss uptime!
     def _boss_util_active(eq: sim.EquippedSkill) -> bool:
-        if 2 not in eq.weapon_sets and eq.name != "Engage":
+        if eq.name == "Engage":
+            return res.ws3_stats is not None and 3 in eq.weapon_sets
+        if 2 not in eq.weapon_sets:
             return False
         if eq.name == "War Banner":
             return res.boss.glory_uptime > 0.0
@@ -1149,7 +1360,7 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
     glory_payoffs = [eq for eq in ws2_util if cat.load_skill_spec(eq.name).glory_cost > 0.0 or eq.role == "banner"]
     # Include WS2 secondary/extractor/feeder attacks (e.g., Whirling Blades + Shadow Assault on WS2) in Boss rotation!
     ws2_extra_atks = [
-        eq for eq in clear_skills if 2 in eq.weapon_sets and eq not in boss_skills and sim._is_usable_primary_attack(eq)
+        eq for eq in enabled if 2 in eq.weapon_sets and eq not in boss_skills and sim._is_usable_primary_attack(eq)
     ]
 
     def _fmt_boss_step(eq: sim.EquippedSkill) -> str:
@@ -1167,6 +1378,23 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         abs(res.spirit_ledger.total_reserved - res.spirit_ws2.total_reserved) > 0.5
         or abs(res.spirit_ledger.total_capacity - res.spirit_ws2.total_capacity) > 0.5
     )
+    spirit_ws1 = [e for e in spirit_skills if 1 in e.weapon_sets]
+    spirit_ws2 = [e for e in spirit_skills if 2 in e.weapon_sets]
+
+    def _spirit_sig(eqs: list[sim.EquippedSkill]) -> list[tuple[str, tuple[str, ...], int]]:
+        return [(e.name, tuple(e.supports), int(e.gem_lv)) for e in eqs]
+
+    spirit_lists_same = _spirit_sig(spirit_ws1) == _spirit_sig(spirit_ws2)
+    spirit_split = (spirit_ws1 or spirit_ws2) and (not spirit_lists_same or sp_res_diff)
+
+    def _fmt_spirit_part(e: sim.EquippedSkill) -> str:
+        ps_sups = [s for s in e.supports if s in cat._support_catalog() and cat.get_support_effect(s).spirit_add > 0]
+        if locale == "zh_TW":
+            lbl = _loc_skill(e.name, locale)
+            if ps_sups:
+                lbl += f"（{'＋'.join(_loc_support(s, locale) for s in ps_sups)}）"
+            return lbl
+        return f"{e.name} ({', '.join(ps_sups)})" if ps_sups else e.name
 
     lines: list[str] = []
     if locale == "zh_TW":
@@ -1210,23 +1438,22 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if ws_bits:
                 lines.append("｜".join(ws_bits))
 
-        # Line 5: Spirit buffs (strictly from `spirit_skills`; show Set I | Set II when different!)
-        if spirit_skills:
-            sp_parts = []
-            for e in spirit_skills:
-                ps_sups = [
-                    s for s in e.supports if s in cat._support_catalog() and cat.get_support_effect(s).spirit_add > 0
-                ]
-                lbl = _loc_skill(e.name, locale)
-                if ps_sups:
-                    lbl += f"（{'＋'.join(_loc_support(s, locale) for s in ps_sups)}）"
-                sp_parts.append(lbl)
-            sp_hdr = (
-                f"套裝 I {res.spirit_ledger.total_reserved:.0f}/{res.spirit_ledger.total_capacity:.0f}｜套裝 II {res.spirit_ws2.total_reserved:.0f}/{res.spirit_ws2.total_capacity:.0f}"
-                if sp_res_diff
-                else f"{res.spirit_ledger.total_reserved:.0f}/{res.spirit_ledger.total_capacity:.0f}"
-            )
-            lines.append(f"<rgb(170, 205, 235)>{{精魂（{sp_hdr}）：}}{sep.join(sp_parts)}")
+        # Line 5: Spirit buffs (strictly from `spirit_skills`; separate Set I | Set II lists when different!)
+        if spirit_ws1 or spirit_ws2:
+            if spirit_split:
+                sp1 = sep.join(_fmt_spirit_part(e) for e in spirit_ws1) or "無"
+                sp2 = sep.join(_fmt_spirit_part(e) for e in spirit_ws2) or "無"
+                lines.append(
+                    f"<rgb(170, 205, 235)>{{精魂：}}套裝 I（{res.spirit_ledger.total_reserved:.0f}/"
+                    f"{res.spirit_ledger.total_capacity:.0f}）：{sp1}｜套裝 II（{res.spirit_ws2.total_reserved:.0f}/"
+                    f"{res.spirit_ws2.total_capacity:.0f}）：{sp2}"
+                )
+            else:
+                sp_parts = sep.join(_fmt_spirit_part(e) for e in spirit_ws1)
+                lines.append(
+                    f"<rgb(170, 205, 235)>{{精魂（{res.spirit_ledger.total_reserved:.0f}/"
+                    f"{res.spirit_ledger.total_capacity:.0f}）：}}{sp_parts}"
+                )
 
         # Line 6: Attributes & Resistances summary (+ per-act / campaign res & flask/charm guidance)
         ws1 = res.ws1_stats
@@ -1270,21 +1497,21 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if ws_bits:
                 lines.append(" | ".join(ws_bits))
 
-        if spirit_skills:
-            sp_parts = []
-            for e in spirit_skills:
-                ps_sups = [
-                    s for s in e.supports if s in cat._support_catalog() and cat.get_support_effect(s).spirit_add > 0
-                ]
-                lbl = f"{e.name} ({', '.join(ps_sups)})" if ps_sups else e.name
-                sp_parts.append(lbl)
-            sp_hdr = (
-                f"Set I {res.spirit_ledger.total_reserved:.0f}/{res.spirit_ledger.total_capacity:.0f} | "
-                f"Set II {res.spirit_ws2.total_reserved:.0f}/{res.spirit_ws2.total_capacity:.0f}"
-                if sp_res_diff
-                else f"{res.spirit_ledger.total_reserved:.0f}/{res.spirit_ledger.total_capacity:.0f}"
-            )
-            lines.append(f"<rgb(170, 205, 235)>{{Spirit ({sp_hdr}):}} {sep.join(sp_parts)}")
+        if spirit_ws1 or spirit_ws2:
+            if spirit_split:
+                sp1 = sep.join(_fmt_spirit_part(e) for e in spirit_ws1) or "None"
+                sp2 = sep.join(_fmt_spirit_part(e) for e in spirit_ws2) or "None"
+                lines.append(
+                    f"<rgb(170, 205, 235)>{{Spirit:}} Set I ({res.spirit_ledger.total_reserved:.0f}/"
+                    f"{res.spirit_ledger.total_capacity:.0f}): {sp1} | Set II ({res.spirit_ws2.total_reserved:.0f}/"
+                    f"{res.spirit_ws2.total_capacity:.0f}): {sp2}"
+                )
+            else:
+                sp_parts = sep.join(_fmt_spirit_part(e) for e in spirit_ws1)
+                lines.append(
+                    f"<rgb(170, 205, 235)>{{Spirit ({res.spirit_ledger.total_reserved:.0f}/"
+                    f"{res.spirit_ledger.total_capacity:.0f}):}} {sp_parts}"
+                )
 
         ws1 = res.ws1_stats
         d1 = res.defense_ws1
@@ -1376,6 +1603,57 @@ def _resolve_mastery_export_sets(
     return ws1_m, ws2_m, ws3_m, clean_asc, extra_me
 
 
+def build_stage_inventory_slots(
+    st_items: Any,
+    locale: ExportLocale = "en",
+) -> list[dict[str, Any]]:
+    """Build schema-valid `.build` inventory entries (including WS3 tooltips + baseline flask/charm slots)."""
+    slots = _extract_state_items(st_items)
+    ws3_blocks: list[str] = []
+    for ws3_sl in ("Weapon3", "Offhand3"):
+        ws3_it = slots.get(ws3_sl)
+        if ws3_it is None:
+            continue
+        if locale == "zh_TW":
+            side = "主手" if ws3_sl == "Weapon3" else "副手"
+            hdr = f"<rgb(255, 220, 110)>{{套裝 III（{side}）：}}"
+        else:
+            side = "Main Hand" if ws3_sl == "Weapon3" else "Off Hand"
+            hdr = f"<rgb(255, 220, 110)>{{Weapon Set III ({side}):}}"
+        ws3_blocks.append(hdr + "\n" + _item_slot_tooltip(ws3_it, locale))
+
+    inv_entries: list[dict[str, Any]] = []
+    for sl_key, it in slots.items():
+        if sl_key not in _SLOT_TO_INVENTORY_ID:
+            continue
+        inv_id, sx, sy = _SLOT_TO_INVENTORY_ID[sl_key]
+        tip = _item_slot_tooltip(it, locale)
+        if sl_key == "Weapon1" and ws3_blocks:
+            tip = tip + "\n" + "\n".join(ws3_blocks)
+        inv_entries.append(
+            se.make_inventory_slot(
+                inv_id,
+                tip,
+                slot_x=sx,
+                slot_y=sy,
+                unique_name=it.name if it.rarity == "Unique" else None,
+            )
+        )
+    for fb_slot in _BASELINE_INVENTORY_SLOTS:
+        if fb_slot in slots:
+            continue
+        inv_id, sx, sy = _SLOT_TO_INVENTORY_ID[fb_slot]
+        inv_entries.append(
+            se.make_inventory_slot(
+                inv_id,
+                _baseline_inventory_text(fb_slot, locale),
+                slot_x=sx,
+                slot_y=sy,
+            )
+        )
+    return inv_entries
+
+
 def build_stage_build_doc(
     sr: UnifiedStageResult,
     *,
@@ -1403,8 +1681,9 @@ def build_stage_build_doc(
     ws1_m, ws2_m, ws3_m, clean_asc, _ = _resolve_mastery_export_sets(st)
     ws1_pass = list(dict.fromkeys([*st.ws1_nodes, *([ws1_m] if ws1_m else [])]))
     ws2_pass = list(dict.fromkeys([*st.ws2_nodes, *([ws2_m] if ws2_m else [])]))
-    shared_plus_ws3 = list(dict.fromkeys([*st.shared_nodes, *st.ws3_nodes]))
-    asc_for_doc = list(dict.fromkeys([*clean_asc, *([ws3_m] if ws3_m and ws3_m not in (ws1_m, ws2_m) else [])]))
+    # WS3 nodes & WS3 mastery are intentionally NOT merged into shared passives (PoB2 has only Set I/II).
+    shared_only = list(dict.fromkeys(st.shared_nodes))
+    asc_for_doc = list(dict.fromkeys(clean_asc))
 
     asc_notes: dict[str, str] = {}
     if ws1_m or ws2_m or ws3_m:
@@ -1429,7 +1708,7 @@ def build_stage_build_doc(
 
     geom = je.get_default_geometry()
     passives = se.build_stage_passives_with_jewels(
-        shared_plus_ws3,
+        shared_only,
         asc_for_doc,
         dict(st.travel_map),
         list(st.jewels.values()),
@@ -1470,34 +1749,7 @@ def build_stage_build_doc(
             sk_entry["support_skills"] = sup_entries
         skills_arr.append(sk_entry)
 
-    ws3_extra_lines: list[str] = []
-    for ws3_sl in ("Weapon3", "Offhand3"):
-        if ws3_sl in st.items:
-            ws3_it = st.items[ws3_sl]
-            lbl3 = (
-                f"套裝 III（{'主手' if ws3_sl == 'Weapon3' else '副手'}）：{_loc_unique(ws3_it.name, loc) if ws3_it.rarity == 'Unique' else _loc_base(ws3_it.base_name, loc)}"
-                if loc == "zh_TW"
-                else f"Weapon Set III ({ws3_sl}): {ws3_it.name} ({ws3_it.base_name})"
-            )
-            ws3_extra_lines.append(lbl3)
-
-    inv_entries: list[dict[str, Any]] = []
-    for sl_key, it in st.items.items():
-        if sl_key not in _SLOT_TO_INVENTORY_ID:
-            continue
-        inv_id, sx, sy = _SLOT_TO_INVENTORY_ID[sl_key]
-        tip = _item_slot_tooltip(it, loc)
-        if sl_key == "Weapon1" and ws3_extra_lines:
-            tip = tip + "\n" + "\n".join(ws3_extra_lines)
-        inv_entries.append(
-            se.make_inventory_slot(
-                inv_id,
-                tip,
-                slot_x=sx,
-                slot_y=sy,
-                unique_name=it.name if it.rarity == "Unique" else None,
-            )
-        )
+    inv_entries = build_stage_inventory_slots(st.items, loc)
 
     desc = _state_derived_description(sr, loc)
     return se.assemble_build_stage_doc(
@@ -1534,35 +1786,43 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
     c_id, a_id, _ = _class_and_asc_ids(spec.class_name, st.ascendancy_id)
 
     ordered_eq = [eq for eq in st.skills if eq.enabled]
+    context = "boss" if force_ws in (None, 2) else "clear"
+    pref_role = "boss" if context == "boss" else "clear"
+    monster = sim._monster_for_context(st.stage, context)
+
+    def _primary_rank(eq: sim.EquippedSkill) -> tuple[int, float, int, int, str]:
+        if force_ws == 2 or (force_ws is None and context == "boss" and 2 in eq.weapon_sets):
+            stats_rank = sr.sim.ws2_stats
+        else:
+            stats_rank = sr.sim.ws1_stats
+        try:
+            hb = sim.evaluate_skill_hit(stats_rank, eq, monster, context=context)
+            dps = float(hb.total_post_mit) / max(0.1, float(hb.attack_time_s))
+        except (ValueError, TypeError, KeyError, ZeroDivisionError, AttributeError):
+            dps = 0.0
+        role_rank = 0 if eq.role in (pref_role, "both") else 1
+        return (
+            role_rank,
+            -dps,
+            0 if cat.load_skill_spec(eq.name).is_attack else 1,
+            -len(eq.supports),
+            eq.name,
+        )
+
     if force_ws is not None:
         ws_primaries = [eq for eq in ordered_eq if force_ws in eq.weapon_sets and _is_primary_active_skill(eq)]
         if not ws_primaries:
             raise ValueError(
                 f"Stage {st.stage.name}: no primary active Attack/Spell skill is enabled on Weapon Set {force_ws}!"
             )
-        # Prefer primary attack skill for the forced WS (clear on WS1, boss on WS2)
-        pref_role = "boss" if force_ws == 2 else "clear"
-        ws_primaries.sort(
-            key=lambda e: (
-                0 if e.role in ("both", pref_role) else 1,
-                0 if cat.load_skill_spec(e.name).is_attack else 1,
-                -len(e.supports),
-                e.name,
-            )
-        )
+        # Rank forced-WS primaries by real simulated DPS (boss on WS2, clear on WS1) with role priority.
+        ws_primaries.sort(key=_primary_rank)
         first_primary = ws_primaries[0]
         ordered_eq = [first_primary, *[e for e in ordered_eq if e is not first_primary]]
     else:
         primaries = [eq for eq in ordered_eq if _is_primary_active_skill(eq)]
         if primaries:
-            primaries.sort(
-                key=lambda e: (
-                    0 if e.role == "both" else (1 if e.role == "boss" else (2 if e.role == "clear" else 3)),
-                    0 if cat.load_skill_spec(e.name).is_attack else 1,
-                    -len(e.supports),
-                    e.name,
-                )
-            )
+            primaries.sort(key=_primary_rank)
             first_primary = primaries[0]
             ordered_eq = [first_primary, *[e for e in ordered_eq if e is not first_primary]]
 
@@ -1627,7 +1887,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
         items_by_slot=items_pob,
         jewels=list(st.jewels.values()),
         use_second_weapon_set=use_ws2,
-        point_budget=st.stage.passive_budget,
+        point_budget=sim.effective_passive_budget(st.stage, st.asc_nodes),
     )
 
 
@@ -1724,7 +1984,7 @@ def verify_dual_weapon_set_pob_ehp(
     sr_by_tier = {sr.state.stage.tier: sr for sr in target_srs}
 
     allow_partial = len(ordered) != 10
-    out: dict[str, dict[str, float]] = {}
+    xml_by_ws: dict[int, str] = {}
     for ws_num in (1, 2):
         xml_ws = build_unified_pob2_xml(results, force_ws=ws_num, validate=True)
         # Verify EVERY target stage in the XML has Skill #1 enabled on `ws_num` & matching `useSecondWeaponSet`!
@@ -1747,18 +2007,30 @@ def verify_dual_weapon_set_pob_ehp(
                     f"Stage {sr.stage_name} WS{ws_num} PoB2 EHP check failed: "
                     f"useSecondWeaponSet={is_el.attrib.get('useSecondWeaponSet')!r} != {exp_second!r}"
                 )
+        xml_by_ws[ws_num] = xml_ws
 
+    def _measure_one(ws_num: int) -> tuple[int, dict[str, float], dict[str, dict[str, Any]] | None]:
+        xml_ws = xml_by_ws[ws_num]
         if measure_fn is not None:
-            raw_vals = dict(measure_fn(xml_ws))
-            detailed_vals: dict[str, dict[str, Any]] | None = None
-        else:
-            detailed_vals = pob_ehp.measure_pob_ehp_detailed(
-                xml_ws,
-                expected_weapon_set=ws_num,
-                allow_partial_pack=allow_partial,
-            )
-            raw_vals = {t: float(info["total_ehp"]) for t, info in detailed_vals.items()}
+            return ws_num, dict(measure_fn(xml_ws)), None
+        detailed_vals = pob_ehp.measure_pob_ehp_detailed(
+            xml_ws,
+            expected_weapon_set=ws_num,
+            allow_partial_pack=allow_partial,
+        )
+        raw_vals = {t: float(info["total_ehp"]) for t, info in detailed_vals.items()}
+        return ws_num, raw_vals, detailed_vals
 
+    measured: dict[int, tuple[dict[str, float], dict[str, dict[str, Any]] | None]] = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(_measure_one, ws_num) for ws_num in (1, 2)]
+        for fut in futures:
+            ws_num, raw_vals, detailed_vals = fut.result()
+            measured[ws_num] = (raw_vals, detailed_vals)
+
+    out: dict[str, dict[str, float]] = {}
+    for ws_num in (1, 2):
+        raw_vals, detailed_vals = measured[ws_num]
         filtered = {t: float(raw_vals[t]) for t in present_target_tiers if t in raw_vals}
         if enforce_floors:
             for t in present_target_tiers:
@@ -1802,6 +2074,31 @@ def verify_dual_weapon_set_pob_ehp(
                             f"({info['spirit_reserved']:.0f} > {info['spirit']:.0f})"
                         )
         out[f"ws{ws_num}"] = filtered
+
+    pob2_ver = ehp_gate.detect_pob2_version("unknown")
+    for t, sr_t in sr_by_tier.items():
+        if t in out.get("ws1", {}):
+            sr_t.pob_ehp_ws1 = float(out["ws1"][t])
+        if t in out.get("ws2", {}):
+            sr_t.pob_ehp_ws2 = float(out["ws2"][t])
+        if sr_t.pob_ehp_ws1 is not None or sr_t.pob_ehp_ws2 is not None:
+            sr_t.pob2_version = pob2_ver
+
+    if all(t in out.get(f"ws{n}", {}) for n in (1, 2) for t in ("late", "chase")):
+        min_ehp = {t: min(out["ws1"][t], out["ws2"][t]) for t in ("late", "chase")}
+        try:
+            default_xml = build_unified_pob2_xml(results, validate=True)
+            rec = ehp_gate.make_pob_ehp_verification_record(
+                default_xml,
+                min_ehp,
+                pob2_version=pob2_ver,
+            )
+        except ValueError:
+            if enforce_floors:
+                raise
+            rec = None
+        if rec is not None:
+            results.pob_ehp_verification = rec
     return out
 
 
@@ -1860,10 +2157,14 @@ def export_unified_build(
     if verify_pob_ehp:
         if ehp_measure_fn is not None or ehp_gate.has_live_pob_ehp_env():
             pob_ehp_by_ws = verify_dual_weapon_set_pob_ehp(results, measure_fn=ehp_measure_fn)
+            if pob_ehp_by_ws and hasattr(results, "save_json"):
+                results.save_json(out_dir / f"{spec.build_id}_unified_results.json")
         else:
-            raise RuntimeError(
-                "verify_pob_ehp=True requires live PoB2 environment (SEBBUILD_POB2_SRC & SEBBUILD_LUAJIT) "
-                "or an explicit ehp_measure_fn."
+            # Offline verification uses the gameplay-bound `pob_ehp_verification` record when present.
+            ehp_gate.verify_export_pob_ehp_gate(
+                xml_text,
+                results_doc={"pob_ehp_verification": getattr(results, "pob_ehp_verification", None)},
+                upload=upload,
             )
 
     stem = f"{spec.build_id}_1.0"

@@ -27,6 +27,7 @@ Sections:
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -472,6 +473,7 @@ class CampaignRewards:
 def resolve_campaign_rewards(
     choices: CampaignChoices | None = None,
     boons: ExpeditionBoons = DEFAULT_ENDGAME_BOONS,
+    act_num: int | None = None,
 ) -> CampaignRewards:
     """Resolve the complete PoE2 1.0 Acts 1-6 permanent reward ledger for a set of choices.
 
@@ -479,23 +481,37 @@ def resolve_campaign_rewards(
     Rakiata's Lesson grants ALL three effects (15% Armour→Ele, Deflection = 12% of Evasion, 12% faster ES start).
     Olroth's Boon (`Quest_us.txt:898-901`) grants +1 Weapon Set Passive Skill Point (`weapon_set_passive_points`),
     leaving regular quest `passive_points == 24`.
+
+    When ``act_num`` is set (1..6), only campaign rewards earned up to that act are included: Act 1 Beira
+    (+10% Cold), Act 2 Garukhan (+10% Lightning), Act 3 Blackjaw (+10% Fire), and Act 4+ Halls of the Dead
+    tattoos; the per-act elemental resistance penalty from ``act_ele_res_penalty_pct(act_num)`` applies instead of
+    the endgame -60%. ``act_num=None`` preserves the full Act-6/endgame ledger exactly.
     """
     c = choices if choices is not None else CampaignChoices()
-    res = dict(CAMPAIGN_FIXED_RES_PCT)
+    act = None if act_num is None else int(act_num)
+    if act is None:
+        res = dict(CAMPAIGN_FIXED_RES_PCT)
+    else:
+        res = {
+            "fire": 10 if act >= 3 else 0,
+            "cold": 10 if act >= 1 else 0,
+            "lightning": 10 if act >= 2 else 0,
+        }
     res["chaos"] = 0
     strength = dexterity = intelligence = 0
-    if c.tattoo_ngamahu == "fire_res":
-        res["fire"] += 5
-    else:
-        strength += 5
-    if c.tattoo_tasalio == "cold_res":
-        res["cold"] += 5
-    else:
-        intelligence += 5
-    if c.tattoo_tawhoa == "light_res":
-        res["lightning"] += 5
-    else:
-        dexterity += 5
+    if act is None or act >= 4:
+        if c.tattoo_ngamahu == "fire_res":
+            res["fire"] += 5
+        else:
+            strength += 5
+        if c.tattoo_tasalio == "cold_res":
+            res["cold"] += 5
+        else:
+            intelligence += 5
+        if c.tattoo_tawhoa == "light_res":
+            res["lightning"] += 5
+        else:
+            dexterity += 5
 
     passive_points = CAMPAIGN_QUEST_PASSIVES
     weapon_set_passive_points = 1 if boons.olroth else 0
@@ -506,10 +522,8 @@ def resolve_campaign_rewards(
         for k in ("fire", "cold", "lightning"):
             res[k] += 5
 
-    net = {
-        k: v + (CAMPAIGN_ELE_RES_PENALTY_PCT if k != "chaos" else CAMPAIGN_CHAOS_RES_PENALTY_PCT)
-        for k, v in res.items()
-    }
+    ele_res_penalty = act_ele_res_penalty_pct(act)
+    net = {k: v + (ele_res_penalty if k != "chaos" else CAMPAIGN_CHAOS_RES_PENALTY_PCT) for k, v in res.items()}
     rakiata = c.karui_lesson == "rakiata"
     return CampaignRewards(
         passive_points=passive_points,
@@ -519,7 +533,7 @@ def resolve_campaign_rewards(
         inc_mana_pct=inc_mana,
         res_pct=res,
         net_res_pct=net,
-        ele_res_penalty_pct=CAMPAIGN_ELE_RES_PENALTY_PCT,
+        ele_res_penalty_pct=ele_res_penalty,
         weapon_set_passive_points=weapon_set_passive_points,
         strength=strength,
         dexterity=dexterity,
@@ -1876,11 +1890,13 @@ def effective_penetration_res(enemy_res: float, pen: float) -> float:
     return enemy_res
 
 
-def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
-    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
+@functools.lru_cache(maxsize=512)
+def _normalize_conv_row_cached(
+    src: str, items: tuple[tuple[str, float], ...]
+) -> tuple[tuple[tuple[str, float], ...], float]:
     out: dict[str, float] = {}
     total = 0.0
-    for dst_raw, frac_raw in (row or {}).items():
+    for dst_raw, frac_raw in items:
         dst = dst_raw.lower()
         if dst not in DAMAGE_TYPES:
             raise KeyError(f"Unknown damage type {dst_raw!r}; expected one of {DAMAGE_TYPES}")
@@ -1892,7 +1908,14 @@ def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict
         scale = 1.0 / total
         out = {d: v * scale for d, v in out.items()}
         total = 1.0
-    return out, total
+    return tuple(out.items()), total
+
+
+def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
+    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
+    key_items = tuple((str(dst), float(frac)) for dst, frac in (row or {}).items())
+    norm_items, total = _normalize_conv_row_cached(src, key_items)
+    return dict(norm_items), total
 
 
 @dataclass(frozen=True)

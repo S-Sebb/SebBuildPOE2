@@ -784,9 +784,9 @@ def build_stage_passives_with_jewels(
             continue
         seen_pids.add(pid)
         entry: dict = {"id": pid, "level_interval": list(iv)}
-        if nid in ws1_set:
+        if nid in ws1_set and nid not in ws2_set:
             entry["weapon_set"] = 1
-        elif nid in ws2_set:
+        elif nid in ws2_set and nid not in ws1_set:
             entry["weapon_set"] = 2
 
         node = g.nodes.get(nid, {})
@@ -819,9 +819,9 @@ def build_stage_passives_with_jewels(
             continue
         seen_pids.add(pid)
         entry = {"id": pid, "level_interval": list(iv)}
-        if nid in ws1_set:
+        if nid in ws1_set and nid not in ws2_set:
             entry["weapon_set"] = 1
-        elif nid in ws2_set:
+        elif nid in ws2_set and nid not in ws1_set:
             entry["weapon_set"] = 2
         if nid in asc_note_map:
             entry["additional_text"] = asc_note_map[nid]
@@ -989,8 +989,8 @@ class PobSkillSpec:
     label: str | None = None
     weapon_sets: frozenset[int] = frozenset({1, 2})
     gem_id_override: str | None = None
-    support_level: int = 20
-    support_quality: int = 20
+    support_level: int = 1
+    support_quality: int = 0
     support_level_overrides: Mapping[str, int] | None = None
     support_quality_overrides: Mapping[str, int] | None = None
 

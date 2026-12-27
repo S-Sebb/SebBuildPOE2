@@ -198,7 +198,14 @@ COMMON_CONDITIONAL_KEYS: dict[str, str] = {
     "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
     "evasion_if_hit_enemy_recently": "ev_hit_recently",
     "evasion_if_hit_recently": "ev_been_hit_rec",
+    "evasion_if_not_hit_recently": "ev_not_been_hit_rec",
+    "ev_hit_recently": "ev_hit_recently",
+    "ev_been_hit_rec": "ev_been_hit_rec",
+    "ev_not_been_hit_rec": "ev_not_been_hit_rec",
     "armour_if_melee_hit_recently": "armour_if_melee_hit_recently",
+    "inc_as_while_surrounded": "inc_as_while_surrounded",
+    "opening_blow_crit_multi": "opening_blow_crit_multi",
+    "inc_crit_dmg_power_charge_recent": "inc_crit_dmg_power_charge_recent",
     "evasion_while_moving": "evasion_while_moving",
     "deflect_rating_while_moving": "deflect_rating_while_moving",
     "acc_while_moving": "acc_while_moving",
@@ -242,6 +249,7 @@ COMMON_DEFENCE_KEYS: dict[str, str] = {
     "armour_pct": "armour_pct",
     "armour_pct_per_rage": "armour_pct_per_rage",
     "armour_if_not_hit_recently": "armour_not_been_hit_rec",
+    "armour_not_been_hit_rec": "armour_not_been_hit_rec",
     "evasion_flat": "evasion_flat",
     "evasion_pct": "evasion_pct",
     "evasion_pct_per_10_int": "evasion_pct_per_10_int",
@@ -559,13 +567,13 @@ def aggregate_passive_node_deltas(
 
         if scale_small and is_small_kind and nid != anoint_node:
             for k, v in scaled:
-                st[k] += v * small_node_mult
+                st[k] = st.get(k, 0.0) + v * small_node_mult
         else:
             for k, v in scaled:
-                st[k] += v
+                st[k] = st.get(k, 0.0) + v
 
         if unscaled:
             for k, v in unscaled:
-                st[k] += v
+                st[k] = st.get(k, 0.0) + v
 
     return st, travel_nodes
