@@ -78,6 +78,23 @@ RARE_WEAPON_MAX_MODS: dict[str, int] = {"campaign": 2, "early": 2, "mid": 3, "la
 #: Tiers where rares MUST NOT assume build-specific / guide-specific mods (generic survival + simple weapon only).
 GENERIC_ONLY_RARE_TIERS: frozenset[str] = frozenset({"campaign", "early", "mid"})
 
+#: Gradual stage-total explicit attribute suffix budget across all generic non-weapon rares (Act 1..Mid).
+#: Act 1-2 = 0; Act 3..Mid scale 15 -> 65; Late/Chase are uncapped (`None`).
+STAGE_GENERIC_RARE_ATTR_BUDGET: dict[int, int] = {
+    1: 0,
+    2: 0,
+    3: 15,
+    4: 25,
+    5: 35,
+    6: 45,
+    7: 55,
+    8: 65,
+}
+_EXPLICIT_ATTR_LINE_RE = re.compile(
+    r"^\+?(\d+(?:\.\d+)?)\s+to\s+(strength|dexterity|intelligence|all\s+attributes)$",
+    re.IGNORECASE,
+)
+
 #: Explicit line patterns forbidden on ALL rare slots (including weapons) in Campaign / Early / Mid.
 _FORBIDDEN_GENERIC_RARE_ALL_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("attribute", re.compile(r"\bto\s+(?:strength|dexterity|intelligence|all\s+attributes)\b", re.IGNORECASE)),
@@ -445,6 +462,51 @@ def validate_rare_tier_density(affix_tiers: Sequence[int], tier: str, *, item_na
     return errors
 
 
+def stage_generic_rare_attr_budget(stage_num: int, tier: str) -> int | None:
+    """Return max total explicit attribute suffix points across all rares for ``(stage_num, tier)``.
+
+    Returns ``None`` for ``"late"`` and ``"chase"`` (uncapped endgame rares), otherwise
+    ``STAGE_GENERIC_RARE_ATTR_BUDGET.get(stage_num, 0)``.
+    """
+    t = _rare_tier(tier)
+    if t in ("late", "chase"):
+        return None
+    return STAGE_GENERIC_RARE_ATTR_BUDGET.get(int(stage_num), 0)
+
+
+def count_rare_explicit_attr_points(item_mod_lines: Sequence[str]) -> tuple[int, int, int, int]:
+    """Count explicit rare attribute suffix points as ``(str_pts, dex_pts, int_pts, total_combined_pts)``.
+
+    - ``+X to Strength/Dexterity/Intelligence`` adds ``X`` to that stat and ``X`` to ``total``.
+    - ``+X to all Attributes`` adds ``X`` to all 3 stats and ``3 * X`` to ``total``.
+    - Only inspects explicit rare affix lines passed in (NOT base implicits or augments).
+    """
+    s_pts = 0
+    d_pts = 0
+    i_pts = 0
+    for raw_ln in item_mod_lines:
+        for sub_ln in str(raw_ln).splitlines():
+            ln = sub_ln.strip()
+            if not ln:
+                continue
+            m = _EXPLICIT_ATTR_LINE_RE.match(ln)
+            if m is None:
+                continue
+            val = round(float(m.group(1)))
+            kind = " ".join(m.group(2).lower().split())
+            if kind == "strength":
+                s_pts += val
+            elif kind == "dexterity":
+                d_pts += val
+            elif kind == "intelligence":
+                i_pts += val
+            elif kind == "all attributes":
+                s_pts += val
+                d_pts += val
+                i_pts += val
+    return (s_pts, d_pts, i_pts, s_pts + d_pts + i_pts)
+
+
 def validate_rare_item_policy(
     tier: str,
     *,
@@ -455,6 +517,8 @@ def validate_rare_item_policy(
     affix_mod_count: int | None = None,
     affix_ranges_and_values: Sequence[tuple[str, Sequence[tuple[float, float]], Sequence[float]]] = (),
     fail_closed_missing_ranges: bool = False,
+    stage_num: int | None = None,
+    allow_generic_attrs: bool | None = None,
 ) -> list[str]:
     """Unified rare item policy validator shared identically by Monk and Master at Arms across all 10 stages.
 
@@ -515,10 +579,29 @@ def validate_rare_item_policy(
 
     if t in GENERIC_ONLY_RARE_TIERS:
         is_boots = str(slot) in _BOOTS_SLOTS
+        camp_sub = _parse_campaign_jewel_tier(tier)
+        inferred_stage_num = stage_num
+        if inferred_stage_num is None and camp_sub is not None and camp_sub.startswith("act"):
+            inferred_stage_num = int(camp_sub[3:])
+        if is_weapon:
+            attrs_allowed = False
+        elif allow_generic_attrs is not None:
+            attrs_allowed = bool(allow_generic_attrs)
+        elif inferred_stage_num is not None:
+            bud = stage_generic_rare_attr_budget(inferred_stage_num, t)
+            attrs_allowed = bud is None or bud > 0
+        else:
+            # Unqualified generic tier call (no stage_num/allow_generic_attrs): permit pure single/all-attr
+            # suffixes on non-weapons; exact per-stage 0/0/15/25/35/45/55/65 caps are enforced when stage_num
+            # is supplied and in unified audit/catalog/optimizer.
+            attrs_allowed = t in ("campaign", "early", "mid")
         for raw_ln in explicit_lines:
             for sub_ln in str(raw_ln).splitlines():
                 ln = sub_ln.strip()
                 if not ln:
+                    continue
+                is_pure_attr = _EXPLICIT_ATTR_LINE_RE.match(ln) is not None
+                if attrs_allowed and is_pure_attr:
                     continue
                 matched_forbidden = False
                 for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:

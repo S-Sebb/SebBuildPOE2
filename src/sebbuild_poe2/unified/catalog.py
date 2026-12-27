@@ -3043,10 +3043,15 @@ def _pick_legal_affix(
     allow_prefix: bool = True,
     allow_suffix: bool = True,
     min_affix_tier: int = 1,
+    max_attr_cost: int | None = None,
+    attr_cost_mult: int = 1,
 ) -> tuple[str, tuple[float, ...], str, int, tuple[tuple[float, float], ...]] | None:
     """Pick the highest legal PoE2DB affix matching ``regex``.
 
     Returns ``(name, vals, gen, actual_tier, ranges)``.
+    When ``max_attr_cost`` is set, selects the highest legal tier whose attribute cost
+    (``val * attr_cost_mult``) fits ``<= max_attr_cost`` while staying within ``[lo, hi]`` and the
+    tier roll cap.
     """
     candidates = _candidate_affixes(
         table_name,
@@ -3057,34 +3062,37 @@ def _pick_legal_affix(
         bool(allow_prefix),
         bool(allow_suffix),
     )
-    picked: tuple[str, str, int, tuple[str, ...], str] | None = None
-    for cand in candidates:
-        _mname, _gen, _atier, fams, _raw_html = cand
-        if set(fams) & used_families:
-            continue
-        picked = cand
-        break
-    if picked is None:
-        return None
-    best_name, best_gen, best_atier, best_fams, raw_html = picked
-    ranges = _cached_mod_ranges(raw_html)
     cap = rp.RARE_ROLL_POSITION_CAP.get(tier)
     frac = 0.75 if cap is None else min(0.50, cap) if tier == "campaign" else cap
-    vals: list[float] = []
-    for lo, hi in ranges:
-        raw_v = lo + (hi - lo) * frac
-        if float(lo).is_integer() and float(hi).is_integer():
-            vals.append(float(int(raw_v + 1e-9)))
-        else:
-            vals.append(round(raw_v, 2))
-    clamped = rp.clamp_rare_affix_values(raw_html, vals, tier)
-    # Preserve integer formatting for integer-range PoE2DB affixes so strict mod parser matches
-    norm_clamped = tuple(
-        round(v) if (float(lo).is_integer() and float(hi).is_integer()) else v
-        for v, (lo, hi) in zip(clamped, ranges, strict=True)
-    )
-    used_families.update(best_fams)
-    return (best_name, norm_clamped, best_gen, best_atier, ranges)
+    for cand in candidates:
+        best_name, best_gen, best_atier, best_fams, raw_html = cand
+        if set(best_fams) & used_families:
+            continue
+        ranges = _cached_mod_ranges(raw_html)
+        vals: list[float] = []
+        for lo, hi in ranges:
+            raw_v = lo + (hi - lo) * frac
+            if float(lo).is_integer() and float(hi).is_integer():
+                vals.append(float(int(raw_v + 1e-9)))
+            else:
+                vals.append(round(raw_v, 2))
+        clamped = rp.clamp_rare_affix_values(raw_html, vals, tier)
+        norm_list = [
+            round(v) if (float(lo).is_integer() and float(hi).is_integer()) else v
+            for v, (lo, hi) in zip(clamped, ranges, strict=True)
+        ]
+        if max_attr_cost is not None and norm_list and ranges:
+            mult = max(1, int(attr_cost_mult))
+            lo0 = ranges[0][0]
+            v0 = float(norm_list[0])
+            if round(v0) * mult > max_attr_cost:
+                max_v_fit = int(max_attr_cost // mult)
+                if max_v_fit < math.ceil(lo0 - 1e-9):
+                    continue
+                norm_list[0] = max_v_fit if float(lo0).is_integer() else float(max_v_fit)
+        used_families.update(best_fams)
+        return (best_name, tuple(norm_list), best_gen, best_atier, ranges)
+    return None
 
 
 _RE_INC_PHYS = re.compile(r"^\(\d+[-–—]\d+\)% increased Physical Damage$", re.IGNORECASE)
@@ -3192,6 +3200,7 @@ def _build_stage_rare_item_cached(
     weapon_style: str,
     ci_es_mode: bool,
     es_hybrid_mode: bool,
+    max_attr_suffix_points: int | None = None,
 ) -> im.LiteralItem:
     bdef = get_base_def(base_name)
     if bdef.req_lv > stage.ilvl_cap:
@@ -3226,15 +3235,14 @@ def _build_stage_rare_item_cached(
     if is_weapon:
         if is_endgame_off:
             if style == "ele_as_crit":
-                # Secure +Melee, top flat ele, local Crit AND Attack Speed within Late's 5-mod cap (2P/3S),
-                # and all 3 flat ele + Melee + Crit + AS on 6-mod Chase (3P/3S).
+                # 3P/2S on Late (all 3 flat ele + Melee + Attack Speed) and 3P/3S on Chase (+ local Crit).
                 patterns: list[re.Pattern[str]] = [
                     _RE_MELEE_SKILLS,
                     _RE_FLAT_LIGHT,
-                    _RE_WEAP_CRIT,
-                    _RE_WEAP_AS,
                     _RE_FLAT_FIRE,
                     _RE_FLAT_COLD,
+                    _RE_WEAP_AS,
+                    _RE_WEAP_CRIT,
                     _RE_WEAP_CRIT_DMG,
                 ]
             elif is_tri_ele:
@@ -3287,12 +3295,41 @@ def _build_stage_rare_item_cached(
         else:
             patterns = [_RE_INC_PHYS, _RE_FLAT_PHYS, _RE_FLAT_ELE]
     elif not is_endgame_off:
+        stage_attr_bud = rp.stage_generic_rare_attr_budget(stage.stage_num, tier)
+        eff_attr_cap: int | None = None
+        if stage_attr_bud is not None and stage_attr_bud > 0:
+            eff_attr_cap = (
+                stage_attr_bud
+                if max_attr_suffix_points is None
+                else max(0, min(stage_attr_bud, int(max_attr_suffix_points)))
+            )
+        attr_req_tags = (
+            list(dict.fromkeys(t for t in suffix_tags_t if t in ("str", "dex", "int", "all_attr")))
+            if (eff_attr_cap is not None and eff_attr_cap > 0)
+            else []
+        )
+        attr_pats = [_SUFFIX_TAG_REGEX[t] for t in attr_req_tags]
         patterns = []
         if slot_norm == "Boots":
             patterns.append(_RE_BOOTS_MS)
-        if use_hybrid_es:
-            patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
-        patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+        if attr_pats:
+            # Reserve room for requested attribute suffix(es) within max_mods=3 while keeping core survival prefixes.
+            if slot_norm == "Boots":
+                if len(attr_pats) == 1:
+                    patterns.extend([_RE_LIFE, *attr_pats, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                else:
+                    patterns.extend([*attr_pats[:2], _RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+            else:
+                if use_hybrid_es:
+                    patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
+                if len(attr_pats) == 1:
+                    patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, *attr_pats, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+                else:
+                    patterns.extend([_RE_LIFE, *attr_pats[:2], _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
+        else:
+            if use_hybrid_es:
+                patterns.append(_RE_LOCAL_DEF_HYBRID_LIFE)
+            patterns.extend([_RE_LIFE, _RE_LOCAL_DEF_INC, _RE_LOCAL_DEF_FLAT, _RE_MANA])
     else:
         # Late & Chase real endgame rare affix profiles (100% Priority-1 PoE2DB mods_json + roll_policy legal!)
         req_sufs = [_SUFFIX_TAG_REGEX[t] for t in suffix_tags_t if t in _SUFFIX_TAG_REGEX]
@@ -3366,9 +3403,21 @@ def _build_stage_rare_item_cached(
         max_p_allowed = max(1, min(3, max_mods - reserved_s))
     else:
         max_p_allowed = min(3, max_mods)
+    rem_generic_attr_cap: int | None = None
+    if not is_weapon and not is_endgame_off:
+        _sab = rp.stage_generic_rare_attr_budget(stage.stage_num, tier)
+        if _sab is not None and _sab > 0:
+            rem_generic_attr_cap = (
+                _sab if max_attr_suffix_points is None else max(0, min(_sab, int(max_attr_suffix_points)))
+            )
+    _ATTR_PATS = (_RE_ATTR_STR, _RE_ATTR_DEX, _RE_ATTR_INT, _RE_ATTR_ALL)
+
     for pat in patterns:
         if len(affixes) >= max_mods:
             break
+        is_attr_pat = pat in _ATTR_PATS
+        if is_attr_pat and not is_endgame_off and (rem_generic_attr_cap is None or rem_generic_attr_cap <= 0):
+            continue
         # Compute exact minimum affix tier allowed for this next affix!
         if tier == "campaign" or n_t1 < max_t1:
             req_min_tier = 1
@@ -3377,6 +3426,7 @@ def _build_stage_rare_item_cached(
         else:
             req_min_tier = 3
 
+        attr_mult = 3 if pat is _RE_ATTR_ALL else 1
         picked = _pick_legal_affix(
             table_name,
             max_ilvl=stage.ilvl_cap,
@@ -3386,6 +3436,8 @@ def _build_stage_rare_item_cached(
             allow_prefix=(p_cnt < max_p_allowed),
             allow_suffix=(s_cnt < 3),
             min_affix_tier=req_min_tier,
+            max_attr_cost=(rem_generic_attr_cap if (is_attr_pat and not is_endgame_off) else None),
+            attr_cost_mult=attr_mult,
         )
         if picked is not None:
             mname, vals, gen, actual_tier, ranges = picked
@@ -3393,6 +3445,8 @@ def _build_stage_rare_item_cached(
             affixes.append(aff)
             if ranges and len(ranges) == len(aff.values):
                 affix_ranges_and_values.append((mname, ranges, tuple(aff.values)))
+            if is_attr_pat and not is_endgame_off and rem_generic_attr_cap is not None and aff.values:
+                rem_generic_attr_cap = max(0, rem_generic_attr_cap - round(float(aff.values[0])) * attr_mult)
             if gen == "P":
                 p_cnt += 1
             else:
@@ -3433,6 +3487,7 @@ def _build_stage_rare_item_cached(
         affix_mod_count=len(item.affixes),
         affix_ranges_and_values=affix_ranges_and_values,
         fail_closed_missing_ranges=True,
+        stage_num=stage.stage_num,
     )
     if errs:
         raise ValueError(f"Generated rare failed roll_policy ({stage.name} {slot}): {errs}")
@@ -3454,12 +3509,14 @@ def build_stage_rare_item(
     weapon_style: str = "phys_crit",
     ci_es_mode: bool = False,
     es_hybrid_mode: bool = False,
+    max_attr_suffix_points: int | None = None,
 ) -> im.LiteralItem:
     """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
 
     Strictly tracks actual T1 and T2 counts so Campaign, Early, Mid, Late, AND Chase all satisfy
     ``RARE_MAX_T1`` / ``RARE_MAX_T2`` / ``RARE_MAX_MODS`` / ``3P/3S`` / ``ilvl_cap`` without mutating ``im.BASES``.
-    Campaign/Early/Mid strictly emit generic survival rares; Late/Chase unlock full PoE2DB endgame offensive affixes.
+    Campaign/Early/Mid strictly emit generic survival rares (with gradual Act 3..Mid attribute suffix budget
+    on non-weapons); Late/Chase unlock full PoE2DB endgame offensive affixes.
     """
     return _clone_literal_item(
         _build_stage_rare_item_cached(
@@ -3476,6 +3533,7 @@ def build_stage_rare_item(
             str(weapon_style),
             bool(ci_es_mode),
             bool(es_hybrid_mode),
+            None if max_attr_suffix_points is None else int(max_attr_suffix_points),
         )
     )
 

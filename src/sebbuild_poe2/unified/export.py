@@ -541,6 +541,8 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Soul Meridian": "靈魂經脈",
     "The Soul Meridian": "靈魂經脈",
     "Cooked": "熟透",
+    "Careful Consideration": "小心翼翼",
+    "Staggering Wounds": "撼敵創傷",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -760,6 +762,11 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Armour and Energy Shield$", r"護甲與能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased Evasion and Energy Shield$", r"閃避與能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased Attack Speed$", r"攻擊速度提高 \1%"),
+        (
+            r"^([0-9.]+)% increased Attack Speed while a Rare or Unique enemy is in your Presence$",
+            r"存在範圍內有稀有或傳奇敵人時，增加 \1% 攻擊速度",
+        ),
+        (r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", r"召喚物增加 \1% 攻擊和施法速度"),
         (r"^([0-9.]+)% increased Skill Speed$", r"技能速度提高 \1%"),
         (r"^([0-9.]+)% increased Movement Speed$", r"移動速度提高 \1%"),
         (r"^([0-9.]+)% increased Cooldown Recovery Rate$", r"冷卻時間恢復率提高 \1%"),
@@ -1024,6 +1031,13 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         return f"來自已裝備身體護甲的{stat_zh}增加 {m.group(1)}%"
     if m := re.match(r"^([0-9.]+)% increased Life Regeneration rate$", s):
         return f"增加 {m.group(1)}% 生命回復率"
+    if m := re.match(
+        r"^([0-9.]+)% increased Attack Speed while a Rare or Unique enemy is in your Presence$",
+        s,
+    ):
+        return f"存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
+    if m := re.match(r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", s):
+        return f"召喚物增加 {m.group(1)}% 攻擊和施法速度"
     mod_tr = _loc_mod_line(s, locale)
     if mod_tr != s:
         return mod_tr
@@ -1319,6 +1333,36 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
 # ===========================================================================
 
 
+def _rare_explicit_attr_totals(items: Mapping[str, im.LiteralItem]) -> tuple[int, int, int]:
+    """Sum explicit +Strength/+Dexterity/+Intelligence/+all Attributes lines across Rare items."""
+    import re
+
+    pat = re.compile(r"^\+(\d+) to (Strength|Dexterity|Intelligence|all Attributes)$")
+    s_tot = 0
+    d_tot = 0
+    i_tot = 0
+    for it in items.values():
+        if it.rarity != "Rare":
+            continue
+        for ln in it.all_explicit_lines():
+            m = pat.match(ln.strip())
+            if not m:
+                continue
+            val = int(m.group(1))
+            kind = m.group(2)
+            if kind == "Strength":
+                s_tot += val
+            elif kind == "Dexterity":
+                d_tot += val
+            elif kind == "Intelligence":
+                i_tot += val
+            else:
+                s_tot += val
+                d_tot += val
+                i_tot += val
+    return (s_tot, d_tot, i_tot)
+
+
 def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> str:
     """Generate concise (<= 8 lines) 100% state-derived `.build` description with zero drift."""
     st = sr.state
@@ -1477,9 +1521,15 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if st.stage.require_ele_res_cap
             else "（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）"
         )
+        attr_note_zh = ""
+        if not st.stage.require_ele_res_cap and st.stage.stage_num >= 3:
+            rs, rd, ri = _rare_explicit_attr_totals(st.items)
+            if rs + rd + ri > 0:
+                parts_zh = [lbl for val, lbl in ((rs, f"力 +{rs}"), (rd, f"敏 +{rd}"), (ri, f"智 +{ri}")) if val > 0]
+                attr_note_zh = f"｜裝備屬性詞綴需求：{'／'.join(parts_zh)}"
         lines.append(
             f"<rgb(200, 220, 255)>{{屬性與抗性：}}力 {ws1.strength}／敏 {ws1.dexterity}／智 {ws1.intelligence}｜"
-            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{res_note_zh}"
+            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{res_note_zh}{attr_note_zh}"
         )
     else:
         sep = ", "
@@ -1541,9 +1591,15 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if st.stage.require_ele_res_cap
             else " (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)"
         )
+        attr_note_en = ""
+        if not st.stage.require_ele_res_cap and st.stage.stage_num >= 3:
+            rs, rd, ri = _rare_explicit_attr_totals(st.items)
+            if rs + rd + ri > 0:
+                parts_en = [lbl for val, lbl in ((rs, f"+{rs} STR"), (rd, f"+{rd} DEX"), (ri, f"+{ri} INT")) if val > 0]
+                attr_note_en = f" | Gear suffix attrs: {' / '.join(parts_en)}"
         lines.append(
             f"<rgb(200, 220, 255)>{{Stats & Res:}} {ws1.strength} STR / {ws1.dexterity} DEX / {ws1.intelligence} INT | "
-            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{res_note_en}"
+            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{res_note_en}{attr_note_en}"
         )
 
     return "\n".join(lines[:8])

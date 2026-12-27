@@ -1623,6 +1623,148 @@ def _fit_gem_levels_to_attrs(
     return out
 
 
+_GENERIC_ATTR_REPAIR_SLOTS: tuple[str, ...] = (
+    "Ring2",
+    "Ring1",
+    "Amulet1",
+    "Belt1",
+    "Gloves1",
+    "Helm1",
+    "Boots1",
+)
+
+
+def _stage_used_rare_attr_points(items: Mapping[str, im.LiteralItem]) -> int:
+    """Total explicit rare attribute suffix points currently used across all non-jewel Rare items."""
+    tot = 0
+    for sl, it in items.items():
+        if it.rarity != "Rare" or str(sl).startswith("Jewel"):
+            continue
+        tot += rp.count_rare_explicit_attr_points(it.all_explicit_lines())[3]
+    return tot
+
+
+def _slot_rare_attr_points(it: im.LiteralItem | None) -> int:
+    if it is None or it.rarity != "Rare":
+        return 0
+    return rp.count_rare_explicit_attr_points(it.all_explicit_lines())[3]
+
+
+def _allocate_generic_rare_attr_suffixes(
+    state: sim.BuildState,
+    *,
+    chosen_arch: str,
+    target_attrs: tuple[int, int, int],
+    cur_attrs: tuple[int, int, int],
+    allow_multi_slot: bool = True,
+) -> sim.BuildState | None:
+    """Add Priority-1 attribute suffix(es) on non-weapon rare slots within stages 3..8 budget (15..65 pts).
+
+    Strictly enforces ``total_rare_attr_pts <= rp.stage_generic_rare_attr_budget(stage_num, tier)``,
+    never touches weapons, and returns ``None`` on Act 1..2 (budget 0) or Late/Chase (uncapped).
+    """
+    stage = state.stage
+    budget = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    if budget is None or budget <= 0:
+        return None
+    tgt_s, tgt_d, tgt_i = int(target_attrs[0]), int(target_attrs[1]), int(target_attrs[2])
+    cur_s, cur_d, cur_i = int(cur_attrs[0]), int(cur_attrs[1]), int(cur_attrs[2])
+    items = dict(state.items)
+    changed = False
+    max_rounds = len(_GENERIC_ATTR_REPAIR_SLOTS) if allow_multi_slot else 1
+
+    for _ in range(max_rounds):
+        ds = max(0, tgt_s - cur_s)
+        dd = max(0, tgt_d - cur_d)
+        di = max(0, tgt_i - cur_i)
+        if ds == 0 and dd == 0 and di == 0:
+            break
+        used_total = _stage_used_rare_attr_points(items)
+        ranked = [
+            (tag, df) for tag, df in sorted((("str", ds), ("dex", dd), ("int", di)), key=lambda kv: -kv[1]) if df > 0
+        ]
+        need_tags = [t for t, _ in ranked]
+        best_move: tuple[tuple[int, int, int], str, im.LiteralItem, tuple[int, int, int]] | None = None
+
+        for sl_rank, sl in enumerate(_GENERIC_ATTR_REPAIR_SLOTS):
+            cur_it = items.get(sl)
+            if cur_it is None or cur_it.rarity != "Rare":
+                continue
+            old_s, old_d, old_i, old_tot = rp.count_rare_explicit_attr_points(cur_it.all_explicit_lines())
+            slot_cap = max(0, budget - (used_total - old_tot))
+            if slot_cap <= 0:
+                continue
+            existing_tags = [t for t, v in (("str", old_s), ("dex", old_d), ("int", old_i)) if v > 0]
+            tag_combos: list[tuple[str, ...]] = []
+            # Single top-deficit tag (or combined with existing tag on this slot)
+            t0 = need_tags[0]
+            tag_combos.append(tuple(dict.fromkeys([t0, *existing_tags]))[:2])
+            if len(need_tags) >= 2:
+                tag_combos.append(tuple(dict.fromkeys([need_tags[0], need_tags[1], *existing_tags]))[:2])
+                tag_combos.append(("all_attr",))
+            if len(need_tags) >= 3:
+                tag_combos.append(("all_attr", t0))
+            tag_combos = list(dict.fromkeys(c for c in tag_combos if c))
+
+            for tags_try in tag_combos:
+                # Tight cap matching remaining need first, with slack fallback if lowest legal tier is slightly above need.
+                if "all_attr" in tags_try:
+                    des_pts = old_tot + max(ds, dd, di) * 3
+                else:
+                    des_pts = old_tot + sum(ds if t == "str" else (dd if t == "dex" else di) for t in tags_try)
+                caps_try: list[int] = [min(slot_cap, max(1, des_pts))]
+                if caps_try[0] < slot_cap:
+                    caps_try.append(min(slot_cap, des_pts + 10))
+                for eff_cap in dict.fromkeys(caps_try):
+                    try:
+                        cand_it = _build_stage_rare_item(
+                            sl,
+                            cur_it.base_name,
+                            stage,
+                            chosen_arch,
+                            augments=cur_it.augments,
+                            suffix_tags=tags_try,
+                            anoint_node=cur_it.anoint_node if sl == "Amulet1" else None,
+                            anoint_name=cur_it.anoint_name if sl == "Amulet1" else None,
+                            max_attr_suffix_points=eff_cap,
+                        )
+                    except (ValueError, KeyError):
+                        continue
+                    ns, nd, ni, ntot = rp.count_rare_explicit_attr_points(cand_it.all_explicit_lines())
+                    if (used_total - old_tot + ntot) > budget:
+                        continue
+                    gs, gd, gi = ns - old_s, nd - old_d, ni - old_i
+                    # Useful reduction in positive deficits (penalize regressing any other needed stat).
+                    red = (
+                        (min(ds, gs) if gs >= 0 else gs)
+                        + (min(dd, gd) if gd >= 0 else gd)
+                        + (min(di, gi) if gi >= 0 else gi)
+                    )
+                    if red <= 0:
+                        continue
+                    score_key = (red, -(ntot - old_tot), -sl_rank)
+                    if best_move is None or score_key > best_move[0]:
+                        best_move = (score_key, sl, cand_it, (gs, gd, gi))
+                    break
+
+        if best_move is None:
+            break
+        _, win_sl, win_it, (gs, gd, gi) = best_move
+        items[win_sl] = win_it
+        cur_s += gs
+        cur_d += gd
+        cur_i += gi
+        changed = True
+
+    if not changed:
+        return None
+    if _stage_used_rare_attr_points(items) > budget:
+        return None
+    out = copy.copy(state)
+    out.items = items
+    return out
+
+
 def _restore_gem_levels(
     state: sim.BuildState,
     res: sim.SimResult,
@@ -1639,6 +1781,7 @@ def _restore_gem_levels(
         range(len(state.skills)),
         key=lambda i: (0 if state.skills[i].role in ("boss", "clear") else 1, i),
     )
+    target_keys = [(state.skills[i].name, state.skills[i].role) for i in order]
     cur_st, cur_res = state, res
 
     def _infer_arch_and_wstyle(st: sim.BuildState) -> tuple[str, str]:
@@ -1694,8 +1837,14 @@ def _restore_gem_levels(
             return None
         return cand_tm, sim.evaluate_build_state(cand_tm)
 
-    for idx in order:
-        eq = cur_st.skills[idx]
+    for sk_name, sk_role in target_keys:
+        live_idx = next(
+            (i for i, s_eq in enumerate(cur_st.skills) if s_eq.name == sk_name and s_eq.role == sk_role),
+            None,
+        )
+        if live_idx is None:
+            continue
+        eq = cur_st.skills[live_idx]
         if not eq.enabled:
             continue
         cs, cd, ci = _min_ws_attrs(cur_res)
@@ -1716,7 +1865,7 @@ def _restore_gem_levels(
 
         def _try(
             lv_t: int,
-            _idx: int = idx,
+            _idx: int = live_idx,
             _eq: sim.EquippedSkill = eq,
             _st: sim.BuildState = cur_st,
         ) -> tuple[sim.BuildState, sim.SimResult]:
@@ -1740,7 +1889,7 @@ def _restore_gem_levels(
 
         def _try_co_adjust(
             lv_t: int,
-            _idx: int = idx,
+            _idx: int = live_idx,
             _eq: sim.EquippedSkill = eq,
             _st: sim.BuildState = cur_st,
             _base_res: sim.SimResult = cur_res,
@@ -1847,6 +1996,52 @@ def _restore_gem_levels(
                         cand, r_c = best_at
                         if _ok_better(r_c, _base_res, lv_t, _eq):
                             return cand, r_c
+
+            # (a3) On Act 3..Mid (stages 3..8), use gradual rare attribute suffix budget (15..65 pts)
+            # on non-weapon rare slots so higher primary gem levels unlock legally within budget.
+            elif (rp.stage_generic_rare_attr_budget(cand.stage.stage_num, cand.stage.tier) or 0) > 0 and any(
+                "attributes (" in v for v in r_c.violations
+            ):
+                rs_a, rd_a, ri_a = _calc_required_attrs(cand)
+                cs_a, cd_a, ci_a = _min_ws_attrs(r_c)
+                arch_a, _ = _infer_arch_and_wstyle(cand)
+                buf_a = _attr_margin_buffer(cand.stage)
+                best_gen_at: tuple[sim.BuildState, sim.SimResult] | None = None
+                for tgt_a in ((rs_a + buf_a, rd_a + buf_a, ri_a + buf_a), (rs_a + 1, rd_a + 1, ri_a + 1)):
+                    c_at = _allocate_generic_rare_attr_suffixes(
+                        cand,
+                        chosen_arch=arch_a,
+                        target_attrs=tgt_a,
+                        cur_attrs=(cs_a, cd_a, ci_a),
+                    )
+                    if c_at is None:
+                        continue
+                    r_dir = sim.evaluate_build_state(c_at)
+                    cand_pair: tuple[sim.BuildState, sim.SimResult] = (c_at, r_dir)
+                    tm_at = _replan_tm_respecting_respec(c_at)
+                    if tm_at is not None and (
+                        (tm_at[1].legal and not r_dir.legal)
+                        or (
+                            tm_at[1].legal == r_dir.legal
+                            and not any("attributes (" in v for v in tm_at[1].violations)
+                            and (
+                                any("attributes (" in v for v in r_dir.violations)
+                                or _is_strictly_better(tm_at[1], r_dir, tol=1e-7, min_fun=min_fun)
+                            )
+                        )
+                    ):
+                        cand_pair = tm_at
+                    c_pick, r_pick = cand_pair
+                    if any("attributes (" in v for v in r_pick.violations):
+                        continue
+                    if best_gen_at is None or _is_strictly_better(r_pick, best_gen_at[1], tol=1e-7, min_fun=min_fun):
+                        best_gen_at = (c_pick, r_pick)
+                    if r_pick.legal and not _has_zero_attr_margin(c_pick, r_pick):
+                        break
+                if best_gen_at is not None:
+                    cand, r_c = best_gen_at
+                    if _ok_better(r_c, _base_res, lv_t, _eq):
+                        return cand, r_c
 
             # (b) If mana unsustainable persists, co-adjust campaign mana choices, Sap of Nightmares (25781),
             # and/or Mana Remnants (when spirit permits).
@@ -2045,9 +2240,13 @@ def _restore_gem_levels(
             mid = (lo + hi) // 2
             m_st, m_res = _try_co_adjust(mid)
             if m_res.legal:
-                if _ok_better(m_res, cur_res, mid):
+                if _ok_better(m_res, cur_res, mid) and (
+                    best_lv_res is None or _is_strictly_better(m_res, best_lv_res, tol=1e-7, min_fun=min_fun)
+                ):
                     best_lv_st, best_lv_res = m_st, m_res
-                lo = mid + 1
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
             else:
                 hi = mid - 1
         if best_lv_st is not None and best_lv_res is not None:
@@ -3310,6 +3509,12 @@ def _optimize_gear_beam(
 
     is_full = config.mode == "full"
     sat_attrs = _satisfiable_attr_budget(state)
+    _gen_attr_bud = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) or 0
+    eff_sat_attrs = (
+        (sat_attrs[0] + _gen_attr_bud, sat_attrs[1] + _gen_attr_bud, sat_attrs[2] + _gen_attr_bud)
+        if _gen_attr_bud > 0
+        else sat_attrs
+    )
     cur_w = state.items.get("Weapon1")
     cur_wb = cur_w.base_name if (cur_w is not None and cur_w.rarity == "Rare") else None
     cur_oh = state.items.get("Offhand1")
@@ -3317,14 +3522,14 @@ def _optimize_gear_beam(
     w_limit = 12 if is_full else 3
     cand_wbs = _rank_weapon_bases(
         weap_bases,
-        fit_attrs=sat_attrs,
+        fit_attrs=eff_sat_attrs,
         limit=w_limit,
         required_bases=[b for b in (cur_wb,) if b],
     )
     # Dual-wield offhand rare base combinations (same base or alternate legal one-hand base).
     onehand_wbs = [
         b
-        for b in _rank_weapon_bases(weap_bases, fit_attrs=sat_attrs, limit=max(4, w_limit))
+        for b in _rank_weapon_bases(weap_bases, fit_attrs=eff_sat_attrs, limit=max(4, w_limit))
         if b.item_class not in _TWO_HAND_CLASSES
     ]
     oh_limit = 4 if is_full else 1
@@ -3531,7 +3736,7 @@ def _optimize_gear_beam(
                 "anoint_name": am_nm,
                 "rune_profile": str(cfg_d.get("rune_profile") or "balanced"),
                 "ws3_offhand": cfg_d.get("ws3_offhand"),
-                "max_attrs": sat_attrs if stage.tier in rp.GENERIC_ONLY_RARE_TIERS else None,
+                "max_attrs": eff_sat_attrs if stage.tier in rp.GENERIC_ONLY_RARE_TIERS else None,
                 "weapon_style": w_style,
                 "ci_es_mode": ci_es_mode,
                 "es_hybrid_mode": es_hyb,
@@ -3605,6 +3810,43 @@ def _optimize_gear_beam(
                             cand, rc = cand_at, rc_at
                         if not any("attributes (" in v for v in rc.violations):
                             break
+            elif _gen_attr_bud > 0 and any("attributes (" in v for v in rc.violations):
+                rs_a, rd_a, ri_a = _calc_required_attrs(cand)
+                cs_a, cd_a, ci_a = _min_ws_attrs(rc)
+                buf_g = _attr_margin_buffer(stage)
+                for tgt_g in ((rs_a + buf_g, rd_a + buf_g, ri_a + buf_g), (rs_a + 1, rd_a + 1, ri_a + 1)):
+                    cand_at = _allocate_generic_rare_attr_suffixes(
+                        cand,
+                        chosen_arch=arch,
+                        target_attrs=tgt_g,
+                        cur_attrs=(cs_a, cd_a, ci_a),
+                    )
+                    if cand_at is None:
+                        continue
+                    rc_dir = sim.evaluate_build_state(cand_at)
+                    cand_tm = copy.copy(cand_at)
+                    cand_tm.travel_map = _plan_travel_map_for_state(
+                        cand_tm,
+                        prev_travel_map=prev_travel_map,
+                        lock_prev_travel=(stage.max_respec_from_prev == 0),
+                        max_travel_flips=max_flips,
+                        attr_safety_margin=config.attr_safety_margin,
+                    )
+                    rc_tm = sim.evaluate_build_state(cand_tm)
+                    if (rc_tm.legal and not rc_dir.legal) or (
+                        rc_tm.legal == rc_dir.legal
+                        and (
+                            len(rc_tm.violations) < len(rc_dir.violations)
+                            or (len(rc_tm.violations) == len(rc_dir.violations) and rc_tm.objective > rc_dir.objective)
+                        )
+                    ):
+                        cand_at, rc_at = cand_tm, rc_tm
+                    else:
+                        rc_at = rc_dir
+                    if rc_at.legal or len(rc_at.violations) < len(rc.violations):
+                        cand, rc = cand_at, rc_at
+                    if not any("attributes (" in v for v in rc.violations):
+                        break
             if any("attributes (" in v for v in rc.violations):
                 cs, cd, ci = _min_ws_attrs(rc)
                 cf = _fit_gem_levels_to_attrs(cand, cur_s=cs, cur_d=cd, cur_i=ci)
@@ -6906,6 +7148,135 @@ def _apply_passive_swap_lbl(
     return _sorted_nodes(ss), _sorted_nodes(s1), _sorted_nodes(s2)
 
 
+_CAMPAIGN_CHOICE_KEYS: tuple[str, ...] = (
+    "clan_relic",
+    "venom_draught",
+    "karui_lesson",
+    "tattoo_ngamahu",
+    "tattoo_tasalio",
+    "tattoo_tawhoa",
+    "goddess_of_justice",
+)
+
+
+def _optimize_campaign_choices(
+    state: sim.BuildState,
+    cur_res: sim.SimResult,
+    *,
+    prev_result: UnifiedStageResult | None = None,
+    attr_safety_margin: int = 10,
+    min_fun: int = 0,
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Fast coordinate + joint-tattoo search over all unlocked PoE2 1.0 campaign bonuses."""
+    stage = state.stage
+    act_num = stage.act_num
+    if act_num == 1:
+        return state, cur_res
+
+    best_st, best_res = state, cur_res
+    prev_tm = prev_result.state.travel_map if prev_result else None
+    lock_prev = bool(prev_result and stage.max_respec_from_prev == 0)
+
+    def _eval_cc(
+        cand_cc: mech.CampaignChoices, *, replan_tm: bool = False
+    ) -> tuple[sim.BuildState, sim.SimResult] | None:
+        if cand_cc == best_st.campaign_choices:
+            return None
+        cand = copy.copy(best_st)
+        cand.campaign_choices = cand_cc
+        if replan_tm:
+            mf = _remaining_travel_flips(prev_result, cand)
+            cand_tm = copy.copy(cand)
+            cand_tm.travel_map = _plan_travel_map_for_state(
+                cand_tm,
+                prev_travel_map=prev_tm,
+                lock_prev_travel=lock_prev or (mf == 0),
+                max_travel_flips=mf,
+                attr_safety_margin=attr_safety_margin,
+                use_progression_planner=(mf is None),
+            )
+            if (
+                prev_result is None
+                or stage.max_respec_from_prev is None
+                or _total_stage_respec(prev_result.state, cand_tm) <= int(stage.max_respec_from_prev)
+            ):
+                cand = cand_tm
+        r_c = sim.evaluate_build_state(cand)
+        if (
+            replan_tm
+            and r_c.legal
+            and any(
+                eq.enabled
+                and eq.role in ("boss", "clear")
+                and eq.gem_lv < _max_gem_lv_for_stage(eq.name, stage.char_lv, allow_corrupt_21=(stage.tier == "chase"))
+                for eq in cand.skills
+            )
+        ):
+            g_st, g_res = _restore_gem_levels(
+                cand,
+                r_c,
+                min_fun=min_fun,
+                prev_result=prev_result,
+                attr_safety_margin=attr_safety_margin,
+            )
+            if _is_strictly_better(g_res, r_c, tol=1e-7, min_fun=min_fun):
+                cand, r_c = g_st, g_res
+        return cand, r_c
+
+    def _accept(r_c: sim.SimResult) -> bool:
+        if best_res.legal and not r_c.legal:
+            return False
+        if not best_res.legal and r_c.legal:
+            return True
+        return _is_strictly_better(r_c, best_res, tol=1e-7, min_fun=min_fun)
+
+    non_tattoo: list[tuple[str, tuple[str, ...]]] = []
+    if act_num is None or act_num >= 2:
+        non_tattoo.append(("clan_relic", cc.CLAN_RELIC_OPTIONS))
+    if act_num is None or act_num >= 3:
+        non_tattoo.append(("venom_draught", cc.VENOM_DRAUGHT_OPTIONS))
+    if act_num is None or act_num >= 4:
+        non_tattoo.append(("karui_lesson", cc.KARUI_LESSON_OPTIONS))
+        non_tattoo.append(("goddess_of_justice", cc.GODDESS_OF_JUSTICE_OPTIONS))
+
+    for _ in range(2):
+        changed = False
+        for field_name, opts in non_tattoo:
+            cur_val = getattr(best_st.campaign_choices, field_name)
+            for opt_v in opts:
+                if opt_v == cur_val:
+                    continue
+                out = _eval_cc(replace(best_st.campaign_choices, **{field_name: opt_v}), replan_tm=False)
+                if out is not None and _accept(out[1]):
+                    best_st, best_res, changed = out[0], out[1], True
+                    cur_val = opt_v
+        if act_num is None or act_num >= 4:
+            base_cc = best_st.campaign_choices
+            best_t_out: tuple[sim.BuildState, sim.SimResult] | None = None
+            for ng in cc.TATTOO_NGAMAHU_OPTIONS:
+                for ts in cc.TATTOO_TASALIO_OPTIONS:
+                    for tw in cc.TATTOO_TAWHOA_OPTIONS:
+                        cand_cc = replace(
+                            base_cc,
+                            tattoo_ngamahu=ng,
+                            tattoo_tasalio=ts,
+                            tattoo_tawhoa=tw,
+                        )
+                        out = _eval_cc(cand_cc, replan_tm=True)
+                        if out is None:
+                            continue
+                        if best_t_out is None:
+                            if _accept(out[1]):
+                                best_t_out = out
+                        elif _is_strictly_better(out[1], best_t_out[1], tol=1e-7, min_fun=min_fun):
+                            best_t_out = out
+            if best_t_out is not None and _accept(best_t_out[1]):
+                best_st, best_res, changed = best_t_out[0], best_t_out[1], True
+        if not changed:
+            break
+    return best_st, best_res
+
+
 def _polish_and_certify_stage(
     state: sim.BuildState,
     graph: tg.TreeGraph,
@@ -6967,6 +7338,22 @@ def _polish_and_certify_stage(
             list(cc.VENOM_DRAUGHT_OPTIONS),
         )
     if stage.act_num is None or stage.act_num >= 4:
+        disc_ch["karui_lesson"], disc_dom["karui_lesson"] = (
+            state.campaign_choices.karui_lesson,
+            list(cc.KARUI_LESSON_OPTIONS),
+        )
+        disc_ch["tattoo_ngamahu"], disc_dom["tattoo_ngamahu"] = (
+            state.campaign_choices.tattoo_ngamahu,
+            list(cc.TATTOO_NGAMAHU_OPTIONS),
+        )
+        disc_ch["tattoo_tasalio"], disc_dom["tattoo_tasalio"] = (
+            state.campaign_choices.tattoo_tasalio,
+            list(cc.TATTOO_TASALIO_OPTIONS),
+        )
+        disc_ch["tattoo_tawhoa"], disc_dom["tattoo_tawhoa"] = (
+            state.campaign_choices.tattoo_tawhoa,
+            list(cc.TATTOO_TAWHOA_OPTIONS),
+        )
         disc_ch["goddess_of_justice"], disc_dom["goddess_of_justice"] = (
             state.campaign_choices.goddess_of_justice,
             list(cc.GODDESS_OF_JUSTICE_OPTIONS),
@@ -6981,7 +7368,10 @@ def _polish_and_certify_stage(
     min_fun = int(getattr(stage, "min_fun_criteria", 0) or 0)
     eval_cache: dict[Any, Any] = {}
     base_tm: list[dict[str, str]] = [dict(state.travel_map)]
-    base_tm_sig: list[tuple[Any, ...]] = [(state.shared_nodes, state.ws1_nodes, state.ws2_nodes, dict(bars_init))]
+    base_tm_sig: list[tuple[Any, ...]] = [
+        (frozenset(state.shared_nodes), frozenset(state.ws1_nodes), frozenset(state.ws2_nodes), dict(bars_init))
+    ]
+    base_disc: list[dict[str, Any]] = [dict(disc_ch)]
     init_res = sim.evaluate_build_state(state)
 
     def _apply(
@@ -7000,17 +7390,16 @@ def _polish_and_certify_stage(
         c.shared_nodes, c.ws1_nodes, c.ws2_nodes = tuple(sh), tuple(w1), tuple(w2)
         c.jewels = _sync_socket_jewels(c)
         if disc:
-            if "clan_relic" in disc or "venom_draught" in disc or "goddess_of_justice" in disc:
-                c.campaign_choices = replace(
-                    c.campaign_choices,
-                    clan_relic=str(disc.get("clan_relic", c.campaign_choices.clan_relic)),
-                    venom_draught=str(disc.get("venom_draught", c.campaign_choices.venom_draught)),
-                    goddess_of_justice=str(disc.get("goddess_of_justice", c.campaign_choices.goddess_of_justice)),
-                )
+            cc_upd = {k: str(disc[k]) for k in _CAMPAIGN_CHOICE_KEYS if k in disc}
+            if cc_upd:
+                c.campaign_choices = replace(c.campaign_choices, **cc_upd)
             if disc.get("ws2_mastery"):
                 c.asc_choices = {**c.asc_choices, "ws2_mastery": str(disc["ws2_mastery"])}
         c.skills = tuple(replace(eq, supports=bars.get(eq.name, eq.supports)) for eq in state.skills)
-        same_exact = (tuple(sh), tuple(w1), tuple(w2), bars) == base_tm_sig[0] and not disc and bool(base_tm[0])
+        same_disc = all(disc.get(k, disc_ch.get(k)) == base_disc[0].get(k) for k in (set(disc_ch) | set(disc)))
+        same_exact = (
+            (frozenset(sh), frozenset(w1), frozenset(w2), bars) == base_tm_sig[0] and same_disc and bool(base_tm[0])
+        )
         mf_c = _remaining_travel_flips(prev_result, c)
         c.travel_map = (
             dict(base_tm[0])
@@ -7219,7 +7608,8 @@ def _polish_and_certify_stage(
         ):
             if ct.travel_map != cur_st.travel_map:
                 base_tm[0] = dict(ct.travel_map)
-                base_tm_sig[0] = (tuple(cur_sh), tuple(cur_w1), tuple(cur_w2), dict(cur_bars))
+                base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
+                base_disc[0] = dict(disc_ch)
                 eval_cache.clear()
             cur_st, cur_res = ct, cr
         if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
@@ -7286,15 +7676,28 @@ def _polish_and_certify_stage(
                 ),
             )
 
+        cur_d = dict(disc_ch)
+
+        def _sync_base_tm() -> None:
+            base_tm[0] = dict(cur_st.travel_map)
+            base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
+            base_disc[0] = dict(cur_d)
+
+        _sync_base_tm()
+
         def _audit(
-            use_2: bool, cd: dict[str, Any] | None = None, *, no_deadline: bool = False
+            use_2: bool,
+            cd: dict[str, Any] | None = None,
+            *,
+            no_deadline: bool = False,
+            audit_discrete: bool = True,
         ) -> ep.StageOptimalityAudit:
             a_kw = {
                 **common_kw,
                 "ws1_nodes": cur_w1,
                 "ws2_nodes": cur_w2,
                 "discrete_choices": cd if (cd is not None and disc_dom) else None,
-                "discrete_domains": disc_dom if (cd is not None and disc_dom) else None,
+                "discrete_domains": disc_dom if (cd is not None and disc_dom and audit_discrete) else None,
                 "eval_batch_fn": eval_b_audit or eval_b,
                 "audit_passives": exh,
                 "audit_2swap_supports": use_2,
@@ -7310,7 +7713,8 @@ def _polish_and_certify_stage(
             for _ in range(4 if config.mode == "full" else 0):
                 if deadline is not None and time.perf_counter() >= deadline:
                     break
-                fa = _audit(False)
+                _sync_base_tm()
+                fa = _audit(False, cur_d, audit_discrete=False)
                 if not fa.improving_passive_swaps and not fa.improving_support_swaps:
                     break
                 applied, tn, ts = False, set(), set()
@@ -7318,7 +7722,7 @@ def _polish_and_certify_stage(
                     ur, vr = u.split(":")[-1], v.split(":")[-1]
                     if ur not in tn and vr not in tn:
                         nsh, nw1, nw2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, u, v)
-                        if (co := _apply(nsh, nw1, nw2, cur_bars, {})) and _is_strictly_better(
+                        if (co := _apply(nsh, nw1, nw2, cur_bars, cur_d)) and _is_strictly_better(
                             co[1], cur_res, tol=1e-7
                         ):
                             cur_sh, cur_w1, cur_w2, cur_st, cur_res, applied = nsh, nw1, nw2, co[0], co[1], True
@@ -7326,19 +7730,21 @@ def _polish_and_certify_stage(
                 for skn, ns_t, _ in fa.improving_support_swaps:
                     if (
                         skn not in ts
-                        and (co := _apply(cur_sh, cur_w1, cur_w2, nb := {**cur_bars, skn: tuple(ns_t)}, {}))
+                        and (co := _apply(cur_sh, cur_w1, cur_w2, nb := {**cur_bars, skn: tuple(ns_t)}, cur_d))
                         and _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
                     ):
                         cur_bars, cur_st, cur_res, applied = nb, co[0], co[1], True
                         ts.add(skn)
                 if not applied:
                     break
+                _sync_base_tm()
 
         _conv_fast()
-        audit, cur_d = None, dict(disc_ch)
+        audit = None
         for _ in range(4):
             if deadline is not None and audit is not None and time.perf_counter() >= deadline:
                 break
+            _sync_base_tm()
             if (audit := _audit(config.enable_2swap_supports, cur_d)).is_provably_local_optimum:
                 break
             if audit.improving_passive_swaps:
@@ -7363,6 +7769,7 @@ def _polish_and_certify_stage(
                 cur_d, cur_st, cur_res = nd, co[0], co[1]
             else:
                 break
+            _sync_base_tm()
             audit = None
             _conv_fast()
         if audit is None or not (
@@ -7370,6 +7777,7 @@ def _polish_and_certify_stage(
         ):
             if config.mode == "full":
                 for _ in range(3):
+                    _sync_base_tm()
                     audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
                     if audit.is_provably_local_optimum:
                         break
@@ -7409,10 +7817,13 @@ def _polish_and_certify_stage(
                         cur_d, cur_st, cur_res = nd, co[0], co[1]
                     else:
                         break
+                    _sync_base_tm()
                     audit = None
                 if audit is None:
+                    _sync_base_tm()
                     audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
             elif audit is None:
+                _sync_base_tm()
                 audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
         if init_res.legal and not cur_res.legal:
             return state, init_res, None
@@ -7533,11 +7944,7 @@ def _repair_stage_attributes(
         for bn in am_cands[: (6 if cfg.mode == "full" else 3)]:
             if bn == am0.base_name:
                 continue
-            s_tags = (
-                ("all_attr", "int", "dex")
-                if stage.tier in rp.GENERIC_ONLY_RARE_TIERS
-                else ("all_attr", "all_ele_res", "mana_regen")
-            )
+            s_tags = () if stage.tier in rp.GENERIC_ONLY_RARE_TIERS else ("all_attr", "all_ele_res", "mana_regen")
             tr = copy.copy(state)
             tr.items = {
                 **state.items,
@@ -7631,6 +8038,34 @@ def _repair_stage_attributes(
                     best_rr = (tr, rt)
             if best_rr is not None and _better(best_rr[0], best_rr[1], state, res):
                 state, res = best_rr
+    elif hard_needs(state, res) and (rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) or 0) > 0:
+        rs, rd, ri = _calc_required_attrs(state)
+        cs, cd, ci = _min_ws_attrs(res)
+        for tgt in ((rs + buf, rd + buf, ri + buf), (rs + 1, rd + 1, ri + 1)):
+            tr = _allocate_generic_rare_attr_suffixes(
+                state,
+                chosen_arch=chosen_arch,
+                target_attrs=tgt,
+                cur_attrs=(cs, cd, ci),
+            )
+            if tr is None:
+                continue
+            rt_dir = sim.evaluate_build_state(tr)
+            if _better(tr, rt_dir, state, res):
+                state, res = tr, rt_dir
+            tr_tm = copy.copy(tr)
+            tr_tm.travel_map = _plan_travel_map_for_state(
+                tr_tm,
+                prev_travel_map=ptm,
+                lock_prev_travel=lk or (mf == 0),
+                max_travel_flips=mf,
+                attr_safety_margin=max(buf, int(cfg.attr_safety_margin)),
+            )
+            rt_tm = sim.evaluate_build_state(tr_tm)
+            if _better(tr_tm, rt_tm, state, res):
+                state, res = tr_tm, rt_tm
+            if not hard_needs(state, res):
+                break
 
     # 3) Swap all out-of-reach rare bases together to legal lower-requirement bases (never one slot at a time).
     if hard_needs(state, res) and any("attributes (" in v for v in res.violations):
@@ -8272,6 +8707,13 @@ def optimize_stage(
         )
         state, _ = _optimize_jewels(state, cfg)
         state, _ = _optimize_anoint(state, cfg, node_stats)
+        state, _ = _optimize_campaign_choices(
+            state,
+            sim.evaluate_build_state(state),
+            prev_result=prev_result,
+            attr_safety_margin=cfg.attr_safety_margin,
+            min_fun=min_fun_stage,
+        )
         if cfg.mode == "full" and outer_i == 0:
             state, _ = _optimize_active_skills(state, cfg, prev_skills=prev_skills)
         if cfg.mode == "full" and (outer_dl is None or time.perf_counter() < outer_dl):
@@ -8399,9 +8841,16 @@ def optimize_stage(
         ci_st, _ = _optimize_secondary_skill_supports(ci_st, cfg)
         if stage.require_ele_res_cap:
             ci_st = _repair_late_resistances(ci_st, ci_arch)
-        ci_st, ci_res = _restore_gem_levels(
+        ci_st, ci_res = _optimize_campaign_choices(
             ci_st,
             sim.evaluate_build_state(ci_st),
+            prev_result=prev_result,
+            attr_safety_margin=cfg.attr_safety_margin,
+            min_fun=min_fun_stage,
+        )
+        ci_st, ci_res = _restore_gem_levels(
+            ci_st,
+            ci_res,
             min_fun=min_fun_stage,
             prev_result=prev_result,
             attr_safety_margin=cfg.attr_safety_margin,
@@ -8825,7 +9274,7 @@ def optimize_stage(
             if dp_res.legal and len(_dead_post) < len(_dead_pre):
                 state, final_res, graph, node_stats, opt_audit = dp_st, dp_res, dp_g, dp_ns, None
 
-    # Always restore gem levels unconditionally before final polish.
+    # Always restore gem levels & optimize all unlocked campaign choices unconditionally before final polish.
     _pre_gl_skills = state.skills
     state, final_res = _restore_gem_levels(
         state,
@@ -8835,6 +9284,16 @@ def optimize_stage(
         attr_safety_margin=cfg.attr_safety_margin,
     )
     if state.skills != _pre_gl_skills:
+        opt_audit = None
+    _pre_cc = state.campaign_choices
+    state, final_res = _optimize_campaign_choices(
+        state,
+        final_res,
+        prev_result=prev_result,
+        attr_safety_margin=cfg.attr_safety_margin,
+        min_fun=min_fun_stage,
+    )
+    if state.campaign_choices != _pre_cc:
         opt_audit = None
 
     if opt_audit is None and cfg.mode == "fast":

@@ -210,6 +210,7 @@ def _audit_pillar_1_legality(
                 affix_tiers=[a.affix_tier for a in it.affixes],
                 affix_mod_count=len(it.affixes),
                 affix_ranges_and_values=sim.rare_item_affix_ranges_and_values(it),
+                stage_num=stage.stage_num,
             )
             for re_msg in rp_errs:
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
@@ -254,6 +255,35 @@ def _audit_pillar_1_legality(
                             f"in {sname} (requires {min_sockets})",
                         )
                     )
+
+    # Gradual equipment-suffix attribute budget check on stages 1..8 (Act 1=0, Act 2=0, Act 3..Mid = 15..65).
+    stage_attr_budget = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    if stage_attr_budget is not None:
+        total_rare_attr_pts = 0
+        attr_by_slot: dict[str, int] = {}
+        for sl, it in st.items.items():
+            if it.rarity != "Rare" or str(sl).startswith("Jewel"):
+                continue
+            _, _, _, pts = rp.count_rare_explicit_attr_points(it.all_explicit_lines())
+            if pts > 0:
+                total_rare_attr_pts += pts
+                attr_by_slot[sl] = pts
+        if total_rare_attr_pts > stage_attr_budget:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "GENERIC_RARE_ATTR_BUDGET_EXCEEDED",
+                    f"{sname} rare explicit attribute suffixes total {total_rare_attr_pts} pts > "
+                    f"stage budget {stage_attr_budget} (slots: {attr_by_slot})",
+                    details={
+                        "total_attr_pts": total_rare_attr_pts,
+                        "stage_budget": stage_attr_budget,
+                        "by_slot": attr_by_slot,
+                    },
+                )
+            )
 
     # Rare boots must roll Movement Speed (all stages Act 1-Chase!)
     boots_it = st.items.get("Boots1")
