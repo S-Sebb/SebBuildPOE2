@@ -1238,6 +1238,7 @@ class SupportEffect:
     glory_pct_monster_power: float = 0.0
     rage_per_power: float = 0.0
     sundered_armour: bool = False
+    self_curse_on_use: bool = False
 
 
 def _gem_tier_from_meta(name: str, fallback: int | None) -> int | None:
@@ -1505,6 +1506,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Overabundance III", 5),
             extra_limit=1,
             requires_limit_skill=True,
+            self_curse_on_use=True,
         ),
         # Priority-1 GGPK Remnant supports (`sup_int.lua:5233-5290,9200-9260`, `sup_str.lua:6481-6500`)
         "Abundant Remnants I": SupportEffect(

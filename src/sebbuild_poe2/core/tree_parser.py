@@ -2651,7 +2651,12 @@ def _parse_single_clause(
             # Consumed/gained a Power Charge Recently (e.g. 3336/30615/36231/58198/27176): conditional only.
             _add(buckets, "conditionals", "inc_crit_dmg_power_charge_recent", v)
             return ParsedStatLine(s, "conditionals", "inc_crit_dmg_power_charge_recent", v)
-        # PoB2 default `CritRecently=false` keeps "if you haven't dealt a Critical Hit Recently" unconditional.
+        if "haven't dealt a critical hit recently" in sl:
+            _add(buckets, "conditionals", "crit_multi_no_recent_crit", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_no_recent_crit", v)
+        if "exited your presence recently" in sl:
+            _add(buckets, "conditionals", "crit_multi_enemy_exited_presence_recently", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_enemy_exited_presence_recently", v)
         _add(buckets, "offence", "crit_multi", v)
         return ParsedStatLine(s, "offence", "crit_multi", v)
     if "critical hit chance of herald skills" in sl and (v := _extract_num(sl)) is not None:
@@ -2665,6 +2670,9 @@ def _parse_single_clause(
         _add(buckets, "offence", "crit_chance_inc", v)
         return ParsedStatLine(s, "offence", "crit_chance_inc", v)
     if ("attack speed" in sl or "attack and cast speed" in sl) and (v := _extract_num(sl)) is not None:
+        if "if you've been hit recently" in sl:
+            _add(buckets, "conditionals", "as_if_hit_recently", v)
+            return ParsedStatLine(s, "conditionals", "as_if_hit_recently", v)
         if "per enemy within 2 metres" in sl:
             _add(buckets, "conditionals", "as_per_enemy_within_2m", v)
             return ParsedStatLine(s, "conditionals", "as_per_enemy_within_2m", v)
@@ -2902,6 +2910,9 @@ def _parse_single_clause(
         if "immobilis" in sl and "against constructs" in sl:
             _add(buckets, "conditionals", "immob_buildup_vs_constructs", v)
             return ParsedStatLine(s, "conditionals", "immob_buildup_vs_constructs", v)
+        if "within 2 metres" in sl:
+            _add(buckets, "conditionals", "stun_buildup_close_range_inc", v)
+            return ParsedStatLine(s, "conditionals", "stun_buildup_close_range_inc", v)
         k = "immob_buildup_inc" if "immobilis" in sl else "stun_buildup_inc"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)

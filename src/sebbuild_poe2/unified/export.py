@@ -543,6 +543,10 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Cooked": "熟透",
     "Careful Consideration": "小心翼翼",
     "Staggering Wounds": "撼敵創傷",
+    "Spaghettification": "麵條化",
+    "Wild Storm": "狂野風暴",
+    "Chakra of Thought": "思維脈輪",
+    "Dangerous Blossom": "危險綻放",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -763,8 +767,8 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Evasion and Energy Shield$", r"閃避與能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased Attack Speed$", r"攻擊速度提高 \1%"),
         (
-            r"^([0-9.]+)% increased Attack Speed while a Rare or Unique enemy is in your Presence$",
-            r"存在範圍內有稀有或傳奇敵人時，增加 \1% 攻擊速度",
+            r"^([0-9.]+)% increased Attack Speed while a Rare or Unique [Ee]nemy is in your Presence$",
+            r"你的存在範圍內有稀有或傳奇敵人時，增加 \1% 攻擊速度",
         ),
         (r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", r"召喚物增加 \1% 攻擊和施法速度"),
         (r"^([0-9.]+)% increased Skill Speed$", r"技能速度提高 \1%"),
@@ -1032,10 +1036,10 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
     if m := re.match(r"^([0-9.]+)% increased Life Regeneration rate$", s):
         return f"增加 {m.group(1)}% 生命回復率"
     if m := re.match(
-        r"^([0-9.]+)% increased Attack Speed while a Rare or Unique enemy is in your Presence$",
+        r"^([0-9.]+)% increased Attack Speed while a Rare or Unique [Ee]nemy is in your Presence$",
         s,
     ):
-        return f"存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
+        return f"你的存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
     if m := re.match(r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", s):
         return f"召喚物增加 {m.group(1)}% 攻擊和施法速度"
     mod_tr = _loc_mod_line(s, locale)

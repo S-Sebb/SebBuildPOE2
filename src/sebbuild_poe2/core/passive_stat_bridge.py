@@ -406,6 +406,9 @@ COMMON_DOWNSIDE_RULES: dict[str, tuple[tuple[str, float], ...]] = {
     "reduced_energy_shield_recharge_rate": (("es_recharge_rate", -1.0),),
     "reduced_life_regeneration_rate": (("inc_life_regen_rate", -1.0),),
     "less_spirit": (("less_spirit", 1.0),),
+    "no_spirit": (("no_spirit", 1.0),),
+    "no_spirit_from_equipment": (("no_spirit_from_equipment", 1.0),),
+    "less_spirit_res_eff": (("less_spirit_res_eff", 1.0),),
     "reduced_freeze_duration": (("freeze_dur_inc", -1.0),),
 }
 

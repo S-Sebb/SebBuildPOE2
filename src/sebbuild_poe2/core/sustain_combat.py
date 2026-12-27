@@ -2385,33 +2385,48 @@ def compute_spirit_ledger(
     global_inc_res_eff_pct: float = 0.0,
     less_spirit_pct: float = 0.0,
     inc_spirit_pct: float = 0.0,
+    has_no_spirit: bool = False,
+    less_spirit_res_eff_pct: float = 0.0,
 ) -> SpiritLedger:
     """Compute exact Spirit capacity & reservations (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
 
+    * When `has_no_spirit=True` (e.g. `Embrace the Night` `14793`: "You have no Spirit"):
+        - Total Spirit capacity is forced to `0` (`total_capacity = 0`).
     * When `lead_me_through_grace=True` (`CannotGainSpiritFromEquipment`):
         - Flat Spirit from ALL item slots — BOTH regular equipment AND socketed jewel items — is stripped (`0`),
         - Passive-area Spirit (from `Against the Darkness` / `Time-Lost` added onto passive nodes) IS KEPT,
         - Body Armour grants `floor(body_local_evasion / 20) + floor(body_local_es / 8)` Spirit (`tree-1.0.0.json:8143`).
     * `less_spirit_pct` (e.g. `Flesh Crucible` `less Spirit`) scales final Spirit capacity via `floor(raw * mult)`.
+    * `less_spirit_res_eff_pct` (e.g. `Lord of the Wilds` 50% less Spirit Reservation Efficiency) scales `more_eff`.
     """
-    if lead_me_through_grace:
+    if has_no_spirit:
         stripped = math.floor(max(0.0, equipment_flat_spirit) + max(0.0, jewel_item_flat_spirit))
         eq_eff = 0
         jwl_eff = 0
-        grace_sp = math.floor(max(0.0, body_local_evasion) / 20.0) + math.floor(max(0.0, body_local_es) / 8.0)
-    else:
-        stripped = 0
-        eq_eff = math.floor(max(0.0, equipment_flat_spirit))
-        jwl_eff = math.floor(max(0.0, jewel_item_flat_spirit))
         grace_sp = 0
+        area_sp = 0
+        less_mult = 0.0
+        total_cap = 0
+    else:
+        if lead_me_through_grace:
+            stripped = math.floor(max(0.0, equipment_flat_spirit) + max(0.0, jewel_item_flat_spirit))
+            eq_eff = 0
+            jwl_eff = 0
+            grace_sp = math.floor(max(0.0, body_local_evasion) / 20.0) + math.floor(max(0.0, body_local_es) / 8.0)
+        else:
+            stripped = 0
+            eq_eff = math.floor(max(0.0, equipment_flat_spirit))
+            jwl_eff = math.floor(max(0.0, jewel_item_flat_spirit))
+            grace_sp = 0
 
-    area_sp = math.floor(max(0.0, passive_area_spirit))
-    raw_cap = int(campaign_spirit) + eq_eff + jwl_eff + area_sp + grace_sp
-    less_mult = max(0.0, 1.0 - float(less_spirit_pct) / 100.0)
-    inc_mult = max(0.0, 1.0 + float(inc_spirit_pct) / 100.0)
-    # Round to 9 dp before flooring so IEEE-754 artefacts like `100 * (1 - 0.34) = 65.99999999999999` floor to 66!
-    total_cap = max(0, math.floor(round(raw_cap * inc_mult * less_mult, 9)))
+        area_sp = math.floor(max(0.0, passive_area_spirit))
+        raw_cap = int(campaign_spirit) + eq_eff + jwl_eff + area_sp + grace_sp
+        less_mult = max(0.0, 1.0 - float(less_spirit_pct) / 100.0)
+        inc_mult = max(0.0, 1.0 + float(inc_spirit_pct) / 100.0)
+        # Round to 9 dp before flooring so IEEE-754 artefacts like `100 * (1 - 0.34) = 65.99999999999999` floor to 66!
+        total_cap = max(0, math.floor(round(raw_cap * inc_mult * less_mult, 9)))
 
+    res_eff_more_mult = max(0.01, 1.0 - float(less_spirit_res_eff_pct) / 100.0)
     res_map: dict[str, int] = {}
     tot_res = 0
     for sk in skills:
@@ -2424,7 +2439,7 @@ def compute_spirit_ledger(
             inc_res=sk.inc_res,
             more_res=sk.more_res,
             inc_eff=sk.inc_eff + global_inc_res_eff_pct,
-            more_eff=sk.more_eff,
+            more_eff=sk.more_eff * res_eff_more_mult,
         )
         res_map[sk.name] = cost
         tot_res += cost

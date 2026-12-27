@@ -65,6 +65,7 @@ class StageOptimalityAudit:
     improving_discrete_swaps: list[tuple[str, Any, float]] = field(default_factory=list)
     passive_audit_complete: bool = True
     support_audit_complete: bool = True
+    locked_node_count: int = 0
 
     @property
     def is_provably_local_optimum(self) -> bool:
@@ -197,6 +198,233 @@ def _enumerate_legal_shared_ws_1for1_swaps(
                 continue
             out.append((u, v))
     return out
+
+
+def _polish_shared_split_tree(
+    shared_nodes: list[str],
+    ws1_nodes: list[str],
+    ws2_nodes: list[str],
+    root: str,
+    tg: TreeGraph,
+    eval_batch_shared_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]],
+    cur_score: float,
+    cur_meta: dict[str, Any],
+    *,
+    node_weights: Mapping[str, float] | None = None,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    max_sockets: int | None = None,
+    min_sockets: int | None = None,
+    max_rounds: int = 12,
+    max_branch_size: int = 4,
+    tol: float = 1e-7,
+    deadline: float | None = None,
+) -> tuple[list[str], float, dict[str, Any], int]:
+    """Exhaustive shared-tree 1-for-1 + leaf-branch (up to ``max_branch_size``) polish on a split WS1/WS2 tree.
+
+    Includes 2-node ``(attr_parent + dead_leaf) -> 2 positive frontier nodes`` and wheel-closing
+    redundant-attribute collapse swaps while keeping ``shared``, ``ws1``, ``ws2`` pairwise disjoint and
+    BOTH ``shared | ws1`` and ``shared | ws2`` connected, unlock-legal, and hygiene-clean.
+    """
+    root_s = str(root)
+    w1_set = {str(x) for x in ws1_nodes} - {root_s}
+    w2_set = {str(x) for x in ws2_nodes} - {root_s}
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
+    nw = dict(node_weights or {})
+    sort_n = lambda xs: sorted(xs, key=lambda s: int(s) if s.isdigit() else 10**9)
+
+    cur_sh = sort_n(({str(x) for x in shared_nodes} - {root_s}) - w1_set - w2_set)
+    best_sc = float(cur_score)
+    best_meta = dict(cur_meta)
+    total_evals = 0
+
+    def _split_legal(cand_sh: set[str]) -> bool:
+        if len(cand_sh) != len(cur_sh):
+            return False
+        if (cand_sh & w1_set) or (cand_sh & w2_set) or (cand_sh & forb_set):
+            return False
+        if not req_set.issubset(cand_sh | w1_set | w2_set):
+            return False
+        scnt = sum(1 for x in cand_sh if tg.eff_nodes.get(x, {}).get("isJewelSocket"))
+        if max_sockets is not None and scnt > max_sockets:
+            return False
+        if min_sockets is not None and scnt < min_sockets:
+            return False
+        eff1 = cand_sh | w1_set
+        eff2 = cand_sh | w2_set
+        if _label_connected_components(eff1 | {root_s}, tg)[1] != 1:
+            return False
+        if _label_connected_components(eff2 | {root_s}, tg)[1] != 1:
+            return False
+        if not tg.satisfies_unlock_constraints(eff1) or not tg.satisfies_unlock_constraints(eff2):
+            return False
+        if not audit_attribute_node_hygiene(eff1, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+            return False
+        return audit_attribute_node_hygiene(eff2, tg.adj, tg.eff_nodes, root=root_s).is_clean
+
+    for _ in range(max_rounds):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        sh_set = set(cur_sh)
+
+        # Phase A: Exhaustive shared 1-for-1 swaps (including articulation-reconnecting bridges)
+        swaps_1 = _enumerate_legal_shared_ws_1for1_swaps(
+            cur_sh,
+            ws1_nodes,
+            ws2_nodes,
+            root_s,
+            tg,
+            required_nodes=req_set,
+            forbidden_nodes=forb_set,
+            max_sockets=max_sockets,
+            min_sockets=min_sockets,
+        )
+        if swaps_1:
+            cands_1 = [sort_n((sh_set - {u}) | {v}) for u, v in swaps_1]
+            outs_1 = eval_batch_shared_fn(cands_1)
+            total_evals += len(cands_1)
+            best_1: tuple[float, list[str], dict[str, Any]] | None = None
+            for cand_nl, ev in zip(cands_1, outs_1, strict=True):
+                if ev is not None and float(ev[0]) > best_sc + tol and (best_1 is None or float(ev[0]) > best_1[0]):
+                    best_1 = (float(ev[0]), cand_nl, dict(ev[1]))
+            if best_1 is not None:
+                best_sc, cur_sh, best_meta = best_1
+                continue
+
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+
+        # Phase B: Shared leaf-branch swaps (size 2..max_branch_size, incl. (attr_parent + dead_leaf) -> 2 frontier
+        # nodes and wheel-closing redundant-attribute collapses)
+        forb_split = forb_set | w1_set | w2_set
+        rem_branches = ets._find_removable_small_branches(
+            sh_set,
+            root_s,
+            tg,
+            required_nodes=req_set,
+            max_size=max_branch_size,
+            min_sockets=min_sockets,
+        )
+        # Keep only shared branches whose removal leaves BOTH eff1 and eff2 connected & hygiene-clean
+        valid_rem: list[tuple[str, ...]] = []
+        for rem_t in rem_branches:
+            rem_s = set(rem_t)
+            base_sh = sh_set - rem_s
+            e1 = base_sh | w1_set
+            e2 = base_sh | w2_set
+            if (
+                _label_connected_components(e1 | {root_s}, tg)[1] == 1
+                and _label_connected_components(e2 | {root_s}, tg)[1] == 1
+                and tg.satisfies_unlock_constraints(e1)
+                and tg.satisfies_unlock_constraints(e2)
+                and audit_attribute_node_hygiene(e1, tg.adj, tg.eff_nodes, root=root_s).is_clean
+                and audit_attribute_node_hygiene(e2, tg.adj, tg.eff_nodes, root=root_s).is_clean
+            ):
+                valid_rem.append(rem_t)
+
+        add_clusters = ets._find_connected_frontier_additions(
+            sh_set,
+            root_s,
+            tg,
+            nw,
+            forbidden_nodes=forb_split,
+            max_size=max_branch_size,
+            max_per_size=20,
+        )
+        scored_b: list[tuple[float, set[str]]] = []
+        seen_b: set[tuple[str, ...]] = set()
+        for rem_t in valid_rem:
+            k = len(rem_t)
+            adds_k = add_clusters.get(k)
+            if not adds_k:
+                continue
+            rem_s = set(rem_t)
+            base_sh = sh_set - rem_s
+            rem_w = sum(float(nw.get(x, 0.0)) for x in rem_t)
+            for add_t in adds_k:
+                add_s = set(add_t)
+                if add_s & (base_sh | w1_set | w2_set):
+                    continue
+                cand_sh = base_sh | add_s
+                ckey = tuple(sort_n(cand_sh))
+                if ckey in seen_b:
+                    continue
+                if not _split_legal(cand_sh):
+                    continue
+                seen_b.add(ckey)
+                est_d = sum(float(nw.get(x, 0.0)) for x in add_t) - rem_w
+                scored_b.append((est_d, cand_sh))
+
+        # Wheel-closing 2-for-2 moves on split shared tree: collapse a newly redundant shared attribute node
+        full1 = sh_set | w1_set | {root_s}
+        full2 = sh_set | w2_set | {root_s}
+        occupied = sh_set | w1_set | w2_set | {root_s}
+        adj1 = {v for u in full1 for v in tg.adj.get(u, ())}
+        adj2 = {v for u in full2 for v in tg.adj.get(u, ())}
+        fr_shared = sorted(
+            (
+                v
+                for v in (adj1 & adj2)
+                if v not in occupied and v not in forb_set and not is_attribute_node(v, tg.eff_nodes)
+            ),
+            key=lambda x: (-float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
+        )
+        wheel_vs = [v for v in fr_shared if sum(1 for nb in tg.adj.get(v, ()) if nb in full1) >= 2][:10]
+        wheel_us = sorted(
+            (u for u in sh_set if u not in req_set),
+            key=lambda x: (float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
+        )[:10]
+        for v in wheel_vs:
+            for u in wheel_us:
+                cand1 = (sh_set - {u}) | {v}
+                e1 = cand1 | w1_set
+                e2 = cand1 | w2_set
+                if (
+                    _label_connected_components(e1 | {root_s}, tg)[1] != 1
+                    or _label_connected_components(e2 | {root_s}, tg)[1] != 1
+                ):
+                    continue
+                h1 = audit_attribute_node_hygiene(e1, tg.adj, tg.eff_nodes, root=root_s)
+                h2 = audit_attribute_node_hygiene(e2, tg.adj, tg.eff_nodes, root=root_s)
+                if (h1.is_clean and h2.is_clean) or h1.dead_end_attrs or h2.dead_end_attrs:
+                    continue
+                if h1.zero_notable_sub_attrs or h2.zero_notable_sub_attrs:
+                    continue
+                red_attrs = (set(h1.redundant_attrs) | set(h2.redundant_attrs)) & sh_set - req_set - {u}
+                for r_attr in sorted(red_attrs):
+                    for v2 in fr_shared[:8]:
+                        if v2 == v:
+                            continue
+                        cand_sh = (sh_set - {u, r_attr}) | {v, v2}
+                        ckey = tuple(sort_n(cand_sh))
+                        if ckey in seen_b or not _split_legal(cand_sh):
+                            continue
+                        seen_b.add(ckey)
+                        est_d = (
+                            float(nw.get(v, 0.0))
+                            + float(nw.get(v2, 0.0))
+                            - float(nw.get(u, 0.0))
+                            - float(nw.get(r_attr, 0.0))
+                        )
+                        scored_b.append((est_d, cand_sh))
+
+        if not scored_b:
+            break
+        scored_b.sort(key=lambda x: (-x[0], tuple(sort_n(x[1]))))
+        cands_b = [sort_n(cs) for _, cs in scored_b[:80]]
+        outs_b = eval_batch_shared_fn(cands_b)
+        total_evals += len(cands_b)
+        best_b: tuple[float, list[str], dict[str, Any]] | None = None
+        for cand_nl, ev in zip(cands_b, outs_b, strict=True):
+            if ev is not None and float(ev[0]) > best_sc + tol and (best_b is None or float(ev[0]) > best_b[0]):
+                best_b = (float(ev[0]), cand_nl, dict(ev[1]))
+        if best_b is not None:
+            best_sc, cur_sh, best_meta = best_b
+            continue
+        break
+
+    return cur_sh, best_sc, best_meta, total_evals
 
 
 def polish_stage_to_fixed_point(
@@ -338,8 +566,8 @@ def polish_stage_to_fixed_point(
                 score = sres.score
                 meta = sres.meta
 
-        # 2. Exhaustive 1-for-1 (incl. bridge swaps!) + branch swaps on base/shared tree
-        if not ws1 and not ws2 and (deadline is None or time.perf_counter() < deadline):
+        # 2. Exhaustive 1-for-1 (incl. bridge swaps!) + branch swaps on base/shared tree (BOTH unsplit & split!)
+        if deadline is None or time.perf_counter() < deadline:
             _w1_p, _w2_p, _b_p, _d_p = list(ws1), list(ws2), dict(bars), dict(disc)
             p_batch = None
             if eval_batch_fn is not None:
@@ -355,22 +583,54 @@ def polish_stage_to_fixed_point(
 
                 p_batch = _pas_batch
 
-            p_nodes, p_sc, p_meta, p_st = ets.exhaustive_local_polish(
-                nodes,
-                tg,
-                root,
-                lambda nl, _w1=_w1_p, _w2=_w2_p, _b=_b_p, _d=_d_p: _eval_cached(nl, _w1, _w2, _b, _d),
-                eval_batch_fn=p_batch,
-                node_weights=node_weights,
-                required_nodes=required_nodes,
-                forbidden_nodes=forbidden_nodes,
-                max_sockets=max_sockets,
-                min_sockets=min_sockets,
-                exhaustive_uncapped=True,
-                enable_branch_swaps=True,
-                tol=tol,
-            )
-            stats["passive_evals"] += int(p_st.get("evals", 0))
+            if not ws1 and not ws2:
+                p_nodes, p_sc, p_meta, p_st = ets.exhaustive_local_polish(
+                    nodes,
+                    tg,
+                    root,
+                    lambda nl, _w1=_w1_p, _w2=_w2_p, _b=_b_p, _d=_d_p: _eval_cached(nl, _w1, _w2, _b, _d),
+                    eval_batch_fn=p_batch,
+                    node_weights=node_weights,
+                    required_nodes=required_nodes,
+                    forbidden_nodes=forbidden_nodes,
+                    max_sockets=max_sockets,
+                    min_sockets=min_sockets,
+                    exhaustive_uncapped=True,
+                    enable_branch_swaps=True,
+                    tol=tol,
+                    deadline=deadline,
+                )
+                stats["passive_evals"] += int(p_st.get("evals", 0))
+            else:
+
+                def _split_eval_batch(
+                    n_lists: list[list[str]],
+                    _w1: list[str] = _w1_p,
+                    _w2: list[str] = _w2_p,
+                    _b: dict[str, tuple[str, ...]] = _b_p,
+                    _d: dict[str, Any] = _d_p,
+                ) -> list[tuple[float, dict[str, Any]] | None]:
+                    return _eval_batch_cached([(nl, _w1, _w2, _b, _d) for nl in n_lists])
+
+                p_nodes, p_sc, p_meta, split_evals = _polish_shared_split_tree(
+                    nodes,
+                    ws1,
+                    ws2,
+                    root,
+                    tg,
+                    _split_eval_batch,
+                    score,
+                    meta,
+                    node_weights=node_weights,
+                    required_nodes=required_nodes,
+                    forbidden_nodes=forbidden_nodes,
+                    max_sockets=max_sockets,
+                    min_sockets=min_sockets,
+                    max_branch_size=4,
+                    tol=tol,
+                    deadline=deadline,
+                )
+                stats["passive_evals"] += split_evals
             if p_sc > score + tol:
                 nodes = p_nodes
                 score = p_sc
@@ -597,6 +857,8 @@ def audit_stage_optimality(
 
     cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
 
+    locked_cnt = len(({str(x) for x in required_nodes} - {str(root)}) & (set(base_nodes) | set(w1) | set(w2)))
+
     def _incomplete_audit(base_score: float = 0.0) -> StageOptimalityAudit:
         return StageOptimalityAudit(
             stage_name=stage_name,
@@ -607,6 +869,7 @@ def audit_stage_optimality(
             checked_discrete=0,
             passive_audit_complete=False,
             support_audit_complete=False,
+            locked_node_count=locked_cnt,
         )
 
     base_key = _state_cache_key(base_nodes, w1, w2, bars, disc)
@@ -898,4 +1161,5 @@ def audit_stage_optimality(
         improving_discrete_swaps=imp_disc,
         passive_audit_complete=passive_audit_complete,
         support_audit_complete=support_audit_complete,
+        locked_node_count=locked_cnt,
     )

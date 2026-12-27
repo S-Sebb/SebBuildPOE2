@@ -653,6 +653,14 @@ def _audit_pillar_2_optimality(
             return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {})
 
         max_sups_p2 = max(0, stage.max_links - 1)
+        clear_prim_p2 = sim._select_primary_skill(st, "clear", 1)
+        forb_sups_p2 = {
+            eq.name: ("Concentrated Area",)
+            for eq in st.skills
+            if eq.enabled
+            and eq.name in primary_bars
+            and (eq.role == "clear" or (clear_prim_p2 is not None and eq.name == clear_prim_p2.name))
+        }
         audit_obj = ep.audit_stage_optimality(
             sname,
             list(st.shared_nodes),
@@ -669,6 +677,7 @@ def _audit_pillar_2_optimality(
             max_support_tier=stage.max_support_tier,
             allow_lineage=stage.allow_lineage,
             candidate_pools_by_skill={k: modeled_sups for k in primary_bars},
+            forbidden_supports_by_skill=forb_sups_p2,
             max_links_by_skill={k: max_sups_p2 for k in primary_bars},
             audit_passives=True,
             audit_2swap_supports=False,
@@ -680,6 +689,13 @@ def _audit_pillar_2_optimality(
         if prior_pas_incomplete and not audit_obj.passive_audit_complete:
             audit_obj.passive_audit_complete = False
 
+    lock_prev_p2 = bool(prev_sr is not None and stage.max_respec_from_prev == 0)
+    expected_locked_p2 = len(
+        ((set(prev_sr.state.shared_nodes) if lock_prev_p2 else set()) | {str(sid) for sid in st.jewels})
+        & (set(st.shared_nodes) | set(st.ws1_nodes) | set(st.ws2_nodes))
+    )
+    if audit_obj is not None and audit_obj.locked_node_count == 0 and expected_locked_p2 > 0:
+        audit_obj.locked_node_count = expected_locked_p2
     if audit_obj is None:
         findings.append(
             AuditFinding(
@@ -1962,6 +1978,7 @@ def audit_unified_results(
         sev_counts[f.severity] = sev_counts.get(f.severity, 0) + 1
         pillar_counts[f.pillar] = pillar_counts.get(f.pillar, 0) + 1
 
+    locked_counts = {sr.stage_name: int(getattr(sr.optimality_audit, "locked_node_count", 0) or 0) for sr in ordered}
     passed = not any(f.severity in _FAIL_SEVERITIES for f in findings)
     return UnifiedAuditReport(
         passed=passed,
@@ -1972,5 +1989,6 @@ def audit_unified_results(
             "passed": passed,
             "severity_counts": sev_counts,
             "pillar_counts": pillar_counts,
+            "locked_node_counts": locked_counts,
         },
     )

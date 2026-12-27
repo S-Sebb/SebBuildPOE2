@@ -433,6 +433,7 @@ SUPPORT_GEM_FAMILIES: dict[str, tuple[str, ...]] = {
     'opening move': ('OpeningMove',),
     'overabundance i': ('Overabundance',),
     'overabundance ii': ('Overabundance',),
+    'overabundance iii': ('Overabundance',),
     'overamplification': ('Amplification',),
     'overchannel': ('Overchannel',),
     'overextend': ('Overextend',),

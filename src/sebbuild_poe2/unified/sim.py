@@ -777,7 +777,47 @@ def _compute_flask_recovery_rates(
     return m_boss, m_clear, l_boss, l_clear
 
 
-def resolve_character_stats(state: BuildState, weapon_set: Literal[1, 2, 3] = 1) -> ResolvedWeaponSetStats:
+class _TrackedTreeStats(dict[str, float]):
+    """Lightweight dict subclass recording every stat key queried during a baseline sim evaluation."""
+
+    __slots__ = ("_accessed",)
+
+    def __init__(self, data: Mapping[str, float], accessed: set[str]) -> None:
+        super().__init__(data)
+        self._accessed = accessed
+
+    def get(self, key: str, default: Any = None) -> Any:
+        self._accessed.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key: str) -> float:
+        self._accessed.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key: object) -> bool:
+        if isinstance(key, str):
+            self._accessed.add(key)
+        return super().__contains__(key)
+
+
+def _has_self_curse_support(state: BuildState, weapon_set: int) -> bool:
+    """Return True if any enabled skill on ``weapon_set`` uses a self-cursing support (e.g. Overabundance III)."""
+    for eq in state.skills:
+        if not eq.enabled or weapon_set not in eq.weapon_sets:
+            continue
+        for sn in eq.supports:
+            if cat.get_support_effect(sn).self_curse_on_use:
+                return True
+    return False
+
+
+def resolve_character_stats(
+    state: BuildState,
+    weapon_set: Literal[1, 2, 3] = 1,
+    *,
+    extra_tree_stats: Mapping[str, float] | None = None,
+    _accessed_tree_keys: set[str] | None = None,
+) -> ResolvedWeaponSetStats:
     """Resolve exact character stats for ``weapon_set`` with strict WS1/WS2/WS3 isolation and all Keystones."""
     base_str, base_dex, base_int = _cached_class_base_attrs()[state.spec.class_name]
     ws_spec = (state.ws1_nodes, state.ws2_nodes, state.ws3_nodes)[weapon_set - 1]
@@ -797,6 +837,12 @@ def resolve_character_stats(state: BuildState, weapon_set: Literal[1, 2, 3] = 1)
     ts, extra_ks, fc_pen = _aggregate_ws_tree_stats(
         state, active_list, _build_archetype_profile(state.spec, state.skills)
     )
+    if extra_tree_stats:
+        ts = dict(ts)
+        for k_ex, v_ex in extra_tree_stats.items():
+            ts[k_ex] = ts.get(k_ex, 0.0) + float(v_ex)
+    if _accessed_tree_keys is not None:
+        ts = _TrackedTreeStats(ts, _accessed_tree_keys)
     active = frozenset((*active_list, *extra_ks))
 
     lmtg, pmfh = NODE_LEAD_ME_THROUGH_GRACE in active, NODE_PROTECT_ME_FROM_HARM in active
@@ -858,7 +904,7 @@ def resolve_character_stats(state: BuildState, weapon_set: Literal[1, 2, 3] = 1)
     c_mreg = crw.inc_mana_regen_pct if (act_n is None or act_n >= 3) else 0
     inc_def = (crw.inc_global_defences_pct if (act_n is None or act_n >= 4) else 0) / 100.0
 
-    pct_a, all_a = _s("pct_attr") / 100.0, gs.get("all_attr", 0.0)
+    pct_a, all_a = _s("pct_attr") / 100.0, _s("all_attr")
     tot_str = math.floor((base_str + t_str + _s("str") + all_a) * (1.0 + pct_a + ts.get("pct_str", 0.0) / 100.0))
     tot_dex = math.floor((base_dex + t_dex + _s("dex") + all_a) * (1.0 + pct_a + ts.get("pct_dex", 0.0) / 100.0))
     tot_int = math.floor((base_int + t_int + _s("int") + all_a) * (1.0 + pct_a + ts.get("pct_int", 0.0) / 100.0))
@@ -1208,6 +1254,9 @@ def _build_skill_hit_template(
         g_light += se.gain_extra_light
         g_chaos += se.gain_extra_chaos
         global_more *= se.more_damage * (se.more_area if sp.is_area else 1.0)
+        if se.self_curse_on_use:
+            # Priority-1 `Overabundance_III.txt`: inflicts a random uncapped Curse on use (avg Enfeeble/TempChains loss).
+            global_more *= 0.92
         m_phys *= se.more_phys * (se.more_melee_phys if sp.is_melee else 1.0)
         ele_m = (se.more_ele_attack if sp.is_attack else 1.0) * se.less_ele
         m_cold *= ele_m * se.less_cold
@@ -3527,6 +3576,14 @@ def _compute_defense_for_ws(state: BuildState, stats: ResolvedWeaponSetStats) ->
     cc = cc_mod.normalize_campaign_choices(state.campaign_choices)
     act_n = state.stage.act_num
     rf, rc, rl = stats.fire_res_raw, stats.cold_res_raw, stats.light_res_raw
+    rch = stats.chaos_res_raw
+    self_cursed = _has_self_curse_support(state, stats.weapon_set)
+    if self_cursed:
+        # Priority-1 `Overabundance_III.txt`: random uncapped Curse inflicted on use (avg Elemental Weakness/Despair/Vulnerability).
+        rf -= 12.0
+        rc -= 12.0
+        rl -= 12.0
+        rch -= 12.0
     if act_n is not None:
         # `sc.compute_defense_summary` adds full Act 1-6 campaign rewards; adjust raw res so Acts 1-6
         # receive ONLY the resistances earned up to `act_num` from `mech.resolve_campaign_rewards`.
@@ -3536,7 +3593,7 @@ def _compute_defense_for_ws(state: BuildState, stats: ResolvedWeaponSetStats) ->
         rc -= float(full_rw.res_pct["cold"] - act_rw.res_pct["cold"])
         rl -= float(full_rw.res_pct["lightning"] - act_rw.res_pct["lightning"])
     d1 = (state.stage.char_lv, stats.max_life, stats.max_es, stats.armour, stats.evasion_pre_pmfh)
-    d2 = (rf, rc, rl, stats.chaos_res_raw)
+    d2 = (rf, rc, rl, rch)
     d3 = (stats.max_fire_res, stats.max_cold_res, stats.max_light_res, stats.max_chaos_res)
     d4 = (
         ts.get("armour_to_ele", 0.0) + gs.get("armour_to_ele", 0.0),
@@ -3551,6 +3608,21 @@ def _compute_defense_for_ws(state: BuildState, stats: ResolvedWeaponSetStats) ->
         mech.act_ele_res_penalty_pct(act_n),
     )
     dsum = sc.compute_defense_summary(**dict(zip(_DEF_KEYS, (*d1, *d2, *d3, *d4, *d5, *d6, *d7, *d8), strict=True)))
+    if self_cursed and dsum.total_hit_pool > 0.0:
+        c_scale = 1.0 / 1.10
+        dsum = replace(
+            dsum,
+            total_hit_pool=dsum.total_hit_pool * c_scale,
+            phys_max_hit=dsum.phys_max_hit * c_scale,
+            fire_max_hit=dsum.fire_max_hit * c_scale,
+            cold_max_hit=dsum.cold_max_hit * c_scale,
+            light_max_hit=dsum.light_max_hit * c_scale,
+            ele_max_hit=dsum.ele_max_hit * c_scale,
+            chaos_max_hit=(dsum.chaos_max_hit if math.isinf(dsum.chaos_max_hit) else dsum.chaos_max_hit * c_scale),
+            phys_ehp=dsum.phys_ehp * c_scale,
+            ele_ehp=dsum.ele_ehp * c_scale,
+            chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * c_scale),
+        )
     bypass = _damage_bypasses_es_frac(stats)
     if bypass > 0.0 and dsum.total_hit_pool > 0.0:
         eff_pool = min(dsum.total_hit_pool, dsum.mom_effective_life / bypass)
@@ -3587,15 +3659,23 @@ def _compute_spirit_for_ws(state: BuildState, ws_stats: ResolvedWeaponSetStats) 
             eff = ws_stats.tree_stats.get("spirit_res_eff", 0.0) + sp.quality_res_eff_per_q * float(eq.quality) * 100.0
             ps_skills.append(sc.PersistentSpiritSkill(eq.name, float(sp.reservation_spirit), float(ex), inc_eff=eff))
     tree_spirit = ws_stats.tree_stats.get("spirit", 0.0)
+    no_eq_spirit = bool(ws_stats.tree_stats.get("no_spirit_from_equipment", 0.0) > 0.0)
+    eq_spirit = (
+        0.0
+        if (no_eq_spirit and not ws_stats.lead_me_through_grace)
+        else (ws_stats.loadout.equipment_spirit + ws_stats.loadout.stripped_equipment_spirit)
+    )
     return sc.compute_spirit_ledger(
         ps_skills,
         campaign_spirit=camp_sp,
-        equipment_flat_spirit=ws_stats.loadout.equipment_spirit
-        + ws_stats.loadout.stripped_equipment_spirit
-        + tree_spirit,
+        equipment_flat_spirit=eq_spirit,
+        passive_area_spirit=tree_spirit,
         lead_me_through_grace=ws_stats.lead_me_through_grace,
         body_local_evasion=ws_stats.loadout.body_local_evasion,
         body_local_es=ws_stats.loadout.body_local_es,
+        less_spirit_pct=float(ws_stats.tree_stats.get("less_spirit", 0.0)),
+        has_no_spirit=bool(ws_stats.tree_stats.get("no_spirit", 0.0) > 0.0),
+        less_spirit_res_eff_pct=float(ws_stats.tree_stats.get("less_spirit_res_eff", 0.0)),
     )
 
 
@@ -4096,9 +4176,17 @@ def _evaluate_fun_and_flashy(
     return float(bd["total"]), met_cnt, float(bd["flashy_triggers"]), flashy_fx, criteria
 
 
-def evaluate_build_state(state: BuildState) -> SimResult:
+def evaluate_build_state(
+    state: BuildState,
+    *,
+    extra_tree_stats: Mapping[str, float] | None = None,
+    relax_attrs: bool = False,
+    _accessed_tree_keys: set[str] | None = None,
+) -> SimResult:
     """Evaluate ANY stage of ANY build through ONE unified Priority-1 PoE2 1.0+ engine."""
-    ws1 = resolve_character_stats(state, weapon_set=1)
+    ws1 = resolve_character_stats(
+        state, weapon_set=1, extra_tree_stats=extra_tree_stats, _accessed_tree_keys=_accessed_tree_keys
+    )
 
     def _ws_same(w: int, nodes: tuple[str, ...]) -> bool:
         return (
@@ -4114,11 +4202,25 @@ def evaluate_build_state(state: BuildState) -> SimResult:
         )
 
     ws2_same = _ws_same(2, state.ws2_nodes)
-    ws2 = replace(ws1, weapon_set=2) if ws2_same else resolve_character_stats(state, weapon_set=2)
+    ws2 = (
+        replace(ws1, weapon_set=2)
+        if ws2_same
+        else resolve_character_stats(
+            state, weapon_set=2, extra_tree_stats=extra_tree_stats, _accessed_tree_keys=_accessed_tree_keys
+        )
+    )
     has_ws3 = ws1.has_manifold_master or bool(state.ws3_nodes) or "Weapon3" in state.items or "Offhand3" in state.items
     ws3_same = has_ws3 and not state.ws3_nodes and _ws_same(3, ())
     ws3 = (
-        (replace(ws1, weapon_set=3) if ws3_same else resolve_character_stats(state, weapon_set=3)) if has_ws3 else None
+        (
+            replace(ws1, weapon_set=3)
+            if ws3_same
+            else resolve_character_stats(
+                state, weapon_set=3, extra_tree_stats=extra_tree_stats, _accessed_tree_keys=_accessed_tree_keys
+            )
+        )
+        if has_ws3
+        else None
     )
 
     boss_rep, boss_hit = simulate_timeline(state, ws2, "boss", ws3_stats=ws3)
@@ -4245,17 +4347,20 @@ def evaluate_build_state(state: BuildState) -> SimResult:
     violations.extend(bar_errors)
 
     zero_margin = 0
-    for wn, wst in ((1, ws1), (2, ws2), (3, ws3)):
-        if wst is None:
-            continue
-        gs_r, gd_r, gi_r = ws_gem_reqs[wn]
-        rs, rd, ri = max(gs_r, wst.loadout.req_str), max(gd_r, wst.loadout.req_dex), max(gi_r, wst.loadout.req_int)
-        if wst.strength < rs or wst.dexterity < rd or wst.intelligence < ri:
-            add_v(f"WS{wn} attributes ({wst.strength}/{wst.dexterity}/{wst.intelligence}) < req ({rs}/{rd}/{ri})")
-        elif wn in (1, 2):
-            zero_margin += (
-                (rs > 0 and wst.strength == rs) + (rd > 0 and wst.dexterity == rd) + (ri > 0 and wst.intelligence == ri)
-            )
+    if not relax_attrs:
+        for wn, wst in ((1, ws1), (2, ws2), (3, ws3)):
+            if wst is None:
+                continue
+            gs_r, gd_r, gi_r = ws_gem_reqs[wn]
+            rs, rd, ri = max(gs_r, wst.loadout.req_str), max(gd_r, wst.loadout.req_dex), max(gi_r, wst.loadout.req_int)
+            if wst.strength < rs or wst.dexterity < rd or wst.intelligence < ri:
+                add_v(f"WS{wn} attributes ({wst.strength}/{wst.dexterity}/{wst.intelligence}) < req ({rs}/{rd}/{ri})")
+            elif wn in (1, 2):
+                zero_margin += (
+                    (rs > 0 and wst.strength == rs)
+                    + (rd > 0 and wst.dexterity == rd)
+                    + (ri > 0 and wst.intelligence == ri)
+                )
 
     for lbl, rep in (("Boss", boss_rep), ("Clear", clear_rep), ("Expedition", exp_rep)):
         if not rep.mana_ok:
