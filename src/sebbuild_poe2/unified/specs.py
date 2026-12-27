@@ -123,6 +123,11 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
         )
         for act, lv, pbud, apts, stier, mlinks in camp_rows
     ]
+    target_ehp_by_tier: dict[str, float] = {
+        **_ehp.DEF_EHP_TARGETS,
+        "late": 20000.0,
+        "chase": 28000.0,
+    }
     stages.extend(
         StageSpec(
             stage_num=num,
@@ -139,7 +144,7 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             require_ele_res_cap=ele_cap,
             min_pob_ehp=min_ehp,
             max_respec_from_prev=_respec_for(num - 1),
-            target_pob_ehp=float(_ehp.DEF_EHP_TARGETS[tier]),
+            target_pob_ehp=float(target_ehp_by_tier[tier]),
             min_fun_criteria=_fun_criteria(tier),
             require_full_runes=True,
         )

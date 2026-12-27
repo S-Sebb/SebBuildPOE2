@@ -2115,9 +2115,14 @@ def _select_timeline_skills(
 
     has_ice_bite = any(se.ice_bite_extra_cold > 0.0 for se in p_sups)
     ice_bite_val = max((se.ice_bite_extra_cold for se in p_sups), default=0.0)
-    bleed_ch = max(
-        cat.load_skill_spec(primary.name).inherent_bleed_chance,
-        0.25 if any(se.open_wound_phys_taken_inc > 0 for se in p_sups) else 0.0,
+    # Priority-1 (`Open_Wound.txt`): Open Wound grants 0% bleed chance; bleed must come from real sources.
+    bleed_ch = min(
+        1.0,
+        max(
+            0.0,
+            cat.load_skill_spec(primary.name).inherent_bleed_chance
+            + (ts.get("bleed_chance", 0.0) + gs.get("bleed_chance", 0.0)) / 100.0,
+        ),
     )
     tracker = sc.AilmentTracker.for_monster(
         monster, freeze_buildup_mult=fm_m, has_ice_bite2=has_ice_bite, bleed_chance=bleed_ch, bleed_mag_mult=hob_m
@@ -4314,8 +4319,12 @@ def evaluate_build_state(state: BuildState) -> SimResult:
     else:
         ref = stg.min_pob_ehp if stg.min_pob_ehp > 0.0 else (4500.0 if stg.tier == "early" else 7500.0)
         hr: tuple[float, ...] = (pob_ehp_est / ref,) if stg.min_pob_ehp > 0.0 else (min(1.5, pob_ehp_est / ref),)
-        tgt_ref = float(stg.target_pob_ehp or ref)
-        ehp_term = 0.22 * math.tanh(math.log(max(500.0, pob_ehp_est) / max(500.0, tgt_ref)))
+        tgt_ref = max(500.0, float(stg.target_pob_ehp or ref))
+        eff_ehp = max(500.0, pob_ehp_est)
+        if eff_ehp <= 1.15 * tgt_ref:
+            ehp_term = 0.22 * math.tanh(math.log(eff_ehp / tgt_ref))
+        else:
+            ehp_term = 0.22 * math.tanh(math.log(1.15)) + 0.07 * math.tanh(math.log(eff_ehp / (1.15 * tgt_ref)))
         neg_res_pen = 0.0
         if stg.min_pob_ehp == 0.0:
             min_ele_res = min(

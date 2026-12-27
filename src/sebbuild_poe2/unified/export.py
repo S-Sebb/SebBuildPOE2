@@ -494,6 +494,7 @@ _ZH_BASES: Mapping[str, str] = {
     "Elegant Mitts": "優雅長手套",
     "Reefsteel Greaves": "礁鋼脛甲",
     "Assassin Garb": "刺客裝束",
+    "Emerald Ring": "綠寶石戒指",
 }
 
 _ZH_ANOINTS: Mapping[str, str] = {
@@ -538,6 +539,7 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Overload": "過載",
     "Soul Meridian": "靈魂經脈",
     "The Soul Meridian": "靈魂經脈",
+    "Cooked": "熟透",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -847,6 +849,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
             r"^Skills used while Readied have ([0-9.]+)% increased Area of Effect$",
             r"蓄勢待發時使用的技能效果範圍提高 \1%",
         ),
+        (r"^([0-9.]+)% increased Area of Effect for Attacks$", r"攻擊增加 \1% 範圍效果"),
         (r"^Culling Strike against Unique Enemies$", r"對傳奇敵人具有撲殺效果"),
         (r"^Purifies on Killing Blow$", r"致命一擊時淨化"),
         (r"^Hits against you have ([0-9.]+)% reduced Critical Damage Bonus$", r"對你的擊中減少 \1% 暴擊傷害加成"),
@@ -863,7 +866,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^Reflects the effects of your other Ring$", r"複製你另一枚戒指的效果"),
         (
             r"^All Mage's Legacies have ([0-9.]+)% increased effect per duplicate Mage's Legacy you have$",
-            r"每擁有一件重複的法師傳承，所有法師傳承效果提高 \1%",
+            r"每擁有一件重複的魔遺，所有魔遺效果提高 \1%",
         ),
         (
             r"^Mageblood Legacy \(Diamond\): ([0-9.]+)% increased Critical Hit Chance$",
@@ -1458,6 +1461,13 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         # Line 6: Attributes & Resistances summary (+ per-act / campaign res & flask/charm guidance)
         ws1 = res.ws1_stats
         d1 = res.defense_ws1
+        chaos_zh = (
+            "／混 100%（異靈之體）"
+            if ws1.chaos_inoculation
+            else (
+                f"／混 {d1.net_chaos_res_pct:.0f}%" if (not st.stage.is_campaign or d1.net_chaos_res_pct != 0) else ""
+            )
+        )
         res_note_zh = (
             ""
             if st.stage.require_ele_res_cap
@@ -1465,7 +1475,7 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         )
         lines.append(
             f"<rgb(200, 220, 255)>{{屬性與抗性：}}力 {ws1.strength}／敏 {ws1.dexterity}／智 {ws1.intelligence}｜"
-            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{res_note_zh}"
+            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{res_note_zh}"
         )
     else:
         sep = ", "
@@ -1515,6 +1525,13 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
 
         ws1 = res.ws1_stats
         d1 = res.defense_ws1
+        chaos_en = (
+            " / Ch 100% (CI)"
+            if ws1.chaos_inoculation
+            else (
+                f" / Ch {d1.net_chaos_res_pct:.0f}%" if (not st.stage.is_campaign or d1.net_chaos_res_pct != 0) else ""
+            )
+        )
         res_note_en = (
             ""
             if st.stage.require_ele_res_cap
@@ -1522,7 +1539,7 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         )
         lines.append(
             f"<rgb(200, 220, 255)>{{Stats & Res:}} {ws1.strength} STR / {ws1.dexterity} DEX / {ws1.intelligence} INT | "
-            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{res_note_en}"
+            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{res_note_en}"
         )
 
     return "\n".join(lines[:8])

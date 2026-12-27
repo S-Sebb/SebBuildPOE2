@@ -37,6 +37,7 @@ __all__ = [
     "SupportEffect",
     "UniqueCatalogEntry",
     "all_base_items",
+    "belt_charm_slots",
     "build_stage_flasks_and_charms",
     "build_stage_rare_item",
     "finalize_unified_item",
@@ -3235,13 +3236,14 @@ def _build_stage_rare_item_cached(
                     _RE_WEAP_CRIT_DMG,
                 ]
             elif is_tri_ele:
-                # Prioritize +Melee Skills & top flat dmg for Chase's <=2 T1 budget (3P/3S still enforced!).
+                # Prioritize +Melee Skills & top flat dmg for Chase's <=2 T1 budget, and ALWAYS secure local crit
+                # inside Late's 5-mod weapon cap (3P/3S still enforced!).
                 patterns = [
                     _RE_MELEE_SKILLS,
                     _RE_FLAT_LIGHT,
+                    _RE_WEAP_CRIT,
                     _RE_FLAT_FIRE,
                     _RE_FLAT_COLD,
-                    _RE_WEAP_CRIT,
                     _RE_WEAP_AS,
                     _RE_WEAP_CRIT_DMG,
                 ]
@@ -3260,9 +3262,9 @@ def _build_stage_rare_item_cached(
                 patterns = [
                     _RE_MELEE_SKILLS,
                     _RE_INC_PHYS,
+                    _RE_WEAP_CRIT,
                     _RE_FLAT_PHYS,
                     _RE_HYBRID_PHYS_ACC,
-                    _RE_WEAP_CRIT,
                     _RE_WEAP_CRIT_DMG,
                     _RE_WEAP_AS,
                     _RE_FLAT_ELE,
@@ -3271,9 +3273,9 @@ def _build_stage_rare_item_cached(
                 patterns = [
                     _RE_MELEE_SKILLS,
                     _RE_INC_PHYS,
+                    _RE_WEAP_CRIT,
                     _RE_FLAT_PHYS,
                     _RE_HYBRID_PHYS_ACC,
-                    _RE_WEAP_CRIT,
                     _RE_WEAP_AS,
                     _RE_WEAP_CRIT_DMG,
                     _RE_FLAT_ELE,
@@ -3754,8 +3756,29 @@ def _pick_flask_base(preferred: str, ladder: Sequence[tuple[str, int]], max_lv: 
     return ladder[-1][0]
 
 
+_RE_CHARM_SLOTS = re.compile(r"\bHas\s+(\d+)\s+Charm\s+Slots?\b", re.IGNORECASE)
+
+
+def belt_charm_slots(belt: im.LiteralItem | None) -> int:
+    """Return Priority-1 charm slot count granted by ``belt`` (e.g. Mageblood ``Has 2 Charm Slots`` -> 2)."""
+    if belt is None:
+        return 0
+    lines: list[str] = [*belt.unique_lines, *belt.all_explicit_lines()]
+    try:
+        lines.extend(get_base_def(belt.base_name).implicit_lines)
+    except KeyError:
+        pass
+    for ln in lines:
+        m = _RE_CHARM_SLOTS.search(str(ln))
+        if m:
+            return max(1, int(m.group(1)))
+    return 1
+
+
 @functools.lru_cache(maxsize=128)
-def _build_stage_flasks_and_charms_cached(stage: StageSpec, char_lv: int) -> tuple[tuple[str, im.LiteralItem], ...]:
+def _build_stage_flasks_and_charms_cached(
+    stage: StageSpec, char_lv: int, charm_slots: int = 1
+) -> tuple[tuple[str, im.LiteralItem], ...]:
     max_lv = min(int(stage.ilvl_cap), int(char_lv))
     if stage.is_campaign:
         act = int(stage.stage_num)
@@ -3813,13 +3836,41 @@ def _build_stage_flasks_and_charms_cached(stage: StageSpec, char_lv: int) -> tup
     )
     finalize_unified_item(charm_item, base_def=charm_bdef)
 
-    return (("LifeFlask1", life_item), ("ManaFlask1", mana_item), ("Charm1", charm_item))
+    out_items: list[tuple[str, im.LiteralItem]] = [
+        ("LifeFlask1", life_item),
+        ("ManaFlask1", mana_item),
+        ("Charm1", charm_item),
+    ]
+    if int(charm_slots) >= 2:
+        c2_base = (
+            "Staunching Charm"
+            if (charm_base != "Staunching Charm" and get_base_def("Staunching Charm").req_lv <= max_lv)
+            else ("Stone Charm" if charm_base != "Stone Charm" else "Thawing Charm")
+        )
+        c2_bdef = get_base_def(c2_base)
+        charm2_item = im.LiteralItem(
+            slot="Charm2",
+            rarity="Normal",
+            name=c2_base,
+            base_name=c2_base,
+            ilvl=_ilvl_for(c2_base),
+            quality=quality,
+            unique_lines=[],
+            notes=f"Stage-legal secondary utility Charm ({c2_base}, req Lv {c2_bdef.req_lv})",
+        )
+        finalize_unified_item(charm2_item, base_def=c2_bdef)
+        out_items.append(("Charm2", charm2_item))
+
+    return tuple(out_items)
 
 
-def build_stage_flasks_and_charms(stage: StageSpec, char_lv: int | None = None) -> dict[str, im.LiteralItem]:
-    """Build stage-legal instant Life/Mana flasks + Thawing Charm (cached templates, deep-copied outputs)."""
+def build_stage_flasks_and_charms(
+    stage: StageSpec, char_lv: int | None = None, *, charm_slots: int = 1
+) -> dict[str, im.LiteralItem]:
+    """Build stage-legal instant Life/Mana flasks + utility Charm(s) (cached templates, deep-copied outputs)."""
     lv = int(stage.char_lv if char_lv is None else char_lv)
-    return {slot: _clone_literal_item(it) for slot, it in _build_stage_flasks_and_charms_cached(stage, lv)}
+    cs = max(1, int(charm_slots))
+    return {slot: _clone_literal_item(it) for slot, it in _build_stage_flasks_and_charms_cached(stage, lv, cs)}
 
 
 @dataclass(frozen=True)
