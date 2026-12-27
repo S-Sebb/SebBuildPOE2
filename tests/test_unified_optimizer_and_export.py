@@ -881,3 +881,85 @@ def test_wave3_production_engine_fixes_regressions(tmp_path: Path, monk_results:
         r1 = sr.state.items.get("Ring1")
         r2 = sr.state.items.get("Ring2")
         assert not (r1 and r2 and r1.name == "Original Sin" and r2.name == "Original Sin")
+
+
+def test_wave3_post_audit_optimizer_and_auditor_regressions(
+    tmp_path: Path, monk_results: UnifiedBuildResults, maa_results: UnifiedBuildResults
+):
+    """Focused regressions for Wave 3 post-audit optimizer (asc quality=0, jewels) & upgraded 4-pillar auditor."""
+    from sebbuild_poe2.core import item_model as im
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.core import roll_policy as rp
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import optimizer as uopt
+    from sebbuild_poe2.unified import sim
+
+    # 1) Ascendancy-granted skills ALWAYS get quality=0 (unblocking Into the Breach & Archon of Chayula!)
+    st_chase = MONK_DAGGER_SPEC.stage("Chase")
+    assert uopt._skill_quality(cat.load_skill_spec("Into the Breach"), st_chase) == 0
+    assert uopt._skill_quality(cat.load_skill_spec("Archon of Chayula"), st_chase) == 0
+    assert uopt._skill_quality(cat.load_skill_spec("Blade of Night"), st_chase) == 20
+
+    # 2) Placeholder & optimized rare jewels pass roll_policy (0 roll_quality rejections!)
+    geom = je.get_default_geometry()
+    sock = min(geom.regular_jewel_sockets)
+    for st_name in ("Act 2", "Early", "Mid", "Late", "Chase"):
+        st_obj = MONK_DAGGER_SPEC.stage(st_name)
+        ph = uopt._placeholder_jewel_for_stage(st_obj, sock, MONK_DAGGER_SPEC)
+        assert ph is not None
+        tkey = f"act{st_obj.act_num}" if st_obj.act_num is not None else st_obj.tier
+        assert rp.validate_jewel_roll_realism(ph, tkey) == []
+
+    # 3) Auditor catches UNENABLED_MAIN_SKILL (CRITICAL) on Blade Vortex with 0 Impale sources
+    sub_bv = _clone_single_stage(monk_results, "Late")
+    sr_bv = sub_bv.stage("Late")
+    sr_bv.state.skills = (sim.EquippedSkill("Blade Vortex", gem_lv=20, role="boss"),)
+    rep_bv = audit_unified_results(sub_bv, recheck_optimality=False)
+    assert any(f.code == "UNENABLED_MAIN_SKILL" and f.severity == "CRITICAL" for f in rep_bv.findings)
+
+    # 4) Auditor catches EMPTY_RUNE_SOCKETS, BOOTS_MISSING_MS, UNENABLED_SOUL_TETHER, SHRUNKEN_CLEAR_AOE, STALE_STAGE_GEAR
+    sub_m = _clone_single_stage(monk_results, "Late")
+    sr_m = sub_m.stage("Late")
+    sr_m.state.items["Weapon1"] = copy.deepcopy(sr_m.state.items["Weapon1"])
+    sr_m.state.items["Weapon1"].augments = []
+    sr_m.state.items["Weapon1"].ilvl = 20
+    sr_m.state.items["Boots1"] = copy.deepcopy(sr_m.state.items["Boots1"])
+    sr_m.state.items["Boots1"].computed_global["inc_ms"] = 0.0
+    sr_m.state.items["Belt1"] = im.make_soul_tether()
+    prim_clr = sim._select_primary_skill(sr_m.state, "clear", 1)
+    assert prim_clr is not None
+    sr_m.state.skills = tuple(
+        sim.EquippedSkill(
+            name=eq.name,
+            supports=("Concentrated Area", *eq.supports[:3]) if eq.name == prim_clr.name else eq.supports,
+            gem_lv=eq.gem_lv,
+            quality=eq.quality,
+            weapon_sets=eq.weapon_sets,
+            role=eq.role,
+            enabled=eq.enabled,
+            is_ascendancy_granted=eq.is_ascendancy_granted,
+        )
+        for eq in sr_m.state.skills
+    )
+    rep_m = audit_unified_results(sub_m, recheck_optimality=False)
+    codes_m = {f.code for f in rep_m.findings}
+    assert "EMPTY_RUNE_SOCKETS" in codes_m
+    assert "STALE_STAGE_GEAR" in codes_m
+    assert "BOOTS_MISSING_MS" in codes_m
+    assert "UNENABLED_SOUL_TETHER" in codes_m
+    assert "SHRUNKEN_CLEAR_AOE" in codes_m
+
+    # 5) Auditor catches UNLOCALIZED_ZH_TW when English leaks into zh_TW .build text
+    sub_zh = _clone_single_stage(maa_results, "Early")
+    sr_zh = sub_zh.stage("Early")
+    doc_zh = build_stage_build_doc(sr_zh, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    doc_zh["description"] = doc_zh["description"] + "\nCannot be Blinded"
+    rep_zh = audit_unified_results(sub_zh, stage_docs={sr_zh.stage_num: doc_zh}, recheck_optimality=False)
+    assert any(f.code == "UNLOCALIZED_ZH_TW" and f.severity == "HIGH" for f in rep_zh.findings)
+
+    # 6) Auditor catches DEAD_ARCHETYPE_PASSIVE when a Dual Wielding node is allocated on a 2H Sword build
+    sub_2h = _clone_single_stage(maa_results, "Late")
+    sr_2h = sub_2h.stage("Late")
+    sr_2h.state.shared_nodes = (*sr_2h.state.shared_nodes, "3131")  # Dual Wielding Speed
+    rep_2h = audit_unified_results(sub_2h, recheck_optimality=False)
+    assert any(f.code == "DEAD_ARCHETYPE_PASSIVE" and f.severity == "HIGH" for f in rep_2h.findings)

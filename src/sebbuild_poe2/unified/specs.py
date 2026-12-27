@@ -83,7 +83,7 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
         (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, 0.0, 10),
         (8, "Mid", "mid", 8, 82, True, 5, 6.0, False, 0.0, 10),
         (9, "Late", "late", 8, 82, True, 6, 25.0, True, 12000.0, None),
-        (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0, None),
+        (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0, 20),
     )
     stages: list[StageSpec] = [
         StageSpec(

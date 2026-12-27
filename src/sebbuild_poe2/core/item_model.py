@@ -402,7 +402,7 @@ BASES: dict[str, BaseItemDef] = {
         implicit_effects={"life_regen_pct": 2.5},
     ),
     "Heavy Belt": BaseItemDef(
-        "Heavy Belt", "Belts", 8, implicit_lines=("25% increased Stun Threshold", "Has 1 Charm Slot")
+        "Heavy Belt", "Belts", 50, implicit_lines=("25% increased Stun Threshold", "Has 1 Charm Slot")
     ),
     "Ornate Belt": BaseItemDef("Ornate Belt", "Belts", 31, implicit_lines=("12% reduced Charm Charges used",)),
     "Utility Belt": BaseItemDef(

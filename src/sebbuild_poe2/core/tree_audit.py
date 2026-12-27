@@ -17,7 +17,7 @@ Strict anti-inflation guarantees:
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1205,59 +1205,137 @@ def audit_attribute_node_hygiene(
     *,
     root: str = "50986",
 ) -> AttributeHygieneReport:
-    """Audit an allocated passive set for non-travel Attribute nodes.
+    """Audit an allocated passive set for non-travel Attribute nodes in ``O(|S| + |E_S|)``.
 
-    Checks all three strict build-craft invariants:
+    Checks all three strict build-craft invariants (bit-exact identical to per-node BFS):
     1. ``dead_end_attrs``: 0 Attribute leaves (``deg <= 1``) after iterative leaf peeling.
     2. ``redundant_attrs``: 0 cycle/redundant Attribute nodes (removable without disconnecting any non-Attribute node).
     3. ``zero_notable_sub_attrs``: 0 Attribute nodes whose subtree away from ``root`` has 0 notables/keystones/sockets.
     """
     alloc_set = {str(n) for n in alloc_nodes} - {root}
     s = alloc_set | {root}
-    attrs = tuple(sorted((n for n in alloc_set if is_attribute_node(n, raw_nodes)), key=int))
-
-    cur = set(s)
-    dead_ends: list[str] = []
-    while True:
-        leaves = sorted(
-            (
-                n
-                for n in cur
-                if n != root and is_attribute_node(n, raw_nodes) and sum(1 for nb in adj.get(n, ()) if nb in cur) <= 1
-            ),
-            key=int,
+    attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
+    if not attr_set:
+        return AttributeHygieneReport(
+            attr_nodes=(),
+            dead_end_attrs=(),
+            redundant_attrs=(),
+            zero_notable_sub_attrs=(),
         )
-        if not leaves:
-            break
-        for lf in leaves:
-            dead_ends.append(lf)
-            cur.remove(lf)
+    attrs = tuple(sorted(attr_set, key=int))
 
-    dead_set = set(dead_ends)
-    non_attrs = {n for n in alloc_set if not is_attribute_node(n, raw_nodes)}
+    # Build induced subgraph ONCE over `s` (never scan the 1,500-node global `adj` repeatedly!)
+    sub_adj: dict[str, list[str]] = {u: [nb for nb in adj.get(u, ()) if nb in s] for u in s}
+
+    # 1. Iterative leaf peeling in O(|S| + |E_S|) using live degree counts
+    deg: dict[str, int] = {u: len(nbs) for u, nbs in sub_adj.items()}
+    alive: set[str] = set(s)
+    dead_ends: list[str] = []
+    dead_set: set[str] = set()
+    q_leaf: deque[str] = deque(n for n in attrs if deg[n] <= 1)
+    while q_leaf:
+        lf = q_leaf.popleft()
+        if lf not in alive or deg[lf] > 1:
+            continue
+        alive.remove(lf)
+        dead_set.add(lf)
+        dead_ends.append(lf)
+        for nb in sub_adj[lf]:
+            if nb in alive:
+                deg[nb] -= 1
+                if nb in attr_set and deg[nb] <= 1:
+                    q_leaf.append(nb)
+
+    non_attrs = alloc_set - attr_set
+    important_set = {
+        n
+        for n in alloc_set
+        if raw_nodes.get(n, {}).get("isNotable")
+        or raw_nodes.get(n, {}).get("isKeystone")
+        or raw_nodes.get(n, {}).get("isJewelSocket")
+    }
+
+    # 2. Single iterative Tarjan articulation-point DFS from `root` on `sub_adj` (O(|S| + |E_S|)!)
+    # When `s` is connected from `root`, removing `a != root` disconnects EXACTLY the union of DFS subtrees
+    # of DFS children `c` of `a` with `low[c] >= tin[a]`. Non-articulation points disconnect 0 nodes!
+    tin: dict[str, int] = {}
+    low: dict[str, int] = {}
+    parent: dict[str, str | None] = {root: None}
+    sub_has_non_attr: dict[str, bool] = {}
+    sub_has_imp: dict[str, bool] = {}
+    disc_non_attr: dict[str, bool] = {}
+    disc_imp: dict[str, bool] = {}
+
+    timer = 0
+    tin[root] = low[root] = 0
+    sub_has_non_attr[root] = False
+    sub_has_imp[root] = False
+    disc_non_attr[root] = False
+    disc_imp[root] = False
+    stack: list[tuple[str, int]] = [(root, 0)]
+    while stack:
+        u, idx = stack[-1]
+        nbs = sub_adj[u]
+        if idx < len(nbs):
+            stack[-1] = (u, idx + 1)
+            v = nbs[idx]
+            if v == parent[u]:
+                continue
+            if v in tin:
+                low[u] = min(low[u], tin[v])
+            else:
+                timer += 1
+                tin[v] = low[v] = timer
+                parent[v] = u
+                sub_has_non_attr[v] = v in non_attrs
+                sub_has_imp[v] = v in important_set
+                disc_non_attr[v] = False
+                disc_imp[v] = False
+                stack.append((v, 0))
+        else:
+            stack.pop()
+            p = parent[u]
+            if p is not None:
+                low[p] = min(low[p], low[u])
+                if sub_has_non_attr[u]:
+                    sub_has_non_attr[p] = True
+                if sub_has_imp[u]:
+                    sub_has_imp[p] = True
+                if low[u] >= tin[p]:
+                    if sub_has_non_attr[u]:
+                        disc_non_attr[p] = True
+                    if sub_has_imp[u]:
+                        disc_imp[p] = True
+
     redundant: list[str] = []
     zero_notable_sub: list[str] = []
-    for a in attrs:
-        if a in dead_set:
-            continue
-        rem = s - {a}
-        vis = {root}
-        q = [root]
-        for u in q:
-            for nb in adj.get(u, ()):
-                if nb in rem and nb not in vis:
-                    vis.add(nb)
-                    q.append(nb)
-        disc = rem - vis
-        if not (disc & non_attrs):
-            redundant.append(a)
-        elif not any(
-            raw_nodes.get(x, {}).get("isNotable")
-            or raw_nodes.get(x, {}).get("isKeystone")
-            or raw_nodes.get(x, {}).get("isJewelSocket")
-            for x in disc
-        ):
-            zero_notable_sub.append(a)
+    if len(tin) == len(s):
+        # Fast exact O(1) lookup per attribute node — ZERO per-node BFS needed!
+        for a in attrs:
+            if a in dead_set:
+                continue
+            if not disc_non_attr.get(a, False):
+                redundant.append(a)
+            elif not disc_imp.get(a, False):
+                zero_notable_sub.append(a)
+    else:
+        # Degenerate disconnected `s`: exact induced-subgraph BFS (still O(|S| + |E_S|) per node!)
+        unreach = s - tin.keys()
+        unreach_non_attr = bool(unreach & non_attrs)
+        unreach_imp = bool(unreach & important_set)
+        for a in attrs:
+            if a in dead_set:
+                continue
+            if a not in tin:
+                has_na = bool((unreach - {a}) & non_attrs)
+                has_im = bool((unreach - {a}) & important_set)
+            else:
+                has_na = disc_non_attr.get(a, False) or unreach_non_attr
+                has_im = disc_imp.get(a, False) or unreach_imp
+            if not has_na:
+                redundant.append(a)
+            elif not has_im:
+                zero_notable_sub.append(a)
 
     return AttributeHygieneReport(
         attr_nodes=attrs,

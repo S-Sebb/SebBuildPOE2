@@ -144,34 +144,95 @@ def _audit_pillar_1_legality(
                 explicit_lines=it.all_explicit_lines(),
                 affix_tiers=[a.affix_tier for a in it.affixes],
                 affix_mod_count=len(it.affixes),
+                affix_ranges_and_values=sim.rare_item_affix_ranges_and_values(it),
             )
             for re_msg in rp_errs:
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
+
+        # Stale stage gear check (no Act 1-3 armour in Early/Mid or stale i60 weapons in Mid/Late!)
+        if it.rarity == "Rare" and not stage.is_campaign and sl in ("Weapon1", "BodyArmour1", "Boots1"):
+            min_ilvl = 55 if stage.tier == "early" else (65 if stage.tier == "mid" else 75)
+            if sl == "Boots1" and stage.tier == "mid":
+                min_ilvl = 55
+            if it.ilvl < min_ilvl:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "HIGH",
+                        sname,
+                        "STALE_STAGE_GEAR",
+                        f"{sl} ({it.base_name}) ilvl={it.ilvl} is stale for {sname} (expected >= {min_ilvl})",
+                    )
+                )
+
+        # Empty rune sockets check on endgame rare weapons/armour
+        if it.rarity == "Rare" and not stage.is_campaign:
+            req_rune_slots = (
+                ("Weapon1", "BodyArmour1", "Helm1", "Gloves1", "Boots1")
+                if stage.tier in ("late", "chase")
+                else ("Weapon1", "BodyArmour1")
+            )
+            if sl in req_rune_slots and not it.augments:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "HIGH",
+                        sname,
+                        "EMPTY_RUNE_SOCKETS",
+                        f"{sl} ({it.base_name}) has 0 socketed Runes/Soul Cores in {sname}",
+                    )
+                )
+
+    # Rare boots must roll Movement Speed (all stages Act 1-Chase!)
+    boots_it = st.items.get("Boots1")
+    if boots_it is not None and boots_it.rarity == "Rare" and boots_it.computed_global.get("inc_ms", 0.0) <= 0.0:
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "BOOTS_MISSING_MS",
+                f"Boots1 ({boots_it.base_name}) has 0% Movement Speed affix",
+            )
+        )
 
     for sid, jw in st.jewels.items():
         j_errs = rp.validate_jewel_roll_realism(jw, tier_jewel_key)
         for je_msg in j_errs:
             findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_JEWEL", f"Socket {sid}: {je_msg}"))
 
-    # 1.3 Attribute safety margin warning (Campaign/Early/Mid)
-    if stage.tier in ("campaign", "early", "mid"):
-        req_s, req_d, req_i = opt._calc_required_attrs(st)
-        for ws_lbl, wst in (("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)):
-            for aname, cur_v, req_v in (
-                ("STR", wst.strength, req_s),
-                ("DEX", wst.dexterity, req_d),
-                ("INT", wst.intelligence, req_i),
-            ):
-                if req_v > 0 and 0 <= (cur_v - req_v) < 5:
-                    findings.append(
-                        AuditFinding(
-                            1,
-                            "MEDIUM",
-                            sname,
-                            "THIN_ATTR_MARGIN",
-                            f"{ws_lbl} {aname} margin is razor-thin ({cur_v} vs req {req_v})",
-                        )
+    # 1.3 Attribute safety margin check: ZERO_ATTR_MARGIN (HIGH) when margin == 0; warn <5 campaign / <10 endgame!
+    req_s, req_d, req_i = opt._calc_required_attrs(st)
+    min_safe_buf = 5 if stage.is_campaign else 10
+    for ws_lbl, wst in (("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)):
+        for aname, cur_v, req_v in (
+            ("STR", wst.strength, req_s),
+            ("DEX", wst.dexterity, req_d),
+            ("INT", wst.intelligence, req_i),
+        ):
+            if req_v <= 0:
+                continue
+            margin = cur_v - req_v
+            if margin == 0:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "HIGH",
+                        sname,
+                        "ZERO_ATTR_MARGIN",
+                        f"{ws_lbl} {aname} has zero safety margin ({cur_v} == req {req_v})",
                     )
+                )
+            elif 0 < margin < min_safe_buf:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "MEDIUM",
+                        sname,
+                        "THIN_ATTR_MARGIN",
+                        f"{ws_lbl} {aname} margin is thin ({cur_v} vs req {req_v}, +{margin} < +{min_safe_buf})",
+                    )
+                )
 
     # 1.4 Hard 75% Ele Res when stage.require_ele_res_cap
     if stage.require_ele_res_cap:
@@ -225,7 +286,7 @@ def _audit_pillar_1_legality(
                 )
             )
 
-    dead_arch = opt.dead_archetype_node_ids(st.spec, st.skills)
+    dead_arch = opt.dead_archetype_node_ids(st.spec, st.skills, items=st.items)
     alloc_reg = sh | w1 | w2 | set(st.ws3_nodes)
     bad_arch_nodes = sorted(alloc_reg & dead_arch)
     if bad_arch_nodes:
@@ -242,10 +303,28 @@ def _audit_pillar_1_legality(
             )
         )
 
-    # 1.6 Unenabled conditional payoffs (Malice without Empower, Jagged Edge without Impale, Combo Finisher without Combo)
+    # 1.6 Unenabled main skills & conditional payoffs (Blade Vortex without Impale, Malice without Empower, etc.)
     enabled_skills = [eq for eq in st.skills if eq.enabled]
     has_empower = any(cat.load_skill_spec(eq.name).is_warcry for eq in enabled_skills)
     ws_masteries = {str(st.asc_choices.get(k, "")) for k in ("ws1_mastery", "ws2_mastery", "ws3_mastery")}
+    has_impale_src = (
+        any(cat.load_skill_spec(eq.name).special_flags.get("impales_on_hit", 0) > 0 for eq in enabled_skills)
+        or any(cat.get_support_effect(sn).impales_on_hit > 0 for eq in enabled_skills for sn in eq.supports)
+        or fresh_sim.ws1_stats.belmunds_bane_impales > 0
+        or fresh_sim.ws2_stats.belmunds_bane_impales > 0
+        or (sim.NODE_MASTERY_MALICE in ws_masteries and has_empower)
+    )
+    for eq in enabled_skills:
+        if cat.load_skill_spec(eq.name).special_flags.get("requires_impaled_target") and not has_impale_src:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "UNENABLED_MAIN_SKILL",
+                    f"{eq.name} requires extracting Impales to create blades, but build has 0 Impale sources",
+                )
+            )
     if sim.NODE_MASTERY_MALICE in ws_masteries and not has_empower:
         findings.append(
             AuditFinding(
@@ -258,22 +337,43 @@ def _audit_pillar_1_legality(
         )
 
     has_jagged = any(eq.name == "Jagged Edge" for eq in enabled_skills)
-    if has_jagged:
-        has_impale_src = (
-            any(cat.load_skill_spec(eq.name).special_flags.get("impales_on_hit", 0) > 0 for eq in enabled_skills)
-            or any(cat.get_support_effect(sn).impales_on_hit > 0 for eq in enabled_skills for sn in eq.supports)
-            or fresh_sim.ws1_stats.belmunds_bane_impales > 0
-            or fresh_sim.ws2_stats.belmunds_bane_impales > 0
-            or (sim.NODE_MASTERY_MALICE in ws_masteries and has_empower)
+    if has_jagged and not has_impale_src:
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "UNENABLED_JAGGED_EDGE",
+                "Jagged Edge equipped without any Impale source on gear, skills, supports, or masteries",
+            )
         )
-        if not has_impale_src:
+
+    # Soul Tether & Late/Chase Boss Life Recovery checks
+    has_soul_tether = any(it.rarity == "Unique" and it.name == "Soul Tether" for it in st.items.values())
+    if has_soul_tether and fresh_sim.ws2_stats.life_leech_pct <= 0.0:
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "UNENABLED_SOUL_TETHER",
+                "Soul Tether equipped with 0% Life Leech (loses 5% ES/s without Leech overflow!)",
+            )
+        )
+    if stage.tier in ("late", "chase"):
+        ws2_rec = (
+            fresh_sim.ws2_stats.life_regen_s
+            + fresh_sim.ws2_stats.life_leech_pct
+            + fresh_sim.ws2_stats.ghost_dance_es_regen_s
+        )
+        if ws2_rec <= 1e-6:
             findings.append(
                 AuditFinding(
                     1,
                     "HIGH",
                     sname,
-                    "UNENABLED_JAGGED_EDGE",
-                    "Jagged Edge equipped without any Impale source on gear, skills, supports, or masteries",
+                    "ZERO_BOSS_LIFE_RECOVERY",
+                    f"{sname} has zero continuous boss Life/ES recovery (0 life regen, 0 life leech, 0 Ghost Dance)",
                 )
             )
 
@@ -372,7 +472,7 @@ def _audit_pillar_2_optimality(
     need_recheck = recheck_optimality and stale_or_missing
     if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes):
         graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
-        dead_nodes = opt.dead_archetype_node_ids(st.spec, st.skills)
+        dead_nodes = opt.dead_archetype_node_ids(st.spec, st.skills, items=st.items)
         lock_prev = bool(prev_sr is not None and stage.max_respec_from_prev == 0)
         req_nodes: set[str] = set(prev_sr.state.shared_nodes) if lock_prev else set()
         req_nodes.update(str(sid) for sid in st.jewels)
@@ -586,6 +686,56 @@ def _audit_pillar_2_optimality(
                     f"{rem_spirit:.0f} unspent Spirit with beneficial persistent Spirit support available: {missed_ps[0]}",
                 )
             )
+        elif rem_spirit >= 30.0 - 1e-6 and fresh_sim.skill_slots_used < fresh_sim.skill_slots_max:
+            # Also test eligible 30-Spirit skills at attribute-fitting gem levels!
+            cur_names_sp = {eq.name for eq in st.skills if eq.enabled}
+            avail_s_a = min(fresh_sim.ws1_stats.strength, fresh_sim.ws2_stats.strength)
+            avail_d_a = min(fresh_sim.ws1_stats.dexterity, fresh_sim.ws2_stats.dexterity)
+            avail_i_a = min(fresh_sim.ws1_stats.intelligence, fresh_sim.ws2_stats.intelligence)
+            for sk_sp in opt._eligible_stage_skills(st.spec, stage, st.ascendancy_id, st.asc_nodes):
+                if (
+                    sk_sp.name in cur_names_sp
+                    or sk_sp.reservation_spirit <= 0
+                    or sk_sp.reservation_spirit > rem_spirit + 1e-6
+                ):
+                    continue
+                if sk_sp.name in ("Cast on Critical", "Cast on Elemental Ailment", "Blasphemy", "Reaper's Invocation"):
+                    continue
+                lv_fit = opt._max_attr_fitting_gem_lv(
+                    sk_sp.name,
+                    stage,
+                    avail_s_a,
+                    avail_d_a,
+                    avail_i_a,
+                    is_ascendancy_granted=(sk_sp.ascendancy_owner is not None),
+                )
+                cand_sp = copy.copy(st)
+                cand_sp.skills = (
+                    *st.skills,
+                    sim.EquippedSkill(
+                        name=sk_sp.name,
+                        supports=(),
+                        gem_lv=lv_fit,
+                        quality=opt._skill_quality(sk_sp, stage),
+                        weapon_sets=frozenset({1, 2}),
+                        role="herald" if sk_sp.is_herald else ("banner" if sk_sp.is_banner else "spirit"),
+                        enabled=True,
+                        is_ascendancy_granted=(sk_sp.ascendancy_owner is not None),
+                    ),
+                )
+                r_sp = sim.evaluate_build_state(cand_sp)
+                if r_sp.legal and r_sp.objective > fresh_sim.objective + 0.005:
+                    findings.append(
+                        AuditFinding(
+                            2,
+                            "HIGH",
+                            sname,
+                            "UNSPENT_SPIRIT_CAPACITY",
+                            f"{rem_spirit:.0f} unspent Spirit with beneficial Spirit skill available: "
+                            f"{sk_sp.name} Lv{lv_fit} ({sk_sp.reservation_spirit:.0f} Spirit, +{r_sp.objective - fresh_sim.objective:.4f})",
+                        )
+                    )
+                    break
 
     # 2.3 Unused active gem links on primary skills
     for idx, eq in enumerate(st.skills):
@@ -690,7 +840,7 @@ def _audit_pillar_3_playfeel(
             )
         )
 
-    # 3.3 Movement speed & positive DPS sanity
+    # 3.3 Movement speed, Shrunken Clear AoE & positive DPS sanity
     if fresh_sim.boss.dps <= 0.0 or fresh_sim.clear.dps <= 0.0:
         findings.append(
             AuditFinding(
@@ -701,16 +851,61 @@ def _audit_pillar_3_playfeel(
                 f"Non-positive DPS: boss={fresh_sim.boss.dps:.1f}, clear={fresh_sim.clear.dps:.1f}",
             )
         )
-    if fresh_sim.ws1_stats.move_speed_pct < -15.0:
+    ms_ws1 = fresh_sim.ws1_stats.move_speed_pct
+    if stage.tier in ("late", "chase") and ms_ws1 < 20.0 - 1e-6:
+        findings.append(
+            AuditFinding(
+                3,
+                "HIGH",
+                sname,
+                "LOW_MOVE_SPEED",
+                f"WS1 movement speed {ms_ws1:+.1f}% < +20% floor for {sname}",
+            )
+        )
+    elif (stage.act_num is None or stage.act_num >= 3) and ms_ws1 < 10.0 - 1e-6:
+        findings.append(
+            AuditFinding(
+                3,
+                "HIGH",
+                sname,
+                "LOW_MOVE_SPEED",
+                f"WS1 movement speed {ms_ws1:+.1f}% < +10% floor for {sname}",
+            )
+        )
+    elif ms_ws1 < 0.0:
         findings.append(
             AuditFinding(
                 3,
                 "MEDIUM",
                 sname,
                 "LOW_MOVE_SPEED",
-                f"WS1 movement speed modifier is sluggish ({fresh_sim.ws1_stats.move_speed_pct:+.1f}%)",
+                f"WS1 movement speed modifier is sluggish ({ms_ws1:+.1f}%)",
             )
         )
+
+    # Shrunken Clear AoE check: primary clear skill should not run Concentrated Area (-50% AoE) or slow non-clear slam!
+    clear_prim = sim._select_primary_skill(st, "clear", 1)
+    if clear_prim is not None:
+        if "Concentrated Area" in clear_prim.supports:
+            findings.append(
+                AuditFinding(
+                    3,
+                    "HIGH",
+                    sname,
+                    "SHRUNKEN_CLEAR_AOE",
+                    f"Primary Clear skill {clear_prim.name!r} uses 'Concentrated Area' (50% less Area of Effect on clear!)",
+                )
+            )
+        elif clear_prim.name == "Worldcutter" and not stage.is_campaign:
+            findings.append(
+                AuditFinding(
+                    3,
+                    "HIGH",
+                    sname,
+                    "SHRUNKEN_CLEAR_AOE",
+                    "Primary Clear skill is slow stationary 'Worldcutter' on endgame stage (use fast AoE/mobility clear!)",
+                )
+            )
 
     # 3.4 Monotonic respec & campaign ascendancy continuity compliance across consecutive stages
     if prev_sr is not None and stage.max_respec_from_prev is not None:
@@ -996,6 +1191,39 @@ def _audit_stage_doc_consistency(
                             f".build inventory slot {sl_key!r} tooltip does not reference expected item {exp_tokens}",
                         )
                     )
+
+    # 4.6 Unlocalized zh_TW check: flag any English skill/support/base/anoint/unique/mod text leaking into zh_TW!
+    if loc_doc == "zh_TW":
+        _TAG_RE = re.compile(r"<[^>]+>")
+        _ENG_WORD_RE = re.compile(r"[A-Za-z]{4,}")
+        _ALLOWED_EN_TOKENS = frozenset({"PoB2", "PoE2", "http", "https", "ninja", "github"})
+        zh_texts = [desc]
+        zh_texts.extend(
+            str(sk.get("additional_text") or "") for sk in (doc.get("skills") or ()) if isinstance(sk, Mapping)
+        )
+        zh_texts.extend(
+            str(inv.get("additional_text") or "")
+            for inv in (doc.get("inventory_slots") or ())
+            if isinstance(inv, Mapping)
+        )
+        leaked_words: list[str] = []
+        for blob in zh_texts:
+            cleaned = _TAG_RE.sub(" ", blob)
+            for m_w in _ENG_WORD_RE.finditer(cleaned):
+                w = m_w.group(0)
+                if w not in _ALLOWED_EN_TOKENS and w not in leaked_words:
+                    leaked_words.append(w)
+        if leaked_words:
+            findings.append(
+                AuditFinding(
+                    4,
+                    "HIGH",
+                    sname,
+                    "UNLOCALIZED_ZH_TW",
+                    f"zh_TW .build text contains unlocalized English word(s): {leaked_words[:8]}",
+                    details={"leaked_words": leaked_words[:20]},
+                )
+            )
 
     raw_nodes = tg.load_raw_tree()["nodes"]
     doc_pids = {str(p["id"]) for p in (doc.get("passives") or ()) if isinstance(p, Mapping) and p.get("id")}

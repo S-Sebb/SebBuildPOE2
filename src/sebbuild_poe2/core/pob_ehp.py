@@ -502,6 +502,15 @@ for _, st in ipairs(plan.stages) do
     end
     local activeItemSet = build.itemsTab.itemSets and build.itemsTab.itemSets[itemSetId]
     local useSecondWs = (activeItemSet and activeItemSet.useSecondWeaponSet == true) or false
+    local populatedSlots = {}
+    if build.itemsTab and build.itemsTab.slots then
+        for sname, slot in pairs(build.itemsTab.slots) do
+            local iid = slot and slot.selItemId
+            if iid and iid > 0 and build.itemsTab.items and build.itemsTab.items[iid] and build.itemsTab.items[iid].baseName then
+                populatedSlots[sname] = tostring(build.itemsTab.items[iid].baseName)
+            end
+        end
+    end
 
     results[tier] = {
         totalEHPExact = string.format("%.17g", totalEHP),
@@ -512,6 +521,21 @@ for _, st in ipairs(plan.stages) do
         enemyIsBoss = envCfg.enemyIsBoss,
         ehpUnluckyWorstOf = envCfg.EHPUnluckyWorstOf or 1,
         resistancePenalty = envCfg.resistancePenalty,
+        populatedSlots = populatedSlots,
+        str = tonumber(out.Str) or 0,
+        dex = tonumber(out.Dex) or 0,
+        int = tonumber(out.Int) or 0,
+        reqStr = tonumber(out.ReqStr) or 0,
+        reqDex = tonumber(out.ReqDex) or 0,
+        reqInt = tonumber(out.ReqInt) or 0,
+        fireRes = tonumber(out.FireResist) or 0,
+        coldRes = tonumber(out.ColdResist) or 0,
+        lightRes = tonumber(out.LightningResist) or 0,
+        chaosRes = tonumber(out.ChaosResist) or 0,
+        spirit = tonumber(out.Spirit) or 0,
+        spiritReserved = tonumber(out.SpiritReserved) or 0,
+        life = tonumber(out.Life) or 0,
+        es = tonumber(out.EnergyShield) or 0,
     }
 end
 
@@ -1210,6 +1234,21 @@ def measure_pob_ehp_detailed(
                 "weapon_set": resolved_ws,
                 "use_second_weapon_set": bool(entry.get("useSecondWeaponSet", False)),
                 "level": int(entry.get("level") or st.level),
+                "populated_slots": dict(entry.get("populatedSlots") or {}),
+                "str": float(entry.get("str") or 0.0),
+                "dex": float(entry.get("dex") or 0.0),
+                "int": float(entry.get("int") or 0.0),
+                "req_str": float(entry.get("reqStr") or 0.0),
+                "req_dex": float(entry.get("reqDex") or 0.0),
+                "req_int": float(entry.get("reqInt") or 0.0),
+                "fire_res": float(entry.get("fireRes") or 0.0),
+                "cold_res": float(entry.get("coldRes") or 0.0),
+                "light_res": float(entry.get("lightRes") or 0.0),
+                "chaos_res": float(entry.get("chaosRes") or 0.0),
+                "spirit": float(entry.get("spirit") or 0.0),
+                "spirit_reserved": float(entry.get("spiritReserved") or 0.0),
+                "life": float(entry.get("life") or 0.0),
+                "es": float(entry.get("es") or 0.0),
             }
 
         return detailed

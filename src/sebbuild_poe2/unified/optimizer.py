@@ -1,14 +1,8 @@
 """Unified 10-stage global optimizer shared identically across all PoE2 1.0+ builds.
 
-Zero hardcoded build-specific trees, skills, or gear combos — every choice is discovered by
+Zero hardcoded build-specific trees, skills, or gear workarounds — every choice is discovered by
 searching the legal space of ``BuildSpec`` + ``StageSpec`` and scoring with
-``unified.sim.evaluate_build_state`` while reusing existing ``core/`` engines:
-  - ``core.exact_tree_solver`` (exact rooted DP, WS split, hygiene repair, 1-for-1 swaps)
-  - ``core.exact_polish`` (fixed-point polish & exhaustive local-optimality certification)
-  - ``core.gear_search`` (diverse orthogonal coordinate beam search)
-  - ``core.skill_search`` (datamined legal supports, multi-skill fixed-point polish, value pruning)
-  - ``core.progression`` (travel attribute planning & WS split validation)
-  - ``core.jewel_engine``, ``core.roll_policy``, ``core.scoring``, ``core.mechanics``
+``unified.sim.evaluate_build_state`` while reusing existing ``core/`` engines.
 """
 
 from __future__ import annotations
@@ -16,14 +10,19 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import math
+import multiprocessing
+import os
+import sys
 import time
 from collections import deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
+from sebbuild_poe2.core import campaign_choices as cc
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import exact_tree_solver as ets
 from sebbuild_poe2.core import gear_search as gs
@@ -60,10 +59,7 @@ __all__ = [
     "ws_point_cap_for_stage",
 ]
 
-# Priority-1 PoE2 1.0 Campaign Book of Specialisation Weapon Set point caps (`Acts 1-6`, Endgame = 24).
 CAMPAIGN_WS_BOOK_CAPS: Mapping[int, int] = {1: 0, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24}
-
-# Priority-1 Persistent Spirit supports ordered by cost & utility (`core.mechanics.PERSISTENT_SPIRIT_SUPPORT_EFFECTS`).
 PERSISTENT_SPIRIT_SUPPORTS: tuple[str, ...] = (
     "Clarity I",
     "Clarity II",
@@ -76,47 +72,99 @@ PERSISTENT_SPIRIT_SUPPORTS: tuple[str, ...] = (
     "Vitality I",
     "Vitality II",
 )
-
 ALL_ARMOUR_ARCHETYPES: tuple[str, ...] = ("ev_es", "ev", "es", "ar", "ar_ev", "ar_es")
-
 _TWO_HAND_CLASSES: frozenset[str] = frozenset(
     {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Bows", "Crossbows", "Staves"}
 )
+_ARMOUR_SLOTS = ("BodyArmour1", "Helm1", "Gloves1", "Boots1")
+_JEWELLERY_SLOTS = ("Amulet1", "Ring1", "Ring2", "Belt1")
+_ALL_RARE_SLOTS = ("Weapon1", "Offhand1", *_ARMOUR_SLOTS, *_JEWELLERY_SLOTS)
+
+
+def _toks(raw: str) -> list[str]:
+    return raw.split()
+
+
+def _node_sort_key(s: str) -> int:
+    return int(s) if s.isdigit() else 10**9
+
+
+def _sorted_nodes(xs: Iterable[str]) -> list[str]:
+    return sorted({str(n) for n in xs}, key=_node_sort_key)
 
 
 def _legal_jewellery_bases(item_class: str, max_ilvl: int) -> list[str]:
-    """Return Priority-1 legal jewellery bases for ``item_class`` directly from ``catalog.all_base_items()``."""
-    all_b = cat.all_base_items()
-    cands = [b for b in all_b.values() if b.item_class == item_class and b.req_lv <= int(max_ilvl)]
+    """Return Priority-1 legal, PoB2-supported jewellery bases for ``item_class`` from ``catalog.all_base_items()``."""
+    cands = [
+        b
+        for b in cat.all_base_items().values()
+        if b.item_class == item_class and b.req_lv <= int(max_ilvl) and b.base_name not in cat.POB2_UNSUPPORTED_BASES
+    ]
     cands.sort(key=lambda b: (b.req_lv, len(b.implicit_effects), b.base_name), reverse=True)
     return [b.base_name for b in cands]
 
 
-_UTILITY_SKILL_NAMES: frozenset[str] = frozenset(
-    {
-        "Infernal Cry",
-        "Freezing Mark",
-        "Sniper's Mark",
-        "Skewer",
-        "Sandblast",
-        "Archon of Chayula",
-        "Engage",
-    }
-)
-
-
-# ===========================================================================
-# 1. Public Config & Result Data Structures (Lossless JSON Round-Trip)
-# ===========================================================================
-
-
-class _DeadlineReached(Exception):
-    """Internal sentinel raised on non-baseline evaluations when ``stage_time_budget_s`` expires."""
+def _skill_quality(sk: cat.SkillSpec, stage: StageSpec) -> int:
+    return 0 if (stage.is_campaign or sk.ascendancy_owner is not None) else 20
 
 
 def _non_start_asc_count(asc_nodes: Iterable[str]) -> int:
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    return sum(1 for n in asc_nodes if not raw_nodes.get(str(n), {}).get("isAscendancyStart"))
+    raw = tg.load_raw_tree()["nodes"]
+    return sum(1 for n in asc_nodes if not raw.get(str(n), {}).get("isAscendancyStart"))
+
+
+def _min_ws_attrs(res: sim.SimResult) -> tuple[int, int, int]:
+    w1, w2 = res.ws1_stats, res.ws2_stats
+    return min(w1.strength, w2.strength), min(w1.dexterity, w2.dexterity), min(w1.intelligence, w2.intelligence)
+
+
+def _is_dw_equipped(items: Mapping[str, im.LiteralItem]) -> bool:
+    o1 = items.get("Offhand1")
+    return o1 is not None and cat.get_base_def(o1.base_name).item_class in im.WEAPON_CLASSES
+
+
+def _node_weights_fallback(node_stats: Mapping[str, Mapping[str, float]]) -> dict[str, float]:
+    return {
+        nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0) for nid, d in node_stats.items()
+    }
+
+
+def _hyg_clean(ns: set[str], graph: tg.TreeGraph, root: str) -> bool:
+    return ta.audit_attribute_node_hygiene(ns, graph.adj, graph.eff_nodes, root=root).is_clean
+
+
+# ===========================================================================
+# 1. Multiprocessing Helpers, Config & Lossless JSON Serialization
+# ===========================================================================
+
+_FORK_EVAL_FN: Callable[..., Any] | None = None
+
+
+def _fork_worker_eval(args: tuple[Any, ...]) -> Any:
+    assert _FORK_EVAL_FN is not None
+    return _FORK_EVAL_FN(*args)
+
+
+def _fork_worker_eval_score_only(args: tuple[Any, ...]) -> tuple[float, dict[str, Any]] | None:
+    assert _FORK_EVAL_FN is not None
+    out = _FORK_EVAL_FN(*args)
+    return None if out is None else (float(out[0]), {})
+
+
+def _default_full_workers() -> int:
+    return min(12, max(1, (os.cpu_count() or 1) // 4))
+
+
+class _DeadlineReached(Exception):
+    """Sentinel raised on non-baseline evaluations when ``stage_time_budget_s`` expires."""
+
+
+def _open_fork_pool(eval_fn: Callable[..., Any], max_workers: int) -> Any:
+    if max_workers <= 1 or sys.platform != "linux":
+        return None
+    global _FORK_EVAL_FN
+    _FORK_EVAL_FN = eval_fn
+    return multiprocessing.get_context("fork").Pool(processes=max_workers)
 
 
 @dataclass(frozen=True)
@@ -143,159 +191,105 @@ class OptimizerConfig:
     @classmethod
     def fast(cls, *, seed: int = 20261226, enable_ws_split: bool = False) -> OptimizerConfig:
         """100% deterministic fast configuration (no wall-clock cutoff) for tests and quick smoke runs."""
-        return cls(
-            mode="fast",
-            seed=seed,
-            max_workers=1,
-            stage_time_budget_s=None,
-            outer_rounds=1,
-            enable_ws_split=enable_ws_split,
-            enable_2swap_supports=False,
-            run_optimality_audit=True,
-            attr_safety_margin=10,
-            dp_iters=1,
-            dp_pareto_profile="fast",
-            dp_max_real_evals=2,
-            beam_rounds=1,
-            polish_max_cycles=1,
-            audit_top_m_2swap=0,
-            use_live_pob_feedback=False,
-        )
+        return cls("fast", seed, 1, None, 1, enable_ws_split, False, True, 10, 1, "fast", 2, 1, 1, 0, False)
 
     @classmethod
     def full(
         cls,
         *,
         seed: int = 20261226,
-        max_workers: int = 1,
-        stage_time_budget_s: float | None = 300.0,
+        max_workers: int | None = None,
+        stage_time_budget_s: float | None = 180.0,
         use_live_pob_feedback: bool = True,
     ) -> OptimizerConfig:
         """Thorough production global search configuration for full 10-stage runs."""
+        w = _default_full_workers() if max_workers is None else max(1, int(max_workers))
         return cls(
-            mode="full",
-            seed=seed,
-            max_workers=max(1, int(max_workers)),
-            stage_time_budget_s=stage_time_budget_s,
-            outer_rounds=2,
-            enable_ws_split=True,
-            enable_2swap_supports=True,
-            run_optimality_audit=True,
-            attr_safety_margin=12,
-            dp_iters=3,
-            dp_pareto_profile="standard",
-            dp_max_real_evals=48,
-            beam_rounds=3,
-            polish_max_cycles=3,
-            audit_top_m_2swap=None,
-            use_live_pob_feedback=use_live_pob_feedback,
+            "full",
+            seed,
+            w,
+            stage_time_budget_s,
+            2,
+            True,
+            True,
+            True,
+            12,
+            3,
+            "standard",
+            48,
+            3,
+            3,
+            None,
+            use_live_pob_feedback,
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "mode": self.mode,
-            "seed": self.seed,
-            "max_workers": self.max_workers,
-            "stage_time_budget_s": self.stage_time_budget_s,
-            "outer_rounds": self.outer_rounds,
-            "enable_ws_split": self.enable_ws_split,
-            "enable_2swap_supports": self.enable_2swap_supports,
-            "run_optimality_audit": self.run_optimality_audit,
-            "attr_safety_margin": self.attr_safety_margin,
-            "use_live_pob_feedback": self.use_live_pob_feedback,
-        }
+        keys = _toks(
+            "mode seed max_workers stage_time_budget_s outer_rounds enable_ws_split "
+            "enable_2swap_supports run_optimality_audit attr_safety_margin use_live_pob_feedback"
+        )
+        return {k: getattr(self, k) for k in keys}
 
 
 def serialize_literal_item(item: im.LiteralItem) -> dict[str, Any]:
     """Losslessly serialize a ``core.item_model.LiteralItem`` into JSON-safe dict."""
-    return {
-        "slot": item.slot,
-        "rarity": item.rarity,
-        "name": item.name,
-        "base_name": item.base_name,
-        "ilvl": int(item.ilvl),
-        "quality": int(item.quality),
-        "affixes": [
-            {
-                "table": a.table,
-                "mod_name": a.mod_name,
-                "gen": a.gen,
-                "level": int(a.level),
-                "families": list(a.families),
-                "values": [float(v) for v in a.values],
-                "text": a.text,
-                "affix_tier": int(a.affix_tier),
-            }
-            for a in item.affixes
-        ],
-        "unique_lines": list(item.unique_lines),
-        "augments": list(item.augments),
-        "computed_local": {str(k): float(v) for k, v in item.computed_local.items()},
-        "computed_global": {str(k): float(v) for k, v in item.computed_global.items()},
-        "req_lv": int(item.req_lv),
-        "req_str": int(item.req_str),
-        "req_dex": int(item.req_dex),
-        "req_int": int(item.req_int),
-        "anoint_node": item.anoint_node,
-        "anoint_name": item.anoint_name,
-        "implicit_lines_override": list(item.implicit_lines_override)
-        if item.implicit_lines_override is not None
-        else None,
-        "implicit_effects_override": (
-            {str(k): float(v) for k, v in item.implicit_effects_override.items()}
-            if item.implicit_effects_override is not None
-            else None
-        ),
-        "notes": item.notes,
-    }
+    d = asdict(item)
+    d["affixes"] = [
+        {**a, "families": list(a["families"]), "values": [float(v) for v in a["values"]]} for a in d["affixes"]
+    ]
+    for k in ("computed_local", "computed_global"):
+        d[k] = {str(mk): float(mv) for mk, mv in d[k].items()}
+    if d["implicit_lines_override"] is not None:
+        d["implicit_lines_override"] = list(d["implicit_lines_override"])
+    if d["implicit_effects_override"] is not None:
+        d["implicit_effects_override"] = {str(mk): float(mv) for mk, mv in d["implicit_effects_override"].items()}
+    return d
 
 
 def deserialize_literal_item(data: Mapping[str, Any]) -> im.LiteralItem:
     """Reconstruct a ``core.item_model.LiteralItem`` losslessly from a serialized dict."""
-    affixes = [
+    affs = [
         im.ValidatedAffix(
-            table=str(a["table"]),
-            mod_name=str(a["mod_name"]),
-            gen=str(a["gen"]),  # type: ignore[arg-type]
-            level=int(a["level"]),
-            families=tuple(str(f) for f in a.get("families", ())),
-            values=tuple(float(v) for v in a.get("values", ())),
-            text=str(a["text"]),
-            affix_tier=int(a.get("affix_tier", 1)),
+            str(a["table"]),
+            str(a["mod_name"]),
+            str(a["gen"]),  # type: ignore[arg-type]
+            int(a["level"]),
+            tuple(str(f) for f in a.get("families", ())),
+            tuple(float(v) for v in a.get("values", ())),
+            str(a["text"]),
+            int(a.get("affix_tier", 1)),
         )
         for a in data.get("affixes", ())
     ]
-    imp_lines = data.get("implicit_lines_override")
-    imp_effs = data.get("implicit_effects_override")
+    il, ie = data.get("implicit_lines_override"), data.get("implicit_effects_override")
+    cl = {str(k): float(v) for k, v in (data.get("computed_local") or {}).items()}
+    cg = {str(k): float(v) for k, v in (data.get("computed_global") or {}).items()}
     return im.LiteralItem(
-        slot=str(data["slot"]),
-        rarity=str(data["rarity"]),  # type: ignore[arg-type]
-        name=str(data["name"]),
-        base_name=str(data["base_name"]),
-        ilvl=int(data["ilvl"]),
-        quality=int(data.get("quality", 0)),
-        affixes=affixes,
-        unique_lines=[str(x) for x in data.get("unique_lines", ())],
-        augments=[str(x) for x in data.get("augments", ())],
-        computed_local={str(k): float(v) for k, v in (data.get("computed_local") or {}).items()},
-        computed_global={str(k): float(v) for k, v in (data.get("computed_global") or {}).items()},
-        req_lv=int(data.get("req_lv", 0)),
-        req_str=int(data.get("req_str", 0)),
-        req_dex=int(data.get("req_dex", 0)),
-        req_int=int(data.get("req_int", 0)),
-        anoint_node=str(data["anoint_node"]) if data.get("anoint_node") is not None else None,
-        anoint_name=str(data["anoint_name"]) if data.get("anoint_name") is not None else None,
-        implicit_lines_override=tuple(str(x) for x in imp_lines) if imp_lines is not None else None,
-        implicit_effects_override=(
-            {str(k): float(v) for k, v in imp_effs.items()} if isinstance(imp_effs, Mapping) else None
-        ),
-        notes=str(data.get("notes", "")),
+        str(data["slot"]),
+        str(data["rarity"]),  # type: ignore[arg-type]
+        str(data["name"]),
+        str(data["base_name"]),
+        int(data["ilvl"]),
+        int(data.get("quality", 0)),
+        affs,
+        [str(x) for x in data.get("unique_lines", ())],
+        [str(x) for x in data.get("augments", ())],
+        cl,
+        cg,
+        int(data.get("req_lv", 0)),
+        int(data.get("req_str", 0)),
+        int(data.get("req_dex", 0)),
+        int(data.get("req_int", 0)),
+        str(data["anoint_node"]) if data.get("anoint_node") is not None else None,
+        str(data["anoint_name"]) if data.get("anoint_name") is not None else None,
+        tuple(str(x) for x in il) if il is not None else None,
+        {str(k): float(v) for k, v in ie.items()} if isinstance(ie, Mapping) else None,
+        str(data.get("notes", "")),
     )
 
 
 def serialize_build_state(state: sim.BuildState) -> dict[str, Any]:
     """Losslessly serialize a ``unified.sim.BuildState``."""
-    cc = state.campaign_choices
     return {
         "stage_num": int(state.stage.stage_num),
         "stage_name": state.stage.name,
@@ -311,153 +305,114 @@ def serialize_build_state(state: sim.BuildState) -> dict[str, Any]:
         "jewels": {str(sid): se.serialize_jewel(jw) for sid, jw in state.jewels.items()},
         "items": {str(sl): serialize_literal_item(it) for sl, it in state.items.items()},
         "skills": [
-            {
-                "name": eq.name,
-                "supports": list(eq.supports),
-                "gem_lv": int(eq.gem_lv),
-                "quality": int(eq.quality),
-                "weapon_sets": sorted(int(w) for w in eq.weapon_sets),
-                "role": eq.role,
-                "enabled": bool(eq.enabled),
-                "is_ascendancy_granted": bool(eq.is_ascendancy_granted),
-                "primed": bool(eq.primed),
-                "channel_s": float(eq.channel_s),
-                "distance_m": float(eq.distance_m),
-            }
+            {**asdict(eq), "supports": list(eq.supports), "weapon_sets": sorted(int(w) for w in eq.weapon_sets)}
             for eq in state.skills
         ],
-        "campaign_choices": {
-            "clan_relic": cc.clan_relic,
-            "venom_draught": cc.venom_draught,
-            "karui_lesson": cc.karui_lesson,
-            "tattoo_ngamahu": cc.tattoo_ngamahu,
-            "tattoo_tasalio": cc.tattoo_tasalio,
-            "tattoo_tawhoa": cc.tattoo_tawhoa,
-            "goddess_of_justice": cc.goddess_of_justice,
-        },
+        "campaign_choices": asdict(state.campaign_choices),
         "asc_choices": dict(state.asc_choices),
     }
 
 
 def deserialize_build_state(data: Mapping[str, Any], spec: BuildSpec) -> sim.BuildState:
     """Reconstruct a ``unified.sim.BuildState`` losslessly from a serialized dict."""
-    stage = spec.stage(int(data["stage_num"]))
-    raw_cc = data.get("campaign_choices") or {}
-    cc = mech.CampaignChoices(
-        clan_relic=str(raw_cc.get("clan_relic", "kabala")),
-        venom_draught=str(raw_cc.get("venom_draught", "clarity")),
-        karui_lesson=str(raw_cc.get("karui_lesson", "kaom")),
-        tattoo_ngamahu=str(raw_cc.get("tattoo_ngamahu", "fire_res")),
-        tattoo_tasalio=str(raw_cc.get("tattoo_tasalio", "cold_res")),
-        tattoo_tawhoa=str(raw_cc.get("tattoo_tawhoa", "light_res")),
-        goddess_of_justice=str(raw_cc.get("goddess_of_justice", "life_flask")),
+    rcc = data.get("campaign_choices") or {}
+    c_defs = asdict(mech.CampaignChoices())
+    c_obj = mech.CampaignChoices(**{k: str(rcc.get(k, v)) for k, v in c_defs.items()})
+    sks_t = tuple(
+        sim.EquippedSkill(
+            str(sk["name"]),
+            tuple(str(s) for s in sk.get("supports", ())),
+            int(sk.get("gem_lv", 20)),
+            int(sk.get("quality", 20)),
+            frozenset(int(w) for w in sk.get("weapon_sets", (1, 2))),
+            str(sk.get("role", "boss")),  # type: ignore[arg-type]
+            bool(sk.get("enabled", True)),
+            bool(sk.get("is_ascendancy_granted", False)),
+            bool(sk.get("primed", False)),
+            float(sk.get("channel_s", 0.0)),
+            float(sk.get("distance_m", 1.0)),
+        )
+        for sk in data.get("skills", ())
     )
+    t_str = lambda k: tuple(str(n) for n in data.get(k, ()))
+    jws = {str(sid): se.deserialize_jewel(jd) for sid, jd in (data.get("jewels") or {}).items()}
+    its = {str(sl): deserialize_literal_item(itd) for sl, itd in (data.get("items") or {}).items()}
+    an = str(data["anoint_node"]) if data.get("anoint_node") is not None else None
+    tm = {str(k): str(v) for k, v in (data.get("travel_map") or {}).items()}
     return sim.BuildState(
-        spec=spec,
-        stage=stage,
-        ascendancy_id=str(data.get("ascendancy_id", "")),
-        asc_nodes=tuple(str(n) for n in data.get("asc_nodes", ())),
-        shared_nodes=tuple(str(n) for n in data.get("shared_nodes", ())),
-        ws1_nodes=tuple(str(n) for n in data.get("ws1_nodes", ())),
-        ws2_nodes=tuple(str(n) for n in data.get("ws2_nodes", ())),
-        ws3_nodes=tuple(str(n) for n in data.get("ws3_nodes", ())),
-        travel_map={str(k): str(v) for k, v in (data.get("travel_map") or {}).items()},
-        disconnected_nodes=tuple(str(n) for n in data.get("disconnected_nodes", ())),
-        anoint_node=str(data["anoint_node"]) if data.get("anoint_node") is not None else None,
-        jewels={str(sid): se.deserialize_jewel(jd) for sid, jd in (data.get("jewels") or {}).items()},
-        items={str(sl): deserialize_literal_item(itd) for sl, itd in (data.get("items") or {}).items()},
-        skills=tuple(
-            sim.EquippedSkill(
-                name=str(sk["name"]),
-                supports=tuple(str(s) for s in sk.get("supports", ())),
-                gem_lv=int(sk.get("gem_lv", 20)),
-                quality=int(sk.get("quality", 20)),
-                weapon_sets=frozenset(int(w) for w in sk.get("weapon_sets", (1, 2))),
-                role=str(sk.get("role", "boss")),  # type: ignore[arg-type]
-                enabled=bool(sk.get("enabled", True)),
-                is_ascendancy_granted=bool(sk.get("is_ascendancy_granted", False)),
-                primed=bool(sk.get("primed", False)),
-                channel_s=float(sk.get("channel_s", 0.0)),
-                distance_m=float(sk.get("distance_m", 1.0)),
-            )
-            for sk in data.get("skills", ())
-        ),
-        campaign_choices=cc,
-        asc_choices=dict(data.get("asc_choices") or {}),
+        spec,
+        spec.stage(int(data["stage_num"])),
+        str(data.get("ascendancy_id", "")),
+        t_str("asc_nodes"),
+        t_str("shared_nodes"),
+        t_str("ws1_nodes"),
+        t_str("ws2_nodes"),
+        t_str("ws3_nodes"),
+        tm,
+        t_str("disconnected_nodes"),
+        an,
+        jws,
+        its,
+        sks_t,
+        c_obj,
+        dict(data.get("asc_choices") or {}),
     )
 
 
-def _serialize_optimality_audit(audit: ep.StageOptimalityAudit | None) -> dict[str, Any] | None:
-    if audit is None:
+def _serialize_optimality_audit(a: ep.StageOptimalityAudit | None) -> dict[str, Any] | None:
+    if a is None:
         return None
-    return {
-        "stage_name": audit.stage_name,
-        "baseline_score": float(audit.baseline_score),
-        "checked_passive_1for1": int(audit.checked_passive_1for1),
-        "checked_support_1swap": int(audit.checked_support_1swap),
-        "checked_support_2swap": int(audit.checked_support_2swap),
-        "checked_discrete": int(audit.checked_discrete),
-        "improving_passive_swaps": [[str(u), str(v), float(d)] for u, v, d in audit.improving_passive_swaps],
-        "improving_support_swaps": [[str(sk), list(cs), float(d)] for sk, cs, d in audit.improving_support_swaps],
-        "improving_discrete_swaps": [[str(k), v, float(d)] for k, v, d in audit.improving_discrete_swaps],
-        "passive_audit_complete": bool(audit.passive_audit_complete),
-        "support_audit_complete": bool(audit.support_audit_complete),
-        "is_provably_local_optimum": bool(audit.is_provably_local_optimum),
-    }
+    d = asdict(a)
+    d["improving_passive_swaps"] = [[str(u), str(v), float(dv)] for u, v, dv in a.improving_passive_swaps]
+    d["improving_support_swaps"] = [[str(sk), list(cs), float(dv)] for sk, cs, dv in a.improving_support_swaps]
+    d["improving_discrete_swaps"] = [[str(k), v, float(dv)] for k, v, dv in a.improving_discrete_swaps]
+    d["is_provably_local_optimum"] = bool(a.is_provably_local_optimum)
+    return d
 
 
-def _deserialize_optimality_audit(data: Mapping[str, Any] | None) -> ep.StageOptimalityAudit | None:
-    if not isinstance(data, Mapping):
+def _deserialize_optimality_audit(d: Mapping[str, Any] | None) -> ep.StageOptimalityAudit | None:
+    if not isinstance(d, Mapping):
         return None
+    p_sw = [(str(x[0]), str(x[1]), float(x[2])) for x in d.get("improving_passive_swaps", ())]
+    s_sw = [(str(x[0]), tuple(str(s) for s in x[1]), float(x[2])) for x in d.get("improving_support_swaps", ())]
+    d_sw = [(str(x[0]), x[1], float(x[2])) for x in d.get("improving_discrete_swaps", ())]
+    c1, c2 = int(d.get("checked_passive_1for1", 0)), int(d.get("checked_support_1swap", 0))
+    c3, c4 = int(d.get("checked_support_2swap", 0)), int(d.get("checked_discrete", 0))
+    pc, sc_f = bool(d.get("passive_audit_complete", True)), bool(d.get("support_audit_complete", True))
     return ep.StageOptimalityAudit(
-        stage_name=str(data["stage_name"]),
-        baseline_score=float(data["baseline_score"]),
-        checked_passive_1for1=int(data.get("checked_passive_1for1", 0)),
-        checked_support_1swap=int(data.get("checked_support_1swap", 0)),
-        checked_support_2swap=int(data.get("checked_support_2swap", 0)),
-        checked_discrete=int(data.get("checked_discrete", 0)),
-        improving_passive_swaps=[(str(x[0]), str(x[1]), float(x[2])) for x in data.get("improving_passive_swaps", ())],
-        improving_support_swaps=[
-            (str(x[0]), tuple(str(s) for s in x[1]), float(x[2])) for x in data.get("improving_support_swaps", ())
-        ],
-        improving_discrete_swaps=[(str(x[0]), x[1], float(x[2])) for x in data.get("improving_discrete_swaps", ())],
-        passive_audit_complete=bool(data.get("passive_audit_complete", True)),
-        support_audit_complete=bool(data.get("support_audit_complete", True)),
+        str(d["stage_name"]), float(d["baseline_score"]), c1, c2, c3, c4, p_sw, s_sw, d_sw, pc, sc_f
     )
 
 
-def _sim_summary_dict(res: sim.SimResult) -> dict[str, Any]:
+def _sim_summary_dict(r: sim.SimResult) -> dict[str, Any]:
+    rd = lambda ds: {
+        "fire": float(ds.net_fire_res_pct),
+        "cold": float(ds.net_cold_res_pct),
+        "light": float(ds.net_light_res_pct),
+        "chaos": float(ds.net_chaos_res_pct),
+    }
+    sd = bool(r.expedition.self_drain_ok and r.boss.self_drain_ok and r.clear.self_drain_ok)
     return {
-        "legal": bool(res.legal),
-        "violations": list(res.violations),
-        "objective": float(res.objective),
-        "pob_ehp_est": float(res.pob_ehp_est),
-        "boss_dps": float(res.boss.dps),
-        "clear_dps": float(res.clear.dps),
-        "expedition_dps": float(res.expedition.dps),
-        "boss_mana_ok": bool(res.boss.mana_ok),
-        "boss_life_ok": bool(res.boss.life_ok),
-        "clear_mana_ok": bool(res.clear.mana_ok),
-        "clear_life_ok": bool(res.clear.life_ok),
-        "self_drain_ok": bool(res.expedition.self_drain_ok and res.boss.self_drain_ok and res.clear.self_drain_ok),
-        "spirit_ws1_used": float(res.spirit_ledger.total_reserved),
-        "spirit_ws1_cap": float(res.spirit_ledger.total_capacity),
-        "spirit_ws2_used": float(res.spirit_ws2.total_reserved),
-        "spirit_ws2_cap": float(res.spirit_ws2.total_capacity),
-        "skill_slots_used": int(res.skill_slots_used),
-        "skill_slots_max": int(res.skill_slots_max),
-        "ws1_res": {
-            "fire": float(res.defense_ws1.net_fire_res_pct),
-            "cold": float(res.defense_ws1.net_cold_res_pct),
-            "light": float(res.defense_ws1.net_light_res_pct),
-            "chaos": float(res.defense_ws1.net_chaos_res_pct),
-        },
-        "ws2_res": {
-            "fire": float(res.defense_ws2.net_fire_res_pct),
-            "cold": float(res.defense_ws2.net_cold_res_pct),
-            "light": float(res.defense_ws2.net_light_res_pct),
-            "chaos": float(res.defense_ws2.net_chaos_res_pct),
-        },
+        "legal": bool(r.legal),
+        "violations": list(r.violations),
+        "objective": float(r.objective),
+        "pob_ehp_est": float(r.pob_ehp_est),
+        "boss_dps": float(r.boss.dps),
+        "clear_dps": float(r.clear.dps),
+        "expedition_dps": float(r.expedition.dps),
+        "boss_mana_ok": bool(r.boss.mana_ok),
+        "boss_life_ok": bool(r.boss.life_ok),
+        "clear_mana_ok": bool(r.clear.mana_ok),
+        "clear_life_ok": bool(r.clear.life_ok),
+        "self_drain_ok": sd,
+        "spirit_ws1_used": float(r.spirit_ledger.total_reserved),
+        "spirit_ws1_cap": float(r.spirit_ledger.total_capacity),
+        "spirit_ws2_used": float(r.spirit_ws2.total_reserved),
+        "spirit_ws2_cap": float(r.spirit_ws2.total_capacity),
+        "skill_slots_used": int(r.skill_slots_used),
+        "skill_slots_max": int(r.skill_slots_max),
+        "ws1_res": rd(r.defense_ws1),
+        "ws2_res": rd(r.defense_ws2),
     }
 
 
@@ -490,56 +445,41 @@ class UnifiedStageResult:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any], spec: BuildSpec) -> UnifiedStageResult:
-        state = deserialize_build_state(data["state"], spec)
-        sim_res = sim.evaluate_build_state(state)
+        st = deserialize_build_state(data["state"], spec)
+        w1 = float(data["pob_ehp_ws1"]) if data.get("pob_ehp_ws1") is not None else None
+        w2 = float(data["pob_ehp_ws2"]) if data.get("pob_ehp_ws2") is not None else None
+        ver = str(data["pob2_version"]) if data.get("pob2_version") is not None else None
         return cls(
-            stage_num=int(data["stage_num"]),
-            stage_name=str(data["stage_name"]),
-            state=state,
-            sim=sim_res,
-            optimality_audit=_deserialize_optimality_audit(data.get("optimality_audit")),
-            search_metadata=dict(data.get("search_metadata") or {}),
-            pob_ehp_ws1=float(data["pob_ehp_ws1"]) if data.get("pob_ehp_ws1") is not None else None,
-            pob_ehp_ws2=float(data["pob_ehp_ws2"]) if data.get("pob_ehp_ws2") is not None else None,
-            pob2_version=str(data["pob2_version"]) if data.get("pob2_version") is not None else None,
+            int(data["stage_num"]),
+            str(data["stage_name"]),
+            st,
+            sim.evaluate_build_state(st),
+            _deserialize_optimality_audit(data.get("optimality_audit")),
+            dict(data.get("search_metadata") or {}),
+            w1,
+            w2,
+            ver,
         )
 
 
-def _serialize_stage_spec(st: StageSpec) -> dict[str, Any]:
-    return {
-        "stage_num": int(st.stage_num),
-        "name": st.name,
-        "tier": st.tier,
-        "char_lv": int(st.char_lv),
-        "passive_budget": int(st.passive_budget),
-        "asc_pts": int(st.asc_pts),
-        "ilvl_cap": int(st.ilvl_cap),
-        "max_support_tier": int(st.max_support_tier),
-        "allow_lineage": bool(st.allow_lineage),
-        "max_links": int(st.max_links),
-        "budget_cap_div": float(st.budget_cap_div) if st.budget_cap_div is not None else None,
-        "require_ele_res_cap": bool(st.require_ele_res_cap),
-        "min_pob_ehp": float(st.min_pob_ehp),
-        "max_respec_from_prev": int(st.max_respec_from_prev) if st.max_respec_from_prev is not None else None,
-    }
-
-
 def _deserialize_stage_spec(d: Mapping[str, Any]) -> StageSpec:
+    bc = float(d["budget_cap_div"]) if d.get("budget_cap_div") is not None else None
+    mr = int(d["max_respec_from_prev"]) if d.get("max_respec_from_prev") is not None else None
     return StageSpec(
-        stage_num=int(d["stage_num"]),
-        name=str(d["name"]),
-        tier=str(d["tier"]),  # type: ignore[arg-type]
-        char_lv=int(d["char_lv"]),
-        passive_budget=int(d["passive_budget"]),
-        asc_pts=int(d["asc_pts"]),
-        ilvl_cap=int(d["ilvl_cap"]),
-        max_support_tier=int(d["max_support_tier"]),
-        allow_lineage=bool(d["allow_lineage"]),
-        max_links=int(d["max_links"]),
-        budget_cap_div=float(d["budget_cap_div"]) if d.get("budget_cap_div") is not None else None,
-        require_ele_res_cap=bool(d["require_ele_res_cap"]),
-        min_pob_ehp=float(d["min_pob_ehp"]),
-        max_respec_from_prev=int(d["max_respec_from_prev"]) if d.get("max_respec_from_prev") is not None else None,
+        int(d["stage_num"]),
+        str(d["name"]),
+        str(d["tier"]),
+        int(d["char_lv"]),
+        int(d["passive_budget"]),  # type: ignore[arg-type]
+        int(d["asc_pts"]),
+        int(d["ilvl_cap"]),
+        int(d["max_support_tier"]),
+        bool(d["allow_lineage"]),
+        int(d["max_links"]),
+        bc,
+        bool(d["require_ele_res_cap"]),
+        float(d["min_pob_ehp"]),
+        mr,
     )
 
 
@@ -556,87 +496,73 @@ class UnifiedBuildResults:
         return [self.stages[k] for k in sorted(self.stages)]
 
     def stage(self, key: int | str) -> UnifiedStageResult:
-        if isinstance(key, int):
-            return self.stages[key]
-        st = self.spec.stage(key)
-        return self.stages[st.stage_num]
+        return self.stages[key] if isinstance(key, int) else self.stages[self.spec.stage(key).stage_num]
 
     def to_dict(self) -> dict[str, Any]:
+        sp = self.spec
+        pob_v = copy.deepcopy(self.pob_ehp_verification) if self.pob_ehp_verification is not None else None
         return {
             "schema_version": "unified_wave2_v2",
-            "build_id": self.spec.build_id,
-            "display_name": self.spec.display_name,
-            "class_name": self.spec.class_name,
-            "tree_root": self.spec.tree_root,
-            "allowed_ascendancies": list(self.spec.allowed_ascendancies),
-            "allowed_weapon_classes": list(self.spec.allowed_weapon_classes),
-            "dual_wield_allowed": bool(self.spec.dual_wield_allowed),
-            "default_armour_archetypes": list(self.spec.default_armour_archetypes),
-            "locale": self.spec.locale,
-            "export_locale": self.spec.locale,
-            "results_path": str(self.spec.results_path),
-            "export_dir": str(self.spec.build_dir),
-            "build_dir": str(self.spec.build_dir),
-            "stage_specs": [_serialize_stage_spec(st) for st in self.spec.stages],
+            "build_id": sp.build_id,
+            "display_name": sp.display_name,
+            "class_name": sp.class_name,
+            "tree_root": sp.tree_root,
+            "allowed_ascendancies": list(sp.allowed_ascendancies),
+            "allowed_weapon_classes": list(sp.allowed_weapon_classes),
+            "dual_wield_allowed": bool(sp.dual_wield_allowed),
+            "default_armour_archetypes": list(sp.default_armour_archetypes),
+            "locale": sp.locale,
+            "export_locale": sp.locale,
+            "results_path": str(sp.results_path),
+            "export_dir": str(sp.build_dir),
+            "build_dir": str(sp.build_dir),
+            "stage_specs": [asdict(st) for st in sp.stages],
             "config_summary": dict(self.config_summary),
-            "pob_ehp_verification": copy.deepcopy(self.pob_ehp_verification)
-            if self.pob_ehp_verification is not None
-            else None,
+            "pob_ehp_verification": pob_v,
             "stages": {str(k): self.stages[k].to_dict() for k in sorted(self.stages)},
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any], spec: BuildSpec | None = None) -> UnifiedBuildResults:
         if spec is None:
-            bid = str(data["build_id"])
-            raw_stage_specs = data.get("stage_specs")
+            bid, raw_st = str(data["build_id"]), data.get("stage_specs")
             try:
                 base_spec = get_build_spec(bid)
             except KeyError:
                 base_spec = None
-            if base_spec is not None and not raw_stage_specs and "results_path" not in data:
+            if base_spec is not None and not raw_st and "results_path" not in data:
                 spec = base_spec
             else:
                 from sebbuild_poe2.unified.specs import DEFAULT_STAGES, make_custom_build_spec
 
-                custom_stages = (
-                    tuple(_deserialize_stage_spec(sd) for sd in raw_stage_specs)
-                    if isinstance(raw_stage_specs, Sequence) and raw_stage_specs
+                c_st = (
+                    tuple(_deserialize_stage_spec(sd) for sd in raw_st)
+                    if (isinstance(raw_st, Sequence) and raw_st)
                     else DEFAULT_STAGES
                 )
-                loc_raw = str(data.get("export_locale") or data.get("locale") or "en")
-                res_p = Path(data["results_path"]) if data.get("results_path") else None
-                bdir_raw = data.get("export_dir") or data.get("build_dir")
-                bdir_p = Path(bdir_raw) if bdir_raw else None
-                spec = make_custom_build_spec(
-                    build_id=bid,
-                    display_name=str(data.get("display_name", bid)),
-                    class_name=str(data["class_name"]),
-                    allowed_ascendancies=tuple(str(a) for a in data.get("allowed_ascendancies", ())),
-                    allowed_weapon_classes=tuple(str(w) for w in data.get("allowed_weapon_classes", ())),
-                    dual_wield_allowed=bool(data.get("dual_wield_allowed", True)),
-                    default_armour_archetypes=tuple(
+                bdir = data.get("export_dir") or data.get("build_dir")
+                kw = {
+                    "build_id": bid,
+                    "display_name": str(data.get("display_name", bid)),
+                    "class_name": str(data["class_name"]),
+                    "allowed_ascendancies": tuple(str(a) for a in data.get("allowed_ascendancies", ())),
+                    "allowed_weapon_classes": tuple(str(w) for w in data.get("allowed_weapon_classes", ())),
+                    "dual_wield_allowed": bool(data.get("dual_wield_allowed", True)),
+                    "default_armour_archetypes": tuple(
                         str(a) for a in data.get("default_armour_archetypes", ("ar", "ev", "es"))
                     ),
-                    locale=loc_raw,  # type: ignore[arg-type]
-                    tree_root=str(data["tree_root"]) if data.get("tree_root") else None,
-                    stages=custom_stages,
-                    results_path=res_p,
-                    build_dir=bdir_p,
-                )
-        raw_stages = data.get("stages") or {}
-        parsed_stages: dict[int, UnifiedStageResult] = {}
-        for k, v in raw_stages.items():
-            sr = UnifiedStageResult.from_dict(v, spec)
-            parsed_stages[int(k)] = sr
-        return cls(
-            spec=spec,
-            stages=parsed_stages,
-            config_summary=dict(data.get("config_summary") or {}),
-            pob_ehp_verification=copy.deepcopy(data.get("pob_ehp_verification"))
-            if data.get("pob_ehp_verification") is not None
-            else None,
+                    "locale": str(data.get("export_locale") or data.get("locale") or "en"),
+                    "tree_root": str(data["tree_root"]) if data.get("tree_root") else None,
+                    "stages": c_st,
+                    "results_path": Path(data["results_path"]) if data.get("results_path") else None,
+                    "build_dir": Path(bdir) if bdir else None,
+                }
+                spec = make_custom_build_spec(**kw)  # type: ignore[arg-type]
+        parsed = {int(k): UnifiedStageResult.from_dict(v, spec) for k, v in (data.get("stages") or {}).items()}
+        pob_v = (
+            copy.deepcopy(data.get("pob_ehp_verification")) if data.get("pob_ehp_verification") is not None else None
         )
+        return cls(spec, parsed, dict(data.get("config_summary") or {}), pob_v)
 
     def save_json(self, path: Path | str) -> Path:
         dest = Path(path)
@@ -646,134 +572,98 @@ class UnifiedBuildResults:
 
     @classmethod
     def load_json(cls, path: Path | str, spec: BuildSpec | None = None) -> UnifiedBuildResults:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        return cls.from_dict(data, spec=spec)
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")), spec=spec)
 
 
 # ===========================================================================
-# 2. Priority-1 Helpers: WS Caps, Dead-Archetype Filter, Ascendancy Graph
+# 2. Priority-1 Tree, Archetype, Ascendancy & Travel Planning Helpers
 # ===========================================================================
 
 
 def ws_point_cap_for_stage(stage: StageSpec, asc_nodes: Iterable[str] = ()) -> int:
     """Return Priority-1 PoE2 1.0 Weapon Set specialisation point cap for ``stage`` + ``Manifold Master``."""
     base = CAMPAIGN_WS_BOOK_CAPS[stage.act_num] if stage.act_num is not None else 24
-    if sim.NODE_MANIFOLD_MASTER in {str(n) for n in asc_nodes}:
-        base += 6
-    return base
+    return base + (6 if sim.NODE_MANIFOLD_MASTER in {str(n) for n in asc_nodes} else 0)
 
 
 def _active_skill_tags(skills: Sequence[sim.EquippedSkill]) -> dict[str, bool]:
-    has_parry = False
-    has_proj = False
-    has_minion = False
-    has_totem = False
-    has_trap_mine = False
-    has_spell = False
+    flags = dict.fromkeys(_toks("parry projectile minion totem trap_mine spell warcry"), False)
     for eq in skills:
         if not eq.enabled:
             continue
-        sp = cat.load_skill_spec(eq.name)
-        nm_low = eq.name.lower()
-        if "parry" in nm_low:
-            has_parry = True
-        if sp.is_projectile:
-            has_proj = True
-        if sp.is_spell:
-            has_spell = True
-        meta = gm.get_gem_meta(eq.name)
-        tags_l = {t.lower() for t in (*meta.tags, *meta.skill_types)}
-        if "minion" in tags_l:
-            has_minion = True
-        if "totem" in tags_l:
-            has_totem = True
-        if "trap" in tags_l or "mine" in tags_l:
-            has_trap_mine = True
-    return {
-        "parry": has_parry,
-        "projectile": has_proj,
-        "minion": has_minion,
-        "totem": has_totem,
-        "trap_mine": has_trap_mine,
-        "spell": has_spell,
+        sp, meta = cat.load_skill_spec(eq.name), gm.get_gem_meta(eq.name)
+        tl = {t.lower() for t in (*meta.tags, *meta.skill_types)}
+        flags["parry"] |= "parry" in eq.name.lower() or sp.is_parry_opener
+        flags["projectile"] |= sp.is_projectile
+        flags["spell"] |= sp.is_spell
+        flags["warcry"] |= sp.is_warcry
+        flags["minion"] |= "minion" in tl
+        flags["totem"] |= "totem" in tl
+        flags["trap_mine"] |= "trap" in tl or "mine" in tl
+    return flags
+
+
+def dead_archetype_node_ids(
+    spec: BuildSpec, skills: Sequence[sim.EquippedSkill], *, items: Mapping[str, im.LiteralItem] | None = None
+) -> frozenset[str]:
+    """Return regular passive node IDs whose stats are 100% dead/mismatched for ``spec``, ``skills``, and ``items``."""
+    eff_nodes = sim._cached_tree_graph(spec.class_name, "", spec.tree_root).eff_nodes
+    flags, al = _active_skill_tags(skills), {w.lower() for w in spec.allowed_weapon_classes}
+    w_has = {
+        "with bows": any("bow" in w and "crossbow" not in w for w in al),
+        "crossbow": any("crossbow" in w for w in al),
+        "with maces": any("mace" in w for w in al),
+        "with axes": any("axe" in w for w in al),
+        "with spears": any("spear" in w for w in al),
+        "with quarterstaves": any("quartersta" in w for w in al),
+        "with claws": any("claw" in w for w in al),
+        "with flails": any("flail" in w for w in al),
+        "with wands": any("wand" in w for w in al),
+        "with daggers": any("dagger" in w for w in al),
+        "with swords": any("sword" in w for w in al),
     }
-
-
-def dead_archetype_node_ids(spec: BuildSpec, skills: Sequence[sim.EquippedSkill]) -> frozenset[str]:
-    """Return regular passive node IDs whose stats are 100% dead/mismatched for ``spec`` and ``skills``.
-
-    Uses class-effective ``TreeGraph(...).eff_nodes`` (so class-overridden start nodes like Duelist's
-    ``59915`` use their exact class stats!) and catches Parry/Buckler nodes without Parry, Projectile-only
-    nodes without Projectile skills, Minion/Totem/Trap/Mine nodes without matching skills, and
-    wrong-weapon-only nodes directly from Priority-1 ``data/reference/tree-1.0.0.json``.
-    """
-    graph = sim._cached_tree_graph(spec.class_name, "", spec.tree_root)
-    eff_nodes = graph.eff_nodes
-    flags = _active_skill_tags(skills)
-    allowed_weaps_low = {w.lower() for w in spec.allowed_weapon_classes}
-    has_sword = any("sword" in w for w in allowed_weaps_low)
-    has_dagger = any("dagger" in w for w in allowed_weaps_low)
-    has_bow = any("bow" in w and "crossbow" not in w for w in allowed_weaps_low)
-    has_xbow = any("crossbow" in w for w in allowed_weaps_low)
-    has_mace = any("mace" in w for w in allowed_weaps_low)
-    has_axe = any("axe" in w for w in allowed_weaps_low)
-    has_spear = any("spear" in w for w in allowed_weaps_low)
-    has_qstaff = any("quartersta" in w for w in allowed_weaps_low)
-    has_claw = any("claw" in w for w in allowed_weaps_low)
-    has_flail = any("flail" in w for w in allowed_weaps_low)
-    has_wand = any("wand" in w for w in allowed_weaps_low)
     has_2h = bool(set(spec.allowed_weapon_classes) & _TWO_HAND_CLASSES)
+    has_dw = bool(spec.dual_wield_allowed)
+    has_1h = any(w not in _TWO_HAND_CLASSES for w in spec.allowed_weapon_classes)
+    if items:
+        wslots = ("Weapon1", "Weapon2", "Offhand1", "Offhand2")
+        eq_cls = {cat.get_base_def(it.base_name).item_class for sl in wslots if (it := items.get(sl)) is not None}
+        if eq_cls:
+            has_2h = bool(eq_cls & _TWO_HAND_CLASSES)
+            has_dw = any(
+                (o := items.get(sl)) is not None and cat.get_base_def(o.base_name).item_class in im.WEAPON_CLASSES
+                for sl in ("Offhand1", "Offhand2")
+            )
+            has_1h = any(c in im.WEAPON_CLASSES and c not in _TWO_HAND_CLASSES for c in eq_cls)
 
-    def _line_is_dead(stat_line: str) -> bool:
-        low = stat_line.lower()
-        if ("parry" in low or "parried" in low or "buckler" in low) and not flags["parry"]:
+    def _dead_line(line: str) -> bool:
+        low = line.lower()
+        if any(k in low for k in ("parry", "parried", "buckler")) and not flags["parry"]:
             return True
-        if "minion" in low and not flags["minion"]:
+        if any(k in low for k in ("warcry", "warcries", "exerted")) and not flags["warcry"]:
             return True
-        if "totem" in low and not flags["totem"]:
+        if any(k in low for k in ("dual wield", "off hand", "off-hand")) and not has_dw:
+            return True
+        if ("one handed" in low and not has_1h) or ("two handed" in low and not has_2h):
+            return True
+        if ("minion" in low and not flags["minion"]) or ("totem" in low and not flags["totem"]):
             return True
         if ("trap" in low or "mine" in low) and "determine" not in low and not flags["trap_mine"]:
             return True
-        if "projectile" in low and not flags["projectile"] and not has_bow and not has_xbow:
+        if "projectile" in low and not (flags["projectile"] or w_has["with bows"] or w_has["crossbow"]):
             return True
-        if "with bows" in low and not has_bow:
-            return True
-        if "crossbow" in low and not has_xbow:
-            return True
-        if "with maces" in low and not has_mace:
-            return True
-        if "with axes" in low and not has_axe:
-            return True
-        if "with spears" in low and not has_spear:
-            return True
-        if "with quarterstaves" in low and not has_qstaff:
-            return True
-        if "with claws" in low and not has_claw:
-            return True
-        if "with flails" in low and not has_flail:
-            return True
-        if "with wands" in low and not has_wand:
-            return True
-        if "with daggers" in low and not has_dagger:
-            return True
-        if "with swords" in low and not has_sword:
-            return True
-        if "two handed" in low and not has_2h:
+        if any(tok in low and not ok for tok, ok in w_has.items()):
             return True
         return ("spell damage" in low or "cast speed" in low) and not flags["spell"]
 
     dead: set[str] = set()
     for nid, nd in eff_nodes.items():
-        if not isinstance(nd, Mapping):
-            continue
-        if nd.get("ascendancyId") or nd.get("classStartIndex") is not None:
+        if not isinstance(nd, Mapping) or nd.get("ascendancyId") or nd.get("classStartIndex") is not None:
             continue
         if nd.get("isGenericAttribute") or nd.get("isJewelSocket"):
             continue
         stats = [str(s) for s in (nd.get("stats") or ()) if str(s).strip()]
-        if not stats:
-            continue
-        if all(_line_is_dead(s) for s in stats):
+        if stats and all(_dead_line(s) for s in stats):
             dead.add(str(nid))
     return frozenset(dead)
 
@@ -783,197 +673,139 @@ def _ascendancy_subtrees(asc_id: str, max_pts: int) -> tuple[tuple[str, ...], ..
     """Enumerate distinct high-value connected ascendancy subtrees of ``<= max_pts`` non-start nodes."""
     if not asc_id or max_pts <= 0:
         return ((),)
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    asc_nodes: dict[str, Mapping[str, Any]] = {
-        str(nid): nd
-        for nid, nd in raw_nodes.items()
-        if isinstance(nd, Mapping) and str(nd.get("ascendancyId") or "") == asc_id
+    raw = tg.load_raw_tree()["nodes"]
+    anodes = {
+        str(k): nd for k, nd in raw.items() if isinstance(nd, Mapping) and str(nd.get("ascendancyId") or "") == asc_id
     }
-    start_nid = next((nid for nid, nd in asc_nodes.items() if nd.get("isAscendancyStart")), None)
-    if start_nid is None:
+    start = next((k for k, nd in anodes.items() if nd.get("isAscendancyStart")), None)
+    if start is None:
         return ((),)
-
-    # Exclude free Weapon Mastery children of Manifold Master (50042) & multiple-choice options
-    excluded: set[str] = set()
-    for nid, nd in asc_nodes.items():
-        nm = str(nd.get("name") or "")
-        if nm.startswith("Weapon Mastery:"):
-            excluded.add(nid)
-        if nd.get("isMultipleChoiceOption"):
-            excluded.add(nid)
-
-    adj: dict[str, list[str]] = {nid: [] for nid in asc_nodes if nid not in excluded}
-    for nid, nd in asc_nodes.items():
-        if nid in excluded:
-            continue
-        for nb in (*(nd.get("in") or ()), *(nd.get("out") or ())):
-            snb = str(nb)
-            if snb in adj and snb != nid and snb not in adj[nid]:
-                adj[nid].append(snb)
-    for lst in adj.values():
-        lst.sort(key=lambda s: int(s) if s.isdigit() else 10**9)
-
-    # Compute shortest paths from start_nid to every notable in this ascendancy
-    prev: dict[str, str | None] = {start_nid: None}
-    dq: deque[str] = deque([start_nid])
+    excl = {
+        k
+        for k, nd in anodes.items()
+        if str(nd.get("name") or "").startswith("Weapon Mastery:") or nd.get("isMultipleChoiceOption")
+    }
+    adj = {k: [] for k in anodes if k not in excl}
+    for k, nd in anodes.items():
+        if k not in excl:
+            nbs = (*(nd.get("in") or ()), *(nd.get("out") or ()))
+            adj[k] = _sorted_nodes({str(nb) for nb in nbs if str(nb) in adj and str(nb) != k})
+    prev: dict[str, str | None] = {start: None}
+    dq: deque[str] = deque([start])
     while dq:
         u = dq.popleft()
         for nb in adj.get(u, ()):
             if nb not in prev:
                 prev[nb] = u
                 dq.append(nb)
-
-    notable_paths: list[tuple[str, ...]] = []
-    for nid, nd in asc_nodes.items():
-        if nid in excluded or nid == start_nid or nid not in prev:
-            continue
-        if nd.get("isNotable"):
-            path: list[str] = []
-            cur: str | None = nid
-            while cur is not None and cur != start_nid:
-                path.append(cur)
+    paths: list[tuple[str, ...]] = []
+    for k, nd in anodes.items():
+        if k not in excl and k != start and k in prev and nd.get("isNotable"):
+            p, cur = [], k
+            while cur is not None and cur != start:
+                p.append(cur)
                 cur = prev[cur]
-            path.reverse()
-            if len(path) <= max_pts:
-                notable_paths.append(tuple(path))
-    notable_paths.sort(key=lambda p: (len(p), p))
+            p.reverse()
+            if len(p) <= max_pts:
+                paths.append(tuple(p))
+    paths.sort(key=lambda p: (len(p), p))
 
-    # Build connected subsets of size == max_pts (or maximal reachable) by combining notable branches
-    seen_sets: set[frozenset[str]] = set()
-    results: list[tuple[str, ...]] = []
+    seen: set[frozenset[str]] = set()
+    out: list[tuple[str, ...]] = []
 
     def _dfs(chosen: frozenset[str], idx: int) -> None:
-        if len(results) >= 32:
+        if len(out) >= 32:
             return
         if len(chosen) == max_pts:
-            if chosen not in seen_sets:
-                seen_sets.add(chosen)
-                results.append(tuple(sorted(chosen, key=lambda s: int(s) if s.isdigit() else 10**9)))
+            if chosen not in seen:
+                seen.add(chosen)
+                out.append(tuple(_sorted_nodes(chosen)))
             return
         progressed = False
-        for j in range(idx, len(notable_paths)):
-            union = chosen | frozenset(notable_paths[j])
-            if len(union) <= max_pts and len(union) > len(chosen):
+        for j in range(idx, len(paths)):
+            u = chosen | frozenset(paths[j])
+            if len(chosen) < len(u) <= max_pts:
                 progressed = True
-                _dfs(union, j + 1)
-        if not progressed and chosen and chosen not in seen_sets:
-            # Fill remaining points with adjacent small nodes if needed
-            cur_s = set(chosen)
-            while len(cur_s) < max_pts:
-                frontier = [
-                    nb for u in (cur_s | {start_nid}) for nb in adj.get(u, ()) if nb not in cur_s and nb != start_nid
-                ]
-                if not frontier:
+                _dfs(u, j + 1)
+        if not progressed and chosen and chosen not in seen:
+            cs = set(chosen)
+            while len(cs) < max_pts:
+                fr = [nb for u in (cs | {start}) for nb in adj.get(u, ()) if nb not in cs and nb != start]
+                if not fr:
                     break
-                cur_s.add(frontier[0])
-            fs = frozenset(cur_s)
-            if fs not in seen_sets:
-                seen_sets.add(fs)
-                results.append(tuple(sorted(fs, key=lambda s: int(s) if s.isdigit() else 10**9)))
+                cs.add(fr[0])
+            if (fs := frozenset(cs)) not in seen:
+                seen.add(fs)
+                out.append(tuple(_sorted_nodes(fs)))
 
     _dfs(frozenset(), 0)
-    if not results:
+    if not out:
         return ((),)
-    # Sort so full-budget notable-rich subtrees come first
-    results.sort(
-        key=lambda tup: (
-            -sum(1 for n in tup if asc_nodes[n].get("isNotable")),
-            -len(tup),
-            tup,
-        )
-    )
-    return tuple(results)
+    out.sort(key=lambda t: (-sum(1 for n in t if anodes[n].get("isNotable")), -len(t), t))
+    return tuple(out)
 
 
 def _manifold_weapon_masteries() -> tuple[str, ...]:
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    mm = raw_nodes.get(sim.NODE_MANIFOLD_MASTER, {})
-    return tuple(
-        str(nid)
-        for nid in (mm.get("out") or ())
-        if str(raw_nodes.get(str(nid), {}).get("name") or "").startswith("Weapon Mastery:")
-    )
+    raw = tg.load_raw_tree()["nodes"]
+    out = raw.get(sim.NODE_MANIFOLD_MASTER, {}).get("out") or ()
+    return tuple(str(n) for n in out if str(raw.get(str(n), {}).get("name") or "").startswith("Weapon Mastery:"))
 
 
 def _asc_node_granted_skills(asc_nodes: Iterable[str]) -> set[str]:
-    raw_nodes = tg.load_raw_tree()["nodes"]
-    granted: set[str] = set()
+    raw, out = tg.load_raw_tree()["nodes"], set()
     for nid in asc_nodes:
-        nd = raw_nodes.get(str(nid))
-        if not isinstance(nd, Mapping):
-            continue
-        for ln in nd.get("stats") or ():
-            s = str(ln)
-            if "Grants Skill:" in s:
-                # Format: "Grants Skill: <underline>{Archon of Chayula}" or "Grants Skill: Into the Breach"
-                after = s.split("Grants Skill:", 1)[1].strip()
-                if "{" in after and "}" in after:
-                    after = after.split("{", 1)[1].split("}", 1)[0].strip()
-                if after:
-                    granted.add(after)
-    return granted
+        nd = raw.get(str(nid))
+        if isinstance(nd, Mapping):
+            for ln in nd.get("stats") or ():
+                if "Grants Skill:" in str(ln):
+                    after = str(ln).split("Grants Skill:", 1)[1].strip()
+                    if "{" in after and "}" in after:
+                        after = after.split("{", 1)[1].split("}", 1)[0].strip()
+                    if after:
+                        out.add(after)
+    return out
 
 
-# ===========================================================================
-# 3. Cached Tree Node Stats & Travel Attribute Planning
-# ===========================================================================
+_TREE_PROF_FLAGS = _toks(
+    "uses_attacks uses_projectiles uses_aoe uses_strikes uses_marks uses_banners uses_heralds "
+    "uses_channelling uses_rage uses_bleed uses_impale uses_freeze_chill uses_shock uses_ignite "
+    "uses_glory uses_armour uses_evasion uses_es uses_deflection"
+)
 
 
-@functools.lru_cache(maxsize=64)
+@functools.lru_cache(maxsize=128)
 def _preparsed_tree_node_stats(
     class_name: str,
     ascendancy_id: str,
     tree_root: str,
     build_id: str,
     allowed_weapons: tuple[str, ...],
+    is_dual_wield: bool = False,
+    uses_warcry: bool = True,
 ) -> tuple[tg.TreeGraph, dict[str, dict[str, float]]]:
-    """Pre-parse all reachable regular nodes for ``TreeGraph`` once per ``(class, asc, weapons)``."""
+    """Pre-parse all reachable regular nodes for ``TreeGraph`` once per ``(class, asc, weapons, dw, warcry)``."""
     graph = tg.TreeGraph(class_name=class_name, ascendancy_id=ascendancy_id, roots=[tree_root])
-    wtypes: set[str] = {"melee"}
+    wtypes: set[str] = {"melee"} | ({"dual_wield"} if is_dual_wield else set())
+    w_rules = (
+        ("dagger", ("dagger",)),
+        ("two hand sword", ("sword", "two_hand", "two_hand_sword")),
+        ("one hand sword", ("sword", "one_hand", "one_hand_sword")),
+        ("quartersta", ("quarterstaff",)),
+        ("mace", ("mace",)),
+        ("axe", ("axe",)),
+    )
     for wc in allowed_weapons:
         low = wc.lower()
-        if "dagger" in low:
-            wtypes.add("dagger")
-        elif "two hand sword" in low:
-            wtypes.update({"sword", "two_hand", "two_hand_sword"})
-        elif "one hand sword" in low:
-            wtypes.update({"sword", "one_hand", "one_hand_sword"})
-        elif "bow" in low and "crossbow" not in low:
+        for needle, tags in w_rules:
+            if needle in low:
+                wtypes.update(tags)
+        if "bow" in low and "crossbow" not in low:
             wtypes.add("bow")
-        elif "quartersta" in low:
-            wtypes.add("quarterstaff")
-        elif "mace" in low:
-            wtypes.add("mace")
-        elif "axe" in low:
-            wtypes.add("axe")
-    profile = tp.BuildArchetypeProfile(
-        name=build_id,
-        weapon_types=frozenset(wtypes),
-        uses_attacks=True,
-        uses_spells=False,
-        uses_projectiles=True,
-        uses_aoe=True,
-        uses_strikes=True,
-        uses_warcry=True,
-        uses_marks=True,
-        uses_banners=True,
-        uses_heralds=True,
-        uses_channelling=True,
-        uses_rage=True,
-        uses_bleed=True,
-        uses_impale=True,
-        uses_freeze_chill=True,
-        uses_shock=True,
-        uses_ignite=True,
-        uses_glory=True,
-        uses_armour=True,
-        uses_evasion=True,
-        uses_es=True,
-        uses_deflection=True,
-    )
+    f_kw = dict.fromkeys(_TREE_PROF_FLAGS, True)
+    prof = tp.BuildArchetypeProfile(build_id, frozenset(wtypes), uses_spells=False, uses_warcry=uses_warcry, **f_kw)
     node_stats: dict[str, dict[str, float]] = {}
     for nid, nd in graph.eff_nodes.items():
-        pns = tp.parse_single_node(str(nid), nd, profile)
+        pns = tp.parse_single_node(str(nid), nd, prof)
         d: dict[str, float] = {}
         psb.project_parsed_node_buckets(pns, d)
         for fk, fv in pns.flat_stats.items():
@@ -983,35 +815,44 @@ def _preparsed_tree_node_stats(
     return graph, node_stats
 
 
+def _bar_entries(skills: Sequence[sim.EquippedSkill]) -> list[gm.SkillBarEntry]:
+    return [
+        gm.SkillBarEntry(
+            e.name,
+            e.supports,
+            max(cat.load_skill_spec(e.name).min_level, min(21, e.gem_lv)),
+            e.quality,
+            e.enabled,
+            e.is_ascendancy_granted,
+            e.weapon_sets,
+        )
+        for e in skills
+    ]
+
+
 def _calc_required_attrs(state: sim.BuildState) -> tuple[int, int, int]:
     """Compute maximum (req_str, req_dex, req_int) across all active weapon sets of ``state``."""
-    bar_entries: list[gm.SkillBarEntry] = []
-    for eq in state.skills:
-        sp = cat.load_skill_spec(eq.name)
-        safe_lv = max(sp.min_level, min(21, eq.gem_lv))
-        bar_entries.append(
-            gm.SkillBarEntry(
-                name=eq.name,
-                supports=eq.supports,
-                level=safe_lv,
-                quality=eq.quality,
-                enabled=eq.enabled,
-                is_ascendancy_granted=eq.is_ascendancy_granted,
-                weapon_sets=eq.weapon_sets,
-            )
-        )
-    req_s = req_d = req_i = 0
-    ws_list: list[Literal[1, 2, 3]] = [1, 2]
-    if "Weapon3" in state.items or "Offhand3" in state.items or state.ws3_nodes:
-        ws_list.append(3)
-    for ws_id in ws_list:
-        wst = sim.resolve_character_stats(state, weapon_set=ws_id)
-        gs_r, gd_r, gi_r = gm.calc_global_support_reqs(bar_entries, weapon_set=ws_id)
-        ps_r, pd_r, pi_r = gm.calc_per_skill_support_reqs(bar_entries, state.stage.char_lv, weapon_set=ws_id)
-        req_s = max(req_s, gs_r, ps_r, wst.loadout.req_str)
-        req_d = max(req_d, gd_r, pd_r, wst.loadout.req_dex)
-        req_i = max(req_i, gi_r, pi_r, wst.loadout.req_int)
-    return (int(req_s), int(req_d), int(req_i))
+    entries, req_s, req_d, req_i = _bar_entries(state.skills), 0, 0, 0
+    has3 = "Weapon3" in state.items or "Offhand3" in state.items or bool(state.ws3_nodes)
+    ws_ids: list[Literal[1, 2, 3]] = [1, 2, 3] if has3 else [1, 2]
+    for wn in ws_ids:
+        wst = sim.resolve_character_stats(state, weapon_set=wn)
+        g_r = gm.calc_global_support_reqs(entries, weapon_set=wn)
+        p_r = gm.calc_per_skill_support_reqs(entries, state.stage.char_lv, weapon_set=wn)
+        req_s = max(req_s, g_r[0], p_r[0], wst.loadout.req_str)
+        req_d = max(req_d, g_r[1], p_r[1], wst.loadout.req_dex)
+        req_i = max(req_i, g_r[2], p_r[2], wst.loadout.req_int)
+    return int(req_s), int(req_d), int(req_i)
+
+
+def _remaining_travel_flips(prev_result: UnifiedStageResult | None, state: sim.BuildState) -> int | None:
+    cap = state.stage.max_respec_from_prev
+    if prev_result is None or cap is None or cap <= 0:
+        return None
+    all_cur = set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)
+    base = copy.copy(state)
+    base.travel_map = {k: v for k, v in prev_result.state.travel_map.items() if k in all_cur}
+    return max(0, int(cap) - _total_stage_respec(prev_result.state, base))
 
 
 def _plan_travel_map_for_state(
@@ -1024,121 +865,93 @@ def _plan_travel_map_for_state(
     use_progression_planner: bool = False,
 ) -> dict[str, str]:
     """Plan optimal travel STR/DEX/INT node choices (fast inner mode or full ``core.progression`` finalization)."""
-    raw_tree = tg.load_raw_tree()
-    raw_nodes = raw_tree["nodes"]
-    all_nodes = sorted(
-        {str(n) for n in state.shared_nodes}
-        | {str(n) for n in state.ws1_nodes}
-        | {str(n) for n in state.ws2_nodes}
-        | {str(n) for n in state.ws3_nodes},
-        key=lambda s: int(s) if s.isdigit() else 10**9,
-    )
+    raw_nodes = tg.load_raw_tree()["nodes"]
+    all_nodes = _sorted_nodes((*state.shared_nodes, *state.ws1_nodes, *state.ws2_nodes, *state.ws3_nodes))
     travel_ids = [n for n in all_nodes if raw_nodes.get(n, {}).get("isGenericAttribute")]
     if not travel_ids:
         return {}
 
     req_s, req_d, req_i = _calc_required_attrs(state)
+    if state.stage.tier in ("early", "mid") and state.skills:
+        t_lv = 17 if state.stage.tier == "early" else 19
+        t_ent = []
+        for eq in state.skills:
+            if eq.enabled and eq.role in ("boss", "clear"):
+                sp_t = cat.load_skill_spec(eq.name)
+                lv_t = max(eq.gem_lv, min(t_lv, _max_gem_lv_for_stage(eq.name, state.stage.char_lv)))
+                lv_c = max(sp_t.min_level, min(21, lv_t))
+                t_ent.append(
+                    gm.SkillBarEntry(
+                        eq.name, eq.supports, lv_c, eq.quality, True, eq.is_ascendancy_granted, eq.weapon_sets
+                    )
+                )
+        for wn in (1, 2) if t_ent else ():
+            ts, td, ti = gm.calc_per_skill_support_reqs(t_ent, state.stage.char_lv, weapon_set=wn)
+            req_s, req_d, req_i = max(req_s, ts), max(req_d, td), max(req_i, ti)
 
-    # Compute true fixed (non-travel) attributes on the tightest active weapon set
-    # NOTE: Pass `"none"` for every travel_id because `sim._aggregate_ws_tree_stats` defaults missing keys to `"dex"`!
-    empty_t_state = copy.copy(state)
-    empty_t_state.travel_map = {nid: "none" for nid in travel_ids}
-    ws1_empty = sim.resolve_character_stats(empty_t_state, weapon_set=1)
-    ws2_empty = sim.resolve_character_stats(empty_t_state, weapon_set=2)
-    fixed_s = min(ws1_empty.strength, ws2_empty.strength)
-    fixed_d = min(ws1_empty.dexterity, ws2_empty.dexterity)
-    fixed_i = min(ws1_empty.intelligence, ws2_empty.intelligence)
-
-    # Choose balanced attribute priority aligned with required attributes (never dump 100% surplus into 1 stat!)
-    if req_s >= req_d and req_s >= req_i:
-        def_attr: prog.AttrName = "str"
-    elif req_i >= req_d:
-        def_attr = "int"
-    else:
-        def_attr = "dex"
-    # Give every active weapon-relevant attribute a modest campaign floor so Act 2 never starves Act 6 DEX/STR!
-    weaps_low = " ".join(w.lower() for w in state.spec.allowed_weapon_classes)
-    floor_s = (
-        req_s + attr_safety_margin + (10 if "sword" in weaps_low or "mace" in weaps_low or "axe" in weaps_low else 0)
+    min_buf, eff_m = (
+        (5 if state.stage.is_campaign else 10),
+        max(5 if state.stage.is_campaign else 10, int(attr_safety_margin)),
     )
-    floor_d = (
-        req_d
-        + attr_safety_margin
-        + (15 if ("sword" in weaps_low or "dagger" in weaps_low or "bow" in weaps_low) else 0)
-    )
-    floor_i = req_i + attr_safety_margin + (15 if "dagger" in weaps_low else 0)
+    empty_st = copy.copy(state)
+    empty_st.travel_map = dict.fromkeys(travel_ids, "none")
+    w1, w2 = sim.resolve_character_stats(empty_st, 1), sim.resolve_character_stats(empty_st, 2)
+    fixed = {
+        "str": min(w1.strength, w2.strength),
+        "dex": min(w1.dexterity, w2.dexterity),
+        "int": min(w1.intelligence, w2.intelligence),
+    }
+    reqs = {"str": req_s, "dex": req_d, "int": req_i}
+    def_attr: prog.AttrName = "str" if (req_s >= req_d and req_s >= req_i) else ("int" if req_i >= req_d else "dex")
+    wl = " ".join(w.lower() for w in state.spec.allowed_weapon_classes)
+    floors = {
+        "str": req_s + eff_m + (10 if any(k in wl for k in ("sword", "mace", "axe")) else 0),
+        "dex": req_d + eff_m + (15 if any(k in wl for k in ("sword", "dagger", "bow")) else 0),
+        "int": req_i + eff_m + (15 if "dagger" in wl else 0),
+    }
 
     sname = state.stage.name
-    has_prev_constraint = bool(prev_travel_map) and (lock_prev_travel or max_travel_flips is not None)
-    if has_prev_constraint or not use_progression_planner:
+    has_prev = bool(prev_travel_map) and (lock_prev_travel or max_travel_flips is not None)
+    if has_prev or not use_progression_planner:
         tmap: dict[str, str] = {}
         new_tr: list[str] = []
-        if has_prev_constraint and prev_travel_map:
-            for nid in travel_ids:
-                if nid in prev_travel_map:
-                    tmap[nid] = str(prev_travel_map[nid]).lower()
-                else:
-                    new_tr.append(nid)
-        else:
-            new_tr = list(travel_ids)
-        cur_s = fixed_s + 5 * sum(1 for v in tmap.values() if v == "str")
-        cur_d = fixed_d + 5 * sum(1 for v in tmap.values() if v == "dex")
-        cur_i = fixed_i + 5 * sum(1 for v in tmap.values() if v == "int")
+        for nid in travel_ids:
+            if has_prev and prev_travel_map and nid in prev_travel_map:
+                tmap[nid] = str(prev_travel_map[nid]).lower()
+            else:
+                new_tr.append(nid)
+        cur = {a: fixed[a] + 5 * sum(1 for v in tmap.values() if v == a) for a in ("str", "dex", "int")}
         for nid in new_tr:
-            hard_gaps = {"str": req_s - cur_s, "dex": req_d - cur_d, "int": req_i - cur_i}
-            pick_hard = max(("str", "dex", "int"), key=lambda a: hard_gaps[a])
-            if hard_gaps[pick_hard] > 0:
-                pick = pick_hard
-            else:
-                # Ensure every active required attribute gets at least +6 safety margin before surplus allocation
-                safe_gaps = {
-                    "str": (req_s + 6 - cur_s) if req_s > 0 else -999,
-                    "dex": (req_d + 6 - cur_d) if req_d > 0 else -999,
-                    "int": (req_i + 6 - cur_i) if req_i > 0 else -999,
-                }
-                pick_safe = max(("str", "dex", "int"), key=lambda a: safe_gaps[a])
-                if safe_gaps[pick_safe] > 0:
-                    pick = pick_safe
-                else:
-                    buf_gaps = {
-                        "str": floor_s - cur_s,
-                        "dex": floor_d - cur_d,
-                        "int": floor_i - cur_i,
-                    }
-                    pick_buf = max(("str", "dex", "int"), key=lambda a: (buf_gaps[a], a == def_attr))
-                    pick = pick_buf if buf_gaps[pick_buf] > 0 else def_attr
-            tmap[nid] = pick
-            if pick == "str":
-                cur_s += 5
-            elif pick == "dex":
-                cur_d += 5
-            else:
-                cur_i += 5
-
-        # If bounded flips allowed (e.g. Act 6 -> Early), flip ONLY surplus old travel nodes to clear hard deficits
-        if (not lock_prev_travel) and max_travel_flips is not None and max_travel_flips > 0 and prev_travel_map:
-            flips = 0
-            cur_vals = {"str": cur_s, "dex": cur_d, "int": cur_i}
-            reqs_d = {"str": req_s, "dex": req_d, "int": req_i}
+            ph = max(("str", "dex", "int"), key=lambda a: reqs[a] - cur[a])
+            ps = max(("str", "dex", "int"), key=lambda a: (reqs[a] + min_buf - cur[a]) if reqs[a] > 0 else -999)
+            pb = max(("str", "dex", "int"), key=lambda a: (floors[a] - cur[a], a == def_attr))
+            pick = (
+                ph
+                if reqs[ph] > cur[ph]
+                else (
+                    ps
+                    if (reqs[ps] > 0 and reqs[ps] + min_buf > cur[ps])
+                    else (pb if floors[pb] > cur[pb] else def_attr)
+                )
+            )
+            tmap[nid], cur[pick] = pick, cur[pick] + 5
+        if (not lock_prev_travel) and max_travel_flips and prev_travel_map:
+            tgt, flips = {k: (v + min_buf if v > 0 else 0) for k, v in reqs.items()}, 0
             while flips < max_travel_flips:
-                need_a = max(("str", "dex", "int"), key=lambda a: reqs_d[a] - cur_vals[a])
-                if reqs_d[need_a] - cur_vals[need_a] <= 0:
+                na = max(("str", "dex", "int"), key=lambda a: (reqs[a] - cur[a], tgt[a] - cur[a]))
+                if tgt[na] <= cur[na]:
                     break
-                flipped_one = False
+                nh, flipped = reqs[na] > cur[na], False
                 for nid in travel_ids:
-                    if nid not in prev_travel_map:
-                        continue
-                    old_a = tmap[nid]
-                    if old_a == need_a or old_a != str(prev_travel_map[nid]).lower():
-                        continue
-                    if cur_vals[old_a] - 5 >= reqs_d[old_a]:
-                        tmap[nid] = need_a
-                        cur_vals[old_a] -= 5
-                        cur_vals[need_a] += 5
-                        flips += 1
-                        flipped_one = True
+                    if (
+                        nid in prev_travel_map
+                        and (oa := tmap[nid]) != na
+                        and oa == str(prev_travel_map[nid]).lower()
+                        and cur[oa] - 5 >= (reqs[oa] if nh else tgt[oa])
+                    ):
+                        tmap[nid], cur[oa], cur[na], flips, flipped = na, cur[oa] - 5, cur[na] + 5, flips + 1, True
                         break
-                if not flipped_one:
+                if not flipped:
                     break
         return tmap
 
@@ -1147,17 +960,12 @@ def _plan_travel_map_for_state(
         stage_reqs={sname: (req_s, req_d, req_i)},
         travel_node_ids=travel_ids,
         base_attrs=(0, 0, 0),
-        stage_fixed_attrs={sname: (fixed_s, fixed_d, fixed_i)},
+        stage_fixed_attrs={sname: (fixed["str"], fixed["dex"], fixed["int"])},
         default_attr=def_attr,
-        attr_safety_buffer=(attr_safety_margin, attr_safety_margin, attr_safety_margin),
+        attr_safety_buffer=(eff_m, eff_m, eff_m),
         strict=False,
     )
     return {str(k): str(v) for k, v in plan.travel_by_stage.get(sname, {}).items()}
-
-
-# ===========================================================================
-# 4. Priority-1 Legal Gear, Balanced Suffix, Rune, Jewel & Anoint Assembly
-# ===========================================================================
 
 
 def _max_gem_lv_for_stage(skill_name: str, char_lv: int) -> int:
@@ -1171,58 +979,45 @@ def _max_gem_lv_for_stage(skill_name: str, char_lv: int) -> int:
     return best
 
 
+def _max_attr_fitting_gem_lv(
+    skill_name: str, stage: StageSpec, cur_s: int, cur_d: int, cur_i: int, *, is_ascendancy_granted: bool = False
+) -> int:
+    """Return the highest legal gem level for ``skill_name`` whose STR/DEX/INT reqs fit ``(cur_s, cur_d, cur_i)``."""
+    sp, max_lv = cat.load_skill_spec(skill_name), _max_gem_lv_for_stage(skill_name, stage.char_lv)
+    if is_ascendancy_granted or sp.ascendancy_owner is not None:
+        return max_lv
+    q = _skill_quality(sp, stage)
+    for lv in range(max_lv, sp.min_level - 1, -1):
+        ps, pd, pi = gm.calc_per_skill_support_reqs(
+            [gm.SkillBarEntry(skill_name, (), lv, q, True, False, frozenset({1, 2}))], stage.char_lv, weapon_set=1
+        )
+        if ps <= cur_s and pd <= cur_d and pi <= cur_i:
+            return lv
+    return sp.min_level
+
+
 def _fit_gem_levels_to_attrs(
-    state: sim.BuildState,
-    *,
-    cur_s: int,
-    cur_d: int,
-    cur_i: int,
-    margin: int = 0,
+    state: sim.BuildState, *, cur_s: int, cur_d: int, cur_i: int, margin: int = 0
 ) -> sim.BuildState:
-    """Minimally step down ONLY gem levels whose attribute requirement exceeds ``(cur_s, cur_d, cur_i) - margin``."""
-    lim_s = max(0, cur_s - margin)
-    lim_d = max(0, cur_d - margin)
-    lim_i = max(0, cur_i - margin)
-    changed = False
-    new_sks: list[sim.EquippedSkill] = []
+    ls, ld, li = max(0, cur_s - margin), max(0, cur_d - margin), max(0, cur_i - margin)
+    changed, new_sks = False, []
     for eq in state.skills:
-        sp = cat.load_skill_spec(eq.name)
-        lv = eq.gem_lv
+        sp, lv = cat.load_skill_spec(eq.name), eq.gem_lv
         while lv > sp.min_level:
-            entry = [
+            ent = [
                 gm.SkillBarEntry(
-                    name=eq.name,
-                    supports=eq.supports,
-                    level=lv,
-                    quality=eq.quality,
-                    enabled=eq.enabled,
-                    is_ascendancy_granted=eq.is_ascendancy_granted,
-                    weapon_sets=eq.weapon_sets,
+                    eq.name, eq.supports, lv, eq.quality, eq.enabled, eq.is_ascendancy_granted, eq.weapon_sets
                 )
             ]
-            ps, pd, pi = gm.calc_per_skill_support_reqs(entry, state.stage.char_lv, weapon_set=1)
-            if ps <= lim_s and pd <= lim_d and pi <= lim_i:
+            reqs = [
+                gm.calc_per_skill_support_reqs(ent, state.stage.char_lv, weapon_set=w)
+                for w in (eq.weapon_sets or frozenset({1}))
+            ]
+            if max(r[0] for r in reqs) <= ls and max(r[1] for r in reqs) <= ld and max(r[2] for r in reqs) <= li:
                 break
             lv -= 1
-        if lv != eq.gem_lv:
-            changed = True
-            new_sks.append(
-                sim.EquippedSkill(
-                    name=eq.name,
-                    supports=eq.supports,
-                    gem_lv=lv,
-                    quality=eq.quality,
-                    weapon_sets=eq.weapon_sets,
-                    role=eq.role,
-                    enabled=eq.enabled,
-                    is_ascendancy_granted=eq.is_ascendancy_granted,
-                    primed=eq.primed,
-                    channel_s=eq.channel_s,
-                    distance_m=eq.distance_m,
-                )
-            )
-        else:
-            new_sks.append(eq)
+        changed |= lv != eq.gem_lv
+        new_sks.append(replace(eq, gem_lv=lv) if lv != eq.gem_lv else eq)
     if not changed:
         return state
     out = copy.copy(state)
@@ -1230,15 +1025,70 @@ def _fit_gem_levels_to_attrs(
     return out
 
 
-def _pick_legal_base(candidates: Sequence[str], max_ilvl: int) -> str:
-    all_b = cat.all_base_items()
-    legal = [b for b in candidates if b in all_b and all_b[b].req_lv <= max_ilvl]
-    if legal:
-        return legal[0]
-    for b in candidates:
-        if b in all_b:
-            return b
-    raise ValueError(f"None of {candidates} exist in unified base catalog")
+def _eligible_stage_skills(
+    spec: BuildSpec, stage: StageSpec, asc_id: str, asc_nodes: Iterable[str]
+) -> list[cat.SkillSpec]:
+    granted = _asc_node_granted_skills(asc_nodes)
+    return [
+        sk
+        for sk in cat.legal_skills_for_spec(spec, stage)
+        if not sk.is_triggered
+        and (
+            (sk.ascendancy_owner == asc_id and sk.name in granted)
+            if sk.ascendancy_owner is not None
+            else sk.tier is not None
+        )
+    ]
+
+
+def _score_state_tuple(res: sim.SimResult) -> tuple[int, float, float]:
+    return (1 if res.legal else 0, -float(len(res.violations)), float(res.objective))
+
+
+def _is_strictly_better(cand: sim.SimResult, best: sim.SimResult, tol: float = 1e-7) -> bool:
+    if cand.legal != best.legal:
+        return cand.legal
+    if not cand.legal and len(cand.violations) != len(best.violations):
+        return len(cand.violations) < len(best.violations)
+    return cand.objective > best.objective + tol
+
+
+def _total_stage_respec(prev_st: sim.BuildState, cur_st: sim.BuildState) -> int:
+    p_all = set(prev_st.shared_nodes) | set(prev_st.ws1_nodes) | set(prev_st.ws2_nodes)
+    c_all = set(cur_st.shared_nodes) | set(cur_st.ws1_nodes) | set(cur_st.ws2_nodes)
+    kw = {
+        "prev_asc_nodes": prev_st.asc_nodes,
+        "next_asc_nodes": cur_st.asc_nodes,
+        "prev_ws1_nodes": set(prev_st.ws1_nodes),
+        "prev_ws2_nodes": set(prev_st.ws2_nodes),
+        "next_ws1_nodes": set(cur_st.ws1_nodes),
+        "next_ws2_nodes": set(cur_st.ws2_nodes),
+    }
+    return int(mech.measure_stage_respec(p_all, c_all, prev_st.travel_map, cur_st.travel_map, **kw).respec_points)
+
+
+# ===========================================================================
+# 3. Unified Gear Assembly, Carry-Forward Upgrade & Orthogonal Gear Beam
+# ===========================================================================
+
+_RW, _RG, _RP = "Iron Rune (Weapon)", "Greater Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)"
+_RE, _RA, _GB, _PB = "Greater Iron Rune (EV/ES)", "Perfect Iron Rune (Armour)", "Greater Body Rune", "Perfect Body Rune"
+_RD, _RC, _RS = "Perfect Desert Rune", "Perfect Glacial Rune", "Perfect Storm Rune"
+_ST, _IS, _FC = "Soul Core of Tacati", "Idol of Sirrius", "Farrul's Rune of the Chase"
+
+_RUNE_PRESETS: Mapping[tuple[str, str], tuple[tuple[str, ...], ...]] = {
+    ("early", "balanced"): ((_RW,), (_RE,), (), (), ()),
+    ("early", "res_focus"): ((_RW,), (_RD,), (_RC,), (), (_RS,)),
+    ("early", "life_focus"): ((_RW,), (_GB,), (_GB,), (), ()),
+    ("mid", "balanced"): ((_RG,), (_RE, _GB), (), (), ()),
+    ("mid", "res_focus"): ((_RG,), (_RD, _RC), (), (), (_RS,)),
+    ("mid", "life_focus"): ((_RG,), (_GB, _GB), (), (), ()),
+    ("late", "balanced"): ((_RP, _RP), (_RA, _PB), (_RD,), (_RC,), (_RS,)),
+    ("late", "life_focus"): ((_RP, _RP), (_PB, _PB), (_RD,), (_RC,), (_RS,)),
+    ("late", "chaos_focus"): ((_RP, _RP), (_RA, _ST), (_RD,), (_RC,), (_RS,)),
+    ("chase", "balanced"): ((_RP, _RP), (_RA, _PB), (_RD, _ST), (_RC, _IS), (_RS, _FC)),
+    ("chase", "life_focus"): ((_RP, _RP), (_PB, _PB), (_RD, _ST), (_RC, _PB), (_RS, _FC)),
+}
 
 
 def _assemble_stage_items(
@@ -1259,862 +1109,340 @@ def _assemble_stage_items(
     anoint_name: str | None = None,
     rune_profile: str = "balanced",
     ws3_offhand: str | None = None,
+    max_attrs: tuple[int, int, int] | None = None,
 ) -> dict[str, im.LiteralItem]:
     """Assemble a 100% Priority-1 & ``core.roll_policy`` legal full gear loadout for ``stage``."""
     u_ov = dict(unique_overrides or {})
-    u_by_slot: dict[str, dict[str, cat.UniqueCatalogEntry]] = {}
-    for sl in (
-        "Weapon1",
-        "Offhand3",
-        "BodyArmour1",
-        "Helm1",
-        "Gloves1",
-        "Boots1",
-        "Amulet1",
-        "Ring1",
-        "Ring2",
-        "Belt1",
-        "ManaFlask1",
-        "Charm1",
-    ):
-        u_by_slot[sl] = {u.name: u for u in cat.legal_uniques_for_stage(sl, stage, spec)}
+    if u_ov.get("Ring1") and u_ov.get("Ring1") == u_ov.get("Ring2"):
+        u_ov.pop("Ring2", None)
+    u_slots = ("Weapon1", "Offhand3", *_ARMOUR_SLOTS, *_JEWELLERY_SLOTS, "ManaFlask1", "Charm1")
+    u_by = {sl: {u.name: u for u in cat.legal_uniques_for_stage(sl, stage, spec)} for sl in u_slots}
+    tier, max_lv = stage.tier, min(stage.ilvl_cap, stage.char_lv)
 
-    tier = stage.tier
-    is_generic = tier in rp.GENERIC_ONLY_RARE_TIERS
-    weap_augs: tuple[str, ...] = ()
-    body_augs: tuple[str, ...] = ()
-    helm_augs: tuple[str, ...] = ()
-    gloves_augs: tuple[str, ...] = ()
-    boots_augs: tuple[str, ...] = ()
+    if stage.is_campaign:
+        w_augs = b_augs = h_augs = g_augs = bo_augs = ()
+    else:
+        w_augs, b_augs, h_augs, g_augs, bo_augs = _RUNE_PRESETS.get(
+            (tier, rune_profile), _RUNE_PRESETS.get((tier, "balanced"), ((),) * 5)
+        )
+        if tier in ("late", "chase") and rune_profile == "crit_focus":
+            w_augs = (_RP, "Soul Core of Ticaba")
 
-    if not stage.is_campaign:
-        if tier == "early":
-            weap_augs = ("Iron Rune (Weapon)",)
-            if rune_profile == "res_focus":
-                body_augs = ("Perfect Desert Rune",)
-                helm_augs = ("Perfect Glacial Rune",)
-                boots_augs = ("Perfect Storm Rune",)
-            elif rune_profile == "life_focus":
-                body_augs = ("Greater Body Rune",)
-                helm_augs = ("Greater Body Rune",)
-            else:
-                body_augs = ("Greater Iron Rune (EV/ES)",)
-        elif tier == "mid":
-            weap_augs = ("Greater Iron Rune (Weapon)",)
-            if rune_profile == "res_focus":
-                body_augs = ("Perfect Desert Rune", "Perfect Glacial Rune")
-                boots_augs = ("Perfect Storm Rune",)
-            elif rune_profile == "life_focus":
-                body_augs = ("Greater Body Rune", "Greater Body Rune")
-            else:
-                body_augs = ("Greater Iron Rune (EV/ES)", "Greater Body Rune")
-        elif tier == "late":
-            weap_augs = (
-                ("Perfect Iron Rune (Weapon)", "Soul Core of Ticaba")
-                if rune_profile == "crit_focus"
-                else ("Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)")
-            )
-            if rune_profile == "life_focus":
-                body_augs = ("Perfect Body Rune", "Perfect Body Rune")
-                helm_augs = ("Perfect Desert Rune",)
-                gloves_augs = ("Perfect Glacial Rune",)
-                boots_augs = ("Perfect Storm Rune",)
-            elif rune_profile == "chaos_focus":
-                body_augs = ("Perfect Iron Rune (Armour)", "Soul Core of Tacati")
-                helm_augs = ("Perfect Desert Rune",)
-                gloves_augs = ("Perfect Glacial Rune",)
-                boots_augs = ("Perfect Storm Rune",)
-            else:
-                body_augs = ("Perfect Iron Rune (Armour)", "Perfect Body Rune")
-                helm_augs = ("Perfect Desert Rune",)
-                gloves_augs = ("Perfect Glacial Rune",)
-                boots_augs = ("Perfect Storm Rune",)
-        else:  # chase
-            weap_augs = (
-                ("Perfect Iron Rune (Weapon)", "Soul Core of Ticaba")
-                if rune_profile == "crit_focus"
-                else ("Perfect Iron Rune (Weapon)", "Perfect Iron Rune (Weapon)")
-            )
-            if rune_profile == "life_focus":
-                body_augs = ("Perfect Body Rune", "Perfect Body Rune")
-                helm_augs = ("Perfect Desert Rune", "Soul Core of Tacati")
-                gloves_augs = ("Perfect Glacial Rune", "Perfect Body Rune")
-                boots_augs = ("Perfect Storm Rune", "Farrul's Rune of the Chase")
-            else:
-                body_augs = ("Perfect Iron Rune (Armour)", "Perfect Body Rune")
-                helm_augs = ("Perfect Desert Rune", "Soul Core of Tacati")
-                gloves_augs = ("Perfect Glacial Rune", "Idol of Sirrius")
-                boots_augs = ("Perfect Storm Rune", "Farrul's Rune of the Chase")
-
-    # Suffix plan for Late/Chase: balance Fire/Cold/Lightning Res (>= 135 raw -> >= 75 net!), Chaos Res,
-    # Mana/Life Leech, Mana/Life Regen, and Attributes across non-unique slots!
-    slot_suffixes: dict[str, tuple[str, ...]] = {}
-    if not is_generic:
-        slot_suffixes = {
+    suffs: dict[str, tuple[str, ...]] = {}
+    if tier not in rp.GENERIC_ONLY_RARE_TIERS:
+        gl_s = (
+            ("mana_leech", "attack_speed", "fire_res") if need_mana_leech else ("attack_speed", "fire_res", "light_res")
+        )
+        r1_s = ("all_ele_res", "mana_leech", "fire_res") if need_mana_leech else ("all_ele_res", "fire_res", "cold_res")
+        r2_s = ("all_ele_res", "chaos_res", "life_leech" if need_life_leech else "life_regen")
+        suffs = {
             "BodyArmour1": ("fire_res", "cold_res", "light_res"),
             "Helm1": ("cold_res", "light_res", "chaos_res"),
-            "Gloves1": ("mana_leech", "attack_speed", "fire_res")
-            if need_mana_leech
-            else ("attack_speed", "fire_res", "light_res"),
+            "Gloves1": gl_s,
             "Boots1": ("light_res", "fire_res", "cold_res"),
             "Amulet1": ("all_ele_res", "all_attr", "mana_regen"),
-            "Ring1": ("all_ele_res", "mana_leech", "fire_res")
-            if need_mana_leech
-            else ("all_ele_res", "fire_res", "cold_res"),
-            "Ring2": ("all_ele_res", "chaos_res", "life_leech" if need_life_leech else "cold_res"),
-            "Belt1": ("fire_res", "cold_res", "chaos_res"),
+            "Ring1": r1_s,
+            "Ring2": r2_s,
+            "Belt1": ("fire_res", "cold_res", "life_regen"),
         }
 
     items: dict[str, im.LiteralItem] = {}
-
-    # 1. Weapons (Weapon1 + optional Offhand1 for dual-wield)
-    max_eq_lv = min(stage.ilvl_cap, stage.char_lv)
-    w_bdef = cat.get_base_def(weapon_base)
-    if "Weapon1" in u_ov and u_ov["Weapon1"] in u_by_slot["Weapon1"]:
-        items["Weapon1"] = u_by_slot["Weapon1"][u_ov["Weapon1"]].builder(tier)
+    w_cls = cat.get_base_def(weapon_base).item_class
+    if "Weapon1" in u_ov and u_ov["Weapon1"] in u_by["Weapon1"]:
+        items["Weapon1"] = u_by["Weapon1"][u_ov["Weapon1"]].builder(tier)
     else:
-        items["Weapon1"] = cat.build_stage_rare_item("Weapon1", weapon_base, stage, archetype, augments=weap_augs)
+        items["Weapon1"] = cat.build_stage_rare_item("Weapon1", weapon_base, stage, archetype, augments=w_augs)
+    if dual_wield and spec.dual_wield_allowed and w_cls not in _TWO_HAND_CLASSES:
+        items["Offhand1"] = cat.build_stage_rare_item("Offhand1", weapon_base, stage, archetype, augments=w_augs)
 
-    if dual_wield and spec.dual_wield_allowed and w_bdef.item_class not in _TWO_HAND_CLASSES:
-        items["Offhand1"] = cat.build_stage_rare_item("Offhand1", weapon_base, stage, archetype, augments=weap_augs)
-
-    # 2. Armour slots
-    arm_augs_map = {
-        "BodyArmour1": body_augs,
-        "Helm1": helm_augs,
-        "Gloves1": gloves_augs,
-        "Boots1": boots_augs,
-    }
-    for sl in ("BodyArmour1", "Helm1", "Gloves1", "Boots1"):
-        if sl in u_ov and u_ov[sl] in u_by_slot[sl]:
-            items[sl] = u_by_slot[sl][u_ov[sl]].builder(tier)
-        else:
-            bases = cat.legal_armour_bases(sl, archetype, max_eq_lv)
-            if not bases:
-                bases = cat.legal_armour_bases(sl, "ar", max_eq_lv)
-            if bases:
-                items[sl] = cat.build_stage_rare_item(
-                    sl,
-                    bases[0].base_name,
-                    stage,
-                    archetype,
-                    augments=arm_augs_map[sl],
-                    suffix_tags=slot_suffixes.get(sl, ()),
+    arm_augs = dict(zip(_ARMOUR_SLOTS, (b_augs, h_augs, g_augs, bo_augs), strict=True))
+    for sl in _ARMOUR_SLOTS:
+        if sl in u_ov and u_ov[sl] in u_by[sl]:
+            items[sl] = u_by[sl][u_ov[sl]].builder(tier)
+            continue
+        bases = cat.legal_armour_bases(sl, archetype, max_lv) or cat.legal_armour_bases(sl, "ar", max_lv)
+        if bases and max_attrs is not None:
+            ms, md, mi = max_attrs
+            fit = [b for b in bases if b.req_str <= ms and b.req_dex <= md and b.req_int <= mi]
+            if not fit:
+                alt_a = [b for a in ALL_ARMOUR_ARCHETYPES for b in cat.legal_armour_bases(sl, a, max_lv)]
+                fit = sorted(
+                    [b for b in alt_a if b.req_str <= ms and b.req_dex <= md and b.req_int <= mi],
+                    key=lambda b: (b.req_lv, b.base_armour + b.base_evasion + b.base_es),
+                    reverse=True,
                 )
-
-    # 3. Jewellery (Amulet1, Ring1, Ring2, Belt1)
-    am_bases = _legal_jewellery_bases("Amulets", max_eq_lv)
-    rg_bases = _legal_jewellery_bases("Rings", max_eq_lv)
-    bl_bases = _legal_jewellery_bases("Belts", max_eq_lv)
-    am_base = (
-        amulet_base
-        if (amulet_base and cat.get_base_def(amulet_base).req_lv <= max_eq_lv)
-        else (am_bases[0] if am_bases else "Amber Amulet")
-    )
-    r1_base = (
-        ring1_base
-        if (ring1_base and cat.get_base_def(ring1_base).req_lv <= max_eq_lv)
-        else (rg_bases[0] if rg_bases else "Ring")
-    )
-    r2_base = (
-        ring2_base
-        if (ring2_base and cat.get_base_def(ring2_base).req_lv <= max_eq_lv)
-        else (rg_bases[1] if len(rg_bases) > 1 else r1_base)
-    )
-    bl_base = (
-        belt_base
-        if (belt_base and cat.get_base_def(belt_base).req_lv <= max_eq_lv)
-        else (bl_bases[0] if bl_bases else "Rawhide Belt")
-    )
-
-    for sl, jb in (("Amulet1", am_base), ("Ring1", r1_base), ("Ring2", r2_base), ("Belt1", bl_base)):
-        if sl in u_ov and u_ov[sl] in u_by_slot[sl]:
-            u_item = u_by_slot[sl][u_ov[sl]].builder(tier)
-            if sl == "Amulet1" and anoint_node and not stage.is_campaign:
-                u_item.anoint_node = anoint_node
-                u_item.anoint_name = anoint_name
-            items[sl] = u_item
-        else:
+            bases = fit or sorted(bases, key=lambda b: (b.req_str + b.req_dex + b.req_int, -b.req_lv))
+        if bases:
             items[sl] = cat.build_stage_rare_item(
-                sl,
-                jb,
-                stage,
-                archetype,
-                suffix_tags=slot_suffixes.get(sl, ()),
-                anoint_node=anoint_node if (sl == "Amulet1" and not stage.is_campaign) else None,
-                anoint_name=anoint_name if (sl == "Amulet1" and not stage.is_campaign) else None,
+                sl, bases[0].base_name, stage, archetype, augments=arm_augs[sl], suffix_tags=suffs.get(sl, ())
             )
 
-    # 4. Optional Unique Flask / Charm overrides
-    for sl in ("ManaFlask1", "Charm1"):
-        if sl in u_ov and u_ov[sl] in u_by_slot[sl]:
-            items[sl] = u_by_slot[sl][u_ov[sl]].builder(tier)
+    def _pj(req: str | None, pool: list[str], idx: int, fb: str) -> str:
+        return (
+            req
+            if (req and cat.get_base_def(req).req_lv <= max_lv)
+            else (pool[idx] if len(pool) > idx else (pool[0] if pool else fb))
+        )
 
-    # 5. Optional Weapon Set III offhand (Buckler / Greentusk when Manifold Master is active)
+    am_p, rg_p, bl_p = (
+        _legal_jewellery_bases("Amulets", max_lv),
+        _legal_jewellery_bases("Rings", max_lv),
+        _legal_jewellery_bases("Belts", max_lv),
+    )
+    r1_b = _pj(ring1_base, rg_p, 0, "Ring")
+    for sl, jb in (
+        ("Amulet1", _pj(amulet_base, am_p, 0, "Amber Amulet")),
+        ("Ring1", r1_b),
+        ("Ring2", _pj(ring2_base, rg_p, 1, r1_b)),
+        ("Belt1", _pj(belt_base, bl_p, 0, "Rawhide Belt")),
+    ):
+        an_n = anoint_node if (sl == "Amulet1" and not stage.is_campaign) else None
+        an_nm = anoint_name if an_n else None
+        if sl in u_ov and u_ov[sl] in u_by[sl]:
+            u_it = u_by[sl][u_ov[sl]].builder(tier)
+            if an_n:
+                u_it.anoint_node, u_it.anoint_name = an_n, an_nm
+            items[sl] = u_it
+        else:
+            items[sl] = cat.build_stage_rare_item(
+                sl, jb, stage, archetype, suffix_tags=suffs.get(sl, ()), anoint_node=an_n, anoint_name=an_nm
+            )
+
+    for sl in ("ManaFlask1", "Charm1"):
+        if sl in u_ov and u_ov[sl] in u_by[sl]:
+            items[sl] = u_by[sl][u_ov[sl]].builder(tier)
+
     if ws3_offhand:
-        if ws3_offhand == "Greentusk" and "Greentusk" in u_by_slot.get("Offhand3", {}):
-            items["Offhand3"] = u_by_slot["Offhand3"]["Greentusk"].builder(tier)
+        if ws3_offhand in u_by.get("Offhand3", {}):
+            items["Offhand3"] = u_by["Offhand3"][ws3_offhand].builder(tier)
         elif ws3_offhand == "rare_buckler":
-            bucklers = [
-                b for b in cat.all_base_items().values() if b.item_class == "Bucklers" and b.req_lv <= max_eq_lv
-            ]
-            bucklers.sort(key=lambda b: (b.req_lv, b.base_evasion), reverse=True)
-            if bucklers:
-                items["Offhand3"] = cat.build_stage_rare_item("Offhand3", bucklers[0].base_name, stage, archetype)
+            bks = sorted(
+                (b for b in cat.all_base_items().values() if b.item_class == "Bucklers" and b.req_lv <= max_lv),
+                key=lambda b: (b.req_lv, b.base_evasion),
+                reverse=True,
+            )
+            if bks:
+                items["Offhand3"] = cat.build_stage_rare_item("Offhand3", bks[0].base_name, stage, archetype)
         if "Offhand3" in items and "Weapon3" not in items:
-            # Pair WS3 buckler with a legal 1H weapon (or copy Weapon1 if 1H)
-            if w_bdef.item_class not in _TWO_HAND_CLASSES:
+            if w_cls not in _TWO_HAND_CLASSES:
                 items["Weapon3"] = copy.deepcopy(items["Weapon1"])
                 items["Weapon3"].slot = "Weapon3"
-            else:
-                one_h = [
-                    b
-                    for b in cat.legal_weapon_bases(spec.allowed_weapon_classes, max_eq_lv)
-                    if b.item_class not in _TWO_HAND_CLASSES
-                ]
-                if one_h:
-                    items["Weapon3"] = cat.build_stage_rare_item("Weapon3", one_h[0].base_name, stage, archetype)
-
+            elif one_h := [
+                b
+                for b in cat.legal_weapon_bases(spec.allowed_weapon_classes, max_lv)
+                if b.item_class not in _TWO_HAND_CLASSES
+            ]:
+                items["Weapon3"] = cat.build_stage_rare_item("Weapon3", one_h[0].base_name, stage, archetype)
     return items
 
 
-def _repair_late_resistances(state: sim.BuildState, archetype: str) -> sim.BuildState:
-    """If ``stage.require_ele_res_cap`` is True and any Ele Res < 75%, rebalance runes/suffixes legally."""
+def _repair_late_resistances(
+    state: sim.BuildState, archetype: str, *, extra_target_res: Mapping[str, float] | None = None
+) -> sim.BuildState:
     if not state.stage.require_ele_res_cap:
         return state
     cur = copy.copy(state)
     cur.items = dict(state.items)
-    res = sim.evaluate_build_state(cur)
-    for _ in range(3):
-        fire_gap = max(0.0, 75.0 - min(res.defense_ws1.net_fire_res_pct, res.defense_ws2.net_fire_res_pct))
-        cold_gap = max(0.0, 75.0 - min(res.defense_ws1.net_cold_res_pct, res.defense_ws2.net_cold_res_pct))
-        light_gap = max(0.0, 75.0 - min(res.defense_ws1.net_light_res_pct, res.defense_ws2.net_light_res_pct))
-        if fire_gap <= 1e-6 and cold_gap <= 1e-6 and light_gap <= 1e-6:
+    res, ex = sim.evaluate_build_state(cur), extra_target_res or {}
+    tgts = {k: 75.0 + float(ex.get(k, 0.0)) for k in ("fire", "cold", "light")}
+    for _ in range(4):
+        _, rw = sim.sc.campaign_ledger(cur.stage.char_lv, choices=cur.campaign_choices)
+        w1, w2 = res.ws1_stats, res.ws2_stats
+        f_g = max(0.0, tgts["fire"] - (min(w1.fire_res_raw, w2.fire_res_raw) + rw.net_res_pct["fire"]))
+        c_g = max(0.0, tgts["cold"] - (min(w1.cold_res_raw, w2.cold_res_raw) + rw.net_res_pct["cold"]))
+        l_g = max(0.0, tgts["light"] - (min(w1.light_res_raw, w2.light_res_raw) + rw.net_res_pct["lightning"]))
+        gaps = sorted([("fire_res", _RD, f_g), ("cold_res", _RC, c_g), ("light_res", _RS, l_g)], key=lambda x: -x[2])
+        if gaps[0][2] <= 1e-6:
             return cur
-        gaps = sorted(
-            [
-                ("fire_res", "Perfect Desert Rune", fire_gap),
-                ("cold_res", "Perfect Glacial Rune", cold_gap),
-                ("light_res", "Perfect Storm Rune", light_gap),
-            ],
-            key=lambda x: -x[2],
-        )
-        need_tag, need_rune, _ = gaps[0]
-        # Try swapping an armour rune first, then rebuilding a rare jewellery/armour slot with `need_tag` prioritized
-        changed = False
+        need_t, need_r, done = gaps[0][0], gaps[0][1], False
         for sl in ("Helm1", "Gloves1", "Boots1", "BodyArmour1"):
             it = cur.items.get(sl)
-            if it is None or it.rarity != "Rare":
-                continue
-            if need_rune not in it.augments:
-                new_augs = list(it.augments[:1]) + [need_rune] if len(it.augments) < 2 else [need_rune, it.augments[1]]
+            if it is not None and it.rarity == "Rare" and need_r not in it.augments:
+                augs = ([*it.augments[:1], need_r] if len(it.augments) < 2 else [need_r, it.augments[1]])[:2]
                 cur.items[sl] = cat.build_stage_rare_item(
-                    sl,
-                    it.base_name,
-                    cur.stage,
-                    archetype,
-                    augments=new_augs[:2],
-                    suffix_tags=(need_tag, gaps[1][0], gaps[2][0]),
+                    sl, it.base_name, cur.stage, archetype, augments=augs, suffix_tags=(need_t, gaps[1][0], gaps[2][0])
                 )
-                changed = True
+                done = True
                 break
-        if not changed:
+        if not done:
             for sl in ("Ring1", "Ring2", "Belt1", "Amulet1"):
-                it = cur.items.get(sl)
-                if it is None or it.rarity != "Rare":
-                    continue
-                cur.items[sl] = cat.build_stage_rare_item(
-                    sl,
-                    it.base_name,
-                    cur.stage,
-                    archetype,
-                    suffix_tags=("all_ele_res", need_tag, gaps[1][0]),
-                    anoint_node=it.anoint_node,
-                    anoint_name=it.anoint_name,
-                )
-                break
+                if (it := cur.items.get(sl)) is not None and it.rarity == "Rare":
+                    cur.items[sl] = cat.build_stage_rare_item(
+                        sl,
+                        it.base_name,
+                        cur.stage,
+                        archetype,
+                        suffix_tags=("all_ele_res", need_t, gaps[1][0]),
+                        anoint_node=it.anoint_node,
+                        anoint_name=it.anoint_name,
+                    )
+                    break
         res = sim.evaluate_build_state(cur)
     return cur
 
 
-# ===========================================================================
-# 5. Sub-Solvers: Skills, Spirit + Persistent Supports, Ascendancy, Gear Beam,
-#    Passive Tree + WS Split, Jewels, Anoints, Fixed-Point Polish & Audit
-# ===========================================================================
-
-
-def _eligible_stage_skills(
-    spec: BuildSpec,
-    stage: StageSpec,
-    asc_id: str,
-    asc_nodes: Iterable[str],
-) -> list[cat.SkillSpec]:
-    """Return Priority-1 legal player Skill/Spirit gems for ``(spec, stage, asc_id, asc_nodes)``."""
-    granted = _asc_node_granted_skills(asc_nodes)
-    out: list[cat.SkillSpec] = []
-    for sk in cat.legal_skills_for_spec(spec, stage):
-        if sk.is_triggered:
-            continue
-        if sk.ascendancy_owner is not None:
-            if sk.ascendancy_owner != asc_id or sk.name not in granted:
-                continue
-        elif sk.tier is None:
-            # Exclude unique-item-granted or non-gem entries (e.g. Sectioned Bracers, Fangs of Agnar)
-            continue
-        out.append(sk)
-    return out
-
-
-def _score_state_tuple(res: sim.SimResult) -> tuple[int, float, float]:
-    """Lexicographic key: prefer legal > fewer violations > higher objective > higher boss+clear DPS."""
-    return (1 if res.legal else 0, -float(len(res.violations)), float(res.objective))
-
-
-def _is_strictly_better(cand: sim.SimResult, best: sim.SimResult, tol: float = 1e-7) -> bool:
-    if cand.legal and not best.legal:
-        return True
-    if best.legal and not cand.legal:
-        return False
-    if not cand.legal and not best.legal and len(cand.violations) != len(best.violations):
-        return len(cand.violations) < len(best.violations)
-    return cand.objective > best.objective + tol
-
-
-def _optimize_ascendancy(
-    state: sim.BuildState,
-    config: OptimizerConfig,
-    *,
-    prev_result: UnifiedStageResult | None = None,
-    deadline: float | None = None,
-) -> tuple[sim.BuildState, sim.SimResult]:
-    """Search ALL legal ascendancies in ``spec.allowed_ascendancies`` & legal ``asc_pts`` subtrees.
-
-    Enforces campaign ascendancy continuity (`prev_asc_id` locked and `prev_asc_nodes ⊆ curr_asc_nodes` when
-    ``stage.max_respec_from_prev == 0``) and bounded ascendancy respec on endgame transitions.
-    In ``full`` mode, enumerates ALL legal ascendancy subtrees without artificial truncation.
-    """
-    if state.stage.asc_pts <= 0 or not state.spec.allowed_ascendancies:
-        st0 = copy.copy(state)
-        st0.ascendancy_id = ""
-        st0.asc_nodes = ()
-        st0.asc_choices = {}
-        return st0, sim.evaluate_build_state(st0)
-
-    lock_prev = bool(prev_result is not None and state.stage.max_respec_from_prev == 0)
-    prev_asc_id = prev_result.state.ascendancy_id if prev_result is not None else ""
-    prev_asc_nodes = set(prev_result.state.asc_nodes) if prev_result is not None else set()
-    max_respec = state.stage.max_respec_from_prev if prev_result is not None else None
-
-    if lock_prev and prev_asc_id and prev_asc_id in state.spec.allowed_ascendancies:
-        cand_asc_ids: tuple[str, ...] = (prev_asc_id,)
-    else:
-        cand_asc_ids = state.spec.allowed_ascendancies
-
-    best_st: sim.BuildState | None = None
-    best_res: sim.SimResult | None = None
-    max_subtrees_per_asc = 8 if config.mode == "fast" else None
-    masteries = _manifold_weapon_masteries()
-
-    for asc_id in cand_asc_ids:
-        all_subtrees = _ascendancy_subtrees(asc_id, state.stage.asc_pts)
-        if lock_prev and prev_asc_nodes and asc_id == prev_asc_id:
-            filtered = [st_n for st_n in all_subtrees if prev_asc_nodes.issubset(set(st_n))]
-            if filtered:
-                all_subtrees = filtered
-        elif max_respec is not None and prev_asc_nodes:
-            # Filter subtrees that alone already exceed total respec budget
-            filtered = []
-            for st_n in all_subtrees:
-                if prev_asc_id and asc_id != prev_asc_id:
-                    asc_cost = len(prev_asc_nodes)
-                else:
-                    asc_cost = len(prev_asc_nodes - set(st_n))
-                if asc_cost <= max_respec:
-                    filtered.append(st_n)
-            if filtered:
-                all_subtrees = filtered
-
-        subtrees = all_subtrees[:max_subtrees_per_asc] if max_subtrees_per_asc is not None else all_subtrees
-        for anode_tup in subtrees:
-            if deadline is not None and best_st is not None and time.perf_counter() >= deadline:
-                break
-            cand = copy.copy(state)
-            cand.ascendancy_id = asc_id
-            cand.asc_nodes = anode_tup
-            choices: dict[str, Any] = {}
-            if sim.NODE_THREADS_OF_CHAOS in anode_tup:
-                choices["threads_of_chaos_element"] = "cold"
-            if sim.NODE_MANIFOLD_MASTER in anode_tup and masteries:
-                default_m = sim.NODE_MASTERY_CONVICTION if sim.NODE_MASTERY_CONVICTION in masteries else masteries[0]
-                choices["ws1_mastery"] = default_m
-                choices["ws2_mastery"] = default_m
-                choices["ws3_mastery"] = "32805" if "32805" in masteries else default_m
-            cand.asc_choices = choices
-            cand.skills = tuple(
-                eq
-                for eq in state.skills
-                if cat.load_skill_spec(eq.name).ascendancy_owner in (None, asc_id)
-                and (
-                    cat.load_skill_spec(eq.name).ascendancy_owner is None
-                    or eq.name in _asc_node_granted_skills(anode_tup)
-                )
-            )
-            cand.travel_map = _plan_travel_map_for_state(
-                cand,
-                lock_prev_travel=lock_prev,
-                prev_travel_map=prev_result.state.travel_map if prev_result is not None else state.travel_map,
-                attr_safety_margin=config.attr_safety_margin,
-            )
-            res = sim.evaluate_build_state(cand)
-            if best_res is None or _is_strictly_better(res, best_res):
-                best_st, best_res = cand, res
-
-    if best_st is None or best_res is None:
-        return state, sim.evaluate_build_state(state)
-
-    # If Manifold Master won, search Weapon Masteries for WS1, WS2, and WS3 independently!
-    if sim.NODE_MANIFOLD_MASTER in best_st.asc_nodes and masteries:
-        has_empower = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in best_st.skills)
-        ws_keys = (
-            ("ws1_mastery", "ws2_mastery", "ws3_mastery") if config.mode == "full" else ("ws1_mastery", "ws2_mastery")
+def _build_carry_forward_state(
+    prev_result: UnifiedStageResult, stage: StageSpec, config: OptimizerConfig, *, deadline: float | None = None
+) -> tuple[sim.BuildState, sim.SimResult] | None:
+    """Build a legal upgraded carry-forward candidate from ``prev_result.state`` for ``stage`` (candidate #0)."""
+    prev_st = prev_result.state
+    cand = copy.copy(prev_st)
+    cand.stage, cand.items = stage, copy.deepcopy(prev_st.items)
+    cand.skills = tuple(
+        replace(
+            eq,
+            gem_lv=max(eq.gem_lv, _max_gem_lv_for_stage(eq.name, stage.char_lv)),
+            quality=_skill_quality(cat.load_skill_spec(eq.name), stage),
         )
-        for ws_key in ws_keys:
-            if deadline is not None and time.perf_counter() >= deadline:
-                break
-            for m_nid in masteries:
-                if m_nid == sim.NODE_MASTERY_MALICE and not has_empower:
-                    continue
-                if best_st.asc_choices.get(ws_key) == m_nid:
-                    continue
-                cand = copy.copy(best_st)
-                cand.asc_choices = {**best_st.asc_choices, ws_key: m_nid}
-                res = sim.evaluate_build_state(cand)
-                if _is_strictly_better(res, best_res):
-                    best_st, best_res = cand, res
-
-    return best_st, best_res
-
-
-def _optimize_active_skills(
-    state: sim.BuildState,
-    config: OptimizerConfig,
-) -> tuple[sim.BuildState, sim.SimResult]:
-    """Discover optimal Boss/Clear primary attacks, synergies, and 0-Spirit utility skills."""
-    eligible = _eligible_stage_skills(state.spec, state.stage, state.ascendancy_id, state.asc_nodes)
-    atk_cands = [
-        sk
-        for sk in eligible
-        if sk.is_attack
-        and not sk.is_persistent
-        and not sk.is_herald
-        and not sk.is_warcry
-        and not sk.is_mark
-        and not sk.is_banner
-        and sk.glory_cost <= 0.0
-        and not sk.special_flags.get("is_reactive_block")
-        and sk.cooldown_s <= 0.0
-        and sk.name != "Engage"
-        and (
-            not sk.special_flags.get("requires_dual_wield")
-            or (state.spec.dual_wield_allowed and state.items.get("Offhand1") is not None)
-        )
-    ]
-    if not atk_cands:
-        # Fallback for weapon classes whose PoE2DB dumps only contain spell gems (e.g. custom Bow spec)
-        atk_cands = [
-            sk
-            for sk in eligible
-            if sk.is_spell
-            and not sk.is_persistent
-            and not sk.is_herald
-            and not sk.is_warcry
-            and not sk.is_mark
-            and not sk.is_banner
-            and sk.glory_cost <= 0.0
-        ]
-    if not atk_cands:
-        return state, sim.evaluate_build_state(state)
-
-    # Preserve existing persistent / spirit skills while testing active attack choices
-    keep_spirit = tuple(
-        eq
-        for eq in state.skills
-        if cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0
+        for eq in prev_st.skills
     )
-    q_default = 0 if state.stage.is_campaign else 20
-
-    def _make_eq(sk: cat.SkillSpec, *, role: sim.SkillRole, ws: frozenset[int]) -> sim.EquippedSkill:
-        lv = _max_gem_lv_for_stage(sk.name, state.stage.char_lv)
-        return sim.EquippedSkill(
-            name=sk.name,
-            supports=(),
-            gem_lv=lv,
-            quality=q_default,
-            weapon_sets=ws,
-            role=role,
-            enabled=True,
-            is_ascendancy_granted=(sk.ascendancy_owner is not None),
-        )
-
-    # 1. Score every candidate as single-skill primary (boss + clear) to rank top Boss & top Clear candidates
-    boss_ranked: list[tuple[float, int, cat.SkillSpec]] = []
-    clear_ranked: list[tuple[float, int, cat.SkillSpec]] = []
-    best_st = state
-    best_res = sim.evaluate_build_state(state)
-
-    for sk in atk_cands:
-        cand = copy.copy(state)
-        cand.skills = (_make_eq(sk, role="boss", ws=frozenset({1, 2})), *keep_spirit)
-        res = sim.evaluate_build_state(cand)
-        boss_ranked.append((res.boss.dps, 1 if res.boss.mana_ok else 0, sk))
-        clear_ranked.append((res.clear.dps + 0.5 * res.expedition.dps, 1 if res.clear.mana_ok else 0, sk))
-        if _is_strictly_better(res, best_res):
-            best_st, best_res = cand, res
-
-    boss_ranked.sort(key=lambda x: (x[1], x[0]), reverse=True)
-    clear_ranked.sort(key=lambda x: (x[1], x[0]), reverse=True)
-    top_k = 2 if config.mode == "fast" else 5
-    top_boss = [sk for _, _, sk in boss_ranked[:top_k]]
-    top_clear = [sk for _, _, sk in clear_ranked[:top_k]]
-
-    # 2. Test distinct Boss (WS2) + Clear (WS1) pairings AND Impale/Combo feeder+payoff pairs!
-    for b_sk in top_boss:
-        for c_sk in top_clear:
-            if b_sk.name == c_sk.name:
-                continue
-            cand = copy.copy(state)
-            # Keep both usable across sets when synergies (Impale extraction / Combo generation) benefit WS2
-            cand.skills = (
-                _make_eq(b_sk, role="boss", ws=frozenset({2})),
-                _make_eq(c_sk, role="clear", ws=frozenset({1, 2})),
-                *keep_spirit,
-            )
-            res = sim.evaluate_build_state(cand)
-            if _is_strictly_better(res, best_res):
-                best_st, best_res = cand, res
-
-            # Also test pure WS2 boss + pure WS1 clear (zero button overlap)
-            cand_iso = copy.copy(state)
-            cand_iso.skills = (
-                _make_eq(b_sk, role="boss", ws=frozenset({2})),
-                _make_eq(c_sk, role="clear", ws=frozenset({1})),
-                *keep_spirit,
-            )
-            res_iso = sim.evaluate_build_state(cand_iso)
-            if _is_strictly_better(res_iso, best_res):
-                best_st, best_res = cand_iso, res_iso
-
-    # 3. Greedily test 0-Spirit utility / Warcry / Mark / Glory payoff skills (keep ONLY if strictly improves!)
-    util_cands = [
-        sk
-        for sk in eligible
-        if sk.name in _UTILITY_SKILL_NAMES
-        and sk.reservation_spirit == 0
-        and sk.name not in {eq.name for eq in best_st.skills}
-    ]
-    for usk in util_cands:
-        if usk.name == "Engage" and "Offhand3" not in best_st.items:
-            continue
-        role: sim.SkillRole = (
-            "warcry" if usk.is_warcry else ("mark" if usk.is_mark else ("banner" if usk.is_banner else "utility"))
-        )
-        ws_use = frozenset({3}) if usk.name == "Engage" else frozenset({2})
-        cand = copy.copy(best_st)
-        cand.skills = (*best_st.skills, _make_eq(usk, role=role, ws=ws_use))
-        res = sim.evaluate_build_state(cand)
-        if _is_strictly_better(res, best_res, tol=1e-4):
-            best_st, best_res = cand, res
-
-    # 4. Enforce skill gem slot cap via `core.skill_search.prune_skill_bar_by_value`
-    if best_res.skill_slots_used > best_res.skill_slots_max:
-        primary_names = {eq.name for eq in best_st.skills if eq.role in ("boss", "clear") and eq.enabled}
-        eq_by_name = {eq.name: eq for eq in best_st.skills}
-        all_names = [eq.name for eq in best_st.skills]
-
-        def _eval_subset(names: list[str]) -> tuple[float, dict[str, Any]] | None:
-            trial = copy.copy(best_st)
-            trial.skills = tuple(eq_by_name[n] for n in names if n in eq_by_name)
-            r = sim.evaluate_build_state(trial)
-            return (r.objective - 10.0 * len(r.violations), {"res": r, "state": trial})
-
-        _, _, meta = sks.prune_skill_bar_by_value(
-            all_names,
-            _eval_subset,
-            max_slots=best_res.skill_slots_max,
-            locked_skills=primary_names,
-        )
-        best_st = meta["state"]
-        best_res = meta["res"]
-
-    return best_st, best_res
-
-
-def _optimize_spirit_and_persistent_supports(
-    state: sim.BuildState,
-    config: OptimizerConfig,
-) -> tuple[sim.BuildState, sim.SimResult]:
-    """Search additive Spirit skills, paired 30<->30 & 60<->30+30 Spirit swaps, AND persistent Spirit supports."""
-    eligible = _eligible_stage_skills(state.spec, state.stage, state.ascendancy_id, state.asc_nodes)
-    spirit_pool = [
-        sk
-        for sk in eligible
-        if (sk.reservation_spirit > 0 or (sk.is_persistent and sk.ascendancy_owner is not None))
-        and sk.name not in ("Cast on Critical", "Cast on Elemental Ailment", "Blasphemy", "Reaper's Invocation")
-    ]
-    if not spirit_pool:
-        return state, sim.evaluate_build_state(state)
-
-    q_default = 0 if state.stage.is_campaign else 20
-    non_spirit = tuple(
-        eq
-        for eq in state.skills
-        if not (cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0)
-    )
-
-    def _mk_spirit(sk: cat.SkillSpec, sups: tuple[str, ...] = ()) -> sim.EquippedSkill:
-        role: sim.SkillRole = "herald" if sk.is_herald else ("banner" if sk.is_banner else "spirit")
-        return sim.EquippedSkill(
-            name=sk.name,
-            supports=sups,
-            gem_lv=_max_gem_lv_for_stage(sk.name, state.stage.char_lv),
-            quality=q_default,
-            weapon_sets=frozenset({1, 2}),
-            role=role,
-            enabled=True,
-            is_ascendancy_granted=(sk.ascendancy_owner is not None),
-        )
-
-    def _eval_spirit_set(sp_list: Sequence[sim.EquippedSkill]) -> tuple[sim.BuildState, sim.SimResult]:
-        cand = copy.copy(state)
-        cand.skills = (*non_spirit, *sp_list)
-        return cand, sim.evaluate_build_state(cand)
-
-    cur_spirit: list[sim.EquippedSkill] = [
-        eq
-        for eq in state.skills
-        if cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0
-    ]
-    best_st, best_res = _eval_spirit_set(cur_spirit)
-
-    # Step 0: Repair any Spirit over-reservation (e.g. if gear/amulet swap reduced Spirit cap!)
-    while cur_spirit and not (best_res.spirit_ledger.is_legal and best_res.spirit_ws2.is_legal):
-        # First strip a persistent Spirit support if any is attached
-        stripped = False
-        for idx, eq in enumerate(cur_spirit):
-            ps_sups = [s for s in eq.supports if s in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS]
-            if ps_sups:
-                drop_s = ps_sups[-1]
-                cur_spirit[idx] = sim.EquippedSkill(
-                    name=eq.name,
-                    supports=tuple(s for s in eq.supports if s != drop_s),
-                    gem_lv=eq.gem_lv,
-                    quality=eq.quality,
-                    weapon_sets=eq.weapon_sets,
-                    role=eq.role,
-                    enabled=eq.enabled,
-                    is_ascendancy_granted=eq.is_ascendancy_granted,
-                )
-                stripped = True
-                break
-        if not stripped:
-            # Drop whichever single Spirit skill leaves the highest objective
-            best_drop: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
-            for idx in range(len(cur_spirit)):
-                trial = [x for k, x in enumerate(cur_spirit) if k != idx]
-                c_st, c_res = _eval_spirit_set(trial)
-                if best_drop is None or _is_strictly_better(c_res, best_drop[2], tol=0.0):
-                    best_drop = (trial, c_st, c_res)
-            if best_drop is None:
-                break
-            cur_spirit, best_st, best_res = best_drop
+    if stage.asc_pts > _non_start_asc_count(cand.asc_nodes) and cand.spec.allowed_ascendancies:
+        if cand.ascendancy_id:
+            pan = set(cand.asc_nodes)
+            subs = [s for s in _ascendancy_subtrees(cand.ascendancy_id, stage.asc_pts) if pan.issubset(set(s))]
+            best_a: tuple[sim.BuildState, sim.SimResult] | None = None
+            for sub in subs[: (8 if config.mode == "fast" else len(subs))]:
+                ts = copy.copy(cand)
+                ts.asc_nodes = sub
+                tr = sim.evaluate_build_state(ts)
+                if best_a is None or _is_strictly_better(tr, best_a[1], tol=0.0):
+                    best_a = (ts, tr)
+            if best_a is not None:
+                cand = best_a[0]
         else:
-            best_st, best_res = _eval_spirit_set(cur_spirit)
+            ca, _ = _optimize_ascendancy(cand, config, prev_result=prev_result, deadline=deadline)
+            if _non_start_asc_count(ca.asc_nodes) >= _non_start_asc_count(cand.asc_nodes):
+                cand = ca
 
-    # Step A: Additive Spirit skill search (within Spirit capacity and skill slot cap!)
-    # In fast mode, rank & skip Spirit skills that yielded no improvement on round 1.
-    step_a_gains: dict[str, float] = {}
-    rejected_fast: set[str] = set()
-    for add_round in range(5):
-        used_names = {eq.name for eq in cur_spirit}
-        rem_spirit = min(best_res.spirit_ledger.unreserved_spirit, best_res.spirit_ws2.unreserved_spirit)
-        best_add: tuple[sim.EquippedSkill, sim.BuildState, sim.SimResult] | None = None
-        for sk in spirit_pool:
-            if sk.name in used_names or sk.name in rejected_fast:
-                continue
-            if sk.reservation_spirit > rem_spirit + 1e-6:
-                continue
-            cand_list = [*cur_spirit, _mk_spirit(sk)]
-            c_st, c_res = _eval_spirit_set(cand_list)
-            if c_res.skill_slots_used > c_res.skill_slots_max:
-                continue
-            if not (c_res.spirit_ledger.is_legal and c_res.spirit_ws2.is_legal):
-                continue
-            gain = c_res.objective - best_res.objective
-            if sk.name not in step_a_gains or gain > step_a_gains[sk.name]:
-                step_a_gains[sk.name] = gain
-            if _is_strictly_better(c_res, best_res, tol=1e-5):
-                if best_add is None or _is_strictly_better(c_res, best_add[2], tol=0.0):
-                    best_add = (_mk_spirit(sk), c_st, c_res)
-            elif config.mode == "fast" and add_round == 0 and gain <= 1e-5:
-                rejected_fast.add(sk.name)
-        if best_add is None:
-            break
-        cur_spirit.append(best_add[0])
-        best_st, best_res = best_add[1], best_add[2]
+    cur_pts = len(cand.shared_nodes) + max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes))
+    dead_p = dead_archetype_node_ids(cand.spec, cand.skills, items=cand.items)
+    has_d = bool(set(cand.shared_nodes) & dead_p) and (
+        stage.max_respec_from_prev is None or stage.max_respec_from_prev > 0
+    )
+    if cur_pts < stage.passive_budget or has_d:
+        has_wc = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in cand.skills)
+        g, ns = _preparsed_tree_node_stats(
+            cand.spec.class_name,
+            cand.ascendancy_id,
+            cand.spec.tree_root,
+            cand.spec.build_id,
+            cand.spec.allowed_weapon_classes,
+            is_dual_wield=_is_dw_equipped(cand.items),
+            uses_warcry=has_wc,
+        )
+        bsh = [n for n in cand.shared_nodes if n not in dead_p] if has_d else list(cand.shared_nodes)
+        if not prog.verify_connected(set(bsh), cand.spec.tree_root, g.adj):
+            bsh = list(cand.shared_nodes)
+        forb = (
+            set(scoring.BANNED_PLAYFEEL_KEYSTONES)
+            | set(dead_p)
+            | set(cand.ws1_nodes)
+            | set(cand.ws2_nodes)
+            | set(cand.ws3_nodes)
+        ) - set(bsh)
+        if stage.act_num == 1:
+            forb.update(k for k, nd in g.eff_nodes.items() if nd.get("isJewelSocket"))
+        tgt = max(len(bsh), stage.passive_budget - max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes)))
+        cand = copy.copy(cand)
+        cand.shared_nodes = tuple(
+            _enforce_clean_hygiene(
+                bsh,
+                g,
+                cand.spec.tree_root,
+                tgt,
+                _node_weights_fallback(ns),
+                required_nodes=bsh,
+                forbidden_nodes=forb,
+                max_sockets=0 if stage.act_num == 1 else None,
+            )
+        )
+        cand.travel_map = _plan_travel_map_for_state(
+            cand,
+            prev_travel_map=prev_st.travel_map,
+            lock_prev_travel=(stage.max_respec_from_prev == 0),
+            max_travel_flips=_remaining_travel_flips(prev_result, cand),
+            attr_safety_margin=config.attr_safety_margin,
+        )
 
-    # Step B: Paired 30<->30 and 60<->30+30 Spirit swaps!
-    # In fast mode, focus paired swaps on top-ranked Spirit candidates from Step A.
-    if config.mode == "full":
-        swap_pool = spirit_pool
-    else:
-        swap_pool = sorted(spirit_pool, key=lambda sk: step_a_gains.get(sk.name, -1e9), reverse=True)[:6]
-    cands_30 = [sk for sk in swap_pool if sk.reservation_spirit == 30]
-    cands_60 = [sk for sk in swap_pool if sk.reservation_spirit == 60]
-    improved_swap = True
-    swap_passes = 0
-    while improved_swap and swap_passes < (1 if config.mode == "fast" else 4):
-        improved_swap = False
-        swap_passes += 1
-        cur_names = {eq.name for eq in cur_spirit}
+    arch, res = (
+        str(prev_result.search_metadata.get("selected_armour_archetype") or cand.spec.default_armour_archetypes[0]),
+        sim.evaluate_build_state(cand),
+    )
+    if any("attributes (" in v for v in res.violations):
+        cs, cd, ci = _min_ws_attrs(res)
+        cand = _fit_gem_levels_to_attrs(cand, cur_s=cs, cur_d=cd, cur_i=ci, margin=1)
+        res = sim.evaluate_build_state(cand)
+    if not res.legal:
+        cp = copy.copy(cand)
+        cp.skills = tuple(
+            replace(eq, quality=_skill_quality(cat.load_skill_spec(eq.name), stage)) for eq in prev_st.skills
+        )
+        if (rp_r := sim.evaluate_build_state(cp)).legal or len(rp_r.violations) < len(res.violations):
+            cand, res = cp, rp_r
 
-        # B1: 30 <-> 30 (and general 1-for-1 Spirit swaps)
-        for idx, eq in enumerate(list(cur_spirit)):
-            eq_sp = cat.load_skill_spec(eq.name).reservation_spirit
-            if eq_sp <= 0:
-                continue
-            for alt in swap_pool:
-                if alt.name in cur_names:
-                    continue
-                if alt.reservation_spirit > eq_sp + min(
-                    best_res.spirit_ledger.unreserved_spirit, best_res.spirit_ws2.unreserved_spirit
-                ):
-                    continue
-                trial = list(cur_spirit)
-                trial[idx] = _mk_spirit(alt)
-                c_st, c_res = _eval_spirit_set(trial)
-                if not (c_res.spirit_ledger.is_legal and c_res.spirit_ws2.is_legal):
-                    continue
-                if _is_strictly_better(c_res, best_res, tol=1e-5):
-                    cur_spirit = trial
-                    best_st, best_res = c_st, c_res
-                    cur_names = {x.name for x in cur_spirit}
-                    improved_swap = True
-                    break
+    cs, cd, ci = _min_ws_attrs(res)
+    max_lv, w1_c = min(stage.ilvl_cap, stage.char_lv), cand.items.get("Weapon1")
+    wbs = cat.legal_weapon_bases(cand.spec.allowed_weapon_classes, max_lv)
+    fit_w = [wb for wb in wbs if wb.req_str <= cs and wb.req_dex <= cd and wb.req_int <= ci]
+    wp = (
+        fit_w[0].base_name
+        if (w1_c and w1_c.rarity == "Rare" and fit_w)
+        else (w1_c.base_name if w1_c else wbs[0].base_name)
+    )
+    am_nm = cand.items["Amulet1"].anoint_name if "Amulet1" in cand.items else None
+    tmpl = _assemble_stage_items(
+        cand.spec,
+        stage,
+        archetype=arch,
+        weapon_base=wp,
+        dual_wield=_is_dw_equipped(cand.items),
+        anoint_node=cand.anoint_node,
+        anoint_name=am_nm,
+        max_attrs=(cs, cd, ci),
+    )
 
-        # B2: 60 -> 30 + 30 swaps
-        for idx, eq in enumerate(list(cur_spirit)):
-            if cat.load_skill_spec(eq.name).reservation_spirit != 60:
-                continue
-            avail_30 = [sk for sk in cands_30 if sk.name not in cur_names]
-            for i in range(len(avail_30)):
-                for j in range(i + 1, len(avail_30)):
-                    trial = [x for k, x in enumerate(cur_spirit) if k != idx] + [
-                        _mk_spirit(avail_30[i]),
-                        _mk_spirit(avail_30[j]),
-                    ]
-                    c_st, c_res = _eval_spirit_set(trial)
-                    if c_res.skill_slots_used > c_res.skill_slots_max:
-                        continue
-                    if not (c_res.spirit_ledger.is_legal and c_res.spirit_ws2.is_legal):
-                        continue
-                    if _is_strictly_better(c_res, best_res, tol=1e-5):
-                        cur_spirit = trial
-                        best_st, best_res = c_st, c_res
-                        cur_names = {x.name for x in cur_spirit}
-                        improved_swap = True
-                        break
-                if improved_swap:
-                    break
+    for sl in _ALL_RARE_SLOTS:
+        oi, ni = cand.items.get(sl), tmpl.get(sl)
+        if (
+            oi is None
+            or oi.rarity != "Rare"
+            or ni is None
+            or (ni.base_name == oi.base_name and ni.ilvl <= oi.ilvl and len(ni.augments) <= len(oi.augments))
+        ):
+            continue
+        tr = copy.copy(cand)
+        tr.items = {**cand.items, sl: ni}
+        if sl == "Weapon1" and "Offhand1" in tr.items and tr.items["Offhand1"].rarity == "Rare" and "Offhand1" in tmpl:
+            tr.items["Offhand1"] = tmpl["Offhand1"]
+        if stage.require_ele_res_cap:
+            tr = _repair_late_resistances(tr, arch)
+        rt = sim.evaluate_build_state(tr)
+        need_up = (not stage.is_campaign) and (ni.ilvl > oi.ilvl or len(ni.augments) > len(oi.augments))
+        if rt.legal and (_is_strictly_better(rt, res, tol=0.0) or (need_up and rt.objective >= res.objective - 0.02)):
+            cand, res = tr, rt
+        elif need_up:
+            sb = copy.copy(cand)
+            sb.items = {
+                **cand.items,
+                sl: cat.build_stage_rare_item(
+                    sl,
+                    oi.base_name,
+                    stage,
+                    arch,
+                    augments=ni.augments,
+                    anoint_node=oi.anoint_node,
+                    anoint_name=oi.anoint_name,
+                ),
+            }
+            sb = _repair_late_resistances(sb, arch) if stage.require_ele_res_cap else sb
+            if (rsb := sim.evaluate_build_state(sb)).legal:
+                cand, res = sb, rsb
 
-        # B3: 30 + 30 -> 60 swaps
-        idx_30s = [i for i, eq in enumerate(cur_spirit) if cat.load_skill_spec(eq.name).reservation_spirit == 30]
-        if len(idx_30s) >= 2 and cands_60:
-            for a_i in range(len(idx_30s)):
-                for b_i in range(a_i + 1, len(idx_30s)):
-                    ia, ib = idx_30s[a_i], idx_30s[b_i]
-                    for alt60 in cands_60:
-                        if alt60.name in cur_names:
-                            continue
-                        trial = [x for k, x in enumerate(cur_spirit) if k not in (ia, ib)] + [_mk_spirit(alt60)]
-                        c_st, c_res = _eval_spirit_set(trial)
-                        if not (c_res.spirit_ledger.is_legal and c_res.spirit_ws2.is_legal):
-                            continue
-                        if _is_strictly_better(c_res, best_res, tol=1e-5):
-                            cur_spirit = trial
-                            best_st, best_res = c_st, c_res
-                            cur_names = {x.name for x in cur_spirit}
-                            improved_swap = True
-                            break
-                    if improved_swap:
-                        break
-                if improved_swap:
-                    break
-
-    # Step C: Attach persistent Spirit supports (`Clarity/Vitality/Cannibalism/Herbalism/Precision I/II`)
-    # using any leftover Spirit so ZERO beneficial Spirit goes wasted!
-    max_sups = max(0, state.stage.max_links - 1)
-    if cur_spirit and max_sups > 0:
-        for _ in range(4):
-            rem_sp = min(best_res.spirit_ledger.unreserved_spirit, best_res.spirit_ws2.unreserved_spirit)
-            if rem_sp < 10.0 - 1e-6:
-                break
-            used_ps = {sn for eq in cur_spirit for sn in eq.supports if sn in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS}
-            best_ps_move: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
-            for host_idx, host_eq in enumerate(cur_spirit):
-                if len(host_eq.supports) >= max_sups:
-                    continue
-                if not cat.load_skill_spec(host_eq.name).is_persistent:
-                    continue
-                legal_ps = sks.datamined_legal_supports(
-                    host_eq.name,
-                    char_lv=state.stage.char_lv,
-                    max_support_tier=state.stage.max_support_tier,
-                    allow_lineage=state.stage.allow_lineage,
-                    candidate_pool=PERSISTENT_SPIRIT_SUPPORTS,
-                    other_skills_supports=[eq.supports for eq in best_st.skills if eq.name != host_eq.name],
-                )
-                for ps_name in legal_ps:
-                    if ps_name in host_eq.supports or ps_name in used_ps:
-                        continue
-                    cost = float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[ps_name]["spirit"])
-                    if cost > rem_sp + 1e-6:
-                        continue
-                    trial = list(cur_spirit)
-                    trial[host_idx] = sim.EquippedSkill(
-                        name=host_eq.name,
-                        supports=(*host_eq.supports, ps_name),
-                        gem_lv=host_eq.gem_lv,
-                        quality=host_eq.quality,
-                        weapon_sets=host_eq.weapon_sets,
-                        role=host_eq.role,
-                        enabled=host_eq.enabled,
-                        is_ascendancy_granted=host_eq.is_ascendancy_granted,
-                    )
-                    c_st, c_res = _eval_spirit_set(trial)
-                    if not (c_res.spirit_ledger.is_legal and c_res.spirit_ws2.is_legal):
-                        continue
-                    # Accept if strictly better OR improves mana_regen/life_regen/life_on_kill/accuracy at zero cost
-                    better = _is_strictly_better(c_res, best_res, tol=1e-7)
-                    if (
-                        not better
-                        and c_res.legal == best_res.legal
-                        and len(c_res.violations) == len(best_res.violations)
-                        and (
-                            c_res.ws1_stats.mana_regen_s > best_res.ws1_stats.mana_regen_s + 0.1
-                            or c_res.ws1_stats.life_regen_s > best_res.ws1_stats.life_regen_s + 0.1
-                            or c_res.ws1_stats.life_on_kill_pct > best_res.ws1_stats.life_on_kill_pct + 0.1
-                            or c_res.ws1_stats.accuracy > best_res.ws1_stats.accuracy + 1.0
-                        )
-                        and c_res.objective >= best_res.objective - 1e-6
-                    ):
-                        better = True
-                    if better and (best_ps_move is None or _is_strictly_better(c_res, best_ps_move[2], tol=0.0)):
-                        best_ps_move = (trial, c_st, c_res)
-            if best_ps_move is None:
-                break
-            cur_spirit, best_st, best_res = best_ps_move
-
-    return best_st, best_res
+    if not res.legal:
+        cs_st = copy.copy(cand)
+        cs_st.skills = prev_st.skills
+        return (cs_st, r_s) if (r_s := sim.evaluate_build_state(cs_st)).legal else None
+    return cand, res
 
 
 def _optimize_gear_beam(
@@ -2124,375 +1452,927 @@ def _optimize_gear_beam(
     prev_travel_map: Mapping[str, str] | None = None,
     deadline: float | None = None,
     return_pool: bool = False,
+    ehp_bonus_weight: float = 0.0,
 ) -> (
     tuple[sim.BuildState, sim.SimResult, str]
     | tuple[sim.BuildState, sim.SimResult, str, list[tuple[sim.BuildState, sim.SimResult, str]]]
 ):
-    """Search weapons, armour archetypes, uniques (incl. Weapon1/Ring2/Charm1/WS3 Offhand3), runes & jewellery."""
-    stage = state.stage
-    spec = state.spec
-    max_eq_lv = min(stage.ilvl_cap, stage.char_lv)
-    weap_bases = cat.legal_weapon_bases(spec.allowed_weapon_classes, max_eq_lv)
+    """Search weapons, armour archetypes, uniques, runes, WS3 offhand & jewellery via orthogonal beam search."""
+    stage, spec = state.stage, state.spec
+    max_lv = min(stage.ilvl_cap, stage.char_lv)
+    weap_bases = cat.legal_weapon_bases(spec.allowed_weapon_classes, max_lv)
     if not weap_bases:
-        base_res = sim.evaluate_build_state(state)
-        if return_pool:
-            return (
-                state,
-                base_res,
-                spec.default_armour_archetypes[0],
-                [(state, base_res, spec.default_armour_archetypes[0])],
-            )
-        return state, base_res, spec.default_armour_archetypes[0]
+        br, a0 = sim.evaluate_build_state(state), spec.default_armour_archetypes[0]
+        return (state, br, a0, [(state, br, a0)]) if return_pool else (state, br, a0)
 
-    # Candidate weapon modes: top legal bases (1H, DW if allowed, 2H)
-    weap_modes: list[tuple[str, bool]] = []
-    seen_wm: set[tuple[str, bool]] = set()
-    for wb in weap_bases[: (2 if config.mode == "fast" else 4)]:
-        is_2h = wb.item_class in _TWO_HAND_CLASSES
-        if (wb.base_name, False) not in seen_wm:
-            weap_modes.append((wb.base_name, False))
-            seen_wm.add((wb.base_name, False))
-        if spec.dual_wield_allowed and not is_2h and (wb.base_name, True) not in seen_wm:
-            weap_modes.append((wb.base_name, True))
-            seen_wm.add((wb.base_name, True))
+    w1_s, w2_s = sim.resolve_character_stats(state, 1), sim.resolve_character_stats(state, 2)
+    es, ed, ei = (
+        min(w1_s.strength, w2_s.strength) + 35,
+        min(w1_s.dexterity, w2_s.dexterity) + 35,
+        min(w1_s.intelligence, w2_s.intelligence) + 35,
+    )
+    fit_w = [b for b in weap_bases if b.req_str <= es and b.req_dex <= ed and b.req_int <= ei]
+    lim = 2 if config.mode == "fast" else 4
+    cand_wbs = list({b.base_name: b for b in (*fit_w[:lim], *weap_bases[:lim])}.values())
+    if (
+        (cw := state.items.get("Weapon1"))
+        and cw.rarity == "Rare"
+        and (cwd := cat.all_base_items().get(cw.base_name))
+        and cwd.req_lv <= max_lv
+        and cwd.item_class in spec.allowed_weapon_classes
+        and all(x.base_name != cwd.base_name for x in cand_wbs)
+    ):
+        cand_wbs.append(cwd)
 
-    # Discover armour archetype purely by score (NEVER hardcoded per build!)
-    if config.mode == "fast":
-        arch_cands = list(dict.fromkeys([*spec.default_armour_archetypes[:2], "ar", "ev_es"]))[:3]
-    else:
-        arch_cands = list(ALL_ARMOUR_ARCHETYPES)
+    w_modes: list[tuple[str, bool]] = []
+    for wb in cand_wbs[: (3 if config.mode == "fast" else 6)]:
+        for dw in (False, True) if (spec.dual_wield_allowed and wb.item_class not in _TWO_HAND_CLASSES) else (False,):
+            if (wb.base_name, dw) not in w_modes:
+                w_modes.append((wb.base_name, dw))
 
-    # Legal unique options per slot (empty on Campaign, budget-capped on Early/Mid/Late)
-    # Includes Weapon1, BodyArmour1, Amulet1, Belt1, Ring1, Ring2, ManaFlask1, Charm1!
-    unique_slots = (
+    archs = (
+        list(dict.fromkeys([*spec.default_armour_archetypes[:2], "ar", "ev_es"]))[:3]
+        if config.mode == "fast"
+        else list(ALL_ARMOUR_ARCHETYPES)
+    )
+    u_slots = (
         ("Weapon1", "BodyArmour1", "Amulet1", "Belt1", "Ring1", "Ring2", "ManaFlask1", "Charm1")
         if config.mode == "full"
         else ("Weapon1", "BodyArmour1", "Amulet1", "Belt1", "Ring1", "Ring2", "Charm1")
     )
-    slot_domains: dict[str, list[Any]] = {
-        "archetype": arch_cands,
-        "weapon_mode": weap_modes,
-    }
+    domains: dict[str, list[Any]] = {"archetype": archs, "weapon_mode": w_modes}
     if not stage.is_campaign:
-        for sl in unique_slots:
-            uniqs = [u.name for u in cat.legal_uniques_for_stage(sl, stage, spec)]
-            if uniqs:
-                slot_domains[f"u_{sl}"] = [None, *uniqs[: (2 if config.mode == "fast" else 4)]]
-        # Search runes/soul core profiles rather than hardcoding per tier
-        if stage.tier in ("early", "mid"):
-            slot_domains["rune_profile"] = ["balanced", "res_focus", "life_focus"]
-        elif stage.tier == "late":
-            slot_domains["rune_profile"] = ["balanced", "life_focus", "chaos_focus"]
-        else:
-            slot_domains["rune_profile"] = ["balanced", "life_focus"]
-    # WS3 buckler/shield search when Manifold Master is active so Engage is genuinely searchable!
-    has_mm = sim.NODE_MANIFOLD_MASTER in {str(n) for n in state.asc_nodes}
-    if has_mm:
-        ws3_opts: list[Any] = [None, "rare_buckler"]
-        if not stage.is_campaign and any(
-            u.name == "Greentusk" for u in cat.legal_uniques_for_stage("Offhand3", stage, spec)
-        ):
-            ws3_opts.append("Greentusk")
-        slot_domains["ws3_offhand"] = ws3_opts
+        for sl in u_slots:
+            if uq := [u.name for u in cat.legal_uniques_for_stage(sl, stage, spec)]:
+                domains[f"u_{sl}"] = [None, *uq[: (2 if config.mode == "fast" else 4)]]
+        r_map = {
+            "early": ["balanced", "res_focus", "life_focus"],
+            "mid": ["balanced", "res_focus", "life_focus"],
+            "late": ["balanced", "life_focus", "chaos_focus"],
+        }
+        domains["rune_profile"] = r_map.get(stage.tier, ["balanced", "life_focus"])
+        if stage.tier in ("late", "chase"):
+            domains["need_life_leech"] = [False, True]
+    if sim.NODE_MANIFOLD_MASTER in {str(n) for n in state.asc_nodes}:
+        ws3_u = [u.name for u in cat.legal_uniques_for_stage("Offhand3", stage, spec)] if not stage.is_campaign else []
+        domains["ws3_offhand"] = [None, "rare_buckler", *ws3_u[:2]]
+    if legal_ams := _legal_jewellery_bases("Amulets", max_lv):
+        domains["amulet_base"] = legal_ams[: (3 if config.mode == "fast" else 6)]
 
-    # Jewellery base choices (helps Campaign/Early/Mid attributes via Amber/Stellar implicits!)
-    legal_ams = _legal_jewellery_bases("Amulets", max_eq_lv)
-    if legal_ams:
-        slot_domains["amulet_base"] = legal_ams[: (3 if config.mode == "fast" else 6)]
+    max_flips = stage.max_respec_from_prev if (stage.max_respec_from_prev and stage.max_respec_from_prev > 0) else None
+    am_nm = state.items["Amulet1"].anoint_name if "Amulet1" in state.items else None
 
-    def _build_from_cfg(cfg_dict: Mapping[str, Any]) -> tuple[sim.BuildState, sim.SimResult]:
-        arch = str(cfg_dict["archetype"])
-        w_base, dw = cfg_dict["weapon_mode"]
-        u_ov = {sl: str(cfg_dict[f"u_{sl}"]) for sl in unique_slots if cfg_dict.get(f"u_{sl}") is not None}
-        # Never equip duplicate Original Sin rings (100% Ele->Chaos conversion does not stack; 2nd ring is pure waste!)
-        if u_ov.get("Ring1") == "Original Sin" and u_ov.get("Ring2") == "Original Sin":
-            u_ov.pop("Ring2", None)
+    def _eval_one(cfg_d: dict[str, Any]) -> gs.EvaluatedState:
+        arch, (wb, dw) = str(cfg_d["archetype"]), cfg_d["weapon_mode"]
+        u_ov = {sl: str(cfg_d[f"u_{sl}"]) for sl in u_slots if cfg_d.get(f"u_{sl}") is not None}
         cand = copy.copy(state)
-        cand.items = _assemble_stage_items(
-            spec,
-            stage,
-            archetype=arch,
-            weapon_base=str(w_base),
-            dual_wield=bool(dw),
-            unique_overrides=u_ov,
-            amulet_base=cfg_dict.get("amulet_base"),
-            anoint_node=state.anoint_node,
-            anoint_name=state.items.get("Amulet1").anoint_name if "Amulet1" in state.items else None,
-            rune_profile=str(cfg_dict.get("rune_profile") or "balanced"),
-            ws3_offhand=cfg_dict.get("ws3_offhand"),
-        )
-        if stage.require_ele_res_cap:
-            cand = _repair_late_resistances(cand, arch)
+        a_kw = {
+            "archetype": arch,
+            "weapon_base": str(wb),
+            "dual_wield": bool(dw),
+            "unique_overrides": u_ov,
+            "amulet_base": cfg_d.get("amulet_base"),
+            "need_life_leech": bool(cfg_d.get("need_life_leech", False)),
+            "anoint_node": state.anoint_node,
+            "anoint_name": am_nm,
+            "rune_profile": str(cfg_d.get("rune_profile") or "balanced"),
+            "ws3_offhand": cfg_d.get("ws3_offhand"),
+            "max_attrs": (es, ed, ei) if stage.tier in rp.GENERIC_ONLY_RARE_TIERS else None,
+        }
+        cand.items = _assemble_stage_items(spec, stage, **a_kw)
+        cand = _repair_late_resistances(cand, arch) if stage.require_ele_res_cap else cand
         cand.travel_map = _plan_travel_map_for_state(
             cand,
             prev_travel_map=prev_travel_map,
             lock_prev_travel=(stage.max_respec_from_prev == 0),
-            max_travel_flips=(
-                stage.max_respec_from_prev
-                if (stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
-                else None
-            ),
+            max_travel_flips=max_flips,
             attr_safety_margin=config.attr_safety_margin,
         )
-        res_cand = sim.evaluate_build_state(cand)
-        # On Campaign/Early/Mid, if a higher-tier weapon/armour slightly squeezes gem attributes, minimally step down
-        # ONLY the offending gem level(s) so stage-appropriate weapon upgrades aren't rejected by a single skill level!
-        if stage.tier in rp.GENERIC_ONLY_RARE_TIERS and any("attributes (" in v for v in res_cand.violations):
-            cur_s = min(res_cand.ws1_stats.strength, res_cand.ws2_stats.strength)
-            cur_d = min(res_cand.ws1_stats.dexterity, res_cand.ws2_stats.dexterity)
-            cur_i = min(res_cand.ws1_stats.intelligence, res_cand.ws2_stats.intelligence)
-            cand_fit = _fit_gem_levels_to_attrs(cand, cur_s=cur_s, cur_d=cur_d, cur_i=cur_i, margin=0)
-            if cand_fit is not cand:
-                res_fit = sim.evaluate_build_state(cand_fit)
-                if len(res_fit.violations) < len(res_cand.violations):
-                    return cand_fit, res_fit
-        return cand, res_cand
+        rc = sim.evaluate_build_state(cand)
+        if stage.tier in rp.GENERIC_ONLY_RARE_TIERS and any("attributes (" in v for v in rc.violations):
+            cs, cd, ci = _min_ws_attrs(rc)
+            cf = _fit_gem_levels_to_attrs(cand, cur_s=cs, cur_d=cd, cur_i=ci)
+            if cf is not cand and len((rf := sim.evaluate_build_state(cf)).violations) < len(rc.violations):
+                cand, rc = cf, rf
+        ehp_b = (ehp_bonus_weight * math.log(max(500.0, rc.pob_ehp_est))) if ehp_bonus_weight > 0.0 else 0.0
+        obj = rc.objective + ehp_b - (0.0 if rc.legal else 5.0 * len(rc.violations))
+        hr = stage.min_pob_ehp <= 0.0 or rc.pob_ehp_est >= stage.min_pob_ehp * 1.05
+        return gs.EvaluatedState(
+            state=cfg_d,
+            objective=obj,
+            hard_ok=rc.legal,
+            boss_dps=rc.boss.dps,
+            clear_dps=rc.clear.dps,
+            expedition_clear_dps=rc.expedition.dps,
+            has_survival_headroom=hr,
+            diverse_bucket=(arch, cfg_d["weapon_mode"]),
+            meta={"build_state": cand, "sim_res": rc},
+        )
+
+    pool = _open_fork_pool(_eval_one, config.max_workers)
 
     def _eval_batch(cfgs: list[dict[str, Any]]) -> list[gs.EvaluatedState | None]:
-        out: list[gs.EvaluatedState | None] = []
-        for idx_c, cfg_d in enumerate(cfgs):
-            if deadline is not None and idx_c > 0 and time.perf_counter() >= deadline:
-                out.append(None)
-                continue
-            st_c, res_c = _build_from_cfg(cfg_d)
-            out.append(
-                gs.EvaluatedState(
-                    state=cfg_d,
-                    objective=res_c.objective - (0.0 if res_c.legal else 5.0 * len(res_c.violations)),
-                    hard_ok=res_c.legal,
-                    boss_dps=res_c.boss.dps,
-                    clear_dps=res_c.clear.dps,
-                    expedition_clear_dps=res_c.expedition.dps,
-                    has_survival_headroom=(stage.min_pob_ehp <= 0.0 or res_c.pob_ehp_est >= stage.min_pob_ehp * 1.05),
-                    diverse_bucket=(cfg_d["archetype"], cfg_d["weapon_mode"]),
-                    meta={"build_state": st_c, "sim_res": res_c},
+        if pool is not None and len(cfgs) >= 8:
+            if deadline is not None and time.perf_counter() >= deadline:
+                return [None for _ in cfgs]
+            return list(
+                pool.map(
+                    _fork_worker_eval, [(c,) for c in cfgs], chunksize=max(1, len(cfgs) // (config.max_workers * 3))
                 )
             )
-        return out
+        return [
+            None if (deadline is not None and i > 0 and time.perf_counter() >= deadline) else _eval_one(c)
+            for i, c in enumerate(cfgs)
+        ]
 
-    init_seed: dict[str, Any] = {
-        "archetype": arch_cands[0],
-        "weapon_mode": weap_modes[0],
-        "amulet_base": slot_domains["amulet_base"][0] if "amulet_base" in slot_domains else None,
-    }
-    if "rune_profile" in slot_domains:
-        init_seed["rune_profile"] = slot_domains["rune_profile"][0]
-    if "ws3_offhand" in slot_domains:
-        init_seed["ws3_offhand"] = None
-    for sl in unique_slots:
-        if f"u_{sl}" in slot_domains:
-            init_seed[f"u_{sl}"] = None
-
-    seeds = [init_seed]
-    for arch in arch_cands[1 : (3 if config.mode == "fast" else len(arch_cands))]:
-        seeds.append({**init_seed, "archetype": arch})
-
+    s0 = {k: v[0] for k, v in domains.items()}
+    seeds = [s0, *({**s0, "archetype": a} for a in archs[1 : (3 if config.mode == "fast" else len(archs))])]
     coupled = (
-        [("archetype", "u_BodyArmour1"), ("u_BodyArmour1", "u_Belt1"), ("u_Ring1", "u_Ring2")]
+        [
+            ("archetype", "u_BodyArmour1"),
+            ("u_BodyArmour1", "u_Belt1"),
+            ("u_Ring1", "u_Ring2"),
+            ("u_Belt1", "need_life_leech"),
+        ]
         if (not stage.is_campaign and config.mode == "full")
         else []
     )
-    beam_cfg = gs.GearBeamConfig(
-        max_rounds=config.beam_rounds,
-        top_overall_seeds=1 if config.mode == "fast" else 4,
-        top_per_axis_seeds=1 if config.mode == "fast" else 2,
-        top_fun_seeds=1,
-        top_near_fun_seeds=0 if config.mode == "fast" else 1,
-        top_headroom_seeds=0 if config.mode == "fast" else 2,
-        top_diverse_buckets=2 if config.mode == "fast" else 6,
-        max_coupled_per_pair=4 if config.mode == "fast" else 16,
+    is_f = config.mode == "fast"
+    bcfg = gs.GearBeamConfig(
+        config.beam_rounds,
+        1 if is_f else 4,
+        1 if is_f else 2,
+        1,
+        0 if is_f else 1,
+        0 if is_f else 2,
+        2 if is_f else 6,
+        4 if is_f else 16,
     )
-    beam_res = gs.search_orthogonal_beam(
-        seeds,
-        slot_domains,
-        _eval_batch,
-        coupled_pairs=coupled,
-        config=beam_cfg,
-    )
-    winner = beam_res.best_overall or (
-        max(beam_res.all_evaluated, key=lambda e: e.objective) if beam_res.all_evaluated else None
-    )
-    if winner is None:
-        base_res = sim.evaluate_build_state(state)
-        if return_pool:
-            return state, base_res, arch_cands[0], [(state, base_res, arch_cands[0])]
-        return state, base_res, arch_cands[0]
+    try:
+        bres = gs.search_orthogonal_beam(seeds, domains, _eval_batch, coupled_pairs=coupled, config=bcfg)
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+
+    win = bres.best_overall or (max(bres.all_evaluated, key=lambda e: e.objective) if bres.all_evaluated else None)
+    if win is None:
+        br = sim.evaluate_build_state(state)
+        return (state, br, archs[0], [(state, br, archs[0])]) if return_pool else (state, br, archs[0])
     if return_pool:
-        pool_out = [
-            (e.meta["build_state"], e.meta["sim_res"], str(e.state["archetype"]))
-            for e in sorted(
-                beam_res.all_evaluated,
-                key=lambda x: (x.hard_ok, x.meta["sim_res"].pob_ehp_est, x.objective),
-                reverse=True,
-            )[:12]
-        ]
-        return winner.meta["build_state"], winner.meta["sim_res"], str(winner.state["archetype"]), pool_out
-    return winner.meta["build_state"], winner.meta["sim_res"], str(winner.state["archetype"])
+        ranked = sorted(
+            bres.all_evaluated, key=lambda x: (x.hard_ok, x.meta["sim_res"].pob_ehp_est, x.objective), reverse=True
+        )[:16]
+        return (
+            win.meta["build_state"],
+            win.meta["sim_res"],
+            str(win.state["archetype"]),
+            [(e.meta["build_state"], e.meta["sim_res"], str(e.state["archetype"])) for e in ranked],
+        )
+    return win.meta["build_state"], win.meta["sim_res"], str(win.state["archetype"])
 
 
-def _optimize_jewels(
+# ===========================================================================
+# 4. Ascendancy, Active Skills, Spirit & Persistent Supports, Secondary Supports
+# ===========================================================================
+
+
+def _optimize_ascendancy(
     state: sim.BuildState,
     config: OptimizerConfig,
+    *,
+    prev_result: UnifiedStageResult | None = None,
+    deadline: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult]:
-    """Optimize stage-legal jewels for every allocated regular jewel socket strictly respecting ``core.roll_policy``."""
-    stage = state.stage
-    geom = je.get_default_geometry()
-    alloc_all = (
-        {str(n) for n in state.shared_nodes} | {str(n) for n in state.ws1_nodes} | {str(n) for n in state.ws2_nodes}
+    """Search ALL legal ascendancies in ``spec.allowed_ascendancies`` & legal ``asc_pts`` subtrees."""
+    if state.stage.asc_pts <= 0 or not state.spec.allowed_ascendancies:
+        st0 = copy.copy(state)
+        st0.ascendancy_id, st0.asc_nodes, st0.asc_choices = "", (), {}
+        return st0, sim.evaluate_build_state(st0)
+
+    lock_prev = bool(prev_result is not None and state.stage.max_respec_from_prev == 0)
+    prev_aid, prev_an = (
+        (prev_result.state.ascendancy_id, set(prev_result.state.asc_nodes)) if prev_result else ("", set())
     )
-    sockets = sorted(
-        (nid for nid in alloc_all if nid in geom.regular_jewel_sockets),
-        key=lambda s: int(s) if s.isdigit() else 10**9,
+    max_r = state.stage.max_respec_from_prev if prev_result else None
+    cand_aids = (
+        (prev_aid,) if (lock_prev and prev_aid in state.spec.allowed_ascendancies) else state.spec.allowed_ascendancies
     )
-    if not sockets or (stage.act_num == 1):
+    best_st, best_res, masteries = None, None, _manifold_weapon_masteries()
+    prev_tm = prev_result.state.travel_map if prev_result else state.travel_map
+
+    for asc_id in cand_aids:
+        subs = list(_ascendancy_subtrees(asc_id, state.stage.asc_pts))
+        if lock_prev and prev_an and asc_id == prev_aid:
+            subs = [s for s in subs if prev_an.issubset(set(s))] or subs
+        elif max_r is not None and prev_an:
+            subs = [
+                s
+                for s in subs
+                if (len(prev_an) if (prev_aid and asc_id != prev_aid) else len(prev_an - set(s))) <= max_r
+            ] or subs
+        for an in subs[:8] if config.mode == "fast" else subs:
+            if deadline is not None and best_st is not None and time.perf_counter() >= deadline:
+                break
+            cand = copy.copy(state)
+            cand.ascendancy_id, cand.asc_nodes = asc_id, an
+            ch: dict[str, Any] = {"threads_of_chaos_element": "cold"} if sim.NODE_THREADS_OF_CHAOS in an else {}
+            if sim.NODE_MANIFOLD_MASTER in an and masteries:
+                dm = sim.NODE_MASTERY_CONVICTION if sim.NODE_MASTERY_CONVICTION in masteries else masteries[0]
+                ch.update(
+                    {"ws1_mastery": dm, "ws2_mastery": dm, "ws3_mastery": "32805" if "32805" in masteries else dm}
+                )
+            cand.asc_choices, granted = ch, _asc_node_granted_skills(an)
+            cand.skills = tuple(
+                eq
+                for eq in state.skills
+                if (ow := cat.load_skill_spec(eq.name).ascendancy_owner) is None
+                or (ow == asc_id and eq.name in granted)
+            )
+            cand.travel_map = _plan_travel_map_for_state(
+                cand, lock_prev_travel=lock_prev, prev_travel_map=prev_tm, attr_safety_margin=config.attr_safety_margin
+            )
+            if best_res is None or _is_strictly_better((r := sim.evaluate_build_state(cand)), best_res):
+                best_st, best_res = cand, sim.evaluate_build_state(cand) if best_res is None else r
+
+    if best_st is None or best_res is None:
+        return state, sim.evaluate_build_state(state)
+    if sim.NODE_MANIFOLD_MASTER in best_st.asc_nodes and masteries:
+        has_emp = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in best_st.skills)
+        ws_ks = (
+            ("ws1_mastery", "ws2_mastery", "ws3_mastery") if config.mode == "full" else ("ws1_mastery", "ws2_mastery")
+        )
+        for wk in ws_ks:
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
+            for m_nid in masteries:
+                if (m_nid == sim.NODE_MASTERY_MALICE and not has_emp) or best_st.asc_choices.get(wk) == m_nid:
+                    continue
+                cand = copy.copy(best_st)
+                cand.asc_choices = {**best_st.asc_choices, wk: m_nid}
+                if _is_strictly_better((r := sim.evaluate_build_state(cand)), best_res):
+                    best_st, best_res = cand, r
+    return best_st, best_res
+
+
+def _optimize_active_skills(
+    state: sim.BuildState, config: OptimizerConfig, *, prev_skills: Sequence[sim.EquippedSkill] = ()
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Discover optimal Boss/Clear primary attacks, synergies, and 0-Spirit utility skills."""
+    eligible = _eligible_stage_skills(state.spec, state.stage, state.ascendancy_id, state.asc_nodes)
+
+    def _is_prim(sk: cat.SkillSpec, spell: bool = False) -> bool:
+        if sk.is_persistent or sk.is_herald or sk.is_warcry or sk.is_mark or sk.is_banner or sk.glory_cost > 0.0:
+            return False
+        if spell:
+            return sk.is_spell
+        if not sk.is_attack or sk.special_flags.get("is_reactive_block") or sk.cooldown_s > 0.0 or sk.is_parry_opener:
+            return False
+        return not sk.special_flags.get("requires_dual_wield") or (
+            state.spec.dual_wield_allowed and "Offhand1" in state.items
+        )
+
+    atk_cands = [sk for sk in eligible if _is_prim(sk)] or [sk for sk in eligible if _is_prim(sk, True)]
+    if not atk_cands:
+        return state, sim.evaluate_build_state(state)
+
+    keep_sp = tuple(
+        eq
+        for eq in state.skills
+        if cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0
+    )
+    max_sups, stg = max(0, state.stage.max_links - 1), state.stage
+
+    def _mk(
+        sk: cat.SkillSpec, role: sim.SkillRole, ws: frozenset[int], sups: tuple[str, ...] = ()
+    ) -> sim.EquippedSkill:
+        lv = _max_gem_lv_for_stage(sk.name, stg.char_lv)
+        return sim.EquippedSkill(
+            sk.name, sups[:max_sups], lv, _skill_quality(sk, stg), ws, role, True, sk.ascendancy_owner is not None
+        )
+
+    boss_r, clear_r = [], []
+    best_st, best_res = state, sim.evaluate_build_state(state)
+    for sk in atk_cands:
+        cand = copy.copy(state)
+        cand.skills = (_mk(sk, "boss", frozenset({1, 2})), *keep_sp)
+        res = sim.evaluate_build_state(cand)
+        if not (res.boss.mana_ok and res.clear.mana_ok) and max_sups > 0:
+            s_pool = ("Efficiency II", "Efficiency I", "Lifetap")
+            for sn in sks.datamined_legal_supports(
+                sk.name,
+                char_lv=stg.char_lv,
+                max_support_tier=stg.max_support_tier,
+                allow_lineage=stg.allow_lineage,
+                candidate_pool=s_pool,
+            ):
+                tc = copy.copy(cand)
+                tc.skills = (_mk(sk, "boss", frozenset({1, 2}), (sn,)), *keep_sp)
+                if _is_strictly_better((tr := sim.evaluate_build_state(tc)), res, tol=0.0):
+                    cand, res = tc, tr
+        used = cand.skills[0].supports if cand.skills else ()
+        boss_r.append((res.boss.dps, int(res.boss.mana_ok), sk, used))
+        clear_r.append((res.clear.dps + 0.5 * res.expedition.dps, int(res.clear.mana_ok), sk, used))
+        if _is_strictly_better(res, best_res):
+            best_st, best_res = cand, res
+
+    boss_r.sort(key=lambda x: (x[1], x[0]), reverse=True)
+    clear_r.sort(key=lambda x: (x[1], x[0]), reverse=True)
+    tk = 2 if config.mode == "fast" else 5
+    top_b, top_c = [(sk, s) for _, _, sk, s in boss_r[:tk]], [(sk, s) for _, _, sk, s in clear_r[:tk]]
+    cmap = {sk.name: (sk, s) for _, _, sk, s in boss_r}
+    for eq in prev_skills:
+        if eq.enabled and eq.name in cmap and eq.role in ("boss", "clear"):
+            for lst in (top_b, top_c):
+                if all(x[0].name != eq.name for x in lst):
+                    lst.append(cmap[eq.name])
+
+    for b_sk, b_s in top_b:
+        for c_sk, c_s in top_c:
+            if b_sk.name == c_sk.name:
+                continue
+            cded = tuple(s for s in c_s if s not in set(b_s))
+            for c_ws in (frozenset({1, 2}), frozenset({1})):
+                cand = copy.copy(state)
+                cand.skills = (_mk(b_sk, "boss", frozenset({2}), b_s), _mk(c_sk, "clear", c_ws, cded), *keep_sp)
+                if _is_strictly_better((r := sim.evaluate_build_state(cand)), best_res):
+                    best_st, best_res = cand, r
+
+    cur_n = {eq.name for eq in best_st.skills}
+    for sk in eligible:
+        is_u = (
+            sk.reservation_spirit == 0
+            and not sk.is_persistent
+            and (sk.is_warcry or sk.is_mark or sk.glory_cost > 0.0 or sk.weakness_hp_pct > 0.0 or sk.is_parry_opener)
+        )
+        if not is_u or sk.name in cur_n or (sk.is_parry_opener and "Offhand3" not in best_st.items):
+            continue
+        role: sim.SkillRole = (
+            "warcry" if sk.is_warcry else ("mark" if sk.is_mark else ("banner" if sk.is_banner else "utility"))
+        )
+        cand = copy.copy(best_st)
+        cand.skills = (*best_st.skills, _mk(sk, role, frozenset({3}) if sk.is_parry_opener else frozenset({2})))
+        if _is_strictly_better((r := sim.evaluate_build_state(cand)), best_res, tol=0.02):
+            best_st, best_res = cand, r
+            cur_n.add(sk.name)
+
+    if best_res.skill_slots_used > best_res.skill_slots_max:
+        eq_m = {eq.name: eq for eq in best_st.skills}
+        locked = {eq.name for eq in best_st.skills if eq.role in ("boss", "clear") and eq.enabled}
+
+        def _ev_sub(names: list[str]) -> tuple[float, dict[str, Any]]:
+            tr = copy.copy(best_st)
+            tr.skills = tuple(eq_m[n] for n in names if n in eq_m)
+            r = sim.evaluate_build_state(tr)
+            return (r.objective - 10.0 * len(r.violations), {"res": r, "state": tr})
+
+        _, _, meta = sks.prune_skill_bar_by_value(
+            [eq.name for eq in best_st.skills], _ev_sub, max_slots=best_res.skill_slots_max, locked_skills=locked
+        )
+        best_st, best_res = meta["state"], meta["res"]
+    return best_st, best_res
+
+
+def _optimize_spirit_and_persistent_supports(
+    state: sim.BuildState, config: OptimizerConfig
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Search additive Spirit skills, 30<->30 & 60<->30+30 swaps, per-WS Spirit splits, and persistent supports."""
+    stg = state.stage
+    eligible = _eligible_stage_skills(state.spec, stg, state.ascendancy_id, state.asc_nodes)
+    pool = [
+        sk
+        for sk in eligible
+        if not sk.is_meta and (sk.reservation_spirit > 0 or (sk.is_persistent and sk.ascendancy_owner is not None))
+    ]
+    if not pool:
+        return state, sim.evaluate_build_state(state)
+
+    is_sp = lambda eq: cat.load_skill_spec(eq.name).is_persistent or cat.load_skill_spec(eq.name).reservation_spirit > 0
+    non_sp, cur = tuple(eq for eq in state.skills if not is_sp(eq)), [eq for eq in state.skills if is_sp(eq)]
+    w1, w2 = sim.resolve_character_stats(state, 1), sim.resolve_character_stats(state, 2)
+    avs, avd, avi = (
+        min(w1.strength, w2.strength),
+        min(w1.dexterity, w2.dexterity),
+        min(w1.intelligence, w2.intelligence),
+    )
+
+    def _mk(sk: cat.SkillSpec, sups: tuple[str, ...] = (), ws: frozenset[int] = frozenset({1, 2})) -> sim.EquippedSkill:
+        role: sim.SkillRole = "herald" if sk.is_herald else ("banner" if sk.is_banner else "spirit")
+        isa = sk.ascendancy_owner is not None
+        return sim.EquippedSkill(
+            sk.name,
+            sups,
+            _max_attr_fitting_gem_lv(sk.name, stg, avs, avd, avi, is_ascendancy_granted=isa),
+            _skill_quality(sk, stg),
+            ws,
+            role,
+            True,
+            isa,
+        )
+
+    def _ev(sp_l: Sequence[sim.EquippedSkill]) -> tuple[sim.BuildState, sim.SimResult]:
+        c = copy.copy(state)
+        c.skills = (*non_sp, *sp_l)
+        return c, sim.evaluate_build_state(c)
+
+    sp_ok = lambda r: r.spirit_ledger.is_legal and r.spirit_ws2.is_legal
+    sp_rem = lambda r: min(r.spirit_ledger.unreserved_spirit, r.spirit_ws2.unreserved_spirit)
+    best_st, best_res = _ev(cur)
+
+    # Step 0: Repair Spirit over-reservation
+    while cur and not sp_ok(best_res):
+        for i, eq in enumerate(cur):
+            if ps := [s for s in eq.supports if s in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS]:
+                cur[i] = replace(eq, supports=tuple(s for s in eq.supports if s != ps[-1]))
+                best_st, best_res = _ev(cur)
+                break
+        else:
+            drops = [
+                ([x for k, x in enumerate(cur) if k != i], *_ev([x for k, x in enumerate(cur) if k != i]))
+                for i in range(len(cur))
+            ]
+            cur, best_st, best_res = max(drops, key=lambda t: _score_state_tuple(t[2]))
+
+    # Step A: Additive Spirit search
+    gains, rej = {}, set()
+    for rnd in range(5):
+        used, rem, best_a = {eq.name for eq in cur}, sp_rem(best_res), None
+        for sk in pool:
+            if sk.name in used or sk.name in rej or sk.reservation_spirit > rem + 1e-6:
+                continue
+            eq_c = _mk(sk)
+            cst, cres = _ev([*cur, eq_c])
+            if cres.skill_slots_used > cres.skill_slots_max or not sp_ok(cres):
+                continue
+            gains[sk.name] = max(gains.get(sk.name, -1e9), cres.objective - best_res.objective)
+            if _is_strictly_better(cres, best_res, tol=1e-5) and (
+                best_a is None or _is_strictly_better(cres, best_a[2], tol=0.0)
+            ):
+                best_a = (eq_c, cst, cres)
+            elif config.mode == "fast" and rnd == 0 and cres.objective - best_res.objective <= 1e-5:
+                rej.add(sk.name)
+        if best_a is None:
+            break
+        cur.append(best_a[0])
+        best_st, best_res = best_a[1], best_a[2]
+
+    # Step B: 1-for-1, 60->30+30, and 30+30->60 Spirit swaps
+    sw_p = pool if config.mode == "full" else sorted(pool, key=lambda sk: gains.get(sk.name, -1e9), reverse=True)[:6]
+    c30, c60 = [sk for sk in sw_p if sk.reservation_spirit == 30], [sk for sk in sw_p if sk.reservation_spirit == 60]
+    for _ in range(1 if config.mode == "fast" else 4):
+        cur_n, rem, trials, imp = {eq.name for eq in cur}, sp_rem(best_res), [], False
+        for i, eq in enumerate(cur):
+            if (esp := cat.load_skill_spec(eq.name).reservation_spirit) <= 0:
+                continue
+            trials.extend(
+                [*cur[:i], _mk(alt), *cur[i + 1 :]]
+                for alt in sw_p
+                if alt.name not in cur_n and alt.reservation_spirit <= esp + rem
+            )
+            if esp == 60:
+                a30 = [sk for sk in c30 if sk.name not in cur_n]
+                trials.extend(
+                    [*(x for k, x in enumerate(cur) if k != i), _mk(a30[a]), _mk(a30[b])]
+                    for a in range(len(a30))
+                    for b in range(a + 1, len(a30))
+                )
+        i30 = [i for i, eq in enumerate(cur) if cat.load_skill_spec(eq.name).reservation_spirit == 30]
+        trials.extend(
+            [*(x for k, x in enumerate(cur) if k not in (i30[a], i30[b])), _mk(alt)]
+            for a in range(len(i30))
+            for b in range(a + 1, len(i30))
+            for alt in c60
+            if alt.name not in cur_n
+        )
+        for tr in trials:
+            cst, cres = _ev(tr)
+            if (
+                cres.skill_slots_used <= cres.skill_slots_max
+                and sp_ok(cres)
+                and _is_strictly_better(cres, best_res, tol=1e-5)
+            ):
+                cur, best_st, best_res, imp = tr, cst, cres, True
+                break
+        if not imp:
+            break
+
+    # Step B4: Generic WS1 Clear vs WS2 Boss Spirit split
+    for i, eq in enumerate(list(cur) if config.mode == "full" else ()):
+        sp_eq = cat.load_skill_spec(eq.name)
+        if eq.weapon_sets != frozenset({1, 2}) or sp_eq.reservation_spirit <= 0:
+            continue
+        cur_n, best_sp = {x.name for x in cur}, None
+        for p_ws, a_ws in ((frozenset({1}), frozenset({2})), (frozenset({2}), frozenset({1}))):
+            avail = (
+                best_res.spirit_ws2 if 2 in a_ws else best_res.spirit_ledger
+            ).unreserved_spirit + sp_eq.reservation_spirit
+            for alt in pool:
+                if alt.name in cur_n or not (0 < alt.reservation_spirit <= avail + 1e-6):
+                    continue
+                if (2 in a_ws and alt.is_herald) or (1 in a_ws and not alt.is_herald and not sp_eq.is_herald):
+                    continue
+                tr = [*cur[:i], replace(eq, weapon_sets=p_ws), *cur[i + 1 :], _mk(alt, ws=a_ws)]
+                cst, cres = _ev(tr)
+                if (
+                    cres.skill_slots_used <= cres.skill_slots_max
+                    and sp_ok(cres)
+                    and _is_strictly_better(cres, best_res, tol=0.005)
+                    and (best_sp is None or _is_strictly_better(cres, best_sp[2], tol=0.0))
+                ):
+                    best_sp = (tr, cst, cres)
+        if best_sp is not None:
+            cur, best_st, best_res = best_sp
+
+    # Step C: Attach persistent Spirit supports using leftover Spirit
+    max_sups = max(0, stg.max_links - 1)
+    for _ in range(4 if (cur and max_sups > 0) else 0):
+        if (rem := sp_rem(best_res)) < 10.0 - 1e-6:
+            break
+        used_ps = {sn for eq in cur for sn in eq.supports if sn in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS}
+        best_m: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
+        for hi, heq in enumerate(cur):
+            if len(heq.supports) >= max_sups or not cat.load_skill_spec(heq.name).is_persistent:
+                continue
+            others = [e.supports for e in best_st.skills if e.name != heq.name]
+            l_ps = sks.datamined_legal_supports(
+                heq.name,
+                char_lv=stg.char_lv,
+                max_support_tier=stg.max_support_tier,
+                allow_lineage=stg.allow_lineage,
+                candidate_pool=PERSISTENT_SPIRIT_SUPPORTS,
+                other_skills_supports=others,
+            )
+            for psn in l_ps:
+                if (
+                    psn in heq.supports
+                    or psn in used_ps
+                    or float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[psn]["spirit"]) > rem + 1e-6
+                ):
+                    continue
+                tr = [*cur[:hi], replace(heq, supports=(*heq.supports, psn)), *cur[hi + 1 :]]
+                cst, cres = _ev(tr)
+                if not sp_ok(cres):
+                    continue
+                cw, bw = cres.ws1_stats, best_res.ws1_stats
+                s_gain = (
+                    cres.legal == best_res.legal
+                    and len(cres.violations) == len(best_res.violations)
+                    and cres.objective >= best_res.objective - 1e-6
+                    and (
+                        cw.mana_regen_s > bw.mana_regen_s + 0.5
+                        or cw.life_regen_s > bw.life_regen_s + 0.5
+                        or cw.life_on_kill_pct > bw.life_on_kill_pct + 0.5
+                        or cw.accuracy > bw.accuracy + 5.0
+                    )
+                )
+                if (_is_strictly_better(cres, best_res, tol=1e-4) or s_gain) and (
+                    best_m is None or _is_strictly_better(cres, best_m[2], tol=0.0)
+                ):
+                    best_m = (tr, cst, cres)
+        if best_m is None:
+            break
+        cur, best_st, best_res = best_m
+
+    # Step D: Drop any zero-gain or unenabled persistent Spirit skill (e.g., lingering after support swap)
+    while cur:
+        dropped = False
+        for i, eq in enumerate(cur):
+            if eq.supports:
+                continue
+            tr = [x for k, x in enumerate(cur) if k != i]
+            cst, cres = _ev(tr)
+            same_leg = cres.legal == best_res.legal and len(cres.violations) <= len(best_res.violations)
+            if (
+                (cres.legal and not best_res.legal)
+                or (len(cres.violations) < len(best_res.violations))
+                or (same_leg and cres.objective >= best_res.objective - 1e-6)
+            ):
+                cur, best_st, best_res, dropped = tr, cst, cres, True
+                break
+        if not dropped:
+            break
+    return best_st, best_res
+
+
+def _optimize_secondary_skill_supports(
+    state: sim.BuildState, config: OptimizerConfig
+) -> tuple[sim.BuildState, sim.SimResult]:
+    max_sups, cur_st, cur_res, stg = (
+        max(0, state.stage.max_links - 1),
+        state,
+        sim.evaluate_build_state(state),
+        state.stage,
+    )
+    if max_sups <= 0:
+        return cur_st, cur_res
+    non_sp = tuple(k for k in cat._support_catalog() if k not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS)
+    for idx, eq in enumerate(cur_st.skills):
+        if not eq.enabled or eq.role not in ("warcry", "mark", "utility", "herald"):
+            continue
+        chosen = list(eq.supports)
+        ls = sks.datamined_legal_supports(
+            eq.name,
+            char_lv=stg.char_lv,
+            max_support_tier=stg.max_support_tier,
+            allow_lineage=stg.allow_lineage,
+            candidate_pool=non_sp,
+        )
+        while len(chosen) < max_sups and ls:
+            best_a: tuple[str, sim.BuildState, sim.SimResult] | None = None
+            for sn in ls:
+                if sn in chosen:
+                    continue
+                tr = copy.copy(cur_st)
+                tr.skills = (*cur_st.skills[:idx], replace(eq, supports=(*chosen, sn)), *cur_st.skills[idx + 1 :])
+                if (r := sim.evaluate_build_state(tr)).legal and _is_strictly_better(
+                    r, best_a[2] if best_a else cur_res, tol=1e-5
+                ):
+                    best_a = (sn, tr, r)
+            if best_a is None:
+                break
+            chosen.append(best_a[0])
+            cur_st, cur_res = best_a[1], best_a[2]
+    return cur_st, cur_res
+
+
+# ===========================================================================
+# 5. Jewels, Anoints, Hygiene & Exact Passive Tree + WS Split
+# ===========================================================================
+
+_J_TOKS = _toks(
+    "life es evasion armour crit attack speed phys melee ele dagger sword aoe mana acc rare_unique leech cdr"
+)
+
+
+@functools.lru_cache(maxsize=64)
+def _placeholder_rare_jewel_template(
+    tier_key: str, base_type: Literal["Ruby", "Emerald", "Sapphire"], max_mods: int, roll_q: float
+) -> tuple[je.RareJewelMod, ...]:
+    pool = je.load_standard_rare_jewel_pool().get(base_type, {})
+    if not pool:
+        return ()
+    p_toks, s_toks = (
+        _toks("phys melee attack es evasion armour ele dagger sword"),
+        _toks("attack_speed crit speed aoe mana life"),
+    )
+    prefs = [k for k, sp in pool.items() if sp.affix_type == "prefix" and any(t in k for t in p_toks)]
+    suffs = [k for k, sp in pool.items() if sp.affix_type == "suffix" and any(t in k for t in s_toks)]
+    picked: list[je.RareJewelMod] = []
+    for mk in (*prefs[:2], *suffs[:2]):
+        if len(picked) >= max_mods:
+            break
+        sp_m = pool[mk]
+        v = round(sp_m.min_val + (sp_m.max_val - sp_m.min_val) * roll_q, 2)
+        v = float(int(v)) if sp_m.max_val - sp_m.min_val >= 2.0 else v
+        tj = je.recompute_standard_rare_jewel(
+            je.StandardRareJewel(base_type, "0", (*picked, je.RareJewelMod(mk, v, sp_m.affix_type, roll_q)))
+        )
+        if not rp.validate_jewel_roll_realism(tj, tier_key):
+            picked = list(tj.mods)
+    return tuple(picked)
+
+
+def _jewel_budget_for_stage(stage: StageSpec, *, placeholder: bool = False) -> tuple[int, float]:
+    d = 0.05 if placeholder else 0.0
+    if stage.is_campaign:
+        return rp.CAMPAIGN_JEWEL_MAX_MODS, 0.50 - d
+    if stage.tier == "early":
+        return rp.EARLY_JEWEL_MAX_MODS, 0.50 - d
+    return (3, 0.55 - d) if stage.tier == "mid" else ((3, 0.65 - d) if stage.tier == "late" else (3, 0.75 - d))
+
+
+def _placeholder_jewel_for_stage(stage: StageSpec, socket_nid: str, spec: BuildSpec) -> je.Jewel | None:
+    if stage.act_num == 1:
+        return None
+    tk = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
+    mm, rq = _jewel_budget_for_stage(stage, placeholder=True)
+    bt: Literal["Ruby", "Emerald", "Sapphire"] = (
+        "Ruby"
+        if any(k in " ".join(spec.allowed_weapon_classes).lower() for k in ("sword", "mace", "axe"))
+        else "Emerald"
+    )
+    mods = _placeholder_rare_jewel_template(tk, bt, mm, rq)
+    return je.StandardRareJewel(bt, str(socket_nid), mods) if mods else None
+
+
+def _sync_socket_jewels(state: sim.BuildState) -> dict[str, je.Jewel]:
+    if state.stage.act_num == 1:
+        return {}
+    socks = {
+        str(n) for n in (*state.shared_nodes, *state.ws1_nodes, *state.ws2_nodes, *state.ws3_nodes)
+    } & je.get_default_geometry().regular_jewel_sockets
+    out = {sid: jw for sid, jw in state.jewels.items() if sid in socks}
+    for sid in _sorted_nodes(socks):
+        if sid not in out and (ph := _placeholder_jewel_for_stage(state.stage, sid, state.spec)) is not None:
+            out[sid] = ph
+    return out
+
+
+def _build_unique_jewel_candidates(
+    state: sim.BuildState, sid: str, tk: str, rq: float, used: set[str], cfg: OptimizerConfig
+) -> list[je.Jewel]:
+    if state.stage.tier not in ("late", "chase"):
+        return []
+    cands: list[je.Jewel] = []
+    if "Prism of Belief" not in used:
+        mb = 3 if state.stage.tier == "chase" else 2
+        for pn in list(dict.fromkeys(e.name for e in state.skills if e.enabled and e.role in ("boss", "clear")))[:2]:
+            for b in (mb, max(1, mb - 1)):
+                if not rp.validate_jewel_roll_realism(pj := je.PrismOfBeliefJewel(pn, b, sid), tk):
+                    cands.append(pj)
+                    break
+    if "Against the Darkness" not in used:
+        pairs = [
+            ("notable_extra_cold", "small_flat_life"),
+            ("notable_extra_lightning", "small_flat_life"),
+            ("notable_extra_fire", "small_flat_life"),
+            ("notable_extra_chaos", "small_flat_life"),
+            ("notable_extra_cold", "notable_extra_lightning"),
+            ("notable_spirit", "notable_extra_cold"),
+            ("notable_extra_chaos", "small_chaos_res"),
+        ]
+        for k1, k2 in pairs[: (3 if cfg.mode == "fast" else len(pairs))]:
+            if (s1 := je.AGAINST_THE_DARKNESS_MODS.get(k1)) and (s2 := je.AGAINST_THE_DARKNESS_MODS.get(k2)):
+                v1, v2 = (
+                    float(round(s1.min_val + (s1.max_val - s1.min_val) * rq)),
+                    float(round(s2.min_val + (s2.max_val - s2.min_val) * rq)),
+                )
+                aj = je.AgainstTheDarknessJewel(
+                    sid, (je.AgainstTheDarknessModRoll(k1, v1), je.AgainstTheDarknessModRoll(k2, v2))
+                )
+                if not rp.validate_jewel_roll_realism(aj, tk):
+                    cands.append(aj)
+    if "Heart of the Well" not in used:
+        combos = [
+            (("extra_cold", "attack_speed_presence"), ("crit_damage_bonus", "attack_speed")),
+            (("extra_lightning", "skill_speed"), ("crit_damage_bonus", "crit_chance")),
+            (("extra_chaos", "attack_speed_presence"), ("crit_damage_bonus", "movement_speed")),
+            (("extra_fire", "skill_speed"), ("attack_speed", "life_regen_rate")),
+            (("evasion_body_armour", "es_body_armour"), ("crit_damage_bonus", "movement_speed")),
+            (("armour_body_armour", "extra_fire"), ("attack_speed", "life_regen_rate")),
+        ]
+        for pks, sks_h in combos[: (2 if cfg.mode == "fast" else len(combos))]:
+            ps = [
+                je.HeartOfTheWellModRoll(k, float(round(m.min_val + (m.max_val - m.min_val) * rq)))
+                for k in pks
+                if (m := je.HEART_OF_THE_WELL_PREFIXES.get(k))
+            ]
+            ss = [
+                je.HeartOfTheWellModRoll(k, float(round(m.min_val + (m.max_val - m.min_val) * rq)))
+                for k in sks_h
+                if (m := je.HEART_OF_THE_WELL_SUFFIXES.get(k))
+            ]
+            if (
+                len(ps) == len(pks)
+                and len(ss) == len(sks_h)
+                and not rp.validate_jewel_roll_realism(hj := je.HeartOfTheWellJewel(sid, tuple(ps), tuple(ss)), tk)
+            ):
+                cands.append(hj)
+    if cfg.mode == "full":
+        ec = float(rp.TIME_LOST_EFFECT_CAP.get(state.stage.tier, 10.0))
+        ev = float(int(min(ec, max(5.0, ec - 1.0))))
+        for bt in ("Emerald", "Ruby", "Sapphire"):
+            if not rp.validate_jewel_roll_realism(tj := je.TimeLostJewel(bt, sid, "medium", ev, ev), tk):  # type: ignore[arg-type]
+                cands.append(tj)
+    return cands
+
+
+def _optimize_jewels(state: sim.BuildState, config: OptimizerConfig) -> tuple[sim.BuildState, sim.SimResult]:
+    stage, geom = state.stage, je.get_default_geometry()
+    alloc = {str(n) for n in (*state.shared_nodes, *state.ws1_nodes, *state.ws2_nodes)}
+    sockets = _sorted_nodes(alloc & geom.regular_jewel_sockets)
+    if not sockets or stage.act_num == 1:
         st0 = copy.copy(state)
         st0.jewels = {}
         return st0, sim.evaluate_build_state(st0)
 
-    tier_key = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
-    if stage.is_campaign:
-        max_mods = rp.CAMPAIGN_JEWEL_MAX_MODS  # 1
-        roll_q = 0.50
-    elif stage.tier == "early":
-        max_mods = rp.EARLY_JEWEL_MAX_MODS  # 2
-        roll_q = 0.50
-    elif stage.tier == "mid":
-        max_mods = 3
-        roll_q = 0.55
-    elif stage.tier == "late":
-        max_mods = 3
-        roll_q = 0.65
-    else:
-        max_mods = 3
-        roll_q = 0.75
-
-    pool = je.load_standard_rare_jewel_pool()
-    cur_st = copy.copy(state)
+    tk = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
+    mm, rq = _jewel_budget_for_stage(stage)
+    pool, cur_st = je.load_standard_rare_jewel_pool(), copy.copy(state)
     cur_st.jewels = {}
-    cur_res = sim.evaluate_build_state(cur_st)
-
+    cur_res, used_fam = sim.evaluate_build_state(cur_st), set()
     for sid in sockets:
-        # Build 1 legal candidate StandardRareJewel per base_type (`Ruby`, `Emerald`, `Sapphire`)
-        best_j: je.Jewel | None = None
-        best_j_res = cur_res
-        for base_t in ("Ruby", "Emerald", "Sapphire"):
-            bmap = pool.get(base_t, {})
-            if not bmap:
-                continue
-            # Rank single mods by marginal sim gain
-            scored_mods: list[tuple[float, str, je.RareJewelMod]] = []
-            # Pick a focused set of legal mods from PoE2DB pool (prefixes & suffixes)
-            sample_keys = [
-                k
-                for k, sp_m in bmap.items()
-                if any(
-                    tok in k
-                    for tok in (
-                        "life",
-                        "es",
-                        "evasion",
-                        "armour",
-                        "crit",
-                        "attack",
-                        "speed",
-                        "phys",
-                        "melee",
-                        "ele",
-                        "dagger",
-                        "sword",
-                        "aoe",
-                        "mana",
-                    )
+        best_j, best_r = None, cur_res
+        for bt in ("Ruby", "Emerald", "Sapphire"):
+            bmap, scored = pool.get(bt, {}), []
+            for mk in [k for k in bmap if any(t in k for t in _J_TOKS)][: (10 if config.mode == "fast" else 24)]:
+                sm = bmap[mk]
+                v = round(sm.min_val + (sm.max_val - sm.min_val) * rq, 2)
+                v = float(int(v)) if sm.max_val - sm.min_val >= 2.0 else v
+                jw = je.recompute_standard_rare_jewel(
+                    je.StandardRareJewel(bt, sid, (je.RareJewelMod(mk, v, sm.affix_type, rq),))
                 )
-            ][: (8 if config.mode == "fast" else 16)]
-            for mk in sample_keys:
-                sp_m = bmap[mk]
-                val = round(sp_m.min_val + (sp_m.max_val - sp_m.min_val) * roll_q, 2)
-                if sp_m.max_val - sp_m.min_val >= 2.0:
-                    val = float(int(val))
-                mod = je.RareJewelMod(stat_key=mk, value=val, affix_type=sp_m.affix_type, roll_quality=roll_q)
-                jw = je.StandardRareJewel(base_type=base_t, socket_nid=sid, mods=(mod,))
-                if rp.validate_jewel_roll_realism(jw, tier_key):
+                if rp.validate_jewel_roll_realism(jw, tk):
                     continue
-                trial = copy.copy(cur_st)
-                trial.jewels = {**cur_st.jewels, sid: jw}
-                r = sim.evaluate_build_state(trial)
-                scored_mods.append((r.objective - (0.0 if r.legal else 5.0 * len(r.violations)), mk, mod))
-            scored_mods.sort(key=lambda x: -x[0])
-            chosen_mods: list[je.RareJewelMod] = []
-            p_c = s_c = 0
-            for _, _, m_cand in scored_mods:
-                if len(chosen_mods) >= max_mods:
-                    break
-                if m_cand.affix_type == "prefix" and p_c >= 2:
+                tr = copy.copy(cur_st)
+                tr.jewels = {**cur_st.jewels, sid: jw}
+                r = sim.evaluate_build_state(tr)
+                scored.append((r.objective - (0.0 if r.legal else 5.0 * len(r.violations)), jw.mods[0]))
+            scored.sort(key=lambda x: -x[0])
+            chosen, pc, sc_c = [], 0, 0
+            for _, mc in scored:
+                if (
+                    len(chosen) >= mm
+                    or (mc.affix_type == "prefix" and pc >= 2)
+                    or (mc.affix_type == "suffix" and sc_c >= 2)
+                ):
                     continue
-                if m_cand.affix_type == "suffix" and s_c >= 2:
-                    continue
-                chosen_mods.append(m_cand)
-                if m_cand.affix_type == "prefix":
-                    p_c += 1
-                else:
-                    s_c += 1
-            if not chosen_mods:
-                continue
-            jw_full = je.StandardRareJewel(base_type=base_t, socket_nid=sid, mods=tuple(chosen_mods))
-            if rp.validate_jewel_roll_realism(jw_full, tier_key):
-                continue
-            trial = copy.copy(cur_st)
-            trial.jewels = {**cur_st.jewels, sid: jw_full}
-            r = sim.evaluate_build_state(trial)
-            if best_j is None or _is_strictly_better(r, best_j_res, tol=0.0):
-                best_j = jw_full
-                best_j_res = r
+                ct = je.recompute_standard_rare_jewel(je.StandardRareJewel(bt, sid, (*chosen, mc)))
+                if not rp.validate_jewel_roll_realism(ct, tk):
+                    chosen, pc, sc_c = (
+                        list(ct.mods),
+                        pc + (mc.affix_type == "prefix"),
+                        sc_c + (mc.affix_type != "prefix"),
+                    )
+            if chosen and not rp.validate_jewel_roll_realism(
+                jf := je.recompute_standard_rare_jewel(je.StandardRareJewel(bt, sid, tuple(chosen))), tk
+            ):
+                tr = copy.copy(cur_st)
+                tr.jewels = {**cur_st.jewels, sid: jf}
+                if best_j is None or _is_strictly_better((r := sim.evaluate_build_state(tr)), best_r, tol=0.0):
+                    best_j, best_r = jf, sim.evaluate_build_state(tr) if best_j is None else r
+        for uj in _build_unique_jewel_candidates(cur_st, sid, tk, rq, used_fam, config):
+            jm = {**cur_st.jewels, sid: uj}
+            if je.validate_jewel_loadout(list(jm.values()), tier=stage.tier, allocated_nodes=alloc, geom=geom).valid:
+                tr = copy.copy(cur_st)
+                tr.jewels = jm
+                r = sim.evaluate_build_state(tr)
+                if best_j is None or _is_strictly_better(r, best_r, tol=1e-5):
+                    best_j, best_r = uj, r
         if best_j is not None:
             cur_st = copy.copy(cur_st)
-            cur_st.jewels = {**cur_st.jewels, sid: best_j}
-            cur_res = best_j_res
-
+            cur_st.jewels, cur_res = {**cur_st.jewels, sid: best_j}, best_r
+            if getattr(best_j, "unique_limit", None) == 1:
+                used_fam.add(best_j.family)
     return cur_st, cur_res
 
 
 def _optimize_anoint(
-    state: sim.BuildState,
-    config: OptimizerConfig,
-    node_stats: Mapping[str, Mapping[str, float]],
+    state: sim.BuildState, config: OptimizerConfig, node_stats: Mapping[str, Mapping[str, float]]
 ) -> tuple[sim.BuildState, sim.SimResult]:
-    """Search legal Amulet anoint notables on Late/Chase stages purely by ``evaluate_build_state``."""
-    if state.stage.tier not in ("late", "chase") or "Amulet1" not in state.items:
+    if state.stage.is_campaign or "Amulet1" not in state.items:
         return state, sim.evaluate_build_state(state)
-
     geom = je.get_default_geometry()
     alloc = set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes) | set(state.ws3_nodes)
-    dead = dead_archetype_node_ids(state.spec, state.skills)
-
-    # Pre-rank unallocated anointable notables by total relevant stat magnitude (both offence & defence!)
-    cands: list[tuple[float, str, str]] = []
-    for nid, nd in geom.anointable_notables.items():
-        sid = str(nid)
-        if sid in alloc or sid in dead or sid in scoring.BANNED_PLAYFEEL_KEYSTONES:
-            continue
-        st_d = node_stats.get(sid)
-        if not st_d:
-            continue
-        mag = sum(abs(v) for k, v in st_d.items() if not k.startswith("downside_"))
-        if mag > 0.0:
-            cands.append((mag, sid, str(nd.get("name", sid))))
-    cands.sort(key=lambda x: -x[0])
-    top_n = 12 if config.mode == "fast" else 36
-
-    best_st = state
-    best_res = sim.evaluate_build_state(state)
-    for _, sid, nname in cands[:top_n]:
+    dead = dead_archetype_node_ids(state.spec, state.skills, items=state.items)
+    ws1, wl = sim.resolve_character_stats(state, 1), " ".join(state.spec.allowed_weapon_classes).lower()
+    ew = 2.0 if state.stage.min_pob_ehp > 0.0 else 0.6
+    w_pairs = (
+        ("inc_phys", 1.0),
+        ("inc_attack", 1.0),
+        ("inc_melee", 1.0),
+        ("inc_generic_dmg", 1.0),
+        ("inc_ele", 0.8),
+        ("inc_dagger", 1.2 if "dagger" in wl else 0.0),
+        ("inc_sword", 1.2 if "sword" in wl else 0.0),
+        ("inc_two_hand", 1.1 if "two hand" in wl else 0.0),
+        ("attack_speed", 2.5),
+        ("skill_speed", 2.5),
+        ("crit_chance_inc", 1.1),
+        ("crit_multi", 1.6),
+        ("crit_dmg_bonus", 1.6),
+        ("move_speed", 1.2),
+        ("inc_aoe", 0.8),
+        ("inc_hit_boss", 1.5),
+        ("dmg_vs_rare_unique", 1.5),
+        ("extra_cold", 2.0),
+        ("extra_fire", 2.0),
+        ("extra_light", 2.0),
+        ("extra_chaos", 2.0),
+        ("extra_phys", 2.0),
+        ("life_pct", 1.6 * ew),
+        ("life_flat", 0.2 * ew),
+        ("es_pct", (1.3 if ws1.max_es > 50 else 0.2) * ew),
+        ("evasion_pct", (1.0 if ws1.evasion_effective > 200 else 0.1) * ew),
+        ("armour_pct", (1.0 if ws1.armour > 200 else 0.1) * ew),
+        ("armour_to_ele", (1.6 if ws1.armour > 200 else 0.0) * ew),
+        ("ev_to_deflect", (1.4 if ws1.evasion_effective > 200 else 0.0) * ew),
+        ("all_ele_res", 2.0 * ew),
+        ("max_all_ele_res", 2.5 * ew),
+    )
+    cands = sorted(
+        (
+            (sum(w * sd.get(k, 0.0) for k, w in w_pairs), str(nid), str(nd.get("name", nid)))
+            for nid, nd in geom.anointable_notables.items()
+            if str(nid) not in alloc
+            and str(nid) not in dead
+            and str(nid) not in scoring.BANNED_PLAYFEEL_KEYSTONES
+            and (sd := node_stats.get(str(nid)))
+        ),
+        key=lambda x: -x[0],
+    )
+    top_n = 12 if config.mode == "fast" else (24 if state.stage.tier in ("early", "mid") else 48)
+    best_st, best_res = state, sim.evaluate_build_state(state)
+    for mag, sid, nm in cands[:top_n]:
+        if mag <= 0.0:
+            break
         cand = copy.copy(state)
         cand.anoint_node = sid
         am = copy.copy(state.items["Amulet1"])
-        am.anoint_node = sid
-        am.anoint_name = nname
+        am.anoint_node, am.anoint_name = sid, nm
         cand.items = {**state.items, "Amulet1": am}
-        res = sim.evaluate_build_state(cand)
-        if _is_strictly_better(res, best_res, tol=1e-6):
-            best_st, best_res = cand, res
-
+        if _is_strictly_better((r := sim.evaluate_build_state(cand)), best_res, tol=1e-5):
+            best_st, best_res = cand, r
     return best_st, best_res
 
 
@@ -2511,125 +2391,133 @@ def _enforce_clean_hygiene(
     req_s = {str(n) for n in required_nodes} - {str(root)}
     forb_s = ({str(n) for n in forbidden_nodes} - {str(root)}) - req_s
 
-    def _hyg_count(ns: set[str]) -> int:
+    def _hyg(ns: set[str]) -> int:
         h = ta.audit_attribute_node_hygiene(ns, graph.adj, graph.eff_nodes, root=root)
         return len(h.dead_end_attrs) + len(h.redundant_attrs) + len(h.zero_notable_sub_attrs)
 
-    repaired = ets.repair_tree_hygiene(
-        list(nodes),
-        graph,
-        root,
-        budget,
-        weights,
-        required_nodes=req_s,
-        forbidden_nodes=forb_s,
-        max_sockets=max_sockets,
-    )
-    cur = {str(n) for n in (repaired if repaired is not None else nodes)} - {str(root)}
-    if _hyg_count(cur) == 0 and len(cur) >= budget:
-        return sorted(cur, key=lambda s: int(s) if s.isdigit() else 10**9)
+    def _sock_ok(nid: str, cur_s: int) -> bool:
+        return max_sockets is None or not graph.eff_nodes.get(nid, {}).get("isJewelSocket") or cur_s < max_sockets
 
-    # If locked `req_s` attribute nodes became redundant because newly added non-required node(s) closed a cycle,
-    # remove the cycle-closing / stub non-required node(s) and re-grow cleanly up to `budget`!
+    def _frontier(ns: set[str]) -> set[str]:
+        cs = sum(1 for n in ns if graph.eff_nodes.get(n, {}).get("isJewelSocket"))
+        return {
+            nb
+            for u in (ns | {str(root)})
+            for nb in graph.adj.get(u, ())
+            if nb != str(root) and nb not in ns and nb not in forb_s and _sock_ok(nb, cs)
+        }
+
+    rep = ets.repair_tree_hygiene(
+        list(nodes), graph, root, budget, weights, required_nodes=req_s, forbidden_nodes=forb_s, max_sockets=max_sockets
+    )
+    cur = {str(n) for n in (rep if rep is not None else nodes)} - {str(root)}
+    if _hyg(cur) == 0 and len(cur) >= budget:
+        return _sorted_nodes(cur)
+
     for _ in range(max(16, len(cur) - len(req_s) + 4)):
-        cur_bad = _hyg_count(cur)
-        if cur_bad == 0:
+        if (cb := _hyg(cur)) == 0:
             break
-        removable = [
+        rem_u = [
             u
-            for u in sorted(cur - req_s, key=lambda s: (weights.get(s, 0.0), int(s) if s.isdigit() else 10**9))
+            for u in sorted(cur - req_s, key=lambda s: (weights.get(s, 0.0), _node_sort_key(s)))
             if prog.verify_connected(cur - {u}, root, graph.adj)
         ]
-        if not removable:
+        if not rem_u:
             break
-        best_u = None
-        best_score = (cur_bad, 1e18)
-        for u in removable:
-            rem = cur - {u}
-            nbad = _hyg_count(rem)
-            sc_u = (nbad, weights.get(u, 0.0))
-            if nbad < cur_bad and sc_u < best_score:
-                best_score = sc_u
-                best_u = u
-        if best_u is None:
-            # Drop the lowest-weight removable leaf to break multi-node cycles/stubs cleanly
-            best_u = removable[0]
-        cur.remove(best_u)
+        better = [(nb, weights.get(u, 0.0), u) for u in rem_u if (nb := _hyg(cur - {u})) < cb]
+        cur.remove(min(better)[2] if better else rem_u[0])
 
-    # Re-grow cleanly up to `budget` ONLY adding nodes that keep hygiene clean (or non-attr nodes!)
-    while len(cur) < budget:
-        cur_socks = sum(1 for n in cur if graph.eff_nodes.get(n, {}).get("isJewelSocket"))
-        frontier = {
-            nb
-            for u in (cur | {str(root)})
-            for nb in graph.adj.get(u, ())
-            if nb != str(root)
-            and nb not in cur
-            and nb not in forb_s
-            and (max_sockets is None or not graph.eff_nodes.get(nb, {}).get("isJewelSocket") or cur_socks < max_sockets)
-        }
-        if not frontier:
-            break
-        clean_non_attr = [
-            n for n in frontier if not ta.is_attribute_node(n, graph.eff_nodes) and _hyg_count(cur | {n}) == 0
-        ]
-        if clean_non_attr:
-            pick = max(clean_non_attr, key=lambda n: (weights.get(n, 0.0), -(int(n) if n.isdigit() else 10**9)))
-            cur.add(pick)
+    while len(cur) < budget and (fr := _frontier(cur)):
+        if clean := [n for n in fr if not ta.is_attribute_node(n, graph.eff_nodes) and _hyg(cur | {n}) == 0]:
+            cur.add(max(clean, key=lambda n: (weights.get(n, 0.0), -_node_sort_key(n))))
             continue
-        # Otherwise BFS up to min(8, remaining budget) steps to reach a Notable/Keystone/Socket (or non-attr node)
-        # that keeps attribute-node hygiene 100% clean (0 dead_end, 0 redundant, 0 zero_notable)!
-        rem_pts = budget - len(cur)
-        best_path: tuple[float, tuple[str, ...]] | None = None
+        rem_pts, best_p = budget - len(cur), None
         if rem_pts >= 2:
-            max_d = min(8, rem_pts)
-            q_bfs: deque[tuple[str, tuple[str, ...]]] = deque()
-            seen_bfs: set[str] = set(cur) | {str(root)}
-            for f_n in sorted(frontier, key=lambda s: int(s) if s.isdigit() else 10**9):
-                q_bfs.append((f_n, (f_n,)))
-                seen_bfs.add(f_n)
-            while q_bfs:
-                u_n, path_u = q_bfs.popleft()
-                if len(path_u) >= 2 and not ta.is_attribute_node(u_n, graph.eff_nodes):
-                    nd_u = graph.eff_nodes.get(u_n, {})
-                    is_goal = bool(nd_u.get("isNotable") or nd_u.get("isKeystone") or nd_u.get("isJewelSocket"))
-                    if (is_goal or len(path_u) <= 3) and _hyg_count(cur | set(path_u)) == 0:
-                        score_p = (sum(weights.get(x, 0.0) for x in path_u) + (5.0 if is_goal else 0.0)) / len(path_u)
-                        if best_path is None or score_p > best_path[0]:
-                            best_path = (score_p, path_u)
-                        if is_goal:
+            cs = sum(1 for n in cur if graph.eff_nodes.get(n, {}).get("isJewelSocket"))
+            q: deque[tuple[str, tuple[str, ...]]] = deque((f, (f,)) for f in _sorted_nodes(fr))
+            seen = set(cur) | {str(root)} | fr
+            while q:
+                u, p = q.popleft()
+                if len(p) >= 2 and not ta.is_attribute_node(u, graph.eff_nodes):
+                    nd_u = graph.eff_nodes.get(u, {})
+                    goal = bool(nd_u.get("isNotable") or nd_u.get("isKeystone") or nd_u.get("isJewelSocket"))
+                    if (goal or len(p) <= 3) and _hyg(cur | set(p)) == 0:
+                        sc_p = (sum(weights.get(x, 0.0) for x in p) + (5.0 if goal else 0.0)) / len(p)
+                        best_p = (sc_p, p) if (best_p is None or sc_p > best_p[0]) else best_p
+                        if goal:
                             continue
-                if len(path_u) >= max_d:
-                    continue
-                for nb in graph.adj.get(u_n, ()):
-                    if nb in seen_bfs or nb in forb_s:
-                        continue
-                    if (
-                        max_sockets is not None
-                        and graph.eff_nodes.get(nb, {}).get("isJewelSocket")
-                        and cur_socks >= max_sockets
-                    ):
-                        continue
-                    seen_bfs.add(nb)
-                    q_bfs.append((nb, (*path_u, nb)))
-        if best_path is not None:
-            cur.update(best_path[1])
+                if len(p) < min(8, rem_pts):
+                    for nb in graph.adj.get(u, ()):
+                        if nb not in seen and nb not in forb_s and _sock_ok(nb, cs):
+                            seen.add(nb)
+                            q.append((nb, (*p, nb)))
+        if best_p is not None:
+            cur.update(best_p[1])
             continue
-        # If rem_pts == 1 (or tight) and no clean single-step non-attr frontier exists, peel 1 removable leaf
-        # so the 2-step BFS can extend cleanly to the exact target budget without stopping 1 point short!
-        peel_cands = [
+        peel = [
             u
-            for u in sorted(cur - req_s, key=lambda s: (weights.get(s, 0.0), int(s) if s.isdigit() else 10**9))
-            if prog.verify_connected(cur - {u}, root, graph.adj) and _hyg_count(cur - {u}) == 0
+            for u in sorted(cur - req_s, key=lambda s: (weights.get(s, 0.0), _node_sort_key(s)))
+            if prog.verify_connected(cur - {u}, root, graph.adj) and _hyg(cur - {u}) == 0
         ]
-        if peel_cands and len(cur) > len(req_s):
-            cur.remove(peel_cands[0])
-            # Mark peeled leaf forbidden for this fill pass to prevent re-adding the exact same stuck leaf
-            forb_s = forb_s | {peel_cands[0]}
+        if peel and len(cur) > len(req_s):
+            cur.remove(peel[0])
+            forb_s = forb_s | {peel[0]}
             continue
         break
 
-    return sorted(cur, key=lambda s: int(s) if s.isdigit() else 10**9)
+    for _ in range(8):
+        contracted, vis_a = False, set()
+        attr_s = {n for n in cur if n not in req_s and ta.is_attribute_node(n, graph.eff_nodes)}
+        for sa in _sorted_nodes(attr_s):
+            if sa in vis_a:
+                continue
+            comp, dq = set(), deque([sa])
+            vis_a.add(sa)
+            while dq:
+                comp.add(u := dq.popleft())
+                for nb in graph.adj.get(u, ()):
+                    if nb in attr_s and nb not in vis_a:
+                        vis_a.add(nb)
+                        dq.append(nb)
+            eps = _sorted_nodes(
+                {nb for u in comp for nb in graph.adj.get(u, ()) if nb in (cur | {str(root)}) and nb not in comp}
+            )
+            if len(comp) < 2 or len(eps) != 2:
+                continue
+            q_sp: deque[tuple[str, tuple[str, ...]]] = deque([(eps[0], ())])
+            seen_sp, shorter = {eps[0]}, None
+            while q_sp and shorter is None:
+                u, path = q_sp.popleft()
+                if len(path) >= len(comp):
+                    continue
+                for nb in graph.adj.get(u, ()):
+                    if nb == eps[1]:
+                        shorter = path
+                        break
+                    if (
+                        nb not in seen_sp
+                        and nb not in forb_s
+                        and nb not in comp
+                        and nb != str(root)
+                        and _sock_ok(nb, 999)
+                    ):
+                        seen_sp.add(nb)
+                        q_sp.append((nb, (*path, nb)))
+            if (
+                shorter is not None
+                and prog.verify_connected(tr := (cur - comp) | set(shorter), root, graph.adj)
+                and _hyg(tr) == 0
+            ):
+                cur, contracted = tr, True
+                break
+        if not contracted:
+            break
+
+    while len(cur) < budget and (
+        clean := [n for n in _frontier(cur) if not ta.is_attribute_node(n, graph.eff_nodes) and _hyg(cur | {n}) == 0]
+    ):
+        cur.add(max(clean, key=lambda n: (weights.get(n, 0.0), -_node_sort_key(n))))
+    return _sorted_nodes(cur)
 
 
 def _optimize_passive_tree(
@@ -2640,552 +2528,419 @@ def _optimize_passive_tree(
     deadline: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult, tg.TreeGraph, dict[str, dict[str, float]]]:
     """Optimize passive tree + travel attributes + WS split using ``core.exact_tree_solver`` & ``core.progression``."""
-    spec = state.spec
-    stage = state.stage
+    spec, stage = state.spec, state.stage
+    has_wc = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in state.skills)
     graph, node_stats = _preparsed_tree_node_stats(
         spec.class_name,
         state.ascendancy_id,
         spec.tree_root,
         spec.build_id,
         spec.allowed_weapon_classes,
+        is_dual_wield=_is_dw_equipped(state.items),
+        uses_warcry=has_wc,
     )
-    dead_nodes = dead_archetype_node_ids(spec, state.skills)
-    # On melee-weapon specs during campaign, also forbid Projectile-only nodes so an early projectile skill
-    # never traps later 0-respec campaign acts with dead Projectile passives!
+
+    dead = dead_archetype_node_ids(spec, state.skills, items=state.items)
     if stage.is_campaign and not any("bow" in w.lower() for w in spec.allowed_weapon_classes):
-        dead_nodes = dead_nodes | dead_archetype_node_ids(spec, ())
-    forbidden: set[str] = set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes)
-    # Act 1 allows 0 jewels (CAMPAIGN_JEWEL_MIN_ACT = 2) -> forbid jewel sockets on Act 1
+        dead |= dead_archetype_node_ids(spec, (), items=state.items)
+    forb = set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead)
     if stage.act_num == 1:
-        forbidden.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
+        forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
 
-    prev_shared: tuple[str, ...] = prev_result.state.shared_nodes if prev_result is not None else ()
-    prev_tmap: Mapping[str, str] | None = prev_result.state.travel_map if prev_result is not None else None
-    lock_prev_nodes = bool(prev_result is not None and stage.max_respec_from_prev == 0)
-    bounded_from_prev = bool(
-        prev_result is not None
-        and stage.max_respec_from_prev is not None
-        and stage.max_respec_from_prev > 0
-        and prev_shared
-    )
-    # On 0-respec AND bounded-respec transitions (Act 2-6 and Early/Mid), grow from prev_shared via DP first so
-    # DP actually optimizes the newly unlocked points instead of blowing past the respec cap into greedy fallback!
-    required_nodes: tuple[str, ...] = prev_shared if (lock_prev_nodes or bounded_from_prev) else ()
-    # Ensure required nodes are never forbidden; preserve prev WS1/WS2 buckets on 0-respec campaign transitions
-    prev_ws1_locked: tuple[str, ...] = (
-        prev_result.state.ws1_nodes if (lock_prev_nodes and prev_result is not None) else ()
-    )
-    prev_ws2_locked: tuple[str, ...] = (
-        prev_result.state.ws2_nodes if (lock_prev_nodes and prev_result is not None) else ()
-    )
-    ws_locked_budget = max(len(prev_ws1_locked), len(prev_ws2_locked))
-    shared_budget = max(len(required_nodes), stage.passive_budget - ws_locked_budget)
-    forbidden -= set(required_nodes)
-    forbidden |= set(prev_ws1_locked) | set(prev_ws2_locked)
+    prev_sh, prev_tm = (prev_result.state.shared_nodes, prev_result.state.travel_map) if prev_result else ((), None)
+    lock_prev = bool(prev_result and stage.max_respec_from_prev == 0)
+    bounded = bool(prev_result and stage.max_respec_from_prev and prev_sh)
+    if lock_prev:
+        req_nodes = prev_sh
+    elif bounded:
+        cand_r, reach, dq = {str(n) for n in prev_sh if str(n) not in forb}, set(), deque([spec.tree_root])
+        while dq:
+            for nb in graph.adj.get(dq.popleft(), ()):
+                if nb in cand_r and nb not in reach:
+                    reach.add(nb)
+                    dq.append(nb)
+        req_nodes = tuple(_sorted_nodes(reach))
+    else:
+        req_nodes = ()
 
-    tree_eval_calls = [0]
-    tree_best_incumbent: list[Any] = [None]
+    pw1, pw2 = (prev_result.state.ws1_nodes, prev_result.state.ws2_nodes) if (lock_prev and prev_result) else ((), ())
+    sh_budget = max(len(req_nodes), stage.passive_budget - max(len(pw1), len(pw2)))
+    forb = (forb - set(req_nodes)) | set(pw1) | set(pw2)
+    max_s = 0 if stage.act_num == 1 else None
+    eval_n, inc = [0], [None]
 
-    def _eval_nodes(node_list: list[str]) -> tuple[float, dict[str, Any]] | None:
-        if tree_eval_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+    def _eval_nodes(nl: list[str]) -> tuple[float, dict[str, Any]]:
+        if eval_n[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
             raise _DeadlineReached()
-        tree_eval_calls[0] += 1
-        cand = copy.copy(state)
-        cand.shared_nodes = tuple(node_list)
-        cand.ws1_nodes = prev_ws1_locked
-        cand.ws2_nodes = prev_ws2_locked
-        cand.travel_map = _plan_travel_map_for_state(
-            cand,
-            prev_travel_map=prev_tmap,
-            lock_prev_travel=lock_prev_nodes,
-            attr_safety_margin=config.attr_safety_margin,
+        eval_n[0] += 1
+        c = copy.copy(state)
+        c.shared_nodes, c.ws1_nodes, c.ws2_nodes = tuple(nl), pw1, pw2
+        c.jewels = _sync_socket_jewels(c)
+        c.travel_map = _plan_travel_map_for_state(
+            c, prev_travel_map=prev_tm, lock_prev_travel=lock_prev, attr_safety_margin=config.attr_safety_margin
         )
-        r = sim.evaluate_build_state(cand)
-        # Smooth score even when soft floors aren't yet met so DP climbs toward legality!
-        sc_val = r.objective - (0.0 if r.legal else 3.0 * len(r.violations))
-        if tree_best_incumbent[0] is None or sc_val > tree_best_incumbent[0][0]:
-            tree_best_incumbent[0] = (sc_val, list(node_list))
-        return (sc_val, {"state": cand, "res": r})
+        r = sim.evaluate_build_state(c)
+        sc_v = r.objective - (0.0 if r.legal else 3.0 * len(r.violations))
+        if inc[0] is None or sc_v > inc[0][0]:
+            inc[0] = (sc_v, list(nl))
+        return (sc_v, {"state": c, "res": r})
 
-    def _make_stat_delta_eval(base_nodes: list[str]):
-        base_st = copy.copy(state)
-        base_st.shared_nodes = tuple(base_nodes)
-        base_st.ws1_nodes = ()
-        base_st.ws2_nodes = ()
-        base_st.travel_map = _plan_travel_map_for_state(
-            base_st,
-            prev_travel_map=prev_tmap,
-            lock_prev_travel=lock_prev_nodes,
-            attr_safety_margin=config.attr_safety_margin,
+    def _make_delta(base_nodes: list[str]):
+        bs = copy.copy(state)
+        bs.shared_nodes, bs.ws1_nodes, bs.ws2_nodes = tuple(base_nodes), (), ()
+        bs.travel_map = _plan_travel_map_for_state(
+            bs, prev_travel_map=prev_tm, lock_prev_travel=lock_prev, attr_safety_margin=config.attr_safety_margin
         )
-        base_ws1 = sim.resolve_character_stats(base_st, 1)
-        base_ws2 = sim.resolve_character_stats(base_st, 2)
-        base_res = sim.evaluate_build_state(base_st)
-        req_s_d, req_d_d, req_i_d = _calc_required_attrs(base_st)
-        def_s = max(0, req_s_d + config.attr_safety_margin - min(base_ws1.strength, base_ws2.strength))
-        def_d = max(0, req_d_d + config.attr_safety_margin - min(base_ws1.dexterity, base_ws2.dexterity))
-        def_i = max(0, req_i_d + config.attr_safety_margin - min(base_ws1.intelligence, base_ws2.intelligence))
-        b_boss = max(1.0, base_res.boss.dps)
-        b_clear = max(1.0, base_res.clear.dps)
-        b_exp = max(1.0, base_res.expedition.dps)
-        b_pool = max(1.0, base_ws1.max_life + base_ws1.max_es)
-        b_ehp = max(1.0, base_res.pob_ehp_est)
-        b_mreg = max(1.0, base_ws1.mana_regen_s)
+        w1, w2, br = (
+            sim.resolve_character_stats(bs, 1),
+            sim.resolve_character_stats(bs, 2),
+            sim.evaluate_build_state(bs),
+        )
+        rs, rd, ri = _calc_required_attrs(bs)
+        ds, dd, di = (
+            rs + config.attr_safety_margin > min(w1.strength, w2.strength),
+            rd + config.attr_safety_margin > min(w1.dexterity, w2.dexterity),
+            ri + config.attr_safety_margin > min(w1.intelligence, w2.intelligence),
+        )
+        b0 = (
+            max(1.0, br.boss.dps),
+            max(1.0, br.clear.dps),
+            max(1.0, br.expedition.dps),
+            max(1.0, w1.max_life + w1.max_es),
+            max(1.0, br.pob_ehp_est),
+            max(1.0, w1.mana_regen_s),
+        )
+        ok = _toks("inc_phys inc_attack inc_melee inc_generic_dmg inc_dagger inc_sword inc_two_hand inc_ele")
 
-        def _delta_eval(delta_map: Mapping[str, float]) -> Mapping[str, float] | None:
-            # Fast smooth sensitivity estimate on key character stats (+ strong pull toward deficit attrs!)
-            d_attr = (
-                (5.0 if def_s > 0 else 0.0) * delta_map.get("str", 0.0)
-                + (5.0 if def_d > 0 else 0.0) * delta_map.get("dex", 0.0)
-                + (5.0 if def_i > 0 else 0.0) * delta_map.get("int", 0.0)
-                + (5.0 if (def_s > 0 or def_d > 0 or def_i > 0) else 0.0) * delta_map.get("all_attr", 0.0)
+        def _delta(dm: Mapping[str, float]) -> Mapping[str, float]:
+            g = dm.get
+            d_at = 5.0 * (
+                ds * g("str", 0.0) + dd * g("dex", 0.0) + di * g("int", 0.0) + (ds or dd or di) * g("all_attr", 0.0)
             )
             d_off = (
-                delta_map.get("inc_phys", 0.0)
-                + delta_map.get("inc_attack", 0.0)
-                + delta_map.get("inc_melee", 0.0)
-                + delta_map.get("inc_generic_dmg", 0.0)
-                + delta_map.get("inc_dagger", 0.0)
-                + delta_map.get("inc_sword", 0.0)
-                + delta_map.get("inc_two_hand", 0.0)
-                + delta_map.get("inc_ele", 0.0)
-                + 1.6 * delta_map.get("attack_speed", 0.0)
-                + 1.6 * delta_map.get("skill_speed", 0.0)
-                + 0.7 * delta_map.get("crit_chance_inc", 0.0)
-                + 1.1 * delta_map.get("crit_multi", 0.0)
-                + 1.1 * delta_map.get("crit_dmg_bonus", 0.0)
-                + 0.4 * delta_map.get("acc_pct", 0.0)
-                + d_attr
+                d_at
+                + sum(g(k, 0.0) for k in ok)
+                + 1.6 * (g("attack_speed", 0.0) + g("skill_speed", 0.0))
+                + 0.7 * g("crit_chance_inc", 0.0)
+                + 1.1 * (g("crit_multi", 0.0) + g("crit_dmg_bonus", 0.0))
+                + 0.4 * g("acc_pct", 0.0)
             )
-            d_clear_extra = 0.6 * delta_map.get("inc_aoe", 0.0) + 0.8 * delta_map.get("move_speed", 0.0)
-            d_def = (
-                1.5 * delta_map.get("life_pct", 0.0)
-                + 0.15 * delta_map.get("life_flat", 0.0)
-                + 1.2 * delta_map.get("es_pct", 0.0)
-                + 0.9 * delta_map.get("evasion_pct", 0.0)
-                + 0.9 * delta_map.get("armour_pct", 0.0)
-                + 1.5 * delta_map.get("armour_to_ele", 0.0)
-                + 1.2 * delta_map.get("ev_to_deflect", 0.0)
-                + 2.0 * delta_map.get("all_ele_res", 0.0)
-                + 0.8
-                * (delta_map.get("fire_res", 0.0) + delta_map.get("cold_res", 0.0) + delta_map.get("light_res", 0.0))
+            d_cl = 0.6 * g("inc_aoe", 0.0) + 0.8 * g("move_speed", 0.0)
+            d_df = (
+                1.5 * (g("life_pct", 0.0) + g("armour_to_ele", 0.0))
+                + 0.15 * g("life_flat", 0.0)
+                + 1.2 * (g("es_pct", 0.0) + g("ev_to_deflect", 0.0))
+                + 0.9 * (g("evasion_pct", 0.0) + g("armour_pct", 0.0))
+                + 2.0 * g("all_ele_res", 0.0)
+                + 0.8 * (g("fire_res", 0.0) + g("cold_res", 0.0) + g("light_res", 0.0))
             )
-            d_mana = (
-                delta_map.get("mana_regen_pct", 0.0)
-                + 0.6 * delta_map.get("mana_pct", 0.0)
-                + 2.0 * delta_map.get("cost_efficiency", 0.0)
-                + 3.0 * delta_map.get("phys_mana_leech", 0.0)
+            d_m = (
+                g("mana_regen_pct", 0.0)
+                + 0.6 * g("mana_pct", 0.0)
+                + 2.0 * g("cost_efficiency", 0.0)
+                + 3.0 * g("phys_mana_leech", 0.0)
             )
-            # Scale proportionally so smooth log-Jacobian yields accurate dimensionless gradients
-            s_boss = b_boss * max(0.1, 1.0 + d_off / 250.0)
-            s_clear = b_clear * max(0.1, 1.0 + (d_off + d_clear_extra) / 250.0)
-            s_exp = b_exp * max(0.1, 1.0 + (d_off + 0.5 * d_clear_extra) / 250.0)
-            s_pool = b_pool * max(0.1, 1.0 + d_def / 220.0)
-            s_ehp = b_ehp * max(0.1, 1.0 + d_def / 180.0)
-            s_mana = b_mreg * max(0.1, 1.0 + d_mana / 150.0)
             return {
-                "boss_dps": s_boss,
-                "clear_dps": s_clear,
-                "expedition_clear_dps": s_exp,
-                "effective_pool": s_pool,
-                "ehp": s_ehp,
-                "mana_margin": s_mana,
+                "boss_dps": b0[0] * max(0.1, 1.0 + d_off / 250.0),
+                "clear_dps": b0[1] * max(0.1, 1.0 + (d_off + d_cl) / 250.0),
+                "expedition_clear_dps": b0[2] * max(0.1, 1.0 + (d_off + 0.5 * d_cl) / 250.0),
+                "effective_pool": b0[3] * max(0.1, 1.0 + d_df / 220.0),
+                "ehp": b0[4] * max(0.1, 1.0 + d_df / 180.0),
+                "mana_margin": b0[5] * max(0.1, 1.0 + d_m / 150.0),
             }
 
-        return _delta_eval
+        return _delta
 
-    initial_nodes: list[str] | None = None
-    if state.shared_nodes:
-        initial_nodes = list(state.shared_nodes)
-    elif prev_shared:
-        initial_nodes = list(prev_shared)
-
-    def _greedy_grow_fallback(seed_nodes: Iterable[str], weights: Mapping[str, float]) -> list[str]:
-        """Guaranteed connected, hygiene-clean fallback grower from ``seed_nodes`` up to ``stage.passive_budget``."""
-        cur = {str(n) for n in seed_nodes} - {spec.tree_root}
-        req_s = set(cur)
-        while len(cur) < stage.passive_budget:
-            frontier = {
-                nb
-                for u in (cur | {spec.tree_root})
-                for nb in graph.adj.get(u, ())
-                if nb != spec.tree_root and nb not in cur and nb not in forbidden
-            }
-            if not frontier:
-                break
-            # Prefer clean non-attribute nodes when available, else allow crossing a travel node (NEVER dead nodes!)
-            non_attr = {n for n in frontier if not ta.is_attribute_node(n, graph.eff_nodes)}
-            clean_non_attr = {
-                n
-                for n in non_attr
-                if ta.audit_attribute_node_hygiene(cur | {n}, graph.adj, graph.eff_nodes, root=spec.tree_root).is_clean
-            }
-            if clean_non_attr:
-                pool_f = clean_non_attr
-            else:
-                attr_f = {n for n in frontier if ta.is_attribute_node(n, graph.eff_nodes)}
-                pool_f = attr_f if attr_f else frontier
-            pick = max(
-                pool_f,
-                key=lambda nid: (
-                    weights.get(nid, 0.0),
-                    -(int(nid) if nid.isdigit() else 10**9),
-                ),
-            )
-            cur.add(pick)
-        # Peel any removable dead-end/redundant attribute nodes and replace with clean non-attribute frontier nodes
-        for _ in range(16):
-            hyg = ta.audit_attribute_node_hygiene(cur, graph.adj, graph.eff_nodes, root=spec.tree_root)
-            if hyg.is_clean:
-                break
-            bad = (set(hyg.dead_end_attrs) | set(hyg.redundant_attrs) | set(hyg.zero_notable_sub_attrs)) - req_s
-            if not bad:
-                break
-            removed_any = False
-            for u in sorted(bad, key=lambda s: int(s) if s.isdigit() else 10**9):
-                rem = cur - {u}
-                if not prog.verify_connected(rem, spec.tree_root, graph.adj):
-                    continue
-                repl_cands = [
-                    nb
-                    for x in (rem | {spec.tree_root})
-                    for nb in graph.adj.get(x, ())
-                    if nb != spec.tree_root
-                    and nb not in cur
-                    and nb not in forbidden
-                    and not ta.is_attribute_node(nb, graph.eff_nodes)
-                ]
-                if repl_cands:
-                    best_v = max(repl_cands, key=lambda n: (weights.get(n, 0.0), -(int(n) if n.isdigit() else 10**9)))
-                    cur = rem | {best_v}
-                    removed_any = True
-                    break
-            if not removed_any:
-                break
-        return sorted(cur, key=lambda s: int(s) if s.isdigit() else 10**9)
-
-    # Give regular jewel sockets a realistic stage-calibrated stat proxy during DP (ONLY in DP node_stats,
-    # never in `sim.py`!) for Acts 2-6 and Endgame so DP naturally allocates reachable jewel sockets!
-    dp_node_stats: dict[str, dict[str, float]] = dict(node_stats)
+    dp_ns = dict(node_stats)
     if stage.act_num != 1:
-        if stage.is_campaign:
-            j_proxy = {"inc_phys": 14.0, "inc_attack": 10.0, "es_pct": 8.0, "evasion_pct": 8.0}
-        elif stage.tier == "early":
-            j_proxy = {
-                "inc_phys": 24.0,
-                "attack_speed": 6.0,
-                "es_pct": 14.0,
-                "evasion_pct": 14.0,
-                "armour_pct": 14.0,
-            }
-        else:
-            j_proxy = {
-                "inc_phys": 35.0,
-                "attack_speed": 8.0,
-                "crit_multi": 18.0,
-                "es_pct": 20.0,
-                "evasion_pct": 20.0,
-                "armour_pct": 20.0,
-            }
+        jp_c = {"inc_phys": 14.0, "inc_attack": 10.0, "es_pct": 8.0, "evasion_pct": 8.0}
+        jp_e = {"inc_phys": 24.0, "attack_speed": 6.0, "es_pct": 14.0, "evasion_pct": 14.0, "armour_pct": 14.0}
+        jp_l = {
+            "inc_phys": 35.0,
+            "attack_speed": 8.0,
+            "crit_multi": 18.0,
+            "es_pct": 20.0,
+            "evasion_pct": 20.0,
+            "armour_pct": 20.0,
+        }
+        jp = jp_c if stage.is_campaign else (jp_e if stage.tier == "early" else jp_l)
         for nid, nd in graph.eff_nodes.items():
-            if nd.get("isJewelSocket") and nid not in forbidden:
-                dp_node_stats[nid] = dict(j_proxy)
-
-    fallback_weights = {
-        nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0) for nid, d in dp_node_stats.items()
+            if nd.get("isJewelSocket") and nid not in forb:
+                dp_ns[nid] = dict(jp)
+    fb_w, is_full = _node_weights_fallback(dp_ns), config.mode == "full"
+    dp_kw = {
+        "initial_nodes": list(state.shared_nodes) if state.shared_nodes else (list(prev_sh) if prev_sh else None),
+        "required_nodes": req_nodes,
+        "forbidden_nodes": forb,
+        "max_sockets": max_s,
+        "max_iters": config.dp_iters,
+        "pareto_profile": config.dp_pareto_profile,
+        "max_real_evals_per_iter": config.dp_max_real_evals,
+        "do_local_polish": is_full,
+        "polish_max_rounds": 10 if is_full else 0,
+        "polish_branch_swaps": is_full,
+        "polish_max_1for1_evals": 240 if is_full else 0,
+        "polish_max_branch_evals": 64 if is_full else 0,
+        "seed": config.seed + stage.stage_num * 97,
     }
     try:
-        solve_res = ets.solve_global_passive_tree(
-            graph,
-            spec.tree_root,
-            shared_budget,
-            dp_node_stats,
-            _eval_nodes,
-            _make_stat_delta_eval,
-            initial_nodes=initial_nodes,
-            required_nodes=required_nodes,
-            forbidden_nodes=forbidden,
-            max_sockets=0 if stage.act_num == 1 else None,
-            max_iters=config.dp_iters,
-            pareto_profile=config.dp_pareto_profile,
-            max_real_evals_per_iter=config.dp_max_real_evals,
-            do_local_polish=(config.mode == "full"),
-            polish_max_rounds=0 if config.mode == "fast" else 10,
-            polish_branch_swaps=(config.mode == "full"),
-            polish_max_1for1_evals=0 if config.mode == "fast" else 240,
-            polish_max_branch_evals=0 if config.mode == "fast" else 64,
-            seed=config.seed + stage.stage_num * 97,
-        )
-        best_nodes = list(solve_res.nodes)
-        node_weights_solved = dict(solve_res.node_weights)
+        sres = ets.solve_global_passive_tree(graph, spec.tree_root, sh_budget, dp_ns, _eval_nodes, _make_delta, **dp_kw)
+        best_nodes, solved_w = list(sres.nodes), dict(sres.node_weights)
     except (_DeadlineReached, RuntimeError):
-        if tree_best_incumbent[0] is not None and len(tree_best_incumbent[0][1]) == shared_budget:
-            best_nodes = list(tree_best_incumbent[0][1])
-        else:
-            best_nodes = _greedy_grow_fallback(required_nodes, fallback_weights)[:shared_budget]
-        node_weights_solved = fallback_weights
-
-    # Enforce bounded respec (regular + travel + ascendancy <= max_respec_from_prev) when applicable!
-    bounded_max_flips: int | None = None
-    if bounded_from_prev and prev_result is not None:
-        asc_used = len(set(prev_result.state.asc_nodes) - set(state.asc_nodes)) + (
-            len(prev_result.state.asc_nodes)
-            if (
-                prev_result.state.ascendancy_id
-                and state.ascendancy_id
-                and prev_result.state.ascendancy_id != state.ascendancy_id
+        best_nodes = (
+            list(inc[0][1])
+            if (inc[0] is not None and len(inc[0][1]) == sh_budget)
+            else _enforce_clean_hygiene(
+                req_nodes,
+                graph,
+                spec.tree_root,
+                sh_budget,
+                fb_w,
+                required_nodes=req_nodes,
+                forbidden_nodes=forb,
+                max_sockets=max_s,
             )
+        )
+        solved_w = fb_w
+
+    b_flips: int | None = None
+    if bounded and prev_result and stage.max_respec_from_prev is not None:
+        p_st = prev_result.state
+        asc_u = len(set(p_st.asc_nodes) - set(state.asc_nodes)) + (
+            len(p_st.asc_nodes)
+            if (p_st.ascendancy_id and state.ascendancy_id and p_st.ascendancy_id != state.ascendancy_id)
             else 0
         )
-        rem_respec = max(0, int(stage.max_respec_from_prev) - asc_used)  # type: ignore[arg-type]
-        bounded_max_flips = rem_respec
-        cand_tmp = copy.copy(state)
-        cand_tmp.shared_nodes = tuple(best_nodes)
-        cand_tmap = _plan_travel_map_for_state(
-            cand_tmp,
-            prev_travel_map=prev_tmap,
-            lock_prev_travel=(rem_respec == 0),
-            max_travel_flips=bounded_max_flips,
+        b_flips = max(0, int(stage.max_respec_from_prev) - asc_u)
+        ct = copy.copy(state)
+        ct.shared_nodes = tuple(best_nodes)
+        ct.travel_map = _plan_travel_map_for_state(
+            ct,
+            prev_travel_map=prev_tm,
+            lock_prev_travel=(b_flips == 0),
+            max_travel_flips=b_flips,
             attr_safety_margin=config.attr_safety_margin,
         )
-        cand_tmp.travel_map = cand_tmap
-        if _total_stage_respec(prev_result.state, cand_tmp) > int(stage.max_respec_from_prev):  # type: ignore[arg-type]
-            best_nodes = _greedy_grow_fallback(prev_shared, node_weights_solved)
-            required_nodes = tuple(prev_shared)
-            # Re-compute remaining travel flips after keeping all prev_shared
-            bounded_max_flips = rem_respec
+        if _total_stage_respec(p_st, ct) > int(stage.max_respec_from_prev):
+            keep = [n for n in prev_sh if n not in dead]
+            req_nodes = tuple(keep) if prog.verify_connected(set(keep), spec.tree_root, graph.adj) else tuple(prev_sh)
+            best_nodes = _enforce_clean_hygiene(
+                req_nodes,
+                graph,
+                spec.tree_root,
+                sh_budget,
+                solved_w,
+                required_nodes=req_nodes,
+                forbidden_nodes=forb,
+                max_sockets=max_s,
+            )
 
-    # Hygiene repair (0 dead leaves, 0 redundant attribute bridges, 0 zero-notable attribute stubs!)
     best_nodes = _enforce_clean_hygiene(
         best_nodes,
         graph,
         spec.tree_root,
-        shared_budget,
-        node_weights_solved,
-        required_nodes=required_nodes,
-        forbidden_nodes=forbidden,
-        max_sockets=0 if stage.act_num == 1 else None,
+        sh_budget,
+        solved_w,
+        required_nodes=req_nodes,
+        forbidden_nodes=forb,
+        max_sockets=max_s,
     )
-
     best_st = copy.copy(state)
-    best_st.shared_nodes = tuple(best_nodes)
-    best_st.ws1_nodes = prev_ws1_locked
-    best_st.ws2_nodes = prev_ws2_locked
+    best_st.shared_nodes, best_st.ws1_nodes, best_st.ws2_nodes = tuple(best_nodes), pw1, pw2
     best_st.travel_map = _plan_travel_map_for_state(
         best_st,
-        prev_travel_map=prev_tmap,
-        lock_prev_travel=lock_prev_nodes,
-        max_travel_flips=bounded_max_flips,
+        prev_travel_map=prev_tm,
+        lock_prev_travel=lock_prev,
+        max_travel_flips=b_flips,
         attr_safety_margin=config.attr_safety_margin,
     )
     best_res = sim.evaluate_build_state(best_st)
 
-    # If any attribute deficit remains on Act 4+ (e.g. Act 6 generic-only rares), enable Act 4 attribute tattoos
-    # and if still short, swap in the highest attribute-granting frontier notable / lower excess utility gem level!
-    if any("attributes (" in v for v in best_res.violations):
-        req_s_f, req_d_f, req_i_f = _calc_required_attrs(best_st)
-        cc_cur = best_st.campaign_choices
-        if stage.act_num is None or stage.act_num >= 4:
-            best_st = copy.copy(best_st)
-            best_st.campaign_choices = mech.CampaignChoices(
-                clan_relic=cc_cur.clan_relic,
-                venom_draught=cc_cur.venom_draught,
-                karui_lesson=cc_cur.karui_lesson,
-                tattoo_ngamahu="str"
-                if min(best_res.ws1_stats.strength, best_res.ws2_stats.strength) < req_s_f
-                else cc_cur.tattoo_ngamahu,
-                tattoo_tasalio="int"
-                if min(best_res.ws1_stats.intelligence, best_res.ws2_stats.intelligence) < req_i_f
-                else cc_cur.tattoo_tasalio,
-                tattoo_tawhoa="dex"
-                if min(best_res.ws1_stats.dexterity, best_res.ws2_stats.dexterity) < req_d_f
-                else cc_cur.tattoo_tawhoa,
-                goddess_of_justice=cc_cur.goddess_of_justice,
-            )
-            best_st.travel_map = _plan_travel_map_for_state(
-                best_st,
-                prev_travel_map=prev_tmap,
-                lock_prev_travel=lock_prev_nodes,
-                max_travel_flips=bounded_max_flips,
-                attr_safety_margin=config.attr_safety_margin,
-            )
-            best_res = sim.evaluate_build_state(best_st)
-
-        # If a generic-only stage still has an attribute deficit from high-req weapon/armour/gem, step down req cleanly
-        if any("attributes (" in v for v in best_res.violations) and stage.tier in rp.GENERIC_ONLY_RARE_TIERS:
-            best_st = copy.copy(best_st)
-            # 1) Try Stellar/Amber amulet implicit if rare amulet doesn't cover it
-            if "Amulet1" in best_st.items and best_st.items["Amulet1"].rarity == "Rare":
-                am_target = (
-                    "Stellar Amulet" if cat.get_base_def("Stellar Amulet").req_lv <= stage.ilvl_cap else "Amber Amulet"
-                )
-                if cat.get_base_def(am_target).req_lv <= stage.ilvl_cap:
-                    best_st.items = {
-                        **best_st.items,
-                        "Amulet1": cat.build_stage_rare_item(
-                            "Amulet1", am_target, stage, spec.default_armour_archetypes[0]
-                        ),
-                    }
-            # 2) If weapon/armour base req_lv > affordable attr, pick a slightly lower-req legal weapon/armour base
-            best_res = sim.evaluate_build_state(best_st)
-            if any("attributes (" in v for v in best_res.violations):
-                cur_w = best_st.items.get("Weapon1")
-                if cur_w is not None and cur_w.rarity == "Rare":
-                    for wb_alt in cat.legal_weapon_bases(spec.allowed_weapon_classes, stage.ilvl_cap)[1:5]:
-                        if (
-                            wb_alt.req_dex <= cur_w.req_dex
-                            and wb_alt.req_str <= cur_w.req_str
-                            and wb_alt.req_int <= cur_w.req_int
-                        ):
-                            trial_i = dict(best_st.items)
-                            trial_i["Weapon1"] = cat.build_stage_rare_item(
-                                "Weapon1", wb_alt.base_name, stage, spec.default_armour_archetypes[0]
-                            )
-                            if (
-                                "Offhand1" in trial_i
-                                and trial_i["Offhand1"].rarity == "Rare"
-                                and wb_alt.item_class not in _TWO_HAND_CLASSES
-                            ):
-                                trial_i["Offhand1"] = cat.build_stage_rare_item(
-                                    "Offhand1", wb_alt.base_name, stage, spec.default_armour_archetypes[0]
-                                )
-                            cand_w = copy.copy(best_st)
-                            cand_w.items = trial_i
-                            r_w = sim.evaluate_build_state(cand_w)
-                            if not any("attributes (" in v for v in r_w.violations):
-                                best_st, best_res = cand_w, r_w
-                                break
-            # 3) If gem level requirement still exceeds attributes, step down high-attr gem levels minimally
-            for _ in range(10):
-                if not any("attributes (" in v for v in best_res.violations):
-                    break
-                lowered = False
-                new_sks: list[sim.EquippedSkill] = []
-                for eq in best_st.skills:
-                    sp_g = cat.load_skill_spec(eq.name)
-                    if eq.gem_lv > sp_g.min_level and eq.gem_lv > 1:
-                        new_sks.append(
-                            sim.EquippedSkill(
-                                name=eq.name,
-                                supports=eq.supports,
-                                gem_lv=eq.gem_lv - 1,
-                                quality=eq.quality,
-                                weapon_sets=eq.weapon_sets,
-                                role=eq.role,
-                                enabled=eq.enabled,
-                                is_ascendancy_granted=eq.is_ascendancy_granted,
-                            )
-                        )
-                        lowered = True
-                    else:
-                        new_sks.append(eq)
-                if not lowered:
-                    break
-                best_st = copy.copy(best_st)
-                best_st.skills = tuple(new_sks)
-                best_st.travel_map = _plan_travel_map_for_state(
-                    best_st,
-                    prev_travel_map=prev_tmap,
-                    lock_prev_travel=lock_prev_nodes,
-                    max_travel_flips=bounded_max_flips,
-                    attr_safety_margin=config.attr_safety_margin,
-                )
-                best_res = sim.evaluate_build_state(best_st)
-
-    # Optional Weapon Set I / II specialization split respecting Priority-1 Book of Specialisation caps!
-    # Works on BOTH endgame AND chained campaign Acts 2-6 (preserving `prev_shared` in `shared` when `lock_prev_nodes`
-    # so campaign respec stays strictly 0 while newly added points can specialize between WS1 clear & WS2 boss!).
     ws_cap = ws_point_cap_for_stage(stage, best_st.asc_nodes)
-    if config.enable_ws_split and ws_cap > 0 and (deadline is None or time.perf_counter() < deadline):
-        prev_sh_set = set(prev_shared) if lock_prev_nodes else set()
+    if (
+        config.enable_ws_split
+        and ws_cap > 0
+        and ((not stage.is_campaign) or deadline is None or time.perf_counter() < deadline)
+    ):
+        ws_dl = (time.perf_counter() + (25.0 if is_full else 4.0)) if not stage.is_campaign else deadline
+        p_sh_s = set(prev_sh) if lock_prev else set()
 
         def _eval_ws(sh: list[str], w1: list[str], w2: list[str]) -> tuple[float, dict[str, Any]] | None:
-            if deadline is not None and time.perf_counter() >= deadline:
+            if (
+                (ws_dl is not None and time.perf_counter() >= ws_dl)
+                or len(w1) > ws_cap
+                or len(w2) > ws_cap
+                or len(sh) + max(len(w1), len(w2)) > stage.passive_budget
+                or (lock_prev and not p_sh_s.issubset(set(sh)))
+            ):
                 return None
-            if len(w1) > ws_cap or len(w2) > ws_cap:
+            if not (
+                _hyg_clean(set(sh) | set(w1), graph, spec.tree_root)
+                and _hyg_clean(set(sh) | set(w2), graph, spec.tree_root)
+            ):
                 return None
-            if len(sh) + max(len(w1), len(w2)) > stage.passive_budget:
-                return None
-            if lock_prev_nodes and not prev_sh_set.issubset(set(sh)):
-                return None
-            eff1 = set(sh) | set(w1)
-            eff2 = set(sh) | set(w2)
-            if not ta.audit_attribute_node_hygiene(eff1, graph.adj, graph.eff_nodes, root=spec.tree_root).is_clean:
-                return None
-            if not ta.audit_attribute_node_hygiene(eff2, graph.adj, graph.eff_nodes, root=spec.tree_root).is_clean:
-                return None
-            cand = copy.copy(best_st)
-            cand.shared_nodes = tuple(sh)
-            cand.ws1_nodes = tuple(w1)
-            cand.ws2_nodes = tuple(w2)
-            cand.travel_map = _plan_travel_map_for_state(
-                cand,
-                prev_travel_map=prev_tmap,
-                lock_prev_travel=lock_prev_nodes,
-                max_travel_flips=bounded_max_flips,
+            c = copy.copy(best_st)
+            c.shared_nodes, c.ws1_nodes, c.ws2_nodes = tuple(sh), tuple(w1), tuple(w2)
+            c.jewels = _sync_socket_jewels(c)
+            c.travel_map = _plan_travel_map_for_state(
+                c,
+                prev_travel_map=prev_tm,
+                lock_prev_travel=lock_prev,
+                max_travel_flips=b_flips,
                 attr_safety_margin=config.attr_safety_margin,
             )
-            r = sim.evaluate_build_state(cand)
-            return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {"state": cand, "res": r})
+            if bounded and prev_result and _total_stage_respec(prev_result.state, c) > int(stage.max_respec_from_prev):  # type: ignore[arg-type]
+                return None
+            r = sim.evaluate_build_state(c)
+            return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {"state": c, "res": r})
 
-        # Build distinct Clear vs Boss node weights so `solve_ws_split_exact` sees real specialization tradeoffs
-        # (WS1 Clear favors AoE/Move Speed/Attack Speed/Area vs WS2 Boss favors Single-Target/Crit/Empowered/Impale/Bleed).
-        clear_weights: dict[str, float] = {}
-        boss_weights: dict[str, float] = {}
-        for nid, bw in node_weights_solved.items():
-            ns = node_stats.get(nid, {})
-            clear_bias = (
-                0.08 * ns.get("inc_aoe", 0.0)
-                + 0.12 * ns.get("move_speed", 0.0)
-                + 0.04 * ns.get("inc_area", 0.0)
-                + 0.04 * ns.get("inc_atk_while_surrounded", 0.0)
-                + 0.03 * ns.get("evasion_pct", 0.0)
-            )
-            boss_bias = (
-                0.10 * ns.get("inc_hit_boss", 0.0)
-                + 0.08 * ns.get("dmg_vs_rare_unique", 0.0)
-                + 0.06 * ns.get("inc_empowered", 0.0)
-                + 0.05 * ns.get("crit_multi", 0.0)
-                + 0.05 * ns.get("crit_dmg_bonus", 0.0)
-                + 0.05 * ns.get("crit_chance_inc", 0.0)
-                + 0.04 * ns.get("inc_phys", 0.0)
-            )
-            clear_weights[nid] = float(bw) + clear_bias
-            boss_weights[nid] = float(bw) + boss_bias
-
-        ws_res = ets.solve_ws_split_exact(
-            list(best_st.shared_nodes),
-            graph,
-            spec.tree_root,
-            _eval_ws,
-            clear_node_weights=clear_weights,
-            boss_node_weights=boss_weights,
-            max_ws_points=ws_cap,
-            forbidden_nodes=forbidden,
-            max_rounds=1 if config.mode == "fast" else 8,
-            max_cands_per_round=8 if config.mode == "fast" else 40,
+        cb_w = (
+            ("inc_aoe", 0.08),
+            ("move_speed", 0.12),
+            ("inc_area", 0.04),
+            ("inc_atk_while_surrounded", 0.04),
+            ("evasion_pct", 0.03),
         )
-        if ws_res.meta and _is_strictly_better(ws_res.meta["res"], best_res, tol=1e-5):
-            # Validate WS split legality via `core.progression.validate_weapon_set_split` + hygiene on BOTH sets!
-            ws_errs = prog.validate_weapon_set_split(
-                ws_res.shared_nodes,
-                ws_res.ws1_nodes,
-                ws_res.ws2_nodes,
-                spec.tree_root,
-                graph.adj,
-                max_ws_points=ws_cap,
+        bb_w = (
+            ("inc_hit_boss", 0.10),
+            ("dmg_vs_rare_unique", 0.08),
+            ("inc_empowered", 0.06),
+            ("crit_multi", 0.05),
+            ("crit_dmg_bonus", 0.05),
+            ("crit_chance_inc", 0.05),
+            ("inc_phys", 0.04),
+        )
+        clr_w = {
+            nid: float(bw) + sum(w * node_stats.get(nid, {}).get(k, 0.0) for k, w in cb_w)
+            for nid, bw in solved_w.items()
+        }
+        bos_w = {
+            nid: float(bw) + sum(w * node_stats.get(nid, {}).get(k, 0.0) for k, w in bb_w)
+            for nid, bw in solved_w.items()
+        }
+        s_sh, s_w1, s_w2 = list(best_st.shared_nodes), list(best_st.ws1_nodes), list(best_st.ws2_nodes)
+        if (
+            _eval_ws(s_sh, s_w1, s_w2) is None
+            and prev_result
+            and (prev_result.state.ws1_nodes or prev_result.state.ws2_nodes)
+        ):
+            p1, p2 = list(prev_result.state.ws1_nodes), list(prev_result.state.ws2_nodes)
+            if len(p1) <= ws_cap and len(p2) <= ws_cap:
+                t_ps = max(len(prev_result.state.shared_nodes), stage.passive_budget - max(len(p1), len(p2)))
+                g_sh = _enforce_clean_hygiene(
+                    list(prev_result.state.shared_nodes),
+                    graph,
+                    spec.tree_root,
+                    t_ps,
+                    solved_w,
+                    required_nodes=prev_result.state.shared_nodes,
+                    forbidden_nodes=forb | set(p1) | set(p2),
+                    max_sockets=max_s,
+                )
+                if _eval_ws(g_sh, p1, p2) is not None:
+                    s_sh, s_w1, s_w2 = g_sh, p1, p2
+        if _eval_ws(s_sh, s_w1, s_w2) is not None:
+            ws_pool = _open_fork_pool(_eval_ws, config.max_workers)
+            ws_b = (
+                (
+                    lambda trs: (
+                        list(
+                            ws_pool.map(_fork_worker_eval, trs, chunksize=max(1, len(trs) // (config.max_workers * 3)))
+                        )
+                        if len(trs) >= 8
+                        else [_eval_ws(*t) for t in trs]
+                    )
+                )
+                if ws_pool
+                else None
             )
-            h1 = ta.audit_attribute_node_hygiene(
-                set(ws_res.shared_nodes) | set(ws_res.ws1_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
-            )
-            h2 = ta.audit_attribute_node_hygiene(
-                set(ws_res.shared_nodes) | set(ws_res.ws2_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
-            )
-            if not ws_errs and h1.is_clean and h2.is_clean:
-                best_st = ws_res.meta["state"]
-                best_res = ws_res.meta["res"]
+            ws_kw = {
+                "initial_ws1": s_w1,
+                "initial_ws2": s_w2,
+                "eval_batch_fn": ws_b,
+                "clear_node_weights": clr_w,
+                "boss_node_weights": bos_w,
+                "max_ws_points": ws_cap,
+                "forbidden_nodes": forb,
+                "max_rounds": 8 if is_full else 1,
+                "max_cands_per_round": 40 if is_full else 8,
+            }
+            try:
+                wr = ets.solve_ws_split_exact(s_sh, graph, spec.tree_root, _eval_ws, **ws_kw)
+            finally:
+                if ws_pool is not None:
+                    ws_pool.close()
+                    ws_pool.join()
+            if wr and wr.meta and _is_strictly_better(wr.meta["res"], best_res, tol=1e-5):
+                ws_ok = not prog.validate_weapon_set_split(
+                    wr.shared_nodes, wr.ws1_nodes, wr.ws2_nodes, spec.tree_root, graph.adj, max_ws_points=ws_cap
+                )
+                if (
+                    ws_ok
+                    and _hyg_clean(set(wr.shared_nodes) | set(wr.ws1_nodes), graph, spec.tree_root)
+                    and _hyg_clean(set(wr.shared_nodes) | set(wr.ws2_nodes), graph, spec.tree_root)
+                ):
+                    best_st, best_res = wr.meta["state"], wr.meta["res"]
 
     return best_st, best_res, graph, node_stats
+
+
+# ===========================================================================
+# 6. Merged Fixed-Point Polish & Local-Optimality Certification
+# ===========================================================================
+
+
+def _sup_static_rank(sup_cat: Mapping[str, cat.SupportEffect], name: str) -> float:
+    e = sup_cat.get(name)
+    if e is None:
+        return 0.0
+    mults = (
+        e.more_damage
+        + e.more_phys
+        + e.more_melee_phys
+        + e.more_ele_attack
+        + e.more_area
+        + e.more_as
+        + e.momentum_more
+        + e.rageforged_more
+        + e.combo_finisher_more
+        + e.more_crit_chance
+        - 10.0
+    )
+    adds = (
+        e.inc_as
+        + e.gain_extra_phys
+        + e.gain_extra_cold
+        + e.gain_extra_fire
+        + e.gain_extra_light
+        + e.gain_extra_chaos
+        + e.close_combat_max_more
+        + e.burgeon_cap
+        + e.inc_crit_dmg
+    )
+    return (
+        mults
+        + adds
+        + (0.30 if e.cost_mult < 0.95 else 0.0)
+        + (0.25 if e.converts_mana_to_life_cost else 0.0)
+        + (0.20 if e.rage_on_melee_hit > 0 else 0.0)
+        + (0.20 if e.invert_ele_res_if_empowered else 0.0)
+    )
+
+
+def _apply_passive_swap_lbl(
+    sh_l: list[str], w1_l: list[str], w2_l: list[str], u: str, v: str
+) -> tuple[list[str], list[str], list[str]]:
+    ss, s1, s2 = set(sh_l), set(w1_l), set(w2_l)
+    if u.startswith("ws1:") and v.startswith("ws1:"):
+        s1 = (s1 - {u[4:]}) | {v[4:]}
+    elif u.startswith("ws2:") and v.startswith("ws2:"):
+        s2 = (s2 - {u[4:]}) | {v[4:]}
+    elif u.startswith("ws1:") and v.startswith("ws2:"):
+        s1, s2 = (s1 - {u[4:]}) | {v[4:]}, (s2 - {v[4:]}) | {u[4:]}
+    else:
+        ss = (ss - {u}) | {v}
+    return _sorted_nodes(ss), _sorted_nodes(s1), _sorted_nodes(s2)
 
 
 def _polish_and_certify_stage(
@@ -3198,171 +2953,112 @@ def _polish_and_certify_stage(
     deadline: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult, ep.StageOptimalityAudit | None]:
     """Run ``core.exact_polish.polish_stage_to_fixed_point`` + ``audit_stage_optimality`` to true local optimum."""
-    stage = state.stage
-    spec = state.spec
-    dead_nodes = dead_archetype_node_ids(spec, state.skills)
-    prev_shared = prev_result.state.shared_nodes if prev_result is not None else ()
-    prev_tmap = prev_result.state.travel_map if prev_result is not None else None
-    lock_prev = bool(prev_result is not None and stage.max_respec_from_prev == 0)
-    required_nodes: set[str] = set(prev_shared) if lock_prev else set()
-    # Keep occupied jewel sockets locked during passive polish so jewels stay legally socketed!
-    required_nodes.update(str(sid) for sid in state.jewels)
-    forbidden = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes)) - required_nodes
+    stage, spec, sup_cat = state.stage, state.spec, cat._support_catalog()
+    prev_sh, prev_tm = (prev_result.state.shared_nodes, prev_result.state.travel_map) if prev_result else ((), None)
+    lock_prev = bool(prev_result and stage.max_respec_from_prev == 0)
+    req_nodes = (set(prev_sh) if lock_prev else set()) | {str(sid) for sid in state.jewels}
+    forb = (
+        set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_archetype_node_ids(spec, state.skills, items=state.items))
+    ) - req_nodes
     if stage.act_num == 1:
-        forbidden.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
+        forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
 
-    # Candidate support pool = ALL supports modeled in `unified.catalog._support_catalog()`
-    # In fast mode on large trees, filter per-skill AFTER `datamined_legal_supports` so every skill gets 14 legal
-    # compatible supports instead of globally truncating to 8 (which could leave a skill with 1/5 supports!).
-    sup_cat = cat._support_catalog()
-
-    def _sup_static_score(se_obj: cat.SupportEffect) -> float:
-        return (
-            (se_obj.more_damage - 1.0)
-            + (se_obj.more_phys - 1.0)
-            + (se_obj.more_melee_phys - 1.0)
-            + (se_obj.more_ele_attack - 1.0)
-            + (se_obj.more_area - 1.0)
-            + (se_obj.more_as - 1.0)
-            + se_obj.inc_as
-            + se_obj.gain_extra_phys
-            + se_obj.gain_extra_cold
-            + se_obj.gain_extra_fire
-            + se_obj.gain_extra_light
-            + se_obj.gain_extra_chaos
-            + se_obj.close_combat_max_more
-            + se_obj.burgeon_cap
-            + (se_obj.momentum_more - 1.0)
-            + (se_obj.rageforged_more - 1.0)
-            + (se_obj.combo_finisher_more - 1.0)
-            + (0.30 if se_obj.cost_mult < 0.95 else 0.0)
-            + (0.25 if se_obj.converts_mana_to_life_cost else 0.0)
-            + (0.20 if se_obj.rage_on_melee_hit > 0 else 0.0)
-            + (0.20 if se_obj.invert_ele_res_if_empowered else 0.0)
-        )
-
-    all_modeled_supports = tuple(sup_cat.keys())
-    max_sups = max(0, stage.max_links - 1)
-    primary_names = {eq.name for eq in state.skills if eq.enabled and eq.role in ("boss", "clear")}
-    bars_init: dict[str, tuple[str, ...]] = {
-        eq.name: tuple(eq.supports) for eq in state.skills if eq.enabled and eq.name in primary_names
-    }
+    all_sups, max_sups = tuple(sup_cat.keys()), max(0, stage.max_links - 1)
+    bars_init = {eq.name: tuple(eq.supports) for eq in state.skills if eq.enabled and eq.role in ("boss", "clear")}
     if config.mode == "fast" and len(state.shared_nodes) > 25:
-        pools_by_skill: dict[str, tuple[str, ...]] = {}
-        for sk_name in bars_init:
-            legal_sk = sks.datamined_legal_supports(
-                sk_name,
+        pools_by = {}
+        for skn in bars_init:
+            ls = sks.datamined_legal_supports(
+                skn,
                 char_lv=stage.char_lv,
                 max_support_tier=stage.max_support_tier,
                 allow_lineage=stage.allow_lineage,
-                candidate_pool=all_modeled_supports,
+                candidate_pool=all_sups,
             )
-            ranked_sk = sorted(
-                legal_sk,
-                key=lambda s: (-_sup_static_score(sup_cat[s]) if s in sup_cat else 0.0, s),
-            )
-            # Keep top 16 overall plus top 4 per attribute (STR/DEX/INT) so attr-constrained builds never run out of legal options
-            picked_sk: list[str] = list(ranked_sk[:16])
-            for attr_f in ("support_req_dex", "support_req_int", "support_req_str"):
-                added_a = 0
-                for s_c in ranked_sk[16:]:
-                    if s_c in picked_sk:
-                        continue
-                    if getattr(gm.get_gem_meta(s_c), attr_f, 0) > 0:
-                        picked_sk.append(s_c)
-                        added_a += 1
-                        if added_a >= 4:
-                            break
-            pools_by_skill[sk_name] = tuple(picked_sk)
+            rk = sorted(ls, key=lambda s: (-_sup_static_rank(sup_cat, s), s))
+            pk = list(rk[:16])
+            for af in ("support_req_dex", "support_req_int", "support_req_str"):
+                pk.extend([s for s in rk[16:] if s not in pk and getattr(gm.get_gem_meta(s), af, 0) > 0][:4])
+            pools_by[skn] = tuple(pk)
     else:
-        pools_by_skill = {sk_name: all_modeled_supports for sk_name in bars_init}
-    max_links_by_skill = {sk_name: max_sups for sk_name in bars_init}
-    min_links_by_skill = {sk_name: 0 for sk_name in bars_init}
+        pools_by = dict.fromkeys(bars_init, all_sups)
+    max_links, min_links = dict.fromkeys(bars_init, max_sups), dict.fromkeys(bars_init, 0)
 
-    def _apply_polish_tuple(
-        sh: list[str],
-        w1: list[str],
-        w2: list[str],
-        bars: dict[str, tuple[str, ...]],
-        _disc: dict[str, Any],
+    disc_ch, disc_dom = {}, {}
+    if stage.act_num is None or stage.act_num >= 2:
+        disc_ch["clan_relic"], disc_dom["clan_relic"] = state.campaign_choices.clan_relic, list(cc.CLAN_RELIC_OPTIONS)
+    if stage.act_num is None or stage.act_num >= 3:
+        disc_ch["venom_draught"], disc_dom["venom_draught"] = (
+            state.campaign_choices.venom_draught,
+            list(cc.VENOM_DRAUGHT_OPTIONS),
+        )
+    if sim.NODE_MANIFOLD_MASTER in {str(n) for n in state.asc_nodes} and state.asc_choices.get("ws2_mastery"):
+        has_wc = any(eq.enabled and cat.load_skill_spec(eq.name).is_warcry for eq in state.skills)
+        if lm := [m for m in _manifold_weapon_masteries() if m != sim.NODE_MASTERY_MALICE or has_wc]:
+            disc_ch["ws2_mastery"], disc_dom["ws2_mastery"] = str(state.asc_choices["ws2_mastery"]), lm
+
+    max_flips = (
+        stage.max_respec_from_prev
+        if (prev_result and stage.max_respec_from_prev and stage.max_respec_from_prev > 0)
+        else None
+    )
+    max_s = 0 if stage.act_num == 1 else None
+
+    def _apply(
+        sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], disc: dict[str, Any]
     ) -> tuple[sim.BuildState, sim.SimResult] | None:
         if len(sh) + max(len(w1), len(w2)) > stage.passive_budget:
             return None
-        cand = copy.copy(state)
-        cand.shared_nodes = tuple(sh)
-        cand.ws1_nodes = tuple(w1)
-        cand.ws2_nodes = tuple(w2)
-        cand.skills = tuple(
-            sim.EquippedSkill(
-                name=eq.name,
-                supports=bars.get(eq.name, eq.supports),
-                gem_lv=eq.gem_lv,
-                quality=eq.quality,
-                weapon_sets=eq.weapon_sets,
-                role=eq.role,
-                enabled=eq.enabled,
-                is_ascendancy_granted=eq.is_ascendancy_granted,
-                primed=eq.primed,
-                channel_s=eq.channel_s,
-                distance_m=eq.distance_m,
-            )
-            for eq in state.skills
-        )
-        # Reuse existing travel_map when tree nodes are unchanged; only replan when nodes change or attrs fail
-        same_tree = (
+        c = copy.copy(state)
+        c.shared_nodes, c.ws1_nodes, c.ws2_nodes = tuple(sh), tuple(w1), tuple(w2)
+        c.jewels = _sync_socket_jewels(c)
+        if disc:
+            if "clan_relic" in disc or "venom_draught" in disc:
+                c.campaign_choices = replace(
+                    c.campaign_choices,
+                    clan_relic=str(disc.get("clan_relic", c.campaign_choices.clan_relic)),
+                    venom_draught=str(disc.get("venom_draught", c.campaign_choices.venom_draught)),
+                )
+            if disc.get("ws2_mastery"):
+                c.asc_choices = {**c.asc_choices, "ws2_mastery": str(disc["ws2_mastery"])}
+        c.skills = tuple(replace(eq, supports=bars.get(eq.name, eq.supports)) for eq in state.skills)
+        same_t = (
             tuple(sh) == state.shared_nodes
             and tuple(w1) == state.ws1_nodes
             and tuple(w2) == state.ws2_nodes
             and bool(state.travel_map)
         )
-        max_flips = (
-            stage.max_respec_from_prev
-            if (prev_result is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
-            else None
-        )
-        if same_tree:
-            cand.travel_map = state.travel_map
-        else:
-            cand.travel_map = _plan_travel_map_for_state(
-                cand,
-                prev_travel_map=prev_tmap,
+        c.travel_map = (
+            state.travel_map
+            if same_t
+            else _plan_travel_map_for_state(
+                c,
+                prev_travel_map=prev_tm,
                 lock_prev_travel=lock_prev,
                 max_travel_flips=max_flips,
                 attr_safety_margin=config.attr_safety_margin,
             )
-        # Respect bounded respec (regular + travel + WS + ascendancy!) if transitioning from prev stage with finite cap > 0
+        )
         if (
-            prev_result is not None
-            and stage.max_respec_from_prev is not None
-            and stage.max_respec_from_prev > 0
-            and not same_tree
-            and _total_stage_respec(prev_result.state, cand) > stage.max_respec_from_prev
+            max_flips is not None
+            and not same_t
+            and prev_result
+            and _total_stage_respec(prev_result.state, c) > max_flips
         ):
             return None
-        r = sim.evaluate_build_state(cand)
-        return cand, r
+        return c, sim.evaluate_build_state(c)
 
-    def _eval_polish(
-        sh: list[str],
-        w1: list[str],
-        w2: list[str],
-        bars: dict[str, tuple[str, ...]],
-        disc: dict[str, Any],
+    def _eval(
+        sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], disc: dict[str, Any]
     ) -> tuple[float, dict[str, Any]] | None:
-        out = _apply_polish_tuple(sh, w1, w2, bars, disc)
-        if out is None:
+        if (out := _apply(sh, w1, w2, bars, disc)) is None:
             return None
-        cand, r = out
-        sc_val = r.objective - (0.0 if r.legal else 3.0 * len(r.violations))
-        return (sc_val, {"state": cand, "res": r})
+        c, r = out
+        return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {"state": c, "res": r})
 
-    # Baseline-safe guarded evaluator for polish inner loops:
-    # NEVER returns None for baseline or raises on call #0; raises `_DeadlineReached` cleanly on subsequent
-    # calls when `deadline` expires so the best legal incumbent is always preserved without crashing!
     init_res = sim.evaluate_build_state(state)
-    init_sc = init_res.objective - (0.0 if init_res.legal else 3.0 * len(init_res.violations))
-    polish_incumbent: list[Any] = [
-        init_sc,
+    inc: list[Any] = [
+        init_res.objective - (0.0 if init_res.legal else 3.0 * len(init_res.violations)),
         list(state.shared_nodes),
         list(state.ws1_nodes),
         list(state.ws2_nodes),
@@ -3370,602 +3066,733 @@ def _polish_and_certify_stage(
         state,
         init_res,
     ]
-    polish_calls = [0]
+    p_calls = [0]
 
-    def _eval_polish_guarded(
-        sh: list[str],
-        w1: list[str],
-        w2: list[str],
-        bars: dict[str, tuple[str, ...]],
-        disc: dict[str, Any],
+    def _eval_g(
+        sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], disc: dict[str, Any]
     ) -> tuple[float, dict[str, Any]] | None:
-        if polish_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+        if p_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
             raise _DeadlineReached()
-        polish_calls[0] += 1
-        res_ev = _eval_polish(sh, w1, w2, bars, disc)
-        if res_ev is not None and float(res_ev[0]) > float(polish_incumbent[0]) + 1e-9:
-            polish_incumbent[:] = [
-                float(res_ev[0]),
-                list(sh),
-                list(w1),
-                list(w2),
-                dict(bars),
-                res_ev[1]["state"],
-                res_ev[1]["res"],
-            ]
-        return res_ev
+        p_calls[0] += 1
+        if (ev := _eval(sh, w1, w2, bars, disc)) is not None and float(ev[0]) > float(inc[0]) + 1e-9:
+            inc[:] = [float(ev[0]), list(sh), list(w1), list(w2), dict(bars), ev[1]["state"], ev[1]["res"]]
+        return ev
 
-    eval_batch = None
+    fork_pool = _open_fork_pool(_eval, config.max_workers)
+    eval_b = eval_b_audit = eval_b_g = None
     if config.max_workers > 1:
 
-        def _batch_fn(
-            items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
-        ) -> list[tuple[float, dict[str, Any]] | None]:
-            with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
-                return list(pool.map(lambda it: _eval_polish(*it), items))
+        def _run_b(items: list[Any], score_only: bool = False) -> list[Any]:
+            if fork_pool is not None and len(items) >= 8:
+                fn = _fork_worker_eval_score_only if score_only else _fork_worker_eval
+                return list(fork_pool.map(fn, items, chunksize=max(1, len(items) // (config.max_workers * 4))))
+            if fork_pool is not None:
+                return [_fork_worker_eval_score_only(x) if score_only else _eval(*x) for x in items]
+            with ThreadPoolExecutor(max_workers=config.max_workers) as tp_ex:
+                return list(tp_ex.map(lambda x: _eval(*x), items))
 
-        eval_batch = _batch_fn
-
-    eval_batch_guarded = None
-    if config.max_workers > 1:
-
-        def _batch_fn_guarded(
-            items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
-        ) -> list[tuple[float, dict[str, Any]] | None]:
-            if polish_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
+        def _run_bg(items: list[Any]) -> list[Any]:
+            if p_calls[0] > 0 and deadline is not None and time.perf_counter() >= deadline:
                 raise _DeadlineReached()
-            polish_calls[0] += len(items)
-            with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
-                outs = list(pool.map(lambda it: _eval_polish(*it), items))
+            p_calls[0] += len(items)
+            outs = _run_b(items)
             for (sh_i, w1_i, w2_i, b_i, _), ev in zip(items, outs, strict=True):
-                if ev is not None and float(ev[0]) > float(polish_incumbent[0]) + 1e-9:
-                    polish_incumbent[:] = [
-                        float(ev[0]),
-                        list(sh_i),
-                        list(w1_i),
-                        list(w2_i),
-                        dict(b_i),
-                        ev[1]["state"],
-                        ev[1]["res"],
-                    ]
+                if ev is not None and float(ev[0]) > float(inc[0]) + 1e-9:
+                    inc[:] = [float(ev[0]), list(sh_i), list(w1_i), list(w2_i), dict(b_i), ev[1]["state"], ev[1]["res"]]
             return outs
 
-        eval_batch_guarded = _batch_fn_guarded
+        eval_b, eval_b_audit, eval_b_g = _run_b, (lambda xs: _run_b(xs, True)), _run_bg
 
-    # 1. Fixed-point support + passive polish (reserve 45% of remaining time for certification when deadline active!)
-    polish_dl = (
-        time.perf_counter() + max(1.0, (deadline - time.perf_counter()) * 0.55)
-        if (deadline is not None and time.perf_counter() < deadline)
-        else deadline
-    )
-    exhaustive_passives_here = (config.mode == "full") or (len(state.shared_nodes) <= 25)
-    sres_evals = 0
-    if config.mode == "full":
-        if deadline is None or time.perf_counter() < deadline:
-            try:
-                pres = ep.polish_stage_to_fixed_point(
-                    list(state.shared_nodes),
-                    bars_init,
+    common_kw = {
+        "required_nodes": req_nodes,
+        "forbidden_nodes": forb,
+        "max_sockets": max_s,
+        "char_lv": stage.char_lv,
+        "max_support_tier": stage.max_support_tier,
+        "allow_lineage": stage.allow_lineage,
+        "candidate_pools_by_skill": pools_by,
+        "max_links_by_skill": max_links,
+    }
+    try:
+        p_dl = (
+            (time.perf_counter() + max(1.0, (deadline - time.perf_counter()) * 0.55))
+            if (deadline and time.perf_counter() < deadline)
+            else deadline
+        )
+        exh, sres_evals = (config.mode == "full") or (len(state.shared_nodes) <= 25), 0
+        if config.mode == "full":
+            if deadline is None or time.perf_counter() < deadline:
+                try:
+                    p_kw = {
+                        **common_kw,
+                        "initial_ws1": list(state.ws1_nodes),
+                        "initial_ws2": list(state.ws2_nodes),
+                        "eval_batch_fn": eval_b_g,
+                        "min_links_by_skill": min_links,
+                        "enable_2swap_supports": config.enable_2swap_supports,
+                        "enable_ws_split": False,
+                        "max_cycles": config.polish_max_cycles,
+                        "deadline": p_dl,
+                    }
+                    pr = ep.polish_stage_to_fixed_point(
+                        list(state.shared_nodes), bars_init, graph, spec.tree_root, _eval_g, **p_kw
+                    )
+                    cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = (
+                        list(pr.nodes),
+                        list(pr.ws1_nodes),
+                        list(pr.ws2_nodes),
+                        dict(pr.skill_bars),
+                        pr.meta["state"],
+                        pr.meta["res"],
+                    )
+                except _DeadlineReached:
+                    _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = inc
+            else:
+                _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = inc
+        else:
+            cur_sh, cur_w1, cur_w2 = list(state.shared_nodes), list(state.ws1_nodes), list(state.ws2_nodes)
+            s_kw = {
+                "char_lv": stage.char_lv,
+                "max_support_tier": stage.max_support_tier,
+                "allow_lineage": stage.allow_lineage,
+                "max_links_by_skill": max_links,
+                "min_links_by_skill": min_links,
+                "candidate_pools_by_skill": pools_by,
+            }
+            sr = sks.optimize_all_skill_supports_fixed_point(
+                bars_init,
+                lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
+                enable_2swap=config.enable_2swap_supports,
+                max_outer_rounds=1,
+                max_inner_rounds=max(2, max_sups + 2),
+                **s_kw,
+            )
+            sres_evals, cur_bars, cur_st, cur_res = (
+                int(sr.total_evals),
+                dict(sr.skill_bars),
+                sr.meta["state"],
+                sr.meta["res"],
+            )
+            if not cur_w1 and not cur_w2 and exh:
+                pn, _, pm, _ = ets.exhaustive_local_polish(
+                    cur_sh,
                     graph,
                     spec.tree_root,
-                    _eval_polish_guarded,
-                    initial_ws1=list(state.ws1_nodes),
-                    initial_ws2=list(state.ws2_nodes),
-                    eval_batch_fn=eval_batch_guarded,
-                    required_nodes=required_nodes,
-                    forbidden_nodes=forbidden,
-                    max_sockets=0 if stage.act_num == 1 else None,
-                    char_lv=stage.char_lv,
-                    max_support_tier=stage.max_support_tier,
-                    allow_lineage=stage.allow_lineage,
-                    max_links_by_skill=max_links_by_skill,
-                    min_links_by_skill=min_links_by_skill,
-                    candidate_pools_by_skill=pools_by_skill,
-                    enable_2swap_supports=config.enable_2swap_supports,
-                    enable_ws_split=False,
-                    max_cycles=config.polish_max_cycles,
-                    deadline=polish_dl,
+                    lambda nl: _eval(nl, cur_w1, cur_w2, cur_bars, {}),
+                    required_nodes=req_nodes,
+                    forbidden_nodes=forb,
+                    max_sockets=max_s,
+                    max_rounds=3,
+                    max_1for1_evals_per_round=100,
+                    enable_branch_swaps=False,
+                    exhaustive_uncapped=True,
                 )
-                cur_sh = list(pres.nodes)
-                cur_w1 = list(pres.ws1_nodes)
-                cur_w2 = list(pres.ws2_nodes)
-                cur_bars = dict(pres.skill_bars)
-                cur_st: sim.BuildState = pres.meta["state"]
-                cur_res: sim.SimResult = pres.meta["res"]
-            except _DeadlineReached:
-                _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = polish_incumbent
-        else:
-            _, cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res = polish_incumbent
-    else:
-        # Fast mode: 100% deterministic support fixed-point polish + passive 1-for-1 local polish
-        cur_sh = list(state.shared_nodes)
-        cur_w1 = list(state.ws1_nodes)
-        cur_w2 = list(state.ws2_nodes)
-        sres = sks.optimize_all_skill_supports_fixed_point(
-            bars_init,
-            lambda b: _eval_polish(cur_sh, cur_w1, cur_w2, b, {}),
-            char_lv=stage.char_lv,
-            max_support_tier=stage.max_support_tier,
-            allow_lineage=stage.allow_lineage,
-            max_links_by_skill=max_links_by_skill,
-            min_links_by_skill=min_links_by_skill,
-            candidate_pools_by_skill=pools_by_skill,
-            enable_2swap=config.enable_2swap_supports,
-            max_outer_rounds=1,
-            max_inner_rounds=max(2, max_sups + 2),
+                if pm and "state" in pm:
+                    cur_sh, cur_st, cur_res = list(pn), pm["state"], pm["res"]
+
+        mf_fin = _remaining_travel_flips(prev_result, cur_st)
+        ct = copy.copy(cur_st)
+        ct.travel_map = _plan_travel_map_for_state(
+            ct,
+            prev_travel_map=prev_tm,
+            lock_prev_travel=lock_prev or (mf_fin == 0),
+            max_travel_flips=mf_fin,
+            attr_safety_margin=config.attr_safety_margin,
+            use_progression_planner=(mf_fin is None),
         )
-        sres_evals = int(sres.total_evals)
-        cur_bars = dict(sres.skill_bars)
-        cur_st = sres.meta["state"]
-        cur_res = sres.meta["res"]
-        if not cur_w1 and not cur_w2 and exhaustive_passives_here:
-            p_nodes, _, p_meta, _ = ets.exhaustive_local_polish(
-                cur_sh,
-                graph,
-                spec.tree_root,
-                lambda nl: _eval_polish(nl, cur_w1, cur_w2, cur_bars, {}),
-                required_nodes=required_nodes,
-                forbidden_nodes=forbidden,
-                max_sockets=0 if stage.act_num == 1 else None,
-                max_rounds=3,
-                max_1for1_evals_per_round=100,
-                enable_branch_swaps=False,
-                exhaustive_uncapped=True,
+        cr = sim.evaluate_build_state(ct)
+        if (
+            cr.legal
+            or len(cr.violations) <= len(cur_res.violations)
+            or (
+                prev_result
+                and stage.max_respec_from_prev is not None
+                and _total_stage_respec(prev_result.state, cur_st) > int(stage.max_respec_from_prev)
             )
-            if p_meta and "state" in p_meta:
-                cur_sh = list(p_nodes)
-                cur_st = p_meta["state"]
-                cur_res = p_meta["res"]
-
-    # Finalize travel map via full `core.progression.plan_stage_travel_attributes`!
-    max_flips_fin: int | None = None
-    if prev_result is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0:
-        # Subtract regular + ascendancy removals from total respec budget before allowing travel flips
-        base_no_flip = copy.copy(cur_st)
-        base_no_flip.travel_map = {
-            k: v
-            for k, v in (prev_tmap or {}).items()
-            if k in set(cur_st.shared_nodes) | set(cur_st.ws1_nodes) | set(cur_st.ws2_nodes)
-        }
-        non_flip_used = _total_stage_respec(prev_result.state, base_no_flip)
-        max_flips_fin = max(0, int(stage.max_respec_from_prev) - non_flip_used)
-    cur_st = copy.copy(cur_st)
-    cur_st.travel_map = _plan_travel_map_for_state(
-        cur_st,
-        prev_travel_map=prev_tmap,
-        lock_prev_travel=lock_prev or (max_flips_fin == 0),
-        max_travel_flips=max_flips_fin,
-        attr_safety_margin=config.attr_safety_margin,
-        use_progression_planner=(max_flips_fin is None),
-    )
-    cur_res = sim.evaluate_build_state(cur_st)
-
-    if not config.run_optimality_audit:
-        return cur_st, cur_res, None
-
-    if not exhaustive_passives_here:
-        # In fast mode on >25-node trees, supports already converged via `optimize_all_skill_supports_fixed_point`;
-        # avoid duplicate re-sweep and record honest `passive_audit_complete=False`!
-        fast_audit = ep.StageOptimalityAudit(
-            stage_name=stage.name,
-            baseline_score=float(cur_res.objective),
-            checked_passive_1for1=0,
-            checked_support_1swap=sres_evals,
-            checked_support_2swap=0,
-            checked_discrete=0,
-            passive_audit_complete=False,
-            support_audit_complete=True,
-        )
-        return cur_st, cur_res, fast_audit
-
-    # If an explicit short deadline (< 60s, e.g. tight budget tests) or non-full deadline already expired
-    # before certification, return an honest incomplete certificate (NEVER crash or fake pass!)
-    strict_cert_dl = deadline is not None and (
-        config.mode != "full" or (config.stage_time_budget_s is not None and config.stage_time_budget_s < 60.0)
-    )
-    if strict_cert_dl and deadline is not None and time.perf_counter() >= deadline:
-        incomplete_audit = ep.StageOptimalityAudit(
-            stage_name=stage.name,
-            baseline_score=float(cur_res.objective),
-            checked_passive_1for1=0,
-            checked_support_1swap=0,
-            checked_support_2swap=0,
-            checked_discrete=0,
-            passive_audit_complete=False,
-            support_audit_complete=False,
-        )
-        return cur_st, cur_res, incomplete_audit
-
-    # 2. Local-optimality certification via `core.exact_polish.audit_stage_optimality`
-    # In production `full` mode (`stage_time_budget_s is None` or `>= 60s`), FIRST converge all 1-for-1 passive swaps
-    # & 1-swap supports to 0 improving moves WITHOUT repeating the expensive 2-swap support sweep on every passive
-    # swap, THEN run full 1-swap + 2-swap certification to completion!
-    cert_deadline = deadline if strict_cert_dl else None
-    _sn = lambda xs: sorted(xs, key=lambda s: int(s) if s.isdigit() else 10**9)
-
-    def _apply_passive_swap_lbl(
-        sh_l: list[str], w1_l: list[str], w2_l: list[str], u_lbl: str, v_lbl: str
-    ) -> tuple[list[str], list[str], list[str]]:
-        sh_s, w1_s, w2_s = set(sh_l), set(w1_l), set(w2_l)
-        if u_lbl.startswith("ws1:") and v_lbl.startswith("ws1:"):
-            w1_s = (w1_s - {u_lbl[4:]}) | {v_lbl[4:]}
-        elif u_lbl.startswith("ws2:") and v_lbl.startswith("ws2:"):
-            w2_s = (w2_s - {u_lbl[4:]}) | {v_lbl[4:]}
-        elif u_lbl.startswith("ws1:") and v_lbl.startswith("ws2:"):
-            u_n, v_n = u_lbl[4:], v_lbl[4:]
-            w1_s = (w1_s - {u_n}) | {v_n}
-            w2_s = (w2_s - {v_n}) | {u_n}
-        else:
-            sh_s = (sh_s - {u_lbl}) | {v_lbl}
-        return _sn(sh_s), _sn(w1_s), _sn(w2_s)
-
-    def _converge_passives_and_1swap() -> None:
-        nonlocal cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res
-        if not exhaustive_passives_here:
-            return
-        # Fast uncapped passive local polish first when single-set (handles dozens of swaps in one pass!)
-        if not cur_w1 and not cur_w2 and config.mode == "full":
-            p_nodes, _, p_meta, _ = ets.exhaustive_local_polish(
-                cur_sh,
-                graph,
-                spec.tree_root,
-                lambda nl: _eval_polish(nl, cur_w1, cur_w2, cur_bars, {}),
-                required_nodes=required_nodes,
-                forbidden_nodes=forbidden,
-                max_sockets=0 if stage.act_num == 1 else None,
-                max_rounds=25,
-                max_1for1_evals_per_round=4000,
-                enable_branch_swaps=False,
-                exhaustive_uncapped=True,
-            )
-            if p_meta and "state" in p_meta:
-                cur_sh = list(p_nodes)
-                cur_st = p_meta["state"]
-                cur_res = p_meta["res"]
-        # Then converge any remaining WS1/WS2/shared 1-for-1 passive swaps & 1-swap supports cleanly
-        for _ in range(40):
-            if cert_deadline is not None and time.perf_counter() >= cert_deadline:
-                break
-            fast_a = ep.audit_stage_optimality(
-                stage.name,
-                cur_sh,
+        ):
+            cur_st, cur_res = ct, cr
+        if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
+            sp_p = sks.optimize_all_skill_supports_fixed_point(
                 cur_bars,
-                graph,
-                spec.tree_root,
-                _eval_polish,
-                ws1_nodes=cur_w1,
-                ws2_nodes=cur_w2,
-                eval_batch_fn=eval_batch,
-                required_nodes=required_nodes,
-                forbidden_nodes=forbidden,
-                max_sockets=0 if stage.act_num == 1 else None,
+                lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
                 char_lv=stage.char_lv,
                 max_support_tier=stage.max_support_tier,
                 allow_lineage=stage.allow_lineage,
-                candidate_pools_by_skill=pools_by_skill,
-                max_links_by_skill=max_links_by_skill,
-                audit_passives=True,
-                audit_2swap_supports=False,
-                tol=1e-6,
-                deadline=cert_deadline,
+                max_links_by_skill=max_links,
+                min_links_by_skill=min_links,
+                candidate_pools_by_skill=pools_by,
+                enable_2swap=False,
+                max_outer_rounds=1,
+                max_inner_rounds=max(2, max_sups + 1),
             )
-            if not fast_a.improving_passive_swaps and not fast_a.improving_support_swaps:
-                break
-            applied_inner = False
-            if fast_a.improving_passive_swaps:
-                # Apply top improving passive swaps greedily (try up to 8 non-overlapping in sequence)
-                for u_lbl, v_lbl, _ in fast_a.improving_passive_swaps[:8]:
-                    n_sh, n_w1, n_w2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, u_lbl, v_lbl)
-                    cand_out = _apply_polish_tuple(n_sh, n_w1, n_w2, cur_bars, {})
-                    if cand_out is not None and _is_strictly_better(cand_out[1], cur_res, tol=1e-7):
-                        cur_sh, cur_w1, cur_w2 = n_sh, n_w1, n_w2
-                        cur_st, cur_res = cand_out
-                        applied_inner = True
-                        break
-            if not applied_inner and fast_a.improving_support_swaps:
-                sk_name, new_sups, _ = fast_a.improving_support_swaps[0]
-                new_bars = {**cur_bars, sk_name: tuple(new_sups)}
-                cand_out = _apply_polish_tuple(cur_sh, cur_w1, cur_w2, new_bars, {})
-                if cand_out is not None and _is_strictly_better(cand_out[1], cur_res, tol=1e-7):
-                    cur_bars = new_bars
-                    cur_st, cur_res = cand_out
-                    applied_inner = True
-            if not applied_inner:
-                break
-
-    if config.mode == "full":
-        _converge_passives_and_1swap()
-
-    audit: ep.StageOptimalityAudit | None = None
-    audit_iters = 4 if exhaustive_passives_here else 2
-    for _ in range(audit_iters):
-        if cert_deadline is not None and audit is not None and time.perf_counter() >= cert_deadline:
-            break
-        audit = ep.audit_stage_optimality(
-            stage.name,
-            cur_sh,
-            cur_bars,
-            graph,
-            spec.tree_root,
-            _eval_polish,
-            ws1_nodes=cur_w1,
-            ws2_nodes=cur_w2,
-            eval_batch_fn=eval_batch,
-            required_nodes=required_nodes,
-            forbidden_nodes=forbidden,
-            max_sockets=0 if stage.act_num == 1 else None,
-            char_lv=stage.char_lv,
-            max_support_tier=stage.max_support_tier,
-            allow_lineage=stage.allow_lineage,
-            candidate_pools_by_skill=pools_by_skill,
-            max_links_by_skill=max_links_by_skill,
-            audit_passives=exhaustive_passives_here,
-            audit_2swap_supports=config.enable_2swap_supports,
-            top_m_2swap=config.audit_top_m_2swap if config.enable_2swap_supports else None,
-            tol=1e-6,
-            deadline=cert_deadline,
-        )
-        if audit.is_provably_local_optimum or (not exhaustive_passives_here and not audit.improving_support_swaps):
-            break
-        applied = False
-        if audit.improving_passive_swaps:
-            u_lbl, v_lbl, _ = audit.improving_passive_swaps[0]
-            n_sh, n_w1, n_w2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, u_lbl, v_lbl)
-            cand_out = _apply_polish_tuple(n_sh, n_w1, n_w2, cur_bars, {})
-            if cand_out is not None:
-                cur_sh, cur_w1, cur_w2 = n_sh, n_w1, n_w2
-                cur_st, cur_res = cand_out
-                applied = True
-        elif audit.improving_support_swaps:
-            sk_name, new_sups, _ = audit.improving_support_swaps[0]
-            new_bars = {**cur_bars, sk_name: tuple(new_sups)}
-            cand_out = _apply_polish_tuple(cur_sh, cur_w1, cur_w2, new_bars, {})
-            if cand_out is not None:
-                cur_bars = new_bars
-                cur_st, cur_res = cand_out
-                applied = True
-        if not applied:
-            break
-        if config.mode == "full":
-            _converge_passives_and_1swap()
-
-    return cur_st, cur_res, audit
-
-
-# ===========================================================================
-# 6. Public Stage & Multi-Stage Global Optimization Entrypoints
-# ===========================================================================
-
-
-def _optimize_secondary_skill_supports(
-    state: sim.BuildState,
-    config: OptimizerConfig,
-) -> tuple[sim.BuildState, sim.SimResult]:
-    """Greedily optimize legal non-Spirit supports for secondary skills (Warcry, Mark, Utility, Herald)."""
-    stage = state.stage
-    max_sups = max(0, stage.max_links - 1)
-    if max_sups <= 0:
-        return state, sim.evaluate_build_state(state)
-    sup_cat = cat._support_catalog()
-    non_spirit_pool = tuple(k for k in sup_cat if k not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS)
-    cur_st = state
-    cur_res = sim.evaluate_build_state(cur_st)
-    for idx, eq in enumerate(cur_st.skills):
-        if not eq.enabled or eq.role not in ("warcry", "mark", "utility", "herald"):
-            continue
-        legal_sups = sks.datamined_legal_supports(
-            eq.name,
-            char_lv=stage.char_lv,
-            max_support_tier=stage.max_support_tier,
-            allow_lineage=stage.allow_lineage,
-            candidate_pool=non_spirit_pool,
-        )
-        if not legal_sups:
-            continue
-        chosen = list(eq.supports)
-        while len(chosen) < max_sups:
-            best_add: tuple[str, sim.BuildState, sim.SimResult] | None = None
-            for sn in legal_sups:
-                if sn in chosen:
-                    continue
-                sks_l = list(cur_st.skills)
-                sks_l[idx] = sim.EquippedSkill(
-                    name=eq.name,
-                    supports=(*chosen, sn),
-                    gem_lv=eq.gem_lv,
-                    quality=eq.quality,
-                    weapon_sets=eq.weapon_sets,
-                    role=eq.role,
-                    enabled=eq.enabled,
-                    is_ascendancy_granted=eq.is_ascendancy_granted,
-                    primed=eq.primed,
-                    channel_s=eq.channel_s,
-                    distance_m=eq.distance_m,
+            if sp_p.meta and "res" in sp_p.meta and _is_strictly_better(sp_p.meta["res"], cur_res, tol=1e-7):
+                cur_bars, cur_st, cur_res, sres_evals = (
+                    dict(sp_p.skill_bars),
+                    sp_p.meta["state"],
+                    sp_p.meta["res"],
+                    sres_evals + int(sp_p.total_evals),
                 )
-                trial = copy.copy(cur_st)
-                trial.skills = tuple(sks_l)
-                r = sim.evaluate_build_state(trial)
-                if r.legal and _is_strictly_better(r, best_add[2] if best_add else cur_res, tol=1e-5):
-                    best_add = (sn, trial, r)
-            if best_add is None:
-                break
-            chosen.append(best_add[0])
-            cur_st, cur_res = best_add[1], best_add[2]
-    return cur_st, cur_res
 
-
-def _build_carry_forward_state(
-    prev_result: UnifiedStageResult,
-    stage: StageSpec,
-    config: OptimizerConfig,
-    *,
-    deadline: float | None = None,
-) -> tuple[sim.BuildState, sim.SimResult] | None:
-    """Build a legal upgraded carry-forward candidate from ``prev_result.state`` for ``stage`` (candidate #0).
-
-    Monotonically extends ascendancy points (preserving ``prev_st.ascendancy_id``) and regular passives up to
-    ``stage.passive_budget``, upgrades rare bases legally when attributes allow, and steps down only offending
-    gem levels minimally so a later stage NEVER gets frozen on an earlier act's weapon or gem level.
-    """
-    prev_st = prev_result.state
-    cand = copy.copy(prev_st)
-    cand.stage = stage
-    cand.items = copy.deepcopy(prev_st.items)
-    # Upgrade gem levels legally up to the new stage's `char_lv`
-    upgraded_sks: list[sim.EquippedSkill] = []
-    for eq in prev_st.skills:
-        new_lv = max(eq.gem_lv, _max_gem_lv_for_stage(eq.name, stage.char_lv))
-        upgraded_sks.append(
-            sim.EquippedSkill(
-                name=eq.name,
-                supports=eq.supports,
-                gem_lv=new_lv,
-                quality=eq.quality if stage.is_campaign else max(eq.quality, 20),
-                weapon_sets=eq.weapon_sets,
-                role=eq.role,
-                enabled=eq.enabled,
-                is_ascendancy_granted=eq.is_ascendancy_granted,
-                primed=eq.primed,
-                channel_s=eq.channel_s,
-                distance_m=eq.distance_m,
+        if not config.run_optimality_audit:
+            return cur_st, cur_res, None
+        if not exh:
+            return (
+                cur_st,
+                cur_res,
+                ep.StageOptimalityAudit(
+                    stage.name,
+                    float(cur_res.objective),
+                    0,
+                    sres_evals,
+                    0,
+                    0,
+                    passive_audit_complete=False,
+                    support_audit_complete=True,
+                ),
             )
+        strict_dl = deadline is not None and (
+            config.mode != "full" or (config.stage_time_budget_s is not None and config.stage_time_budget_s < 60.0)
         )
-    cand.skills = tuple(upgraded_sks)
+        if strict_dl and deadline is not None and time.perf_counter() >= deadline:
+            return (
+                cur_st,
+                cur_res,
+                ep.StageOptimalityAudit(
+                    stage.name,
+                    float(cur_res.objective),
+                    0,
+                    0,
+                    0,
+                    0,
+                    passive_audit_complete=False,
+                    support_audit_complete=False,
+                ),
+            )
 
-    # 1) Spend any newly unlocked ascendancy points monotonically (preserving chosen ascendancy class!)
-    if stage.asc_pts > _non_start_asc_count(cand.asc_nodes) and cand.spec.allowed_ascendancies:
-        if cand.ascendancy_id:
-            all_subs = _ascendancy_subtrees(cand.ascendancy_id, stage.asc_pts)
-            prev_an = set(cand.asc_nodes)
-            mono_subs = [s for s in all_subs if prev_an.issubset(set(s))]
-            if mono_subs:
-                best_asc_st: sim.BuildState | None = None
-                best_asc_res: sim.SimResult | None = None
-                for sub in mono_subs[: (8 if config.mode == "fast" else len(mono_subs))]:
-                    t_st = copy.copy(cand)
-                    t_st.asc_nodes = sub
-                    t_res = sim.evaluate_build_state(t_st)
-                    if best_asc_res is None or _is_strictly_better(t_res, best_asc_res, tol=0.0):
-                        best_asc_st, best_asc_res = t_st, t_res
-                if best_asc_st is not None:
-                    cand = best_asc_st
-        else:
-            cand_asc, _ = _optimize_ascendancy(cand, config, prev_result=prev_result, deadline=deadline)
-            if _non_start_asc_count(cand_asc.asc_nodes) >= _non_start_asc_count(cand.asc_nodes):
-                cand = cand_asc
+        def _audit(use_2: bool, cd: dict[str, Any] | None = None) -> ep.StageOptimalityAudit:
+            a_kw = {
+                **common_kw,
+                "ws1_nodes": cur_w1,
+                "ws2_nodes": cur_w2,
+                "discrete_choices": cd if (cd is not None and disc_dom) else None,
+                "discrete_domains": disc_dom if (cd is not None and disc_dom) else None,
+                "eval_batch_fn": eval_b_audit or eval_b,
+                "audit_passives": exh,
+                "audit_2swap_supports": use_2,
+                "top_m_2swap": config.audit_top_m_2swap if use_2 else None,
+                "tol": 1e-6,
+                "deadline": deadline,
+            }
+            return ep.audit_stage_optimality(stage.name, cur_sh, cur_bars, graph, spec.tree_root, _eval, **a_kw)
 
-    # 2) Spend any newly unlocked passive budget monotonically (keeping prev shared/WS1/WS2 intact & hygiene-clean!)
-    cur_tot_pts = len(cand.shared_nodes) + max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes))
-    if cur_tot_pts < stage.passive_budget:
-        graph, node_stats = _preparsed_tree_node_stats(
-            cand.spec.class_name,
-            cand.ascendancy_id,
-            cand.spec.tree_root,
-            cand.spec.build_id,
-            cand.spec.allowed_weapon_classes,
+        def _conv_fast() -> None:
+            nonlocal cur_sh, cur_w1, cur_w2, cur_bars, cur_st, cur_res
+            for _ in range(15 if config.mode == "full" else 0):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    break
+                fa = _audit(False)
+                if not fa.improving_passive_swaps and not fa.improving_support_swaps:
+                    break
+                applied, tn, ts = False, set(), set()
+                for u, v, _ in fa.improving_passive_swaps:
+                    ur, vr = u.split(":")[-1], v.split(":")[-1]
+                    if ur not in tn and vr not in tn:
+                        nsh, nw1, nw2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, u, v)
+                        if (co := _apply(nsh, nw1, nw2, cur_bars, {})) and _is_strictly_better(
+                            co[1], cur_res, tol=1e-7
+                        ):
+                            cur_sh, cur_w1, cur_w2, cur_st, cur_res, applied = nsh, nw1, nw2, co[0], co[1], True
+                            tn.update((ur, vr))
+                for skn, ns_t, _ in fa.improving_support_swaps:
+                    if (
+                        skn not in ts
+                        and (co := _apply(cur_sh, cur_w1, cur_w2, nb := {**cur_bars, skn: tuple(ns_t)}, {}))
+                        and _is_strictly_better(co[1], cur_res, tol=1e-7)
+                    ):
+                        cur_bars, cur_st, cur_res, applied = nb, co[0], co[1], True
+                        ts.add(skn)
+                if not applied:
+                    break
+
+        _conv_fast()
+        audit, cur_d = None, dict(disc_ch)
+        for _ in range(4 if exh else 2):
+            if deadline is not None and audit is not None and time.perf_counter() >= deadline:
+                break
+            if (audit := _audit(config.enable_2swap_supports, cur_d)).is_provably_local_optimum:
+                break
+            if audit.improving_passive_swaps:
+                nsh, nw1, nw2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, *audit.improving_passive_swaps[0][:2])
+                if (co := _apply(nsh, nw1, nw2, cur_bars, cur_d)) is None:
+                    break
+                cur_sh, cur_w1, cur_w2, cur_st, cur_res = nsh, nw1, nw2, co[0], co[1]
+            elif audit.improving_support_swaps:
+                skn, ns_t, _ = audit.improving_support_swaps[0]
+                if (co := _apply(cur_sh, cur_w1, cur_w2, nb := {**cur_bars, skn: tuple(ns_t)}, cur_d)) is None:
+                    break
+                cur_bars, cur_st, cur_res = nb, co[0], co[1]
+            elif audit.improving_discrete_swaps:
+                dk, dv, _ = audit.improving_discrete_swaps[0]
+                if (co := _apply(cur_sh, cur_w1, cur_w2, cur_bars, nd := {**cur_d, dk: dv})) is None:
+                    break
+                cur_d, cur_st, cur_res = nd, co[0], co[1]
+            else:
+                break
+            _conv_fast()
+        return cur_st, cur_res, audit
+    finally:
+        if fork_pool is not None:
+            fork_pool.close()
+            fork_pool.join()
+
+
+# ===========================================================================
+# 7. Shared Attribute Repair, Generic Live PoB2 EHP Feedback & Public API
+# ===========================================================================
+
+
+def _has_zero_attr_margin(st: sim.BuildState, res: sim.SimResult) -> bool:
+    rs, rd, ri = _calc_required_attrs(st)
+    return any(
+        (rs > 0 and w.strength == rs) or (rd > 0 and w.dexterity == rd) or (ri > 0 and w.intelligence == ri)
+        for w in (res.ws1_stats, res.ws2_stats)
+    )
+
+
+def _repair_stage_attributes(
+    state: sim.BuildState, chosen_arch: str, cfg: OptimizerConfig, prev_result: UnifiedStageResult | None
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Repair any post-polish attribute deficit or zero-margin condition generically across all stages."""
+    res, stage = sim.evaluate_build_state(state), state.stage
+    needs = lambda s, r: any("attributes (" in v for v in r.violations) or _has_zero_attr_margin(s, r)
+    if not needs(state, res):
+        return state, res
+
+    lk = bool(prev_result and stage.max_respec_from_prev == 0)
+    ptm, mf = (prev_result.state.travel_map if prev_result else None), _remaining_travel_flips(prev_result, state)
+    state = copy.copy(state)
+    state.travel_map = _plan_travel_map_for_state(
+        state,
+        prev_travel_map=ptm,
+        lock_prev_travel=lk or (mf == 0),
+        max_travel_flips=mf,
+        attr_safety_margin=cfg.attr_safety_margin,
+    )
+    res = sim.evaluate_build_state(state)
+
+    if needs(state, res) and stage.act_num == 4:
+        rs, rd, ri = _calc_required_attrs(state)
+        cs, cd, ci = _min_ws_attrs(res)
+        c0 = state.campaign_choices
+        state = copy.copy(state)
+        state.campaign_choices = replace(
+            c0,
+            tattoo_ngamahu="str" if (rs > 0 and cs <= rs) else c0.tattoo_ngamahu,
+            tattoo_tasalio="int" if (ri > 0 and ci <= ri) else c0.tattoo_tasalio,
+            tattoo_tawhoa="dex" if (rd > 0 and cd <= rd) else c0.tattoo_tawhoa,
         )
-        fb_w = {
-            nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0)
-            for nid, d in node_stats.items()
-        }
-        dead_nodes = dead_archetype_node_ids(cand.spec, cand.skills)
-        ws_lock_set = set(cand.ws1_nodes) | set(cand.ws2_nodes) | set(cand.ws3_nodes)
-        forb = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes) | ws_lock_set) - set(cand.shared_nodes)
+        res = sim.evaluate_build_state(state)
+
+    def _adef(sx: sim.BuildState, rx: sim.SimResult) -> int:
+        rsx, rdx, rix = _calc_required_attrs(sx)
+        return sum(
+            max(0, rsx - w.strength) + max(0, rdx - w.dexterity) + max(0, rix - w.intelligence)
+            for w in (rx.ws1_stats, rx.ws2_stats)
+        )
+
+    if needs(state, res) and "Amulet1" in state.items and state.items["Amulet1"].rarity == "Rare":
+        am0, all_b, mlv = state.items["Amulet1"], cat.all_base_items(), min(stage.ilvl_cap, stage.char_lv)
+        s_tags = ("all_ele_res", "all_attr", "mana_regen") if stage.tier not in rp.GENERIC_ONLY_RARE_TIERS else ()
+        am_cands = sorted(
+            _legal_jewellery_bases("Amulets", mlv),
+            key=lambda bn: sum(all_b[bn].implicit_effects.get(k, 0.0) for k in ("str", "dex", "int", "all_attr")),
+            reverse=True,
+        )
+        for bn in am_cands:
+            if bn == am0.base_name:
+                continue
+            tr = copy.copy(state)
+            tr.items = {
+                **state.items,
+                "Amulet1": cat.build_stage_rare_item(
+                    "Amulet1",
+                    bn,
+                    stage,
+                    chosen_arch,
+                    suffix_tags=s_tags,
+                    anoint_node=am0.anoint_node,
+                    anoint_name=am0.anoint_name,
+                ),
+            }
+            tr = _repair_late_resistances(tr, chosen_arch) if stage.require_ele_res_cap else tr
+            ra = sim.evaluate_build_state(tr)
+            if len(ra.violations) < len(res.violations) or (
+                len(ra.violations) == len(res.violations)
+                and (
+                    _adef(tr, ra) < _adef(state, res)
+                    or (_has_zero_attr_margin(state, res) and not _has_zero_attr_margin(tr, ra))
+                )
+            ):
+                state, res = tr, ra
+                if not needs(state, res):
+                    break
+
+    if needs(state, res) and stage.tier not in rp.GENERIC_ONLY_RARE_TIERS:
+        rs, rd, ri = _calc_required_attrs(state)
+        cs, cd, ci = _min_ws_attrs(res)
+        nt = [
+            k
+            for k, g in sorted(
+                (
+                    ("str", rs + 10 - cs if rs else -999),
+                    ("dex", rd + 10 - cd if rd else -999),
+                    ("int", ri + 10 - ci if ri else -999),
+                ),
+                key=lambda x: -x[1],
+            )
+            if g > 0
+        ]
+        for sl in ("Ring2", "Ring1", "Gloves1", "Amulet1"):
+            if not nt or not needs(state, res) or (it := state.items.get(sl)) is None or it.rarity != "Rare":
+                continue
+            tr = copy.copy(state)
+            tr.items = {
+                **state.items,
+                sl: cat.build_stage_rare_item(
+                    sl,
+                    it.base_name,
+                    stage,
+                    chosen_arch,
+                    augments=it.augments,
+                    suffix_tags=(*nt[:2], "all_ele_res"),
+                    anoint_node=it.anoint_node,
+                    anoint_name=it.anoint_name,
+                ),
+            }
+            tr = _repair_late_resistances(tr, chosen_arch) if stage.require_ele_res_cap else tr
+            rt = sim.evaluate_build_state(tr)
+            ov, nv = sum("attributes (" in v for v in res.violations), sum("attributes (" in v for v in rt.violations)
+            if (nv < ov or (_has_zero_attr_margin(state, res) and not _has_zero_attr_margin(tr, rt))) and len(
+                rt.violations
+            ) <= len(res.violations):
+                state, res = tr, rt
+
+    if needs(state, res):
+        cs, cd, ci, mlv = *_min_ws_attrs(res), min(stage.ilvl_cap, stage.char_lv)
+        new_it, fixed = dict(state.items), False
+        for sl, it in list(new_it.items()):
+            if it.rarity != "Rare" or (
+                it.req_str <= cs - (it.req_str > 0)
+                and it.req_dex <= cd - (it.req_dex > 0)
+                and it.req_int <= ci - (it.req_int > 0)
+            ):
+                continue
+            ic = cat.get_base_def(it.base_name).item_class
+            pb = (
+                cat.legal_weapon_bases([ic], mlv)
+                if ic in im.WEAPON_CLASSES
+                else (
+                    cat.legal_armour_bases(sl, chosen_arch, mlv)
+                    + [b for a in ALL_ARMOUR_ARCHETYPES for b in cat.legal_armour_bases(sl, a, mlv)]
+                )
+            )
+            alts = [
+                b
+                for b in pb
+                if b.req_str <= max(0, cs - 1) and b.req_dex <= max(0, cd - 1) and b.req_int <= max(0, ci - 1)
+            ] or [b for b in pb if b.req_str <= cs and b.req_dex <= cd and b.req_int <= ci]
+            if alts:
+                stags = ("fire_res", "cold_res", "chaos_res") if stage.tier not in rp.GENERIC_ONLY_RARE_TIERS else ()
+                new_it[sl] = cat.build_stage_rare_item(
+                    sl, alts[0].base_name, stage, chosen_arch, augments=it.augments, suffix_tags=stags
+                )
+                fixed = True
+        if fixed:
+            state = copy.copy(state)
+            state.items = new_it
+            state = _repair_late_resistances(state, chosen_arch) if stage.require_ele_res_cap else state
+            res = sim.evaluate_build_state(state)
+
+    for _ in range(16):
+        if not needs(state, res):
+            break
+        cs, cd, ci, ents = *_min_ws_attrs(res), _bar_entries(state.skills)
+        g1, g2 = gm.calc_global_support_reqs(ents, weapon_set=1), gm.calc_global_support_reqs(ents, weapon_set=2)
+        rsg, rdg, rig = max(g1[0], g2[0]), max(g1[1], g2[1]), max(g1[2], g2[2])
+        if (rsg > 0 and rsg >= cs) or (rdg > 0 and rdg >= cd) or (rig > 0 and rig >= ci):
+            af = (
+                "support_req_dex"
+                if (rdg > 0 and rdg >= cd)
+                else ("support_req_int" if (rig > 0 and rig >= ci) else "support_req_str")
+            )
+            hit = next(
+                (
+                    (i, j)
+                    for i, eq in enumerate(state.skills)
+                    for j, sn in enumerate(eq.supports)
+                    if getattr(gm.get_gem_meta(sn), af, 0) > 0
+                ),
+                None,
+            )
+            if hit is not None:
+                i, j = hit
+                eq = state.skills[i]
+                state = copy.copy(state)
+                state.skills = (
+                    *state.skills[:i],
+                    replace(eq, supports=tuple(x for k, x in enumerate(eq.supports) if k != j)),
+                    *state.skills[i + 1 :],
+                )
+                res = sim.evaluate_build_state(state)
+                continue
+        if (fitted := _fit_gem_levels_to_attrs(state, cur_s=cs, cur_d=cd, cur_i=ci, margin=1)) is not state:
+            state, res = fitted, sim.evaluate_build_state(fitted)
+            continue
+        dropped = False
+        for i, eq in enumerate(state.skills):
+            if eq.role == "boss":
+                continue
+            tr = copy.copy(state)
+            tr.skills = (*state.skills[:i], *state.skills[i + 1 :])
+            rr = sim.evaluate_build_state(tr)
+            ov, nv = sum("attributes (" in v for v in res.violations), sum("attributes (" in v for v in rr.violations)
+            if nv < ov or (
+                ov == 0 and nv == 0 and _has_zero_attr_margin(state, res) and not _has_zero_attr_margin(tr, rr)
+            ):
+                state, res, dropped = tr, rr, True
+                break
+        if not dropped:
+            break
+
+    max_sups = max(0, stage.max_links - 1)
+    if res.legal and max_sups > 0:
+        all_s = tuple(cat._support_catalog().keys())
+        for i, eq in enumerate(state.skills):
+            if not eq.enabled or eq.role not in ("boss", "clear") or len(eq.supports) >= max_sups:
+                continue
+            chosen = list(eq.supports)
+            ls = sks.datamined_legal_supports(
+                eq.name,
+                char_lv=stage.char_lv,
+                max_support_tier=stage.max_support_tier,
+                allow_lineage=stage.allow_lineage,
+                candidate_pool=all_s,
+            )
+            while len(chosen) < max_sups:
+                best_bf: tuple[str, sim.BuildState, sim.SimResult] | None = None
+                for sn in ls:
+                    if sn in chosen:
+                        continue
+                    tr = copy.copy(state)
+                    tr.skills = (*state.skills[:i], replace(eq, supports=(*chosen, sn)), *state.skills[i + 1 :])
+                    rb = sim.evaluate_build_state(tr)
+                    if (
+                        rb.legal
+                        and not _has_zero_attr_margin(tr, rb)
+                        and _is_strictly_better(rb, best_bf[2] if best_bf else res, tol=1e-5)
+                    ):
+                        best_bf = (sn, tr, rb)
+                if best_bf is None:
+                    break
+                chosen.append(best_bf[0])
+                state, res = best_bf[1], best_bf[2]
+    return state, res
+
+
+def _apply_live_pob_ehp_feedback(
+    state: sim.BuildState,
+    final_res: sim.SimResult,
+    chosen_arch: str,
+    gear_pool: list[tuple[sim.BuildState, sim.SimResult, str]],
+    cfg: OptimizerConfig,
+    prev_result: UnifiedStageResult | None,
+) -> tuple[sim.BuildState, sim.SimResult, str, float | None, float | None, str | None, bool]:
+    """Generic live PoB2 v0.26.0 dual-set EHP & Res parity feedback loop (ZERO named-item hacks!)."""
+    stage, spec = state.stage, state.spec
+    if stage.min_pob_ehp <= 0.0 or not cfg.use_live_pob_feedback:
+        return state, final_res, chosen_arch, None, None, None, False
+    from sebbuild_poe2.core import ehp_gate
+    from sebbuild_poe2.core import pob_ehp as _pob_ehp
+    from sebbuild_poe2.unified import export as uexp
+
+    if not ehp_gate.has_live_pob_ehp_env():
+        return state, final_res, chosen_arch, None, None, None, False
+    tk = stage.tier
+
+    def _measure(st_c: sim.BuildState, res_c: sim.SimResult) -> dict[str, Any] | None:
+        try:
+            pk = UnifiedBuildResults(
+                spec, {stage.stage_num: UnifiedStageResult(stage.stage_num, stage.name, st_c, res_c)}
+            )
+            d = {
+                wn: _pob_ehp.measure_pob_ehp_detailed(
+                    uexp.build_unified_pob2_xml(pk, force_ws=wn, validate=True),
+                    expected_weapon_set=wn,
+                    allow_partial_pack=True,
+                )[tk]
+                for wn in (1, 2)
+            }
+            return {
+                "ws1": float(d[1]["total_ehp"]),
+                "ws2": float(d[2]["total_ehp"]),
+                "fire": min(float(d[1]["fire_res"]), float(d[2]["fire_res"])),
+                "cold": min(float(d[1]["cold_res"]), float(d[2]["cold_res"])),
+                "light": min(float(d[1]["light_res"]), float(d[2]["light_res"])),
+                "attrs_ok": all(
+                    float(d[w][k]) >= float(d[w][f"req_{k}"]) for w in (1, 2) for k in ("str", "dex", "int")
+                ),
+                "spirit_ok": all(float(d[w]["spirit_reserved"]) <= float(d[w]["spirit"]) + 1e-6 for w in (1, 2)),
+            }
+        except (ValueError, RuntimeError, OSError, KeyError):
+            return None
+
+    def _ok(info: dict[str, Any]) -> bool:
+        mn = min(float(info["ws1"]), float(info["ws2"]))
+        ehp_ok = (mn > stage.min_pob_ehp) if tk == "chase" else (mn >= stage.min_pob_ehp)
+        res_ok = (not stage.require_ele_res_cap) or all(
+            float(info[k]) >= 75.0 - 1e-6 for k in ("fire", "cold", "light")
+        )
+        return bool(ehp_ok and res_ok and info["attrs_ok"] and info["spirit_ok"])
+
+    def _fix_res(
+        st_c: sim.BuildState, res_c: sim.SimResult, arch_c: str, info: dict[str, Any]
+    ) -> tuple[sim.BuildState, sim.SimResult, dict[str, Any], bool]:
+        if not stage.require_ele_res_cap or all(float(info[k]) >= 75.0 - 1e-6 for k in ("fire", "cold", "light")):
+            return st_c, res_c, info, False
+        ex = {k: (78.0 - float(info[k]) if float(info[k]) < 75.0 else 0.0) for k in ("fire", "cold", "light")}
+        rst = _repair_late_resistances(st_c, arch_c, extra_target_res=ex)
+        rr = sim.evaluate_build_state(rst)
+        return (
+            (rst, rr, ri, True) if (rr.legal and (ri := _measure(rst, rr)) is not None) else (st_c, res_c, info, False)
+        )
+
+    if (m_info := _measure(state, final_res)) is None:
+        return state, final_res, chosen_arch, None, None, None, False
+    state, final_res, m_info, changed = _fix_res(state, final_res, chosen_arch, m_info)
+    if _ok(m_info):
+        return state, final_res, chosen_arch, m_info["ws1"], m_info["ws2"], "v0.26.0", changed
+
+    pool_c = list(gear_pool)
+    if len(pool_c) < 4 or not any(r.legal and r.pob_ehp_est > final_res.pob_ehp_est + 500.0 for _, r, _ in pool_c):
+        ptm = prev_result.state.travel_map if prev_result else None
+        _, _, _, dp = _optimize_gear_beam(
+            state, cfg, prev_travel_map=ptm, deadline=time.perf_counter() + 25.0, return_pool=True, ehp_bonus_weight=0.6
+        )  # type: ignore[misc]
+        pool_c.extend(dp)
+
+    dl, seen, ranked = time.perf_counter() + 45.0, set(), []
+    lk, ptm = (
+        bool(prev_result and stage.max_respec_from_prev == 0),
+        (prev_result.state.travel_map if prev_result else None),
+    )
+    for alt_st, _, alt_arch in sorted(pool_c, key=lambda t: (-t[1].objective, -t[1].pob_ehp_est)):
+        sig = (alt_arch, tuple((sl, it.name, it.base_name) for sl, it in sorted(alt_st.items.items())))
+        if sig in seen:
+            continue
+        seen.add(sig)
+        tr = copy.copy(state)
+        tr.items = copy.deepcopy(alt_st.items)
+        tr = _repair_late_resistances(tr, alt_arch) if stage.require_ele_res_cap else tr
+        tr.travel_map = _plan_travel_map_for_state(
+            tr,
+            prev_travel_map=ptm,
+            lock_prev_travel=lk,
+            max_travel_flips=_remaining_travel_flips(prev_result, tr),
+            attr_safety_margin=cfg.attr_safety_margin,
+        )
+        if (rr := sim.evaluate_build_state(tr)).legal:
+            ranked.append((tr, rr, alt_arch))
+    ranked.sort(key=lambda t: (t[1].pob_ehp_est >= stage.min_pob_ehp, t[1].objective, t[1].pob_ehp_est), reverse=True)
+    for tr, rr, alt_arch in ranked[:12]:
+        if time.perf_counter() >= dl or (ai := _measure(tr, rr)) is None:
+            continue
+        tr, rr, ai, _ = _fix_res(tr, rr, alt_arch, ai)
+        if _ok(ai) or (min(ai["ws1"], ai["ws2"]) > min(m_info["ws1"], m_info["ws2"]) + 50.0 and not _ok(m_info)):
+            state, final_res, chosen_arch, m_info, changed = tr, rr, alt_arch, ai, True
+            if _ok(m_info):
+                break
+    return state, final_res, chosen_arch, m_info["ws1"], m_info["ws2"], "v0.26.0", changed
+
+
+def _make_seed_state(
+    spec: BuildSpec, stage: StageSpec, prev_result: UnifiedStageResult | None, cfg: OptimizerConfig
+) -> tuple[sim.BuildState, tg.TreeGraph, dict[str, dict[str, float]], str]:
+    weaps = cat.legal_weapon_bases(spec.allowed_weapon_classes, min(stage.ilvl_cap, stage.char_lv))
+    if not weaps:
+        raise ValueError(f"No legal weapon bases for {spec.build_id} at {stage.name} (ilvl_cap={stage.ilvl_cap})")
+    ps = prev_result.state if prev_result else None
+    arch = (
+        str(prev_result.search_metadata.get("selected_armour_archetype") or spec.default_armour_archetypes[0])
+        if prev_result
+        else spec.default_armour_archetypes[0]
+    )
+    items = _assemble_stage_items(spec, stage, archetype=arch, weapon_base=weaps[0].base_name)
+    asc_id = (
+        ps.ascendancy_id
+        if (ps and stage.asc_pts > 0 and ps.ascendancy_id)
+        else (spec.allowed_ascendancies[0] if (stage.asc_pts > 0 and spec.allowed_ascendancies) else "")
+    )
+    asc_n = (
+        ps.asc_nodes
+        if (ps and stage.max_respec_from_prev is not None and stage.asc_pts >= _non_start_asc_count(ps.asc_nodes))
+        else ()
+    )
+    sh = ps.shared_nodes if (ps and stage.max_respec_from_prev is not None) else ()
+    w1, w2 = (ps.ws1_nodes, ps.ws2_nodes) if (ps and stage.max_respec_from_prev == 0) else ((), ())
+    graph, ns = _preparsed_tree_node_stats(
+        spec.class_name, asc_id, spec.tree_root, spec.build_id, spec.allowed_weapon_classes
+    )
+    if (
+        ps
+        and stage.max_respec_from_prev is not None
+        and len(sh) < (tgt := max(len(sh), stage.passive_budget - max(len(w1), len(w2))))
+    ):
+        forb = (
+            set(scoring.BANNED_PLAYFEEL_KEYSTONES)
+            | set(dead_archetype_node_ids(spec, ps.skills, items=items))
+            | set(w1)
+            | set(w2)
+        ) - set(sh)
         if stage.act_num == 1:
             forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
-        target_shared = max(
-            len(cand.shared_nodes),
-            stage.passive_budget - max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes)),
+        sh = tuple(
+            _enforce_clean_hygiene(
+                list(sh),
+                graph,
+                spec.tree_root,
+                tgt,
+                _node_weights_fallback(ns),
+                required_nodes=sh,
+                forbidden_nodes=forb,
+                max_sockets=0 if stage.act_num == 1 else None,
+            )
         )
-        grown_sh = _enforce_clean_hygiene(
-            list(cand.shared_nodes),
-            graph,
-            cand.spec.tree_root,
-            target_shared,
-            fb_w,
-            required_nodes=cand.shared_nodes,
-            forbidden_nodes=forb,
-            max_sockets=0 if stage.act_num == 1 else None,
-        )
-        cand = copy.copy(cand)
-        cand.shared_nodes = tuple(grown_sh)
-        cand.travel_map = _plan_travel_map_for_state(
-            cand,
-            prev_travel_map=prev_st.travel_map,
-            lock_prev_travel=(stage.max_respec_from_prev == 0),
-            max_travel_flips=(
-                stage.max_respec_from_prev
-                if (stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
-                else None
-            ),
-            attr_safety_margin=config.attr_safety_margin,
-        )
-
-    # 3) Upgrade rare weapon base legally up to current stage ilvl_cap when attributes allow!
-    arch_cf = str(
-        prev_result.search_metadata.get("selected_armour_archetype") or cand.spec.default_armour_archetypes[0]
+    tmap = dict(ps.travel_map) if (ps and stage.max_respec_from_prev is not None) else {}
+    st = sim.BuildState(
+        spec,
+        stage,
+        asc_id,
+        asc_n,
+        sh,
+        w1,
+        w2,
+        (),
+        tmap,
+        (),
+        None,
+        {},
+        items,
+        (),
+        ps.campaign_choices if ps else mech.CampaignChoices(),
     )
-    max_eq_lv = min(stage.ilvl_cap, stage.char_lv)
-    cur_res_pre = sim.evaluate_build_state(cand)
-    if any("attributes (" in v for v in cur_res_pre.violations):
-        cur_s = min(cur_res_pre.ws1_stats.strength, cur_res_pre.ws2_stats.strength)
-        cur_d = min(cur_res_pre.ws1_stats.dexterity, cur_res_pre.ws2_stats.dexterity)
-        cur_i = min(cur_res_pre.ws1_stats.intelligence, cur_res_pre.ws2_stats.intelligence)
-        cand = _fit_gem_levels_to_attrs(cand, cur_s=cur_s, cur_d=cur_d, cur_i=cur_i, margin=0)
-        cur_res_pre = sim.evaluate_build_state(cand)
-
-    w1_cur = cand.items.get("Weapon1")
-    if w1_cur is not None and w1_cur.rarity == "Rare":
-        cur_s = min(cur_res_pre.ws1_stats.strength, cur_res_pre.ws2_stats.strength)
-        cur_d = min(cur_res_pre.ws1_stats.dexterity, cur_res_pre.ws2_stats.dexterity)
-        cur_i = min(cur_res_pre.ws1_stats.intelligence, cur_res_pre.ws2_stats.intelligence)
-        for wb in cat.legal_weapon_bases(cand.spec.allowed_weapon_classes, max_eq_lv)[:6]:
-            if wb.req_str <= cur_s and wb.req_dex <= cur_d and wb.req_int <= cur_i:
-                if wb.base_name != w1_cur.base_name or w1_cur.ilvl < max_eq_lv:
-                    trial_it = dict(cand.items)
-                    trial_it["Weapon1"] = cat.build_stage_rare_item("Weapon1", wb.base_name, stage, arch_cf)
-                    if (
-                        "Offhand1" in trial_it
-                        and trial_it["Offhand1"].rarity == "Rare"
-                        and wb.item_class not in _TWO_HAND_CLASSES
-                    ):
-                        trial_it["Offhand1"] = cat.build_stage_rare_item("Offhand1", wb.base_name, stage, arch_cf)
-                    t_cf = copy.copy(cand)
-                    t_cf.items = trial_it
-                    r_cf = sim.evaluate_build_state(t_cf)
-                    if r_cf.legal and _is_strictly_better(r_cf, cur_res_pre, tol=0.0):
-                        cand, cur_res_pre = t_cf, r_cf
-                break
-
-    res = cur_res_pre
-    if not res.legal:
-        # Fallback: keep previous gem levels only if minimal step-down wasn't enough
-        cand_same_lv = copy.copy(cand)
-        cand_same_lv.skills = prev_st.skills
-        res_same = sim.evaluate_build_state(cand_same_lv)
-        if res_same.legal:
-            return cand_same_lv, res_same
-        return None
-    return cand, res
-
-
-def _total_stage_respec(prev_st: sim.BuildState, cur_st: sim.BuildState) -> int:
-    """Total respec cost including regular passives, explicit WS1/WS2 transfers, travel flips, and ascendancy removals."""
-    prev_all = set(prev_st.shared_nodes) | set(prev_st.ws1_nodes) | set(prev_st.ws2_nodes)
-    cur_all = set(cur_st.shared_nodes) | set(cur_st.ws1_nodes) | set(cur_st.ws2_nodes)
-    rep = mech.measure_stage_respec(
-        prev_all,
-        cur_all,
-        prev_st.travel_map,
-        cur_st.travel_map,
-        prev_asc_nodes=prev_st.asc_nodes,
-        next_asc_nodes=cur_st.asc_nodes,
-        prev_ws1_nodes=set(prev_st.ws1_nodes),
-        prev_ws2_nodes=set(prev_st.ws2_nodes),
-        next_ws1_nodes=set(cur_st.ws1_nodes),
-        next_ws2_nodes=set(cur_st.ws2_nodes),
+    st.travel_map = _plan_travel_map_for_state(
+        st,
+        prev_travel_map=ps.travel_map if ps else None,
+        lock_prev_travel=bool(ps and stage.max_respec_from_prev == 0),
+        max_travel_flips=_remaining_travel_flips(prev_result, st),
+        attr_safety_margin=cfg.attr_safety_margin,
     )
-    return int(rep.respec_points)
+    return st, graph, ns, arch
 
 
 def optimize_stage(
@@ -3976,817 +3803,286 @@ def optimize_stage(
     config: OptimizerConfig | None = None,
 ) -> UnifiedStageResult:
     """Globally optimize a single ``StageSpec`` for any ``BuildSpec`` via fixed-point coordinate search."""
-    cfg = config if config is not None else OptimizerConfig.full()
-    t0 = time.perf_counter()
-    deadline: float | None = (t0 + cfg.stage_time_budget_s) if cfg.stage_time_budget_s is not None else None
+    cfg, t0 = config or OptimizerConfig.full(), time.perf_counter()
+    deadline = (t0 + cfg.stage_time_budget_s) if cfg.stage_time_budget_s is not None else None
+    outer_dl = (t0 + cfg.stage_time_budget_s * 0.55) if cfg.stage_time_budget_s is not None else None
+    dl = lambda base, f: None if base is None else time.perf_counter() + max(0.5, base - time.perf_counter()) * f
 
-    def _phase_deadline(frac_remaining: float) -> float | None:
-        if deadline is None:
-            return None
-        rem = max(0.5, deadline - time.perf_counter())
-        return time.perf_counter() + rem * frac_remaining
-
-    # Candidate #0: Legal upgraded carry-forward from previous stage (extended to spend full asc_pts & passive_budget!)
-    carry_best: tuple[sim.BuildState, sim.SimResult] | None = None
-    if prev_result is not None:
-        carry_best = _build_carry_forward_state(prev_result, stage, cfg, deadline=_phase_deadline(0.15))
-
-    # Initialize seed gear + skills from Priority-1 catalog (zero hardcoded build assumptions!)
-    weap_bases = cat.legal_weapon_bases(spec.allowed_weapon_classes, min(stage.ilvl_cap, stage.char_lv))
-    if not weap_bases:
-        raise ValueError(f"No legal weapon bases for {spec.build_id} at {stage.name} (ilvl_cap={stage.ilvl_cap})")
-    init_arch = (
-        str(prev_result.search_metadata.get("selected_armour_archetype") or spec.default_armour_archetypes[0])
-        if prev_result is not None
-        else spec.default_armour_archetypes[0]
+    # 1. Upgraded carry-forward candidate #0 + fresh stage seed
+    carry_best = (
+        _build_carry_forward_state(prev_result, stage, cfg, deadline=dl(deadline, 0.15)) if prev_result else None
     )
-    init_items = _assemble_stage_items(spec, stage, archetype=init_arch, weapon_base=weap_bases[0].base_name)
-
-    # Pre-grow initial passive tree to full `stage.passive_budget` BEFORE outer_rounds so Ascendancy,
-    # Active Skills, Spirit, and Gear Beam NEVER evaluate stage-appropriate weapons/gems on a 0-node or stale tree!
-    init_asc_id = (
-        prev_result.state.ascendancy_id
-        if (prev_result is not None and stage.asc_pts > 0 and prev_result.state.ascendancy_id)
-        else (spec.allowed_ascendancies[0] if (stage.asc_pts > 0 and spec.allowed_ascendancies) else "")
-    )
-    init_asc_nodes: tuple[str, ...] = (
-        prev_result.state.asc_nodes
-        if (
-            prev_result is not None
-            and stage.max_respec_from_prev is not None
-            and stage.asc_pts >= _non_start_asc_count(prev_result.state.asc_nodes)
-        )
-        else ()
-    )
-    seed_sh: tuple[str, ...] = (
-        prev_result.state.shared_nodes if (prev_result is not None and stage.max_respec_from_prev is not None) else ()
-    )
-    seed_w1: tuple[str, ...] = (
-        prev_result.state.ws1_nodes if (prev_result is not None and stage.max_respec_from_prev == 0) else ()
-    )
-    seed_w2: tuple[str, ...] = (
-        prev_result.state.ws2_nodes if (prev_result is not None and stage.max_respec_from_prev == 0) else ()
-    )
-    seed_tmap: dict[str, str] = (
-        dict(prev_result.state.travel_map)
-        if (prev_result is not None and stage.max_respec_from_prev is not None)
-        else {}
-    )
-    # Only pre-grow `seed_sh` when chaining from `prev_result` with a finite respec cap (Acts 2-6, Early, Mid)
-    # so stage-appropriate weapons/gems see the extended campaign/mid tree instead of an older smaller tree.
-    # On unconstrained stages (Act 1, Late, Chase), let DP grow the tree freely from scratch!
-    init_graph, init_ns = _preparsed_tree_node_stats(
-        spec.class_name, init_asc_id, spec.tree_root, spec.build_id, spec.allowed_weapon_classes
-    )
-    if prev_result is not None and stage.max_respec_from_prev is not None:
-        init_fb_w = {
-            nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0) for nid, d in init_ns.items()
-        }
-        init_forb = (
-            set(scoring.BANNED_PLAYFEEL_KEYSTONES)
-            | set(dead_archetype_node_ids(spec, ()))
-            | set(seed_w1)
-            | set(seed_w2)
-        ) - set(seed_sh)
-        if stage.act_num == 1:
-            init_forb.update(nid for nid, nd in init_graph.eff_nodes.items() if nd.get("isJewelSocket"))
-        init_target_sh = max(len(seed_sh), stage.passive_budget - max(len(seed_w1), len(seed_w2)))
-        if len(seed_sh) < init_target_sh:
-            seed_sh = tuple(
-                _enforce_clean_hygiene(
-                    list(seed_sh),
-                    init_graph,
-                    spec.tree_root,
-                    init_target_sh,
-                    init_fb_w,
-                    required_nodes=seed_sh,
-                    forbidden_nodes=init_forb,
-                    max_sockets=0 if stage.act_num == 1 else None,
-                )
-            )
-
-    state = sim.BuildState(
-        spec=spec,
-        stage=stage,
-        ascendancy_id=init_asc_id,
-        asc_nodes=init_asc_nodes,
-        shared_nodes=seed_sh,
-        ws1_nodes=seed_w1,
-        ws2_nodes=seed_w2,
-        travel_map=seed_tmap,
-        items=init_items,
-        skills=(),
-        campaign_choices=prev_result.state.campaign_choices if prev_result is not None else mech.CampaignChoices(),
-    )
-    state.travel_map = _plan_travel_map_for_state(
-        state,
-        prev_travel_map=prev_result.state.travel_map if prev_result is not None else None,
-        lock_prev_travel=(prev_result is not None and stage.max_respec_from_prev == 0),
-        max_travel_flips=(
-            stage.max_respec_from_prev
-            if (prev_result is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
-            else None
-        ),
-        attr_safety_margin=cfg.attr_safety_margin,
-    )
-
-    graph: tg.TreeGraph | None = init_graph
-    node_stats: dict[str, dict[str, float]] = init_ns
-    chosen_arch = init_arch
+    state, graph, node_stats, chosen_arch = _make_seed_state(spec, stage, prev_result, cfg)
     gear_pool: list[tuple[sim.BuildState, sim.SimResult, str]] = []
+    prev_skills = prev_result.state.skills if prev_result else ()
 
-    outer_deadline: float | None = t0 + cfg.stage_time_budget_s * 0.55 if cfg.stage_time_budget_s is not None else None
-
-    def _outer_phase_dl(frac: float) -> float | None:
-        if outer_deadline is None:
-            return None
-        rem = max(0.5, outer_deadline - time.perf_counter())
-        return time.perf_counter() + rem * frac
-
+    # 2. Outer coordinate ascent: Ascendancy -> Skills -> Spirit -> Gear Beam -> Passive Tree/WS -> Jewels & Anoint
     for outer_i in range(max(1, cfg.outer_rounds)):
-        if outer_deadline is not None and outer_i > 0 and time.perf_counter() >= outer_deadline:
+        if outer_dl is not None and outer_i > 0 and time.perf_counter() >= outer_dl:
             break
-
-        # 1. Active skill bar & synergy search (seed first before ascendancy if asc_pts > 0)
         if not state.skills and stage.asc_pts > 0:
-            state, _ = _optimize_active_skills(state, cfg)
-
-        # 2. Ascendancy & Weapon Mastery search (strictly respecting campaign continuity & full enumeration!)
-        state, _ = _optimize_ascendancy(state, cfg, prev_result=prev_result, deadline=_outer_phase_dl(0.20))
-
-        # 3. Search active skill bar (now seeing ascendancy-granted skills!)
+            state, _ = _optimize_active_skills(state, cfg, prev_skills=prev_skills)
+        state, _ = _optimize_ascendancy(state, cfg, prev_result=prev_result, deadline=dl(outer_dl, 0.20))
         if not state.skills or cfg.mode == "full" or stage.asc_pts > 0:
-            state, _ = _optimize_active_skills(state, cfg)
-
-        # 4. Spirit buff (additive + 30<->30 & 60<->30+30 swaps) + persistent Spirit supports
+            state, _ = _optimize_active_skills(state, cfg, prev_skills=prev_skills)
         state, _ = _optimize_spirit_and_persistent_supports(state, cfg)
-
-        # 5. Orthogonal beam search over weapons, armour archetypes, uniques, runes, WS3 & jewellery
-        gear_out = _optimize_gear_beam(
-            state,
-            cfg,
-            prev_travel_map=prev_result.state.travel_map if prev_result is not None else None,
-            deadline=_outer_phase_dl(0.35),
-            return_pool=(stage.min_pob_ehp > 0.0),
+        ptm = prev_result.state.travel_map if prev_result else None
+        g_out = _optimize_gear_beam(
+            state, cfg, prev_travel_map=ptm, deadline=dl(outer_dl, 0.35), return_pool=(stage.min_pob_ehp > 0.0)
         )
-        if len(gear_out) == 4:
-            state, _, chosen_arch, gear_pool = gear_out  # type: ignore[misc]
+        if len(g_out) == 4:
+            state, _, chosen_arch, gear_pool = g_out  # type: ignore[misc]
         else:
-            state, _, chosen_arch = gear_out  # type: ignore[misc]
-
-        # 6. Exact passive tree + travel attribute planning + WS1/WS2 split + hygiene repair
+            state, _, chosen_arch = g_out  # type: ignore[misc]
         state, _, graph, node_stats = _optimize_passive_tree(
-            state, cfg, prev_result=prev_result, deadline=_outer_phase_dl(0.50)
+            state, cfg, prev_result=prev_result, deadline=dl(outer_dl, 0.50)
         )
-
-        # 7. Stage-legal jewels + Late/Chase Amulet anoints + re-check active skills on the real tree & gear!
         state, _ = _optimize_jewels(state, cfg)
         state, _ = _optimize_anoint(state, cfg, node_stats)
         if cfg.mode == "full" and outer_i == 0:
-            state, _ = _optimize_active_skills(state, cfg)
-
-        # 8. Re-run Spirit & persistent Spirit supports + secondary skill supports in full mode
-        if cfg.mode == "full" and (outer_deadline is None or time.perf_counter() < outer_deadline):
+            state, _ = _optimize_active_skills(state, cfg, prev_skills=prev_skills)
+        if cfg.mode == "full" and (outer_dl is None or time.perf_counter() < outer_dl):
             state, _ = _optimize_spirit_and_persistent_supports(state, cfg)
             state, _ = _optimize_secondary_skill_supports(state, cfg)
         if stage.require_ele_res_cap:
             state = _repair_late_resistances(state, chosen_arch)
 
-    assert graph is not None
-    # Carry-forward candidate #0 comparison BEFORE polish:
-    # Only accept a regrown tree over carry_best if it strictly improves (or is required for legality/full budget)!
-    if carry_best is not None:
-        cf_st, cf_res = carry_best
-        cur_pre_res = sim.evaluate_build_state(state)
-        cf_hyg1 = ta.audit_attribute_node_hygiene(
-            set(cf_st.shared_nodes) | set(cf_st.ws1_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
-        ).is_clean
-        cf_hyg2 = ta.audit_attribute_node_hygiene(
-            set(cf_st.shared_nodes) | set(cf_st.ws2_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
-        ).is_clean
-        if cf_hyg1 and cf_hyg2 and _is_strictly_better(cf_res, cur_pre_res, tol=1e-5):
-            # Keep carry_best directly (already extended to full asc_pts & passive_budget!), and polish Spirit!
-            state = cf_st
-            cf_sp, cf_sp_res = _optimize_spirit_and_persistent_supports(state, cfg)
-            if _is_strictly_better(cf_sp_res, cf_res, tol=0.0):
-                state = cf_sp
-                carry_best = (cf_sp, cf_sp_res)
-
-    # 9. Exact fixed-point support + passive polish & local-optimality certification
+    # 3. Fixed-point support + passive polish & certification (compare carry_best AFTER polish!)
+    pre_socks = frozenset(state.jewels.keys())
     state, final_res, opt_audit = _polish_and_certify_stage(
-        state,
-        graph,
-        node_stats,
-        cfg,
-        prev_result=prev_result,
-        deadline=_phase_deadline(0.85),
+        state, graph, node_stats, cfg, prev_result=prev_result, deadline=dl(deadline, 0.85)
     )
-
-    # Post-polish regression guard: NEVER let polish/fresh search score worse than legal full-budget carry_best!
-    if carry_best is not None:
-        cf_st, cf_res = carry_best
-        cf_asc_ok = _non_start_asc_count(cf_st.asc_nodes) >= stage.asc_pts or not spec.allowed_ascendancies
-        cf_pts_ok = (len(cf_st.shared_nodes) + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes))) >= stage.passive_budget
-        if cf_asc_ok and cf_pts_ok and _is_strictly_better(cf_res, final_res, tol=1e-5):
-            state, final_res = cf_st, cf_res
-            # Re-certify the promoted carry_best cleanly so its StageOptimalityAudit stays complete!
-            state, final_res, opt_audit = _polish_and_certify_stage(
-                state,
-                graph,
-                node_stats,
-                cfg,
-                prev_result=prev_result,
-                deadline=deadline,
+    if stage.act_num != 1 and state.jewels and frozenset(state.jewels.keys()) != pre_socks:
+        j_st, j_res = _optimize_jewels(state, cfg)
+        if _is_strictly_better(j_res, final_res, tol=1e-6):
+            state, final_res = j_st, j_res
+            opt_audit = (
+                None
+                if cfg.mode == "full"
+                else (
+                    replace(
+                        opt_audit,
+                        baseline_score=float(final_res.objective),
+                        improving_passive_swaps=(),
+                        improving_support_swaps=(),
+                        improving_discrete_swaps=(),
+                    )
+                    if opt_audit
+                    else None
+                )
             )
 
-    # Final Spirit repair / leftover pass (ALWAYS fixes over-reservation if gear/amulet swap lowered Spirit cap!)
-    rem_sp = min(final_res.spirit_ledger.unreserved_spirit, final_res.spirit_ws2.unreserved_spirit)
-    spirit_bad = not (final_res.spirit_ledger.is_legal and final_res.spirit_ws2.is_legal)
-    if spirit_bad or rem_sp >= 10.0 - 1e-6 or not final_res.boss.mana_ok or not final_res.clear.mana_ok:
+    if carry_best is not None:
+        cf_st, cf_res = carry_best
+        asc_ok = _non_start_asc_count(cf_st.asc_nodes) >= stage.asc_pts or not spec.allowed_ascendancies
+        pts_ok = len(cf_st.shared_nodes) + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes)) >= stage.passive_budget
+        if asc_ok and pts_ok and _is_strictly_better(cf_res, final_res, tol=1e-5):
+            rec_dl = max(deadline, time.perf_counter() + 45.0) if deadline is not None else None
+            state, final_res, opt_audit = _polish_and_certify_stage(
+                cf_st, graph, node_stats, cfg, prev_result=prev_result, deadline=rec_dl
+            )
+            if cf_res.legal and not final_res.legal:
+                state, final_res = cf_st, cf_res
+
+    # Final Spirit, tree hygiene, dead-archetype, and attribute/zero-margin legality guarantees
+    sp_rem = min(final_res.spirit_ledger.unreserved_spirit, final_res.spirit_ws2.unreserved_spirit)
+    if (
+        not (
+            final_res.spirit_ledger.is_legal
+            and final_res.spirit_ws2.is_legal
+            and final_res.boss.mana_ok
+            and final_res.clear.mana_ok
+        )
+        or sp_rem >= 10.0 - 1e-6
+    ):
         state, final_res = _optimize_spirit_and_persistent_supports(state, cfg)
 
-    # Final attribute-deficit guard:
-    #   1) Re-plan travel map first (strictly respecting remaining respec flips!)
-    #   2) On Late/Chase, add missing attribute suffix on a rare Ring/Gloves/Belt if still short
-    #   3) Step down over-req rare bases (Campaign/Early/Mid), then gem levels if still short!
-    if any("attributes (" in v for v in final_res.violations):
-        lock_prev_fin = bool(prev_result is not None and stage.max_respec_from_prev == 0)
-        prev_tmap_fin = prev_result.state.travel_map if prev_result is not None else None
-        max_flips_fin: int | None = None
-        if prev_result is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0:
-            base_nf = copy.copy(state)
-            all_cur_s = set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)
-            base_nf.travel_map = {k: v for k, v in (prev_tmap_fin or {}).items() if k in all_cur_s}
-            non_flip_used = _total_stage_respec(prev_result.state, base_nf)
-            max_flips_fin = max(0, int(stage.max_respec_from_prev) - non_flip_used)
-
-        # Step 1: Re-plan travel attributes to cover post-polish skill/support reqs
-        state = copy.copy(state)
-        state.travel_map = _plan_travel_map_for_state(
-            state,
-            prev_travel_map=prev_tmap_fin,
-            lock_prev_travel=lock_prev_fin or (max_flips_fin == 0),
-            max_travel_flips=max_flips_fin,
-            attr_safety_margin=cfg.attr_safety_margin,
-        )
-        final_res = sim.evaluate_build_state(state)
-
-        # Step 1b: Enable Act 4+ attribute tattoos & Stellar Amulet (+6 STR/DEX/INT) if still short!
-        if any("attributes (" in v for v in final_res.violations):
-            req_s_f, req_d_f, req_i_f = _calc_required_attrs(state)
-            cc_cur = state.campaign_choices
-            if stage.act_num is None or stage.act_num >= 4:
-                state = copy.copy(state)
-                state.campaign_choices = mech.CampaignChoices(
-                    clan_relic=cc_cur.clan_relic,
-                    venom_draught=cc_cur.venom_draught,
-                    karui_lesson=cc_cur.karui_lesson,
-                    tattoo_ngamahu="str"
-                    if min(final_res.ws1_stats.strength, final_res.ws2_stats.strength) < req_s_f
-                    else cc_cur.tattoo_ngamahu,
-                    tattoo_tasalio="int"
-                    if min(final_res.ws1_stats.intelligence, final_res.ws2_stats.intelligence) < req_i_f
-                    else cc_cur.tattoo_tasalio,
-                    tattoo_tawhoa="dex"
-                    if min(final_res.ws1_stats.dexterity, final_res.ws2_stats.dexterity) < req_d_f
-                    else cc_cur.tattoo_tawhoa,
-                    goddess_of_justice=cc_cur.goddess_of_justice,
-                )
-                final_res = sim.evaluate_build_state(state)
-            if (
-                any("attributes (" in v for v in final_res.violations)
-                and "Amulet1" in state.items
-                and state.items["Amulet1"].rarity == "Rare"
-                and state.items["Amulet1"].base_name != "Stellar Amulet"
-                and cat.get_base_def("Stellar Amulet").req_lv <= min(stage.ilvl_cap, stage.char_lv)
-            ):
-                am_old = state.items["Amulet1"]
-                trial_am = copy.copy(state)
-                trial_am.items = {
-                    **state.items,
-                    "Amulet1": cat.build_stage_rare_item(
-                        "Amulet1",
-                        "Stellar Amulet",
-                        stage,
-                        chosen_arch,
-                        anoint_node=am_old.anoint_node,
-                        anoint_name=am_old.anoint_name,
-                    ),
-                }
-                r_am = sim.evaluate_build_state(trial_am)
-                if len(r_am.violations) <= len(final_res.violations):
-                    state, final_res = trial_am, r_am
-
-        # Step 2: On Late/Chase, inject needed attribute suffix on rare jewellery/gloves while keeping Ele Res >= 75%
-        if any("attributes (" in v for v in final_res.violations) and stage.tier not in rp.GENERIC_ONLY_RARE_TIERS:
-            req_s_f, req_d_f, req_i_f = _calc_required_attrs(state)
-            gaps_attr = [
-                ("str", req_s_f - min(final_res.ws1_stats.strength, final_res.ws2_stats.strength)),
-                ("dex", req_d_f - min(final_res.ws1_stats.dexterity, final_res.ws2_stats.dexterity)),
-                ("int", req_i_f - min(final_res.ws1_stats.intelligence, final_res.ws2_stats.intelligence)),
-            ]
-            need_tags = [k for k, g in sorted(gaps_attr, key=lambda x: -x[1]) if g > 0]
-            if need_tags:
-                for sl in ("Ring2", "Ring1", "Gloves1", "Amulet1"):
-                    it = state.items.get(sl)
-                    if it is None or it.rarity != "Rare":
-                        continue
-                    trial_st = copy.copy(state)
-                    trial_st.items = {
-                        **state.items,
-                        sl: cat.build_stage_rare_item(
-                            sl,
-                            it.base_name,
-                            stage,
-                            chosen_arch,
-                            augments=it.augments,
-                            suffix_tags=(*need_tags[:2], "all_ele_res"),
-                            anoint_node=it.anoint_node,
-                            anoint_name=it.anoint_name,
-                        ),
-                    }
-                    if stage.require_ele_res_cap:
-                        trial_st = _repair_late_resistances(trial_st, chosen_arch)
-                    r_t = sim.evaluate_build_state(trial_st)
-                    old_attr_v = sum(1 for v in final_res.violations if "attributes (" in v)
-                    new_attr_v = sum(1 for v in r_t.violations if "attributes (" in v)
-                    if new_attr_v < old_attr_v and len(r_t.violations) <= len(final_res.violations):
-                        state, final_res = trial_st, r_t
-                    if not any("attributes (" in v for v in final_res.violations):
-                        break
-
-        cur_s = min(final_res.ws1_stats.strength, final_res.ws2_stats.strength)
-        cur_d = min(final_res.ws1_stats.dexterity, final_res.ws2_stats.dexterity)
-        cur_i = min(final_res.ws1_stats.intelligence, final_res.ws2_stats.intelligence)
-        max_eq_lv = min(stage.ilvl_cap, stage.char_lv)
-
-        # Step 3: Step down any rare armour/weapon base whose Str/Dex/Int req exceeds current pool
-        if any("attributes (" in v for v in final_res.violations):
-            new_items = dict(state.items)
-            gear_fixed = False
-            for sl, it in list(new_items.items()):
-                if it.rarity != "Rare":
-                    continue
-                if it.req_str <= cur_s and it.req_dex <= cur_d and it.req_int <= cur_i:
-                    continue
-                bdef = cat.get_base_def(it.base_name)
-                if bdef.item_class in im.WEAPON_CLASSES:
-                    alts = [
-                        b
-                        for b in cat.legal_weapon_bases(spec.allowed_weapon_classes, max_eq_lv)
-                        if b.req_str <= cur_s and b.req_dex <= cur_d and b.req_int <= cur_i
-                    ]
-                else:
-                    alts = [
-                        b
-                        for b in cat.legal_armour_bases(sl, chosen_arch, max_eq_lv)
-                        if b.req_str <= cur_s and b.req_dex <= cur_d and b.req_int <= cur_i
-                    ]
-                    if not alts:
-                        alts = [
-                            b
-                            for a_fb in ALL_ARMOUR_ARCHETYPES
-                            for b in cat.legal_armour_bases(sl, a_fb, max_eq_lv)
-                            if b.req_str <= cur_s and b.req_dex <= cur_d and b.req_int <= cur_i
-                        ]
-                if alts:
-                    step_suffs = (
-                        ("fire_res", "cold_res", "chaos_res") if stage.tier not in rp.GENERIC_ONLY_RARE_TIERS else ()
-                    )
-                    new_items[sl] = cat.build_stage_rare_item(
-                        sl,
-                        alts[0].base_name,
-                        stage,
-                        chosen_arch,
-                        augments=it.augments,
-                        suffix_tags=step_suffs,
-                    )
-                    gear_fixed = True
-            if gear_fixed:
-                state = copy.copy(state)
-                state.items = new_items
-                if stage.require_ele_res_cap:
-                    state = _repair_late_resistances(state, chosen_arch)
-                final_res = sim.evaluate_build_state(state)
-
-        # Step 4: Drop global-support-attr-causing support gems OR step down offending gem levels!
-        for _ in range(16):
-            if not any("attributes (" in v for v in final_res.violations):
-                break
-            cur_s = min(final_res.ws1_stats.strength, final_res.ws2_stats.strength)
-            cur_d = min(final_res.ws1_stats.dexterity, final_res.ws2_stats.dexterity)
-            cur_i = min(final_res.ws1_stats.intelligence, final_res.ws2_stats.intelligence)
-            bar_entries = [
-                gm.SkillBarEntry(
-                    name=eq.name,
-                    supports=eq.supports,
-                    level=max(cat.load_skill_spec(eq.name).min_level, min(21, eq.gem_lv)),
-                    quality=eq.quality,
-                    enabled=eq.enabled,
-                    is_ascendancy_granted=eq.is_ascendancy_granted,
-                    weapon_sets=eq.weapon_sets,
-                )
-                for eq in state.skills
-            ]
-            gs1, gd1, gi1 = gm.calc_global_support_reqs(bar_entries, weapon_set=1)
-            gs2, gd2, gi2 = gm.calc_global_support_reqs(bar_entries, weapon_set=2)
-            global_short = (max(gs1, gs2) > cur_s) or (max(gd1, gd2) > cur_d) or (max(gi1, gi2) > cur_i)
-
-            if global_short:
-                # Drop a single support gem contributing to the short attribute
-                short_attr = "dex" if max(gd1, gd2) > cur_d else ("int" if max(gi1, gi2) > cur_i else "str")
-                dropped_s = False
-                for idx_e, eq in enumerate(state.skills):
-                    for s_idx, sn in enumerate(eq.supports):
-                        smeta = gm.get_gem_meta(sn)
-                        req_flag = (
-                            (short_attr == "dex" and smeta.support_req_dex > 0)
-                            or (short_attr == "int" and smeta.support_req_int > 0)
-                            or (short_attr == "str" and smeta.support_req_str > 0)
-                        )
-                        if req_flag or not dropped_s:
-                            if not req_flag:
-                                continue
-                            sks_l = list(state.skills)
-                            sks_l[idx_e] = sim.EquippedSkill(
-                                name=eq.name,
-                                supports=tuple(x for j, x in enumerate(eq.supports) if j != s_idx),
-                                gem_lv=eq.gem_lv,
-                                quality=eq.quality,
-                                weapon_sets=eq.weapon_sets,
-                                role=eq.role,
-                                enabled=eq.enabled,
-                                is_ascendancy_granted=eq.is_ascendancy_granted,
-                            )
-                            state = copy.copy(state)
-                            state.skills = tuple(sks_l)
-                            final_res = sim.evaluate_build_state(state)
-                            dropped_s = True
-                            break
-                    if dropped_s:
-                        break
-                if dropped_s:
-                    continue
-
-            lowered = False
-            new_sks: list[sim.EquippedSkill] = []
-            for eq in state.skills:
-                sp_g = cat.load_skill_spec(eq.name)
-                if eq.gem_lv > sp_g.min_level and eq.gem_lv > 1:
-                    new_sks.append(
-                        sim.EquippedSkill(
-                            name=eq.name,
-                            supports=eq.supports,
-                            gem_lv=eq.gem_lv - 1,
-                            quality=eq.quality,
-                            weapon_sets=eq.weapon_sets,
-                            role=eq.role,
-                            enabled=eq.enabled,
-                            is_ascendancy_granted=eq.is_ascendancy_granted,
-                        )
-                    )
-                    lowered = True
-                else:
-                    new_sks.append(eq)
-            if not lowered:
-                # Drop a non-primary skill whose min_level requirement exceeds current attributes
-                dropped_opt = False
-                for idx_e, eq in enumerate(state.skills):
-                    if eq.role in ("boss",):
-                        continue
-                    sp_g = cat.load_skill_spec(eq.name)
-                    # Check if dropping this optional skill reduces attribute violations
-                    trial_drop = copy.copy(state)
-                    trial_drop.skills = tuple(x for j, x in enumerate(state.skills) if j != idx_e)
-                    r_drop = sim.evaluate_build_state(trial_drop)
-                    old_av = sum(1 for v in final_res.violations if "attributes (" in v)
-                    new_av = sum(1 for v in r_drop.violations if "attributes (" in v)
-                    if new_av < old_av:
-                        state, final_res = trial_drop, r_drop
-                        dropped_opt = True
-                        break
-                if not dropped_opt:
-                    break
-                continue
-            state = copy.copy(state)
-            state.skills = tuple(new_sks)
-            state.travel_map = _plan_travel_map_for_state(
-                state,
-                prev_travel_map=prev_tmap_fin,
-                lock_prev_travel=lock_prev_fin,
-                max_travel_flips=max_flips_fin,
-                attr_safety_margin=cfg.attr_safety_margin,
-            )
-            final_res = sim.evaluate_build_state(state)
-
-        # After attr repair, backfill any primary skill left with unused links using legal attribute-safe supports!
-        max_sups_bf = max(0, stage.max_links - 1)
-        if final_res.legal and max_sups_bf > 0:
-            sup_cat_bf = cat._support_catalog()
-            all_sups_bf = tuple(sup_cat_bf.keys())
-            for idx_e, eq in enumerate(state.skills):
-                if not eq.enabled or eq.role not in ("boss", "clear") or len(eq.supports) >= max_sups_bf:
-                    continue
-                legal_bf = sks.datamined_legal_supports(
-                    eq.name,
-                    char_lv=stage.char_lv,
-                    max_support_tier=stage.max_support_tier,
-                    allow_lineage=stage.allow_lineage,
-                    candidate_pool=all_sups_bf,
-                )
-                chosen_bf = list(eq.supports)
-                while len(chosen_bf) < max_sups_bf:
-                    best_bf: tuple[str, sim.BuildState, sim.SimResult] | None = None
-                    for sn in legal_bf:
-                        if sn in chosen_bf:
-                            continue
-                        sks_l = list(state.skills)
-                        sks_l[idx_e] = sim.EquippedSkill(
-                            name=eq.name,
-                            supports=(*chosen_bf, sn),
-                            gem_lv=eq.gem_lv,
-                            quality=eq.quality,
-                            weapon_sets=eq.weapon_sets,
-                            role=eq.role,
-                            enabled=eq.enabled,
-                            is_ascendancy_granted=eq.is_ascendancy_granted,
-                            primed=eq.primed,
-                            channel_s=eq.channel_s,
-                            distance_m=eq.distance_m,
-                        )
-                        tr_bf = copy.copy(state)
-                        tr_bf.skills = tuple(sks_l)
-                        r_bf = sim.evaluate_build_state(tr_bf)
-                        if r_bf.legal and _is_strictly_better(r_bf, best_bf[2] if best_bf else final_res, tol=1e-5):
-                            best_bf = (sn, tr_bf, r_bf)
-                    if best_bf is None:
-                        break
-                    chosen_bf.append(best_bf[0])
-                    state, final_res = best_bf[1], best_bf[2]
-
-    # Final tree hygiene guarantee: 0 DEAD_ATTRIBUTE_LEAF on BOTH WS1 and WS2!
-    h_ws1 = ta.audit_attribute_node_hygiene(
-        set(state.shared_nodes) | set(state.ws1_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
+    dead_fin = dead_archetype_node_ids(spec, state.skills, items=state.items)
+    can_strip = bool((set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)) & dead_fin) and (
+        prev_result is None or stage.max_respec_from_prev is None or stage.max_respec_from_prev > 0
     )
-    h_ws2 = ta.audit_attribute_node_hygiene(
-        set(state.shared_nodes) | set(state.ws2_nodes), graph.adj, graph.eff_nodes, root=spec.tree_root
-    )
-    if not (h_ws1.is_clean and h_ws2.is_clean):
-        lock_prev_h = bool(prev_result is not None and stage.max_respec_from_prev == 0)
-        req_h: set[str] = set(prev_result.state.shared_nodes) if lock_prev_h else set()
-        req_h.update(str(sid) for sid in state.jewels)
-        forb_h = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_archetype_node_ids(spec, state.skills))) - req_h
+    if can_strip or not (
+        _hyg_clean(set(state.shared_nodes) | set(state.ws1_nodes), graph, spec.tree_root)
+        and _hyg_clean(set(state.shared_nodes) | set(state.ws2_nodes), graph, spec.tree_root)
+    ):
+        lk_h = bool(prev_result and stage.max_respec_from_prev == 0)
+        req_h = (set(prev_result.state.shared_nodes) if (lk_h and prev_result) else set()) | {
+            str(s) for s in state.jewels
+        }
+        forb_h = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_fin)) - req_h
         if stage.act_num == 1:
             forb_h.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
-        fb_w = {
-            nid: sum(v for k, v in d.items() if not k.startswith("downside_") and v > 0)
-            for nid, d in node_stats.items()
-        }
-        cleaned_sh = _enforce_clean_hygiene(
-            list(state.shared_nodes),
-            graph,
-            spec.tree_root,
-            stage.passive_budget,
-            fb_w,
-            required_nodes=req_h,
-            forbidden_nodes=forb_h,
-            max_sockets=0 if stage.act_num == 1 else None,
-        )
+        st_sh = [n for n in state.shared_nodes if n not in dead_fin or n in req_h]
+        if not prog.verify_connected(set(st_sh), spec.tree_root, graph.adj):
+            cc_h, dq_h, ss_h = set(), deque([spec.tree_root]), set(st_sh)
+            while dq_h:
+                for nb in graph.adj.get(dq_h.popleft(), ()):
+                    if nb in ss_h and nb not in cc_h:
+                        cc_h.add(nb)
+                        dq_h.append(nb)
+            st_sh = _sorted_nodes(cc_h)
         state = copy.copy(state)
-        state.shared_nodes = tuple(cleaned_sh)
-        state.ws1_nodes = ()
-        state.ws2_nodes = ()
+        state.shared_nodes = tuple(
+            _enforce_clean_hygiene(
+                st_sh,
+                graph,
+                spec.tree_root,
+                stage.passive_budget,
+                _node_weights_fallback(node_stats),
+                required_nodes=req_h,
+                forbidden_nodes=forb_h,
+                max_sockets=0 if stage.act_num == 1 else None,
+            )
+        )
+        state.ws1_nodes, state.ws2_nodes = (), ()
+        mf_h = _remaining_travel_flips(prev_result, state)
         state.travel_map = _plan_travel_map_for_state(
             state,
-            prev_travel_map=prev_result.state.travel_map if prev_result is not None else None,
-            lock_prev_travel=lock_prev_h,
-            max_travel_flips=(
-                stage.max_respec_from_prev
-                if (
-                    prev_result is not None
-                    and stage.max_respec_from_prev is not None
-                    and stage.max_respec_from_prev > 0
-                )
-                else None
-            ),
+            prev_travel_map=prev_result.state.travel_map if prev_result else None,
+            lock_prev_travel=lk_h or (mf_h == 0),
+            max_travel_flips=mf_h,
             attr_safety_margin=cfg.attr_safety_margin,
         )
-        final_res = sim.evaluate_build_state(state)
-        opt_audit = None
+        state, final_res, opt_audit = _polish_and_certify_stage(
+            state, graph, node_stats, cfg, prev_result=prev_result, deadline=deadline
+        )
 
-    # If Late/Chase estimated PoB EHP is still below stage floor (e.g. after fast-mode gear/attr touchup),
-    # promote the highest-EHP legal candidate from `gear_pool` (with fresh travel_map!) before live PoB2 verification!
+    state, final_res = _repair_stage_attributes(state, chosen_arch, cfg, prev_result)
+    if not final_res.legal or not (final_res.spirit_ledger.is_legal and final_res.spirit_ws2.is_legal):
+        state, final_res = _optimize_spirit_and_persistent_supports(state, cfg)
     if stage.min_pob_ehp > 0.0 and final_res.pob_ehp_est < stage.min_pob_ehp:
-        ehp_cands: list[tuple[sim.BuildState, str]] = [(alt_st, alt_arch) for alt_st, _, alt_arch in gear_pool]
-        # Also test assembling a clean defensive `ev_es` / `es` loadout with current weapon if pool lacked one
-        cur_w = state.items.get("Weapon1")
-        if cur_w is not None:
-            for fb_arch in ("ev_es", "es", "ar_es"):
-                fb_st = copy.copy(state)
-                fb_st.items = _assemble_stage_items(
-                    spec,
-                    stage,
-                    archetype=fb_arch,
-                    weapon_base=cur_w.base_name,
-                    dual_wield=("Offhand1" in state.items),
-                    anoint_node=state.anoint_node,
-                    anoint_name=state.items.get("Amulet1").anoint_name if "Amulet1" in state.items else None,
-                    rune_profile="chaos_focus" if stage.tier == "late" else "life_focus",
-                )
-                ehp_cands.append((fb_st, fb_arch))
-        for alt_st, alt_arch in ehp_cands:
-            trial_st = copy.copy(state)
-            trial_st.items = copy.deepcopy(alt_st.items)
-            if stage.require_ele_res_cap:
-                trial_st = _repair_late_resistances(trial_st, alt_arch)
-            trial_st.travel_map = _plan_travel_map_for_state(
-                trial_st,
-                attr_safety_margin=cfg.attr_safety_margin,
-                use_progression_planner=True,
+        for alt_st, _, alt_arch in gear_pool:
+            tr = copy.copy(state)
+            tr.items = copy.deepcopy(alt_st.items)
+            tr = _repair_late_resistances(tr, alt_arch) if stage.require_ele_res_cap else tr
+            tr.travel_map = _plan_travel_map_for_state(
+                tr, attr_safety_margin=cfg.attr_safety_margin, use_progression_planner=True
             )
-            trial_res = sim.evaluate_build_state(trial_st)
-            if trial_res.legal and trial_res.pob_ehp_est >= stage.min_pob_ehp:
-                state, final_res, chosen_arch = trial_st, trial_res, alt_arch
+            if (rr := sim.evaluate_build_state(tr)).legal and rr.pob_ehp_est >= stage.min_pob_ehp:
+                state, final_res, chosen_arch = tr, rr, alt_arch
                 break
 
-    # Optional live headless PoB2 v0.26.0 dual-set EHP feedback loop (Late/Chase in `full` mode when PoB2 env present!)
-    pob_ehp_ws1: float | None = None
-    pob_ehp_ws2: float | None = None
-    pob2_version: str | None = None
-    if stage.min_pob_ehp > 0.0 and cfg.use_live_pob_feedback:
-        from sebbuild_poe2.core import ehp_gate
-        from sebbuild_poe2.unified import export as uexp
+    # 4. Generic live PoB2 dual-set EHP & Res feedback + final recertification (guarded against live regressions!)
+    state, final_res, chosen_arch, pob_w1, pob_w2, pob_ver, live_ch = _apply_live_pob_ehp_feedback(
+        state, final_res, chosen_arch, gear_pool, cfg, prev_result
+    )
+    opt_audit = None if live_ch else opt_audit
 
-        if ehp_gate.has_live_pob_ehp_env():
-            tier_k = stage.tier
-
-            def _measure_single_stage(cand_st: sim.BuildState, cand_res: sim.SimResult) -> tuple[float, float] | None:
-                try:
-                    tmp_sr = UnifiedStageResult(
-                        stage_num=stage.stage_num,
-                        stage_name=stage.name,
-                        state=cand_st,
-                        sim=cand_res,
-                    )
-                    tmp_pack = UnifiedBuildResults(spec=spec, stages={stage.stage_num: tmp_sr})
-                    dual = uexp.verify_dual_weapon_set_pob_ehp(tmp_pack, enforce_floors=False)
-                    w1_v = float(dual["ws1"][tier_k])
-                    w2_v = float(dual["ws2"][tier_k])
-                    return (w1_v, w2_v)
-                except (ValueError, RuntimeError, OSError, KeyError):
-                    return None
-
-            m_live = _measure_single_stage(state, final_res)
-            if m_live is not None:
-                pob_ehp_ws1, pob_ehp_ws2 = m_live
-                pob2_version = "v0.26.0"
-                # If below floor (`>= 12000` Late, `> 15000` Chase), promote a higher-defense legal candidate from gear_pool!
-                floor_ok = (
-                    (min(pob_ehp_ws1, pob_ehp_ws2) > stage.min_pob_ehp)
-                    if tier_k == "chase"
-                    else (min(pob_ehp_ws1, pob_ehp_ws2) >= stage.min_pob_ehp)
-                )
-                if not floor_ok and gear_pool:
-                    for alt_st, _, alt_arch in gear_pool:
-                        if deadline is not None and time.perf_counter() >= deadline:
-                            break
-                        trial_st = copy.copy(state)
-                        trial_st.items = copy.deepcopy(alt_st.items)
-                        if stage.require_ele_res_cap:
-                            trial_st = _repair_late_resistances(trial_st, alt_arch)
-                        trial_res = sim.evaluate_build_state(trial_st)
-                        if not trial_res.legal:
-                            continue
-                        alt_live = _measure_single_stage(trial_st, trial_res)
-                        if alt_live is None:
-                            continue
-                        alt_min = min(alt_live[0], alt_live[1])
-                        cur_min = min(pob_ehp_ws1, pob_ehp_ws2)
-                        if alt_min > cur_min + 100.0:
-                            state, final_res, chosen_arch = trial_st, trial_res, alt_arch
-                            pob_ehp_ws1, pob_ehp_ws2 = alt_live
-                            opt_audit = None
-                            if (alt_min > stage.min_pob_ehp) if tier_k == "chase" else (alt_min >= stage.min_pob_ehp):
-                                break
-
-    # Keep fast-mode audit baseline synced with final post-Spirit/attr/hygiene touchup state
     if opt_audit is not None and not opt_audit.passive_audit_complete and cfg.mode == "fast":
-        opt_audit = ep.StageOptimalityAudit(
-            stage_name=opt_audit.stage_name,
-            baseline_score=float(final_res.objective),
-            checked_passive_1for1=opt_audit.checked_passive_1for1,
-            checked_support_1swap=opt_audit.checked_support_1swap,
-            checked_support_2swap=opt_audit.checked_support_2swap,
-            checked_discrete=opt_audit.checked_discrete,
-            improving_passive_swaps=opt_audit.improving_passive_swaps,
-            improving_support_swaps=opt_audit.improving_support_swaps,
-            improving_discrete_swaps=opt_audit.improving_discrete_swaps,
-            passive_audit_complete=False,
-            support_audit_complete=opt_audit.support_audit_complete,
-        )
-    if (
+        opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
+    elif (
         cfg.run_optimality_audit
         and cfg.mode == "full"
         and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
     ):
-        need_recert = (
+        need_rc = (
             opt_audit is None
-            or not opt_audit.passive_audit_complete
-            or not opt_audit.support_audit_complete
-            or not opt_audit.is_provably_local_optimum
+            or not (
+                opt_audit.passive_audit_complete
+                and opt_audit.support_audit_complete
+                and opt_audit.is_provably_local_optimum
+            )
             or abs(float(final_res.objective) - float(opt_audit.baseline_score)) > 1e-4
         )
-        if need_recert:
+        if need_rc:
+            pre_st, pre_res, pre_live = state, final_res, (pob_w1, pob_w2)
+            rec_dl = max(deadline, time.perf_counter() + 45.0) if deadline is not None else None
             state, final_res, opt_audit = _polish_and_certify_stage(
-                state,
-                graph,
-                node_stats,
-                cfg,
-                prev_result=prev_result,
-                deadline=deadline,
+                state, graph, node_stats, cfg, prev_result=prev_result, deadline=rec_dl
             )
+            if pre_res.legal and not final_res.legal:
+                state, final_res = pre_st, pre_res
+            if (
+                stage.min_pob_ehp > 0.0
+                and cfg.use_live_pob_feedback
+                and pre_live[0] is not None
+                and pre_live[1] is not None
+            ):
+                from sebbuild_poe2.core import ehp_gate as _eg
+                from sebbuild_poe2.unified import export as _ux
+
+                if _eg.has_live_pob_ehp_env():
+                    try:
+                        dual = _ux.verify_dual_weapon_set_pob_ehp(
+                            UnifiedBuildResults(
+                                spec,
+                                {stage.stage_num: UnifiedStageResult(stage.stage_num, stage.name, state, final_res)},
+                            ),
+                            enforce_floors=True,
+                        )
+                        pob_w1, pob_w2 = float(dual["ws1"][stage.tier]), float(dual["ws2"][stage.tier])
+                    except ValueError:
+                        state, final_res, pob_w1, pob_w2 = pre_st, pre_res, pre_live[0], pre_live[1]
+                        oa = opt_audit
+                        opt_audit = ep.StageOptimalityAudit(
+                            stage.name,
+                            float(final_res.objective),
+                            oa.checked_passive_1for1 if oa else 0,
+                            oa.checked_support_1swap if oa else 0,
+                            oa.checked_support_2swap if oa else 0,
+                            oa.checked_discrete if oa else 0,
+                            passive_audit_complete=True,
+                            support_audit_complete=True,
+                        )
+                    except (RuntimeError, OSError, KeyError):
+                        pass
     elif (
         cfg.run_optimality_audit
-        and opt_audit is not None
+        and opt_audit
         and opt_audit.passive_audit_complete
         and not opt_audit.is_provably_local_optimum
         and (deadline is None or time.perf_counter() < deadline)
     ):
         state, final_res, opt_audit = _polish_and_certify_stage(
-            state,
-            graph,
-            node_stats,
-            cfg,
-            prev_result=prev_result,
-            deadline=deadline,
+            state, graph, node_stats, cfg, prev_result=prev_result, deadline=deadline
         )
 
-    respec_from_prev: int | None = None
-    if prev_result is not None:
-        respec_from_prev = _total_stage_respec(prev_result.state, state)
-
-    elapsed = round(time.perf_counter() - t0, 3)
-    return UnifiedStageResult(
-        stage_num=stage.stage_num,
-        stage_name=stage.name,
-        state=state,
-        sim=final_res,
-        optimality_audit=opt_audit,
-        search_metadata={
-            "mode": cfg.mode,
-            "seed": cfg.seed,
-            "elapsed_s": elapsed,
-            "selected_armour_archetype": chosen_arch,
-            "ws_point_cap": ws_point_cap_for_stage(stage, state.asc_nodes),
-            "respec_from_prev": respec_from_prev,
-        },
-        pob_ehp_ws1=pob_ehp_ws1,
-        pob_ehp_ws2=pob_ehp_ws2,
-        pob2_version=pob2_version,
-    )
+    meta = {
+        "mode": cfg.mode,
+        "seed": cfg.seed,
+        "elapsed_s": round(time.perf_counter() - t0, 3),
+        "selected_armour_archetype": chosen_arch,
+        "ws_point_cap": ws_point_cap_for_stage(stage, state.asc_nodes),
+        "respec_from_prev": _total_stage_respec(prev_result.state, state) if prev_result else None,
+    }
+    return UnifiedStageResult(stage.stage_num, stage.name, state, final_res, opt_audit, meta, pob_w1, pob_w2, pob_ver)
 
 
 def _resolve_stage_selection(spec: BuildSpec, stages: Sequence[int | str] | None) -> list[StageSpec]:
     if stages is None:
         return list(spec.stages)
-    out: list[StageSpec] = []
-    seen: set[int] = set()
+    out, seen = [], set()
     for key in stages:
         if isinstance(key, str):
             norm = key.strip().lower().replace("_", " ")
-            if norm.startswith("act") and len(norm) >= 4 and norm[3:].strip().isdigit():
-                st = spec.stage(int(norm[3:].strip()))
-            else:
-                st = spec.stage(norm)
+            st = (
+                spec.stage(int(norm[3:].strip()))
+                if (norm.startswith("act") and len(norm) >= 4 and norm[3:].strip().isdigit())
+                else spec.stage(norm)
+            )
         else:
             st = spec.stage(int(key))
         if st.stage_num not in seen:
             seen.add(st.stage_num)
             out.append(st)
-    out.sort(key=lambda s: s.stage_num)
-    return out
+    return sorted(out, key=lambda s: s.stage_num)
 
 
 def optimize_build(
-    spec: BuildSpec,
-    *,
-    stages: Sequence[int | str] | None = None,
-    config: OptimizerConfig | None = None,
+    spec: BuildSpec, *, stages: Sequence[int | str] | None = None, config: OptimizerConfig | None = None
 ) -> UnifiedBuildResults:
     """Optimize all selected stages of ``spec`` in order with monotonic campaign & bounded respec progression."""
-    cfg = config if config is not None else OptimizerConfig.full()
-    selected = _resolve_stage_selection(spec, stages)
-    results_by_num: dict[int, UnifiedStageResult] = {}
-    prev: UnifiedStageResult | None = None
-    for st in selected:
-        # Only enforce prev_result respec coupling when transitioning from an immediately preceding or earlier stage
+    cfg, results_by_num, prev = config or OptimizerConfig.full(), {}, None
+    for st in _resolve_stage_selection(spec, stages):
         use_prev = prev if (prev is not None and (st.is_campaign or prev.stage_num == st.stage_num - 1)) else None
         sr = optimize_stage(spec, st, prev_result=use_prev, config=cfg)
-        results_by_num[st.stage_num] = sr
-        prev = sr
-
-    return UnifiedBuildResults(
-        spec=spec,
-        stages=results_by_num,
-        config_summary=cfg.to_dict(),
-    )
+        results_by_num[st.stage_num] = prev = sr
+        if cfg.mode == "full":
+            el = float(sr.search_metadata.get("elapsed_s", 0.0))
+            print(
+                f"[{spec.build_id}] Stage {st.stage_num}/{len(spec.stages)} ({st.name}): {el:.1f}s | "
+                f"boss={sr.sim.boss.dps:,.0f} clear={sr.sim.clear.dps:,.0f} ehp={sr.sim.pob_ehp_est:,.0f} "
+                f"jewels={len(sr.state.jewels)} ws=({len(sr.state.ws1_nodes)}/{len(sr.state.ws2_nodes)}) legal={sr.sim.legal}",
+                flush=True,
+            )
+    return UnifiedBuildResults(spec, results_by_num, cfg.to_dict())

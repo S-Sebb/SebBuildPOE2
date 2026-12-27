@@ -2,7 +2,7 @@
   "name": "Act 1 - Monk (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
   "link": "https://poe.ninja/poe2/pob/local-dry-run",
-  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} War Banner -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault | <orange>{Set II:} Shadow Assault\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 21 STR / 21 DEX / 21 INT | F -45% / C -45% / L -45%",
+  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 21 STR / 21 DEX / 21 INT | F -45% / C -45% / L -45% (Shown without gear res rolls — cap Fire/Cold/Lightning at 75% with real drops)",
   "passives": [
     {
       "id": "criticals11",
@@ -61,14 +61,14 @@
       ]
     },
     {
-      "id": "cold39__",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_damage3",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
@@ -90,13 +90,6 @@
     },
     {
       "id": "lightning42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold28",
       "level_interval": [
         1,
         100
@@ -131,6 +124,13 @@
       ]
     },
     {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "evasion_and_energy_shield35_",
       "level_interval": [
         1,
@@ -142,10 +142,10 @@
     {
       "id": "Metadata/Items/Gem/SkillGemShadowAssault",
       "level_interval": [
-        1,
+        14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv5)\nSupports: Rage I, Execute I",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv5)\nSupports: Rage I, Fire Attunement",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemRage",
@@ -155,7 +155,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemExecute",
+          "id": "Metadata/Items/Gems/SupportGemFireInfusion",
           "level_interval": [
             1,
             100
@@ -166,7 +166,7 @@
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
-        1,
+        14,
         100
       ],
       "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv5)"
@@ -201,7 +201,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Runeforged Grasping Mail (iLvl 6)\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
+      "additional_text": "<green>{Base:} Waxed Jacket (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
     },
     {
       "inventory_id": "Helm1",
@@ -231,7 +231,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Laced Boots (iLvl 11)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Frayed Shoes (iLvl 6)\n10% increased Movement Speed\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
     },
     {
       "inventory_id": "Amulet1",
@@ -241,7 +241,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Amber Amulet (iLvl 11)\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Amber Amulet (iLvl 11)\n+14 to Strength\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
     },
     {
       "inventory_id": "Ring1",
@@ -271,7 +271,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Heavy Belt (iLvl 11)\n+24 to maximum Life\n+37 to Armour\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Rawhide Belt (iLvl 11)\nHas 1 Charm Slot\n35% increased Life Recovery from Flasks\n+24 to maximum Life\n+37 to Armour\n+19 to maximum Mana"
     }
   ]
 }

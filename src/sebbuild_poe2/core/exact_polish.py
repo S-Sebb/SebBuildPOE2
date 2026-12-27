@@ -546,9 +546,10 @@ def audit_stage_optimality(
             if eval_batch_fn is not None and len(items) > 1:
                 return eval_batch_fn(items), False
             return [eval_fn(*it) for it in items], False
-        # With an active deadline, process in small chunks so we stop promptly and report incompleteness!
+        # With an active deadline, process in worker-sized chunks so parallel pools stay saturated
+        # while still stopping promptly on deadline!
         out_all: list[tuple[float, dict[str, Any]] | None] = []
-        chunk_sz = 16 if (eval_batch_fn is not None and len(items) > 1) else 1
+        chunk_sz = 192 if (eval_batch_fn is not None and len(items) > 1) else 1
         for i in range(0, len(items), chunk_sz):
             if time.perf_counter() >= deadline:
                 return out_all, True

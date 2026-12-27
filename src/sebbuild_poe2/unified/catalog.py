@@ -101,6 +101,8 @@ class SkillSpec:
     is_herald: bool = False
     is_persistent: bool = False
     is_triggered: bool = False
+    is_meta: bool = False
+    is_parry_opener: bool = False
     has_limit: bool = False
     min_level: int = 1
     ascendancy_owner: str | None = None
@@ -111,6 +113,27 @@ class SkillSpec:
     added_damage_effectiveness: float = 1.0
     skill_conversions: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     special_flags: Mapping[str, Any] = field(default_factory=dict)
+    # Data-driven Priority-1 mechanical traits (read generically by `unified.sim`)
+    dw_as_mult: float = 1.0
+    dw_hits_per_swing: int = 1
+    requires_impaled_target: bool = False
+    cannot_impale: bool = False
+    impales_on_hit: int = 0
+    more_impale_mag: float = 0.0
+    quality_extra_chaos_per_q: float = 0.0
+    quality_res_eff_per_q: float = 0.0
+    primed_more_dmg: float = 1.0
+    primed_as_mult: float = 1.0
+    stage_max: int = 1
+    more_dmg_per_stage: float = 0.0
+    resets_channel_each_cast: bool = False
+    moves_while_using: bool = False
+    base_pack_mult: float | None = None
+    boss_overlap_hits: float = 1.0
+    inherent_bleed_chance: float = 0.0
+    weakness_hp_pct: float = 0.0
+    shade_dash_ad_range: tuple[float, float] | None = None
+    kill_explosion_ad_range: tuple[float, float] | None = None
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -152,9 +175,18 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     "Worldcutter": {
         "max_stages": mech.WORLDCUTTER_MAX_STAGES,  # Worldcutter.txt:53 (3)
         "more_per_stage": mech.WORLDCUTTER_DAMAGE_PER_ADDITIONAL_STAGE_PCT / 100.0,  # 1.50
+        "resets_channel_each_cast": True,
     },
     "Cyclone": {
         "dw_less_as": 0.35,  # Cyclone.txt:53 ("While Dual Wielding, 35% less attack speed and both weapons Hit separately")
+        "dw_hits_per_swing": 2,
+        "moves_while_using": True,
+    },
+    "Bloodied Blade": {
+        "inherent_bleed_chance": 0.25,
+    },
+    "Haemorrhage": {
+        "inherent_bleed_chance": 0.25,
     },
     "Blade of Night": {
         "dw_more_as": 0.30,  # Blade_of_Night.txt:64 ("30% more attack speed while Dual Wielding")
@@ -171,6 +203,7 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "impales_on_hit": 1,  # Whirling_Blades.txt:22 (inherently Impales -> NEVER extracts!)
         "more_impale_mag": 2.0,  # Whirling_Blades.txt:23
         "boss_overlap_hits": 2.0,
+        "base_pack_mult": 3.0,
     },
     "Herald of Blood": {
         "unscalable_blood_loss_pct": 0.15,  # Herald_of_Blood.txt:104-131 (+0.2% per ordinary quality)
@@ -196,6 +229,12 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "aura_atk_more": 1.25,  # War_Banner.txt: 25% MORE Attack Damage
         "aura_as_inc": 0.25,  # War_Banner.txt: 25% increased Attack Speed
         "aura_acc_inc": 0.50,  # War_Banner.txt: 50% increased Accuracy Rating
+        "quality_res_eff_per_q": 0.005,  # War_Banner.txt:99-105 ((0-10)% increased Reservation Efficiency)
+    },
+    "Blade Vortex": {
+        "cannot_impale": True,  # Blade_Vortex.txt:54
+        "dw_more_as": 0.30,  # Blade_Vortex.txt:55
+        "requires_impaled_target": True,  # Blade_Vortex.txt:50-56,77-86 (must Extract Impale to create orbiting blades)
     },
     "Eclipse": {
         "glory_cost": 100.0,  # Eclipse.txt (Lv52/T13)
@@ -209,7 +248,8 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "more_phys_chaos": 0.20,
     },
     "Skewer": {
-        "open_weakness_mult": 1.20,  # Skewer.txt
+        # Skewer.txt:49-52: "Inflicts a Weakness equal to 8% of the target's maximum Life, or 16% if Heavy Stunned"
+        "weakness_max_life_frac": 0.08,
     },
     "Infernal Cry": {
         "cast_time_s": 0.80,
@@ -231,8 +271,10 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "max_shards": 20,
     },
     "Attrition": {
-        "ramp_per_s": 0.02,
-        "max_more_hit_lv20": 0.29,
+        # Priority-1 GGPK `act_str.lua:1255-1290`: 1% more Hit dmg per 2s (0.5%/s) vs Rare/Unique ONLY, cap (39+lv)%
+        "ramp_per_2s": 0.01,
+        "rare_or_unique_only": True,
+        "cap_base_pct": 39.0,
     },
     "Berserk": {
         "life_drain_pct_per_rage_s": 0.001,  # Berserk.txt:48 (0.1% max Life / Rage / s)
@@ -252,10 +294,6 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "spawn_radius_m": 8.5,
         "flame_dur_s": 25.0,
         "purple_extra_chaos_pct": 7.0,
-    },
-    "Blade Vortex": {
-        "cannot_impale": True,
-        "dw_more_as": 0.30,
     },
 }
 
@@ -408,12 +446,12 @@ def _parse_level_effect_table(
 
     rows: dict[int, SkillLevelRow] = {}
     pos = data_start
-    for expected_lv in range(min_lv, 21):
+    for expected_lv in range(min_lv, 26):
         if pos + stride > len(lines) or lines[pos] != str(expected_lv):
             break
         cells = lines[pos : pos + stride]
         pos += stride
-        req_lv = int(cells[1]) if _INT_TOK_RE.match(cells[1]) else gm.GEM_REQ_LV.get(expected_lv, 1)
+        req_lv = int(cells[1]) if _INT_TOK_RE.match(cells[1]) else gm.GEM_REQ_LV.get(min(20, expected_lv), 1)
 
         mana_val = 0.0
         if 0 <= col_mana < stride and _NUM_TOK_RE.match(cells[col_mana]):
@@ -431,7 +469,11 @@ def _parse_level_effect_table(
 
         extra: dict[str, float] = {}
         # Extract skill-specific datamined extra columns from the exact row cells
-        if skill_name == "Herald of Blood":
+        if skill_name == "Shadow Assault":
+            pct_cells = [float(c.rstrip("%")) for c in cells[2:] if c.endswith("%") and _NUM_TOK_RE.match(c)]
+            if len(pct_cells) >= 3:
+                extra["shade_dash_ad_pct"] = pct_cells[2]
+        elif skill_name == "Herald of Blood":
             for c in cells[2:]:
                 pm = _PAIR_TOK_RE.match(c)
                 if pm:
@@ -535,23 +577,40 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     # Priority 1: parse exact per-level rows from `Level Effect` table; only fill missing levels via interpolation
     parsed_levels = _parse_level_effect_table(raw_txt, g.name, min_lv) if raw_txt else {}
     levels: dict[int, SkillLevelRow] = {}
-    for lv in range(min_lv, 21):
+    for lv in range(min_lv, 26):
         if lv in parsed_levels:
             levels[lv] = parsed_levels[lv]
             continue
-        glr = g.level_table.get(lv) if g.level_table else None
-        req_lv = int(glr.req_level) if glr is not None else int(gm.GEM_REQ_LV.get(lv, req_lv_min))
+        glr = g.level_table.get(min(20, lv)) if g.level_table else None
+        req_lv = int(glr.req_level) if glr is not None else int(gm.GEM_REQ_LV.get(min(20, lv), req_lv_min))
         extra_fb: dict[str, float] = {}
         if g.name == "Charge Regulation":
-            extra_fb["frenzy_skill_speed_pct"] = round(_interp(18.0, 19.0, lv, 14, 20), 2)
+            extra_fb["frenzy_skill_speed_pct"] = round(_interp(18.0, 19.0, min(20, lv), 14, 20), 2)
         elif g.name == "Into the Breach":
-            extra_fb["spawn_interval_s"] = round(_interp(1.40, 1.21, lv, 1, 20), 4)
-            extra_fb["flame_effect_inc_pct"] = round(_interp(0.0, 50.0, lv, 1, 20), 2)
+            extra_fb["spawn_interval_s"] = round(_interp(1.40, 1.21, min(20, lv), 1, 20), 4)
+            extra_fb["flame_effect_inc_pct"] = round(_interp(0.0, 50.0, min(20, lv), 1, 20), 2)
+        if lv <= 20:
+            ad_lv = _interp(ad_lo, ad_hi, lv, min_lv)
+            mana_lv = _interp(mana_lo, mana_hi, lv, min_lv)
+        else:
+            # Extrapolate cleanly for +1..+5 skill gem levels (e.g. Prism of Belief) using Lv19->20 slope
+            r20 = levels.get(20)
+            r19 = levels.get(19)
+            step_ad = (r20.ad_pct - r19.ad_pct) if (r20 and r19) else max(0.0, (ad_hi - ad_lo) / max(1, 20 - min_lv))
+            step_m = (r20.mana - r19.mana) if (r20 and r19) else max(0.0, (mana_hi - mana_lo) / max(1, 20 - min_lv))
+            ad_lv = round((r20.ad_pct if r20 else ad_hi) + step_ad * (lv - 20), 4)
+            mana_lv = round((r20.mana if r20 else mana_hi) + step_m * (lv - 20), 4)
+            if r20 and r19 and "shade_dash_ad_pct" in r20.extra_fields and "shade_dash_ad_pct" in r19.extra_fields:
+                extra_fb["shade_dash_ad_pct"] = round(
+                    r20.extra_fields["shade_dash_ad_pct"]
+                    + (r20.extra_fields["shade_dash_ad_pct"] - r19.extra_fields["shade_dash_ad_pct"]) * (lv - 20),
+                    2,
+                )
         levels[lv] = SkillLevelRow(
             level=lv,
             req_lv=req_lv,
-            mana=_interp(mana_lo, mana_hi, lv, min_lv),
-            ad_pct=_interp(ad_lo, ad_hi, lv, min_lv),
+            mana=mana_lv,
+            ad_pct=ad_lv,
             extra_fields=extra_fb,
         )
 
@@ -606,7 +665,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
     primary_block = re.split(r"\b(?:Beam|Version history|Level Effect)\b", raw_txt, maxsplit=1)[0]
     skill_conv_map: dict[str, dict[str, float]] = {}
     for m_conv in re.finditer(
-        r"Converts\s+(\d+(?:\.\d+)?)%\s+of\s+(Physical|Fire|Cold|Lightning)\s+[Dd]amage\s+to\s+(Fire|Cold|Lightning|Chaos)\s+[Dd]amage",
+        r"Converts\s+(\d+(?:\.\d+)?)\s*%\s+of\s+(Physical|Fire|Cold|Lightning)\s+[Dd]amage\s+to\s+(Fire|Cold|Lightning|Chaos)\s+[Dd]amage",
         primary_block,
     ):
         pct_v = float(m_conv.group(1)) / 100.0
@@ -616,6 +675,23 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
             skill_conv_map[src_t] = {}
         if dst_t not in skill_conv_map[src_t]:
             skill_conv_map[src_t][dst_t] = pct_v
+
+    dw_as_mult = 1.0
+    if "dw_more_as" in flags:
+        dw_as_mult = 1.0 + float(flags["dw_more_as"])
+    elif "dw_less_as" in flags:
+        dw_as_mult = 1.0 - float(flags["dw_less_as"])
+    primed_t_mult = float(flags.get("primed_attack_time_mult", 1.0))
+    shade_rng = (
+        (float(flags["shade_dash_ad_lo"]), float(flags["shade_dash_ad_hi"]))
+        if ("shade_dash_ad_lo" in flags and "shade_dash_ad_hi" in flags)
+        else None
+    )
+    grasp_rng = (
+        (float(flags["grasp_explosion_ad_lo"]), float(flags["grasp_explosion_ad_hi"]))
+        if ("grasp_explosion_ad_lo" in flags and "grasp_explosion_ad_hi" in flags)
+        else None
+    )
 
     return SkillSpec(
         name=g.name,
@@ -645,6 +721,8 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         is_herald="herald" in st_lower,
         is_persistent="persistent" in st_lower or "ongoingskill" in st_lower,
         is_triggered="triggered" in st_lower,
+        is_meta="meta" in st_lower,
+        is_parry_opener="skillconsumesparried" in st_lower,
         has_limit="limit" in st_lower,
         min_level=min_lv,
         ascendancy_owner=_ASCENDANCY_SKILL_OWNERS.get(g.name),
@@ -655,6 +733,26 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         added_damage_effectiveness=round(levels[max(levels)].ad_pct / 100.0, 4) if levels else 1.0,
         skill_conversions=skill_conv_map,
         special_flags=flags,
+        dw_as_mult=dw_as_mult,
+        dw_hits_per_swing=int(flags.get("dw_hits_per_swing", 1)),
+        requires_impaled_target=bool(flags.get("requires_impaled_target", False)),
+        cannot_impale=bool(flags.get("cannot_impale", False)),
+        impales_on_hit=int(flags.get("impales_on_hit", 0)),
+        more_impale_mag=float(flags.get("more_impale_mag", 0.0)),
+        quality_extra_chaos_per_q=float(flags.get("quality_extra_chaos_per_q", 0.0)),
+        quality_res_eff_per_q=float(flags.get("quality_res_eff_per_q", 0.0)),
+        primed_more_dmg=float(flags.get("primed_explosion_more", 1.0)),
+        primed_as_mult=(1.0 / primed_t_mult) if primed_t_mult > 0.0 else 1.0,
+        stage_max=int(flags.get("max_stages", 1)),
+        more_dmg_per_stage=float(flags.get("more_per_stage", 0.0)),
+        resets_channel_each_cast=bool(flags.get("resets_channel_each_cast", False)),
+        moves_while_using=bool(flags.get("moves_while_using", False)),
+        base_pack_mult=float(flags["base_pack_mult"]) if "base_pack_mult" in flags else None,
+        boss_overlap_hits=float(flags.get("boss_overlap_hits", 1.0)),
+        inherent_bleed_chance=float(flags.get("inherent_bleed_chance", 0.0)),
+        weakness_hp_pct=float(flags.get("weakness_max_life_frac", 0.0)),
+        shade_dash_ad_range=shade_rng,
+        kill_explosion_ad_range=grasp_rng,
     )
 
 
@@ -1135,13 +1233,147 @@ _WEAP_PHYS_RE = re.compile(r"^Physical Damage:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.
 _WEAP_CRIT_RE = re.compile(r"^Critical Hit Chance:\s*(\d+(?:\.\d+)?)%")
 _WEAP_APS_RE = re.compile(r"^Attacks per Second:\s*(\d+(?:\.\d+)?)")
 _REQ_RE = re.compile(r"Requires:\s*Level\s*(\d+)(?:\s*,\s*(\d+)\s*Str)?(?:\s*,\s*(\d+)\s*Dex)?(?:\s*,\s*(\d+)\s*Int)?")
+# PoE2DB enriched/prefixed bases NOT present in live PoB2 v0.26.0 `Data/Bases/*.lua`
+# (kept in `all_base_items()` for backwards-compatible lookup, excluded from production base selection!)
+POB2_UNSUPPORTED_BASES: frozenset[str] = frozenset(
+    {
+        "Enriched Bloodstone Amulet",
+        "Enriched Crimson Amulet",
+        "Intelligence Assassin Garb",
+        "Presence Glorious Plate",
+        "Stealth Umbral Garb",
+        "Warcry Conqueror Plate",
+    }
+)
+
+_FULL_ARMOUR_TXT_FILES: tuple[tuple[str, str], ...] = (
+    ("Body Armours", "Body_Armours.txt"),
+    ("Helmets", "Helmets.txt"),
+    ("Gloves", "Gloves.txt"),
+    ("Boots", "Boots.txt"),
+)
+
+
+def _parse_armour_bases_from_lines(lines: list[str], cls_name: str) -> list[im.BaseItemDef]:
+    """Parse exact Priority-1 armour bases line-by-line from `Body_Armours.txt`, `Helmets.txt`, `Gloves.txt`, `Boots.txt`.
+
+    Never defaults an unmatched high-tier base to ``req_lv=1``; parses ``Runic Ward`` lines cleanly so
+    bases like ``Runeforged Grasping Mail`` get their exact ``req_lv=65, 61 STR, 61 DEX``.
+    """
+    out: list[im.BaseItemDef] = []
+    seen: set[str] = set()
+    i = 0
+    n_lines = len(lines)
+    while i < n_lines:
+        if (
+            lines[i] in ("Armour", "Evasion Rating", "Energy Shield")
+            and i >= 1
+            and i + 2 < n_lines
+            and lines[i + 1] == ":"
+        ):
+            bname = lines[i - 1]
+            if (
+                bname in (":", ",", "BaseItem")
+                or any(ch.isdigit() for ch in bname)
+                or len(bname) < 4
+                or len(bname) > 42
+                or bname.startswith(_BAD_BASE_PREFIXES)
+            ):
+                i += 1
+                continue
+            ar = ev = es = 0.0
+            ms_pen = 0.0
+            req_lv: int | None = None
+            req_s = req_d = req_i = 0
+            j = i
+            while j < min(n_lines, i + 28):
+                ln = lines[j]
+                if ln == "Armour" and j + 2 < n_lines and lines[j + 1] == ":":
+                    try:
+                        ar = float(lines[j + 2])
+                    except ValueError:
+                        break
+                    j += 3
+                    continue
+                if ln == "Evasion Rating" and j + 2 < n_lines and lines[j + 1] == ":":
+                    try:
+                        ev = float(lines[j + 2])
+                    except ValueError:
+                        break
+                    j += 3
+                    continue
+                if ln == "Energy Shield" and j + 2 < n_lines and lines[j + 1] == ":":
+                    try:
+                        es = float(lines[j + 2])
+                    except ValueError:
+                        break
+                    j += 3
+                    continue
+                if ln == "Base Movement Speed:" and j + 1 < n_lines:
+                    try:
+                        ms_pen = float(lines[j + 1]) * 100.0
+                    except ValueError:
+                        pass
+                    j += 2
+                    continue
+                if ln == "Runic Ward" and j + 2 < n_lines and lines[j + 1] == ":":
+                    j += 3
+                    continue
+                if ln == "Requires:":
+                    k = j + 1
+                    while k < min(n_lines, j + 12):
+                        tok = lines[k]
+                        m_lv = re.fullmatch(r"Level\s+(\d+)", tok)
+                        m_st = re.fullmatch(r"(\d+)\s+Str", tok)
+                        m_dx = re.fullmatch(r"(\d+)\s+Dex", tok)
+                        m_in = re.fullmatch(r"(\d+)\s+Int", tok)
+                        if m_lv:
+                            req_lv = int(m_lv.group(1))
+                        elif m_st:
+                            req_s = int(m_st.group(1))
+                        elif m_dx:
+                            req_d = int(m_dx.group(1))
+                        elif m_in:
+                            req_i = int(m_in.group(1))
+                        elif tok == ",":
+                            pass
+                        else:
+                            break
+                        k += 1
+                    j = k
+                    break
+                break
+            # Only accept unmatched req_lv (Lv1 starter bases) when raw base defense <= 45!
+            if (ar + ev + es) > 0.0 and bname not in seen and (req_lv is not None or (ar + ev + es) <= 45.0):
+                seen.add(bname)
+                out.append(
+                    im.BaseItemDef(
+                        base_name=bname,
+                        item_class=cls_name,
+                        req_lv=int(req_lv if req_lv is not None else 1),
+                        req_str=req_s,
+                        req_dex=req_d,
+                        req_int=req_i,
+                        base_armour=ar,
+                        base_evasion=ev,
+                        base_es=es,
+                        base_ms_pen=ms_pen,
+                    )
+                )
+            i = max(i + 1, j)
+        else:
+            i += 1
+    return out
+
+
 _ARM_BLOCK_RE = re.compile(
     r"([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s+"
     r"(?:Armour\s*:\s*(\d+(?:\.\d+)?)\s*)?"
     r"(?:Evasion Rating\s*:\s*(\d+(?:\.\d+)?)\s*)?"
     r"(?:Energy Shield\s*:\s*(\d+(?:\.\d+)?)\s*)?"
     r"(?:Base Movement Speed:\s*(-?\d+(?:\.\d+)?)\s*)?"
-    r"(?:Requires:\s*Level\s*(\d+)(?:\s*,\s*(\d+)\s*Str)?(?:\s*,\s*(\d+)\s*Dex)?(?:\s*,\s*(\d+)\s*Int)?)?"
+    r"(?:Runic Ward\s*:\s*\d+(?:\.\d+)?\s*)?"
+    r"Requires:\s*Level\s*(\d+)(?:\s*,\s*(\d+)\s*Str)?(?:\s*,\s*(\d+)\s*Dex)?(?:\s*,\s*(\d+)\s*Int)?"
 )
 _BAD_BASE_PREFIXES: tuple[str, ...] = ("Str ", "Dex ", "Int ", "Level ", "Total ", "Close ", "Requires ")
 
@@ -1243,7 +1475,30 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
         im.BaseItemDef("Suede Bracers", "Gloves", 1, base_evasion=14.0),
         im.BaseItemDef("Gauze Wraps", "Gloves", 11, req_dex=11, req_int=11, base_evasion=22.0, base_es=9.0),
         im.BaseItemDef("Wrapped Sandals", "Boots", 1, base_evasion=18.0),
-        im.BaseItemDef("Laced Boots", "Boots", 11, req_dex=11, req_int=11, base_evasion=30.0, base_es=12.0),
+        # Priority-1 `Boots.txt:890-897`: Laced Boots = pure Evasion (47 EV, Req Lv11, 17 Dex)
+        im.BaseItemDef("Laced Boots", "Boots", 11, req_dex=17, base_evasion=47.0),
+        # Priority-1 PoB2-supported Amulets & Belts (`amulet.lua`, `belt.lua`)
+        im.BaseItemDef(
+            "Bloodstone Amulet",
+            "Amulets",
+            18,
+            implicit_lines=("+35 to maximum Life",),
+            implicit_effects={"life": 35.0},
+        ),
+        im.BaseItemDef(
+            "Crimson Amulet",
+            "Amulets",
+            1,
+            implicit_lines=("3 Life Regeneration per second",),
+            implicit_effects={"life_regen_flat": 3.0},
+        ),
+        im.BaseItemDef(
+            "Rawhide Belt",
+            "Belts",
+            1,
+            implicit_lines=("Has 1 Charm Slot", "35% increased Life Recovery from Flasks"),
+            implicit_effects={"life_flask_rec_pct": 35.0},
+        ),
         im.BaseItemDef("Iron Ring", "Rings", 1),
         # Cross-class starter & endgame weapon bases so any custom BuildSpec works natively
         im.BaseItemDef("Crude Bow", "Bows", 1, phys_min=6.0, phys_max=10.0, base_crit=5.0, base_aps=1.20),
@@ -1287,7 +1542,16 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
         for bdef in _parse_weapon_bases_from_lines(lines, cls_name):
             merged.setdefault(bdef.base_name, bdef)
 
-    # Parse low-level Armour bases directly from Priority-1 `data/poe2db_1.0/`
+    # Parse complete Priority-1 Armour bases (ALL 6 archetypes: ar, ev, es, ar_ev, ev_es, ar_es) from PoE2DB dumps
+    for cls_name, fn in _FULL_ARMOUR_TXT_FILES:
+        p = _P.POE2DB_DIR / fn
+        if not p.exists():
+            continue
+        lines = [ln.strip() for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()]
+        for bdef in _parse_armour_bases_from_lines(lines, cls_name):
+            merged.setdefault(bdef.base_name, bdef)
+
+    # Fallback: supplemental `*_str_bases.txt` dumps (never default missing req_lv to 1!)
     for cls_name, fn in _ARMOUR_BASE_FILES:
         p = _P.POE2DB_DIR / fn
         if not p.exists():
@@ -1310,7 +1574,7 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
             merged[bname] = im.BaseItemDef(
                 base_name=bname,
                 item_class=cls_name,
-                req_lv=int(m.group(6) or 1),
+                req_lv=int(m.group(6)),
                 req_str=int(m.group(7) or 0),
                 req_dex=int(m.group(8) or 0),
                 req_int=int(m.group(9) or 0),
@@ -1511,10 +1775,16 @@ def _has_mod_table(b: im.BaseItemDef) -> bool:
 
 
 def legal_armour_bases(slot: str, archetype: str, max_ilvl: int) -> list[im.BaseItemDef]:
-    """Return all Priority-1 armour bases for ``slot`` & ``archetype`` with ``req_lv <= max_ilvl``."""
+    """Return all Priority-1 PoB2-compatible armour bases for ``slot`` & ``archetype`` with ``req_lv <= max_ilvl``."""
     cls = _SLOT_TO_ITEM_CLASS.get(slot, slot)
     all_for_slot = [
-        b for b in all_base_items().values() if b.item_class == cls and b.req_lv <= int(max_ilvl) and _has_mod_table(b)
+        b
+        for b in all_base_items().values()
+        if b.item_class == cls
+        and b.req_lv <= int(max_ilvl)
+        and b.base_name not in POB2_UNSUPPORTED_BASES
+        and not b.base_name.startswith(("Runeforged ", "Runemastered "))
+        and _has_mod_table(b)
     ]
     matched = [b for b in all_for_slot if _archetype_matches(b, archetype)]
     if not matched and "_" in archetype:
@@ -1642,7 +1912,7 @@ _RE_FLAT_PHYS = re.compile(r"^Adds \(\d+[-–—]\d+\) to \(\d+[-–—]\d+\) Ph
 _RE_FLAT_ELE = re.compile(r"^Adds \(\d+[-–—]\d+\) to \(\d+[-–—]\d+\) (?:Cold|Fire|Lightning) Damage$", re.IGNORECASE)
 _RE_LIFE = re.compile(r"^\+\(\d+[-–—]\d+\) to maximum Life$", re.IGNORECASE)
 _RE_MANA = re.compile(r"^\+\(\d+[-–—]\d+\) to maximum Mana$", re.IGNORECASE)
-_RE_BOOTS_MS = re.compile(r"^\(\d+[-–—]\d+\)% increased Movement Speed$", re.IGNORECASE)
+_RE_BOOTS_MS = re.compile(r"^(?:\(\d+[-–—]\d+\)|\d+)% increased Movement Speed$", re.IGNORECASE)
 _RE_LOCAL_DEF_INC = re.compile(
     r"^\(\d+[-–—]\d+\)% increased (?:Armour|Evasion(?: Rating)?|Energy Shield)(?: and (?:Armour|Evasion|Energy Shield))?$",
     re.IGNORECASE,
@@ -1795,12 +2065,18 @@ def build_stage_rare_item(
 
     item_name = name or f"{stage.name} {base_name}"
     eff_quality = 0 if stage.is_campaign else int(quality)
+    eff_ilvl = (
+        max(bdef.req_lv, stage.ilvl_cap)
+        if not stage.is_campaign
+        else min(stage.ilvl_cap, max([bdef.req_lv] + [a.level for a in affixes]))
+    )
+    eff_ilvl = min(stage.ilvl_cap, eff_ilvl)
     item = im.LiteralItem(
         slot=slot,
         rarity="Rare",
         name=item_name,
         base_name=base_name,
-        ilvl=min(stage.ilvl_cap, max([bdef.req_lv] + [a.level for a in affixes])),
+        ilvl=eff_ilvl,
         quality=eff_quality,
         affixes=affixes,
         augments=list(augments) if not stage.is_campaign else [],
@@ -1808,7 +2084,7 @@ def build_stage_rare_item(
         anoint_name=anoint_name,
     )
     finalize_unified_item(item, base_def=bdef)
-    item.ilvl = min(stage.ilvl_cap, max(item.ilvl, bdef.req_lv))
+    item.ilvl = min(stage.ilvl_cap, max(item.ilvl, eff_ilvl))
     errs = rp.validate_rare_item_policy(
         tier,
         slot=slot,
@@ -1873,7 +2149,7 @@ def _build_unified_unique(
 
 
 def make_original_sin(*, slot: str = "Ring1", chaos_res: int = 20) -> im.LiteralItem:
-    """PoE2 1.0 ``Original Sin`` Amethyst Ring (`Original_Sin.txt:35-46`): 100% Ele Converted to Chaos."""
+    """PoE2 1.0 ``Original Sin`` Amethyst Ring (`Original_Sin.txt:35-46, 92-97`)."""
     return _build_unified_unique(
         slot=slot,
         name="Original Sin",
@@ -1881,9 +2157,12 @@ def make_original_sin(*, slot: str = "Ring1", chaos_res: int = 20) -> im.Literal
         ilvl=82,
         req_lv=20,
         parsed_lines=(f"+{int(chaos_res)}% to Chaos Resistance",),
-        extra_lines=("100% of Elemental Damage Converted to Chaos Damage",),
+        extra_lines=(
+            "100% of Elemental Damage Converted to Chaos Damage",
+            "Chaos Resistance of Enemies in your Presence is 0",
+        ),
         extra_global={"ele_to_chaos_100": 1.0},
-        notes="Priority-1 Original_Sin.txt: 100% Ele->Chaos conversion",
+        notes="Priority-1 Original_Sin.txt (1.0.0): 100% Ele->Chaos conversion + 0 enemy Chaos Res in Presence",
     )
 
 

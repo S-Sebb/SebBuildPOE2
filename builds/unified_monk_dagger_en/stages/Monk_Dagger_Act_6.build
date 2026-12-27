@@ -2,7 +2,7 @@
   "name": "Act 6 - Invoker (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
   "link": "https://poe.ninja/poe2/pob/local-dry-run",
-  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} War Banner -> Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Shadow Assault | <orange>{Set II:} Shadow Assault\n<rgb(170, 205, 235)>{Spirit (100/100):} War Banner (Precision I), Attrition, Herald of Ice\n<rgb(200, 220, 255)>{Stats & Res:} 23 STR / 62 DEX / 60 INT | F -45% / C -45% / L -45%",
+  "description": "<rgb(110, 195, 255)>{Clear:} Shadow Assault\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(170, 205, 235)>{Spirit (110/113):} War Banner (Precision I, Clarity I), Attrition, Herald of Thunder, Herald of Ice\n<rgb(200, 220, 255)>{Stats & Res:} 22 STR / 51 DEX / 59 INT | F -33% / C -33% / L -33% (Shown without gear res rolls — cap Fire/Cold/Lightning at 75% with real drops)",
   "ascendancy": "Monk2",
   "passives": [
     {
@@ -27,6 +27,14 @@
       ]
     },
     {
+      "id": "intelligence18",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "witch_sorceress_notable2",
       "level_interval": [
         1,
@@ -35,6 +43,20 @@
     },
     {
       "id": "energy_shield35",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold34",
       "level_interval": [
         1,
         100
@@ -56,28 +78,7 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "lightning44",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "unarmed9",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning40",
       "level_interval": [
         1,
         100
@@ -91,7 +92,7 @@
       ]
     },
     {
-      "id": "lightning28",
+      "id": "elemental59",
       "level_interval": [
         1,
         100
@@ -105,21 +106,6 @@
       ]
     },
     {
-      "id": "intelligence79",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "elemental42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "energy_shield37",
       "level_interval": [
         1,
@@ -127,14 +113,14 @@
       ]
     },
     {
-      "id": "attack_speed25",
+      "id": "sorcerer_start2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "stun_threshold_if_no_recent_stun3",
+      "id": "attack_speed25",
       "level_interval": [
         1,
         100
@@ -149,7 +135,14 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "mana10",
+      "id": "evasion_and_energy_shield9_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "evasion_and_energy_shield10",
       "level_interval": [
         1,
         100
@@ -170,14 +163,7 @@
       ]
     },
     {
-      "id": "elemental43",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "energy_shield10_",
+      "id": "mana_regeneration21",
       "level_interval": [
         1,
         100
@@ -205,13 +191,6 @@
       ]
     },
     {
-      "id": "physical50",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "evasion_and_energy_shield27",
       "level_interval": [
         1,
@@ -219,14 +198,14 @@
       ]
     },
     {
-      "id": "elemental46",
+      "id": "evasion_and_energy_shield2",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "evasion_and_energy_shield2",
+      "id": "evasion_and_energy_shield16",
       "level_interval": [
         1,
         100
@@ -247,7 +226,7 @@
       ]
     },
     {
-      "id": "physical48",
+      "id": "evasion_and_energy_shield14",
       "level_interval": [
         1,
         100
@@ -268,7 +247,21 @@
       ]
     },
     {
-      "id": "elemental41_",
+      "id": "elemental14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "cold2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental60",
       "level_interval": [
         1,
         100
@@ -296,15 +289,36 @@
       ]
     },
     {
+      "id": "energy_shield14",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "attributes40",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "attack_speed47",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "unarmed8",
       "level_interval": [
         1,
         100
@@ -325,6 +339,20 @@
       ]
     },
     {
+      "id": "elemental61_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "energy_shield21",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals3",
       "level_interval": [
         1,
@@ -333,20 +361,6 @@
     },
     {
       "id": "attack_speed37",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning48",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "elemental45",
       "level_interval": [
         1,
         100
@@ -374,7 +388,7 @@
       ]
     },
     {
-      "id": "elemental44",
+      "id": "unarmed10",
       "level_interval": [
         1,
         100
@@ -388,11 +402,12 @@
       ]
     },
     {
-      "id": "mana11",
+      "id": "intelligence17",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "cold28",
@@ -400,6 +415,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "intelligence86",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "energy_shield7",
@@ -431,20 +454,11 @@
       ]
     },
     {
-      "id": "attributes69",
+      "id": "energy_shield15",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "intelligence85",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      ]
     },
     {
       "id": "energy_shield12",
@@ -461,14 +475,6 @@
       ]
     },
     {
-      "id": "attributes38",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -476,7 +482,7 @@
       ]
     },
     {
-      "id": "physical45",
+      "id": "witch_sorceress_notable1",
       "level_interval": [
         1,
         100
@@ -484,20 +490,6 @@
     },
     {
       "id": "evasion_and_energy_shield1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "cold29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "stun_threshold_if_no_recent_stun9",
       "level_interval": [
         1,
         100
@@ -533,19 +525,12 @@
       ]
     },
     {
-      "id": "elemental22",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Strength (+5 Str)"
     },
     {
       "id": "power_charges2",
@@ -555,7 +540,7 @@
       ]
     },
     {
-      "id": "stun_threshold_if_no_recent_stun4",
+      "id": "life_recoup16",
       "level_interval": [
         1,
         100
@@ -567,7 +552,28 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "life_recoup12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "mana_regeneration22_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "elemental15",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "intelligence19",
@@ -575,10 +581,10 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "fire34",
+      "id": "elemental57",
       "level_interval": [
         1,
         100
@@ -597,7 +603,14 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "life_recoup11",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "energy_shield16",
@@ -621,21 +634,7 @@
       ]
     },
     {
-      "id": "energy_shield_recovery12",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "power_charges3",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "energy_shield_recovery4",
       "level_interval": [
         1,
         100
@@ -688,36 +687,36 @@
     {
       "id": "Metadata/Items/Gem/SkillGemShadowAssault",
       "level_interval": [
-        1,
+        41,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv13)\nSupports: Concentrated Area, Rage III, Close Combat II, Execute II",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Shadow Assault (Lv11)\nSupports: Rage III, Close Combat II, Execute II, Heft",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemRageThree",
           "level_interval": [
-            1,
+            65,
             100
           ]
         },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
-            1,
+            65,
             100
           ]
         },
         {
           "id": "Metadata/Items/Gems/SupportGemExecuteTwo",
           "level_interval": [
-            1,
+            58,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemHeft",
+          "level_interval": [
+            65,
             100
           ]
         }
@@ -726,13 +725,20 @@
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
-        1,
+        18,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv6)\nSupports: Precision I",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv6)\nSupports: Precision I, Clarity I",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPrecision",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemClarity",
           "level_interval": [
             1,
             100
@@ -743,18 +749,26 @@
     {
       "id": "Metadata/Items/Gem/SkillGemAttrition",
       "level_interval": [
-        1,
+        18,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Attrition (Lv6)"
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Attrition (Lv6)"
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
+      "level_interval": [
+        26,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Thunder (Lv8)"
     },
     {
       "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
       "level_interval": [
-        1,
+        46,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Herald of Ice (Lv14)"
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Herald of Ice (Lv12)"
     }
   ],
   "inventory_slots": [
@@ -766,7 +780,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Phantom Kris (iLvl 60)\n144% increased Physical Damage\nAdds 20 to 35 Physical Damage"
+      "additional_text": "<green>{Base:} Bloodletting Dagger (iLvl 60)\n144% increased Physical Damage\nAdds 20 to 35 Physical Damage"
     },
     {
       "inventory_id": "Weapon1",
@@ -776,7 +790,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Phantom Kris (iLvl 60)\n144% increased Physical Damage\nAdds 20 to 35 Physical Damage"
+      "additional_text": "<green>{Base:} Bloodletting Dagger (iLvl 60)\n144% increased Physical Damage\nAdds 20 to 35 Physical Damage"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -786,7 +800,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Anchorite Garb (iLvl 38)\n+89 to maximum Life\n49% increased Evasion and Energy Shield"
+      "additional_text": "<green>{Base:} Ascetic Garb (iLvl 51)\n+109 to maximum Life\n61% increased Evasion and Energy Shield"
     },
     {
       "inventory_id": "Helm1",
@@ -796,7 +810,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Gold Circlet (iLvl 40)\n+89 to maximum Life\n49% increased Energy Shield\n+38 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Chain Tiara (iLvl 26)\n+49 to maximum Life\n34% increased Energy Shield\n+33 to maximum Energy Shield"
     },
     {
       "inventory_id": "Gloves1",
@@ -806,7 +820,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Gauze Wraps (iLvl 38)\n+89 to maximum Life\n49% increased Evasion and Energy Shield\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Utility Wraps (iLvl 61)\n+149 to maximum Life\n85% increased Evasion and Energy Shield\n+114 to maximum Mana"
     },
     {
       "inventory_id": "Boots1",
@@ -816,7 +830,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Hunting Shoes (iLvl 38)\n+89 to maximum Life\n49% increased Evasion and Energy Shield\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Bladed Shoes (iLvl 61)\n25% increased Movement Speed\n+149 to maximum Life\n85% increased Evasion and Energy Shield"
     },
     {
       "inventory_id": "Amulet1",
@@ -826,7 +840,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Stellar Amulet (iLvl 38)\n+89 to maximum Life\n23% increased Armour\n+37 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Solar Amulet (iLvl 60)\n+13 to Spirit\n+149 to maximum Life\n35% increased Armour\n+56 to maximum Energy Shield"
     },
     {
       "inventory_id": "Ring1",
@@ -836,7 +850,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Unset Ring (iLvl 44)\n+89 to maximum Life\n+93 to Evasion Rating\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Prismatic Ring (iLvl 64)\n+9% to all Elemental Resistances\n+129 to maximum Life\n+158 to Evasion Rating\n+114 to maximum Mana"
     },
     {
       "inventory_id": "Ring2",
@@ -846,7 +860,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Amethyst Ring (iLvl 40)\n+89 to maximum Life\n+93 to Evasion Rating\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Amethyst Ring (iLvl 60)\n+11% to Chaos Resistance\n+129 to maximum Life\n+158 to Evasion Rating\n+114 to maximum Mana"
     },
     {
       "inventory_id": "Belt1",
@@ -856,7 +870,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Ornate Belt (iLvl 38)\n+89 to maximum Life\n+124 to Armour\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Utility Belt (iLvl 60)\n20% of Flask Recovery applied Instantly\n+149 to maximum Life\n+206 to Armour\n+114 to maximum Mana"
     }
   ]
 }
