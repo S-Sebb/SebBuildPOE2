@@ -188,7 +188,7 @@ def _audit_pillar_1_legality(
             bdef = None
         if (
             bdef is None
-            or (it.base_name == "Ring" and not stage.is_campaign)
+            or (it.base_name == "Ring" and it.name != "Kalandra's Touch" and not stage.is_campaign)
             or (it.req_lv == 1 and int(bdef.req_lv) > 1)
         ):
             findings.append(

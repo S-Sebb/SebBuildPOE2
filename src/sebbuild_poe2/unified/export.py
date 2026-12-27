@@ -496,6 +496,13 @@ _ZH_BASES: Mapping[str, str] = {
     "Reefsteel Greaves": "礁鋼脛甲",
     "Assassin Garb": "刺客裝束",
     "Emerald Ring": "綠寶石戒指",
+    "Smuggler Coat": "走私者外套",
+    "Swift Bracers": "迅疾護腕",
+    "Sleek Boots": "光滑長靴",
+    "Lizardscale Coat": "蜥蜴鱗外套",
+    "Engraved Bracers": "紋刻護腕",
+    "Embroidered Boots": "刺繡長靴",
+    "Featherweight Boots": "羽翼輕鞋",
 }
 
 _ZH_ANOINTS: Mapping[str, str] = {
@@ -547,6 +554,7 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Wild Storm": "狂野風暴",
     "Chakra of Thought": "思維脈輪",
     "Dangerous Blossom": "危險綻放",
+    "Deep Trance": "深度恍惚",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -878,6 +886,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% of Physical Damage taken as Cold Damage$", r"承受的 \1% 物理傷害轉為冰冷傷害"),
         (r"^([0-9.]+)% of Physical Damage taken as Lightning Damage$", r"承受的 \1% 物理傷害轉為閃電傷害"),
         (r"^Reflects the effects of your other Ring$", r"複製你另一枚戒指的效果"),
+        (r"^Reflects (?:your )?opposite Ring$", r"複製對側戒指效果"),
         (
             r"^All Mage's Legacies have ([0-9.]+)% increased effect per duplicate Mage's Legacy you have$",
             r"每擁有一件重複的魔遺，所有魔遺效果提高 \1%",

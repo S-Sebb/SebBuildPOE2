@@ -1524,16 +1524,21 @@ def exhaustive_local_polish(
 
         legal_cands_1: list[set[str]] = [(cur_set - {u}) | {v} for u, v in ordered_pairs]
 
-        best_1: tuple[float, list[str], dict[str, Any]] | None = None
+        best_1: tuple[float, float, list[str], dict[str, Any]] | None = None
+        cur_nw = sum(float(nw.get(n, 0.0)) for n in cur_list) if nw else 0.0
         for cand_list, res in _eval_batch_cached(legal_cands_1):
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
-            if sc > cur_score + tol and (best_1 is None or sc > best_1[0]):
-                best_1 = (sc, cand_list, dict(meta))
+            cand_nw = sum(float(nw.get(n, 0.0)) for n in cand_list) if nw else 0.0
+            beats_cur = sc > cur_score + tol or (bool(nw) and abs(sc - cur_score) <= tol and cand_nw > cur_nw + 1e-9)
+            if not beats_cur:
+                continue
+            if best_1 is None or sc > best_1[0] + tol or (abs(sc - best_1[0]) <= tol and cand_nw > best_1[1] + 1e-9):
+                best_1 = (sc, cand_nw, cand_list, dict(meta))
 
         if best_1 is not None:
-            cur_score, cur_list, cur_meta = best_1
+            cur_score, _, cur_list, cur_meta = best_1
             stats["swaps_1for1"] += 1
             continue
 
@@ -1644,16 +1649,21 @@ def exhaustive_local_polish(
                 continue
             legal_cands_b.append(cand)
 
-        best_b: tuple[float, list[str], dict[str, Any]] | None = None
+        best_b: tuple[float, float, list[str], dict[str, Any]] | None = None
+        cur_nw_b = sum(float(nw.get(n, 0.0)) for n in cur_list) if nw else 0.0
         for cand_list, res in _eval_batch_cached(legal_cands_b):
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
-            if sc > cur_score + tol and (best_b is None or sc > best_b[0]):
-                best_b = (sc, cand_list, dict(meta))
+            cand_nw = sum(float(nw.get(n, 0.0)) for n in cand_list) if nw else 0.0
+            beats_cur = sc > cur_score + tol or (bool(nw) and abs(sc - cur_score) <= tol and cand_nw > cur_nw_b + 1e-9)
+            if not beats_cur:
+                continue
+            if best_b is None or sc > best_b[0] + tol or (abs(sc - best_b[0]) <= tol and cand_nw > best_b[1] + 1e-9):
+                best_b = (sc, cand_nw, cand_list, dict(meta))
 
         if best_b is not None:
-            cur_score, cur_list, cur_meta = best_b
+            cur_score, _, cur_list, cur_meta = best_b
             stats["swaps_branch"] += 1
             continue
 
@@ -2174,6 +2184,24 @@ def solve_global_passive_tree(
                 seen_to_eval.add(tkey)
                 to_eval.append(list(tkey))
 
+        def _tree_jac_w(nl: Sequence[str] | None, w_map: Mapping[str, float]) -> float:
+            if not nl:
+                return -1e18
+            return sum(float(w_map.get(n, 0.0)) for n in nl)
+
+        def _beats_best(
+            sc_c: float,
+            nodes_c: list[str],
+            cur_sc: float,
+            cur_nodes: list[str] | None,
+            w_map: Mapping[str, float],
+        ) -> bool:
+            if cur_nodes is None or sc_c > cur_sc + 1e-7:
+                return True
+            if abs(sc_c - cur_sc) <= 1e-7:
+                return _tree_jac_w(nodes_c, w_map) > _tree_jac_w(cur_nodes, w_map) + 1e-9
+            return False
+
         iter_scored: list[tuple[float, list[str], dict[str, Any]]] = []
         improved_this_iter = False
         if deadline is not None and time.perf_counter() >= deadline:
@@ -2184,14 +2212,14 @@ def solve_global_passive_tree(
                 continue
             sc, meta = float(ev[0]), dict(ev[1])
             iter_scored.append((sc, cand_nodes, meta))
-            if sc > best_score + 1e-7:
+            if _beats_best(sc, cand_nodes, best_score, best_nodes, ref_w_map):
                 best_score = sc
                 best_nodes = cand_nodes
                 best_meta = meta
                 improved_this_iter = True
 
         # 3. Union-Subgraph Cyclic Recombination on U = T_1 U ... U T_8
-        iter_scored.sort(key=lambda x: (-x[0], x[1]))
+        iter_scored.sort(key=lambda x: (-round(x[0], 7), -_tree_jac_w(x[1], ref_w_map), x[1]))
         top_union_trees: list[list[str]] = []
         if best_nodes is not None:
             top_union_trees.append(best_nodes)
@@ -2264,9 +2292,10 @@ def solve_global_passive_tree(
                 if ev is None:
                     continue
                 sc, meta = float(ev[0]), dict(ev[1])
-                if sc > best_score + 1e-7:
+                cand_u = list(tkey)
+                if _beats_best(sc, cand_u, best_score, best_nodes, ref_w_map):
                     best_score = sc
-                    best_nodes = list(tkey)
+                    best_nodes = cand_u
                     best_meta = meta
                     improved_this_iter = True
 

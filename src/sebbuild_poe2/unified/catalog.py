@@ -3203,6 +3203,7 @@ def _build_stage_rare_item_cached(
     ci_es_mode: bool,
     es_hybrid_mode: bool,
     max_attr_suffix_points: int | None = None,
+    allow_chaos_mana_leech: bool = False,
 ) -> im.LiteralItem:
     bdef = get_base_def(base_name)
     if bdef.req_lv > stage.ilvl_cap:
@@ -3363,13 +3364,19 @@ def _build_stage_rare_item_cached(
             sufs = [_RE_MELEE_SKILLS, *req_sufs, _RE_WEAP_AS, _RE_WEAP_CRIT, _RE_RES_FIRE, _RE_RES_COLD]
             patterns = [sufs[0], atk_p[0], *def_p, *sufs[1:]]
         elif slot_norm == "Ring":
-            # Rings: Flat Atk Damage prefixes (NEVER Evasion!) + Life/Mana | requested res/leech/attr suffixes
+            # Rings: Flat Atk Damage prefixes (NEVER Evasion!) + Life/Mana | requested res/leech/attr suffixes.
+            # Never assign dead physical mana leech on elemental-dominant weapons unless Chaos-leech is active!
             atk_p = (
                 [_RE_ATK_FLAT_LIGHT, _RE_ATK_FLAT_COLD, _RE_MANA]
                 if is_ele_style
                 else ([_RE_ATK_FLAT_PHYS, _RE_MANA] if ci_es_mode else [_RE_ATK_FLAT_PHYS, _RE_LIFE, _RE_MANA])
             )
-            sufs = [*req_sufs, _RE_RES_ALL, _RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT, _RE_RES_CHAOS]
+            ring_tags = list(suffix_tags_t)
+            if is_ele_style and not allow_chaos_mana_leech and "mana_leech" in ring_tags:
+                repl_tag = "mana_regen" if "mana_regen" not in ring_tags else ("int" if ci_es_mode else "fire_res")
+                ring_tags = list(dict.fromkeys(repl_tag if t == "mana_leech" else t for t in ring_tags))
+            ring_req_sufs = [_SUFFIX_TAG_REGEX[t] for t in ring_tags if t in _SUFFIX_TAG_REGEX]
+            sufs = [*ring_req_sufs, _RE_RES_ALL, _RE_RES_FIRE, _RE_RES_COLD, _RE_RES_LIGHT, _RE_RES_CHAOS]
             patterns = [*atk_p[:3], *sufs]
         elif slot_norm in ("Helm", "Helmet"):
             # Helmet: High ES/AR/EV (+ Life if non-CI) prefixes | Crit Chance + Res/Int suffixes
@@ -3512,6 +3519,7 @@ def build_stage_rare_item(
     ci_es_mode: bool = False,
     es_hybrid_mode: bool = False,
     max_attr_suffix_points: int | None = None,
+    allow_chaos_mana_leech: bool = False,
 ) -> im.LiteralItem:
     """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
 
@@ -3536,6 +3544,7 @@ def build_stage_rare_item(
             bool(ci_es_mode),
             bool(es_hybrid_mode),
             None if max_attr_suffix_points is None else int(max_attr_suffix_points),
+            bool(allow_chaos_mana_leech),
         )
     )
 
