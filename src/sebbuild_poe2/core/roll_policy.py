@@ -34,6 +34,7 @@ import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from sebbuild_poe2.core import jewel_engine as je
 
@@ -882,3 +883,118 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
         roll = UniqueRoll("all_ele_res_penalty", jewel.all_ele_res_penalty, lo, hi)
         return validate_unique_rolls("Controlled Metamorphosis", [roll], t)
     return []
+
+
+# ===========================================================================
+# PoE2 1.0+ Special-Mod Legality & Tier-Budget Validators
+# (PoB2 `Classes/Item.lua` & `special_mods_spec.json`)
+# ===========================================================================
+
+#: Allowed Essence tiers by stage (`special_mods_spec.json:essence_crafting_rules.stage_gating_recommendation`).
+ESSENCE_ALLOWED_TIERS: dict[str, frozenset[str]] = {
+    "campaign": frozenset(),
+    "early": frozenset({"lesser"}),
+    "mid": frozenset({"lesser", "regular"}),
+    "late": frozenset({"lesser", "regular", "greater"}),
+    "chase": frozenset({"lesser", "regular", "greater", "perfect", "corrupted"}),
+}
+_KNOWN_ESSENCE_TIERS: frozenset[str] = frozenset({"lesser", "regular", "greater", "perfect", "corrupted"})
+
+#: Item classes that cannot be corrupted (`Classes/Item.lua:1913`: `Flask`, `Charm`, `Transcendent Limb`).
+UNCORRUPTIBLE_ITEM_CLASSES: frozenset[str] = frozenset(
+    {"Flask", "Life Flasks", "Mana Flasks", "Utility Flasks", "Charm", "Charms", "Transcendent Limb"}
+)
+_FLASK_ITEM_CLASSES: frozenset[str] = frozenset({"Flask", "Life Flasks", "Mana Flasks", "Utility Flasks"})
+_CHARM_ITEM_CLASSES: frozenset[str] = frozenset({"Charm", "Charms"})
+
+
+def validate_desecrated_affix_policy(tier: str, affixes: Sequence[Any]) -> list[str]:
+    """Validate Desecrated/Abyssal affixes on a rare item (`Classes/Item.lua:735-736,1845`; `Data/ModVeiled.lua`).
+
+    Enforces:
+    - Disallowed in ``campaign`` and ``early`` stages.
+    - At most 1 Desecrated affix per item.
+    - Desecrated affixes count toward the standard 3P/3S rare item affix cap.
+    """
+    t = _rare_tier(tier)
+    errors: list[str] = []
+    desecrated = [a for a in affixes if bool(getattr(a, "is_desecrated", False))]
+    if not desecrated:
+        return errors
+    if t in ("campaign", "early"):
+        errors.append(f"Desecrated affixes are disallowed in {t} (allowed in mid/late/chase only)")
+    if len(desecrated) > 1:
+        errors.append(f"Item has {len(desecrated)} Desecrated affixes; maximum is 1 per rare item")
+    p_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "P")
+    s_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "S")
+    if p_cnt > 3 or s_cnt > 3:
+        errors.append(f"Desecrated affix exceeds 3P/3S rare cap ({p_cnt}P/{s_cnt}S)")
+    return errors
+
+
+def validate_essence_policy(tier: str, essence_tier: str) -> list[str]:
+    """Validate Essence crafting tier against stage policy (`Data/Essence.lua`, `special_mods_spec.json`).
+
+    Stage gating: early=Lesser, mid=Lesser/Regular, late=Lesser/Regular/Greater,
+    chase=Lesser/Regular/Greater/Perfect/Corrupted; campaign disallows all Essence crafts.
+    """
+    t = _rare_tier(tier)
+    et = str(essence_tier).strip().lower()
+    if et not in _KNOWN_ESSENCE_TIERS:
+        return [f"Unknown essence tier {essence_tier!r}; expected one of {sorted(_KNOWN_ESSENCE_TIERS)}"]
+    allowed = ESSENCE_ALLOWED_TIERS[t]
+    if et not in allowed:
+        return [f"Essence tier {essence_tier!r} is disallowed in {t} (allowed: {sorted(allowed) or ['none']})"]
+    return []
+
+
+def validate_corruption_policy(
+    tier: str,
+    item_class: str,
+    is_corrupted: bool,
+    is_sanctified: bool,
+    corrupted_implicit_lines: Sequence[str] = (),
+) -> list[str]:
+    """Validate corruption legality (`Classes/Item.lua:1913`: not sanctified, not Flask/Charm/Transcendent Limb)."""
+    t = _rare_tier(tier)
+    errors: list[str] = []
+    has_imp = any(str(ln).strip() for ln in corrupted_implicit_lines)
+    if has_imp and not is_corrupted:
+        errors.append("Item has corrupted_implicit_lines but is_corrupted=False")
+    if not (is_corrupted or has_imp):
+        return errors
+    if is_sanctified:
+        errors.append("Sanctified items cannot be corrupted (Classes/Item.lua:1913)")
+    cls = str(item_class).strip()
+    if cls in UNCORRUPTIBLE_ITEM_CLASSES:
+        errors.append(f"Item class {cls!r} cannot be corrupted (Classes/Item.lua:1913)")
+    if t == "campaign":
+        errors.append("Corrupted items and corrupted implicits are disallowed in campaign")
+    return errors
+
+
+def validate_flask_charm_policy(
+    tier: str,
+    item_class: str,
+    affixes: Sequence[Any],
+    *,
+    quality: int = 0,
+) -> list[str]:
+    """Validate Magic Flask / Charm affix limits (max 1P/1S) and Charm quality=0 (`Classes/Item.lua:1985`)."""
+    _rare_tier(tier)
+    cls = str(item_class).strip()
+    is_flask = cls in _FLASK_ITEM_CLASSES
+    is_charm = cls in _CHARM_ITEM_CLASSES
+    if not (is_flask or is_charm):
+        return []
+    errors: list[str] = []
+    p_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "P")
+    s_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "S")
+    if p_cnt > 1 or s_cnt > 1:
+        errors.append(f"{cls}: illegal affix counts {p_cnt}P/{s_cnt}S (max 1P/1S)")
+    q = int(quality)
+    if is_charm and q != 0:
+        errors.append(f"{cls}: quality must be 0 (got {q}); Charms cannot gain quality (Classes/Item.lua:1985)")
+    if is_flask and not (0 <= q <= 20):
+        errors.append(f"{cls}: quality {q} outside legal range [0, 20]")
+    return errors

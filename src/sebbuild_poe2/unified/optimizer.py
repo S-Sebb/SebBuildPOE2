@@ -3833,6 +3833,13 @@ _FREE_SEARCH_SLOTS: tuple[str, ...] = (
     "Belt1",
 )
 
+_FLASK_CHARM_SLOTS: tuple[str, ...] = (
+    "LifeFlask1",
+    "ManaFlask1",
+    "Charm1",
+)
+_FLASK_CHARM_SLOT_SET: frozenset[str] = frozenset(_FLASK_CHARM_SLOTS)
+
 _RARITY_SEARCH_SLOTS: tuple[str, ...] = (
     "Ring1",
     "Ring2",
@@ -4320,10 +4327,24 @@ def _literal_item_fingerprint(it: im.LiteralItem) -> tuple[Any, ...]:
         it.anoint_node,
         it.anoint_name,
         it.corrupted,
+        bool(getattr(it, "is_corrupted", False)),
+        bool(getattr(it, "is_sanctified", False)),
+        tuple(getattr(it, "corrupted_implicit_lines", ()) or ()),
         tuple(it.augments),
         tuple(it.unique_lines),
         tuple(
-            (a.table, a.mod_name, a.gen, a.level, a.affix_tier, tuple(a.families), tuple(a.values), a.text)
+            (
+                a.table,
+                a.mod_name,
+                a.gen,
+                a.level,
+                a.affix_tier,
+                tuple(a.families),
+                tuple(a.values),
+                a.text,
+                bool(getattr(a, "is_desecrated", False)),
+                bool(getattr(a, "is_essence", False)),
+            )
             for a in it.affixes
         ),
         tuple(sorted(it.computed_local.items())),
@@ -4549,101 +4570,41 @@ def _run_universal_free_gear_search(
     for ws2_sl in ("Weapon2", "Offhand2"):
         if ws2_sl in cur_st.items:
             slots.append(ws2_sl)
+    if gs_u is not None and hasattr(gs_u, "synthesize_optimal_flask_or_charm"):
+        slots.extend(_FLASK_CHARM_SLOTS)
     stage_attr_bud = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
 
-    for slot in slots:
-        if deadline is not None and time.perf_counter() >= deadline:
-            break
-        w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
-        if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
-            continue
-        cur_it = cur_st.items.get(slot)
-        cands: list[im.LiteralItem] = []
-        other_attr_pts = sum(
-            _rare_explicit_attr_pts(it) for s_k, it in cur_st.items.items() if s_k != slot and it.rarity == "Rare"
-        )
-
-        # 1) Free rare base + rare affix synthesis (zero hardcoded weapon/slot templates).
-        if gs_u is not None:
-            try:
-                rem_attr_pts = None if stage_attr_bud is None else max(0, int(stage_attr_bud) - other_attr_pts)
-                bases = gs_u.all_legal_bases_for_slot(
-                    slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
-                )
-                if slot == "Offhand1" and w1_cls == "Bows":
-                    bases = [b for b in bases if b.item_class == "Quivers"]
-                elif slot in ("Offhand1", "Offhand2"):
-                    bases = [b for b in bases if b.item_class not in _TWO_HAND_WEAPON_CLASSES]
-                pick_bases = _select_diverse_rare_bases(bases, slot, top_k_bases, include_rarity_bases=(min_iir > 0.0))
-                augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
-                qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
-                an_n = cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
-                an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
-                for bdef in pick_bases:
-                    for fm in focus_modes:
-                        cands.append(
-                            gs_u.synthesize_optimal_rare(
-                                slot,
-                                bdef,
-                                stage,
-                                sw,
-                                constraint_shadows=sh,
-                                augments=augs,
-                                quality=qual,
-                                anoint_node=an_n,
-                                anoint_name=an_nm,
-                                max_attr_suffix_points=rem_attr_pts,
-                                focus_mode=fm,
-                            )
-                        )
-            except (KeyError, ValueError, RuntimeError, TypeError):
-                pass
-
-        # 2) Free universal unique + mod combo search within remaining divine budget.
-        if ue_u is not None and not stage.is_campaign:
-            other_items = {k: v for k, v in cur_st.items.items() if k != slot}
-            _, other_cost = _unique_cost_within_budget(other_items, stage, ue_u)
-            rem_bud = max(0.0, float(stage.budget_cap_div) - other_cost) if stage.budget_cap_div is not None else None
-            try:
-                u_cands = ue_u.prescreen_uniques_for_slot(
-                    slot,
-                    stage,
-                    cur_st,
-                    sw,
-                    constraint_shadows=sh,
-                    allowed_weapon_classes=spec.allowed_weapon_classes,
-                    top_k=top_k_uniques,
-                    remaining_budget_div=rem_bud,
-                )
-                for u_item, _u_score, _u_meta in u_cands:
-                    cands.append(u_item)
-            except (KeyError, ValueError, RuntimeError, TypeError):
-                pass
-
-        seen_fp: set[tuple[Any, ...]] = set()
-        for cand_it in cands:
+    def _eval_and_accept_slot_candidates(
+        slot_name: str,
+        cand_list: Sequence[im.LiteralItem],
+        seen_fp: set[tuple[Any, ...]],
+        w1_class: str,
+        other_attr_pts_val: int,
+    ) -> None:
+        nonlocal cur_st, cur_res, cur_sc
+        for cand_it in cand_list:
             fp = _literal_item_fingerprint(cand_it)
             if fp in seen_fp:
                 continue
             seen_fp.add(fp)
             cand_cls = _item_weapon_class(cand_it)
-            if slot in ("Offhand1", "Offhand2") and cand_cls in _TWO_HAND_WEAPON_CLASSES:
+            if slot_name in ("Offhand1", "Offhand2") and cand_cls in _TWO_HAND_WEAPON_CLASSES:
                 continue
-            if slot == "Offhand1" and w1_cls == "Bows" and cand_cls != "Quivers":
+            if slot_name == "Offhand1" and w1_class == "Bows" and cand_cls != "Quivers":
                 continue
             cand_st = copy.copy(cur_st)
-            cand_it = _sync_amulet_anoint_for_swap(cand_st, cur_st, slot, cand_it)
-            live_cur_it = cur_st.items.get(slot)
+            cand_it = _sync_amulet_anoint_for_swap(cand_st, cur_st, slot_name, cand_it)
+            live_cur_it = cur_st.items.get(slot_name)
             if live_cur_it == cand_it and not (
-                slot == "Weapon1"
+                slot_name == "Weapon1"
                 and cand_cls in _TWO_HAND_WEAPON_CLASSES
                 and "Offhand1" in cur_st.items
                 and not (cand_cls == "Bows" and _item_weapon_class(cur_st.items.get("Offhand1")) == "Quivers")
             ):
                 continue
-            new_items = {**cur_st.items, slot: cand_it}
+            new_items = {**cur_st.items, slot_name: cand_it}
             popped_oh_pts = 0
-            if slot == "Weapon1" and cand_cls in _TWO_HAND_WEAPON_CLASSES:
+            if slot_name == "Weapon1" and cand_cls in _TWO_HAND_WEAPON_CLASSES:
                 oh1 = new_items.get("Offhand1")
                 if oh1 is not None and not (cand_cls == "Bows" and _item_weapon_class(oh1) == "Quivers"):
                     popped_oh_pts = _rare_explicit_attr_pts(oh1) if oh1.rarity == "Rare" else 0
@@ -4652,7 +4613,9 @@ def _run_universal_free_gear_search(
             if _violates_kalandra_ring_pair(cand_st.items):
                 continue
             cand_attr_pts = (
-                other_attr_pts - popped_oh_pts + (_rare_explicit_attr_pts(cand_it) if cand_it.rarity == "Rare" else 0)
+                other_attr_pts_val
+                - popped_oh_pts
+                + (_rare_explicit_attr_pts(cand_it) if cand_it.rarity == "Rare" else 0)
             )
             if stage_attr_bud is not None and cand_attr_pts > int(stage_attr_bud):
                 continue
@@ -4677,6 +4640,126 @@ def _run_universal_free_gear_search(
             sc_c = _free_search_score(r_c, stage, ehp_bonus_weight=ehp_bonus_weight)
             if sc_c > cur_sc + 1e-7:
                 cur_st, cur_res, cur_sc = cand_st, r_c, sc_c
+
+    def _unpack_synth_items(raw_res: Any) -> list[im.LiteralItem]:
+        if isinstance(raw_res, im.LiteralItem):
+            return [raw_res]
+        if isinstance(raw_res, Iterable) and not isinstance(raw_res, (str, bytes, Mapping)):
+            out: list[im.LiteralItem] = []
+            for entry in raw_res:
+                if isinstance(entry, im.LiteralItem):
+                    out.append(entry)
+                elif isinstance(entry, tuple) and entry and isinstance(entry[0], im.LiteralItem):
+                    out.append(entry[0])
+            return out
+        return []
+
+    for slot in slots:
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
+        if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
+            continue
+        is_flask_or_charm = slot in _FLASK_CHARM_SLOT_SET
+        cur_it = cur_st.items.get(slot)
+        cands: list[im.LiteralItem] = []
+        other_attr_pts = sum(
+            _rare_explicit_attr_pts(it) for s_k, it in cur_st.items.items() if s_k != slot and it.rarity == "Rare"
+        )
+
+        # 1) Free rare base + rare affix synthesis (or optimal Magic flask/charm synthesis).
+        if gs_u is not None:
+            if is_flask_or_charm:
+                synth_fc = getattr(gs_u, "synthesize_optimal_flask_or_charm", None)
+                if callable(synth_fc):
+                    try:
+                        cands.extend(_unpack_synth_items(synth_fc(slot, stage, sw, constraint_shadows=sh, top_k=4)))
+                    except (KeyError, ValueError, RuntimeError, TypeError):
+                        pass
+            else:
+                try:
+                    rem_attr_pts = None if stage_attr_bud is None else max(0, int(stage_attr_bud) - other_attr_pts)
+                    bases = gs_u.all_legal_bases_for_slot(
+                        slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
+                    )
+                    if slot == "Offhand1" and w1_cls == "Bows":
+                        bases = [b for b in bases if b.item_class == "Quivers"]
+                    elif slot in ("Offhand1", "Offhand2"):
+                        bases = [b for b in bases if b.item_class not in _TWO_HAND_WEAPON_CLASSES]
+                    pick_bases = _select_diverse_rare_bases(
+                        bases, slot, top_k_bases, include_rarity_bases=(min_iir > 0.0)
+                    )
+                    augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
+                    qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
+                    an_n = cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
+                    an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
+                    for bdef in pick_bases:
+                        for fm in focus_modes:
+                            cands.append(
+                                gs_u.synthesize_optimal_rare(
+                                    slot,
+                                    bdef,
+                                    stage,
+                                    sw,
+                                    constraint_shadows=sh,
+                                    augments=augs,
+                                    quality=qual,
+                                    anoint_node=an_n,
+                                    anoint_name=an_nm,
+                                    max_attr_suffix_points=rem_attr_pts,
+                                    focus_mode=fm,
+                                )
+                            )
+                except (KeyError, ValueError, RuntimeError, TypeError):
+                    pass
+
+        # 2) Free universal unique + mod combo search within remaining divine budget.
+        if ue_u is not None and not stage.is_campaign:
+            other_items = {k: v for k, v in cur_st.items.items() if k != slot}
+            _, other_cost = _unique_cost_within_budget(other_items, stage, ue_u)
+            rem_bud = max(0.0, float(stage.budget_cap_div) - other_cost) if stage.budget_cap_div is not None else None
+            try:
+                u_cands = ue_u.prescreen_uniques_for_slot(
+                    slot,
+                    stage,
+                    cur_st,
+                    sw,
+                    constraint_shadows=sh,
+                    allowed_weapon_classes=spec.allowed_weapon_classes,
+                    top_k=top_k_uniques,
+                    remaining_budget_div=rem_bud,
+                )
+                for u_item, _u_score, _u_meta in u_cands:
+                    cands.append(u_item)
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                pass
+
+        seen_fp: set[tuple[Any, ...]] = set()
+        _eval_and_accept_slot_candidates(slot, cands, seen_fp, w1_cls, other_attr_pts)
+
+        # 2b) Special-mod upgrades (Desecrated, Essence, Corrupted implicits) on standard Rare slots only.
+        if gs_u is not None and not is_flask_or_charm:
+            best_slot_it = cur_st.items.get(slot)
+            if best_slot_it is not None and best_slot_it.rarity == "Rare":
+                upgrade_hooks: list[str] = []
+                if stage.tier in ("mid", "late", "chase"):
+                    upgrade_hooks.extend(("synthesize_desecrated_upgrade", "synthesize_essence_upgrade"))
+                if stage.tier in ("late", "chase"):
+                    upgrade_hooks.append("synthesize_corrupted_implicit_upgrade")
+                up_cands: list[im.LiteralItem] = []
+                for hook_name in upgrade_hooks:
+                    hook_fn = getattr(gs_u, hook_name, None)
+                    if callable(hook_fn):
+                        try:
+                            up_cands.extend(
+                                _unpack_synth_items(
+                                    hook_fn(slot, best_slot_it, stage, sw, constraint_shadows=sh, top_k=3)
+                                )
+                            )
+                        except (KeyError, ValueError, RuntimeError, TypeError):
+                            pass
+                if up_cands:
+                    _eval_and_accept_slot_candidates(slot, up_cands, seen_fp, w1_cls, other_attr_pts)
 
     # 3) Global socketables optimization across all sockets (Rabbit Idol, Legacy of Erian's Cobble, Soul Cores, Runes).
     if gs_u is not None and (not stage.is_campaign or stage.stage_num >= 5 or stage.require_full_runes):
@@ -7913,6 +7996,13 @@ def _optimize_jewels(state: sim.BuildState, config: OptimizerConfig) -> tuple[si
     mm, rq = _jewel_budget_for_stage(stage)
     mm = max(1, min(int(mm), 3 if not stage.is_campaign else 1))
     pool = je.load_standard_rare_jewel_pool()
+    normal_jewel_pool: tuple[dict[str, Any], ...] = ()
+    abyss_jewel_pools: dict[str, tuple[dict[str, Any], ...]] = {}
+    if stage.tier in ("late", "chase"):
+        if hasattr(je, "load_normal_jewel_mod_pool"):
+            normal_jewel_pool = je.load_normal_jewel_mod_pool()
+        if hasattr(je, "load_abyss_desecrated_jewel_pools"):
+            abyss_jewel_pools = je.load_abyss_desecrated_jewel_pools()
     min_fun = int(getattr(stage, "min_fun_criteria", 0) or 0)
     is_full = config.mode == "full"
     orig_st = state
@@ -8084,10 +8174,9 @@ def _optimize_jewels(state: sim.BuildState, config: OptimizerConfig) -> tuple[si
                         sks = {m.stat_key for m in mods}
                         if len(sks) != len(mods):
                             continue
-                        if (
-                            sum(1 for m in mods if m.affix_type == "prefix") > 2
-                            or sum(1 for m in mods if m.affix_type != "prefix") > 2
-                        ):
+                        p_cnt = sum(1 for m in mods if m.affix_type == "prefix")
+                        s_cnt = sum(1 for m in mods if m.affix_type != "prefix")
+                        if je.validate_jewel_affix_counts("Rare", p_cnt, s_cnt, is_corrupted=False, is_abyss=False):
                             continue
                         key = tuple(m.stat_key for m in mods)
                         if key in seen_cm:
@@ -8102,6 +8191,63 @@ def _optimize_jewels(state: sim.BuildState, config: OptimizerConfig) -> tuple[si
                             cur_st.jewels, j, sid, cur_alloc_set=cur_alloc_set
                         ):
                             rare_cands.append(j)
+                # 2b) Late/Chase normal & Abyss-desecrated jewel pool enrichment (strict 4 vs 6 affix caps).
+                if stage.tier in ("late", "chase") and (normal_jewel_pool or abyss_jewel_pools):
+                    normal_tokens = {
+                        tok
+                        for entry in normal_jewel_pool
+                        for tok in entry.get("mod_tags", ())
+                        if isinstance(tok, str) and tok
+                    }
+                    abyss_tokens = {
+                        tok
+                        for entries in abyss_jewel_pools.values()
+                        for entry in entries
+                        for tok in entry.get("mod_tags", ())
+                        if isinstance(tok, str) and tok
+                    }
+                    for bt, lst in singles_by_base.items():
+                        prefs = [jw for _, jw in lst if jw.mods and jw.mods[0].affix_type == "prefix"][:3]
+                        suffs = [jw for _, jw in lst if jw.mods and jw.mods[0].affix_type != "prefix"][:3]
+                        if not prefs or not suffs:
+                            continue
+                        if len(prefs) >= 2 and len(suffs) >= 2 and normal_tokens:
+                            four_mods = [prefs[0].mods[0], prefs[1].mods[0], suffs[0].mods[0], suffs[1].mods[0]]
+                            if len({m.stat_key for m in four_mods}) == 4 and not je.validate_jewel_affix_counts(
+                                "Rare", 2, 2, is_corrupted=False, is_abyss=False
+                            ):
+                                try:
+                                    j4 = je.recompute_standard_rare_jewel(
+                                        je.StandardRareJewel(bt, sid, tuple(four_mods))  # type: ignore[arg-type]
+                                    )
+                                except (KeyError, ValueError):
+                                    j4 = None
+                                if (
+                                    j4 is not None
+                                    and len(j4.mods) == 4
+                                    and not rp.validate_jewel_roll_realism(j4, tk)
+                                    and _validate_candidate_loadout(cur_st.jewels, j4, sid, cur_alloc_set=cur_alloc_set)
+                                ):
+                                    rare_cands.append(j4)
+                        if abyss_tokens and len(prefs) >= 3 and len(suffs) >= 3:
+                            six_mods = [*(p.mods[0] for p in prefs[:3]), *(s.mods[0] for s in suffs[:3])]
+                            # Validate corrupted Abyss 6-affix legality invariant (3P/3S legal, >4 rejected if uncorrupted).
+                            if (
+                                len({m.stat_key for m in six_mods}) == 6
+                                and not je.validate_jewel_affix_counts("Rare", 3, 3, is_corrupted=True, is_abyss=True)
+                                and je.validate_jewel_affix_counts("Rare", 3, 3, is_corrupted=False, is_abyss=False)
+                            ):
+                                # Only emit if the jewel engine supports corrupted Abyss rare jewels directly.
+                                abyss_cls = getattr(je, "AbyssRareJewel", None)
+                                if abyss_cls is not None:
+                                    try:
+                                        j_ab = abyss_cls(bt, sid, tuple(six_mods), is_corrupted=True)
+                                        if _validate_candidate_loadout(
+                                            cur_st.jewels, j_ab, sid, cur_alloc_set=cur_alloc_set
+                                        ):
+                                            rare_cands.append(j_ab)
+                                    except (KeyError, ValueError, TypeError):
+                                        pass
 
             # 3) Unique candidates (with paired FromNothing disconnected notable plans).
             used_fam = {

@@ -12,7 +12,6 @@ import copy
 import dataclasses
 import functools
 import json
-import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -29,14 +28,20 @@ __all__ = [
     "all_legal_augments_for_item",
     "all_legal_bases_for_slot",
     "load_bases_1_0",
+    "load_special_mods_1_0",
     "mod_table_for_base",
     "optimize_socketables_global",
     "polish_rare_affixes_exact",
+    "synthesize_corrupted_implicit_upgrade",
+    "synthesize_desecrated_upgrade",
+    "synthesize_essence_upgrade",
+    "synthesize_optimal_flask_or_charm",
     "synthesize_optimal_rare",
 ]
 
 _BASES_JSON_PATH = _P.POE2DB_DIR / "bases_1.0.json"
 _AUGMENTS_JSON_PATH = _P.POE2DB_DIR / "augments_1.0.json"
+_SPECIAL_MODS_JSON_PATH = _P.POE2DB_DIR / "special_mods_1.0.json"
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _RANGE_RE = re.compile(r"\(\s*([0-9]+(?:\.[0-9]+)?)\s*[-–—]\s*([0-9]+(?:\.[0-9]+)?)\s*\)")
@@ -418,7 +423,7 @@ def _render_implicit_midroll(line: str) -> str:
         hi = float(match.group(2))
         mid = 0.5 * (lo + hi)
         if float(lo).is_integer() and float(hi).is_integer():
-            return str(math.floor(mid + 1e-9))
+            return str(round((lo + hi) / 2.0))
         return _format_num(round(mid, 2))
 
     return _RANGE_RE.sub(_sub, str(line).strip())
@@ -2028,3 +2033,648 @@ def polish_rare_affixes_exact(
             break
 
     return (_replace_state_items(state, cur_items), cur_res)
+
+
+# ===========================================================================
+# 6. Special Mods 1.0+ (Desecrated, Essence, Corruption, Flasks & Charms)
+# ===========================================================================
+
+_ITEM_CLASS_TO_WEIGHT_KEYS: dict[str, frozenset[str]] = {
+    "Body Armours": frozenset({"body_armour", "armour"}),
+    "Helmets": frozenset({"helmet", "armour"}),
+    "Gloves": frozenset({"gloves", "armour"}),
+    "Boots": frozenset({"boots", "armour"}),
+    "Shields": frozenset({"shield", "armour"}),
+    "Bucklers": frozenset({"shield", "buckler", "armour", "dex_armour"}),
+    "Foci": frozenset({"focus", "armour", "int_armour"}),
+    "Amulets": frozenset({"amulet"}),
+    "Rings": frozenset({"ring"}),
+    "Belts": frozenset({"belt"}),
+    "Quivers": frozenset({"quiver"}),
+    "Jewels": frozenset({"jewel"}),
+    "Bows": frozenset({"bow", "two_hand_weapon", "weapon"}),
+    "Crossbows": frozenset({"crossbow", "two_hand_weapon", "weapon"}),
+    "Quarterstaves": frozenset({"warstaff", "staff", "two_hand_weapon", "weapon"}),
+    "Staves": frozenset({"staff", "two_hand_weapon", "weapon"}),
+    "Wands": frozenset({"wand", "one_hand_weapon", "weapon"}),
+    "Sceptres": frozenset({"sceptre", "one_hand_weapon", "weapon"}),
+    "Daggers": frozenset({"dagger", "one_hand_weapon", "weapon"}),
+    "Claws": frozenset({"claw", "one_hand_weapon", "weapon"}),
+    "Flails": frozenset({"flail", "one_hand_weapon", "weapon"}),
+    "Spears": frozenset({"spear", "one_hand_weapon", "weapon"}),
+    "Talismans": frozenset({"talisman", "two_hand_weapon", "weapon"}),
+    "One Hand Swords": frozenset({"sword", "one_hand_weapon", "weapon"}),
+    "Two Hand Swords": frozenset({"sword", "two_hand_weapon", "weapon"}),
+    "One Hand Axes": frozenset({"axe", "one_hand_weapon", "weapon"}),
+    "Two Hand Axes": frozenset({"axe", "two_hand_weapon", "weapon"}),
+    "One Hand Maces": frozenset({"mace", "one_hand_weapon", "weapon"}),
+    "Two Hand Maces": frozenset({"mace", "two_hand_weapon", "weapon"}),
+}
+
+_ITEM_CLASS_TO_ESSENCE_SLOTS: dict[str, frozenset[str]] = {
+    "Body Armours": frozenset({"Body Armour"}),
+    "Helmets": frozenset({"Helmet"}),
+    "Gloves": frozenset({"Gloves"}),
+    "Boots": frozenset({"Boots"}),
+    "Amulets": frozenset({"Amulet"}),
+    "Rings": frozenset({"Ring"}),
+    "Belts": frozenset({"Belt"}),
+    "Quivers": frozenset({"Quiver"}),
+    "Foci": frozenset({"Focus"}),
+    "Bucklers": frozenset({"Buckler"}),
+    "Quarterstaves": frozenset({"Warstaff", "Staff"}),
+    "Staves": frozenset({"Staff"}),
+    "Wands": frozenset({"Wand"}),
+    "Sceptres": frozenset({"Sceptre"}),
+    "Bows": frozenset({"Bow"}),
+    "Crossbows": frozenset({"Crossbow"}),
+    "Daggers": frozenset({"Dagger"}),
+    "Flails": frozenset({"Flail"}),
+    "Spears": frozenset({"Spear"}),
+    "Talismans": frozenset({"Talisman"}),
+    "One Hand Swords": frozenset({"One Hand Sword"}),
+    "Two Hand Swords": frozenset({"Two Hand Sword"}),
+    "One Hand Axes": frozenset({"One Hand Axe"}),
+    "Two Hand Axes": frozenset({"Two Hand Axe"}),
+    "One Hand Maces": frozenset({"One Hand Mace"}),
+    "Two Hand Maces": frozenset({"Two Hand Mace"}),
+}
+
+_SHIELD_SUBSLOT_TO_ESSENCE: dict[str, str] = {
+    "tower shield": "TowerShield",
+    "targe": "Targe",
+    "crest shield": "CrestShield",
+}
+
+_FLASK_CHARM_SLOT_MAP: dict[str, tuple[str, str, frozenset[str]]] = {
+    "lifeflask1": ("Life Flasks", "flask_mods", frozenset({"life_flask", "default"})),
+    "manaflask1": ("Mana Flasks", "flask_mods", frozenset({"mana_flask", "default"})),
+    "charm1": ("Charms", "charm_mods", frozenset({"utility_flask", "default"})),
+}
+
+
+@functools.lru_cache(maxsize=1)
+def _load_special_mods_1_0_cached() -> Mapping[str, Any]:
+    if not _SPECIAL_MODS_JSON_PATH.is_file():
+        return {}
+    raw = json.loads(_SPECIAL_MODS_JSON_PATH.read_text(encoding="utf-8"))
+    return raw if isinstance(raw, Mapping) else {}
+
+
+def load_special_mods_1_0() -> Mapping[str, Any]:
+    """Load and cache ``data/poe2db_1.0/special_mods_1.0.json`` (returns ``{}`` if missing)."""
+    return _load_special_mods_1_0_cached()
+
+
+def _weight_keys_for_base(base_def: im.BaseItemDef) -> frozenset[str]:
+    cls = base_def.item_class
+    keys = set(_ITEM_CLASS_TO_WEIGHT_KEYS.get(cls, frozenset()))
+    if cls in _ARMOUR_DEF_TAG_CLASSES or cls == "Shields":
+        tag = _armour_defence_tag(base_def)
+        if tag:
+            keys.add(f"{tag}_armour")
+    if cls == "Jewels":
+        bname = base_def.base_name.lower()
+        if "ruby" in bname:
+            keys.add("strjewel")
+        elif "emerald" in bname:
+            keys.add("dexjewel")
+        elif "sapphire" in bname:
+            keys.add("intjewel")
+    return frozenset(keys)
+
+
+def _essence_slots_for_base(base_def: im.BaseItemDef) -> frozenset[str]:
+    cls = base_def.item_class
+    if cls == "Shields":
+        sub = _shield_subslot_keys(base_def)
+        mapped = {_SHIELD_SUBSLOT_TO_ESSENCE[k] for k in sub if k in _SHIELD_SUBSLOT_TO_ESSENCE}
+        return frozenset(mapped) if mapped else frozenset({"TowerShield", "Targe", "CrestShield"})
+    return _ITEM_CLASS_TO_ESSENCE_SLOTS.get(cls, frozenset())
+
+
+def _entry_matches_weight_keys(entry: Mapping[str, Any], allowed_keys: frozenset[str]) -> bool:
+    wks = entry.get("weight_key") or ()
+    wvs = entry.get("weight_val") or ()
+    for wk, wv in zip(wks, wvs, strict=False):
+        try:
+            if float(wv) <= 0.0:
+                continue
+        except (TypeError, ValueError):
+            continue
+        if str(wk).strip().lower() in allowed_keys:
+            return True
+    return False
+
+
+def _parse_special_mod_lines(
+    raw_lines: Sequence[str],
+    is_weapon: bool,
+    is_armour: bool,
+) -> tuple[tuple[str, ...], dict[str, float], dict[str, float]] | None:
+    rendered_lines: list[str] = []
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    for raw_ln in raw_lines:
+        rendered = _render_implicit_midroll(str(raw_ln).strip())
+        if not rendered:
+            continue
+        before_loc = dict(loc)
+        before_glob = dict(glob)
+        try:
+            im.parse_mod_line(rendered, is_weapon, is_armour, loc, glob)
+        except ValueError:
+            return None
+        if loc == before_loc and glob == before_glob:
+            return None
+        rendered_lines.append(rendered)
+    if not rendered_lines or (not loc and not glob):
+        return None
+    return (tuple(rendered_lines), loc, glob)
+
+
+def _score_affix_obj(
+    aff: im.ValidatedAffix,
+    is_weapon: bool,
+    is_armour: bool,
+    eff_w: Mapping[str, float],
+    sctx: _ScorerCtx,
+) -> float:
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    for ln in str(aff.text).splitlines():
+        try:
+            im.parse_mod_line(ln.strip(), is_weapon, is_armour, loc, glob)
+        except ValueError:
+            continue
+    return _score_with_ctx(loc, glob, eff_w, sctx)
+
+
+def _build_rare_with_replaced_affix(
+    item: im.LiteralItem,
+    base_def: im.BaseItemDef,
+    new_aff: im.ValidatedAffix,
+    is_weapon: bool,
+    is_armour: bool,
+    eff_w: Mapping[str, float],
+    sctx: _ScorerCtx,
+    *,
+    replace_existing_desecrated: bool = False,
+) -> im.LiteralItem | None:
+    affixes = list(item.affixes)
+    new_fams = set(new_aff.families)
+
+    if replace_existing_desecrated:
+        des_indices = [i for i, a in enumerate(affixes) if bool(getattr(a, "is_desecrated", False))]
+        if des_indices:
+            affixes = [a for i, a in enumerate(affixes) if i != des_indices[0]]
+
+    # Check family collision; if a colliding affix is on the same side, skip to avoid duplicate ModFamily.
+    if any((set(a.families) & new_fams) for a in affixes):
+        return None
+
+    same_side = [i for i, a in enumerate(affixes) if a.gen == new_aff.gen]
+    if len(same_side) >= 3:
+        # Replace the weakest same-side affix (never displace an existing desecrated affix with an essence).
+        eligible = [
+            i for i in same_side if replace_existing_desecrated or not bool(getattr(affixes[i], "is_desecrated", False))
+        ]
+        if not eligible:
+            return None
+        weakest_idx = min(eligible, key=lambda i: _score_affix_obj(affixes[i], is_weapon, is_armour, eff_w, sctx))
+        affixes[weakest_idx] = new_aff
+    else:
+        affixes.append(new_aff)
+
+    p_cnt = sum(1 for a in affixes if a.gen == "P")
+    s_cnt = sum(1 for a in affixes if a.gen == "S")
+    if p_cnt > 3 or s_cnt > 3:
+        return None
+
+    trial = _clone_item(item)
+    trial.affixes = affixes
+    try:
+        finalized = cat.finalize_unified_item(trial, base_def=base_def)
+    except (ValueError, KeyError, RuntimeError, TypeError):
+        return None
+    return finalized
+
+
+def synthesize_desecrated_upgrade(
+    slot: str,
+    item: im.LiteralItem,
+    stage: StageSpec,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    top_k: int = 3,
+) -> list[im.LiteralItem]:
+    """Return top ``top_k`` distinct Desecrated-affix upgrades for a Rare item, gated by ``roll_policy``."""
+    if item.rarity != "Rare" or top_k <= 0:
+        return []
+    base_def = _lookup_base_def(item.base_name)
+    if base_def is None:
+        return []
+    table_name = mod_table_for_base(slot, base_def)
+    if table_name is None:
+        return []
+
+    tier = str(stage.tier)
+    des_stub = im.ValidatedAffix(
+        table=table_name,
+        mod_name="__desecrated_probe__",
+        gen="P",
+        level=1,
+        families=("__desecrated_probe__",),
+        values=(),
+        text="",
+        is_desecrated=True,
+    )
+    if rp.validate_desecrated_affix_policy(tier, [des_stub]):
+        return []
+
+    special = load_special_mods_1_0()
+    des_mods = special.get("desecrated_mods")
+    if not isinstance(des_mods, Sequence):
+        return []
+
+    allowed_keys = _weight_keys_for_base(base_def)
+    if not allowed_keys:
+        return []
+    is_weapon = base_def.item_class in im.WEAPON_CLASSES
+    is_armour = base_def.item_class in im.ARMOUR_CLASSES or base_def.item_class == "Bucklers"
+    eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
+    sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
+
+    scored: list[tuple[float, str, im.LiteralItem]] = []
+    seen_texts: set[str] = set()
+    for entry in des_mods:
+        if not isinstance(entry, Mapping):
+            continue
+        aff_side = str(entry.get("affix") or "").strip()
+        if aff_side not in ("Prefix", "Suffix"):
+            continue
+        lv = int(entry.get("level", 1) or 1)
+        if lv > int(stage.ilvl_cap):
+            continue
+        if not _entry_matches_weight_keys(entry, allowed_keys):
+            continue
+        parsed = _parse_special_mod_lines(entry.get("lines") or (), is_weapon, is_armour)
+        if parsed is None:
+            continue
+        rendered_lines, loc, glob = parsed
+        text = "\n".join(rendered_lines)
+        if text in seen_texts:
+            continue
+        sc = _score_with_ctx(loc, glob, eff_w, sctx)
+        if sc <= 0.0:
+            continue
+        gen = "P" if aff_side == "Prefix" else "S"
+        group = str(entry.get("group") or entry.get("id") or text)
+        new_aff = im.ValidatedAffix(
+            table=table_name,
+            mod_name=str(entry.get("id") or group),
+            gen=gen,
+            level=lv,
+            families=(group,),
+            values=(),
+            text=text,
+            affix_tier=1,
+            is_desecrated=True,
+        )
+        upgraded = _build_rare_with_replaced_affix(
+            item,
+            base_def,
+            new_aff,
+            is_weapon,
+            is_armour,
+            eff_w,
+            sctx,
+            replace_existing_desecrated=True,
+        )
+        if upgraded is None:
+            continue
+        if rp.validate_desecrated_affix_policy(tier, upgraded.affixes):
+            continue
+        seen_texts.add(text)
+        scored.append((sc, text, upgraded))
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [it for _, _, it in scored[: int(top_k)]]
+
+
+def synthesize_essence_upgrade(
+    slot: str,
+    item: im.LiteralItem,
+    stage: StageSpec,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    top_k: int = 3,
+) -> list[im.LiteralItem]:
+    """Return top ``top_k`` distinct Essence-affix upgrades for a Rare item, gated by ``roll_policy``."""
+    if item.rarity != "Rare" or top_k <= 0:
+        return []
+    base_def = _lookup_base_def(item.base_name)
+    if base_def is None:
+        return []
+    table_name = mod_table_for_base(slot, base_def)
+    if table_name is None:
+        return []
+
+    tier = str(stage.tier)
+    special = load_special_mods_1_0()
+    essences = special.get("essences")
+    if not isinstance(essences, Sequence):
+        return []
+
+    allowed_slots = _essence_slots_for_base(base_def)
+    if not allowed_slots:
+        return []
+    is_weapon = base_def.item_class in im.WEAPON_CLASSES
+    is_armour = base_def.item_class in im.ARMOUR_CLASSES or base_def.item_class == "Bucklers"
+    eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
+    sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
+
+    scored: list[tuple[float, str, im.LiteralItem]] = []
+    seen_texts: set[str] = set()
+    for ess in essences:
+        if not isinstance(ess, Mapping):
+            continue
+        tier_class = str(ess.get("tier_class") or "").strip()
+        if rp.validate_essence_policy(tier, tier_class):
+            continue
+        tier_lv = int(ess.get("tier_level", 1) or 1)
+        for sm in ess.get("slot_mods") or ():
+            if not isinstance(sm, Mapping):
+                continue
+            if not sm.get("resolved", False):
+                continue
+            if str(sm.get("slot") or "").strip() not in allowed_slots:
+                continue
+            aff_side = str(sm.get("affix") or "").strip()
+            if aff_side not in ("Prefix", "Suffix"):
+                continue
+            parsed = _parse_special_mod_lines(sm.get("lines") or (), is_weapon, is_armour)
+            if parsed is None:
+                continue
+            rendered_lines, loc, glob = parsed
+            text = "\n".join(rendered_lines)
+            if text in seen_texts:
+                continue
+            sc = _score_with_ctx(loc, glob, eff_w, sctx)
+            if sc <= 0.0:
+                continue
+            gen = "P" if aff_side == "Prefix" else "S"
+            group = str(sm.get("group") or sm.get("mod_id") or text)
+            new_aff = im.ValidatedAffix(
+                table=table_name,
+                mod_name=str(sm.get("mod_id") or group),
+                gen=gen,
+                level=min(int(stage.ilvl_cap), max(1, tier_lv)),
+                families=(group,),
+                values=(),
+                text=text,
+                affix_tier=1,
+                is_essence=True,
+            )
+            upgraded = _build_rare_with_replaced_affix(
+                item,
+                base_def,
+                new_aff,
+                is_weapon,
+                is_armour,
+                eff_w,
+                sctx,
+                replace_existing_desecrated=False,
+            )
+            if upgraded is None:
+                continue
+            seen_texts.add(text)
+            scored.append((sc, text, upgraded))
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [it for _, _, it in scored[: int(top_k)]]
+
+
+def synthesize_corrupted_implicit_upgrade(
+    slot: str,
+    item: im.LiteralItem,
+    stage: StageSpec,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    top_k: int = 3,
+) -> list[im.LiteralItem]:
+    """Return top ``top_k`` distinct corrupted-implicit upgrades, never corrupting Flask/Charm/Sanctified."""
+    del slot
+    if top_k <= 0:
+        return []
+    base_def = _lookup_base_def(item.base_name)
+    if base_def is None:
+        return []
+    tier = str(stage.tier)
+    ic = base_def.item_class
+    is_sanctified = bool(getattr(item, "is_sanctified", False))
+    if rp.validate_corruption_policy(tier, ic, True, is_sanctified, ()):
+        return []
+
+    special = load_special_mods_1_0()
+    corrupted_implicits = special.get("corrupted_implicits")
+    if not isinstance(corrupted_implicits, Sequence):
+        return []
+
+    allowed_keys = _weight_keys_for_base(base_def)
+    if not allowed_keys:
+        return []
+    is_weapon = ic in im.WEAPON_CLASSES
+    is_armour = ic in im.ARMOUR_CLASSES or ic == "Bucklers"
+    eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
+    sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
+
+    scored: list[tuple[float, str, im.LiteralItem]] = []
+    seen_texts: set[str] = set()
+    for entry in corrupted_implicits:
+        if not isinstance(entry, Mapping):
+            continue
+        lv = int(entry.get("level", 1) or 1)
+        if lv > int(stage.ilvl_cap):
+            continue
+        if not _entry_matches_weight_keys(entry, allowed_keys):
+            continue
+        parsed = _parse_special_mod_lines(entry.get("lines") or (), is_weapon, is_armour)
+        if parsed is None:
+            continue
+        rendered_lines, loc, glob = parsed
+        line = "\n".join(rendered_lines)
+        if line in seen_texts:
+            continue
+        if rp.validate_corruption_policy(tier, ic, True, is_sanctified, (line,)):
+            continue
+        sc = _score_with_ctx(loc, glob, eff_w, sctx)
+        if sc <= 0.0:
+            continue
+        trial = _clone_item(item)
+        trial.is_corrupted = True
+        trial.corrupted = True
+        trial.corrupted_implicit_lines = (line,)
+        try:
+            finalized = cat.finalize_unified_item(trial, base_def=base_def)
+        except (ValueError, KeyError, RuntimeError, TypeError):
+            continue
+        finalized.is_corrupted = True
+        finalized.corrupted = True
+        finalized.corrupted_implicit_lines = (line,)
+        seen_texts.add(line)
+        scored.append((sc, line, finalized))
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [it for _, _, it in scored[: int(top_k)]]
+
+
+def synthesize_optimal_flask_or_charm(
+    slot: str,
+    stage: StageSpec,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    top_k: int = 4,
+) -> list[im.LiteralItem]:
+    """Synthesize top ``top_k`` Magic Flask/Charm ``LiteralItem``s (1P/1S cap, Charm ``quality=0``)."""
+    if top_k <= 0:
+        return []
+    spec = _FLASK_CHARM_SLOT_MAP.get(str(slot).strip().lower())
+    if spec is None:
+        return []
+    item_class, mod_pool_key, allowed_wkeys = spec
+
+    bases = [
+        b
+        for b in _load_bases_1_0_cached().values()
+        if b.item_class == item_class and int(b.req_lv) <= int(stage.char_lv)
+    ]
+    if not bases:
+        return []
+    bases.sort(key=lambda b: (int(b.req_lv), b.base_name), reverse=True)
+    selected_bases = bases[:4]
+
+    special = load_special_mods_1_0()
+    raw_mods = special.get(mod_pool_key)
+    if not isinstance(raw_mods, Sequence):
+        return []
+
+    tier = str(stage.tier)
+    eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
+    sctx = _build_scorer_ctx(eff_w, None, 0)
+    quality = 0 if item_class == "Charms" else 20
+    table_name = item_class.replace(" ", "_")
+
+    prefixes: list[tuple[float, dict[str, Any], str]] = []
+    suffixes: list[tuple[float, dict[str, Any], str]] = []
+    for entry in raw_mods:
+        if not isinstance(entry, Mapping):
+            continue
+        mtype = str(entry.get("type") or "").strip()
+        if mtype not in ("Prefix", "Suffix"):
+            continue
+        lv = int(entry.get("level", 1) or 1)
+        if lv > int(stage.ilvl_cap):
+            continue
+        if not _entry_matches_weight_keys(entry, allowed_wkeys):
+            continue
+        parsed = _parse_special_mod_lines(entry.get("lines") or (), False, False)
+        if parsed is None:
+            continue
+        rendered_lines, loc, glob = parsed
+        text = "\n".join(rendered_lines)
+        sc = _score_with_ctx(loc, glob, eff_w, sctx)
+        rec = (sc, dict(entry), text)
+        if mtype == "Prefix":
+            prefixes.append(rec)
+        else:
+            suffixes.append(rec)
+
+    prefixes.sort(key=lambda x: (x[0], int(x[1].get("level", 1) or 1), x[2]), reverse=True)
+    suffixes.sort(key=lambda x: (x[0], int(x[1].get("level", 1) or 1), x[2]), reverse=True)
+
+    # Deduplicate by mod group keeping the highest-scoring tier.
+    def _top_by_group(
+        cands: Sequence[tuple[float, dict[str, Any], str]], limit: int = 3
+    ) -> list[tuple[float, dict[str, Any], str]]:
+        seen: set[str] = set()
+        out: list[tuple[float, dict[str, Any], str]] = []
+        for sc, e, txt in cands:
+            g = str(e.get("group") or e.get("id") or txt)
+            if g in seen:
+                continue
+            seen.add(g)
+            out.append((sc, e, txt))
+            if len(out) >= limit:
+                break
+        return out
+
+    top_p = _top_by_group(prefixes, 3)
+    top_s = _top_by_group(suffixes, 3)
+
+    combos: list[tuple[list[tuple[float, dict[str, Any], str]], float]] = []
+    if top_p and top_s:
+        for p in top_p:
+            for s in top_s:
+                combos.append(([p, s], p[0] + s[0]))
+    elif top_p:
+        for p in top_p:
+            combos.append(([p], p[0]))
+    elif top_s:
+        for s in top_s:
+            combos.append(([s], s[0]))
+    else:
+        combos.append(([], 0.0))
+
+    combos.sort(key=lambda x: x[1], reverse=True)
+
+    scored: list[tuple[float, str, im.LiteralItem]] = []
+    seen_keys: set[tuple[str, tuple[str, ...]]] = set()
+    for base_def in selected_bases:
+        for chosen_mods, combo_sc in combos[:6]:
+            affixes: list[im.ValidatedAffix] = []
+            for _sc, e, txt in chosen_mods:
+                gen = "P" if str(e.get("type")) == "Prefix" else "S"
+                affixes.append(
+                    im.ValidatedAffix(
+                        table=table_name,
+                        mod_name=str(e.get("id") or txt),
+                        gen=gen,
+                        level=int(e.get("level", 1) or 1),
+                        families=(str(e.get("group") or e.get("id") or txt),),
+                        values=(),
+                        text=txt,
+                        affix_tier=1,
+                    )
+                )
+            if rp.validate_flask_charm_policy(tier, item_class, affixes, quality=quality):
+                continue
+            dedup_key = (base_def.base_name, tuple(a.text for a in affixes))
+            if dedup_key in seen_keys:
+                continue
+            item = im.LiteralItem(
+                slot=str(slot),
+                rarity="Magic",
+                name=f"Synthesized {base_def.base_name}",
+                base_name=base_def.base_name,
+                ilvl=min(int(stage.ilvl_cap), max([int(base_def.req_lv)] + [a.level for a in affixes])),
+                quality=quality,
+                affixes=affixes,
+            )
+            try:
+                finalized = cat.finalize_unified_item(item, base_def=base_def)
+            except (ValueError, KeyError, RuntimeError, TypeError):
+                continue
+            if item_class == "Charms":
+                finalized.quality = 0
+            if rp.validate_flask_charm_policy(tier, item_class, finalized.affixes, quality=finalized.quality):
+                continue
+            seen_keys.add(dedup_key)
+            scored.append((combo_sc + float(base_def.req_lv) * 0.01, base_def.base_name, finalized))
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [it for _, _, it in scored[: int(top_k)]]

@@ -406,6 +406,63 @@ def _audit_pillar_1_legality(
             for re_msg in rp_errs:
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
 
+        # Desecrated / Corruption / Flask-Charm policy checks (Wave 16b Pillar 1)
+        ic = str(getattr(bdef, "item_class", "") or getattr(it, "item_class", "") or "")
+        for d_msg in rp.validate_desecrated_affix_policy(stage.tier, it.affixes):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DESECRATED_POLICY_VIOLATION",
+                    f"{sl} ({it.name}): {d_msg}",
+                )
+            )
+        is_corr = bool(getattr(it, "is_corrupted", False) or getattr(it, "corrupted", False))
+        is_sanc = bool(getattr(it, "is_sanctified", False))
+        corr_imps = getattr(it, "corrupted_implicit_lines", ()) or ()
+        for c_msg in rp.validate_corruption_policy(stage.tier, ic, is_corr, is_sanc, corr_imps):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "CORRUPTION_POLICY_VIOLATION",
+                    f"{sl} ({it.name}): {c_msg}",
+                )
+            )
+        if ic in ("Life Flasks", "Mana Flasks", "Charms"):
+            for fc_msg in rp.validate_flask_charm_policy(stage.tier, ic, it.affixes, quality=it.quality):
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "FLASK_CHARM_POLICY_VIOLATION",
+                        f"{sl} ({it.name}): {fc_msg}",
+                    )
+                )
+
+        # Fail-closed check: every equipped Unique must be modeled and safe
+        if it.rarity == "Unique":
+            try:
+                from sebbuild_poe2.unified import uniques_engine as ue_mod
+
+                safe_fn = getattr(ue_mod, "is_unique_modeled_and_safe", None)
+                if callable(safe_fn) and not safe_fn(it.name):
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "HIGH",
+                            sname,
+                            "UNMODELED_UNIQUE_EQUIPPED",
+                            f"{sl}: equipped Unique {it.name!r} is not modeled and safe (fail-closed)",
+                            details={"slot": sl, "item_name": it.name},
+                        )
+                    )
+            except ImportError:
+                pass
+
         # Stale stage gear check (no Act 1-3 armour in Early/Mid or stale i60 weapons in Mid/Late!)
         if it.rarity == "Rare" and not stage.is_campaign and sl in ("Weapon1", "BodyArmour1", "Boots1"):
             min_ilvl = 55 if stage.tier == "early" else (65 if stage.tier == "mid" else 75)
@@ -1065,8 +1122,24 @@ def _audit_lineage_supports(
                 continue
 
             meta = lin_meta.get(sn_key)
-            sup_eff = cat.get_support_effect(sn)
-            is_lineage = meta is not None or bool(getattr(sup_eff, "is_lineage", False))
+            is_known_lineage = meta is not None or val.is_obtainable_lineage_support(sn)
+            try:
+                sup_eff = cat.get_support_effect(sn)
+            except ValueError:
+                if is_known_lineage:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "HIGH",
+                            sname,
+                            "UNMODELED_LINEAGE_SUPPORT",
+                            f"{eq.name} uses Lineage support {sn!r} which is not modeled in catalog.get_support_effect",
+                            details={"skill": eq.name, "support": sn},
+                        )
+                    )
+                    continue
+                raise
+            is_lineage = is_known_lineage or bool(getattr(sup_eff, "is_lineage", False))
             if is_lineage:
                 min_tier_raw = (
                     str(getattr(sup_eff, "min_tier", "") or (meta or {}).get("min_tier") or "").strip().lower()

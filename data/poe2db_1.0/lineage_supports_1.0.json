@@ -135,7 +135,7 @@
       "mod_lines_clean": [
         "Gain a Power Charge when expending Combo with Supported Skills"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
@@ -166,7 +166,16 @@
         },
         "supported_gem_count": 2,
         "obtainable_in_1_0": true
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "AilithLineage"
+      ],
+      "lineage_mechanic": "ailiths_chimes",
+      "mechanic_params": {
+        "power_charges_on_combo_expend": 1
+      },
+      "sim_formula": "Whenever supported skill expends Combo (combo_consumed > 0), power_charges = min(max_power_charges, power_charges + 1). Requires a real Combo spender skill and generation loop."
     },
     "Amanamu's Tithe": {
       "name_en": "Amanamu's Tithe",
@@ -233,7 +242,7 @@
       "mod_lines_clean": [
         "Supported Skills deal 8% more Damage with Hits for each Poison on the Enemy, up to 40%"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
@@ -268,7 +277,17 @@
         },
         "supported_gem_count": 407,
         "obtainable_in_1_0": true
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArakaaliLineage"
+      ],
+      "lineage_mechanic": "arakaalis_lust",
+      "mechanic_params": {
+        "more_hit_dmg_per_poison": 0.08,
+        "more_hit_dmg_cap": 0.4
+      },
+      "sim_formula": "hit_more_mult *= 1.0 + min(0.40, 0.08 * active_enemy_poison_stacks). Applies to Hits ONLY (does not scale Poison/DoT damage)."
     },
     "Arbiter's Ignition": {
       "name_en": "Arbiter's Ignition",
@@ -292,7 +311,7 @@
       "mod_lines_clean": [
         "Gain Elemental Archon when you Ignite an Enemy"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
@@ -323,7 +342,23 @@
         },
         "supported_gem_count": 92,
         "obtainable_in_1_0": true
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArbiterLineage"
+      ],
+      "lineage_mechanic": "arbiters_ignition",
+      "mechanic_params": {
+        "buff": "Elemental Archon",
+        "trigger_on": "ignite",
+        "more_ele_spell_dmg": 1.25,
+        "cannot_deal_non_ele_spell_dmg": true,
+        "spell_hits_more_freeze_buildup": 2.0,
+        "spells_more_flammability_mag": 2.0,
+        "spell_hits_more_shock_chance": 2.0,
+        "removed_on_non_instant_attack": true
+      },
+      "sim_formula": "If supported Fire Spell inflicts Ignite (ignite_chance > 0), activate Elemental Archon (per verified https://poe2db.tw/us/Elemental_Archon): 1.25x more Elemental Spell damage, zero Non-Elemental Spell damage, 2.0x Freeze buildup / Flammability mag / Shock chance on Spells; cleared immediately if build uses a non-instant Attack."
     },
     "Arbiter's Reach": {
       "name_en": "Arbiter's Reach",
@@ -507,7 +542,7 @@
         "Curses inflicted by Supported Skills ignore Curse limit",
         "Curses inflicted by Supported Skills are reflected back to you"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
@@ -540,7 +575,18 @@
         },
         "supported_gem_count": 7,
         "obtainable_in_1_0": true
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "AtziriAllureLineage"
+      ],
+      "lineage_mechanic": "atziris_allure",
+      "mechanic_params": {
+        "ignore_curse_limit": true,
+        "reflect_curse_to_player": true,
+        "curse_effect_mult": 1.0
+      },
+      "sim_formula": "Supported self-cast Curse Spell ignores global Curse Limit, but is reflected onto the player at 100% Curse Effect (1.0.0 removed 20% less Curse Effect penalty). Must penalize player EHP/resistances/action speed accordingly."
     },
     "Atziri's Communion": {
       "name_en": "Atziri's Communion",
@@ -1043,7 +1089,7 @@
         "Supported Skills cannot cause Pin buildup",
         "Supported Skills Trigger Bone Spire on hitting Pinned enemies (Lv 1-20, Instant, 15.00% Crit, 14-473 to 21-709 Physical, 1m radius, cannot Pin)"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0
       },
@@ -1078,7 +1124,102 @@
         },
         "supported_gem_count": 367,
         "obtainable_in_1_0": true
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "DarktonguesReproach"
+      ],
+      "lineage_mechanic": "darktongues_reproach",
+      "mechanic_params": {
+        "cannot_pin": true,
+        "trigger_skill": "Bone Spire",
+        "base_crit_pct": 15.0,
+        "radius_m": 1.0,
+        "cast_time": "instant",
+        "level_table_1_20": {
+          "1": {
+            "phys_min": 14,
+            "phys_max": 21
+          },
+          "2": {
+            "phys_min": 19,
+            "phys_max": 28
+          },
+          "3": {
+            "phys_min": 26,
+            "phys_max": 38
+          },
+          "4": {
+            "phys_min": 33,
+            "phys_max": 50
+          },
+          "5": {
+            "phys_min": 42,
+            "phys_max": 63
+          },
+          "6": {
+            "phys_min": 52,
+            "phys_max": 79
+          },
+          "7": {
+            "phys_min": 64,
+            "phys_max": 96
+          },
+          "8": {
+            "phys_min": 77,
+            "phys_max": 115
+          },
+          "9": {
+            "phys_min": 92,
+            "phys_max": 137
+          },
+          "10": {
+            "phys_min": 108,
+            "phys_max": 162
+          },
+          "11": {
+            "phys_min": 127,
+            "phys_max": 191
+          },
+          "12": {
+            "phys_min": 149,
+            "phys_max": 223
+          },
+          "13": {
+            "phys_min": 173,
+            "phys_max": 260
+          },
+          "14": {
+            "phys_min": 201,
+            "phys_max": 302
+          },
+          "15": {
+            "phys_min": 233,
+            "phys_max": 350
+          },
+          "16": {
+            "phys_min": 269,
+            "phys_max": 404
+          },
+          "17": {
+            "phys_min": 310,
+            "phys_max": 466
+          },
+          "18": {
+            "phys_min": 358,
+            "phys_max": 536
+          },
+          "19": {
+            "phys_min": 411,
+            "phys_max": 617
+          },
+          "20": {
+            "phys_min": 473,
+            "phys_max": 709
+          }
+        }
+      },
+      "sim_formula": "Enforce cannot_pin=True on supported skill. When hitting an enemy Pinned by an external source, trigger Bone Spire (Physical AoE Spell, Instant, 15% base crit, 1m radius, cannot Pin, base phys damage from level_table_1_20[socketed_gem_lv])."
     },
     "Dialla's Desire": {
       "name_en": "Dialla's Desire",
@@ -1355,7 +1496,7 @@
         "+1 to Level of Supported Lightning Skills",
         "Supported Skills only roll the minimum or maximum Damage value for Lightning Damage"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0,
         "extra_skill_level": 1,
@@ -1388,7 +1529,17 @@
         "gem_family": [
           "Mastery"
         ]
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "Mastery"
+      ],
+      "lineage_mechanic": "eshs_prowess",
+      "mechanic_params": {
+        "extra_skill_level": 1,
+        "lightning_rolls_min_or_max": true
+      },
+      "sim_formula": "effective_gem_lv += 1 for supported Lightning Skills with levels (before SkillSpec.row_at). Lightning Hit rolls become bimodal {min, max} (same linear EV (min+max)/2, disables Lucky/Unlucky assumptions, flags higher ailment variance)."
     },
     "Esh's Radiance": {
       "name_en": "Esh's Radiance",
@@ -1843,7 +1994,7 @@
         "Projectiles from Supported Skills deal 20 to 30 added Fire Damage if they Pierce an Ignited enemy",
         "Projectiles from Supported Skills Pierce Ignited enemies an additional time"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.0,
         "cannot_ignite": true,
@@ -1874,7 +2025,19 @@
         "gem_family": [
           "InnocencesAmbition"
         ]
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "InnocencesAmbition"
+      ],
+      "lineage_mechanic": "innocences_ambition",
+      "mechanic_params": {
+        "cannot_ignite": true,
+        "added_fire_min_vs_ignited_pierce": 20.0,
+        "added_fire_max_vs_ignited_pierce": 30.0,
+        "extra_pierce_ignited": 1
+      },
+      "sim_formula": "Enforce cannot_ignite=True on supported Projectile skill. When target is Ignited by an external source, add flat 20-30 Fire damage on Pierce and +1 Pierce against Ignited enemies."
     },
     "Ixchel's Torment": {
       "name_en": "Ixchel's Torment",
@@ -2044,7 +2207,7 @@
         "Remnants created by Supported Skills grant Khatal's Rejuvenation when collected",
         "Khatal's Rejuvenation buff (from HTML Ref/1): stacks up to 8 times, +5% increased Cooldown Recovery Rate per stack (up to +40%), 10s duration per stack"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "cost_mult": 1.2,
         "reservation_mult": 1.2,
@@ -2074,7 +2237,20 @@
         "gem_family": [
           "KhatalsRejuvenation"
         ]
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "KhatalsRejuvenation"
+      ],
+      "lineage_mechanic": "khatals_rejuvenation",
+      "mechanic_params": {
+        "cost_mult": 1.2,
+        "reservation_mult": 1.2,
+        "cdr_inc_per_stack": 0.05,
+        "max_stacks": 8,
+        "duration_s": 10.0
+      },
+      "sim_formula": "Applies 1.20x cost_mult and 1.20x reservation_mult to supported Remnant-generating skill. Each collected Remnant grants 1 stack of Khatal's Rejuvenation (max 8, 10s duration, +5% inc global CDR per stack = up to +40% inc CDR)."
     },
     "Kulemak's Dominion": {
       "name_en": "Kulemak's Dominion",
@@ -2477,7 +2653,7 @@
         "Supported Fire Spells consume an Endurance Charge to become Ancestrally Boosted",
         "Ancestral Boost (non-Strike, per Ancestral_Boost.txt): 30% more Damage and 25% increased Area of Effect"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0,
@@ -2522,7 +2698,18 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "FistOfWar"
+      ],
+      "lineage_mechanic": "ngamahus_fire",
+      "mechanic_params": {
+        "endurance_charge_cost": 1,
+        "ancestral_boost_more_dmg": 1.3,
+        "ancestral_boost_inc_aoe": 0.25
+      },
+      "sim_formula": "For self-cast Fire Spells: if active Endurance Charges >= 1, consume 1 Endurance Charge to grant Ancestral Boost (1.30x more Damage, +25% inc AoE per Ancestral_Boost.txt). 0% bonus when charges == 0."
     },
     "Oisín's Oath": {
       "name_en": "Oisín's Oath",
@@ -2701,7 +2888,7 @@
         "Supported Skills Trigger Twisted Pact for each enemy in range",
         "Twisted Pact (scales with socketed gem level 1-20): Inflicts (25-2372) Corrupted Blood; + (1.05-2)% more CB per 10 Upfront Life Cost; 50% less CB on Unique enemies; scales with target Monster Power"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0
@@ -2737,7 +2924,101 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "CorruptingCry"
+      ],
+      "lineage_mechanic": "paquates_pact",
+      "mechanic_params": {
+        "life_cost_pct_per_recent_use": 0.1,
+        "max_life_cost_pct": 0.3,
+        "unique_cb_mult": 0.5,
+        "cb_cap_target_max_life_pct": 0.5,
+        "level_table_1_20": {
+          "1": {
+            "base_cb": 25,
+            "more_cb_pct_per_10_life_cost": 1.05
+          },
+          "2": {
+            "base_cb": 48,
+            "more_cb_pct_per_10_life_cost": 1.1
+          },
+          "3": {
+            "base_cb": 79,
+            "more_cb_pct_per_10_life_cost": 1.15
+          },
+          "4": {
+            "base_cb": 116,
+            "more_cb_pct_per_10_life_cost": 1.2
+          },
+          "5": {
+            "base_cb": 158,
+            "more_cb_pct_per_10_life_cost": 1.25
+          },
+          "6": {
+            "base_cb": 206,
+            "more_cb_pct_per_10_life_cost": 1.3
+          },
+          "7": {
+            "base_cb": 260,
+            "more_cb_pct_per_10_life_cost": 1.35
+          },
+          "8": {
+            "base_cb": 323,
+            "more_cb_pct_per_10_life_cost": 1.4
+          },
+          "9": {
+            "base_cb": 395,
+            "more_cb_pct_per_10_life_cost": 1.45
+          },
+          "10": {
+            "base_cb": 476,
+            "more_cb_pct_per_10_life_cost": 1.5
+          },
+          "11": {
+            "base_cb": 570,
+            "more_cb_pct_per_10_life_cost": 1.55
+          },
+          "12": {
+            "base_cb": 678,
+            "more_cb_pct_per_10_life_cost": 1.6
+          },
+          "13": {
+            "base_cb": 801,
+            "more_cb_pct_per_10_life_cost": 1.65
+          },
+          "14": {
+            "base_cb": 943,
+            "more_cb_pct_per_10_life_cost": 1.7
+          },
+          "15": {
+            "base_cb": 1105,
+            "more_cb_pct_per_10_life_cost": 1.75
+          },
+          "16": {
+            "base_cb": 1292,
+            "more_cb_pct_per_10_life_cost": 1.8
+          },
+          "17": {
+            "base_cb": 1507,
+            "more_cb_pct_per_10_life_cost": 1.85
+          },
+          "18": {
+            "base_cb": 1755,
+            "more_cb_pct_per_10_life_cost": 1.9
+          },
+          "19": {
+            "base_cb": 2041,
+            "more_cb_pct_per_10_life_cost": 1.95
+          },
+          "20": {
+            "base_cb": 2372,
+            "more_cb_pct_per_10_life_cost": 2.0
+          }
+        }
+      },
+      "sim_formula": "Upfront Life cost = min(0.30, 0.10 * recent_uses_4s) * max_life. Triggers Twisted Pact: CB = base_cb(gem_lv) * (1 + per10_pct(gem_lv)/100 * upfront_life_cost/10) * (0.50 if unique else 1.0), capped at 50% target max Life. CB doubles Life Loss taken from damage until consumed."
     },
     "Prototype Seventeen": {
       "name_en": "Prototype Seventeen",
@@ -3074,7 +3355,24 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SeraphsHeart"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 45,
+        "spirit_add": 45.0,
+        "persistent_spirit_effects": {
+          "hit_treat_all_res_90_chance": 0.2,
+          "spirit": 45
+        }
+      },
+      "v16_notes": "Downside: reserves 45 Spirit. While active, enemy Hits have 20% chance to treat all Resistances as 90%."
     },
     "Sevira's Devotion": {
       "name_en": "Sevira's Devotion",
@@ -3103,7 +3401,7 @@
         "Blood Nova copies socketed gem level (1-20: 100%-264% of base; up to 507% at Lv40)",
         "Consumes 25% of current Life to deal that much base Physical Attack damage and leave Blood Ground (1.6m radius, 4s duration)"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0
@@ -3139,7 +3437,84 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SevirasDevotion"
+      ],
+      "lineage_mechanic": "seviras_devotion",
+      "mechanic_params": {
+        "trigger_skill": "Blood Nova",
+        "cooldown_s": 4.0,
+        "base_crit_pct": 8.0,
+        "radius_m": 2.0,
+        "cant_be_evaded": true,
+        "current_life_consumed_pct": 0.25,
+        "blood_ground_dot_modeled": false,
+        "level_table_1_20": {
+          "1": {
+            "nova_attack_dmg_pct": 100.0
+          },
+          "2": {
+            "nova_attack_dmg_pct": 110.0
+          },
+          "3": {
+            "nova_attack_dmg_pct": 121.0
+          },
+          "4": {
+            "nova_attack_dmg_pct": 131.0
+          },
+          "5": {
+            "nova_attack_dmg_pct": 141.0
+          },
+          "6": {
+            "nova_attack_dmg_pct": 151.0
+          },
+          "7": {
+            "nova_attack_dmg_pct": 160.0
+          },
+          "8": {
+            "nova_attack_dmg_pct": 169.0
+          },
+          "9": {
+            "nova_attack_dmg_pct": 176.0
+          },
+          "10": {
+            "nova_attack_dmg_pct": 183.0
+          },
+          "11": {
+            "nova_attack_dmg_pct": 191.0
+          },
+          "12": {
+            "nova_attack_dmg_pct": 198.0
+          },
+          "13": {
+            "nova_attack_dmg_pct": 206.0
+          },
+          "14": {
+            "nova_attack_dmg_pct": 214.0
+          },
+          "15": {
+            "nova_attack_dmg_pct": 222.0
+          },
+          "16": {
+            "nova_attack_dmg_pct": 230.0
+          },
+          "17": {
+            "nova_attack_dmg_pct": 238.0
+          },
+          "18": {
+            "nova_attack_dmg_pct": 247.0
+          },
+          "19": {
+            "nova_attack_dmg_pct": 255.0
+          },
+          "20": {
+            "nova_attack_dmg_pct": 264.0
+          }
+        }
+      },
+      "sim_formula": "On Attack Hit with 4.00s CD (scaled by CDR), consumes 25% of current Life and triggers Blood Nova (non-weapon, non-melee Physical AoE Attack, Can't be Evaded, 8% base crit, base_phys = 0.25 * cur_life * nova_attack_dmg_pct(gem_lv)/100). Blood Ground DoT omitted (ambiguous '(10.1 - 0)' in datamine)."
     },
     "Sevira's Malice": {
       "name_en": "Sevira's Malice",
@@ -3164,7 +3539,7 @@
         "Hit Damage from Supported Skills does not remove Corrupted Blood",
         "Supported Skills cannot cause Freeze buildup"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0,
@@ -3204,7 +3579,20 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "BitingFrost"
+      ],
+      "lineage_mechanic": "seviras_malice",
+      "mechanic_params": {
+        "cannot_freeze": true,
+        "consumes_freeze": true,
+        "cb_pct_of_hit_dmg": 0.6,
+        "does_not_remove_cb": true,
+        "cb_cap_target_max_life_pct": 0.5
+      },
+      "sim_formula": "Enforce cannot_freeze=True on supported Hit skill. If target is Frozen by an external source, consume Freeze to inflict Corrupted Blood = min(0.50 * target_max_life, 0.60 * hit_damage). Hit damage from supported skill does not remove CB."
     },
     "Silas' Hunger": {
       "name_en": "Silas' Hunger",
@@ -3448,7 +3836,7 @@
         "Supported Skills Crush targets they Hit for 8 seconds",
         "Hits against targets Crushed by Supported Skills Break Armour equal to 10% of Physical damage dealt"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0
@@ -3485,7 +3873,18 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArmourBreak"
+      ],
+      "lineage_mechanic": "styrns_ferocity",
+      "mechanic_params": {
+        "crush_duration_s": 8.0,
+        "crush_pdr_delta_pct": -15.0,
+        "phys_hit_armour_break_pct": 0.1
+      },
+      "sim_formula": "Shield Skill Hits apply Crushed for 8s (lowers enemy PDR by 15%, can go negative per https://poe2db.tw/us/Crushed). Physical Hits against Crushed targets Break Armour equal to 10% of Physical damage dealt."
     },
     "Styrn's Mountain": {
       "name_en": "Styrn's Mountain",
@@ -3508,7 +3907,7 @@
         "Non-Blocking Melee Skills deal 20% more Damage if you've Blocked a Hit with Supported Skills Recently",
         "25% more Stun Threshold for Heavy Stuns while using Supported Skills (1.0.0 rework; previously 50%)"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0
@@ -3540,7 +3939,17 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "StyrnsMountain"
+      ],
+      "lineage_mechanic": "styrns_mountain",
+      "mechanic_params": {
+        "non_blocking_melee_more_dmg_on_recent_block": 1.2,
+        "heavy_stun_threshold_more": 1.25
+      },
+      "sim_formula": "Multiplies Heavy Stun Threshold by 1.25 while using supported Blocking Skill (1.0.0 rework; previously 1.50). Non-Blocking Melee Skills gain 1 + 0.20 * blocked_recently_uptime more Damage (0% if no block uptime)."
     },
     "Tacati's Ire": {
       "name_en": "Tacati's Ire",
@@ -3587,7 +3996,21 @@
           "dex": 5,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "TacatiLineage"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "extra_fields": {
+          "poison_faster_per_rage": 0.02
+        }
+      },
+      "v16_notes": "0.4.0 buff: 2% faster Poison damage per Rage (previously 1%). Scales strictly with actual active Rage stacks."
     },
     "Tangmazu's Thurible": {
       "name_en": "Tangmazu's Thurible",
@@ -4025,7 +4448,7 @@
         "Supported Skills have 50% less Cooldown Recovery Rate",
         "Supported Skills deal 8% more Damage for each different Skill with a Cooldown you have used in the past 8 seconds"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.5,
@@ -4063,7 +4486,20 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SecondWind"
+      ],
+      "lineage_mechanic": "uhtreds_constellation",
+      "mechanic_params": {
+        "cost_mult": 1.5,
+        "extra_cooldown_uses": 2,
+        "more_cdr_mult": 0.5,
+        "more_dmg_per_distinct_recent_cd_skill": 0.08,
+        "recent_window_s": 8.0
+      },
+      "sim_formula": "cost_mult *= 1.50; max_cd_uses += 2; eff_cd = base_cd / max(0.1, (1.0 + sum_inc_cdr) * 0.50); more_dmg *= 1.0 + 0.08 * distinct_cd_skills_used_past_8s. Non-instant self-used Cooldown skills only."
     },
     "Uhtred's Exodus": {
       "name_en": "Uhtred's Exodus",
@@ -4188,7 +4624,7 @@
         "Supported Skills deal 20% more damage if you've used a Life Flask in the past 8 seconds",
         "Supported Skills have 20% increased Mana Cost Efficiency if you've used a Mana Flask in the past 8 seconds"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0,
@@ -4218,7 +4654,21 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "UhtredChalice"
+      ],
+      "lineage_mechanic": "uhtreds_rite",
+      "mechanic_params": {
+        "chalice_duration_per_cd_s": 1.0,
+        "chalice_flask_charges_per_s": 2.0,
+        "chalice_flask_inc_recovery": 0.3,
+        "life_flask_8s_more_dmg": 1.2,
+        "mana_flask_8s_inc_mana_cost_eff": 0.2,
+        "flask_window_s": 8.0
+      },
+      "sim_formula": "On using Cooldown skill, grant Overflowing Chalice for skill_eff_cd_s seconds (+2.0 Life/Mana flask charges/s, +30% flask recovery per https://poe2db.tw/us/Overflowing_Chalice). If Life Flask used in past 8s: more_dmg *= 1.20. If Mana Flask used in past 8s: mana_cost_eff += 0.20."
     },
     "Uruk's Smelting": {
       "name_en": "Uruk's Smelting",
@@ -4413,7 +4863,21 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ProjectileSpeed"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "extra_fields": {
+          "cast_speed_to_proj_speed_pct": 0.75
+        }
+      },
+      "v16_notes": "75% of increases and reductions to Cast speed also apply to Projectile Speed (both positive and negative)."
     },
     "Viridi's Lead": {
       "name_en": "Viridi's Lead",
@@ -4577,7 +5041,7 @@
         "Supported Skills expend all Combo on use",
         "Supported Skills have 6% increased area of effect per Combo expended"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.0,
@@ -4609,7 +5073,17 @@
           "dex": 0,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "IncreasedAreaOfEffect"
+      ],
+      "lineage_mechanic": "vruuns_inevitability",
+      "mechanic_params": {
+        "combo_max": 10,
+        "inc_aoe_per_combo": 0.06
+      },
+      "sim_formula": "Non-Combo, non-Minion Melee Attack gains +1 Combo (up to 10) per other Melee Attack Strike. Expends all N Combo on use for +0.06 * N increased AoE."
     },
     "Xibaqua's Rending": {
       "name_en": "Xibaqua's Rending",
@@ -4739,7 +5213,7 @@
         "Supported Spells Echo 3 times",
         "Echoes from Supported Spells have 40% increased Area of Effect"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 1.3,
@@ -4772,7 +5246,19 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SpellEcho"
+      ],
+      "lineage_mechanic": "zarokhs_refrain",
+      "mechanic_params": {
+        "cost_mult": 1.3,
+        "override_cooldown_s": 5.0,
+        "spell_echoes": 3,
+        "echo_inc_aoe": 0.4
+      },
+      "sim_formula": "cost_mult *= 1.30; assigns Cooldown = 5.00s (scaled by CDR). Each cast produces 1 initial cast + 3 Echoes (4 total casts), each Echo having +40% inc AoE."
     },
     "Zarokh's Revolt": {
       "name_en": "Zarokh's Revolt",
@@ -4798,7 +5284,7 @@
         "Supported Spells gain a Seal every 50% of cast time",
         "Supported Skills deal 20% less Damage when Repeating"
       ],
-      "classification": "bespoke_sim_mechanic",
+      "classification": "bespoke_primitive",
       "support_def_fields": {
         "is_lineage": true,
         "cost_mult": 2.0,
@@ -4833,7 +5319,20 @@
           "dex": 0,
           "int": 5
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "Seal"
+      ],
+      "lineage_mechanic": "zarokhs_revolt",
+      "mechanic_params": {
+        "cost_mult": 2.0,
+        "override_cooldown_s": 10.0,
+        "max_seals": 5,
+        "seal_gain_cast_time_mult": 0.5,
+        "repeat_more_dmg_mult": 0.8
+      },
+      "sim_formula": "cost_mult *= 2.00; assigns Cooldown = 10.00s (scaled by CDR). Gains 1 Seal per 0.50 * cast_time_s (max 5). Breaks N seals on cast -> 1 initial cast (1.0x dmg) + N repeats (0.80x dmg each)."
     },
     "Zerphi's Infamy": {
       "name_en": "Zerphi's Infamy",

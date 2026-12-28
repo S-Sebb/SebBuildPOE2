@@ -13,6 +13,7 @@ import dataclasses
 import functools
 import itertools
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -21,6 +22,7 @@ from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.unified import catalog as cat
+from sebbuild_poe2.unified import unique_primitives as up
 from sebbuild_poe2.unified.specs import StageSpec
 
 __all__ = [
@@ -34,6 +36,7 @@ __all__ = [
 ]
 
 _UNIQUES_JSON_PATH = _P.POE2DB_DIR / "uniques_1.0.json"
+_SPECIAL_MODS_JSON_PATH = _P.POE2DB_DIR / "special_mods_1.0.json"
 
 _TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
     {
@@ -63,7 +66,8 @@ _ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
 
 #: Explicit set of 32 bespoke uniques whose BOTH upsides AND downsides are modeled by
 #: ``core/item_model.py`` + ``unified/sim.py``. Everything else fails closed unless it
-#: is ``generic_ready`` / ``needs_generic_parser`` and every non-cosmetic line parses cleanly.
+#: is in ``_JEWEL_ENGINE_UNIQUES``, primitive-modeled by ``unique_primitives``, or is
+#: ``generic_ready`` / ``needs_generic_parser`` with every non-cosmetic line parsing cleanly.
 MODELED_BESPOKE_UNIQUES: frozenset[str] = frozenset(
     {
         "Morior Invictus",
@@ -100,6 +104,53 @@ MODELED_BESPOKE_UNIQUES: frozenset[str] = frozenset(
         "The Everlasting Gaze",
     }
 )
+
+#: Unique jewels already modeled in ``core/jewel_engine.py``.
+_JEWEL_ENGINE_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Against the Darkness",
+        "Controlled Metamorphosis",
+        "Flesh Crucible",
+        "From Nothing",
+        "Heart of the Well",
+        "Megalomaniac",
+        "Prism of Belief",
+    }
+)
+
+_ITEM_CLASS_TO_CORRUPT_KEYS: Mapping[str, tuple[str, ...]] = {
+    "Body Armours": ("body_armour", "armour"),
+    "Helmets": ("helmet", "armour"),
+    "Gloves": ("gloves", "armour"),
+    "Boots": ("boots", "armour"),
+    "Tower Shields": ("shield", "str_armour", "armour"),
+    "Bucklers": ("shield", "dex_armour", "armour"),
+    "Targes": ("shield", "str_dex_armour", "armour"),
+    "Crest Shields": ("shield", "str_int_armour", "armour"),
+    "Foci": ("focus", "int_armour"),
+    "Quivers": ("quiver",),
+    "Amulets": ("amulet",),
+    "Rings": ("ring",),
+    "Belts": ("belt",),
+    "Jewels": ("jewel",),
+    "Bows": ("bow", "two_hand_weapon", "weapon"),
+    "Crossbows": ("crossbow", "two_hand_weapon", "weapon"),
+    "Quarterstaves": ("warstaff", "two_hand_weapon", "weapon"),
+    "Staves": ("staff", "two_hand_weapon", "weapon"),
+    "Wands": ("wand", "one_hand_weapon", "weapon"),
+    "Sceptres": ("sceptre", "one_hand_weapon", "weapon"),
+    "Daggers": ("dagger", "one_hand_weapon", "weapon"),
+    "Spears": ("spear", "one_hand_weapon", "weapon"),
+    "One Hand Swords": ("sword", "one_hand_weapon", "weapon"),
+    "Two Hand Swords": ("sword", "two_hand_weapon", "weapon"),
+    "One Hand Axes": ("axe", "one_hand_weapon", "weapon"),
+    "Two Hand Axes": ("axe", "two_hand_weapon", "weapon"),
+    "One Hand Maces": ("mace", "one_hand_weapon", "weapon"),
+    "Two Hand Maces": ("mace", "two_hand_weapon", "weapon"),
+    "Flails": ("flail", "one_hand_weapon", "weapon"),
+    "Claws": ("one_hand_weapon", "weapon"),
+    "Talismans": ("two_hand_weapon", "weapon"),
+}
 
 _FLAGSHIP_COMBO_UNIQUES: frozenset[str] = frozenset(
     {
@@ -366,6 +417,43 @@ def load_uniques_catalog() -> dict[str, dict[str, Any]]:
     return uniques
 
 
+@functools.lru_cache(maxsize=1)
+def _load_corrupted_implicits_by_key() -> dict[str, tuple[str, ...]]:
+    """Load and cache PoE2 1.0+ corrupted implicit lines keyed by ``weight_key``."""
+    if not _SPECIAL_MODS_JSON_PATH.is_file():
+        return {}
+    try:
+        raw = json.loads(_SPECIAL_MODS_JSON_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    entries = raw.get("corrupted_implicits", ())
+    if not isinstance(entries, list):
+        return {}
+    by_key: dict[str, list[str]] = {}
+    seen_per_key: dict[str, set[str]] = {}
+    for mod in entries:
+        if not isinstance(mod, Mapping):
+            continue
+        lines = mod.get("lines") or ()
+        if not lines:
+            continue
+        line = str(lines[0]).strip()
+        if not line:
+            continue
+        w_keys = mod.get("weight_key") or ()
+        w_vals = mod.get("weight_val") or ()
+        for wk, wv in zip(w_keys, w_vals):
+            if float(wv or 0.0) <= 0.0:
+                continue
+            key = str(wk)
+            seen = seen_per_key.setdefault(key, set())
+            if line in seen:
+                continue
+            seen.add(line)
+            by_key.setdefault(key, []).append(line)
+    return {k: tuple(v) for k, v in by_key.items()}
+
+
 def _policy_sensitivity(raw_sens: str | None) -> str:
     s = str(raw_sens or "normal").strip().lower()
     if s in rp.UNIQUE_SENSITIVITY_ROLL_CAPS:
@@ -445,7 +533,7 @@ def resolve_roll_ranges(line: str, roll_pos: float) -> tuple[str, list[float]]:
             val = lo + (hi - lo) * pos
 
         if not _is_decimal_str(s_lo) and not _is_decimal_str(s_hi):
-            val_out = float(round(val))
+            val_out = float(math.ceil(val - 1e-9)) if is_inverted_downside else float(math.floor(val + 1e-9))
             values.append(val_out)
             return str(int(val_out))
 
@@ -453,7 +541,10 @@ def resolve_roll_ranges(line: str, roll_pos: float) -> tuple[str, list[float]]:
             len(s_lo.split(".", 1)[1]) if "." in s_lo else 0,
             len(s_hi.split(".", 1)[1]) if "." in s_hi else 0,
         )
-        val_out = round(val, decs)
+        scale = 10.0**decs
+        val_out = (
+            math.ceil(val * scale - 1e-9) / scale if is_inverted_downside else math.floor(val * scale + 1e-9) / scale
+        )
         values.append(val_out)
         formatted = f"{val_out:.{decs}f}".rstrip("0").rstrip(".")
         return formatted if formatted else "0"
@@ -466,7 +557,11 @@ def _line_parses_cleanly(line: str, is_weapon: bool, is_armour: bool) -> bool:
     s = line.strip()
     if _is_cosmetic_line(s):
         return True
+    if im.is_safe_non_combat_line(s):
+        return True
     resolved, _ = resolve_roll_ranges(s, 0.5)
+    if im.is_safe_non_combat_line(resolved):
+        return True
     loc: dict[str, float] = {}
     glob: dict[str, float] = {}
     try:
@@ -481,9 +576,12 @@ def is_unique_modeled_and_safe(unique_name: str) -> bool:
     """Strictly fail-closed check whether ``unique_name`` is modeled and safe for synthesis.
 
     - Returns ``False`` if unknown or ``classification == "fail_closed_unmodeled"``.
-    - Returns ``True`` if ``unique_name in MODELED_BESPOKE_UNIQUES``.
+    - Returns ``True`` if ``unique_name`` is in ``MODELED_BESPOKE_UNIQUES`` or
+      ``_JEWEL_ENGINE_UNIQUES``.
+    - Returns ``True`` if ``unique_primitives.is_unique_primitive_modeled(unique_name)`` is ``True``.
     - For ``generic_ready`` / ``needs_generic_parser``: returns ``True`` only if every
-      non-cosmetic implicit/explicit line parses cleanly with ``im.parse_mod_line``.
+      non-cosmetic implicit/explicit line either parses cleanly with ``im.parse_mod_line``
+      (using integer mid-roll rounding) or returns ``True`` from ``im.is_safe_non_combat_line``.
     - Returns ``False`` for all other classifications.
     """
     entry = load_uniques_catalog().get(unique_name)
@@ -492,7 +590,9 @@ def is_unique_modeled_and_safe(unique_name: str) -> bool:
     cls = str(entry.get("classification", "")).strip()
     if cls == "fail_closed_unmodeled":
         return False
-    if unique_name in MODELED_BESPOKE_UNIQUES:
+    if unique_name in MODELED_BESPOKE_UNIQUES or unique_name in _JEWEL_ENGINE_UNIQUES:
+        return True
+    if up.is_unique_primitive_modeled(unique_name):
         return True
     if cls not in ("generic_ready", "needs_generic_parser"):
         return False
@@ -1447,6 +1547,146 @@ def _synthesize_static_unique_cached(
     return ((item, price_div, meta),)
 
 
+def _build_generic_variant(
+    unique_name: str,
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+    roll_cap = _roll_cap_for_stage(stage, sensitivity)
+    price_raw = entry.get("market_price_div")
+    if price_raw is None:
+        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
+    price_div = float(price_raw or 0.0)
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name=unique_name,
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(roll_cap,),
+    )
+    if errs:
+        return []
+
+    parsed_lines = [
+        resolve_roll_ranges(str(ln), roll_cap)[0]
+        for ln in entry.get("explicit_lines", ())
+        if not _is_cosmetic_line(str(ln))
+    ]
+    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
+    variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
+    is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
+    item = _finalize_and_tag(
+        name=unique_name,
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=parsed_lines,
+        extra_lines=extra_lines,
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=20 if is_weapon_or_armour else 0,
+        implicit_override=imp_lines if imp_lines else None,
+        notes=f"{unique_name} ({stage.tier}, roll_cap={roll_cap:.2f})",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_cap,
+        sensitivity=sensitivity,
+    )
+    return [(item, price_div, meta)]
+
+
+def _append_corrupted_variants(
+    variants: list[tuple[im.LiteralItem, float, dict[str, Any]]],
+    entry: Mapping[str, Any],
+    stage: StageSpec,
+    weights: Mapping[str, float],
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    """Append up to 2 legal corrupted-implicit variants in late/chase while keeping uncorrupted base."""
+    if stage.tier not in ("late", "chase") or not variants:
+        return variants
+    ic = str(entry.get("item_class", "")).strip()
+    if ic in rp.UNCORRUPTIBLE_ITEM_CLASSES:
+        return variants
+    # Prefer the first uncorrupted, non-sanctified base variant as the clone source.
+    base_triple: tuple[im.LiteralItem, float, dict[str, Any]] | None = None
+    for triple in variants:
+        it = triple[0]
+        if not it.corrupted and not it.is_corrupted and not it.is_sanctified:
+            base_triple = triple
+            break
+    if base_triple is None:
+        return variants
+
+    keys = _ITEM_CLASS_TO_CORRUPT_KEYS.get(ic, ())
+    if not keys:
+        return variants
+    by_key = _load_corrupted_implicits_by_key()
+    is_weapon = ic in im.WEAPON_CLASSES
+    is_armour = ic in im.ARMOUR_CLASSES
+    corrupt_roll_pos = 0.75 if stage.tier == "chase" else 0.50
+    premium_div = 4.0 if stage.tier == "chase" else 1.5
+
+    base_item, base_price, base_meta = base_triple
+    corrupt_price = float(base_price) + premium_div
+    if not _budget_ok(corrupt_price, remaining_budget_div):
+        return variants
+
+    seen_lines: set[str] = set()
+    candidates: list[tuple[float, str]] = []
+    for k in keys:
+        for raw_line in by_key.get(k, ()):
+            if raw_line in seen_lines:
+                continue
+            seen_lines.add(raw_line)
+            resolved_line, _ = resolve_roll_ranges(raw_line, corrupt_roll_pos)
+            if not _line_parses_cleanly(resolved_line, is_weapon, is_armour):
+                continue
+            if rp.validate_corruption_policy(stage.tier, ic, True, False, (resolved_line,)):
+                continue
+            sc = _score_line(resolved_line, is_weapon, is_armour, weights, roll_pos=corrupt_roll_pos)
+            candidates.append((sc, resolved_line))
+
+    if not candidates:
+        return variants
+
+    candidates.sort(key=lambda pair: (-pair[0], pair[1]))
+    out = list(variants)
+    for idx, (_sc, c_line) in enumerate(candidates[:2], start=1):
+        c_item = _clone_item(base_item)
+        c_item.corrupted = True
+        c_item.is_corrupted = True
+        c_item.corrupted_implicit_lines = (c_line,)
+        c_item.computed_global["_unique_price_div"] = float(corrupt_price)
+        loc_c: dict[str, float] = {}
+        glob_c: dict[str, float] = {}
+        try:
+            im.parse_mod_line(c_line, is_weapon, is_armour, loc_c, glob_c)
+        except ValueError:
+            pass
+        for mk, mv in loc_c.items():
+            c_item.computed_local[mk] = c_item.computed_local.get(mk, 0.0) + float(mv)
+        for mk, mv in glob_c.items():
+            c_item.computed_global[mk] = c_item.computed_global.get(mk, 0.0) + float(mv)
+        c_item.notes = f"{c_item.notes} [corrupted implicit: {c_line}]"
+        c_meta = dict(base_meta)
+        c_meta["variant_id"] = f"{base_meta.get('variant_id', 'unique')}_corrupt{idx}"
+        c_meta["price_div"] = float(corrupt_price)
+        c_meta["is_corrupted"] = True
+        c_meta["corrupted_implicit_lines"] = (c_line,)
+        out.append((c_item, corrupt_price, c_meta))
+    return out
+
+
 def synthesize_unique_variants(
     unique_name: str,
     slot: str,
@@ -1473,8 +1713,9 @@ def synthesize_unique_variants(
     if _TIER_ORDER.get(min_tier, 1) > int(stage.stage_num):
         return []
 
+    weights = _combined_weights(stat_weights, constraint_shadows)
+
     if unique_name in _WEIGHT_DEPENDENT_UNIQUES:
-        weights = _combined_weights(stat_weights, constraint_shadows)
         if unique_name == "Morior Invictus":
             return _synthesize_morior_invictus(entry, slot, stage, weights, remaining_budget_div)
         if unique_name == "Atziri's Splendour":
@@ -1484,52 +1725,13 @@ def synthesize_unique_variants(
         if unique_name == "Mageblood":
             return _synthesize_mageblood(entry, slot, stage, weights, remaining_budget_div)
         # Kalandra's Touch and any other state-dependent unique fall through uncached.
-        sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
-        roll_cap = _roll_cap_for_stage(stage, sensitivity)
-        price_raw = entry.get("market_price_div")
-        if price_raw is None:
-            price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
-        price_div = float(price_raw or 0.0)
-        if not _budget_ok(price_div, remaining_budget_div):
-            return []
-        errs = rp.validate_unique_variant_policy(
-            _policy_tier(stage),
-            name=unique_name,
-            price_div=price_div,
-            sensitivity=sensitivity,
-            roll_positions=(roll_cap,),
-        )
-        if errs:
-            return []
-        parsed_lines = [
-            resolve_roll_ranges(str(ln), roll_cap)[0]
-            for ln in entry.get("explicit_lines", ())
-            if not _is_cosmetic_line(str(ln))
-        ]
-        extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
-        imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
-        variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
-        is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
-        item = _finalize_and_tag(
-            name=unique_name,
-            slot=slot,
-            entry=entry,
-            ilvl=min(82, stage.ilvl_cap),
-            parsed_lines=parsed_lines,
-            extra_lines=extra_lines,
-            price_div=price_div,
-            variant_id=variant_id,
-            quality=20 if is_weapon_or_armour else 0,
-            implicit_override=imp_lines if imp_lines else None,
-            notes=f"{unique_name} ({stage.tier}, roll_cap={roll_cap:.2f})",
-        )
-        meta = _build_meta(
-            variant_id=variant_id,
-            price_div=price_div,
-            roll_pos=roll_cap,
-            sensitivity=sensitivity,
-        )
-        return [(item, price_div, meta)]
+        out = _build_generic_variant(unique_name, entry, slot, stage, remaining_budget_div)
+        return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
+
+    if up.is_unique_primitive_modeled(unique_name):
+        # Never cache primitive-modeled uniques in _synthesize_static_unique_cached.
+        out = _build_generic_variant(unique_name, entry, slot, stage, remaining_budget_div)
+        return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
 
     cached = _synthesize_static_unique_cached(
         unique_name,
@@ -1544,7 +1746,9 @@ def synthesize_unique_variants(
     for item, price_div, meta in cached:
         if _budget_ok(price_div, remaining_budget_div):
             out.append((_clone_item(item), price_div, dict(meta)))
-    return out
+    if unique_name in _FLAGSHIP_COMBO_UNIQUES:
+        return out
+    return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
 
 
 @functools.lru_cache(maxsize=1)
@@ -1604,6 +1808,14 @@ def _slot_matches(entry_slot: str, entry_class: str, target_slot: str, allowed_w
         if entry_slot == "Weapon1" and allowed_weapon_classes:
             return entry_class in allowed_weapon_classes
         return False
+    if target_slot.startswith("LifeFlask"):
+        return entry_slot == "LifeFlask1"
+    if target_slot.startswith("ManaFlask"):
+        return entry_slot == "ManaFlask1"
+    if target_slot.startswith("Charm"):
+        return entry_slot == "Charm1"
+    if target_slot.startswith("Jewel"):
+        return entry_slot == "Jewel"
     return entry_slot == target_slot
 
 

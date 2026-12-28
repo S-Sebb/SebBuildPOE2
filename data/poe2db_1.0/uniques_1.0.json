@@ -1508,7 +1508,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -1519,7 +1519,8 @@
           "roll_position_cap": 0.55,
           "description": "Base leveling chest (req Lv1, Evasion/ES, +50-60 Life, +10-20 Dex, Aggravated Bleed)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke bleed mechanic: 'Bleeding you inflict is Aggravated' requires bleed aggravation multiplier in DoT sim."
     },
     "Ashrend": {
       "name_en": "Ashrend",
@@ -2033,9 +2034,11 @@
       "market_price_div": 0.0035,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled defensive downside: '25% chance to be inflicted with Bleeding when Hit' causes self-bleed damage/ailment pressure when hit."
+      ],
       "tier_variants": [
         {
           "variant_id": "coat_of_red_base",
@@ -2044,7 +2047,8 @@
           "roll_position_cap": 0.55,
           "description": "Base leveling chest (req Lv1)."
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled defensive downside: '25% chance to be inflicted with Bleeding when Hit' causes self-bleed damage/ailment pressure when hit."
     },
     "Cospri's Will": {
       "name_en": "Cospri's Will",
@@ -2111,7 +2115,7 @@
       "market_price_div": 0.0134,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -2122,7 +2126,8 @@
           "roll_position_cap": 0.6,
           "description": "Base Leech Overflow chest (req Lv54, +10-15% inc Max Life)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke recovery mechanic: 'Life Leech can Overflow maximum Life' changes leech cap/overleech semantics."
     },
     "Daresso's Defiance": {
       "name_en": "Daresso's Defiance",
@@ -2375,9 +2380,11 @@
       "market_price_div": 0.0133,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled major downside: 'Gain no inherent bonus from Intelligence' strips inherent INT->Mana scaling."
+      ],
       "tier_variants": [
         {
           "variant_id": "enfolding_dawn_base",
@@ -2386,7 +2393,8 @@
           "roll_position_cap": 0.55,
           "description": "Strong leveling +100 Spirit chest (req Lv1)."
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled major downside: 'Gain no inherent bonus from Intelligence' strips inherent INT->Mana scaling."
     },
     "Forgotten Warden": {
       "name_en": "Forgotten Warden",
@@ -2453,7 +2461,7 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -2464,7 +2472,8 @@
           "roll_position_cap": 0.55,
           "description": "Base leveling MS/EV chest (req Lv4)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional Full Life buffs: '20% increased Movement Speed when on Full Life' and '100% increased Evasion Rating when on Full Life'."
     },
     "Geofri's Sanctuary": {
       "name_en": "Geofri's Sanctuary",
@@ -2568,9 +2577,11 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled major downside/override: 'Your base Energy Shield Recharge Delay is 10 seconds' overrides base ES recharge delay constant."
+      ],
       "tier_variants": [
         {
           "variant_id": "gloamgown_base",
@@ -2579,7 +2590,8 @@
           "roll_position_cap": 0.6,
           "description": "High-recharge-rate / 10s-delay ES chest (req Lv45, +30-40 Spirit)."
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled major downside/override: 'Your base Energy Shield Recharge Delay is 10 seconds' overrides base ES recharge delay constant."
     },
     "Gloomform": {
       "name_en": "Gloomform",
@@ -2699,7 +2711,7 @@
       "market_price_div": 0.1524,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -2710,7 +2722,8 @@
           "roll_position_cap": 0.6,
           "description": "Strong Endgame Evasion/Cold chest (req Lv73, +30-40 Dex, 10-20% Gain as Extra Cold, Bleed immune)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional defence: 'Evasion Rating is doubled if you have not been Hit Recently' + 'You are Immune to Bleeding' + '25% increased Freeze Duration on Enemies'."
     },
     "Icetomb": {
       "name_en": "Icetomb",
@@ -2773,7 +2786,7 @@
       "market_price_div": 0.0754,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -2784,7 +2797,8 @@
           "roll_position_cap": 0.6,
           "description": "STR-stacking Iron Grip + Iron Will chest (req Lv45, +100 Str)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke keystone grant: grants keystones 'Iron Grip' and 'Iron Will'. Verified in data/poe2db_1.0/Irongrasp.txt (1.0.0 rework: +100 Str on Knight Armour)."
     },
     "Kaom's Heart": {
       "name_en": "Kaom's Heart",
@@ -6031,7 +6045,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "summary": "Grants Level 2 Radiance aura (already parsed as granted_skill_radiance; add to GEAR_STAT_KEY_MAP ignore/skill list if needed).",
         "mechanics": [
@@ -6055,7 +6069,8 @@
           "roll_position_cap": 0.8,
           "description": "Chase variant: high continuous roll (<=0.80 per roll_policy)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke scaling conversion: 'Increases and Reductions to Light Radius also apply to Ignite Magnitude' + 'Grants Skill: Level 5 Radiance'."
     },
     "Leer Cast": {
       "name_en": "Leer Cast",
@@ -7421,7 +7436,7 @@
       "market_price_div": 0.1143,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -7439,7 +7454,8 @@
           "roll_position_cap": 0.8,
           "description": "Chase variant: high continuous roll (<=0.80 per roll_policy)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke armour-break mechanics: 'Targets you Fully Armour Break count as on Full Life' + 'Critical Hits Break (500—750) Armour'."
     },
     "Starkonja's Head": {
       "name_en": "Starkonja's Head",
@@ -7759,7 +7775,7 @@
       "market_price_div": 0.0383,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "summary": "Already parsed in core/item_model.py (`fidelio_curtain_call=1.0`, `granted_skill_curtain_call`). Spotlight marked targets; trigger Curtain Call when Marks activate. Market variants show massive Vaal corruption premium (+26 Spirit = 25 div vs 0.04 div base!).",
         "mechanics": [
@@ -7801,7 +7817,8 @@
           ],
           "listing_count": 3
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke stealth/mark trigger: 'Chance to Deflect Hits is Lucky if Stealth has broken Recently', 'Surprise enemies in your Presence when you break Stealth', 'Trigger Curtain Call when your Marks Activate'. Verified in data/poe2db_1.0/Fidelio.txt."
     },
     "The Hallowed Monarch": {
       "name_en": "The Hallowed Monarch",
@@ -8694,7 +8711,7 @@
       "market_price_div": 0.0383,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "granted_skill_and_flammability_double",
         "lines": [
@@ -8716,7 +8733,8 @@
           "roll_position_cap": 0.55,
           "description": "Candlemaker (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke PoE2 1.0 mechanic: 'Flammability Magnitude is doubled' + downside '(20—10)% reduced Cold Damage'."
     },
     "Lochtonial Caress": {
       "name_en": "Lochtonial Caress",
@@ -8784,9 +8802,11 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled sustain downside: 'Lose 2% of maximum Life on Kill' would overstate clear/sustain if unlocked without modeling on-kill life loss."
+      ],
       "tier_variants": [
         {
           "variant_id": "aurseize_base",
@@ -8795,7 +8815,8 @@
           "roll_position_cap": 0.55,
           "description": "Aurseize (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled sustain downside: 'Lose 2% of maximum Life on Kill' would overstate clear/sustain if unlocked without modeling on-kill life loss."
     },
     "Shackles of the Wretched": {
       "name_en": "Shackles of the Wretched",
@@ -8887,9 +8908,11 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled major DPS downside: 'Spells have +0.1 seconds to Total Cast Time' directly alters base cast time for every spell."
+      ],
       "tier_variants": [
         {
           "variant_id": "doedres_tenure_base",
@@ -8898,7 +8921,8 @@
           "roll_position_cap": 0.55,
           "description": "Doedre's Tenure (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled major DPS downside: 'Spells have +0.1 seconds to Total Cast Time' directly alters base cast time for every spell."
     },
     "Kitoko's Current": {
       "name_en": "Kitoko's Current",
@@ -9645,7 +9669,7 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "granted_skill_sirens_scales",
         "lines": [
@@ -9661,7 +9685,8 @@
           "roll_position_cap": 0.55,
           "description": "Nightscale (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional regen: '100% increased Mana Regeneration Rate if you've dealt a Critical Hit Recently'."
     },
     "Valako's Vice": {
       "name_en": "Valako's Vice",
@@ -10314,7 +10339,7 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -10367,7 +10392,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke sprinting/block mechanics: '100% increased Block chance while Sprinting', '20% increased Movement Speed while Sprinting', plus '+10% to Block chance' and '-10 Physical damage taken from Projectile Attacks'."
     },
     "Luminous Pace": {
       "name_en": "Luminous Pace",
@@ -10846,7 +10872,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -10901,7 +10927,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke thorns mechanic: '+25% to Thorns Critical Hit Chance' and '(10—15) to (20—25) Physical Thorns damage' require thorns combat model."
     },
     "Bones of Ullr": {
       "name_en": "Bones of Ullr",
@@ -10926,7 +10953,7 @@
       "market_price_div": 0.1904,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -10985,7 +11012,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke minion mechanic: '(20—30)% increased Reservation Efficiency of Skills which create Undead Minions' requires minion Spirit reservation tracking."
     },
     "Gamblesprint": {
       "name_en": "Gamblesprint",
@@ -11096,7 +11124,7 @@
       "market_price_div": 0.0133,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -11151,7 +11179,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke mobility mechanic: 'Dodge Roll passes through Enemies'."
     },
     "The Infinite Pursuit": {
       "name_en": "The Infinite Pursuit",
@@ -11513,7 +11542,7 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -11572,7 +11601,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional Low Life rarity: '50% increased Rarity of Items found when on Low Life'."
     },
     "Trampletoe": {
       "name_en": "Trampletoe",
@@ -12149,7 +12179,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -12204,7 +12234,8 @@
             "innate": null
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke ailment mechanic: 'Physical Damage is Pinning' enables Pin buildup conversion from Physical damage."
     },
     "Shankgonne": {
       "name_en": "Shankgonne",
@@ -13257,7 +13288,7 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -13285,7 +13316,8 @@
             "all_ele_res": 17
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional DPS: '50% increased Damage while Leeching' depends on active leech uptime."
     },
     "Surefooted Sigil": {
       "name_en": "Surefooted Sigil",
@@ -16570,7 +16602,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "consecrated_ground_while_stationary",
         "lines": [
@@ -16596,7 +16628,8 @@
           "roll_position_cap": 0.7,
           "description": "Realistic late (all ele res 9%, crit 27%)"
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional crit-kill rarity & 'Consecrated Ground around you while stationary'."
     },
     "Berek's Grip": {
       "name_en": "Berek's Grip",
@@ -20473,9 +20506,11 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Unmodeled sustain downsides: 'Lose 1% of maximum Life on Kill' and 'Lose 1% of maximum Mana on Kill' would overstate clear/sustain if unlocked without modeling on-kill losses. (Also note 'Targes' missing from ARMOUR_CLASSES.)"
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -20492,7 +20527,8 @@
           "description": "Continuous rolls capped at <=0.80 normalized position per core/roll_policy.py. High-roll + Vaal Orb corrupted enchantment (+3% max Block / 15-25% local def / +1 socket).",
           "cultivated_eligible": false
         }
-      ]
+      ],
+      "fail_closed_reason": "Unmodeled sustain downsides: 'Lose 1% of maximum Life on Kill' and 'Lose 1% of maximum Mana on Kill' would overstate clear/sustain if unlocked without modeling on-kill losses. (Also note 'Targes' missing from ARMOUR_CLASSES.)"
     },
     "Feathered Fortress": {
       "name_en": "Feathered Fortress",
@@ -20884,7 +20920,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "Cultivated replaces Fire Res, +5% Max Fire Res, Life Regen, and both Low Life mods with: Burning Enemies explode (5-10% chance, 1/10 max Life Fire), 25% Flammability Mag, +1 Fire Skills, and 3% Life Regen while Ignited.",
         "downsides": "Base -1.5% MS penalty.",
@@ -20907,7 +20943,8 @@
           "description": "Continuous rolls capped at <=0.80 normalized position per core/roll_policy.py. Cultivated Vaal orb variant or high-roll corrupted +1 socket/+3% max Block/25% AR-ES enchant.",
           "cultivated_eligible": true
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional Low Life buffs: '+25% to Fire Resistance while on Low Life' and 'Regenerate 3% of maximum Life per second while on Low Life'. (Also 'Crest Shields' missing from ARMOUR_CLASSES.)"
     },
     "Aegis Aurora": {
       "name_en": "Aegis Aurora",
@@ -22258,7 +22295,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -22277,7 +22314,8 @@
           },
           "sockets": "0-1x Augment"
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke weapon/ailment mechanics: '(15—25)% chance to Maim on Hit', 'All Damage from Hits with this Weapon Contributes to Pin Buildup', projectile speed with weapon."
     },
     "Skysliver": {
       "name_en": "Skysliver",
@@ -22357,7 +22395,7 @@
       "market_price_div": 0.0033,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -22377,7 +22415,8 @@
           },
           "sockets": "0-1x Augment"
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke conditional cross-buff: Melee dmg after recent Projectile Hit / Projectile dmg after recent Melee Hit in past 8s."
     },
     "Tangletongue": {
       "name_en": "Tangletongue",
@@ -22814,7 +22853,7 @@
       "market_price_div": 0.0033,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "Causes Double Stun Buildup (already ignored by item_model.py stun substring; wire stun_buildup_mult=2.0 when stun sim is added)."
       },
@@ -22847,7 +22886,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke stun mechanic: 'Causes Double Stun Buildup' is a 2x stun buildup multiplier."
     },
     "Frostbreath": {
       "name_en": "Frostbreath",
@@ -23763,7 +23803,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "Clean leveling bow with no hidden state."
       },
@@ -23796,7 +23836,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke projectile mechanic: 'Projectiles Split towards +2 targets' + Projectile Speed."
     },
     "Doomfletch": {
       "name_en": "Doomfletch",
@@ -24393,7 +24434,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "Lv1 high-crit leveling 2H mace (+15% flat crit chance)."
       },
@@ -24426,7 +24467,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke debuff mechanic: 'Maim on Critical Hit'."
     },
     "Hrimnor's Hymn": {
       "name_en": "Hrimnor's Hymn",
@@ -24452,7 +24494,7 @@
       "market_price_div": 0.0385,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "Strong leveling slam mace (doubles slam hits via +1 Aftershock)."
       },
@@ -24485,7 +24527,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke slam mechanic: 'Slam Skills you use yourself cause an additional Aftershock' + 'Causes (20—40)% increased Stun Buildup'."
     },
     "Trephina": {
       "name_en": "Trephina",
@@ -24693,7 +24736,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "High AS (50% local) + Always Hits 2H mace."
       },
@@ -24726,7 +24769,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke combat/req override: 'Always Hits' (bypasses accuracy) + '+50 Dexterity Requirement' / '-15 Strength Requirement'."
     },
     "Chober Chaber": {
       "name_en": "Chober Chaber",
@@ -25132,7 +25176,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "note": "Clean Lv1 leveling crossbow with +2 chains and cold damage."
       },
@@ -25165,7 +25209,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke projectile mechanic: 'Attacks Chain 2 additional times' + Freeze Buildup + Chill Duration."
     },
     "Rampart Raptor": {
       "name_en": "Rampart Raptor",
@@ -26304,7 +26349,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "frozen_enemies_take_100pct_inc_dmg",
         "details": "Enemies Frozen by you take 100% increased Damage (additive damage-taken multiplier when freeze_uptime > 0)."
@@ -26324,7 +26369,8 @@
             "cast_speed": 17
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke taken multiplier: 'Enemies Frozen by you take 100% increased Damage' (already listed in fail_closed_reasons in uniques_1.0.json; verified live poe2db.tw/us/Taryns_Shiver) + 'Grants Skill: Freezing Shards' + more Spell Damage."
     },
     "Earthbound": {
       "name_en": "Earthbound",
@@ -27641,7 +27687,7 @@
       "market_price_div": 0.0033,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -27657,7 +27703,8 @@
             "str": 13
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke ailment/thorns mechanics: 'Inflicts Bleeding on Hit' + '(4—5) to (8—10) Physical Thorns damage'."
     },
     "Pillar of the Caged God": {
       "name_en": "Pillar of the Caged God",
@@ -27847,7 +27894,7 @@
       "market_price_div": 0.0033,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "needs_generic_parser",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": null,
       "fail_closed_reasons": [],
       "tier_variants": [
@@ -27865,7 +27912,8 @@
             "dmg_vs_stunned": 45
           }
         }
-      ]
+      ],
+      "reclassification_note": "Bespoke stun/daze mechanics: 'Dazes on Hit', '(35—50)% increased Melee Damage against Heavy Stunned enemies', '(10—20)% increased Stun Duration'."
     },
     "Ako's Answer": {
       "name_en": "Ako's Answer",
@@ -29425,7 +29473,7 @@
       "market_price_div": 4.8,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "late",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:MegalomaniacJewel + evaluate_megalomaniac + unified/sim.py:653",
         "math": "Corrupted Diamond jewel allocating 3 anointable notables by canonical node ID (deduplicated against allocated tree & amulet anoint).",
@@ -29449,7 +29497,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:MegalomaniacJewel + unified/sim.py:653; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are 'Allocates Passive Skill' placeholders."
     },
     "Heroic Tragedy": {
       "name_en": "Heroic Tragedy",
@@ -29506,7 +29555,7 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:FromNothingJewel + unified/sim.py:621",
         "math": "Corrupted Diamond jewel allowing disconnected allocation of passives within Small radius (1000 * 0.84 = 840.0) of the rolled Keystone.",
@@ -29530,7 +29579,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:FromNothingJewel + unified/sim.py:621; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder."
     },
     "Controlled Metamorphosis": {
       "name_en": "Controlled Metamorphosis",
@@ -29553,7 +29603,7 @@
       "market_price_div": 1.0,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "mid",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:ControlledMetamorphosisJewel + CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS + unified/sim.py:624 + core/roll_policy.py",
         "math": "8 ring tiers (very_small to massive, multiplied by 0.84) allow disconnected node allocation at the cost of (-20 to -5)% all Elemental Resistances.",
@@ -29577,7 +29627,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:ControlledMetamorphosisJewel + unified/sim.py:624; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are ring placeholders."
     },
     "Prism of Belief": {
       "name_en": "Prism of Belief",
@@ -29598,7 +29649,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:PrismOfBeliefJewel + unified/sim.py:617 + core/roll_policy.py:validate_prism_of_belief",
         "math": "Corrupted Diamond jewel granting +(1-3) to Level of a single rolled Skill. 1.0.0B fixed new 1.0 skills & Rhoa Mount missing from pool.",
@@ -29622,7 +29673,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Grants +(1—3) to Level of all [Skill] Skills (corrupted Diamond jewel; data/poe2db_1.0/Prism_of_Belief.txt). Already modeled in core/jewel_engine.py:PrismOfBeliefJewel + unified/sim.py:617 + core/roll_policy.py:validate_prism_of_belief; reclassified from generic_ready to bespoke_mechanic so it does not vacuously pass generic checks."
     },
     "The Adorned": {
       "name_en": "The Adorned",
@@ -29709,7 +29761,7 @@
       "market_price_div": 1.77,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "mid",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:AgainstTheDarknessJewel + AGAINST_THE_DARKNESS_MODS (21 active 1.0 mods) + unified/sim.py:647 + core/roll_policy.py",
         "math": "Time-Lost Diamond (base radius 1000 * 0.84 = 840) granting 2 mods from 9 small + 12 notable active 1.0 pool (excludes 0.2.0 legacy 1% inc Life/Mana). 1.0.0 Spirit nerfed to +(6-8) from +(8-12).",
@@ -29733,7 +29785,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:AgainstTheDarknessJewel + unified/sim.py:647; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder '[2 Random Jewel Modifiers from 21 active PoE2 1.0 pool]'."
     },
     "Undying Hate": {
       "name_en": "Undying Hate",
@@ -29794,7 +29847,7 @@
       "market_price_div": 1.85,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "mid",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:HeartOfTheWellJewel + HEART_OF_THE_WELL_PREFIXES (35) + HEART_OF_THE_WELL_SUFFIXES (38) + unified/sim.py:645 + core/roll_policy.py",
         "math": "Complete 2 Prefix + 2 Suffix split across 73 PoE2 1.0 desecrated modifiers, validated against roll_policy continuous roll caps.",
@@ -29818,7 +29871,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:HeartOfTheWellJewel + unified/sim.py:645; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are '[Custom Desecrated ...]' placeholders."
     },
     "Flesh Crucible": {
       "name_en": "Flesh Crucible",
@@ -29847,7 +29901,7 @@
       "market_price_div": 0.1887,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "existing_impl": "core/jewel_engine.py:FleshCrucibleJewel + FLESH_CRUCIBLE_PENALTIES (6) + unified/sim.py:627 + core/roll_policy.py (higher_is_better=False)",
         "math": "Grants 1 random Keystone from tree + 1 multiplicative penalty (10-20% less). Scraped random_mod_pool had duplicate trailing tag words ('Damage Damage', 'Life Life', 'Mana Mana', 'Speed Speed') cleaned here.",
@@ -29871,7 +29925,8 @@
           "roll_position_cap": null,
           "description": ""
         }
-      ]
+      ],
+      "reclassification_note": "Already implemented in core/jewel_engine.py:FleshCrucibleJewel + unified/sim.py:627; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are random keystone/penalty placeholders."
     },
     "Voices": {
       "name_en": "Voices",

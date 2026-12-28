@@ -63,7 +63,21 @@ def test_modeled_bespoke_uniques_exact_32_and_fail_closed() -> None:
         "Kaom's Roots",
     ):
         assert removed not in ue.MODELED_BESPOKE_UNIQUES
-        assert ue.is_unique_modeled_and_safe(removed) is False
+
+    # Wave 16+: Doryani's Prototype, Svalinn, and Kaom's Roots are modeled via unique_primitives_1.0.json;
+    # Grand Spectrum, Aurseize, Makoto, Olroth's Resolve, Gloamgown, and Arvil's Wheel stay strictly fail-closed.
+    for still_blocked in (
+        "Grand Spectrum",
+        "Aurseize",
+        "Makoto",
+        "Olroth's Resolve",
+        "Gloamgown",
+        "Arvil's Wheel",
+    ):
+        assert ue.is_unique_modeled_and_safe(still_blocked) is False
+
+    for primitive_modeled in ("Doryani's Prototype", "Svalinn", "Kaom's Roots"):
+        assert ue.is_unique_modeled_and_safe(primitive_modeled) is True
 
 
 def test_morior_invictus_no_fabricated_rarity_mod() -> None:

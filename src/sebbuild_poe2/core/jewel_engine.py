@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from sebbuild_poe2.core import paths as _P
 
@@ -3909,3 +3909,222 @@ def resolve_time_lost_grant_spec(
         mods_dir=mods_dir,
     )
     return spec
+
+
+# ---------------------------------------------------------------------------
+# PoE2 1.0 Special Jewel Mod Pools & Affix-Limit Validation (v16a)
+# ---------------------------------------------------------------------------
+
+DEFAULT_SPECIAL_MODS_PATH: Path = _P.POE2DB_DIR / "special_mods_1.0.json"
+
+_NORMAL_JEWEL_MOD_POOL_CACHE: dict[tuple[Path, int, int], tuple[dict[str, Any], ...]] = {}
+_ABYSS_DESECRATED_JEWEL_POOL_CACHE: dict[tuple[Path, int, int], dict[str, tuple[dict[str, Any], ...]]] = {}
+
+
+def _stat_special_mods_file(special_mods_path: Path | None) -> tuple[Path, int, int] | None:
+    path = (Path(special_mods_path) if special_mods_path is not None else DEFAULT_SPECIAL_MODS_PATH).resolve()
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    if not path.is_file():
+        return None
+    return (path, st.st_mtime_ns, st.st_size)
+
+
+def _read_special_mods_payload(path: Path) -> Mapping[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    return data if isinstance(data, Mapping) else None
+
+
+def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: str = "") -> str:
+    """Map an untyped `ModVeiled.lua` jewel entry to its canonical pool bucket."""
+    tokens: list[str] = []
+    if fallback_group:
+        tokens.append(fallback_group.lower())
+
+    for key in ("pool", "group", "category", "id", "mod_id"):
+        val = entry.get(key)
+        if isinstance(val, str) and val:
+            tokens.append(val.lower())
+
+    weight_keys: list[str] = []
+    for key in ("weight_keys", "weightKey"):
+        raw = entry.get(key)
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            weight_keys.extend(str(item).lower() for item in raw if item)
+    raw_weights = entry.get("weights")
+    if isinstance(raw_weights, Mapping):
+        weight_keys.extend(str(k).lower() for k in raw_weights if k)
+    tokens.extend(weight_keys)
+
+    joined = " ".join(tokens)
+    if "historic_abyss_jewel" in joined or "historicabyssjewel" in joined:
+        return "historic_abyss_jewel"
+    if "heart_unique_jewel" in joined or "uniqueheart" in joined:
+        return "heart_unique_jewel"
+    if "watcher_abyss" in joined or "watcherabyss" in joined:
+        return "watcher_abyss"
+    if "kulemak_abyss_special_prefix" in joined or "kulemak_abyss" in joined or "kulemakabyss" in joined:
+        return "kulemak_abyss_special_prefix"
+
+    for wk in weight_keys:
+        if wk and wk != "default":
+            return wk
+    if fallback_group:
+        return fallback_group
+    return "other_desecrated_jewel"
+
+
+def load_normal_jewel_mod_pool(special_mods_path: Path | None = None) -> tuple[dict[str, Any], ...]:
+    """
+    Load the PoE2 1.0 `ModJewel.lua` Prefix/Suffix entries (`jewel_mods`) from
+    `data/poe2db_1.0/special_mods_1.0.json` (or `special_mods_path`).
+
+    Gracefully returns `()` if the file is missing, unreadable, or lacks `jewel_mods`.
+    Cached by `(resolved_path, mtime_ns, size)` without inflating `PassiveTreeGeometry`.
+    """
+    cache_key = _stat_special_mods_file(special_mods_path)
+    if cache_key is None:
+        return ()
+    cached = _NORMAL_JEWEL_MOD_POOL_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    payload = _read_special_mods_payload(cache_key[0])
+    if payload is None:
+        return ()
+
+    raw = payload.get("jewel_mods")
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        entries = tuple(dict(item) for item in raw if isinstance(item, Mapping))
+    elif isinstance(raw, Mapping):
+        entries = tuple(
+            {"id": str(mod_id), **dict(item)} if "id" not in item else dict(item)
+            for mod_id, item in raw.items()
+            if isinstance(item, Mapping)
+        )
+    else:
+        return ()
+
+    _NORMAL_JEWEL_MOD_POOL_CACHE[cache_key] = entries
+    return entries
+
+
+def load_abyss_desecrated_jewel_pools(
+    special_mods_path: Path | None = None,
+) -> dict[str, tuple[dict[str, Any], ...]]:
+    """
+    Load the untyped `ModVeiled.lua` jewel entries (`desecrated_jewel_mods`) from
+    `data/poe2db_1.0/special_mods_1.0.json`, grouped into canonical pools such as:
+    `historic_abyss_jewel`, `heart_unique_jewel`, `watcher_abyss`, and
+    `kulemak_abyss_special_prefix`.
+
+    Gracefully returns `{}` if the file is missing, unreadable, or lacks `desecrated_jewel_mods`.
+    """
+    cache_key = _stat_special_mods_file(special_mods_path)
+    if cache_key is None:
+        return {}
+    cached = _ABYSS_DESECRATED_JEWEL_POOL_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+
+    payload = _read_special_mods_payload(cache_key[0])
+    if payload is None:
+        return {}
+
+    raw = payload.get("desecrated_jewel_mods")
+    grouped: dict[str, list[dict[str, Any]]] = {}
+
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        for item in raw:
+            if not isinstance(item, Mapping):
+                continue
+            pool_name = _classify_desecrated_jewel_pool(item)
+            grouped.setdefault(pool_name, []).append(dict(item))
+    elif isinstance(raw, Mapping):
+        for k, v in raw.items():
+            if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
+                for item in v:
+                    if not isinstance(item, Mapping):
+                        continue
+                    pool_name = _classify_desecrated_jewel_pool(item, fallback_group=str(k))
+                    grouped.setdefault(pool_name, []).append(dict(item))
+            elif isinstance(v, Mapping):
+                entry = {"id": str(k), **dict(v)} if "id" not in v else dict(v)
+                pool_name = _classify_desecrated_jewel_pool(entry)
+                grouped.setdefault(pool_name, []).append(entry)
+    else:
+        return {}
+
+    frozen = {pool_name: tuple(items) for pool_name, items in grouped.items()}
+    _ABYSS_DESECRATED_JEWEL_POOL_CACHE[cache_key] = frozen
+    return dict(frozen)
+
+
+def jewel_affix_limits(
+    base_type: str,
+    *,
+    rarity: str = "Rare",
+    is_corrupted: bool = False,
+    is_abyss: bool = False,
+) -> tuple[int, int, int]:
+    """
+    Return `(max_prefixes, max_suffixes, max_total)` for a PoE2 1.0 jewel
+    (per PoB2 `Classes/Item.lua:1833-1855`):
+    - Normal rarity jewel: `(0, 0, 0)`
+    - Magic jewel: `(1, 1, 2)`
+    - Standard Rare jewel (including non-corrupted Abyss jewel): `(2, 2, 4)`
+    - Corrupted Abyss Rare jewel: `(3, 3, 6)`
+    """
+    rarity_norm = rarity.strip().lower()
+    abyss_flag = is_abyss or ("abyss" in base_type.lower())
+
+    if rarity_norm == "normal":
+        return (0, 0, 0)
+    if rarity_norm == "magic":
+        return (1, 1, 2)
+    if abyss_flag and is_corrupted:
+        return (3, 3, 6)
+    return (2, 2, 4)
+
+
+def validate_jewel_affix_counts(
+    rarity: str,
+    prefixes: int,
+    suffixes: int,
+    *,
+    is_corrupted: bool = False,
+    is_abyss: bool = False,
+    base_type: str = "",
+) -> list[str]:
+    """
+    Validate explicit prefix/suffix counts against PoE2 1.0 jewel affix limits
+    (`Classes/Item.lua:1833-1855`). Returns a list of error strings (empty when legal).
+    """
+    errors: list[str] = []
+    if prefixes < 0:
+        errors.append(f"Jewel prefix count cannot be negative: {prefixes}")
+    if suffixes < 0:
+        errors.append(f"Jewel suffix count cannot be negative: {suffixes}")
+    if errors:
+        return errors
+
+    max_p, max_s, max_total = jewel_affix_limits(
+        base_type,
+        rarity=rarity,
+        is_corrupted=is_corrupted,
+        is_abyss=is_abyss,
+    )
+    total = prefixes + suffixes
+    label = f"{rarity} {'Corrupted ' if is_corrupted else ''}{'Abyss ' if (is_abyss or 'abyss' in base_type.lower()) else ''}Jewel"
+    if prefixes > max_p:
+        errors.append(f"{label} has {prefixes} prefixes (max {max_p})")
+    if suffixes > max_s:
+        errors.append(f"{label} has {suffixes} suffixes (max {max_s})")
+    if total > max_total:
+        errors.append(f"{label} has {total} total affixes (max {max_total})")
+    return errors

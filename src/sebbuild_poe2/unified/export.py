@@ -751,7 +751,7 @@ def _is_hidden_datamine_line(line: str) -> bool:
 @functools.lru_cache(maxsize=1)
 def _load_zh_tw_dictionary() -> dict[str, dict[str, str]]:
     """Load auto-generated PoE2 1.0 ``zh_TW`` dictionary from ``data/poe2db_1.0/zh_tw_dictionary_1.0.json``."""
-    sections = ("uniques", "lineage_supports", "bases", "augments", "notables", "mod_templates")
+    sections = ("uniques", "lineage_supports", "bases", "augments", "notables", "mod_templates", "granted_skills")
     empty: dict[str, dict[str, str]] = {k: {} for k in sections}
     dict_path = _paths.POE2DB_DIR / "zh_tw_dictionary_1.0.json"
     if not dict_path.is_file():
@@ -838,7 +838,11 @@ def _loc_via_mod_templates(line: str) -> str | None:
 
 
 def _loc_skill(name: str, locale: ExportLocale) -> str:
-    return _ZH_SKILLS.get(name, name) if locale == "zh_TW" else name
+    if locale != "zh_TW":
+        return name
+    if name in _ZH_SKILLS:
+        return _ZH_SKILLS[name]
+    return _load_zh_tw_dictionary()["granted_skills"].get(name, name)
 
 
 def _loc_support(name: str, locale: ExportLocale) -> str:
@@ -1176,6 +1180,18 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (r"^Corrupted$", r"已汙染"),
         (r"^Sanctified$", r"已聖化"),
+        (r"^Desecrated$", r"已褻瀆"),
+        (r"^([0-9.]+)% increased Flammability Magnitude$", r"易燃幅度提高 \1%"),
+        (r"^([0-9.]+)% increased Freeze Buildup$", r"冰凍累積提高 \1%"),
+        (r"^([0-9.]+)% increased Freeze Duration on Enemies$", r"敵人身上的冰凍持續時間提高 \1%"),
+        (r"^([0-9.]+)% increased Stun Buildup$", r"暈眩累積提高 \1%"),
+        (r"^([0-9.]+)% increased Stun Duration on Enemies$", r"敵人身上的暈眩持續時間提高 \1%"),
+        (r"^([0-9.]+)% increased Elemental Ailment Magnitude$", r"元素異常狀態幅度提高 \1%"),
+        (r"^([0-9.]+)% increased Magnitude of Ailments you inflict$", r"你施加的異常狀態幅度提高 \1%"),
+        (r"^([0-9.]+)% increased Chance to inflict Elemental Ailments$", r"施加元素異常狀態的機率提高 \1%"),
+        (r"^([0-9.]+)% increased Flask Effect Duration$", r"藥劑效果持續時間提高 \1%"),
+        (r"^([0-9.]+)% reduced Flask Charges used$", r"藥劑充能消耗減少 \1%"),
+        (r"^([0-9.]+)% increased Charm Charges gained$", r"護符充能獲取提高 \1%"),
     )
 )
 
@@ -1648,23 +1664,37 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
         imps = list(bdef.implicit_lines) if (bdef is not None and bdef.implicit_lines) else []
     if item.anoint_name:
         imps.append(f"Allocates {item.anoint_name}")
+    for c_imp in getattr(item, "corrupted_implicit_lines", ()) or ():
+        c_clean = str(c_imp).strip()
+        if c_clean and c_clean not in imps:
+            imps.append(c_clean)
 
     lines.append(f"Implicits: {len(imps)}")
     lines.extend(imps)
 
     trailing: list[str] = []
-    for ln in item.all_explicit_lines():
-        clean = ln.strip()
+
+    def _emit_explicit_line(raw_ln: str, *, is_desecrated: bool = False) -> None:
+        clean = raw_ln.strip()
         if not clean or _is_hidden_datamine_line(clean):
-            continue
+            return
         if clean in ("Corrupted", "Sanctified"):
             if clean not in trailing:
                 trailing.append(clean)
-            continue
+            return
         # PoB2 v0.26.0 parses raw stat lines directly and silently ignores `'Mageblood Legacy (...): '` prefixes!
         if clean.startswith("Mageblood Legacy (") and "): " in clean:
             clean = clean.split("): ", 1)[1].strip()
+        if is_desecrated and not clean.startswith("{desecrated}"):
+            clean = f"{{desecrated}}{clean}"
         lines.append(clean)
+
+    for affix in item.affixes:
+        affix_desecrated = bool(getattr(affix, "is_desecrated", False))
+        for ln in affix.text.splitlines():
+            _emit_explicit_line(ln, is_desecrated=affix_desecrated)
+    for ln in item.unique_lines:
+        _emit_explicit_line(ln)
 
     for aug_name in item.augments:
         aug_def = im._resolve_augment(aug_name)
@@ -1674,8 +1704,10 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
                 if aug_clean:
                     lines.append(f"{{crafted}}{aug_clean}")
 
-    if getattr(item, "corrupted", False) and "Corrupted" not in trailing:
+    if (getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False)) and "Corrupted" not in trailing:
         trailing.append("Corrupted")
+    if getattr(item, "is_sanctified", False) and "Sanctified" not in trailing:
+        trailing.append("Sanctified")
     lines.extend(trailing)
     return "\n".join(lines)
 

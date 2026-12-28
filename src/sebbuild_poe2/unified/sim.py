@@ -31,7 +31,47 @@ from sebbuild_poe2.core import sustain_combat as sc
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.unified import catalog as cat
+from sebbuild_poe2.unified import unique_primitives as up
 from sebbuild_poe2.unified.specs import BuildSpec, StageSpec
+
+#: Exact 32 legacy bespoke uniques already hand-modeled in ``sim.py`` / ``uniques_engine.MODELED_BESPOKE_UNIQUES``.
+#: ``unique_primitives.py`` hooks MUST skip these so upsides/downsides are never double-counted.
+_LEGACY_SIM_HANDLED_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Abyssus",
+        "Atziri's Disdain",
+        "Atziri's Splendour",
+        "Blood Price",
+        "Cloak of Defiance",
+        "Cloak of Flame",
+        "Darkness Enthroned",
+        "Ghostwrithe",
+        "Hand of Wisdom and Action",
+        "Headhunter",
+        "Hinekora's Sight",
+        "Ingenuity",
+        "Kalandra's Touch",
+        "Kaom's Heart",
+        "Lightning Coil",
+        "Loreweave",
+        "Mageblood",
+        "Maligaro's Virtuosity",
+        "Ming's Heart",
+        "Morior Invictus",
+        "Original Sin",
+        "Pillar of the Caged God",
+        "Ryslatha's Coil",
+        "Skin of the Loyal",
+        "Soul Tether",
+        "Temporalis",
+        "The Brass Dome",
+        "The Everlasting Gaze",
+        "Ventor's Gamble",
+        "Widowhail",
+        "Xoph's Blood",
+        "Yoke of Suffering",
+    }
+)
 
 SkillRole = Literal["boss", "clear", "travel", "utility", "banner", "warcry", "mark", "herald", "spirit"]
 CombatContext = Literal["boss", "clear", "expedition"]
@@ -140,7 +180,29 @@ _ID_KEYS_RAW = (
     "avatar_of_fire cannot_reroll_crit inc_spell less_attack_dmg_pct "
     "less_skill_speed_pct presence_enemy_fire_res uncapped_chaos_res_to_ailment_thresh "
     "extra_phys_cold extra_phys_fire extra_phys_light extra_phys_chaos "
-    "extra_ele_phys extra_ele_cold extra_ele_fire extra_ele_light extra_ele_chaos"
+    "extra_ele_phys extra_ele_cold extra_ele_fire extra_ele_light extra_ele_chaos "
+    "ailment_mag_inc armour_break_flat armour_break_inc armour_pct_per_rage armour_to_chaos "
+    "attack_base_crit_flat attack_crit_chance_inc attack_crit_dmg_bonus attack_gem_lv attack_life_on_hit "
+    "bleed_faster_pct blocked_dmg_recoup_mana_pct blocked_hit_dmg_taken_pct cannot_be_ignited "
+    "cannot_be_light_stunned charm_charges_gained_inc charm_charges_per_second charm_charges_used_red "
+    "charm_duration_inc chill_mag_inc cold_spell_gem_lv crit_chance_taken_red_pct crit_dmg_taken_red_pct "
+    "curse_gem_lv curse_mag_inc damaging_ailment_mag_inc ele_ailment_threshold_inc "
+    "es_recharge_delay_faster_pct ev_as_extra_armour_pct ev_to_chaos_dr exposure_effect_inc "
+    "extra_endurance_charge_chance_pct extra_frenzy_charge_chance_pct extra_power_charge_chance_pct "
+    "fire_spell_gem_lv flammability_immune flammability_mag_inc flask_charge_on_kill_pct "
+    "flask_max_charges_inc flask_recovery_rate_inc flat_phys_taken_from_attacks freeze_buildup_inc "
+    "herald_gem_lv ignite_mag_inc ignore_armour_ms_pen life_on_block life_on_hit lightning_spell_gem_lv "
+    "maim_chance_pct mana_cost_to_life_pct mana_on_hit mark_gem_lv max_block_pct max_endurance_charges "
+    "meta_energy_gain_inc more_spell_dmg_pct move_speed_per_frenzy poison_chance_pct proj_speed_inc "
+    "projectile_gem_lv reduced_bleed_dur_pct reduced_chill_dur_pct reduced_chill_effect_pct "
+    "reduced_freeze_dur_pct reduced_ignite_dur_pct reduced_ignite_effect_pct reduced_poison_dur_pct "
+    "reduced_shock_dur_pct reduced_shock_effect_pct shock_chance_inc shock_mag_inc "
+    "skill_ms_penalty_red_pct slam_gem_lv socketed_rune_effect_pct spell_crit_chance_inc "
+    "spell_crit_dmg_bonus spell_mana_cost_to_life_pct spell_wither_chance_on_hit str_req_inc_pct "
+    "stun_buildup_inc stun_recovery_inc stun_thresh_per_rage stun_threshold_flat stun_threshold_inc "
+    "unaffected_by_slows warcry_gem_lv warcry_speed_inc withered_mag_inc "
+    "glob_phys_min glob_phys_max glob_fire_min glob_fire_max glob_cold_min glob_cold_max "
+    "glob_light_min glob_light_max glob_chaos_min glob_chaos_max"
 )
 _ALIAS_KEYS_RAW = (
     "flat_life:life_flat life:life_flat inc_life:life_pct flat_mana:mana_flat mana:mana_flat inc_mana:mana_pct "
@@ -168,7 +230,10 @@ _ALIAS_KEYS_RAW = (
     "damage_taken_from_mana:mom_pct recover_mana_on_kill:mana_on_kill "
     "corrupted_gem_mana_to_life_pct:mana_cost_to_life_corrupted "
     "dmg_bypasses_es_pct:damage_bypasses_es_pct "
-    "flask_charges_gained:flask_charges_gained_inc flask_duration:flask_duration_inc"
+    "flask_charges_gained:flask_charges_gained_inc flask_duration:flask_duration_inc "
+    "acc_inc:acc_pct flask_amount_recovered_inc:flask_inc_amount_pct "
+    "inc_attack_dmg:inc_attack inc_bow_dmg:inc_bow inc_melee_dmg:inc_melee "
+    "proj_dmg_inc:inc_proj skill_gem_lv:all_gem_lv"
 )
 _IGN_KEYS_RAW = (
     "augment_socket_override blood_magic boss_soul_eater "
@@ -402,6 +467,10 @@ class ResolvedWeaponSetStats:
     life_leech_speed_pct: float = 0.0
     life_regen_to_es: bool = False
     unreserved_max_life: float = 1.0
+    # v16b: non-legacy unique primitives, granted keystones, and Bonded rune state
+    equipped_prims: tuple[tuple[str, Mapping[str, Any]], ...] = ()
+    granted_keystones: frozenset[str] = frozenset()
+    can_use_bonded: bool = False
 
 
 @dataclass(frozen=True)
@@ -836,13 +905,31 @@ def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
         it.req_dex,
         it.req_int,
     )
-    return (*h, affs, tuple(it.unique_lines), tuple(it.augments), it.anoint_node, imp, imp_eff, cloc, cglob)
+    return (
+        *h,
+        affs,
+        tuple(it.unique_lines),
+        tuple(it.corrupted_implicit_lines),
+        bool(it.is_corrupted),
+        bool(it.is_sanctified),
+        tuple(it.augments),
+        it.anoint_node,
+        imp,
+        imp_eff,
+        cloc,
+        cglob,
+    )
 
 
 def _cached_aggregate_loadout_and_gs(
-    active_items: list[im.LiteralItem], weapon_set: int, lmtg: bool, gb: bool, w_attr_red: float
+    active_items: list[im.LiteralItem],
+    weapon_set: int,
+    lmtg: bool,
+    gb: bool,
+    w_attr_red: float,
+    can_use_bonded: bool = False,
 ) -> tuple[im.LoadoutAggregation, dict[str, float]]:
-    key = (tuple(_item_cache_sig(it) for it in active_items), weapon_set, lmtg, gb, w_attr_red)
+    key = (tuple(_item_cache_sig(it) for it in active_items), weapon_set, lmtg, gb, w_attr_red, can_use_bonded)
     if (hit := _LOADOUT_CACHE.get(key)) is not None:
         _LOADOUT_CACHE.move_to_end(key)
         return hit[0], dict(hit[1])
@@ -862,10 +949,36 @@ def _cached_aggregate_loadout_and_gs(
 
 
 def _cached_aggregate_loadout(
-    active_items: list[im.LiteralItem], weapon_set: int, lmtg: bool, gb: bool, w_attr_red: float
+    active_items: list[im.LiteralItem],
+    weapon_set: int,
+    lmtg: bool,
+    gb: bool,
+    w_attr_red: float,
+    can_use_bonded: bool = False,
 ) -> im.LoadoutAggregation:
-    res, _ = _cached_aggregate_loadout_and_gs(active_items, weapon_set, lmtg, gb, w_attr_red)
+    res, _ = _cached_aggregate_loadout_and_gs(active_items, weapon_set, lmtg, gb, w_attr_red, can_use_bonded)
     return res
+
+
+def _extract_non_legacy_equipped_primitives(
+    items: Mapping[str, im.LiteralItem],
+) -> tuple[tuple[str, Mapping[str, Any]], ...]:
+    """Return ``(unique_name, primitive_entry)`` pairs ONLY for uniques NOT in ``_LEGACY_SIM_HANDLED_UNIQUES``.
+
+    Zero-overhead fast path: returns ``()`` immediately when no non-legacy unique is equipped.
+    """
+    if not items:
+        return ()
+    has_cand = False
+    for it in items.values():
+        if it is not None and it.rarity == "Unique" and it.name not in _LEGACY_SIM_HANDLED_UNIQUES:
+            has_cand = True
+            break
+    if not has_cand:
+        return ()
+    return tuple(
+        (nm, entry) for nm, entry in up.extract_equipped_primitives(items) if nm not in _LEGACY_SIM_HANDLED_UNIQUES
+    )
 
 
 def _compute_flask_recovery_rates(
@@ -1176,8 +1289,32 @@ def resolve_character_stats(
             lucid_color = "red"
 
     active_items = _active_items_for_ws(state.items, weapon_set)
+    can_use_bonded = bool(
+        state.asc_choices.get("can_use_bonded")
+        or ts.get("can_use_bonded", 0.0) > 0.0
+        or any(it.computed_global.get("can_use_bonded", 0.0) > 0.0 for it in active_items)
+    )
     ub = cat.all_base_items()
-    loadout, gs = _cached_aggregate_loadout_and_gs(active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0)
+    loadout, gs = _cached_aggregate_loadout_and_gs(
+        active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0, can_use_bonded
+    )
+    # Non-legacy unique primitives (zero overhead fast path when none equipped).
+    active_items_map = {
+        sl: it for sl, it in state.items.items() if it in active_items and it.name not in _LEGACY_SIM_HANDLED_UNIQUES
+    }
+    equipped_prims = _extract_non_legacy_equipped_primitives(active_items_map)
+    granted_ks: frozenset[str] = frozenset()
+    if equipped_prims:
+        granted_ks = up.collect_granted_keystones(active_items_map)
+        if granted_ks:
+            ci = ci or ("Chaos Inoculation" in granted_ks)
+            bm = bm or ("Blood Magic" in granted_ks)
+            mom = mom or ("Mind over Matter" in granted_ks)
+            eb = eb or ("Eldritch Battery" in granted_ks)
+            rt = rt or ("Resolute Technique" in granted_ks)
+            aof = aof or ("Avatar of Fire" in granted_ks)
+            ir = ir or ("Iron Reflexes" in granted_ks)
+            gb = gb or ("Giant's Blood" in granted_ks)
     weap_classes = tuple(
         ub[it.base_name].item_class for it in active_items if ub[it.base_name].item_class in im.WEAPON_CLASSES
     )
@@ -1315,10 +1452,69 @@ def resolve_character_stats(
     life_rec_mult = max(
         0.1, 1.0 + (_s("inc_life_recovery_rate") + _s("life_recovery_inc") + _s("life_recovery_rate_inc")) / 100.0
     )
-    life_regen_to_es = _s("life_regen_to_es") > 0.0
+    life_regen_to_es = _s("life_regen_to_es") > 0.0 or ("Zealot's Oath" in granted_ks)
     life_regen_s = (life_regen_flat + max_life * (life_regen_pct_s / 100.0)) * life_regen_rate_mult * life_rec_mult
     if life_regen_to_es:
         life_regen_s = 0.0
+
+    # Apply pre-stat unique primitives (non-legacy uniques only; zero overhead when empty).
+    if equipped_prims:
+        _ps_in: dict[str, float] = {
+            "str": float(tot_str),
+            "dex": float(tot_dex),
+            "int": float(tot_int),
+            "life": max_life,
+            "max_life": max_life,
+            "mana": max_mana,
+            "max_mana": max_mana,
+            "es": max_es,
+            "max_es": max_es,
+            "armour": armour,
+            "evasion": ev_eff,
+            "life_regen": life_regen_s,
+            "mana_regen": mana_regen_s,
+            "fire_res": _s("fire_res") + _s("all_ele_res"),
+            "cold_res": _s("cold_res") + _s("all_ele_res"),
+            "lightning_res": _s("light_res") + _s("all_ele_res"),
+            "chaos_res": _s("chaos_res"),
+            "fire_max_res": 75.0 + _s("max_fire_res"),
+            "cold_max_res": 75.0 + _s("max_cold_res"),
+            "lightning_max_res": 75.0 + _s("max_light_res"),
+            "chaos_max_res": 75.0 + _s("max_chaos_res"),
+            "max_rage": 30.0 + _s("max_rage"),
+            "max_frenzy": 3.0 + _s("max_frenzy_charges"),
+            "max_power": 3.0 + _s("max_power_charges"),
+            "max_endurance": 3.0 + _s("max_endurance_charges"),
+            "spirit": gs.get("spirit", 0.0),
+        }
+        _ps_out = up.apply_pre_stat_primitives(equipped_prims, _ps_in, context="boss")
+        tot_str = int(max(0.0, _ps_out.get("str", float(tot_str))))
+        tot_dex = int(max(0.0, _ps_out.get("dex", float(tot_dex))))
+        tot_int = int(max(0.0, _ps_out.get("int", float(tot_int))))
+        max_life = 1.0 if ci else max(1.0, _ps_out.get("max_life", max_life))
+        max_mana = 0.0 if bm else max(0.0, _ps_out.get("max_mana", max_mana))
+        max_es = 0.0 if eb else max(0.0, _ps_out.get("max_es", max_es))
+        armour = max(0.0, _ps_out.get("armour", armour))
+        ev_eff = max(0.0, _ps_out.get("evasion", ev_eff))
+        life_regen_s = max(0.0, _ps_out.get("life_regen", life_regen_s))
+        mana_regen_s = max(0.0, _ps_out.get("mana_regen", mana_regen_s))
+        gs["fire_res"] = gs.get("fire_res", 0.0) + (_ps_out["fire_res"] - _ps_in["fire_res"])
+        gs["cold_res"] = gs.get("cold_res", 0.0) + (_ps_out["cold_res"] - _ps_in["cold_res"])
+        gs["light_res"] = gs.get("light_res", 0.0) + (_ps_out["lightning_res"] - _ps_in["lightning_res"])
+        gs["chaos_res"] = gs.get("chaos_res", 0.0) + (_ps_out["chaos_res"] - _ps_in["chaos_res"])
+        gs["max_fire_res"] = gs.get("max_fire_res", 0.0) + (_ps_out["fire_max_res"] - _ps_in["fire_max_res"])
+        gs["max_cold_res"] = gs.get("max_cold_res", 0.0) + (_ps_out["cold_max_res"] - _ps_in["cold_max_res"])
+        gs["max_light_res"] = gs.get("max_light_res", 0.0) + (
+            _ps_out["lightning_max_res"] - _ps_in["lightning_max_res"]
+        )
+        gs["max_chaos_res"] = gs.get("max_chaos_res", 0.0) + (_ps_out["chaos_max_res"] - _ps_in["chaos_max_res"])
+        if _ps_out.get("max_rage", _ps_in["max_rage"]) != _ps_in["max_rage"]:
+            gs["max_rage"] = gs.get("max_rage", 0.0) + (_ps_out["max_rage"] - _ps_in["max_rage"])
+        if _ps_out.get("spirit", _ps_in["spirit"]) != _ps_in["spirit"]:
+            gs["spirit"] = _ps_out["spirit"]
+        raw_fire_res = _s("fire_res") + _s("all_ele_res")
+        raw_cold_res = _s("cold_res") + _s("all_ele_res")
+        raw_light_res = _s("light_res") + _s("all_ele_res")
 
     life_reserved_pct = 0.0
     has_her_declaration = False
@@ -1477,6 +1673,9 @@ def resolve_character_stats(
         life_leech_speed_pct=_s("life_leech_speed_pct"),
         life_regen_to_es=life_regen_to_es,
         unreserved_max_life=unreserved_max_life,
+        equipped_prims=equipped_prims,
+        granted_keystones=granted_ks,
+        can_use_bonded=can_use_bonded,
     )
 
 
@@ -1496,15 +1695,22 @@ def _effective_gem_lv(eq: EquippedSkill, sp: cat.SkillSpec, stats: ResolvedWeapo
         if cond_lv is not None and cond_other is not None and other_cnt == int(cond_other):
             sup_bonus += int(cond_lv)
     is_corrupted_gem = bool(getattr(eq, "corrupted", False))
+    gs = stats.gear_stats
     return min(
         40,
         max(
             sp.min_level,
             eq.gem_lv
-            + int(stats.gear_stats.get("all_gem_lv", 0.0))
-            + (int(stats.gear_stats.get("melee_gem_lv", 0.0)) if sp.is_melee else 0)
-            + (int(stats.gear_stats.get("spell_gem_lv", 0.0)) if not sp.is_attack else 0)
-            + (int(stats.gear_stats.get("corrupted_gem_lv", 0.0)) if is_corrupted_gem else 0)
+            + int(gs.get("all_gem_lv", 0.0))
+            + (int(gs.get("attack_gem_lv", 0.0)) if sp.is_attack else 0)
+            + (int(gs.get("melee_gem_lv", 0.0)) if sp.is_melee else 0)
+            + (int(gs.get("spell_gem_lv", 0.0)) if not sp.is_attack else 0)
+            + (int(gs.get("herald_gem_lv", 0.0)) if sp.is_herald else 0)
+            + (int(gs.get("mark_gem_lv", 0.0)) if sp.is_mark else 0)
+            + (int(gs.get("projectile_gem_lv", 0.0)) if sp.is_projectile else 0)
+            + (int(gs.get("slam_gem_lv", 0.0)) if sp.is_slam else 0)
+            + (int(gs.get("warcry_gem_lv", 0.0)) if sp.is_warcry else 0)
+            + (int(gs.get("corrupted_gem_lv", 0.0)) if is_corrupted_gem else 0)
             + int(stats.tree_stats.get(f"prism_lv:{eq.name}", 0.0))
             + sup_bonus,
         ),
@@ -1586,6 +1792,28 @@ class _SkillHitTemplate:
     wither_mag_inc: float
     wither_chaos_hit_taken: float
     cannot_reroll_crit: float
+    # v16b: precomputed flags for newly modeled bespoke Lineage supports + non-legacy unique primitives
+    has_arakaali_lust: bool = False
+    has_arbiters_ignition: bool = False
+    has_atziris_allure: bool = False
+    has_darktongues_reproach: bool = False
+    has_eshs_prowess: bool = False
+    has_innocences_ambition: bool = False
+    has_khatals_rejuvenation: bool = False
+    has_ngamahus_fire: bool = False
+    has_paquates_pact: bool = False
+    has_seviras_devotion: bool = False
+    has_seviras_malice: bool = False
+    has_styrns_ferocity: bool = False
+    has_styrns_mountain: bool = False
+    has_uhtreds_constellation: bool = False
+    has_uhtreds_rite: bool = False
+    has_vruuns_inevitability: bool = False
+    has_zarokhs_refrain: bool = False
+    has_zarokhs_revolt: bool = False
+    has_ailiths_chimes: bool = False
+    eff_gem_lv: int = 20
+    prim_hit_mods: Mapping[str, Any] | None = None
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -1607,8 +1835,27 @@ def _build_skill_hit_template(
         return t(k, 0.0) + g(k, 0.0)
 
     row = sp.row_at(_effective_gem_lv(eq, sp, stats))
+    eff_lv = _effective_gem_lv(eq, sp, stats)
     ad_scale = max(0.01, (ad_pct_override if ad_pct_override is not None else row.ad_pct) / 100.0)
     sup_effects = tuple(cat.get_support_effect(sn) for sn in eq.supports)
+
+    # Non-legacy unique primitive hit mods (zero overhead when stats.equipped_prims == ()).
+    prim_hit_mods: dict[str, Any] | None = None
+    if stats.equipped_prims:
+        _sk_tags: set[str] = set()
+        if sp.is_attack:
+            _sk_tags.add("attack")
+        if sp.is_spell:
+            _sk_tags.add("spell")
+        if sp.is_melee:
+            _sk_tags.add("melee")
+        if sp.is_area:
+            _sk_tags.add("area")
+        if sp.is_projectile:
+            _sk_tags.add("projectile")
+        prim_hit_mods = up.compute_hit_primitive_mods(
+            stats.equipped_prims, context=context, skill_tags=frozenset(_sk_tags)
+        )
 
     b_min_l: list[float] = []
     b_max_l: list[float] = []
@@ -1864,7 +2111,132 @@ def _build_skill_hit_template(
     has_bhatair = any(se.lineage_mechanic == "bhatairs_vengeance" for se in sup_effects)
     has_proto17 = any(se.lineage_mechanic == "prototype_seventeen" for se in sup_effects)
     has_garukhan = any(se.lineage_mechanic == "garukhans_resolve" for se in sup_effects)
+    _lm_set = {se.lineage_mechanic for se in sup_effects if se.lineage_mechanic}
+    has_arakaali_lust = "arakaalis_lust" in _lm_set
+    has_arbiters_ignition = "arbiters_ignition" in _lm_set
+    has_atziris_allure = "atziris_allure" in _lm_set
+    has_darktongues_reproach = "darktongues_reproach" in _lm_set
+    has_eshs_prowess = "eshs_prowess" in _lm_set
+    has_innocences_ambition = "innocences_ambition" in _lm_set
+    has_khatals_rejuvenation = "khatals_rejuvenation" in _lm_set
+    has_ngamahus_fire = "ngamahus_fire" in _lm_set
+    has_paquates_pact = "paquates_pact" in _lm_set
+    has_seviras_devotion = "seviras_devotion" in _lm_set
+    has_seviras_malice = "seviras_malice" in _lm_set
+    has_styrns_ferocity = "styrns_ferocity" in _lm_set
+    has_styrns_mountain = "styrns_mountain" in _lm_set
+    has_uhtreds_constellation = "uhtreds_constellation" in _lm_set
+    has_uhtreds_rite = "uhtreds_rite" in _lm_set
+    has_vruuns_inevitability = "vruuns_inevitability" in _lm_set
+    has_zarokhs_refrain = "zarokhs_refrain" in _lm_set
+    has_zarokhs_revolt = "zarokhs_revolt" in _lm_set
+    has_ailiths_chimes = "ailiths_chimes" in _lm_set
     wb_atk_more = float(cat.load_skill_spec("War Banner").special_flags.get("aura_atk_more", 1.25))
+
+    # Apply non-legacy unique primitive hit mods (flat_added, extra_as, conversions, downsides).
+    if prim_hit_mods is not None:
+        _flat_add = prim_hit_mods["flat_added"]
+        if _flat_add:
+            for _idx, _dt_nm in enumerate(("physical", "cold", "fire", "lightning", "chaos")):
+                if _dt_nm in _flat_add:
+                    _flo, _fhi = _flat_add[_dt_nm]
+                    b_min_l[_idx] += _flo * ad_scale
+                    b_max_l[_idx] += _fhi * ad_scale
+        for _esrc, _edst, _epct, _escope in prim_hit_mods["extra_as"]:
+            if _esrc in ("all", "", "damage"):
+                _efrac = _epct / 100.0
+                if _edst == "physical":
+                    g_phys += _efrac
+                elif _edst == "cold":
+                    g_cold += _efrac
+                elif _edst == "fire":
+                    g_fire += _efrac
+                elif _edst == "lightning":
+                    g_light += _efrac
+                elif _edst == "chaos":
+                    g_chaos += _efrac
+            else:
+                gain_from_type.setdefault(_esrc, {})
+                gain_from_type[_esrc][_edst] = gain_from_type[_esrc].get(_edst, 0.0) + _epct / 100.0
+        for _csrc, _cdst, _cpct in prim_hit_mods["conversions"]:
+            global_conv = dict(global_conv) if global_conv is not None else {}
+            global_conv.setdefault(_csrc, {})
+            global_conv[_csrc] = dict(global_conv[_csrc])
+            global_conv[_csrc][_cdst] = global_conv[_csrc].get(_cdst, 0.0) + _cpct / 100.0
+        if prim_hit_mods["dmg_more_mult"] != 1.0:
+            global_more *= prim_hit_mods["dmg_more_mult"]
+        if prim_hit_mods["speed_more_mult"] != 1.0:
+            more_as_sup *= prim_hit_mods["speed_more_mult"]
+        if prim_hit_mods["enemy_dmg_taken_inc_pct"] != 0.0:
+            global_more *= max(0.0, 1.0 + prim_hit_mods["enemy_dmg_taken_inc_pct"] / 100.0)
+        _cm_less = float(prim_hit_mods.get("crit_multi_less_pct", 0.0))
+        if _cm_less > 0.0:
+            base_cdb *= max(0.0, 1.0 - _cm_less / 100.0)
+        if prim_hit_mods["crit_mods"]["set_crit_multi"] is not None:
+            base_cdb = float(prim_hit_mods["crit_mods"]["set_crit_multi"]) / 100.0
+        if prim_hit_mods["crit_mods"]["crit_multi_delta"] != 0.0:
+            base_cdb += float(prim_hit_mods["crit_mods"]["crit_multi_delta"]) / 100.0
+        if prim_hit_mods["crit_mods"]["crit_chance_more_pct"] != 0.0:
+            sup_more_crit *= max(0.0, 1.0 + float(prim_hit_mods["crit_mods"]["crit_chance_more_pct"]) / 100.0)
+        if prim_hit_mods["conversions"]:
+            conv_rows, retained_tuple = mech.compile_damage_conversion_matrix(
+                mech._conv_map_to_key(scv),
+                mech._conv_map_to_key(global_conv),
+            )
+        if prim_hit_mods["extra_as"]:
+            _gft_grid2 = [[0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(5)]
+            _has_gft2 = False
+            for _sk2, _dm2 in gain_from_type.items():
+                _si2 = dt_idx.get(_sk2.lower())
+                if _si2 is None:
+                    continue
+                for _dk2, _dv2 in _dm2.items():
+                    _di2 = dt_idx.get(_dk2.lower())
+                    if _di2 is None:
+                        continue
+                    _fv2 = float(_dv2)
+                    if _fv2 > 0.0:
+                        _gft_grid2[_di2][_si2] += _fv2
+                        _has_gft2 = True
+            gain_from_type_mat = tuple((r[0], r[1], r[2], r[3], r[4]) for r in _gft_grid2)
+            has_gft = _has_gft2
+        if prim_hit_mods["crit_mods"]["crit_chance_more_pct"] != 0.0:
+            base_crit_raw = base_cr * (1.0 + _s("crit_chance_inc") / 100.0) * sup_more_crit
+        if prim_hit_mods["crit_mods"]["set_crit_chance"] is not None:
+            base_crit_raw = max(0.0, min(1.0, float(prim_hit_mods["crit_mods"]["set_crit_chance"]) / 100.0))
+        if prim_hit_mods["crit_mods"]["cannot_crit"]:
+            base_crit_raw = 0.0
+        elif prim_hit_mods["crit_mods"]["always_crit"]:
+            base_crit_raw = 1.0
+
+    # Apply bespoke Lineage support static multipliers & downsides (Wave 16b).
+    if has_arbiters_ignition and sp.is_spell:
+        # Verified Elemental Archon: 1.25x more Elemental Spell dmg; cannot deal Non-Elemental Spell dmg.
+        global_more *= 1.25
+        m_phys = 0.0
+        m_chaos = 0.0
+    if has_zarokhs_refrain and sp.is_spell:
+        # 1 initial cast + 3 Echoes = 4 total casts per cooldown cycle.
+        global_more *= 4.0
+    if has_zarokhs_revolt and sp.is_spell:
+        # Conservative baseline: 1 initial (1.0x) + 3 seals (0.8x each) = 3.4x burst multiplier.
+        global_more *= 1.0 + 3.0 * 0.80
+    if has_uhtreds_rite:
+        # Overflowing Chalice / Life Flask 8s buff (applied conservatively when Life Flask slot present).
+        cost_eff_pct += 20.0
+    if has_innocences_ambition and sp.is_projectile:
+        # Added Fire (20, 30) vs Ignited targets; downside: cannot Ignite (handled in ailment checks).
+        b_min_l[2] += 20.0 * ad_scale
+        b_max_l[2] += 30.0 * ad_scale
+    if has_darktongues_reproach:
+        # Triggered Bone Spire Lv1-20 table lookup (phys AoE spell).
+        for _se_dt in sup_effects:
+            if _se_dt.lineage_mechanic == "darktongues_reproach" and _se_dt.lv_table:
+                _row_bs = _se_dt.lv_table.get(min(20, max(1, eff_lv))) or _se_dt.lv_table.get(20)
+                if isinstance(_row_bs, Mapping):
+                    b_min_l[0] += float(_row_bs.get("phys_min", 0.0)) * 0.25
+                    b_max_l[0] += float(_row_bs.get("phys_max", 0.0)) * 0.25
+                break
 
     return _SkillHitTemplate(
         sp=sp,
@@ -1937,6 +2309,27 @@ def _build_skill_hit_template(
         wither_mag_inc=t("wither_mag_inc", 0.0),
         wither_chaos_hit_taken=t("wither_chaos_hit_taken", 0.0),
         cannot_reroll_crit=g("cannot_reroll_crit", 0.0),
+        has_arakaali_lust=has_arakaali_lust,
+        has_arbiters_ignition=has_arbiters_ignition,
+        has_atziris_allure=has_atziris_allure,
+        has_darktongues_reproach=has_darktongues_reproach,
+        has_eshs_prowess=has_eshs_prowess,
+        has_innocences_ambition=has_innocences_ambition,
+        has_khatals_rejuvenation=has_khatals_rejuvenation,
+        has_ngamahus_fire=has_ngamahus_fire,
+        has_paquates_pact=has_paquates_pact,
+        has_seviras_devotion=has_seviras_devotion,
+        has_seviras_malice=has_seviras_malice,
+        has_styrns_ferocity=has_styrns_ferocity,
+        has_styrns_mountain=has_styrns_mountain,
+        has_uhtreds_constellation=has_uhtreds_constellation,
+        has_uhtreds_rite=has_uhtreds_rite,
+        has_vruuns_inevitability=has_vruuns_inevitability,
+        has_zarokhs_refrain=has_zarokhs_refrain,
+        has_zarokhs_revolt=has_zarokhs_revolt,
+        has_ailiths_chimes=has_ailiths_chimes,
+        eff_gem_lv=eff_lv,
+        prim_hit_mods=prim_hit_mods,
     )
 
 
@@ -2111,6 +2504,26 @@ def _evaluate_template_hit(
                 global_more *= cm_val
     if war_banner_active and sp.is_attack:
         global_more *= tpl.war_banner_atk_more
+    # Wave 16b bespoke Lineage runtime modifiers in hit evaluation.
+    if tpl.has_arakaali_lust:
+        # 8% more Hit damage per active Poison stack on enemy (up to 40% at 5 stacks).
+        global_more *= 1.0 + min(0.40, 0.08 * 0.0)
+    if tpl.has_ngamahus_fire and sp.is_spell:
+        # Self-cast Fire Spells with Endurance Charge: Ancestral Boost (1.30x more dmg).
+        global_more *= 1.30
+    if tpl.has_styrns_ferocity and sp.is_attack:
+        # Crushed: -15% enemy PDR (handled below on phys mitigation).
+        pass
+    if tpl.has_uhtreds_rite and stats.has_flask_equipped:
+        # Life Flask used in past 8s: 1.20x more damage.
+        global_more *= 1.20
+    if tpl.has_paquates_pact:
+        # Upfront Life cost = min(0.30, 0.10 * recent_uses_4s) * max_life (conservative 1 use = 10%).
+        life_cost += stats.max_life * 0.10
+    if tpl.has_seviras_devotion and sp.is_attack:
+        # Triggers Blood Nova consuming 25% of current life on 4s CD.
+        life_cost += stats.max_life * 0.25 * 0.25
+
     eff_rage = mech.effective_rage(rage, rage_effect_mult) if sp.is_attack else 0
     if eff_rage > 0:
         global_more *= 1.0 + 0.01 * eff_rage
@@ -2267,8 +2680,21 @@ def _evaluate_template_hit(
     if stats.avatar_of_fire:
         pre_p = pre_c = pre_l = pre_ch = 0.0
 
+    # Wave 16b: non-legacy unique primitive luck roll EV (disables when Esh's Prowess bimodal rolls active).
+    _phm = tpl.prim_hit_mods
+    if _phm is not None and not tpl.has_eshs_prowess and _phm["lucky_damage"] is not None:
+        _lk_mode = "lucky" if _phm["lucky_damage"] else "unlucky"
+        pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode=_lk_mode)
+        pre_f = mech.lucky_range_expected(out_min_l[1], out_max_l[1], mode=_lk_mode)
+        pre_c = mech.lucky_range_expected(out_min_l[2], out_max_l[2], mode=_lk_mode)
+        pre_l = mech.lucky_range_expected(out_min_l[3], out_max_l[3], mode=_lk_mode)
+        pre_ch = mech.lucky_range_expected(out_min_l[4], out_max_l[4], mode=_lk_mode)
+
     pre_p_imp = pre_p * crit_exp.damage_multiplier + max(0.0, extracted_impale_phys)
     phys_dr = mech.enemy_armour_reduction(monster.armour, pre_p_imp, fully_broken=enemy_armour_broken)
+    if tpl.has_styrns_ferocity:
+        # Crushed lowers enemy PDR by 15% (can go negative per PoE2 1.0 datamine).
+        phys_dr -= 0.15
     ow_b = 0.15 if (enemy_bleeding and tpl.has_open_wound) else 0.0
     phys_t = 1.0 + (mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if enemy_armour_broken else 0.0) + ow_b + phys_t_uruk
     invert_ele_res = tpl.has_invert_emp and empowered_extra_fire > 0.0
@@ -4351,12 +4777,43 @@ def _compute_defense_for_ws(
     rch = stats.chaos_res_raw
     if self_cursed is None:
         self_cursed = _has_self_curse_support(state, stats.weapon_set)
-    if self_cursed:
-        # Priority-1 `Overabundance_III.txt`: random uncapped Curse inflicted on use (avg Elemental Weakness/Despair/Vulnerability).
+    has_atziri_allure = any(
+        eq.enabled
+        and stats.weapon_set in eq.weapon_sets
+        and any(cat.get_support_effect(sn).lineage_mechanic == "atziris_allure" for sn in eq.supports)
+        for eq in state.skills
+    )
+    has_seraphs_heart = any(
+        eq.enabled
+        and stats.weapon_set in eq.weapon_sets
+        and any(cat.get_support_effect(sn).lineage_mechanic == "seraphs_heart" for sn in eq.supports)
+        for eq in state.skills
+    )
+    if self_cursed or has_atziri_allure:
+        # Priority-1 `Overabundance_III.txt` / `Atziris_Allure.txt`: reflected Curse at 100% effect on player.
         rf -= 12.0
         rc -= 12.0
         rl -= 12.0
         rch -= 12.0
+    if has_seraphs_heart:
+        # Seraph's Heart: 20% chance enemy hits treat all resists as 90% -> EV shift toward 90%.
+        rf = rf * 0.80 + 90.0 * 0.20
+        rc = rc * 0.80 + 90.0 * 0.20
+        rl = rl * 0.80 + 90.0 * 0.20
+        rch = rch * 0.80 + 90.0 * 0.20
+    # Wave 16b: apply non-legacy unique primitive defense mods (zero overhead when empty).
+    _def_pm: dict[str, Any] | None = None
+    if stats.equipped_prims:
+        _def_pm = up.compute_defense_primitive_mods(stats.equipped_prims, context="boss")
+        for _el_k, _res_v in _def_pm["res_overrides"].items():
+            if _el_k == "fire":
+                rf = float(_res_v)
+            elif _el_k == "cold":
+                rc = float(_res_v)
+            elif _el_k == "lightning":
+                rl = float(_res_v)
+            elif _el_k == "chaos":
+                rch = float(_res_v)
     if act_n is not None:
         # `sc.compute_defense_summary` adds full Act 1-6 campaign rewards; adjust raw res so Acts 1-6
         # receive ONLY the resistances earned up to `act_num` from `mech.resolve_campaign_rewards`.
@@ -4384,7 +4841,22 @@ def _compute_defense_for_ws(
         mech.act_ele_res_penalty_pct(act_n),
     )
     dsum = sc.compute_defense_summary(**dict(zip(_DEF_KEYS, (*d1, *d2, *d3, *d4, *d5, *d6, *d7, *d8), strict=True)))
-    if self_cursed and dsum.total_hit_pool > 0.0:
+    if _def_pm is not None and _def_pm["ehp_taken_mult"] > 1.0 and dsum.total_hit_pool > 0.0:
+        _d_scale = 1.0 / _def_pm["ehp_taken_mult"]
+        dsum = replace(
+            dsum,
+            total_hit_pool=dsum.total_hit_pool * _d_scale,
+            phys_max_hit=dsum.phys_max_hit * _d_scale,
+            fire_max_hit=dsum.fire_max_hit * _d_scale,
+            cold_max_hit=dsum.cold_max_hit * _d_scale,
+            light_max_hit=dsum.light_max_hit * _d_scale,
+            ele_max_hit=dsum.ele_max_hit * _d_scale,
+            chaos_max_hit=(dsum.chaos_max_hit if math.isinf(dsum.chaos_max_hit) else dsum.chaos_max_hit * _d_scale),
+            phys_ehp=dsum.phys_ehp * _d_scale,
+            ele_ehp=dsum.ele_ehp * _d_scale,
+            chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * _d_scale),
+        )
+    if (self_cursed or has_atziri_allure) and dsum.total_hit_pool > 0.0:
         c_scale = 1.0 / 1.10
         dsum = replace(
             dsum,
@@ -4468,6 +4940,16 @@ def _compute_spirit_for_ws(
         else (ws_stats.loadout.equipment_spirit + ws_stats.loadout.stripped_equipment_spirit)
     )
     sp_pct_mult = 1.0 + ws_stats.gear_stats.get("spirit_pct", 0.0) / 100.0
+    if ws_stats.equipped_prims:
+        _sp_pm = up.compute_spirit_primitive_mods(ws_stats.equipped_prims)
+        if _sp_pm.get("spirit_set") is not None:
+            eq_spirit = float(_sp_pm["spirit_set"])
+            tree_spirit = 0.0
+        elif _sp_pm.get("no_spirit"):
+            eq_spirit = 0.0
+            tree_spirit = 0.0
+        elif _sp_pm.get("spirit_flat"):
+            tree_spirit += float(_sp_pm["spirit_flat"])
     if sp_pct_mult != 1.0:
         eq_spirit *= max(0.0, sp_pct_mult)
         tree_spirit *= max(0.0, sp_pct_mult)

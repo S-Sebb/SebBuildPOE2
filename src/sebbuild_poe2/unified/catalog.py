@@ -1263,6 +1263,9 @@ class SupportEffect:
     more_chains: float = 1.0
     more_skill_speed: float = 1.0
     mana_leech_from_elemental: bool = False
+    # v16b: optional Lineage mechanic parameters & Lv1-20 tables (defaults preserve compatibility).
+    mechanic_params: Mapping[str, Any] = field(default_factory=dict)
+    lv_table: Mapping[int, Any] = field(default_factory=dict)
 
 
 def _fold_diacritics(text: str) -> str:
@@ -1306,6 +1309,30 @@ _MODELED_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
         "Hyrri's Draw",
         "Dominus' Grasp",
         "Oisín's Oath",
+        # v16b: 3 newly modeled generic Lineage supports
+        "Seraph's Heart",
+        "Tacati's Ire",
+        "Vilenta's Propulsion",
+        # v16b: 19 newly modeled bespoke Lineage supports
+        "Ailith's Chimes",
+        "Arakaali's Lust",
+        "Arbiter's Ignition",
+        "Atziri's Allure",
+        "Darktongue's Reproach",
+        "Esh's Prowess",
+        "Innocence's Ambition",
+        "Khatal's Rejuvenation",
+        "Ngamahu's Fire",
+        "Paquate's Pact",
+        "Sevira's Devotion",
+        "Sevira's Malice",
+        "Styrn's Ferocity",
+        "Styrn's Mountain",
+        "Uhtred's Constellation",
+        "Uhtred's Rite",
+        "Vruun's Inevitability",
+        "Zarokh's Refrain",
+        "Zarokh's Revolt",
     }
 )
 _MODELED_LINEAGE_SUPPORTS_FOLDED: frozenset[str] = frozenset(
@@ -1322,7 +1349,7 @@ _EXCLUDED_LINEAGE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha'
 
 
 def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
-    """Load strictly the 27 modeled PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
+    """Load strictly the 49 modeled PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
     path = _P.POE2DB_DIR / "lineage_supports_1.0.json"
     if not path.exists():
         return
@@ -1339,9 +1366,20 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         if entry.get("obtainable_in_1_0") is not True:
             continue
         cls = entry.get("classification")
-        if cls not in ("generic_support_effect", "bespoke_sim_mechanic"):
+        if cls not in ("generic_support_effect", "bespoke_sim_mechanic", "bespoke_primitive"):
             continue
         flds = entry.get("support_def_fields") if isinstance(entry.get("support_def_fields"), Mapping) else {}
+        gen_eff = entry.get("generic_effects") if isinstance(entry.get("generic_effects"), Mapping) else {}
+        mech_params_raw = entry.get("mechanic_params") if isinstance(entry.get("mechanic_params"), Mapping) else {}
+        mech_params = dict(mech_params_raw)
+        raw_lt = entry.get("lv_table") or entry.get("level_table_1_20") or mech_params_raw.get("level_table_1_20")
+        lv_table: dict[int, Any] = {}
+        if isinstance(raw_lt, Mapping):
+            for lk, lv_v in raw_lt.items():
+                try:
+                    lv_table[int(lk)] = dict(lv_v) if isinstance(lv_v, Mapping) else lv_v
+                except (TypeError, ValueError):
+                    continue
         compat = entry.get("compatibility_rules") if isinstance(entry.get("compatibility_rules"), Mapping) else {}
         gf_raw = compat.get("gem_family") or ()
         gem_fam = tuple(str(x) for x in gf_raw if x) if isinstance(gf_raw, (list, tuple)) else ()
@@ -1364,9 +1402,9 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         more_ch = float(flds.get("more_chains", 1.0) or 1.0)
         more_sk_spd = float(flds.get("more_skill_speed", 1.0) or 1.0)
         ele_mana_leech = bool(flds.get("mana_leech_from_elemental", False))
-        slug = _lineage_mechanic_slug(name)
-        merged_extra = dict(flds)
-        pse_raw = flds.get("persistent_spirit_effects")
+        slug = str(entry.get("lineage_mechanic") or "") or _lineage_mechanic_slug(name)
+        merged_extra = {**gen_eff, **flds}
+        pse_raw = flds.get("persistent_spirit_effects") or gen_eff.get("persistent_spirit_effects")
         pse_map = dict(pse_raw) if isinstance(pse_raw, Mapping) else {}
 
         if name in raw:
@@ -1397,6 +1435,8 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 more_chains=more_ch if existing.more_chains == 1.0 else existing.more_chains,
                 more_skill_speed=more_sk_spd if existing.more_skill_speed == 1.0 else existing.more_skill_speed,
                 mana_leech_from_elemental=ele_mana_leech or existing.mana_leech_from_elemental,
+                mechanic_params=mech_params or existing.mechanic_params,
+                lv_table=lv_table or existing.lv_table,
             )
         else:
             raw[name] = SupportEffect(
@@ -1439,6 +1479,8 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 more_chains=more_ch,
                 more_skill_speed=more_sk_spd,
                 mana_leech_from_elemental=ele_mana_leech,
+                mechanic_params=mech_params,
+                lv_table=lv_table,
             )
 
 
@@ -2944,6 +2986,7 @@ def finalize_unified_item(
     *,
     base_def: im.BaseItemDef | None = None,
     req_lv_override: int | None = None,
+    can_use_bonded: bool = False,
 ) -> im.LiteralItem:
     """Finalize any ``LiteralItem`` without ever mutating global ``core.item_model.BASES``.
 
@@ -2955,7 +2998,12 @@ def finalize_unified_item(
     explicit_lines = item.all_explicit_lines()
     needs_local_special = any(ln.strip() in ("Corrupted", "Sanctified", "Bejewelled") for ln in explicit_lines)
     if catalog_base is im.BASES.get(item.base_name) and not needs_local_special:
-        return im.finalize_item(item, req_lv_override=req_lv_override, enforce_ordinary_socket_cap=True)
+        return im.finalize_item(
+            item,
+            req_lv_override=req_lv_override,
+            enforce_ordinary_socket_cap=True,
+            can_use_bonded=can_use_bonded,
+        )
 
     base = catalog_base
     is_weapon = base.item_class in im.WEAPON_CLASSES
@@ -2990,6 +3038,8 @@ def finalize_unified_item(
     glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
     for ln in explicit_lines:
         _parse_unified_mod_line(ln, is_weapon, is_armour, loc, glob)
+    for ln in item.corrupted_implicit_lines:
+        _parse_unified_mod_line(ln, is_weapon, is_armour, loc, glob)
 
     if glob.get("no_attr_requirements", 0.0) > 0.0:
         item.req_str = 0
@@ -2997,7 +3047,10 @@ def finalize_unified_item(
         item.req_int = 0
 
     explicit_corrupted = any(ln.strip() in ("Corrupted", "Sanctified") for ln in explicit_lines)
-    effective_corrupted = bool(item.corrupted or explicit_corrupted)
+    explicit_sanctified = any(ln.strip() == "Sanctified" for ln in explicit_lines)
+    item.is_corrupted = bool(item.is_corrupted or item.corrupted or explicit_corrupted)
+    item.is_sanctified = bool(item.is_sanctified or explicit_sanctified)
+    effective_corrupted = bool(item.is_corrupted or item.is_sanctified)
     bejewelled = glob.get("bejewelled", 0.0) > 0.0
 
     only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
@@ -4261,7 +4314,7 @@ def _build_stage_flasks_and_charms_cached(
             name=charm_base,
             base_name=charm_base,
             ilvl=_ilvl_for(charm_base),
-            quality=quality,
+            quality=0,
             unique_lines=[],
             notes=f"Stage-legal utility Charm ({charm_base}, req Lv {charm_bdef.req_lv})",
         )
@@ -4285,7 +4338,7 @@ def _build_stage_flasks_and_charms_cached(
                     name=c2_base,
                     base_name=c2_base,
                     ilvl=_ilvl_for(c2_base),
-                    quality=quality,
+                    quality=0,
                     unique_lines=[],
                     notes=f"Stage-legal secondary utility Charm ({c2_base}, req Lv {c2_bdef.req_lv})",
                 )

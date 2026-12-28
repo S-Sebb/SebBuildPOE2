@@ -93,14 +93,16 @@ def test_dusk_and_gloam_rings_absent_from_all_base_items() -> None:
     assert "Runeforged Fists of Stone" not in bases
 
 
-def test_support_catalog_loads_only_27_modeled_lineage_supports() -> None:
+def test_support_catalog_loads_only_49_modeled_lineage_supports() -> None:
     sups = cat._support_catalog()
     lineage = {name for name, se in sups.items() if se.is_lineage}
     expected_folded = {cat._fold_diacritics(n).lower() for n in cat._MODELED_LINEAGE_SUPPORTS}
     actual_folded = {cat._fold_diacritics(n).lower() for n in lineage}
-    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 27
+    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 49
     assert actual_folded.issubset(expected_folded)
-    assert len(lineage) == 27
+    assert len(lineage) == 49
+    for blocked in ("Ahn's Citadel", "Breachlord's Rift", "Brutus' Brain", "Catha's Brilliance"):
+        assert blocked not in sups
     # Hyrri's Draw, Dominus' Grasp, Oisín's Oath typed fields
     hy = cat.get_support_effect("Hyrri's Draw")
     assert hy.extra_projectiles == 2

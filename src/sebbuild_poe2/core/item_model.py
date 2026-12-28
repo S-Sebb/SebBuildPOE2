@@ -86,7 +86,7 @@ ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
     }
 )
 ARMOUR_CLASSES: frozenset[str] = frozenset(
-    {"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci"}
+    {"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Targes", "Crest Shields", "Foci"}
 )
 JEWEL_SLOT_PREFIXES: tuple[str, ...] = ("Jewel", "Socket")
 
@@ -107,6 +107,8 @@ class ValidatedAffix:
     values: tuple[float, ...]
     text: str
     affix_tier: int = 1
+    is_desecrated: bool = False
+    is_essence: bool = False
 
 
 @dataclass(frozen=True)
@@ -183,6 +185,9 @@ class LiteralItem:
     implicit_effects_override: dict[str, float] | None = None
     notes: str = ""
     corrupted: bool = False
+    corrupted_implicit_lines: tuple[str, ...] = ()
+    is_corrupted: bool = False
+    is_sanctified: bool = False
 
     def all_explicit_lines(self) -> list[str]:
         out: list[str] = []
@@ -1269,6 +1274,187 @@ _PM_RE_151 = re.compile(
 _PM_RE_152 = re.compile("(\\d+(?:\\.\\d+)?)% of Flask Recovery applied Instantly")
 _PM_RE_153 = re.compile("Mageblood Legacy \\(([^)]+)\\): (.+)")
 
+# --- Wave 16a: Precompiled generic rare / augment / base / unique / special-mod patterns ---
+_PM_RE_154 = re.compile(r"(\d+(?:\.\d+)?)% increased Flask Charges gained")
+_PM_RE_155 = re.compile(r"(\d+(?:\.\d+)?)% reduced Flask Charges used")
+_PM_RE_156 = re.compile(r"Flasks gain (\d+(?:\.\d+)?) charges? per Second")
+_PM_RE_157 = re.compile(r"(\d+(?:\.\d+)?)% increased Flask Effect Duration")
+_PM_RE_158 = re.compile(r"(\d+(?:\.\d+)?)% increased Life and Mana Recovery from Flasks")
+_PM_RE_159 = re.compile(r"(\d+(?:\.\d+)?)% increased Charm Charges gained")
+_PM_RE_160 = re.compile(r"(\d+(?:\.\d+)?)% reduced Charm Charges used")
+_PM_RE_161 = re.compile(r"Charms gain (\d+(?:\.\d+)?) charges? per Second")
+_PM_RE_162 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Global Armour, Evasion and Energy Shield")
+_PM_RE_163 = re.compile(r"(\d+(?:\.\d+)?)% of (Skill |Spell )?Mana Costs? Converted to Life Costs?")
+_PM_RE_164 = re.compile(r"(\d+(?:\.\d+)?)% reduced (Mana |Life )?Cost Efficiency", re.IGNORECASE)
+_PM_RE_165 = re.compile(r"(\d+(?:\.\d+)?)% reduced maximum Mana")
+_PM_RE_166 = re.compile(r"\+?(\d+(?:\.\d+)?)% to maximum Block chance")
+_PM_RE_167 = re.compile(r"\+?(\d+(?:\.\d+)?)% (?:to Block chance|Chance to Block)")
+_PM_RE_168 = re.compile(r"\+?(\d+(?:\.\d+)?) to Maximum Darkness")
+_PM_RE_169 = re.compile(r"Gain (\d+(?:\.\d+)?)% of Evasion Rating as extra Armour")
+_PM_RE_170 = re.compile(r"\+?(\d+(?:\.\d+)?) to Stun Threshold")
+_PM_RE_171 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Stun Threshold")
+_PM_RE_172 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Elemental Ailment Threshold")
+_PM_RE_173 = re.compile(r"\+?(\d+(?:\.\d+)?) to Stun and Ailment Threshold")
+_PM_RE_174 = re.compile(r"(\d+(?:\.\d+)?)% reduced Attribute Requirements")
+_PM_RE_175 = re.compile(r"Causes (\d+(?:\.\d+)?)% (increased|reduced) Stun Buildup")
+_PM_RE_176 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Flammability Magnitude")
+_PM_RE_177 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Ignite Magnitude")
+_PM_RE_178 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) chance to Shock")
+_PM_RE_179 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Magnitude of Shock you inflict")
+_PM_RE_180 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Magnitude of Chill you inflict")
+_PM_RE_181 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Freeze Buildup")
+_PM_RE_182 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Immobilisation Buildup")
+_PM_RE_183 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Magnitude of (Damaging )?Ailments you inflict")
+_PM_RE_184 = re.compile(r"(\d+(?:\.\d+)?)% reduced Duration of Bleeding on [Yy]ou")
+_PM_RE_185 = re.compile(r"(\d+(?:\.\d+)?)% reduced Poison Duration on [Yy]ou")
+_PM_RE_186 = re.compile(
+    r"(\d+(?:\.\d+)?)% reduced (?:(Effect|effect|Magnitude|Duration|duration) of )?(Chill|Freeze|Ignite|Shock)(?: (Duration|duration))? on [Yy]ou"
+)
+_PM_RE_187 = re.compile(r"(\d+(?:\.\d+)?)% reduced Elemental Ailment Duration on [Yy]ou")
+_PM_RE_188 = re.compile(r"(\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Physical Thorns damage")
+_PM_RE_189 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Thorns damage")
+_PM_RE_190 = re.compile(r"(?:Grants|Gain) (\d+(?:\.\d+)?) Life per Enemy Hit( with Attacks)?")
+_PM_RE_191 = re.compile(r"(\d+(?:\.\d+)?)% (more|less) Spell Damage")
+_PM_RE_192 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Critical Hit Chance for Spells")
+_PM_RE_193 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Critical Spell Damage Bonus")
+_PM_RE_194 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Critical Hit Chance for Attacks")
+_PM_RE_195 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Critical Damage Bonus for Attack Damage")
+_PM_RE_196 = re.compile(r"Attacks have \+?(\d+(?:\.\d+)?)% to Critical Hit Chance")
+_PM_RE_197 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Damage with Bow Skills")
+_PM_RE_198 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Projectile Speed(?: with this Weapon)?")
+_PM_RE_199 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Arrow Speed")
+_PM_RE_200 = re.compile(r"Break (\d+(?:\.\d+)?)% increased Armour")
+_PM_RE_201 = re.compile(r"\+?(\d+(?:\.\d+)?) to maximum Runic Ward")
+_PM_RE_202 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Runic Ward Regeneration Rate")
+_PM_RE_203 = re.compile(r"Regenerate (\d+(?:\.\d+)?) Runic Ward per second")
+_PM_RE_204 = re.compile(r"Gain (\d+(?:\.\d+)?)% of maximum Life as Extra maximum Runic Ward")
+_PM_RE_205 = re.compile(r"Hits against you have (\d+(?:\.\d+)?)% reduced Critical Damage Bonus")
+_PM_RE_206 = re.compile(r"Hits have (\d+(?:\.\d+)?)% reduced Critical Hit Chance against you")
+_PM_RE_207 = re.compile(
+    r"(\d+(?:\.\d+)?)% chance when you gain an? (Frenzy|Power|Endurance) Charge to gain an additional (?:Frenzy|Power|Endurance) Charge"
+)
+_PM_RE_208 = re.compile(r"Meta Skills gain (\d+(?:\.\d+)?)% increased Energy")
+_PM_RE_209 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Curse Magnitudes?")
+_PM_RE_210 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Withered Magnitude")
+_PM_RE_211 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Exposure Effect")
+_PM_RE_212 = re.compile(r"(\d+(?:\.\d+)?)% reduced Movement Speed Penalty from using Skills while moving")
+_PM_RE_213 = re.compile(r"(\d+(?:\.\d+)?)% increased Melee Strike Range with this weapon")
+_PM_RE_214 = re.compile(
+    r"\+?(\d+) to Level of all (Totem|Warcry|Herald|Nova|Slam|Grenade|Hazard|Plant|Wind|Storm|Bow|Spell|Attack|Melee|Fire|Cold|Lightning|Chaos|Physical|Elemental|Minion) Skill Gems"
+)
+_PM_RE_215 = re.compile(r"Generate (\d+(?:\.\d+)?) Glory when you kill an enemy")
+_PM_RE_216 = re.compile(r"Prevent (\d+(?:\.\d+)?)% of Damage from Deflected Hits")
+_PM_RE_217 = re.compile(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Damage of all Elements")
+_PM_RE_218 = re.compile(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Damage of a random Element")
+_PM_RE_219 = re.compile(r"Recover (\d+(?:\.\d+)?) Life when you Block")
+_PM_RE_220 = re.compile(r"You take (\d+(?:\.\d+)?)% of damage from Blocked Hits")
+_PM_RE_221 = re.compile(r"(\d+(?:\.\d+)?)% of damage Blocked is Recouped as Mana")
+_PM_RE_222 = re.compile(r"(\d+(?:\.\d+)?)% reduced Light Radius", re.IGNORECASE)
+_PM_RE_223 = re.compile(r"(\d+(?:\.\d+)?)% increased Quantity of Gold(?: Dropped by Slain Enemies)?")
+_PM_RE_224 = re.compile(r"-(\d+(?:\.\d+)?) Physical Damage taken from Attack Hits")
+_PM_RE_225 = re.compile(r"(\d+(?:\.\d+)?)% reduced Skill Speed")
+_PM_RE_226 = re.compile(r"(\d+(?:\.\d+)?)% (reduced|less) Damage")
+_PM_RE_227 = re.compile(r"Allies in your Presence deal (\d+(?:\.\d+)?)% increased Damage")
+_PM_RE_228 = re.compile(
+    r"Allies in your Presence deal (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) added Attack (Physical|Cold|Fire|Lightning|Chaos) Damage"
+)
+_PM_RE_229 = re.compile(r"Allies in your Presence Regenerate (\d+(?:\.\d+)?) Life per second")
+_PM_RE_230 = re.compile(r"Allies in your Presence have \+?(\d+(?:\.\d+)?)% to all Elemental Resistances")
+_PM_RE_231 = re.compile(r"(\d+(?:\.\d+)?)% increased Experience gain")
+_PM_RE_232 = re.compile(r"(\d+(?:\.\d+)?)% increased Strength Requirement")
+_PM_RE_233 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Stun Recovery")
+_PM_RE_234 = re.compile(r"(\d+(?:\.\d+)?)% faster start of Energy Shield Recharge")
+_PM_RE_235 = re.compile(
+    r"Spells have a (\d+(?:\.\d+)?)% chance to inflict Withered for (\d+(?:\.\d+)?) seconds? on Hit"
+)
+_PM_RE_236 = re.compile(r"(\d+(?:\.\d+)?)% increased Movement Speed per Frenzy Charge")
+_PM_RE_237 = re.compile(r"Every Rage also grants (\d+(?:\.\d+)?)% increased Armour")
+_PM_RE_238 = re.compile(r"Every Rage also grants (\d+(?:\.\d+)?)% increased Stun Threshold")
+_PM_RE_239 = re.compile(r"\+?(\d+(?:\.\d+)?)% of Armour also applies to Chaos Damage")
+_PM_RE_240 = re.compile(r"(\d+(?:\.\d+)?)% of Evasion Rating also grants Chaos Damage reduction")
+_PM_RE_241 = re.compile(r"Minions deal (\d+(?:\.\d+)?)% (increased|reduced) Damage")
+_PM_RE_242 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Totem Damage")
+_PM_RE_243 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Presence Area of Effect")
+_PM_RE_244 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) chance to Poison")
+_PM_RE_245 = re.compile(r"Companions deal (\d+(?:\.\d+)?)% (increased|reduced) Damage")
+_PM_RE_246 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Warcry Speed")
+_PM_RE_247 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Area of Effect")
+_PM_RE_248 = re.compile(r"Bow Attacks have \+?(\d+(?:\.\d+)?)% Surpassing chance to fire an additional Projectile")
+_PM_RE_249 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Bolt Speed")
+_PM_RE_250 = re.compile(r"Breaks (\d+(?:\.\d+)?) Armour on Hit")
+_PM_RE_251 = re.compile(r"Bleeding you inflict deals damage (\d+(?:\.\d+)?)% faster")
+_PM_RE_252 = re.compile(r"(\d+(?:\.\d+)?)% chance to Maim on Hit")
+_PM_RE_253 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) (?:Spell )?Critical Hit Chance")
+_PM_RE_254 = re.compile(
+    r"(\d+(?:\.\d+)?)% (increased|reduced) (Fire|Cold|Lightning|Chaos|Physical|Elemental|Spell|Attack|Melee) Damage"
+)
+_PM_RE_255 = re.compile(r"Socketed Idols use Bonded Modifiers|SocketedIdolsUseBondedModifiers", re.IGNORECASE)
+_PM_RE_256 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Mana Recovery Rate", re.IGNORECASE)
+_PM_RE_257 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) amount of Mana Leeched", re.IGNORECASE)
+_PM_RE_258 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Flask Charges used", re.IGNORECASE)
+_PM_RE_259 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Effect of Socketed Runes", re.IGNORECASE)
+_PM_RE_260 = re.compile(r"Grants Skill: (?:Raise Shield|Parry|Spear Throw|Chaos Bolt|Impurity)")
+_PM_RE_261 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Charm Effect Duration", re.IGNORECASE)
+_PM_RE_262 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Flask Life Recovery rate", re.IGNORECASE)
+_PM_RE_263 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Flask Mana Recovery rate", re.IGNORECASE)
+_PM_RE_264 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Amount Recovered", re.IGNORECASE)
+_PM_RE_265 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Recovery rate", re.IGNORECASE)
+_PM_RE_266 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Charges per use", re.IGNORECASE)
+_PM_RE_267 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Maximum Charges", re.IGNORECASE)
+_PM_RE_268 = re.compile(r"\+?(\d+(?:\.\d+)?) to Maximum Charges", re.IGNORECASE)
+_PM_RE_269 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Charge recovery", re.IGNORECASE)
+_PM_RE_270 = re.compile(r"(\d+(?:\.\d+)?)% chance to gain a Flask Charge when you deal a Critical Hit", re.IGNORECASE)
+_PM_RE_271 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Duration", re.IGNORECASE)
+_PM_RE_272 = re.compile(r"\+?(\d+(?:\.\d+)?)% to Quality", re.IGNORECASE)
+_PM_RE_273 = re.compile(r"\+?(\d+(?:\.\d+)?) to Maximum Quality", re.IGNORECASE)
+_PM_RE_274 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Life Regeneration rate", re.IGNORECASE)
+_PM_RE_275 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Elemental Damage with Attacks", re.IGNORECASE)
+_PM_RE_276 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Projectile Damage", re.IGNORECASE)
+_PM_RE_277 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Crossbow Reload Speed", re.IGNORECASE)
+_PM_RE_278 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Skill Speed", re.IGNORECASE)
+_PM_RE_279 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Attack Speed", re.IGNORECASE)
+_PM_RE_280 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Chaos Resistance", re.IGNORECASE)
+_PM_RE_281 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) maximum Energy Shield", re.IGNORECASE)
+_PM_RE_282 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) maximum Life", re.IGNORECASE)
+_PM_RE_283 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) maximum Mana", re.IGNORECASE)
+_PM_RE_284 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour", re.IGNORECASE)
+_PM_RE_285 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Evasion Rating", re.IGNORECASE)
+_PM_RE_286 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Block chance", re.IGNORECASE)
+_PM_RE_287 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Accuracy Rating", re.IGNORECASE)
+_PM_RE_288 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increased Attack Speed")
+_PM_RE_289 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increased Cast Speed")
+_PM_RE_290 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increased Critical Hit Chance")
+_PM_RE_291 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increased Critical Damage Bonus")
+_PM_RE_292 = re.compile(r"(\d+(?:\.\d+)?)% chance to gain a Charge when you Kill an Enemy", re.IGNORECASE)
+_PM_RE_293 = re.compile(r"Grants (\d+(?:\.\d+)?) Mana per Enemy Hit", re.IGNORECASE)
+_PM_RE_294 = re.compile(r"Gain (\d+(?:\.\d+)?) Mana per Enemy Hit(?: with Attacks)?", re.IGNORECASE)
+_PM_RE_295 = re.compile(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as Energy Shield", re.IGNORECASE)
+_PM_RE_296 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Evasion(?: Rating)?", re.IGNORECASE)
+_PM_RE_297 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Energy Shield", re.IGNORECASE)
+_PM_RE_298 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Evasion(?: Rating)? and Energy Shield", re.IGNORECASE)
+
+# Strictly verified zero-combat, zero-downside utility / cosmetic lines.
+_SAFE_NON_COMBAT_RE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^\d+(?:\.\d+)?%\s+(?:increased|reduced)\s+Light Radius$", re.IGNORECASE),
+    re.compile(r"^\d+(?:\.\d+)?%\s+increased Quantity of Gold(?: Dropped by Slain Enemies)?$", re.IGNORECASE),
+    re.compile(r"^\d+(?:\.\d+)?%\s+increased Experience gain$", re.IGNORECASE),
+    re.compile(r"^Surprise enemies in your Presence when you break Stealth$", re.IGNORECASE),
+    re.compile(r"^Corrupting will always result in change$", re.IGNORECASE),
+    re.compile(r"^Grants Skill:\s*(?:Parry|Spear Throw|Raise Shield|Chaos Bolt)$", re.IGNORECASE),
+    re.compile(r"^(?:Corrupted|Mirrored|Sanctified|Unmodifiable)$"),
+)
+
+
+def is_safe_non_combat_line(line: str) -> bool:
+    """Return True ONLY for verified zero-combat, zero-downside utility or metadata lines.
+
+    Never returns True for any line with a combat downside, conditional combat effect, or unmodeled mechanic.
+    """
+    s = line.strip()
+    if not s:
+        return False
+    return any(pat.fullmatch(s) is not None for pat in _SAFE_NON_COMBAT_RE)
+
 
 @functools.lru_cache(maxsize=16384)
 def _parse_mod_line_ops(
@@ -1351,7 +1537,7 @@ def _parse_mod_line_ops(
             ops.append((False, 0, "es_flat", float(m.group(1))))
             return tuple(ops)
 
-    # --- Global flat attack damage (all 5 types -> canonical `glob_<type>_min/max` + compat `flat_<type>_min/max`) ---
+    # --- Global flat attack damage (all 5 types -> canonical `glob_<type>_min/max` only) ---
     if m := _PM_RE_018.fullmatch(s):
         dt = (
             "light"
@@ -1361,8 +1547,14 @@ def _parse_mod_line_ops(
         lo_v, hi_v = float(m.group(1)), float(m.group(2))
         ops.append((True, 0, f"glob_{dt}_min", lo_v))
         ops.append((True, 0, f"glob_{dt}_max", hi_v))
-        ops.append((True, 0, f"flat_{dt}_min", lo_v))
-        ops.append((True, 0, f"flat_{dt}_max", hi_v))
+        return tuple(ops)
+
+    # Non-weapon `Adds X to Y <Type> Damage` (e.g. Quivers, Rings) -> canonical `glob_<type>_min/max`
+    if not is_weapon and (m := _PM_RE_002.fullmatch(s)):
+        dt_l = m.group(3).lower()
+        dt = "light" if dt_l == "lightning" else ("chaos" if dt_l == "chaos" else dt_l[:4])
+        ops.append((True, 0, f"glob_{dt}_min", float(m.group(1))))
+        ops.append((True, 0, f"glob_{dt}_max", float(m.group(2))))
         return tuple(ops)
 
     # --- Global pools, Spirit, Defences, Attributes, Resists ---
@@ -1988,6 +2180,577 @@ def _parse_mod_line_ops(
             eff = eff[1:]
         return _parse_mod_line_ops(eff, False, False)
 
+    # --- Wave 16a: Generic rare, augment, base, unique & special-mod rules ---
+    if _PM_RE_255.fullmatch(s):
+        ops.append((True, 1, "socketed_idols_use_bonded_modifiers", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_154.fullmatch(s):
+        ops.append((True, 0, "flask_charges_gained_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_155.fullmatch(s):
+        ops.append((True, 0, "flask_charges_used_red", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_156.fullmatch(s):
+        ops.append((True, 0, "flask_charges_per_second", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_157.fullmatch(s):
+        ops.append((True, 0, "flask_duration_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_158.fullmatch(s):
+        v = float(m.group(1))
+        ops.append((True, 0, "flask_life_rec_inc", v))
+        ops.append((True, 0, "flask_mana_rec_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_159.fullmatch(s):
+        ops.append((True, 0, "charm_charges_gained_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_160.fullmatch(s):
+        ops.append((True, 0, "charm_charges_used_red", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_161.fullmatch(s):
+        ops.append((True, 0, "charm_charges_per_second", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_162.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_armour", v))
+        ops.append((True, 0, "inc_evasion", v))
+        ops.append((True, 0, "inc_es", v))
+        return tuple(ops)
+    if m := _PM_RE_163.fullmatch(s):
+        scope = (m.group(2) or "").strip().lower()
+        key = "spell_mana_cost_to_life_pct" if scope == "spell" else "mana_cost_to_life_pct"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_164.fullmatch(s):
+        scope = (m.group(2) or "").strip().lower()
+        key = (
+            "mana_cost_efficiency"
+            if scope == "mana"
+            else ("life_cost_efficiency" if scope == "life" else "cost_efficiency")
+        )
+        ops.append((True, 0, key, -float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_165.fullmatch(s):
+        ops.append((True, 0, "inc_mana", -float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_166.fullmatch(s):
+        ops.append((True, 0, "max_block_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_167.fullmatch(s):
+        ops.append((True, 0, "block_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_168.fullmatch(s):
+        ops.append((True, 0, "max_darkness", float(m.group(1))))
+        return tuple(ops)
+    if s == "Cannot be Ignited":
+        ops.append((True, 1, "cannot_be_ignited", 1.0))
+        return tuple(ops)
+    if s == "Flammability cannot be inflicted on you":
+        ops.append((True, 1, "flammability_immune", 1.0))
+        return tuple(ops)
+    if s == "Cannot be Light Stunned":
+        ops.append((True, 1, "cannot_be_light_stunned", 1.0))
+        return tuple(ops)
+    if s == "Your speed is unaffected by Slows":
+        ops.append((True, 1, "unaffected_by_slows", 1.0))
+        return tuple(ops)
+    if s == "Ignore all Movement Penalties from Armour":
+        ops.append((True, 1, "ignore_armour_ms_pen", 1.0))
+        return tuple(ops)
+    if s == "Gain Accuracy Rating equal to your Intelligence":
+        ops.append((True, 1, "acc_equal_to_int", 1.0))
+        return tuple(ops)
+    if s == "Share Charges with Allies in your Presence":
+        ops.append((True, 1, "share_charges_allies", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_169.fullmatch(s):
+        ops.append((True, 0, "ev_as_extra_armour_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_170.fullmatch(s):
+        ops.append((True, 0, "stun_threshold_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_171.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "stun_threshold_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_172.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "ele_ailment_threshold_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_173.fullmatch(s):
+        v = float(m.group(1))
+        ops.append((True, 0, "stun_threshold_flat", v))
+        ops.append((True, 0, "ailment_threshold_flat", v))
+        return tuple(ops)
+    if m := _PM_RE_174.fullmatch(s):
+        ops.append((False, 0, "attr_req_inc_pct", -float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_175.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "stun_buildup_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_176.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flammability_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_177.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "ignite_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_178.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "shock_chance_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_179.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "shock_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_180.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "chill_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_181.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "freeze_buildup_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_182.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "immobilisation_buildup_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_183.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        key = "damaging_ailment_mag_inc" if m.group(3) else "ailment_mag_inc"
+        ops.append((True, 0, key, v))
+        return tuple(ops)
+    if m := _PM_RE_184.fullmatch(s):
+        ops.append((True, 0, "reduced_bleed_dur_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_185.fullmatch(s):
+        ops.append((True, 0, "reduced_poison_dur_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_186.fullmatch(s):
+        v = float(m.group(1))
+        ail = m.group(3).lower()
+        kind_raw = (m.group(2) or m.group(4) or "duration").lower()
+        if kind_raw == "duration":
+            ops.append((True, 0, f"reduced_{ail}_dur_pct", v))
+        else:
+            ops.append((True, 0, f"reduced_{ail}_effect_pct", v))
+        return tuple(ops)
+    if m := _PM_RE_187.fullmatch(s):
+        ops.append((True, 0, "reduced_ele_ailment_dur_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_188.fullmatch(s):
+        ops.append((True, 0, "thorns_phys_min", float(m.group(1))))
+        ops.append((True, 0, "thorns_phys_max", float(m.group(2))))
+        return tuple(ops)
+    if m := _PM_RE_189.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "thorns_dmg_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_190.fullmatch(s):
+        key = "attack_life_on_hit" if m.group(2) else "life_on_hit"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_191.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "more" else -1.0)
+        ops.append((True, 0, "more_spell_dmg_pct", v))
+        return tuple(ops)
+    if m := _PM_RE_192.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "spell_crit_chance_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_193.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "spell_crit_dmg_bonus", v))
+        return tuple(ops)
+    if m := _PM_RE_194.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "attack_crit_chance_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_195.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "attack_crit_dmg_bonus", v))
+        return tuple(ops)
+    if m := _PM_RE_196.fullmatch(s):
+        ops.append((True, 0, "attack_base_crit_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_197.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_bow_dmg", v))
+        return tuple(ops)
+    if m := _PM_RE_198.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "proj_speed_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_199.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "proj_speed_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_200.fullmatch(s):
+        ops.append((True, 0, "armour_break_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_201.fullmatch(s):
+        ops.append((True, 0, "runic_ward_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_202.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "runic_ward_regen_rate_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_203.fullmatch(s):
+        ops.append((True, 0, "runic_ward_regen_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_204.fullmatch(s):
+        ops.append((True, 0, "life_as_extra_runic_ward_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_205.fullmatch(s):
+        ops.append((True, 0, "crit_dmg_taken_red_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_206.fullmatch(s):
+        ops.append((True, 0, "crit_chance_taken_red_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_207.fullmatch(s):
+        ck = m.group(2).lower()
+        ops.append((True, 0, f"extra_{ck}_charge_chance_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_208.fullmatch(s):
+        ops.append((True, 0, "meta_energy_gain_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_209.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "curse_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_210.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "withered_mag_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_211.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "exposure_effect_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_212.fullmatch(s):
+        ops.append((True, 0, "skill_ms_penalty_red_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_213.fullmatch(s):
+        ops.append((False, 0, "melee_strike_range_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_214.fullmatch(s):
+        tag = m.group(2).lower()
+        ops.append((True, 0, f"{tag}_gem_lv", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_215.fullmatch(s):
+        ops.append((True, 0, "glory_on_kill", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_216.fullmatch(s):
+        ops.append((True, 0, "deflect_prevent_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_217.fullmatch(s):
+        v = float(m.group(1))
+        ops.append((True, 0, "extra_fire", v))
+        ops.append((True, 0, "extra_cold", v))
+        ops.append((True, 0, "extra_light", v))
+        return tuple(ops)
+    if m := _PM_RE_218.fullmatch(s):
+        v = float(m.group(1)) / 3.0
+        ops.append((True, 0, "extra_fire", v))
+        ops.append((True, 0, "extra_cold", v))
+        ops.append((True, 0, "extra_light", v))
+        return tuple(ops)
+    if m := _PM_RE_219.fullmatch(s):
+        ops.append((True, 0, "life_on_block", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_220.fullmatch(s):
+        ops.append((True, 0, "blocked_hit_dmg_taken_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_221.fullmatch(s):
+        ops.append((True, 0, "blocked_dmg_recoup_mana_pct", float(m.group(1))))
+        return tuple(ops)
+    if _PM_RE_222.fullmatch(s):
+        return tuple(ops)
+    if m := _PM_RE_223.fullmatch(s):
+        ops.append((True, 0, "gold_quantity_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_224.fullmatch(s):
+        ops.append((True, 0, "flat_phys_taken_from_attacks", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_225.fullmatch(s):
+        ops.append((True, 0, "inc_skill_speed", -float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_226.fullmatch(s):
+        key = "less_dmg_pct" if m.group(2) == "less" else "inc_generic_dmg"
+        ops.append((True, 0, key, -float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_227.fullmatch(s):
+        ops.append((True, 0, "ally_inc_dmg", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_228.fullmatch(s):
+        dt_l = m.group(3).lower()
+        dt = "light" if dt_l == "lightning" else ("chaos" if dt_l == "chaos" else dt_l[:4])
+        ops.append((True, 0, f"ally_flat_{dt}_min", float(m.group(1))))
+        ops.append((True, 0, f"ally_flat_{dt}_max", float(m.group(2))))
+        return tuple(ops)
+    if m := _PM_RE_229.fullmatch(s):
+        ops.append((True, 0, "ally_life_regen_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_230.fullmatch(s):
+        ops.append((True, 0, "ally_all_ele_res", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_231.fullmatch(s):
+        ops.append((True, 0, "exp_gain_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_232.fullmatch(s):
+        ops.append((True, 0, "str_req_inc_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_233.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "stun_recovery_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_234.fullmatch(s):
+        ops.append((True, 0, "es_recharge_delay_faster_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_235.fullmatch(s):
+        ops.append((True, 0, "spell_wither_chance_on_hit", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_236.fullmatch(s):
+        ops.append((True, 0, "move_speed_per_frenzy", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_237.fullmatch(s):
+        ops.append((True, 0, "armour_pct_per_rage", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_238.fullmatch(s):
+        ops.append((True, 0, "stun_thresh_per_rage", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_239.fullmatch(s):
+        ops.append((True, 0, "armour_to_chaos", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_240.fullmatch(s):
+        ops.append((True, 0, "ev_to_chaos_dr", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_241.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "minion_inc_dmg", v))
+        return tuple(ops)
+    if m := _PM_RE_242.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "totem_inc_dmg", v))
+        return tuple(ops)
+    if m := _PM_RE_243.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "presence_aoe_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_244.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "poison_chance_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_245.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "companion_inc_dmg", v))
+        return tuple(ops)
+    if m := _PM_RE_246.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "warcry_speed_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_247.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_aoe", v))
+        return tuple(ops)
+    if m := _PM_RE_248.fullmatch(s):
+        ops.append((True, 0, "bow_extra_proj_chance_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_249.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "bolt_speed_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_250.fullmatch(s):
+        ops.append((True, 0, "armour_break_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_251.fullmatch(s):
+        ops.append((True, 0, "bleed_faster_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_252.fullmatch(s):
+        ops.append((True, 0, "maim_chance_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_253.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_crit", v))
+        return tuple(ops)
+    if m := _PM_RE_254.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        kmap = {
+            "fire": "inc_fire",
+            "cold": "inc_cold",
+            "lightning": "inc_light",
+            "chaos": "inc_chaos",
+            "physical": "inc_phys",
+            "elemental": "inc_ele",
+            "spell": "inc_spell",
+            "attack": "inc_attack_dmg",
+            "melee": "inc_melee_dmg",
+        }
+        ops.append((True, 0, kmap[m.group(3).lower()], v))
+        return tuple(ops)
+    if m := _PM_RE_256.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "mana_recovery_rate_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_257.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_mana_leeched", v))
+        return tuple(ops)
+    if m := _PM_RE_258.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_charges_used_red", -v))
+        return tuple(ops)
+    if m := _PM_RE_259.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "socketed_rune_effect_pct", v))
+        return tuple(ops)
+    if _PM_RE_260.fullmatch(s):
+        return tuple(ops)
+    if m := _PM_RE_261.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "charm_duration_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_262.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_life_rec_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_263.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_mana_rec_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_264.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_amount_recovered_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_265.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_recovery_rate_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_266.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_charges_used_red", -v))
+        return tuple(ops)
+    if m := _PM_RE_267.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_max_charges_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_268.fullmatch(s):
+        ops.append((True, 0, "flask_max_charges_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_269.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_charges_gained_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_270.fullmatch(s):
+        ops.append((True, 0, "flask_charge_on_crit_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_271.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "flask_duration_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_272.fullmatch(s):
+        ops.append((False, 0, "quality_bonus", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_273.fullmatch(s):
+        ops.append((False, 0, "max_quality_bonus", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_274.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_life_regen_rate", v))
+        return tuple(ops)
+    if m := _PM_RE_275.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_ele_attack_dmg", v))
+        return tuple(ops)
+    if m := _PM_RE_276.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "proj_dmg_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_277.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "crossbow_reload_speed_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_278.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_skill_speed", v))
+        return tuple(ops)
+    if m := _PM_RE_279.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_as", v))
+        return tuple(ops)
+    if m := _PM_RE_280.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "chaos_res_pct", v))
+        return tuple(ops)
+    if m := _PM_RE_281.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_es", v))
+        return tuple(ops)
+    if m := _PM_RE_282.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_life", v))
+        return tuple(ops)
+    if m := _PM_RE_283.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_mana", v))
+        return tuple(ops)
+    if m := _PM_RE_284.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
+        return tuple(ops)
+    if m := _PM_RE_285.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
+        return tuple(ops)
+    if m := _PM_RE_286.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "inc_block", v))
+        return tuple(ops)
+    if m := _PM_RE_287.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((True, 0, "acc_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_288.fullmatch(s):
+        ops.append((True, 0, "ally_inc_as", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_289.fullmatch(s):
+        ops.append((True, 0, "ally_inc_cast_speed", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_290.fullmatch(s):
+        ops.append((True, 0, "ally_inc_crit", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_291.fullmatch(s):
+        ops.append((True, 0, "ally_inc_crit_dmg", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_292.fullmatch(s):
+        ops.append((True, 0, "flask_charge_on_kill_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_293.fullmatch(s):
+        ops.append((True, 0, "mana_on_hit", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_294.fullmatch(s):
+        ops.append((True, 0, "mana_on_hit", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_295.fullmatch(s):
+        ops.append((True, 0, "recoup_es_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_296.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
+        ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
+        return tuple(ops)
+    if m := _PM_RE_297.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
+        ops.append((False, 0, "es_pct", v) if is_armour else (True, 0, "inc_es", v))
+        return tuple(ops)
+    if m := _PM_RE_298.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
+        ops.append((False, 0, "es_pct", v) if is_armour else (True, 0, "inc_es", v))
+        return tuple(ops)
+
     # Exact standalone metadata lines
     if s in ("Corrupted", "Mirrored", "Sanctified", "Unmodifiable"):
         return tuple(ops)
@@ -2070,6 +2833,7 @@ def finalize_item(
     *,
     req_lv_override: int | None = None,
     enforce_ordinary_socket_cap: bool = False,
+    can_use_bonded: bool = False,
 ) -> LiteralItem:
     """Validate affix counts & ModFamily exclusivity, and compute exact local & global stats.
 
@@ -2111,6 +2875,8 @@ def finalize_item(
 
     for ln in item.all_explicit_lines():
         parse_mod_line(ln, is_weapon, is_armour, loc, glob)
+    for ln in item.corrupted_implicit_lines:
+        parse_mod_line(ln, is_weapon, is_armour, loc, glob)
 
     if glob.get("no_attr_requirements", 0.0) > 0.0:
         item.req_str = 0
@@ -2144,13 +2910,14 @@ def finalize_item(
         item.slot,
         explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
     )
+    eff_corrupted = bool(item.corrupted or item.is_corrupted)
     if sock_caps is not None:
         ordinary_sock_cap, _, hard_sock_cap = sock_caps
         if len(item.augments) > hard_sock_cap:
             raise ValueError(
                 f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding socket cap {hard_sock_cap}"
             )
-        if enforce_ordinary_socket_cap and not item.corrupted and len(item.augments) > ordinary_sock_cap:
+        if enforce_ordinary_socket_cap and not eff_corrupted and len(item.augments) > ordinary_sock_cap:
             raise ValueError(
                 f"{item.name} ({base.item_class}): has {len(item.augments)} augments, exceeding ordinary socket cap "
                 f"{ordinary_sock_cap} (uncorrupted item)"
@@ -2158,6 +2925,9 @@ def finalize_item(
     additional_slot_types = parse_additional_augment_slot_types(item.all_explicit_lines())
     sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
     aug_mult = 1.0 + glob.get("socketed_augment_effect_pct", 0.0) / 100.0
+    eff_can_use_bonded = bool(can_use_bonded or glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0)
+    if eff_can_use_bonded and item.augments:
+        glob["_bonded_applied"] = 1.0
 
     for aug_key in item.augments:
         validate_augment_slot_compatibility(
@@ -2191,6 +2961,20 @@ def finalize_item(
                 loc[lk] = loc.get(lk, 0.0) + v
             else:
                 glob[k] = glob.get(k, 0.0) + v
+        if eff_can_use_bonded and aug.bonded_lines:
+            b_loc: dict[str, float] = {}
+            b_glob: dict[str, float] = {}
+            for bl in aug.bonded_lines:
+                try:
+                    parse_mod_line(bl, is_weapon, is_armour, b_loc, b_glob)
+                except ValueError:
+                    continue
+            for lk, raw_v in b_loc.items():
+                v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
+                loc[lk] = loc.get(lk, 0.0) + v
+            for gk, raw_v in b_glob.items():
+                v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
+                glob[gk] = glob.get(gk, 0.0) + v
 
     n_sock = len(item.augments)
     if n_sock > 0:
@@ -2798,6 +3582,7 @@ def aggregate_loadout(
     weapon_attr_red_pct: float = 0.0,
     enforce_limited_augments: bool = True,
     bases: Mapping[str, BaseItemDef] | None = None,
+    can_use_bonded: bool = False,
 ) -> LoadoutAggregation:
     """Aggregate weapon DPS (all 5 types), global flat damage, local/global defences, attributes, resists, Spirit, and flags.
 
@@ -2964,6 +3749,8 @@ def aggregate_loadout(
             eff_glob = it_glob
 
         for k, v in eff_glob.items():
+            if k == "_bonded_applied":
+                continue
             if k == "spirit" and lead_me_through_grace:
                 # `CalcSetup.lua:1522-1530`: CannotGainSpiritFromEquipment strips flat Spirit from ALL item slots
                 # (including jewel items!); passive-area Spirit is handled outside item_model in compute_spirit_ledger.
@@ -2973,6 +3760,30 @@ def aggregate_loadout(
                 glob[k] = max(glob.get(k, 0.0), float(v))
             else:
                 glob[k] = glob.get(k, 0.0) + float(v)
+
+        item_has_bonded_flag = it_glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0
+        if (can_use_bonded or item_has_bonded_flag) and it.augments and not (it_glob.get("_bonded_applied", 0.0) > 0.0):
+            is_w_it = base.item_class in WEAPON_CLASSES
+            is_a_it = base.item_class in ARMOUR_CLASSES
+            b_loc_agg: dict[str, float] = {}
+            b_glob_agg: dict[str, float] = {}
+            for aug_key in it.augments:
+                aug_def = _resolve_augment(aug_key)
+                if aug_def is None or not aug_def.bonded_lines:
+                    continue
+                for bl in aug_def.bonded_lines:
+                    try:
+                        parse_mod_line(bl, is_w_it, is_a_it, b_loc_agg, b_glob_agg)
+                    except ValueError:
+                        continue
+            for bk, bv in b_glob_agg.items():
+                if bk == "spirit" and lead_me_through_grace:
+                    stripped_spirit += float(bv)
+                    continue
+                if bk in _MAX_MERGE_KEYS:
+                    glob[bk] = max(glob.get(bk, 0.0), float(bv))
+                else:
+                    glob[bk] = glob.get(bk, 0.0) + float(bv)
 
     return LoadoutAggregation(
         weapon_set=weapon_set,
