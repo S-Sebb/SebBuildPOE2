@@ -1625,6 +1625,7 @@ def _synthesize_mageblood(
         leg_tuple: tuple[str, ...],
         *,
         is_quicksilver_alt: bool = False,
+        alt_tag: str | None = None,
     ) -> tuple[im.LiteralItem, float, dict[str, Any]] | None:
         n_dups = 4 - len(set(leg_tuple))
         price_div = max(live_price, 450.0 if n_dups >= 2 else 250.0)
@@ -1634,8 +1635,9 @@ def _synthesize_mageblood(
         mb_item.computed_global["mageblood_charm_slots"] = float(rp.MAGEBLOOD_CHARM_SLOTS_CAP)
         mb_item.computed_global["_unique_price_div"] = float(price_div)
         mb_item.computed_global["_unique_base_price_div"] = float(price_div)
-        if is_quicksilver_alt:
-            variant_id = "mageblood_chase_quicksilver_4dup_combo" if n_dups >= 2 else "mageblood_chase_quicksilver"
+        tag = alt_tag or ("quicksilver" if is_quicksilver_alt else None)
+        if tag is not None:
+            variant_id = f"mageblood_chase_{tag}_4dup_combo" if n_dups >= 2 else f"mageblood_chase_{tag}"
         else:
             variant_id = "mageblood_chase_4dup_combo" if n_dups >= 2 else "mageblood_chase_std"
         meta = _build_meta(
@@ -1657,26 +1659,32 @@ def _synthesize_mageblood(
         or float(constraint_shadows.get("inc_ms", 0.0) or 0.0) > 0.0
     )
 
-    def _best_quicksilver_tuple() -> tuple[str, ...]:
-        qs_legs = list(top_legs)
-        if "Quicksilver" not in qs_legs and "Quicksilver" in leg_scores:
-            if qs_legs:
-                qs_legs[-1] = "Quicksilver"
+    def _best_with_required(req_leg: str, fallback: tuple[str, ...]) -> tuple[str, ...]:
+        req_legs = list(top_legs)
+        if req_leg not in req_legs and req_leg in leg_scores:
+            if req_legs:
+                req_legs[-1] = req_leg
             else:
-                qs_legs.append("Quicksilver")
-        best_qs: tuple[str, ...] = ("Quicksilver", "Quicksilver", "Bismuth", "Jade")
-        best_qs_sc = -1e18
-        for combo in itertools.combinations_with_replacement(qs_legs, 4):
-            if "Quicksilver" not in combo:
+                req_legs.append(req_leg)
+        best_r: tuple[str, ...] = fallback
+        best_r_sc = -1e18
+        for combo in itertools.combinations_with_replacement(req_legs, 4):
+            if req_leg not in combo:
                 continue
             distinct = set(combo)
             n_dups = 4 - len(distinct)
             mult = 1.0 + n_dups * (dup_eff / 100.0)
             sc = sum(leg_scores[leg] * mult for leg in distinct)
-            if sc > best_qs_sc:
-                best_qs_sc = sc
-                best_qs = combo
-        return best_qs
+            if sc > best_r_sc:
+                best_r_sc = sc
+                best_r = combo
+        return best_r
+
+    def _best_quicksilver_tuple() -> tuple[str, ...]:
+        return _best_with_required("Quicksilver", ("Quicksilver", "Quicksilver", "Bismuth", "Jade"))
+
+    def _best_bismuth_tuple() -> tuple[str, ...]:
+        return _best_with_required("Bismuth", ("Bismuth", "Bismuth", "Diamond", "Silver"))
 
     out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
     if max_variants <= 1 and ms_shadow_pos and "Quicksilver" not in best_tuple:
@@ -1690,6 +1698,10 @@ def _synthesize_mageblood(
         qs_alt = _emit_variant(_best_quicksilver_tuple(), is_quicksilver_alt=True)
         if qs_alt is not None:
             out.append(qs_alt)
+    if "Bismuth" not in best_tuple and len(out) < max(1, int(max_variants)):
+        bis_alt = _emit_variant(_best_bismuth_tuple(), alt_tag="bismuth")
+        if bis_alt is not None:
+            out.append(bis_alt)
     return out
 
 

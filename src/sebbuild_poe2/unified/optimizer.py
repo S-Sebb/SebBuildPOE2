@@ -3557,6 +3557,31 @@ def _satisfiable_attr_budget(state: sim.BuildState) -> tuple[int, int, int]:
     return (fs + tpts, fd + tpts, fi + tpts)
 
 
+@functools.cache
+def _is_ci_fatal_base(base_name: str) -> bool:
+    try:
+        bdef = cat.get_base_def(base_name)
+    except KeyError:
+        return False
+    for ln in bdef.implicit_lines:
+        low = ln.lower()
+        if ("life cost" in low and "mana" in low) or ("bypasses" in low and "energy shield" in low):
+            return True
+        loc_d: dict[str, float] = {}
+        glob_d: dict[str, float] = {}
+        try:
+            im.parse_mod_line(ln, False, False, loc_d, glob_d)
+        except ValueError:
+            continue
+        if (
+            float(glob_d.get("mana_cost_to_life_pct", 0.0) or 0.0) > 0.0
+            or float(glob_d.get("spell_mana_cost_to_life_pct", 0.0) or 0.0) > 0.0
+            or float(glob_d.get("damage_bypasses_es_pct", 0.0) or 0.0) > 0.0
+        ):
+            return True
+    return False
+
+
 def _assemble_stage_items(
     spec: BuildSpec,
     stage: StageSpec,
@@ -3736,6 +3761,18 @@ def _assemble_stage_items(
         _legal_jewellery_bases("Rings", max_lv),
         _legal_jewellery_bases("Belts", max_lv),
     )
+    if ci_es_mode:
+        am_p = [b for b in am_p if not _is_ci_fatal_base(b)]
+        rg_p = [b for b in rg_p if not _is_ci_fatal_base(b)]
+        bl_p = [b for b in bl_p if not _is_ci_fatal_base(b)]
+        if amulet_base and _is_ci_fatal_base(amulet_base):
+            amulet_base = None
+        if ring1_base and _is_ci_fatal_base(ring1_base):
+            ring1_base = None
+        if ring2_base and _is_ci_fatal_base(ring2_base):
+            ring2_base = None
+        if belt_base and _is_ci_fatal_base(belt_base):
+            belt_base = None
     r1_b = _pj(ring1_base, rg_p, 0, "Ring")
     for sl, jb in (
         ("Amulet1", _pj(amulet_base, am_p, 0, "Amber Amulet")),
@@ -8355,7 +8392,7 @@ def _run_universal_free_gear_search(
                                 constraint_shadows=sh,
                                 allowed_weapon_classes=spec.allowed_weapon_classes,
                                 remaining_budget_div=eff_slot_cap,
-                                max_variants_per_unique=2,
+                                max_variants_per_unique=(3 if (slot == "Belt1" and stage.tier == "chase") else 2),
                                 **_au_kw,
                             )
                         else:
@@ -8403,6 +8440,8 @@ def _run_universal_free_gear_search(
                             bases = gs_u.all_legal_bases_for_slot(
                                 slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
                             )
+                            if sim.KS_CHAOS_INOCULATION in {str(n) for n in cur_st.shared_nodes}:
+                                bases = [b for b in bases if not _is_ci_fatal_base(b.base_name)]
                             if slot == "Offhand1" and w1_cls == "Bows":
                                 bases = [b for b in bases if b.item_class == "Quivers"]
                             elif slot in ("Offhand1", "Offhand2", "Offhand3"):

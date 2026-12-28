@@ -233,3 +233,38 @@ def test_live_pob_ehp_feedback_prefers_higher_objective_among_passing_candidates
     assert out_st.items["Helm1"].name == "HighDpsDualWield"
     assert out_res.objective == 16.0
     assert min(ws1 or 0.0, ws2 or 0.0) == 15800.0
+
+
+def test_assemble_stage_items_ci_skips_scarlet_pendant() -> None:
+    items = opt._assemble_stage_items(
+        specs.MONK_DAGGER_SPEC,
+        specs.MONK_DAGGER_SPEC.stage("Chase"),
+        archetype="ev_es",
+        weapon_base="Hexed Blade",
+        ci_es_mode=True,
+    )
+    amu = items["Amulet1"]
+    assert amu.base_name != "Scarlet Pendant"
+    assert float((amu.computed_global or {}).get("mana_cost_to_life_pct", 0.0) or 0.0) == 0.0
+
+
+def test_mageblood_chase_emits_bismuth_variant_with_max_variants_3() -> None:
+    from sebbuild_poe2.unified import uniques_engine as ue
+
+    variants = ue.synthesize_unique_variants(
+        "Mageblood",
+        "Belt1",
+        specs.MONK_DAGGER_SPEC.stage("Chase"),
+        {"inc_crit_chance": 10.0, "inc_as": 10.0},
+        max_variants=3,
+    )
+    assert len(variants) == 3
+    variant_ids = {meta["variant_id"] for _it, _p, meta in variants}
+    assert len(variant_ids) == 3
+    leg_lists = [meta["legacies"] for _it, _p, meta in variants]
+    assert any("Quicksilver" in legs for legs in leg_lists)
+    bis_items = [it for it, _p, meta in variants if "Bismuth" in meta["legacies"]]
+    assert len(bis_items) == 1
+    assert any("to all Elemental Resistances" in ln for ln in bis_items[0].all_explicit_lines())
+    for rk in ("fire_res", "cold_res", "light_res"):
+        assert float(bis_items[0].computed_global.get(rk, 0.0) or 0.0) >= 63.0
