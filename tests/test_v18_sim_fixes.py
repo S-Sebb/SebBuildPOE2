@@ -764,4 +764,4 @@ def test_ehp_term_monotonicity_continuity_and_delta() -> None:
     # Moving from 70% to 105% of target_pob_ehp gives ~+0.20 objective gain (> 0.18).
     delta = objs[1.05] - objs[0.70]
     assert delta > 0.18
-    assert delta == pytest.approx(0.199, abs=0.005)
+    assert delta == pytest.approx(0.3017, abs=0.005)

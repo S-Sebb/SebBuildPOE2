@@ -126,7 +126,7 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
     ]
     target_ehp_by_tier: dict[str, float] = {
         **_ehp.DEF_EHP_TARGETS,
-        "late": 26000.0,
+        "late": 30000.0,
         "chase": 36000.0,
     }
     stages.extend(

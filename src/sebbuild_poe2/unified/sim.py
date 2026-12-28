@@ -6516,7 +6516,7 @@ def evaluate_build_state(
         tgt_ref = max(500.0, float(stg.target_pob_ehp or ref))
         eff_ehp = max(500.0, pob_ehp_est)
         if eff_ehp <= tgt_ref:
-            ehp_term = 0.55 * math.tanh(math.log(eff_ehp / tgt_ref))
+            ehp_term = 0.85 * math.tanh(math.log(eff_ehp / tgt_ref))
         elif eff_ehp <= 1.5 * tgt_ref:
             ehp_term = 0.22 * math.tanh(math.log(eff_ehp / tgt_ref))
         else:

@@ -514,3 +514,41 @@ def test_fill_unspent_passives_fills_budget_minus_one_cleanly() -> None:
     assert len(filled_st.shared_nodes) + len(filled_st.disconnected_nodes) + ws_max_after == eff_budget
     assert filled_res.legal or not under_res.legal
     assert opt.prog.verify_connected(set(filled_st.shared_nodes), spec.tree_root, graph.adj)
+
+
+def test_repair_item_rarity_reaches_chase_100_pct_floor() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    res_path = repo_root / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+    ubr = opt.UnifiedBuildResults.load_json(res_path)
+    st = copy.deepcopy(ubr.stage("chase").state)
+    r0 = sim.evaluate_build_state(st)
+    # If a later rebuild already pushed Chase >= 100% IIR, strip excess rarity affixes/augs down below 100%
+    # so this remains a genuine low-IIR -> >=100% repair regression test.
+    if r0.equip_item_rarity_pct >= 100.0:
+        for slot in ("Amulet1", "Ring1", "Ring2", "Helm1", "Gloves1"):
+            it = st.items.get(slot)
+            if it is None or it.rarity != "Rare":
+                continue
+            c_it = copy.copy(it)
+            c_it.affixes = [a for a in it.affixes if "rarity" not in a.text.lower()]
+            c_it.augments = [a for a in it.augments if "cobble" not in a.lower() and "rabbit idol" not in a.lower()]
+            cat.finalize_unified_item(c_it)
+            st.items[slot] = c_it
+        r0 = sim.evaluate_build_state(st)
+    assert r0.equip_item_rarity_pct < 100.0
+    assert all("item rarity" in v.lower() for v in r0.violations)
+
+    cfg = opt.OptimizerConfig.full(max_workers=2, use_live_pob_feedback=False)
+    rep_st, rep_res = opt._repair_item_rarity(st, r0, cfg)
+    assert rep_res.equip_item_rarity_pct >= 100.0
+    assert rep_res.legal is True
+    assert rep_st.stage.name == "Chase"
+
+
+def test_campaign_act1_full_mode_certifies_audit_complete() -> None:
+    spec = get_build_spec("maa_sword")
+    cfg = opt.OptimizerConfig.full(max_workers=2, stage_time_budget_s=90.0, use_live_pob_feedback=False)
+    sr = opt.optimize_stage(spec, spec.stage(1), config=cfg)
+    assert sr.optimality_audit is not None
+    assert sr.optimality_audit.passive_audit_complete is True
+    assert sr.optimality_audit.support_audit_complete is True
