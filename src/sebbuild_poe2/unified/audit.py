@@ -988,6 +988,31 @@ def _audit_pillar_1_legality(
                     },
                 )
             )
+        if banned_clr:
+            for eq_bc in st.skills:
+                if not eq_bc.enabled or eq_bc.name not in banned_clr:
+                    continue
+                if clr_eq is not None and eq_bc is clr_eq and clr_eq.name in banned_clr:
+                    continue
+                if eq_bc.role != "boss" or 1 in eq_bc.weapon_sets:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "DISALLOWED_CLEAR_SKILL",
+                            (
+                                f"{sname} banned clear skill {eq_bc.name!r} must be dedicated WS2 role='boss' only "
+                                f"(got role={eq_bc.role!r}, weapon_sets={sorted(eq_bc.weapon_sets)})"
+                            ),
+                            details={
+                                "clear_skill": eq_bc.name,
+                                "role": eq_bc.role,
+                                "weapon_sets": sorted(eq_bc.weapon_sets),
+                                "banned_clear_skills": list(banned_clr),
+                            },
+                        )
+                    )
     allowed_boss = getattr(stage, "allowed_boss_skills", ()) or ()
     banned_boss = getattr(stage, "banned_boss_skills", ()) or ()
     if allowed_boss or banned_boss:

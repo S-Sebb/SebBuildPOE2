@@ -75,19 +75,6 @@ def pytest_cmdline_main(config: pytest.Config) -> None:
         and not getattr(config.option, "distload", False)
     ):
         config.option.dist = "worksteal"
-    # Pre-compile cached C++ accelerators on the controller before xdist workers start.
-    try:
-        from sebbuild_poe2.maa_sword._impale_stream import _load_impale_accel
-
-        _load_impale_accel()
-    except (OSError, ImportError):
-        pass
-    try:
-        from sebbuild_poe2.invoker._combat_accel import _load_combat_accel
-
-        _load_combat_accel()
-    except (OSError, ImportError):
-        pass
 
 
 @pytest.hookimpl(optionalhook=True)

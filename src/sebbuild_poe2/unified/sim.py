@@ -362,6 +362,7 @@ class EquippedSkill:
     channel_s: float = 0.0
     distance_m: float = 1.0
     corrupted: bool = False
+    alt_quality: bool = False
 
 
 @dataclass
@@ -539,6 +540,7 @@ class ResolvedWeaponSetStats:
     mana_flask_recovery_inc_pct: float = 0.0
     mana_leech_speed_pct: float = 0.0
     mana_flask_guard_amt: float = 0.0
+    mana_flask_removes_life_pct: float = 0.0
     # v20i: Surrounded threshold & boss activation (`Keywords.txt:2609`, PoB2 `CalcPerform.lua:725-727`).
     surrounded_min_enemies: int = 5
     surrounded_boss_active: bool = False
@@ -1103,95 +1105,131 @@ def _compute_flask_recovery_rates(
     """Compute honest charge-limited ManaFlask1 & LifeFlask1 recovery rates (boss_mps, clear_mps, boss_lps, clear_lps)."""
     m_boss = m_clear = l_boss = l_clear = 0.0
     _gs = gs or {}
-
-    def _fg(k: str) -> float:
-        return ts.get(k, 0.0) + _gs.get(k, 0.0)
-
-    dur_m = max(0.25, 1.0 + _fg("flask_duration_inc") / 100.0)
-
     mf = items.get("ManaFlask1")
+    lf = items.get("LifeFlask1")
+    _mf_g = mf.computed_global if mf is not None else {}
+    _lf_g = lf.computed_global if lf is not None else {}
+
+    def _fg_non_flask(k: str) -> float:
+        if gs is None:
+            return ts.get(k, 0.0)
+        return ts.get(k, 0.0) + _gs.get(k, 0.0) - _mf_g.get(k, 0.0) - _lf_g.get(k, 0.0)
+
     if mf is not None and mf.name != "Lavianga's Spirits" and mf.base_name in _MANA_FLASK_BASES:
         mg = mf.computed_global
         if mg.get("laviangas_spirits", 0.0) <= 0.0 and mg.get("no_mana_recovery", 0.0) <= 0.0:
             base_amt, base_dur, max_chg, use_chg = _MANA_FLASK_BASES[mf.base_name]
             qual_m = 1.0 + max(0.0, float(mf.quality)) / 100.0
+            mf_dur_m = max(
+                0.25, 1.0 + (_fg_non_flask("flask_duration_inc") + mg.get("flask_duration_inc", 0.0)) / 100.0
+            )
             loc_m = max(
-                0.1, 1.0 + (mg.get("flask_inc_amount_pct", 0.0) - mg.get("flask_reduced_amount_pct", 0.0)) / 100.0
+                0.1,
+                1.0
+                + (
+                    mg.get("flask_inc_amount_pct", 0.0)
+                    + mg.get("flask_mana_rec_inc", 0.0)
+                    + mg.get("flask_mana_recovery", 0.0)
+                    - mg.get("flask_reduced_amount_pct", 0.0)
+                )
+                / 100.0,
             )
             glob_m = max(
                 0.1,
                 1.0
                 + (
                     float(crw.inc_mana_flask_recovery_pct)
-                    + _fg("flask_mana_rec_inc")
-                    + mg.get("flask_mana_recovery", 0.0)
-                    + mg.get("flask_mana_rec_inc", 0.0)
+                    + _fg_non_flask("flask_mana_rec_inc")
+                    + _fg_non_flask("flask_mana_recovery")
                 )
                 / 100.0,
             )
             amt_per_use = base_amt * qual_m * loc_m * glob_m * mana_rec_mult
             mf_rec_rate_m = max(
-                0.1, 1.0 + (_fg("flask_recovery_rate_inc") + mg.get("flask_recovery_rate_inc", 0.0)) / 100.0
+                0.1,
+                1.0 + (_fg_non_flask("flask_recovery_rate_inc") + mg.get("flask_recovery_rate_inc", 0.0)) / 100.0,
             )
-            eff_dur = 1.0 if mg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * dur_m) / mf_rec_rate_m)
+            eff_dur = (
+                1.0 if mg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * mf_dur_m) / mf_rec_rate_m)
+            )
             mf_use_chg_m = max(
-                0.1, 1.0 - (_fg("flask_charges_used_red") + mg.get("flask_charges_used_red", 0.0)) / 100.0
-            ) * max(0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0)
+                0.1,
+                1.0 - (_fg_non_flask("flask_charges_used_red") + mg.get("flask_charges_used_red", 0.0)) / 100.0,
+            ) * max(0.1, 1.0 - _fg_non_flask("flask_no_consume_chance") / 100.0)
             eff_use_chg = max(1.0, use_chg * mf_use_chg_m)
             mf_max_chg = max(
                 1.0,
-                max_chg * max(0.1, 1.0 + (_fg("flask_max_charges_inc") + mg.get("flask_max_charges_inc", 0.0)) / 100.0),
+                max_chg
+                * max(
+                    0.1,
+                    1.0 + (_fg_non_flask("flask_max_charges_inc") + mg.get("flask_max_charges_inc", 0.0)) / 100.0,
+                ),
             )
             mf_chg_gain_m = max(
                 0.1,
                 1.0
                 + (
-                    _fg("flask_charges_gained_inc")
-                    + _fg("mana_flask_charges_gained")
+                    _fg_non_flask("flask_charges_gained_inc")
+                    + _fg_non_flask("mana_flask_charges_gained")
                     + mg.get("flask_charges_gained_inc", 0.0)
                     + mg.get("mana_flask_charges_gained", 0.0)
                 )
                 / 100.0,
             )
-            passive_cps = (mg.get("flask_charges_per_second", 0.0) + _fg("mana_flask_charges_per_s")) * mf_chg_gain_m
+            passive_cps = (
+                mg.get("flask_charges_per_second", 0.0) + _fg_non_flask("mana_flask_charges_per_s")
+            ) * mf_chg_gain_m
             boss_uses = min(boss_dur_s / eff_dur, (mf_max_chg + passive_cps * boss_dur_s) / eff_use_chg)
             m_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
             # Clear/Expedition pack kills steadily refill Mana Flask charges -> full active flask rate.
             m_clear = amt_per_use / eff_dur
 
-    lf = items.get("LifeFlask1")
     if lf is not None and lf.base_name in _LIFE_FLASK_BASES:
         lg = lf.computed_global
         base_amt, base_dur, max_chg, use_chg = _LIFE_FLASK_BASES[lf.base_name]
         qual_m = 1.0 + max(0.0, float(lf.quality)) / 100.0
-        loc_m = max(0.1, 1.0 + (lg.get("flask_inc_amount_pct", 0.0) - lg.get("flask_reduced_amount_pct", 0.0)) / 100.0)
+        lf_dur_m = max(0.25, 1.0 + (_fg_non_flask("flask_duration_inc") + lg.get("flask_duration_inc", 0.0)) / 100.0)
+        loc_m = max(
+            0.1,
+            1.0
+            + (
+                lg.get("flask_inc_amount_pct", 0.0)
+                + lg.get("flask_life_rec_inc", 0.0)
+                - lg.get("flask_reduced_amount_pct", 0.0)
+            )
+            / 100.0,
+        )
         glob_m = max(
             0.1,
             1.0
             + (
                 float(crw.inc_life_flask_recovery_pct)
-                + _fg("flask_life_rec_inc")
+                + _fg_non_flask("flask_life_rec_inc")
                 + ps_bon.get("life_flask_rec_inc_pct", 0.0)
             )
             / 100.0,
         )
         amt_per_use = base_amt * qual_m * loc_m * glob_m * life_rec_mult
         lf_rec_rate_m = max(
-            0.1, 1.0 + (_fg("flask_recovery_rate_inc") + lg.get("flask_recovery_rate_inc", 0.0)) / 100.0
+            0.1, 1.0 + (_fg_non_flask("flask_recovery_rate_inc") + lg.get("flask_recovery_rate_inc", 0.0)) / 100.0
         )
-        eff_dur = 1.0 if lg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * dur_m) / lf_rec_rate_m)
+        eff_dur = 1.0 if lg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * lf_dur_m) / lf_rec_rate_m)
         lf_use_chg_m = max(
-            0.1, 1.0 - (_fg("flask_charges_used_red") + lg.get("flask_charges_used_red", 0.0)) / 100.0
-        ) * max(0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0)
+            0.1, 1.0 - (_fg_non_flask("flask_charges_used_red") + lg.get("flask_charges_used_red", 0.0)) / 100.0
+        ) * max(0.1, 1.0 - _fg_non_flask("flask_no_consume_chance") / 100.0)
         eff_use_chg = max(1.0, use_chg * lf_use_chg_m)
         lf_max_chg = max(
-            1.0, max_chg * max(0.1, 1.0 + (_fg("flask_max_charges_inc") + lg.get("flask_max_charges_inc", 0.0)) / 100.0)
+            1.0,
+            max_chg
+            * max(0.1, 1.0 + (_fg_non_flask("flask_max_charges_inc") + lg.get("flask_max_charges_inc", 0.0)) / 100.0),
         )
         lf_chg_gain_m = max(
             0.1,
-            1.0 + (_fg("flask_charges_gained_inc") + lg.get("flask_charges_gained_inc", 0.0)) / 100.0,
+            1.0 + (_fg_non_flask("flask_charges_gained_inc") + lg.get("flask_charges_gained_inc", 0.0)) / 100.0,
         )
-        passive_cps = (lg.get("flask_charges_per_second", 0.0) + _fg("life_flask_charges_per_s")) * lf_chg_gain_m
+        passive_cps = (
+            lg.get("flask_charges_per_second", 0.0) + _fg_non_flask("life_flask_charges_per_s")
+        ) * lf_chg_gain_m
         boss_uses = min(boss_dur_s / eff_dur, (lf_max_chg + passive_cps * boss_dur_s) / eff_use_chg)
         l_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
         l_clear = amt_per_use / eff_dur
@@ -1971,13 +2009,35 @@ def resolve_character_stats(
     _arm_to_ele = ts.get("armour_to_ele", 0.0) + gs.get("armour_to_ele", 0.0)
     _life_recoup_pct = ts.get("recoup_life_pct", 0.0) + gs.get("recoup_life_pct", 0.0)
     _phys_dr_pct = min(0.90, max(0.0, (ts.get("phys_dr_pct", 0.0) + gs.get("phys_dr_pct", 0.0)) / 100.0))
-    _mf_rec_inc_pct = float(crw.inc_mana_flask_recovery_pct) + _s("flask_mana_rec_inc")
+    _mf_it = state.items.get("ManaFlask1")
+    _lf_it = state.items.get("LifeFlask1")
+    _mf_g_r = _mf_it.computed_global if _mf_it is not None else {}
+    _lf_g_r = _lf_it.computed_global if _lf_it is not None else {}
+    _mf_rec_inc_pct = (
+        float(crw.inc_mana_flask_recovery_pct)
+        + ts.get("flask_mana_rec_inc", 0.0)
+        + gs.get("flask_mana_rec_inc", 0.0)
+        - _mf_g_r.get("flask_mana_rec_inc", 0.0)
+        - _lf_g_r.get("flask_mana_rec_inc", 0.0)
+        + ts.get("flask_mana_recovery", 0.0)
+        + gs.get("flask_mana_recovery", 0.0)
+        - _mf_g_r.get("flask_mana_recovery", 0.0)
+        - _lf_g_r.get("flask_mana_recovery", 0.0)
+    )
+    _mf_removes_life_pct = 0.0
+    if (
+        _mf_it is not None
+        and _mf_it.name != "Lavianga's Spirits"
+        and _mf_it.base_name in _MANA_FLASK_BASES
+        and _mf_g_r.get("laviangas_spirits", 0.0) <= 0.0
+        and _mf_g_r.get("no_mana_recovery", 0.0) <= 0.0
+    ):
+        _mf_removes_life_pct = max(0.0, float(_mf_g_r.get("flask_removes_mana_as_life_pct", 0.0) or 0.0))
     _mf_guard_pct = max(
         ts.get("mana_flask_guard_pct", 0.0) + gs.get("mana_flask_guard_pct", 0.0),
         100.0 if NODE_KARUI_ARTEFACTS in active else 0.0,
     )
     _mf_guard_amt = 0.0
-    _mf_it = state.items.get("ManaFlask1")
     if (
         _mf_guard_pct > 0.0
         and not bm
@@ -1985,20 +2045,22 @@ def resolve_character_stats(
         and _mf_it.name != "Lavianga's Spirits"
         and _mf_it.base_name in _MANA_FLASK_BASES
     ):
-        _mg_g = _mf_it.computed_global
+        _mg_g = _mf_g_r
         if _mg_g.get("laviangas_spirits", 0.0) <= 0.0 and _mg_g.get("no_mana_recovery", 0.0) <= 0.0:
             _g_base_amt = _MANA_FLASK_BASES[_mf_it.base_name][0]
             _g_qual_m = 1.0 + max(0.0, float(_mf_it.quality)) / 100.0
             _g_loc_m = max(
                 0.1,
-                1.0 + (_mg_g.get("flask_inc_amount_pct", 0.0) - _mg_g.get("flask_reduced_amount_pct", 0.0)) / 100.0,
-            )
-            _g_glob_m = max(
-                0.1,
                 1.0
-                + (_mf_rec_inc_pct + _mg_g.get("flask_mana_recovery", 0.0) + _mg_g.get("flask_mana_rec_inc", 0.0))
+                + (
+                    _mg_g.get("flask_inc_amount_pct", 0.0)
+                    + _mg_g.get("flask_mana_rec_inc", 0.0)
+                    + _mg_g.get("flask_mana_recovery", 0.0)
+                    - _mg_g.get("flask_reduced_amount_pct", 0.0)
+                )
                 / 100.0,
             )
+            _g_glob_m = max(0.1, 1.0 + _mf_rec_inc_pct / 100.0)
             _mf_guard_amt = _g_base_amt * _g_qual_m * _g_loc_m * _g_glob_m * mana_rec_mult * (_mf_guard_pct / 100.0)
     return ResolvedWeaponSetStats(
         *p1,
@@ -2106,6 +2168,7 @@ def resolve_character_stats(
         mana_flask_recovery_inc_pct=_mf_rec_inc_pct,
         mana_leech_speed_pct=_s("mana_leech_speed_pct"),
         mana_flask_guard_amt=_mf_guard_amt,
+        mana_flask_removes_life_pct=_mf_removes_life_pct,
         surrounded_min_enemies=surrounded_min_enemies,
         surrounded_boss_active=surrounded_boss_active,
         acc_inc_pct=acc_inc_pct,
@@ -3148,8 +3211,9 @@ def _evaluate_template_hit(
         global_more *= 1.0 + 0.01 * eff_rage
 
     archon_m = 1.20 if (archon_active and context == "boss") else 1.0
+    vamp_phys_m = 1.30 if vampiric_boost else 1.0
     more_t = (
-        tpl.base_more_by_type[0] * archon_m,
+        tpl.base_more_by_type[0] * archon_m * vamp_phys_m,
         tpl.base_more_by_type[2],
         tpl.base_more_by_type[1],
         tpl.base_more_by_type[3],
@@ -4053,10 +4117,17 @@ def _select_timeline_skills(
             and any(getattr(eq, "corrupted", False) for eq in state.skills if eq.enabled)
         )
     )
+    reg_mf_rate = (
+        (stats.mana_flask_rate_boss_s if context == "boss" else stats.mana_flask_rate_clear_s)
+        if stats.loadout.laviangas_spirits_base_mps <= 0.0
+        else 0.0
+    )
+    caustic_mana_life_pct = stats.mana_flask_removes_life_pct if (not stats.blood_magic and reg_mf_rate > 0.0) else 0.0
     has_life_drain = (
         ("Berserk" in by_name)
         or stats.blood_magic
         or stats.self_life_degen_pct_s > 0.0
+        or caustic_mana_life_pct > 0.0
         or _has_partial_m2l
         or any(
             (se_ld := cat.get_support_effect(sn)).converts_mana_to_life_cost or se_ld.self_cb_life_pct_on_hit > 0.0
@@ -4080,10 +4151,8 @@ def _select_timeline_skills(
     if _LEDGER_HAS_LEECH_RATE_MULT:
         _mana_ledger_kwargs["leech_rate_mult"] = max(0.01, 1.0 + stats.mana_leech_speed_pct / 100.0)
     mana_ledger = sc.LeechSustainLedger(**_mana_ledger_kwargs)
-    if stats.loadout.laviangas_spirits_base_mps <= 0.0:
-        reg_mf_rate = stats.mana_flask_rate_boss_s if context == "boss" else stats.mana_flask_rate_clear_s
-        if reg_mf_rate > 0.0:
-            mana_ledger.flask_rate_s += reg_mf_rate
+    if reg_mf_rate > 0.0:
+        mana_ledger.flask_rate_s += reg_mf_rate
     if itb_eq is not None and blue_frac > 0.0 and not stats.blood_magic:
         itb_blue_mps = min(
             0.50 * max(0.0, stats.max_mana),
@@ -4224,8 +4293,11 @@ def _select_timeline_skills(
     )
     cf_eq = by_name.get("Combat Frenzy")
     if cf_eq is not None:
-        cf_cd_s = max(2.0, (7.3 - 0.1 * max(0, min(12, cf_eq.gem_lv - 8))) - 0.05 * float(cf_eq.quality))
-        cf_extra_pct = 0.5 * float(cf_eq.quality) + sum(
+        _cf_alt = bool(getattr(cf_eq, "alt_quality", False))
+        cf_cd_s = max(
+            2.0, (7.3 - 0.1 * max(0, min(12, cf_eq.gem_lv - 8))) - (0.05 * float(cf_eq.quality) if _cf_alt else 0.0)
+        )
+        cf_extra_pct = (0.0 if _cf_alt else 0.5 * float(cf_eq.quality)) + sum(
             cat.get_support_effect(sn).extra_charge_chance * 100.0 for sn in cf_eq.supports
         )
     else:
@@ -4439,11 +4511,22 @@ def _select_timeline_skills(
                 self_life_ledger.spend(s["t"], lc)
 
     def _advance() -> None:
+        prev_mana_cur = mana_ledger.cur
+        prev_mana_t = mana_ledger.now_t
         if not stats.blood_magic:
             mana_ledger.advance_to(s["t"])
         if has_life_drain:
             dr = (0.001 * stats.max_life * s["rage"]) if "Berserk" in by_name else 0.0
             dr += stats.max_life * (max(0.0, stats.self_life_degen_pct_s) / 100.0)
+            if caustic_mana_life_pct > 0.0 and not stats.blood_magic:
+                dt_adv = s["t"] - prev_mana_t
+                if mana_ledger.cur < mana_ledger.pool_max - 1e-6:
+                    caustic_mps = reg_mf_rate
+                elif prev_mana_cur < mana_ledger.pool_max - 1e-6 and dt_adv > 1e-9:
+                    caustic_mps = min(reg_mf_rate, (mana_ledger.pool_max - prev_mana_cur) / dt_adv)
+                else:
+                    caustic_mps = 0.0
+                dr += caustic_mps * (caustic_mana_life_pct / 100.0)
             life_ledger.drain_s = dr
             life_ledger.advance_to(s["t"])
             if not same_life:
@@ -4614,7 +4697,7 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
         return True
     if "Infernal Cry" in by and t >= s["next_warcry_t"] - 1e-9 and s["empowered_left"] <= 0:
         _done(0.80, s["ic_mana"], reset_ch=True)
-        ic_emp_count = (5 if ctx == "boss" else 3) + int(stats.ruin_extra_empowered)
+        ic_emp_count = max(1, min(50, int(s["monster_power"])) // 10) + int(stats.ruin_extra_empowered)
         s["empowered_left"], s["next_warcry_t"] = ic_emp_count, s["t"] + s["ic_cd_s"]
         if s["ic_raging_cry_rage"] > 0.0:
             s["rage"] = min(float(stats.max_rage), s["rage"] + s["monster_power"] * s["ic_raging_cry_rage"])
@@ -5490,18 +5573,20 @@ def simulate_timeline(
         charge_strike_dmg_mult = 1.0
         if a_spec.consumes_frenzy_charges and s["frenzy"] >= max(1, a_spec.requires_frenzy_charges):
             consumed_fc = int(s["frenzy"])
-            per_fc = max(1, a_spec.strikes_per_frenzy_charge) + (1 if active_eq.quality >= 20 else 0)
+            _ev_alt = bool(getattr(active_eq, "alt_quality", False))
+            per_fc = max(1, a_spec.strikes_per_frenzy_charge) + (1 if (not _ev_alt and active_eq.quality >= 20) else 0)
             bonus_strikes = 0
             if a_spec.name == "Eviscerate":
-                # Priority-1 `Eviscerate.txt`: Normal +1 Strike, Magic +2, Rare/Unique +3.
-                bonus_strikes = 3 if context == "boss" else (2 if context == "expedition" else 1)
+                # Priority-1 `Eviscerate.txt`: extra strikes trigger ONLY on Killing Blows (0 on surviving solo Boss).
+                bonus_strikes = 0 if context == "boss" else (2 if context == "expedition" else 1)
             double_p = min(1.0, sum(se.double_charge_benefit_chance for se in meta[1]))
             eff_per_fc = per_fc * (1.0 + double_p)
             charge_strikes = max(1, round(consumed_fc * eff_per_fc + bonus_strikes))
             charge_strike_dmg_mult = 1.0 + 0.025 * (charge_strikes - 1)
+            q_keep_p = (a_spec.keep_charge_chance_per_q * float(active_eq.quality)) if _ev_alt else 0.0
             keep_p = min(
                 0.95,
-                a_spec.keep_charge_chance_per_q * float(active_eq.quality)
+                q_keep_p
                 + sum(se.keep_charge_chance for se in meta[1])
                 + stats.tree_stats.get("charge_retain_chance_pct", 0.0) / 100.0,
             )
@@ -5512,7 +5597,9 @@ def simulate_timeline(
 
         raw_step_dt = bh.attack_time_s
         if consumed_fc > 0:
-            raw_step_dt = (bh.attack_time_s / max(1.0, a_spec.charge_more_as)) * charge_strikes
+            raw_step_dt = bh.attack_time_s + (bh.attack_time_s / max(1.0, a_spec.charge_more_as)) * max(
+                0, charge_strikes - 1
+            )
         step_dt = max(0.05, raw_step_dt)
         dt = min(step_dt, dur_s - t)
         frac = dt / step_dt
@@ -5792,7 +5879,7 @@ def simulate_timeline(
         else:
             mana_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
         life_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
-        eff_life_lf = life_lf + a_tpl_cb.phys_life_leech_pct / 100.0
+        eff_life_lf = life_lf + a_tpl_cb.phys_life_leech_pct / 100.0 + (0.30 if vamp_boost_on else 0.0)
         if not stats.blood_magic and mana_lf > 0.0 and mana_leech_elig > 0.0:
             if s_mana_ledger.instant_leech_frac == 0.0:
                 s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
@@ -6767,11 +6854,17 @@ def _evaluate_fun_and_flashy(
             other_fun.add("infernal_step_flicker")
         if eq.name == "Hollow Form":
             other_fun.add("hollow_form_clones")
+        eq_sp_f = cat.load_skill_spec(eq.name)
+        can_create_shades = bool(
+            eq_sp_f.shade_dash_ad_range is not None
+            or eq.name
+            in ("Shroud", "Shadow Extraction", "Duplicity", "Shadow Assault", "Blade of Night", "Whirling Blades")
+        )
         for sn in eq.supports:
-            if sn.startswith("Impaling Blade"):
+            if sn.startswith("Impaling Blade") and eq_sp_f.is_strike:
                 vis.add("impaling_blade")
                 auto_tr.add("impaling_blade")
-            elif sn == "Volatile Shades":
+            elif sn == "Volatile Shades" and can_create_shades:
                 vis.add("volatile_shades")
                 auto_tr.add("volatile_shades")
                 other_fun.add("volatile_shades")
@@ -7170,6 +7263,11 @@ def evaluate_build_state(
                 add_v(f"WS{wn}: Atziri's Communion cannot reserve Life with Chaos Inoculation")
             elif wst.life_reserved_pct >= 99.0:
                 add_v(f"WS{wn}: Life reserved {wst.life_reserved_pct:.1f}% >= 99%")
+        if wst and wst.chaos_inoculation and wst.mana_flask_removes_life_pct > 0.0:
+            add_v(
+                f"WS{wn}: Mana Flask removes {wst.mana_flask_removes_life_pct:.0f}% of Mana Recovered from Life, "
+                "fatal with Chaos Inoculation"
+            )
     _validate_tree_ascendancy_and_disconnected(state, violations)
 
     all_n = (
@@ -7194,6 +7292,15 @@ def evaluate_build_state(
         add_v(f"Clear skill {clr_eq.name if clr_eq else None!r} not in allowed_clear_skills {allowed_clr}")
     if banned_clr and clr_eq is not None and clr_eq.name in banned_clr:
         add_v(f"Clear skill {clr_eq.name!r} is banned for clear in {stg.name}")
+    if banned_clr:
+        for eq_bc in state.skills:
+            if not eq_bc.enabled or eq_bc.name not in banned_clr:
+                continue
+            if eq_bc.role != "boss" or 1 in eq_bc.weapon_sets:
+                add_v(
+                    f"Banned clear skill {eq_bc.name!r} in {stg.name} must be dedicated WS2 role='boss' only "
+                    f"(got role={eq_bc.role!r}, weapon_sets={sorted(eq_bc.weapon_sets)})"
+                )
     boss_eq = _select_primary_skill(state, "boss", 2)
     allowed_boss = tuple(getattr(stg, "allowed_boss_skills", ()) or ())
     banned_boss = tuple(getattr(stg, "banned_boss_skills", ()) or ())

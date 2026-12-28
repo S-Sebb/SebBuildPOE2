@@ -91,7 +91,7 @@ def test_empty_supported_by_hosts_reject_incompatible_lineage() -> None:
         "Meginord's Pride",
     )
     for host in ("Attrition", "Blood Rage", "Withering Presence"):
-        assert not meta[host].supported_by
+        assert meta[host].supported_by
         for sup in incompatible_for_buffs:
             assert gm._support_matches_host_skill_types(meta[host], meta[sup]) is False, f"{host} should reject {sup}"
         errs = gm.validate_skill_bar_legality([(host, ("Hyrri's Draw",))])

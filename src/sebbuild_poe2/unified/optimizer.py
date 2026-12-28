@@ -39,6 +39,7 @@ from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import parallel, scoring
 from sebbuild_poe2.core import passive_stat_bridge as psb
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import skill_search as sks
@@ -655,6 +656,119 @@ def deserialize_literal_item(data: Mapping[str, Any]) -> im.LiteralItem:
     )
 
 
+def _serialize_repo_path(p: Path | None) -> str | None:
+    if p is None:
+        return None
+    try:
+        return p.resolve().relative_to(_P.REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def _deserialize_repo_path(raw: Any) -> Path | None:
+    if not raw:
+        return None
+    p = Path(str(raw))
+    return p if p.is_absolute() else (_P.REPO_ROOT / p)
+
+
+def _find_legal_uniques_by_stat(
+    slot: str,
+    stage: StageSpec,
+    spec: BuildSpec,
+    stat_key: str,
+    min_val: float = 1.0,
+    *,
+    ue: Any = None,
+    stat_weights: Mapping[str, float] | None = None,
+    remaining_budget_div: float | None = None,
+    max_variants: int = 4,
+    include_modeled_bespoke: bool = False,
+) -> list[tuple[str, list[tuple[im.LiteralItem, float, dict[str, Any]]]]]:
+    """Discover legal, non-banned uniques whose builder/synthesized variants expose ``stat_key >= min_val``."""
+    slot_class_map = {
+        "Helm1": "Helmets",
+        "BodyArmour1": "Body Armours",
+        "Gloves1": "Gloves",
+        "Boots1": "Boots",
+        "Belt1": "Belts",
+        "Amulet1": "Amulets",
+        "Ring1": "Rings",
+        "Ring2": "Rings",
+    }
+    banned = set(ue.BANNED_UNIQUES) if (ue is not None and hasattr(ue, "BANNED_UNIQUES")) else set()
+    matches: list[tuple[str, list[tuple[im.LiteralItem, float, dict[str, Any]]]]] = []
+    seen: set[str] = set()
+    weights = dict(stat_weights or {stat_key: 0.02})
+    for u in cat.legal_uniques_for_stage(slot, stage, spec):
+        if u.name in banned or u.name in seen:
+            continue
+        if ue is not None and not ue.is_unique_modeled_and_safe(u.name):
+            continue
+        seen.add(u.name)
+        try:
+            b_it = u.builder(stage.tier)
+        except (KeyError, ValueError, RuntimeError, TypeError, AttributeError):
+            b_it = None
+        if b_it is not None and float((b_it.computed_global or {}).get(stat_key, 0.0) or 0.0) >= min_val:
+            matches.append((u.name, [(b_it, float(getattr(u, "price_div", 0.0) or 0.0), {})]))
+            continue
+        if ue is not None:
+            try:
+                vs = ue.synthesize_unique_variants(
+                    u.name,
+                    slot,
+                    stage,
+                    weights,
+                    remaining_budget_div=remaining_budget_div,
+                    max_variants=max_variants,
+                )
+            except (KeyError, ValueError, RuntimeError, TypeError, AttributeError):
+                vs = []
+            hit_vs = [
+                (it_v, float(price_v), meta_v)
+                for it_v, price_v, meta_v in vs
+                if float((it_v.computed_global or {}).get(stat_key, 0.0) or 0.0) >= min_val
+            ]
+            if hit_vs:
+                matches.append((u.name, hit_vs))
+    if include_modeled_bespoke and ue is not None:
+        want_cls = slot_class_map.get(slot)
+        uc = ue.load_uniques_catalog()
+        for nm in sorted(ue.MODELED_BESPOKE_UNIQUES):
+            if nm in banned or nm in seen:
+                continue
+            if not ue.is_unique_modeled_and_safe(nm):
+                continue
+            meta = uc.get(nm)
+            if not meta:
+                continue
+            if int(meta.get("req_lv", 0) or 0) > int(stage.char_lv):
+                continue
+            if want_cls is not None and str(meta.get("item_class", "")) != want_cls:
+                continue
+            seen.add(nm)
+            try:
+                vs = ue.synthesize_unique_variants(
+                    nm,
+                    slot,
+                    stage,
+                    weights,
+                    remaining_budget_div=remaining_budget_div,
+                    max_variants=max_variants,
+                )
+            except (KeyError, ValueError, RuntimeError, TypeError, AttributeError):
+                vs = []
+            hit_vs = [
+                (it_v, float(price_v), meta_v)
+                for it_v, price_v, meta_v in vs
+                if float((it_v.computed_global or {}).get(stat_key, 0.0) or 0.0) >= min_val
+            ]
+            if hit_vs:
+                matches.append((nm, hit_vs))
+    return matches
+
+
 def serialize_build_state(state: sim.BuildState) -> dict[str, Any]:
     """Losslessly serialize a ``unified.sim.BuildState``."""
     return {
@@ -699,6 +813,7 @@ def deserialize_build_state(data: Mapping[str, Any], spec: BuildSpec) -> sim.Bui
             channel_s=float(sk.get("channel_s", 0.0)),
             distance_m=float(sk.get("distance_m", 1.0)),
             corrupted=bool(sk.get("corrupted", False)),
+            alt_quality=bool(sk.get("alt_quality", False)),
         )
         for sk in data.get("skills", ())
     )
@@ -908,9 +1023,9 @@ class UnifiedBuildResults:
             "default_armour_archetypes": list(sp.default_armour_archetypes),
             "locale": sp.locale,
             "export_locale": sp.locale,
-            "results_path": str(sp.results_path),
-            "export_dir": str(sp.build_dir),
-            "build_dir": str(sp.build_dir),
+            "results_path": _serialize_repo_path(sp.results_path),
+            "export_dir": _serialize_repo_path(sp.build_dir),
+            "build_dir": _serialize_repo_path(sp.build_dir),
             "stage_specs": [asdict(st) for st in sp.stages],
             "config_summary": dict(self.config_summary),
             "pob_ehp_verification": pob_v,
@@ -949,8 +1064,8 @@ class UnifiedBuildResults:
                     "locale": str(data.get("export_locale") or data.get("locale") or "en"),
                     "tree_root": str(data["tree_root"]) if data.get("tree_root") else None,
                     "stages": c_st,
-                    "results_path": Path(data["results_path"]) if data.get("results_path") else None,
-                    "build_dir": Path(bdir) if bdir else None,
+                    "results_path": _deserialize_repo_path(data.get("results_path")),
+                    "build_dir": _deserialize_repo_path(bdir),
                 }
                 spec = make_custom_build_spec(**kw)  # type: ignore[arg-type]
         parsed = {int(k): UnifiedStageResult.from_dict(v, spec) for k, v in (data.get("stages") or {}).items()}
@@ -15615,6 +15730,8 @@ def _polish_and_certify_stage(
     *,
     prev_result: UnifiedStageResult | None = None,
     deadline: float | None = None,
+    audit_only: bool = False,
+    min_ehp_est_floor: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult, ep.StageOptimalityAudit | None]:
     """Run ``core.exact_polish.polish_stage_to_fixed_point`` + ``audit_stage_optimality`` to true local optimum."""
     stage, spec, sup_cat = state.stage, state.spec, cat._support_catalog()
@@ -15869,6 +15986,8 @@ def _polish_and_certify_stage(
         c, r = out
         if bars != base_tm_sig[0][3] and not _whole_build_cost_within_budget(c, stage)[0]:
             return None
+        if min_ehp_est_floor is not None and r.pob_ehp_est < min_ehp_est_floor:
+            return None
         illegal_pen = (100.0 if init_res.legal else 3.0) * (0 if r.legal else len(r.violations))
         return (r.objective - illegal_pen - _fun_gate_penalty(r, stage), {"state": c, "res": r})
 
@@ -15949,7 +16068,10 @@ def _polish_and_certify_stage(
             else deadline
         )
         exh, sres_evals = (config.mode == "full") or (len(state.shared_nodes) <= 25), 0
-        if config.mode == "full":
+        if audit_only:
+            cur_sh, cur_w1, cur_w2 = list(state.shared_nodes), list(state.ws1_nodes), list(state.ws2_nodes)
+            cur_bars, cur_st, cur_res = dict(bars_init), state, init_res
+        elif config.mode == "full":
             if deadline is None or time.perf_counter() < deadline:
                 try:
                     p_kw = {
@@ -16027,70 +16149,71 @@ def _polish_and_certify_stage(
                 if pm and "state" in pm:
                     cur_sh, cur_st, cur_res = list(pn), pm["state"], pm["res"]
 
-        mf_fin = _remaining_travel_flips(prev_result, cur_st)
-        ct = copy.copy(cur_st)
-        ct.travel_map = _plan_travel_map_for_state(
-            ct,
-            prev_travel_map=prev_tm,
-            lock_prev_travel=lock_prev or (mf_fin == 0),
-            max_travel_flips=mf_fin,
-            attr_safety_margin=config.attr_safety_margin,
-            use_progression_planner=(mf_fin is None),
-        )
-        cr = sim.evaluate_build_state(ct)
-        if not (cur_res.legal and not cr.legal) and (
-            (not cur_res.legal and (cr.legal or len(cr.violations) < len(cur_res.violations)))
-            or (
-                cr.legal
-                and (
-                    cr.objective > cur_res.objective + 1e-9
-                    or (_has_zero_attr_margin(cur_st, cur_res) and not _has_zero_attr_margin(ct, cr))
-                    or (
-                        prev_result is not None
-                        and stage.max_respec_from_prev is not None
-                        and _total_stage_respec(prev_result.state, cur_st) > int(stage.max_respec_from_prev)
+        if not audit_only:
+            mf_fin = _remaining_travel_flips(prev_result, cur_st)
+            ct = copy.copy(cur_st)
+            ct.travel_map = _plan_travel_map_for_state(
+                ct,
+                prev_travel_map=prev_tm,
+                lock_prev_travel=lock_prev or (mf_fin == 0),
+                max_travel_flips=mf_fin,
+                attr_safety_margin=config.attr_safety_margin,
+                use_progression_planner=(mf_fin is None),
+            )
+            cr = sim.evaluate_build_state(ct)
+            if not (cur_res.legal and not cr.legal) and (
+                (not cur_res.legal and (cr.legal or len(cr.violations) < len(cur_res.violations)))
+                or (
+                    cr.legal
+                    and (
+                        cr.objective > cur_res.objective + 1e-9
+                        or (_has_zero_attr_margin(cur_st, cur_res) and not _has_zero_attr_margin(ct, cr))
+                        or (
+                            prev_result is not None
+                            and stage.max_respec_from_prev is not None
+                            and _total_stage_respec(prev_result.state, cur_st) > int(stage.max_respec_from_prev)
+                        )
                     )
                 )
-            )
-        ):
-            if ct.travel_map != cur_st.travel_map:
-                base_tm[0] = dict(ct.travel_map)
-                base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
-                base_disc[0] = dict(disc_ch)
-                _refresh_delta_ctx(ct, cur_bars, disc_ch)
-                eval_cache.clear()
-            cur_st, cur_res = ct, cr
-        else:
-            # Exact full re-verification of polished baseline before certification.
-            cur_res = sim.evaluate_build_state(cur_st)
-            _refresh_delta_ctx(cur_st, cur_bars, disc_ch)
-        if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
-            sp_p = sks.optimize_all_skill_supports_fixed_point(
-                cur_bars,
-                lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
-                char_lv=stage.char_lv,
-                max_support_tier=stage.max_support_tier,
-                allow_lineage=stage.allow_lineage,
-                max_links_by_skill=max_links,
-                min_links_by_skill=min_links,
-                candidate_pools_by_skill=pools_by,
-                forbidden_by_skill=forb_sups_by_skill,
-                enable_2swap=False,
-                max_outer_rounds=1,
-                max_inner_rounds=max(2, max_sups + 1),
-                **_supported_kwargs(sks.optimize_all_skill_supports_fixed_point, {"tier": stage.tier}),
-            )
-            if (
-                sp_p.meta
-                and "res" in sp_p.meta
-                and _is_strictly_better(sp_p.meta["res"], cur_res, tol=1e-7, min_fun=min_fun)
             ):
-                cur_bars, cur_st, cur_res, sres_evals = (
-                    dict(sp_p.skill_bars),
-                    sp_p.meta["state"],
-                    sp_p.meta["res"],
-                    sres_evals + int(sp_p.total_evals),
+                if ct.travel_map != cur_st.travel_map:
+                    base_tm[0] = dict(ct.travel_map)
+                    base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
+                    base_disc[0] = dict(disc_ch)
+                    _refresh_delta_ctx(ct, cur_bars, disc_ch)
+                    eval_cache.clear()
+                cur_st, cur_res = ct, cr
+            else:
+                # Exact full re-verification of polished baseline before certification.
+                cur_res = sim.evaluate_build_state(cur_st)
+                _refresh_delta_ctx(cur_st, cur_bars, disc_ch)
+            if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
+                sp_p = sks.optimize_all_skill_supports_fixed_point(
+                    cur_bars,
+                    lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
+                    char_lv=stage.char_lv,
+                    max_support_tier=stage.max_support_tier,
+                    allow_lineage=stage.allow_lineage,
+                    max_links_by_skill=max_links,
+                    min_links_by_skill=min_links,
+                    candidate_pools_by_skill=pools_by,
+                    forbidden_by_skill=forb_sups_by_skill,
+                    enable_2swap=False,
+                    max_outer_rounds=1,
+                    max_inner_rounds=max(2, max_sups + 1),
+                    **_supported_kwargs(sks.optimize_all_skill_supports_fixed_point, {"tier": stage.tier}),
                 )
+                if (
+                    sp_p.meta
+                    and "res" in sp_p.meta
+                    and _is_strictly_better(sp_p.meta["res"], cur_res, tol=1e-7, min_fun=min_fun)
+                ):
+                    cur_bars, cur_st, cur_res, sres_evals = (
+                        dict(sp_p.skill_bars),
+                        sp_p.meta["state"],
+                        sp_p.meta["res"],
+                        sres_evals + int(sp_p.total_evals),
+                    )
 
         if init_res.legal and not cur_res.legal:
             return state, init_res, None
@@ -16215,9 +16338,13 @@ def _polish_and_certify_stage(
                     break
                 _sync_base_tm()
 
-        _conv_fast()
+        if not audit_only:
+            _conv_fast()
         audit = None
-        if strict_dl:
+        if audit_only:
+            _sync_base_tm()
+            audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=(deadline is None))
+        elif strict_dl:
             for _ in range(4):
                 if deadline is not None and audit is not None and time.perf_counter() >= deadline:
                     break
@@ -18429,16 +18556,24 @@ def optimize_stage(
                 0
             ].base_name
         )
-        has_osin_legal = any(u.name == "Original Sin" for u in cat.legal_uniques_for_stage("Ring2", stage, spec))
-        has_mb_legal = stage.tier == "chase" and any(
-            u.name == "Mageblood" for u in cat.legal_uniques_for_stage("Belt1", stage, spec)
+        _ue_2b = _load_uniques_engine()
+        _e2c_matches = _find_legal_uniques_by_stat(
+            "Ring2", stage, spec, "ele_to_chaos_100", 1.0, ue=_ue_2b, max_variants=2
         )
+        _osin_name = _e2c_matches[0][0] if _e2c_matches else None
+        _mb_matches = (
+            _find_legal_uniques_by_stat("Belt1", stage, spec, "mageblood_charm_slots", 1.0, ue=_ue_2b, max_variants=2)
+            if stage.tier == "chase"
+            else []
+        )
+        _mb_name = _mb_matches[0][0] if _mb_matches else None
+        has_osin_legal = _osin_name is not None
         tri_u_ov: dict[str, str] = {}
-        if has_osin_legal:
-            tri_u_ov["Ring2"] = "Original Sin"
-        if has_mb_legal:
-            tri_u_ov["Belt1"] = "Mageblood"
-        phys_u_ov: dict[str, str] = {"Belt1": "Mageblood"} if has_mb_legal else {}
+        if _osin_name is not None:
+            tri_u_ov["Ring2"] = _osin_name
+        if _mb_name is not None:
+            tri_u_ov["Belt1"] = _mb_name
+        phys_u_ov: dict[str, str] = {"Belt1": _mb_name} if _mb_name is not None else {}
         ci_style_seeds: list[tuple[str, dict[str, str]]] = (
             [("tri_ele_crit", tri_u_ov), ("phys_crit", phys_u_ov)]
             if has_osin_legal
@@ -18503,7 +18638,9 @@ def optimize_stage(
                 extra_required_nodes=(sim.KS_CHAOS_INOCULATION,),
                 do_local_polish=False,
             )
-            _is_ci_osin_seed = ci_wstyle == "tri_ele_crit" and ci_u_ov.get("Ring2") == "Original Sin"
+            _is_ci_osin_seed = (
+                ci_wstyle == "tri_ele_crit" and _osin_name is not None and ci_u_ov.get("Ring2") == _osin_name
+            )
             if _is_ci_osin_seed:
                 ci_st, _ = _optimize_ascendancy(ci_st, cfg, prev_result=prev_result, deadline=_ci_sub_dl(0.15, 10.0))
                 ci_st, _ = _optimize_spirit_and_persistent_supports(ci_st, cfg)
@@ -18834,18 +18971,16 @@ def optimize_stage(
                 state, graph, node_stats, chosen_arch = o_st, o_g, o_ns, o_arch
                 gear_pool = [*o_pool, *gear_pool][:20]
 
-    # 2d. Surrounded Basin Probe (Constricting Command -4 Helm1 + exact tree/support/anoint adaptation)
+    # 2d. Surrounded Basin Probe (capability-driven Helm1 with surrounded_fewer_enemies >= 4 + adaptation)
     _cur_helm_2d = state.items.get("Helm1")
-    _cur_has_cc_2d = _cur_helm_2d is not None and _cur_helm_2d.name == "Constricting Command"
+    _cur_helm_fewer_2d = (
+        float((_cur_helm_2d.computed_global or {}).get("surrounded_fewer_enemies", 0.0) or 0.0)
+        if _cur_helm_2d is not None
+        else 0.0
+    )
     _cc_ue_2d = _load_uniques_engine()
     _cc_legal_2d = bool(
-        cfg.mode == "full"
-        and stage.tier in ("late", "chase")
-        and stage.char_lv >= 38
-        and not _cur_has_cc_2d
-        and _cc_ue_2d is not None
-        and "Constricting Command" not in _cc_ue_2d.BANNED_UNIQUES
-        and _cc_ue_2d.is_unique_modeled_and_safe("Constricting Command")
+        cfg.mode == "full" and stage.tier in ("late", "chase") and _cur_helm_fewer_2d < 4.0 and _cc_ue_2d is not None
     )
     if _cc_legal_2d and (deadline is None or (deadline - time.perf_counter()) > 10.0):
         cur_res_2d = sim.evaluate_build_state(state)
@@ -18855,26 +18990,25 @@ def optimize_stage(
         _rem_bud_2d = (
             max(0.0, float(_cap_2d) - max(0.0, float(_tot_pre_2d) - _helm_cur_cost_2d)) if _cap_2d is not None else None
         )
-        try:
-            _cc_variants = _cc_ue_2d.synthesize_unique_variants(
-                "Constricting Command",
-                "Helm1",
-                stage,
-                {"inc_atk_while_surrounded": 0.02, "life_flat": 0.005, "all_attrs": 0.005},
-                remaining_budget_div=_rem_bud_2d,
-                max_variants=4,
-            )
-        except (KeyError, ValueError, RuntimeError, TypeError, AttributeError):
-            _cc_variants = []
+        _cc_matches_2d = _find_legal_uniques_by_stat(
+            "Helm1",
+            stage,
+            spec,
+            "surrounded_fewer_enemies",
+            4.0,
+            ue=_cc_ue_2d,
+            stat_weights={"inc_atk_while_surrounded": 0.02, "life_flat": 0.005, "all_attrs": 0.005},
+            remaining_budget_div=_rem_bud_2d,
+            max_variants=4,
+            include_modeled_bespoke=True,
+        )
         _cc_4fewer = [
-            (it_v, float(price_v), meta_v)
-            for it_v, price_v, meta_v in _cc_variants
-            if float((it_v.computed_global or {}).get("surrounded_fewer_enemies", 0.0) or 0.0) >= 4.0
+            (nm_v, it_v, float(price_v), meta_v) for nm_v, vs_v in _cc_matches_2d for it_v, price_v, meta_v in vs_v
         ]
         if _cc_4fewer:
             # Prefer Cultivated -4 in Chase if affordable, else highest surrounded attack damage / lowest cost.
-            def _cc_rank(row: tuple[im.LiteralItem, float, dict[str, Any]]) -> tuple[int, float, float]:
-                it_r, price_r, meta_r = row
+            def _cc_rank(row: tuple[str, im.LiteralItem, float, dict[str, Any]]) -> tuple[int, float, float]:
+                _nm_r, it_r, price_r, meta_r = row
                 glob_r = it_r.computed_global or {}
                 is_cult = int(
                     stage.tier == "chase"
@@ -18887,7 +19021,7 @@ def optimize_stage(
                 return (is_cult, float(glob_r.get("inc_attack_dmg_surrounded", 0.0) or 0.0), -price_r)
 
             _cc_4fewer.sort(key=_cc_rank, reverse=True)
-            _cc_helm_2d, _, _ = _cc_4fewer[0]
+            _cc_helm_name_2d, _cc_helm_2d, _, _ = _cc_4fewer[0]
             _surr_now = time.perf_counter()
             surr_dl = (
                 _surr_now + min(18.0, max(1.0, (deadline - _surr_now) - 6.0))
@@ -18975,7 +19109,8 @@ def optimize_stage(
             _s_helm_fin = s_st.items.get("Helm1")
             if (
                 _s_helm_fin is not None
-                and _s_helm_fin.name == "Constricting Command"
+                and _s_helm_fin.name == _cc_helm_name_2d
+                and float((_s_helm_fin.computed_global or {}).get("surrounded_fewer_enemies", 0.0) or 0.0) >= 4.0
                 and not _respec_exceeded(s_st)
                 and _whole_build_cost_within_budget(s_st, stage)[0]
             ):
@@ -19777,40 +19912,25 @@ def optimize_stage(
 
         def _polish_with_live_ehp_guard(
             st_in: sim.BuildState,
-            res_in: sim.SimResult,
-            pw1: float | None,
-            pw2: float | None,
             cert_dl: float,
+            *,
+            ehp_floor: float | None = None,
         ) -> tuple[sim.BuildState, sim.SimResult, ep.StageOptimalityAudit | None]:
-            if (
-                pw1 is not None
-                and pw2 is not None
-                and stage.min_pob_ehp > 0.0
-                and res_in.pob_ehp_est > stage.min_pob_ehp
-            ):
-                _pol_ratio = min(1.0, max(0.65, min(float(pw1), float(pw2)) / max(1.0, float(res_in.pob_ehp_est))))
-                _cal_pol_ehp = min(
-                    float(res_in.pob_ehp_est) - 1.0,
-                    (float(stage.min_pob_ehp) / _pol_ratio) * 1.02,
-                )
-                if _cal_pol_ehp > float(stage.min_pob_ehp):
-                    st_guard = copy.copy(st_in)
-                    st_guard.stage = replace(stage, min_pob_ehp=_cal_pol_ehp)
-                    gp_st, _, gp_aud = _polish_and_certify_stage(
-                        st_guard, graph, node_stats, cfg, prev_result=prev_result, deadline=cert_dl
-                    )
-                    gp_st = copy.copy(gp_st)
-                    gp_st.stage = stage
-                    gp_res = sim.evaluate_build_state(gp_st)
-                    if gp_aud is not None:
-                        gp_aud = replace(gp_aud, baseline_score=float(gp_res.objective))
-                    return gp_st, gp_res, gp_aud
-            return _polish_and_certify_stage(st_in, graph, node_stats, cfg, prev_result=prev_result, deadline=cert_dl)
+            return _polish_and_certify_stage(
+                st_in,
+                graph,
+                node_stats,
+                cfg,
+                prev_result=prev_result,
+                deadline=cert_dl,
+                min_ehp_est_floor=ehp_floor,
+            )
 
         if need_rc:
             pre_st, pre_res, pre_live, pre_aud = state, final_res, (pob_w1, pob_w2), opt_audit
             _cert_dl = time.perf_counter() + (22.0 if stage.is_campaign else 45.0)
-            p_st, p_res, p_aud = _polish_with_live_ehp_guard(state, final_res, pob_w1, pob_w2, _cert_dl)
+            # Pass 1: always polish & certify under the true stage (zero stage.min_pob_ehp distortion).
+            p_st, p_res, p_aud = _polish_with_live_ehp_guard(state, _cert_dl)
             if p_res.legal or not pre_res.legal:
                 state, final_res, opt_audit = p_st, p_res, p_aud
             if (
@@ -19839,13 +19959,61 @@ def optimize_stage(
                         )
                         nw1, nw2 = float(dual["ws1"][stage.tier]), float(dual["ws2"][stage.tier])
                         if _ehp_regressed(float(pre_live[0]), float(pre_live[1]), nw1, nw2):
-                            state, final_res, pob_w1, pob_w2, opt_audit = (
-                                pre_st,
-                                pre_res,
-                                pre_live[0],
-                                pre_live[1],
-                                pre_aud,
+                            # Pass 2 (only on live-EHP regression): feasibility-only floor without mutating stage.
+                            _pol_ratio = min(
+                                1.0,
+                                max(
+                                    0.65,
+                                    min(float(pre_live[0]), float(pre_live[1])) / max(1.0, float(pre_res.pob_ehp_est)),
+                                ),
                             )
+                            _cal_pol_ehp = min(
+                                float(pre_res.pob_ehp_est) - 1.0,
+                                (float(stage.min_pob_ehp) / _pol_ratio) * 1.02,
+                            )
+                            if _cal_pol_ehp > float(stage.min_pob_ehp):
+                                gp_st, gp_res, gp_aud = _polish_with_live_ehp_guard(
+                                    pre_st, time.perf_counter() + 45.0, ehp_floor=_cal_pol_ehp
+                                )
+                                if gp_res.legal or not pre_res.legal:
+                                    g_dual = _ux.verify_dual_weapon_set_pob_ehp(
+                                        UnifiedBuildResults(
+                                            spec,
+                                            {
+                                                stage.stage_num: UnifiedStageResult(
+                                                    stage.stage_num, stage.name, gp_st, gp_res
+                                                )
+                                            },
+                                        ),
+                                        enforce_floors=False,
+                                    )
+                                    gw1, gw2 = float(g_dual["ws1"][stage.tier]), float(g_dual["ws2"][stage.tier])
+                                    if not _ehp_regressed(float(pre_live[0]), float(pre_live[1]), gw1, gw2):
+                                        state, final_res, pob_w1, pob_w2, opt_audit = gp_st, gp_res, gw1, gw2, gp_aud
+                                    else:
+                                        state, final_res, pob_w1, pob_w2, opt_audit = (
+                                            pre_st,
+                                            pre_res,
+                                            pre_live[0],
+                                            pre_live[1],
+                                            pre_aud,
+                                        )
+                                else:
+                                    state, final_res, pob_w1, pob_w2, opt_audit = (
+                                        pre_st,
+                                        pre_res,
+                                        pre_live[0],
+                                        pre_live[1],
+                                        pre_aud,
+                                    )
+                            else:
+                                state, final_res, pob_w1, pob_w2, opt_audit = (
+                                    pre_st,
+                                    pre_res,
+                                    pre_live[0],
+                                    pre_live[1],
+                                    pre_aud,
+                                )
                         else:
                             pob_w1, pob_w2 = nw1, nw2
                     except ValueError:

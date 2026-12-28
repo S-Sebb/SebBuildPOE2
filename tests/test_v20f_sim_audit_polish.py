@@ -326,13 +326,13 @@ def test_eviscerate_boss_bonus_strikes_and_medium3_try_finally() -> None:
     assert any("s_life_ledger.leech_pct = _prev_ll_s" in t for t in try_finally_text)
     assert any("s_self_life_ledger.leech_pct = _prev_sll_s" in t for t in try_finally_text)
 
-    # Eviscerate boss bonus strikes: with 1 FC consumed and per_fc=3, boss does 3+3=6 strikes vs clear 3+1=4 strikes.
+    # Eviscerate boss bonus strikes: Priority-1 `Eviscerate.txt` grants extra strikes ONLY on Killing Blows (0 on boss).
     sword = _make_weapon("Two Hand Swords")
     evis = sim.EquippedSkill(name="Eviscerate", gem_lv=18, role="boss", weapon_sets=frozenset({1}))
     st = _make_state(items={"Weapon1": sword, "Charm1": cat.make_valakos_roar()}, skills=(evis,))
     ws = sim.resolve_character_stats(st, 1)
     src = src_path.read_text(encoding="utf-8")
-    assert 'bonus_strikes = 3 if context == "boss" else (2 if context == "expedition" else 1)' in src
+    assert 'bonus_strikes = 0 if context == "boss" else (2 if context == "expedition" else 1)' in src
     # Also confirm timeline produces positive DPS on boss.
     rep_boss, _ = sim.simulate_timeline(st, ws, "boss")
     assert rep_boss.direct_dps > 0.0

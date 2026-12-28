@@ -242,10 +242,20 @@ def test_combat_frenzy_cd_pin_electrocute_and_snipers_mark_eternal_mark() -> Non
         name="Cyclone", gem_lv=18, role="boss", supports=("Pin",), weapon_sets=frozenset({1, 2})
     )
     cf_lv8 = sim.EquippedSkill(name="Combat Frenzy", gem_lv=8, quality=0, role="spirit", weapon_sets=frozenset({1, 2}))
-    cf_lv20_q20 = sim.EquippedSkill(
+    cf_lv20_q20_norm = sim.EquippedSkill(
         name="Combat Frenzy",
         gem_lv=20,
         quality=20,
+        alt_quality=False,
+        role="spirit",
+        supports=("Charge Profusion I",),
+        weapon_sets=frozenset({1, 2}),
+    )
+    cf_lv20_q20_alt = sim.EquippedSkill(
+        name="Combat Frenzy",
+        gem_lv=20,
+        quality=20,
+        alt_quality=True,
         role="spirit",
         supports=("Charge Profusion I",),
         weapon_sets=frozenset({1, 2}),
@@ -258,20 +268,32 @@ def test_combat_frenzy_cd_pin_electrocute_and_snipers_mark_eternal_mark() -> Non
         24.0,
         None,
     )
-    s_lv20 = sim._select_timeline_skills(
-        _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20)),
-        sim.resolve_character_stats(_make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20)), 1),
+    s_lv20_norm = sim._select_timeline_skills(
+        _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_norm)),
+        sim.resolve_character_stats(_make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_norm)), 1),
+        sim._monster_for_context(_make_stage(), "boss"),
+        "boss",
+        24.0,
+        None,
+    )
+    s_lv20_alt = sim._select_timeline_skills(
+        _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_alt)),
+        sim.resolve_character_stats(_make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_alt)), 1),
         sim._monster_for_context(_make_stage(), "boss"),
         "boss",
         24.0,
         None,
     )
     assert s_lv8 is not None and math.isclose(s_lv8["cf_cd_s"], 7.3, abs_tol=1e-6)
-    assert s_lv20 is not None and math.isclose(s_lv20["cf_cd_s"], 5.1, abs_tol=1e-6)
-    assert math.isclose(s_lv20["cf_extra_pct"], 40.0, abs_tol=1e-6)  # 10% Q20 + 30% Charge Profusion I
+    # Normal Q20: base 6.1s CD, +10% extra charge (+30% Charge Profusion I = 40%)
+    assert s_lv20_norm is not None and math.isclose(s_lv20_norm["cf_cd_s"], 6.1, abs_tol=1e-6)
+    assert math.isclose(s_lv20_norm["cf_extra_pct"], 40.0, abs_tol=1e-6)
+    # Gemling Alternate Q20: -1.0s CD (5.1s), no extra-charge quality bonus (30% Charge Profusion I only)
+    assert s_lv20_alt is not None and math.isclose(s_lv20_alt["cf_cd_s"], 5.1, abs_tol=1e-6)
+    assert math.isclose(s_lv20_alt["cf_extra_pct"], 30.0, abs_tol=1e-6)
 
     # Pin triggers Combat Frenzy even without Freeze!
-    st_pin = _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20))
+    st_pin = _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_norm))
     res_pin = sim.evaluate_build_state(st_pin, relax_attrs=True)
     assert res_pin.boss.charge_reg_frenzy_uptime > 0.0
 

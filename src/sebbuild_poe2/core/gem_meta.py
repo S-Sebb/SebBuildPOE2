@@ -1338,6 +1338,44 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         reservation_spirit=30,
         tags=("Persistent", "Buff"),
         skill_types=("OngoingSkill", "HasReservation", "Buff", "Persistent", "AttackInPlace"),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "uruk's smelting",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
         is_lineage=False,
         level_table={
             lv: GemLevelReq(
@@ -1369,6 +1407,33 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "HasUsageCondition",
             "GeneratesCharges",
             "Cooldown",
+        ),
+        supported_by=frozenset(
+            {
+                "atalui's bloodletting",
+                "atziri's impatience",
+                "charge profusion i",
+                "charge profusion ii",
+                "cooldown recovery i",
+                "cooldown recovery ii",
+                "delayed gratification",
+                "dialla's desire",
+                "efficiency i",
+                "efficiency ii",
+                "greatwolf's bane",
+                "lifetap",
+                "mobility",
+                "reprieve",
+                "second wind i",
+                "second wind ii",
+                "second wind iii",
+                "uhtred's augury",
+                "uhtred's constellation",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "uhtred's rite",
+                "uruk's smelting",
+            }
         ),
         is_lineage=False,
         level_table={
@@ -2526,6 +2591,47 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "Chaos",
             "Duration",
             "AttackInPlace",
+        ),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "chaos mastery",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "prolonged duration i",
+                "prolonged duration ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "uruk's smelting",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
         ),
         is_lineage=False,
         level_table={
@@ -4132,10 +4238,18 @@ def is_support_compatible_with_host(
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
         return True, None
     if check_poe2db_compatibility:
-        if type_rule_ok is False and (not gm.supported_by or (has_added_types and base_type_rule_ok is not False)):
+        if type_rule_ok is False and (not supports_meta_host or (has_added_types and base_type_rule_ok is not False)):
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules"
         if gm.supported_by and not supports_meta_host:
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
+        if not gm.supported_by and type_rule_ok is None and not supports_meta_host:
+            return (
+                False,
+                (
+                    f"Skill {gm.name!r}: support {sm.name!r} compatibility cannot be verified "
+                    "(missing Supported By and GGPK type rules)"
+                ),
+            )
     return True, None
 
 

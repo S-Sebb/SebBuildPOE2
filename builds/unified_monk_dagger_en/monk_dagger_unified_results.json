@@ -20,9 +20,9 @@
   ],
   "locale": "en",
   "export_locale": "en",
-  "results_path": "/media/ssd2/tony/worktrees/SebBuildPOE2/t3-13f90514-d4b0f67f91f5e4f8/data/results/unified_monk_dagger_results.json",
-  "export_dir": "/media/ssd2/tony/worktrees/SebBuildPOE2/t3-13f90514-d4b0f67f91f5e4f8/builds/unified_monk_dagger_en",
-  "build_dir": "/media/ssd2/tony/worktrees/SebBuildPOE2/t3-13f90514-d4b0f67f91f5e4f8/builds/unified_monk_dagger_en",
+  "results_path": "data/results/unified_monk_dagger_results.json",
+  "export_dir": "builds/unified_monk_dagger_en",
+  "build_dir": "builds/unified_monk_dagger_en",
   "stage_specs": [
     {
       "stage_num": 1,
@@ -298,7 +298,7 @@
     "use_live_pob_feedback": true
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "a685b9d09e5edf76aadc3643beea86bb74221ddbdd76e56d2d56402f61af4526",
+    "gameplay_sha256": "6342f7f24c697d786b128344ebe9d32aeb63fb6f89cba627eebe80547526eefc",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",
@@ -307,8 +307,8 @@
       "chase_min_strict": 15000.0
     },
     "unrounded_total_ehp": {
-      "late": 12292.305341962525,
-      "chase": 18676.476368370375
+      "late": 12372.522635784551,
+      "chase": 19868.993541399275
     }
   },
   "stages": {
@@ -1288,7 +1288,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -1307,7 +1308,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -1323,7 +1325,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -1342,7 +1345,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -2427,7 +2431,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -2446,7 +2451,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -2466,7 +2472,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -3598,7 +3605,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -3618,7 +3626,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -3634,7 +3643,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
@@ -3651,7 +3661,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -3671,7 +3682,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -4819,7 +4831,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -4839,7 +4852,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -4855,7 +4869,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
@@ -4872,7 +4887,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -4892,7 +4908,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -6033,7 +6050,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -6053,7 +6071,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -6073,7 +6092,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
@@ -6090,7 +6110,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -6111,7 +6132,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -7325,7 +7347,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -7346,7 +7369,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -7366,7 +7390,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
@@ -7383,7 +7408,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -7405,7 +7431,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -8446,7 +8473,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -8467,7 +8495,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Chayula",
@@ -8488,7 +8517,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Into the Breach",
@@ -8510,7 +8540,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Ash",
@@ -8527,7 +8558,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Withering Presence",
@@ -8544,7 +8576,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -9678,7 +9711,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
@@ -9699,7 +9733,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Chayula",
@@ -9719,7 +9754,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Into the Breach",
@@ -9740,7 +9776,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -9759,7 +9796,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
@@ -9775,7 +9813,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Berserk",
@@ -9792,7 +9831,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -9813,7 +9853,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
@@ -9933,59 +9974,54 @@
           "4328",
           "4346",
           "4423",
+          "4519",
           "4552",
           "5186",
-          "5207",
+          "6695",
           "6800",
           "6891",
           "7054",
-          "7576",
           "8908",
           "9050",
           "10364",
+          "10382",
           "11604",
           "13419",
           "13711",
           "13724",
           "14446",
-          "14715",
           "14725",
           "15975",
           "16387",
           "16705",
           "17088",
           "17215",
+          "17367",
           "17668",
           "20024",
-          "20236",
-          "20429",
           "20677",
           "20782",
           "20820",
           "21336",
           "22613",
           "24165",
-          "25070",
           "25557",
           "25809",
           "25971",
+          "26034",
           "26885",
           "27910",
-          "28797",
           "29306",
           "29408",
+          "29875",
           "29959",
           "30562",
           "30973",
           "31765",
-          "31840",
           "31888",
           "32399",
           "32438",
-          "32545",
           "32671",
-          "32903",
-          "33866",
           "34168",
           "34233",
           "34300",
@@ -9996,7 +10032,9 @@
           "36931",
           "37250",
           "37691",
+          "37787",
           "38541",
+          "38545",
           "38676",
           "40166",
           "42339",
@@ -10009,7 +10047,6 @@
           "47009",
           "47055",
           "47976",
-          "48198",
           "49220",
           "49320",
           "50635",
@@ -10032,45 +10069,55 @@
           "60362",
           "60974",
           "61196",
-          "62984",
-          "63084"
+          "62984"
         ],
         "ws1_nodes": [
           "11252",
-          "21142",
+          "25070",
           "25361",
-          "39911"
+          "28797",
+          "32903",
+          "39911",
+          "48198",
+          "55829"
         ],
         "ws2_nodes": [
-          "19359",
-          "35095",
-          "41886",
-          "52245"
+          "5207",
+          "7576",
+          "14715",
+          "20429",
+          "31840",
+          "32545",
+          "33866",
+          "63084"
         ],
         "ws3_nodes": [],
         "travel_map": {
-          "722": "dex",
-          "3463": "dex",
-          "4059": "dex",
-          "4328": "str",
+          "722": "str",
+          "3463": "str",
+          "4059": "str",
+          "4328": "dex",
+          "10382": "str",
           "11604": "dex",
           "14446": "str",
           "16387": "dex",
           "16705": "str",
           "17088": "dex",
           "24165": "str",
-          "25557": "int",
-          "31765": "dex",
-          "42379": "str",
-          "47976": "int",
+          "25557": "dex",
+          "31765": "str",
+          "42379": "dex",
+          "47976": "str",
           "51741": "dex",
           "56045": "str",
-          "57821": "int",
-          "59538": "dex",
+          "57821": "dex",
+          "59538": "int",
           "61196": "str"
         },
-        "disconnected_nodes": [],
-        "anoint_node": "29875",
+        "disconnected_nodes": [
+          "52245"
+        ],
+        "anoint_node": "50562",
         "jewels": {
           "22613": {
             "family": "standard_rare",
@@ -10099,30 +10146,15 @@
             "has_liquid_contempt_fracture": false,
             "corrupt_implicit": null
           },
+          "25809": {
+            "family": "from_nothing",
+            "socket_nid": "25809",
+            "keystone_name": "Embrace the Night",
+            "corrupt_implicit": null
+          },
           "32671": {
             "family": "standard_rare",
             "socket_nid": "32671",
-            "base_type": "Ruby",
-            "mods": [
-              {
-                "stat_key": "inc_attack",
-                "value": 10.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.5
-              },
-              {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
-                "affix_type": "suffix",
-                "roll_quality": 1.0
-              }
-            ],
-            "has_liquid_contempt_fracture": false,
-            "corrupt_implicit": null
-          },
-          "25809": {
-            "family": "standard_rare",
-            "socket_nid": "25809",
             "base_type": "Emerald",
             "mods": [
               {
@@ -10367,8 +10399,8 @@
           "Offhand1": {
             "slot": "Offhand1",
             "rarity": "Rare",
-            "name": "Late Parrying Dagger",
-            "base_name": "Parrying Dagger",
+            "name": "Late Hexed Blade",
+            "base_name": "Hexed Blade",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
@@ -10399,6 +10431,22 @@
                   184.0
                 ],
                 "text": "Adds 7 to 184 Lightning Damage",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Daggers",
+                "mod_name": "of Ruin",
+                "gen": "S",
+                "level": 59,
+                "families": [
+                  "CriticalStrikeChanceIncrease"
+                ],
+                "values": [
+                  53.0
+                ],
+                "text": "53% increased Critical Hit Chance",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -10436,22 +10484,6 @@
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
-              },
-              {
-                "table": "Daggers",
-                "mod_name": "of Infamy",
-                "gen": "S",
-                "level": 60,
-                "families": [
-                  "IncreasedAttackSpeed"
-                ],
-                "values": [
-                  24.0
-                ],
-                "text": "24% increased Attack Speed",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
               }
             ],
             "unique_lines": [],
@@ -10459,31 +10491,32 @@
               "Fenumus' Rune of Agony"
             ],
             "computed_local": {
-              "phys_min": 16.8,
-              "phys_max": 58.8,
-              "cold_min": 64.0,
-              "cold_max": 99.0,
+              "phys_min": 24.3,
+              "phys_max": 50.4,
+              "cold_min": 70.8,
+              "cold_max": 113.0,
               "fire_min": 78.0,
               "fire_max": 120.0,
               "light_min": 7.0,
               "light_max": 184.0,
               "chaos_min": 0.0,
               "chaos_max": 0.0,
-              "aps": 2.232,
-              "crit_chance": 15.0,
-              "pdps": 84.4,
-              "edps": 616.0,
+              "aps": 1.8,
+              "crit_chance": 26.78,
+              "pdps": 67.2,
+              "edps": 515.5,
               "cdps": 0.0,
-              "total_dps": 700.4
+              "total_dps": 582.7
             },
             "computed_global": {
+              "base_damage_is_cold_pct": 25.0,
               "melee_gem_lv": 3.0,
               "extra_chaos_all": 13.0
             },
-            "req_lv": 54,
+            "req_lv": 67,
             "req_str": 0,
-            "req_dex": 62,
-            "req_int": 44,
+            "req_dex": 78,
+            "req_int": 57,
             "anoint_node": null,
             "anoint_name": null,
             "implicit_lines_override": null,
@@ -10587,12 +10620,12 @@
             "unique_lines": [],
             "augments": [
               "Rabbit Idol (Body Armour)",
-              "Soul Core of Tacati"
+              "Perfect Iron Rune (EV/ES)"
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 796.9,
-              "es": 243.3,
+              "evasion": 865.3,
+              "es": 264.1,
               "block": 0.0,
               "ms_pen": -3.0
             },
@@ -10601,8 +10634,7 @@
               "fire_res": 38.0,
               "cold_res": 38.0,
               "light_res": 38.0,
-              "item_rarity": 12.0,
-              "chaos_res": 13.0
+              "item_rarity": 12.0
             },
             "req_lv": 73,
             "req_str": 0,
@@ -10661,23 +10693,6 @@
               },
               {
                 "table": "Helmets_dex_int",
-                "mod_name": "Cherub's",
-                "gen": "P",
-                "level": 46,
-                "families": [
-                  "LocalBaseEvasionRatingAndEnergyShield"
-                ],
-                "values": [
-                  74.0,
-                  24.0
-                ],
-                "text": "+74 to Evasion Rating\n+24 to maximum Energy Shield",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Helmets_dex_int",
                 "mod_name": "of Calamity",
                 "gen": "S",
                 "level": 44,
@@ -10694,16 +10709,32 @@
               },
               {
                 "table": "Helmets_dex_int",
-                "mod_name": "of the Ice",
+                "mod_name": "of the Virtuoso",
                 "gen": "S",
-                "level": 71,
+                "level": 74,
                 "families": [
-                  "ColdResistance"
+                  "Intelligence"
                 ],
                 "values": [
-                  38.0
+                  32.0
                 ],
-                "text": "+38% to Cold Resistance",
+                "text": "+32 to Intelligence",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Helmets_dex_int",
+                "mod_name": "of the Jaguar",
+                "gen": "S",
+                "level": 66,
+                "families": [
+                  "Dexterity"
+                ],
+                "values": [
+                  29.0
+                ],
+                "text": "+29 to Dexterity",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -10715,15 +10746,16 @@
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 698.4,
-              "es": 216.8,
+              "evasion": 500.4,
+              "es": 152.5,
               "block": 0.0,
               "ms_pen": 0.0
             },
             "computed_global": {
               "flat_life": 38.0,
               "inc_crit": 27.0,
-              "cold_res": 38.0,
+              "int": 32.0,
+              "dex": 29.0,
               "light_res": 22.0
             },
             "req_lv": 80,
@@ -10743,13 +10775,13 @@
           "Gloves1": {
             "slot": "Gloves1",
             "rarity": "Rare",
-            "name": "Synthesized Blacksteel Gauntlets",
-            "base_name": "Blacksteel Gauntlets",
+            "name": "Synthesized Sirenscale Gloves",
+            "base_name": "Sirenscale Gloves",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
               {
-                "table": "Gloves_str_dex",
+                "table": "Gloves_int",
                 "mod_name": "of Raiding",
                 "gen": "S",
                 "level": 24,
@@ -10765,12 +10797,12 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_str_dex",
+                "table": "Gloves_int",
                 "mod_name": "of Calamity",
                 "gen": "S",
                 "level": 44,
                 "families": [
-                  "CriticalStrikeChanceIncrease"
+                  "CriticalStrikeChance"
                 ],
                 "values": [
                   27.0
@@ -10781,7 +10813,7 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_str_dex",
+                "table": "Gloves_int",
                 "mod_name": "of Mastery",
                 "gen": "S",
                 "level": 37,
@@ -10797,7 +10829,7 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_str_dex",
+                "table": "Gloves_int",
                 "mod_name": "Discharging",
                 "gen": "P",
                 "level": 65,
@@ -10814,50 +10846,49 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_str_dex",
-                "mod_name": "Incinerating",
+                "table": "Gloves_int",
+                "mod_name": "Blasting",
                 "gen": "P",
-                "level": 60,
+                "level": 65,
                 "families": [
                   "FireDamage"
                 ],
                 "values": [
-                  17.0,
-                  30.0
+                  22.0,
+                  35.0
                 ],
-                "text": "Adds 17 to 30 Fire damage to Attacks",
-                "affix_tier": 3,
+                "text": "Adds 22 to 35 Fire damage to Attacks",
+                "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
               }
             ],
             "unique_lines": [],
             "augments": [
-              "Perfect Body Rune (Armour)"
+              "Idol of Sirrius (Gloves)"
             ],
             "computed_local": {
-              "armour": 123.6,
-              "evasion": 112.8,
-              "es": 0.0,
+              "armour": 0.0,
+              "evasion": 0.0,
+              "es": 64.8,
               "block": 0.0,
               "ms_pen": 0.0
             },
             "computed_global": {
               "item_rarity": 13.0,
               "inc_crit": 27.0,
-              "inc_as": 12.0,
+              "inc_as": 20.0,
               "glob_light_min": 2.0,
               "glob_light_max": 55.0,
-              "glob_fire_min": 17.0,
-              "glob_fire_max": 30.0,
-              "melee_gem_lv": 1.0,
-              "flat_life": 90.0
+              "glob_fire_min": 22.0,
+              "glob_fire_max": 35.0,
+              "melee_gem_lv": 1.0
             },
             "req_lv": 80,
-            "req_str": 55,
-            "req_dex": 55,
-            "req_int": 0,
-            "anoint_node": "48006",
+            "req_str": 0,
+            "req_dex": 0,
+            "req_int": 101,
+            "anoint_node": "17955",
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
@@ -11093,8 +11124,8 @@
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0,
-            "anoint_node": "29875",
-            "anoint_name": "Fortified Flask",
+            "anoint_node": "50562",
+            "anoint_name": "Barbaric Strength",
             "implicit_lines_override": null,
             "implicit_effects_override": null,
             "notes": "",
@@ -11106,11 +11137,59 @@
           "Ring1": {
             "slot": "Ring1",
             "rarity": "Rare",
-            "name": "Late Prismatic Ring",
+            "name": "Synthesized Prismatic Ring",
             "base_name": "Prismatic Ring",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
+              {
+                "table": "Rings",
+                "mod_name": "Collector's",
+                "gen": "P",
+                "level": 29,
+                "families": [
+                  "ItemFoundRarityIncreasePrefix"
+                ],
+                "values": [
+                  14.0
+                ],
+                "text": "14% increased Rarity of Items found",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Rings",
+                "mod_name": "of Raiding",
+                "gen": "S",
+                "level": 24,
+                "families": [
+                  "ItemFoundRarityIncrease"
+                ],
+                "values": [
+                  13.0
+                ],
+                "text": "13% increased Rarity of Items found",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Rings",
+                "mod_name": "Malignant",
+                "gen": "P",
+                "level": 65,
+                "families": [
+                  "IncreasedChaosDamage"
+                ],
+                "values": [
+                  32.0
+                ],
+                "text": "32% increased Chaos Damage",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
               {
                 "table": "Rings",
                 "mod_name": "Discharging",
@@ -11130,39 +11209,6 @@
               },
               {
                 "table": "Rings",
-                "mod_name": "Polar",
-                "gen": "P",
-                "level": 65,
-                "families": [
-                  "ColdDamage"
-                ],
-                "values": [
-                  18.0,
-                  29.0
-                ],
-                "text": "Adds 18 to 29 Cold damage to Attacks",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Rings",
-                "mod_name": "Blue",
-                "gen": "P",
-                "level": 70,
-                "families": [
-                  "IncreasedMana"
-                ],
-                "values": [
-                  159.0
-                ],
-                "text": "+159 to maximum Mana",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Rings",
                 "mod_name": "of the Savant",
                 "gen": "S",
                 "level": 66,
@@ -11176,43 +11222,26 @@
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
-              },
-              {
-                "table": "Rings",
-                "mod_name": "of Variegation",
-                "gen": "S",
-                "level": 54,
-                "families": [
-                  "AllResistances"
-                ],
-                "values": [
-                  13.0
-                ],
-                "text": "+13% to all Elemental Resistances",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
               }
             ],
             "unique_lines": [],
             "augments": [],
             "computed_local": {},
             "computed_global": {
-              "fire_res": 22.0,
-              "cold_res": 22.0,
-              "light_res": 22.0,
+              "fire_res": 9.0,
+              "cold_res": 9.0,
+              "light_res": 9.0,
+              "item_rarity": 27.0,
+              "inc_chaos": 32.0,
               "glob_light_min": 2.0,
               "glob_light_max": 55.0,
-              "glob_cold_min": 18.0,
-              "glob_cold_max": 29.0,
-              "flat_mana": 159.0,
               "int": 29.0
             },
             "req_lv": 35,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0,
-            "anoint_node": "48006",
+            "anoint_node": "17955",
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
@@ -11510,16 +11539,17 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
             "supports": [
               "Close Combat II",
-              "Magnified Area II",
               "Defy II",
               "Rapid Attacks II",
-              "Cold Attunement"
+              "Rage III",
+              "Magnified Area II"
             ],
             "gem_lv": 20,
             "quality": 20,
@@ -11532,15 +11562,15 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Into the Breach",
             "supports": [
               "Precision II",
               "Remnant Potency",
-              "Abundant Remnants II",
-              "Harmonic Remnants I"
+              "Abundant Remnants II"
             ],
             "gem_lv": 20,
             "quality": 0,
@@ -11554,11 +11584,15 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
-            "supports": [],
+            "supports": [
+              "Prolonged Duration I",
+              "Daresso's Passion"
+            ],
             "gem_lv": 20,
             "quality": 20,
             "weapon_sets": [
@@ -11571,14 +11605,12 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
-            "supports": [
-              "Volatile Shades",
-              "Impaling Blade I"
-            ],
+            "supports": [],
             "gem_lv": 20,
             "quality": 20,
             "weapon_sets": [
@@ -11590,7 +11622,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
@@ -11601,7 +11634,7 @@
               "Brutality II",
               "Embitter"
             ],
-            "gem_lv": 14,
+            "gem_lv": 16,
             "quality": 20,
             "weapon_sets": [
               1,
@@ -11613,12 +11646,13 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Ash",
             "supports": [],
-            "gem_lv": 12,
+            "gem_lv": 16,
             "quality": 20,
             "weapon_sets": [
               1,
@@ -11630,12 +11664,13 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Withering Presence",
             "supports": [],
-            "gem_lv": 14,
+            "gem_lv": 15,
             "quality": 20,
             "weapon_sets": [
               1
@@ -11646,17 +11681,18 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
           "clan_relic": "kabala",
-          "venom_draught": "clarity",
+          "venom_draught": "stone",
           "karui_lesson": "kaom",
-          "tattoo_ngamahu": "str",
-          "tattoo_tasalio": "int",
-          "tattoo_tawhoa": "dex",
-          "goddess_of_justice": "mana_flask"
+          "tattoo_ngamahu": "fire_res",
+          "tattoo_tasalio": "cold_res",
+          "tattoo_tawhoa": "light_res",
+          "goddess_of_justice": "life_flask"
         },
         "asc_choices": {
           "threads_of_chaos_element": "light",
@@ -11669,11 +11705,11 @@
       "sim_summary": {
         "legal": true,
         "violations": [],
-        "objective": 15.468453448753456,
-        "pob_ehp_est": 15847.216352325668,
-        "boss_dps": 8943790.320595697,
-        "clear_dps": 940609.8068491898,
-        "expedition_dps": 3830400.5327165234,
+        "objective": 15.52514046966119,
+        "pob_ehp_est": 15468.210238578418,
+        "boss_dps": 9927408.462046567,
+        "clear_dps": 1057939.7806756315,
+        "expedition_dps": 4176360.1061037984,
         "boss_mana_ok": true,
         "boss_life_ok": true,
         "clear_mana_ok": true,
@@ -11689,32 +11725,30 @@
           "fire": 75.0,
           "cold": 75.0,
           "light": 75.0,
-          "chaos": 85.0
+          "chaos": 82.0
         },
         "ws2_res": {
           "fire": 75.0,
           "cold": 75.0,
           "light": 75.0,
-          "chaos": 85.0
+          "chaos": 82.0
         },
-        "fun_score": 166.13375270357483,
-        "fun_criteria_met": 7,
-        "flashy_score": 32.333333333333336,
+        "fun_score": 148.98291454106499,
+        "fun_criteria_met": 6,
+        "flashy_score": 29.333333333333332,
         "flashy_effects": [
           "grasp_of_darkness",
           "herald_ash",
           "herald_thunder",
-          "impaling_blade",
-          "shade_swarm_5plus",
-          "volatile_shades"
+          "shade_swarm_5plus"
         ]
       },
       "optimality_audit": {
         "stage_name": "Late",
-        "baseline_score": 15.468453448753456,
-        "checked_passive_1for1": 2434,
-        "checked_support_1swap": 369,
-        "checked_support_2swap": 13653,
+        "baseline_score": 15.52514046966119,
+        "checked_passive_1for1": 1729,
+        "checked_support_1swap": 350,
+        "checked_support_2swap": 12393,
         "checked_discrete": 8,
         "improving_passive_swaps": [],
         "improving_support_swaps": [],
@@ -11727,16 +11761,9 @@
         "ws3_node_count": 0,
         "is_provably_local_optimum": true
       },
-      "search_metadata": {
-        "mode": "full",
-        "seed": 20261226,
-        "elapsed_s": 325.913,
-        "selected_armour_archetype": "ev_es",
-        "ws_point_cap": 24,
-        "respec_from_prev": 53
-      },
-      "pob_ehp_ws1": 12292.305341962525,
-      "pob_ehp_ws2": 12292.305341962525,
+      "search_metadata": {},
+      "pob_ehp_ws1": 12372.522635784551,
+      "pob_ehp_ws2": 12372.522635784551,
       "pob2_version": "0.26.0"
     },
     "10": {
@@ -11748,10 +11775,10 @@
         "ascendancy_id": "Monk3",
         "asc_nodes": [
           "1347",
-          "3781",
           "11771",
           "24475",
-          "47344",
+          "25885",
+          "31116",
           "50098",
           "52395",
           "59759"
@@ -11770,21 +11797,24 @@
           "4328",
           "4346",
           "4423",
+          "4519",
           "4552",
           "5186",
-          "5207",
+          "6695",
           "6800",
           "6891",
           "7054",
+          "7576",
           "8908",
           "9050",
           "10364",
+          "10382",
+          "11252",
           "11604",
           "13419",
           "13711",
           "13724",
           "14446",
-          "14715",
           "14725",
           "15975",
           "16387",
@@ -11794,8 +11824,6 @@
           "17367",
           "17668",
           "20024",
-          "20236",
-          "20429",
           "20677",
           "20782",
           "20820",
@@ -11803,25 +11831,27 @@
           "22613",
           "24165",
           "25070",
+          "25361",
           "25557",
           "25809",
           "25971",
+          "26034",
           "26885",
           "27910",
-          "28797",
           "29306",
           "29408",
+          "29875",
           "29959",
           "30562",
           "30973",
           "31765",
-          "31840",
           "31888",
           "32399",
           "32438",
-          "32545",
           "32671",
+          "32683",
           "32903",
+          "33866",
           "34168",
           "34233",
           "34300",
@@ -11832,8 +11862,12 @@
           "36931",
           "37250",
           "37691",
+          "37787",
           "38541",
+          "38545",
           "38676",
+          "39911",
+          "40068",
           "40166",
           "42339",
           "42379",
@@ -11841,7 +11875,6 @@
           "42750",
           "42857",
           "44223",
-          "44420",
           "44628",
           "47009",
           "47055",
@@ -11853,12 +11886,12 @@
           "51741",
           "52191",
           "52215",
+          "52971",
           "53938",
           "54058",
           "54883",
           "55088",
           "55149",
-          "55829",
           "56045",
           "56265",
           "56366",
@@ -11871,31 +11904,20 @@
           "60362",
           "60974",
           "61196",
-          "61601",
-          "62984",
-          "63084"
+          "62984"
         ],
-        "ws1_nodes": [
-          "11252",
-          "21142",
-          "25361",
-          "39911"
-        ],
-        "ws2_nodes": [
-          "19359",
-          "35095",
-          "41886",
-          "52245"
-        ],
+        "ws1_nodes": [],
+        "ws2_nodes": [],
         "ws3_nodes": [],
         "travel_map": {
-          "722": "dex",
+          "722": "str",
           "3463": "str",
-          "4059": "dex",
+          "4059": "str",
           "4328": "str",
-          "11604": "dex",
+          "10382": "str",
+          "11604": "str",
           "14446": "str",
-          "16387": "dex",
+          "16387": "str",
           "16705": "str",
           "17088": "dex",
           "24165": "str",
@@ -11903,61 +11925,59 @@
           "31765": "str",
           "42379": "dex",
           "47976": "str",
-          "51741": "int",
-          "56045": "dex",
-          "57821": "str",
-          "59538": "int",
-          "61196": "dex"
+          "51741": "dex",
+          "56045": "str",
+          "57821": "int",
+          "59538": "dex",
+          "61196": "str"
         },
         "disconnected_nodes": [],
-        "anoint_node": "29875",
+        "anoint_node": "50562",
         "jewels": {
           "22613": {
-            "family": "standard_rare",
+            "family": "heart_of_the_well",
             "socket_nid": "22613",
-            "base_type": "Ruby",
-            "mods": [
+            "prefixes": [
               {
-                "stat_key": "inc_attack",
-                "value": 11.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.75
+                "mod_key": "extra_chaos",
+                "value": 11.0
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
-                "affix_type": "suffix",
-                "roll_quality": 1.0
-              },
-              {
-                "stat_key": "inc_melee",
-                "value": 11.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.75
+                "mod_key": "extra_cold",
+                "value": 13.0
               }
             ],
-            "has_liquid_contempt_fracture": false,
+            "suffixes": [
+              {
+                "mod_key": "crit_damage_bonus",
+                "value": 10.0
+              },
+              {
+                "mod_key": "crit_chance",
+                "value": 7.0
+              }
+            ],
             "corrupt_implicit": null
           },
           "25809": {
             "family": "standard_rare",
             "socket_nid": "25809",
-            "base_type": "Ruby",
+            "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_attack",
+                "stat_key": "inc_dagger",
                 "value": 11.0,
                 "affix_type": "prefix",
-                "roll_quality": 0.75
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
                 "affix_type": "suffix",
-                "roll_quality": 1.0
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_melee",
+                "stat_key": "inc_chaos",
                 "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.75
@@ -11967,51 +11987,39 @@
             "corrupt_implicit": null
           },
           "32671": {
-            "family": "standard_rare",
+            "family": "against_the_darkness",
             "socket_nid": "32671",
-            "base_type": "Ruby",
             "mods": [
               {
-                "stat_key": "inc_attack",
-                "value": 11.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.75
+                "mod_key": "notable_extra_cold",
+                "value": 3.0
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
-                "affix_type": "suffix",
-                "roll_quality": 1.0
-              },
-              {
-                "stat_key": "inc_melee",
-                "value": 11.0,
-                "affix_type": "prefix",
-                "roll_quality": 0.75
+                "mod_key": "notable_extra_lightning",
+                "value": 3.0
               }
             ],
-            "has_liquid_contempt_fracture": false,
             "corrupt_implicit": null
           },
           "36130": {
             "family": "standard_rare",
             "socket_nid": "36130",
-            "base_type": "Ruby",
+            "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_attack",
+                "stat_key": "inc_dagger",
                 "value": 11.0,
                 "affix_type": "prefix",
-                "roll_quality": 0.75
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
                 "affix_type": "suffix",
-                "roll_quality": 1.0
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_melee",
+                "stat_key": "inc_chaos",
                 "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.75
@@ -12023,22 +12031,22 @@
           "42747": {
             "family": "standard_rare",
             "socket_nid": "42747",
-            "base_type": "Ruby",
+            "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_attack",
+                "stat_key": "inc_dagger",
                 "value": 11.0,
                 "affix_type": "prefix",
-                "roll_quality": 0.75
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
                 "affix_type": "suffix",
-                "roll_quality": 1.0
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_melee",
+                "stat_key": "inc_chaos",
                 "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.75
@@ -12050,22 +12058,22 @@
           "47055": {
             "family": "standard_rare",
             "socket_nid": "47055",
-            "base_type": "Ruby",
+            "base_type": "Sapphire",
             "mods": [
               {
-                "stat_key": "inc_attack",
+                "stat_key": "inc_dagger",
                 "value": 11.0,
                 "affix_type": "prefix",
-                "roll_quality": 0.75
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "rage_on_melee_hit",
-                "value": 1.0,
+                "stat_key": "inc_crit_dmg",
+                "value": 16.0,
                 "affix_type": "suffix",
-                "roll_quality": 1.0
+                "roll_quality": 0.6666666666666666
               },
               {
-                "stat_key": "inc_melee",
+                "stat_key": "inc_chaos",
                 "value": 11.0,
                 "affix_type": "prefix",
                 "roll_quality": 0.75
@@ -12079,8 +12087,8 @@
           "Weapon1": {
             "slot": "Weapon1",
             "rarity": "Rare",
-            "name": "Synthesized Honed Dagger",
-            "base_name": "Honed Dagger",
+            "name": "Synthesized Midnight Dirk",
+            "base_name": "Midnight Dirk",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
@@ -12184,11 +12192,11 @@
             ],
             "unique_lines": [],
             "augments": [
-              "Saqawal's Rune of the Sky"
+              "Greater Rune of Alacrity (Weapon)"
             ],
             "computed_local": {
-              "phys_min": 26.4,
-              "phys_max": 61.2,
+              "phys_min": 19.2,
+              "phys_max": 58.8,
               "cold_min": 65.0,
               "cold_max": 100.0,
               "fire_min": 97.0,
@@ -12197,24 +12205,22 @@
               "light_max": 262.0,
               "chaos_min": 0.0,
               "chaos_max": 0.0,
-              "aps": 2.356,
-              "crit_chance": 22.95,
-              "pdps": 103.2,
-              "edps": 803.4,
+              "aps": 2.232,
+              "crit_chance": 26.01,
+              "pdps": 87.0,
+              "edps": 761.1,
               "cdps": 0.0,
-              "total_dps": 906.6
+              "total_dps": 848.2
             },
             "computed_global": {
               "melee_gem_lv": 3.0,
-              "extra_fire_all": 5.0,
-              "extra_cold_all": 5.0,
-              "extra_light_all": 5.0
+              "inc_skill_speed": 8.0
             },
-            "req_lv": 72,
+            "req_lv": 74,
             "req_str": 0,
-            "req_dex": 88,
-            "req_int": 67,
-            "anoint_node": "29875",
+            "req_dex": 92,
+            "req_int": 72,
+            "anoint_node": "50562",
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
@@ -12229,270 +12235,155 @@
           "Offhand1": {
             "slot": "Offhand1",
             "rarity": "Rare",
-            "name": "Synthesized Honed Dagger",
-            "base_name": "Honed Dagger",
+            "name": "Synthesized Desert Buckler",
+            "base_name": "Desert Buckler",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
               {
-                "table": "Daggers",
-                "mod_name": "Carbonising",
-                "gen": "P",
-                "level": 81,
-                "families": [
-                  "FireDamage"
-                ],
-                "values": [
-                  97.0,
-                  148.0
-                ],
-                "text": "Adds 97 to 148 Fire Damage",
-                "affix_tier": 1,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Daggers",
-                "mod_name": "Vapourising",
-                "gen": "P",
-                "level": 81,
-                "families": [
-                  "LightningDamage"
-                ],
-                "values": [
-                  9.0,
-                  226.0
-                ],
-                "text": "Adds 9 to 226 Lightning Damage",
-                "affix_tier": 1,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Daggers",
-                "mod_name": "Entombing",
+                "table": "Bucklers_dex",
+                "mod_name": "Lissome",
                 "gen": "P",
                 "level": 75,
                 "families": [
-                  "ColdDamage"
+                  "LocalEvasionRating"
                 ],
                 "values": [
-                  65.0,
-                  100.0
+                  254.0
                 ],
-                "text": "Adds 65 to 100 Cold Damage",
+                "text": "+254 to Evasion Rating",
+                "affix_tier": 1,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Bucklers_dex",
+                "mod_name": "Illusion's",
+                "gen": "P",
+                "level": 75,
+                "families": [
+                  "LocalEvasionRatingIncreasePercent"
+                ],
+                "values": [
+                  107.0
+                ],
+                "text": "107% increased Evasion Rating",
+                "affix_tier": 1,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Bucklers_dex",
+                "mod_name": "of Exile",
+                "gen": "S",
+                "level": 68,
+                "families": [
+                  "ChaosResistance"
+                ],
+                "values": [
+                  22.0
+                ],
+                "text": "+22% to Chaos Resistance",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
               },
               {
-                "table": "Daggers",
-                "mod_name": "of Ruin",
-                "gen": "S",
-                "level": 59,
+                "table": "Bucklers_dex",
+                "mod_name": "Dragonfly's",
+                "gen": "P",
+                "level": 63,
                 "families": [
-                  "CriticalStrikeChanceIncrease"
+                  "LocalEvasionAndStunThreshold"
                 ],
                 "values": [
-                  53.0
+                  36.0,
+                  86.0
                 ],
-                "text": "53% increased Critical Hit Chance",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Daggers",
-                "mod_name": "of Infamy",
-                "gen": "S",
-                "level": 60,
-                "families": [
-                  "IncreasedAttackSpeed"
-                ],
-                "values": [
-                  24.0
-                ],
-                "text": "24% increased Attack Speed",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Daggers",
-                "mod_name": "of Battle",
-                "gen": "S",
-                "level": 55,
-                "families": [
-                  "IncreaseSocketedGemLevel"
-                ],
-                "values": [],
-                "text": "+3 to Level of all Melee Skills",
+                "text": "36% increased Evasion Rating\n+86 to Stun Threshold",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
               }
             ],
             "unique_lines": [],
-            "augments": [
-              "Fenumus' Rune of Agony"
-            ],
+            "augments": [],
             "computed_local": {
-              "phys_min": 26.4,
-              "phys_max": 61.2,
-              "cold_min": 65.0,
-              "cold_max": 100.0,
-              "fire_min": 97.0,
-              "fire_max": 148.0,
-              "light_min": 10.0,
-              "light_max": 262.0,
-              "chaos_min": 0.0,
-              "chaos_max": 0.0,
-              "aps": 2.356,
-              "crit_chance": 22.95,
-              "pdps": 103.2,
-              "edps": 803.4,
-              "cdps": 0.0,
-              "total_dps": 906.6
+              "armour": 0.0,
+              "evasion": 1407.6,
+              "es": 0.0,
+              "block": 20.0,
+              "ms_pen": 0.0
             },
             "computed_global": {
-              "melee_gem_lv": 3.0,
-              "extra_chaos_all": 13.0
+              "chaos_res": 22.0,
+              "stun_threshold_flat": 86.0
             },
-            "req_lv": 72,
+            "req_lv": 80,
             "req_str": 0,
-            "req_dex": 88,
-            "req_int": 67,
-            "anoint_node": "29875",
+            "req_dex": 115,
+            "req_int": 0,
+            "anoint_node": "50562",
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
             "notes": "",
             "corrupted": true,
             "corrupted_implicit_lines": [
-              "Adds 1 to 36 Lightning Damage"
+              "20% increased Evasion Rating"
             ],
             "is_corrupted": true,
             "is_sanctified": false
           },
           "BodyArmour1": {
             "slot": "BodyArmour1",
-            "rarity": "Rare",
-            "name": "Late Assassin Garb",
-            "base_name": "Assassin Garb",
+            "rarity": "Unique",
+            "name": "The Coming Calamity",
+            "base_name": "Heroic Armour",
             "ilvl": 82,
             "quality": 20,
-            "affixes": [
-              {
-                "table": "Body_Armours_dex_int",
-                "mod_name": "Minstrel's",
-                "gen": "P",
-                "level": 60,
-                "families": [
-                  "BaseLocalDefencesAndLife"
-                ],
-                "values": [
-                  36.0,
-                  38.0
-                ],
-                "text": "36% increased Evasion and Energy Shield\n+38 to maximum Life",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Body_Armours_dex_int",
-                "mod_name": "Illusory",
-                "gen": "P",
-                "level": 65,
-                "families": [
-                  "DefencesPercent"
-                ],
-                "values": [
-                  97.0
-                ],
-                "text": "97% increased Evasion and Energy Shield",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Body_Armours_dex_int",
-                "mod_name": "of Magma",
-                "gen": "S",
-                "level": 71,
-                "families": [
-                  "FireResistance"
-                ],
-                "values": [
-                  38.0
-                ],
-                "text": "+38% to Fire Resistance",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Body_Armours_dex_int",
-                "mod_name": "of the Ice",
-                "gen": "S",
-                "level": 71,
-                "families": [
-                  "ColdResistance"
-                ],
-                "values": [
-                  38.0
-                ],
-                "text": "+38% to Cold Resistance",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Body_Armours_dex_int",
-                "mod_name": "of the Lightning",
-                "gen": "S",
-                "level": 71,
-                "families": [
-                  "LightningResistance"
-                ],
-                "values": [
-                  38.0
-                ],
-                "text": "+38% to Lightning Resistance",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              }
+            "affixes": [],
+            "unique_lines": [
+              "+38% to all Elemental Resistances",
+              "Herald Skills deal 90% increased Damage",
+              "Enemies in your Presence have no Elemental Resistances"
             ],
-            "unique_lines": [],
-            "augments": [
-              "Rabbit Idol (Body Armour)",
-              "Soul Core of Tacati"
-            ],
+            "augments": [],
             "computed_local": {
-              "armour": 0.0,
-              "evasion": 796.9,
-              "es": 243.3,
+              "armour": 308.4,
+              "evasion": 280.8,
+              "es": 0.0,
               "block": 0.0,
-              "ms_pen": -3.0
+              "ms_pen": -4.0
             },
             "computed_global": {
-              "flat_life": 38.0,
+              "granted_skill_herald_of_ash": 14.0,
+              "granted_skill_herald_of_ice": 14.0,
+              "granted_skill_herald_of_thunder": 14.0,
               "fire_res": 38.0,
               "cold_res": 38.0,
               "light_res": 38.0,
-              "item_rarity": 12.0,
-              "chaos_res": 13.0
+              "_unique_price_div": 0.00829,
+              "_unique_base_price_div": 0.00829
             },
-            "req_lv": 73,
-            "req_str": 0,
-            "req_dex": 67,
-            "req_int": 67,
+            "req_lv": 61,
+            "req_str": 62,
+            "req_dex": 62,
+            "req_int": 0,
             "anoint_node": null,
             "anoint_name": null,
-            "implicit_lines_override": null,
-            "implicit_effects_override": null,
-            "notes": "",
+            "implicit_lines_override": [
+              "Grants Skill: Level 14 Herald of Ash",
+              "Grants Skill: Level 14 Herald of Ice",
+              "Grants Skill: Level 14 Herald of Thunder",
+              "Banner Skills have 18% increased Aura Magnitudes"
+            ],
+            "implicit_effects_override": {
+              "granted_skill_herald_of_ash": 14.0,
+              "granted_skill_herald_of_ice": 14.0,
+              "granted_skill_herald_of_thunder": 14.0
+            },
+            "notes": "The Coming Calamity (chase, roll_cap=0.80)",
             "corrupted": false,
             "corrupted_implicit_lines": [],
             "is_corrupted": false,
@@ -12501,40 +12392,58 @@
           "Helm1": {
             "slot": "Helm1",
             "rarity": "Rare",
-            "name": "Synthesized Grinning Mask",
+            "name": "Chase Grinning Mask",
             "base_name": "Grinning Mask",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
               {
                 "table": "Helmets_dex_int",
-                "mod_name": "Hoarder's",
+                "mod_name": "Maestro's",
                 "gen": "P",
-                "level": 47,
+                "level": 78,
                 "families": [
-                  "ItemFoundRarityIncreasePrefix"
+                  "LocalIncreasedEvasionAndEnergyShieldAndLife"
                 ],
                 "values": [
-                  18.0
+                  41.0,
+                  47.0
                 ],
-                "text": "18% increased Rarity of Items found",
+                "text": "41% increased Evasion and Energy Shield\n+47 to maximum Life",
                 "affix_tier": 1,
                 "is_desecrated": false,
                 "is_essence": false
               },
               {
                 "table": "Helmets_dex_int",
-                "mod_name": "of Archaeology",
-                "gen": "S",
-                "level": 40,
+                "mod_name": "Illusory",
+                "gen": "P",
+                "level": 65,
                 "families": [
-                  "ItemFoundRarityIncrease"
+                  "LocalEvasionAndEnergyShield"
                 ],
                 "values": [
-                  17.0
+                  98.0
                 ],
-                "text": "17% increased Rarity of Items found",
+                "text": "98% increased Evasion and Energy Shield",
                 "affix_tier": 1,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Helmets_dex_int",
+                "mod_name": "Cherub's",
+                "gen": "P",
+                "level": 46,
+                "families": [
+                  "LocalBaseEvasionRatingAndEnergyShield"
+                ],
+                "values": [
+                  74.0,
+                  24.0
+                ],
+                "text": "+74 to Evasion Rating\n+24 to maximum Energy Shield",
+                "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
               },
@@ -12572,33 +12481,16 @@
               },
               {
                 "table": "Helmets_dex_int",
-                "mod_name": "Unreal",
-                "gen": "P",
-                "level": 60,
+                "mod_name": "of the Jaguar",
+                "gen": "S",
+                "level": 66,
                 "families": [
-                  "LocalEvasionAndEnergyShield"
+                  "Dexterity"
                 ],
                 "values": [
-                  88.0
+                  29.0
                 ],
-                "text": "88% increased Evasion and Energy Shield",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Helmets_dex_int",
-                "mod_name": "Cherub's",
-                "gen": "P",
-                "level": 46,
-                "families": [
-                  "LocalBaseEvasionRatingAndEnergyShield"
-                ],
-                "values": [
-                  74.0,
-                  24.0
-                ],
-                "text": "+74 to Evasion Rating\n+24 to maximum Energy Shield",
+                "text": "+29 to Dexterity",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -12610,21 +12502,21 @@
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 588.8,
-              "es": 182.7,
+              "evasion": 748.5,
+              "es": 232.3,
               "block": 0.0,
               "ms_pen": 0.0
             },
             "computed_global": {
-              "item_rarity": 45.0,
+              "flat_life": 57.0,
               "inc_crit": 38.0,
               "int": 37.0,
+              "dex": 34.0,
               "flat_acc": 30.0,
               "global_flat_acc": 30.0,
-              "flat_life": 10.0,
               "flat_mana": 10.0,
+              "item_rarity": 10.0,
               "str": 5.0,
-              "dex": 5.0,
               "fire_res": 5.0,
               "cold_res": 5.0,
               "light_res": 5.0,
@@ -12634,7 +12526,7 @@
             "req_str": 0,
             "req_dex": 63,
             "req_int": 63,
-            "anoint_node": "29875",
+            "anoint_node": null,
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
@@ -12647,34 +12539,18 @@
           "Gloves1": {
             "slot": "Gloves1",
             "rarity": "Rare",
-            "name": "Synthesized Sirenscale Gloves",
-            "base_name": "Sirenscale Gloves",
+            "name": "Chase Secured Wraps",
+            "base_name": "Secured Wraps",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
               {
-                "table": "Gloves_int",
-                "mod_name": "of Ruin",
-                "gen": "S",
-                "level": 58,
-                "families": [
-                  "CriticalStrikeChance"
-                ],
-                "values": [
-                  33.0
-                ],
-                "text": "33% increased Critical Hit Chance",
-                "affix_tier": 1,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Gloves_int",
+                "table": "Gloves_dex_int",
                 "mod_name": "of Dueling",
                 "gen": "S",
                 "level": 41,
                 "families": [
-                  "GlobalIncreaseMeleeSkillGemLevel"
+                  "IncreaseSocketedGemLevel"
                 ],
                 "values": [],
                 "text": "+2 to Level of all Melee Skills",
@@ -12683,7 +12559,57 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_int",
+                "table": "Gloves_dex_int",
+                "mod_name": "Electrocuting",
+                "gen": "P",
+                "level": 75,
+                "families": [
+                  "LightningDamage"
+                ],
+                "values": [
+                  3.0,
+                  68.0
+                ],
+                "text": "Adds 3 to 68 Lightning damage to Attacks",
+                "affix_tier": 1,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Gloves_dex_int",
+                "mod_name": "Minstrel's",
+                "gen": "P",
+                "level": 60,
+                "families": [
+                  "BaseLocalDefencesAndLife"
+                ],
+                "values": [
+                  36.0,
+                  39.0
+                ],
+                "text": "36% increased Evasion and Energy Shield\n+39 to maximum Life",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Gloves_dex_int",
+                "mod_name": "Unreal",
+                "gen": "P",
+                "level": 60,
+                "families": [
+                  "DefencesPercent"
+                ],
+                "values": [
+                  88.0
+                ],
+                "text": "88% increased Evasion and Energy Shield",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Gloves_dex_int",
                 "mod_name": "of Mastery",
                 "gen": "S",
                 "level": 37,
@@ -12699,52 +12625,17 @@
                 "is_essence": false
               },
               {
-                "table": "Gloves_int",
-                "mod_name": "Discharging",
-                "gen": "P",
-                "level": 65,
+                "table": "Gloves_dex_int",
+                "mod_name": "of Calamity",
+                "gen": "S",
+                "level": 44,
                 "families": [
-                  "LightningDamage"
+                  "CriticalStrikeChanceIncrease"
                 ],
                 "values": [
-                  2.0,
-                  56.0
+                  28.0
                 ],
-                "text": "Adds 2 to 56 Lightning damage to Attacks",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Gloves_int",
-                "mod_name": "Blasting",
-                "gen": "P",
-                "level": 65,
-                "families": [
-                  "FireDamage"
-                ],
-                "values": [
-                  23.0,
-                  35.0
-                ],
-                "text": "Adds 23 to 35 Fire damage to Attacks",
-                "affix_tier": 2,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Gloves_int",
-                "mod_name": "Polar",
-                "gen": "P",
-                "level": 65,
-                "families": [
-                  "ColdDamage"
-                ],
-                "values": [
-                  19.0,
-                  29.0
-                ],
-                "text": "Adds 19 to 29 Cold damage to Attacks",
+                "text": "28% increased Critical Hit Chance",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -12752,41 +12643,35 @@
             ],
             "unique_lines": [],
             "augments": [
-              "Perfect Body Rune (Armour)"
+              "Idol of Sirrius"
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 0.0,
-              "es": 64.8,
+              "evasion": 252.7,
+              "es": 78.0,
               "block": 0.0,
               "ms_pen": 0.0
             },
             "computed_global": {
-              "inc_crit": 33.0,
-              "melee_gem_lv": 3.0,
-              "inc_as": 12.0,
-              "glob_light_min": 2.0,
-              "glob_light_max": 56.0,
-              "glob_fire_min": 23.0,
-              "glob_fire_max": 35.0,
-              "glob_cold_min": 19.0,
-              "glob_cold_max": 29.0,
-              "flat_life": 90.0
+              "melee_gem_lv": 2.0,
+              "glob_light_min": 3.0,
+              "glob_light_max": 68.0,
+              "flat_life": 39.0,
+              "inc_as": 20.0,
+              "inc_crit": 28.0
             },
             "req_lv": 80,
             "req_str": 0,
-            "req_dex": 0,
-            "req_int": 101,
-            "anoint_node": "29875",
+            "req_dex": 55,
+            "req_int": 55,
+            "anoint_node": null,
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
             "notes": "",
-            "corrupted": true,
-            "corrupted_implicit_lines": [
-              "+1 to Level of all Melee Skills"
-            ],
-            "is_corrupted": true,
+            "corrupted": false,
+            "corrupted_implicit_lines": [],
+            "is_corrupted": false,
             "is_sanctified": false
           },
           "Boots1": {
@@ -12895,18 +12780,18 @@
             ],
             "unique_lines": [],
             "augments": [
-              "Perfect Storm Rune"
+              "Farrul's Rune of the Chase (Boots)"
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 470.4,
-              "es": 147.3,
+              "evasion": 518.0,
+              "es": 162.2,
               "block": 0.0,
               "ms_pen": 0.0
             },
             "computed_global": {
-              "inc_ms": 35.0,
-              "light_res": 61.0,
+              "inc_ms": 40.0,
+              "light_res": 39.0,
               "fire_res": 39.0,
               "cold_res": 39.0
             },
@@ -12919,46 +12804,48 @@
             "implicit_lines_override": null,
             "implicit_effects_override": null,
             "notes": "",
-            "corrupted": false,
-            "corrupted_implicit_lines": [],
-            "is_corrupted": false,
+            "corrupted": true,
+            "corrupted_implicit_lines": [
+              "20% increased Evasion and Energy Shield"
+            ],
+            "is_corrupted": true,
             "is_sanctified": false
           },
           "Amulet1": {
             "slot": "Amulet1",
             "rarity": "Rare",
-            "name": "Late Gold Amulet",
+            "name": "Chase Gold Amulet",
             "base_name": "Gold Amulet",
             "ilvl": 82,
             "quality": 20,
             "affixes": [
               {
                 "table": "Amulets",
-                "mod_name": "of Dueling",
+                "mod_name": "of Battle",
                 "gen": "S",
-                "level": 41,
+                "level": 75,
                 "families": [
                   "IncreaseSocketedGemLevel"
                 ],
                 "values": [],
-                "text": "+2 to Level of all Melee Skills",
-                "affix_tier": 2,
+                "text": "+3 to Level of all Melee Skills",
+                "affix_tier": 1,
                 "is_desecrated": false,
                 "is_essence": false
               },
               {
                 "table": "Amulets",
-                "mod_name": "Marchioness'",
+                "mod_name": "Countess'",
                 "gen": "P",
-                "level": 46,
+                "level": 54,
                 "families": [
                   "BaseSpirit"
                 ],
                 "values": [
-                  45.0
+                  49.0
                 ],
-                "text": "+45 to Spirit",
-                "affix_tier": 2,
+                "text": "+49 to Spirit",
+                "affix_tier": 1,
                 "is_desecrated": false,
                 "is_essence": false
               },
@@ -12971,9 +12858,25 @@
                   "IncreasedLife"
                 ],
                 "values": [
-                  133.0
+                  134.0
                 ],
-                "text": "+133 to maximum Life",
+                "text": "+134 to maximum Life",
+                "affix_tier": 2,
+                "is_desecrated": false,
+                "is_essence": false
+              },
+              {
+                "table": "Amulets",
+                "mod_name": "Indomitable",
+                "gen": "P",
+                "level": 65,
+                "families": [
+                  "EnergyShieldPercent"
+                ],
+                "values": [
+                  42.0
+                ],
+                "text": "42% increased maximum Energy Shield",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -12987,9 +12890,9 @@
                   "CriticalStrikeChanceIncrease"
                 ],
                 "values": [
-                  32.0
+                  33.0
                 ],
-                "text": "32% increased Critical Hit Chance",
+                "text": "33% increased Critical Hit Chance",
                 "affix_tier": 2,
                 "is_desecrated": false,
                 "is_essence": false
@@ -13016,10 +12919,11 @@
             "computed_local": {},
             "computed_global": {
               "item_rarity": 16.0,
-              "melee_gem_lv": 2.0,
-              "spirit": 45.0,
-              "flat_life": 133.0,
-              "inc_crit": 32.0,
+              "melee_gem_lv": 3.0,
+              "spirit": 49.0,
+              "flat_life": 134.0,
+              "inc_es": 42.0,
+              "inc_crit": 33.0,
               "str": 21.0,
               "dex": 21.0,
               "int": 21.0
@@ -13028,8 +12932,8 @@
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0,
-            "anoint_node": "29875",
-            "anoint_name": "Fortified Flask",
+            "anoint_node": "50562",
+            "anoint_name": "Barbaric Strength",
             "implicit_lines_override": null,
             "implicit_effects_override": null,
             "notes": "",
@@ -13041,32 +12945,30 @@
           "Ring1": {
             "slot": "Ring1",
             "rarity": "Unique",
-            "name": "Ventor's Gamble",
+            "name": "Andvarius",
             "base_name": "Gold Ring",
             "ilvl": 82,
             "quality": 0,
             "affixes": [],
             "unique_lines": [
-              "+64 to maximum Life",
-              "+16 to Spirit",
-              "+24% to Fire Resistance",
-              "+24% to Cold Resistance",
-              "+24% to Lightning Resistance",
-              "15% increased Rarity of Items found"
+              "66% increased Rarity of Items found",
+              "+10 to Dexterity",
+              "-20% to all Elemental Resistances"
             ],
             "augments": [],
             "computed_local": {},
             "computed_global": {
-              "item_rarity": 28.0,
-              "flat_life": 64.0,
-              "spirit": 16.0,
-              "fire_res": 24.0,
-              "cold_res": 24.0,
-              "light_res": 24.0,
-              "_unique_price_div": 25.0,
-              "_unique_base_price_div": 25.0
+              "item_rarity": 79.0,
+              "dex": 10.0,
+              "fire_res": -20.0,
+              "cold_res": -20.0,
+              "light_res": -20.0,
+              "inc_generic_dmg": 27.0,
+              "_unique_price_div": 1.6302,
+              "_unique_base_price_div": 0.1302,
+              "_unique_price_includes_corrupt": 1.0
             },
-            "req_lv": 64,
+            "req_lv": 40,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0,
@@ -13078,10 +12980,12 @@
             "implicit_effects_override": {
               "item_rarity": 13.0
             },
-            "notes": "Ventor's Gamble (ventors_gamble_chase)",
-            "corrupted": false,
-            "corrupted_implicit_lines": [],
-            "is_corrupted": false,
+            "notes": "Andvarius (chase, roll_cap=0.80) [corrupted implicit: 27% increased Damage]",
+            "corrupted": true,
+            "corrupted_implicit_lines": [
+              "27% increased Damage"
+            ],
+            "is_corrupted": true,
             "is_sanctified": false
           },
           "Ring2": {
@@ -13090,18 +12994,19 @@
             "name": "Original Sin",
             "base_name": "Amethyst Ring",
             "ilvl": 82,
-            "quality": 20,
+            "quality": 0,
             "affixes": [],
             "unique_lines": [
-              "+20% to Chaos Resistance",
+              "+21% to Chaos Resistance",
               "100% of Elemental Damage Converted to Chaos Damage",
               "Chaos Resistance of Enemies in your Presence is 0"
             ],
             "augments": [],
             "computed_local": {},
             "computed_global": {
-              "chaos_res": 31.0,
-              "ele_to_chaos_100": 1.0
+              "chaos_res": 32.0,
+              "_unique_price_div": 0.3906,
+              "_unique_base_price_div": 0.3906
             },
             "req_lv": 20,
             "req_str": 0,
@@ -13109,9 +13014,13 @@
             "req_int": 0,
             "anoint_node": null,
             "anoint_name": null,
-            "implicit_lines_override": null,
-            "implicit_effects_override": null,
-            "notes": "Priority-1 Original_Sin.txt (1.0.0): 100% Ele->Chaos conversion + 0 enemy Chaos Res in Presence",
+            "implicit_lines_override": [
+              "+11% to Chaos Resistance"
+            ],
+            "implicit_effects_override": {
+              "chaos_res": 11.0
+            },
+            "notes": "Original Sin (chase, roll_cap=0.80)",
             "corrupted": false,
             "corrupted_implicit_lines": [],
             "is_corrupted": false,
@@ -13129,7 +13038,7 @@
               "Has 2 Charm Slots",
               "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
               "105% increased Critical Hit Chance",
-              "+2800 to Evasion Rating",
+              "42% increased Skill Speed",
               "+63% to all Elemental Resistances"
             ],
             "augments": [],
@@ -13137,7 +13046,7 @@
             "computed_global": {
               "instant_flask_recovery_pct": 20.0,
               "inc_crit": 105.0,
-              "global_flat_ev": 2800.0,
+              "inc_skill_speed": 42.0,
               "fire_res": 63.0,
               "cold_res": 63.0,
               "light_res": 63.0,
@@ -13153,7 +13062,7 @@
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
-            "notes": "PoE2 1.0 Mageblood (Diamond, Diamond, Jade, Bismuth; 1 duplicate(s) -> 1.40x effect).",
+            "notes": "PoE2 1.0 Mageblood (Diamond, Diamond, Silver, Bismuth; 1 duplicate(s) -> 1.40x effect).",
             "corrupted": false,
             "corrupted_implicit_lines": [],
             "is_corrupted": false,
@@ -13194,47 +13103,20 @@
           "ManaFlask1": {
             "slot": "ManaFlask1",
             "rarity": "Magic",
-            "name": "Synthesized Ultimate Mana Flask",
+            "name": "Abundant Ultimate Mana Flask of the Sylvan",
             "base_name": "Ultimate Mana Flask",
             "ilvl": 82,
             "quality": 20,
-            "affixes": [
-              {
-                "table": "Mana_Flasks",
-                "mod_name": "FlaskExtraManaCostsLife5_",
-                "gen": "P",
-                "level": 81,
-                "families": [
-                  "FlaskExtraManaCostsLife"
-                ],
-                "values": [],
-                "text": "96% increased Mana Recovered\nRemoves 15% of Mana Recovered from Life when used",
-                "affix_tier": 1,
-                "is_desecrated": false,
-                "is_essence": false
-              },
-              {
-                "table": "Mana_Flasks",
-                "mod_name": "FlaskChargesAddedIncreasePercent6",
-                "gen": "S",
-                "level": 82,
-                "families": [
-                  "FlaskIncreasedChargesAdded"
-                ],
-                "values": [],
-                "text": "66% increased Charges gained",
-                "affix_tier": 1,
-                "is_desecrated": false,
-                "is_essence": false
-              }
+            "affixes": [],
+            "unique_lines": [
+              "60% increased Amount Recovered",
+              "Gains 0.25 Charges per Second"
             ],
-            "unique_lines": [],
             "augments": [],
             "computed_local": {},
             "computed_global": {
-              "flask_mana_rec_inc": 96.0,
-              "flask_removes_mana_as_life_pct": 15.0,
-              "flask_charges_gained_inc": 66.0
+              "flask_inc_amount_pct": 60.0,
+              "flask_charges_per_second": 0.25
             },
             "req_lv": 60,
             "req_str": 0,
@@ -13244,7 +13126,7 @@
             "anoint_name": null,
             "implicit_lines_override": null,
             "implicit_effects_override": null,
-            "notes": "",
+            "notes": "Stage-legal Mana Flask (Ultimate Mana Flask, req Lv 60)",
             "corrupted": false,
             "corrupted_implicit_lines": [],
             "is_corrupted": false,
@@ -13252,27 +13134,35 @@
           },
           "Charm1": {
             "slot": "Charm1",
-            "rarity": "Normal",
-            "name": "Thawing Charm",
-            "base_name": "Thawing Charm",
+            "rarity": "Unique",
+            "name": "Valako's Roar",
+            "base_name": "Topaz Charm",
             "ilvl": 82,
             "quality": 0,
             "affixes": [],
-            "unique_lines": [],
+            "unique_lines": [
+              "38% increased Charges gained",
+              "Grants a Frenzy Charge on use"
+            ],
             "augments": [],
             "computed_local": {},
             "computed_global": {
-              "charm_used_when_frozen": 1.0
+              "charm_used_when_lightning_hit": 1.0,
+              "flask_charges_gained_inc": 38.0,
+              "_unique_price_div": 0.00246,
+              "_unique_base_price_div": 0.00246
             },
-            "req_lv": 12,
+            "req_lv": 5,
             "req_str": 0,
             "req_dex": 0,
             "req_int": 0,
             "anoint_node": null,
             "anoint_name": null,
-            "implicit_lines_override": null,
+            "implicit_lines_override": [
+              "Used when you take Lightning damage from a Hit"
+            ],
             "implicit_effects_override": null,
-            "notes": "Stage-legal utility Charm (Thawing Charm, req Lv 12)",
+            "notes": "Valako's Roar (chase, roll_cap=0.80)",
             "corrupted": false,
             "corrupted_implicit_lines": [],
             "is_corrupted": false,
@@ -13315,7 +13205,7 @@
               "Crescendo II",
               "Close Combat II",
               "Concentrated Area",
-              "Rigwald's Ferocity"
+              "Rage III"
             ],
             "gem_lv": 21,
             "quality": 20,
@@ -13328,16 +13218,17 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Blade of Night",
             "supports": [
               "Close Combat II",
-              "Magnified Area II",
               "Defy II",
-              "Rapid Attacks II",
-              "Cold Attunement"
+              "Elemental Armament II",
+              "Rage III",
+              "Magnified Area II"
             ],
             "gem_lv": 21,
             "quality": 20,
@@ -13350,16 +13241,37 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
+          },
+          {
+            "name": "Freezing Mark",
+            "supports": [
+              "Prolonged Duration I"
+            ],
+            "gem_lv": 20,
+            "quality": 20,
+            "weapon_sets": [
+              1,
+              2
+            ],
+            "role": "mark",
+            "enabled": true,
+            "is_ascendancy_granted": false,
+            "primed": false,
+            "channel_s": 0.0,
+            "distance_m": 1.0,
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Into the Breach",
             "supports": [
-              "Precision II",
-              "Remnant Potency",
+              "Precision I",
               "Abundant Remnants II",
-              "Harmonic Remnants I",
-              "Vitality I"
+              "Remnant Potency",
+              "Dialla's Desire",
+              "Harmonic Remnants I"
             ],
             "gem_lv": 20,
             "quality": 0,
@@ -13373,7 +13285,8 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "War Banner",
@@ -13393,14 +13306,12 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Attrition",
-            "supports": [
-              "Volatile Shades",
-              "Impaling Blade I"
-            ],
+            "supports": [],
             "gem_lv": 20,
             "quality": 20,
             "weapon_sets": [
@@ -13412,18 +13323,19 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
             "name": "Herald of Thunder",
             "supports": [
+              "Close Combat II",
               "Concentrated Area",
-              "Cold Attunement",
-              "Fire Attunement",
-              "Brutality II",
-              "Embitter"
+              "Elemental Armament II",
+              "Esh's Radiance",
+              "Esh's Prowess"
             ],
-            "gem_lv": 14,
+            "gem_lv": 16,
             "quality": 20,
             "weapon_sets": [
               1,
@@ -13435,34 +13347,41 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
           },
           {
-            "name": "Herald of Ash",
+            "name": "Herald of Ice",
+            "supports": [
+              "Close Combat II",
+              "Concentrated Area",
+              "Elemental Armament II"
+            ],
+            "gem_lv": 21,
+            "quality": 20,
+            "weapon_sets": [
+              1,
+              2
+            ],
+            "role": "herald",
+            "enabled": true,
+            "is_ascendancy_granted": false,
+            "primed": false,
+            "channel_s": 0.0,
+            "distance_m": 1.0,
+            "corrupted": false,
+            "alt_quality": false
+          },
+          {
+            "name": "Charge Regulation",
             "supports": [
               "Uhtred's Exodus"
             ],
-            "gem_lv": 13,
+            "gem_lv": 20,
             "quality": 20,
             "weapon_sets": [
               1,
               2
-            ],
-            "role": "herald",
-            "enabled": true,
-            "is_ascendancy_granted": false,
-            "primed": false,
-            "channel_s": 0.0,
-            "distance_m": 1.0,
-            "corrupted": false
-          },
-          {
-            "name": "Withering Presence",
-            "supports": [],
-            "gem_lv": 14,
-            "quality": 20,
-            "weapon_sets": [
-              1
             ],
             "role": "spirit",
             "enabled": true,
@@ -13470,22 +13389,55 @@
             "primed": false,
             "channel_s": 0.0,
             "distance_m": 1.0,
-            "corrupted": false
+            "corrupted": false,
+            "alt_quality": false
+          },
+          {
+            "name": "Herald of Ash",
+            "supports": [],
+            "gem_lv": 18,
+            "quality": 20,
+            "weapon_sets": [
+              1
+            ],
+            "role": "herald",
+            "enabled": true,
+            "is_ascendancy_granted": false,
+            "primed": false,
+            "channel_s": 0.0,
+            "distance_m": 1.0,
+            "corrupted": false,
+            "alt_quality": false
+          },
+          {
+            "name": "Void Illusion",
+            "supports": [],
+            "gem_lv": 20,
+            "quality": 0,
+            "weapon_sets": [
+              1,
+              2
+            ],
+            "role": "spirit",
+            "enabled": true,
+            "is_ascendancy_granted": true,
+            "primed": false,
+            "channel_s": 0.0,
+            "distance_m": 1.0,
+            "corrupted": false,
+            "alt_quality": false
           }
         ],
         "campaign_choices": {
           "clan_relic": "kabala",
-          "venom_draught": "clarity",
+          "venom_draught": "stone",
           "karui_lesson": "kaom",
-          "tattoo_ngamahu": "str",
-          "tattoo_tasalio": "int",
-          "tattoo_tawhoa": "dex",
+          "tattoo_ngamahu": "fire_res",
+          "tattoo_tasalio": "cold_res",
+          "tattoo_tawhoa": "light_res",
           "goddess_of_justice": "mana_flask"
         },
         "asc_choices": {
-          "threads_of_chaos_element": "light",
-          "Threads of Chaos (3781)": "Effect 63530",
-          "3781": 63530,
           "Lucid Dreaming (52395)": "Effect 664",
           "52395": 664
         }
@@ -13493,21 +13445,21 @@
       "sim_summary": {
         "legal": true,
         "violations": [],
-        "objective": 16.249849386857143,
-        "pob_ehp_est": 23541.68762051844,
-        "boss_dps": 22890144.699459422,
-        "clear_dps": 1585648.0657702382,
-        "expedition_dps": 7773155.09256637,
+        "objective": 15.816543809168772,
+        "pob_ehp_est": 24993.202899858024,
+        "boss_dps": 7915166.130187016,
+        "clear_dps": 1787434.7260696578,
+        "expedition_dps": 5748386.154866014,
         "boss_mana_ok": true,
         "boss_life_ok": true,
         "clear_mana_ok": true,
         "clear_life_ok": true,
         "self_drain_ok": true,
-        "spirit_ws1_used": 157.0,
-        "spirit_ws1_cap": 161.0,
-        "spirit_ws2_used": 157.0,
-        "spirit_ws2_cap": 161.0,
-        "skill_slots_used": 7,
+        "spirit_ws1_used": 141.0,
+        "spirit_ws1_cap": 149.0,
+        "spirit_ws2_used": 141.0,
+        "spirit_ws2_cap": 149.0,
+        "skill_slots_used": 9,
         "skill_slots_max": 9,
         "ws1_res": {
           "fire": 75.0,
@@ -13521,23 +13473,23 @@
           "light": 75.0,
           "chaos": 85.0
         },
-        "fun_score": 161.12544691683485,
+        "fun_score": 157.16552481077215,
         "fun_criteria_met": 7,
-        "flashy_score": 27.333333333333332,
+        "flashy_score": 28.0,
         "flashy_effects": [
           "grasp_of_darkness",
           "herald_ash",
+          "herald_ice",
           "herald_thunder",
-          "impaling_blade",
-          "volatile_shades"
+          "void_illusion"
         ]
       },
       "optimality_audit": {
         "stage_name": "Chase",
-        "baseline_score": 16.249849386857143,
-        "checked_passive_1for1": 2295,
-        "checked_support_1swap": 561,
-        "checked_support_2swap": 31569,
+        "baseline_score": 15.816543809168772,
+        "checked_passive_1for1": 2023,
+        "checked_support_1swap": 550,
+        "checked_support_2swap": 30826,
         "checked_discrete": 2,
         "improving_passive_swaps": [],
         "improving_support_swaps": [],
@@ -13553,13 +13505,13 @@
       "search_metadata": {
         "mode": "full",
         "seed": 20261226,
-        "elapsed_s": 373.238,
+        "elapsed_s": 366.579,
         "selected_armour_archetype": "ev_es",
         "ws_point_cap": 24,
-        "respec_from_prev": 12
+        "respec_from_prev": 24
       },
-      "pob_ehp_ws1": 18676.476368370375,
-      "pob_ehp_ws2": 18676.476368370375,
+      "pob_ehp_ws1": 19868.993541399275,
+      "pob_ehp_ws2": 19868.993541399275,
       "pob2_version": "0.26.0"
     }
   }
