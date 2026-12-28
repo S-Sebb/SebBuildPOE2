@@ -421,6 +421,7 @@ _CLEAR_KEY_WEIGHT: dict[str, float] = {
     "flask_charges_on_kill": 0.30,
     "flask_charges_on_kill_high_alert": 0.25,
     "mana_on_kill": 2.5,
+    "mana_on_kill_pct": 8.0,
     "es_on_kill": 2.5,
     "rage_on_kill": 2.0,
     "charge_on_kill": 1.8,
@@ -527,6 +528,7 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "max_light_res": 12.0,
     "max_chaos_res": 12.0,
     "mom_pct": 0.85,
+    "fortified_flask_mom_pct": 0.45,
     "spectral_ward": 25.0,
     "subterfuge_mask": 25.0,
     "iron_reflexes": 18.0,
@@ -627,6 +629,7 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "inc_life_regen_rate": 0.70,
     "inc_life_recovery_rate": 1.2,
     "mana_recovery_inc": 0.75,
+    "mana_recover_pct_on_power_charge_consume": 1.5,
     "es_recovery_inc": 0.75,
     "inc_life_leeched": 0.85,
     "more_life_leeched_pct": 1.1,
@@ -760,6 +763,7 @@ _ATTR_KEY_WEIGHT: dict[str, float] = {
 }
 
 _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
+    "fortified_flask_mom_pct": 0.45,
     "evasion_if_es_recharge_2s": 0.25,
     "evasion_if_hit_recently": 0.30,
     "evasion_if_not_hit_recently": 0.30,

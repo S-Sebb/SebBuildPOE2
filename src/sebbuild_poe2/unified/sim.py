@@ -11,8 +11,10 @@ ONE single engine shared by ALL builds across ALL 10 stages (Acts 1–6 campaign
 from __future__ import annotations
 
 import functools
+import inspect
 import itertools
 import math
+import unicodedata
 from collections import OrderedDict, defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -34,7 +36,7 @@ from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import unique_primitives as up
 from sebbuild_poe2.unified.specs import BuildSpec, StageSpec
 
-#: Exact 32 legacy bespoke uniques already hand-modeled in ``sim.py`` / ``uniques_engine.MODELED_BESPOKE_UNIQUES``.
+#: Exact 33 legacy bespoke uniques already hand-modeled in ``sim.py`` / ``uniques_engine.MODELED_BESPOKE_UNIQUES``.
 #: ``unique_primitives.py`` hooks MUST skip these so upsides/downsides are never double-counted.
 _LEGACY_SIM_HANDLED_UNIQUES: frozenset[str] = frozenset(
     {
@@ -44,6 +46,7 @@ _LEGACY_SIM_HANDLED_UNIQUES: frozenset[str] = frozenset(
         "Blood Price",
         "Cloak of Defiance",
         "Cloak of Flame",
+        "Constricting Command",
         "Darkness Enthroned",
         "Ghostwrithe",
         "Hand of Wisdom and Action",
@@ -59,6 +62,7 @@ _LEGACY_SIM_HANDLED_UNIQUES: frozenset[str] = frozenset(
         "Ming's Heart",
         "Morior Invictus",
         "Original Sin",
+        "Oro's Sacrifice",
         "Pillar of the Caged God",
         "Ryslatha's Coil",
         "Skin of the Loyal",
@@ -82,6 +86,8 @@ NODE_FRANTIC_FIGHTER = "59208"
 NODE_MASTERY_CONVICTION = "13437"
 NODE_MASTERY_MALICE = "8478"
 NODE_MASTERY_PINPOINT = "49122"
+NODE_MASTERY_RUIN = "32805"
+NODE_MASTERY_DETERMINATION = "46444"
 NODE_KARUI_ARTEFACTS = "49874"
 NODE_SUNDER_MY_ENEMIES = "63713"
 NODE_LEAD_THE_CRUSADE = "52121"
@@ -153,6 +159,8 @@ _ID_KEYS_RAW = (
     "phys_life_leech phys_mana_leech inc_life_leeched life_leech_speed_pct inc_life_regen_rate "
     "less_life_regen_rate_pct inc_life_recovery_rate life_recovery_inc inc_es_recovery_rate mana_recovery_inc "
     "cost_efficiency attack_cost_efficiency "
+    "mana_cost_converted_to_life mana_cost_inc life_cost_inc "
+    "fortified_flask_mom_pct celestial_concoction "
     "rage_on_hit rage_on_melee_hit max_rage spirit extra_skill_slots laviangas_base_mps ele_to_chaos_100 "
     "belmunds_bane_impales greentusk_parry_engage es_degen_pct_per_sec soul_tether "
     "crit_ignores_ele_res inevitable_attack_crits blood_price_pct boss_life_reserved_pct "
@@ -160,7 +168,7 @@ _ID_KEYS_RAW = (
     "flask_inc_amount_pct flask_charges_per_second flask_reduced_amount_pct flask_mana_rec_inc "
     "flask_life_rec_inc flask_charges_gained_inc flask_charges_used_red flask_no_consume_chance "
     "flask_duration_inc mana_flask_charges_per_s life_flask_charges_per_s instant_life_flask "
-    "mana_on_kill recover_life_on_kill "
+    "mana_on_kill mana_on_kill_pct recover_life_on_kill "
     "item_rarity life_regen_to_es life_flask_overflow mana_cost_to_life_corrupted "
     "max_frenzy_charges max_power_charges recoup_life_pct recoup_mana_pct "
     "spell_gem_lv fire_gem_lv cold_gem_lv lightning_gem_lv chaos_spell_gem_lv "
@@ -192,7 +200,8 @@ _ID_KEYS_RAW = (
     "fire_spell_gem_lv flammability_immune flammability_mag_inc flask_charge_on_kill_pct "
     "flask_max_charges_inc flask_recovery_rate_inc flat_phys_taken_from_attacks freeze_buildup_inc "
     "herald_gem_lv ignite_mag_inc ignore_armour_ms_pen life_on_block life_on_hit lightning_spell_gem_lv "
-    "maim_chance_pct mana_cost_to_life_pct mana_on_hit mark_gem_lv max_block_pct max_endurance_charges "
+    "maim_chance_pct mana_cost_to_life_pct mana_on_hit attack_mana_on_hit mark_gem_lv max_block_pct max_endurance_charges "
+    "mana_leech_speed_pct mana_flask_charges_gained "
     "meta_energy_gain_inc more_spell_dmg_pct move_speed_per_frenzy poison_chance_pct proj_speed_inc "
     "projectile_gem_lv reduced_bleed_dur_pct reduced_chill_dur_pct reduced_chill_effect_pct "
     "reduced_freeze_dur_pct reduced_ignite_dur_pct reduced_ignite_effect_pct reduced_poison_dur_pct "
@@ -200,6 +209,7 @@ _ID_KEYS_RAW = (
     "skill_ms_penalty_red_pct slam_gem_lv socketed_rune_effect_pct spell_crit_chance_inc "
     "spell_crit_dmg_bonus spell_mana_cost_to_life_pct spell_wither_chance_on_hit str_req_inc_pct "
     "stun_buildup_inc stun_recovery_inc stun_thresh_per_rage stun_threshold_flat stun_threshold_inc "
+    "surrounded_fewer_enemies "
     "unaffected_by_slows warcry_gem_lv warcry_speed_inc withered_mag_inc "
     "glob_phys_min glob_phys_max glob_fire_min glob_fire_max glob_cold_min glob_cold_max "
     "glob_light_min glob_light_max glob_chaos_min glob_chaos_max"
@@ -232,6 +242,11 @@ _ALIAS_KEYS_RAW = (
     "dmg_bypasses_es_pct:damage_bypasses_es_pct "
     "flask_charges_gained:flask_charges_gained_inc flask_duration:flask_duration_inc "
     "acc_inc:acc_pct flask_amount_recovered_inc:flask_inc_amount_pct "
+    "mana_regeneration:mana_regen_pct recover_mana_kill:mana_on_kill_pct "
+    "amount_mana_leeched:inc_mana_leeched mana_costs_converted_life:mana_cost_to_life_pct "
+    "mana_recovery_flask:flask_mana_rec_inc flask_mana_recovery:flask_mana_rec_inc "
+    "mana_flask_charge:mana_flask_charges_gained mana_flask_charges_gained_inc:mana_flask_charges_gained "
+    "flask_charge:flask_charges_gained_inc damage_recoup_mana:recoup_mana_pct "
     "inc_attack_dmg:inc_attack inc_bow_dmg:inc_bow inc_melee_dmg:inc_melee "
     "proj_dmg_inc:inc_proj skill_gem_lv:all_gem_lv"
 )
@@ -246,7 +261,7 @@ _IGN_KEYS_RAW = (
     "life_regen_overflow lose_all_power_charges_at_max lose_all_rage_at_max "
     "lunaris_ambush melee_strike_range_pct no_attr_requirements no_phys_dmg "
     "only_soul_cores phys_blood_loss_pct power_charge_remnant_chance_pct random_charge_on_max_rage_cd "
-    "soul_eater sulphur_consecrated_ground surrounded_fewer_enemies "
+    "soul_eater sulphur_consecrated_ground "
     "tailwind_on_stealth vaal_pact "
     "all_attrs_per_socket all_ele_res_per_socket chaos_res_per_socket "
     "global_def_pct_per_socket life_per_socket life_regen_per_socket "
@@ -260,12 +275,14 @@ GEAR_STAT_KEY_MAP: Mapping[str, str | None] = {
     **dict.fromkeys(_toks(_IGN_KEYS_RAW), None),
 }
 
-# Priority-1 PoE2 1.0 (`poe2db.tw` / GGPK) base flask recovery tables: (amount, duration_s, max_charges, charges_per_use)
+# Priority-1 PoE2 1.0 (GGPK `Data/Bases/flask.lua:140-327`) base flask tables: (amount, duration_s, max_charges, charges_per_use)
 _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
     "Lesser Mana Flask": (50.0, 2.0, 60.0, 10.0),
     "Medium Mana Flask": (70.0, 3.0, 65.0, 10.0),
-    "Greater Mana Flask": (90.0, 2.5, 75.0, 10.0),
+    "Greater Mana Flask": (90.0, 2.5, 70.0, 10.0),
+    "Grand Mana Flask": (110.0, 2.5, 75.0, 10.0),
     "Giant Mana Flask": (165.0, 3.5, 75.0, 10.0),
+    "Colossal Mana Flask": (165.0, 2.5, 75.0, 10.0),
     "Gargantuan Mana Flask": (185.0, 2.0, 75.0, 10.0),
     "Transcendent Mana Flask": (285.0, 3.5, 75.0, 10.0),
     "Ultimate Mana Flask": (310.0, 3.0, 75.0, 10.0),
@@ -273,12 +290,28 @@ _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
 _LIFE_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
     "Lesser Life Flask": (50.0, 3.0, 60.0, 10.0),
     "Medium Life Flask": (90.0, 5.0, 65.0, 10.0),
-    "Greater Life Flask": (150.0, 4.0, 75.0, 10.0),
+    "Greater Life Flask": (150.0, 4.0, 70.0, 10.0),
+    "Grand Life Flask": (260.0, 5.0, 75.0, 10.0),
     "Giant Life Flask": (340.0, 4.0, 75.0, 10.0),
+    "Colossal Life Flask": (450.0, 4.0, 75.0, 10.0),
     "Gargantuan Life Flask": (710.0, 5.0, 75.0, 10.0),
     "Transcendent Life Flask": (840.0, 4.0, 75.0, 10.0),
     "Ultimate Life Flask": (920.0, 3.0, 75.0, 10.0),
 }
+
+
+def _fold_ascii_lower(name: str) -> str:
+    return unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii").lower().strip()
+
+
+def _smooth_ms_cov(move_speed_pct: float) -> float:
+    """Smooth, strictly increasing MS coverage curve with tanh diminishing returns above +45%."""
+    ms = float(move_speed_pct)
+    raw = (0.85 + ms / 100.0) if ms <= 45.0 else (1.30 + 0.25 * math.tanh((ms - 45.0) / 45.0))
+    return max(0.45, raw)
+
+
+_LEDGER_HAS_LEECH_RATE_MULT: bool = "leech_rate_mult" in inspect.signature(sc.LeechSustainLedger.__init__).parameters
 
 __all__ = [
     "GEAR_STAT_KEY_MAP",
@@ -490,6 +523,26 @@ class ResolvedWeaponSetStats:
     equipped_prims: tuple[tuple[str, Mapping[str, Any]], ...] = ()
     granted_keystones: frozenset[str] = frozenset()
     can_use_bonded: bool = False
+    # v20e: Frenzy Charge / Sword / Dagger Priority-1 stat fields
+    max_frenzy_charges: int = 3
+    has_external_electrocute_source: bool = False
+    move_speed_per_frenzy: float = 0.0
+    parried_debuff_extra_s: float = 0.0
+    vampiric_strikes_cd_s: float = 0.0
+    ruin_extra_empowered: int = 0
+    greentusk_keeps_parried: bool = False
+    armour_to_ele_pct: float = 0.0
+    life_recoup_pct: float = 0.0
+    phys_dr_pct: float = 0.0
+    # v20h: mana sustain / leech speed / flask scaling / Karui Artefacts guard
+    mana_regen_inc_pct: float = 0.0
+    mana_flask_recovery_inc_pct: float = 0.0
+    mana_leech_speed_pct: float = 0.0
+    mana_flask_guard_amt: float = 0.0
+    # v20i: Surrounded threshold & boss activation (`Keywords.txt:2609`, PoB2 `CalcPerform.lua:725-727`).
+    surrounded_min_enemies: int = 5
+    surrounded_boss_active: bool = False
+    acc_inc_pct: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -552,6 +605,7 @@ class TimelineReport:
     mana_report: sc.SustainLedgerReport | None = None
     life_report: sc.SustainLedgerReport | None = None
     self_life_report: sc.SustainLedgerReport | None = None
+    mana_waived_while_surrounded: bool = False
 
 
 @dataclass
@@ -1053,10 +1107,6 @@ def _compute_flask_recovery_rates(
     def _fg(k: str) -> float:
         return ts.get(k, 0.0) + _gs.get(k, 0.0)
 
-    chg_gain_m = max(0.1, 1.0 + _fg("flask_charges_gained_inc") / 100.0)
-    use_chg_m = max(0.1, 1.0 - _fg("flask_charges_used_red") / 100.0) * max(
-        0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0
-    )
     dur_m = max(0.25, 1.0 + _fg("flask_duration_inc") / 100.0)
 
     mf = items.get("ManaFlask1")
@@ -1068,12 +1118,43 @@ def _compute_flask_recovery_rates(
             loc_m = max(
                 0.1, 1.0 + (mg.get("flask_inc_amount_pct", 0.0) - mg.get("flask_reduced_amount_pct", 0.0)) / 100.0
             )
-            glob_m = max(0.1, 1.0 + (float(crw.inc_mana_flask_recovery_pct) + _fg("flask_mana_rec_inc")) / 100.0)
+            glob_m = max(
+                0.1,
+                1.0
+                + (
+                    float(crw.inc_mana_flask_recovery_pct)
+                    + _fg("flask_mana_rec_inc")
+                    + mg.get("flask_mana_recovery", 0.0)
+                    + mg.get("flask_mana_rec_inc", 0.0)
+                )
+                / 100.0,
+            )
             amt_per_use = base_amt * qual_m * loc_m * glob_m * mana_rec_mult
-            eff_dur = max(0.5, base_dur * dur_m)
-            eff_use_chg = max(1.0, use_chg * use_chg_m)
-            passive_cps = (mg.get("flask_charges_per_second", 0.0) + _fg("mana_flask_charges_per_s")) * chg_gain_m
-            boss_uses = min(boss_dur_s / eff_dur, (max_chg + passive_cps * boss_dur_s) / eff_use_chg)
+            mf_rec_rate_m = max(
+                0.1, 1.0 + (_fg("flask_recovery_rate_inc") + mg.get("flask_recovery_rate_inc", 0.0)) / 100.0
+            )
+            eff_dur = 1.0 if mg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * dur_m) / mf_rec_rate_m)
+            mf_use_chg_m = max(
+                0.1, 1.0 - (_fg("flask_charges_used_red") + mg.get("flask_charges_used_red", 0.0)) / 100.0
+            ) * max(0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0)
+            eff_use_chg = max(1.0, use_chg * mf_use_chg_m)
+            mf_max_chg = max(
+                1.0,
+                max_chg * max(0.1, 1.0 + (_fg("flask_max_charges_inc") + mg.get("flask_max_charges_inc", 0.0)) / 100.0),
+            )
+            mf_chg_gain_m = max(
+                0.1,
+                1.0
+                + (
+                    _fg("flask_charges_gained_inc")
+                    + _fg("mana_flask_charges_gained")
+                    + mg.get("flask_charges_gained_inc", 0.0)
+                    + mg.get("mana_flask_charges_gained", 0.0)
+                )
+                / 100.0,
+            )
+            passive_cps = (mg.get("flask_charges_per_second", 0.0) + _fg("mana_flask_charges_per_s")) * mf_chg_gain_m
+            boss_uses = min(boss_dur_s / eff_dur, (mf_max_chg + passive_cps * boss_dur_s) / eff_use_chg)
             m_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
             # Clear/Expedition pack kills steadily refill Mana Flask charges -> full active flask rate.
             m_clear = amt_per_use / eff_dur
@@ -1095,10 +1176,23 @@ def _compute_flask_recovery_rates(
             / 100.0,
         )
         amt_per_use = base_amt * qual_m * loc_m * glob_m * life_rec_mult
-        eff_dur = 1.0 if lg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, base_dur * dur_m)
-        eff_use_chg = max(1.0, use_chg * use_chg_m)
-        passive_cps = (lg.get("flask_charges_per_second", 0.0) + _fg("life_flask_charges_per_s")) * chg_gain_m
-        boss_uses = min(boss_dur_s / eff_dur, (max_chg + passive_cps * boss_dur_s) / eff_use_chg)
+        lf_rec_rate_m = max(
+            0.1, 1.0 + (_fg("flask_recovery_rate_inc") + lg.get("flask_recovery_rate_inc", 0.0)) / 100.0
+        )
+        eff_dur = 1.0 if lg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, (base_dur * dur_m) / lf_rec_rate_m)
+        lf_use_chg_m = max(
+            0.1, 1.0 - (_fg("flask_charges_used_red") + lg.get("flask_charges_used_red", 0.0)) / 100.0
+        ) * max(0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0)
+        eff_use_chg = max(1.0, use_chg * lf_use_chg_m)
+        lf_max_chg = max(
+            1.0, max_chg * max(0.1, 1.0 + (_fg("flask_max_charges_inc") + lg.get("flask_max_charges_inc", 0.0)) / 100.0)
+        )
+        lf_chg_gain_m = max(
+            0.1,
+            1.0 + (_fg("flask_charges_gained_inc") + lg.get("flask_charges_gained_inc", 0.0)) / 100.0,
+        )
+        passive_cps = (lg.get("flask_charges_per_second", 0.0) + _fg("life_flask_charges_per_s")) * lf_chg_gain_m
+        boss_uses = min(boss_dur_s / eff_dur, (lf_max_chg + passive_cps * boss_dur_s) / eff_use_chg)
         l_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
         l_clear = amt_per_use / eff_dur
 
@@ -1452,12 +1546,27 @@ def resolve_character_stats(
     if bm:
         max_mana = 0.0
 
+    # Conditional surrounded state (`Keywords.txt:2609`, PoB2 `CalcPerform.lua:725-727`).
+    _surr_fewer = round(max(0.0, _s("surrounded_fewer_enemies")))
+    surrounded_min_enemies = max(1, 5 - _surr_fewer)
+    surrounded_boss_active = surrounded_min_enemies <= 1
+
     # Conditional evasion/armour matching PoB2 defaults (`HitRecently=True, BeenHitRecently=False`).
     skin_ar = max(0.0, raw_fire_res) * uncap_fire_to_ar if uncap_fire_to_ar > 0.0 else 0.0
     skin_ev = max(0.0, raw_light_res) * uncap_light_to_ev if uncap_light_to_ev > 0.0 else 0.0
-    armour_inc = inc_def + (_s("armour_pct") + ts.get("armour_not_been_hit_rec", 0.0)) / 100.0
+    ar_surr = (
+        ts.get("armour_while_surrounded", 0.0) + ts.get("ar_ev_while_surrounded", 0.0)
+        if surrounded_boss_active
+        else 0.0
+    )
+    ev_surr = (
+        ts.get("evasion_while_surrounded", 0.0) + ts.get("ar_ev_while_surrounded", 0.0)
+        if surrounded_boss_active
+        else 0.0
+    )
+    armour_inc = inc_def + (_s("armour_pct") + ts.get("armour_not_been_hit_rec", 0.0) + ar_surr) / 100.0
     armour = (loadout.gear_local_armour + _s("armour_flat") + skin_ar) * max(0.0, 1.0 + armour_inc) * fc_def_m
-    ev_cond = ts.get("ev_not_been_hit_rec", 0.0) + ts.get("ev_hit_recently", 0.0)
+    ev_cond = ts.get("ev_not_been_hit_rec", 0.0) + ts.get("ev_hit_recently", 0.0) + ev_surr
     ev_inc = (_s("evasion_pct") + ev_cond + ts.get("evasion_pct_per_10_int", 0.0) * (tot_int // 10)) / 100.0
     sm_ev = helm_es if (ts.get("subterfuge_mask", 0.0) > 0.0 and helm_es > 0.0) else 0.0
     ev_base = (bstats.evasion + loadout.gear_local_evasion + _s("evasion_flat") + sm_ev + skin_ev) * max(
@@ -1498,9 +1607,11 @@ def resolve_character_stats(
     acc_ex = (tot_str if ts.get("acc_equal_to_str", 0.0) > 0 else 0.0) + (
         tot_int if ts.get("acc_equal_to_int", 0.0) > 0 else 0.0
     )
-    acc_m = (1.0 + (_s("acc_pct") + ps_bon["accuracy_inc_pct"]) / 100.0) * (2.0 if rt else 1.0)
+    acc_inc_pct = _s("acc_pct") + ps_bon["accuracy_inc_pct"]
+    acc_m = (1.0 + acc_inc_pct / 100.0) * (2.0 if rt else 1.0)
     accuracy = max(1.0, (bstats.accuracy + _s("acc_flat") + acc_ex) * acc_m)
-    mreg_m = 1.0 + (c_mreg + _s("mana_regen_pct") + ps_bon["mana_regen_inc_pct"]) / 100.0
+    tot_mreg_pct = c_mreg + _s("mana_regen_pct") + ps_bon["mana_regen_inc_pct"]
+    mreg_m = 1.0 + tot_mreg_pct / 100.0
     # Priority-1 `45918 Mind Over Matter`: "50% less Mana Recovery Rate" is multiplicative (* 0.5),
     # not additive; cancel the additive -50.0 projected by `passive_stat_bridge` before applying `* 0.5`.
     mana_rec_inc = _s("mana_recovery_inc") + (50.0 if mom else 0.0)
@@ -1508,6 +1619,8 @@ def resolve_character_stats(
     mana_regen_s = max_mana * (bstats.mana_regen_pct_per_s / 100.0) * mreg_m * mana_rec_mult
     life_regen_flat = _s("life_regen_flat")
     life_regen_pct_s = _s("life_regen_pct") + ps_bon["life_regen_pct_s"]
+    if surrounded_boss_active and not ci:
+        life_regen_pct_s += _s("life_regen_pct_while_surrounded")
     life_regen_rate_mult = max(
         0.0, (1.0 + _s("inc_life_regen_rate") / 100.0) * (1.0 - _s("less_life_regen_rate_pct") / 100.0)
     )
@@ -1628,7 +1741,11 @@ def resolve_character_stats(
                 has_atziri_c = True
             elif se_ws.lineage_mechanic == "her_declaration":
                 has_her_declaration = True
-            elif se_ws.mana_leech_from_elemental or se_ws.lineage_mechanic == "oisins_oath":
+            elif (
+                se_ws.mana_leech_from_elemental
+                or se_ws.lineage_mechanic == "oisins_oath"
+                or _fold_ascii_lower(sn_ws) == "oisin's oath"
+            ):
                 has_oisins_oath = True
         if has_atziri_c and sp_ws.reservation_spirit > 0:
             life_reserved_pct += 0.66 * float(sp_ws.reservation_spirit)
@@ -1651,11 +1768,29 @@ def resolve_character_stats(
         toc_eff = _variant_eff(NODE_THREADS_OF_CHAOS)
         toc_c = {63530: "fire", 48096: "cold", 53592: "light"}.get(toc_eff or -1, "")
     toc_el = toc_c if (NODE_THREADS_OF_CHAOS in active and toc_c in ("cold", "fire", "light")) else None
-    ms_pen = loadout.gear_ms_pen * (1.0 - min(1.0, ts.get("ms_penalty_red", 0.0) / 100.0))
-    eff_ms = (_s("move_speed") + ms_pen) * fc_ms_m if fc_ms_m < 1.0 else (_s("move_speed") + ms_pen)
+    ignore_armour_ms = bool(
+        ts.get("ignore_armour_ms_penalty", 0.0) > 0.0
+        or ts.get("ignore_armour_ms_pen", 0.0) > 0.0
+        or gs.get("ignore_armour_ms_pen", 0.0) > 0.0
+        or gs.get("ignore_armour_ms_penalty", 0.0) > 0.0
+    )
+    base_ms_pen_frac = 0.0 if ignore_armour_ms else (loadout.gear_ms_pen / 100.0)
+    _max_frenzy = max(1, int(3 + _s("max_frenzy_charges")))
+    _ms_per_fc = gs.get("move_speed_per_frenzy", 0.0) + ts.get("move_speed_per_frenzy", 0.0)
+    _fc_ms_bonus = (_ms_per_fc * _max_frenzy) if (_ms_per_fc != 0.0 and has_frenzy_charge_generator(state)) else 0.0
+    _surr_ms_bonus = ts.get("move_speed_while_surrounded", 0.0) if surrounded_boss_active else 0.0
+    inc_ms_frac = (_s("move_speed") + _fc_ms_bonus + _surr_ms_bonus) / 100.0
+    ms_mult = max(0.0, (1.0 + base_ms_pen_frac) * (1.0 + inc_ms_frac) * fc_ms_m)
+    eff_ms = (ms_mult - 1.0) * 100.0
     e2c = gs.get("ele_to_chaos_100", 0.0) > 0.0
     bb_imp = round(gs.get("belmunds_bane_impales", 0.0)) or (5 if "Belmund's Bane" in item_names else 0)
-    gt_pe = gs.get("greentusk_parry_engage", 0.0) > 0.0 or ("Greentusk" in item_names)
+    # Priority-1 `Greentusk.txt`: Engage applies Parried only while in Off-hand.
+    _act_item_ids = {id(it) for it in active_items}
+    gt_pe = any(
+        sl in ("Offhand1", "Offhand2", "Offhand3") and it.name == "Greentusk"
+        for sl, it in state.items.items()
+        if id(it) in _act_item_ids
+    )
     crit_ign = bool(
         NODE_SUNDER_MY_ENEMIES in active
         or ts.get("ignore_enemy_res", 0.0) > 0.0
@@ -1686,7 +1821,12 @@ def resolve_character_stats(
     )
     p5 = (loadout, gs, weap_classes, ts, NODE_MASTERY_CONVICTION in active, NODE_MASTERY_CONVICTION in active)
     p6 = (NODE_MASTERY_MALICE in active, 0.30 if (NODE_MASTERY_MALICE in active) else 0.0, e2c, toc_el)
-    p7 = (lmtg, pmfh, cg, ld_n, has_mm, sc.CELESTIAL_CONCOCTION_NODE_ID in active, bb_imp, gt_pe)
+    _has_celestial_conc = bool(
+        sc.CELESTIAL_CONCOCTION_NODE_ID in active
+        or str(state.anoint_node or "") == sc.CELESTIAL_CONCOCTION_NODE_ID
+        or ts.get("celestial_concoction", 0.0) > 0.0
+    )
+    p7 = (lmtg, pmfh, cg, ld_n, has_mm, _has_celestial_conc, bb_imp, gt_pe)
     p8a, p8b = (
         (ci, bm, mom, eb, rt, aof, ir, gb),
         (30 + int(_s("max_rage")), int(_s("rage_on_melee_hit") + gs.get("rage_on_hit", 0.0))),
@@ -1706,7 +1846,7 @@ def resolve_character_stats(
         or any(
             eq_e.enabled
             and weapon_set in eq_e.weapon_sets
-            and eq_e.name in ("Enduring Cry", "Magma Barrier", "Charge Infusion", "Resonating Shield")
+            and eq_e.name in ("Enduring Cry", "Magma Barrier", "Charge Regulation", "Resonating Shield")
             for eq_e in state.skills
         )
     )
@@ -1769,7 +1909,7 @@ def resolve_character_stats(
         and not sp_a.is_persistent
         and not sp_a.is_herald
         and not sp_a.is_triggered
-        and not sp_a.is_travel
+        and (not sp_a.is_travel or sp_a.moves_while_using or eq_a.role in ("boss", "clear"))
         for eq_a in state.skills
         if eq_a.enabled and weapon_set in eq_a.weapon_sets
     )
@@ -1805,6 +1945,61 @@ def resolve_character_stats(
         if _act_weaps
         else 0.0
     )
+    _has_ext_electrocute = bool(
+        any(it.name in ("Kitoko's Current", "Beyond Reach", "Zalatl's Ire") for it in active_items)
+        or _s("electrocute_chance_pct") > 0.0
+        or any(
+            eq_el.enabled
+            and weapon_set in eq_el.weapon_sets
+            and any("electrocute" in sn_el.lower() or "eonyr" in sn_el.lower() for sn_el in eq_el.supports)
+            for eq_el in state.skills
+        )
+    )
+    _parried_extra_s = gs.get("parried_debuff_extra_s", 0.0) + ts.get("parried_debuff_extra_s", 0.0)
+    if NODE_MASTERY_DETERMINATION in active:
+        _parried_extra_s = max(_parried_extra_s, 1.0)
+    _vamp_cd_s = gs.get("vampiric_strikes_cd_s", 0.0) or ts.get("vampiric_strikes_cd_s", 0.0)
+    if NODE_MASTERY_DETERMINATION in active and _vamp_cd_s <= 0.0:
+        _vamp_cd_s = 6.0
+    _ruin_extra_emp = 1 if (NODE_MASTERY_RUIN in active) else 0
+    # Priority-1 `Greentusk.txt`: Hits do not remove Parried Debuff only while in Main Hand.
+    _gt_keeps_parried = any(
+        sl in ("Weapon1", "Weapon2", "Weapon3") and it.name == "Greentusk"
+        for sl, it in state.items.items()
+        if id(it) in _act_item_ids
+    )
+    _arm_to_ele = ts.get("armour_to_ele", 0.0) + gs.get("armour_to_ele", 0.0)
+    _life_recoup_pct = ts.get("recoup_life_pct", 0.0) + gs.get("recoup_life_pct", 0.0)
+    _phys_dr_pct = min(0.90, max(0.0, (ts.get("phys_dr_pct", 0.0) + gs.get("phys_dr_pct", 0.0)) / 100.0))
+    _mf_rec_inc_pct = float(crw.inc_mana_flask_recovery_pct) + _s("flask_mana_rec_inc")
+    _mf_guard_pct = max(
+        ts.get("mana_flask_guard_pct", 0.0) + gs.get("mana_flask_guard_pct", 0.0),
+        100.0 if NODE_KARUI_ARTEFACTS in active else 0.0,
+    )
+    _mf_guard_amt = 0.0
+    _mf_it = state.items.get("ManaFlask1")
+    if (
+        _mf_guard_pct > 0.0
+        and not bm
+        and _mf_it is not None
+        and _mf_it.name != "Lavianga's Spirits"
+        and _mf_it.base_name in _MANA_FLASK_BASES
+    ):
+        _mg_g = _mf_it.computed_global
+        if _mg_g.get("laviangas_spirits", 0.0) <= 0.0 and _mg_g.get("no_mana_recovery", 0.0) <= 0.0:
+            _g_base_amt = _MANA_FLASK_BASES[_mf_it.base_name][0]
+            _g_qual_m = 1.0 + max(0.0, float(_mf_it.quality)) / 100.0
+            _g_loc_m = max(
+                0.1,
+                1.0 + (_mg_g.get("flask_inc_amount_pct", 0.0) - _mg_g.get("flask_reduced_amount_pct", 0.0)) / 100.0,
+            )
+            _g_glob_m = max(
+                0.1,
+                1.0
+                + (_mf_rec_inc_pct + _mg_g.get("flask_mana_recovery", 0.0) + _mg_g.get("flask_mana_rec_inc", 0.0))
+                / 100.0,
+            )
+            _mf_guard_amt = _g_base_amt * _g_qual_m * _g_loc_m * _g_glob_m * mana_rec_mult * (_mf_guard_pct / 100.0)
     return ResolvedWeaponSetStats(
         *p1,
         *p2,
@@ -1897,6 +2092,23 @@ def resolve_character_stats(
         equipped_prims=equipped_prims,
         granted_keystones=granted_ks,
         can_use_bonded=can_use_bonded,
+        max_frenzy_charges=_max_frenzy,
+        has_external_electrocute_source=_has_ext_electrocute,
+        move_speed_per_frenzy=_ms_per_fc,
+        parried_debuff_extra_s=_parried_extra_s,
+        vampiric_strikes_cd_s=_vamp_cd_s,
+        ruin_extra_empowered=_ruin_extra_emp,
+        greentusk_keeps_parried=_gt_keeps_parried,
+        armour_to_ele_pct=_arm_to_ele,
+        life_recoup_pct=_life_recoup_pct,
+        phys_dr_pct=_phys_dr_pct,
+        mana_regen_inc_pct=tot_mreg_pct,
+        mana_flask_recovery_inc_pct=_mf_rec_inc_pct,
+        mana_leech_speed_pct=_s("mana_leech_speed_pct"),
+        mana_flask_guard_amt=_mf_guard_amt,
+        surrounded_min_enemies=surrounded_min_enemies,
+        surrounded_boss_active=surrounded_boss_active,
+        acc_inc_pct=acc_inc_pct,
     )
 
 
@@ -2047,6 +2259,25 @@ class _SkillHitTemplate:
     cast_speed_to_proj_speed_pct: float = 0.0
     sevira_blood_nova_min: float = 0.0
     sevira_blood_nova_max: float = 0.0
+    # v20e support/mastery flags
+    has_empowered_source: bool = False
+    no_ele_dmg: bool = False
+    no_chaos_dmg: bool = False
+    more_freeze_buildup: float = 1.0
+    phys_life_leech_pct: float = 0.0
+    self_cb_life_pct_on_hit: float = 0.0
+    shade_explosion_on_death: bool = False
+    # v20h: per-resource cost scaling, hybrid life conversion, and skill-local Oisin's Oath
+    base_mana_cost_eff_denom: float = 1.0
+    base_life_cost_eff_denom: float = 1.0
+    base_mana_cost_inc_mult: float = 1.0
+    base_life_cost_inc_mult: float = 1.0
+    hybrid_life_cost_frac: float = 0.0
+    has_oisins_oath: bool = False
+    # v20i: Surrounded support & accuracy traits (`Defy I/II`, `Frantic Fighter 59208`).
+    lucky_hits_while_surrounded: bool = False
+    usable_without_mana_while_surrounded: bool = False
+    acc_while_surrounded: float = 0.0
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -2159,6 +2390,10 @@ def _build_skill_hit_template(
     max_m_phys = 1.0
     inc_as_sup = sup_crit_dmg_inc = atalui_rate = atalui_cap = 0.0
     has_open_wound = has_invert_emp = False
+    has_emp_src = no_ele_dmg = no_chaos_dmg = shade_exp_on_death = False
+    lucky_hits_while_surrounded = usable_without_mana_while_surrounded = False
+    more_freeze_buildup = 1.0
+    sup_phys_life_leech_pct = self_cb_life_pct_on_hit = 0.0
     has_rbm_as = 0.0
     burg_per_s = burg_cap = 0.0
     exec_self_ll_more = 1.0
@@ -2176,6 +2411,17 @@ def _build_skill_hit_template(
         converts_to_life = converts_to_life or se.converts_mana_to_life_cost
         has_invert_emp = has_invert_emp or se.invert_ele_res_if_empowered
         has_open_wound = has_open_wound or (se.open_wound_phys_taken_inc > 0.0)
+        has_emp_src = has_emp_src or se.is_empowered_source
+        no_ele_dmg = no_ele_dmg or se.no_ele_dmg
+        no_chaos_dmg = no_chaos_dmg or se.no_chaos_dmg
+        more_freeze_buildup *= se.more_freeze_buildup
+        sup_phys_life_leech_pct += se.phys_life_leech_pct
+        self_cb_life_pct_on_hit += se.self_cb_life_pct_on_hit
+        shade_exp_on_death = shade_exp_on_death or se.shade_explosion_on_death
+        lucky_hits_while_surrounded = lucky_hits_while_surrounded or se.lucky_hits_while_surrounded
+        usable_without_mana_while_surrounded = (
+            usable_without_mana_while_surrounded or se.usable_without_mana_while_surrounded
+        )
         g_phys += se.gain_extra_phys
         g_cold += se.gain_extra_cold
         g_fire += se.gain_extra_fire
@@ -2274,10 +2520,25 @@ def _build_skill_hit_template(
     elif stats.avatar_of_fire:
         global_conv = {k: {"fire": 0.75} for k in ("physical", "cold", "lightning", "chaos")}
 
-    cost_eff_pct = (
-        (_s("life_cost_eff") if converts_to_life else _s("mana_cost_eff"))
-        + _s("cost_efficiency")
-        + (t("attack_cost_efficiency", 0.0) if sp.is_attack else 0.0)
+    _attack_cost_eff = _s("attack_cost_efficiency") if sp.is_attack else 0.0
+    _mana_cost_eff_pct = _s("mana_cost_eff") + _s("cost_efficiency") + _attack_cost_eff
+    _life_cost_eff_pct = _s("life_cost_eff") + _s("cost_efficiency")
+    cost_eff_pct = _life_cost_eff_pct if converts_to_life else _mana_cost_eff_pct
+    _mana_cost_inc_mult = max(0.0, 1.0 + _s("mana_cost_inc") / 100.0)
+    _life_cost_inc_mult = max(0.0, 1.0 + _s("life_cost_inc") / 100.0)
+    _is_corrupted_gem = bool(getattr(eq, "corrupted", False))
+    _partial_m2l_pct = (
+        _s("mana_cost_to_life_pct")
+        + _s("mana_cost_converted_to_life")
+        + (_s("spell_mana_cost_to_life_pct") if sp.is_spell else 0.0)
+        + (stats.corrupted_mana_to_life_pct if _is_corrupted_gem else 0.0)
+    )
+    _hybrid_life_cost_frac = 0.0 if converts_to_life else min(1.0, max(0.0, _partial_m2l_pct / 100.0))
+    _has_oisins_oath_skill = any(
+        se_o.mana_leech_from_elemental
+        or se_o.lineage_mechanic == "oisins_oath"
+        or _fold_ascii_lower(sn_o) == "oisin's oath"
+        for sn_o, se_o in zip(eq.supports, sup_effects, strict=True)
     )
     base_inc_spd = (
         (
@@ -2520,8 +2781,10 @@ def _build_skill_hit_template(
         # Conservative baseline: 1 initial (1.0x) + 3 seals (0.8x each) = 3.4x burst multiplier per 10s CD cycle.
         global_more *= 1.0 + min(5, 3) * 0.80
     if has_uhtreds_rite and stats.has_mana_flask_equipped:
-        # Overflowing Chalice / Mana Flask buff: +20% cost efficiency ONLY when ManaFlask1 is equipped.
-        cost_eff_pct += 20.0
+        # Overflowing Chalice / Mana Flask buff (`Efficiency_I.txt:126`): +20% MANA Cost Efficiency only.
+        _mana_cost_eff_pct += 20.0
+        if not converts_to_life:
+            cost_eff_pct += 20.0
     if has_innocences_ambition and sp.is_projectile and stats.has_external_ignite_source:
         # Added Fire (20, 30) vs Ignited targets ONLY when an external Ignite source exists; downside: cannot Ignite.
         b_min_l[2] += 20.0 * ad_scale
@@ -2553,7 +2816,7 @@ def _build_skill_hit_template(
         base_cost_mult=cost_mult,
         base_more_cost=more_cost,
         base_cost_eff_denom=max(0.10, 1.0 + cost_eff_pct / 100.0),
-        eb_mult=2.0 if (stats.eldritch_battery and not converts_to_life) else 1.0,
+        eb_mult=2.0 if stats.eldritch_battery else 1.0,
         atalui_rate=atalui_rate,
         atalui_cap=atalui_cap,
         karui_pct=stats.added_phys_pct_of_life_cost if sp.is_attack else 0.0,
@@ -2640,6 +2903,22 @@ def _build_skill_hit_template(
         cast_speed_to_proj_speed_pct=_cast_spd_to_proj_spd_pct,
         sevira_blood_nova_min=_sevira_bn_min,
         sevira_blood_nova_max=_sevira_bn_max,
+        has_empowered_source=has_emp_src,
+        no_ele_dmg=no_ele_dmg,
+        no_chaos_dmg=no_chaos_dmg,
+        more_freeze_buildup=more_freeze_buildup,
+        phys_life_leech_pct=sup_phys_life_leech_pct,
+        self_cb_life_pct_on_hit=self_cb_life_pct_on_hit,
+        shade_explosion_on_death=shade_exp_on_death,
+        base_mana_cost_eff_denom=max(0.10, 1.0 + _mana_cost_eff_pct / 100.0),
+        base_life_cost_eff_denom=max(0.10, 1.0 + _life_cost_eff_pct / 100.0),
+        base_mana_cost_inc_mult=_mana_cost_inc_mult,
+        base_life_cost_inc_mult=_life_cost_inc_mult,
+        hybrid_life_cost_frac=_hybrid_life_cost_frac,
+        has_oisins_oath=_has_oisins_oath_skill,
+        lucky_hits_while_surrounded=lucky_hits_while_surrounded,
+        usable_without_mana_while_surrounded=usable_without_mana_while_surrounded,
+        acc_while_surrounded=t("acc_while_surrounded", 0.0) + g("acc_while_surrounded", 0.0),
     )
 
 
@@ -2657,6 +2936,8 @@ def _evaluate_template_hit(
     wither_stacks: int = 0,
     archon_active: bool = False,
     empowered_extra_fire: float = 0.0,
+    extra_fire_gain: float = 0.0,
+    vampiric_boost: bool = False,
     freezing_mark_active: bool = False,
     ice_bite_extra_cold: float = 0.0,
     jagged_shards: float = 0.0,
@@ -2700,7 +2981,7 @@ def _evaluate_template_hit(
         + (tpl.has_rbm_as if rb_below else 0.0)
         + (0.25 if war_banner_active and sp.is_attack else 0.0)
         + (charge_reg_speed_inc if frenzy_charges >= 1 else 0.0)
-        + (tpl.inc_as_surrounded if (context != "boss" and surrounded) else 0.0)
+        + (tpl.inc_as_surrounded if surrounded else 0.0)
     )
     total_spd = max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
     eff_spd = total_spd * (sp.dw_as_mult if ld.is_dual_wield else 1.0)
@@ -2715,20 +2996,19 @@ def _evaluate_template_hit(
         if sp.additional_attack_time_s > 0.0:
             atk_time += sp.additional_attack_time_s
 
-    raw_cost = (
-        tpl.row_mana
-        * tpl.base_cost_mult
-        * tpl.base_more_cost
-        / tpl.base_cost_eff_denom
-        * tpl.eb_mult
-        * (eff_spd if sp.is_cost_per_second else 1.0)
-    )
-    is_corrupted_gem = bool(getattr(eq, "corrupted", False))
-    if stats.corrupted_mana_to_life_pct > 0.0 and is_corrupted_gem and not tpl.converts_to_life:
-        split = min(1.0, max(0.0, stats.corrupted_mana_to_life_pct / 100.0))
-        life_cost, mana_cost = raw_cost * split, raw_cost * (1.0 - split)
+    _common_cost = tpl.row_mana * tpl.base_cost_mult * tpl.base_more_cost * (eff_spd if sp.is_cost_per_second else 1.0)
+    if tpl.converts_to_life:
+        life_cost = _common_cost * tpl.base_life_cost_inc_mult / tpl.base_life_cost_eff_denom
+        mana_cost = 0.0
+    elif tpl.hybrid_life_cost_frac > 0.0:
+        _hf = tpl.hybrid_life_cost_frac
+        mana_cost = (
+            _common_cost * (1.0 - _hf) * tpl.base_mana_cost_inc_mult / tpl.base_mana_cost_eff_denom * tpl.eb_mult
+        )
+        life_cost = _common_cost * _hf * tpl.base_life_cost_inc_mult / tpl.base_life_cost_eff_denom
     else:
-        life_cost, mana_cost = (raw_cost, 0.0) if tpl.converts_to_life else (0.0, raw_cost)
+        mana_cost = _common_cost * tpl.base_mana_cost_inc_mult / tpl.base_mana_cost_eff_denom * tpl.eb_mult
+        life_cost = 0.0
     if med_stacks > 0.0:
         life_cost += stats.max_life * 0.01 * med_stacks
     if tpl.has_atziri_imp:
@@ -2800,7 +3080,7 @@ def _evaluate_template_hit(
         else 0.0
     )
     ga_c = tpl.gain_all[1] + ice_bite_extra_cold + (0.30 if freezing_mark_active else 0.0) + bhatair_cold
-    ga_f = tpl.gain_all[2] + empowered_extra_fire
+    ga_f = tpl.gain_all[2] + empowered_extra_fire + extra_fire_gain
     ga_l = tpl.gain_all[3]
     ga_ch = tpl.gain_all[4] + purple_flames * purple_flame_extra_chaos_per_stack
 
@@ -2813,7 +3093,7 @@ def _evaluate_template_hit(
     ga_t = (ga_p, ga_f, ga_c, ga_l, ga_ch)
 
     global_more = tpl.base_global_more * attrition_more * ambush_more
-    if stats.lead_the_crusade_mode == "surrounded" and context != "boss" and surrounded:
+    if stats.lead_the_crusade_mode == "surrounded" and surrounded:
         global_more *= 1.15
     if self_low_life and tpl.exec_self_ll_more > 1.0:
         global_more *= tpl.exec_self_ll_more
@@ -2877,6 +3157,10 @@ def _evaluate_template_hit(
     )
 
     acc_eff = stats.accuracy * (1.50 if (war_banner_active and sp.is_attack) else 1.0)
+    if surrounded and tpl.acc_while_surrounded != 0.0:
+        _base_acc_d = max(0.01, 1.0 + stats.acc_inc_pct / 100.0)
+        _surr_acc_n = max(0.0, 1.0 + (stats.acc_inc_pct + tpl.acc_while_surrounded) / 100.0)
+        acc_eff *= _surr_acc_n / _base_acc_d
     hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
     _phm = tpl.prim_hit_mods
     _cm = _phm["crit_mods"] if _phm is not None else None
@@ -2927,11 +3211,12 @@ def _evaluate_template_hit(
         else max(0.0, min(1.0, 1.0 - (1.0 - eff_crit_8s) ** hits_in_8s))
     )
 
+    is_empowered = (empowered_extra_fire > 0.0) or vampiric_boost or tpl.has_empowered_source
     dyn_g_inc = (
-        (tpl.inc_empowered_sum if empowered_extra_fire > 0.0 else 0.0)
+        (tpl.inc_empowered_sum if is_empowered else 0.0)
         + (tpl.inc_atk_moving if moving else 0.0)
         + (tpl.inc_dmg_maimed if enemy_maimed else 0.0)
-        + (tpl.inc_atk_surrounded_sum if (context != "boss" and surrounded) else 0.0)
+        + (tpl.inc_atk_surrounded_sum if surrounded else 0.0)
         + (
             (tpl.inc_atk_full_life if (stats.chaos_inoculation or not self_low_life) else tpl.inc_atk_low_life)
             if sp.is_attack
@@ -3004,9 +3289,11 @@ def _evaluate_template_hit(
         out_max_l[dt_i] = f_hi
         out_avg_l[dt_i] = (f_lo + f_hi) / 2.0
 
+    use_defy_lucky = (not tpl.has_eshs_prowess) and tpl.lucky_hits_while_surrounded and surrounded
     use_amb_lucky = (not tpl.has_eshs_prowess) and is_ambush and stats.ambush_lucky_frac > 0.0
     amb_lk = stats.ambush_lucky_frac
-    if (not tpl.has_eshs_prowess) and stats.phys_hits_lucky:
+    phys_lucky_now = (not tpl.has_eshs_prowess) and (stats.phys_hits_lucky or use_defy_lucky)
+    if phys_lucky_now:
         pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode="lucky")
     elif use_amb_lucky:
         pre_p = (1.0 - amb_lk) * out_avg_l[0] + amb_lk * mech.lucky_range_expected(
@@ -3015,7 +3302,12 @@ def _evaluate_template_hit(
     else:
         pre_p = out_avg_l[0]
 
-    if use_amb_lucky:
+    if use_defy_lucky:
+        pre_f = mech.lucky_range_expected(out_min_l[1], out_max_l[1], mode="lucky")
+        pre_c = mech.lucky_range_expected(out_min_l[2], out_max_l[2], mode="lucky")
+        pre_l = mech.lucky_range_expected(out_min_l[3], out_max_l[3], mode="lucky")
+        pre_ch = mech.lucky_range_expected(out_min_l[4], out_max_l[4], mode="lucky")
+    elif use_amb_lucky:
         pre_f = (1.0 - amb_lk) * out_avg_l[1] + amb_lk * mech.lucky_range_expected(
             out_min_l[1], out_max_l[1], mode="lucky"
         )
@@ -3032,6 +3324,10 @@ def _evaluate_template_hit(
         pre_f, pre_c, pre_l, pre_ch = out_avg_l[1], out_avg_l[2], out_avg_l[3], out_avg_l[4]
     if stats.avatar_of_fire:
         pre_p = pre_c = pre_l = pre_ch = 0.0
+    if tpl.no_ele_dmg:
+        pre_f = pre_c = pre_l = 0.0
+    if tpl.no_chaos_dmg:
+        pre_ch = 0.0
 
     # Wave 16b / v18: scoped non-legacy unique primitive luck roll EV (disables when Esh's Prowess active).
     if _phm is not None and not tpl.has_eshs_prowess:
@@ -3089,7 +3385,7 @@ def _evaluate_template_hit(
         phys_dr -= 0.15
     ow_b = 0.15 if (enemy_bleeding and tpl.has_open_wound) else 0.0
     phys_t = 1.0 + (mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if enemy_armour_broken else 0.0) + ow_b + phys_t_uruk
-    invert_ele_res = tpl.has_invert_emp and empowered_extra_fire > 0.0
+    invert_ele_res = tpl.has_invert_emp and is_empowered
     _er_d = dict(tpl.enemy_res_delta) if tpl.enemy_res_delta else {}
 
     def _ele_crit_mult(br: float, ps: float, el_name: str) -> float:
@@ -3134,7 +3430,7 @@ def _evaluate_template_hit(
     if tpl.enemy_res_lowest:
         _low_r = min(cold_res_eff, fire_res_eff, light_res_eff)
         cold_res_eff = fire_res_eff = light_res_eff = _low_r
-    chaos_res_eff = (0.0 if stats.ele_to_chaos_100 else monster.chaos_res) + _er_d.get("chaos", 0.0) / 100.0
+    chaos_res_eff = 0.0 if stats.ele_to_chaos_100 else (monster.chaos_res + _er_d.get("chaos", 0.0) / 100.0)
     pp = pre_p_imp * (1.0 - phys_dr) * phys_t * eh
     pc = pre_c * _ele_crit_mult(cold_res_eff, tpl.pen_cold, "cold") * eh
     pf = pre_f * _ele_crit_mult(fire_res_eff, tpl.pen_fire, "fire") * eh
@@ -3151,9 +3447,7 @@ def _evaluate_template_hit(
         (sum(post), crit_exp.effective_crit_chance, crit_exp.damage_multiplier, hit_ch),
         (atk_time, mana_cost, life_cost),
     )
-    return HitBreakdown(
-        eq.name, *pre, *post, *t1, *t2, sp.is_cost_per_second, stats.phys_hits_lucky, stats.ele_to_chaos_100
-    )
+    return HitBreakdown(eq.name, *pre, *post, *t1, *t2, sp.is_cost_per_second, phys_lucky_now, stats.ele_to_chaos_100)
 
 
 def evaluate_skill_hit(
@@ -3169,6 +3463,8 @@ def evaluate_skill_hit(
     wither_stacks: int = 0,
     archon_active: bool = False,
     empowered_extra_fire: float = 0.0,
+    extra_fire_gain: float = 0.0,
+    vampiric_boost: bool = False,
     freezing_mark_active: bool = False,
     ice_bite_extra_cold: float = 0.0,
     jagged_shards: float = 0.0,
@@ -3223,6 +3519,8 @@ def evaluate_skill_hit(
         wither_stacks=wither_stacks,
         archon_active=archon_active,
         empowered_extra_fire=empowered_extra_fire,
+        extra_fire_gain=extra_fire_gain,
+        vampiric_boost=vampiric_boost,
         freezing_mark_active=freezing_mark_active,
         ice_bite_extra_cold=ice_bite_extra_cold,
         jagged_shards=jagged_shards,
@@ -3437,6 +3735,59 @@ def _effective_skill_cooldown_s(
     return max(0.10, eff_cd)
 
 
+# Priority-1 `data/poe2db_1.0/Volatile_Shades.txt` Level Effect table (Lv 1-40 AD% of base).
+_VOLATILE_SHADES_AD_PCT: tuple[float, ...] = (
+    60.0,
+    66.0,
+    73.0,
+    80.0,
+    87.0,
+    94.0,
+    102.0,
+    109.0,
+    116.0,
+    123.0,
+    131.0,
+    140.0,
+    149.0,
+    160.0,
+    171.0,
+    183.0,
+    197.0,
+    211.0,
+    227.0,
+    245.0,
+    264.0,
+    284.0,
+    306.0,
+    330.0,
+    355.0,
+    383.0,
+    413.0,
+    444.0,
+    479.0,
+    516.0,
+    556.0,
+    599.0,
+    645.0,
+    695.0,
+    748.0,
+    806.0,
+    869.0,
+    936.0,
+    1008.0,
+    1086.0,
+)
+
+
+def _volatile_shades_ad_pct(gem_lv: int) -> float:
+    """Return Priority-1 Shade Explosion attack damage % of base for ``Volatile Shades``."""
+    lv = max(1, int(gem_lv))
+    if lv <= len(_VOLATILE_SHADES_AD_PCT):
+        return _VOLATILE_SHADES_AD_PCT[lv - 1]
+    return _VOLATILE_SHADES_AD_PCT[-1] * ((1086.0 / 1008.0) ** (lv - len(_VOLATILE_SHADES_AD_PCT)))
+
+
 def _select_timeline_skills(
     state: BuildState,
     stats: ResolvedWeaponSetStats,
@@ -3545,10 +3896,11 @@ def _select_timeline_skills(
         wc_row = wc_sp.row_at(wc_eff_lv)
         wc_sups = [cat.get_support_effect(sn) for sn in wc_eq.supports]
         wc_more_dur = math.prod(se.more_duration for se in wc_sups) if wc_sups else 1.0
-        if "Sand Scour" in by_name:
+        has_gp = "Gladiator's Prowess" in by_name
+        if "Sand Scour" in by_name or has_gp:
             sand_ad = float(wc_row.extra_fields.get("sand_enhanced_ad_pct", 37.0))
             wc_sand_hit = _hoist(wc_eq, sand_ad, meginord_ready=False, rageforged_has_rage=False)
-        elif "Bloodied Blade" in by_name:
+        if "Bloodied Blade" in by_name or has_gp:
             bg_base = float(wc_row.extra_fields.get("blood_ground_dps", 176.9))
             stage_m = 1.0 + (wc_sp.stage_max - 1) * wc_sp.more_dmg_per_stage
             bg_inc = (
@@ -3689,27 +4041,45 @@ def _select_timeline_skills(
         else 0.0
     )
     es_drain_ok = not (es_net_drain > 0.0 and stats.life_leech_pct <= 0.0)
+    _has_partial_m2l = (
+        (ts.get("mana_cost_to_life_pct", 0.0) + gs.get("mana_cost_to_life_pct", 0.0)) > 0.0
+        or (ts.get("mana_cost_converted_to_life", 0.0) + gs.get("mana_cost_converted_to_life", 0.0)) > 0.0
+        or (
+            (ts.get("spell_mana_cost_to_life_pct", 0.0) + gs.get("spell_mana_cost_to_life_pct", 0.0)) > 0.0
+            and any(cat.load_skill_spec(eq.name).is_spell for eq in state.skills if eq.enabled)
+        )
+        or (
+            stats.corrupted_mana_to_life_pct > 0.0
+            and any(getattr(eq, "corrupted", False) for eq in state.skills if eq.enabled)
+        )
+    )
     has_life_drain = (
         ("Berserk" in by_name)
         or stats.blood_magic
         or stats.self_life_degen_pct_s > 0.0
+        or _has_partial_m2l
         or any(
-            cat.get_support_effect(sn).converts_mana_to_life_cost
+            (se_ld := cat.get_support_effect(sn)).converts_mana_to_life_cost or se_ld.self_cb_life_pct_on_hit > 0.0
             for eq in state.skills
             if eq.enabled
             for sn in eq.supports
         )
     )
-    mana_ledger = sc.LeechSustainLedger(
-        pool_max=max(0.0, stats.max_mana),
-        flat_regen_s=stats.mana_regen_s / max(1e-9, stats.mana_recovery_rate_mult),
-        recovery_rate_mult=stats.mana_recovery_rate_mult,
-        leech_pct=stats.mana_leech_pct / 100.0,
-        leech_amount_mult=max(0.0, 1.0 + stats.inc_mana_leeched_pct / 100.0),
-        monster_level=monster.level,
-        laviangas_base_mps=stats.loadout.laviangas_spirits_base_mps,
-        has_celestial_concoction=stats.has_celestial_concoction,
-    )
+    _mana_ledger_kwargs: dict[str, Any] = {
+        "pool_max": max(0.0, stats.max_mana),
+        "flat_regen_s": stats.mana_regen_s / max(1e-9, stats.mana_recovery_rate_mult),
+        "recovery_rate_mult": stats.mana_recovery_rate_mult,
+        "leech_pct": stats.mana_leech_pct / 100.0,
+        "leech_amount_mult": max(0.0, 1.0 + stats.inc_mana_leeched_pct / 100.0),
+        "monster_level": monster.level,
+        "laviangas_base_mps": stats.loadout.laviangas_spirits_base_mps,
+        "flask_recovery_inc_pct": stats.mana_flask_recovery_inc_pct,
+        "mana_regen_inc_pct": stats.mana_regen_inc_pct,
+        "has_celestial_concoction": stats.has_celestial_concoction,
+    }
+    if _LEDGER_HAS_LEECH_RATE_MULT:
+        _mana_ledger_kwargs["leech_rate_mult"] = max(0.01, 1.0 + stats.mana_leech_speed_pct / 100.0)
+    mana_ledger = sc.LeechSustainLedger(**_mana_ledger_kwargs)
     if stats.loadout.laviangas_spirits_base_mps <= 0.0:
         reg_mf_rate = stats.mana_flask_rate_boss_s if context == "boss" else stats.mana_flask_rate_clear_s
         if reg_mf_rate > 0.0:
@@ -3817,6 +4187,8 @@ def _select_timeline_skills(
         "Eclipse",
         "Grim Bargain",
     )
+    ws_wep = state.items.get(f"Weapon{ws}") or (state.items.get("Weapon1") if ws == 2 else None)
+    has_oro_active = bool(ws_wep is not None and ws_wep.name == "Oro's Sacrifice")
     static_hit_flags = (
         charge_reg_speed_inc == 0.0
         and not any(k in by_name for k in dyn_b)
@@ -3824,11 +4196,68 @@ def _select_timeline_skills(
         and meginord_sup is None
         and rageforged_sup is None
         and combo_sup is None
+        and stats.vampiric_strikes_cd_s <= 0.0
+        and not has_oro_active
     )
     wp_eq = by_name.get("Withering Presence")
     wp_int = 1.74 - 0.32 * max(0.0, min(1.0, (wp_eq.gem_lv - 4) / 16.0)) if wp_eq is not None else 1.74
     wp_dur = (6.0 + 0.05 * wp_eq.quality) if wp_eq is not None else 6.0
+    if has_oro_active or "Infernal Step" in by_name:
+        _cc_oro = cc_mod.normalize_campaign_choices(state.campaign_choices)
+        _rw_oro = mech.resolve_campaign_rewards(choices=_cc_oro, act_num=state.stage.act_num)
+        _pen_oro = mech.act_ele_res_penalty_pct(state.stage.act_num)
+        _net_f_oro = min(stats.max_fire_res, stats.fire_res_raw + float(_rw_oro.res_pct["fire"]) + float(_pen_oro))
+        oro_fire_res_mult = max(0.0, 1.0 - _net_f_oro / 100.0)
+    else:
+        oro_fire_res_mult = 0.0
+    rd_eq = by_name.get("Rending Dash")
+    if rd_eq is not None:
+        rd_sp = cat.load_skill_spec("Rending Dash")
+        rd_sups = [cat.get_support_effect(sn) for sn in rd_eq.supports]
+        rd_cd_s = max(0.5, _effective_skill_cooldown_s(rd_eq, rd_sp, stats, rd_sups))
+    else:
+        rd_cd_s = 4.1
     has_valako_roar = any(it.name == "Valako's Roar" for it in state.items.values())
+    max_fc = max(1, int(stats.max_frenzy_charges))
+    base_extra_fc_pct = stats.tree_stats.get("frenzy_extra_gain_chance", 0.0) + stats.gear_stats.get(
+        "extra_frenzy_charge_chance_pct", 0.0
+    )
+    cf_eq = by_name.get("Combat Frenzy")
+    if cf_eq is not None:
+        cf_cd_s = max(2.0, (7.3 - 0.1 * max(0, min(12, cf_eq.gem_lv - 8))) - 0.05 * float(cf_eq.quality))
+        cf_extra_pct = 0.5 * float(cf_eq.quality) + sum(
+            cat.get_support_effect(sn).extra_charge_chance * 100.0 for sn in cf_eq.supports
+        )
+    else:
+        cf_cd_s, cf_extra_pct = 6.1, 0.0
+    sm_eq = by_name.get("Sniper's Mark")
+    if sm_eq is not None:
+        sm_extra_acts = sum(cat.get_support_effect(sn).mark_extra_activations for sn in sm_eq.supports)
+        sm_extra_pct = sum(cat.get_support_effect(sn).extra_charge_chance * 100.0 for sn in sm_eq.supports)
+    else:
+        sm_extra_acts, sm_extra_pct = 0, 0.0
+    ctw_eq = by_name.get("Cull The Weak")
+    ctw_extra_pct = (
+        sum(cat.get_support_effect(sn).extra_charge_chance * 100.0 for sn in ctw_eq.supports)
+        if ctw_eq is not None
+        else 0.0
+    )
+    ctw_has_spear = "Spears" in stats.weapon_classes
+    rd_has_sword = ("One Hand Swords" in stats.weapon_classes) or ("Two Hand Swords" in stats.weapon_classes)
+    shade_exp_hit_dmg = 0.0
+    if has_shade_sys:
+        for _eq_se in en_ws:
+            if any(cat.get_support_effect(sn).shade_explosion_on_death for sn in _eq_se.supports):
+                _sp_se = cat.load_skill_spec(_eq_se.name)
+                if _sp_se.shade_dash_ad_range is not None or _eq_se.name in (
+                    "Shroud",
+                    "Shadow Extraction",
+                    "Duplicity",
+                ):
+                    _lv_se = _effective_gem_lv(_eq_se, _sp_se, stats)
+                    _se_ad = _volatile_shades_ad_pct(_lv_se)
+                    _se_hb = _hoist(_eq_se, _se_ad, meginord_ready=False, rageforged_has_rage=False)
+                    shade_exp_hit_dmg = max(shade_exp_hit_dmg, _se_hb.total_post_mit)
     has_utilities = bool(
         engage_ws3 is not None
         or "Freezing Mark" in by_name
@@ -3926,7 +4355,32 @@ def _select_timeline_skills(
             "last_glory_t": -10.0,
             "last_cf_t": -10.0,
             "last_valako_t": -10.0,
+            "last_def_style_t": -10.0,
+            "last_vamp_boost_t": -1e9,
             "last_crit_t": -10.0,
+            "max_fc": max_fc,
+            "base_extra_fc_pct": base_extra_fc_pct,
+            "frenzy_extra_acc": 0.0,
+            "fc_keep_acc": 0.0,
+            "cf_cd_s": cf_cd_s,
+            "cf_extra_pct": cf_extra_pct,
+            "sm_extra_acts": sm_extra_acts,
+            "sm_extra_pct": sm_extra_pct,
+            "smark_uses_left": 0,
+            "ctw_extra_pct": ctw_extra_pct,
+            "ctw_has_spear": ctw_has_spear,
+            "rd_has_sword": rd_has_sword,
+            "parried_until": -1.0,
+            "shade_exp_hit_dmg": shade_exp_hit_dmg,
+            "frenzy": 1 if (context in ("clear", "expedition") and has_frenzy_charge_generator(state)) else 0,
+            "next_rd_frenzy_t": 0.0,
+            "rd_cd_s": rd_cd_s,
+            "has_oro_active": has_oro_active,
+            "oro_fire_res_mult": oro_fire_res_mult,
+            "sacrificial_flames": 0,
+            "last_oro_frenzy_t": -1.0,
+            "es_self_dmg_total": 0.0,
+            "es_pool_rem": float(stats.max_es),
             "next_cr_t": 10.0,
             "next_wither_t": 0.0,
             "wither_hit_acc": 0.0,
@@ -3970,11 +4424,15 @@ def _select_timeline_skills(
 
     same_life = life_ledger is self_life_ledger
 
-    def _spend(mc: float, lc: float) -> None:
+    def _spend(mc: float, lc: float, *, waive_mana_shortfall: bool = False) -> None:
         if stats.blood_magic:
             lc, mc = lc + mc, 0.0
         if mc > 0.0:
-            mana_ledger.spend(s["t"], mc)
+            if waive_mana_shortfall:
+                mana_ledger.advance_to(s["t"])
+                mc = min(max(0.0, mana_ledger.cur), mc)
+            if mc > 0.0:
+                mana_ledger.spend(s["t"], mc)
         if lc > 0.0:
             life_ledger.spend(s["t"], lc)
             if not same_life:
@@ -3998,7 +4456,11 @@ def _select_timeline_skills(
         max_d = float(stats.max_darkness)
         in_ecl = bool(s["eclipse_active"])
         if not in_ecl and s["shades_rem"]:
+            prev_n = len(s["shades_rem"])
             s["shades_rem"] = [r - dt_s for r in s["shades_rem"] if r - dt_s > 1e-9]
+            expired_n = prev_n - len(s["shades_rem"])
+            if expired_n > 0 and s["shade_exp_hit_dmg"] > 0.0:
+                s["total_direct_dmg"] += s["shade_exp_hit_dmg"] * expired_n
         recent_crit = (s["t"] - s["last_crit_t"]) <= 4.0
         regen_s = 3.0 if (grim_eq is not None and recent_crit) else 0.0
         if in_ecl:
@@ -4044,12 +4506,30 @@ def _select_timeline_skills(
     return s
 
 
+def _gain_frenzy(s: dict[str, Any], base_amt: int, max_fc: int, extra_pct: float = 0.0) -> int:
+    """Add Frenzy Charges with deterministic fractional carry for extra-charge chances."""
+    if base_amt <= 0 or max_fc <= 0:
+        return int(s["frenzy"])
+    eff_extra = max(0.0, float(extra_pct))
+    total_amt = base_amt
+    if eff_extra > 0.0:
+        s["frenzy_extra_acc"] = float(s.get("frenzy_extra_acc", 0.0)) + float(base_amt) * (eff_extra / 100.0)
+        bonus = int(s["frenzy_extra_acc"])
+        if bonus > 0:
+            s["frenzy_extra_acc"] -= bonus
+            total_amt += bonus
+    s["frenzy"] = min(max_fc, int(s["frenzy"]) + total_amt)
+    return int(s["frenzy"])
+
+
 def _spawn_shade(s: dict[str, Any], shade_dur_s: float, shade_limit: int) -> None:
     if shade_limit <= 0:
         return
     sh = s["shades_rem"]
     if len(sh) >= shade_limit:
         sh.pop(0)
+        if s.get("shade_exp_hit_dmg", 0.0) > 0.0:
+            s["total_direct_dmg"] += s["shade_exp_hit_dmg"]
     sh.append(shade_dur_s)
 
 
@@ -4073,6 +4553,10 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
         eh = evaluate_skill_hit(s["ws3_stats"], s["engage_ws3"], monster, context=ctx)
         s["total_direct_dmg"] += eh.total_post_mit
         s["ws3_engage_done"], s["ws3_engage_parried"] = True, s["ws3_stats"].greentusk_parry_engage
+        if s["ws3_engage_parried"]:
+            parried_extra = max(stats.parried_debuff_extra_s, s["ws3_stats"].parried_debuff_extra_s)
+            s["parried_until"] = t + 2.0 + 1.0 + parried_extra
+            _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
         return _done(max(0.20, eh.attack_time_s), eh.mana_cost, eh.life_cost)
     if (
         s["ecl_eq"] is not None
@@ -4126,10 +4610,12 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
             0.0,
             s["t"] + sm_cd,
         )
+        s["smark_uses_left"] = 1 + int(s["sm_extra_acts"])
         return True
     if "Infernal Cry" in by and t >= s["next_warcry_t"] - 1e-9 and s["empowered_left"] <= 0:
         _done(0.80, s["ic_mana"], reset_ch=True)
-        s["empowered_left"], s["next_warcry_t"] = 2, s["t"] + s["ic_cd_s"]
+        ic_emp_count = (5 if ctx == "boss" else 3) + int(stats.ruin_extra_empowered)
+        s["empowered_left"], s["next_warcry_t"] = ic_emp_count, s["t"] + s["ic_cd_s"]
         if s["ic_raging_cry_rage"] > 0.0:
             s["rage"] = min(float(stats.max_rage), s["rage"] + s["monster_power"] * s["ic_raging_cry_rage"])
             s["max_rage_reached"] = max(s["max_rage_reached"], s["rage"])
@@ -4223,6 +4709,8 @@ def _evaluate_step_hit(
         g_cr,
         s_ll,
         is_amb,
+        vamp_on,
+        oro_ef,
     ) = (
         cond[7],
         *cond[9:],
@@ -4237,6 +4725,8 @@ def _evaluate_step_hit(
         and g_cr == 0.0
         and not s_ll
         and (not is_amb or s["stats"].ambush_lucky_frac == 0.0)
+        and not vamp_on
+        and oro_ef == 0.0
     )
     cache, memo_r = (s["primary_fast_hits"] if fast_ok else s["hit_memo"]), (0 if (fast_ok or rage_lin) else rage_k)
     fr_k = s["frenzy"] if s["charge_reg_speed_inc"] > 0.0 else 0
@@ -4254,6 +4744,8 @@ def _evaluate_step_hit(
             g_cr,
             s_ll,
             is_amb,
+            vamp_on,
+            oro_ef,
         )
     )
     if (base_hit := cache.get(ckey)) is None:
@@ -4290,6 +4782,8 @@ def _evaluate_step_hit(
                 charge_reg_speed_inc=s["charge_reg_speed_inc"],
                 archon_active=cond[0],
                 empowered_extra_fire=cond[1],
+                extra_fire_gain=oro_ef,
+                vampiric_boost=vamp_on,
                 freezing_mark_active=cond[2],
                 ice_bite_extra_cold=cond[3],
                 jagged_shards=cond[4],
@@ -4345,6 +4839,7 @@ def _step_herald_effects(
     n_hits: int,
     *,
     grasp_exp_dmg: float = 0.0,
+    can_gain_frenzy: bool = True,
 ) -> None:
     """Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness, and all 5 Heralds."""
     by, stats, monster, t, tr = s["by_name"], s["stats"], s["monster"], s["t"], s["tracker"]
@@ -4376,11 +4871,29 @@ def _step_herald_effects(
         s["life_ledger"].on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=lok)
         if s["self_life_ledger"] is not s["life_ledger"]:
             s["self_life_ledger"].on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=lok)
-    mok = stats.tree_stats.get("mana_on_kill", 0.0) + stats.gear_stats.get("mana_on_kill", 0.0)
+    mok_pct = stats.tree_stats.get("mana_on_kill_pct", 0.0) + stats.gear_stats.get("mana_on_kill_pct", 0.0)
+    mok_flat = stats.tree_stats.get("mana_on_kill", 0.0) + stats.gear_stats.get("mana_on_kill", 0.0)
+    mok = stats.max_mana * (mok_pct / 100.0) + mok_flat
     if mok > 0.0 and not stats.blood_magic:
         s["mana_ledger"].on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=mok)
-    if "Cull The Weak" in by:
-        s["frenzy"] = min(5, s["frenzy"] + 1)
+    mrem_globe = float(s.get("mrem_per_globe", 0.0) or 0.0)
+    if mrem_globe > 0.0 and not stats.blood_magic:
+        ps, pi = tr.ailment_probs(t) if (tr.shock_events or tr.ignite_events) else (0.0, 0.0)
+        no_ch, no_fr = (0.0 if t < tr.chill_until_t else 1.0), (0.0 if t < tr.freeze_until_t else 1.0)
+        p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
+        if p_ail > 0.0:
+            s["mana_ledger"].on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=mrem_globe * 0.25 * p_ail)
+    if "Cull The Weak" in by and can_gain_frenzy and s["ctw_has_spear"]:
+        _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"] + s["ctw_extra_pct"])
+    if (
+        can_gain_frenzy
+        and s["rd_has_sword"]
+        and s["context"] in ("clear", "expedition")
+        and "Rending Dash" in by
+        and t >= s["next_rd_frenzy_t"] - 1e-9
+    ):
+        _gain_frenzy(s, 2 if s["context"] == "expedition" else 1, s["max_fc"], s["base_extra_fc_pct"])
+        s["next_rd_frenzy_t"] = t + s["rd_cd_s"]
     # Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
     if s["shroud_eq"] is not None and not s["ambush_pending"] and s["next_shroud_t"] > t:
         s["next_shroud_t"] = t
@@ -4407,7 +4920,13 @@ def _step_herald_effects(
         hm = math.prod((e := cat.get_support_effect(sn)).more_damage * e.more_area for sn in hc.supports)
         hi = 1.0 + sum(ts.get(k, 0.0) for k in ("inc_chaos", "inc_attack", "inc_area", "herald_dmg_inc")) / 100.0
         hcr = min(1.0, 0.14 * (1.0 + (ts.get("crit_chance_inc", 0.0) + gs.get("crit_chance_inc", 0.0)) / 100.0))
-        s["total_herald_dmg"] += s["mob_decay"] * hi * hm * (1.0 + hcr) * max(0.0, 1.0 - monster.chaos_res)
+        s["total_herald_dmg"] += (
+            s["mob_decay"]
+            * hi
+            * hm
+            * (1.0 + hcr)
+            * max(0.0, 1.0 - (0.0 if stats.ele_to_chaos_100 else monster.chaos_res))
+        )
     if s["hi_hit"] and frozen_now:
         s["total_herald_dmg"] += s["hi_hit"].total_post_mit
         tr.on_herald_hit(t, "ice", total_dmg=s["hi_hit"].total_post_mit, cold_dmg=s["hi_hit"].post_cold)
@@ -4472,8 +4991,10 @@ def _build_timeline_report(s: dict[str, Any]) -> TimelineReport:
         + m_rep.total_flask_effective
         + m_rep.total_recoup_effective
     )
+    primary_mana_waived = bool(s.get("primary_mana_waived", False))
     steady_mana = (
         stats.blood_magic
+        or primary_mana_waived
         or s["is_campaign"]
         or m_rep.min_pct_exact >= 15.0
         or m_rep.total_spent <= 1e-9
@@ -4496,7 +5017,15 @@ def _build_timeline_report(s: dict[str, Any]) -> TimelineReport:
         or sl_inflow >= 0.99 * sl_rep.total_spent
         or (sl_rep.end_pct_exact >= 95.0 and net_loss_pct_s <= 0.05)
     )
-    self_drain_ok = bool(sl_rep.is_sustainable and sl_rep.min_pct_exact >= 50.0 and steady_life_ok and s["es_drain_ok"])
+    ci_es_self_ok = True
+    if stats.chaos_inoculation and s["es_self_dmg_total"] > 0.0:
+        ci_es_rec = stats.ghost_dance_es_regen_s * max(1.0, dur_s)
+        ci_es_self_ok = (stats.max_es > 0.0) and (
+            s["es_pool_rem"] >= 0.50 * stats.max_es or ci_es_rec >= 0.99 * s["es_self_dmg_total"]
+        )
+    self_drain_ok = bool(
+        sl_rep.is_sustainable and sl_rep.min_pct_exact >= 50.0 and steady_life_ok and s["es_drain_ok"] and ci_es_self_ok
+    )
     life_ok = bool(l_rep.is_sustainable and (not s["has_life_drain"] or l_rep.min_pct_exact > 0.0))
 
     # Priority-1 `Blood Price`: reserving enemy Life reduces effective HP to kill -> `1 / (1 - res_pct/100)` effective DPS.
@@ -4535,7 +5064,18 @@ def _build_timeline_report(s: dict[str, Any]) -> TimelineReport:
         sl_rep.min_pct_exact,
     )
     return TimelineReport(
-        *r1, *r2, *r3, *r4, *r5, *r6, s["breach_area"] / dur_s, s["frenzy_uptime_s"] / dur_s, m_rep, l_rep, sl_rep
+        *r1,
+        *r2,
+        *r3,
+        *r4,
+        *r5,
+        *r6,
+        s["breach_area"] / dur_s,
+        s["frenzy_uptime_s"] / dur_s,
+        m_rep,
+        l_rep,
+        sl_rep,
+        mana_waived_while_surrounded=primary_mana_waived,
     )
 
 
@@ -4636,7 +5176,7 @@ def simulate_timeline(
     tree_maim = ts.get("inc_dmg_vs_maimed", 0.0) != 0.0
     rage_lin = ts.get("inc_phys_per_10_rage", 0.0) == 0.0 and ts.get("fire_dmg_pct_per_rage", 0.0) == 0.0
     aoe_base = (ts.get("inc_aoe", 0.0) + gs.get("inc_aoe", 0.0)) / 100.0
-    ms_cov_base = max(0.45, min(1.45, 0.85 + stats.move_speed_pct / 100.0))
+    ms_cov_base = _smooth_ms_cov(stats.move_speed_pct)
     has_wither_presence_skill = "Withering Presence" in by
     has_wither_away = ts.get("wither_presence", 0.0) > 0.0
     blighted_w_ch = ts.get("blighted_blade_wither", 0.0) / 100.0
@@ -4650,6 +5190,14 @@ def simulate_timeline(
     has_att = "Attrition" in by and context == "boss"
     has_je = "Jagged Edge" in by
     has_mrem = "Mana Remnants" in by
+    if has_mrem:
+        _mrem_eq = by["Mana Remnants"]
+        _mrem_sp = cat.load_skill_spec("Mana Remnants")
+        _mrem_eff_lv = _effective_gem_lv(_mrem_eq, _mrem_sp, stats)
+        mrem_per_globe = cat.mana_remnants_per_globe(_mrem_eff_lv, _mrem_eq.quality)
+    else:
+        mrem_per_globe = 0.0
+    s["mrem_per_globe"] = mrem_per_globe
     has_cfrenzy = "Combat Frenzy" in by
     has_archon = "Archon of Chayula" in by and context == "boss"
     has_wb = "War Banner" in by
@@ -4691,6 +5239,8 @@ def simulate_timeline(
     p_shade_limit = int(p_meta[19])
     p_cd_s = float(p_meta[23])
     p_meg_key = f"meg:{primary.name}"
+    is_surr_ctx = (not is_boss_ctx) or stats.surrounded_boss_active
+    s["primary_mana_waived"] = bool(is_surr_ctx and p_meta[18].usable_without_mana_while_surrounded)
     first_hit: HitBreakdown | None = None
 
     def _pick_ready_feeder(cur_t: float) -> EquippedSkill | None:
@@ -4732,12 +5282,6 @@ def simulate_timeline(
                 dq_w.append(t + 8.0 * max(0.1, 1.0 + s["skill_dur_only_inc"] / 100.0))
         if has_cr and t >= s["next_cr_t"] - 1e-9:
             s["frenzy"], s["next_cr_t"] = max(0, s["frenzy"] - 1), s["next_cr_t"] + 10.0
-        # Valako's Roar Charm / Defensive Styles (25284) periodic Frenzy Charge generation
-        if (s["has_valako_roar"] or stats.defensive_styles_mode == "deflect_frenzy") and t - s[
-            "last_valako_t"
-        ] >= 6.0 - 1e-9:
-            s["frenzy"] = min(5, s["frenzy"] + 1)
-            s["last_valako_t"] = t
         if s_has_utilities and _step_utility_casts(s, p_shade_limit):
             continue
 
@@ -4756,6 +5300,13 @@ def simulate_timeline(
         if blocked:
             f_pick = _pick_ready_feeder(t)
             if f_pick is None:
+                # While idle (not using a skill with cannot_gain_frenzy_during_use), passive timers still tick.
+                if s["has_valako_roar"] and t - s["last_valako_t"] >= 10.0 - 1e-9:
+                    _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
+                    s["last_valako_t"] = t
+                if stats.defensive_styles_mode == "deflect_frenzy" and t - s["last_def_style_t"] >= 4.0 - 1e-9:
+                    _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
+                    s["last_def_style_t"] = t
                 step = min(0.50, dur_s - t)
                 s["advance_dark_shades"](step)
                 s["t"] += step
@@ -4780,6 +5331,27 @@ def simulate_timeline(
         a_spec, _, has_burg, _, uses_ll, uses_bl, uses_frz = meta[:7]
         cannot_ext, imp_no, imp_emp, hflags, aoe_cov, sa_rat, ke_m, active_sup_rage = meta[10:18]
         a_shade_limit, a_shade_dur, double_final, less_ms_pen, active_cd_s = meta[19:24]
+
+        # Priority-1 `Oros_Sacrifice.txt`: Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame (3).
+        if (
+            s["has_oro_active"]
+            and s["sacrificial_flames"] >= 3
+            and not a_spec.cannot_gain_frenzy_during_use
+            and t - s["last_oro_frenzy_t"] >= 1.0 - 1e-9
+        ):
+            _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
+            s["last_oro_frenzy_t"] = t
+        # Valako's Roar Charm (10.0s Wildwood Bonus) & Defensive Styles 25284 (4.0s Recent deflect cadence)
+        if s["has_valako_roar"] and not a_spec.cannot_gain_frenzy_during_use and t - s["last_valako_t"] >= 10.0 - 1e-9:
+            _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
+            s["last_valako_t"] = t
+        if (
+            stats.defensive_styles_mode == "deflect_frenzy"
+            and not a_spec.cannot_gain_frenzy_during_use
+            and t - s["last_def_style_t"] >= 4.0 - 1e-9
+        ):
+            _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"])
+            s["last_def_style_t"] = t
 
         rf_ok = True
         if active_eq is primary and (rfs := s["rageforged_sup"]):
@@ -4857,8 +5429,22 @@ def simulate_timeline(
         e_bl = (tracker.bleed_prob(t) > 0.10) if (uses_bl and tracker.bleed_events) else False
         c1 = (archon_on, emp_fire, fmark_on, ib_c, float(len(s["jagged_shards"])) if has_je else 0.0)
         c2 = (eff_purple, e_ll, e_bl, (t < tracker.freeze_until_t) if uses_frz else False, is_moving)
+        # Priority-1 `46444 Weapon Mastery: Determination`: Strikes are Vampirically Boosted once every 6 seconds.
+        vamp_boost_on = False
+        if (
+            a_spec.is_strike
+            and stats.vampiric_strikes_cd_s > 0.0
+            and t - s["last_vamp_boost_t"] >= stats.vampiric_strikes_cd_s - 1e-9
+        ):
+            vamp_boost_on = True
+            s["last_vamp_boost_t"] = t
+        # Priority-1 `Oros_Sacrifice.txt`: Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame (additive pre-mit).
+        _oro_fl_hit = (
+            min(3, int(s["sacrificial_flames"]) + 1) if a_spec.name == "Infernal Step" else int(s["sacrificial_flames"])
+        )
+        oro_extra_fire = (0.12 * _oro_fl_hit) if (s["has_oro_active"] and _oro_fl_hit > 0) else 0.0
         c3 = (
-            context != "boss",
+            is_surr_ctx,
             banner_on,
             meg_ready,
             rf_ok,
@@ -4872,10 +5458,24 @@ def simulate_timeline(
             grim_cr,
             self_ll,
             is_ambush,
+            vamp_boost_on,
+            oro_extra_fire,
         )
         bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot = _evaluate_step_hit(
             s, active_eq, meta, (*c1, *c2, *c3)
         )
+        # Parried debuff: 50% more Attack Damage and cannot Evade (hit_chance = 1.0); consumed unless MH Greentusk.
+        if a_spec.is_attack and t <= s["parried_until"]:
+            evade_fix = (1.0 / max(1e-6, bh.hit_chance)) if bh.hit_chance < 1.0 else 1.0
+            p_mult = 1.50 * evade_fix
+            h_pp *= p_mult
+            h_pc *= p_mult
+            h_pf *= p_mult
+            h_pl *= p_mult
+            h_pch *= p_mult
+            h_tot *= p_mult
+            if not stats.greentusk_keeps_parried:
+                s["parried_until"] = -1.0
         if first_hit is None and active_eq is primary:
             if g_sc == 1.0 and shock_m == 1.0 and wither_st == 0 and ext_p == 0.0:
                 first_hit = bh
@@ -4891,10 +5491,24 @@ def simulate_timeline(
         if a_spec.consumes_frenzy_charges and s["frenzy"] >= max(1, a_spec.requires_frenzy_charges):
             consumed_fc = int(s["frenzy"])
             per_fc = max(1, a_spec.strikes_per_frenzy_charge) + (1 if active_eq.quality >= 20 else 0)
-            charge_strikes = max(1, consumed_fc * per_fc)
+            bonus_strikes = 0
+            if a_spec.name == "Eviscerate":
+                # Priority-1 `Eviscerate.txt`: Normal +1 Strike, Magic +2, Rare/Unique +3.
+                bonus_strikes = 3 if context == "boss" else (2 if context == "expedition" else 1)
+            double_p = min(1.0, sum(se.double_charge_benefit_chance for se in meta[1]))
+            eff_per_fc = per_fc * (1.0 + double_p)
+            charge_strikes = max(1, round(consumed_fc * eff_per_fc + bonus_strikes))
             charge_strike_dmg_mult = 1.0 + 0.025 * (charge_strikes - 1)
-            keep_p = a_spec.keep_charge_chance_per_q * float(active_eq.quality)
-            s["frenzy"] = int(consumed_fc * keep_p)
+            keep_p = min(
+                0.95,
+                a_spec.keep_charge_chance_per_q * float(active_eq.quality)
+                + sum(se.keep_charge_chance for se in meta[1])
+                + stats.tree_stats.get("charge_retain_chance_pct", 0.0) / 100.0,
+            )
+            s["fc_keep_acc"] = float(s.get("fc_keep_acc", 0.0)) + consumed_fc * keep_p
+            kept_fc = int(s["fc_keep_acc"])
+            s["fc_keep_acc"] -= kept_fc
+            s["frenzy"] = min(s["max_fc"], kept_fc)
 
         raw_step_dt = bh.attack_time_s
         if consumed_fc > 0:
@@ -4911,6 +5525,35 @@ def simulate_timeline(
         )
         n_hits = (a_spec.dw_hits_per_swing if stats.loadout.is_dual_wield else 1) * charge_strikes
         st_dmg = 0.0 if a_spec.base_deals_no_damage else (h_tot * n_hits * charge_strike_dmg_mult * frac)
+
+        # Priority-1 `Infernal_Step.txt` + `Oros_Sacrifice.txt`: Sacrificial Flame stacking, self Fire hit, extra Fire & strikes.
+        if a_spec.name == "Infernal Step":
+            prev_fl = int(s["sacrificial_flames"])
+            fl = min(3, prev_fl + 1)
+            s["sacrificial_flames"] = fl
+            if prev_fl < 3 and fl == 3:
+                s["last_oro_frenzy_t"] = t
+            raw_self_fire = 400.0 * fl * s["oro_fire_res_mult"]
+            arm_ele = stats.armour * (stats.armour_to_ele_pct / 100.0)
+            arm_red = mech.enemy_armour_reduction(arm_ele, raw_self_fire) if arm_ele > 0.0 else 0.0
+            recoup_mult = 1.0 - min(0.8, max(0.0, stats.life_recoup_pct / 100.0))
+            self_fire_hit = raw_self_fire * (1.0 - arm_red) * recoup_mult
+            if self_fire_hit > 0.0:
+                if stats.chaos_inoculation:
+                    s["es_self_dmg_total"] += self_fire_hit
+                    s["es_pool_rem"] = max(0.0, s["es_pool_rem"] - self_fire_hit)
+                else:
+                    s_self_life_ledger.spend(t, self_fire_hit)
+                    if not same_life:
+                        s_life_ledger.spend(t, self_fire_hit)
+            base_strikes = 2
+            extra_strikes = 3 * fl
+            step_dt = max(0.05, bh.attack_time_s + extra_strikes * (bh.attack_time_s / 2.13))
+            dt = min(step_dt, dur_s - t)
+            frac = dt / step_dt
+            more_dmg = 1.0 + (0.15 + 0.002 * float(active_eq.quality)) * fl
+            n_hits = base_strikes + extra_strikes
+            st_dmg = 0.0 if a_spec.base_deals_no_damage else (h_tot * n_hits * more_dmg * frac)
 
         # Dynamic Shadow Assault 3-strike / 4-strike combo + Shade Dash pool (Priority-1 `Shadow_Assault.txt`)
         if sa_rat is not None and not a_spec.base_deals_no_damage:
@@ -4971,7 +5614,7 @@ def simulate_timeline(
                 s["sandstorm_until"] = max(s["sandstorm_until"], t + 1.2 * s["wc_more_dur"])
                 if s["next_sandstorm_t"] > t + 1e6 or s["next_sandstorm_t"] < t:
                     s["next_sandstorm_t"] = t + 0.15
-            elif s["wc_blood_dps"] > 0.0:
+            if s["wc_blood_dps"] > 0.0:
                 s["blood_ground_until"] = max(s["blood_ground_until"], t + 8.0 * s["wc_more_dur"])
 
         if context == "boss" and s["weakness_rem"] > 0.0 and st_dmg > 0.0:
@@ -4979,9 +5622,11 @@ def simulate_timeline(
             s["weakness_rem"], st_dmg = s["weakness_rem"] - wp, st_dmg + wp
 
         if context != "boss":
-            ms_cov = min(1.45, ms_cov_base + 0.10 * less_ms_pen)
+            _skill_ms_red = max(0.0, (ts.get("ms_penalty_red", 0.0) + gs.get("skill_ms_penalty_red_pct", 0.0)) / 100.0)
+            _ms_pen_saved = 1.0 - max(0.0, (1.0 - _skill_ms_red) * (1.0 - less_ms_pen))
+            ms_cov = ms_cov_base + 0.10 * _ms_pen_saved
             w_cov = (
-                (1.15 + 0.10 * less_ms_pen)
+                (1.15 + 0.10 * _ms_pen_saved)
                 if is_moving
                 else (max(0.20, 0.75 / bh.attack_time_s) if bh.attack_time_s > 0.85 else 1.0)
             )
@@ -5018,19 +5663,25 @@ def simulate_timeline(
         ail_c = h_pc + (h_pch if stats.threads_of_chaos_element == "cold" else 0.0)
         ail_f = h_pf + (h_pch if stats.threads_of_chaos_element == "fire" else 0.0)
         ail_l = h_pl + (h_pch if stats.threads_of_chaos_element == "light" else 0.0)
+        a_tpl_fb: _SkillHitTemplate = meta[18]
         if ail_c > 0.0 or ail_f > 0.0 or ail_l > 0.0 or tracker.bleed_chance > 0.0:
-            tracker.on_hit_group(
-                t,
-                n_hits=n_hits,
-                total_dmg=h_tot * n_hits,
-                cold_dmg=ail_c * n_hits,
-                fire_dmg=ail_f * n_hits,
-                light_dmg=ail_l * n_hits,
-                phys_pre_mit_dmg=h_pre_p * n_hits,
-                flags=hflags,
-                p_hit_crit=bh.crit_chance,
-                source_skill=a_spec.name,
-            )
+            _prev_fbm = tracker.freeze_buildup_mult
+            try:
+                tracker.freeze_buildup_mult = _prev_fbm * a_tpl_fb.more_freeze_buildup
+                tracker.on_hit_group(
+                    t,
+                    n_hits=n_hits,
+                    total_dmg=h_tot * n_hits,
+                    cold_dmg=ail_c * n_hits,
+                    fire_dmg=ail_f * n_hits,
+                    light_dmg=ail_l * n_hits,
+                    phys_pre_mit_dmg=h_pre_p * n_hits,
+                    flags=hflags,
+                    p_hit_crit=bh.crit_chance,
+                    source_skill=a_spec.name,
+                )
+            finally:
+                tracker.freeze_buildup_mult = _prev_fbm
         a_tpl: _SkillHitTemplate = meta[18]
         if (not s_no_dot) and (not a_tpl.cannot_ignite) and ail_f > 0.0 and tracker.ignite_events:
             ig = 0.20 * ail_f * max(0.0, min(1.0, tracker._queue_prob(tracker.ignite_events, t, 5.0))) * wither_dot_mult
@@ -5054,15 +5705,29 @@ def simulate_timeline(
         ):
             s["smark_crit_acc"] += bh.hit_chance * bh.crit_chance * n_hits
             if s["smark_crit_acc"] >= 1.0 - 1e-9:
-                s["frenzy"] = min(5, s["frenzy"] + (3 if context == "boss" else (2 if context == "expedition" else 1)))
-                s["smark_target_until"], s["smark_crit_acc"] = -1.0, 0.0
+                _gain_frenzy(
+                    s,
+                    3 if context == "boss" else (2 if context == "expedition" else 1),
+                    s["max_fc"],
+                    s["base_extra_fc_pct"] + s["sm_extra_pct"],
+                )
+                s["smark_uses_left"] = max(0, int(s.get("smark_uses_left", 1)) - 1)
+                if s["smark_uses_left"] <= 0:
+                    s["smark_target_until"], s["smark_crit_acc"] = -1.0, 0.0
+                else:
+                    s["smark_crit_acc"] = max(0.0, s["smark_crit_acc"] - 1.0)
+        cf_trigger = (
+            (t < tracker.freeze_until_t)
+            or (stats.has_external_pin_source and h_pre_p > 0.0)
+            or (stats.has_external_electrocute_source and h_pl > 0.0)
+        )
         if (
             not a_spec.cannot_gain_frenzy_during_use
             and has_cfrenzy
-            and t < tracker.freeze_until_t
-            and t - s["last_cf_t"] >= 6.0 - 1e-9
+            and cf_trigger
+            and t - s["last_cf_t"] >= s["cf_cd_s"] - 1e-9
         ):
-            s["frenzy"] = min(5, s["frenzy"] + 1)
+            _gain_frenzy(s, 1, s["max_fc"], s["base_extra_fc_pct"] + s["cf_extra_pct"])
             s["last_cf_t"] = t
 
         if s_no_dot:
@@ -5074,44 +5739,88 @@ def simulate_timeline(
             s["total_bleed_dmg"] += b_dps * dt
         if not is_boss_ctx:
             grasp_dmg = (h_tot * ke_m * frac) if ke_m else 0.0
-            _step_herald_effects(s, st_dmg, b_dps, dt, n_hits, grasp_exp_dmg=grasp_dmg)
+            _step_herald_effects(
+                s,
+                st_dmg,
+                b_dps,
+                dt,
+                n_hits,
+                grasp_exp_dmg=grasp_dmg,
+                can_gain_frenzy=not a_spec.cannot_gain_frenzy_during_use,
+            )
 
         if has_mrem and t >= s["next_mrem_t"] - 1e-9:
             ps, pi = tracker.ailment_probs(t) if (tracker.shock_events or tracker.ignite_events) else (0.0, 0.0)
             no_ch, no_fr = (0.0 if t < tracker.chill_until_t else 1.0), (0.0 if t < tracker.freeze_until_t else 1.0)
             if (p_sp := (1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)) * bh.crit_chance) > 0.0:
                 s["mana_rem_exp"] += p_sp
-                s_mana_ledger.on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=75.0 * p_sp)
+                s_mana_ledger.on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=mrem_per_globe * p_sp)
                 s["next_mrem_t"] = t + 2.0
 
         m_mult = dt if bh.is_cost_per_second else frac
         life_spent_step = bh.life_cost * m_mult
-        s_spend(bh.mana_cost * m_mult, life_spent_step)
+        a_tpl_cb: _SkillHitTemplate = meta[18]
+        s_spend(
+            bh.mana_cost * m_mult,
+            life_spent_step,
+            waive_mana_shortfall=bool(is_surr_ctx and a_tpl_cb.usable_without_mana_while_surrounded),
+        )
+        if a_tpl_cb.self_cb_life_pct_on_hit > 0.0 and not a_spec.base_deals_no_damage:
+            pool_ref = stats.max_es if stats.chaos_inoculation else stats.max_life
+            cb_raw = pool_ref * (a_tpl_cb.self_cb_life_pct_on_hit / 100.0) * float(n_hits) * frac
+            cb_self_dmg = cb_raw * (1.0 - min(0.90, max(0.0, stats.phys_dr_pct)))
+            if cb_self_dmg > 0.0:
+                if stats.chaos_inoculation:
+                    s["es_self_dmg_total"] += cb_self_dmg
+                    s["es_pool_rem"] = max(0.0, s["es_pool_rem"] - cb_self_dmg)
+                else:
+                    s_self_life_ledger.spend(t, cb_self_dmg)
+                    if not same_life:
+                        s_life_ledger.spend(t, cb_self_dmg)
         if life_spent_step > 0.0 and s_zerphi_skills:
             for z_name, z_req, z_pct in s_zerphi_skills:
                 if z_name != a_spec.name:
                     zk = f"meg:{z_name}"
                     s_glory[zk] = min(max(100.0, z_req), s_glory[zk] + life_spent_step * z_pct)
-        leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
-        if leech_elig > 0.0:
-            if not stats.blood_magic and mana_lf > 0.0:
-                if s_mana_ledger.instant_leech_frac == 0.0:
-                    s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
-                else:
-                    for _ in range(n_hits):
-                        s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
-            if s_has_life_drain and life_lf > 0.0:
+        _moh_base = ts.get("mana_on_hit", 0.0) + gs.get("mana_on_hit", 0.0)
+        _moh_atk = (ts.get("attack_mana_on_hit", 0.0) + gs.get("attack_mana_on_hit", 0.0)) if a_spec.is_attack else 0.0
+        _moh_flat = max(0.0, _moh_base + _moh_atk) * float(max(1, n_hits))
+        if not stats.blood_magic and _moh_flat > 0.0 and not a_spec.base_deals_no_damage:
+            s_mana_ledger.on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=_moh_flat)
+        if a_tpl_cb.has_oisins_oath:
+            mana_leech_elig = h_pc + h_pf + h_pl + (h_pch if has_sap_of_nightmares else 0.0)
+        else:
+            mana_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
+        life_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
+        eff_life_lf = life_lf + a_tpl_cb.phys_life_leech_pct / 100.0
+        if not stats.blood_magic and mana_lf > 0.0 and mana_leech_elig > 0.0:
+            if s_mana_ledger.instant_leech_frac == 0.0:
+                s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
+            else:
+                for _ in range(n_hits):
+                    s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
+        if s_has_life_drain and eff_life_lf > 0.0 and life_leech_elig > 0.0:
+            _prev_ll_s = s_life_ledger.leech_pct
+            try:
+                s_life_ledger.leech_pct = eff_life_lf
                 if s_life_ledger.instant_leech_frac == 0.0:
-                    s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                    s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=life_leech_elig)
                 else:
                     for _ in range(n_hits):
-                        s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
-                if not same_life:
+                        s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=life_leech_elig)
+            finally:
+                s_life_ledger.leech_pct = _prev_ll_s
+            if not same_life:
+                _prev_sll_s = s_self_life_ledger.leech_pct
+                try:
+                    s_self_life_ledger.leech_pct = eff_life_lf
                     if s_self_life_ledger.instant_leech_frac == 0.0:
-                        s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                        s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=life_leech_elig)
                     else:
                         for _ in range(n_hits):
-                            s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                            s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=life_leech_elig)
+                finally:
+                    s_self_life_ledger.leech_pct = _prev_sll_s
 
         a_tpl: _SkillHitTemplate = meta[18]
         if bh.crit_chance > 0.0 and bh.hit_chance > 0.0 and a_tpl.has_proto17:
@@ -5150,6 +5859,8 @@ def simulate_timeline(
         s["frenzy_uptime_s"] += dt if s["frenzy"] >= 1 else 0.0
         s["jagged_area"] += len(s["jagged_shards"]) * dt
         s["breach_area"] += eff_purple * dt
+        if stats.chaos_inoculation and s["es_self_dmg_total"] > 0.0 and stats.ghost_dance_es_regen_s > 0.0:
+            s["es_pool_rem"] = min(stats.max_es, s["es_pool_rem"] + stats.ghost_dance_es_regen_s * dt)
         s_advance_dark_shades(dt)
         s["t"] += dt
         s_advance()
@@ -5255,13 +5966,19 @@ def _compute_defense_for_ws(
     d1 = (state.stage.char_lv, stats.max_life, stats.max_es, stats.armour, _eff_ev_in)
     d2 = (rf, rc, rl, rch)
     d3 = (stats.max_fire_res, stats.max_cold_res, stats.max_light_res, stats.max_chaos_res)
+    _ev_to_defl = ts.get("ev_to_deflect", 0.0) + gs.get("ev_to_deflect", 0.0)
+    if stats.surrounded_boss_active:
+        _defl_surr_inc = ts.get("deflect_rating_while_surrounded", 0.0) + gs.get("deflect_rating_while_surrounded", 0.0)
+        if _defl_surr_inc != 0.0:
+            _ev_to_defl *= max(0.0, 1.0 + _defl_surr_inc / 100.0)
     d4 = (
         ts.get("armour_to_ele", 0.0) + gs.get("armour_to_ele", 0.0),
-        ts.get("ev_to_deflect", 0.0) + gs.get("ev_to_deflect", 0.0),
+        _ev_to_defl,
     )
-    mom_eff_pct = (
-        100.0 if stats.mind_over_matter else min(100.0, max(0.0, ts.get("mom_pct", 0.0) + gs.get("mom_pct", 0.0)))
-    )
+    _ff_mom = ts.get("fortified_flask_mom_pct", 0.0) + gs.get("fortified_flask_mom_pct", 0.0)
+    _can_use_mflask = stats.has_mana_flask_equipped and not stats.blood_magic
+    _raw_mom_pct = ts.get("mom_pct", 0.0) + gs.get("mom_pct", 0.0) + (_ff_mom if _can_use_mflask else 0.0)
+    mom_eff_pct = 100.0 if stats.mind_over_matter else min(100.0, max(0.0, _raw_mom_pct))
     d5 = (_phys_taken_as_fire_pct(stats) + _dta_phys_to_fire, _hit_convs or None)
     d6 = (stats.protect_me_from_harm, stats.chaos_inoculation, mom_eff_pct)
     d7 = (stats.max_mana if mom_eff_pct > 0.0 else 0.0, cc)
@@ -5421,7 +6138,7 @@ def _compute_spirit_for_ws(
         if (no_eq_spirit and not ws_stats.lead_me_through_grace)
         else (ws_stats.loadout.equipment_spirit + ws_stats.loadout.stripped_equipment_spirit)
     )
-    sp_pct_mult = 1.0 + ws_stats.gear_stats.get("spirit_pct", 0.0) / 100.0
+    inc_spirit_pct = float(ws_stats.gear_stats.get("spirit_pct", 0.0) + ws_stats.tree_stats.get("spirit_pct", 0.0))
     has_no_spirit = bool(
         ws_stats.tree_stats.get("no_spirit", 0.0) > 0.0 or ws_stats.gear_stats.get("no_spirit", 0.0) > 0.0
     )
@@ -5459,9 +6176,6 @@ def _compute_spirit_for_ws(
                 if _sps.get("cap") is not None:
                     _gain = min(_gain, float(_sps["cap"]))
                 tree_spirit += _gain
-    if not has_no_spirit and spirit_set_val is None and sp_pct_mult != 1.0:
-        eq_spirit *= max(0.0, sp_pct_mult)
-        tree_spirit *= max(0.0, sp_pct_mult)
     ledger = sc.compute_spirit_ledger(
         ps_skills,
         campaign_spirit=camp_sp,
@@ -5472,6 +6186,7 @@ def _compute_spirit_for_ws(
         body_local_es=ws_stats.loadout.body_local_es,
         global_inc_res_eff_pct=res_eff_bonus,
         less_spirit_pct=float(ws_stats.tree_stats.get("less_spirit", 0.0)),
+        inc_spirit_pct=inc_spirit_pct,
         has_no_spirit=has_no_spirit,
         less_spirit_res_eff_pct=float(ws_stats.tree_stats.get("less_spirit_res_eff", 0.0)),
     )
@@ -5823,8 +6538,11 @@ def _estimate_pob2_total_ehp(
         (1.0 if stats.chaos_inoculation else max(1.0, dsum.mom_effective_life)),
     )
     es_rate = non_ch + (0.0 if stats.chaos_inoculation else 2.0 * ch_hit)
-    hits_to_die = ((es_pool / es_rate) if (es_pool > 0.0 and es_rate > 1e-9) else 0.0) + (
-        life_pool / max(1e-9, non_ch + ch_hit)
+    guard_pool = max(0.0, float(stats.mana_flask_guard_amt))
+    hits_to_die = (
+        ((es_pool / es_rate) if (es_pool > 0.0 and es_rate > 1e-9) else 0.0)
+        + (life_pool / max(1e-9, non_ch + ch_hit))
+        + (guard_pool / max(1e-9, non_ch + ch_hit) if guard_pool > 0.0 else 0.0)
     )
     bypass = _damage_bypasses_es_frac(stats)
     if bypass > 0.0:
@@ -5834,6 +6552,10 @@ def _estimate_pob2_total_ehp(
         self_cursed = state is not None and _has_self_curse_support(state, stats.weapon_set)
     if self_cursed:
         ehp *= 1.0 / 1.10
+    if stats.lead_the_crusade_mode == "surrounded" or (
+        stats.lead_the_crusade_mode == "boss" and stats.surrounded_boss_active
+    ):
+        ehp *= 1.0 / 0.85
     return ehp
 
 
@@ -5904,12 +6626,35 @@ def validate_rare_affix_integrity(item: im.LiteralItem, slot: str) -> list[str]:
 
 def has_frenzy_charge_generator(state: BuildState) -> bool:
     """Return True iff the build equips an active Frenzy Charge generator matching simulator mechanics."""
+    ub = cat.all_base_items()
     for eq in state.skills:
         if not eq.enabled:
             continue
-        if eq.name in ("Sniper's Mark", "Combat Frenzy", "Cull The Weak"):
+        if eq.name in ("Sniper's Mark", "Combat Frenzy"):
             return True
-    if any(it.name == "Valako's Roar" for it in state.items.values()):
+        if eq.name in ("Cull The Weak", "Rending Dash", "Engage"):
+            ws_set = eq.weapon_sets or frozenset({1})
+            act_ids = {id(it) for ws in ws_set for it in _active_items_for_ws(state.items, ws)}
+            if eq.name == "Cull The Weak" and any(
+                ub[it.base_name].item_class == "Spears"
+                for it in state.items.values()
+                if id(it) in act_ids and it.base_name in ub
+            ):
+                return True
+            if eq.name == "Rending Dash" and any(
+                ub[it.base_name].item_class in ("One Hand Swords", "Two Hand Swords")
+                for it in state.items.values()
+                if id(it) in act_ids and it.base_name in ub
+            ):
+                return True
+            # Priority-1 `Greentusk.txt`: Engage applies Parried only while in Off-hand.
+            if eq.name == "Engage" and any(
+                sl in ("Offhand1", "Offhand2", "Offhand3") and it.name == "Greentusk"
+                for sl, it in state.items.items()
+                if id(it) in act_ids
+            ):
+                return True
+    if any(it.name in ("Valako's Roar", "Oro's Sacrifice") for it in state.items.values()):
         return True
     if NODE_DEFENSIVE_STYLES in {str(n) for n in state.asc_nodes}:
         raw_v = state.asc_choices.get(NODE_DEFENSIVE_STYLES) or state.asc_choices.get(
@@ -6008,10 +6753,10 @@ def _evaluate_fun_and_flashy(
             elif sh_lim >= 5:
                 vis.add("shade_swarm_5plus")
         if eq.name == "Worldcutter":
-            if "Bloodied Blade" in en_names:
+            if "Bloodied Blade" in en_names or "Gladiator's Prowess" in en_names:
                 vis.add("blood_waves")
                 auto_tr.add("blood_waves")
-            if "Sand Scour" in en_names:
+            if "Sand Scour" in en_names or "Gladiator's Prowess" in en_names:
                 vis.add("sand_disks")
                 auto_tr.add("sand_disks")
         if eq.name == "Eviscerate":
@@ -6089,8 +6834,8 @@ def _evaluate_fun_and_flashy(
         )
         aoe_cov = eff_aoe if eff_aoe < 1.0 else math.sqrt(eff_aoe)
         clear_cov = min(
-            1.40,
-            aoe_cov * max(0.45, min(1.35, 0.85 + ws1.move_speed_pct / 100.0)) * (1.10 if herald_verified else 0.95),
+            1.55,
+            aoe_cov * _smooth_ms_cov(ws1.move_speed_pct) * (1.10 if herald_verified else 0.95),
         )
         clear_rad = (4.2 if (clr_sp.is_area or herald_verified) else 2.2) * aoe_cov
         atk_travel_m = (
@@ -6281,6 +7026,11 @@ def evaluate_build_state(
             gs.get("ev_to_deflect", 0.0),
             ts.get("mom_pct", 0.0),
             gs.get("mom_pct", 0.0),
+            ts.get("fortified_flask_mom_pct", 0.0),
+            gs.get("fortified_flask_mom_pct", 0.0),
+            wst.has_mana_flask_equipped,
+            wst.blood_magic,
+            wst.mana_flask_guard_amt,
             ts.get("phys_taken_as_fire", 0.0),
             gs.get("phys_taken_as_fire", 0.0),
             ts.get("phys_taken_as_light", 0.0),
@@ -6304,6 +7054,10 @@ def evaluate_build_state(
             wst.cannot_evade,
             wst.cannot_block,
             tuple(sorted({nm for nm, _ in wst.equipped_prims})),
+            wst.surrounded_boss_active,
+            wst.lead_the_crusade_mode,
+            ts.get("deflect_rating_while_surrounded", 0.0),
+            gs.get("deflect_rating_while_surrounded", 0.0),
             sc_flag,
         )
 
@@ -6433,6 +7187,20 @@ def evaluate_build_state(
     ws_map, allowed_ascs = ws_s, set(spec.allowed_ascendancies)
     if _select_primary_skill(state, "boss", 2) is None and _select_primary_skill(state, "clear", 1) is None:
         add_v("No usable active primary Attack/Spell skill equipped")
+    clr_eq = _select_primary_skill(state, "clear", 1)
+    allowed_clr = tuple(getattr(stg, "allowed_clear_skills", ()) or ())
+    banned_clr = tuple(getattr(stg, "banned_clear_skills", ()) or ())
+    if allowed_clr and (clr_eq is None or clr_eq.name not in allowed_clr):
+        add_v(f"Clear skill {clr_eq.name if clr_eq else None!r} not in allowed_clear_skills {allowed_clr}")
+    if banned_clr and clr_eq is not None and clr_eq.name in banned_clr:
+        add_v(f"Clear skill {clr_eq.name!r} is banned for clear in {stg.name}")
+    boss_eq = _select_primary_skill(state, "boss", 2)
+    allowed_boss = tuple(getattr(stg, "allowed_boss_skills", ()) or ())
+    banned_boss = tuple(getattr(stg, "banned_boss_skills", ()) or ())
+    if allowed_boss and (boss_eq is None or boss_eq.name not in allowed_boss):
+        add_v(f"Boss skill {boss_eq.name if boss_eq else None!r} not in allowed_boss_skills {allowed_boss}")
+    if banned_boss and boss_eq is not None and boss_eq.name in banned_boss:
+        add_v(f"Boss skill {boss_eq.name!r} is banned for boss in {stg.name}")
 
     bar_sig = []
     seen_lineage_names: dict[str, str] = {}
@@ -6443,7 +7211,19 @@ def evaluate_build_state(
         bar_sig.append((eq.name, eq.supports, lv_c, eq.quality, eq.enabled, eq.is_ascendancy_granted, eq.weapon_sets))
         if not eq.enabled:
             continue
-        if eq.gem_lv < sp.min_level or eq.gem_lv > 21:
+        if eq.name == "Infernal Step":
+            if stg.char_lv < 54:
+                add_v(f"Infernal Step (Oro's Sacrifice) requires char_lv >= 54 (current {stg.char_lv})")
+            if eq.gem_lv != 13:
+                add_v(f"Infernal Step (Oro's Sacrifice) is granted at level 13 (got {eq.gem_lv})")
+            for wid in eq.weapon_sets:
+                w_it = state.items.get(f"Weapon{wid}")
+                if w_it is None and wid == 2:
+                    w_it = state.items.get("Weapon1")
+                if w_it is None or w_it.name != "Oro's Sacrifice":
+                    add_v("Infernal Step requires Oro's Sacrifice equipped on its active Weapon Set")
+                    break
+        elif eq.gem_lv < sp.min_level or eq.gem_lv > 21:
             add_v(f"{eq.name}: invalid gem level {eq.gem_lv} (valid {sp.min_level}..21)")
         elif (rlv := sp.row_at(eq.gem_lv).req_lv) > stg.char_lv:
             add_v(f"{eq.name} Lv{eq.gem_lv} requires Lv{rlv} > char_lv {stg.char_lv}")
@@ -6575,6 +7355,10 @@ def evaluate_build_state(
         for wst in ((ws1, ws2) if ws3 is None else (ws1, ws2, ws3))
     ):
         add_v("Chaos Inoculation combined with damage bypassing Energy Shield (fatal 1-Life bypass)")
+    if (ws1.chaos_inoculation and clear_hit is not None and clear_hit.life_cost > 1.0) or (
+        ws2.chaos_inoculation and boss_hit is not None and boss_hit.life_cost > 1.0
+    ):
+        add_v("Chaos Inoculation combined with skill life cost > 1 (fatal 1-Life cost)")
 
     pob_ehp_1 = _estimate_pob2_total_ehp(
         def_ws1, ws1, is_campaign=stg.is_campaign, state=state, self_cursed=self_curse_ws1
@@ -6616,18 +7400,51 @@ def evaluate_build_state(
         elif pob_ehp_est < stg.min_pob_ehp:
             ehp_shortfall = max(0.0, float(stg.min_pob_ehp) - float(pob_ehp_est))
             add_v(f"Estimated PoB EHP {pob_ehp_est:.0f} < {stg.name} floor {stg.min_pob_ehp:.0f}")
+    ms_shortfall = 0.0
+    if "Boots1" in state.items:
+        if stg.tier in ("late", "chase") and ws1.move_speed_pct < 20.0 - 1e-6:
+            add_v(f"WS1 movement speed {ws1.move_speed_pct:+.1f}% < +20% floor for {stg.name}")
+            ms_shortfall = max(0.0, 20.0 - float(ws1.move_speed_pct)) / 20.0
+        elif (stg.act_num is None or stg.act_num >= 3) and ws1.move_speed_pct < 10.0 - 1e-6:
+            add_v(f"WS1 movement speed {ws1.move_speed_pct:+.1f}% < +10% floor for {stg.name}")
+            ms_shortfall = max(0.0, 10.0 - float(ws1.move_speed_pct)) / 10.0
+
+    ms_comfort_pen = 0.0
+    if "Boots1" in state.items and stg.tier in ("late", "chase") and ws1.move_speed_pct < 30.0:
+        ms_comfort_pen = 0.08 * math.log1p(max(0.0, 30.0 - float(ws1.move_speed_pct)) / 10.0)
 
     fun_score, fun_criteria_met, flashy_score, flashy_effects, fun_criteria = _evaluate_fun_and_flashy(
         state, ws1, ws2, boss_rep, clear_rep, exp_rep, def_ws1, def_ws2, pob_ehp_est
     )
+
+    mana_mag_pen = 0.0
+    if not (ws1.blood_magic and ws2.blood_magic):
+        for _rep in (boss_rep, clear_rep, exp_rep):
+            _mr = _rep.mana_report
+            if _mr is None:
+                continue
+            if (not _rep.mana_ok) or _mr.total_drain_deficit > 0.0:
+                mana_mag_pen += 0.35 * math.log1p(
+                    max(0.0, float(_mr.total_drain_deficit)) / max(50.0, float(_mr.pool_max))
+                )
+            elif (not _rep.mana_waived_while_surrounded) and _mr.min_pct_exact < 15.0:
+                mana_mag_pen += 0.03 * ((15.0 - float(_mr.min_pct_exact)) / 15.0) ** 2
 
     mag_pen = (
         0.12 * math.log1p(attr_deficit)
         + 0.12 * math.log1p(res_deficit)
         + 0.50 * math.log1p(ehp_shortfall / max(1000.0, 0.25 * float(stg.min_pob_ehp or 4000.0)))
         + 0.12 * math.log1p(spirit_over)
+        + mana_mag_pen
     )
-    pen = 2.0 * len(violations) + mag_pen + 0.15 * zero_margin + 1.5 * iir_shortfall
+    pen = (
+        2.0 * len(violations)
+        + mag_pen
+        + 0.15 * zero_margin
+        + 1.5 * iir_shortfall
+        + 0.50 * ms_shortfall
+        + ms_comfort_pen
+    )
     if stg.is_campaign:
         nudge = (0.03 * math.log(max(200.0, pob_ehp_est))) if (stg.act_num or 1) >= 2 else 0.0
         obj = 0.50 * math.log(max(1.0, boss_rep.dps)) + 0.50 * math.log(max(1.0, clear_rep.dps)) + nudge - pen

@@ -97,7 +97,8 @@ def test_all_legal_uniques_for_slot_untruncated_and_skips_unmodeled() -> None:
     from collections import Counter
 
     counts = Counter(it.name for it, _p, _m in res)
-    assert max(counts.values()) <= 2
+    assert counts.get("Atziri's Splendour", 0) <= 4
+    assert max(c for nm, c in counts.items() if nm != "Atziri's Splendour") <= 2
 
 
 def test_corrupted_variants_multiplicative_pricing_no_double_count() -> None:

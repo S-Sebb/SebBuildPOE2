@@ -1237,6 +1237,11 @@ def _tokenize_stat_text(text: str, *, is_description: bool = False) -> frozenset
 
 
 def _derive_canonical_stat_key(description: str) -> str:
+    low = description.strip().lower()
+    if re.fullmatch(r"\d+(?:\.\d+)?%\s+increased\s+maximum\s+mana", low):
+        return "mana_pct"
+    if re.fullmatch(r"recover\s+\d+(?:\.\d+)?%\s+of\s+maximum\s+mana\s+on\s+kill", low):
+        return "mana_on_kill_pct"
     cleaned = _RANGE_RE.sub("", description)
     cleaned = _SINGLE_NUM_RE.sub("", cleaned)
     words = [
@@ -2925,7 +2930,8 @@ def evaluate_heart_of_the_well(jewel: HeartOfTheWellJewel) -> dict[str, float]:
     for roll in jewel.suffixes:
         if roll.mod_key not in HEART_OF_THE_WELL_SUFFIXES:
             raise KeyError(f"Unknown Heart of the Well suffix: {roll.mod_key!r}")
-        totals[roll.mod_key] = totals.get(roll.mod_key, 0.0) + float(roll.value)
+        out_key = "mana_on_kill_pct" if roll.mod_key == "recover_mana_on_kill" else roll.mod_key
+        totals[out_key] = totals.get(out_key, 0.0) + float(roll.value)
     return totals
 
 
@@ -3876,7 +3882,7 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Snowbreathing", "FreezeThreshold"): "freeze_threshold",
     ("of Success", "MaximumLifeOnKillPercent"): "life_on_kill_pct",
     ("of Infusion", "DamageTakenGainedAsLife"): "life_recoup",
-    ("of Osmosis", "ManaGainedOnKillPercentage"): "mana_on_kill",
+    ("of Osmosis", "ManaGainedOnKillPercentage"): "mana_on_kill_pct",
     ("of Orchestration", "MinionAttackSpeedAndCastSpeed"): "minion_speed",
     ("of Righteousness", "MinionChaosResistance"): "minion_chaos_res",
     ("of Gripping", "MinionCriticalStrikeMultiplier"): "minion_crit_dmg",

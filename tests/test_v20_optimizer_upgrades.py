@@ -44,6 +44,11 @@ def _make_state(build_id: str = "monk_dagger", stage_key: str | int = "late") ->
     if min_iir > 0.0 and opt._equip_item_rarity_pct(res_m) < min_iir:
         sw_m, sh_m = opt._compute_gear_stat_weights_and_shadows(st, res_m, stage)
         st, _ = opt._ensure_stage_item_rarity(st, res_m, cfg, stat_weights=sw_m, constraint_shadows=sh_m)
+    res_m = sim.evaluate_build_state(st)
+    if stage.min_pob_ehp > 0.0 and res_m.pob_ehp_est < stage.min_pob_ehp:
+        st, res_m, arch = opt._repair_ehp_floor(st, res_m, arch, cfg)
+    if stage.min_pob_ehp > 0.0 and res_m.pob_ehp_est < stage.min_pob_ehp:
+        st, res_m, arch = opt._optimize_gear_beam(st, cfg, ehp_bonus_weight=0.5)
     return st, g, ns, arch
 
 

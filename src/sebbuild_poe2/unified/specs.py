@@ -8,7 +8,7 @@ EXACT SAME simulator, catalog, and validation rules; only these declarative cons
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -60,6 +60,10 @@ class StageSpec:
     min_fun_criteria: int = 0
     require_full_runes: bool = False
     min_item_rarity: float = 0.0
+    allowed_clear_skills: tuple[str, ...] = ()
+    banned_clear_skills: tuple[str, ...] = ()
+    allowed_boss_skills: tuple[str, ...] = ()
+    banned_boss_skills: tuple[str, ...] = ()
 
     @property
     def is_campaign(self) -> bool:
@@ -189,6 +193,25 @@ class BuildSpec:
         raise KeyError(f"Unknown stage {key!r} for build {self.build_id!r}")
 
 
+_MONK_DAGGER_STAGES: tuple[StageSpec, ...] = tuple(
+    replace(st, banned_clear_skills=("Shadow Assault",)) for st in DEFAULT_STAGES
+)
+
+_MAA_SWORD_STAGES: tuple[StageSpec, ...] = tuple(
+    replace(st, allowed_clear_skills=("Cyclone",))
+    if 2 <= st.stage_num <= 8
+    else (
+        replace(
+            st,
+            allowed_clear_skills=("Eviscerate", "Infernal Step"),
+            allowed_boss_skills=("Worldcutter",),
+        )
+        if st.stage_num in (9, 10)
+        else st
+    )
+    for st in DEFAULT_STAGES
+)
+
 MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
     build_id="monk_dagger",
     display_name="Monk Dagger",
@@ -201,7 +224,7 @@ MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
     locale="en",
     results_path=_P.RESULTS_DIR / "unified_monk_dagger_results.json",
     build_dir=_P.BUILDS_DIR / "unified_monk_dagger_en",
-    stages=DEFAULT_STAGES,
+    stages=_MONK_DAGGER_STAGES,
 )
 
 MAA_SWORD_SPEC: BuildSpec = BuildSpec(
@@ -216,7 +239,7 @@ MAA_SWORD_SPEC: BuildSpec = BuildSpec(
     locale="zh_TW",
     results_path=_P.RESULTS_DIR / "unified_maa_sword_results.json",
     build_dir=_P.BUILDS_DIR / "unified_maa_sword_zh_tw",
-    stages=DEFAULT_STAGES,
+    stages=_MAA_SWORD_STAGES,
 )
 
 BUILD_SPECS: dict[str, BuildSpec] = {

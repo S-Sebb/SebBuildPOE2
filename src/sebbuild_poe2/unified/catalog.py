@@ -353,7 +353,54 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
     },
     "Mana Remnants": {
         "spawn_cd_s": 2.0,
-        "mana_per_remnant_lv20": 75.0,
+        "on_kill_spawn_chance": 0.25,
+        "remnant_duration_s": 8.0,
+        "mana_per_remnant_lv20": 281.0,
+        # Exact PoE2 1.0 GGPK table (`PathOfBuilding-PoE2/src/Data/Skills/act_int.lua:15628-15727`).
+        "mana_per_remnant_by_lv": {
+            1: 28.0,
+            2: 32.0,
+            3: 39.0,
+            4: 47.0,
+            5: 55.0,
+            6: 68.0,
+            7: 80.0,
+            8: 92.0,
+            9: 105.0,
+            10: 120.0,
+            11: 135.0,
+            12: 151.0,
+            13: 169.0,
+            14: 186.0,
+            15: 205.0,
+            16: 224.0,
+            17: 231.0,
+            18: 251.0,
+            19: 271.0,
+            20: 281.0,
+            21: 302.0,
+            22: 325.0,
+            23: 348.0,
+            24: 371.0,
+            25: 394.0,
+            26: 417.0,
+            27: 440.0,
+            28: 463.0,
+            29: 486.0,
+            30: 509.0,
+            31: 532.0,
+            32: 555.0,
+            33: 578.0,
+            34: 601.0,
+            35: 624.0,
+            36: 647.0,
+            37: 670.0,
+            38: 693.0,
+            39: 716.0,
+            40: 738.0,
+        },
+        "quality_mana_per_globe_per_q": 2.0,
+        "alt_quality_mana_regen_pct_per_q": 2.0,
     },
     "Into the Breach": {
         "spawn_radius_m": 8.5,
@@ -366,6 +413,22 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "extra_remnant_chance_max": 0.30,
     },
 }
+
+
+def mana_remnants_per_globe(gem_lv: int, quality: float = 0.0, *, alt_quality: bool = False) -> float:
+    """Exact PoE2 1.0 GGPK Mana Remnants mana per globe (`act_int.lua:15628-15727`).
+
+    Regular quality adds +2 mana/globe per 1% Q (321 at Lv20 Q20);
+    Gemling alt quality instead grants +2% increased mana regen rate per 1% Q.
+    """
+    mrem = _SKILL_SPECIAL_FLAGS["Mana Remnants"]
+    tbl = mrem["mana_per_remnant_by_lv"]
+    lv = max(1, min(40, int(gem_lv)))
+    base = float(tbl[lv])
+    if alt_quality:
+        return base
+    return base + float(mrem["quality_mana_per_globe_per_q"]) * max(0.0, float(quality))
+
 
 _RANGE_NUM_RE = re.compile(r"\(\s*(\d+(?:\.\d+)?)\s*[—\-–]\s*(\d+(?:\.\d+)?)\s*\)")
 _SINGLE_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
@@ -1266,6 +1329,21 @@ class SupportEffect:
     # v16b: optional Lineage mechanic parameters & Lv1-20 tables (defaults preserve compatibility).
     mechanic_params: Mapping[str, Any] = field(default_factory=dict)
     lv_table: Mapping[int, Any] = field(default_factory=dict)
+    # v20e: Frenzy Charge / Mark / Freeze / Pure Brutality / Empowered / Vampiric / Shade Explosion traits.
+    keep_charge_chance: float = 0.0
+    double_charge_benefit_chance: float = 0.0
+    extra_charge_chance: float = 0.0
+    mark_extra_activations: int = 0
+    more_freeze_buildup: float = 1.0
+    no_ele_dmg: bool = False
+    no_chaos_dmg: bool = False
+    is_empowered_source: bool = False
+    self_cb_life_pct_on_hit: float = 0.0
+    phys_life_leech_pct: float = 0.0
+    shade_explosion_on_death: bool = False
+    # v20i: Surrounded support traits (`Defy I` / `Defy II`, PoB2 `sup_str.lua:2738-2790`).
+    lucky_hits_while_surrounded: bool = False
+    usable_without_mana_while_surrounded: bool = False
 
 
 def _fold_diacritics(text: str) -> str:
@@ -1333,6 +1411,8 @@ _MODELED_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
         "Vruun's Inevitability",
         "Zarokh's Refrain",
         "Zarokh's Revolt",
+        # v20e: Vampirically Boosted Strike lineage support
+        "Silas' Hunger",
     }
 )
 _MODELED_LINEAGE_SUPPORTS_FOLDED: frozenset[str] = frozenset(
@@ -1402,6 +1482,18 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         more_ch = float(flds.get("more_chains", 1.0) or 1.0)
         more_sk_spd = float(flds.get("more_skill_speed", 1.0) or 1.0)
         ele_mana_leech = bool(flds.get("mana_leech_from_elemental", False))
+        f_more_phys = float(flds.get("more_phys", 1.0) or 1.0)
+        f_keep_fc = float(flds.get("keep_charge_chance", 0.0) or 0.0)
+        f_double_fc = float(flds.get("double_charge_benefit_chance", 0.0) or 0.0)
+        f_extra_fc = float(flds.get("extra_charge_chance", 0.0) or 0.0)
+        f_mark_acts = int(flds.get("mark_extra_activations", 0) or 0)
+        f_more_frz = float(flds.get("more_freeze_buildup", 1.0) or 1.0)
+        f_no_ele = bool(flds.get("no_ele_dmg", False))
+        f_no_chaos = bool(flds.get("no_chaos_dmg", False))
+        f_emp_src = bool(flds.get("is_empowered_source", False))
+        f_cb_pct = float(flds.get("self_cb_life_pct_on_hit", 0.0) or 0.0)
+        f_phys_leech = float(flds.get("phys_life_leech_pct", 0.0) or 0.0)
+        f_shade_exp = bool(flds.get("shade_explosion_on_death", False))
         slug = str(entry.get("lineage_mechanic") or "") or _lineage_mechanic_slug(name)
         gen_extra = gen_eff.get("extra_fields") if isinstance(gen_eff.get("extra_fields"), Mapping) else {}
         merged_extra = {**gen_extra, **gen_eff, **flds}
@@ -1439,6 +1531,18 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 mana_leech_from_elemental=ele_mana_leech or existing.mana_leech_from_elemental,
                 mechanic_params=mech_params or existing.mechanic_params,
                 lv_table=lv_table or existing.lv_table,
+                more_phys=f_more_phys if existing.more_phys == 1.0 else existing.more_phys,
+                keep_charge_chance=f_keep_fc or existing.keep_charge_chance,
+                double_charge_benefit_chance=f_double_fc or existing.double_charge_benefit_chance,
+                extra_charge_chance=f_extra_fc or existing.extra_charge_chance,
+                mark_extra_activations=f_mark_acts or existing.mark_extra_activations,
+                more_freeze_buildup=f_more_frz if existing.more_freeze_buildup == 1.0 else existing.more_freeze_buildup,
+                no_ele_dmg=f_no_ele or existing.no_ele_dmg,
+                no_chaos_dmg=f_no_chaos or existing.no_chaos_dmg,
+                is_empowered_source=f_emp_src or existing.is_empowered_source,
+                self_cb_life_pct_on_hit=f_cb_pct or existing.self_cb_life_pct_on_hit,
+                phys_life_leech_pct=f_phys_leech or existing.phys_life_leech_pct,
+                shade_explosion_on_death=f_shade_exp or existing.shade_explosion_on_death,
             )
         else:
             raw[name] = SupportEffect(
@@ -1448,6 +1552,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 cost_mult=cost_mult,
                 spirit_add=sp_add,
                 more_damage=float(flds.get("more_damage", 1.0) or 1.0),
+                more_phys=f_more_phys,
                 inc_aoe=float(flds.get("inc_aoe", 0.0) or 0.0),
                 requires_glory=float(flds.get("requires_glory", 0.0) or 0.0),
                 meginord_more=float(flds.get("meginord_more", 1.0) or 1.0),
@@ -1483,6 +1588,17 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 mana_leech_from_elemental=ele_mana_leech,
                 mechanic_params=mech_params,
                 lv_table=lv_table,
+                keep_charge_chance=f_keep_fc,
+                double_charge_benefit_chance=f_double_fc,
+                extra_charge_chance=f_extra_fc,
+                mark_extra_activations=f_mark_acts,
+                more_freeze_buildup=f_more_frz,
+                no_ele_dmg=f_no_ele,
+                no_chaos_dmg=f_no_chaos,
+                is_empowered_source=f_emp_src,
+                self_cb_life_pct_on_hit=f_cb_pct,
+                phys_life_leech_pct=f_phys_leech,
+                shade_explosion_on_death=f_shade_exp,
             )
 
 
@@ -1817,6 +1933,84 @@ def _support_catalog() -> dict[str, SupportEffect]:
             "Rakiata's Flow", tier=None, is_lineage=True, cost_mult=1.20, invert_ele_res_if_empowered=True
         ),
         "Uruk's Smelting": SupportEffect("Uruk's Smelting", tier=None, is_lineage=True, cost_mult=1.0),
+        # v20e Priority-1 Frenzy Charge / Mark / Freeze / Pure Brutality / Volatile Shades / Silas' Hunger supports
+        "Perpetual Charge": SupportEffect(
+            "Perpetual Charge",
+            tier=_gem_tier_from_meta("Perpetual Charge", 1),
+            cost_mult=1.30,
+            keep_charge_chance=0.25,
+        ),
+        "Heightened Charges": SupportEffect(
+            "Heightened Charges",
+            tier=_gem_tier_from_meta("Heightened Charges", 2),
+            cost_mult=1.15,
+            double_charge_benefit_chance=0.25,
+        ),
+        "Charge Profusion I": SupportEffect(
+            "Charge Profusion I",
+            tier=_gem_tier_from_meta("Charge Profusion I", 1),
+            cost_mult=1.20,
+            extra_charge_chance=0.30,
+        ),
+        "Eternal Mark": SupportEffect(
+            "Eternal Mark",
+            tier=_gem_tier_from_meta("Eternal Mark", 3),
+            cost_mult=1.10,
+            mark_extra_activations=1,
+        ),
+        "Pure Brutality": SupportEffect(
+            "Pure Brutality",
+            tier=_gem_tier_from_meta("Pure Brutality", 5),
+            cost_mult=1.20,
+            more_phys=1.30,
+            no_ele_dmg=True,
+            no_chaos_dmg=True,
+        ),
+        "Freeze": SupportEffect(
+            "Freeze",
+            tier=_gem_tier_from_meta("Freeze", 2),
+            cost_mult=1.20,
+            more_freeze_buildup=1.50,
+        ),
+        "Volatile Shades": SupportEffect(
+            "Volatile Shades",
+            tier=_gem_tier_from_meta("Volatile Shades", 1),
+            cost_mult=1.20,
+            shade_explosion_on_death=True,
+        ),
+        # Priority-1 GGPK `sup_str.lua:2738-2790` (`Defy I` / `Defy II`, gemFamily={"Defy"}, no manaMultiplier -> cost_mult=1.0).
+        "Defy I": SupportEffect(
+            "Defy I",
+            tier=_gem_tier_from_meta("Defy I", 2),
+            cost_mult=1.0,
+            req_lv=16,
+            gem_family=("Defy",),
+            lucky_hits_while_surrounded=True,
+        ),
+        "Defy II": SupportEffect(
+            "Defy II",
+            tier=_gem_tier_from_meta("Defy II", 5),
+            cost_mult=1.0,
+            req_lv=55,
+            gem_family=("Defy",),
+            lucky_hits_while_surrounded=True,
+            usable_without_mana_while_surrounded=True,
+        ),
+        "Silas' Hunger": SupportEffect(
+            "Silas' Hunger",
+            tier=None,
+            is_lineage=True,
+            min_tier="chase",
+            limit_global=True,
+            req_lv=65,
+            cost_mult=1.20,
+            more_phys=1.30,
+            phys_life_leech_pct=30.0,
+            is_empowered_source=True,
+            self_cb_life_pct_on_hit=10.0,
+            gem_family=("BoostedStrike",),
+            lineage_mechanic="silas_hunger",
+        ),
     }
     # Directly reuse `core.mechanics.PERSISTENT_SPIRIT_SUPPORT_EFFECTS` with REAL `core.gem_meta` tiers!
     for sname, eff in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS.items():
@@ -3645,6 +3839,7 @@ def _build_stage_rare_item_cached(
     es_hybrid_mode: bool,
     max_attr_suffix_points: int | None = None,
     allow_chaos_mana_leech: bool = False,
+    has_oisins_oath: bool = False,
 ) -> im.LiteralItem:
     bdef = get_base_def(base_name)
     if bdef.req_lv > stage.ilvl_cap:
@@ -3813,7 +4008,7 @@ def _build_stage_rare_item_cached(
                 else ([_RE_ATK_FLAT_PHYS, _RE_MANA] if ci_es_mode else [_RE_ATK_FLAT_PHYS, _RE_LIFE, _RE_MANA])
             )
             ring_tags = list(suffix_tags_t)
-            if is_ele_style and not allow_chaos_mana_leech and "mana_leech" in ring_tags:
+            if is_ele_style and not (allow_chaos_mana_leech or has_oisins_oath) and "mana_leech" in ring_tags:
                 repl_tag = "mana_regen" if "mana_regen" not in ring_tags else ("int" if ci_es_mode else "fire_res")
                 ring_tags = list(dict.fromkeys(repl_tag if t == "mana_leech" else t for t in ring_tags))
             ring_req_sufs = [_SUFFIX_TAG_REGEX[t] for t in ring_tags if t in _SUFFIX_TAG_REGEX]
@@ -3961,6 +4156,7 @@ def build_stage_rare_item(
     es_hybrid_mode: bool = False,
     max_attr_suffix_points: int | None = None,
     allow_chaos_mana_leech: bool = False,
+    has_oisins_oath: bool = False,
 ) -> im.LiteralItem:
     """Build a 100% Priority-1 PoE2DB & ``core.roll_policy`` legal rare item for ANY build and ANY stage.
 
@@ -3986,6 +4182,7 @@ def build_stage_rare_item(
             bool(es_hybrid_mode),
             None if max_attr_suffix_points is None else int(max_attr_suffix_points),
             bool(allow_chaos_mana_leech),
+            bool(has_oisins_oath),
         )
     )
 
@@ -4112,7 +4309,7 @@ def make_valakos_roar(*, slot: str = "Charm1") -> im.LiteralItem:
         name="Valako's Roar",
         base_name="Topaz Charm",
         ilvl=82,
-        req_lv=12,
+        req_lv=5,
         parsed_lines=(),
         extra_lines=("Grants a Frenzy Charge on use",),
         quality=0,
@@ -4569,7 +4766,7 @@ def _legal_uniques_cached(
             lambda _t: make_greentusk(),
         ),
         UniqueCatalogEntry(
-            "Valako's Roar", "Charm1", 12, (), prices.get("Valako's Roar", 0.25), lambda _t: make_valakos_roar()
+            "Valako's Roar", "Charm1", 5, (), prices.get("Valako's Roar", 0.25), lambda _t: make_valakos_roar()
         ),
     )
 
@@ -4598,4 +4795,7 @@ def legal_uniques_for_stage(
     spec: BuildSpec,
 ) -> list[UniqueCatalogEntry]:
     """Return Priority-1 legal uniques for ``slot`` at ``stage`` respecting level, weapon class, and budget."""
-    return list(_legal_uniques_cached(str(slot), stage, spec))
+    from sebbuild_poe2.unified import uniques_engine as ue
+
+    banned = ue.BANNED_UNIQUES
+    return [e for e in _legal_uniques_cached(str(slot), stage, spec) if e.name not in banned]

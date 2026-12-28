@@ -3564,6 +3564,7 @@ def solve_global_passive_tree(
     polish_exhaustive_uncapped: bool = False,
     eval_batch_fn: Callable[[list[list[str]]], list[tuple[float, dict[str, Any]] | None]] | None = None,
     socket_radius_bonuses: Mapping[str, float] | None = None,
+    socket_value_mult: float = 1.0,
     enable_trust_region: bool | None = None,
     enable_path_relinking: bool | None = None,
     enable_lns: bool | None = None,
@@ -3754,7 +3755,7 @@ def solve_global_passive_tree(
         )
         notable_pos = sorted(w for i, w in enumerate(base_ref_w) if graph.is_notable[i] and w > 0.0)
         p95_not = notable_pos[min(len(notable_pos) - 1, int(0.95 * len(notable_pos)))] if notable_pos else 0.025
-        base_socket_val = max(0.035, 1.35 * p95_not)
+        base_socket_val = max(0.035 * float(socket_value_mult), 1.35 * float(socket_value_mult) * p95_not)
         if min_sockets is not None and min_sockets >= 2:
             base_socket_val = max(base_socket_val, 2.2 * p95_not * (1.0 + 0.25 * max(0, min_sockets - 2)))
 

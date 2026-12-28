@@ -954,6 +954,74 @@ def _audit_pillar_1_legality(
     # 1.10 Lineage support obtainability & Limit-1 check
     _audit_lineage_supports(st, sname, findings, stage=stage)
 
+    # 1.11 Main clearing & bossing skill hard limits
+    allowed_clr = getattr(stage, "allowed_clear_skills", ()) or ()
+    banned_clr = getattr(stage, "banned_clear_skills", ()) or ()
+    if allowed_clr or banned_clr:
+        clr_eq = sim._select_primary_skill(st, "clear", 1)
+        clr_name = clr_eq.name if clr_eq is not None else None
+        if allowed_clr and (clr_eq is None or clr_eq.name not in allowed_clr):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DISALLOWED_CLEAR_SKILL",
+                    f"{sname} main clearing skill {clr_name!r} is not in allowed_clear_skills {list(allowed_clr)}",
+                    details={
+                        "clear_skill": clr_name,
+                        "allowed_clear_skills": list(allowed_clr),
+                    },
+                )
+            )
+        if banned_clr and clr_eq is not None and clr_eq.name in banned_clr:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DISALLOWED_CLEAR_SKILL",
+                    f"{sname} main clearing skill {clr_eq.name!r} is banned (banned_clear_skills={list(banned_clr)})",
+                    details={
+                        "clear_skill": clr_eq.name,
+                        "banned_clear_skills": list(banned_clr),
+                    },
+                )
+            )
+    allowed_boss = getattr(stage, "allowed_boss_skills", ()) or ()
+    banned_boss = getattr(stage, "banned_boss_skills", ()) or ()
+    if allowed_boss or banned_boss:
+        boss_eq = sim._select_primary_skill(st, "boss", 2)
+        boss_name = boss_eq.name if boss_eq is not None else None
+        if allowed_boss and (boss_eq is None or boss_eq.name not in allowed_boss):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DISALLOWED_BOSS_SKILL",
+                    f"{sname} main bossing skill {boss_name!r} is not in allowed_boss_skills {list(allowed_boss)}",
+                    details={
+                        "boss_skill": boss_name,
+                        "allowed_boss_skills": list(allowed_boss),
+                    },
+                )
+            )
+        if banned_boss and boss_eq is not None and boss_eq.name in banned_boss:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DISALLOWED_BOSS_SKILL",
+                    f"{sname} main bossing skill {boss_eq.name!r} is banned (banned_boss_skills={list(banned_boss)})",
+                    details={
+                        "boss_skill": boss_eq.name,
+                        "banned_boss_skills": list(banned_boss),
+                    },
+                )
+            )
+
 
 @functools.lru_cache(maxsize=1)
 def _load_unique_market_base_prices() -> dict[str, float]:
@@ -1170,9 +1238,13 @@ def _audit_unique_budget_and_variant_policy(
         return
 
     ue_violations: list[str] = []
+    banned_uniques: frozenset[str] = frozenset()
     try:
         from sebbuild_poe2.unified import uniques_engine as ue_mod
 
+        banned_raw = getattr(ue_mod, "BANNED_UNIQUES", None)
+        if banned_raw:
+            banned_uniques = frozenset(str(x) for x in banned_raw)
         est_fn = getattr(ue_mod, "estimate_build_unique_cost_div", None)
         if callable(est_fn):
             res = est_fn(st.items, stage)
@@ -1192,6 +1264,17 @@ def _audit_unique_budget_and_variant_policy(
         )
 
     for sl, it in unique_items:
+        if it.name in banned_uniques:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "BANNED_UNIQUE_EQUIPPED",
+                    f"{sl}: {it.name} is banned from optimizer selection",
+                    details={"slot": sl, "item_name": it.name},
+                )
+            )
         eff_sockets = max(len(it.augments), int(getattr(it, "socket_count", 0) or 0))
         notes_l = str(getattr(it, "notes", "") or "").lower()
         is_cultivated = "cultivated" in notes_l
@@ -1684,6 +1767,7 @@ def _audit_pillar_2_optimality(
                 char_lv=stage.char_lv,
                 max_support_tier=stage.max_support_tier,
                 allow_lineage=stage.allow_lineage,
+                tier=stage.tier,
                 candidate_pool=opt.PERSISTENT_SPIRIT_SUPPORTS,
                 other_skills_supports=[e.supports for e in st.skills if e.name != host_eq.name],
             )
@@ -1809,6 +1893,7 @@ def _audit_pillar_2_optimality(
             char_lv=stage.char_lv,
             max_support_tier=stage.max_support_tier,
             allow_lineage=stage.allow_lineage,
+            tier=stage.tier,
             candidate_pool=tuple(cat._support_catalog().keys()),
             other_skills_supports=[e.supports for e in st.skills if e.name != eq.name],
         )

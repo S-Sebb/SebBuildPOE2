@@ -208,6 +208,7 @@ COMMON_CLEAR_KEYS: dict[str, str] = {
     "strike_splash": "strike_splash",
     "opening_blow_dmg": "opening_blow_dmg",
     "mana_on_kill": "mana_on_kill",
+    "mana_on_kill_pct": "mana_on_kill_pct",
     "inc_proj": "inc_proj",
 }
 
@@ -222,6 +223,12 @@ COMMON_CONDITIONAL_KEYS: dict[str, str] = {
     "ev_not_been_hit_rec": "ev_not_been_hit_rec",
     "armour_if_melee_hit_recently": "armour_if_melee_hit_recently",
     "inc_as_while_surrounded": "inc_as_while_surrounded",
+    "evasion_while_surrounded": "evasion_while_surrounded",
+    "armour_while_surrounded": "armour_while_surrounded",
+    "ar_ev_while_surrounded": "ar_ev_while_surrounded",
+    "move_speed_while_surrounded": "move_speed_while_surrounded",
+    "deflect_rating_while_surrounded": "deflect_rating_while_surrounded",
+    "stun_and_ailment_threshold_surrounded": "stun_and_ailment_threshold_surrounded",
     "opening_blow_crit_multi": "opening_blow_crit_multi",
     "inc_crit_dmg_power_charge_recent": "inc_crit_dmg_power_charge_recent",
     "evasion_while_moving": "evasion_while_moving",
@@ -257,6 +264,7 @@ COMMON_CONDITIONAL_KEYS: dict[str, str] = {
     "mana_pct_if_blue_supports": "mana_pct_if_blue_supports",
     "move_speed_if_green_supports": "move_speed_if_green_supports",
     "celestial_concoction": "celestial_concoction",
+    "fortified_flask_mom_pct": "fortified_flask_mom_pct",
 }
 
 COMMON_DEFENCE_KEYS: dict[str, str] = {
@@ -321,8 +329,10 @@ COMMON_SUSTAIN_KEYS: dict[str, str] = {
     "mana_recovery_inc": "mana_recovery_inc",
     "life_regen_flat": "life_regen_flat",
     "life_regen_pct": "life_regen_pct",
+    "life_regen_pct_while_surrounded": "life_regen_pct_while_surrounded",
     "inc_life_leeched": "inc_life_leeched",
     "inc_mana_leeched": "inc_mana_leeched",
+    "mana_leech_speed_pct": "mana_leech_speed_pct",
     "mana_cost_eff": "mana_cost_eff",
     "mark_mana_cost_eff": "mark_mana_cost_eff",
     "cost_efficiency": "cost_efficiency",
@@ -354,7 +364,9 @@ COMMON_SUSTAIN_KEYS: dict[str, str] = {
 COMMON_UTILITY_KEYS: dict[str, str] = {
     "move_speed": "move_speed",
     "ms_penalty_red": "ms_penalty_red",
+    "ignore_armour_ms_penalty": "ignore_armour_ms_penalty",
     "inc_aoe": "inc_aoe",
+    "surrounded_aoe_inc": "surrounded_aoe_inc",
     "herald_aoe_inc": "herald_aoe_inc",
     "warcry_aoe_inc": "warcry_aoe_inc",
     "cdr_inc": "cdr_inc",

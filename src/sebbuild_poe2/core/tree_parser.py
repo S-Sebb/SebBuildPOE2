@@ -1534,6 +1534,9 @@ def _parse_single_clause(
             _add(buckets, "clear", "life_on_kill", v)
             return ParsedStatLine(s, "clear", "life_on_kill", v)
         if "mana" in sl and ("recover" in sl or "gain" in sl):
+            if "%" in sl and "maximum mana" in sl:
+                _add(buckets, "clear", "mana_on_kill_pct", v)
+                return ParsedStatLine(s, "clear", "mana_on_kill_pct", v)
             _add(buckets, "clear", "mana_on_kill", v)
             return ParsedStatLine(s, "clear", "mana_on_kill", v)
         if "energy shield" in sl and ("recover" in sl or "gain" in sl):
@@ -2500,6 +2503,9 @@ def _parse_single_clause(
         if "when you heavy stun" in sl and "life" in sl and "recover " in sl:
             _add(buckets, "conditionals", "life_recover_pct_on_heavy_stun", v)
             return ParsedStatLine(s, "conditionals", "life_recover_pct_on_heavy_stun", v)
+        if "when you consume a" in sl and "power charge" in sl and "mana" in sl and "recover " in sl:
+            _add(buckets, "conditionals", "mana_recover_pct_on_power_charge_consume", v)
+            return ParsedStatLine(s, "conditionals", "mana_recover_pct_on_power_charge_consume", v)
         if "mana" in sl:
             k = "mana_recovery_inc"
         elif "energy shield" in sl:
@@ -2514,6 +2520,9 @@ def _parse_single_clause(
 
     # 12. Defences (Armour, Evasion, ES, Deflection, Life, Mana, Thresholds, Stun Recovery, Avoidance)
     if "taken from mana before life" in sl and (v := _extract_num(sl)) is not None:
+        if "used a mana" in sl and "flask" in sl:
+            _add(buckets, "conditionals", "fortified_flask_mom_pct", v)
+            return ParsedStatLine(s, "conditionals", "fortified_flask_mom_pct", v)
         _add(buckets, "defence", "mom_pct", v)
         return ParsedStatLine(s, "defence", "mom_pct", v)
     if "armour also applies to" in sl and (v := _extract_num(sl)) is not None:

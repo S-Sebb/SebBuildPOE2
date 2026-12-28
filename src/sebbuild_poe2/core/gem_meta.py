@@ -18,7 +18,7 @@ from pathlib import Path
 
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import validators as _V
-from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES
+from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES as _RAW_SUPPORT_GEM_FAMILIES
 
 # ---------------------------------------------------------------------------
 # Standard PoE2 1.0 gem requirement curves (verified against data/poe2db_1.0/)
@@ -138,6 +138,35 @@ def _norm_key(text: str) -> str:
         return " ".join(sl.split())
     folded = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return " ".join(folded.strip().lower().split())
+
+
+class _DiacriticFoldedFamilyDict(dict[str, tuple[str, ...]]):
+    """Read-compatible ``SUPPORT_GEM_FAMILIES`` view that folds diacritics and case on lookup."""
+
+    def __getitem__(self, key: str) -> tuple[str, ...]:
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        return super().__getitem__(_norm_key(key))
+
+    def __contains__(self, key: object) -> bool:
+        if super().__contains__(key):
+            return True
+        if isinstance(key, str):
+            return super().__contains__(_norm_key(key))
+        return False
+
+    def get(self, key: str, default: object = None) -> object:  # type: ignore[override]
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        return super().get(_norm_key(key), default)
+
+
+SUPPORT_GEM_FAMILIES: dict[str, tuple[str, ...]] = _DiacriticFoldedFamilyDict(_RAW_SUPPORT_GEM_FAMILIES)
+
+
+def get_support_gem_families(name: str) -> tuple[str, ...]:
+    """Return GGPK support gem family tuple(s) using diacritic-folded lowercase lookup."""
+    return SUPPORT_GEM_FAMILIES.get(_norm_key(name), ())
 
 
 @dataclass(frozen=True)
@@ -2552,6 +2581,52 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+    ),
+    GemMeta(
+        name="Defy I",
+        metadata_id="Metadata/Items/Gem/SupportGemDefy",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemDefy",
+            "Metadata/Items/Gems/SkillGemDefySupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15631-15648,sup_str.lua:2738-2765",
+        tier=2,
+        min_level=1,
+        req_level=16,
+        cost_multiplier_pct=100,
+        categories=("Defy",),
+        tags=("Support", "Attack"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Attack", "Hit", "AND"),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+    ),
+    GemMeta(
+        name="Defy II",
+        metadata_id="Metadata/Items/Gem/SupportGemDefyTwo",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemDefyTwo",
+            "Metadata/Items/Gems/SkillGemDefySupportTwo",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15649-15666,sup_str.lua:2767-2795",
+        tier=5,
+        min_level=1,
+        req_level=55,
+        cost_multiplier_pct=100,
+        categories=("Defy",),
+        tags=("Support", "Attack"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Attack",),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
     ),
     GemMeta(
         name="Oisin's Oath",

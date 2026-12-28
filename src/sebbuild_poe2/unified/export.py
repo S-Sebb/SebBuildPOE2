@@ -755,6 +755,7 @@ def _load_zh_tw_dictionary() -> dict[str, dict[str, str]]:
     """Load auto-generated PoE2 1.0 ``zh_TW`` dictionary from ``data/poe2db_1.0/zh_tw_dictionary_1.0.json``."""
     sections = (
         "uniques",
+        "supports",
         "lineage_supports",
         "bases",
         "augments",
@@ -864,7 +865,10 @@ def _loc_support(name: str, locale: ExportLocale) -> str:
         return name
     if name in _ZH_SUPPORTS:
         return _ZH_SUPPORTS[name]
-    return _load_zh_tw_dictionary()["lineage_supports"].get(name, name)
+    zh_dict = _load_zh_tw_dictionary()
+    if name in zh_dict["supports"]:
+        return zh_dict["supports"][name]
+    return zh_dict["lineage_supports"].get(name, name)
 
 
 def _loc_rune(name: str, locale: ExportLocale) -> str:
@@ -1142,6 +1146,13 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^([0-9.]+)% reduced Amount Recovered$", r"減少 \1% 恢復量"),
         (r"^([0-9.]+)% increased maximum Charges$", r"最大充能次數提高 \1%"),
         (r"^([0-9.]+)% increased Amount Recovered$", r"增加 \1% 恢復量"),
+        (r"^([0-9.]+)% increased Mana Recovered$", r"增加 \1% 魔力恢復"),
+        (r"^([0-9.]+)% increased Life Recovered$", r"增加 \1% 生命恢復"),
+        (r"^Removes ([0-9.]+)% of Mana Recovered from Life when used$", r"使用時，會扣除魔力恢復值 \1% 的生命"),
+        (r"^Removes ([0-9.]+)% of Life Recovered from Mana when used$", r"使用時，會扣除生命恢復值 \1% 的魔力"),
+        (r"^([0-9.]+)% more Recovery if used while on Low Mana$", r"在低魔力狀態使用時，恢復量額外提高 \1%"),
+        (r"^([0-9.]+)% more Recovery if used while on Low Life$", r"在低生命狀態使用時，恢復量額外提高 \1%"),
+        (r"^([0-9.]+)% of Recovery applied Instantly$", r"恢復量的 \1% 立即生效"),
         (r"^Instant Recovery$", r"立即回復"),
         (r"^Gains ([0-9.]+) Charges per Second$", r"每秒獲得 \1 次充能"),
         (r"^Used when you become Frozen$", r"當你被冰凍時使用"),
@@ -1216,6 +1227,9 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 )
 
 
+_MOD_REDUCED_SURR_RE = re.compile(r"^(-?[0-9.]+)% reduced Attack Damage while Surrounded$")
+
+
 @functools.lru_cache(maxsize=4096)
 def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
@@ -1224,6 +1238,11 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         return ""
     if locale != "zh_TW":
         return line
+    if m_rsurr := _MOD_REDUCED_SURR_RE.match(s):
+        raw_v = m_rsurr.group(1)
+        if raw_v.startswith("-"):
+            return f"被包圍時，增加{raw_v[1:]}%攻擊傷害"
+        return f"被包圍時，減少{raw_v}%攻擊傷害"
     m_gs_lv = _MOD_GS_LV_RE.match(s)
     if m_gs_lv:
         return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"

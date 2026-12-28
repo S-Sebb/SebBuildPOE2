@@ -280,17 +280,51 @@ _PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
         "inc_light",
     ),
     "inc_attack": (
-        "weapon_dps",
-        "pdps",
-        "edps",
-        "inc_ele_attack_dmg",
         "inc_attack_dmg",
         "inc_atk_dmg",
         "inc_melee_dmg",
         "melee_gem_lv",
         "projectile_gem_lv",
     ),
+    "inc_atk_while_surrounded": ("inc_attack_dmg_surrounded", "inc_atk_while_surrounded"),
+    "inc_as_while_surrounded": ("inc_as_while_surrounded",),
     "move_speed": ("inc_ms",),
+    "mana_flat": ("flat_mana", "inc_mana"),
+    "mana_regen_pct": ("mana_regen_pct",),
+    "mana_cost_eff": ("mana_cost_eff", "mana_cost_efficiency", "cost_efficiency"),
+    "cost_efficiency": (
+        "cost_efficiency",
+        "mana_cost_eff",
+        "mana_cost_efficiency",
+        "attack_cost_efficiency",
+        "life_cost_eff",
+        "life_cost_efficiency",
+    ),
+    "attack_cost_efficiency": (
+        "attack_cost_efficiency",
+        "cost_efficiency",
+        "mana_cost_eff",
+        "mana_cost_efficiency",
+    ),
+    "life_cost_eff": ("life_cost_eff", "life_cost_efficiency"),
+    "phys_mana_leech": ("phys_mana_leech", "mana_leech"),
+    "inc_mana_leeched": ("inc_mana_leeched",),
+    "mana_on_kill_pct": ("mana_on_kill_pct", "recover_mana_on_kill_pct"),
+    "mana_on_kill": ("mana_on_kill", "recover_mana_on_kill"),
+    "mana_on_hit": ("mana_on_hit", "attack_mana_on_hit"),
+    "mana_cost_to_life_pct": ("mana_cost_to_life_pct", "spell_mana_cost_to_life_pct"),
+    "flask_mana_rec_inc": (
+        "flask_mana_rec_inc",
+        "flask_inc_amount_pct",
+        "flask_amount_recovered_inc",
+        "flask_more_recovery_low_mana_pct",
+        "charm_mana_on_use",
+    ),
+    "flask_charges_gained_inc": ("flask_charges_gained_inc", "flask_charges_gained"),
+    "mana_flask_charges_per_s": ("mana_flask_charges_per_s", "flask_charges_per_second"),
+    "spirit": ("spirit", "flat_spirit", "spirit_pct", "spirit_res_eff"),
+    "spirit_pct": ("spirit_pct", "spirit", "flat_spirit"),
+    "spirit_res_eff": ("spirit_res_eff",),
     "ehp": (
         "flat_life",
         "inc_life",
@@ -364,6 +398,7 @@ _DPS_WEIGHT_KEYS: frozenset[str] = frozenset(
         "attack_gem_lv",
         "projectile_gem_lv",
         "spell_gem_lv",
+        "all_gem_lv",
         "all_skill_lv",
         "inc_phys",
         "inc_phys_dmg",
@@ -988,6 +1023,21 @@ def all_legal_affixes_for_base(
 # ===========================================================================
 
 
+_EHP_PROJECTION_SCALES: dict[str, float] = {
+    "flat_life": 0.002,
+    "flat_es": 0.002,
+    "global_flat_es": 0.002,
+    "flat_ev": 0.0005,
+    "global_flat_ev": 0.0005,
+    "flat_ar": 0.0005,
+    "global_flat_ar": 0.0005,
+    "inc_life": 0.008,
+    "inc_es": 0.008,
+    "inc_evasion": 0.008,
+    "inc_armour": 0.008,
+}
+
+
 def _project_stat_weights(raw_weights: Mapping[str, float]) -> dict[str, float]:
     """Project optimizer probe keys into canonical scoring keys using max (never double-summing)."""
     out: dict[str, float] = {}
@@ -999,9 +1049,31 @@ def _project_stat_weights(raw_weights: Mapping[str, float]) -> dict[str, float]:
         pv = float(raw_weights.get(probe_key, 0.0))
         if pv == 0.0:
             continue
-        for ck in canon_keys:
-            out[ck] = max(out.get(ck, 0.0), pv)
+        if probe_key == "ehp":
+            for ck in canon_keys:
+                out[ck] = max(out.get(ck, 0.0), pv * _EHP_PROJECTION_SCALES[ck])
+        else:
+            for ck in canon_keys:
+                out[ck] = max(out.get(ck, 0.0), pv)
     return out
+
+
+_DPS_SHADOW_ATTENUATE_KEYS: frozenset[str] = frozenset(
+    {
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "all_ele_res",
+        "str",
+        "dex",
+        "int",
+        "all_attrs",
+        "all_attributes",
+        "item_rarity",
+        "ehp",
+    }
+)
 
 
 def _effective_weights(
@@ -1009,14 +1081,21 @@ def _effective_weights(
     constraint_shadows: Mapping[str, float],
     focus_mode: str,
 ) -> dict[str, float]:
+    mode = str(focus_mode or "balanced").strip().lower()
     raw_combined: dict[str, float] = {}
     for k, v in stat_weights.items():
-        raw_combined[str(k)] = raw_combined.get(str(k), 0.0) + float(v)
+        ks = str(k)
+        raw_combined[ks] = raw_combined.get(ks, 0.0) + float(v)
     for k, v in constraint_shadows.items():
-        raw_combined[str(k)] = raw_combined.get(str(k), 0.0) + float(v)
+        ks = str(k)
+        fv = float(v)
+        if mode == "dps" and ks in _DPS_SHADOW_ATTENUATE_KEYS:
+            fv *= 0.10
+        elif mode == "res_attr" and ks in _RES_ATTR_WEIGHT_KEYS:
+            fv *= 1.2
+        raw_combined[ks] = raw_combined.get(ks, 0.0) + fv
     combined = _project_stat_weights(raw_combined)
 
-    mode = str(focus_mode or "balanced").strip().lower()
     if mode == "dps":
         for k in list(combined):
             if k in _DPS_WEIGHT_KEYS:
@@ -1027,7 +1106,7 @@ def _effective_weights(
                 combined[k] *= 2.0
     elif mode == "rarity":
         cur = combined.get("item_rarity", 0.0)
-        combined["item_rarity"] = max(cur, 15.0) * 3.0
+        combined["item_rarity"] = max(cur, 0.06) * 2.5
     elif mode == "res_attr":
         for k in list(combined):
             if k in _RES_ATTR_WEIGHT_KEYS:
@@ -1139,9 +1218,9 @@ def _build_scorer_ctx(
             w_attr_sum,
         ),
         w_inc_ele_fb=max(float(weights.get("inc_ele_dmg", 0.0)), float(weights.get("inc_ele_attack_dmg", 0.0))),
-        w_flat_phys_fb=0.5 * max(w_pdps, w_dps, w_inc_phys * 0.25),
-        w_flat_ele_fb=0.5 * max(w_edps, w_dps, w_inc_ele * 0.25),
-        w_flat_chaos_fb=0.5 * max(w_edps, w_dps, w_inc_chaos * 0.25),
+        w_flat_phys_fb=0.5 * max(w_pdps, w_inc_phys * 0.25),
+        w_flat_ele_fb=0.5 * max(w_edps, w_inc_ele * 0.25),
+        w_flat_chaos_fb=0.5 * max(w_edps, w_inc_chaos * 0.25),
         w_inc_crit_x5=float(weights.get("inc_crit", 0.0)) * 5.0,
         w_flat_ar=float(weights.get("flat_ar", 0.0)),
         w_flat_ev=float(weights.get("flat_ev", 0.0)),
@@ -1468,6 +1547,37 @@ _STAT_BUCKET_CHAMPION_KEYS: tuple[str, ...] = (
     "crit_chance_inc",
     "crit_mult_flat",
     "inc_ele_attack_dmg",
+    "inc_attack_dmg_surrounded",
+    "inc_atk_while_surrounded",
+    "inc_as_while_surrounded",
+    "melee_gem_lv",
+    "attack_gem_lv",
+    "spell_gem_lv",
+    "projectile_gem_lv",
+    "all_gem_lv",
+    "all_skill_lv",
+    "spirit",
+    "spirit_pct",
+    "spirit_res_eff",
+    "mana_flat",
+    "flat_mana",
+    "inc_mana",
+    "mana_regen_pct",
+    "mana_cost_eff",
+    "mana_cost_efficiency",
+    "cost_efficiency",
+    "attack_cost_efficiency",
+    "life_cost_eff",
+    "life_cost_efficiency",
+    "phys_mana_leech",
+    "inc_mana_leeched",
+    "mana_on_kill_pct",
+    "mana_on_kill",
+    "mana_on_hit",
+    "mana_cost_to_life_pct",
+    "flask_mana_rec_inc",
+    "flask_charges_gained_inc",
+    "mana_flask_charges_per_s",
 )
 
 
@@ -1643,7 +1753,7 @@ def synthesize_optimal_rare(
         slot,
         base_def,
         stage,
-        max_attr_suffix_points=eff_attr_cap,
+        max_attr_suffix_points=(0 if is_weapon else eff_attr_cap),
     )
 
     sctx = _build_scorer_ctx(eff_w, base_def, quality)
@@ -2778,6 +2888,16 @@ def load_special_mods_1_0() -> dict[str, Any]:
     return copy.deepcopy(dict(_load_special_mods_1_0_cached()))
 
 
+_DEFAULT_LOAD_SPECIAL_MODS = load_special_mods_1_0
+
+
+def _load_special_mods_1_0_ro() -> Mapping[str, Any]:
+    """Read-only access to special mods that honors monkeypatches to ``load_special_mods_1_0``."""
+    if load_special_mods_1_0 is not _DEFAULT_LOAD_SPECIAL_MODS:
+        return load_special_mods_1_0()
+    return _load_special_mods_1_0_cached()
+
+
 def _weight_keys_for_base(base_def: im.BaseItemDef) -> frozenset[str]:
     cls = base_def.item_class
     keys = set(_ITEM_CLASS_TO_WEIGHT_KEYS.get(cls, frozenset()))
@@ -2819,10 +2939,56 @@ def _entry_matches_weight_keys(entry: Mapping[str, Any], allowed_keys: frozenset
     return False
 
 
+_RE_FC_CHARGES_GAINED = re.compile(r"^(\d+(?:\.\d+)?)% increased Charges gained$")
+_RE_FC_INC_LIFE_MANA_REC = re.compile(r"^(\d+(?:\.\d+)?)% increased (Life|Mana) Recovered$")
+_RE_FC_REMOVES_OTHER = re.compile(r"^Removes (\d+(?:\.\d+)?)% of (Life|Mana) Recovered from (Mana|Life) when used$")
+_RE_FC_MORE_LOW_POOL = re.compile(r"^(\d+(?:\.\d+)?)% more Recovery if used while on Low (Life|Mana)$")
+_RE_FC_PARTIAL_INSTANT = re.compile(r"^(\d+(?:\.\d+)?)% of Recovery applied Instantly$")
+_RE_FC_MINION_REC = re.compile(r"^Grants (\d+(?:\.\d+)?)% of Life Recovery to Minions$")
+_RE_FC_CHARM_RECOVER_ON_USE = re.compile(r"^Recover (\d+(?:\.\d+)?) (Life|Mana) when Used$")
+_RE_FC_CHARM_GUARD = re.compile(r"^Also grants (\d+(?:\.\d+)?) Guard$")
+
+
+def _parse_flask_charm_mod_line(rendered: str, glob: dict[str, float]) -> bool:
+    """Parse PoE2 1.0 Magic Flask & Charm lines not yet recognized by ``item_model.parse_mod_line``."""
+    s = rendered.strip()
+    if m := _RE_FC_CHARGES_GAINED.fullmatch(s):
+        glob["flask_charges_gained_inc"] = glob.get("flask_charges_gained_inc", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_INC_LIFE_MANA_REC.fullmatch(s):
+        key = "flask_life_rec_inc" if m.group(2) == "Life" else "flask_mana_rec_inc"
+        glob[key] = glob.get(key, 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_REMOVES_OTHER.fullmatch(s):
+        key = "flask_removes_life_as_mana_pct" if m.group(2) == "Life" else "flask_removes_mana_as_life_pct"
+        glob[key] = glob.get(key, 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_MORE_LOW_POOL.fullmatch(s):
+        key = "flask_more_recovery_low_life_pct" if m.group(2) == "Life" else "flask_more_recovery_low_mana_pct"
+        glob[key] = glob.get(key, 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_PARTIAL_INSTANT.fullmatch(s):
+        glob["instant_flask_recovery_pct"] = glob.get("instant_flask_recovery_pct", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_MINION_REC.fullmatch(s):
+        glob["flask_minion_recovery_pct"] = glob.get("flask_minion_recovery_pct", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_CHARM_RECOVER_ON_USE.fullmatch(s):
+        key = "charm_life_on_use" if m.group(2) == "Life" else "charm_mana_on_use"
+        glob[key] = glob.get(key, 0.0) + float(m.group(1))
+        return True
+    if m := _RE_FC_CHARM_GUARD.fullmatch(s):
+        glob["charm_guard_on_use"] = glob.get("charm_guard_on_use", 0.0) + float(m.group(1))
+        return True
+    return False
+
+
 def _parse_special_mod_lines(
     raw_lines: Sequence[str],
     is_weapon: bool,
     is_armour: bool,
+    *,
+    allow_flask_charm: bool = False,
 ) -> tuple[tuple[str, ...], dict[str, float], dict[str, float]] | None:
     rendered_lines: list[str] = []
     loc: dict[str, float] = {}
@@ -2833,10 +2999,17 @@ def _parse_special_mod_lines(
             continue
         before_loc = dict(loc)
         before_glob = dict(glob)
-        try:
-            im.parse_mod_line(rendered, is_weapon, is_armour, loc, glob)
-        except ValueError:
-            return None
+        if allow_flask_charm:
+            try:
+                cat._parse_unified_mod_line(rendered, is_weapon, is_armour, loc, glob)
+            except ValueError:
+                if not _parse_flask_charm_mod_line(rendered, glob):
+                    return None
+        else:
+            try:
+                im.parse_mod_line(rendered, is_weapon, is_armour, loc, glob)
+            except ValueError:
+                return None
         if loc == before_loc and glob == before_glob:
             return None
         rendered_lines.append(rendered)
@@ -2972,7 +3145,7 @@ def synthesize_desecrated_upgrade(
     if rp.validate_desecrated_affix_policy(tier, [des_stub]):
         return []
 
-    special = load_special_mods_1_0()
+    special = _load_special_mods_1_0_ro()
     des_mods = special.get("desecrated_mods")
     if not isinstance(des_mods, Sequence):
         return []
@@ -2987,8 +3160,7 @@ def synthesize_desecrated_upgrade(
     eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
     sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
 
-    scored: list[tuple[float, str, im.LiteralItem]] = []
-    seen_texts: set[str] = set()
+    best_by_text: dict[str, tuple[float, str, int, Mapping[str, Any]]] = {}
     for entry in des_mods:
         if not isinstance(entry, Mapping):
             continue
@@ -3007,11 +3179,18 @@ def synthesize_desecrated_upgrade(
             continue
         rendered_lines, loc, glob = parsed
         text = "\n".join(rendered_lines)
-        if text in seen_texts:
-            continue
         sc = _score_with_ctx(loc, glob, eff_w, sctx)
         if sc <= 0.0:
             continue
+        prev = best_by_text.get(text)
+        if prev is None or sc > prev[0]:
+            best_by_text[text] = (sc, text, lv, entry)
+
+    candidates = sorted(best_by_text.values(), key=lambda x: (x[0], x[1]), reverse=True)
+    max_mods = rp.RARE_WEAPON_MAX_MODS[tier] if is_weapon else rp.RARE_MAX_MODS[tier]
+    accepted: list[im.LiteralItem] = []
+    for _sc, text, lv, entry in candidates:
+        aff_side = str(entry.get("affix") or "").strip()
         gen = "P" if aff_side == "Prefix" else "S"
         group = str(entry.get("group") or entry.get("id") or text)
         new_aff = im.ValidatedAffix(
@@ -3034,7 +3213,7 @@ def synthesize_desecrated_upgrade(
             eff_w,
             sctx,
             replace_existing_desecrated=True,
-            max_mods=rp.RARE_WEAPON_MAX_MODS[tier] if is_weapon else rp.RARE_MAX_MODS[tier],
+            max_mods=max_mods,
         )
         if upgraded is None:
             continue
@@ -3061,11 +3240,11 @@ def synthesize_desecrated_upgrade(
             cost_div, _ = econ.estimate_rare_item_cost_div(upgraded, tier)
             if cost_div > eff_cap + 1e-6:
                 continue
-        seen_texts.add(text)
-        scored.append((sc, text, upgraded))
+        accepted.append(upgraded)
+        if len(accepted) >= int(top_k):
+            break
 
-    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [it for _, _, it in scored[: int(top_k)]]
+    return accepted
 
 
 def synthesize_essence_upgrade(
@@ -3090,7 +3269,7 @@ def synthesize_essence_upgrade(
 
     tier = str(stage.tier)
     eff_cap = _effective_slot_budget_cap(tier, remaining_budget_div)
-    special = load_special_mods_1_0()
+    special = _load_special_mods_1_0_ro()
     essences = special.get("essences")
     if not isinstance(essences, Sequence):
         return []
@@ -3105,8 +3284,7 @@ def synthesize_essence_upgrade(
     eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
     sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
 
-    scored: list[tuple[float, str, im.LiteralItem]] = []
-    seen_texts: set[str] = set()
+    best_by_text: dict[str, tuple[float, str, int, Mapping[str, Any]]] = {}
     for ess in essences:
         if not isinstance(ess, Mapping):
             continue
@@ -3129,65 +3307,72 @@ def synthesize_essence_upgrade(
                 continue
             rendered_lines, loc, glob = parsed
             text = "\n".join(rendered_lines)
-            if text in seen_texts:
-                continue
             sc = _score_with_ctx(loc, glob, eff_w, sctx)
             if sc <= 0.0:
                 continue
-            gen = "P" if aff_side == "Prefix" else "S"
-            group = str(sm.get("group") or sm.get("mod_id") or text)
-            new_aff = im.ValidatedAffix(
-                table=table_name,
-                mod_name=str(sm.get("mod_id") or group),
-                gen=gen,
-                level=min(int(stage.ilvl_cap), max(1, tier_lv)),
-                families=(group,),
-                values=(),
-                text=text,
-                affix_tier=1,
-                is_essence=True,
-            )
-            upgraded = _build_rare_with_replaced_affix(
-                item,
-                base_def,
-                new_aff,
-                is_weapon,
-                is_armour,
-                eff_w,
-                sctx,
-                replace_existing_desecrated=False,
-                max_mods=rp.RARE_WEAPON_MAX_MODS[tier] if is_weapon else rp.RARE_MAX_MODS[tier],
-            )
-            if upgraded is None:
-                continue
-            if rp.validate_desecrated_affix_policy(tier, upgraded.affixes):
-                continue
-            special_idxs = [
-                i
-                for i, a in enumerate(upgraded.affixes)
-                if getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False)
-            ]
-            if rp.validate_rare_item_policy(
-                tier,
-                slot=slot,
-                item_name=upgraded.name,
-                explicit_lines=upgraded.all_explicit_lines(),
-                affix_tiers=[a.affix_tier for a in upgraded.affixes],
-                special_affix_indices=special_idxs,
-                fail_closed_missing_ranges=False,
-                stage_num=int(stage.stage_num),
-                allow_generic_attrs=allow_attrs,
-            ):
-                continue
-            if eff_cap is not None:
-                cost_div, _ = econ.estimate_rare_item_cost_div(upgraded, tier)
-                if cost_div > eff_cap + 1e-6:
-                    continue
-            seen_texts.add(text)
-            scored.append((sc, text, upgraded))
+            prev = best_by_text.get(text)
+            if prev is None or sc > prev[0]:
+                best_by_text[text] = (sc, text, tier_lv, sm)
 
-    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [it for _, _, it in scored[: int(top_k)]]
+    candidates = sorted(best_by_text.values(), key=lambda x: (x[0], x[1]), reverse=True)
+    max_mods = rp.RARE_WEAPON_MAX_MODS[tier] if is_weapon else rp.RARE_MAX_MODS[tier]
+    accepted: list[im.LiteralItem] = []
+    for _sc, text, tier_lv, sm in candidates:
+        aff_side = str(sm.get("affix") or "").strip()
+        gen = "P" if aff_side == "Prefix" else "S"
+        group = str(sm.get("group") or sm.get("mod_id") or text)
+        new_aff = im.ValidatedAffix(
+            table=table_name,
+            mod_name=str(sm.get("mod_id") or group),
+            gen=gen,
+            level=min(int(stage.ilvl_cap), max(1, tier_lv)),
+            families=(group,),
+            values=(),
+            text=text,
+            affix_tier=1,
+            is_essence=True,
+        )
+        upgraded = _build_rare_with_replaced_affix(
+            item,
+            base_def,
+            new_aff,
+            is_weapon,
+            is_armour,
+            eff_w,
+            sctx,
+            replace_existing_desecrated=False,
+            max_mods=max_mods,
+        )
+        if upgraded is None:
+            continue
+        if rp.validate_desecrated_affix_policy(tier, upgraded.affixes):
+            continue
+        special_idxs = [
+            i
+            for i, a in enumerate(upgraded.affixes)
+            if getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False)
+        ]
+        if rp.validate_rare_item_policy(
+            tier,
+            slot=slot,
+            item_name=upgraded.name,
+            explicit_lines=upgraded.all_explicit_lines(),
+            affix_tiers=[a.affix_tier for a in upgraded.affixes],
+            special_affix_indices=special_idxs,
+            fail_closed_missing_ranges=False,
+            stage_num=int(stage.stage_num),
+            allow_generic_attrs=allow_attrs,
+        ):
+            continue
+        if eff_cap is not None:
+            cost_div, _ = econ.estimate_rare_item_cost_div(upgraded, tier)
+            if cost_div > eff_cap + 1e-6:
+                continue
+        accepted.append(upgraded)
+        if len(accepted) >= int(top_k):
+            break
+
+    return accepted
 
 
 def synthesize_corrupted_implicit_upgrade(
@@ -3220,7 +3405,7 @@ def synthesize_corrupted_implicit_upgrade(
     if rp.validate_corruption_policy(tier, ic, True, is_sanctified, ()):
         return []
 
-    special = load_special_mods_1_0()
+    special = _load_special_mods_1_0_ro()
     corrupted_implicits = special.get("corrupted_implicits")
     if not isinstance(corrupted_implicits, Sequence):
         return []
@@ -3233,8 +3418,7 @@ def synthesize_corrupted_implicit_upgrade(
     eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
     sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
 
-    scored: list[tuple[float, str, im.LiteralItem]] = []
-    seen_texts: set[str] = set()
+    best_by_text: dict[str, tuple[float, str]] = {}
     for entry in corrupted_implicits:
         if not isinstance(entry, Mapping):
             continue
@@ -3250,12 +3434,18 @@ def synthesize_corrupted_implicit_upgrade(
             continue
         rendered_lines, loc, glob = parsed
         line = "\n".join(rendered_lines)
-        if line in seen_texts:
-            continue
-        if rp.validate_corruption_policy(tier, ic, True, is_sanctified, (line,)):
-            continue
         sc = _score_with_ctx(loc, glob, eff_w, sctx)
         if sc <= 0.0:
+            continue
+        prev = best_by_text.get(line)
+        if prev is None or sc > prev[0]:
+            best_by_text[line] = (sc, line)
+
+    candidates = sorted(best_by_text.values(), key=lambda x: (x[0], x[1]), reverse=True)
+    base_cost: float | None = None
+    accepted: list[im.LiteralItem] = []
+    for _sc, line in candidates:
+        if rp.validate_corruption_policy(tier, ic, True, is_sanctified, (line,)):
             continue
         trial = _clone_item(item)
         trial.is_corrupted = True
@@ -3270,18 +3460,19 @@ def synthesize_corrupted_implicit_upgrade(
         finalized.corrupted_implicit_lines = (line,)
         if eff_cap is not None:
             # Gate on incremental corruption cost consistent with the uniques path.
-            if finalized.rarity == "Unique":
-                base_cost, _ = econ.estimate_unique_item_cost_div(item, tier)
-            else:
-                base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
+            if base_cost is None:
+                if finalized.rarity == "Unique":
+                    base_cost, _ = econ.estimate_unique_item_cost_div(item, tier)
+                else:
+                    base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
             _total_cost, added_cost = econ.estimate_corrupted_item_cost_div(base_cost, ic, (line,))
             if added_cost > eff_cap + 1e-6:
                 continue
-        seen_texts.add(line)
-        scored.append((sc, line, finalized))
+        accepted.append(finalized)
+        if len(accepted) >= int(top_k):
+            break
 
-    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [it for _, _, it in scored[: int(top_k)]]
+    return accepted
 
 
 def _item_dedup_key(it: im.LiteralItem) -> tuple[str, tuple[str, ...], bool, tuple[str, ...]]:
@@ -3469,7 +3660,12 @@ def _prune_rare_to_budget(
         return (cur, cur_cost)
 
     # Phase 1: Same-family tier downgrade (T1 -> T2 -> T3 -> ...) to keep full mod coverage.
-    prefs_ro, suffs_ro = _all_legal_affixes_for_base_ro(slot, base_def, stage, max_attr_suffix_points=None)
+    prefs_ro, suffs_ro = _all_legal_affixes_for_base_ro(
+        slot,
+        base_def,
+        stage,
+        max_attr_suffix_points=(0 if is_weapon else None),
+    )
     pool_by_gen: dict[str, tuple[dict[str, Any], ...]] = {"P": prefs_ro, "S": suffs_ro}
     seen_aff_sigs: set[tuple[str, ...]] = {tuple(sorted(a.mod_name for a in cur.affixes))}
     for _step in range(max(1, len(cur.affixes) * 3)):
@@ -3591,6 +3787,7 @@ def synthesize_pareto_rares_for_slot(
     include_special_mods: bool = True,
     quality: int = 20,
     augments: Sequence[str] = (),
+    augments_for_base: Callable[[im.BaseItemDef], Sequence[str]] | None = None,
     anoint_node: str | None = None,
     anoint_name: str | None = None,
 ) -> list[tuple[im.LiteralItem, float]]:
@@ -3638,6 +3835,7 @@ def synthesize_pareto_rares_for_slot(
         is_weapon = _is_weapon_slot(slot, base_def)
         allow_attrs = (not is_weapon) and (eff_attr_cap is None or eff_attr_cap > 0)
         sctx_b = _build_scorer_ctx(bal_w, base_def, quality)
+        base_augs = tuple(augments_for_base(base_def)) if augments_for_base is not None else tuple(augments)
 
         for mode in modes:
             try:
@@ -3647,7 +3845,7 @@ def synthesize_pareto_rares_for_slot(
                     stage,
                     stat_weights,
                     constraint_shadows=constraint_shadows,
-                    augments=augments,
+                    augments=base_augs,
                     quality=quality,
                     anoint_node=anoint_node,
                     anoint_name=anoint_name,
@@ -3688,46 +3886,71 @@ def synthesize_pareto_rares_for_slot(
                     sp_cost, _ = econ.estimate_rare_item_cost_div(sp_item, tier)
                     _record(prem_bucket, sp_item, sp_cost, base_def)
 
-            # Mid tier (<= 6.0 Div)
-            mid_res = _prune_rare_to_budget(
-                slot,
-                base_item,
-                base_def,
-                stage,
-                bal_w,
-                sctx_b,
-                mid_cap,
-                allow_generic_attrs=allow_attrs,
-            )
-            if mid_res is not None:
-                _record(mid_bucket, mid_res[0], mid_res[1], base_def)
+            if eff_cap is not None:
+                # Mid tier (<= 6.0 Div)
+                mid_res = _prune_rare_to_budget(
+                    slot,
+                    base_item,
+                    base_def,
+                    stage,
+                    bal_w,
+                    sctx_b,
+                    mid_cap,
+                    allow_generic_attrs=allow_attrs,
+                )
+                if mid_res is not None:
+                    _record(mid_bucket, mid_res[0], mid_res[1], base_def)
 
-            # Budget tier (<= 2.0 Div)
-            bud_res = _prune_rare_to_budget(
-                slot,
-                base_item,
-                base_def,
-                stage,
-                bal_w,
-                sctx_b,
-                budget_cap,
-                allow_generic_attrs=allow_attrs,
-            )
-            if bud_res is not None:
-                _record(budget_bucket, bud_res[0], bud_res[1], base_def)
+                # Budget tier (<= 2.0 Div)
+                bud_res = _prune_rare_to_budget(
+                    slot,
+                    base_item,
+                    base_def,
+                    stage,
+                    bal_w,
+                    sctx_b,
+                    budget_cap,
+                    allow_generic_attrs=allow_attrs,
+                )
+                if bud_res is not None:
+                    _record(budget_bucket, bud_res[0], bud_res[1], base_def)
 
     # Keep diverse representatives across budget, mid, and premium buckets.
     selected_by_key: dict[tuple[str, tuple[str, ...], bool, tuple[str, ...]], tuple[float, float, im.LiteralItem]] = {}
-    for bucket, limit in ((budget_bucket, 4), (mid_bucket, 4), (prem_bucket, 6)):
-        bucket.sort(key=lambda x: (x[0], -x[1]), reverse=True)
-        for entry in bucket[:limit]:
+    if eff_cap is None:
+        prem_bucket.sort(key=lambda x: (x[0], -x[1]), reverse=True)
+        seen_bases: set[str] = set()
+        for entry in prem_bucket:
             sc, cost_div, it = entry
-            if eff_cap is not None and cost_div > eff_cap + 1e-6:
+            if it.base_name in seen_bases:
                 continue
+            seen_bases.add(it.base_name)
             key = _item_dedup_key(it)
             prev = selected_by_key.get(key)
             if prev is None or (sc, -cost_div) > (prev[0], -prev[1]):
                 selected_by_key[key] = entry
+            if len(selected_by_key) >= 14:
+                break
+        if len(selected_by_key) < 14:
+            for entry in prem_bucket:
+                sc, cost_div, it = entry
+                key = _item_dedup_key(it)
+                if key in selected_by_key:
+                    continue
+                selected_by_key[key] = entry
+                if len(selected_by_key) >= 14:
+                    break
+    else:
+        for bucket, limit in ((budget_bucket, 4), (mid_bucket, 4), (prem_bucket, 6)):
+            bucket.sort(key=lambda x: (x[0], -x[1]), reverse=True)
+            for entry in bucket[:limit]:
+                sc, cost_div, it = entry
+                if cost_div > eff_cap + 1e-6:
+                    continue
+                key = _item_dedup_key(it)
+                prev = selected_by_key.get(key)
+                if prev is None or (sc, -cost_div) > (prev[0], -prev[1]):
+                    selected_by_key[key] = entry
 
     final_entries = sorted(selected_by_key.values(), key=lambda x: (x[0], -x[1]), reverse=True)
     return [(it, float(cost_div)) for _sc, cost_div, it in final_entries]
@@ -3784,7 +4007,7 @@ def synthesize_optimal_flask_or_charm(
             continue
         if not _entry_matches_weight_keys(entry, allowed_wkeys):
             continue
-        parsed = _parse_special_mod_lines(entry.get("lines") or (), False, False)
+        parsed = _parse_special_mod_lines(entry.get("lines") or (), False, False, allow_flask_charm=True)
         if parsed is None:
             continue
         rendered_lines, loc, glob = parsed
@@ -3869,7 +4092,32 @@ def synthesize_optimal_flask_or_charm(
             )
             try:
                 finalized = cat.finalize_unified_item(item, base_def=base_def)
-            except (ValueError, KeyError, RuntimeError, TypeError):
+            except ValueError:
+                # Fallback only for Magic Flasks/Charms whose every affix line parsed cleanly above.
+                aff_glob: dict[str, float] = {k: float(v) for k, v in base_def.implicit_effects.items()}
+                aff_loc: dict[str, float] = {}
+                ok = True
+                for a in affixes:
+                    parsed_aff = _parse_special_mod_lines(
+                        str(a.text).splitlines(), False, False, allow_flask_charm=True
+                    )
+                    if parsed_aff is None:
+                        ok = False
+                        break
+                    for k, v in parsed_aff[1].items():
+                        aff_loc[k] = aff_loc.get(k, 0.0) + float(v)
+                    for k, v in parsed_aff[2].items():
+                        aff_glob[k] = aff_glob.get(k, 0.0) + float(v)
+                if not ok:
+                    continue
+                item.req_lv = int(base_def.req_lv)
+                item.req_str = int(base_def.req_str)
+                item.req_dex = int(base_def.req_dex)
+                item.req_int = int(base_def.req_int)
+                item.computed_local = aff_loc
+                item.computed_global = aff_glob
+                finalized = item
+            except (KeyError, RuntimeError, TypeError):
                 continue
             if item_class == "Charms":
                 finalized.quality = 0

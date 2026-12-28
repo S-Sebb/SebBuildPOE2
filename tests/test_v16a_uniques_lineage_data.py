@@ -87,6 +87,8 @@ NEW_BESPOKE_LINEAGE_19 = (
     "Zarokh's Revolt",
 )
 
+V20E_BESPOKE_LINEAGE = ("Silas' Hunger",)
+
 UNOBTAINABLE_2 = ("Brutus' Brain", "Catha's Brilliance")
 
 
@@ -144,7 +146,7 @@ def test_lineage_supports_reconciles_27_3_19_39_plus_2() -> None:
         assert isinstance(s.get("generic_effects"), dict)
         assert s.get("fail_closed_reasons") == []
 
-    for name in NEW_BESPOKE_LINEAGE_19:
+    for name in (*NEW_BESPOKE_LINEAGE_19, *V20E_BESPOKE_LINEAGE):
         s = supports[name]
         assert s["classification"] == "bespoke_primitive", name
         assert isinstance(s["cost_mult"], (int, float))
@@ -168,8 +170,16 @@ def test_lineage_supports_reconciles_27_3_19_39_plus_2() -> None:
     assert len(already_modeled) == 27
     assert len(NEW_GENERIC_LINEAGE_3) == 3
     assert len(NEW_BESPOKE_LINEAGE_19) == 19
-    assert len(fc_obtainable) == 39
-    assert len(already_modeled) + len(NEW_GENERIC_LINEAGE_3) + len(NEW_BESPOKE_LINEAGE_19) + len(fc_obtainable) == 88
+    assert len(V20E_BESPOKE_LINEAGE) == 1
+    assert len(fc_obtainable) == 38
+    assert (
+        len(already_modeled)
+        + len(NEW_GENERIC_LINEAGE_3)
+        + len(NEW_BESPOKE_LINEAGE_19)
+        + len(V20E_BESPOKE_LINEAGE)
+        + len(fc_obtainable)
+        == 88
+    )
 
 
 def test_zh_tw_dictionary_preserved_and_valid() -> None:

@@ -297,7 +297,7 @@ def test_disconnected_nodes_preserved_in_tree_and_excluded_in_anoint(monkeypatch
     spec = get_build_spec("monk_dagger")
     stage = spec.stage("late")
     cfg = opt.OptimizerConfig.fast()
-    st, graph, ns, _arch = opt._make_seed_state(spec, stage, None, cfg)
+    st, _graph, ns, _arch = opt._make_seed_state(spec, stage, None, cfg)
     geom = je.get_default_geometry()
     kname = next(iter(geom.keystone_name_to_nid.keys()))
     fn_notables = [
@@ -307,21 +307,56 @@ def test_disconnected_nodes_preserved_in_tree_and_excluded_in_anoint(monkeypatch
     ]
     assert fn_notables
     disc_nid = fn_notables[0]
-    sock_nid = min(geom.regular_jewel_sockets)
+    reachable_socks = [
+        (h, s)
+        for s in geom.regular_jewel_sockets
+        if (h := opt._shortest_path_hops(_graph, spec.tree_root, s)) is not None and h <= 30
+    ]
+    assert reachable_socks
+    sock_nid = min(reachable_socks)[1]
     st.jewels = {sock_nid: je.FromNothingJewel(kname, sock_nid)}
     st.disconnected_nodes = (disc_nid,)
 
     # Stub DP solver to return a tiny valid tree so test runs in <0.5s.
-    root = spec.tree_root
-    nb = next(iter(graph.adj[root]))
 
     def _fake_solve(g, rt, budget, node_stats, eval_nodes, make_delta, **kw):
+        from collections import deque
+
         assert disc_nid in kw["forbidden_nodes"]
+
+        def _bfs_path(blocked: set[str]) -> list[str] | None:
+            q: deque[str] = deque([str(rt)])
+            parent: dict[str, str | None] = {str(rt): None}
+            while q:
+                u = q.popleft()
+                if u == str(sock_nid):
+                    path: list[str] = []
+                    cur: str | None = u
+                    while cur is not None and cur != str(rt):
+                        path.append(cur)
+                        cur = parent[cur]
+                    path.reverse()
+                    return path
+                for nxt in g.adj.get(u, ()):
+                    sn = str(nxt)
+                    if sn in parent or sn in blocked:
+                        continue
+                    parent[sn] = u
+                    q.append(sn)
+            return None
+
+        forb_set = {str(n) for n in kw.get("forbidden_nodes", ())} | {str(disc_nid)}
+        forb_set.discard(str(rt))
+        forb_set.discard(str(sock_nid))
+        path = _bfs_path(forb_set)
+        if path is None:
+            path = _bfs_path({str(disc_nid)})
+        assert path is not None and str(sock_nid) in path
         return ets.GlobalTreeSolveResult(
-            nodes=[nb],
+            nodes=path,
             score=1.0,
             meta={},
-            node_weights={nb: 1.0},
+            node_weights={n: 1.0 for n in path},
         )
 
     monkeypatch.setattr(ets, "solve_global_passive_tree", _fake_solve)

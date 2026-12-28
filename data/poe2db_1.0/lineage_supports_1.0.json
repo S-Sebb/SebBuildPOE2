@@ -3618,13 +3618,30 @@
         "Supported Skills are Vampirically Boosted",
         "Gain Corrupted Blood equal to 10% of your maximum Life on Hit with Supported Skills"
       ],
-      "classification": "fail_closed_unmodeled",
-      "support_def_fields": {},
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Exact definition/formula of 'Vampiric Boost' is absent from data/poe2db_1.0/ and all_lineage_1.0.json (cannot guess PoE2 1.0+ mechanics from memory).",
-        "Self-inflicted Corrupted Blood (10% max Life on Hit) downside also requires defensive CB-penalty modeling."
-      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.2,
+        "more_phys": 1.3,
+        "phys_life_leech_pct": 30.0,
+        "is_empowered_source": true,
+        "self_cb_life_pct_on_hit": 10.0
+      },
+      "bespoke_spec": {
+        "hook": "vampirically_boosted_strike",
+        "formula": "more_phys=1.30; phys_life_leech_pct=30.0; is_empowered_source=True; inflict Corrupted Blood self-damage equal to 10% of max_life per hit (mitigated by physical DR, tracked on self_life_ledger).",
+        "conditions": "Supports self-used Strike skills only; cannot support Minion skills.",
+        "downsides": [
+          "Inflicts Corrupted Blood equal to 10% of your maximum Life on Hit with Supported Skills."
+        ],
+        "benefits_skill_types": [
+          "melee",
+          "strike",
+          "physical",
+          "empowered"
+        ],
+        "notes_1_0": "Vampiric Boost definition verified against live https://poe2db.tw/us/Vampirically_Boosted (30% more Physical damage and Leech 30% of Physical damage as Life; counts as Empowered)."
+      },
+      "fail_closed_reasons": [],
       "compatibility_rules": {
         "family_category": "Boosted Strike",
         "exclusive_with": [
@@ -3649,7 +3666,19 @@
           "dex": 5,
           "int": 0
         }
-      }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "BoostedStrike"
+      ],
+      "lineage_mechanic": "silas_hunger",
+      "mechanic_params": {
+        "more_phys": 1.3,
+        "phys_life_leech_pct": 30.0,
+        "is_empowered_source": true,
+        "self_cb_life_pct_on_hit": 10.0
+      },
+      "sim_formula": "more_phys *= 1.30; phys_life_leech_pct += 30.0; counts as Empowered (inc_empowered / Rakiata's Flow); inflicts 10% max_life Corrupted Blood self-damage (mitigated by physical DR) on Hit."
     },
     "Sin's Lament": {
       "name_en": "Sin's Lament",

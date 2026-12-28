@@ -2746,6 +2746,7 @@
     "Backup Plan": "備案",
     "Bestial Rage": "野獸狂怒",
     "Fortified Flask": "護體藥劑",
+    "Mental Perseverance": "堅毅心靈",
     "Personal Touch": "個人風格"
   },
   "mod_templates": {
@@ -2817,6 +2818,7 @@
     "#% increased armour break duration": "增加{0}%護甲破壞持續時間",
     "#% increased armour, evasion and energy shield": "增加{0}%護甲值、閃避和能量護盾",
     "#% increased arrow speed": "增加{0}%箭矢速度",
+    "#% increased attack damage while surrounded": "被包圍時，增加{0}%攻擊傷害",
     "#% increased attack speed": "增加{0}%攻擊速度",
     "#% increased attack speed per # dexterity": "每{0}點敏捷，增加{1}%攻擊速度",
     "#% increased attack speed while leeching": "增加{0}%偷取時攻擊速度",
@@ -2963,6 +2965,7 @@
     "#% increased stun duration": "增加{0}%暈眩持續時間",
     "#% increased stun recovery": "增加{0}%暈眩恢復",
     "#% increased stun threshold": "增加{0}%暈眩門檻",
+    "#% increased surrounded area of effect": "增加{0}%被包圍的範圍效果",
     "#% increased totem life": "增加{0}%圖騰生命",
     "#% increased totem placement speed": "增加{0}%圖騰設置速度",
     "#% increased warcry speed": "增加{0}%戰吼速度",
@@ -3794,6 +3797,7 @@
     "inflicts molten gold on hit if you have heavy stunned a target in the past # seconds": "若你在過去{0}秒內對一名目標造成沉重暈眩，擊中時施加熔金",
     "inflicts runefather's challenge on enemies # metres in front of you when raised, no more than once every # seconds": "舉盾期間，對你前方{0}公尺內的敵人施加符文之父的挑戰，每 {1} 秒最多一次",
     "insufficient mana doesn't prevent your sword skills": "魔力不足仍然可以使用劍技能",
+    "intimidate enemies in your presence on kill": "擊殺時威嚇處於你存在範圍中的敵人",
     "intimidate enemies on block for # seconds": "格擋時威嚇敵人，持續{0}秒",
     "intimidate enemies when they hit you": "威嚇擊中你的敵人",
     "iron grip": "堅鐵之力",
@@ -4350,5 +4354,17 @@
     "Wildsurge Incantation": "荒野湧浪咒",
     "Withering Disintegration": "凋零衰解",
     "Zealot's Oath": "狂熱者的誓言"
+  },
+  "supports": {
+    "Charge Profusion I": "充能滿盈 I",
+    "Defy I": "違抗 I",
+    "Defy II": "違抗 II",
+    "Eternal Mark": "永恆印記",
+    "Freeze": "冰凍",
+    "Heightened Charges": "能量球增強",
+    "Perpetual Charge": "永恆充能",
+    "Pure Brutality": "純粹殘暴",
+    "Raging Cry": "憤怒戰吼",
+    "Volatile Shades": "幽影爆炸"
   }
 }

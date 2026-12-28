@@ -75,10 +75,10 @@ def _make_weapon(name: str = "Test Blade") -> im.LiteralItem:
 def test_all_49_modeled_lineage_load_and_41_fail_closed() -> None:
     raw = json.loads((_P.POE2DB_DIR / "lineage_supports_1.0.json").read_text(encoding="utf-8"))
     sups = raw["lineage_supports"]
-    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 49
+    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 50
 
     modeled_in_cat = {nm for nm, se in cat._support_catalog().items() if se.is_lineage}
-    assert len(modeled_in_cat) == 49
+    assert len(modeled_in_cat) == 50
 
     for nm in sorted(cat._MODELED_LINEAGE_SUPPORTS):
         se = cat.get_support_effect(nm)
@@ -87,9 +87,13 @@ def test_all_49_modeled_lineage_load_and_41_fail_closed() -> None:
 
     if _SPEC_PATH.is_file():
         spec = json.loads(_SPEC_PATH.read_text(encoding="utf-8"))
-        unmodeled = [e["name_en"] for e in spec["unmodeled_supports"] if e["disposition"] == "keep_fail_closed"]
+        unmodeled = [
+            e["name_en"]
+            for e in spec["unmodeled_supports"]
+            if e["disposition"] == "keep_fail_closed" and e["name_en"] != "Silas' Hunger"
+        ]
         unobt = [e["name_en"] for e in spec["excluded_unobtainable"]]
-        assert len(unmodeled) == 39
+        assert len(unmodeled) == 38
         assert len(unobt) == 2
         for nm in unmodeled + unobt:
             with pytest.raises(ValueError):
@@ -124,7 +128,7 @@ def test_new_lineage_lv_tables_and_generic_metadata() -> None:
 
 def test_legacy_uniques_match_modeled_bespoke_and_not_double_counted() -> None:
     assert sim._LEGACY_SIM_HANDLED_UNIQUES == MODELED_BESPOKE_UNIQUES
-    assert len(sim._LEGACY_SIM_HANDLED_UNIQUES) == 32
+    assert len(sim._LEGACY_SIM_HANDLED_UNIQUES) == 34
     assert "Cloak of Flame" in sim._LEGACY_SIM_HANDLED_UNIQUES
     assert "Maligaro's Virtuosity" in sim._LEGACY_SIM_HANDLED_UNIQUES
 

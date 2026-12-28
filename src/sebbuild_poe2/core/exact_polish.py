@@ -2146,6 +2146,7 @@ def audit_stage_optimality(
                 checked_s2 += len(lt_outs)
                 if hit_lt:
                     support_audit_complete = False
+                    support_2swap_audit_complete = False
                 for (sf, _, st, dc), ev in zip(lt_cands[: len(lt_outs)], lt_outs, strict=True):
                     if ev is not None and float(ev[0]) > base_sc + tol:
                         imp_sup.append((f"{sf}->{st}", dc, float(ev[0]) - base_sc))

@@ -974,6 +974,10 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     sub_r2 = _clone_single_stage(maa_results, "Late")
     sr_r2 = sub_r2.stage("Late")
     sr_r2.state.skills = (sim.EquippedSkill("Eviscerate", gem_lv=20, role="boss"),)
+    sr_r2.state.asc_choices = {}
+    sr_r2.state.items = {
+        sl: it for sl, it in sr_r2.state.items.items() if it.name not in ("Valako's Roar", "Oro's Sacrifice")
+    }
     sr_r2.state.asc_nodes = (*sr_r2.state.asc_nodes, "15234")  # Molten Offering (thrown weapon)
     rep_r2 = audit_unified_results(sub_r2, recheck_optimality=False)
     codes_r2 = {f.code for f in rep_r2.findings}

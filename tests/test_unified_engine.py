@@ -192,7 +192,9 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
     ws1 = resolve_character_stats(st_boost, 2)
     h1 = evaluate_skill_hit(ws1, st_boost.skills[0], monster)
     assert ws1.max_life == pytest.approx(ws0.max_life + 105.0, abs=0.5)  # +100 flat * 1.05 campaign inc_life
-    assert ws1.move_speed_pct == pytest.approx(ws0.move_speed_pct + 10.0, rel=1e-6)
+    assert ws1.move_speed_pct == pytest.approx(
+        ws0.move_speed_pct + (1.0 + ws0.loadout.gear_ms_pen / 100.0) * 10.0, rel=1e-6
+    )
     assert h1.attack_time_s < h0.attack_time_s
     assert h1.crit_mult > h0.crit_mult
 
@@ -711,13 +713,25 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
         shared_nodes=(NODE_FRANTIC_FIGHTER,),
         items=_maa_endgame_items(),
     )
+    ws_ff = resolve_character_stats(st_ff, 2)
+    assert ws_ff.surrounded_boss_active is False
+    # Without Constricting Command (-4), boss combat passes surrounded=False so Frantic Fighter does not apply.
     assert evaluate_skill_hit(
-        resolve_character_stats(st_ff, 2), EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=True
+        ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
     ).total_post_mit == pytest.approx(
         evaluate_skill_hit(
             ws_maa, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
         ).total_post_mit,
         rel=1e-9,
+    )
+    # When surrounded=True (e.g. Constricting Command -4 in boss or clear), Frantic Fighter applies cleanly.
+    assert (
+        evaluate_skill_hit(
+            ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=True
+        ).total_post_mit
+        > evaluate_skill_hit(
+            ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
+        ).total_post_mit
     )
 
 

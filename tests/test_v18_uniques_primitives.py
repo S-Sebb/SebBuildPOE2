@@ -170,7 +170,7 @@ def test_hit_and_defense_new_primitive_fields_and_luck_cancellation() -> None:
 
 
 def test_catalog_bonded_local_branch_valakos_roar_bases_and_lineage(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 49
+    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 50
 
     # Valako's Roar is a Charm and cannot have quality.
     vr = cat.make_valakos_roar()

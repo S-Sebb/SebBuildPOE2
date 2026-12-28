@@ -1439,6 +1439,20 @@ _PM_RE_295 = re.compile(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as Energy Sh
 _PM_RE_296 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Evasion(?: Rating)?", re.IGNORECASE)
 _PM_RE_297 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Energy Shield", re.IGNORECASE)
 _PM_RE_298 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Evasion(?: Rating)? and Energy Shield", re.IGNORECASE)
+_PM_RE_299 = re.compile(r"Recover (\d+(?:\.\d+)?)% of maximum Mana on Kill", re.IGNORECASE)
+_PM_RE_300 = re.compile(r"Leech Mana ([+-]?\d+(?:\.\d+)?)% (slower|faster)", re.IGNORECASE)
+_PM_RE_301 = re.compile(r"(\d+(?:\.\d+)?)% increased Cost Efficiency of Attacks", re.IGNORECASE)
+_PM_RE_302 = re.compile(
+    r"(\d+(?:\.\d+)?)% increased Mana Cost Efficiency if you haven't Dodge Rolled Recently", re.IGNORECASE
+)
+_PM_RE_303 = re.compile(r"(\d+(?:\.\d+)?)% increased Charges gained", re.IGNORECASE)
+_PM_RE_304 = re.compile(r"(\d+(?:\.\d+)?)% increased (Life|Mana) Recovered", re.IGNORECASE)
+_PM_RE_305 = re.compile(r"Removes (\d+(?:\.\d+)?)% of (Life|Mana) Recovered from (Mana|Life) when used", re.IGNORECASE)
+_PM_RE_306 = re.compile(r"(\d+(?:\.\d+)?)% more Recovery if used while on Low (Life|Mana)", re.IGNORECASE)
+_PM_RE_307 = re.compile(r"(\d+(?:\.\d+)?)% of Recovery applied Instantly", re.IGNORECASE)
+_PM_RE_308 = re.compile(r"Grants (\d+(?:\.\d+)?)% of Life Recovery to Minions", re.IGNORECASE)
+_PM_RE_309 = re.compile(r"Recover (\d+(?:\.\d+)?) (Life|Mana) when Used", re.IGNORECASE)
+_PM_RE_310 = re.compile(r"Also grants (\d+(?:\.\d+)?) Guard", re.IGNORECASE)
 
 # Strictly verified zero-combat, zero-downside utility / cosmetic lines.
 _SAFE_NON_COMBAT_RE: tuple[re.Pattern[str], ...] = (
@@ -2758,6 +2772,47 @@ def _parse_mod_line_ops(
         v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
         ops.append((False, 0, "es_pct", v) if is_armour else (True, 0, "inc_es", v))
+        return tuple(ops)
+    if m := _PM_RE_299.fullmatch(s):
+        ops.append((True, 0, "mana_on_kill_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_300.fullmatch(s):
+        val_m = float(m.group(1))
+        ops.append((True, 0, "mana_leech_speed_pct", val_m if m.group(2).lower() == "faster" else -val_m))
+        return tuple(ops)
+    if m := _PM_RE_301.fullmatch(s):
+        ops.append((True, 0, "attack_cost_efficiency", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_302.fullmatch(s):
+        ops.append((True, 0, "mana_cost_eff", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_303.fullmatch(s):
+        ops.append((True, 0, "flask_charges_gained_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_304.fullmatch(s):
+        key = "flask_life_rec_inc" if m.group(2).lower() == "life" else "flask_mana_rec_inc"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_305.fullmatch(s):
+        key = "flask_removes_life_as_mana_pct" if m.group(2).lower() == "life" else "flask_removes_mana_as_life_pct"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_306.fullmatch(s):
+        key = "flask_more_recovery_low_life_pct" if m.group(2).lower() == "life" else "flask_more_recovery_low_mana_pct"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_307.fullmatch(s):
+        ops.append((True, 0, "instant_flask_recovery_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_308.fullmatch(s):
+        ops.append((True, 0, "flask_minion_recovery_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_309.fullmatch(s):
+        key = "charm_life_on_use" if m.group(2).lower() == "life" else "charm_mana_on_use"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_310.fullmatch(s):
+        ops.append((True, 0, "charm_guard_on_use", float(m.group(1))))
         return tuple(ops)
 
     # Exact standalone metadata lines

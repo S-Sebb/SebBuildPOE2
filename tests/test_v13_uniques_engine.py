@@ -99,7 +99,7 @@ def test_atziris_splendour_variants_and_target() -> None:
     chase = _stage("Chase")
 
     early_vars = ue.synthesize_unique_variants("Atziri's Splendour", "BodyArmour1", early, {"inc_ms": 5.0})
-    assert len(early_vars) == 1
+    assert len(early_vars) == 2
     it_e, price_e, meta_e = early_vars[0]
     assert price_e <= 0.05
     assert meta_e["socket_count"] == 6
@@ -113,7 +113,8 @@ def test_atziris_splendour_variants_and_target() -> None:
     assert "atziris_splendour_base_6s" in late_ids
     assert "atziris_splendour_cult_cost_eff" in late_ids
     assert "atziris_splendour_cult_soul_core_effect" in late_ids
-    assert all(m["atziris_splendour_target"] == "Gloves" for _, _, m in late_vars)
+    assert late_vars[0][2]["atziris_splendour_target"] == "Gloves"
+    assert {m["atziris_splendour_target"] for _, _, m in late_vars} == {"Helmet", "Gloves", "Boots", "Shield"}
 
     chase_vars = ue.synthesize_unique_variants("Atziri's Splendour", "BodyArmour1", chase, {"spirit": 5.0})
     chase_ids = {m["variant_id"] for _, _, m in chase_vars}
@@ -180,7 +181,8 @@ def test_prescreen_speed_and_diversity() -> None:
     assert 0 < len(names) <= 12
     assert "Morior Invictus" in names
     assert "Atziri's Splendour" in names
-    assert "Loreweave" in names
+    # Loreweave is banned from optimizer selection per user request.
+    assert "Loreweave" not in names
     for _it, price_div, _meta in cands:
         assert price_div <= 15.0 + 1e-9
 

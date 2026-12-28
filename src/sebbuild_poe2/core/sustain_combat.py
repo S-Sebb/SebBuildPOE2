@@ -1496,6 +1496,7 @@ class LeechSustainLedger:
         drain_s: float = 0.0,
         leech_pct: float = 0.0,
         leech_amount_mult: float = 1.0,
+        leech_rate_mult: float = 1.0,
         instant_leech_frac: float = 0.0,
         monster_level: int = 82,
         vaal_pact: bool = False,
@@ -1521,6 +1522,7 @@ class LeechSustainLedger:
 
         self.leech_pct = max(0.0, float(leech_pct))
         self.leech_amount_mult = max(0.0, float(leech_amount_mult))
+        self.leech_rate_mult = max(0.01, float(leech_rate_mult))
         self.instant_leech_frac = max(0.0, min(1.0, float(instant_leech_frac)))
         self.monster_level = int(monster_level)
         self._leech_res_mod = max(1.0 - mech.monster_leech_resistance(self.monster_level), 0.0)
@@ -1804,10 +1806,12 @@ class LeechSustainLedger:
                 if not self.vaal_pact:
                     self._active_leeches.clear()
 
-        # Over-time Leech (remaining fraction scaled by recovery_rate_mult; 1.0s base duration)
-        rem_rate = raw_leech * (1.0 - self.instant_leech_frac) * self.recovery_rate_mult
+        # Over-time Leech (remaining fraction scaled by recovery_rate_mult; duration = 1.0 / max(0.01, leech_rate_mult))
+        rem_amt = raw_leech * (1.0 - self.instant_leech_frac) * self.recovery_rate_mult
+        duration = 1.0 / max(0.01, self.leech_rate_mult)
+        rem_rate = rem_amt / duration
         if rem_rate > 0.0 and (self.cur < self.pool_max - 1e-9 or self.vaal_pact):
-            ex = t + 1.0
+            ex = t + duration
             leeches = self._active_leeches
             if leeches and leeches[-1][0] == ex:
                 if rem_rate > leeches[-1][1]:

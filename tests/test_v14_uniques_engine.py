@@ -14,8 +14,8 @@ def _stage(name: str) -> specs.StageSpec:
     raise KeyError(name)
 
 
-def test_modeled_bespoke_uniques_exact_32_and_fail_closed() -> None:
-    assert len(ue.MODELED_BESPOKE_UNIQUES) == 32
+def test_modeled_bespoke_uniques_exact_33_and_fail_closed() -> None:
+    assert len(ue.MODELED_BESPOKE_UNIQUES) == 34
     expected = frozenset(
         {
             "Morior Invictus",
@@ -50,6 +50,8 @@ def test_modeled_bespoke_uniques_exact_32_and_fail_closed() -> None:
             "Cloak of Defiance",
             "Skin of the Loyal",
             "The Everlasting Gaze",
+            "Oro's Sacrifice",
+            "Constricting Command",
         }
     )
     assert ue.MODELED_BESPOKE_UNIQUES == expected
