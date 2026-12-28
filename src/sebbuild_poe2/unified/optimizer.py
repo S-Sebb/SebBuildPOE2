@@ -15730,7 +15730,6 @@ def _polish_and_certify_stage(
     *,
     prev_result: UnifiedStageResult | None = None,
     deadline: float | None = None,
-    audit_only: bool = False,
     min_ehp_est_floor: float | None = None,
 ) -> tuple[sim.BuildState, sim.SimResult, ep.StageOptimalityAudit | None]:
     """Run ``core.exact_polish.polish_stage_to_fixed_point`` + ``audit_stage_optimality`` to true local optimum."""
@@ -15978,7 +15977,7 @@ def _polish_and_certify_stage(
             return c, sim.evaluate_passive_swap_delta(d_ctx, sh_fs - d_ctx.base_shared, d_ctx.base_shared - sh_fs)
         return c, sim.evaluate_build_state(c)
 
-    def _eval(
+    def _eval_unconstrained(
         sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], disc: dict[str, Any]
     ) -> tuple[float, dict[str, Any]] | None:
         if (out := _apply(sh, w1, w2, bars, disc)) is None:
@@ -15986,10 +15985,18 @@ def _polish_and_certify_stage(
         c, r = out
         if bars != base_tm_sig[0][3] and not _whole_build_cost_within_budget(c, stage)[0]:
             return None
-        if min_ehp_est_floor is not None and r.pob_ehp_est < min_ehp_est_floor:
-            return None
         illegal_pen = (100.0 if init_res.legal else 3.0) * (0 if r.legal else len(r.violations))
         return (r.objective - illegal_pen - _fun_gate_penalty(r, stage), {"state": c, "res": r})
+
+    def _eval(
+        sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], disc: dict[str, Any]
+    ) -> tuple[float, dict[str, Any]] | None:
+        ev = _eval_unconstrained(sh, w1, w2, bars, disc)
+        if ev is None:
+            return None
+        if min_ehp_est_floor is not None and ev[1]["res"].pob_ehp_est < min_ehp_est_floor:
+            return None
+        return ev
 
     inc: list[Any] = [
         init_res.objective
@@ -16068,10 +16075,7 @@ def _polish_and_certify_stage(
             else deadline
         )
         exh, sres_evals = (config.mode == "full") or (len(state.shared_nodes) <= 25), 0
-        if audit_only:
-            cur_sh, cur_w1, cur_w2 = list(state.shared_nodes), list(state.ws1_nodes), list(state.ws2_nodes)
-            cur_bars, cur_st, cur_res = dict(bars_init), state, init_res
-        elif config.mode == "full":
+        if config.mode == "full":
             if deadline is None or time.perf_counter() < deadline:
                 try:
                     p_kw = {
@@ -16149,71 +16153,70 @@ def _polish_and_certify_stage(
                 if pm and "state" in pm:
                     cur_sh, cur_st, cur_res = list(pn), pm["state"], pm["res"]
 
-        if not audit_only:
-            mf_fin = _remaining_travel_flips(prev_result, cur_st)
-            ct = copy.copy(cur_st)
-            ct.travel_map = _plan_travel_map_for_state(
-                ct,
-                prev_travel_map=prev_tm,
-                lock_prev_travel=lock_prev or (mf_fin == 0),
-                max_travel_flips=mf_fin,
-                attr_safety_margin=config.attr_safety_margin,
-                use_progression_planner=(mf_fin is None),
+        mf_fin = _remaining_travel_flips(prev_result, cur_st)
+        ct = copy.copy(cur_st)
+        ct.travel_map = _plan_travel_map_for_state(
+            ct,
+            prev_travel_map=prev_tm,
+            lock_prev_travel=lock_prev or (mf_fin == 0),
+            max_travel_flips=mf_fin,
+            attr_safety_margin=config.attr_safety_margin,
+            use_progression_planner=(mf_fin is None),
+        )
+        cr = sim.evaluate_build_state(ct)
+        if not (cur_res.legal and not cr.legal) and (
+            (not cur_res.legal and (cr.legal or len(cr.violations) < len(cur_res.violations)))
+            or (
+                cr.legal
+                and (
+                    cr.objective > cur_res.objective + 1e-9
+                    or (_has_zero_attr_margin(cur_st, cur_res) and not _has_zero_attr_margin(ct, cr))
+                    or (
+                        prev_result is not None
+                        and stage.max_respec_from_prev is not None
+                        and _total_stage_respec(prev_result.state, cur_st) > int(stage.max_respec_from_prev)
+                    )
+                )
             )
-            cr = sim.evaluate_build_state(ct)
-            if not (cur_res.legal and not cr.legal) and (
-                (not cur_res.legal and (cr.legal or len(cr.violations) < len(cur_res.violations)))
-                or (
-                    cr.legal
-                    and (
-                        cr.objective > cur_res.objective + 1e-9
-                        or (_has_zero_attr_margin(cur_st, cur_res) and not _has_zero_attr_margin(ct, cr))
-                        or (
-                            prev_result is not None
-                            and stage.max_respec_from_prev is not None
-                            and _total_stage_respec(prev_result.state, cur_st) > int(stage.max_respec_from_prev)
-                        )
-                    )
-                )
+        ):
+            if ct.travel_map != cur_st.travel_map:
+                base_tm[0] = dict(ct.travel_map)
+                base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
+                base_disc[0] = dict(disc_ch)
+                _refresh_delta_ctx(ct, cur_bars, disc_ch)
+                eval_cache.clear()
+            cur_st, cur_res = ct, cr
+        else:
+            # Exact full re-verification of polished baseline before certification.
+            cur_res = sim.evaluate_build_state(cur_st)
+            _refresh_delta_ctx(cur_st, cur_bars, disc_ch)
+        if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
+            sp_p = sks.optimize_all_skill_supports_fixed_point(
+                cur_bars,
+                lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
+                char_lv=stage.char_lv,
+                max_support_tier=stage.max_support_tier,
+                allow_lineage=stage.allow_lineage,
+                max_links_by_skill=max_links,
+                min_links_by_skill=min_links,
+                candidate_pools_by_skill=pools_by,
+                forbidden_by_skill=forb_sups_by_skill,
+                enable_2swap=False,
+                max_outer_rounds=1,
+                max_inner_rounds=max(2, max_sups + 1),
+                **_supported_kwargs(sks.optimize_all_skill_supports_fixed_point, {"tier": stage.tier}),
+            )
+            if (
+                sp_p.meta
+                and "res" in sp_p.meta
+                and _is_strictly_better(sp_p.meta["res"], cur_res, tol=1e-7, min_fun=min_fun)
             ):
-                if ct.travel_map != cur_st.travel_map:
-                    base_tm[0] = dict(ct.travel_map)
-                    base_tm_sig[0] = (frozenset(cur_sh), frozenset(cur_w1), frozenset(cur_w2), dict(cur_bars))
-                    base_disc[0] = dict(disc_ch)
-                    _refresh_delta_ctx(ct, cur_bars, disc_ch)
-                    eval_cache.clear()
-                cur_st, cur_res = ct, cr
-            else:
-                # Exact full re-verification of polished baseline before certification.
-                cur_res = sim.evaluate_build_state(cur_st)
-                _refresh_delta_ctx(cur_st, cur_bars, disc_ch)
-            if any(len(cur_bars.get(k, ())) < max_links.get(k, max_sups) for k in cur_bars):
-                sp_p = sks.optimize_all_skill_supports_fixed_point(
-                    cur_bars,
-                    lambda b: _eval(cur_sh, cur_w1, cur_w2, b, {}),
-                    char_lv=stage.char_lv,
-                    max_support_tier=stage.max_support_tier,
-                    allow_lineage=stage.allow_lineage,
-                    max_links_by_skill=max_links,
-                    min_links_by_skill=min_links,
-                    candidate_pools_by_skill=pools_by,
-                    forbidden_by_skill=forb_sups_by_skill,
-                    enable_2swap=False,
-                    max_outer_rounds=1,
-                    max_inner_rounds=max(2, max_sups + 1),
-                    **_supported_kwargs(sks.optimize_all_skill_supports_fixed_point, {"tier": stage.tier}),
+                cur_bars, cur_st, cur_res, sres_evals = (
+                    dict(sp_p.skill_bars),
+                    sp_p.meta["state"],
+                    sp_p.meta["res"],
+                    sres_evals + int(sp_p.total_evals),
                 )
-                if (
-                    sp_p.meta
-                    and "res" in sp_p.meta
-                    and _is_strictly_better(sp_p.meta["res"], cur_res, tol=1e-7, min_fun=min_fun)
-                ):
-                    cur_bars, cur_st, cur_res, sres_evals = (
-                        dict(sp_p.skill_bars),
-                        sp_p.meta["state"],
-                        sp_p.meta["res"],
-                        sres_evals + int(sp_p.total_evals),
-                    )
 
         if init_res.legal and not cur_res.legal:
             return state, init_res, None
@@ -16338,13 +16341,9 @@ def _polish_and_certify_stage(
                     break
                 _sync_base_tm()
 
-        if not audit_only:
-            _conv_fast()
+        _conv_fast()
         audit = None
-        if audit_only:
-            _sync_base_tm()
-            audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=(deadline is None))
-        elif strict_dl:
+        if strict_dl:
             for _ in range(4):
                 if deadline is not None and audit is not None and time.perf_counter() >= deadline:
                     break
@@ -16452,6 +16451,63 @@ def _polish_and_certify_stage(
             if audit is None:
                 _sync_base_tm()
                 audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
+        if min_ehp_est_floor is not None and audit is not None:
+            # Always issue the final StageOptimalityAudit under the true unconstrained stage so
+            # floor-excluded improvements are never hidden behind a constrained local-optimum flag.
+            _sync_base_tm()
+            unc_cache: dict[Any, Any] = {}
+            unc_kw = {
+                **common_kw,
+                "ws1_nodes": cur_w1,
+                "ws2_nodes": cur_w2,
+                "discrete_choices": cur_d if disc_dom else None,
+                "discrete_domains": disc_dom if disc_dom else None,
+                "audit_passives": exh,
+                "audit_2swap_supports": config.enable_2swap_supports,
+                "top_m_2swap": config.audit_top_m_2swap if config.enable_2swap_supports else None,
+                "tol": 1e-6,
+                "deadline": None if not strict_dl else deadline,
+                "eval_cache": unc_cache,
+                **_supported_kwargs(
+                    ep.audit_stage_optimality,
+                    {"tier": stage.tier, "ws3_nodes": cur_st.ws3_nodes or None},
+                ),
+            }
+            if config.max_workers > 1:
+                _pm_stack.close()
+                with _ForkBatch(_eval_unconstrained, config.max_workers, min_batch=24) as pm_unc:
+                    audit = ep.audit_stage_optimality(
+                        stage.name,
+                        cur_sh,
+                        cur_bars,
+                        graph,
+                        spec.tree_root,
+                        _eval_unconstrained,
+                        eval_batch_fn=lambda xs: pm_unc.map(
+                            xs, score_only=True, deadline=(None if not strict_dl else deadline)
+                        ),
+                        **unc_kw,
+                    )
+            else:
+                audit = ep.audit_stage_optimality(
+                    stage.name,
+                    cur_sh,
+                    cur_bars,
+                    graph,
+                    spec.tree_root,
+                    _eval_unconstrained,
+                    eval_batch_fn=None,
+                    **unc_kw,
+                )
+            if audit.improving_support_swaps:
+                kept_unc: list[tuple[str, tuple[str, ...], float]] = []
+                for skn, ns_t, dv in audit.improving_support_swaps:
+                    nb = {**cur_bars, skn: tuple(ns_t)}
+                    co = _apply(cur_sh, cur_w1, cur_w2, nb, cur_d)
+                    if co is not None and _whole_build_cost_within_budget(co[0], stage)[0]:
+                        kept_unc.append((skn, ns_t, dv))
+                if len(kept_unc) != len(audit.improving_support_swaps):
+                    audit = replace(audit, improving_support_swaps=kept_unc)
         # Always re-verify the final certified baseline through full evaluate_build_state.
         cur_res = sim.evaluate_build_state(cur_st)
         if init_res.legal and not cur_res.legal:

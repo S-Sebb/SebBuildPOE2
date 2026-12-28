@@ -994,7 +994,7 @@ def _audit_pillar_1_legality(
                     continue
                 if clr_eq is not None and eq_bc is clr_eq and clr_eq.name in banned_clr:
                     continue
-                if eq_bc.role != "boss" or 1 in eq_bc.weapon_sets:
+                if eq_bc.role != "boss" or set(eq_bc.weapon_sets) != {2}:
                     findings.append(
                         AuditFinding(
                             1,

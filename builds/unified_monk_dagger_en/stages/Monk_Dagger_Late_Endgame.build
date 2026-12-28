@@ -1,8 +1,8 @@
 {
   "name": "Late Endgame - Acolyte of Chayula (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34607",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Barbaric Strength | <orange>{Uniques:} Original Sin\n<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Into the Breach, War Banner, Herald of Thunder, Herald of Ash, Withering Presence | <orange>{Set II:} Shadow Assault, Into the Breach, War Banner, Attrition, Herald of Thunder, Herald of Ash\n<rgb(170, 205, 235)>{Spirit:} Set I (137/145): Into the Breach (Precision II), War Banner, Herald of Thunder, Herald of Ash, Withering Presence | Set II (137/145): Into the Breach (Precision II), War Banner, Attrition, Herald of Thunder, Herald of Ash\n<rgb(200, 220, 255)>{Stats & Res:} 121 STR / 124 DEX / 121 INT | F 75% / C 75% / L 75% / Ch 82% | IIR 68%\n<rgb(255, 210, 100)>{Estimated Build Cost:} 39.7 / 40.0 div (Rares 23.6 / Uniques 0.4 / Special Mods 3.5 / Socketables 5.1 / Lineage 0.0 / Jewels 7.0 / Anoint 0.2) [Snapshot: 2026-12-28]",
+  "link": "https://poe.ninja/poe2/pob/34628",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Barbaric Strength | <orange>{Uniques:} Original Sin\n<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Into the Breach, War Banner, Herald of Thunder, Herald of Ash, Withering Presence | <orange>{Set II:} Shadow Assault, Into the Breach, War Banner, Attrition, Herald of Thunder, Herald of Ash\n<rgb(170, 205, 235)>{Spirit:} Set I (137/145): Into the Breach (Precision II), War Banner, Herald of Thunder, Herald of Ash, Withering Presence | Set II (137/145): Into the Breach (Precision II), War Banner, Attrition, Herald of Thunder, Herald of Ash\n<rgb(200, 220, 255)>{Stats & Res:} 121 STR / 124 DEX / 121 INT | F 75% / C 75% / L 75% / Ch 85% | IIR 56%\n<rgb(255, 210, 100)>{Estimated Build Cost:} 39.5 / 40.0 div (Rares 23.6 / Uniques 0.4 / Special Mods 3.5 / Socketables 4.9 / Lineage 0.0 / Jewels 7.0 / Anoint 0.2) [Snapshot: 2026-12-28]",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -293,13 +293,6 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "monkchakra3",
       "level_interval": [
         1,
@@ -400,13 +393,6 @@
     },
     {
       "id": "attack_speed30",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "evasion_and_energy_shield5",
       "level_interval": [
         1,
         100
@@ -581,6 +567,13 @@
       ]
     },
     {
+      "id": "monkchaos2",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dagger15",
       "level_interval": [
         1,
@@ -654,6 +647,13 @@
     },
     {
       "id": "attack_speed36",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "monkchaos4",
       "level_interval": [
         1,
         100
@@ -1233,7 +1233,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Assassin Garb (iLvl 82)\n36% increased Evasion and Energy Shield\n+38 to maximum Life\n97% increased Evasion and Energy Shield\n+38% to Fire Resistance\n+38% to Cold Resistance\n+38% to Lightning Resistance\nRunes: Rabbit Idol (Body Armour), Perfect Iron Rune (EV/ES)"
+      "additional_text": "<green>{Base:} Assassin Garb (iLvl 82)\n36% increased Evasion and Energy Shield\n+38 to maximum Life\n97% increased Evasion and Energy Shield\n+38% to Fire Resistance\n+38% to Cold Resistance\n+38% to Lightning Resistance\nRunes: Greater Iron Rune (EV/ES), Perfect Iron Rune (EV/ES)"
     },
     {
       "inventory_id": "Helm1",

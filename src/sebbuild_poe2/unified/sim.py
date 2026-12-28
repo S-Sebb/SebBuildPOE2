@@ -7296,7 +7296,7 @@ def evaluate_build_state(
         for eq_bc in state.skills:
             if not eq_bc.enabled or eq_bc.name not in banned_clr:
                 continue
-            if eq_bc.role != "boss" or 1 in eq_bc.weapon_sets:
+            if eq_bc.role != "boss" or set(eq_bc.weapon_sets) != {2}:
                 add_v(
                     f"Banned clear skill {eq_bc.name!r} in {stg.name} must be dedicated WS2 role='boss' only "
                     f"(got role={eq_bc.role!r}, weapon_sets={sorted(eq_bc.weapon_sets)})"

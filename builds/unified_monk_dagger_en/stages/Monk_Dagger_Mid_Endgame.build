@@ -1,7 +1,7 @@
 {
   "name": "Mid Endgame - Acolyte of Chayula (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34607",
+  "link": "https://poe.ninja/poe2/pob/34628",
   "description": "<rgb(255, 210, 100)>{Anoint:} Devastation | <orange>{Uniques:} The Coming Calamity, Greymake, Hand of Wisdom and Action, Ming's Heart, Original Sin\n<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Herald of Chayula, Into the Breach, War Banner, Berserk, Herald of Thunder | <orange>{Set II:} Shadow Assault, Herald of Chayula, Into the Breach, War Banner, Attrition, Berserk\n<rgb(170, 205, 235)>{Spirit:} Set I (97/100): Herald of Chayula (Precision I), Into the Breach, War Banner, Berserk, Herald of Thunder | Set II (97/100): Herald of Chayula (Precision I), Into the Breach, War Banner, Attrition, Berserk\n<rgb(200, 220, 255)>{Stats & Res:} 136 STR / 125 DEX / 121 INT | F 6% / C 6% / L 28% / Ch 34% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms) | Gear suffix attrs: +26 STR / +26 INT\n<rgb(255, 210, 100)>{Estimated Build Cost:} 9.8 / 10.0 div (Rares 1.0 / Uniques 0.7 / Special Mods 6.0 / Socketables 0.0 / Lineage 0.0 / Jewels 1.9 / Anoint 0.1) [Snapshot: 2026-12-28]",
   "ascendancy": "Monk3",
   "passives": [

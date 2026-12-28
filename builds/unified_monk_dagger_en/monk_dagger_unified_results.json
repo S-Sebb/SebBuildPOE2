@@ -298,7 +298,7 @@
     "use_live_pob_feedback": true
   },
   "pob_ehp_verification": {
-    "gameplay_sha256": "6342f7f24c697d786b128344ebe9d32aeb63fb6f89cba627eebe80547526eefc",
+    "gameplay_sha256": "2efd8e5858f71f16f3016baa152a1b357b9078a5ac80d7f104e81d01d1c3a885",
     "pob2_version": "0.26.0",
     "ehp_unlucky_worst_of": 1,
     "enemy_profile": "Pinnacle",
@@ -307,7 +307,7 @@
       "chase_min_strict": 15000.0
     },
     "unrounded_total_ehp": {
-      "late": 12372.522635784551,
+      "late": 12031.357292949737,
       "chase": 19868.993541399275
     }
   },
@@ -9996,7 +9996,6 @@
           "16705",
           "17088",
           "17215",
-          "17367",
           "17668",
           "20024",
           "20677",
@@ -10008,7 +10007,6 @@
           "25557",
           "25809",
           "25971",
-          "26034",
           "26885",
           "27910",
           "29306",
@@ -10027,6 +10025,7 @@
           "34300",
           "34473",
           "34621",
+          "35095",
           "35755",
           "36130",
           "36931",
@@ -10037,6 +10036,7 @@
           "38545",
           "38676",
           "40166",
+          "41886",
           "42339",
           "42379",
           "42747",
@@ -10619,13 +10619,13 @@
             ],
             "unique_lines": [],
             "augments": [
-              "Rabbit Idol (Body Armour)",
+              "Greater Iron Rune (EV/ES)",
               "Perfect Iron Rune (EV/ES)"
             ],
             "computed_local": {
               "armour": 0.0,
-              "evasion": 865.3,
-              "es": 264.1,
+              "evasion": 926.8,
+              "es": 282.9,
               "block": 0.0,
               "ms_pen": -3.0
             },
@@ -10633,8 +10633,7 @@
               "flat_life": 38.0,
               "fire_res": 38.0,
               "cold_res": 38.0,
-              "light_res": 38.0,
-              "item_rarity": 12.0
+              "light_res": 38.0
             },
             "req_lv": 73,
             "req_str": 0,
@@ -11705,11 +11704,11 @@
       "sim_summary": {
         "legal": true,
         "violations": [],
-        "objective": 15.52514046966119,
-        "pob_ehp_est": 15468.210238578418,
-        "boss_dps": 9927408.462046567,
-        "clear_dps": 1057939.7806756315,
-        "expedition_dps": 4176360.1061037984,
+        "objective": 15.540577706633334,
+        "pob_ehp_est": 15189.433204644602,
+        "boss_dps": 10142590.265884794,
+        "clear_dps": 1072280.4392153006,
+        "expedition_dps": 4271577.645891431,
         "boss_mana_ok": true,
         "boss_life_ok": true,
         "clear_mana_ok": true,
@@ -11725,15 +11724,15 @@
           "fire": 75.0,
           "cold": 75.0,
           "light": 75.0,
-          "chaos": 82.0
+          "chaos": 85.0
         },
         "ws2_res": {
           "fire": 75.0,
           "cold": 75.0,
           "light": 75.0,
-          "chaos": 82.0
+          "chaos": 85.0
         },
-        "fun_score": 148.98291454106499,
+        "fun_score": 148.95908243381834,
         "fun_criteria_met": 6,
         "flashy_score": 29.333333333333332,
         "flashy_effects": [
@@ -11745,10 +11744,10 @@
       },
       "optimality_audit": {
         "stage_name": "Late",
-        "baseline_score": 15.52514046966119,
-        "checked_passive_1for1": 1729,
-        "checked_support_1swap": 350,
-        "checked_support_2swap": 12393,
+        "baseline_score": 15.540577706633334,
+        "checked_passive_1for1": 1639,
+        "checked_support_1swap": 355,
+        "checked_support_2swap": 12737,
         "checked_discrete": 8,
         "improving_passive_swaps": [],
         "improving_support_swaps": [],
@@ -11762,8 +11761,8 @@
         "is_provably_local_optimum": true
       },
       "search_metadata": {},
-      "pob_ehp_ws1": 12372.522635784551,
-      "pob_ehp_ws2": 12372.522635784551,
+      "pob_ehp_ws1": 12031.357292949737,
+      "pob_ehp_ws2": 12031.357292949737,
       "pob2_version": "0.26.0"
     },
     "10": {

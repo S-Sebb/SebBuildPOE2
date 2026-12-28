@@ -1,7 +1,7 @@
 {
   "name": "Act 2 - Martial Artist (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34607",
+  "link": "https://poe.ninja/poe2/pob/34628",
   "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Herald of Thunder | <orange>{Set II:} Shadow Assault, Herald of Thunder\n<rgb(170, 205, 235)>{Spirit (30/30):} Herald of Thunder\n<rgb(200, 220, 255)>{Stats & Res:} 28 STR / 52 DEX / 37 INT | F -10% / C 0% / L 0% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
   "ascendancy": "Monk1",
   "passives": [

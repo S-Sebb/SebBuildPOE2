@@ -277,10 +277,12 @@ def test_shadow_assault_strictly_ws2_boss_only_in_sim_and_audit() -> None:
     dagger = _make_weapon("Honed Dagger")
     bon = sim.EquippedSkill(name="Blade of Night", gem_lv=20, role="clear", weapon_sets=frozenset({1}))
     sa_bad_ws = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="boss", weapon_sets=frozenset({1, 2}))
+    sa_bad_empty = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="boss", weapon_sets=frozenset())
+    sa_bad_ws3 = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="boss", weapon_sets=frozenset({3}))
     sa_bad_role = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="utility", weapon_sets=frozenset({2}))
     sa_ok = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="boss", weapon_sets=frozenset({2}))
 
-    for bad in (sa_bad_ws, sa_bad_role):
+    for bad in (sa_bad_ws, sa_bad_empty, sa_bad_ws3, sa_bad_role):
         st = sim.BuildState(spec=spec, stage=stg, ascendancy_id="Monk1", items={"Weapon1": dagger}, skills=(bon, bad))
         res = sim.evaluate_build_state(st, relax_attrs=True)
         assert any("dedicated WS2 role='boss' only" in v for v in res.violations)
@@ -305,3 +307,18 @@ def test_results_to_dict_uses_repo_relative_paths() -> None:
     rt = opt.UnifiedBuildResults.from_dict(d)
     assert rt.spec.results_path == spec.results_path
     assert rt.spec.build_dir == spec.build_dir
+
+
+def test_constrained_polish_still_emits_unconstrained_audit() -> None:
+    import inspect
+
+    sig = inspect.signature(opt._polish_and_certify_stage)
+    assert "audit_only" not in sig.parameters
+    assert "min_ehp_est_floor" in sig.parameters
+    src = inspect.getsource(opt._polish_and_certify_stage)
+    assert "def _eval_unconstrained(" in src
+    assert "if min_ehp_est_floor is not None and audit is not None:" in src
+    # Final audit under min_ehp_est_floor uses _eval_unconstrained, never filtered _eval.
+    tail = src[src.index("if min_ehp_est_floor is not None and audit is not None:") :]
+    assert "_eval_unconstrained" in tail
+    assert "eval_cache" in tail
