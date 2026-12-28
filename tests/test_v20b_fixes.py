@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from sebbuild_poe2.core import exact_tree_solver as ets
+from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import gear_synth as gs
@@ -94,10 +95,23 @@ def test_restore_gem_levels_equips_laviangas_spirits_on_mana_unsustainable() -> 
             it2 = copy.copy(it)
             it2.computed_global = {k: v for k, v in it.computed_global.items() if "leech" not in k}
             items[sl] = it2
+    # Bump Amulet1 life slightly so swapping ManaFlask1 to Lavianga's Spirits stays above Chase EHP floor,
+    # isolating boss mana as the sole constraint.
+    am_base = copy.copy(items["Amulet1"])
+    am_base.computed_global = {
+        **am_base.computed_global,
+        "life_flat": am_base.computed_global.get("life_flat", 0.0) + 150.0,
+    }
+    items["Amulet1"] = am_base
     st_base = copy.copy(st)
     st_base.items = items
-    # Keep clear skill cheap so boss mana is the sole constraint; pre-set campaign mana choices so b1 alone cannot solve it.
-    st_base.skills = tuple(replace(e, gem_lv=5) if e.role == "clear" else e for e in st_base.skills)
+    # Keep clear skill at its legal min level so boss mana is the sole constraint; strip mana-bypass supports from boss.
+    st_base.skills = tuple(
+        replace(e, supports=tuple(s for s in e.supports if s not in ("Atalui's Bloodletting", "Lifetap", "Defy II")))
+        if e.role == "boss"
+        else (replace(e, gem_lv=gm.get_gem_meta(e.name).min_level) if e.role == "clear" else e)
+        for e in st_base.skills
+    )
     st_base.campaign_choices = replace(
         st_base.campaign_choices, goddess_of_justice="mana_flask", venom_draught="clarity"
     )

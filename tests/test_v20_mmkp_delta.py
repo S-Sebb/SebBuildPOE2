@@ -431,8 +431,8 @@ def _build_swap_cases(
             if sum(1 for c in cases if c[0].startswith("cancelling_travel_")) >= 3:
                 break
 
-    # 4. General stat-changing leaf-to-frontier swaps (up to 8).
-    for i in range(min(8, len(leaves), len(frontier))):
+    # 4. General stat-changing leaf-to-frontier swaps (up to 10).
+    for i in range(min(10, len(leaves), len(frontier))):
         cases.append((f"stat_swap_{i}", (frontier[i],), (leaves[i],)))
 
     # 5. Attribute-threshold / travel-node drop-and-replace (3 swaps changing str/dex/int).

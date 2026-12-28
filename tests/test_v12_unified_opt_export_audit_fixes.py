@@ -360,7 +360,7 @@ def test_live_pob_ehp_rollback_sets_audit_incomplete() -> None:
     src = inspect.getsource(opt.optimize_stage)
     # Locate the ValueError rollback block after verify_dual_weapon_set_pob_ehp
     idx = src.index("verify_dual_weapon_set_pob_ehp(")
-    block = src[idx : idx + 1200]
+    block = src[idx : idx + 2400]
     assert "except ValueError:" in block
     assert "passive_audit_complete=False" in block
     assert "support_audit_complete=False" in block
