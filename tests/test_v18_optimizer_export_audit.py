@@ -461,3 +461,56 @@ def test_shortest_path_hops_duelist_and_monk_to_ci() -> None:
     assert opt._shortest_path_hops(maa_graph, "50986", "56349") == 30
     assert opt._shortest_path_hops(monk_graph, "44683", "56349") == 16
     assert opt._shortest_path_hops(monk_graph, "44683", "44683") == 0
+
+
+def test_fill_unspent_passives_fills_budget_minus_one_cleanly() -> None:
+    spec = get_build_spec("monk_dagger")
+    stage = spec.stage("late")
+    st, graph, ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
+    eff_budget = max(0, opt._eff_passive_budget(stage, st.asc_nodes, graph))
+    # Build a full-budget connected tree first (seed state starts empty), then drop one leaf node to hit budget - 1.
+    forb = (
+        set(opt.scoring.BANNED_PLAYFEEL_KEYSTONES)
+        | set(opt.dead_archetype_node_ids(spec, st.skills, items=st.items))
+        | set(st.ws1_nodes)
+        | set(st.ws2_nodes)
+        | set(st.ws3_nodes)
+        | {str(n) for n in st.disconnected_nodes}
+    )
+    ws_max = max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
+    full_sh = tuple(
+        opt._enforce_clean_hygiene(
+            list(st.shared_nodes),
+            graph,
+            spec.tree_root,
+            max(0, eff_budget - len(st.disconnected_nodes) - ws_max),
+            opt._node_weights_fallback(ns),
+            forbidden_nodes=forb,
+        )
+    )
+    assert len(full_sh) + len(st.disconnected_nodes) + ws_max == eff_budget
+    req_s = {str(s) for s in st.jewels} | {str(spec.tree_root)}
+    removable = [
+        n
+        for n in full_sh
+        if n not in req_s and opt.prog.verify_connected(set(full_sh) - {n}, spec.tree_root, graph.adj)
+    ]
+    assert removable
+    under = copy.copy(st)
+    under.shared_nodes = tuple(n for n in full_sh if n != removable[-1])
+    under.jewels = opt._sync_socket_jewels(under)
+    under.travel_map = opt._plan_travel_map_for_state(
+        under, attr_safety_margin=opt.OptimizerConfig.fast().attr_safety_margin
+    )
+    ws_max_under = max(len(under.ws1_nodes), len(under.ws2_nodes), len(under.ws3_nodes))
+    assert len(under.shared_nodes) + len(under.disconnected_nodes) + ws_max_under == eff_budget - 1
+    under_res = sim.evaluate_build_state(under)
+
+    filled_st, filled_res, changed = opt._fill_unspent_passives(
+        under, under_res, graph, ns, opt.OptimizerConfig.fast(), prev_result=None
+    )
+    assert changed is True
+    ws_max_after = max(len(filled_st.ws1_nodes), len(filled_st.ws2_nodes), len(filled_st.ws3_nodes))
+    assert len(filled_st.shared_nodes) + len(filled_st.disconnected_nodes) + ws_max_after == eff_budget
+    assert filled_res.legal or not under_res.legal
+    assert opt.prog.verify_connected(set(filled_st.shared_nodes), spec.tree_root, graph.adj)

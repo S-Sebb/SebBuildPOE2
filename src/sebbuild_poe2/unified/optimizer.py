@@ -6937,9 +6937,10 @@ def _optimize_gear_beam(
         and (min_fun <= 0 or _fun_gate_ok(inc_res, min_fun) or not _fun_gate_ok(best_res_g, min_fun))
     ):
         best_st_g, best_res_g, best_arch_g = state, inc_res, inc_arch
+    _now_g = time.perf_counter()
     free_dl = (
-        max(deadline, time.perf_counter() + 22.0)
-        if (deadline is not None and is_full and not stage.is_campaign)
+        max(deadline, _now_g + 22.0)
+        if (deadline is not None and is_full and not stage.is_campaign and (deadline - _now_g) > 4.0)
         else deadline
     )
     best_st_g, best_res_g = _run_universal_free_gear_search(
@@ -11336,46 +11337,46 @@ def _polish_and_certify_stage(
             audit.passive_audit_complete and audit.support_audit_complete and audit.is_provably_local_optimum
         ):
             if config.mode == "full":
-                for _ in range(1):
+                for _ in range(3):
                     _sync_base_tm()
                     audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
                     if audit.is_provably_local_optimum:
                         break
-                    if audit.improving_passive_swaps:
-                        nsh, nw1, nw2 = _apply_passive_swap_lbl(
-                            cur_sh, cur_w1, cur_w2, *audit.improving_passive_swaps[0][:2]
-                        )
-                        co = _apply(nsh, nw1, nw2, cur_bars, cur_d)
-                        if (
-                            co is None
-                            or not co[1].legal
-                            or not _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
-                        ):
-                            break
-                        cur_sh, cur_w1, cur_w2, cur_st, cur_res = nsh, nw1, nw2, co[0], co[1]
-                    elif audit.improving_support_swaps:
-                        skn, ns_t, _ = audit.improving_support_swaps[0]
-                        nb = {**cur_bars, skn: tuple(ns_t)}
-                        co = _apply(cur_sh, cur_w1, cur_w2, nb, cur_d)
-                        if (
-                            co is None
-                            or not co[1].legal
-                            or not _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
-                        ):
-                            break
-                        cur_bars, cur_st, cur_res = nb, co[0], co[1]
-                    elif audit.improving_discrete_swaps:
+                    applied, used_nodes, used_skills = False, set(), set()
+                    for u, v, _ in audit.improving_passive_swaps:
+                        ur, vr = u.split(":")[-1], v.split(":")[-1]
+                        if ur not in used_nodes and vr not in used_nodes:
+                            nsh, nw1, nw2 = _apply_passive_swap_lbl(cur_sh, cur_w1, cur_w2, u, v)
+                            co = _apply(nsh, nw1, nw2, cur_bars, cur_d)
+                            if (
+                                co is not None
+                                and co[1].legal
+                                and _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
+                            ):
+                                cur_sh, cur_w1, cur_w2, cur_st, cur_res, applied = nsh, nw1, nw2, co[0], co[1], True
+                                used_nodes.update((ur, vr))
+                    for skn, ns_t, _ in audit.improving_support_swaps:
+                        if skn not in used_skills:
+                            nb = {**cur_bars, skn: tuple(ns_t)}
+                            co = _apply(cur_sh, cur_w1, cur_w2, nb, cur_d)
+                            if (
+                                co is not None
+                                and co[1].legal
+                                and _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
+                            ):
+                                cur_bars, cur_st, cur_res, applied = nb, co[0], co[1], True
+                                used_skills.add(skn)
+                    if not applied and audit.improving_discrete_swaps:
                         dk, dv, _ = audit.improving_discrete_swaps[0]
                         nd = {**cur_d, dk: dv}
                         co = _apply(cur_sh, cur_w1, cur_w2, cur_bars, nd)
                         if (
-                            co is None
-                            or not co[1].legal
-                            or not _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
+                            co is not None
+                            and co[1].legal
+                            and _is_strictly_better(co[1], cur_res, tol=1e-7, min_fun=min_fun)
                         ):
-                            break
-                        cur_d, cur_st, cur_res = nd, co[0], co[1]
-                    else:
+                            cur_d, cur_st, cur_res, applied = nd, co[0], co[1], True
+                    if not applied:
                         break
                     _sync_base_tm()
                     audit = None
@@ -12307,6 +12308,74 @@ def _shortest_path_hops(graph: Any, src: str, dst: str) -> int | None:
     return ans
 
 
+def _fill_unspent_passives(
+    state: sim.BuildState,
+    final_res: sim.SimResult,
+    graph: tg.TreeGraph,
+    node_stats: Mapping[str, Mapping[str, float]],
+    cfg: OptimizerConfig,
+    prev_result: UnifiedStageResult | None = None,
+) -> tuple[sim.BuildState, sim.SimResult, bool]:
+    """Allocate any unspent connected passive points before final polish while respecting legality/respec caps."""
+    stage = state.stage
+    spec = state.spec
+    eff_budget_pre = max(0, _eff_passive_budget(stage, state.asc_nodes, graph))
+    ws_max = max(len(state.ws1_nodes), len(state.ws2_nodes), len(state.ws3_nodes))
+    cur_tot_pas = len(state.shared_nodes) + len(state.disconnected_nodes) + ws_max
+    if cur_tot_pas >= eff_budget_pre:
+        return state, final_res, False
+    target_sh = max(len(state.shared_nodes), eff_budget_pre - len(state.disconnected_nodes) - ws_max)
+    forb_fill = (
+        set(scoring.BANNED_PLAYFEEL_KEYSTONES)
+        | set(dead_archetype_node_ids(spec, state.skills, items=state.items))
+        | set(state.ws1_nodes)
+        | set(state.ws2_nodes)
+        | set(state.ws3_nodes)
+        | {str(n) for n in state.disconnected_nodes}
+    ) - set(state.shared_nodes)
+    if stage.act_num == 1:
+        forb_fill |= {nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket")}
+    if sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}:
+        forb_fill.add("27491")
+    filled_sh = tuple(
+        _enforce_clean_hygiene(
+            list(state.shared_nodes),
+            graph,
+            spec.tree_root,
+            target_sh,
+            _node_weights_fallback(node_stats),
+            required_nodes=state.shared_nodes,
+            forbidden_nodes=forb_fill,
+            max_sockets=0 if stage.act_num == 1 else None,
+        )
+    )
+    if len(filled_sh) <= len(state.shared_nodes):
+        return state, final_res, False
+    cand_f = copy.copy(state)
+    cand_f.shared_nodes = filled_sh
+    cand_f.jewels = _sync_socket_jewels(cand_f)
+    lock_prev_travel = bool(prev_result is not None and stage.max_respec_from_prev == 0)
+    mf = _remaining_travel_flips(prev_result, cand_f)
+    cand_f.travel_map = _plan_travel_map_for_state(
+        cand_f,
+        prev_travel_map=(prev_result.state.travel_map if prev_result is not None else None),
+        lock_prev_travel=lock_prev_travel or (mf == 0),
+        max_travel_flips=mf,
+        attr_safety_margin=cfg.attr_safety_margin,
+        use_progression_planner=(mf is None),
+    )
+    if (
+        prev_result is not None
+        and stage.max_respec_from_prev is not None
+        and _total_stage_respec(prev_result.state, cand_f) > int(stage.max_respec_from_prev)
+    ):
+        return state, final_res, False
+    cand_f_res = sim.evaluate_build_state(cand_f)
+    if cand_f_res.legal or not final_res.legal:
+        return cand_f, cand_f_res, True
+    return state, final_res, False
+
+
 def optimize_stage(
     spec: BuildSpec,
     stage: StageSpec,
@@ -13224,6 +13293,12 @@ def optimize_stage(
         if state.skills != _pre_ps:
             opt_audit = None
 
+    state, final_res, _filled_pas = _fill_unspent_passives(
+        state, final_res, graph, node_stats, cfg, prev_result=prev_result
+    )
+    if _filled_pas:
+        opt_audit = None
+
     if opt_audit is None and cfg.mode == "fast":
         p_st, p_res, p_aud = _polish_and_certify_stage(
             state, graph, node_stats, cfg, prev_result=prev_result, deadline=deadline
@@ -13244,7 +13319,7 @@ def optimize_stage(
         )
         if need_rc:
             pre_st, pre_res, pre_live, pre_aud = state, final_res, (pob_w1, pob_w2), opt_audit
-            final_polish_dl = max(deadline, time.perf_counter() + 35.0) if deadline is not None else None
+            final_polish_dl = max(deadline, time.perf_counter() + 45.0) if deadline is not None else None
             p_st, p_res, p_aud = _polish_and_certify_stage(
                 state, graph, node_stats, cfg, prev_result=prev_result, deadline=final_polish_dl
             )

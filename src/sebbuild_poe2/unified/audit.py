@@ -1405,11 +1405,29 @@ def _audit_pillar_2_optimality(
         req_nodes: set[str] = set(prev_sr.state.shared_nodes) if lock_prev else set()
         req_nodes.update(str(sid) for sid in st.jewels)
         forb = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_nodes)) - req_nodes
+        forb.update(str(n) for n in st.disconnected_nodes)
         if stage.act_num == 1:
             forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
 
-        modeled_sups = tuple(cat._support_catalog().keys())
+        sup_cat = cat._support_catalog()
+        modeled_sups = tuple(sup_cat.keys())
         primary_bars = {eq.name: tuple(eq.supports) for eq in st.skills if eq.enabled and eq.role in ("boss", "clear")}
+        st_lin_cnt: Counter[str] = Counter()
+        for _sups in primary_bars.values():
+            for _sn in _sups:
+                if opt._is_lineage_support(sup_cat, _sn):
+                    st_lin_cnt[_sn] += 1
+        st_bd: Any = None
+        st_cap: float | None = getattr(stage, "budget_cap_div", None)
+        st_bud_ok = True
+        try:
+            st_bd = econ.estimate_build_total_cost_div(st, stage)
+            st_cap = (
+                st_bd.budget_cap_div if st_bd.budget_cap_div is not None else getattr(stage, "budget_cap_div", None)
+            )
+            st_bud_ok = (not st_bd.violations) and (st_cap is None or float(st_bd.total_div) <= float(st_cap) + 1e-6)
+        except (AttributeError, TypeError, ValueError):
+            st_bd = None
         travel_cache: dict[
             tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]],
             tuple[Any, bool],
@@ -1430,6 +1448,25 @@ def _audit_pillar_2_optimality(
             cand.ws1_nodes = w1_t
             cand.ws2_nodes = w2_t
             cand.skills = tuple(replace(eq, supports=bars.get(eq.name, eq.supports)) for eq in st.skills)
+            if bars != primary_bars and st_bd is not None:
+                cand_lin_cnt: Counter[str] = Counter()
+                for _sups in bars.values():
+                    for _sn in _sups:
+                        if opt._is_lineage_support(sup_cat, _sn):
+                            cand_lin_cnt[_sn] += 1
+                if any(cnt > st_lin_cnt.get(sn, 0) for sn, cnt in cand_lin_cnt.items()):
+                    try:
+                        cand_bd = econ.estimate_build_total_cost_div(cand, stage)
+                    except (AttributeError, TypeError, ValueError):
+                        cand_bd = None
+                    if cand_bd is not None:
+                        if st_bud_ok and (
+                            cand_bd.violations
+                            or (st_cap is not None and float(cand_bd.total_div) > float(st_cap) + 1e-6)
+                        ):
+                            return None
+                        if (not st_bud_ok) and float(cand_bd.total_div) > float(st_bd.total_div) + 1e-6:
+                            return None
             t_key = (sh_t, w1_t, w2_t)
             cached_t = travel_cache.get(t_key)
             if cached_t is not None:
