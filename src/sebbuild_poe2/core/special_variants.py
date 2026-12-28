@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import itertools
 import json
 import math
 import re
@@ -785,6 +786,23 @@ SPECIAL_CURRENCY_RULES: dict[str, SpecialCurrencyRule] = {
         summary="Improves a 20% quality Armour above maximum quality by up to +10% (to 30%) with a chance of Corrupting it.",
         source_ref="data/poe2db_1.0/Vaal_Armourers_Infuser.txt",
     ),
+    "Vaal Arcanist's Infuser": SpecialCurrencyRule(
+        currency_name="Vaal Arcanist's Infuser",
+        mechanism="vaal_quality_infuser",
+        allowed_rarities=("Unique", "Rare", "Magic", "Normal"),
+        requires_corrupted=False,
+        marks_corrupted=False,
+        marks_sanctified=False,
+        allowed_item_classes=tuple(sorted(k for k, v in QUALITY_INFUSER_BY_ITEM_CLASS.items() if "Arcanist" in v)),
+        requires_vaal_unique=False,
+        requires_existing_corrupted_enchant=False,
+        removes_random_explicit=False,
+        replaces_explicits_max=0,
+        quality_cap=30,
+        mutually_exclusive_with=("sanctification",),
+        summary="Improves a 20% quality Wand, Staff, or Sceptre above maximum quality by up to +10% (to 30%) with a chance of Corrupting it.",
+        source_ref="data/poe2db_1.0/Vaal_Arcanists_Infuser.txt",
+    ),
     "Vaal Catalysing Infuser": SpecialCurrencyRule(
         currency_name="Vaal Catalysing Infuser",
         mechanism="vaal_quality_infuser",
@@ -877,6 +895,9 @@ def _template_to_regex_and_ranges(template: str) -> tuple[re.Pattern[str], list[
     return pat, ranges
 
 
+_INVERTIBLE_WORD_RE = re.compile(r"\b(reduced|slower)\b", re.IGNORECASE)
+
+
 def match_mod_line_to_templates(
     rendered_line: str,
     templates: Sequence[str],
@@ -886,24 +907,51 @@ def match_mod_line_to_templates(
 ) -> tuple[str | None, list[str]]:
     """Match a concrete mod line against a list of PoE2DB templates and validate numeric rolls & `roll_policy`."""
     line = _norm_ws(rendered_line)
+    line_low = line.lower()
     for tmpl in templates:
-        pat, ranges = _template_to_regex_and_ranges(tmpl)
+        tmpl_norm = _norm_ws(tmpl)
+        pat, ranges = _template_to_regex_and_ranges(tmpl_norm)
         m = pat.match(line)
-        inverted_reduced = False
-        if m is None and "reduced" in tmpl.lower() and "increased" in line.lower():
-            alt_tmpl = re.sub(r"\breduced\b", "increased", tmpl, count=1, flags=re.IGNORECASE)
-            pat2, ranges2 = _template_to_regex_and_ranges(alt_tmpl)
-            m = pat2.match(line)
-            if m is not None and ranges2 and ranges2[0][0] < 0.0 < ranges2[0][1]:
-                ranges = ranges2
-                inverted_reduced = True
-        if m is None and "slower" in tmpl.lower() and "faster" in line.lower():
-            alt_tmpl = re.sub(r"\bslower\b", "faster", tmpl, count=1, flags=re.IGNORECASE)
-            pat2, ranges2 = _template_to_regex_and_ranges(alt_tmpl)
-            m = pat2.match(line)
-            if m is not None and ranges2 and ranges2[0][0] < 0.0 < ranges2[0][1]:
-                ranges = ranges2
-                inverted_reduced = True
+        inverted_indices: set[int] = set()
+
+        if m is None and ("increased" in line_low or "faster" in line_low):
+            range_matches = list(_RANGE_RE.finditer(tmpl_norm))
+            flippable: list[tuple[int, int, str, int]] = []
+            for wm in _INVERTIBLE_WORD_RE.finditer(tmpl_norm):
+                w_low = wm.group(1).lower()
+                repl = "increased" if w_low == "reduced" else "faster"
+                if repl not in line_low:
+                    continue
+                # Associate each reduced/slower token with its nearest preceding range (else nearest following).
+                r_idx: int | None = None
+                for ri, rm in enumerate(range_matches):
+                    if rm.end() <= wm.start():
+                        r_idx = ri
+                    elif r_idx is None:
+                        r_idx = ri
+                        break
+                if r_idx is not None and ranges[r_idx][0] < 0.0 < ranges[r_idx][1]:
+                    flippable.append((wm.start(), wm.end(), repl, r_idx))
+            if flippable and len(flippable) <= 4:
+                for k in range(1, len(flippable) + 1):
+                    for combo in itertools.combinations(flippable, k):
+                        parts_alt: list[str] = []
+                        cursor = 0
+                        for st, en, repl, _ in combo:
+                            parts_alt.append(tmpl_norm[cursor:st])
+                            parts_alt.append(repl)
+                            cursor = en
+                        parts_alt.append(tmpl_norm[cursor:])
+                        alt_tmpl = "".join(parts_alt)
+                        pat2, ranges2 = _template_to_regex_and_ranges(alt_tmpl)
+                        m2 = pat2.match(line)
+                        if m2 is not None:
+                            m = m2
+                            ranges = ranges2
+                            inverted_indices = {r_idx for _, _, _, r_idx in combo}
+                            break
+                    if m is not None:
+                        break
 
         if m is None:
             continue
@@ -912,12 +960,12 @@ def match_mod_line_to_templates(
         rolls: list[rp.UniqueRoll] = []
         for idx, (lo, hi) in enumerate(ranges):
             raw_v = float(m.group(idx + 1))
-            if inverted_reduced and idx == 0:
+            if idx in inverted_indices:
                 check_v = -raw_v
                 higher_better = False
             else:
                 check_v = raw_v
-                low_tmpl = tmpl.lower()
+                low_tmpl = tmpl_norm.lower()
                 higher_better = not (
                     (lo >= 0.0 and ("lose " in low_tmpl or " less " in low_tmpl))
                     or (lo < 0.0 < hi and ("reduced" in low_tmpl or "slower" in low_tmpl))
@@ -1494,21 +1542,23 @@ def validate_special_variant(
             )
         )
     elif variant.mechanism == "architect_double_corrupt":
-        if variant.is_sanctified:
-            errors.append(f"{variant.variant_id}: Sanctified items cannot be modified by Architect's Orb.")
-        if variant.added_lines:
-            errors.extend(
-                validate_ordinary_corruption(
-                    variant.item_class,
-                    variant.added_lines[0],
-                    base_name=variant.base_name,
-                    extra_socket=variant.extra_sockets > 0,
-                    already_corrupted=True,
-                    use_architect_orb=True,
-                    tier=t,
-                    item_name=variant.display_name,
-                )
+        if not variant.added_lines and variant.extra_sockets <= 0:
+            errors.append(
+                f"{variant.variant_id}: architect_double_corrupt must specify an enchant line and/or extra_sockets > 0."
             )
+        errors.extend(
+            validate_ordinary_corruption(
+                variant.item_class,
+                variant.added_lines[0] if variant.added_lines else None,
+                base_name=variant.base_name,
+                extra_socket=variant.extra_sockets > 0,
+                already_corrupted=True,
+                already_sanctified=variant.is_sanctified,
+                use_architect_orb=True,
+                tier=t,
+                item_name=variant.display_name,
+            )
+        )
 
     # Strict pricing & evidence integrity guard
     if variant.pricing.status == "priced_verified":
@@ -1655,12 +1705,15 @@ def verify_listing_template_multiset(
         if not base_tmpls:
             return [f"no Priority-1 base explicit template list for non-Vaal unique {item_name!r}; failing closed"]
         if item_name == "Mageblood":
+            valid_legacy_lines = frozenset(f"Legacy of {k}" for k in im.MAGEBLOOD_LEGACY_BASE)
             non_leg = [ln for ln in exp if not ln.startswith("Legacy of ")]
             leg = [ln for ln in exp if ln.startswith("Legacy of ")]
+            invalid_leg = [ln for ln in leg if _norm_ws(ln) not in valid_legacy_lines]
             obs_exp, unm_x = canonical_template_multiset(non_leg, base_tmpls)
-            if unm_x or obs_exp != Counter(base_tmpls) or len(leg) != 4:
+            if unm_x or obs_exp != Counter(base_tmpls) or len(leg) != 4 or invalid_leg:
                 errors.append(
-                    f"Mageblood explicit mismatch: observed={dict(obs_exp)}, legacy_count={len(leg)}, unmatched={unm_x}"
+                    f"Mageblood explicit mismatch: observed={dict(obs_exp)}, legacy_count={len(leg)}, "
+                    f"invalid_legacies={invalid_leg}, unmatched={unm_x}"
                 )
         else:
             tmpl_uni = list(base_tmpls)
@@ -1743,14 +1796,27 @@ def validate_market_evidence_record(
         errors.append(f"Missing full_prices_div with >= {min_sample_size} verified prices supporting median.")
     else:
         try:
-            fvals = sorted(float(x) for x in full_prices)
+            raw_fvals = [float(x) for x in full_prices]
         except (TypeError, ValueError):
             errors.append("Non-numeric entry in full_prices_div.")
-            fvals = []
-        if fvals and rec.get("price_div") is not None:
-            med = round(statistics.median(fvals), 4)
-            if abs(float(rec["price_div"]) - med) > 1e-4:  # type: ignore[arg-type]
-                errors.append(f"price_div={rec['price_div']} != median(full_prices_div)={med}.")
+            raw_fvals = []
+        if raw_fvals and any((not math.isfinite(x)) or x < 0.0 for x in raw_fvals):
+            errors.append("full_prices_div contains negative or non-finite price(s).")
+            fvals: list[float] = []
+        else:
+            fvals = sorted(raw_fvals)
+        if rec.get("price_div") is not None:
+            try:
+                p_div = float(rec["price_div"])  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                errors.append("Non-numeric price_div.")
+                p_div = float("nan")
+            if not math.isfinite(p_div) or p_div < 0.0:
+                errors.append(f"Invalid negative or non-finite price_div={rec['price_div']!r}.")
+            elif fvals:
+                med = round(statistics.median(fvals), 4)
+                if abs(p_div - med) > 1e-4:
+                    errors.append(f"price_div={rec['price_div']} != median(full_prices_div)={med}.")
 
     anon = rec.get("anonymized_listings")
     if not isinstance(anon, list) or len(anon) < min_sample_size:
@@ -1765,6 +1831,16 @@ def validate_market_evidence_record(
             if not isinstance(item_rec, Mapping):
                 errors.append(f"anonymized_listings[{idx}] is not a mapping.")
                 continue
+            if item_rec.get("price_div") is not None:
+                try:
+                    item_pv = float(item_rec["price_div"])  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    errors.append(f"anonymized_listings[{idx}] has non-numeric price_div.")
+                else:
+                    if not math.isfinite(item_pv) or item_pv < 0.0:
+                        errors.append(
+                            f"anonymized_listings[{idx}] has invalid negative or non-finite price_div={item_rec['price_div']!r}."
+                        )
             if require_corrupted and not bool(item_rec.get("corrupted", False)):
                 errors.append(f"anonymized_listings[{idx}] is not corrupted.")
             if use_full_multiset:
@@ -1831,7 +1907,12 @@ def _price_from_snapshot(
     if base_unique_key and base_unique_key in base_prices:
         bv = base_prices[base_unique_key].get("price_div")
         if bv is not None:
-            base_div = round(float(bv), 4)
+            try:
+                bv_f = float(bv)
+            except (TypeError, ValueError):
+                bv_f = float("nan")
+            if math.isfinite(bv_f) and bv_f >= 0.0:
+                base_div = round(bv_f, 4)
 
     rec = variants.get(key)
     if isinstance(rec, Mapping):
@@ -1865,6 +1946,14 @@ def _price_from_snapshot(
                 if not isinstance(item_rec, Mapping) or item_rec.get("price_div") is None:
                     rejected_cnt += 1
                     continue
+                try:
+                    raw_pv = float(item_rec["price_div"])  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    rejected_cnt += 1
+                    continue
+                if not math.isfinite(raw_pv) or raw_pv < 0.0:
+                    rejected_cnt += 1
+                    continue
                 row_errs: list[str] = []
                 if require_corrupted and not bool(item_rec.get("corrupted", False)):
                     row_errs.append("not_corrupted")
@@ -1895,7 +1984,7 @@ def _price_from_snapshot(
                 if row_errs:
                     rejected_cnt += 1
                 else:
-                    qualifying_prices.append(round(float(item_rec["price_div"]), 4))  # type: ignore[arg-type]
+                    qualifying_prices.append(round(raw_pv, 4))
 
             if qualifying_prices:
                 full_p = tuple(sorted(qualifying_prices))
@@ -2139,6 +2228,35 @@ def compute_break_even_threshold(
 # ===========================================================================
 
 
+def _deferred_pricing(
+    _key: str = "",
+    *,
+    base_unique_key: str | None = None,
+    required_present_substrings: Sequence[str] = (),
+    required_absent_substrings: Sequence[str] = (),
+    require_corrupted: bool = True,
+    break_even_note: str = "",
+) -> MarketPriceEvidence:
+    """Lightweight placeholder carrying ``break_even_note`` until ``get_all_special_variants`` runs strict pricing once."""
+    del _key, base_unique_key, required_present_substrings, required_absent_substrings, require_corrupted
+    return MarketPriceEvidence(
+        status="unpriced_what_if",
+        price_div=None,
+        price_low_div=None,
+        price_high_div=None,
+        base_item_price_div=None,
+        incremental_price_div=None,
+        listing_count=0,
+        source="deferred",
+        league=CURRENCY_MARKET_LEAGUE,
+        snapshot_date=CURRENCY_MARKET_SNAPSHOT_DATE,
+        confidence="none",
+        outcome_probability=None,
+        expected_craft_cost_floor_div=None,
+        break_even_note=break_even_note,
+    )
+
+
 @functools.lru_cache(maxsize=1)
 def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
     """Return the complete deterministic catalog of PoE2 1.0 special-currency variants for Invoker & MAA."""
@@ -2161,7 +2279,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("Leech 2% of Physical Attack Damage as Mana",),
             stat_deltas={"phys_mana_leech": 2.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hinekora_mana_leech_2pct",
                 base_unique_key="Hinekora's Sight",
                 required_present_substrings=("2% of physical attack damage as mana", "inevitable attack critical hits"),
@@ -2184,7 +2302,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("Leech 3% of Physical Attack Damage as Life",),
             stat_deltas={"phys_life_leech": 3.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hinekora_life_leech_3pct",
                 base_unique_key="Hinekora's Sight",
                 required_present_substrings=("3% of physical attack damage as life", "inevitable attack critical hits"),
@@ -2207,7 +2325,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+1 to Level of all Skills",),
             stat_deltas={"all_gem_lv": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hinekora_plus1_all_skills",
                 base_unique_key="Hinekora's Sight",
                 required_present_substrings=("+1 to level of all skills", "inevitable attack critical hits"),
@@ -2230,7 +2348,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+1% to all Maximum Elemental Resistances",),
             stat_deltas={"max_fire_res": 1.0, "max_cold_res": 1.0, "max_light_res": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hinekora_max_ele_res_1pct",
                 base_unique_key="Hinekora's Sight",
                 required_present_substrings=(
@@ -2256,7 +2374,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+8% to all Elemental Resistances",),
             stat_deltas={"fire_res": 8.0, "cold_res": 8.0, "light_res": 8.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hinekora_all_ele_res_8pct",
                 base_unique_key="Hinekora's Sight",
                 required_present_substrings=("to all elemental resistances", "inevitable attack critical hits"),
@@ -2291,7 +2409,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "Excess Life Recovery from Leech is applied to Energy Shield",
             ),
             stat_deltas={"inc_es_recovery_rate": 13.0, "soul_tether": 1.0, "es_degen_removed": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "soul_tether_cult_es_recovery_no_degen",
                 base_unique_key="Soul Tether",
                 required_present_substrings=(
@@ -2332,7 +2450,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "Excess Life Recovery from Leech is applied to Energy Shield",
             ),
             stat_deltas={"life_regen_to_es": 1.0, "soul_tether": 1.0, "es_degen_removed": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "soul_tether_cult_regen_to_es_no_degen",
                 base_unique_key="Soul Tether",
                 required_present_substrings=(
@@ -2372,7 +2490,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "+4 to Maximum Rage",
             ),
             stat_deltas={"inc_as": 25.0, "rage_on_hit": 5.0, "max_rage": 4.0, "rage_loss_removed": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hateforge_cult_25as_no_rage_loss",
                 base_unique_key="Hateforge",
                 required_present_substrings=("25% increased attack speed", "rage on hit", "to maximum rage"),
@@ -2403,7 +2521,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "+4 to Maximum Rage",
             ),
             stat_deltas={"glory_max_rage": 9.0, "rage_on_hit": 5.0, "max_rage": 4.0, "rage_loss_removed": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "hateforge_cult_glory_rage_no_rage_loss",
                 base_unique_key="Hateforge",
                 required_present_substrings=("requires glory", "rage on hit"),
@@ -2435,7 +2553,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "Vaal Pact",
             ),
             stat_deltas={"inc_life": 8.0, "flat_life": 130.0, "phys_life_leech": 10.0, "vaal_pact": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "atziris_acuity_cult_pct_life",
                 base_unique_key="Atziri's Acuity",
                 required_present_substrings=(
@@ -2477,7 +2595,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "inc_deflection_while_moving": 21.0,
                 "deflection_penalty_removed": 1.0,
             },
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "atziris_step_cult_defl_moving_no_pen",
                 base_unique_key="Atziri's Step",
                 required_present_substrings=(
@@ -2519,7 +2637,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "ev_to_deflection_pct": 52.0,
                 "deflection_penalty_removed": 1.0,
             },
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "atziris_step_cult_flat_ev_no_pen",
                 base_unique_key="Atziri's Step",
                 required_present_substrings=(
@@ -2555,7 +2673,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "20% chance when you spawn a Remnant for it to be a Power Charge Remnant instead",
             ),
             stat_deltas={"inc_ms": 18.0, "max_power_charges": 1.0, "inc_crit_dmg_power_charge_recent": 24.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "powertread_cult_crit_dmg_pc",
                 base_unique_key="Powertread",
                 required_present_substrings=(
@@ -2595,7 +2713,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "surrounded_fewer_enemies": 3.0,
                 "inc_attack_dmg_surrounded": 24.0,
             },
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "constricting_command_cult_surrounded_atk",
                 base_unique_key="Constricting Command",
                 required_present_substrings=("attack damage while surrounded", "fewer enemies to be surrounded"),
@@ -2626,7 +2744,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "Soul Eater",
             ),
             stat_deltas={"soul_eater": 1.0, "boss_soul_eater": 1.0, "life_regen_overflow": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "zerphis_serape_cult_boss_soul_eater",
                 base_unique_key="Zerphi's Serape",
                 required_present_substrings=("soul eater", "eat a soul when you hit a unique enemy"),
@@ -2664,7 +2782,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "light_res": 16.0,
                 "corrupted_gem_lv": 1.0,
             },
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "atziris_splendour_cult_cost_eff",
                 base_unique_key="Atziri's Splendour",
                 required_present_substrings=("increased cost efficiency", "only soul cores can be socketed"),
@@ -2703,7 +2821,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "light_res": 16.0,
                 "corrupted_gem_lv": 1.0,
             },
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "atziris_splendour_cult_soul_core_effect",
                 base_unique_key="Atziri's Splendour",
                 required_present_substrings=("effect of socketed soul cores", "only soul cores can be socketed"),
@@ -2735,7 +2853,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
                 "12% increased Skill Speed while on Full Mana",
             ),
             stat_deltas={"phys_mana_leech": 5.0, "inc_skill_speed_full_mana": 12.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "idle_hands_cult_mana_leech",
                 base_unique_key="Idle Hands",
                 required_present_substrings=("physical attack damage as mana", "full mana"),
@@ -2760,7 +2878,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             lost_lines=("70% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels",),
             kept_lines=(),
             stat_deltas={"adorned_corrupted_rare_jewel_eff_pct": 21.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "the_adorned_cult_rare_jewels",
                 base_unique_key="The Adorned",
                 required_present_substrings=("containing corrupted rare jewels",),
@@ -2787,7 +2905,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+26 to Spirit",),
             stat_deltas={"spirit": 26.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "fidelio_vaal_spirit_26",
                 base_unique_key="Fidelio",
                 required_present_substrings=("to spirit",),
@@ -2810,7 +2928,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+1 to Maximum Power Charges",),
             stat_deltas={"max_power_charges": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "fidelio_vaal_power_charge",
                 base_unique_key="Fidelio",
                 required_present_substrings=("maximum power charges",),
@@ -2833,7 +2951,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+26 to Spirit",),
             stat_deltas={"spirit": 26.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "blood_price_vaal_spirit_26",
                 base_unique_key="Blood Price",
                 required_present_substrings=("to spirit",),
@@ -2856,7 +2974,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+2% to Maximum Cold Resistance",),
             stat_deltas={"max_cold_res": 2.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "blood_price_vaal_max_cold_res_2",
                 base_unique_key="Blood Price",
                 required_present_substrings=("maximum cold resistance",),
@@ -2879,7 +2997,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+1% to all Maximum Elemental Resistances",),
             stat_deltas={"max_fire_res": 1.0, "max_cold_res": 1.0, "max_light_res": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "sorrowshroud_vaal_max_ele_res_1pct",
                 base_unique_key="Sorrowshroud",
                 required_present_substrings=("+1% to all maximum elemental resistances",),
@@ -2902,7 +3020,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("+1% to all Maximum Elemental Resistances",),
             stat_deltas={"max_fire_res": 1.0, "max_cold_res": 1.0, "max_light_res": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "cloak_of_flame_vaal_max_ele_res_1pct",
                 base_unique_key="Cloak of Flame",
                 required_present_substrings=("+1% to all maximum elemental resistances",),
@@ -2925,7 +3043,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="chase",
             added_lines=("+1 to Maximum Endurance Charges",),
             stat_deltas={"max_endurance_charges": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "mageblood_vaal_endurance_charge",
                 base_unique_key="Mageblood",
                 required_present_substrings=("maximum endurance charges",),
@@ -2948,7 +3066,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("7% increased Attack Speed",),
             stat_deltas={"local_aps_pct": 7.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "agnar_vaal_as_7pct",
                 base_unique_key="Agnar",
                 required_present_substrings=("increased attack speed",),
@@ -2977,7 +3095,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+1 to Level of all Melee Skills",),
             stat_deltas={"melee_gem_lv": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_gloves_vaal_plus1_melee",
                 break_even_note="Stacks with explicit +2 Melee Skills suffix for +3 Melee Gloves (1 of 9 Gloves enchants).",
             ),
@@ -2999,7 +3117,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("+2 to Level of all Melee Skills",),
             predecessor_enchant="+1 to Level of all Melee Skills",
             stat_deltas={"melee_gem_lv": 2.0, "rare_explicit_slots_delta": -1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_gloves_kopec_plus2_melee",
                 break_even_note="Upgrades/replaces +1 -> +2 Melee Skills enchant (+4 Melee Gloves total!) while removing 1 explicit affix (5-mod rare).",
             ),
@@ -3020,7 +3138,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="mid",
             added_lines=("Leech 2% of Physical Attack Damage as Mana",),
             stat_deltas={"phys_mana_leech": 2.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_amulet_vaal_mana_leech_2pct",
                 break_even_note="Alternative to Hinekora's Sight when running a Rare Solar/Amber Amulet (+Spirit/+Melee/+Crit).",
             ),
@@ -3041,7 +3159,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+1 to Level of all Skills",),
             stat_deltas={"all_gem_lv": 1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_amulet_vaal_plus1_all_skills",
                 break_even_note="Predecessor enchant on Rare Amulet for Kamasa's Orb of Sacrifice (+2 to Level of all Skills).",
             ),
@@ -3063,7 +3181,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("+2 to Level of all Skills",),
             predecessor_enchant="+1 to Level of all Skills",
             stat_deltas={"all_gem_lv": 2.0, "rare_explicit_slots_delta": -1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_amulet_kamasa_plus2_all_skills",
                 break_even_note="Upgrades/replaces +1 -> +2 to Level of all Skills on a 5-mod Rare Solar Amulet (illegal on Hinekora's Sight!).",
             ),
@@ -3084,7 +3202,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("+26 to Spirit",),
             stat_deltas={"spirit": 26.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_helm_vaal_spirit_26",
                 break_even_note="+26 Spirit on Rare Helm (only valuable when Lead Me Through Grace is NOT allocated).",
             ),
@@ -3106,7 +3224,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("+46 to Spirit",),
             predecessor_enchant="+(20—30) to Spirit",
             stat_deltas={"spirit": 46.0, "rare_explicit_slots_delta": -1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_helm_kopec_spirit_46",
                 break_even_note="Upgrades/replaces Helm +20-30 Spirit enchant to +46 Spirit (46 in [40, 50], pos 0.60) on a 5-mod Rare Helm.",
             ),
@@ -3127,7 +3245,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("5% increased Skill Speed",),
             stat_deltas={"inc_skill_speed": 5.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_ring_vaal_skill_speed_5pct",
                 break_even_note="5% Skill Speed (reflected by Kalandra's Touch to 10% total if on mirrored ring!).",
             ),
@@ -3148,7 +3266,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("18% increased Critical Damage Bonus",),
             stat_deltas={"inc_crit_dmg": 18.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_ring_vaal_crit_dmg_18pct",
                 break_even_note="18% Crit Damage Bonus (reflected by Kalandra's Touch to 36% total on Inevitable Crit Hinekora builds!).",
             ),
@@ -3170,7 +3288,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=(),
             stat_deltas={"quality_delta": 6.0},
             quality_override=26,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_dagger_infuser_26q",
                 break_even_note="26% Quality (pos 0.60 on [20, 30]) multiplies local weapon phys DPS by 1.26/1.20 = +5.0% MORE weapon phys DPS.",
             ),
@@ -3192,7 +3310,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=(),
             stat_deltas={"extra_sockets": 1.0},
             extra_sockets=1,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_dagger_vaal_extra_socket",
                 break_even_note="Adds an extra Dagger augment socket (e.g. +20% local phys Iron Rune); mutually exclusive with Corrupted Enchantment.",
             ),
@@ -3214,7 +3332,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=(),
             stat_deltas={"quality_delta": 6.0},
             quality_override=26,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_sword_infuser_26q",
                 break_even_note="26% Quality multiplies local Greatsword phys DPS by 1.26/1.20 = +5.0% MORE weapon phys DPS.",
             ),
@@ -3235,7 +3353,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             min_tier="late",
             added_lines=("21% increased Physical Damage",),
             stat_deltas={"local_phys_pct": 21.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_sword_vaal_phys_21pct",
                 break_even_note="Predecessor enchant on Rare 2H Sword for Yaomac's Orb of Sacrifice (40–60% local Phys).",
             ),
@@ -3257,7 +3375,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=("52% increased Physical Damage",),
             predecessor_enchant="(15—25)% increased Physical Damage",
             stat_deltas={"local_phys_pct": 52.0, "rare_explicit_slots_delta": -1.0},
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_sword_yaomac_phys_52pct",
                 break_even_note="Upgrades/replaces 15–25% -> 40–60% local Physical Damage enchant (52% = pos 0.60) while removing 1 explicit affix.",
             ),
@@ -3279,7 +3397,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             added_lines=(),
             stat_deltas={"quality_delta": 6.0},
             quality_override=26,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_body_infuser_26q",
                 break_even_note="26% Quality multiplies local Body Armour EV/ES/Armour by 1.26/1.20 = +5.0% MORE local defences (also scales Lead Me Through Grace Spirit!).",
             ),
@@ -3302,7 +3420,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"sanctify_multiplier": 1.08},
             is_corrupted=False,
             is_sanctified=True,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_dagger_sanctified_108",
                 require_corrupted=False,
                 break_even_note="Sanctification multiplies each modifier by 78%–122% independently (1.08x = pos 0.68 average positive roll); mutually exclusive with Vaal Corruption.",
@@ -3326,7 +3444,7 @@ def get_all_special_variants() -> dict[str, SpecialVariantCandidate]:
             stat_deltas={"sanctify_multiplier": 1.08},
             is_corrupted=False,
             is_sanctified=True,
-            pricing=_price_from_snapshot(
+            pricing=_deferred_pricing(
                 "rare_sword_sanctified_108",
                 require_corrupted=False,
                 break_even_note="Sanctification multiplies each modifier by 78%–122% independently (1.08x = pos 0.68 average positive roll); mutually exclusive with Vaal Corruption.",
@@ -3432,6 +3550,58 @@ def _build_unmodified_unique_baseline(variant: SpecialVariantCandidate, tier: st
         return im.make_soul_tether(tier=tier, slot=variant.slot)
     if variant.item_name == "Mageblood":
         return im.make_mageblood(tier="chase", slot=variant.slot)
+    if variant.item_name == "Fidelio":
+        return im.build_unique(
+            slot=variant.slot,
+            name="Fidelio",
+            base_name="Shaded Mask",
+            ilvl=75,
+            req_lv=54,
+            unique_lines=[
+                "110% increased Evasion and Energy Shield",
+                "+15 to Dexterity and Intelligence",
+                "Chance to Deflect Hits is Lucky if Stealth has broken Recently",
+                "Surprise enemies in your Presence when you break Stealth",
+                "Trigger Curtain Call when your Marks Activate",
+            ],
+            augments=(),
+            quality=20,
+        )
+    if variant.item_name == "Blood Price":
+        return im.build_unique(
+            slot=variant.slot,
+            name="Blood Price",
+            base_name="Fierce Greathelm",
+            ilvl=75,
+            req_lv=51,
+            unique_lines=[
+                "90% increased Armour",
+                "+200 to maximum Life",
+                "Attacks gain added Physical damage equal to 17% of their Life Cost",
+                "Enemies in your Presence have at least 10% of Life Reserved",
+                "Blood Magic",
+                "Extra blood",
+            ],
+            augments=(),
+            quality=20,
+        )
+    if variant.item_name == "Sorrowshroud":
+        return im.build_unique(
+            slot=variant.slot,
+            name="Sorrowshroud",
+            base_name="Ascetic Garb",
+            ilvl=75,
+            req_lv=51,
+            unique_lines=[
+                "210% increased Evasion and Energy Shield",
+                "+25 to Dexterity",
+                "40% increased Critical Hit chance with Ambushing Skills",
+                "Shades cannot be damaged by enemies while you have no Equipped Helmet",
+                "Shade duration is infinite",
+            ],
+            augments=(),
+            quality=20,
+        )
     if variant.mechanism == "vaal_cultivation":
         # Reconstruct pre-cultivation base unique using kept_lines + lost_lines (exact same rolls!)
         lines = [*variant.kept_lines, *variant.lost_lines]
@@ -3459,9 +3629,9 @@ def audit_variant_sim_support(
     """Audit whether a combat simulator supports EVERY retained, removed, and gained effect of `variant`.
 
     Audits directly from the actual finalized `LiteralItem` and baseline `LiteralItem` (never merely `stat_deltas`),
-    auto-building curated unique baseline/finalized items when not supplied. Strips pseudo-keys so they never
-    produce false-positive support verdicts (e.g. `Atziri's Splendour` requires `corrupted_gem_mana_to_life_pct`
-    and `soul_core_also_helmet` to be explicitly supported).
+    auto-building curated unique baseline/finalized items when not supplied. Fails closed for unmodeled uniques
+    (e.g. `Agnar`) and any unparseable `parse_mod_line` lines, and strips pseudo-keys so they never produce
+    false-positive support verdicts.
     """
     sup_set = {k for k in supported_effect_keys if k not in _PSEUDO_SIM_EFFECT_KEYS}
     t = variant.min_tier if tier is None else tier.strip().lower()
@@ -3471,20 +3641,28 @@ def audit_variant_sim_support(
     if fin is None:
         if variant.mechanism == "vaal_cultivation":
             fin = build_cultivated_unique_item(variant.variant_id, tier=t, augments=())
-        elif variant.item_name == "Hinekora's Sight" and variant.mechanism == "ordinary_vaal_enchant":
-            base_auto = base or im.make_hinekoras_sight(tier=t, slot=variant.slot)
-            base = base_auto
-            fin = apply_special_variant(base_auto, variant, tier=t)
-        elif variant.item_name == "Cloak of Flame" and variant.mechanism == "ordinary_vaal_enchant":
-            base_auto = base or im.make_cloak_of_flame(tier=t, slot=variant.slot, augments=())
-            base = base_auto
-            fin = apply_special_variant(base_auto, variant, tier=t)
-        elif variant.item_name == "Mageblood" and variant.mechanism == "ordinary_vaal_enchant":
-            base_auto = base or im.make_mageblood(tier="chase", slot=variant.slot)
-            base = base_auto
-            fin = apply_special_variant(base_auto, variant, tier=t)
+        elif variant.rarity == "Unique" and variant.mechanism == "ordinary_vaal_enchant":
+            base_auto = base or _build_unmodified_unique_baseline(variant, t)
+            if base_auto is not None:
+                base = base_auto
+                fin = apply_special_variant(base_auto, variant, tier=t)
     if base is None and fin is not None:
         base = _build_unmodified_unique_baseline(variant, t)
+
+    # Fail closed on Unique variants lacking a finalized/baseline item builder (e.g. Agnar with unparsed unique lines)
+    if fin is None and variant.rarity == "Unique":
+        unmodeled_key = f"unmodeled_unique_baseline:{variant.item_name}"
+        return VariantSupportAudit(
+            variant_id=variant.variant_id,
+            is_fully_supported=False,
+            required_effects=(unmodeled_key,),
+            supported_effects=(),
+            unsupported_effects=(unmodeled_key,),
+            retained_effects=(),
+            removed_effects=(),
+            gained_effects=(unmodeled_key,),
+            audited_from_finalized_item=False,
+        )
 
     if fin is not None:
         fin_effs = _extract_item_effect_keys(fin)
@@ -3514,7 +3692,7 @@ def audit_variant_sim_support(
                 if abs(fv - bv) > 1e-6:
                     gained.add(f"local_{lk}")
 
-        # Include any non-pseudo added explicit keys from variant.added_lines not already captured
+        # Include any non-pseudo added explicit keys from variant.added_lines not already captured; fail closed on ValueError
         if variant.added_lines:
             base_def = im.BASES.get(variant.base_name)
             is_w = base_def is not None and base_def.item_class in im.WEAPON_CLASSES
@@ -3525,7 +3703,7 @@ def audit_variant_sim_support(
                 try:
                     im.parse_mod_line(ln, is_w, is_a, tmp_loc, tmp_glob)
                 except ValueError:
-                    pass
+                    gained.add(f"unparsed_mod:{ln}")
             for k in tmp_glob:
                 if (
                     k not in _GLOBAL_ALIAS_SKIP
@@ -3554,7 +3732,7 @@ def audit_variant_sim_support(
             audited_from_finalized_item=True,
         )
 
-    # Fallback for generic unapplied Rare templates: parse added_lines/lost_lines directly + strip pseudo-keys
+    # Fallback for generic unapplied Rare templates: parse added_lines/lost_lines directly + fail closed on ValueError
     base_def = im.BASES.get(variant.base_name)
     is_w = base_def is not None and base_def.item_class in im.WEAPON_CLASSES
     is_a = base_def is not None and base_def.item_class in im.ARMOUR_CLASSES
@@ -3566,7 +3744,7 @@ def audit_variant_sim_support(
         try:
             im.parse_mod_line(ln, is_w, is_a, tmp_loc, tmp_glob)
         except ValueError:
-            pass
+            gained_fb.add(f"unparsed_mod:{ln}")
         for k in tmp_glob:
             if (
                 k not in _GLOBAL_ALIAS_SKIP
@@ -3582,7 +3760,7 @@ def audit_variant_sim_support(
         try:
             im.parse_mod_line(ln, is_w, is_a, tmp_loc2, tmp_glob2)
         except ValueError:
-            pass
+            removed_fb.add(f"unparsed_mod:{ln}")
         for k in tmp_glob2:
             if (
                 k not in _GLOBAL_ALIAS_SKIP
@@ -3925,11 +4103,11 @@ def apply_special_variant(
         if sock_caps is None:
             raise ValueError(f"{item.name!r} ({base.item_class!r}): unknown socket limit; failing closed.")
         _, corrupted_cap, hard_cap = sock_caps
-        # Never double-add +1 past Priority-1 GGPK socketLimit (or physical grid cap for explicit unique overrides)
-        allowed_after_corrupt = min(hard_cap, max(corrupted_cap, len(cloned.augments) + 1))
-        if len(cloned.augments) >= hard_cap:
+        # Never exceed min(hard_cap, corrupted_cap) via ordinary Vaal +1 Socket!
+        allowed_after_corrupt = min(hard_cap, corrupted_cap)
+        if len(cloned.augments) >= allowed_after_corrupt:
             raise ValueError(
-                f"{item.name!r} ({base.item_class!r}): already at hard socket cap ({hard_cap}); cannot add +1 Augment Socket."
+                f"{item.name!r} ({base.item_class!r}): already at corrupted/hard socket cap ({allowed_after_corrupt}); cannot add +1 Augment Socket."
             )
         if extra_augment is not None:
             if len(cloned.augments) + 1 > allowed_after_corrupt:
@@ -4081,7 +4259,7 @@ def apply_special_variant(
             raise ValueError(f"Cannot Sanctify already-Corrupted {item.name!r}.")
         mult = float(variant.stat_deltas.get("sanctify_multiplier", 1.0))
         scaled_affixes: list[im.ValidatedAffix] = []
-        num_pat = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?![A-Za-z0-9.])")
+        num_pat = re.compile(r"(?<![A-Za-z0-9.])-?\d+(?:\.\d+)?(?![A-Za-z0-9.])")
         for aff in cloned.affixes:
             if not aff.values:
                 scaled_affixes.append(aff)

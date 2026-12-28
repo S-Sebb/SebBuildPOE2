@@ -630,10 +630,12 @@ def format_build_jewel_note(
     else:
         disp_name, disp_base = name, base
     unique_name = name if rarity == "UNIQUE" else None
+    u_lbl = translator("UNIQUE JEWEL:") if translator is not None else "UNIQUE JEWEL:"
+    r_lbl = translator("JEWEL:") if translator is not None else "JEWEL:"
     header = (
-        f"<orange>{{UNIQUE JEWEL:}} {disp_name} ({disp_base})"
+        f"<orange>{{{u_lbl}}} {disp_name} ({disp_base})"
         if unique_name
-        else f"<green>{{JEWEL:}} {disp_name} ({disp_base})"
+        else f"<green>{{{r_lbl}}} {disp_name} ({disp_base})"
     )
     return unique_name, header + ("\n" + "\n".join(body_lines) if body_lines else "")
 
@@ -782,9 +784,9 @@ def build_stage_passives_with_jewels(
             continue
         seen_pids.add(pid)
         entry: dict = {"id": pid, "level_interval": list(iv)}
-        if nid in ws1_set:
+        if nid in ws1_set and nid not in ws2_set:
             entry["weapon_set"] = 1
-        elif nid in ws2_set:
+        elif nid in ws2_set and nid not in ws1_set:
             entry["weapon_set"] = 2
 
         node = g.nodes.get(nid, {})
@@ -817,9 +819,9 @@ def build_stage_passives_with_jewels(
             continue
         seen_pids.add(pid)
         entry = {"id": pid, "level_interval": list(iv)}
-        if nid in ws1_set:
+        if nid in ws1_set and nid not in ws2_set:
             entry["weapon_set"] = 1
-        elif nid in ws2_set:
+        elif nid in ws2_set and nid not in ws1_set:
             entry["weapon_set"] = 2
         if nid in asc_note_map:
             entry["additional_text"] = asc_note_map[nid]
@@ -987,8 +989,8 @@ class PobSkillSpec:
     label: str | None = None
     weapon_sets: frozenset[int] = frozenset({1, 2})
     gem_id_override: str | None = None
-    support_level: int = 20
-    support_quality: int = 20
+    support_level: int = 1
+    support_quality: int = 0
     support_level_overrides: Mapping[str, int] | None = None
     support_quality_overrides: Mapping[str, int] | None = None
 
@@ -1539,13 +1541,9 @@ def sync_pob_links_and_manifest(
     if errs:
         raise ValueError(f"PoB2 export verification failed for {stem!r}: {errs}")
 
-    pob_dir.mkdir(parents=True, exist_ok=True)
     xml_path = pob_dir / f"{stem}.xml"
     code_path = pob_dir / f"{stem}.pob2.txt"
     links_path = pob_dir / "pob_links.json"
-
-    _atomic_write_text(xml_path, xml_text)
-    _atomic_write_text(code_path, code + "\n")
 
     links: dict[str, str] = {}
     if links_path.is_file():
@@ -1554,6 +1552,9 @@ def sync_pob_links_and_manifest(
             links = {str(k): str(v) for k, v in raw.items()}
 
     if not upload:
+        pob_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(xml_path, xml_text)
+        _atomic_write_text(code_path, code + "\n")
         url = links.get(link_key)
         if not url:
             for fk in fallback_keys:
@@ -1575,7 +1576,11 @@ def sync_pob_links_and_manifest(
 
         upload_fn = upload_poe_ninja
 
+    # Upload BEFORE touching xml_path/code_path/links_path so upload failures never leave stale or partial files on disk.
     url = str(upload_fn(code))
+    pob_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_text(xml_path, xml_text)
+    _atomic_write_text(code_path, code + "\n")
     links[link_key] = url
     for ak in alias_keys:
         links[str(ak)] = url

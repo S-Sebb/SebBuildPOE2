@@ -166,7 +166,7 @@ def test_tree_parser_adversarial_regressions() -> None:
     for nid in ("54425", "21206", "32151"):  # Celestial Concoction, Explosive Impact, Crystalline Resistance
         assert inv_map[nid].unparsed_lines == ()
         assert maa_map[nid].unparsed_lines == ()
-    assert inv_map["54425"].sustain.get("celestial_concoction") == 1.0
+    assert inv_map["54425"].conditionals.get("celestial_concoction") == 1.0
 
     # 1b. Elemental Penetration (296) parses into real pen_ele=3.0, NOT defence_stat
     ep = inv_map["296"]
@@ -1062,8 +1062,6 @@ def test_fast_sim_cache_immutability_and_exact_parity() -> None:
     """Verify memoized tree parsing cannot leak mutations and fast-path sim primitives match exact baselines."""
     from types import MappingProxyType
 
-    from sebbuild_poe2.maa_sword._impale_stream import _impale_q_push_1_exact, _impale_q_push_w
-
     # 1. Cached `parse_single_node` returns read-only MappingProxyType buckets (no cross-caller dict mutation leaks).
     nodes = tp.load_tree_data()["nodes"]
     sample_nid = "54425"  # Celestial Concoction
@@ -1132,27 +1130,12 @@ def test_fast_sim_cache_immutability_and_exact_parity() -> None:
         assert t_pub.p_crit_8s(t_now) == pytest.approx(t_pos.p_crit_8s(t_now), abs=1e-12)
     assert t_pub.integrate_uptimes(0.0, 4.0) == pytest.approx(t_pos.integrate_uptimes(0.0, 4.0), abs=1e-12)
 
-    # 4. `_impale_q_push_1_exact` matches `_impale_q_push_w(..., w=1.0)` bit-for-bit across all queue boundary cases.
-    q_cases = [
-        ((), 0.0, 100.0),  # empty
-        (((200.0, 2.0), (100.0, 1.0)), 3.0, 150.0),  # below cap insert
-        (((200.0, 2.0), (100.0, 1.0)), 3.0, 200.0),  # below cap merge
-        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 50.0),  # full, weaker than tail -> no-op
-        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 100.0),  # full, equal to tail -> no-op
-        (((300.0, 2.0), (200.0, 2.0), (100.0, 1.0)), 5.0, 250.0),  # full, tail weight == 1 -> drop tail
-        (((300.0, 2.0), (100.0, 3.0)), 5.0, 250.0),  # full, tail weight > 1 -> decrement tail
-        (((300.0, 2.0), (100.0, 3.0)), 5.0, 300.0),  # full, merge at head + decrement tail
-    ]
-    for q_in, old_w, val in q_cases:
-        assert _impale_q_push_1_exact(q_in, val, 5.0, old_w) == _impale_q_push_w(q_in, val, 1.0, 5.0, old_w)
-
 
 def test_fast_path_edge_case_regressions() -> None:
     """PR #22 Codex R1 regressions: direct division, non-monotonic streams, external queue mutation,
-    multi-case hit conversions, out-of-order bleed integration, and strict campaign tier parsing."""
+    multi-case hit conversions, and strict campaign tier parsing."""
     from sebbuild_poe2.core import jewel_engine as je
     from sebbuild_poe2.core import roll_policy as rp
-    from sebbuild_poe2.maa_sword._impale_stream import compute_event_bleed_uptimes
 
     # 1. Exact division (not reciprocal multiplication): 3 hits totaling 93.6 cold vs threshold 104 -> 8s chill & 3 Fury
     tr_div = sc.AilmentTracker(ailment_threshold=104.0, poise_threshold=1e9, boss_poise_mult=1.0, use_unbound=True)
@@ -1191,25 +1174,6 @@ def test_fast_path_edge_case_regressions() -> None:
     assert mh == pytest.approx(4000.0, rel=1e-3)
     with pytest.raises(KeyError):
         mech.shifted_max_hit("physical", prof, hit_conversions={"physical": {"not_a_type": 0.0}})
-
-    # 5. compute_event_bleed_uptimes sorts out-of-order source timestamps (2s bleeds at t=5 then t=1 over 10s -> 0.40)
-    all_ev = [
-        (5.0, "wc_strike", 1.0, False, 0),
-        (1.0, "wc_strike", 1.0, False, 0),
-    ]
-    _, avg_full, _ = compute_event_bleed_uptimes(
-        all_ev,
-        [{"p_blood": 0.0, "p_sand": 0.0}],
-        2.0,
-        True,
-        1.0,
-        1.0,
-        1.0,
-        1.0,
-        "none",
-        10.0,
-    )
-    assert avg_full == pytest.approx(0.40, abs=1e-9)
 
     # 6. Strict campaign tier parsing in roll_policy rejects malformed 'act--2' and 'a-c-t-2'
     jw_1mod = je.StandardRareJewel(

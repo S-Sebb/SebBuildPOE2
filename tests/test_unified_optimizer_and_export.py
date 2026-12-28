@@ -54,13 +54,13 @@ from sebbuild_poe2.unified import sim as usim
 
 
 @pytest.fixture(scope="module")
-def monk_results() -> UnifiedBuildResults:
-    return optimize_build(MONK_DAGGER_SPEC, config=OptimizerConfig.fast())
+def monk_results(unified_monk_fast_results: UnifiedBuildResults) -> UnifiedBuildResults:
+    return unified_monk_fast_results
 
 
 @pytest.fixture(scope="module")
-def maa_results() -> UnifiedBuildResults:
-    return optimize_build(MAA_SWORD_SPEC, config=OptimizerConfig.fast())
+def maa_results(unified_maa_fast_results: UnifiedBuildResults) -> UnifiedBuildResults:
+    return unified_maa_fast_results
 
 
 @pytest.fixture(scope="module")
@@ -277,7 +277,7 @@ def test_auditor_adversarial_all_seven_injected_bugs(monk_results: UnifiedBuildR
     sr_sp = sub_sp.stage("Act 6")
     non_spirit = [e for e in sr_sp.state.skills if e.role in ("boss", "clear")]
     sr_sp.state.skills = (
-        *non_spirit[:1],
+        *non_spirit,
         EquippedSkill(
             name="Wind Dancer", supports=(), gem_lv=4, quality=0, weapon_sets=frozenset({1, 2}), role="spirit"
         ),
@@ -724,7 +724,7 @@ def test_wave2_round2_blockers_regressions(
     """Regression suite covering all 6 Round 2 PR #128 blockers."""
     from dataclasses import replace
 
-    from sebbuild_poe2.unified import load_skill_spec, optimize_stage
+    from sebbuild_poe2.unified import load_skill_spec, optimize_stage, sim
     from sebbuild_poe2.unified import optimizer as uopt
 
     # (1) Priority-1 Lightning_Arrow.txt parses exact 80% Phys->Lightning conversion & ~265 supports
@@ -748,9 +748,13 @@ def test_wave2_round2_blockers_regressions(
     # (3) Full 10-stage Monk & MAA spend ALL asc_pts and ALL passive_budget, AND auditor catches unspent asc/passive!
     for res in (monk_results, maa_results):
         for sr in res.ordered_stages():
-            assert uopt._non_start_asc_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
-            tot_p = len(sr.state.shared_nodes) + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
-            assert tot_p == sr.state.stage.passive_budget
+            assert sim.paid_ascendancy_point_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
+            tot_p = (
+                len(sr.state.shared_nodes)
+                + len(sr.state.disconnected_nodes)
+                + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
+            )
+            assert tot_p == sim.effective_passive_budget(sr.state.stage, sr.state.asc_nodes)
 
     sub_unspent = _clone_single_stage(monk_results, "Early")
     sr_u = sub_unspent.stage("Early")
@@ -844,3 +848,153 @@ def test_wave2_round2_blockers_regressions(
         ]
     )
     assert rc_missing_exp == 1
+
+
+def test_wave3_production_engine_fixes_regressions(tmp_path: Path, monk_results: UnifiedBuildResults):
+    """Focused regressions for Wave 3 production fixes (Priority-1 reactive/DW skills, XML lookup, no dup Original Sin)."""
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import sim
+
+    # 1) Priority-1 reactive block & Dual-Wield skill flags (`Duplicity.txt:23`, `Gladiators_Prowess.txt`)
+    dup_sp = cat.load_skill_spec("Duplicity")
+    assert dup_sp.special_flags.get("is_reactive_block") is True
+    assert dup_sp.special_flags.get("requires_dual_wield") is True
+    gp_sp = cat.load_skill_spec("Gladiator's Prowess")
+    assert gp_sp.special_flags.get("requires_dual_wield") is True
+
+    # Single-dagger Duplicity fails Dual-Wield legality in unified sim
+    st_late = copy.deepcopy(monk_results.stage("Late").state)
+    st_late.items.pop("Offhand1", None)
+    st_late.skills = (sim.EquippedSkill("Duplicity", gem_lv=20, role="boss"),)
+    res_dup = sim.evaluate_build_state(st_late)
+    assert res_dup.legal is False
+    assert any("requires Dual Wielding" in v for v in res_dup.violations)
+
+    # 2) Auditor selects `<build_id>_1.0.xml` even if an alphabetically earlier legacy XML exists in `pob2/`
+    sub_early = _clone_single_stage(monk_results, "Early")
+    exp_dir = tmp_path / "mixed_pob_dir"
+    export_unified_build(sub_early, output_dir=exp_dir, upload=False, verify_pob_ehp=False)
+    (exp_dir / "pob2" / "aaa_legacy_stale.xml").write_text(
+        "<PathOfBuilding><Build/></PathOfBuilding>", encoding="utf-8"
+    )
+    rep_xml = audit_unified_results(sub_early, export_dir=exp_dir, recheck_optimality=False)
+    assert not any(f.code.startswith("XML_") for f in rep_xml.findings)
+
+    # 3) Never equip duplicate Original Sin rings in Late/Chase gear search
+    for sr in monk_results.ordered_stages():
+        r1 = sr.state.items.get("Ring1")
+        r2 = sr.state.items.get("Ring2")
+        assert not (r1 and r2 and r1.name == "Original Sin" and r2.name == "Original Sin")
+
+
+def test_wave3_post_audit_optimizer_and_auditor_regressions(
+    tmp_path: Path, monk_results: UnifiedBuildResults, maa_results: UnifiedBuildResults
+):
+    """Focused regressions for Wave 3 post-audit optimizer (asc quality=0, jewels) & upgraded 4-pillar auditor."""
+    from sebbuild_poe2.core import item_model as im
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.core import roll_policy as rp
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import optimizer as uopt
+    from sebbuild_poe2.unified import sim
+
+    # 1) Ascendancy-granted skills ALWAYS get quality=0 (unblocking Into the Breach & Archon of Chayula!)
+    st_chase = MONK_DAGGER_SPEC.stage("Chase")
+    assert uopt._skill_quality(cat.load_skill_spec("Into the Breach"), st_chase) == 0
+    assert uopt._skill_quality(cat.load_skill_spec("Archon of Chayula"), st_chase) == 0
+    assert uopt._skill_quality(cat.load_skill_spec("Blade of Night"), st_chase) == 20
+
+    # 2) Placeholder & optimized rare jewels pass roll_policy (0 roll_quality rejections!)
+    geom = je.get_default_geometry()
+    sock = min(geom.regular_jewel_sockets)
+    for st_name in ("Act 2", "Early", "Mid", "Late", "Chase"):
+        st_obj = MONK_DAGGER_SPEC.stage(st_name)
+        ph = uopt._placeholder_jewel_for_stage(st_obj, sock, MONK_DAGGER_SPEC)
+        assert ph is not None
+        tkey = f"act{st_obj.act_num}" if st_obj.act_num is not None else st_obj.tier
+        assert rp.validate_jewel_roll_realism(ph, tkey) == []
+
+    # 3) Auditor catches UNENABLED_MAIN_SKILL (CRITICAL) on Blade Vortex with 0 Impale sources
+    sub_bv = _clone_single_stage(monk_results, "Late")
+    sr_bv = sub_bv.stage("Late")
+    sr_bv.state.skills = (sim.EquippedSkill("Blade Vortex", gem_lv=20, role="boss"),)
+    rep_bv = audit_unified_results(sub_bv, recheck_optimality=False)
+    assert any(f.code == "UNENABLED_MAIN_SKILL" and f.severity == "CRITICAL" for f in rep_bv.findings)
+
+    # 4) Auditor catches EMPTY_RUNE_SOCKETS, BOOTS_MISSING_MS, UNENABLED_SOUL_TETHER, SHRUNKEN_CLEAR_AOE, STALE_STAGE_GEAR
+    sub_m = _clone_single_stage(monk_results, "Late")
+    sr_m = sub_m.stage("Late")
+    sr_m.state.items["Weapon1"] = copy.deepcopy(sr_m.state.items["Weapon1"])
+    sr_m.state.items["Weapon1"].augments = []
+    sr_m.state.items["Weapon1"].ilvl = 20
+    sr_m.state.items["Boots1"] = copy.deepcopy(sr_m.state.items["Boots1"])
+    sr_m.state.items["Boots1"].computed_global["inc_ms"] = 0.0
+    sr_m.state.items["Belt1"] = im.make_soul_tether()
+    prim_clr = sim._select_primary_skill(sr_m.state, "clear", 1)
+    assert prim_clr is not None
+    sr_m.state.skills = tuple(
+        sim.EquippedSkill(
+            name=eq.name,
+            supports=("Concentrated Area", *eq.supports[:3]) if eq.name == prim_clr.name else eq.supports,
+            gem_lv=eq.gem_lv,
+            quality=eq.quality,
+            weapon_sets=eq.weapon_sets,
+            role=eq.role,
+            enabled=eq.enabled,
+            is_ascendancy_granted=eq.is_ascendancy_granted,
+        )
+        for eq in sr_m.state.skills
+    )
+    rep_m = audit_unified_results(sub_m, recheck_optimality=False)
+    codes_m = {f.code for f in rep_m.findings}
+    assert "EMPTY_RUNE_SOCKETS" in codes_m
+    assert "STALE_STAGE_GEAR" in codes_m
+    assert "BOOTS_MISSING_MS" in codes_m
+    assert "UNENABLED_SOUL_TETHER" in codes_m
+    assert "SHRUNKEN_CLEAR_AOE" in codes_m
+
+    # 5) Auditor catches UNLOCALIZED_ZH_TW when English leaks into zh_TW .build text
+    sub_zh = _clone_single_stage(maa_results, "Early")
+    sr_zh = sub_zh.stage("Early")
+    doc_zh = build_stage_build_doc(sr_zh, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    doc_zh["description"] = doc_zh["description"] + "\nCannot be Blinded"
+    rep_zh = audit_unified_results(sub_zh, stage_docs={sr_zh.stage_num: doc_zh}, recheck_optimality=False)
+    assert any(f.code == "UNLOCALIZED_ZH_TW" and f.severity == "HIGH" for f in rep_zh.findings)
+
+    # 6) Auditor catches DEAD_ARCHETYPE_PASSIVE when a Dual Wielding node is allocated on a 2H Sword build
+    stage_2h = next(sr.stage_name for sr in maa_results.ordered_stages() if not sr.sim.ws1_stats.loadout.is_dual_wield)
+    sub_2h = _clone_single_stage(maa_results, stage_2h)
+    sr_2h = sub_2h.stage(stage_2h)
+    assert not sr_2h.sim.ws1_stats.loadout.is_dual_wield
+    sr_2h.state.shared_nodes = (*sr_2h.state.shared_nodes, "3131")  # Dual Wielding Speed
+    rep_2h = audit_unified_results(sub_2h, recheck_optimality=False)
+    assert any(f.code == "DEAD_ARCHETYPE_PASSIVE" and f.severity == "HIGH" for f in rep_2h.findings)
+
+    # 7) Round 2 auditor checks: UNMET_CHARGE_REQUIREMENT, DEAD_ASCENDANCY_NODE, zh_TW jewel tooltip localization!
+    sub_r2 = _clone_single_stage(maa_results, "Late")
+    sr_r2 = sub_r2.stage("Late")
+    sr_r2.state.skills = (sim.EquippedSkill("Eviscerate", gem_lv=20, role="boss"),)
+    sr_r2.state.asc_choices = {}
+    sr_r2.state.items = {
+        sl: it for sl, it in sr_r2.state.items.items() if it.name not in ("Valako's Roar", "Oro's Sacrifice")
+    }
+    sr_r2.state.asc_nodes = (*sr_r2.state.asc_nodes, "15234")  # Molten Offering (thrown weapon)
+    rep_r2 = audit_unified_results(sub_r2, recheck_optimality=False)
+    codes_r2 = {f.code for f in rep_r2.findings}
+    assert "UNMET_CHARGE_REQUIREMENT" in codes_r2
+    assert "DEAD_ASCENDANCY_NODE" in codes_r2
+
+    # zh_TW jewel tooltips are localized AND auditor catches English leaking into passives[*].additional_text
+    assert uexp._loc_base("Bloodstone Amulet", "zh_TW") == "血石項鍊"
+    assert uexp._loc_base("Cowled Helm", "zh_TW") == "斗篷之盔"
+    assert uexp._loc_base("Hunting Shoes", "zh_TW") == "狩獵輕鞋"
+    assert uexp._loc_base("Scale Mail", "zh_TW") == "鱗片鎖甲"
+    assert uexp._loc_base("Gallant Helm", "zh_TW") == "無畏之盔"
+    sub_j = _clone_single_stage(maa_results, "Late")
+    sr_j = sub_j.stage("Late")
+    doc_j = build_stage_build_doc(sr_j, pob_url="https://poe.ninja/poe2/pob/local-test", locale="zh_TW")
+    doc_j["passives"].append(
+        {"id": "test_jewel_leak", "level_interval": [1, 100], "additional_text": "UNIQUE JEWEL: Prism of Belief"}
+    )
+    rep_j = audit_unified_results(sub_j, stage_docs={sr_j.stage_num: doc_j}, recheck_optimality=False)
+    assert any(f.code == "UNLOCALIZED_ZH_TW" and f.severity == "HIGH" for f in rep_j.findings)

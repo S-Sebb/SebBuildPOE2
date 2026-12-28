@@ -415,7 +415,7 @@ class DamageOptimumRef:
     clear_metric: str
     threshold_frac: float = 0.75
     expedition_clear_dps: float | None = None
-    expedition_clear_metric: str = "expedition_clear_dps"
+    expedition_clear_metric: str | None = "expedition_clear_dps"
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.threshold_frac) or not (MIN_DAMAGE_FLOOR_FRAC <= self.threshold_frac <= 1.0):
@@ -661,11 +661,7 @@ def build_feasible_damage_ref(
     has_exp = any(axis_tuples[i][2] is not None for i in elig)
     max_b = max(float(axis_tuples[i][0]) for i in elig)
     max_c = max(float(axis_tuples[i][1]) for i in elig)
-    max_e = (
-        max(float(axis_tuples[i][2] if axis_tuples[i][2] is not None else axis_tuples[i][1]) for i in elig)
-        if has_exp
-        else None
-    )
+    max_e = max(float(axis_tuples[i][2]) for i in elig if axis_tuples[i][2] is not None) if has_exp else None
 
     chimera_ref = DamageOptimumRef(
         stage=stage,
@@ -682,24 +678,20 @@ def build_feasible_damage_ref(
             float(axis_tuples[i][0]),
             float(axis_tuples[i][1]),
             chimera_ref,
-            expedition_clear_dps=(
-                float(axis_tuples[i][2] if axis_tuples[i][2] is not None else axis_tuples[i][1]) if has_exp else None
-            ),
+            expedition_clear_dps=(float(axis_tuples[i][2]) if axis_tuples[i][2] is not None else None),
         )
         for i in elig
     ):
         return chimera_ref, False, -1
 
+    unified_elig = tuple(i for i in elig if axis_tuples[i][2] is not None) if has_exp else elig
     best_idx = max(
-        elig,
+        unified_elig,
         key=lambda i: (
             compute_unified_endgame_objective(
                 max(1.0, float(axis_tuples[i][0])),
                 max(1.0, float(axis_tuples[i][1])),
-                max(
-                    1.0,
-                    float(axis_tuples[i][2] if axis_tuples[i][2] is not None else axis_tuples[i][1]),
-                ),
+                max(1.0, float(axis_tuples[i][2]) if has_exp else float(axis_tuples[i][1])),
             ),
             float(axis_tuples[i][0]),
             float(axis_tuples[i][1]),
@@ -711,7 +703,7 @@ def build_feasible_damage_ref(
         stage=stage,
         boss_dps=max(1.0, float(ub)),
         clear_dps=max(1.0, float(uc)),
-        expedition_clear_dps=(max(1.0, float(ue if ue is not None else uc)) if has_exp else None),
+        expedition_clear_dps=(max(1.0, float(ue)) if (has_exp and ue is not None) else None),
         boss_metric=boss_metric,
         clear_metric=clear_metric,
         expedition_clear_metric=expedition_clear_metric if has_exp else None,
@@ -805,19 +797,30 @@ def compute_fun_comfort_score(
     # additive score points so a single item/proc (e.g. Lightning Coil's Valako's Charge) cannot
     # triple-dip B + C + E for inflated score! Criterion booleans B/C/E above remain unaffected.
     claimed_families: set[str] = set()
-    uniq_other = [s for s in other_fun_sources if _canonical_fun_family(s) not in claimed_families]
-    for s in uniq_other:
-        claimed_families.add(_canonical_fun_family(s))
+    uniq_other: list[str] = []
+    for s in other_fun_sources:
+        fam = _canonical_fun_family(s)
+        if fam not in claimed_families:
+            claimed_families.add(fam)
+            uniq_other.append(s)
     other_cnt = min(len(_OTHER_FUN_WEIGHTS), len(uniq_other))
     other_fun = sum(_OTHER_FUN_WEIGHTS[:other_cnt])
 
-    uniq_auto = [s for s in auto_trigger_sources if _canonical_fun_family(s) not in claimed_families]
-    for s in uniq_auto:
-        claimed_families.add(_canonical_fun_family(s))
+    uniq_auto: list[str] = []
+    for s in auto_trigger_sources:
+        fam = _canonical_fun_family(s)
+        if fam not in claimed_families:
+            claimed_families.add(fam)
+            uniq_auto.append(s)
     auto_cnt = min(len(_AUTO_TRIGGER_WEIGHTS), len(uniq_auto))
     auto_pts = sum(_AUTO_TRIGGER_WEIGHTS[:auto_cnt])
 
-    uniq_vis = [s for s in visual_sources if _canonical_fun_family(s) not in claimed_families]
+    uniq_vis: list[str] = []
+    for s in visual_sources:
+        fam = _canonical_fun_family(s)
+        if fam not in claimed_families:
+            claimed_families.add(fam)
+            uniq_vis.append(s)
     vis_cnt = min(len(_VISUAL_SOURCE_WEIGHTS), len(uniq_vis))
     vis_pts = sum(_VISUAL_SOURCE_WEIGHTS[:vis_cnt])
 

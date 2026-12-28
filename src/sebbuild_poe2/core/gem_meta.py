@@ -8,6 +8,7 @@ Master at Arms, and future builds never duplicate gem tables or legality gates.
 from __future__ import annotations
 
 import functools
+import json
 import math
 import re
 import unicodedata
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import validators as _V
-from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES
+from sebbuild_poe2.core.support_families import SUPPORT_GEM_FAMILIES as _RAW_SUPPORT_GEM_FAMILIES
 
 # ---------------------------------------------------------------------------
 # Standard PoE2 1.0 gem requirement curves (verified against data/poe2db_1.0/)
@@ -120,9 +121,52 @@ _INNATE_PREFERRED_IDS: dict[str, str] = {
 }
 
 
+@functools.lru_cache(maxsize=4096)
 def _norm_key(text: str) -> str:
-    folded = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    s = str(text)
+    if s.isascii():
+        sl = s.strip().lower()
+        if (
+            "  " not in sl
+            and "\t" not in sl
+            and "\n" not in sl
+            and "\r" not in sl
+            and "\v" not in sl
+            and "\f" not in sl
+        ):
+            return sl
+        return " ".join(sl.split())
+    folded = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return " ".join(folded.strip().lower().split())
+
+
+class _DiacriticFoldedFamilyDict(dict[str, tuple[str, ...]]):
+    """Read-compatible ``SUPPORT_GEM_FAMILIES`` view that folds diacritics and case on lookup."""
+
+    def __getitem__(self, key: str) -> tuple[str, ...]:
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        return super().__getitem__(_norm_key(key))
+
+    def __contains__(self, key: object) -> bool:
+        if super().__contains__(key):
+            return True
+        if isinstance(key, str):
+            return super().__contains__(_norm_key(key))
+        return False
+
+    def get(self, key: str, default: object = None) -> object:  # type: ignore[override]
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        return super().get(_norm_key(key), default)
+
+
+SUPPORT_GEM_FAMILIES: dict[str, tuple[str, ...]] = _DiacriticFoldedFamilyDict(_RAW_SUPPORT_GEM_FAMILIES)
+
+
+def get_support_gem_families(name: str) -> tuple[str, ...]:
+    """Return GGPK support gem family tuple(s) using diacritic-folded lowercase lookup."""
+    return SUPPORT_GEM_FAMILIES.get(_norm_key(name), ())
 
 
 @dataclass(frozen=True)
@@ -165,10 +209,16 @@ class GemMeta:
     level_table: Mapping[int, GemLevelReq] = None  # type: ignore[assignment]
     quality_effects: tuple[str, ...] = ()
     supported_by: frozenset[str] = frozenset()
+    norm_name: str = ""
+    lower_skill_types: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.level_table is None:
             object.__setattr__(self, "level_table", {})
+        if not self.norm_name and self.name:
+            object.__setattr__(self, "norm_name", _norm_key(self.name))
+        if not self.lower_skill_types and self.skill_types:
+            object.__setattr__(self, "lower_skill_types", frozenset(t.strip().lower() for t in self.skill_types))
 
     @property
     def support_colors(self) -> tuple[str, ...]:
@@ -719,6 +769,64 @@ def _parse_level_table(txt: str) -> dict[int, GemLevelReq]:
         return {}
     chunk = txt[idx : idx + 28000]
     lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
+    if len(lines) < 3:
+        return {}
+
+    # Handle pipe-delimited Markdown Level Effect tables (e.g., `Defiance_Banner.txt`, `Dread_Banner.txt`).
+    if lines[1].startswith("|"):
+        hdr_cells = [c.strip() for c in lines[1].strip("|").split("|")]
+        if len(hdr_cells) < 2 or hdr_cells[0] != "Level" or hdr_cells[1] != "Requires Level":
+            return {}
+        pipe_attr_indices: dict[str, int] = {
+            c.lower(): ci for ci, c in enumerate(hdr_cells[:7]) if c in ("Str", "Dex", "Int")
+        }
+        out_pipe: dict[int, GemLevelReq] = {}
+        prev_req = 0
+        prev_attrs = (0, 0, 0)
+        for raw_ln in lines[2:]:
+            if not raw_ln.startswith("|"):
+                break
+            cells = [c.strip() for c in raw_ln.strip("|").split("|")]
+            if len(cells) < 2 or not cells[0].isdigit():
+                continue
+            lv = int(cells[0])
+            if not (1 <= lv <= 20):
+                continue
+            if not cells[1].isdigit():
+                continue
+            req_lv = int(cells[1])
+            exp_req = GEM_REQ_LV.get(lv)
+            if lv == 1:
+                if req_lv not in (0, 1):
+                    continue
+            elif exp_req is not None:
+                if req_lv != exp_req:
+                    continue
+            elif not (prev_req <= req_lv <= 95):
+                continue
+            if req_lv < prev_req:
+                continue
+            vals = {"str": 0, "dex": 0, "int": 0}
+            ok_row = True
+            for aname, ci in pipe_attr_indices.items():
+                if ci >= len(cells) or not cells[ci].isdigit():
+                    ok_row = False
+                    break
+                v_int = int(cells[ci])
+                if not (0 <= v_int <= 220):
+                    ok_row = False
+                    break
+                vals[aname] = v_int
+            if not ok_row:
+                continue
+            ps, pd, pi = prev_attrs
+            if vals["str"] < ps or vals["dex"] < pd or vals["int"] < pi:
+                continue
+            out_pipe[lv] = GemLevelReq(lv, req_lv, vals["str"], vals["dex"], vals["int"])
+            prev_req = req_lv
+            prev_attrs = (vals["str"], vals["dex"], vals["int"])
+        return out_pipe
+
     if len(lines) < 5 or lines[1] != "Level":
         return {}
 
@@ -1048,6 +1156,8 @@ def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
             break
         if ln.endswith(".") or len(ln) > 120:
             break
+        if '">' in ln or _norm_key(ln) == name_norm:
+            continue
         for part in ln.split(","):
             tok = part.strip()
             if tok and tok not in tags:
@@ -1088,14 +1198,16 @@ def _parse_supported_by(txt: str) -> frozenset[str]:
     lines = [ln.strip() for ln in sec.splitlines()[1:] if ln.strip()]
     out: set[str] = set()
     for i, ln in enumerate(lines):
-        m1 = _SUP_BY_TIER_RE.match(ln)
-        if m1:
-            out.add(_norm_key(m1.group(1)))
-            continue
-        m2 = _SUP_BY_INLINE_RE.match(ln)
-        if m2 and not ln.startswith("Supports"):
-            out.add(_norm_key(m2.group(1)))
-            continue
+        if "Tier:" in ln:
+            m1 = _SUP_BY_TIER_RE.match(ln)
+            if m1:
+                out.add(_norm_key(m1.group(1)))
+                continue
+        if "Supports" in ln and not ln.startswith("Supports"):
+            m2 = _SUP_BY_INLINE_RE.match(ln)
+            if m2:
+                out.add(_norm_key(m2.group(1)))
+                continue
         norm_ln = _norm_key(ln)
         if norm_ln in SUPPORT_GEM_FAMILIES:
             out.add(norm_ln)
@@ -1226,6 +1338,44 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         reservation_spirit=30,
         tags=("Persistent", "Buff"),
         skill_types=("OngoingSkill", "HasReservation", "Buff", "Persistent", "AttackInPlace"),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "uruk's smelting",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
         is_lineage=False,
         level_table={
             lv: GemLevelReq(
@@ -1257,6 +1407,33 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "HasUsageCondition",
             "GeneratesCharges",
             "Cooldown",
+        ),
+        supported_by=frozenset(
+            {
+                "atalui's bloodletting",
+                "atziri's impatience",
+                "charge profusion i",
+                "charge profusion ii",
+                "cooldown recovery i",
+                "cooldown recovery ii",
+                "delayed gratification",
+                "dialla's desire",
+                "efficiency i",
+                "efficiency ii",
+                "greatwolf's bane",
+                "lifetap",
+                "mobility",
+                "reprieve",
+                "second wind i",
+                "second wind ii",
+                "second wind iii",
+                "uhtred's augury",
+                "uhtred's constellation",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "uhtred's rite",
+                "uruk's smelting",
+            }
         ),
         is_lineage=False,
         level_table={
@@ -2415,6 +2592,47 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             "Duration",
             "AttackInPlace",
         ),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "chaos mastery",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "prolonged duration i",
+                "prolonged duration ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "uruk's smelting",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
         is_lineage=False,
         level_table={
             lv: GemLevelReq(
@@ -2469,6 +2687,52 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
         support_req_str=0,
         support_req_dex=0,
         support_req_int=5,
+    ),
+    GemMeta(
+        name="Defy I",
+        metadata_id="Metadata/Items/Gem/SupportGemDefy",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemDefy",
+            "Metadata/Items/Gems/SkillGemDefySupport",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15631-15648,sup_str.lua:2738-2765",
+        tier=2,
+        min_level=1,
+        req_level=16,
+        cost_multiplier_pct=100,
+        categories=("Defy",),
+        tags=("Support", "Attack"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Attack", "Hit", "AND"),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
+    ),
+    GemMeta(
+        name="Defy II",
+        metadata_id="Metadata/Items/Gem/SupportGemDefyTwo",
+        all_metadata_ids=(
+            "Metadata/Items/Gem/SupportGemDefyTwo",
+            "Metadata/Items/Gems/SkillGemDefySupportTwo",
+        ),
+        is_support=True,
+        gem_class="Support Gems",
+        source_file="GGPK:Gems.lua:15649-15666,sup_str.lua:2767-2795",
+        tier=5,
+        min_level=1,
+        req_level=55,
+        cost_multiplier_pct=100,
+        categories=("Defy",),
+        tags=("Support", "Attack"),
+        is_lineage=False,
+        support_req_str=5,
+        support_req_dex=0,
+        support_req_int=0,
+        support_require_skill_types=("Attack",),
+        support_exclude_skill_types=("UsedByProxy", "Triggered", "Persistent"),
     ),
     GemMeta(
         name="Oisin's Oath",
@@ -2565,8 +2829,62 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
 # `(requireSkillTypes, excludeSkillTypes, addSkillTypes)` for pre-existing `.txt`-parsed Support Gems.
 _GGPK_SUPPORT_SKILL_TYPE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
     "Atziri's Communion": (("Persistent",), ("CreatesMinion",), ()),
+    "Arbiter's Ignition": (("Spell", "Hit", "AND"), (), ()),
     "Arbiter's Reach": (("Persistent", "Buff", "AND"), (), ("Duration",)),
+    "Atziri's Allure": (("AppliesCurse",), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Daresso's Passion": (("Banner",), (), ()),
+    "Dominus' Grasp": (("Chains", "Projectile"), ("CannotChain", "ProjectileNoCollision"), ()),
     "Her Declaration": (("Persistent", "Buff", "AND"), (), ()),
+    "Hyrri's Draw": (
+        ("Projectile", "ProjectileNumber", "OR", "Attack", "AND"),
+        ("ProjectilesNumberModifiersNotApplied",),
+        (),
+    ),
+    "Medved's Felling": (("Melee",), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Meginord's Pride": (
+        ("Melee", "Attack", "AND"),
+        ("UsedByProxy", "Triggered", "Persistent", "CanGainGlory", "SupportedByMeginordLineage", "NOT", "AND"),
+        ("CanGainGlory", "SupportedByMeginordLineage"),
+    ),
+    "Ngamahu's Fire": (("Hit", "Spell", "Fire", "AND", "AND"), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Paquate's Pact": (("Warcry",), (), ("DamageOverTime", "Duration")),
+    "Rigwald's Ferocity": (("Attack",), ("NoAttackOrCastTime", "Instant"), ()),
+    "Seraph's Heart": (("Persistent", "Buff", "AND"), (), ()),
+    "Styrn's Ferocity": (("Attack", "Hit", "OR", "ShieldSkill", "AND"), (), ()),
+    "Uruk's Smelting": ((), (), ()),
+    "Zarokh's Refrain": (
+        ("Cascadable",),
+        (
+            "Cooldown",
+            "SupportedByZarokh",
+            "NOT",
+            "AND",
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "Channel",
+            "Attack",
+            "CannotHaveCooldown",
+        ),
+        ("Cooldown", "SupportedByZarokh"),
+    ),
+    "Zarokh's Revolt": (
+        ("Unleashable", "Spell", "AND"),
+        (
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "Instant",
+            "Channel",
+            "ComboStacking",
+            "HasSeals",
+            "SupportedByUnleash",
+            "NOT",
+            "AND",
+            "CannotHaveCooldown",
+        ),
+        ("HasSeals", "SupportedByUnleash", "Cooldown"),
+    ),
     "Cool Headed": (("Persistent", "Buff", "AND"), (), ()),
     "Warm Blooded": (("Persistent", "Buff", "AND"), (), ()),
     "Cannibalism I": (("Persistent", "Buff", "AND"), (), ()),
@@ -2685,6 +3003,548 @@ _GGPK_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
 )
 
 
+# Active PoE2 1.0+ Lineage Support Gems explicitly marked unobtainable in 1.0.0 version history.
+UNOBTAINABLE_LINEAGE_1_0: frozenset[str] = _V.UNOBTAINABLE_LINEAGE_1_0
+
+_LINEAGE_JSON_NAME: str = "lineage_supports_1.0.json"
+
+# Verified PoE2 1.0+ Lineage Support metadata fallback
+# `(name_en, slug_id, req_level, cost_multiplier_pct, spirit_cost_flat, tags, (str, dex, int), gem_family)`.
+# Used to populate all 90 active Lineage supports (including the 32 absent from individual PoE2DB `.txt` dumps
+# and missing req_level/cost_multiplier/tags fields) even when `lineage_supports_1.0.json` is not present.
+# When `data/poe2db_1.0/lineage_supports_1.0.json` exists, its entries override these defaults per normalized name.
+_LINEAGE_FALLBACK_META: tuple[
+    tuple[str, str, int, int, int, tuple[str, ...], tuple[int, int, int], tuple[str, ...]],
+    ...,
+] = (
+    ("Ahn's Citadel", "AhnsCitadel", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ("Fortress",)),
+    ("Ailith's Chimes", "AilithsChimes", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("AilithLineage",)),
+    ("Amanamu's Tithe", "AmanamusTithe", 65, 100, 0, ("Support", "Lineage"), (5, 0, 0), ("AmanamusTithe",)),
+    ("Arakaali's Lust", "ArakaalisLust", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("ArakaaliLineage",)),
+    (
+        "Arbiter's Ignition",
+        "ArbitersIgnition",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Fire"),
+        (0, 0, 5),
+        ("ArbiterLineage",),
+    ),
+    (
+        "Arbiter's Reach",
+        "ArbitersReach",
+        65,
+        100,
+        30,
+        ("Support", "Lineage", "Buff", "Persistent", "Duration"),
+        (0, 0, 0),
+        ("ArbitersReach",),
+    ),
+    (
+        "Arjun's Medal",
+        "ArjunsMedal",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Ammunition", "Projectile"),
+        (0, 5, 0),
+        ("AmmoConservation",),
+    ),
+    (
+        "Atalui's Bloodletting",
+        "AtaluisBloodletting",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Physical"),
+        (5, 0, 0),
+        ("Lifetap",),
+    ),
+    (
+        "Atziri's Allure",
+        "AtzirisAllure",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Curse"),
+        (0, 0, 5),
+        ("AtziriAllureLineage",),
+    ),
+    (
+        "Atziri's Communion",
+        "AtzirisCommunion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Persistent"),
+        (0, 0, 5),
+        ("AtziriCommunionLineage",),
+    ),
+    ("Atziri's Impatience", "AtzirisImpatience", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("CooldownRecovery",)),
+    (
+        "Bhatair's Vengeance",
+        "BhatairsVengeance",
+        65,
+        110,
+        0,
+        ("Support", "Lineage", "Attack", "Warcry", "Cold", "Duration"),
+        (0, 0, 5),
+        ("IceBite",),
+    ),
+    (
+        "Breachlord's Amalgam",
+        "BreachlordsAmalgam",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Lightning", "Cold"),
+        (0, 0, 0),
+        ("GrantsCooldown",),
+    ),
+    (
+        "Breachlord's Rift",
+        "BreachlordsRift",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Lightning", "Cold"),
+        (0, 0, 0),
+        ("ArmourBreak",),
+    ),
+    ("Brutus' Brain", "BrutusBrain", 65, 100, 0, ("Support", "Lineage", "Minion"), (5, 0, 0), ("MeatShield",)),
+    (
+        "Catha's Brilliance",
+        "CathasBrilliance",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Minion", "AoE", "Fire"),
+        (0, 0, 0),
+        ("InfernalLegion",),
+    ),
+    (
+        "Cirel's Cultivation",
+        "CirelsCultivation",
+        65,
+        115,
+        0,
+        ("Support", "Lineage", "Totem"),
+        (5, 0, 0),
+        ("TotemicControl",),
+    ),
+    (
+        "Daresso's Passion",
+        "DaressosPassion",
+        65,
+        100,
+        0,
+        ("Support", "Banner", "Lineage"),
+        (5, 0, 0),
+        ("DaressoLineage",),
+    ),
+    (
+        "Darktongue's Reproach",
+        "DarktonguesReproach",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Physical"),
+        (0, 0, 5),
+        ("DarktonguesReproach",),
+    ),
+    ("Dialla's Desire", "DiallasDesire", 65, 90, 0, ("Support", "Lineage"), (0, 0, 5), ("DiallasDesire",)),
+    (
+        "Doedre's Undoing",
+        "DoedresUndoing",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Chaos", "Curse"),
+        (0, 0, 5),
+        ("CursedGround",),
+    ),
+    (
+        "Dominus' Grasp",
+        "DominusGrasp",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Chaining"),
+        (0, 5, 0),
+        ("Mercy",),
+    ),
+    (
+        "Einhar's Beastrite",
+        "EinharsBeastrite",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Melee", "Strike"),
+        (5, 0, 0),
+        ("Behead",),
+    ),
+    (
+        "Eonyr's Thunder",
+        "EonyrsThunder",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Lightning"),
+        (0, 5, 0),
+        (),
+    ),
+    ("Esh's Prowess", "EshsProwess", 65, 100, 0, ("Support", "Lineage", "Lightning"), (0, 0, 0), ()),
+    ("Esh's Radiance", "EshsRadiance", 65, 120, 0, ("Support", "Lineage", "Lightning", "Chaos"), (0, 0, 5), ()),
+    (
+        "Garukhan's Resolve",
+        "GarukhansResolve",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Conditional"),
+        (0, 5, 0),
+        (),
+    ),
+    (
+        "Greatwolf's Bane",
+        "GreatwolfsBane",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Attack", "Trigger", "AoE", "Physical"),
+        (5, 0, 0),
+        (),
+    ),
+    ("Guatelitzi's Ablation", "GuatelitzisAblation", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    (
+        "Hayoxi's Fulmination",
+        "HayoxisFulmination",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Physical", "Lightning", "Cold", "Fire", "Chaos", "Curse"),
+        (0, 0, 5),
+        (),
+    ),
+    ("Helbrym's Hide", "HelbrymsHide", 65, 130, 0, ("Support", "Lineage", "Shapeshift", "Buff"), (5, 0, 0), ()),
+    ("Her Declaration", "HerDeclaration", 65, 100, 30, ("Support", "Lineage", "Buff", "Persistent"), (0, 0, 0), ()),
+    ("Hyrri's Draw", "HyrrisDraw", 65, 100, 0, ("Support", "Lineage", "Projectile"), (0, 5, 0), ()),
+    (
+        "Innocence's Ambition",
+        "InnocencesAmbition",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Fire"),
+        (5, 0, 0),
+        (),
+    ),
+    ("Ixchel's Torment", "IxchelsTorment", 65, 120, 0, ("Support", "Lineage", "Trigger"), (0, 0, 5), ()),
+    ("Kalisa's Crescendo", "KalisasCrescendo", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    ("Kaom's Madness", "KaomsMadness", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (5, 0, 0), ()),
+    ("Khatal's Rejuvenation", "KhatalsRejuvenation", 65, 120, 0, ("Support", "Lineage", "Remnant"), (0, 0, 5), ()),
+    ("Kulemak's Dominion", "KulemaksDominion", 25, 130, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    ("Kurgal's Leash", "KurgalsLeash", 25, 120, 0, ("Support", "Lineage", "Minion", "Chaos"), (0, 0, 5), ()),
+    (
+        "Lundara's Gale",
+        "LundarasGale",
+        65,
+        140,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "Projectile", "AoE", "Physical", "Duration", "Wind", "Storm"),
+        (0, 0, 5),
+        (),
+    ),
+    ("Medved's Felling", "MedvedsFelling", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (0, 0, 0), ()),
+    ("Meginord's Pride", "MeginordsPride", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (5, 0, 0), ()),
+    ("Morgana's Tempest", "MorganasTempest", 65, 100, 0, ("Support", "Lineage", "Storm"), (0, 0, 5), ()),
+    (
+        "Mórrigan's Insight",
+        "MorrigansInsight",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Trigger", "Cold", "Duration", "Payoff"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Ngamahu's Fire", "NgamahusFire", 65, 100, 0, ("Support", "Lineage", "Spell", "Fire"), (0, 0, 0), ()),
+    ("Oisín's Oath", "OisinsOath", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Olroth's Conviction", "OlrothsConviction", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Olroth's Hubris", "OlrothsHubris", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    (
+        "Paquate's Pact",
+        "PaquatesPact",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Warcry", "Trigger", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Prototype Seventeen", "PrototypeSeventeen", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Rakiata's Flow", "RakiatasFlow", 65, 120, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Ratha's Assault", "RathasAssault", 65, 110, 0, ("Support", "Lineage", "Ammunition", "Projectile"), (0, 0, 0), ()),
+    ("Rigwald's Ferocity", "RigwaldsFerocity", 65, 100, 0, ("Support", "Lineage", "Attack"), (0, 0, 0), ()),
+    ("Romira's Requital", "RomirasRequital", 65, 100, 0, ("Support", "Lineage", "Minion"), (0, 0, 0), ()),
+    ("Seraph's Heart", "SeraphsHeart", 65, 100, 45, ("Support", "Lineage", "Buff", "Persistent"), (0, 0, 0), ()),
+    (
+        "Sevira's Devotion",
+        "SevirasDevotion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Trigger", "AoE", "Physical", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Sevira's Malice", "SevirasMalice", 65, 100, 0, ("Support", "Lineage", "Payoff"), (0, 0, 0), ()),
+    ("Silas' Hunger", "SilasHunger", 65, 120, 0, ("Support", "Lineage", "Attack", "Melee", "Strike"), (0, 0, 0), ()),
+    ("Sin's Lament", "SinsLament", 65, 100, 0, ("Support", "Lineage", "Projectile", "Cold"), (0, 0, 0), ()),
+    ("Sione's Temper", "SionesTemper", 65, 100, 0, ("Support", "Lineage", "Spell", "Projectile"), (0, 0, 0), ()),
+    (
+        "Solerai's Spite",
+        "SoleraisSpite",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Fire", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Styrn's Ferocity", "StyrnsFerocity", 65, 100, 0, ("Support", "Lineage", "Physical"), (0, 0, 0), ()),
+    ("Styrn's Mountain", "StyrnsMountain", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Tacati's Ire", "TacatisIre", 65, 100, 0, ("Support", "Lineage", "Chaos"), (0, 0, 0), ()),
+    (
+        "Tangmazu's Thurible",
+        "TangmazusThurible",
+        65,
+        100,
+        30,
+        ("Support", "Lineage", "Minion", "Persistent"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Tasalio's Rhythm", "TasaliosRhythm", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    (
+        "Tawhoa's Tending",
+        "TawhoasTending",
+        65,
+        110,
+        0,
+        ("Support", "Lineage", "Totem", "Trigger", "AoE", "Physical"),
+        (0, 0, 0),
+        (),
+    ),
+    (
+        "Tecrod's Revenge",
+        "TecrodsRevenge",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Minion", "Persistent", "Duration"),
+        (0, 0, 0),
+        ("LastGasp",),
+    ),
+    (
+        "Trickster's Shard",
+        "TrickstersShard",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Duration"),
+        (0, 0, 0),
+        ("SpellEcho",),
+    ),
+    (
+        "Tul's Avalanche",
+        "TulsAvalanche",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "AoE"),
+        (0, 0, 0),
+        ("Seal", "SpellEcho"),
+    ),
+    (
+        "Tul's Stillness",
+        "TulsStillness",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Cold", "Chaos"),
+        (0, 0, 0),
+        ("BreachLineage",),
+    ),
+    ("Uhtred's Augury", "UhtredsAugury", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Constellation", "UhtredsConstellation", 65, 150, 0, ("Support", "Lineage"), (0, 0, 0), ("SecondWind",)),
+    ("Uhtred's Exodus", "UhtredsExodus", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Omen", "UhtredsOmen", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Rite", "UhtredsRite", 65, 100, 0, ("Support", "Lineage", "Duration"), (0, 0, 0), ("UhtredChalice",)),
+    (
+        "Uruk's Smelting",
+        "UruksSmelting",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Physical"),
+        (0, 0, 0),
+        ("ArmourDemolisher",),
+    ),
+    (
+        "Uul-Netol's Embrace",
+        "UulNetolsEmbrace",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Physical", "Chaos"),
+        (0, 0, 0),
+        ("BreachLineage",),
+    ),
+    ("Varashta's Blessing", "VarashtasBlessing", 65, 120, 0, ("Support", "Lineage"), (0, 0, 0), ("VarashtasBlessing",)),
+    (
+        "Vilenta's Propulsion",
+        "VilentasPropulsion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Projectile"),
+        (0, 0, 0),
+        ("ProjectileSpeed",),
+    ),
+    ("Viridi's Lead", "ViridisLead", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("ViridisLead",)),
+    (
+        "Vorana's Siege",
+        "VoranasSiege",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "AoE"),
+        (0, 0, 0),
+        ("ConcentratedEffect", "IncreasedAreaOfEffect"),
+    ),
+    (
+        "Vruun's Aftermath",
+        "VruunsAftermath",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Warcry"),
+        (0, 0, 0),
+        ("VruunsAftermath",),
+    ),
+    (
+        "Vruun's Inevitability",
+        "VruunsInevitability",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Melee", "Conditional"),
+        (0, 0, 0),
+        ("IncreasedAreaOfEffect",),
+    ),
+    (
+        "Xibaqua's Rending",
+        "XibaquasRending",
+        65,
+        115,
+        0,
+        ("Support", "Lineage", "Trigger", "AoE", "Fire"),
+        (0, 0, 0),
+        ("XibaquasRending",),
+    ),
+    ("Xoph's Pyre", "XophsPyre", 65, 120, 0, ("Support", "Lineage", "Fire", "Chaos"), (0, 0, 0), ("BreachLineage",)),
+    (
+        "Zarokh's Refrain",
+        "ZarokhsRefrain",
+        65,
+        130,
+        0,
+        ("Support", "Lineage", "Spell", "AoE"),
+        (0, 0, 0),
+        ("SpellEcho",),
+    ),
+    ("Zarokh's Revolt", "ZarokhsRevolt", 65, 200, 0, ("Support", "Lineage", "Spell"), (0, 0, 0), ("Seal",)),
+    ("Zerphi's Infamy", "ZerphisInfamy", 65, 100, 0, ("Support", "Lineage", "Warcry"), (0, 0, 0), ("Zerphi",)),
+)
+
+
+def _load_lineage_records(poe2db_dir: Path) -> list[dict[str, object]]:
+    """Return normalized PoE2 1.0+ Lineage records, overlaying ``lineage_supports_1.0.json`` when present."""
+    by_norm: dict[str, dict[str, object]] = {}
+    for name_en, slug_id, req_lv, cm_pct, spirit_flat, tags, attr_req, gem_family in _LINEAGE_FALLBACK_META:
+        by_norm[_norm_key(name_en)] = {
+            "name_en": name_en,
+            "slug_id": slug_id,
+            "req_level": req_lv,
+            "cost_multiplier_pct": cm_pct,
+            "spirit_cost_flat": spirit_flat,
+            "tags": tags,
+            "attr_req": attr_req,
+            "gem_family": gem_family,
+            "source_file": "lineage_fallback_1.0",
+        }
+    json_fp = poe2db_dir / _LINEAGE_JSON_NAME
+    if json_fp.is_file():
+        payload = json.loads(json_fp.read_text(encoding="utf-8"))
+        if isinstance(payload, Mapping):
+            raw_entries = payload.get("lineage_supports")
+            if isinstance(raw_entries, Mapping):
+                entries = list(raw_entries.values())
+            elif isinstance(raw_entries, list):
+                entries = raw_entries
+            else:
+                entries = payload.get("entries", payload.get("supports", []))
+        elif isinstance(payload, list):
+            entries = payload
+        else:
+            entries = []
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            raw_name = str(entry.get("name_en") or entry.get("name") or "").strip()
+            if not raw_name:
+                continue
+            nk = _norm_key(raw_name)
+            cr = entry.get("compatibility_rules") if isinstance(entry.get("compatibility_rules"), Mapping) else {}
+            attr_map = cr.get("attr_req") if isinstance(cr.get("attr_req"), Mapping) else {}
+            raw_tags = list(entry.get("tags") or ())
+            if "Support" not in raw_tags:
+                raw_tags.insert(0, "Support")
+            if "Lineage" not in raw_tags:
+                raw_tags.insert(1, "Lineage")
+            raw_cm = entry.get("cost_mult")
+            if raw_cm is not None:
+                cm_pct = round(float(raw_cm) * 100)
+            elif entry.get("cost_multiplier_pct") is not None:
+                cm_pct = int(entry["cost_multiplier_pct"])
+            else:
+                cm_pct = 100
+            raw_rlv = entry.get("req_lv") or entry.get("req_level")
+            slug_id = re.sub(r"[^A-Za-z0-9]", "", str(entry.get("slug") or raw_name))
+            raw_fam = cr.get("gem_family") or ()
+            prev_rec = by_norm.get(nk, {})
+            by_norm[nk] = {
+                "name_en": raw_name,
+                "slug_id": slug_id or str(prev_rec.get("slug_id") or ""),
+                "req_level": int(raw_rlv) if raw_rlv else int(prev_rec.get("req_level") or 65),
+                "cost_multiplier_pct": cm_pct,
+                "spirit_cost_flat": int(entry.get("spirit_cost_flat") or 0),
+                "tags": tuple(raw_tags),
+                "attr_req": (
+                    int(attr_map.get("str") or 0),
+                    int(attr_map.get("dex") or 0),
+                    int(attr_map.get("int") or 0),
+                )
+                if attr_map
+                else tuple(prev_rec.get("attr_req") or (0, 0, 0)),
+                "gem_family": tuple(str(x) for x in raw_fam) if raw_fam else tuple(prev_rec.get("gem_family") or ()),
+                "source_file": _LINEAGE_JSON_NAME,
+            }
+    return list(by_norm.values())
+
+
 @functools.lru_cache(maxsize=4)
 def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     lineage_set = _V.load_lineage_supports(poe2db_dir) | _GGPK_LINEAGE_SUPPORTS
@@ -2694,6 +3554,8 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     out: dict[str, GemMeta] = {}
     for entry in parsed:
         if entry is None:
+            continue
+        if _norm_key(entry.name) in _V._EXCLUDED_DNT_LINEAGE:
             continue
         prev = out.get(entry.name)
         if prev is None or (prev.source_file in _DEPRIORITIZED_DUMPS and entry.source_file not in _DEPRIORITIZED_DUMPS):
@@ -2746,6 +3608,64 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                     categories=prev.categories or extra.categories,
                     tags=prev.tags or extra.tags,
                 )
+    norm_to_key: dict[str, str] = {_norm_key(k): k for k in out}
+    for rec in _load_lineage_records(poe2db_dir):
+        rec_name = str(rec["name_en"])
+        nk = _norm_key(rec_name)
+        existing_key = norm_to_key.get(nk)
+        rec_tags = tuple(str(t) for t in rec["tags"])  # type: ignore[union-attr]
+        rec_rlv = int(rec["req_level"])  # type: ignore[arg-type]
+        rec_cm = int(rec["cost_multiplier_pct"])  # type: ignore[arg-type]
+        rec_spirit = int(rec["spirit_cost_flat"])  # type: ignore[arg-type]
+        rec_s, rec_d, rec_i = rec["attr_req"]  # type: ignore[misc]
+        rec_fam = tuple(str(f) for f in rec["gem_family"])  # type: ignore[union-attr]
+        if existing_key is None:
+            meta_id = f"Metadata/Items/Gems/SupportGem{rec['slug_id']}"
+            out[rec_name] = GemMeta(
+                name=rec_name,
+                metadata_id=meta_id,
+                all_metadata_ids=(meta_id,),
+                is_support=True,
+                gem_class="Support Gems",
+                source_file=str(rec["source_file"]),
+                tier=None,
+                min_level=1,
+                req_level=rec_rlv,
+                reservation_spirit=rec_spirit,
+                additional_reservation_spirit=rec_spirit,
+                cost_multiplier_pct=rec_cm,
+                categories=rec_fam,
+                tags=rec_tags,
+                is_lineage=True,
+                support_req_str=int(rec_s),
+                support_req_dex=int(rec_d),
+                support_req_int=int(rec_i),
+            )
+            norm_to_key[nk] = rec_name
+        else:
+            prev = out[existing_key]
+            missing_reqs = (
+                prev.support_req_str == 0
+                and prev.support_req_dex == 0
+                and prev.support_req_int == 0
+                and (int(rec_s) > 0 or int(rec_d) > 0 or int(rec_i) > 0)
+            )
+            eff_tags = prev.tags if (prev.tags and "Lineage" in prev.tags) else rec_tags
+            out[existing_key] = replace(
+                prev,
+                req_level=prev.req_level if prev.req_level is not None else rec_rlv,
+                cost_multiplier_pct=prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else rec_cm,
+                reservation_spirit=prev.reservation_spirit if prev.reservation_spirit > 0 else rec_spirit,
+                additional_reservation_spirit=(
+                    prev.additional_reservation_spirit if prev.additional_reservation_spirit > 0 else rec_spirit
+                ),
+                categories=prev.categories or rec_fam,
+                tags=eff_tags,
+                is_lineage=True,
+                support_req_str=prev.support_req_str if not missing_reqs else int(rec_s),
+                support_req_dex=prev.support_req_dex if not missing_reqs else int(rec_d),
+                support_req_int=prev.support_req_int if not missing_reqs else int(rec_i),
+            )
     for sup_name, (req_st, exc_st, add_st) in _GGPK_SUPPORT_SKILL_TYPE_RULES.items():
         cur = out.get(sup_name)
         if cur is not None and cur.is_support:
@@ -2784,6 +3704,11 @@ def get_gem_meta(
     if meta is not None:
         if name in meta:
             return meta[name]
+        if meta is load_all_gem_meta(poe2db_dir):
+            canon = _norm_gem_index(poe2db_dir).get(_norm_key(name))
+            if canon is None:
+                raise KeyError(f"Unknown PoE2 1.0 gem: {name!r}")
+            return meta[canon]
         nk = _norm_key(name)
         for k, v in meta.items():
             if _norm_key(k) == nk:
@@ -3239,6 +4164,95 @@ def validate_skill_gem_slot_budget(
 # ---------------------------------------------------------------------------
 
 
+def is_support_compatible_with_host(
+    gm: GemMeta,
+    sm: GemMeta,
+    *,
+    base_host_types: frozenset[str] | None = None,
+    effective_host_types: frozenset[str] | set[str] | None = None,
+    meta_socketed_spells: Sequence[GemMeta] = (),
+    check_poe2db_compatibility: bool = True,
+) -> tuple[bool, str | None]:
+    """Shared GGPK + PoE2DB compatibility check for a single ``(host_gem, support_gem)`` pair.
+
+    Uses ``_norm_key`` (diacritic-folded lowercase) and honors GGPK unrestricted/special supports
+    (``Dialla's Desire``, ``Uruk's Smelting``, ``Breachlord's Rift``, ``Magnetic Remnants``) as well as
+    ``support_add_skill_types`` propagated via ``effective_host_types``.
+    """
+    if not sm.is_support:
+        return False, f"Skill {gm.name!r}: {sm.name!r} is not a Support Gem"
+    base_types = gm.lower_skill_types if base_host_types is None else base_host_types
+    eff_types = base_types if effective_host_types is None else effective_host_types
+
+    # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
+    # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
+    # `Breachlord's Rift` other.lua:3003-3005).
+    norm_sm = sm.norm_name
+    supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+    supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
+    base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_types)
+    if eff_types is base_types or len(eff_types) == len(base_types):
+        type_rule_ok = base_type_rule_ok
+        has_added_types = False
+    else:
+        type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=eff_types)
+        has_added_types = len(eff_types) > len(base_types)
+    supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
+    supports_breachlords_rift = norm_sm == "breachlord's rift" and (
+        type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
+    )
+    supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
+        type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
+    )
+    supports_meta_host = bool(
+        supports_leveled_skill
+        or supports_unrestricted_ggpk
+        or supports_breachlords_rift
+        or supports_magnetic_remnants
+        or supports_via_added_type
+        or (gm.supported_by and norm_sm in gm.supported_by)
+    )
+    if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
+        if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
+            return (
+                False,
+                (
+                    f"Skill {gm.name!r}: support {sm.name!r} cannot support Triggered skills "
+                    "(GGPK excludes SkillType.Triggered)"
+                ),
+            )
+        compat_with_meta_spell = bool(
+            any(
+                (sp.supported_by and norm_sm in sp.supported_by)
+                or (
+                    norm_sm == "breachlord's rift"
+                    and (
+                        _support_matches_host_skill_types(sp, sm) is True
+                        or (sp.supported_by and "brittle armour" in sp.supported_by)
+                    )
+                )
+                for sp in meta_socketed_spells
+            )
+        )
+        if check_poe2db_compatibility and gm.supported_by and not compat_with_meta_spell:
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
+        return True, None
+    if check_poe2db_compatibility:
+        if type_rule_ok is False and (not supports_meta_host or (has_added_types and base_type_rule_ok is not False)):
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules"
+        if gm.supported_by and not supports_meta_host:
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
+        if not gm.supported_by and type_rule_ok is None and not supports_meta_host:
+            return (
+                False,
+                (
+                    f"Skill {gm.name!r}: support {sm.name!r} compatibility cannot be verified "
+                    "(missing Supported By and GGPK type rules)"
+                ),
+            )
+    return True, None
+
+
 def validate_skill_bar_legality(
     skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
     *,
@@ -3353,7 +4367,7 @@ def validate_skill_bar_legality(
                     meta_socketed_spells.append(cand_sm)
 
         base_host_types: frozenset[str] = frozenset(t.strip().lower() for t in gm.skill_types)
-        effective_host_types: set[str] = set(base_host_types)
+        resolved_supports: list[GemMeta] = []
 
         for sn in entry.supports:
             try:
@@ -3428,75 +4442,48 @@ def validate_skill_bar_legality(
                 errors.append(
                     f"Skill {gm.name!r}: support {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
                 )
+            resolved_supports.append(sm)
 
-            # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
-            # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
-            # `Breachlord's Rift` other.lua:3003-3005).
-            # - Dialla's Desire requires a skill with levels (`Diallas_Desire.txt:12`).
-            # - Uruk's Smelting has unrestricted GGPK type rules (`sup_str.lua:8423-8425`, `Uruks_Smelting.txt:42`).
-            # - Breachlord's Rift requires a Skill that Hits (`Breachlords_Rift.txt:91-92`, `other.lua:3000`).
-            norm_sm = _norm_key(sm.name)
-            supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
-            supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
-            base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_host_types)
-            type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=effective_host_types)
-            has_added_types = len(effective_host_types) > len(base_host_types)
-            supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
-            supports_breachlords_rift = norm_sm == "breachlord's rift" and (
-                type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
-            )
-            supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
-                type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
-            )
-            supports_meta_host = bool(
-                supports_leveled_skill
-                or supports_unrestricted_ggpk
-                or supports_breachlords_rift
-                or supports_magnetic_remnants
-                or supports_via_added_type
-                or (gm.supported_by and norm_sm in gm.supported_by)
-            )
-            support_compat = True
-            if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
-                if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
-                    support_compat = False
-                    errors.append(
-                        f"Skill {gm.name!r}: support {sm.name!r} cannot support Triggered skills "
-                        "(GGPK excludes SkillType.Triggered)"
-                    )
-                else:
-                    compat_with_meta_spell = bool(
-                        any(
-                            (sp.supported_by and norm_sm in sp.supported_by)
-                            or (
-                                norm_sm == "breachlord's rift"
-                                and (
-                                    _support_matches_host_skill_types(sp, sm) is True
-                                    or (sp.supported_by and "brittle armour" in sp.supported_by)
-                                )
-                            )
-                            for sp in meta_socketed_spells
-                        )
-                    )
-                    if check_poe2db_compatibility and gm.supported_by and not compat_with_meta_spell:
-                        support_compat = False
-                        errors.append(
-                            f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
-                        )
-            elif check_poe2db_compatibility:
-                if type_rule_ok is False and (
-                    not gm.supported_by or (has_added_types and base_type_rule_ok is not False)
-                ):
-                    support_compat = False
-                    errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules")
-                elif gm.supported_by and not supports_meta_host:
-                    support_compat = False
-                    errors.append(
-                        f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
-                    )
+        # Fixed-point pre-pass over `support_add_skill_types` so support legality is strictly order-independent.
+        compat_indices: set[int] = set()
+        fixed_host_types: set[str] = set(base_host_types)
+        changed = True
+        while changed:
+            changed = False
+            for idx_s, sm in enumerate(resolved_supports):
+                if idx_s in compat_indices:
+                    continue
+                ok_s, _ = is_support_compatible_with_host(
+                    gm,
+                    sm,
+                    base_host_types=base_host_types,
+                    effective_host_types=fixed_host_types,
+                    meta_socketed_spells=meta_socketed_spells,
+                    check_poe2db_compatibility=check_poe2db_compatibility,
+                )
+                if ok_s:
+                    compat_indices.add(idx_s)
+                    if sm.support_add_skill_types:
+                        before = len(fixed_host_types)
+                        fixed_host_types.update(t.strip().lower() for t in sm.support_add_skill_types)
+                        if len(fixed_host_types) > before:
+                            changed = True
 
-            if support_compat and sm.support_add_skill_types:
-                effective_host_types.update(t.strip().lower() for t in sm.support_add_skill_types)
+        for idx_s, sm in enumerate(resolved_supports):
+            other_host_types: set[str] = set(base_host_types)
+            for j_idx in compat_indices:
+                if j_idx != idx_s and resolved_supports[j_idx].support_add_skill_types:
+                    other_host_types.update(t.strip().lower() for t in resolved_supports[j_idx].support_add_skill_types)
+            ok_s, err_s = is_support_compatible_with_host(
+                gm,
+                sm,
+                base_host_types=base_host_types,
+                effective_host_types=other_host_types,
+                meta_socketed_spells=meta_socketed_spells,
+                check_poe2db_compatibility=check_poe2db_compatibility,
+            )
+            if not ok_s and err_s:
+                errors.append(err_s)
 
             sup_specs.append(_V.SupportGemSpec(sm.name, is_lineage=sm.is_lineage))
             extra_spirit += sm.additional_reservation_spirit

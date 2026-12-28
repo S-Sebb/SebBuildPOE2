@@ -12,47 +12,11 @@ from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import mechanics as m
 from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
-from sebbuild_poe2.core import special_variants as sv
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_parser as tp
 from sebbuild_poe2.core import validators as v
-from sebbuild_poe2.invoker import items as inv_items
-from sebbuild_poe2.invoker import items_base as ib
-from sebbuild_poe2.invoker import sim_base as inv_sb
-from sebbuild_poe2.maa_sword import sim_base as maa_sb
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _nonzero_maa(nid: str) -> dict[str, float]:
-    st, _ = maa_sb.parse_passive_stats([nid], maa_sb.RAW_NODES)
-    return {k: val for k, val in st.items() if abs(val) > 1e-12}
-
-
-def test_maa_crashing_wave_and_conditional_notables_isolated():
-    # CRITICAL-3: Crashing Wave (34168) must never leak into unconditional inc_generic_dmg
-    cw = _nonzero_maa("34168")
-    assert cw == {"inc_dmg_crit_8s": 35.0}
-    assert "inc_generic_dmg" not in cw
-
-    # HIGH-3: Newly parsed MAA conditional/stat notables stay strictly separated from unconditional buckets
-    assert _nonzero_maa("30695") == {"inc_hit_vs_ailment": 33.0}  # Vile Wounds
-    assert _nonzero_maa("51213") == {"inc_hit_vs_ailment": 30.0, "ailment_dur_inc": 15.0}  # Wasting
-    assert _nonzero_maa("56453") == {"inc_atk_full_life": 40.0, "inc_atk_low_life": 60.0}  # Killer Instinct
-    assert _nonzero_maa("29306") == {"mom_pct": 8.0, "as_not_low_mana": 15.0}  # Chakra of Thought
-    assert _nonzero_maa("31172") == {
-        "falcon_technique": 1.0,
-        "falcon_as_rate": 1.0,
-        "falcon_as_step": 20.0,
-        "falcon_as_cap": 12.0,
-    }  # Falcon Technique
-    assert _nonzero_maa("4544") == {"int": 10.0, "attack_cost_eff_used_mflask_8s": 25.0}  # Distilled Power
-    assert _nonzero_maa("48974") == {"flask_mana_rec_inc": 40.0, "mreg_used_mflask_8s": 10.0}  # Altered Brain Chemistry
-
-    # Hit-recently evasion nodes map to ev_hit_recently (never static inc_evasion)
-    assert _nonzero_maa("56493") == {"inc_as": 6.0, "ev_hit_recently": 30.0}  # Agile Succession
-    assert _nonzero_maa("4716") == {"ev_hit_recently": 60.0, "ms_penalty_red": 5.0}  # Afterimage
-    assert _nonzero_maa("47895") == {"ev_hit_recently": 20.0}  # Evasion Rating on Hit Recently
 
 
 def test_tree_parser_conditionals_do_not_leak_unconditionally():
@@ -62,10 +26,6 @@ def test_tree_parser_conditionals_do_not_leak_unconditionally():
         pn = tp.parse_single_node(nid, nodes[nid], tp.INVOKER_DAGGER_PROFILE)
         assert "evasion_pct" not in pn.defence
         assert pn.conditionals["evasion_if_hit_enemy_recently"] == expected_ev
-        # Compatibility: invoker/sim_base still maps to ev_hit_recently without leaking evasion_pct
-        inv = inv_sb.NODE_STATS[nid]
-        assert "evasion_pct" not in inv
-        assert inv["ev_hit_recently"] == expected_ev
 
     # Waters of Life (51509)
     pn = tp.parse_single_node("51509", nodes["51509"], tp.INVOKER_DAGGER_PROFILE)
@@ -119,29 +79,21 @@ def test_tree_parser_conditionals_do_not_leak_unconditionally():
     assert "inc_life_leeched" not in pn.sustain
     assert pn.conditionals["inc_life_leeched_if_life_flask_recent"] == 30.0
 
-    # Investing Energies (35369) & Ether Flow (16256) — isolated in tree_parser, 50% credit preserved in invoker/sim_base
+    # Investing Energies (35369) & Ether Flow (16256) — isolated in tree_parser
     pn_ie = tp.parse_single_node("35369", nodes["35369"], tp.INVOKER_DAGGER_PROFILE)
     assert "mana_regen_pct" not in pn_ie.sustain
     assert pn_ie.conditionals["mana_regen_pct_while_stationary"] == 35.0
-    assert inv_sb.NODE_STATS["35369"]["mana_regen_pct"] == pytest.approx(17.5)
 
     pn_ef = tp.parse_single_node("16256", nodes["16256"], tp.INVOKER_DAGGER_PROFILE)
     assert "mana_regen_pct" not in pn_ef.sustain
     assert pn_ef.conditionals["mana_regen_pct_while_moving"] == 50.0
     assert "reduced_mana_regeneration_rate" not in pn_ef.downsides
     assert pn_ef.downsides["reduced_mana_regeneration_rate_while_stationary"] == 25.0
-    assert inv_sb.NODE_STATS["16256"]["mana_regen_pct"] == pytest.approx(12.5)
-
-    # Mana Regeneration (1459/17282/47252) & Refocus (26447) preserve 50% stationary credit in invoker/sim_base
-    for nid in ("1459", "17282", "47252"):
-        assert inv_sb.NODE_STATS[nid]["mana_regen_pct"] == pytest.approx(8.0)
-    assert inv_sb.NODE_STATS["26447"]["mana_regen_pct"] == pytest.approx(30.0)
 
     # Altered Brain Chemistry (48974) routes 10% 8s mana recovery rate to mreg_used_mflask_8s
     pn_abc = tp.parse_single_node("48974", nodes["48974"], tp.INVOKER_DAGGER_PROFILE)
     assert pn_abc.sustain["flask_mana_rec_inc"] == 40.0
     assert pn_abc.sustain["mreg_used_mflask_8s"] == 10.0
-    assert inv_sb.NODE_STATS["48974"] == {"flask_mana_rec_inc": 40.0, "mreg_used_mflask_8s": 10.0}
 
     # Shredding Force (5284) with 1.0.0c "up to 50%" wording parses without crashing
     sf_100c = {
@@ -306,35 +258,6 @@ def test_respec_counts_asc_and_ws_without_double_counting():
     assert rep_ws_union.combined_changed_nodes_count == 12
 
 
-def test_special_variants_fidelio_and_sorrowshroud_native_explicits():
-    fidelio = inv_items.make_fidelio()
-    st_f = sv.inspect_item_special_state(fidelio)
-    assert not st_f.is_corrupted
-    assert st_f.corrupted_enchants == ()
-
-    sorrow = inv_items.make_sorrowshroud("late")
-    st_s = sv.inspect_item_special_state(sorrow)
-    assert not st_s.is_corrupted
-    assert st_s.corrupted_enchants == ()
-
-    # A genuine out-of-native-range corrupted enchant (15-25% EV/ES) is still detected
-    fidelio_ench = dataclasses.replace(
-        fidelio,
-        unique_lines=[*fidelio.unique_lines, "20% increased Evasion and Energy Shield", "Corrupted"],
-    )
-    st_fe = sv.inspect_item_special_state(fidelio_ench)
-    assert st_fe.is_corrupted
-    assert st_fe.corrupted_enchants == ("20% increased Evasion and Energy Shield",)
-
-    # Sanctified tag does NOT bypass native range checks (Sanctification is Rare-only)
-    fidelio_sanc = dataclasses.replace(
-        fidelio,
-        unique_lines=[*fidelio.unique_lines, "20% increased Evasion and Energy Shield", "Sanctified"],
-    )
-    st_fs = sv.inspect_item_special_state(fidelio_sanc)
-    assert st_fs.corrupted_enchants == ("20% increased Evasion and Energy Shield",)
-
-
 def test_unique_roll_ranges_populated():
     for name in (
         "Lavianga's Spirits",
@@ -354,33 +277,6 @@ def test_unique_roll_ranges_populated():
     assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 80.0}, "early") == []
     assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 75.0}, "early") == []
     assert rp.validate_named_unique("Lavianga's Spirits", {"reduced_amount_recovered": 70.0}, "early") != []
-
-
-def test_ci_loadout_and_asymmetric_dw():
-    for tier in ("early", "mid", "late", "chase"):
-        for gprof in ib.VALID_GEAR_SUFFIX_PROFILES:
-            for am in ("amber", "solar", "hinekora"):
-                its = ib.build_dagger_loadout(tier, gear_suffix_profile=gprof, amulet_mode=am, is_ci=True)
-                for it in its:
-                    assert it.base_name != "Amethyst Ring"
-                    for aff in it.affixes:
-                        low = aff.text.lower()
-                        assert "maximum life" not in low, f"{tier}/{gprof}/{am} {it.slot}: {aff.text}"
-                        assert "chaos resistance" not in low, f"{tier}/{gprof}/{am} {it.slot}: {aff.text}"
-                    for aug in it.augments:
-                        assert "Body Rune" not in aug
-
-    its_asym = ib.build_dagger_loadout("late", weapon_base="Hexed Blade", oh_weapon_base="Spectral Kris")
-    agg = ib.aggregate_dagger_loadout(its_asym)
-    assert agg["weapon_base"] == "Hexed Blade"
-    assert agg["oh_weapon_base"] == "Spectral Kris"
-    assert agg["mh_local"] != agg["oh_local"]
-
-    # Unknown or non-dagger oh_weapon_base raises ValueError instead of falling back to Honed Dagger
-    with pytest.raises(ValueError, match="Unknown dagger base"):
-        ib.build_dagger_loadout("late", oh_weapon_base="Nonexistent Blade")
-    with pytest.raises(ValueError, match="Unknown dagger base"):
-        ib.build_dagger_loadout("late", oh_weapon_base="Assassin Garb")
 
 
 def test_export_helpers_parses_under_python_311():
@@ -482,7 +378,6 @@ def test_tree_parser_interaction_audit_16_passive_leak_fixes():
     assert ftf.name == "Fuel the Fight"
     assert ftf.sustain["inc_mana_leeched"] == 30.0
     assert ftf.sustain["mana_leech_speed_pct"] == 10.0
-    assert inv_sb.NODE_STATS["14383"]["inc_mana_leeched"] == 30.0
 
     # 9. Conditional life_regen_pct leaks: In the Thick of It (35028), Desperate Times (56616), Heart Tissue (35966)
     for pmap in (inv_map, maa_map):
@@ -510,7 +405,6 @@ def test_tree_parser_interaction_audit_16_passive_leak_fixes():
         assert "reduced_accuracy_rating" not in ff.downsides
         assert ff.downsides["reduced_accuracy_rating_while_surrounded"] == 30.0
         assert ff.offence["inc_atk_while_surrounded"] == 100.0
-    assert "inc_acc" not in _nonzero_maa("59208")
 
     # 11. Karui Artefacts (49874): life-cost added Phys must NOT leak into unconditional inc_phys (keep life_flat: 200.0)
     for pmap in (inv_map, maa_map):
@@ -519,7 +413,6 @@ def test_tree_parser_interaction_audit_16_passive_leak_fixes():
         assert "inc_phys" not in ka.offence and "inc_phys" not in ka.flat_stats
         assert ka.offence["added_phys_pct_of_life_cost"] == 15.0
         assert ka.defence["life_flat"] == 200.0
-    assert _nonzero_maa("49874") == {"flat_life": 200.0}
 
     # 12. Generic Skill Effect Duration consistency (Forthcoming 55568, Reduced Duration 14127/44690, Multitasking 8810)
     for pmap in (inv_map, maa_map):

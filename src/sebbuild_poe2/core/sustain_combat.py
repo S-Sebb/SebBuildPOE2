@@ -881,9 +881,15 @@ class AilmentTracker:
                 else:
                     partial.append((st, ex, q))
                     if cut_lo < st < cut_hi:
-                        cuts = [t_start, t_end, st] if cuts is None else cuts + [st]
+                        if cuts is None:
+                            cuts = [t_start, t_end, st]
+                        else:
+                            cuts.append(st)
                     if cut_lo < ex < cut_hi:
-                        cuts = [t_start, t_end, ex] if cuts is None else cuts + [ex]
+                        if cuts is None:
+                            cuts = [t_start, t_end, ex]
+                        else:
+                            cuts.append(ex)
         if not partial:
             return dt * (1.0 - base_q)
         if cuts is None:
@@ -943,12 +949,17 @@ class AilmentTracker:
 
     def active_bleed_dps(self, now_t: float) -> float:
         """Expected active highest-stack Bleeding DPS at `now_t` (bypasses Energy Shield per `Keywords.txt`)."""
-        if not self.bleed_events:
+        ev_b = self.bleed_events
+        if not ev_b:
             return 0.0
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-        active = [(q, dps) for ex, q, dps in self.bleed_events if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9]
-        if not active:
+        active = [(q, dps) for ex, q, dps in ev_b if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9]
+        n = len(active)
+        if n == 0:
             return 0.0
+        if n == 1:
+            q, dps = active[0]
+            return (1.0 - q) * dps
         active.sort(key=lambda x: -x[1])
         # Exact expected maximum of independent Bernoulli bleed stacks
         exp_dps = 0.0
@@ -1282,14 +1293,23 @@ class AilmentTracker:
         echoing_thunder = self._integrate_queue(self.player_shock_rec_events, 4.0, t_start, t_end)
         echoing_flames = self._integrate_queue(self.player_ignite_rec_events, 4.0, t_start, t_end)
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-        bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
-        bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
+        if self.bleed_events:
+            bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
+            bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
+            prob_queues: list[tuple[Sequence[tuple[float, float]], float]] = [
+                (self.shock_events, 8.0),
+                (self.ignite_events, 5.0),
+                (bleed_q, bleed_dur),
+            ]
+        else:
+            bleed_u = 0.0
+            prob_queues = [(self.shock_events, 8.0), (self.ignite_events, 5.0)]
 
         # True joint probability union `∫ 1 - q_chill * q_cg * q_freeze * q_shock * q_ignite * q_bleed dt`
         certain_ail_wins = [*self.chill_windows, *self.chilled_ground_windows, *self.freeze_windows]
         vile_wounds = self._integrate_joint_union(
             certain_ail_wins,
-            [(self.shock_events, 8.0), (self.ignite_events, 5.0), (bleed_q, bleed_dur)],
+            prob_queues,
             t_start,
             t_end,
         )
@@ -1441,6 +1461,9 @@ def advance_mana_leech(
         expiry, rate = max(active, key=lambda x: x[1])
         until = min(expiry, end, flask_end if flask_end > now else end)
         total = rate + regen + (flask_rate if flask_end > now else 0.0)
+        if total <= 0.0:
+            now = until
+            continue
         duration = min(until - now, missing / total)
         gain += duration * rate
         missing -= duration * total
@@ -1473,6 +1496,7 @@ class LeechSustainLedger:
         drain_s: float = 0.0,
         leech_pct: float = 0.0,
         leech_amount_mult: float = 1.0,
+        leech_rate_mult: float = 1.0,
         instant_leech_frac: float = 0.0,
         monster_level: int = 82,
         vaal_pact: bool = False,
@@ -1498,8 +1522,16 @@ class LeechSustainLedger:
 
         self.leech_pct = max(0.0, float(leech_pct))
         self.leech_amount_mult = max(0.0, float(leech_amount_mult))
+        self.leech_rate_mult = max(0.01, float(leech_rate_mult))
         self.instant_leech_frac = max(0.0, min(1.0, float(instant_leech_frac)))
         self.monster_level = int(monster_level)
+        self._leech_res_mod = max(1.0 - mech.monster_leech_resistance(self.monster_level), 0.0)
+        self._regen_per_s = max(
+            0.0,
+            (self.flat_regen_s + self.pool_max * (self.pct_regen_per_s / 100.0))
+            * self.regen_rate_mult
+            * self.recovery_rate_mult,
+        )
         self.vaal_pact = bool(vaal_pact)
         self.recoup_duration_s = max(0.1, float(recoup_duration_s))
 
@@ -1540,9 +1572,7 @@ class LeechSustainLedger:
         min_pool = self.min_pool
         drain_s = self.drain_s
         vaal_pact = self.vaal_pact
-        base_combined = self.flat_regen_s + pool_max * (self.pct_regen_per_s / 100.0)
-        reg_s = base_combined * self.regen_rate_mult * self.recovery_rate_mult
-        reg_s = max(reg_s, 0.0)
+        reg_s = self._regen_per_s
         flk_s = self.flask_rate_s
         leeches = self._active_leeches
         recoups = self._active_recoups
@@ -1562,7 +1592,7 @@ class LeechSustainLedger:
                 self.total_regen_effective += reg_s * t_fill
                 self.total_flask_effective += flk_s * t_fill
                 cur = pool_max
-                rem_after = seg - t_fill if t_fill > 1e-12 else 0.0
+                rem_after = seg - t_fill
                 if rem_after > 1e-12:
                     self.total_spent += drain_s * rem_after
                     if inflow_s > 1e-12:
@@ -1658,7 +1688,9 @@ class LeechSustainLedger:
                 cur = pool_max
                 if not vaal_pact:
                     leeches.clear()
-                t_p += t_fill if t_fill > 1e-12 else seg
+                # Advance by t_fill (even when t_fill <= 1e-12) so the remaining segment
+                # rem_after = seg - t_fill runs at cur = pool_max on the next iteration instead of jumping over it.
+                t_p += t_fill
                 continue
 
             # Case 2: Continuous drain exhausts pool (`cur -> 0`) mid-segment or while already at `0`!
@@ -1744,13 +1776,12 @@ class LeechSustainLedger:
         """
         self.advance_to(t)
         lp = self.leech_pct if leech_pct_override is None else float(leech_pct_override)
-        raw_leech = mech.leech_hit_amount(
-            total_hit=total_hit,
-            eligible_hit=eligible_hit,
-            leech_pct=lp,
-            amount_mult=self.leech_amount_mult,
-            monster_level=self.monster_level,
-        )
+        if total_hit <= 0.0 or eligible_hit <= 0.0 or lp <= 0.0:
+            raw_leech = 0.0
+        else:
+            share = min(1.0, eligible_hit / total_hit)
+            leechable = min(mech.LEECH_HIT_DAMAGE_CAP, total_hit) * share
+            raw_leech = leechable * lp * self.leech_amount_mult * self._leech_res_mod
 
         # Flat Life/Mana on Hit (instant, never scaled by recovery_rate_mult)
         if on_hit_flat > 0.0 and self.cur < self.pool_max - 1e-9:
@@ -1775,10 +1806,18 @@ class LeechSustainLedger:
                 if not self.vaal_pact:
                     self._active_leeches.clear()
 
-        # Over-time Leech (remaining fraction scaled by recovery_rate_mult; 1.0s base duration)
-        rem_rate = raw_leech * (1.0 - self.instant_leech_frac) * self.recovery_rate_mult
+        # Over-time Leech (remaining fraction scaled by recovery_rate_mult; duration = 1.0 / max(0.01, leech_rate_mult))
+        rem_amt = raw_leech * (1.0 - self.instant_leech_frac) * self.recovery_rate_mult
+        duration = 1.0 / max(0.01, self.leech_rate_mult)
+        rem_rate = rem_amt / duration
         if rem_rate > 0.0 and (self.cur < self.pool_max - 1e-9 or self.vaal_pact):
-            self._active_leeches.append((t + 1.0, rem_rate))
+            ex = t + duration
+            leeches = self._active_leeches
+            if leeches and leeches[-1][0] == ex:
+                if rem_rate > leeches[-1][1]:
+                    leeches[-1] = (ex, rem_rate)
+            else:
+                leeches.append((ex, rem_rate))
         return inst_applied, rem_rate
 
     def on_damage_taken_recoup(self, t: float, damage_taken: float, recoup_frac: float) -> float:
@@ -2094,6 +2133,16 @@ def sim_glory_uptime(
     rem = max(0.0, fight_dur_s - (charge_t + cast_t))
     if rem <= 0.0:
         return GloryUptimeResult("war_banner", 0.0, period, charge_t, active_dur, 0.0, tot_glory_s)
+    if period <= 0.0:
+        return GloryUptimeResult(
+            mode="war_banner",
+            uptime=1.0 if active_dur > 0.0 else 0.0,
+            cycle_period_s=0.0,
+            charge_time_s=charge_t,
+            active_duration_s=active_dur,
+            expected_glory_retained=0.0,
+            effective_glory_per_s=tot_glory_s,
+        )
     n_full = int(rem // period)
     tail = rem - n_full * period
     active_time = n_full * active_dur + min(active_dur, tail)
@@ -2203,6 +2252,7 @@ def compute_defense_summary(
     monster_level: int = 82,
     monster_profile: mech.MonsterProfileName = "pinnacle",
     include_boss_ele_pen: bool = False,
+    resistance_penalty_override: int | None = None,
 ) -> DefenseSummary:
     """Compute PoE2 1.0 Max Hits, EHP, Evade, Deflect & Resistances via `core.mechanics`.
 
@@ -2215,7 +2265,7 @@ def compute_defense_summary(
       `shifted_max_hit`, while `armour_applies_to_ele_pct` evaluates Armour pre-resistance on each routed Ele hit!
     * `chaos_inoculation=True` enforces `effective_life = 1.0` and `chaos_max_hit = math.inf`.
     """
-    _, rewards = campaign_ledger(level, choices=campaign_choices, boons=boons)
+    rewards = mech.resolve_campaign_rewards(choices=campaign_choices, boons=boons)
     monster = mech.monster_stats(level=monster_level, profile=monster_profile)
 
     eff_ev = max(0.0, float(evasion)) * (PROTECT_ME_FROM_HARM_EV_MULT if protect_me_from_harm else 1.0)
@@ -2227,10 +2277,17 @@ def compute_defense_summary(
     tot_es_start = float(faster_es_recharge_start_pct) + float(rewards.faster_es_recharge_start_pct)
     defl_rating = float(flat_deflection) + eff_ev * (tot_defl_pct / 100.0)
 
-    # Resistances: raw + campaign net_res_pct (zero Expedition Boons -> -45% Ele Res with 3 Res Tattoos!)
-    net_fire = min(float(max_fire_res_pct), float(raw_fire_res_pct) + rewards.net_res_pct["fire"])
-    net_cold = min(float(max_cold_res_pct), float(raw_cold_res_pct) + rewards.net_res_pct["cold"])
-    net_light = min(float(max_light_res_pct), float(raw_light_res_pct) + rewards.net_res_pct["lightning"])
+    # Resistances: raw + campaign net_res_pct (optional per-act penalty override for campaign Acts 1-6)
+    res_pen_delta = (
+        int(resistance_penalty_override) - int(rewards.ele_res_penalty_pct)
+        if resistance_penalty_override is not None
+        else 0
+    )
+    net_fire = min(float(max_fire_res_pct), float(raw_fire_res_pct) + rewards.net_res_pct["fire"] + res_pen_delta)
+    net_cold = min(float(max_cold_res_pct), float(raw_cold_res_pct) + rewards.net_res_pct["cold"] + res_pen_delta)
+    net_light = min(
+        float(max_light_res_pct), float(raw_light_res_pct) + rewards.net_res_pct["lightning"] + res_pen_delta
+    )
     net_chaos = min(float(max_chaos_res_pct), float(raw_chaos_res_pct) + rewards.net_res_pct["chaos"])
 
     eff_life = 1.0 if chaos_inoculation else max(1.0, float(life))
@@ -2377,33 +2434,48 @@ def compute_spirit_ledger(
     global_inc_res_eff_pct: float = 0.0,
     less_spirit_pct: float = 0.0,
     inc_spirit_pct: float = 0.0,
+    has_no_spirit: bool = False,
+    less_spirit_res_eff_pct: float = 0.0,
 ) -> SpiritLedger:
     """Compute exact Spirit capacity & reservations (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
 
+    * When `has_no_spirit=True` (e.g. `Embrace the Night` `14793`: "You have no Spirit"):
+        - Total Spirit capacity is forced to `0` (`total_capacity = 0`).
     * When `lead_me_through_grace=True` (`CannotGainSpiritFromEquipment`):
         - Flat Spirit from ALL item slots — BOTH regular equipment AND socketed jewel items — is stripped (`0`),
         - Passive-area Spirit (from `Against the Darkness` / `Time-Lost` added onto passive nodes) IS KEPT,
         - Body Armour grants `floor(body_local_evasion / 20) + floor(body_local_es / 8)` Spirit (`tree-1.0.0.json:8143`).
     * `less_spirit_pct` (e.g. `Flesh Crucible` `less Spirit`) scales final Spirit capacity via `floor(raw * mult)`.
+    * `less_spirit_res_eff_pct` (e.g. `Lord of the Wilds` 50% less Spirit Reservation Efficiency) scales `more_eff`.
     """
-    if lead_me_through_grace:
+    if has_no_spirit:
         stripped = math.floor(max(0.0, equipment_flat_spirit) + max(0.0, jewel_item_flat_spirit))
         eq_eff = 0
         jwl_eff = 0
-        grace_sp = math.floor(max(0.0, body_local_evasion) / 20.0) + math.floor(max(0.0, body_local_es) / 8.0)
-    else:
-        stripped = 0
-        eq_eff = math.floor(max(0.0, equipment_flat_spirit))
-        jwl_eff = math.floor(max(0.0, jewel_item_flat_spirit))
         grace_sp = 0
+        area_sp = 0
+        less_mult = 0.0
+        total_cap = 0
+    else:
+        if lead_me_through_grace:
+            stripped = math.floor(max(0.0, equipment_flat_spirit) + max(0.0, jewel_item_flat_spirit))
+            eq_eff = 0
+            jwl_eff = 0
+            grace_sp = math.floor(max(0.0, body_local_evasion) / 20.0) + math.floor(max(0.0, body_local_es) / 8.0)
+        else:
+            stripped = 0
+            eq_eff = math.floor(max(0.0, equipment_flat_spirit))
+            jwl_eff = math.floor(max(0.0, jewel_item_flat_spirit))
+            grace_sp = 0
 
-    area_sp = math.floor(max(0.0, passive_area_spirit))
-    raw_cap = int(campaign_spirit) + eq_eff + jwl_eff + area_sp + grace_sp
-    less_mult = max(0.0, 1.0 - float(less_spirit_pct) / 100.0)
-    inc_mult = max(0.0, 1.0 + float(inc_spirit_pct) / 100.0)
-    # Round to 9 dp before flooring so IEEE-754 artefacts like `100 * (1 - 0.34) = 65.99999999999999` floor to 66!
-    total_cap = max(0, math.floor(round(raw_cap * inc_mult * less_mult, 9)))
+        area_sp = math.floor(max(0.0, passive_area_spirit))
+        raw_cap = int(campaign_spirit) + eq_eff + jwl_eff + area_sp + grace_sp
+        less_mult = max(0.0, 1.0 - float(less_spirit_pct) / 100.0)
+        inc_mult = max(0.0, 1.0 + float(inc_spirit_pct) / 100.0)
+        # Round to 9 dp before flooring so IEEE-754 artefacts like `100 * (1 - 0.34) = 65.99999999999999` floor to 66!
+        total_cap = max(0, math.floor(round(raw_cap * inc_mult * less_mult, 9)))
 
+    res_eff_more_mult = max(0.01, 1.0 - float(less_spirit_res_eff_pct) / 100.0)
     res_map: dict[str, int] = {}
     tot_res = 0
     for sk in skills:
@@ -2416,7 +2488,7 @@ def compute_spirit_ledger(
             inc_res=sk.inc_res,
             more_res=sk.more_res,
             inc_eff=sk.inc_eff + global_inc_res_eff_pct,
-            more_eff=sk.more_eff,
+            more_eff=sk.more_eff * res_eff_more_mult,
         )
         res_map[sk.name] = cost
         tot_res += cost

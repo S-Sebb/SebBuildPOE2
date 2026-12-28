@@ -7,7 +7,6 @@ import math
 
 import pytest
 
-from sebbuild_poe2 import cli
 from sebbuild_poe2.core import fun_comfort as fc
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as m
@@ -169,20 +168,6 @@ def test_early_standard_rare_jewel_max_two_mods() -> None:
     errs_early = rp.validate_jewel_roll_realism(three_mod, "early")
     assert any("3 desired mods exceeds early max 2" in e for e in errs_early)
     assert rp.validate_jewel_roll_realism(three_mod, "mid") == []
-
-
-def test_cli_optimize_maa_write_notes_always_writes(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """sebbuild optimize maa --write invokes maa_opt.main() and prints a clear note instead of silently ignoring --write."""
-    from sebbuild_poe2.maa_sword import optimizer as maa_opt
-
-    calls: list[str] = []
-    monkeypatch.setattr(maa_opt, "main", lambda: calls.append("maa"))
-    assert cli.main(["optimize", "maa", "--write"]) == 0
-    assert calls == ["maa"]
-    err = capsys.readouterr().err
-    assert "always writes" in err and "maa_sword_results.json" in err
 
 
 def _base_metrics(boss_dps: float = 100.0, clear_dps: float = 100.0, **kwargs: object) -> fc.FunComfortMetrics:

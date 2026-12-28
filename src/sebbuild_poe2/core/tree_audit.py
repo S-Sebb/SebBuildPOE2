@@ -17,7 +17,7 @@ Strict anti-inflation guarantees:
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -189,6 +189,32 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "gain_ele_as_cold": 2.0,
     "gain_ele_as_fire": 2.0,
     "gain_ele_as_lightning": 2.0,
+    "gain_ele_as_chaos": 2.2,
+    "extra_phys_cold_vs_shocked": 1.4,
+    "extra_phys_fire_vs_heavy_stun": 1.4,
+    "extra_phys_light_vs_chilled": 1.4,
+    "added_phys_pct_of_life_cost": 1.5,
+    "added_fire_equal_to_ratio": 1.2,
+    "added_cold_equal_to_ratio": 1.2,
+    "added_light_equal_to_ratio": 1.2,
+    "added_dmg_equal_to_ratio": 1.2,
+    "ailment_mag_vs_marked": 0.70,
+    "archon_crit_multi": 0.90,
+    "archon_effect_inc": 0.90,
+    "ele_archon_trigger": 12.0,
+    "blighted_blade_wither": 12.0,
+    "wither_mag_inc": 0.80,
+    "wither_on_hit_chance": 0.65,
+    "wither_presence": 12.0,
+    "chaos_dot_per_capped_chaos_res": 1.2,
+    "enemy_blood_fever_cb_pct": 0.75,
+    "enemy_concentration_break_pct": 0.35,
+    "inc_decay": 0.80,
+    "proj_ailment_chance_inc": 0.55,
+    "proj_stun_buildup_inc": 0.45,
+    "rage_fill_chance_on_hit": 0.90,
+    "sand_disk_wind_blade": 0.80,
+    "trap_skill_level_bonus": 16.0,
     "flat_atk_phys_min": 0.40,
     "flat_atk_phys_max": 0.40,
     "flat_atk_fire_min": 0.40,
@@ -395,6 +421,7 @@ _CLEAR_KEY_WEIGHT: dict[str, float] = {
     "flask_charges_on_kill": 0.30,
     "flask_charges_on_kill_high_alert": 0.25,
     "mana_on_kill": 2.5,
+    "mana_on_kill_pct": 8.0,
     "es_on_kill": 2.5,
     "rage_on_kill": 2.0,
     "charge_on_kill": 1.8,
@@ -404,6 +431,24 @@ _CLEAR_KEY_WEIGHT: dict[str, float] = {
     "opening_blow_dmg": 0.65,
     "strike_splash": 18.0,
     "shock_prolif_chance": 0.45,
+    "dagger_proj_double_chance": 0.85,
+    "inc_proj": 0.80,
+    "inc_proj_melee_rec": 0.75,
+    "necrolyte_decay_spread": 10.0,
+    "proj_add_chance": 0.85,
+    "proj_add_moving_chance": 0.65,
+    "proj_cdb_close_2m": 0.85,
+    "proj_cdb_far_6m": 0.85,
+    "proj_chain_terrain_chance": 0.65,
+    "proj_dmg_close_2m": 0.70,
+    "proj_dmg_far_6m": 0.70,
+    "proj_dmg_per_pierce": 0.75,
+    "proj_dmg_vs_heavy_stunned": 0.55,
+    "proj_fork_chance": 0.75,
+    "proj_fork_extra_chance": 0.75,
+    "proj_pierce_broken_armour": 10.0,
+    "proj_pierce_chance": 0.65,
+    "proj_pierce_close_3m": 0.55,
 }
 
 _DEFENCE_KEY_WEIGHT: dict[str, float] = {
@@ -415,9 +460,55 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "es_flat": 0.35,
     "armour_pct": 0.75,
     "armour_flat": 0.06,
+    "body_armour_pct": 0.45,
+    "body_armour_more_pct": 0.70,
+    "body_ev_pct": 0.45,
+    "body_ev_more_pct": 0.70,
+    "body_es_pct": 0.55,
+    "body_es_more_pct": 0.85,
+    "helm_armour_pct": 0.30,
+    "helm_ev_pct": 0.30,
+    "helm_es_pct": 0.40,
+    "gloves_armour_pct": 0.25,
+    "gloves_ev_pct": 0.25,
+    "gloves_es_pct": 0.30,
+    "boots_armour_pct": 0.25,
+    "boots_armour_more_pct": 0.40,
+    "boots_ev_pct": 0.25,
+    "boots_es_pct": 0.30,
+    "shield_armour_pct": 0.40,
+    "shield_ev_pct": 0.40,
+    "shield_es_pct": 0.45,
+    "focus_es_pct": 0.45,
+    "armour_pct_per_rage": 6.0,
+    "evasion_pct_per_rage": 6.0,
+    "evasion_pct_per_10_int": 3.5,
+    "life_to_es_conv_pct": 1.4,
     "ev_to_deflect": 1.1,
+    "armour_to_deflect": 1.1,
     "deflect_dr_inc": 1.5,
+    "deflect_prevent_pct": 1.5,
+    "deflect_crit_prevent_pct": 1.2,
     "deflect_rating_inc": 0.70,
+    "ev_as_extra_armour": 0.90,
+    "evasion_to_ele_dr_pct": 0.90,
+    "es_added_to_armour_pdr_pct": 0.75,
+    "armour_per_boots_es": 12.0,
+    "es_per_helm_armour": 12.0,
+    "es_per_max_life": 12.0,
+    "body_es_to_max_life_pct": 0.85,
+    "armour_per_connected_notable": 1.5,
+    "armour_if_hit_recently": 0.35,
+    "armour_if_not_hit_recently": 0.35,
+    "armour_break_taken_red": 0.35,
+    "freeze_on_you_red": 0.35,
+    "runic_ward_per_body_ar_ev": 10.0,
+    "runic_ward_per_body_es": 10.0,
+    "wither_enemy_dmg_red": 1.2,
+    "archon_ailment_immune": 10.0,
+    "archon_all_res": 1.0,
+    "archon_es_start": 0.50,
+    "mana_flask_guard_pct": 0.45,
     "armour_to_ele": 0.95,
     "armour_to_fire": 0.60,
     "armour_to_cold": 0.60,
@@ -437,6 +528,7 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "max_light_res": 12.0,
     "max_chaos_res": 12.0,
     "mom_pct": 0.85,
+    "fortified_flask_mom_pct": 0.45,
     "spectral_ward": 25.0,
     "subterfuge_mask": 25.0,
     "iron_reflexes": 18.0,
@@ -537,6 +629,7 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "inc_life_regen_rate": 0.70,
     "inc_life_recovery_rate": 1.2,
     "mana_recovery_inc": 0.75,
+    "mana_recover_pct_on_power_charge_consume": 1.5,
     "es_recovery_inc": 0.75,
     "inc_life_leeched": 0.85,
     "more_life_leeched_pct": 1.1,
@@ -575,10 +668,22 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "arcane_surge_on_crit_chance": 1.2,
     "spirit_flat": 1.2,
     "inc_spirit": 2.5,
+    "spirit_pct": 2.5,
+    "spirit_per_body_es": 14.0,
+    "spirit_per_body_ev": 14.0,
+    "spirit_per_empty_charm": 0.90,
+    "spirit_per_max_life": 14.0,
     "spirit_res_eff": 1.4,
     "herald_res_eff": 0.90,
     "mana_flat": 0.15,
     "mana_pct": 0.70,
+    "mana_per_max_life": 10.0,
+    "life_leech_speed_pct": 0.55,
+    "mana_leech_speed_pct": 0.45,
+    "shade_dmg_recoup_life": 0.50,
+    "life_regen_pct_while_surrounded": 4.5,
+    "life_regen_pct_while_low_life": 4.0,
+    "life_regen_pct_if_hit_recently": 5.0,
 }
 
 _UTILITY_KEY_WEIGHT: dict[str, float] = {
@@ -658,9 +763,12 @@ _ATTR_KEY_WEIGHT: dict[str, float] = {
 }
 
 _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
+    "fortified_flask_mom_pct": 0.45,
     "evasion_if_es_recharge_2s": 0.25,
     "evasion_if_hit_recently": 0.30,
     "evasion_if_not_hit_recently": 0.30,
+    "ev_not_been_hit_rec": 0.30,
+    "armour_not_been_hit_rec": 0.30,
     "evasion_if_dodge_rolled_recently": 0.25,
     "evasion_while_sprinting": 0.10,
     "evasion_while_surrounded": 0.25,
@@ -684,10 +792,16 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "max_cold_res_while_chilled": 2.5,
     "max_light_res_while_shocked": 2.5,
     "max_ele_res_if_hit_recently": 4.0,
+    "banner_all_ele_res": 0.45,
+    "banner_res": 0.25,
     "max_fire_res_if_supports": 6.0,
     "max_cold_res_if_supports": 6.0,
     "max_light_res_if_supports": 6.0,
     "max_chaos_res_if_supports": 6.0,
+    "max_fire_res_per_supports": 6.0,
+    "max_cold_res_per_supports": 6.0,
+    "max_light_res_per_supports": 6.0,
+    "max_chaos_res_per_supports": 6.0,
     "ar_ev_low_life_pct": 0.20,
     "evasion_low_life_pct": 0.20,
     "armour_low_life_pct": 0.20,
@@ -718,15 +832,29 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "stun_threshold_if_stunned_recently": 0.25,
     "stun_threshold_if_not_stunned_recently": 0.30,
     "phys_prevented_es_recoup_per_power": 0.45,
+    "global_defences_channelling_pct": 0.45,
 }
 
 _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "acc_pct_if_life_flask_recent": 0.25,
     "acc_while_moving": 0.30,
+    "as_if_flask_recent": 0.85,
     "as_per_enemy_within_2m": 1.4,
+    "inc_as_while_surrounded": 0.80,
     "hits_cannot_be_evaded_vs_heavy_stunned": 6.0,
     "crit_multi_while_readied": 0.55,
+    "crit_multi_no_recent_crit": 0.45,
+    "crit_multi_enemy_exited_presence_recently": 0.40,
+    "crit_multi_vs_bleeding": 0.45,
+    "as_if_hit_recently": 0.65,
+    "stun_buildup_close_range_inc": 0.30,
     "crit_dmg_vs_broken_armour": 0.65,
+    "opening_blow_crit_multi": 0.55,
+    "inc_crit_dmg_power_charge_recent": 0.55,
+    "inc_ele_atk_flask_recent": 0.35,
+    "inc_melee_vs_heavy_stunned": 0.35,
+    "pen_ele_per_glory_skill_6s": 0.65,
+    "max_rage_if_glory_skill_20s": 1.2,
     "extra_phys_while_readied": 1.2,
     "extra_fire_consumed_frenzy": 1.0,
     "extra_cold_consumed_frenzy": 1.0,
@@ -765,7 +893,12 @@ _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
 }
 
 _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
+    "celestial_concoction": 28.0,
+    "mreg_shocked_recently": 0.45,
     "mana_regen_while_shocked": 0.15,
+    "life_recover_pct_on_warcry": 1.2,
+    "mana_recover_pct_on_warcry": 1.0,
+    "faster_es_recharge_if_stunned_recently": 0.35,
     "mana_regen_pct_while_stationary": 0.25,
     "mana_regen_pct_while_moving": 0.35,
     "mana_regen_pct_max_if_remnant_recent": 4.0,
@@ -778,6 +911,7 @@ _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "life_regen_pct_while_ailment": 2.0,
     "inc_life_regen_rate_while_stationary": 0.30,
     "inc_life_regen_rate_while_moving": 0.35,
+    "inc_life_regen_rate_low_life": 0.25,
     "life_recover_pct_on_mana_flask": 1.2,
     "life_recover_pct_on_heavy_stun": 0.35,
     "life_on_kill_recent_lflask_8s": 1.2,
@@ -805,6 +939,7 @@ _CONDITIONAL_UTILITY_KEY_WEIGHT: dict[str, float] = {
     "aoe_while_readied": 0.35,
     "aoe_if_stunned_recently": 0.35,
     "ms_penalty_red_while_readied": 0.50,
+    "ms_penalty_red_if_green_supports": 0.50,
     "glory_on_boosted_skill_use": 4.0,
 }
 
@@ -826,6 +961,8 @@ _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "mana_cost_doubled": 0.25,
     "str_life_halved": 0.30,
     "less_spirit_res_eff": 0.85,
+    "reduced_minion_res_eff": 0.65,
+    "totem_spirit_reservation_cost": 0.45,
     "deflect_dr_penalty": 1.5,
     "no_damage_over_time": 16.0,
     "self_ignite_reflect": 14.0,
@@ -901,16 +1038,19 @@ def _ailment_cond_line_active(
         has_cold = bool(profile.uses_freeze_chill)
         has_poison = bool(profile.uses_poison)
 
+    matched: list[bool] = []
     if "burning" in sl or "ignited" in sl or "ignite" in sl:
-        return has_ignite
+        matched.append(has_ignite)
     if "bleeding" in sl or "bleed" in sl:
-        return has_bleed
+        matched.append(has_bleed)
     if "shocked" in sl or "shock" in sl:
-        return has_shock
+        matched.append(has_shock)
     if "frozen" in sl or "freeze" in sl or "chilled" in sl or "chill" in sl:
-        return has_cold
+        matched.append(has_cold)
     if "poisoned" in sl or "poison" in sl:
-        return has_poison
+        matched.append(has_poison)
+    if matched:
+        return any(matched)
     if "elemental ailment" in sl:
         return has_ignite or has_shock or has_cold
     if "ailment" in sl:
@@ -1198,70 +1338,268 @@ def is_attribute_node(nid: str, raw_nodes: Mapping[str, Mapping[str, object]]) -
     return nd.get("name") == "Attribute" or bool(nd.get("isGenericAttribute"))
 
 
+def _node_sort_key(nid: str) -> tuple[int, int, str]:
+    return (0, int(nid), "") if nid.isdigit() else (1, 0, nid)
+
+
+def is_attribute_node_hygiene_clean(
+    alloc_nodes: Iterable[str],
+    adj: Mapping[str, Iterable[str]],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    *,
+    root: str = "50986",
+    attr_nodes: frozenset[str] | set[str] | None = None,
+    important_nodes: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """Fast exact boolean equivalent of ``audit_attribute_node_hygiene(...).is_clean``.
+
+    Skips ``is_attribute_node`` dict lookups when ``attr_nodes`` is supplied, exits immediately on
+    any attribute node with induced degree ``<= 1`` before running Tarjan DFS, and avoids sorting.
+    """
+    alloc_set = set(alloc_nodes) if isinstance(alloc_nodes, (set, frozenset)) else {str(n) for n in alloc_nodes}
+    alloc_set.discard(root)
+    if attr_nodes is not None:
+        attr_set = alloc_set & attr_nodes
+    else:
+        attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
+    if not attr_set:
+        return True
+
+    s = alloc_set | {root}
+    # Fast degree <= 1 check before building the full induced subgraph or running Tarjan DFS
+    for a in attr_set:
+        deg_a = 0
+        for nb in adj.get(a, ()):
+            if nb in s:
+                deg_a += 1
+                if deg_a >= 2:
+                    break
+        if deg_a <= 1:
+            return False
+
+    sub_adj: dict[str, list[str]] = {u: [nb for nb in adj.get(u, ()) if nb in s] for u in s}
+    non_attrs = alloc_set - attr_set
+    if important_nodes is not None:
+        important_set = alloc_set & important_nodes
+    else:
+        important_set = {
+            n
+            for n in alloc_set
+            if raw_nodes.get(n, {}).get("isNotable")
+            or raw_nodes.get(n, {}).get("isKeystone")
+            or raw_nodes.get(n, {}).get("isJewelSocket")
+        }
+
+    # Iterative Tarjan articulation-point DFS from `root` on `sub_adj` (no sorting).
+    tin: dict[str, int] = {root: 0}
+    low: dict[str, int] = {root: 0}
+    parent: dict[str, str | None] = {root: None}
+    sub_has_non_attr: dict[str, bool] = {root: False}
+    sub_has_imp: dict[str, bool] = {root: False}
+    disc_non_attr: dict[str, bool] = {root: False}
+    disc_imp: dict[str, bool] = {root: False}
+
+    timer = 0
+    stack: list[tuple[str, int]] = [(root, 0)]
+    while stack:
+        u, idx = stack[-1]
+        nbs = sub_adj[u]
+        if idx < len(nbs):
+            stack[-1] = (u, idx + 1)
+            v = nbs[idx]
+            if v == parent[u]:
+                continue
+            if v in tin:
+                low[u] = min(low[u], tin[v])
+            else:
+                timer += 1
+                tin[v] = low[v] = timer
+                parent[v] = u
+                sub_has_non_attr[v] = v in non_attrs
+                sub_has_imp[v] = v in important_set
+                disc_non_attr[v] = False
+                disc_imp[v] = False
+                stack.append((v, 0))
+        else:
+            stack.pop()
+            p = parent[u]
+            if p is not None:
+                low[p] = min(low[p], low[u])
+                if sub_has_non_attr[u]:
+                    sub_has_non_attr[p] = True
+                if sub_has_imp[u]:
+                    sub_has_imp[p] = True
+                if low[u] >= tin[p]:
+                    if sub_has_non_attr[u]:
+                        disc_non_attr[p] = True
+                    if sub_has_imp[u]:
+                        disc_imp[p] = True
+
+    if len(tin) == len(s):
+        for a in attr_set:
+            if not disc_non_attr.get(a, False) or not disc_imp.get(a, False):
+                return False
+        return True
+
+    # Degenerate disconnected `s`: exact induced-subgraph check matching `audit_attribute_node_hygiene`.
+    unreach = s - tin.keys()
+    for a in attr_set:
+        if a not in tin:
+            if not ((unreach - {a}) & non_attrs) or not ((unreach - {a}) & important_set):
+                return False
+        elif not disc_non_attr.get(a, False) or not disc_imp.get(a, False):
+            return False
+    return True
+
+
 def audit_attribute_node_hygiene(
     alloc_nodes: Iterable[str],
     adj: Mapping[str, Iterable[str]],
     raw_nodes: Mapping[str, Mapping[str, object]],
     *,
     root: str = "50986",
+    attr_nodes: frozenset[str] | set[str] | None = None,
+    important_nodes: frozenset[str] | set[str] | None = None,
 ) -> AttributeHygieneReport:
-    """Audit an allocated passive set for non-travel Attribute nodes.
+    """Audit an allocated passive set for non-travel Attribute nodes in ``O(|S| + |E_S|)``.
 
-    Checks all three strict build-craft invariants:
+    Checks all three strict build-craft invariants (bit-exact identical to per-node BFS):
     1. ``dead_end_attrs``: 0 Attribute leaves (``deg <= 1``) after iterative leaf peeling.
     2. ``redundant_attrs``: 0 cycle/redundant Attribute nodes (removable without disconnecting any non-Attribute node).
     3. ``zero_notable_sub_attrs``: 0 Attribute nodes whose subtree away from ``root`` has 0 notables/keystones/sockets.
     """
     alloc_set = {str(n) for n in alloc_nodes} - {root}
     s = alloc_set | {root}
-    attrs = tuple(sorted((n for n in alloc_set if is_attribute_node(n, raw_nodes)), key=int))
-
-    cur = set(s)
-    dead_ends: list[str] = []
-    while True:
-        leaves = sorted(
-            (
-                n
-                for n in cur
-                if n != root and is_attribute_node(n, raw_nodes) and sum(1 for nb in adj.get(n, ()) if nb in cur) <= 1
-            ),
-            key=int,
+    if attr_nodes is not None:
+        attr_set = alloc_set & attr_nodes
+    else:
+        attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
+    if not attr_set:
+        return AttributeHygieneReport(
+            attr_nodes=(),
+            dead_end_attrs=(),
+            redundant_attrs=(),
+            zero_notable_sub_attrs=(),
         )
-        if not leaves:
-            break
-        for lf in leaves:
-            dead_ends.append(lf)
-            cur.remove(lf)
+    attrs = tuple(sorted(attr_set, key=_node_sort_key))
 
-    dead_set = set(dead_ends)
-    non_attrs = {n for n in alloc_set if not is_attribute_node(n, raw_nodes)}
+    # Build induced subgraph ONCE over `s` (never scan the 1,500-node global `adj` repeatedly!)
+    sub_adj: dict[str, list[str]] = {u: [nb for nb in adj.get(u, ()) if nb in s] for u in s}
+
+    # 1. Iterative leaf peeling in O(|S| + |E_S|) using live degree counts
+    deg: dict[str, int] = {u: len(nbs) for u, nbs in sub_adj.items()}
+    alive: set[str] = set(s)
+    dead_ends: list[str] = []
+    dead_set: set[str] = set()
+    q_leaf: deque[str] = deque(n for n in attrs if deg[n] <= 1)
+    while q_leaf:
+        lf = q_leaf.popleft()
+        if lf not in alive or deg[lf] > 1:
+            continue
+        alive.remove(lf)
+        dead_set.add(lf)
+        dead_ends.append(lf)
+        for nb in sub_adj[lf]:
+            if nb in alive:
+                deg[nb] -= 1
+                if nb in attr_set and deg[nb] <= 1:
+                    q_leaf.append(nb)
+
+    non_attrs = alloc_set - attr_set
+    if important_nodes is not None:
+        important_set = alloc_set & important_nodes
+    else:
+        important_set = {
+            n
+            for n in alloc_set
+            if raw_nodes.get(n, {}).get("isNotable")
+            or raw_nodes.get(n, {}).get("isKeystone")
+            or raw_nodes.get(n, {}).get("isJewelSocket")
+        }
+
+    # 2. Single iterative Tarjan articulation-point DFS from `root` on `sub_adj` (O(|S| + |E_S|)!)
+    # When `s` is connected from `root`, removing `a != root` disconnects EXACTLY the union of DFS subtrees
+    # of DFS children `c` of `a` with `low[c] >= tin[a]`. Non-articulation points disconnect 0 nodes!
+    tin: dict[str, int] = {}
+    low: dict[str, int] = {}
+    parent: dict[str, str | None] = {root: None}
+    sub_has_non_attr: dict[str, bool] = {}
+    sub_has_imp: dict[str, bool] = {}
+    disc_non_attr: dict[str, bool] = {}
+    disc_imp: dict[str, bool] = {}
+
+    timer = 0
+    tin[root] = low[root] = 0
+    sub_has_non_attr[root] = False
+    sub_has_imp[root] = False
+    disc_non_attr[root] = False
+    disc_imp[root] = False
+    stack: list[tuple[str, int]] = [(root, 0)]
+    while stack:
+        u, idx = stack[-1]
+        nbs = sub_adj[u]
+        if idx < len(nbs):
+            stack[-1] = (u, idx + 1)
+            v = nbs[idx]
+            if v == parent[u]:
+                continue
+            if v in tin:
+                low[u] = min(low[u], tin[v])
+            else:
+                timer += 1
+                tin[v] = low[v] = timer
+                parent[v] = u
+                sub_has_non_attr[v] = v in non_attrs
+                sub_has_imp[v] = v in important_set
+                disc_non_attr[v] = False
+                disc_imp[v] = False
+                stack.append((v, 0))
+        else:
+            stack.pop()
+            p = parent[u]
+            if p is not None:
+                low[p] = min(low[p], low[u])
+                if sub_has_non_attr[u]:
+                    sub_has_non_attr[p] = True
+                if sub_has_imp[u]:
+                    sub_has_imp[p] = True
+                if low[u] >= tin[p]:
+                    if sub_has_non_attr[u]:
+                        disc_non_attr[p] = True
+                    if sub_has_imp[u]:
+                        disc_imp[p] = True
+
     redundant: list[str] = []
     zero_notable_sub: list[str] = []
-    for a in attrs:
-        if a in dead_set:
-            continue
-        rem = s - {a}
-        vis = {root}
-        q = [root]
-        for u in q:
-            for nb in adj.get(u, ()):
-                if nb in rem and nb not in vis:
-                    vis.add(nb)
-                    q.append(nb)
-        disc = rem - vis
-        if not (disc & non_attrs):
-            redundant.append(a)
-        elif not any(
-            raw_nodes.get(x, {}).get("isNotable")
-            or raw_nodes.get(x, {}).get("isKeystone")
-            or raw_nodes.get(x, {}).get("isJewelSocket")
-            for x in disc
-        ):
-            zero_notable_sub.append(a)
+    if len(tin) == len(s):
+        # Fast exact O(1) lookup per attribute node — ZERO per-node BFS needed!
+        for a in attrs:
+            if a in dead_set:
+                continue
+            if not disc_non_attr.get(a, False):
+                redundant.append(a)
+            elif not disc_imp.get(a, False):
+                zero_notable_sub.append(a)
+    else:
+        # Degenerate disconnected `s`: exact induced-subgraph check
+        unreach = s - tin.keys()
+        for a in attrs:
+            if a in dead_set:
+                continue
+            if a not in tin:
+                has_na = bool((unreach - {a}) & non_attrs)
+                has_im = bool((unreach - {a}) & important_set)
+            else:
+                has_na = disc_non_attr.get(a, False)
+                has_im = disc_imp.get(a, False)
+            if not has_na:
+                redundant.append(a)
+            elif not has_im:
+                zero_notable_sub.append(a)
 
     return AttributeHygieneReport(
         attr_nodes=attrs,
-        dead_end_attrs=tuple(sorted(dead_ends, key=int)),
-        redundant_attrs=tuple(sorted(redundant, key=int)),
-        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=int)),
+        dead_end_attrs=tuple(sorted(dead_ends, key=_node_sort_key)),
+        redundant_attrs=tuple(sorted(redundant, key=_node_sort_key)),
+        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=_node_sort_key)),
     )

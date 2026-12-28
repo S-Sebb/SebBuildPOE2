@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import json
 import math
 import re
 import unicodedata
@@ -50,9 +51,28 @@ _ROMAN_TIER_RE = re.compile(r"\s+(?:I|II|III|IV|V)$")
 _SLOT_QUALIFIER_RE = re.compile(r"\s*\([^()]+\)\s*$")
 
 
+_LOWER_SUPPORT_GEM_FAMILIES: dict[str, tuple[str, ...]] = {
+    k: tuple(f.lower() for f in v) for k, v in SUPPORT_GEM_FAMILIES.items()
+}
+
+
+@functools.lru_cache(maxsize=4096)
 def _norm_key(text: str) -> str:
     """Fold diacritics (e.g. Mjölner/Mjolner, Oisín/Oisin) and lowercase for deterministic datamine lookup."""
-    folded = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    s = str(text)
+    if s.isascii():
+        sl = s.strip().lower()
+        if (
+            "  " not in sl
+            and "\t" not in sl
+            and "\n" not in sl
+            and "\r" not in sl
+            and "\v" not in sl
+            and "\f" not in sl
+        ):
+            return sl
+        return " ".join(sl.split())
+    folded = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return " ".join(folded.strip().lower().split())
 
 
@@ -73,8 +93,32 @@ _SHARED_AUGMENT_GROUPS: frozenset[str] = frozenset({"Ancient Augment", "Aldur's 
 _MODRUNES_EXTRA_LIMITED: tuple[AugmentLimitEntry, ...] = (
     AugmentLimitEntry("Raven-Touched Shard", limit=1),  # `Data/ModRunes.lua:11268-11273`
 )
-#: Extra GGPK-extracted Lineage supports in PoB2 `Data/Gems.lua` absent from `Lineage_Supports.txt`.
-_GEMS_EXTRA_LINEAGE: tuple[str, ...] = ("Morrigan's Insight",)
+#: Extra GGPK-extracted active Lineage supports in PoB2 `Data/Gems.lua` absent from `Lineage_Supports.txt`
+#: (plus gems whose PoE2DB card omits the `Support , Lineage` header line).
+_GEMS_EXTRA_LINEAGE: tuple[str, ...] = (
+    "Bhatair's Vengeance",
+    "Daresso's Passion",
+    "Lundara's Gale",
+    "Morrigan's Insight",
+    "Zarokh's Revolt",
+)
+#: DNT/UNUSED Lineage support entries present in older PoE2DB dumps that must be excluded.
+_EXCLUDED_DNT_LINEAGE: frozenset[str] = frozenset(
+    {
+        "atziri's call",
+        "dreamer's knell",
+        "styrn's anthem",
+    }
+)
+#: Active PoE2 1.0+ Lineage Support Gems explicitly marked unobtainable in 1.0.0 version history
+#: ("Can no longer be obtained.").
+UNOBTAINABLE_LINEAGE_1_0: frozenset[str] = frozenset(
+    {
+        "brutus' brain",
+        "catha's brilliance",
+    }
+)
+_LINEAGE_JSON_NAME: str = "lineage_supports_1.0.json"
 
 
 @functools.lru_cache(maxsize=4)
@@ -116,8 +160,34 @@ def load_limited_augments(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, Augment
 
 @functools.lru_cache(maxsize=4)
 def load_lineage_supports(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
-    """Load diacritic-folded lowercase Lineage Support names from `data/poe2db_1.0/Lineage_Supports.txt`."""
+    """Load diacritic-folded lowercase active PoE2 1.0+ Lineage Support names.
+
+    Reads ``data/poe2db_1.0/lineage_supports_1.0.json`` when present, merged with
+    ``Lineage_Supports.txt`` and GGPK extras, and excludes DNT/UNUSED entries
+    (``atziri's call``, ``dreamer's knell``, ``styrn's anthem``).
+    """
     names: set[str] = {_norm_key(n) for n in _GEMS_EXTRA_LINEAGE}
+    json_fp = poe2db_dir / _LINEAGE_JSON_NAME
+    if json_fp.is_file():
+        payload = json.loads(json_fp.read_text(encoding="utf-8"))
+        if isinstance(payload, Mapping):
+            raw_entries = payload.get("lineage_supports")
+            if isinstance(raw_entries, Mapping):
+                entries = list(raw_entries.values())
+            elif isinstance(raw_entries, list):
+                entries = raw_entries
+            else:
+                entries = payload.get("entries", payload.get("supports", []))
+        elif isinstance(payload, list):
+            entries = payload
+        else:
+            entries = []
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            raw_name = entry.get("name_en") or entry.get("name")
+            if raw_name:
+                names.add(_norm_key(str(raw_name)))
     fp = poe2db_dir / "Lineage_Supports.txt"
     if fp.is_file():
         lines = [line.strip() for line in fp.read_text(encoding="utf-8", errors="ignore").splitlines()]
@@ -126,7 +196,28 @@ def load_lineage_supports(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
                 nm = lines[i - 1]
                 if nm and not nm.startswith("["):
                     names.add(_norm_key(nm))
+    names.difference_update(_EXCLUDED_DNT_LINEAGE)
     return frozenset(names)
+
+
+_DEFAULT_LINEAGE_SUPPORTS: frozenset[str] | None = None
+
+
+def is_obtainable_lineage_support(name: str, poe2db_dir: Path = _P.POE2DB_DIR) -> bool:
+    """Return True iff ``name`` is an active, obtainable PoE2 1.0+ Lineage Support Gem.
+
+    Returns False for removed/unobtainable gems (``Brutus' Brain``, ``Catha's Brilliance``)
+    and DNT/UNUSED entries.
+    """
+    nk = _norm_key(name)
+    if nk in UNOBTAINABLE_LINEAGE_1_0 or nk in _EXCLUDED_DNT_LINEAGE:
+        return False
+    if poe2db_dir == _P.POE2DB_DIR:
+        global _DEFAULT_LINEAGE_SUPPORTS
+        if _DEFAULT_LINEAGE_SUPPORTS is None:
+            _DEFAULT_LINEAGE_SUPPORTS = load_lineage_supports(_P.POE2DB_DIR)
+        return nk in _DEFAULT_LINEAGE_SUPPORTS
+    return nk in load_lineage_supports(poe2db_dir)
 
 
 # ===========================================================================
@@ -226,8 +317,8 @@ def validate_stage_progression(
                         for nid, reqs in unmet.items()
                     )
                     errors.append(f"{snap.stage}: unmet passive unlockConstraint(s): {details}")
-                if snap.ws1_nodes:
-                    ws1_set = {str(n) for n in snap.ws1_nodes}
+                if snap.ws1_nodes or snap.ws2_nodes:
+                    ws1_set = {str(n) for n in (snap.ws1_nodes or ())}
                     ws2_set = {str(n) for n in (snap.ws2_nodes or ())}
                     ws1_eff = (alloc - ws2_set) | ws1_set
                     unmet_ws1 = tree_graph.unmet_unlock_constraints(ws1_eff)
@@ -237,6 +328,14 @@ def validate_stage_progression(
                             for nid, reqs in unmet_ws1.items()
                         )
                         errors.append(f"{snap.stage} (Set I): unmet passive unlockConstraint(s): {details_ws1}")
+                    ws2_eff = (alloc - ws1_set) | ws2_set
+                    unmet_ws2 = tree_graph.unmet_unlock_constraints(ws2_eff)
+                    if unmet_ws2:
+                        details_ws2 = ", ".join(
+                            f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                            for nid, reqs in unmet_ws2.items()
+                        )
+                        errors.append(f"{snap.stage} (Set II): unmet passive unlockConstraint(s): {details_ws2}")
 
     # 2. Consecutive transition respec verification
     for (prev_snap, prev_reg), (cur_snap, cur_reg) in zip(
@@ -721,9 +820,9 @@ def support_families(name: str, category: str | None = None) -> tuple[str, ...]:
     """Return all GGPK support family keys for `name` (explicit `category` overrides; falls back to Roman stripping)."""
     if category is not None and category.strip():
         return (_norm_key(category),)
-    ggpk = SUPPORT_GEM_FAMILIES.get(_norm_key(name))
+    ggpk = _LOWER_SUPPORT_GEM_FAMILIES.get(_norm_key(name))
     if ggpk is not None:
-        return tuple(f.lower() for f in ggpk)
+        return ggpk
     return (support_category_key(name),)
 
 
@@ -872,6 +971,44 @@ _IRREGULAR_ITEM_CLASS_SINGULAR: dict[str, str] = {
 }
 
 
+_GRID_CAP_6_CLASSES: frozenset[str] = frozenset(
+    {
+        "body armour",
+        "two hand sword",
+        "two hand axe",
+        "two hand mace",
+        "bow",
+        "crossbow",
+        "staff",
+        "quarterstaff",
+        "warstaff",
+        "talisman",
+    }
+)
+_GRID_CAP_4_CLASSES: frozenset[str] = frozenset({"helmet", "gloves", "glove", "boots", "boot", "shield", "focus"})
+_GRID_CAP_3_CLASSES: frozenset[str] = frozenset(
+    {
+        "one hand sword",
+        "one hand axe",
+        "one hand mace",
+        "claw",
+        "dagger",
+        "flail",
+        "sceptre",
+        "spear",
+        "wand",
+    }
+)
+
+
+def _normalize_item_class(item_class: str) -> str:
+    key = _norm_key(item_class)
+    key = _IRREGULAR_ITEM_CLASS_SINGULAR.get(key, key)
+    if key.endswith("s") and key[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
+        return key[:-1]
+    return key
+
+
 def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
     """Resolve PoE2 1.0 hard GGPK `socketLimit` for singular/plural `item_class` or fallback `slot`.
 
@@ -882,12 +1019,9 @@ def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
     on top of this ceiling.
     """
     if item_class:
-        key = _norm_key(item_class)
-        key = _IRREGULAR_ITEM_CLASS_SINGULAR.get(key, key)
+        key = _normalize_item_class(item_class)
         if key in BASE_AUGMENT_SOCKET_LIMITS:
             return BASE_AUGMENT_SOCKET_LIMITS[key]
-        if key.endswith("s") and key[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
-            return BASE_AUGMENT_SOCKET_LIMITS[key[:-1]]
     return _SLOT_FALLBACK_SOCKET_LIMITS.get(slot.strip().lower())
 
 
@@ -918,36 +1052,12 @@ def get_augment_socket_caps(
     if explicit_socket_override is not None and explicit_socket_override > 0:
         ov = int(explicit_socket_override)
         # Physical grid-space ceiling (PoE2 1.0 cannot exceed item grid slots)
-        norm_cls = _norm_key(item_class)
-        norm_cls = _IRREGULAR_ITEM_CLASS_SINGULAR.get(norm_cls, norm_cls)
-        if norm_cls.endswith("s") and norm_cls[:-1] in BASE_AUGMENT_SOCKET_LIMITS:
-            norm_cls = norm_cls[:-1]
-        if norm_cls in (
-            "body armour",
-            "two hand sword",
-            "two hand axe",
-            "two hand mace",
-            "bow",
-            "crossbow",
-            "staff",
-            "quarterstaff",
-            "warstaff",
-            "talisman",
-        ):
+        norm_cls = _normalize_item_class(item_class)
+        if norm_cls in _GRID_CAP_6_CLASSES:
             grid_cap = 6
-        elif norm_cls in ("helmet", "gloves", "glove", "boots", "boot", "shield", "focus"):
+        elif norm_cls in _GRID_CAP_4_CLASSES:
             grid_cap = 4
-        elif norm_cls in (
-            "one hand sword",
-            "one hand axe",
-            "one hand mace",
-            "claw",
-            "dagger",
-            "flail",
-            "sceptre",
-            "spear",
-            "wand",
-        ):
+        elif norm_cls in _GRID_CAP_3_CLASSES:
             grid_cap = 3
         else:
             grid_cap = max(ov, 1)
@@ -996,7 +1106,10 @@ class ItemAugmentSpec:
 
 def _canonical_augment_key(raw_name: str) -> str:
     """Strip optional slot suffix like ` (Weapon)` before diacritic-folded lookup."""
-    return _norm_key(_SLOT_QUALIFIER_RE.sub("", raw_name.strip()))
+    s = raw_name.strip()
+    if "(" in s:
+        s = _SLOT_QUALIFIER_RE.sub("", s)
+    return _norm_key(s)
 
 
 def validate_limited_augments(
@@ -1033,17 +1146,26 @@ def validate_limited_augments(
             )
 
     # 2. Per-weapon-set Limited-to-1 enforcement (individual augments + shared Ancient Augment / Aldur's Legacy groups)
+    resolved_augments: list[tuple[ItemAugmentSpec, list[tuple[AugmentLimitEntry, str]]]] = []
+    for item in items:
+        if not item.augments:
+            continue
+        item_hits: list[tuple[AugmentLimitEntry, str]] = []
+        for raw_aug in item.augments:
+            key = _canonical_augment_key(raw_aug)
+            entry = reg.get(key)
+            if entry is not None:
+                item_hits.append((entry, key))
+        if item_hits:
+            resolved_augments.append((item, item_hits))
+
     seen_errors: set[str] = set()
     for ws in weapon_sets:
         group_counts: dict[str, tuple[int, list[str]]] = {}
-        for item in items:
+        for item, item_hits in resolved_augments:
             if ws not in item.weapon_sets:
                 continue
-            for raw_aug in item.augments:
-                key = _canonical_augment_key(raw_aug)
-                entry = reg.get(key)
-                if entry is None:
-                    continue
+            for entry, key in item_hits:
                 bucket = f"group:{entry.limit_group}" if entry.limit_group else f"item:{key}"
                 lim_max, holders = group_counts.get(bucket, (entry.limit, []))
                 holders.append(f"{entry.name} ({item.slot})")

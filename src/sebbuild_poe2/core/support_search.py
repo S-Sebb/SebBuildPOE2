@@ -53,15 +53,31 @@ def _lineage_key(sup_name: str) -> str | None:
     return meta.name if meta.is_lineage else None
 
 
-def _support_family_key(sup_name: str) -> str:
-    fam = sf.SUPPORT_GEM_FAMILIES.get(sup_name)
-    if fam:
-        return str(fam)
-    # Strip trailing Roman tier (I/II/III/IV/V) as fallback family key
-    parts = sup_name.rsplit(" ", 1)
+def _support_families(sup_name: str) -> tuple[str, ...]:
+    """Return tuple of PoE2 1.0 GGPK ``gemFamily`` identifiers for ``sup_name``.
+
+    Looks up lowercase/normalized keys in ``SUPPORT_GEM_FAMILIES`` (resolving gem aliases through
+    ``gem_meta`` when present) and falls back to Roman-numeral tier stripping only when no GGPK
+    family tuple is found.
+    """
+    low = sup_name.strip().lower()
+    fams = sf.SUPPORT_GEM_FAMILIES.get(low, ())
+    if not fams:
+        norm = gm._norm_key(sup_name)
+        fams = sf.SUPPORT_GEM_FAMILIES.get(norm, ())
+    if not fams:
+        try:
+            canon = gm.get_gem_meta(sup_name).name
+            fams = sf.SUPPORT_GEM_FAMILIES.get(gm._norm_key(canon), ())
+        except KeyError:
+            fams = ()
+    if fams:
+        return tuple(fams)
+    # Strip trailing Roman tier (I/II/III/IV/V) only when GGPK family tuple is empty
+    parts = sup_name.strip().rsplit(" ", 1)
     if len(parts) == 2 and parts[1] in ("I", "II", "III", "IV", "V"):
-        return parts[0]
-    return sup_name
+        return (parts[0].lower(),)
+    return (low,)
 
 
 def _is_support_legal_for_skill(skill_name: str, sup_name: str) -> bool:
@@ -69,17 +85,11 @@ def _is_support_legal_for_skill(skill_name: str, sup_name: str) -> bool:
         host = gm.get_gem_meta(skill_name)
         sup = gm.get_gem_meta(sup_name)
     except KeyError:
-        return True
+        return False
     if not sup.is_support:
         return False
-    if host.supported_by:
-        return (
-            sup.name.lower() in host.supported_by
-            or sup_name.lower() in host.supported_by
-            or sup.name in host.supported_by
-            or sup_name in host.supported_by
-        )
-    return len(gm.validate_skill_bar_legality([(skill_name, [sup_name])], check_poe2db_compatibility=True)) == 0
+    ok, _ = gm.is_support_compatible_with_host(host, sup, check_poe2db_compatibility=True)
+    return ok
 
 
 def legal_support_pool_for_skill(
@@ -134,24 +144,34 @@ def _is_combo_legal(
     *,
     locked_supports: frozenset[str] = frozenset(),
     used_lineage_elsewhere: frozenset[str] = frozenset(),
+    check_ggpk_legality: bool = True,
 ) -> bool:
     if len(set(sups)) != len(sups):
         return False
     if locked_supports and not locked_supports.issubset(sups):
         return False
-    # Enforce single-family exclusivity (e.g., cannot equip both Rapid Attacks I and Rapid Attacks II)
-    fams: set[str] = set()
+    # Enforce GGPK support-family exclusivity via tuple intersection
+    # (e.g., cannot equip Vorana's Siege + Concentrated Area or Rigwald's Ferocity + Rapid Attacks II)
+    used_fams: set[str] = set()
     for s in sups:
         lk = _lineage_key(s)
         if lk is not None and lk in used_lineage_elsewhere:
             return False
-        fam = _support_family_key(s)
-        if fam in fams:
+        s_fams = _support_families(s)
+        if used_fams.intersection(s_fams):
             return False
-        fams.add(fam)
-        if not _is_support_legal_for_skill(skill_name, s):
+        used_fams.update(s_fams)
+        if check_ggpk_legality and not _is_support_legal_for_skill(skill_name, s):
             return False
     return True
+
+
+def _is_known_gem(name: str) -> bool:
+    try:
+        gm.get_gem_meta(name)
+        return True
+    except KeyError:
+        return False
 
 
 def optimize_skill_supports_2swap(
@@ -170,6 +190,7 @@ def optimize_skill_supports_2swap(
     max_rounds: int = 8,
     tol: float = 1e-6,
     allow_drop: bool = False,
+    check_ggpk_legality: bool | None = None,
 ) -> SupportSearchResult:
     """Converge a skill's support gems to an exact 1-swap + 2-swap local optimum on the real simulator.
 
@@ -189,6 +210,10 @@ def optimize_skill_supports_2swap(
     pool = list(dict.fromkeys(candidate_pool))
 
     cur = tuple(initial_supports)
+    if check_ggpk_legality is None:
+        enforce_ggpk = _is_known_gem(skill_name) or any(_is_known_gem(s) for s in (*cur, *pool))
+    else:
+        enforce_ggpk = bool(check_ggpk_legality)
     base_res = eval_fn(cur)
     if base_res is None:
         raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
@@ -241,7 +266,11 @@ def optimize_skill_supports_2swap(
                     continue
                 nxt = (*cur[:i], add_s, *cur[i + 1 :])
                 if _is_combo_legal(
-                    skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                    skill_name,
+                    nxt,
+                    locked_supports=locked,
+                    used_lineage_elsewhere=used_lineage_elsewhere,
+                    check_ggpk_legality=enforce_ggpk,
                 ):
                     cands_1.append(nxt)
         # 1b. Add into an empty socket if below max_sockets
@@ -251,7 +280,11 @@ def optimize_skill_supports_2swap(
                     continue
                 nxt = (*cur, add_s)
                 if _is_combo_legal(
-                    skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                    skill_name,
+                    nxt,
+                    locked_supports=locked,
+                    used_lineage_elsewhere=used_lineage_elsewhere,
+                    check_ggpk_legality=enforce_ggpk,
                 ):
                     cands_1.append(nxt)
         # 1c. Optional drop
@@ -259,7 +292,11 @@ def optimize_skill_supports_2swap(
             for i in mutable_idxs:
                 nxt = (*cur[:i], *cur[i + 1 :])
                 if _is_combo_legal(
-                    skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                    skill_name,
+                    nxt,
+                    locked_supports=locked,
+                    used_lineage_elsewhere=used_lineage_elsewhere,
+                    check_ggpk_legality=enforce_ggpk,
                 ):
                     cands_1.append(nxt)
 
@@ -287,8 +324,11 @@ def optimize_skill_supports_2swap(
             )
             continue
 
-        # --- Phase 2: Exact 2-swap (simultaneous 2-slot substitution) ---
-        if not enable_2swap or len(mutable_idxs) < 2:
+        # --- Phase 2: Exact 2-swap (simultaneous 2-slot substitution, 2-add, or 1-drop + 2-add) ---
+        can_2swap = len(mutable_idxs) >= 2
+        can_2add = len(cur) + 2 <= max_sockets
+        can_1drop_2add = len(cur) + 1 <= max_sockets and bool(mutable_idxs)
+        if not enable_2swap or not (can_2swap or can_2add or can_1drop_2add):
             converged = True
             break
 
@@ -311,7 +351,11 @@ def optimize_skill_supports_2swap(
                 nxt_list[idx_j] = add_b
                 nxt = tuple(nxt_list)
                 if _is_combo_legal(
-                    skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                    skill_name,
+                    nxt,
+                    locked_supports=locked,
+                    used_lineage_elsewhere=used_lineage_elsewhere,
+                    check_ggpk_legality=enforce_ggpk,
                 ):
                     cands_2.append(nxt)
         # Also test 2-adds if >= 2 empty sockets exist
@@ -319,7 +363,11 @@ def optimize_skill_supports_2swap(
             for add_a, add_b in combinations(top_set, 2):
                 nxt = (*cur, add_a, add_b)
                 if _is_combo_legal(
-                    skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                    skill_name,
+                    nxt,
+                    locked_supports=locked,
+                    used_lineage_elsewhere=used_lineage_elsewhere,
+                    check_ggpk_legality=enforce_ggpk,
                 ):
                     cands_2.append(nxt)
         # Also test 1-drop + 2-add if 1 empty socket exists
@@ -328,7 +376,11 @@ def optimize_skill_supports_2swap(
                 for add_a, add_b in combinations(top_set, 2):
                     nxt = (*cur[:idx_i], *cur[idx_i + 1 :], add_a, add_b)
                     if _is_combo_legal(
-                        skill_name, nxt, locked_supports=locked, used_lineage_elsewhere=used_lineage_elsewhere
+                        skill_name,
+                        nxt,
+                        locked_supports=locked,
+                        used_lineage_elsewhere=used_lineage_elsewhere,
+                        check_ggpk_legality=enforce_ggpk,
                     ):
                         cands_2.append(nxt)
 

@@ -29,7 +29,6 @@ fast, deterministic, nonlinear combinatorial search over the full PoE2 passive g
 
 from __future__ import annotations
 
-import heapq
 import json
 import math
 import pathlib
@@ -42,7 +41,9 @@ from sebbuild_poe2.core import paths as _P
 
 REF_TREE_PATH = _P.TREE_JSON
 
-_TREE_CACHE: dict | None = None
+_TREE_CACHE: dict[pathlib.Path, dict] = {}
+_REF_TREE_CACHE: dict | None = None
+_RAW_PATH_TREE_CACHE: dict[str, dict] = {}
 
 
 def unmet_regular_unlock_constraints(
@@ -72,10 +73,24 @@ def satisfies_regular_unlock_constraints(
 
 
 def load_raw_tree(tree_path: pathlib.Path = REF_TREE_PATH) -> dict:
-    global _TREE_CACHE
-    if _TREE_CACHE is None:
-        _TREE_CACHE = json.loads(tree_path.read_text())
-    return _TREE_CACHE
+    global _REF_TREE_CACHE
+    if tree_path is REF_TREE_PATH and _REF_TREE_CACHE is not None:
+        return _REF_TREE_CACHE
+    raw_key = tree_path if isinstance(tree_path, str) else str(tree_path)
+    cached = _RAW_PATH_TREE_CACHE.get(raw_key)
+    if cached is not None:
+        if tree_path is REF_TREE_PATH:
+            _REF_TREE_CACHE = cached
+        return cached
+    key = pathlib.Path(tree_path).resolve()
+    cached = _TREE_CACHE.get(key)
+    if cached is None:
+        cached = json.loads(key.read_text())
+        _TREE_CACHE[key] = cached
+    _RAW_PATH_TREE_CACHE[raw_key] = cached
+    if tree_path is REF_TREE_PATH:
+        _REF_TREE_CACHE = cached
+    return cached
 
 
 class TreeGraph:
@@ -147,8 +162,21 @@ class TreeGraph:
                     adj_sets[nid].add(nb_s)
                     adj_sets[nb_s].add(nid)
 
+        self.nid_to_int: dict[str, int] = {nid: int(nid) for nid in self.eff_nodes}
+        self.attr_nodes: frozenset[str] = frozenset(
+            nid
+            for nid, n in self.eff_nodes.items()
+            if n.get("name") == "Attribute" or bool(n.get("isGenericAttribute"))
+        )
+        self.important_nodes: frozenset[str] = frozenset(
+            nid
+            for nid, n in self.eff_nodes.items()
+            if n.get("isNotable") or n.get("isKeystone") or n.get("isJewelSocket")
+        )
+
         self.adj: dict[str, list[str]] = {
-            nid: sorted(nbs, key=int) for nid, nbs in sorted(adj_sets.items(), key=lambda kv: int(kv[0]))
+            nid: sorted(nbs, key=self.nid_to_int.__getitem__)
+            for nid, nbs in sorted(adj_sets.items(), key=lambda kv: self.nid_to_int[kv[0]])
         }
         self.roots: set[str] = {str(r) for r in roots}
         assert self.roots and all(r in self.eff_nodes for r in self.roots), (
@@ -157,7 +185,7 @@ class TreeGraph:
 
         # Precompute hop distance from roots
         self.root_dist: dict[str, int] = {r: 0 for r in self.roots}
-        q = deque(sorted(self.roots, key=int))
+        q = deque(sorted(self.roots, key=self.nid_to_int.__getitem__))
         while q:
             u = q.popleft()
             du = self.root_dist[u]
@@ -167,7 +195,7 @@ class TreeGraph:
                     q.append(v)
 
         # Coordinates for directional sector seeding
-        r0 = min(self.roots, key=int)
+        r0 = min(self.roots, key=self.nid_to_int.__getitem__)
         self.rx = float(self.raw_nodes[r0].get("x", 0.0))
         self.ry = float(self.raw_nodes[r0].get("y", 0.0))
 
@@ -203,10 +231,11 @@ class TreeGraph:
 
     def satisfies_unlock_constraints(self, allocated: Iterable[str]) -> bool:
         """Return True iff every allocated node's regular-tree `unlockConstraint` prerequisites are allocated."""
-        alloc_set = {str(x) for x in allocated}
-        for nid in alloc_set:
-            reqs = self.unlock_prereqs.get(nid)
-            if reqs and not reqs.issubset(alloc_set):
+        if not self.unlock_prereqs:
+            return True
+        alloc_set = allocated if isinstance(allocated, (set, frozenset)) else {str(x) for x in allocated}
+        for nid, reqs in self.unlock_prereqs.items():
+            if nid in alloc_set and not reqs.issubset(alloc_set):
                 return False
         return True
 
@@ -219,38 +248,51 @@ class TreeGraph:
         sources: set[str],
         max_hops: int,
         node_tie_bonus: dict[str, float] | None = None,
+        stop_when_any_in: set[str] | None = None,
     ) -> tuple[dict[str, int], dict[str, str | None]]:
         """
         Single multi-source value-aware shortest-path tree from `sources` up to `max_hops`.
         Gives exact minimum-hop, max-bonus paths to EVERY reachable node simultaneously
         (80x faster than running one Dijkstra per candidate target!).
+        When `stop_when_any_in` is provided, finishes the first hop layer that hits any
+        target in `stop_when_any_in` (preserving exact equal-hop bonus tie-breaking).
         """
+        nid_to_int = getattr(self, "nid_to_int", None)
+        id_key = nid_to_int.__getitem__ if nid_to_int is not None else int
         dist_h: dict[str, int] = {s: 0 for s in sources}
         parent: dict[str, str | None] = {s: None for s in sources}
         if max_hops <= 0:
             return dist_h, parent
+        if stop_when_any_in and any(s in stop_when_any_in for s in sources):
+            return dist_h, parent
 
         if not node_tie_bonus:
-            q = deque(sorted(sources, key=int))
+            q = deque(sorted(sources, key=id_key))
+            hit_h: int | None = None
             while q:
                 u = q.popleft()
                 nh = dist_h[u] + 1
-                if nh > max_hops:
+                if nh > max_hops or (hit_h is not None and nh > hit_h):
                     continue
                 for v in self.adj[u]:
                     if v not in dist_h:
                         dist_h[v] = nh
                         parent[v] = u
-                        q.append(v)
+                        if stop_when_any_in is not None and v in stop_when_any_in:
+                            hit_h = nh
+                        elif hit_h is None:
+                            q.append(v)
             return dist_h, parent
 
         best_b: dict[str, float] = {s: 0.0 for s in sources}
         # Layer-by-layer BFS (exact minimum hop order, breaking equal-hop ties by max bonus!)
-        layer: list[str] = sorted(sources, key=int)
+        layer: list[str] = sorted(sources, key=id_key)
         for nh in range(1, max_hops + 1):
             next_layer: set[str] = set()
+            stop_hit = False
             for u in layer:
                 cb = best_b[u]
+                u_int = id_key(u)
                 for v in self.adj[u]:
                     old_h = dist_h.get(v)
                     if old_h is not None and old_h < nh:
@@ -259,15 +301,17 @@ class TreeGraph:
                     if (
                         old_h is None
                         or nb > best_b[v] + 1e-12
-                        or (abs(nb - best_b[v]) <= 1e-12 and int(u) < int(parent[v]))
+                        or (abs(nb - best_b[v]) <= 1e-12 and u_int < id_key(parent[v]))  # type: ignore[arg-type]
                     ):
                         dist_h[v] = nh
                         best_b[v] = nb
                         parent[v] = u
                         next_layer.add(v)
-            if not next_layer:
+                        if stop_when_any_in is not None and v in stop_when_any_in:
+                            stop_hit = True
+            if stop_hit or not next_layer:
                 break
-            layer = sorted(next_layer, key=int)
+            layer = sorted(next_layer, key=id_key)
         return dist_h, parent
 
     @staticmethod
@@ -295,8 +339,10 @@ class TreeGraph:
         if target not in self.adj:
             return None
 
+        nid_to_int = getattr(self, "nid_to_int", None)
+        id_key = nid_to_int.__getitem__ if nid_to_int is not None else int
         if not node_tie_bonus:
-            q = deque(sorted(sources, key=int))
+            q = deque(sorted(sources, key=id_key))
             parent: dict[str, str | None] = {s: None for s in sources}
             while q:
                 u = q.popleft()
@@ -313,37 +359,40 @@ class TreeGraph:
                         q.append(v)
             return None
 
-        # Dijkstra with cost = (hops, -bonus_sum, node_id_int)
+        # O(E) layered BFS (cost = (hops, -bonus_sum, node_id_int))
         dist_h: dict[str, int] = {s: 0 for s in sources}
         best_b: dict[str, float] = {s: 0.0 for s in sources}
         parent = {s: None for s in sources}
-        pq: list[tuple[int, float, int, str]] = [(0, 0.0, int(s), s) for s in sorted(sources, key=int)]
-        heapq.heapify(pq)
-        target_h: int | None = None
-
-        while pq:
-            h, neg_b, _, u = heapq.heappop(pq)
-            if target_h is not None and h > target_h:
+        layer: list[str] = sorted(sources, key=id_key)
+        nh = 0
+        while layer:
+            nh += 1
+            next_layer: set[str] = set()
+            found_target = False
+            for u in layer:
+                cb = best_b[u]
+                u_int = id_key(u)
+                for v in self.adj[u]:
+                    old_h = dist_h.get(v)
+                    if old_h is not None and old_h < nh:
+                        continue
+                    nb = cb + node_tie_bonus.get(v, 0.0)
+                    if (
+                        old_h is None
+                        or nb > best_b[v] + 1e-12
+                        or (abs(nb - best_b[v]) <= 1e-12 and u_int < id_key(parent[v]))  # type: ignore[arg-type]
+                    ):
+                        dist_h[v] = nh
+                        best_b[v] = nb
+                        parent[v] = u
+                        next_layer.add(v)
+                        if v == target:
+                            found_target = True
+            if found_target:
                 break
-            if h > dist_h.get(u, 10**9):
-                continue
-            if h == dist_h.get(u, 10**9) and -neg_b < best_b.get(u, -1e18) - 1e-12:
-                continue
-            if u == target:
-                target_h = h
-                continue
-            nh = h + 1
-            if target_h is not None and nh > target_h:
-                continue
-            cur_b = -neg_b
-            for v in self.adj[u]:
-                nb = cur_b + node_tie_bonus.get(v, 0.0)
-                old_h = dist_h.get(v, 10**9)
-                if nh < old_h or (nh == old_h and nb > best_b.get(v, -1e18) + 1e-12):
-                    dist_h[v] = nh
-                    best_b[v] = nb
-                    parent[v] = u
-                    heapq.heappush(pq, (nh, -nb, int(v), v))
+            if not next_layer:
+                return None
+            layer = sorted(next_layer, key=id_key)
 
         if target not in parent:
             return None
@@ -367,39 +416,74 @@ class TreeGraph:
         """
         if remove_node not in allocated or remove_node in self.roots or remove_node in protected:
             return set(allocated)
+        return self.prune_exclusive_branches(allocated, (remove_node,), protected)
+
+    def prune_exclusive_branches(
+        self,
+        allocated: set[str],
+        remove_nodes: Iterable[str],
+        protected: set[str],
+    ) -> set[str]:
+        """
+        Remove all removable `remove_nodes` and peel dangling non-root, non-protected leaf
+        nodes and unmet unlock-gated nodes in `O(|V| + |E|)` using a deque.
+        """
         rem = set(allocated)
-        rem.remove(remove_node)
+        removed_any = False
+        for rn in remove_nodes:
+            if rn in rem and rn not in self.roots and rn not in protected:
+                rem.remove(rn)
+                removed_any = True
+        if not removed_any:
+            return rem
 
         # Keep only component still reachable from roots
+        nid_to_int = getattr(self, "nid_to_int", None)
+        id_key = nid_to_int.__getitem__ if nid_to_int is not None else int
         seen = set(self.roots)
-        q = deque(sorted(self.roots, key=int))
+        q = deque(sorted(self.roots, key=id_key))
+        adj = self.adj
         while q:
             u = q.popleft()
-            for v in self.adj[u]:
+            for v in adj[u]:
                 if v in rem and v not in seen:
                     seen.add(v)
                     q.append(v)
         rem = seen
 
-        # Iteratively prune dangling degree <= 1 non-root, non-protected nodes and unmet unlock-gated nodes
-        changed = True
-        while changed:
-            changed = False
-            to_drop = []
-            for u in rem:
-                if u in self.roots or u in protected:
+        # O(|V| + |E|) deque peeling of degree <= 1 non-root, non-protected nodes and unmet unlock-gated nodes
+        deg: dict[str, int] = {u: sum(1 for v in adj[u] if v in rem) for u in rem}
+        unlock_prereqs = self.unlock_prereqs
+        rev_unlock: dict[str, list[str]] = {}
+        q_peel: deque[str] = deque()
+        if unlock_prereqs:
+            for u, reqs in unlock_prereqs.items():
+                if u not in rem or u in self.roots or u in protected:
                     continue
-                reqs = self.unlock_prereqs.get(u)
-                if reqs and not reqs.issubset(rem):
-                    to_drop.append(u)
-                    continue
-                deg = sum(1 for v in self.adj[u] if v in rem)
-                if deg <= 1:
-                    to_drop.append(u)
-            if to_drop:
-                for u in to_drop:
-                    rem.remove(u)
-                changed = True
+                if not reqs.issubset(rem):
+                    q_peel.append(u)
+                else:
+                    for req in reqs:
+                        rev_unlock.setdefault(req, []).append(u)
+        for u, du in deg.items():
+            if du <= 1 and u not in self.roots and u not in protected:
+                q_peel.append(u)
+
+        while q_peel:
+            u = q_peel.popleft()
+            if u not in rem or u in self.roots or u in protected:
+                continue
+            rem.remove(u)
+            for v in adj[u]:
+                if v in rem:
+                    dv = deg[v] - 1
+                    deg[v] = dv
+                    if dv <= 1 and v not in self.roots and v not in protected:
+                        q_peel.append(v)
+            if rev_unlock:
+                for w in rev_unlock.get(u, ()):
+                    if w in rem and w not in self.roots and w not in protected:
+                        q_peel.append(w)
         return rem
 
     def re_steiner(
@@ -411,10 +495,19 @@ class TreeGraph:
         Build a tight connected tree over `targets` using closest-first Steiner insertion
         with value-aware path tie-breaking (single multi-source BFS per insertion).
         """
+        nid_to_int = getattr(self, "nid_to_int", None)
+        id_key = nid_to_int.__getitem__ if nid_to_int is not None else int
         allocated = set(self.roots)
-        remaining = sorted(set(targets) - allocated, key=int)
+        remaining = sorted(set(targets) - allocated, key=id_key)
+        max_hops = max(max(self.root_dist.values(), default=45) * 2, 1)
         while remaining:
-            dist_h, parent = self.all_shortest_paths_from(allocated, max_hops=36, node_tie_bonus=node_tie_bonus)
+            rem_set = set(remaining)
+            dist_h, parent = self.all_shortest_paths_from(
+                allocated,
+                max_hops=max_hops,
+                node_tie_bonus=node_tie_bonus,
+                stop_when_any_in=rem_set,
+            )
             best_t = None
             best_new: list[str] | None = None
             best_key = (10**9, 1e18, 10**9)
@@ -423,7 +516,7 @@ class TreeGraph:
                     continue
                 new_nodes = self.extract_new_nodes(parent, allocated, t)
                 bonus_sum = sum(node_tie_bonus.get(x, 0.0) for x in new_nodes) if node_tie_bonus else 0.0
-                key = (len(new_nodes), -round(bonus_sum, 9), int(t))
+                key = (len(new_nodes), -round(bonus_sum, 9), id_key(t))
                 if key < best_key:
                     best_key = key
                     best_t = t
@@ -455,7 +548,8 @@ class PassiveTreeOptimizer:
         return strongly penalized negative/low scores or smooth barrier penalties).
       - `mandatory_targets`: target node IDs that MUST remain allocated (e.g., keystones)
       - `min_jewel_sockets`: minimum number of `isJewelSocket` nodes required
-      - `max_target_dist`: max hop distance from roots to consider candidates (default 38)
+      - `max_target_dist`: max hop distance from roots to consider candidates (default None ->
+        full reachable tree diameter `max(graph.root_dist.values())`)
       - `candidate_pool`: optional explicit list of candidate target IDs; if None,
         automatically discovers ALL positive-value notables/keystones/jewel sockets
         within `max_target_dist` by real finite-difference evaluation against `eval_fn`!
@@ -468,7 +562,7 @@ class PassiveTreeOptimizer:
         eval_fn: Callable[[set[str]], float],
         mandatory_targets: Sequence[str] = (),
         min_jewel_sockets: int = 0,
-        max_target_dist: int = 38,
+        max_target_dist: int | None = None,
         candidate_pool: Sequence[str] | None = None,
         max_candidates: int = 95,
         seed: int = 1337,
@@ -478,7 +572,10 @@ class PassiveTreeOptimizer:
         self.eval_fn = eval_fn
         self.mandatory = self._expand_unlock_prereqs(mandatory_targets)
         self.min_js = min_jewel_sockets
-        self.max_dist = max_target_dist
+        resolved_max_dist = (
+            max(graph.root_dist.values(), default=0) if max_target_dist is None else int(max_target_dist)
+        )
+        self.max_dist = resolved_max_dist
         self.seed = seed
         self.eval_count = 0
         self._cache: dict[frozenset, float] = {}
@@ -488,22 +585,23 @@ class PassiveTreeOptimizer:
             [
                 nid
                 for nid, n in graph.eff_nodes.items()
-                if n.get("isJewelSocket") and graph.root_dist.get(nid, 999) <= max_target_dist
+                if n.get("isJewelSocket") and graph.root_dist.get(nid, resolved_max_dist + 1) <= resolved_max_dist
             ],
             key=int,
         )
 
         # Single-node marginal value table (used for value-aware path tie-breaking & candidate discovery)
-        base_score = self._eval_raw(set(graph.roots))
+        roots_set = set(graph.roots)
+        base_score = self._eval_raw(roots_set)
         self.node_bonus: dict[str, float] = {}
         for nid, n in graph.eff_nodes.items():
-            if nid in graph.roots or graph.root_dist.get(nid, 999) > max_target_dist:
+            if nid in graph.roots or graph.root_dist.get(nid, resolved_max_dist + 1) > resolved_max_dist:
                 continue
             if n.get("isGenericAttribute"):
                 self.node_bonus[nid] = 0.0
                 continue
             # Evaluate single-node marginal gain above empty tree
-            s1 = self._eval_raw(set(graph.roots) | {nid})
+            s1 = self._eval_raw(roots_set | {nid})
             self.node_bonus[nid] = max(0.0, s1 - base_score)
 
         # Discover full candidate pool of notables + keystones + jewel sockets
@@ -515,8 +613,8 @@ class PassiveTreeOptimizer:
         else:
             scored: list[tuple[float, str]] = []
             for nid, n in graph.eff_nodes.items():
-                d = graph.root_dist.get(nid, 999)
-                if d > max_target_dist or nid in graph.roots:
+                d = graph.root_dist.get(nid, resolved_max_dist + 1)
+                if d > resolved_max_dist or nid in graph.roots:
                     continue
                 if not (n.get("isNotable") or n.get("isKeystone") or n.get("isJewelSocket")):
                     continue
@@ -531,7 +629,7 @@ class PassiveTreeOptimizer:
                     and not graph.eff_nodes[x].get("isNotable")
                     and not graph.eff_nodes[x].get("isGenericAttribute")
                 ]
-                test_set = set(graph.roots) | {nid} | set(cluster_smalls[:3])
+                test_set = roots_set | {nid} | set(cluster_smalls[:3])
                 gain = self._eval_raw(test_set) - base_score
                 if gain > 1e-6 or nid in self.mandatory:
                     scored.append((gain / (1.0 + 0.03 * d), nid))
@@ -893,8 +991,7 @@ class PassiveTreeOptimizer:
                 for j in range(i + 1, len(weak4)):
                     u2 = weak4[j][0]
                     prot2 = self._protected_targets(cur, {u1, u2})
-                    pr2 = self.g.prune_exclusive_branch(cur, u1, prot2)
-                    pr2 = self.g.prune_exclusive_branch(pr2, u2, prot2)
+                    pr2 = self.g.prune_exclusive_branches(cur, (u1, u2), prot2)
                     rem_pts = self.budget - self.spent(pr2)
                     if rem_pts <= 0:
                         continue

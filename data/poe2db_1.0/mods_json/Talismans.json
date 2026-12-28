@@ -1,0 +1,3764 @@
+[
+  {
+    "Name": "of the Brute",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(5—8) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Wrestler",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(9—12) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Bear",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(13—16) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lion",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(17—20) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Gorilla",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(21—24) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Goliath",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(25—27) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Leviathan",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(28—30) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Titan",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Strength"
+    ],
+    "DropChance": "1",
+    "str": "+(31—33) to Strength",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "belt",
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "str_dex_int_armour",
+      "mace",
+      "axe",
+      "sword",
+      "spear",
+      "flail",
+      "crossbow",
+      "sceptre",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Pupil",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(5—8) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Student",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(9—12) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Prodigy",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(13—16) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Augur",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(17—20) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Philosopher",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(21—24) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Sage",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(25—27) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Savant",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(28—30) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Virtuoso",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(31—33) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Worthy",
+    "Level": "24",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "15% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Apt",
+    "Level": "32",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "20% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Talented",
+    "Level": "40",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "25% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Skilled",
+    "Level": "52",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "30% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Proficient",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "35% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glinting",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (2—3) to (5—7) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Burnished",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (5—8) to (9—14) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Polished",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (7—11) to (14—21) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Honed",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (10—16) to (18—28) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Gleaming",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (13—20) to (23—34) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Annealed",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (17—27) to (30—45) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Razor-sharp",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (21—32) to (36—54) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Tempered",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (27—41) to (46—69) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Flaring",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (34—51) to (58—86) Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Heated",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (2—4) to (5—7) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Smouldering",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (5—9) to (9—15) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Smoking",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (10—16) to (17—26) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Burning",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (17—25) to (27—39) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Flaming",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (27—34) to (41—52) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Scorching",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (36—49) to (54—74) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Incinerating",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (51—64) to (77—98) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Blasting",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (67—89) to (102—137) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Cremating",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (93—119) to (142—182) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Carbonising",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalFireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (123—143) to (187—216) Fire Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frosted",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (2—3) to (4—6) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Chilled",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (5—8) to (8—13) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Icy",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (9—13) to (14—22) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frigid",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (15—22) to (23—32) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Freezing",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (23—28) to (35—43) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frozen",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (29—40) to (45—61) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glaciated",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (42—53) to (64—81) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Polar",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (55—74) to (84—111) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Entombing",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (77—98) to (115—148) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Crystalising",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (102—114) to (154—173) Cold Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Humming",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (6—10) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Buzzing",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—2) to (17—25) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Snapping",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—3) to (28—40) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Crackling",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—4) to (48—70) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Sparking",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—4) to (73—81) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Arcing",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—6) to (85—112) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Shocking",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—8) to (117—149) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Discharging",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—12) to (154—212) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Electrocuting",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—15) to (219—275) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Vapourising",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalLightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—18) to (283—328) Lightning Damage",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "crossbow",
+      "sword",
+      "axe",
+      "mace",
+      "warstaff",
+      "talisman",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Heavy",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(40—49)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Serrated",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(50—64)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Wicked",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(65—84)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Vicious",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(85—109)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Bloodthirsty",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(110—134)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Cruel",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(135—154)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Tyrannical",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(155—169)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Merciless",
+    "Level": "82",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalPhysicalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(170—179)% increased Physical Damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Squire's",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(15—19)% increased Physical Damage<br>+(16—20) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Journeyman's",
+    "Level": "14",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(20—24)% increased Physical Damage<br>+(21—46) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Reaver's",
+    "Level": "23",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(25—34)% increased Physical Damage<br>+(47—72) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Mercenary's",
+    "Level": "38",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(35—44)% increased Physical Damage<br>+(73—97) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Champion's",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(45—54)% increased Physical Damage<br>+(98—123) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Conqueror's",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(55—64)% increased Physical Damage<br>+(124—149) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Emperor's",
+    "Level": "70",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(65—74)% increased Physical Damage<br>+(150—174) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Dictator's",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "(75—79)% increased Physical Damage<br>+(175—200) to Accuracy Rating",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Dueling",
+    "Level": "18",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GlobalIncreaseMeleeSkillGemLevelWeapon"
+    ],
+    "DropChance": "1",
+    "str": "+2 to Level of all Melee Skills",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Conflict",
+    "Level": "36",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GlobalIncreaseMeleeSkillGemLevelWeapon"
+    ],
+    "DropChance": "1",
+    "str": "+3 to Level of all Melee Skills",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Battle",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GlobalIncreaseMeleeSkillGemLevelWeapon"
+    ],
+    "DropChance": "1",
+    "str": "+4 to Level of all Melee Skills",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of War",
+    "Level": "81",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GlobalIncreaseMeleeSkillGemLevelWeapon"
+    ],
+    "DropChance": "1",
+    "str": "+5 to Level of all Melee Skills",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Locust",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (6—6.9)% of Physical Damage as Life",
+    "fossil_no": [
+      "resource",
+      "life",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Remora",
+    "Level": "38",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (7—7.9)% of Physical Damage as Life",
+    "fossil_no": [
+      "resource",
+      "life",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lamprey",
+    "Level": "54",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (8—8.9)% of Physical Damage as Life",
+    "fossil_no": [
+      "resource",
+      "life",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Vampire",
+    "Level": "65",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (9—9.9)% of Physical Damage as Life",
+    "fossil_no": [
+      "resource",
+      "life",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Parched",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (5—5.9)% of Physical Damage as Mana",
+    "fossil_no": [
+      "resource",
+      "mana",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Arid",
+    "Level": "38",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (6—6.9)% of Physical Damage as Mana",
+    "fossil_no": [
+      "resource",
+      "mana",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Drought",
+    "Level": "54",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (7—7.9)% of Physical Damage as Mana",
+    "fossil_no": [
+      "resource",
+      "mana",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Desperate",
+    "Level": "65",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaLeechLocalPermyriad"
+    ],
+    "DropChance": "1",
+    "str": "Leeches (8—8.9)% of Physical Damage as Mana",
+    "fossil_no": [
+      "resource",
+      "mana",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Success",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (4—6) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Victory",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (7—9) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Triumph",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (10—18) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Conquest",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (19—28) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Vanquishing",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (29—40) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Valour",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (41—53) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Glory",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (54—68) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "gloves",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Legend",
+    "Level": "77",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (69—84) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "gloves",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Absorption",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (2—3) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Osmosis",
+    "Level": "12",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (4—5) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Infusion",
+    "Level": "23",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (6—9) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Enveloping",
+    "Level": "34",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (10—14) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Consumption",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (15—20) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Siphoning",
+    "Level": "56",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (21—27) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Devouring",
+    "Level": "67",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (28—35) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "gloves",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Assimilation",
+    "Level": "78",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (36—45) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "gloves",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Rejuvenation",
+    "Level": "8",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainPerTargetLocal"
+    ],
+    "DropChance": "1",
+    "str": "Grants 2 Life per Enemy Hit",
+    "fossil_no": [
+      "resource",
+      "life",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Restoration",
+    "Level": "20",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainPerTargetLocal"
+    ],
+    "DropChance": "1",
+    "str": "Grants 3 Life per Enemy Hit",
+    "fossil_no": [
+      "resource",
+      "life",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Regrowth",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainPerTargetLocal"
+    ],
+    "DropChance": "1",
+    "str": "Grants 4 Life per Enemy Hit",
+    "fossil_no": [
+      "resource",
+      "life",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Nourishment",
+    "Level": "40",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainPerTargetLocal"
+    ],
+    "DropChance": "1",
+    "str": "Grants 5 Life per Enemy Hit",
+    "fossil_no": [
+      "resource",
+      "life",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Skill",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(5—7)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ease",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(8—10)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Mastery",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(11—13)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Renown",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(14—16)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Acclaim",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(17—19)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Fame",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(20—22)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Infamy",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(23—25)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Celebration",
+    "Level": "77",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalIncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(26—28)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Precise",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(11—32) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Reliable",
+    "Level": "13",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(33—60) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Focused",
+    "Level": "18",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(61—84) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Deliberate",
+    "Level": "26",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(85—123) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Consistent",
+    "Level": "36",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(124—167) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Steady",
+    "Level": "48",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(168—236) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Hunter's",
+    "Level": "58",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(237—346) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Ranger's",
+    "Level": "67",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(347—450) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Amazon's",
+    "Level": "76",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalAccuracyRating"
+    ],
+    "DropChance": "1",
+    "str": "+(451—550) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Menace",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(10—16)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Havoc",
+    "Level": "20",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(17—26)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Disaster",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(27—36)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Calamity",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(37—46)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ruin",
+    "Level": "59",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(47—56)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Unmaking",
+    "Level": "73",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(57—66)% increased Critical Hit Chance",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ire",
+    "Level": "8",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(10—11)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Anger",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(12—13)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Rage",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(14—16)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Fury",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(17—19)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ferocity",
+    "Level": "59",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(20—22)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Destruction",
+    "Level": "73",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "+(23—25)% to Critical Damage Bonus",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Shining",
+    "Level": "8",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalLightRadiusAndAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(10—20) to Accuracy Rating<br>5% increased Light Radius",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Light",
+    "Level": "15",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalLightRadiusAndAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(21—40) to Accuracy Rating<br>10% increased Light Radius",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Radiance",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalLightRadiusAndAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(41—60) to Accuracy Rating<br>15% increased Light Radius",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Pugilist",
+    "Level": "5",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (21—30)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Brawler",
+    "Level": "20",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (31—40)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Boxer",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (41—50)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Combatant",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (51—60)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Gladiator",
+    "Level": "58",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (61—70)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Champion",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalStunDamageIncrease"
+    ],
+    "DropChance": "1",
+    "str": "Causes (71—80)% increased Stun Buildup",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "ranged",
+      "weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Catalysing",
+    "Level": "4",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(34—47)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Infusing",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(48—71)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Empowering",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(72—85)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Unleashed",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(86—99)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Overpowering",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(100—119)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "Devastating",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedWeaponElementalDamagePercent"
+    ],
+    "DropChance": "1",
+    "str": "(120—139)% increased Elemental Damage with Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "has_attack_mod",
+      "damage",
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "bow",
+      "two_hand_weapon",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Raging",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "MaximumRage"
+    ],
+    "DropChance": "1",
+    "str": "+(8—12) to Maximum Rage",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "talisman",
+      "sword",
+      "mace",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Berserking",
+    "Level": "75",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "MaximumRage"
+    ],
+    "DropChance": "1",
+    "str": "+(13—18) to Maximum Rage",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "one_hand_weapon",
+      "talisman",
+      "sword",
+      "mace",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Arena",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GloryOnKill"
+    ],
+    "DropChance": "1",
+    "str": "Generate 1 Glory when you kill an enemy",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "talisman",
+      "sword",
+      "mace",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Champion",
+    "Level": "75",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GloryOnKill"
+    ],
+    "DropChance": "1",
+    "str": "Generate 2 Glory when you kill an enemy",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "talisman",
+      "sword",
+      "mace",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Roaring",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "WarcriesExertAnAdditionalAttack"
+    ],
+    "DropChance": "1",
+    "str": "Warcries Empower an additional Attack",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "mace",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Endurance",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AdditionalEnduranceChargeChance"
+    ],
+    "DropChance": "1",
+    "str": "(30—50)% chance when you gain an Endurance Charge to gain an additional Endurance Charge",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "mace",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Power",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AdditionalPowerChargeChance"
+    ],
+    "DropChance": "1",
+    "str": "(30—50)% chance when you gain a Power Charge to gain an additional Power Charge",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "no_physical_spell_mods",
+      "staff",
+      "wand",
+      "warstaff",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Pelt",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "DruidShapeshiftEffect"
+    ],
+    "DropChance": "1",
+    "str": "(10—19)% increased bonuses gained from Shapeshifting forms",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ezomyr",
+    "Level": "75",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "DruidShapeshiftEffect"
+    ],
+    "DropChance": "1",
+    "str": "(20—30)% increased bonuses gained from Shapeshifting forms",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "talisman",
+      "default"
+    ]
+  }
+]

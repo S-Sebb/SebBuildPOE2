@@ -1,0 +1,5424 @@
+{
+  "schema_version": 1,
+  "source": "poe2db.tw PoE2 1.0+ datamine + 4-worker verified audit specs",
+  "dnt_unused": [
+    {
+      "slug": "Atziris_Call",
+      "name": "Atziri's Call",
+      "gem_color_class": "gem_blue",
+      "card_text": "Atziri's Call Support , Lineage , Spell , Trigger , AoE [DNT-UNUSED] Supports Spells you use yourself which Hit targets. On Critical Hit with Supported Spells , Trigger Atziri's Storm at the location of the nearest target."
+    },
+    {
+      "slug": "Dreamers_Knell",
+      "name": "Dreamer's Knell",
+      "gem_color_class": "gem_green",
+      "card_text": "Dreamer's Knell Support , Lineage , Attack , Trigger , Melee , AoE , Duration [DNT-UNUSED] Ezomyte Four"
+    },
+    {
+      "slug": "DNT_Tangmazu_Lineage",
+      "name": "[DNT] Tangmazu Lineage",
+      "gem_color_class": "gem_green",
+      "card_text": "[DNT] Tangmazu Lineage Support , Lineage , Buff , Persistent [DNT-UNUSED] Tangmazu Lineage"
+    },
+    {
+      "slug": "DNT_Arbiters_Calling",
+      "name": "[DNT] Arbiters Calling",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT] Arbiters Calling Support , Lineage [DNT-UNUSED] Description"
+    },
+    {
+      "slug": "DNT-UNUSED_Wendigos_Authority",
+      "name": "[DNT-UNUSED] Wendigos Authority",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT-UNUSED] Wendigos Authority Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "DNT_Wendigos_Pareidolia",
+      "name": "[DNT] Wendigo's Pareidolia",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT] Wendigo's Pareidolia Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "DNT_Voranas_Touch",
+      "name": "[DNT] Vorana's Touch",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT] Vorana's Touch Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "Styrns_Anthem",
+      "name": "Styrn's Anthem",
+      "gem_color_class": "gemitem",
+      "card_text": "Styrn's Anthem Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "DNT_Mhachas_Guidance",
+      "name": "[DNT] Mhacha's Guidance",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT] Mhacha's Guidance Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "DNT_Greybeards_Fuse",
+      "name": "[DNT] Greybeard's Fuse",
+      "gem_color_class": "gemitem",
+      "card_text": "[DNT] Greybeard's Fuse Support , Lineage [DNT] Description"
+    },
+    {
+      "slug": "DNT_Viridis_Fang",
+      "name": "[DNT] Viridi's Fang",
+      "gem_color_class": "gem_blue",
+      "card_text": "[DNT] Viridi's Fang Support , Lineage , Attack , Trigger , AoE , Plant [DNT] Supports Plant Skills, causing them to Trigger an explosion when they Overgrow . The explosions deal more damage per Poison on the target."
+    }
+  ],
+  "lineage_supports": {
+    "Ahn's Citadel": {
+      "name_en": "Ahn's Citadel",
+      "name_zh_tw": "漢恩的城塞",
+      "slug": "Ahns_Citadel",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: Fortress)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that create walls in a line, causing them to instead be created along a fissure.",
+      "mod_lines_clean": [
+        "Walls from Supported Skills are created along a Fissure instead",
+        "65% increased maximum wall length"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Wall/fissure terrain geometry subsystem is unmodeled in unified/sim.py.",
+        "Only supports 6 wall-creating skills; no direct DPS/stat formula without fissure overlap model."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills that create walls in a line"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "Fortress"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 6,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Ailith's Chimes": {
+      "name_en": "Ailith's Chimes",
+      "name_zh_tw": "艾里絲的管鐘",
+      "slug": "Ailiths_Chimes",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: AilithLineage)",
+      "drop_source": "Avelyne, the Withered Rose; Varloch, the Ashen Lord",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which can expend Combo . On expending Combo with Supported Skills, you gain a Power Charge",
+      "mod_lines_clean": [
+        "Gain a Power Charge when expending Combo with Supported Skills"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "on_combo_expended",
+        "formula": "power_charges = min(max_power_charges, power_charges + 1) whenever combo_consumed is True on supported skill",
+        "conditions": "Supported skill must be able to expend Combo (e.g. Flicker/Combo Finisher skills); requires combo generation loop.",
+        "downsides": [],
+        "benefits_skill_types": [
+          "combo_spender",
+          "power_charge_builds"
+        ],
+        "notes_1_0": "1.0.0 reworked from '25% Surpassing Chance per Combo expended' to guaranteed 1 Power Charge when expending Combo."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills which can expend Combo"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "AilithLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "supported_gem_count": 2,
+        "obtainable_in_1_0": true
+      },
+      "limit_global": true,
+      "gem_family": [
+        "AilithLineage"
+      ],
+      "lineage_mechanic": "ailiths_chimes",
+      "mechanic_params": {
+        "power_charges_on_combo_expend": 1
+      },
+      "sim_formula": "Whenever supported skill expends Combo (combo_consumed > 0), power_charges = min(max_power_charges, power_charges + 1). Requires a real Combo spender skill and generation loop."
+    },
+    "Amanamu's Tithe": {
+      "name_en": "Amanamu's Tithe",
+      "name_zh_tw": "阿姆那姆的稅賦",
+      "slug": "Amanamus_Tithe",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: AmanamusTithe); max 1 Abyssal Monster Modifier gained this way",
+      "drop_source": "Large Abyssal Troves",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that",
+      "mod_lines_clean": [
+        "Gain an Abyssal Monster Modifier for 20 seconds when Supported Skills Cull an Enemy",
+        "Maximum 1 Abyssal Monster Modifier gained this way"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "1.0.0 reworked to grant a random Abyssal Monster Modifier for 20s on Cull (max 1).",
+        "Abyssal Monster Modifier pool/RNG is unmodeled and has no reliable solo-boss uptime without culling adds."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "any Skill that Hits"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "AmanamusTithe"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 407,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Arakaali's Lust": {
+      "name_en": "Arakaali's Lust",
+      "name_zh_tw": "艾爾卡莉之慾",
+      "slug": "Arakaalis_Lust",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: ArakaaliLineage)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that",
+      "mod_lines_clean": [
+        "Supported Skills deal 8% more Damage with Hits for each Poison on the Enemy, up to 40%"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "hit_more_mult_per_enemy_poison",
+        "formula": "more_hit_dmg_mult = 1.0 + min(0.40, 0.08 * enemy_poison_stacks)",
+        "conditions": "Supported skill must Hit; scales off active Poison stacks on target (caps at 5 Poisons = 1.40x more Hit damage).",
+        "downsides": [
+          "Does not scale DoT/Poison damage directly (Hits only)."
+        ],
+        "benefits_skill_types": [
+          "hit",
+          "attack",
+          "spell",
+          "poison_hybrid"
+        ],
+        "notes_1_0": "1.0.0 fixed bug where cap applied to 40 poisons instead of 40% more damage."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "any Skill that Hits"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ArakaaliLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "supported_gem_count": 407,
+        "obtainable_in_1_0": true
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArakaaliLineage"
+      ],
+      "lineage_mechanic": "arakaalis_lust",
+      "mechanic_params": {
+        "more_hit_dmg_per_poison": 0.08,
+        "more_hit_dmg_cap": 0.4
+      },
+      "sim_formula": "hit_more_mult *= 1.0 + min(0.40, 0.08 * active_enemy_poison_stacks). Applies to Hits ONLY (does not scale Poison/DoT damage)."
+    },
+    "Arbiter's Ignition": {
+      "name_en": "Arbiter's Ignition",
+      "name_zh_tw": "仲裁者的燃灼",
+      "slug": "Arbiters_Ignition",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Fire"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: ArbiterLineage)",
+      "drop_source": "The Arbiter of Ash",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Fire Spells , causing you to gain Elemental Archon when Igniting with them.",
+      "mod_lines_clean": [
+        "Gain Elemental Archon when you Ignite an Enemy"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "on_ignite_gain_elemental_archon",
+        "formula": "if skill_is_fire_spell and ignite_chance > 0: activate Elemental Archon buff state (100% chance on Ignite; verify exact Elemental Archon stat block from poe2db_1.0/GGPK before enabling in sim.py)",
+        "conditions": "Fire Spells only; target must be Ignited by the supported skill.",
+        "downsides": [],
+        "benefits_skill_types": [
+          "fire_spell",
+          "ignite"
+        ],
+        "notes_1_0": "0.4.0 changed from 20% Flame Archon to 100% Elemental Archon on Ignite."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Fire Spells"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ArbiterLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 92,
+        "obtainable_in_1_0": true
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArbiterLineage"
+      ],
+      "lineage_mechanic": "arbiters_ignition",
+      "mechanic_params": {
+        "buff": "Elemental Archon",
+        "trigger_on": "ignite",
+        "more_ele_spell_dmg": 1.25,
+        "cannot_deal_non_ele_spell_dmg": true,
+        "spell_hits_more_freeze_buildup": 2.0,
+        "spells_more_flammability_mag": 2.0,
+        "spell_hits_more_shock_chance": 2.0,
+        "removed_on_non_instant_attack": true
+      },
+      "sim_formula": "If supported Fire Spell inflicts Ignite (ignite_chance > 0), activate Elemental Archon (per verified https://poe2db.tw/us/Elemental_Archon): 1.25x more Elemental Spell damage, zero Non-Elemental Spell damage, 2.0x Freeze buildup / Flammability mag / Shock chance on Spells; cleared immediately if build uses a non-instant Attack."
+    },
+    "Arbiter's Reach": {
+      "name_en": "Arbiter's Reach",
+      "name_zh_tw": "仲裁者的延伸",
+      "slug": "Arbiters_Reach",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 30,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Buff",
+        "Persistent",
+        "Duration"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: ArbitersReach)",
+      "drop_source": "Unlisted on PoE2DB (Arbiter pinnacle family, added 0.5.0)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Persistent Buff Skills, causing you periodically grant Guard to allies in your Presence while the Skill is active.",
+      "mod_lines_clean": [
+        "Additional Reservation: 30 Spirit",
+        "Allies in your Presence gain Guard equal to 10% of your maximum Life for 6 seconds, every 6 seconds while a Supported Skill is active"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {
+        "spirit_cost_flat": 30
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Party/ally Presence buff ('Allies in your Presence'); in PoE2 ally wording excludes the player.",
+        "Guard buffer subsystem is not modeled in unified/sim.py.",
+        "Costs +30 flat Spirit reservation."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Persistent Buff Skills"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ArbitersReach"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 110,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Arjun's Medal": {
+      "name_en": "Arjun's Medal",
+      "name_zh_tw": "亞瓊的獎章",
+      "slug": "Arjuns_Medal",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Ammunition",
+        "Projectile"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: AmmoConservation)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Crossbow Skills",
+      "mod_lines_clean": [
+        "25% chance to load a bolt into all Crossbow skills on dealing a Killing Blow with Supported Skill"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Crossbow Ammunition reload/magazine cycle is not modeled in unified/sim.py.",
+        "On-kill trigger (25% chance in 0.5.0+) has zero uptime on pure solo boss encounters without adds."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Crossbow Skills"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "AmmoConservation"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "supported_gem_count": 17,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Atalui's Bloodletting": {
+      "name_en": "Atalui's Bloodletting",
+      "name_zh_tw": "阿特路伊的出血",
+      "slug": "Ataluis_Bloodletting",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Physical"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: Lifetap)",
+      "drop_source": "Maztli, Flesh-Shaper; Ytzara, Blood Oracle",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill, turning a portion of its Mana cost into a Life cost. Supported Skills also",
+      "mod_lines_clean": [
+        "Supported Skills have Mana Costs Converted to Life Costs",
+        "Supported Skills Gain 2% of Damage as extra Physical Damage per 20 Life cost, up to 40%"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "converts_mana_to_life_cost": true,
+        "atalui_extra_phys_per_20_life": 0.02,
+        "atalui_max_extra_phys": 0.4
+      },
+      "bespoke_spec": {
+        "hook": "already_implemented_atalui_bloodletting",
+        "formula": "extra_phys_pct = min(0.40, 0.02 * (life_cost / 20.0)); converts Mana cost to Life cost (0.4.0 removed cost multiplier).",
+        "conditions": "Cannot support Spirit-reserving skills. Requires sustainable Life recovery for converted Life cost.",
+        "downsides": [
+          "Converts Mana Cost to Life Cost (increases Life drain pressure; risky without sustain)."
+        ],
+        "benefits_skill_types": [
+          "high_mana_cost_attack",
+          "high_mana_cost_spell",
+          "physical"
+        ],
+        "notes_1_0": "Already modeled in catalog.py and sim.py."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "any Skill"
+        ],
+        "cannot_support": [
+          "Skills which reserve Spirit"
+        ],
+        "gem_family": [
+          "Lifetap"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 426,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Atziri's Allure": {
+      "name_en": "Atziri's Allure",
+      "name_zh_tw": "阿茲里的魅惑",
+      "slug": "Atziris_Allure",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Curse"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: AtziriAllureLineage); Curses inflicted ignore Curse limit",
+      "drop_source": "Maztli, Flesh-Shaper; Ytzara, Blood Oracle",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Curse Spells you cast yourself, causing those Curses to ignore the usual Curse Limit , but be reflected back to you when inflicted.",
+      "mod_lines_clean": [
+        "Curses inflicted by Supported Skills ignore Curse limit",
+        "Curses inflicted by Supported Skills are reflected back to you"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "curse_ignore_limit_with_self_reflect",
+        "formula": "curse_does_not_consume_curse_limit = True; apply_reflected_curse_to_player = True (at full Curse Effect — 1.0.0 removed the 20% less Curse Effect penalty)",
+        "conditions": "Self-cast Curse Spells only (7 skills).",
+        "downsides": [
+          "Curse is reflected back onto the player when inflicted; sim MUST penalize player EHP/resists/action speed accordingly (do not model free extra curse)."
+        ],
+        "benefits_skill_types": [
+          "self_cast_curse",
+          "multi_curse"
+        ],
+        "notes_1_0": "1.0.0 removed '20% less Curse Effect'."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Curse Spells you cast yourself"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "AtziriAllureLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 7,
+        "obtainable_in_1_0": true
+      },
+      "limit_global": true,
+      "gem_family": [
+        "AtziriAllureLineage"
+      ],
+      "lineage_mechanic": "atziris_allure",
+      "mechanic_params": {
+        "ignore_curse_limit": true,
+        "reflect_curse_to_player": true,
+        "curse_effect_mult": 1.0
+      },
+      "sim_formula": "Supported self-cast Curse Spell ignores global Curse Limit, but is reflected onto the player at 100% Curse Effect (1.0.0 removed 20% less Curse Effect penalty). Must penalize player EHP/resistances/action speed accordingly."
+    },
+    "Atziri's Communion": {
+      "name_en": "Atziri's Communion",
+      "name_zh_tw": "阿茲里的共融",
+      "slug": "Atziris_Communion",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Persistent"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: AtziriCommunionLineage)",
+      "drop_source": "Atziri, the Red Queen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Persistent Skills",
+      "mod_lines_clean": [
+        "Supported Skills Reserve a percentage of your maximum Life equal to 66% of base Spirit Reservation"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "spirit_to_life_reservation_conversion",
+        "formula": "spirit_reserved = 0; life_reserved_pct += 0.66 * base_spirit_reservation (e.g. 30 Spirit aura -> 19.8% max Life reserved; 60 Spirit -> 39.6% max Life reserved)",
+        "conditions": "Persistent Skills only; cannot support skills that create Minions. Check Chaos Inoculation (1 max Life) legality/interaction.",
+        "downsides": [
+          "Reserves % of maximum Life directly reducing effective Life pool and max hit / EHP."
+        ],
+        "benefits_skill_types": [
+          "persistent",
+          "spirit_starved_builds",
+          "low_life",
+          "es_stackers"
+        ],
+        "notes_1_0": "Added in 0.5.1. Huge build-enabler for squeezing extra Persistent buffs onto Spirit-capped builds if EHP stays above gate."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Persistent Skills"
+        ],
+        "cannot_support": [
+          "Skills which create Minions"
+        ],
+        "gem_family": [
+          "AtziriCommunionLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 125,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Atziri's Impatience": {
+      "name_en": "Atziri's Impatience",
+      "name_zh_tw": "阿茲里的不耐",
+      "slug": "Atziris_Impatience",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: CooldownRecovery)",
+      "drop_source": "Atziri, the Red Queen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills you use yourself that have Cooldowns, dramatically increasing the rate at which those Cooldowns Recover , but causing you to lose Life, Mana, and Energy Shield when they are used. Cannot Support Meta Skills or Persistent Skills, or Skills used by Minions .",
+      "mod_lines_clean": [
+        "Lose 25% of maximum Life, Mana, and Energy Shield when you use Supported Skills",
+        "Supported Skills have 100% increased cooldown recovery rate"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "inc_cdr": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "cdr_with_25pct_pool_loss_on_use",
+        "formula": "inc_cdr += 1.00 (effective_cd = base_cd / (1 + total_inc_cdr)); on_use: life -= 0.25 * max_life, mana -= 0.25 * max_mana, es -= 0.25 * max_es",
+        "conditions": "Skills you use yourself that have Cooldowns. Cannot support Meta, Persistent, or Minion skills.",
+        "downsides": [
+          "Lose 25% of maximum Life, Mana, and Energy Shield on EVERY use — sim must gate against self-kill and sustain collapse."
+        ],
+        "benefits_skill_types": [
+          "cooldown_attack",
+          "cooldown_spell",
+          "warcry",
+          "high_cd_burst"
+        ],
+        "notes_1_0": "0.5.0 blocked Persistent Skills."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills you use yourself that have Cooldowns"
+        ],
+        "cannot_support": [
+          "Meta Skills",
+          "Persistent Skills",
+          "Skills used by Minions"
+        ],
+        "gem_family": [
+          "CooldownRecovery"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "supported_gem_count": 101,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Bhatair's Vengeance": {
+      "name_en": "Bhatair's Vengeance",
+      "name_zh_tw": "瓦特爾的復仇",
+      "slug": "Bhatairs_Vengeance",
+      "req_lv": 65,
+      "cost_mult": 1.1,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Attack",
+        "Warcry",
+        "Cold",
+        "Duration"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: IceBite)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Attacks and Warcries you use or Trigger yourself that Hit",
+      "mod_lines_clean": [
+        "When you Freeze a target with Supported Skills, for each 2 Rage you have, you and Allies in your Presence gain 1% of Damage as Cold Damage for 15 seconds"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.1
+      },
+      "bespoke_spec": {
+        "hook": "freeze_rage_extra_cold_buff",
+        "formula": "if freeze_uptime > 0: gain_extra_cold += (floor(current_rage / 2.0) * 0.01) for 15s (e.g. 30 Rage = +15% extra Cold, 50 Rage = +25% extra Cold)",
+        "conditions": "Attacks and Warcries you use or Trigger yourself that Hit (1.0.0 expanded to Triggered skills). Requires target Freeze + active Rage.",
+        "downsides": [
+          "110% cost multiplier.",
+          "Zero benefit against unfreezable targets or with 0 Rage."
+        ],
+        "benefits_skill_types": [
+          "attack",
+          "warcry",
+          "cold_freeze",
+          "rage_melee"
+        ],
+        "notes_1_0": "1.0.0 allows Triggered skills. 0.5.0 nerfed from 1% per 1 Rage (20s) to 1% per 2 Rage (15s). PoE2DB card omits 'Lineage' tag; caught by _GGPK_LINEAGE_SUPPORTS."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Attacks and Warcries you use or Trigger yourself that Hit"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "IceBite"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 256,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Breachlord's Amalgam": {
+      "name_en": "Breachlord's Amalgam",
+      "name_zh_tw": "裂痕領主的融合",
+      "slug": "Breachlords_Amalgam",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Projectile",
+        "Lightning",
+        "Cold"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: GrantsCooldown)",
+      "drop_source": "Unlisted on PoE2DB (Breach family, added 0.5.0)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns",
+      "mod_lines_clean": [
+        "Cooldown Time: 6.00 s (3 Times)",
+        "Projectiles from Supported Skills Return to you",
+        "Returning Projectiles from Supported Skills Pierce all targets"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Projectile return geometry / double-hit reliability is unmodeled in unified/sim.py.",
+        "Replaces skill cadence with 6.00s (3 charges) cooldown which alters rotation modeling."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Lightning or Cold Skills you use yourself which fire Projectiles and do not already have Cooldowns"
+        ],
+        "cannot_support": [
+          "Skills that already have Cooldowns"
+        ],
+        "gem_family": [
+          "GrantsCooldown"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 33,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Breachlord's Rift": {
+      "name_en": "Breachlord's Rift",
+      "name_zh_tw": "裂痕領主的裂隙",
+      "slug": "Breachlords_Rift",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Lightning",
+        "Cold"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: ArmourBreak)",
+      "drop_source": "Unlisted on PoE2DB (Breach family)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that",
+      "mod_lines_clean": [
+        "Supported Skills Break 50% of Armour when Freezing or Electrocuting targets",
+        "Fully Broken Armour inflicted with Supported Skills also increases Cold and Lightning Damage Taken from Hits (exact % missing in PoE2DB dump)"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Local data/poe2db_1.0/Breachlords_Rift.txt and live page omit the numeric % value for 'increases Cold and Lightning Damage Taken from Hits' on Fully Broken Armour.",
+        "Per project rules, never guess unverified PoE2 1.0+ numbers; keep fail-closed until GGPK stat value is extracted."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "any Skill that Hits"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ArmourBreak"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": null,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Brutus' Brain": {
+      "name_en": "Brutus' Brain",
+      "name_zh_tw": "布魯特斯的腦",
+      "slug": "Brutus_Brain",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: MeatShield)",
+      "drop_source": "Unobtainable in 1.0.0 (formerly Global)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": false,
+      "supports_clause": "Supports Skills which create damageable",
+      "mod_lines_clean": [
+        "Minions from Supported Skills cannot be Damaged",
+        "Minions from Supported Skills deal no Damage"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "1.0.0 version history explicitly states: 'Brutus' Brain: Can no longer be obtained.'",
+        "Minion damage/invulnerability subsystem is unmodeled."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills which create damageable Minions"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "MeatShield"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 33,
+        "obtainable_in_1_0": false
+      }
+    },
+    "Catha's Brilliance": {
+      "name_en": "Catha's Brilliance",
+      "name_zh_tw": "凱莎的輝煌",
+      "slug": "Cathas_Brilliance",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": 1.25,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion",
+        "AoE",
+        "Fire"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: InfernalLegion)",
+      "drop_source": "Unobtainable in 1.0.0 (formerly The Bodach)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": false,
+      "supports_clause": "Supports Skills which summon",
+      "mod_lines_clean": [
+        "Reservation Multiplier: 125%",
+        "Minions from Supported Skills Blind Enemies within a 2 metre radius",
+        "Minions from Supported Skills Ignite Enemies within a radius of 2 metres as though dealing Base Fire Damage equal to 10% of Minion's Maximum Life"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {
+        "reservation_mult": 1.25
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "1.0.0 version history explicitly states: 'Catha's Brilliance: Can no longer be obtained.'",
+        "Companion/Minion life-based Ignite aura subsystem is unmodeled."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills which summon Companions"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "InfernalLegion"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 13,
+        "obtainable_in_1_0": false
+      }
+    },
+    "Cirel's Cultivation": {
+      "name_en": "Cirel's Cultivation",
+      "name_zh_tw": "西瑞爾的耕植",
+      "slug": "Cirels_Cultivation",
+      "req_lv": 65,
+      "cost_mult": 1.15,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Totem"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: TotemicControl); Supported Skills can only have 1 active Totem",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which create",
+      "mod_lines_clean": [
+        "Supported Skills can only have one active Totem",
+        "Totems created by Supported Skills have 5% increased area of effect per allied Totem in effect radius (up to 5, 4m radius)",
+        "Totems created by Supported Skills deal 10% more damage per allied Totem in effect radius (up to 5)",
+        "Totems created by supported Skills regenerate 1% of maximum Life per second per allied Totem in effect radius (up to 5)"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {
+        "cost_mult": 1.15
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Totem count and 4m allied-totem spatial radius subsystem is unmodeled in unified/sim.py.",
+        "Replaces multi-totem scaling with 1 active totem cap."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills which create Totems"
+        ],
+        "cannot_support": [
+          "Skills used by Minions"
+        ],
+        "gem_family": [
+          "TotemicControl"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 9,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Daresso's Passion": {
+      "name_en": "Daresso's Passion",
+      "name_zh_tw": "德瑞索的熱情",
+      "slug": "Daressos_Passion",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Banner",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: DaressoLineage)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Banner Skills, causing them to require significantly less Glory to use.",
+      "mod_lines_clean": [
+        "Supported Skills require 50% less Glory to use"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "banner_glory_mult": 0.5
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Banner Skills"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "DaressoLineage"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 4,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Darktongue's Reproach": {
+      "name_en": "Darktongue's Reproach",
+      "name_zh_tw": "禁忌祭者的再現",
+      "slug": "Darktongues_Reproach",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Physical"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: DarktonguesReproach)",
+      "drop_source": "Unlisted on PoE2DB (new in 1.0.0)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": null,
+      "mod_lines_clean": [
+        "Supported Skills cannot cause Pin buildup",
+        "Supported Skills Trigger Bone Spire on hitting Pinned enemies (Lv 1-20, Instant, 15.00% Crit, 14-473 to 21-709 Physical, 1m radius, cannot Pin)"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "hook": "trigger_bone_spire_on_hitting_pinned",
+        "formula": "on_hit_pinned_enemy: trigger Bone Spire (Spell, AoE 1m, Physical, Instant, 15.00% base Crit, Lv matches socketed gem 1-20, base phys (14-473) to (21-709), cannot cause Pin buildup). Note: extract exact Lv1-20 table from GGPK before coding.",
+        "conditions": "Supported skill hits an already-Pinned enemy (requires external Pin source).",
+        "downsides": [
+          "Supported Skills cannot cause Pin buildup (mandatory downside)."
+        ],
+        "benefits_skill_types": [
+          "hit",
+          "fast_hitting_attack",
+          "fast_hitting_spell",
+          "pin_builds"
+        ],
+        "notes_1_0": "New Lineage Support added in 1.0.0."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Skills that Hit"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "DarktonguesReproach"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 367,
+        "obtainable_in_1_0": true
+      },
+      "limit_global": true,
+      "gem_family": [
+        "DarktonguesReproach"
+      ],
+      "lineage_mechanic": "darktongues_reproach",
+      "mechanic_params": {
+        "cannot_pin": true,
+        "trigger_skill": "Bone Spire",
+        "base_crit_pct": 15.0,
+        "radius_m": 1.0,
+        "cast_time": "instant",
+        "level_table_1_20": {
+          "1": {
+            "phys_min": 14,
+            "phys_max": 21
+          },
+          "2": {
+            "phys_min": 19,
+            "phys_max": 28
+          },
+          "3": {
+            "phys_min": 26,
+            "phys_max": 38
+          },
+          "4": {
+            "phys_min": 33,
+            "phys_max": 50
+          },
+          "5": {
+            "phys_min": 42,
+            "phys_max": 63
+          },
+          "6": {
+            "phys_min": 52,
+            "phys_max": 79
+          },
+          "7": {
+            "phys_min": 64,
+            "phys_max": 96
+          },
+          "8": {
+            "phys_min": 77,
+            "phys_max": 115
+          },
+          "9": {
+            "phys_min": 92,
+            "phys_max": 137
+          },
+          "10": {
+            "phys_min": 108,
+            "phys_max": 162
+          },
+          "11": {
+            "phys_min": 127,
+            "phys_max": 191
+          },
+          "12": {
+            "phys_min": 149,
+            "phys_max": 223
+          },
+          "13": {
+            "phys_min": 173,
+            "phys_max": 260
+          },
+          "14": {
+            "phys_min": 201,
+            "phys_max": 302
+          },
+          "15": {
+            "phys_min": 233,
+            "phys_max": 350
+          },
+          "16": {
+            "phys_min": 269,
+            "phys_max": 404
+          },
+          "17": {
+            "phys_min": 310,
+            "phys_max": 466
+          },
+          "18": {
+            "phys_min": 358,
+            "phys_max": 536
+          },
+          "19": {
+            "phys_min": 411,
+            "phys_max": 617
+          },
+          "20": {
+            "phys_min": 473,
+            "phys_max": 709
+          }
+        }
+      },
+      "sim_formula": "Enforce cannot_pin=True on supported skill. When hitting an enemy Pinned by an external source, trigger Bone Spire (Physical AoE Spell, Instant, 15% base crit, 1m radius, cannot Pin, base phys damage from level_table_1_20[socketed_gem_lv])."
+    },
+    "Dialla's Desire": {
+      "name_en": "Dialla's Desire",
+      "name_zh_tw": "達拉的渴望",
+      "slug": "Diallas_Desire",
+      "req_lv": 65,
+      "cost_mult": 0.9,
+      "reservation_mult": 0.9,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: DiallasDesire)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill which has levels, increasing the level and Quality , while reducing the cost and Reservation .",
+      "mod_lines_clean": [
+        "Cost Multiplier: 90%",
+        "Reservation Multiplier: 90%",
+        "+5% to Quality of Supported Skills",
+        "+1 to Level of Supported Skill Gems"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 0.9,
+        "reservation_mult": 0.9,
+        "gem_lv_bonus": 1,
+        "gem_quality_bonus": 5
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "any Skill which has levels"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "DiallasDesire"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": null,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Doedre's Undoing": {
+      "name_en": "Doedre's Undoing",
+      "name_zh_tw": "德瑞的毀滅",
+      "slug": "Doedres_Undoing",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Chaos",
+        "Curse"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: CursedGround); Limit 2 Cursed Ground areas; Limit 4 Witchtoads per area",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Curse Skills",
+      "mod_lines_clean": [
+        "Supported Skills create Cursed Ground (Limit 2 areas)",
+        "Each Cursed Ground area spawns a Witchtoad every 0.25 seconds, up to a Limit of 4",
+        "Witchtoads explode on landing, triggering Dark Consequences (Lv 1-20, 7.00% Crit, 5-186 to 10-345 Chaos Spell damage, 1.6m radius)"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "0.5.0 rework spawns Witchtoad entities (1 every 0.25s, limit 4 per Cursed Ground area) with leap/aggro AI that trigger Dark Consequences (Lv 1-20, 7% crit, 5-186 to 10-345 Chaos Spell, 1.6m AoE).",
+        "Entity AI/leap cadence and per-level GGPK table for Dark Consequences are unmodeled."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Curse Skills"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "CursedGround"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "supported_gem_count": 7,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Dominus' Grasp": {
+      "name_en": "Dominus' Grasp",
+      "name_zh_tw": "神主的掌握",
+      "slug": "Dominus_Grasp",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Projectile",
+        "Chaining"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: Mercy)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Projectile Skills and any other Skills that Chain",
+      "mod_lines_clean": [
+        "Supported Skills Chain 100% more times"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "more_chains": 2.0
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Projectile Skills and any other Skills that Chain"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "Mercy"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "supported_gem_count": 92,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Einhar's Beastrite": {
+      "name_en": "Einhar's Beastrite",
+      "name_zh_tw": "埃哈的野獸儀式",
+      "slug": "Einhars_Beastrite",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee",
+        "Strike"
+      ],
+      "limit_rule": "Global Lineage Limit: 1 per build (gemFamily: Behead)",
+      "drop_source": "Avelyne, the Withered Rose; Varloch, the Ashen Lord",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Melee",
+      "mod_lines_clean": [
+        "Supported Skills can only Damage Low Life Enemies",
+        "Killing Blows from Supported Strike Skills against Rare monsters grant two of their Modifiers for 300 seconds"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Random Rare monster modifier stealing pool (2 mods for 300s on killing blow) is unmodeled.",
+        "Severe downside: 'Supported Skills can only Damage Low Life Enemies' makes it unusable as a standalone main skill."
+      ],
+      "compatibility_rules": {
+        "requires_tags": [
+          "Melee Strike Skills"
+        ],
+        "cannot_support": [
+          "Skills used by Minions"
+        ],
+        "gem_family": [
+          "Behead"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "supported_gem_count": 87,
+        "obtainable_in_1_0": true
+      }
+    },
+    "Eonyr's Thunder": {
+      "name_en": "Eonyr's Thunder",
+      "name_zh_tw": "伊歐涅的雷霆",
+      "slug": "Eonyrs_Thunder",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Lightning"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Electrocute",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that Hits",
+      "mod_lines_clean": [
+        "Supported Skills Cannot inflict Shock",
+        "Lightning Damage from Supported Skills Contributes to Electrocution Buildup",
+        "Enemies Electrocuted by Supported Skills Trigger Voltaic Fulmination on death",
+        "Voltaic Fulmination (Instant, 2m radius, 400ms delay, no CD, cannot Contribute to Electrocution Buildup): Deals Lightning damage equal to 15% of Corpse's maximum Life"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Electrocution buildup threshold/duration subsystem is not modeled in unified/sim.py.",
+        "Cannot inflict Shock downside is coupled to Electrocution uptime.",
+        "Death-triggered corpse explosion (Voltaic Fulmination, 15% Corpse max Life, 2m, 400ms delay) on adds is not modeled."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Skill that Hits"
+        ],
+        "cannot_support": [],
+        "family": [
+          "Electrocute"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "gem_family": [
+          "Electrocute"
+        ]
+      }
+    },
+    "Esh's Prowess": {
+      "name_en": "Esh's Prowess",
+      "name_zh_tw": "艾許的威能",
+      "slug": "Eshs_Prowess",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Lightning"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Mastery",
+      "drop_source": "It That Was Esh, It That Was Tul",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Lightning Skills that Hit (does not support skills without levels)",
+      "mod_lines_clean": [
+        "+1 to Level of Supported Lightning Skills",
+        "Supported Skills only roll the minimum or maximum Damage value for Lightning Damage"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "extra_skill_level": 1,
+        "lightning_rolls_min_or_max": true
+      },
+      "bespoke_spec": {
+        "hook": "effective_gem_lv += 1 for supported Lightning Skills with levels (before SkillSpec.row_at(gem_lv)).",
+        "damage_roll_rule": "Lightning hit damage is bimodal {min, max} instead of uniform [min, max]; linear expected value is unchanged at (min+max)/2. Disables any Lucky/Unlucky Lightning roll assumption if added later; flag higher ailment/shock variance.",
+        "eligible_skills": "Lightning tag + Hits + has gem levels (supported_gem_count=58).",
+        "downsides": "Extreme damage variance (only rolls min or max Lightning damage)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Lightning",
+          "Hit",
+          "HasLevels"
+        ],
+        "cannot_support": [
+          "Skills without levels"
+        ],
+        "family": [
+          "Mastery"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "Mastery"
+        ]
+      },
+      "limit_global": true,
+      "gem_family": [
+        "Mastery"
+      ],
+      "lineage_mechanic": "eshs_prowess",
+      "mechanic_params": {
+        "extra_skill_level": 1,
+        "lightning_rolls_min_or_max": true
+      },
+      "sim_formula": "effective_gem_lv += 1 for supported Lightning Skills with levels (before SkillSpec.row_at). Lightning Hit rolls become bimodal {min, max} (same linear EV (min+max)/2, disables Lucky/Unlucky assumptions, flags higher ailment variance)."
+    },
+    "Esh's Radiance": {
+      "name_en": "Esh's Radiance",
+      "name_zh_tw": "艾許的光芒",
+      "slug": "Eshs_Radiance",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Lightning",
+        "Chaos"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: BreachLineage (mutually exclusive with other Breach Lineage supports)",
+      "drop_source": "Xesht, We That Are One",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that Hit",
+      "mod_lines_clean": [
+        "Chaos Damage from Hits with Supported Skills also Contributes to Shock Chance",
+        "Supported Skills Gain 40% of Lightning Damage as Extra Chaos Damage"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 1.2,
+        "gain_extra_chaos_from_lightning": 0.4,
+        "chaos_contributes_to_shock": true
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Hit"
+        ],
+        "cannot_support": [],
+        "family": [
+          "BreachLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "BreachLineage"
+        ]
+      }
+    },
+    "Garukhan's Resolve": {
+      "name_en": "Garukhan's Resolve",
+      "name_zh_tw": "卡洛翰的決心",
+      "slug": "Garukhans_Resolve",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Conditional"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Combo Finisher",
+      "drop_source": "Zahmir, the Blade Sovereign",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Attacks you use yourself that Hit and do not have a Usage Condition",
+      "mod_lines_clean": [
+        "Maximum Critical Hit chance with Supported Skills is 50%",
+        "Attack Critical Hit Chance with Supported Skills Bifurcates",
+        "Supported Skills require 12 Combo to use"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "combo_cost": 12,
+        "max_crit_chance": 0.5,
+        "bifurcate_crit": true
+      },
+      "bespoke_spec": {
+        "hook": "In sim.py hit & timeline evaluation: require combo >= 12 to execute (same gating pattern as Combo Finisher II's combo_cost=8); clamp raw_crit = min(raw_crit, 0.50) before calling core.mechanics.effective_crit_expectation(..., bifurcate=True).",
+        "formula": "Already implemented in core/mechanics.py:1271-1328: pre_bif = c; c_eff = 1 - (1 - pre_bif)^2; extra_cdb = cdb_bonus + (pre_bif^2 / c_eff) * cdb_bonus (for non-Inevitable).",
+        "eligible_skills": "Self-used Attack skills that Hit without an existing Usage Condition.",
+        "downsides": "Hard 50% cap on pre-bifurcation crit chance; requires 12 Combo per use (locks out spamming)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Attack",
+          "Hit",
+          "SelfUsed",
+          "NoUsageCondition"
+        ],
+        "cannot_support": [
+          "Skills with a Usage Condition",
+          "Triggered Skills"
+        ],
+        "family": [
+          "ComboFinisher"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "gem_family": [
+          "ComboFinisher"
+        ]
+      }
+    },
+    "Greatwolf's Bane": {
+      "name_en": "Greatwolf's Bane",
+      "name_zh_tw": "巨狼之災",
+      "slug": "Greatwolfs_Bane",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Trigger",
+        "AoE",
+        "Physical"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: LunarBombardment",
+      "drop_source": "Unknown (1.0.0 new Lineage Support; not listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which generate Charges",
+      "mod_lines_clean": [
+        "Provides a Buff that causes your next 1 Attack to trigger Bloodmoon Beams when you generate an Endurance Charge with Supported Skills",
+        "Bloodmoon Beams (copies gem level, 2.00s CD, 1.6m radius): Attack Damage (60-217)% of base; inflicts Corrupted Blood equal to 100% of Damage Dealt; hits target + up to (4-5) others within 6m"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Endurance Charge generation event -> 1-shot Attack trigger buff is not modeled in unified/sim.py.",
+        "Corrupted Blood DoT subsystem (100% of Damage Dealt) is not modeled in unified/sim.py.",
+        "Multi-target Bloodmoon Beam geometry (4-5 extra targets within 6m) and gem-level-copied triggered attack table are unmodeled."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "GeneratesCharges"
+        ],
+        "cannot_support": [],
+        "family": [
+          "LunarBombardment"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "LunarBombardment"
+        ]
+      }
+    },
+    "Guatelitzi's Ablation": {
+      "name_en": "Guatelitzi's Ablation",
+      "name_zh_tw": "瓜特利斯的消融",
+      "slug": "Guatelitzis_Ablation",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Sacrificial Offering",
+      "drop_source": "Atziri's Temple",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Offering Skills",
+      "mod_lines_clean": [
+        "When an Offering from Supported Skills dies, Regenerate 5% of your Life and Mana per second, for as long as that Offering was alive",
+        "Supported Skills Sacrifice 25% of Life on use",
+        "Offerings from Supported Skills grant you a Power Charge every 4 seconds"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Offering skill subsystem (spike entities, lifetime, death event) is not modeled in unified/sim.py.",
+        "25% Life Sacrifice downside coupled to Offering death regen cannot be safely approximated without Offering modeling."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Offering"
+        ],
+        "cannot_support": [],
+        "family": [
+          "SacrificalOffering"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "gem_family": [
+          "SacrificalOffering"
+        ]
+      }
+    },
+    "Hayoxi's Fulmination": {
+      "name_en": "Hayoxi's Fulmination",
+      "name_zh_tw": "荷霖蔡的轟鳴",
+      "slug": "Hayoxis_Fulmination",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Physical",
+        "Lightning",
+        "Cold",
+        "Fire",
+        "Chaos",
+        "Curse"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Limit 2 areas of Cursed Ground; Family: CursedGround",
+      "drop_source": "Atziri's Temple",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Curse Skills you use yourself (adds 2.00s Cooldown)",
+      "mod_lines_clean": [
+        "Cooldown Time: 2.00 s",
+        "Supported Skills create Cursed Ground; enemies on it are Cursed while within it (Limit 2 areas)",
+        "Trigger Annihilation when Cursed Ground from Supported Skills has persisted for 7 seconds",
+        "Annihilation (copies gem level, Instant, 9% crit, 1.7m radius): Deals (25-850) to (37-1275) Physical Damage, hits 6 times over 2s; 100% converted to elements matching Curse tags"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Cursed Ground spatial area/limit subsystem is not modeled in unified/sim.py.",
+        "7s-delayed multi-hit Annihilation triggered spell (6 hits over 2s, Curse-tag conversion) is not modeled."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Curse",
+          "SelfUsed"
+        ],
+        "cannot_support": [
+          "Triggered Skills"
+        ],
+        "family": [
+          "CursedGround"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "CursedGround"
+        ]
+      }
+    },
+    "Helbrym's Hide": {
+      "name_en": "Helbrym's Hide",
+      "name_zh_tw": "海爾賓姆的躲藏",
+      "slug": "Helbryms_Hide",
+      "req_lv": 65,
+      "cost_mult": 1.3,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Shapeshift",
+        "Buff"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: Helbrym",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Shapeshifting Skills",
+      "mod_lines_clean": [
+        "Gain Helbrym's Composure for 2 seconds when Supported Skills cause you to Shapeshift (removed without effect if you Shapeshift into a different form before expiry)",
+        "Hidden stats: gain Guard from 50% of damage taken (4s duration), gain Rage from 3% of damage taken"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Shapeshift form-transition tracking and incoming-damage-reactive Guard/Rage buff are unmodeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Shapeshift"
+        ],
+        "cannot_support": [],
+        "family": [
+          "Helbrym"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "Helbrym"
+        ]
+      }
+    },
+    "Her Declaration": {
+      "name_en": "Her Declaration",
+      "name_zh_tw": "她的宣告",
+      "slug": "Her_Declaration",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 30,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Buff",
+        "Persistent"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Her Declaration",
+      "drop_source": "The Arbiter of Divinity",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Persistent Buff Skills",
+      "mod_lines_clean": [
+        "Additional Reservation: 30 Spirit",
+        "Enemies entering your Presence while a Supported Skill is active are Intimidated for 4 seconds"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "spirit_add": 30.0,
+        "persistent_spirit_effects": {
+          "intimidate_in_presence_s": 4.0
+        }
+      },
+      "bespoke_spec": {
+        "hook": "Persistent Spirit reservation adds +30 Spirit (existing spirit_add=30.0). While active, apply Intimidated debuff to enemies inside Presence (boss/clear contexts).",
+        "formula": "Apply PoE2 1.0 Intimidated damage-taken multiplier (verify exact base magnitude from Priority-1 game files before enabling in sim.py; do not double-stack if build already Intimidates).",
+        "eligible_skills": "Persistent Buff Skills (supported_gem_count=110).",
+        "downsides": "+30 flat Spirit reservation."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Persistent",
+          "Buff"
+        ],
+        "cannot_support": [],
+        "family": [
+          "HerDeclaration"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "HerDeclaration"
+        ]
+      }
+    },
+    "Hyrri's Draw": {
+      "name_en": "Hyrri's Draw",
+      "name_zh_tw": "西里的牽引",
+      "slug": "Hyrris_Draw",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Projectile"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: AdditionalProjectiles",
+      "drop_source": "Unknown (1.0.0 new Lineage Support; not listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Bow Attacks",
+      "mod_lines_clean": [
+        "Supported Skills fire 2 additional Projectiles",
+        "Supported Skills have 20% less Projectile speed",
+        "Supported Skills have 20% less Skill Speed",
+        "Hidden stat: terrain arrow attachment chance reduction +200%"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "extra_projectiles": 2,
+        "more_proj_speed": 0.8,
+        "more_skill_speed": 0.8
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Bow",
+          "Attack"
+        ],
+        "cannot_support": [],
+        "family": [
+          "AdditionalProjectiles"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note: terrain arrow attachment reduction is non-DPS cosmetic/terrain.",
+        "gem_family": [
+          "AdditionalProjectiles"
+        ]
+      }
+    },
+    "Innocence's Ambition": {
+      "name_en": "Innocence's Ambition",
+      "name_zh_tw": "善的雄心",
+      "slug": "Innocences_Ambition",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Projectile",
+        "Fire"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Innocence's Ambition",
+      "drop_source": "Unknown (1.0.0 new Lineage Support; not listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Projectile Skills",
+      "mod_lines_clean": [
+        "Supported Skills cannot Ignite",
+        "Projectiles from Supported Skills deal 20 to 30 added Fire Damage if they Pierce an Ignited enemy",
+        "Projectiles from Supported Skills Pierce Ignited enemies an additional time"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "cannot_ignite": true,
+        "added_fire_min_vs_ignited_pierce": 20.0,
+        "added_fire_max_vs_ignited_pierce": 30.0,
+        "extra_pierce_ignited": 1
+      },
+      "bespoke_spec": {
+        "hook": "In sim.py: set cannot_ignite=True on supported skill (suppresses Ignite buildup from it). Only add +20..30 flat Fire damage if target is Ignited by an external source.",
+        "eligible_skills": "Projectile Skills (supported_gem_count=89).",
+        "downsides": "Supported Skill cannot inflict Ignite itself (requires another skill/source to maintain Ignite).",
+        "data_quirk": "req_lv is None in both all_lineage_1.0.json and gem_meta, while DropLevel=52 (matches other req_lv=65 Lineage supports)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Projectile"
+        ],
+        "cannot_support": [],
+        "family": [
+          "InnocencesAmbition"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "InnocencesAmbition"
+        ]
+      },
+      "limit_global": true,
+      "gem_family": [
+        "InnocencesAmbition"
+      ],
+      "lineage_mechanic": "innocences_ambition",
+      "mechanic_params": {
+        "cannot_ignite": true,
+        "added_fire_min_vs_ignited_pierce": 20.0,
+        "added_fire_max_vs_ignited_pierce": 30.0,
+        "extra_pierce_ignited": 1
+      },
+      "sim_formula": "Enforce cannot_ignite=True on supported Projectile skill. When target is Ignited by an external source, add flat 20-30 Fire damage on Pierce and +1 Pierce against Ignited enemies."
+    },
+    "Ixchel's Torment": {
+      "name_en": "Ixchel's Torment",
+      "name_zh_tw": "薩雷許的折磨",
+      "slug": "Ixchels_Torment",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Trigger"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: Fluke",
+      "drop_source": "The Trialmaster",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which Trigger other Skills",
+      "mod_lines_clean": [
+        "Skills Triggered by Supported Skills have between 40% less and 50% more Area of Effect",
+        "Skills Triggered by Supported Skills have between 40% less and 50% more Projectile Speed",
+        "Skills Triggered by Supported Skills deal between 40% less and 60% more Damage",
+        "Skills Triggered by Supported Skills recover between 0% and 20% of cost on use"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Meta trigger-host skills and RNG-per-trigger variance bands are not modeled in unified/sim.py.",
+        "Expected damage mean would hide severe negative-roll downside (-40% less damage/AoE/proj speed).",
+        "Note: all_lineage_1.0.json drops the leading '0' in 'between % and 20% of cost on use'."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "TriggersOtherSkills"
+        ],
+        "cannot_support": [],
+        "family": [
+          "Fluke"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "Fluke"
+        ]
+      }
+    },
+    "Kalisa's Crescendo": {
+      "name_en": "Kalisa's Crescendo",
+      "name_zh_tw": "卡莉莎的漸強",
+      "slug": "Kalisas_Crescendo",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Kalisa's Crescendo",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Curse Skills",
+      "mod_lines_clean": [
+        "Enemies affected by Curses from Supported Skills are Pacified for the final 30% of Supported Curse's duration",
+        "Enemies Pacified this way cannot be Pacified again for 8 seconds"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Defensive CC status (Pacified during final 30% of Curse duration, 8s re-apply lockout) has no representation in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Curse"
+        ],
+        "cannot_support": [],
+        "family": [
+          "KalisasCrescendo"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "gem_family": [
+          "KalisasCrescendo"
+        ]
+      }
+    },
+    "Kaom's Madness": {
+      "name_en": "Kaom's Madness",
+      "name_zh_tw": "岡姆的癲狂",
+      "slug": "Kaoms_Madness",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Fissures",
+      "drop_source": "Manoki, the Chosen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which create fissures in the ground",
+      "mod_lines_clean": [
+        "Supported Skills create 3 additional fissures",
+        "Supported Skills deal 20% less Damage",
+        "Supported Skills have 20% less Skill Speed",
+        "Supported Skills have 30% less Area of Effect"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Fissure geometry and multi-fissure overlap hit counts depend on target hitbox/terrain and are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "CreatesFissures"
+        ],
+        "cannot_support": [],
+        "family": [
+          "Fissures"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "Fissures"
+        ]
+      }
+    },
+    "Khatal's Rejuvenation": {
+      "name_en": "Khatal's Rejuvenation",
+      "name_zh_tw": "卡塔爾的恢復",
+      "slug": "Khatals_Rejuvenation",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": 1.2,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Remnant"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Khatal's Rejuvenation",
+      "drop_source": "Zahmir, the Blade Sovereign",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that generate Remnants",
+      "mod_lines_clean": [
+        "Reservation Multiplier: 120%; Cost Multiplier: 120%",
+        "Remnants created by Supported Skills grant Khatal's Rejuvenation when collected",
+        "Khatal's Rejuvenation buff (from HTML Ref/1): stacks up to 8 times, +5% increased Cooldown Recovery Rate per stack (up to +40%), 10s duration per stack"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.2,
+        "reservation_mult": 1.2,
+        "remnant_khatal_cdr_per_stack": 0.05,
+        "remnant_khatal_max_stacks": 8,
+        "remnant_khatal_duration_s": 10.0
+      },
+      "bespoke_spec": {
+        "hook": "In sim.py Remnant timeline loop: when a Remnant from a supported skill is collected, add 1 stack of Khatal's Rejuvenation (max 8, each lasts 10s, +5% increased global Cooldown Recovery Rate per stack = up to +40% inc CDR).",
+        "downsides": "120% Reservation Multiplier and 120% Cost Multiplier on the supported Remnant-generating skill.",
+        "data_quirk": "all_lineage_1.0.json omits the buff definition; verified directly from pages/Khatals_Rejuvenation.html (BuffGroupsID 29, MaxStacks 8, base_cooldown_speed_+%, +5%/stack, 10s duration)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "GeneratesRemnants"
+        ],
+        "cannot_support": [],
+        "family": [
+          "KhatalsRejuvenation"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "gem_family": [
+          "KhatalsRejuvenation"
+        ]
+      },
+      "limit_global": true,
+      "gem_family": [
+        "KhatalsRejuvenation"
+      ],
+      "lineage_mechanic": "khatals_rejuvenation",
+      "mechanic_params": {
+        "cost_mult": 1.2,
+        "reservation_mult": 1.2,
+        "cdr_inc_per_stack": 0.05,
+        "max_stacks": 8,
+        "duration_s": 10.0
+      },
+      "sim_formula": "Applies 1.20x cost_mult and 1.20x reservation_mult to supported Remnant-generating skill. Each collected Remnant grants 1 stack of Khatal's Rejuvenation (max 8, 10s duration, +5% inc global CDR per stack = up to +40% inc CDR)."
+    },
+    "Kulemak's Dominion": {
+      "name_en": "Kulemak's Dominion",
+      "name_zh_tw": "骷髏馬克的支配",
+      "slug": "Kulemaks_Dominion",
+      "req_lv": 25,
+      "cost_mult": 1.3,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: AbyssalLineageTwo",
+      "drop_source": "Large Abyssal Troves",
+      "min_tier": "mid",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Offering Skills",
+      "mod_lines_clean": [
+        "Spells you cast which affect an area around you or a targeted location also affect an area around Supported Offerings",
+        "Spells deal 50% less damage when affecting areas around Offerings this way"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Offering entity subsystem and cross-skill spatial Spell Cascade geometry are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Offering"
+        ],
+        "cannot_support": [],
+        "family": [
+          "AbyssalLineageTwo"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25.",
+        "gem_family": [
+          "AbyssalLineageTwo"
+        ]
+      }
+    },
+    "Kurgal's Leash": {
+      "name_en": "Kurgal's Leash",
+      "name_zh_tw": "柯戈的繩索",
+      "slug": "Kurgals_Leash",
+      "req_lv": 25,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion",
+        "Chaos"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Family: KurgalLineage",
+      "drop_source": "Large Abyssal Troves",
+      "min_tier": "mid",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Commandable Minions",
+      "mod_lines_clean": [
+        "Gain Unholy Might for 15 seconds on Commanding Minions from Supported Skills",
+        "Minions from Supported Skills gain Unholy Might for 15 seconds when Commanded"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Commandable Minion subsystem and minion AI/damage are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "CommandableMinion"
+        ],
+        "cannot_support": [],
+        "family": [
+          "KurgalLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25.",
+        "gem_family": [
+          "KurgalLineage"
+        ]
+      }
+    },
+    "Lundara's Gale": {
+      "name_en": "Lundara's Gale",
+      "name_zh_tw": "倫達之風",
+      "slug": "Lundaras_Gale",
+      "req_lv": 65,
+      "cost_mult": 1.4,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Spell",
+        "Trigger",
+        "Projectile",
+        "AoE",
+        "Physical",
+        "Duration",
+        "Wind",
+        "Storm"
+      ],
+      "limit_rule": "Lineage (1 copy per character per 1.0.0 version history); Family: LundarasGale",
+      "drop_source": "Unknown (1.0.0 new Lineage Support; not listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Storm Skills",
+      "mod_lines_clean": [
+        "Supported Storm Skills Trigger Gale every 2.5 seconds",
+        "Modifiers to Cooldown Recovery Rate of Supported Skills also apply to Gale Trigger frequency",
+        "Gale (copies gem level, Instant, 7% crit, 7.5 m/s proj speed): Fires 5 erratic piercing twisters over 2.2s, Deals (7-180) to (10-271) Physical Damage, 0.5m radius, 2s duration, 0.66s hit ICD per target; +50% extra damage matching Elemental Ground Surfaces"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Erratic bouncing twister projectile overlap (5 projectiles, 0.66s hit ICD, 360-degree bounce check) is not modeled in unified/sim.py.",
+        "Elemental Ground Surface interaction (+50% extra elemental damage) is not modeled in unified/sim.py.",
+        "Data quirk: PoE2DB HTML omits the 'Lineage' tag even though 1.0.0 version history explicitly marks it 'New Lineage Support', causing is_in_validators_lineage=False."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Storm"
+        ],
+        "cannot_support": [],
+        "family": [
+          "LundarasGale"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import AND manual Lineage flag override until PoE2DB adds the Lineage tag.",
+        "gem_family": [
+          "LundarasGale"
+        ]
+      }
+    },
+    "Medved's Felling": {
+      "name_en": "Medved's Felling",
+      "name_zh_tw": "梅德偉的殞落",
+      "slug": "Medveds_Felling",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Rage (mutually exclusive with Rage I/II/III, Bloodthirst)",
+      "drop_source": "Unknown (1.0.0 rework; no drop source listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Melee Attacks you use yourself",
+      "mod_lines_clean": [
+        "Supported Skills gain Medved's Felling if able to pay the cost of 1% of maximum Life per 5 Rage",
+        "Medved's Felling grants Supported Skills 20% of maximum Rage on Melee hit, and 5% increased Attack Speed per 5 Rage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "medved_life_cost_pct_per_5_rage": 0.01,
+        "medved_inc_as_per_5_rage": 0.05,
+        "medved_max_rage_pct_on_melee_hit": 0.2
+      },
+      "bespoke_spec": {
+        "hook": "In sim.py timeline loop & self_life_ledger: on each use of supported Melee Attack, compute steps = floor(current_rage / 5); life_cost = steps * 0.01 * max_life. If current_life >= life_cost, deduct life_cost into self_life_ledger, grant +steps * 0.05 inc_as for that swing, and gain floor(0.20 * max_rage) Rage on Melee hit.",
+        "eligible_skills": "Self-used Melee Attacks (supported_gem_count=134).",
+        "downsides": "Pays 1% of maximum Life per 5 Rage per use (enforced via independent self_life_ledger / self_drain_ok); disables buff if unable to pay Life cost."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Melee",
+          "Attack",
+          "SelfUsed"
+        ],
+        "cannot_support": [
+          "Triggered Skills"
+        ],
+        "family": [
+          "Rage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "Rage"
+        ]
+      }
+    },
+    "Meginord's Pride": {
+      "name_en": "Meginord's Pride",
+      "name_zh_tw": "梅吉諾德的驕傲",
+      "slug": "Meginords_Pride",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Meginord's Pride",
+      "drop_source": "Unknown (1.0.0 new Lineage Support; not listed on PoE2DB card)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Melee Attacks you use yourself (cannot support skills which already require Glory)",
+      "mod_lines_clean": [
+        "Supported Skills require 30 Glory to use",
+        "Supported skills generate 50% of Monster Power as Glory when you Hit with an Attack",
+        "Supported Skills deal 20% more Damage",
+        "Supported Skills inflict Sundered Armour on targets with Fully Broken Armour they Hit"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "requires_glory": 30.0,
+        "meginord_more": 1.2,
+        "glory_pct_monster_power": 0.5,
+        "sundered_armour": true
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Melee",
+          "Attack",
+          "SelfUsed"
+        ],
+        "cannot_support": [
+          "Skills that already require Glory"
+        ],
+        "family": [
+          "MeginordsPride"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "MeginordsPride"
+        ]
+      }
+    },
+    "Morgana's Tempest": {
+      "name_en": "Morgana's Tempest",
+      "name_zh_tw": "魔甘娜的風暴",
+      "slug": "Morganas_Tempest",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Storm"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Limit +1; Family: MovingStorms, Overabundance",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Storm Skills (cannot support Triggered Skills)",
+      "mod_lines_clean": [
+        "Supported Storm Skills have +1 to Limit",
+        "Supported Skills have 25% less area of effect",
+        "Supported Skills have 60% more Storm travel speed",
+        "Supported Skills originate from the player and move towards the target location"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Storm Skill spatial travel/overlap geometry and active-Storm Limit scaling are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires": [
+          "Storm"
+        ],
+        "cannot_support": [
+          "Triggered Skills"
+        ],
+        "family": [
+          "MovingStorms",
+          "Overabundance"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        },
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "MovingStorms",
+          "Overabundance"
+        ]
+      }
+    },
+    "Mórrigan's Insight": {
+      "name_en": "Mórrigan's Insight",
+      "name_zh_tw": "莫里根的洞察",
+      "slug": "Mórrigans_Insight",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Trigger",
+        "Cold",
+        "Duration",
+        "Payoff"
+      ],
+      "limit_rule": "Lineage (1 copy per character); Category: Biting Frost",
+      "drop_source": "The Bodach",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that Hits (cannot support Skills that already Consume Freeze)",
+      "mod_lines_clean": [
+        "Supported Skills trigger Nature's Exchange when Consuming Freeze",
+        "Supported Skills cannot cause Freeze buildup",
+        "Supported Skills Consume Freeze on enemies to deal 50% more Damage",
+        "Nature's Exchange (copies gem level, 8.00s CD, 8s buff): Grants (16-531) Guard and (3-106) to (5-159) Cold Thorns damage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "cost_mult": 1.0,
+        "biting_frost_consume_more": 1.5,
+        "cannot_freeze": true,
+        "triggers_natures_exchange": true
+      },
+      "bespoke_spec": {
+        "hook": "Reuses existing sim.py Biting Frost II path (biting_frost_consume_more=1.50, cannot_freeze=True). Optionally grant Nature's Exchange (8s CD, 8s buff, Guard 16..531 interpolated by gem lv; Cold Thorns ignored unless Thorns modeled).",
+        "eligible_skills": "Skills that Hit and do not already Consume Freeze (supported_gem_count=397).",
+        "downsides": "Cannot cause Freeze buildup (requires external Freeze source); consumes Freeze on hit.",
+        "data_quirk": "Canonical name has acute accent 'ó' (Mórrigan's Insight), while local file is Morrigans_Insight.txt and support_families/validators keys are ASCII 'morrigan's insight'."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires": [
+          "Hit"
+        ],
+        "cannot_support": [
+          "Skills that already Consume Freeze"
+        ],
+        "family": [
+          "BitingFrost"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        },
+        "gem_family": [
+          "BitingFrost"
+        ]
+      }
+    },
+    "Ngamahu's Fire": {
+      "name_en": "Ngamahu's Fire",
+      "name_zh_tw": "拿瑪乎之火",
+      "slug": "Ngamahus_Fire",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Fire"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Fire Spells you cast yourself, causing them to consume an Endurance Charge if possible to provide a powerful Ancestral Boost.",
+      "mod_lines_clean": [
+        "Supported Fire Spells consume an Endurance Charge to become Ancestrally Boosted",
+        "Ancestral Boost (non-Strike, per Ancestral_Boost.txt): 30% more Damage and 25% increased Area of Effect"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "consumes_endurance_for_ancestral_boost": true
+      },
+      "bespoke_spec": {
+        "formula": "If build has >=1 Endurance Charge available at cast cadence, consume 1 Endurance Charge to grant Ancestral Boost (+30% more Damage, +25% inc AoE for non-Strike Fire Spells per data/poe2db_1.0/Ancestral_Boost.txt).",
+        "conditions": [
+          "self-cast Fire Spell (not triggered/minion)",
+          "Endurance Charge availability >= 1 per cast"
+        ],
+        "downsides": [
+          "Consumes 1 Endurance Charge per cast (reduces charge uptime for defenses/other spenders)"
+        ],
+        "eligible_skills": "19 Fire Spells you cast yourself",
+        "fail_closed_when_zero_charges": true
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Fist of War",
+        "exclusive_with": [
+          "Fist of War I/II/III",
+          "Fist of Kalguur",
+          "Ancestral Inferno"
+        ],
+        "requires": [
+          "Fire",
+          "Spell",
+          "self-cast"
+        ],
+        "cannot_support": [
+          "Triggered spells",
+          "Minion skills",
+          "non-Fire skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "FistOfWar"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "FistOfWar"
+      ],
+      "lineage_mechanic": "ngamahus_fire",
+      "mechanic_params": {
+        "endurance_charge_cost": 1,
+        "ancestral_boost_more_dmg": 1.3,
+        "ancestral_boost_inc_aoe": 0.25
+      },
+      "sim_formula": "For self-cast Fire Spells: if active Endurance Charges >= 1, consume 1 Endurance Charge to grant Ancestral Boost (1.30x more Damage, +25% inc AoE per Ancestral_Boost.txt). 0% bonus when charges == 0."
+    },
+    "Oisín's Oath": {
+      "name_en": "Oisín's Oath",
+      "name_zh_tw": "歐辛的誓言",
+      "slug": "Oisíns_Oath",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that Hits, causing it to Leech Mana based on Elemental damage instead of Physical damage.",
+      "mod_lines_clean": [
+        "Mana Leech from Supported Skills recovers based on Elemental Damage Types instead of Physical Damage"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "mana_leech_from_elemental": true
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Mana Leech",
+        "exclusive_with": [
+          "Mana Leech"
+        ],
+        "requires": [
+          "Hit"
+        ],
+        "cannot_support": [
+          "non-Hit skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "ManaLeech"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Olroth's Conviction": {
+      "name_en": "Olroth's Conviction",
+      "name_zh_tw": "奧爾羅斯的信念",
+      "slug": "Olroths_Conviction",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "The Aberration",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that can Empower a specific number of other Skills, causing them to apply to more Skill uses.",
+      "mod_lines_clean": [
+        "Supported Skills Cost +500 Runic Ward (1.0.0 rework; previously 100% of Life and Mana Cost as Extra Runic Ward Cost)",
+        "Supported Skills Empower 2 additional Skill uses"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py has no Runic Ward resource pool, regeneration, or cost subsystem.",
+        "+500 Runic Ward cost (1.0.0 rework) is a hard resource gate/downside that cannot be ignored."
+      ],
+      "compatibility_rules": {
+        "family_category": "Olroth's Conviction",
+        "exclusive_with": [],
+        "requires": [
+          "Skills that can Empower a specific number of other Skills"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "OlrothsConviction"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Olroth's Hubris": {
+      "name_en": "Olroth's Hubris",
+      "name_zh_tw": "奧爾羅斯的傲慢",
+      "slug": "Olroths_Hubris",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Attacks you use or Trigger yourself that Hit, causing them to cost Runic Ward to use but deal additional Physical and Cold damage based on their Runic Ward cost, and causing Physical damage to Contribute to Freeze buildup.",
+      "mod_lines_clean": [
+        "Physical Damage from Hits also Contributes to Freeze Buildup",
+        "Supported Skills cost an additional 20% of maximum Runic Ward",
+        "Supported Skills deal added Cold damage equal to 15% of Runic Ward cost",
+        "Supported Skills deal added Physical damage equal to 15% of Runic Ward cost"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py has no Runic Ward resource pool, maximum, regeneration, or cost subsystem.",
+        "Both core added Phys/Cold damage (15% of Runic Ward cost each) and 20% max Runic Ward cost downside depend entirely on unmodeled Runic Ward."
+      ],
+      "compatibility_rules": {
+        "family_category": "Runic Infusion",
+        "exclusive_with": [
+          "Runic Infusion"
+        ],
+        "requires": [
+          "Attack",
+          "Hit",
+          "self-used or self-triggered"
+        ],
+        "cannot_support": [
+          "Channelling Skills",
+          "Sustained Skills",
+          "Skills without a cost"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RunicInfusion"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Paquate's Pact": {
+      "name_en": "Paquate's Pact",
+      "name_zh_tw": "帕科特的協議",
+      "slug": "Paquates_Pact",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Warcry",
+        "Trigger",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Maztli, Flesh-Shaper , The Bodach , Ytzara, Blood Oracle",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Warcries, Triggering Twisted Pact to inflict Corrupted Blood on targets in their area of effect, at the cost of your Life.",
+      "mod_lines_clean": [
+        "Supported Skills Cost 10% of maximum Life for each time they have been used or Triggered Recently, up to a maximum of 30%",
+        "Supported Skills Trigger Twisted Pact for each enemy in range",
+        "Twisted Pact (scales with socketed gem level 1-20): Inflicts (25-2372) Corrupted Blood; + (1.05-2)% more CB per 10 Upfront Life Cost; 50% less CB on Unique enemies; scales with target Monster Power"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "formula": "Warcry upfront Life cost = min(0.30, 0.10 * warcry_uses_last_4s) * max_life. Triggers Twisted Pact inflicting CB = base_cb(gem_lv) * (1 + per10_pct(gem_lv) * upfront_life_cost / 10) * (0.5 if unique_target else 1.0), capped at 50% target max Life. In PoE2 1.0 (Corrupted_Blood.txt), CB doubles Life Loss taken from damage until consumed.",
+        "conditions": [
+          "Warcry skill",
+          "Life sustain check for 10-30% max Life cost"
+        ],
+        "downsides": [
+          "10% to 30% maximum Life cost per Warcry cast (scales with uses Recently)"
+        ],
+        "eligible_skills": "11 Warcry skills",
+        "data_source_needed": "Extract exact Lv1-20 Twisted Pact table from data/poe2db_1.0/Paquates_Pact.txt"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Corrupting Cry",
+        "exclusive_with": [
+          "Corrupting Cry I/II"
+        ],
+        "requires": [
+          "Warcry"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "CorruptingCry"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "CorruptingCry"
+      ],
+      "lineage_mechanic": "paquates_pact",
+      "mechanic_params": {
+        "life_cost_pct_per_recent_use": 0.1,
+        "max_life_cost_pct": 0.3,
+        "unique_cb_mult": 0.5,
+        "cb_cap_target_max_life_pct": 0.5,
+        "level_table_1_20": {
+          "1": {
+            "base_cb": 25,
+            "more_cb_pct_per_10_life_cost": 1.05
+          },
+          "2": {
+            "base_cb": 48,
+            "more_cb_pct_per_10_life_cost": 1.1
+          },
+          "3": {
+            "base_cb": 79,
+            "more_cb_pct_per_10_life_cost": 1.15
+          },
+          "4": {
+            "base_cb": 116,
+            "more_cb_pct_per_10_life_cost": 1.2
+          },
+          "5": {
+            "base_cb": 158,
+            "more_cb_pct_per_10_life_cost": 1.25
+          },
+          "6": {
+            "base_cb": 206,
+            "more_cb_pct_per_10_life_cost": 1.3
+          },
+          "7": {
+            "base_cb": 260,
+            "more_cb_pct_per_10_life_cost": 1.35
+          },
+          "8": {
+            "base_cb": 323,
+            "more_cb_pct_per_10_life_cost": 1.4
+          },
+          "9": {
+            "base_cb": 395,
+            "more_cb_pct_per_10_life_cost": 1.45
+          },
+          "10": {
+            "base_cb": 476,
+            "more_cb_pct_per_10_life_cost": 1.5
+          },
+          "11": {
+            "base_cb": 570,
+            "more_cb_pct_per_10_life_cost": 1.55
+          },
+          "12": {
+            "base_cb": 678,
+            "more_cb_pct_per_10_life_cost": 1.6
+          },
+          "13": {
+            "base_cb": 801,
+            "more_cb_pct_per_10_life_cost": 1.65
+          },
+          "14": {
+            "base_cb": 943,
+            "more_cb_pct_per_10_life_cost": 1.7
+          },
+          "15": {
+            "base_cb": 1105,
+            "more_cb_pct_per_10_life_cost": 1.75
+          },
+          "16": {
+            "base_cb": 1292,
+            "more_cb_pct_per_10_life_cost": 1.8
+          },
+          "17": {
+            "base_cb": 1507,
+            "more_cb_pct_per_10_life_cost": 1.85
+          },
+          "18": {
+            "base_cb": 1755,
+            "more_cb_pct_per_10_life_cost": 1.9
+          },
+          "19": {
+            "base_cb": 2041,
+            "more_cb_pct_per_10_life_cost": 1.95
+          },
+          "20": {
+            "base_cb": 2372,
+            "more_cb_pct_per_10_life_cost": 2.0
+          }
+        }
+      },
+      "sim_formula": "Upfront Life cost = min(0.30, 0.10 * recent_uses_4s) * max_life. Triggers Twisted Pact: CB = base_cb(gem_lv) * (1 + per10_pct(gem_lv)/100 * upfront_life_cost/10) * (0.50 if unique else 1.0), capped at 50% target max Life. CB doubles Life Loss taken from damage until consumed."
+    },
+    "Prototype Seventeen": {
+      "name_en": "Prototype Seventeen",
+      "name_zh_tw": "十七號原型機",
+      "slug": "Prototype_Seventeen",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "The Arbiter of Divinity",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports non-Channelling Skills you use yourself that Hit, causing them to gain Critical Hit chance based on your Rage, but also remove all Rage upon Critically Hitting.",
+      "mod_lines_clean": [
+        "Supported Skills get 20% increased Critical Hit chance per 5 Rage",
+        "Lose all Rage when you deal a Critical Hit with Supported Skills"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "formula": "Discrete Markov chain over Rage states R in {0, g, 2g, ..., max_rage}: on hit with Rage R, crit_chance(R) = clamp(base_crit * (1 + inc_crit_base + 0.20 * (R // 5)), 0, 1). On crit, next Rage = 0; on non-crit, next Rage = min(max_rage, R + rage_gain_per_hit). Steady-state distribution gives exact effective crit chance, average Rage, and Rage damage bonus loss.",
+        "conditions": [
+          "non-Channelling self-used Hit skill",
+          "Rage generation source in build"
+        ],
+        "downsides": [
+          "Removes ALL Rage on every Critical Hit (reduces Rage more-damage bonus and Rage-gated buffs)"
+        ],
+        "eligible_skills": "277 non-Channelling self-used Hit skills"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Prototype Seventeen",
+        "exclusive_with": [],
+        "requires": [
+          "Hit",
+          "self-used"
+        ],
+        "cannot_support": [
+          "Channelling Skills",
+          "Triggered/Minion skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Prototype"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Rakiata's Flow": {
+      "name_en": "Rakiata's Flow",
+      "name_zh_tw": "萊基亞塔的流動",
+      "slug": "Rakiatas_Flow",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Manoki, the Chosen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that Hit, causing those Hits to treat target Elemental Resistances as inverted if Empowered.",
+      "mod_lines_clean": [
+        "Hits with Supported Skills treat Enemy Monster Elemental Resistance values as inverted if Empowered (1.0.0 rework)"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.2,
+        "invert_ele_res_if_empowered": true
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Rakiata's Flow",
+        "exclusive_with": [],
+        "requires": [
+          "Hit",
+          "Empowered Attack or Spell (1.0.0 rework)"
+        ],
+        "cannot_support": [
+          "Non-empowered hits get no inversion benefit"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RakiataLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Ratha's Assault": {
+      "name_en": "Ratha's Assault",
+      "name_zh_tw": "菈妲的強襲",
+      "slug": "Rathas_Assault",
+      "req_lv": 65,
+      "cost_mult": 1.1,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Ammunition",
+        "Projectile"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Crossbow Ammunition Skills, causing them to load multiple extra bolts. Supported Skills cannot Reload normally, instead loading bolts when you Dodge Roll.",
+      "mod_lines_clean": [
+        "Supported Crossbow Ammunition Skills cannot Reload",
+        "Supported Skills load 4 bolts when you Dodge",
+        "Supported Skills load 3 additional bolts",
+        "1.0.0 rework: removed from Rapid Attacks category (now Double Barrel) and removed 10% increased Attack Speed"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py does not model Crossbow Ammunition reload cadence or Dodge Roll bolt-loading rotation/uptime penalty."
+      ],
+      "compatibility_rules": {
+        "family_category": "Double Barrel",
+        "exclusive_with": [
+          "Double Barrel I/II/III"
+        ],
+        "requires": [
+          "Crossbow",
+          "Ammunition"
+        ],
+        "cannot_support": [
+          "non-Crossbow Ammunition skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "DoubleBarrel"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Rigwald's Ferocity": {
+      "name_en": "Rigwald's Ferocity",
+      "name_zh_tw": "瑞佛的狂暴",
+      "slug": "Rigwalds_Ferocity",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Avelyne, the Withered Rose , Varloch, the Ashen Lord",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Attacks, granting them Attack speed at the cost of damage or damage at the cost of Attack speed depending on the Weapon Set they are used in. Cannot Support Skills used by Minions.",
+      "mod_lines_clean": [
+        "Supported Skills have 30% increased Attack Speed if used in Weapon Set I",
+        "Supported Skills deal 15% less Damage if used in Weapon Set I",
+        "Supported Skills have 10% reduced Attack Speed if used in Weapon Set II",
+        "Supported Skills deal 30% more Damage if used in Weapon Set II"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "rigwald_set1_inc_as": 0.3,
+        "rigwald_set1_more_dmg": 0.85,
+        "rigwald_set2_inc_as": -0.1,
+        "rigwald_set2_more_dmg": 1.3
+      },
+      "bespoke_spec": {
+        "formula": "If active weapon_set == 1: inc_as += 0.30, more_damage *= 0.85. If active weapon_set == 2: inc_as -= 0.10, more_damage *= 1.30.",
+        "conditions": [
+          "Attack skill (non-Minion)",
+          "Explicit weapon_set (1 or 2) tracked per skill in sim.py"
+        ],
+        "downsides": [
+          "Set I: 15% less Damage",
+          "Set II: 10% reduced Attack Speed"
+        ],
+        "eligible_skills": "246 Attack skills (non-Minion)"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Rapid Attacks",
+        "exclusive_with": [
+          "Rapid Attacks I/II",
+          "Frantic Rapid Attacks"
+        ],
+        "requires": [
+          "Attack"
+        ],
+        "cannot_support": [
+          "Skills used by Minions"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RapidAttacks"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Romira's Requital": {
+      "name_en": "Romira's Requital",
+      "name_zh_tw": "羅米拉的報復",
+      "slug": "Romiras_Requital",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that create damageable Companions. Minions created by Supported Skills take a portion of Hit damage you would otherwise have taken, but have lowered maximum Life. A percentage of the redirected damage is Recouped by you as Life.",
+      "mod_lines_clean": [
+        "10% of Damage you take from Hits is taken from Supported Companions' Life before you",
+        "You Recoup 200% of Damage taken from Supported Minions' Life this way as Life",
+        "Minions from Supported Skills have 30% less maximum Life"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py has no Companion/Minion HP pool, minion survivability, or damage-redirection subsystem."
+      ],
+      "compatibility_rules": {
+        "family_category": "Loyalty",
+        "exclusive_with": [
+          "Loyalty"
+        ],
+        "requires": [
+          "Skills that create damageable Companions"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Loyalty"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Seraph's Heart": {
+      "name_en": "Seraph's Heart",
+      "name_zh_tw": "神使之心",
+      "slug": "Seraphs_Heart",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 45,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Buff",
+        "Persistent"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Persistent Buff Skills, providing a chance for targets to calculate their Hits as though your Resistances were 90% while the Skill is active.",
+      "mod_lines_clean": [
+        "Additional Reservation: 45 Spirit",
+        "Enemy Hits have 20% chance to treat all your Resistances as being 90% while a Supported Skill is active"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "spirit_add": 45.0,
+        "persistent_spirit_effects": {
+          "hit_treat_all_res_90_chance": 0.2,
+          "spirit": 45
+        }
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Seraph's Heart",
+        "exclusive_with": [],
+        "requires": [
+          "Persistent",
+          "Buff"
+        ],
+        "cannot_support": [
+          "non-Persistent Buff skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SeraphsHeart"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SeraphsHeart"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "spirit_cost_flat": 45,
+        "spirit_add": 45.0,
+        "persistent_spirit_effects": {
+          "hit_treat_all_res_90_chance": 0.2,
+          "spirit": 45
+        }
+      },
+      "v16_notes": "Downside: reserves 45 Spirit. While active, enemy Hits have 20% chance to treat all Resistances as 90%."
+    },
+    "Sevira's Devotion": {
+      "name_en": "Sevira's Devotion",
+      "name_zh_tw": "瑟薇拉的虔誠",
+      "slug": "Seviras_Devotion",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Trigger",
+        "AoE",
+        "Physical",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Attacks that Hit, triggering Blood Nova from the struck enemy.",
+      "mod_lines_clean": [
+        "Supported Skills Trigger Blood Nova on Attack Hit (4.00s CD, 8.00% crit, 2m radius, Can't be Evaded, non-weapon, non-melee)",
+        "Blood Nova copies socketed gem level (1-20: 100%-264% of base; up to 507% at Lv40)",
+        "Consumes 25% of current Life to deal that much base Physical Attack damage and leave Blood Ground (1.6m radius, 4s duration)"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "formula": "On 4.00s CD (scaled by CDR), consumes 25% of current Life (life_cost = 0.25 * cur_life) and triggers Blood Nova Hit: base_phys = life_cost * nova_mult(socketed_gem_lv), 8% base crit, Can't be Evaded, Area/Physical/Attack (non-weapon, non-melee). Blood Ground DoT omitted/zeroed until ambiguous '(10.1 — 0)' datamine table is verified from GGPK.",
+        "conditions": [
+          "Attack skill that Hits",
+          "Non-CI build with positive current Life pool"
+        ],
+        "downsides": [
+          "Consumes 25% of current Life every trigger (4.00s CD); creates real EHP/sustain risk if Life recovery is insufficient"
+        ],
+        "eligible_skills": "289 Attack skills that Hit"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Sevira's Devotion",
+        "exclusive_with": [],
+        "requires": [
+          "Attack",
+          "Hit"
+        ],
+        "cannot_support": [
+          "non-Attack skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SevirasDevotion"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SevirasDevotion"
+      ],
+      "lineage_mechanic": "seviras_devotion",
+      "mechanic_params": {
+        "trigger_skill": "Blood Nova",
+        "cooldown_s": 4.0,
+        "base_crit_pct": 8.0,
+        "radius_m": 2.0,
+        "cant_be_evaded": true,
+        "current_life_consumed_pct": 0.25,
+        "blood_ground_dot_modeled": false,
+        "level_table_1_20": {
+          "1": {
+            "nova_attack_dmg_pct": 100.0
+          },
+          "2": {
+            "nova_attack_dmg_pct": 110.0
+          },
+          "3": {
+            "nova_attack_dmg_pct": 121.0
+          },
+          "4": {
+            "nova_attack_dmg_pct": 131.0
+          },
+          "5": {
+            "nova_attack_dmg_pct": 141.0
+          },
+          "6": {
+            "nova_attack_dmg_pct": 151.0
+          },
+          "7": {
+            "nova_attack_dmg_pct": 160.0
+          },
+          "8": {
+            "nova_attack_dmg_pct": 169.0
+          },
+          "9": {
+            "nova_attack_dmg_pct": 176.0
+          },
+          "10": {
+            "nova_attack_dmg_pct": 183.0
+          },
+          "11": {
+            "nova_attack_dmg_pct": 191.0
+          },
+          "12": {
+            "nova_attack_dmg_pct": 198.0
+          },
+          "13": {
+            "nova_attack_dmg_pct": 206.0
+          },
+          "14": {
+            "nova_attack_dmg_pct": 214.0
+          },
+          "15": {
+            "nova_attack_dmg_pct": 222.0
+          },
+          "16": {
+            "nova_attack_dmg_pct": 230.0
+          },
+          "17": {
+            "nova_attack_dmg_pct": 238.0
+          },
+          "18": {
+            "nova_attack_dmg_pct": 247.0
+          },
+          "19": {
+            "nova_attack_dmg_pct": 255.0
+          },
+          "20": {
+            "nova_attack_dmg_pct": 264.0
+          }
+        }
+      },
+      "sim_formula": "On Attack Hit with 4.00s CD (scaled by CDR), consumes 25% of current Life and triggers Blood Nova (non-weapon, non-melee Physical AoE Attack, Can't be Evaded, 8% base crit, base_phys = 0.25 * cur_life * nova_attack_dmg_pct(gem_lv)/100). Blood Ground DoT omitted (ambiguous '(10.1 - 0)' in datamine)."
+    },
+    "Sevira's Malice": {
+      "name_en": "Sevira's Malice",
+      "name_zh_tw": "瑟薇拉的怨恨",
+      "slug": "Seviras_Malice",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Payoff"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that Hits, causing it to Consume Freeze on the target to inflict Corrupted Blood. Cannot Support Skills that already Consume Freeze.",
+      "mod_lines_clean": [
+        "Supported Skills Consume Freeze on enemies to inflict Corrupted Blood equal to 60% of Damage dealt",
+        "Hit Damage from Supported Skills does not remove Corrupted Blood",
+        "Supported Skills cannot cause Freeze buildup"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "cannot_freeze": true
+      },
+      "bespoke_spec": {
+        "formula": "If another skill on the bar applies Freeze to the target, consumes Freeze to inflict Corrupted Blood = 0.60 * hit_damage (capped at 50% target max Life per Corrupted_Blood.txt). In PoE2 1.0, CB doubles Life Loss taken from damage until consumed; hits from supported skill do not remove CB. Enforces cannot_freeze=True downside on supported skill.",
+        "conditions": [
+          "Hit skill",
+          "Separate Freeze source on bar (0% uptime if no external Freeze)"
+        ],
+        "downsides": [
+          "Consumes Freeze (removes Freeze CC / other Freeze-payoff interactions)",
+          "Supported Skills cannot cause Freeze buildup"
+        ],
+        "eligible_skills": "361 Hit skills that do not already Consume Freeze"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Biting Frost",
+        "exclusive_with": [
+          "Biting Frost I/II",
+          "Mórrigan's Insight"
+        ],
+        "requires": [
+          "Hit"
+        ],
+        "cannot_support": [
+          "Skills that already Consume Freeze"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "BitingFrost"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "BitingFrost"
+      ],
+      "lineage_mechanic": "seviras_malice",
+      "mechanic_params": {
+        "cannot_freeze": true,
+        "consumes_freeze": true,
+        "cb_pct_of_hit_dmg": 0.6,
+        "does_not_remove_cb": true,
+        "cb_cap_target_max_life_pct": 0.5
+      },
+      "sim_formula": "Enforce cannot_freeze=True on supported Hit skill. If target is Frozen by an external source, consume Freeze to inflict Corrupted Blood = min(0.50 * target_max_life, 0.60 * hit_damage). Hit damage from supported skill does not remove CB."
+    },
+    "Silas' Hunger": {
+      "name_en": "Silas' Hunger",
+      "name_zh_tw": "賽拉斯的饑渴",
+      "slug": "Silas_Hunger",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee",
+        "Strike"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Strikes you use yourself, providing them a powerful Vampiric Boost at the cost of inflicting Corrupted Blood on you. Cannot Support Skills used by Minions.",
+      "mod_lines_clean": [
+        "Supported Skills are Vampirically Boosted",
+        "Gain Corrupted Blood equal to 10% of your maximum Life on Hit with Supported Skills"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "cost_mult": 1.2,
+        "more_phys": 1.3,
+        "phys_life_leech_pct": 30.0,
+        "is_empowered_source": true,
+        "self_cb_life_pct_on_hit": 10.0
+      },
+      "bespoke_spec": {
+        "hook": "vampirically_boosted_strike",
+        "formula": "more_phys=1.30; phys_life_leech_pct=30.0; is_empowered_source=True; inflict Corrupted Blood self-damage equal to 10% of max_life per hit (mitigated by physical DR, tracked on self_life_ledger).",
+        "conditions": "Supports self-used Strike skills only; cannot support Minion skills.",
+        "downsides": [
+          "Inflicts Corrupted Blood equal to 10% of your maximum Life on Hit with Supported Skills."
+        ],
+        "benefits_skill_types": [
+          "melee",
+          "strike",
+          "physical",
+          "empowered"
+        ],
+        "notes_1_0": "Vampiric Boost definition verified against live https://poe2db.tw/us/Vampirically_Boosted (30% more Physical damage and Leech 30% of Physical damage as Life; counts as Empowered)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Boosted Strike",
+        "exclusive_with": [
+          "Ancestral Call I/II",
+          "Ahuana's Aid",
+          "Ancestral Aid",
+          "Vampirism"
+        ],
+        "requires": [
+          "Strike",
+          "self-used"
+        ],
+        "cannot_support": [
+          "Skills used by Minions"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "BoostedStrike"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "BoostedStrike"
+      ],
+      "lineage_mechanic": "silas_hunger",
+      "mechanic_params": {
+        "more_phys": 1.3,
+        "phys_life_leech_pct": 30.0,
+        "is_empowered_source": true,
+        "self_cb_life_pct_on_hit": 10.0
+      },
+      "sim_formula": "more_phys *= 1.30; phys_life_leech_pct += 30.0; counts as Empowered (inc_empowered / Rakiata's Flow); inflicts 10% max_life Corrupted Blood self-damage (mitigated by physical DR) on Hit."
+    },
+    "Sin's Lament": {
+      "name_en": "Sin's Lament",
+      "name_zh_tw": "罪的哀嘆",
+      "slug": "Sins_Lament",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Projectile",
+        "Cold"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which can fire Projectiles. Projectiles from Supported Skills always Fork when the initial Projectile Hits a Frozen target, but Supported Skills cannot build up Freeze themselves.",
+      "mod_lines_clean": [
+        "Projectiles from Supported Skills Fork after hitting a Frozen enemy",
+        "Projectiles from Supported Skills deal 40 to 60 added Cold Damage after Forking",
+        "Supported Skills cannot cause Freeze buildup"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py does not model Projectile Fork geometry / pack-clear extra hits vs solo-boss non-overlap.",
+        "Hard downside: cannot cause Freeze buildup on supported skill."
+      ],
+      "compatibility_rules": {
+        "family_category": "Sin's Lament",
+        "exclusive_with": [],
+        "requires": [
+          "Projectile"
+        ],
+        "cannot_support": [
+          "non-Projectile skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SinsLament"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Sione's Temper": {
+      "name_en": "Sione's Temper",
+      "name_zh_tw": "西奧妮的鍛鍊",
+      "slug": "Siones_Temper",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Projectile"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Projectile Spells. Supported Spells have an increasingly higher chance to fire many additional Projectiles in a circle, resetting when they do.",
+      "mod_lines_clean": [
+        "Gain 1 Wildshards on casting Supported Spells",
+        "Supported Skills have a 20% chance to fire 8 additional Projectiles in a circle per Wildshard",
+        "All Wildshards are lost when Supported Skills fire Projectiles in a circle"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py does not model circular nova projectile geometry, shotgunning overlap rules, or Spell Wildshards state."
+      ],
+      "compatibility_rules": {
+        "family_category": "Additional Projectiles",
+        "exclusive_with": [
+          "Multishot I/II",
+          "Alignment III",
+          "Burst Nova",
+          "Hyrri's Draw",
+          "Salvo",
+          "Wildshards I/II"
+        ],
+        "requires": [
+          "Projectile",
+          "Spell"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "AdditionalProjectiles"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Solerai's Spite": {
+      "name_en": "Solerai's Spite",
+      "name_zh_tw": "索拉萊的憎恨",
+      "slug": "Solerais_Spite",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Fire",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Unlisted in PoE2DB dump (check boss/global drop table)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Spells you cast yourself which Hit. Supported Skills cannot Ignite and Consumes Ignite on Hit to create Solerai's Sun, which spreads the Consumed Ignite and follows enemies. Cannot Support Skills which already Consume Ignite, or Skills used by Minions.",
+      "mod_lines_clean": [
+        "Supported Skills cannot Ignite",
+        "Consumes Ignite on Hit vs Ignited enemies to trigger Solerai's Sun (1.00s CD, 3 charges, 3m Ignite radius, 5s duration)"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Orb-following / Ignite-proliferation AoE spread geometry is unmodeled in unified/sim.py.",
+        "Hard downside: Supported Skills cannot Ignite."
+      ],
+      "compatibility_rules": {
+        "family_category": "Solerai's Spite",
+        "exclusive_with": [],
+        "requires": [
+          "Spell",
+          "Hit",
+          "self-cast"
+        ],
+        "cannot_support": [
+          "Skills which already Consume Ignite",
+          "Skills used by Minions"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SoleraisSpite"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Styrn's Ferocity": {
+      "name_en": "Styrn's Ferocity",
+      "name_zh_tw": "斯塔恩的暴行",
+      "slug": "Styrns_Ferocity",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Physical"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Styrn, Fallen Knight of Aldur",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Shield Skills that Hit, causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour.",
+      "mod_lines_clean": [
+        "Supported Skills Crush targets they Hit for 8 seconds",
+        "Hits against targets Crushed by Supported Skills Break Armour equal to 10% of Physical damage dealt"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "formula": "Applies Crush (8s) on Shield Skill Hit; while target is Crushed by supported skill, Physical Hits Break Armour equal to 10% of Physical damage dealt (wires into sim.py Armour Break tracker).",
+        "conditions": [
+          "Shield Skill that Hits",
+          "Verify exact Crush debuff stat modifiers in data/poe2db_1.0/ before enabling"
+        ],
+        "downsides": [],
+        "eligible_skills": "9 Shield Skills that Hit"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Armour Break",
+        "exclusive_with": [
+          "Breachlord's Rift",
+          "Brittle Armour"
+        ],
+        "requires": [
+          "Shield",
+          "Hit"
+        ],
+        "cannot_support": [
+          "non-Shield skills"
+        ],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "ArmourBreak"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ArmourBreak"
+      ],
+      "lineage_mechanic": "styrns_ferocity",
+      "mechanic_params": {
+        "crush_duration_s": 8.0,
+        "crush_pdr_delta_pct": -15.0,
+        "phys_hit_armour_break_pct": 0.1
+      },
+      "sim_formula": "Shield Skill Hits apply Crushed for 8s (lowers enemy PDR by 15%, can go negative per https://poe2db.tw/us/Crushed). Physical Hits against Crushed targets Break Armour equal to 10% of Physical damage dealt."
+    },
+    "Styrn's Mountain": {
+      "name_en": "Styrn's Mountain",
+      "name_zh_tw": "斯塔恩的山巔",
+      "slug": "Styrns_Mountain",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Styrn, Fallen Knight of Aldur",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Blocking Skills, causing your other Melee Attacks to deal more damage for a duration after you Block Hits with Supported Skills.",
+      "mod_lines_clean": [
+        "Non-Blocking Melee Skills deal 20% more Damage if you've Blocked a Hit with Supported Skills Recently",
+        "25% more Stun Threshold for Heavy Stuns while using Supported Skills (1.0.0 rework; previously 50%)"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0
+      },
+      "bespoke_spec": {
+        "formula": "When a Blocking skill is on the bar and build has positive block uptime against incoming hits, non-Blocking Melee skills receive 1 + 0.20 * blocked_recently_uptime more Damage (0% uptime if no block rate / no Blocking skill). Also multiplies Heavy Stun Threshold by 1.25 while using the supported Blocking skill.",
+        "conditions": [
+          "Blocking skill socketed",
+          "Non-Blocking Melee skill benefiting from buff",
+          "Incoming hit/block uptime model"
+        ],
+        "downsides": [],
+        "eligible_skills": "9 Blocking Skills"
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Styrn's Mountain",
+        "exclusive_with": [],
+        "requires": [
+          "Blocking Skills"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "StyrnsMountain"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "StyrnsMountain"
+      ],
+      "lineage_mechanic": "styrns_mountain",
+      "mechanic_params": {
+        "non_blocking_melee_more_dmg_on_recent_block": 1.2,
+        "heavy_stun_threshold_more": 1.25
+      },
+      "sim_formula": "Multiplies Heavy Stun Threshold by 1.25 while using supported Blocking Skill (1.0.0 rework; previously 1.50). Non-Blocking Melee Skills gain 1 + 0.20 * blocked_recently_uptime more Damage (0% if no block uptime)."
+    },
+    "Tacati's Ire": {
+      "name_en": "Tacati's Ire",
+      "name_zh_tw": "特卡蒂的憤怒",
+      "slug": "Tacatis_Ire",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Chaos"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which Hit. Poison inflicted with Supported Skills deals damage faster the higher your Rage.",
+      "mod_lines_clean": [
+        "Poisons from Supported Skills deal Damage 2% faster per Rage (0.4.0 buff; previously 1%)"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "poison_faster_per_rage": 0.02
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "family_category": "Tacati's Ire",
+        "exclusive_with": [],
+        "requires": [
+          "Hit"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "TacatiLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "TacatiLineage"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "extra_fields": {
+          "poison_faster_per_rage": 0.02
+        }
+      },
+      "v16_notes": "0.4.0 buff: 2% faster Poison damage per Rage (previously 1%). Scales strictly with actual active Rage stacks."
+    },
+    "Tangmazu's Thurible": {
+      "name_en": "Tangmazu's Thurible",
+      "name_zh_tw": "湯馬祖的提爐",
+      "slug": "Tangmazus_Thurible",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 30,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion",
+        "Persistent"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "The Raven Trickster",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which summon Companions, causing them to be Gigantic and gain Evasion and Deflection based on your own.",
+      "mod_lines_clean": [
+        "Additional Reservation: 30 Spirit",
+        "Companions from Supported Skills are Gigantic",
+        "Companions from Supported Skills have +4 to Evasion Rating per 10 Evasion Rating you have",
+        "Companions from Supported Skills have +4 to Deflection Rating per 10 Deflection Rating you have"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py has no Companion/Minion entity stats, AI, Evasion/Deflection sharing, or Gigantic modifier model."
+      ],
+      "compatibility_rules": {
+        "family_category": "Hulking Minions",
+        "exclusive_with": [
+          "Hulking Minions"
+        ],
+        "requires": [
+          "Skills which summon Companions"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "HulkingMinions"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Tasalio's Rhythm": {
+      "name_en": "Tasalio's Rhythm",
+      "name_zh_tw": "塔薩里奧的律動",
+      "slug": "Tasalios_Rhythm",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Manoki, the Chosen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which have a benefit for Perfectly Timing their use. On successfully executing Perfect Timing with Supported Skills, gain Tasalio's Rhythm. Failing to execute any Perfect Timing removes all stacks.",
+      "mod_lines_clean": [
+        "Successfully executing Perfect Timing with Supported Skills grants a stack of Tasalio's Rhythm",
+        "All Tasalio's Rhythm is lost on failing to execute any Perfect Timing",
+        "Supported Skills deal 15% more Damage for each stack of Tasalio's Rhythm (1.0.0 rework; previously 10%)",
+        "Supported Skills have a 50% shorter Perfect Timing window for each stack (1.0.0 rework; previously 30%)",
+        "Tasalio's Rhythm stacks up to 3 times (1.0.0 rework; previously 5)",
+        "Supported Skills have a 100% longer Perfect Timing window"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Player mechanical execution skill / shrinking Perfect Timing window failure rate (wipes all stacks on any single miss) is unmodeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "family_category": "Perfection",
+        "exclusive_with": [
+          "Perfection"
+        ],
+        "requires": [
+          "Perfect Timing skill (Perfect Strike, Snipe, Gathering Storm)"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Perfection"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Tawhoa's Tending": {
+      "name_en": "Tawhoa's Tending",
+      "name_zh_tw": "塔赫亞的照顧",
+      "slug": "Tawhoas_Tending",
+      "req_lv": 65,
+      "cost_mult": 1.1,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Totem",
+        "Trigger",
+        "AoE",
+        "Physical"
+      ],
+      "limit_rule": "Limit: 1 (Lineage Support)",
+      "drop_source": "Manoki, the Chosen",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which create Totems, causing those Totems to have more Life. Totems created by Supported Skills explode on death, dealing Physical damage based on their Life.",
+      "mod_lines_clean": [
+        "Totems created by Supported Skills have 25% more maximum Life (0.4.0 rework; previously 50%)",
+        "Totems created by Supported Skills trigger Tawhoa's Vengeance on death (5% base crit, 3m radius, base Physical Damage equal to 20% of Totem's maximum Life)"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "unified/sim.py has no Totem HP pool, totem lifetime/death cadence, or Totem AI subsystem."
+      ],
+      "compatibility_rules": {
+        "family_category": "Hardy Totems",
+        "exclusive_with": [
+          "Hardy Totems I/II"
+        ],
+        "requires": [
+          "Skills which create Totems"
+        ],
+        "cannot_support": [],
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "HardyTotems"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Tecrod's Revenge": {
+      "name_en": "Tecrod's Revenge",
+      "name_zh_tw": "特克羅德的復仇",
+      "slug": "Tecrods_Revenge",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Minion",
+        "Persistent",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Last Gasp (no duplicate category on same skill).",
+      "drop_source": "Vessel of Kulemak (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that create Reviving Minions, causing those Minions to fight on when they are fatally wounded, gaining Soul Eater and a burst of speed then dying after a short delay.",
+      "mod_lines_clean": [
+        "Minions from Supported Skills die 20 seconds after their Life is reduced to 0",
+        "Minions from Supported Skills gain Soul Eater when their Life is reduced to 0",
+        "Minions from Supported Skills gain 40% increased Attack and Cast Speed when their Life is reduced to 0"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Reviving Minion AI and minion death-delay combat loop are not modeled in unified/sim.py.",
+        "Minion Soul Eater stacking and attack/cast speed buff subsystem is not modeled."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Reviving Minion"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "LastGasp"
+        ],
+        "supported_gem_count_poe2db": 22,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Trickster's Shard": {
+      "name_en": "Trickster's Shard",
+      "name_zh_tw": "欺詐者的碎片",
+      "slug": "Tricksters_Shard",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Trigger",
+        "AoE",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Limit: 4 Fractured Mimics (skill limit); Category: Spell Echo.",
+      "drop_source": "The Raven Trickster (Boss)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that Spell if you get enough of them.",
+      "mod_lines_clean": [
+        "Supported Spells Trigger Fragment Self",
+        "Supported Spells deal 50% less Damage when cast by Fractured Mimics",
+        "Fragment Self: Creates a Fractured Mimic of yourself, suspended in time at the point of casting the Triggering Spell. If you reach the Limit of Fractured Mimics, they will all finish casting their Spells and disappear.",
+        "Fractured Mimics are created within 1.5 metres",
+        "Fractured Mimic duration is 5 seconds",
+        "Limit 4 Fractured Mimics"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Triggered sub-skill Fragment Self and spatial Fractured Mimic entity lifecycle (5s duration, 1.5m radius, 4-mimic burst release) are not modeled in unified/sim.py.",
+        "50% less damage penalty applies specifically to mimic casts and requires the mimic burst pipeline to model honestly."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Spell",
+          "Non-instant",
+          "Self-cast"
+        ],
+        "cannot_support": [
+          "Triggered",
+          "Instant"
+        ],
+        "gem_family": [
+          "SpellEcho"
+        ],
+        "supported_gem_count_poe2db": 60,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Tul's Avalanche": {
+      "name_en": "Tul's Avalanche",
+      "name_zh_tw": "托沃的雪崩",
+      "slug": "Tuls_Avalanche",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "AoE"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Spell Echo, Seal.",
+      "drop_source": "It That Was Esh, It That Was Tul (Breach Boss)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Cascadable Spells you cast yourself, Sealing them when you Block. The Seals are broken when used, each making the Spell Echo. Cannot Support Skills with a Cooldown or which already gain Seals.",
+      "mod_lines_clean": [
+        "Supported Skills have a maximum of 4 Seals",
+        "Supported Spells Echo 1 times per Seal broken",
+        "Supported Skills gain a Seal every 2 times you Block"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Seal generation depends on incoming enemy hit Block events (every 2 Blocks) which are not simulated in unified/sim.py's outgoing DPS timeline.",
+        "Spell Echo cast-repetition pipeline and Seal-breaking mechanics are not currently modeled."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Spell",
+          "Cascadable",
+          "Self-cast"
+        ],
+        "cannot_support": [
+          "Cooldown",
+          "Sealed"
+        ],
+        "gem_family": [
+          "Seal",
+          "SpellEcho"
+        ],
+        "supported_gem_count_poe2db": 36,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Tul's Stillness": {
+      "name_en": "Tul's Stillness",
+      "name_zh_tw": "托沃的寧靜",
+      "slug": "Tuls_Stillness",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Cold",
+        "Chaos"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Breachlord (mutually exclusive with Xoph's Pyre, Esh's Radiance, Uul-Netol's Embrace, Styrn's Anthem).",
+      "drop_source": "Xesht, We That Are One (Pinnacle Breach Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Freeze Buildup.",
+      "mod_lines_clean": [
+        "Chaos Damage from Hits with Supported Skills also Contributes to Freeze Buildup",
+        "Supported Skills Gain 40% of Cold Damage as Extra Chaos Damage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.2,
+        "gain_extra_chaos_from_cold": 0.4,
+        "chaos_contributes_to_freeze": true
+      },
+      "bespoke_spec": {
+        "formula": "extra_chaos += hit_cold * 0.40 (pre-conversion Cold -> Extra Chaos, NOT generic gain_extra_chaos). In freeze buildup calculation, add hit_chaos to freeze_contributing_damage.",
+        "conditions": "Applies to Hit damage only.",
+        "downsides": "120% mana/life cost multiplier; consumes Breachlord family slot.",
+        "eligible_skills": "Skills that Hit."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Hit"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "BreachLineage"
+        ],
+        "supported_gem_count_poe2db": 367,
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Uhtred's Augury": {
+      "name_en": "Uhtred's Augury",
+      "name_zh_tw": "烏特雷的占卜術",
+      "slug": "Uhtreds_Augury",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Uhtred of Kalguur (mutually exclusive with Uhtred's Exodus, Uhtred's Omen).",
+      "drop_source": "Olroth, Origin of the Fall (Pinnacle Expedition Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which have levels, granting them many additional levels as long as exactly two other Support Gems are Supporting the Skill.",
+      "mod_lines_clean": [
+        "+2 to level of Supported Skills if exactly two other Supports are modifying them"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "conditional_gem_lv_bonus": 2,
+        "conditional_exact_other_supports": 2
+      },
+      "bespoke_spec": {
+        "formula": "if len(eq.supports) == 3 (this gem + exactly 2 other modifying supports): eff_gem_lv += 2; else: +0.",
+        "conditions": "Exact other support count must equal 2 (3-link total including Uhtred's Augury).",
+        "downsides": "Occupies 1 support socket and restricts the skill to at most 2 other supports to gain the +2 level bonus (0.5.0 nerfed from +3 to +2).",
+        "eligible_skills": "Skills which have levels."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "HasLevels"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "UhtredLineage"
+        ],
+        "supported_gem_count_poe2db": 513,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Uhtred's Constellation": {
+      "name_en": "Uhtred's Constellation",
+      "name_zh_tw": "烏特雷的星座",
+      "slug": "Uhtreds_Constellation",
+      "req_lv": 65,
+      "cost_mult": 1.5,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Second Wind (mutually exclusive with Second Wind I/II/III).",
+      "drop_source": "Uhtred, the Stardrinker (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports non-instant Skills you use yourself which have a Cooldown, granting them two additional Cooldown uses and more damage per different Skill with a Cooldown you have used recently.",
+      "mod_lines_clean": [
+        "Supported Non-Instant Skills have +2 Cooldown Uses",
+        "Supported Skills have 50% less Cooldown Recovery Rate",
+        "Supported Skills deal 8% more Damage for each different Skill with a Cooldown you have used in the past 8 seconds"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.5,
+        "extra_cooldown_uses": 2,
+        "more_cdr_mult": 0.5,
+        "more_dmg_per_recent_cd_skill": 0.08,
+        "recent_cd_skill_window_s": 8.0,
+        "requires_cooldown": true,
+        "cannot_support_triggered": true,
+        "cannot_support_instant": true
+      },
+      "bespoke_spec": {
+        "formula": "max_cd_uses += 2; eff_cd = base_cd / max(0.1, (1.0 + sum_inc_cdr) * 0.50); more_dmg *= (1.0 + 0.08 * distinct_cd_skills_used_past_8s).",
+        "conditions": "Only non-instant, self-used skills with a Cooldown. Timeline tracks distinct cooldown skills cast within the last 8.0s.",
+        "downsides": "50% less Cooldown Recovery Rate; 150% cost multiplier (1.0.0); cannot support Triggered Gems (1.0.0).",
+        "eligible_skills": "Non-instant self-used Skills with a Cooldown."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Cooldown",
+          "Non-instant",
+          "Self-used"
+        ],
+        "cannot_support": [
+          "Triggered",
+          "Instant"
+        ],
+        "gem_family": [
+          "SecondWind"
+        ],
+        "supported_gem_count_poe2db": 110,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SecondWind"
+      ],
+      "lineage_mechanic": "uhtreds_constellation",
+      "mechanic_params": {
+        "cost_mult": 1.5,
+        "extra_cooldown_uses": 2,
+        "more_cdr_mult": 0.5,
+        "more_dmg_per_distinct_recent_cd_skill": 0.08,
+        "recent_window_s": 8.0
+      },
+      "sim_formula": "cost_mult *= 1.50; max_cd_uses += 2; eff_cd = base_cd / max(0.1, (1.0 + sum_inc_cdr) * 0.50); more_dmg *= 1.0 + 0.08 * distinct_cd_skills_used_past_8s. Non-instant self-used Cooldown skills only."
+    },
+    "Uhtred's Exodus": {
+      "name_en": "Uhtred's Exodus",
+      "name_zh_tw": "烏特雷的出走",
+      "slug": "Uhtreds_Exodus",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Uhtred of Kalguur (mutually exclusive with Uhtred's Augury, Uhtred's Omen).",
+      "drop_source": "Olroth, Origin of the Fall (Pinnacle Expedition Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which have levels, granting them many additional levels as long as no other Support Gems are Supporting the Skill.",
+      "mod_lines_clean": [
+        "+3 to level of Supported Skills if no other Supports are modifying them"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "conditional_gem_lv_bonus": 3,
+        "conditional_exact_other_supports": 0
+      },
+      "bespoke_spec": {
+        "formula": "if len(eq.supports) == 1 (only this support gem socketed): eff_gem_lv += 3; else: +0.",
+        "conditions": "Zero other modifying supports socketed on the skill.",
+        "downsides": "Prevents adding any other support gems to the skill to retain +3 level.",
+        "eligible_skills": "Skills which have levels."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "HasLevels"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "UhtredLineage"
+        ],
+        "supported_gem_count_poe2db": 566,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Uhtred's Omen": {
+      "name_en": "Uhtred's Omen",
+      "name_zh_tw": "烏特雷的徵兆",
+      "slug": "Uhtreds_Omen",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Uhtred of Kalguur (mutually exclusive with Uhtred's Augury, Uhtred's Exodus).",
+      "drop_source": "Olroth, Origin of the Fall (Pinnacle Expedition Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which have levels, granting them many additional levels as long as exactly one other Support Gem is Supporting the Skill.",
+      "mod_lines_clean": [
+        "+2 to level of Supported Skills if exactly one other Support is modifying them"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "conditional_gem_lv_bonus": 2,
+        "conditional_exact_other_supports": 1
+      },
+      "bespoke_spec": {
+        "formula": "if len(eq.supports) == 2 (this gem + exactly 1 other modifying support): eff_gem_lv += 2; else: +0.",
+        "conditions": "Exact other support count must equal 1 (2-link total including Uhtred's Omen).",
+        "downsides": "Occupies 1 support socket and restricts the skill to exactly 1 other support to gain +2 level (0.5.0 nerfed from +3 to +2).",
+        "eligible_skills": "Skills which have levels."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "HasLevels"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "UhtredLineage"
+        ],
+        "supported_gem_count_poe2db": 513,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Uhtred's Rite": {
+      "name_en": "Uhtred's Rite",
+      "name_zh_tw": "烏特雷的儀式",
+      "slug": "Uhtreds_Rite",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Duration"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Uhtred's Rite.",
+      "drop_source": "Uhtred, the Stardrinker (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills with Cooldowns, causing them to grant Overflowing Chalice when used. [1.0.0:] Supported Skills deal 20% more damage if you've used a Life Flask in the past 8 seconds and have 20% increased Mana Cost Efficiency if you've used a Mana Flask in the past 8 seconds.",
+      "mod_lines_clean": [
+        "Supported Skills grant Overflowing Chalice for 1 second per 1 second of their cooldown",
+        "Supported Skills deal 20% more damage if you've used a Life Flask in the past 8 seconds",
+        "Supported Skills have 20% increased Mana Cost Efficiency if you've used a Mana Flask in the past 8 seconds"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "requires_cooldown": true,
+        "grants_overflowing_chalice_per_cd_s": 1.0,
+        "life_flask_8s_more_dmg": 1.2,
+        "mana_flask_8s_inc_mana_cost_eff": 0.2
+      },
+      "bespoke_spec": {
+        "formula": "On skill use, grant Overflowing Chalice buff for skill_eff_cd_s seconds. If Life Flask used in past 8.0s: more_dmg *= 1.20. If Mana Flask used in past 8.0s: mana_cost_eff += 0.20.",
+        "conditions": "Requires skill with Cooldown. IMPORTANT before enabling in sim: verify exact Priority-1 numerical stats of Overflowing Chalice buff from poe2db.tw/us/Overflowing_Chalice or GGPK; do NOT guess them.",
+        "downsides": "Conditional on real charge-limited Life/Mana Flask usage within past 8s in timeline (boss vs clear flask uptime differs).",
+        "eligible_skills": "Skills with Cooldowns."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Cooldown"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "UhtredChalice"
+        ],
+        "supported_gem_count_poe2db": 133,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "UhtredChalice"
+      ],
+      "lineage_mechanic": "uhtreds_rite",
+      "mechanic_params": {
+        "chalice_duration_per_cd_s": 1.0,
+        "chalice_flask_charges_per_s": 2.0,
+        "chalice_flask_inc_recovery": 0.3,
+        "life_flask_8s_more_dmg": 1.2,
+        "mana_flask_8s_inc_mana_cost_eff": 0.2,
+        "flask_window_s": 8.0
+      },
+      "sim_formula": "On using Cooldown skill, grant Overflowing Chalice for skill_eff_cd_s seconds (+2.0 Life/Mana flask charges/s, +30% flask recovery per https://poe2db.tw/us/Overflowing_Chalice). If Life Flask used in past 8s: more_dmg *= 1.20. If Mana Flask used in past 8s: mana_cost_eff += 0.20."
+    },
+    "Uruk's Smelting": {
+      "name_en": "Uruk's Smelting",
+      "name_zh_tw": "厄羅克的鍛鍊",
+      "slug": "Uruks_Smelting",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Physical"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Armour Demolisher (mutually exclusive with Armour Demolisher I/II).",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill, causing Armour Break it inflicts to be stronger. Fully Breaking Armour with Supported Skills permanently increases the Physical damage taken by the target, up to a cap.",
+      "mod_lines_clean": [
+        "Fully Breaking Armour with Supported Skills causes affected targets to permanently take 5% increased Physical Damage, up to 20%",
+        "Supported Skills Break 70% more Armour"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "more_armour_break": 1.7,
+        "perm_phys_taken_per_full_break": 0.05,
+        "perm_phys_taken_cap": 0.2
+      },
+      "bespoke_spec": {
+        "formula": "armour_break_inflicted *= 1.70. Each time this skill triggers a Full Armour Break on target, increment target.uruk_phys_taken_inc = min(0.20, target.uruk_phys_taken_inc + 0.05) permanently for the fight (additive with other increased Physical Damage taken sources like Open Wound).",
+        "conditions": "Already a stub in unified/catalog.py:1577 (cost_mult=1.0 only) — needs exact Armour Break and permanent Phys-taken stacking wired in sim.py.",
+        "downsides": "Only ramps after actual Full Armour Breaks; requires an Armour Break source (skill or support).",
+        "eligible_skills": "Any Skill (unrestricted in GGPK)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [],
+        "cannot_support": [],
+        "gem_family": [
+          "ArmourDemolisher"
+        ],
+        "supported_gem_count_poe2db": null,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Uul-Netol's Embrace": {
+      "name_en": "Uul-Netol's Embrace",
+      "name_zh_tw": "烏爾尼多的擁抱",
+      "slug": "Uul-Netols_Embrace",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Physical",
+        "Chaos"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Breachlord (mutually exclusive with Tul's Stillness, Xoph's Pyre, Esh's Radiance, Styrn's Anthem).",
+      "drop_source": "Xesht, We That Are One (Pinnacle Breach Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Break Armour.",
+      "mod_lines_clean": [
+        "Break Armour equal to 5% of Chaos Damage dealt by Supported Skills",
+        "Supported Skills Gain 40% of Physical Damage as Extra Chaos Damage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.2,
+        "gain_extra_chaos_from_phys": 0.4,
+        "chaos_armour_break_pct": 0.05
+      },
+      "bespoke_spec": {
+        "formula": "extra_chaos += hit_phys * 0.40 (pre-conversion Phys -> Extra Chaos). On hit, add 0.05 * post_mit_chaos_dmg to Armour Break buildup against target.",
+        "conditions": "Applies to Hit damage only.",
+        "downsides": "120% mana/life cost multiplier; consumes Breachlord family slot.",
+        "eligible_skills": "Skills that Hit."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Hit"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "BreachLineage"
+        ],
+        "supported_gem_count_poe2db": 407,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Varashta's Blessing": {
+      "name_en": "Varashta's Blessing",
+      "name_zh_tw": "瓦拉什塔的祝福",
+      "slug": "Varashtas_Blessing",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Varashta's Blessing.",
+      "drop_source": "Zahmir, the Blade Sovereign / Zarokh, the Temporal (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports any Skill that can deal damage, causing it to deal more damage for each different Command Skill you have used in the past few seconds. Cannot Support Skills used by Minions.",
+      "mod_lines_clean": [
+        "Supported Skills deal 10% more Damage for each different Command Skill you have used in the last 15 seconds"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Command Skills (Minion/Djinn commands) are not modeled in unified/sim.py, so the recent distinct Command Skill count cannot be tracked honestly."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Damaging"
+        ],
+        "cannot_support": [
+          "Minion"
+        ],
+        "gem_family": [
+          "VarashtasBlessing"
+        ],
+        "supported_gem_count_poe2db": 413,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Vilenta's Propulsion": {
+      "name_en": "Vilenta's Propulsion",
+      "name_zh_tw": "范尼達的奮進",
+      "slug": "Vilentas_Propulsion",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "Projectile"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Projectile Speed.",
+      "drop_source": "Global",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Spells that fire Projectiles, causing increases and reductions to cast speed to also apply to Projectile speed.",
+      "mod_lines_clean": [
+        "75% of increases and reductions to Cast speed also apply to Projectile Speed for Supported Skills"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "cast_speed_to_proj_speed_pct": 0.75
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Spell",
+          "Projectile"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ProjectileSpeed"
+        ],
+        "supported_gem_count_poe2db": 31,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "ProjectileSpeed"
+      ],
+      "lineage_mechanic": null,
+      "mechanic_params": null,
+      "generic_effects": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "extra_fields": {
+          "cast_speed_to_proj_speed_pct": 0.75
+        }
+      },
+      "v16_notes": "75% of increases and reductions to Cast speed also apply to Projectile Speed (both positive and negative)."
+    },
+    "Viridi's Lead": {
+      "name_en": "Viridi's Lead",
+      "name_zh_tw": "維里迪的指引",
+      "slug": "Viridis_Lead",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Viridi's Lead.",
+      "drop_source": "Unknown / Not yet listed on PoE2DB (new in 1.0.0; req_lv 65)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Companion Skills, causing the Companion to gain Critical Hit Chance and Critical damage Bonus when you Critically Hit with an attack.",
+      "mod_lines_clean": [
+        "Companions from Supported Skills have 10% increased Critical Hit Chance for each time you've Critically Struck Recently with an Attack, up to 100%",
+        "Companions from Supported Skills have 5% increased Critical Bonus for each time you've Critically Struck Recently with an Attack, up to 50%"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Companion minion AI and Companion hit/crit simulation are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Companion"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ViridisLead"
+        ],
+        "supported_gem_count_poe2db": 13,
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
+      }
+    },
+    "Vorana's Siege": {
+      "name_en": "Vorana's Siege",
+      "name_zh_tw": "沃拉娜的圍攻",
+      "slug": "Voranas_Siege",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "AoE"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Increased Area of Effect, Concentrated Area (conflicts with Magnified Area I/II, Concentrated Area, Expand, Expanse, Overreach, Vruun's Inevitability, Growing Storm).",
+      "drop_source": "Medved, the Fallen Seer (Boss)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills which Hit targets and have an area of effect, increasing the affected area and causing it to Hit Isolated targets harder.",
+      "mod_lines_clean": [
+        "Supported Skills have 35% increased Area of Effect",
+        "Supported Skills deal 25% more Damage with Hits against Isolated targets"
+      ],
+      "classification": "generic_support_effect",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "inc_aoe": 0.35,
+        "isolated_hit_more_damage": 1.25
+      },
+      "bespoke_spec": null,
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Hit",
+          "Area"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "ConcentratedEffect",
+          "IncreasedAreaOfEffect"
+        ],
+        "supported_gem_count_poe2db": 337,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Vruun's Aftermath": {
+      "name_en": "Vruun's Aftermath",
+      "name_zh_tw": "弗倫的餘波",
+      "slug": "Vruuns_Aftermath",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Warcry"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Vruun's Aftermath.",
+      "drop_source": "Unknown / Not listed on PoE2DB (0.5.0 Breach/Tul themed; req_lv 65)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supported Warcries cause Ice Crystals to explode and Detonate your Ice Fragments, Empowering 3 additional Attacks if they destroy at least 5 total.",
+      "mod_lines_clean": [
+        "Supported Warcries cause Ice Crystals to explode",
+        "Supported Warcries Detonate your Ice Fragments",
+        "Supported Warcries Empower 3 additional Attacks if they destroy at least 5 total Ice Crystals and Ice Fragments"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Ice Crystal / Ice Fragment entity placement, spatial destruction counts, and triggered explosion damage tables are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Warcry"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "VruunsWarhorn"
+        ],
+        "supported_gem_count_poe2db": 11,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Vruun's Inevitability": {
+      "name_en": "Vruun's Inevitability",
+      "name_zh_tw": "弗倫的必然",
+      "slug": "Vruuns_Inevitability",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Attack",
+        "Melee",
+        "Conditional"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Increased Area of Effect (conflicts with Magnified Area I/II, Expand, Expanse, Overreach, Vorana's Siege, Growing Storm).",
+      "drop_source": "Unknown / Not listed on PoE2DB (0.5.0; req_lv 65)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Melee Attacks, causing them to gain Combo when you successfully Strike targets with other Melee Attacks. Supported Skills expend their Combo when used, gaining more area of effect the higher Combo they had. Cannot Support Skills which already gain Combo, or Skills used by Minions.",
+      "mod_lines_clean": [
+        "Supported Skills can gain up to 10 Combo",
+        "Supported Skills expend all Combo on use",
+        "Supported Skills have 6% increased area of effect per Combo expended"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "combo_max": 10,
+        "combo_inc_aoe_per_stack": 0.06
+      },
+      "bespoke_spec": {
+        "formula": "Maintain per-skill Combo stack (0..10), incremented by +1 whenever another Melee Attack successfully Strikes a target. On using supported skill, consume all Combo N and grant +0.06 * N increased AoE for that cast.",
+        "conditions": "Cannot support skills that already gain Combo or Minion skills.",
+        "downsides": "Requires alternating other Melee Attacks to build Combo; consumes IncreasedAreaOfEffect family slot.",
+        "eligible_skills": "Melee Attacks (no inherent Combo, non-Minion)."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Attack",
+          "Melee"
+        ],
+        "cannot_support": [
+          "HasCombo",
+          "Minion"
+        ],
+        "gem_family": [
+          "IncreasedAreaOfEffect"
+        ],
+        "supported_gem_count_poe2db": 137,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "IncreasedAreaOfEffect"
+      ],
+      "lineage_mechanic": "vruuns_inevitability",
+      "mechanic_params": {
+        "combo_max": 10,
+        "inc_aoe_per_combo": 0.06
+      },
+      "sim_formula": "Non-Combo, non-Minion Melee Attack gains +1 Combo (up to 10) per other Melee Attack Strike. Expends all N Combo on use for +0.06 * N increased AoE."
+    },
+    "Xibaqua's Rending": {
+      "name_en": "Xibaqua's Rending",
+      "name_zh_tw": "賽巴昆的撕裂",
+      "slug": "Xibaquas_Rending",
+      "req_lv": 65,
+      "cost_mult": 1.15,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Trigger",
+        "AoE",
+        "Fire"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Xibaqua's Rending.",
+      "drop_source": "Maztli, Flesh-Shaper / Ytzara, Blood Oracle (also wiki notes can drop anywhere)",
+      "min_tier": "late",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills you use yourself that leap into the air, causing them to Trigger Fiery Reclamation when landing.",
+      "mod_lines_clean": [
+        "Supported Skills Trigger Fiery Reclamation on landing",
+        "Fiery Reclamation: Destroys corpses around you, dealing Fire damage in an area around each exploding Corpse based on its maximum Life.",
+        "Explosion deals base Fire Damage equal to 10% of the Corpse's Maximum Life",
+        "Explosion radius is 2 metres",
+        "Detonates Corpses in a radius of 3.5 metres",
+        "Maximum number of corpses to detonate: 100; explosion delay: 400 ms"
+      ],
+      "classification": "fail_closed_unmodeled",
+      "support_def_fields": {},
+      "bespoke_spec": null,
+      "fail_closed_reasons": [
+        "Corpse spawning, corpse maximum Life tables, spatial corpse density in 3.5m landing radius, and 400ms delayed Fiery Reclamation sub-skill are not modeled in unified/sim.py."
+      ],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Self-used",
+          "Leap"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "XibaquasRending"
+        ],
+        "supported_gem_count_poe2db": 12,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      }
+    },
+    "Xoph's Pyre": {
+      "name_en": "Xoph's Pyre",
+      "name_zh_tw": "索伏的燃焰",
+      "slug": "Xophs_Pyre",
+      "req_lv": 65,
+      "cost_mult": 1.2,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Fire",
+        "Chaos"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Breachlord (mutually exclusive with Tul's Stillness, Esh's Radiance, Uul-Netol's Embrace, Styrn's Anthem).",
+      "drop_source": "Xesht, We That Are One (Pinnacle Breach Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Skills that Hit, granting extra Chaos damage and causing Chaos damage to Contribute to Ignite.",
+      "mod_lines_clean": [
+        "Chaos Damage from Hits with Supported Skills also Contributes to Flammability and Ignite Magnitudes",
+        "Supported Skills Gain 40% of Fire Damage as Extra Chaos Damage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.2,
+        "gain_extra_chaos_from_fire": 0.4,
+        "chaos_contributes_to_ignite": true
+      },
+      "bespoke_spec": {
+        "formula": "extra_chaos += hit_fire * 0.40 (pre-conversion Fire -> Extra Chaos). In Flammability and Ignite magnitude calculations, add hit_chaos to fire_contributing_damage.",
+        "conditions": "Applies to Hit damage only.",
+        "downsides": "120% mana/life cost multiplier; consumes Breachlord family slot.",
+        "eligible_skills": "Skills that Hit."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Hit"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "BreachLineage"
+        ],
+        "supported_gem_count_poe2db": 367,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    },
+    "Zarokh's Refrain": {
+      "name_en": "Zarokh's Refrain",
+      "name_zh_tw": "澤洛克的克制",
+      "slug": "Zarokhs_Refrain",
+      "req_lv": 65,
+      "cost_mult": 1.3,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Spell",
+        "AoE"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Spell Echo (mutually exclusive with Spell Echo, Trickster's Shard, Tul's Avalanche).",
+      "drop_source": "Zahmir, the Blade Sovereign / Zarokh, the Temporal (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Cascadable Spells you cast yourself. Supported Spells Echo thrice, but gain a Cooldown. Cannot Support Skills which already have a Cooldown.",
+      "mod_lines_clean": [
+        "Cooldown Time: 5.00 s",
+        "Supported Spells Echo 3 times",
+        "Echoes from Supported Spells have 40% increased Area of Effect"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.3,
+        "override_cooldown_s": 5.0,
+        "spell_echoes": 3,
+        "echo_inc_aoe": 0.4
+      },
+      "bespoke_spec": {
+        "formula": "Assign Cooldown Time = 5.00s (scaled by CDR). Each cast produces initial cast + 3 Echoes (4 total casts, each Echo gets +40% inc AoE).",
+        "conditions": "Cascadable self-cast Spells with no existing Cooldown.",
+        "downsides": "Adds 5.00s Cooldown; 130% cost multiplier.",
+        "eligible_skills": "Cascadable self-cast Spells without Cooldown."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Spell",
+          "Cascadable",
+          "Self-cast"
+        ],
+        "cannot_support": [
+          "Cooldown"
+        ],
+        "gem_family": [
+          "SpellEcho"
+        ],
+        "supported_gem_count_poe2db": 30,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "SpellEcho"
+      ],
+      "lineage_mechanic": "zarokhs_refrain",
+      "mechanic_params": {
+        "cost_mult": 1.3,
+        "override_cooldown_s": 5.0,
+        "spell_echoes": 3,
+        "echo_inc_aoe": 0.4
+      },
+      "sim_formula": "cost_mult *= 1.30; assigns Cooldown = 5.00s (scaled by CDR). Each cast produces 1 initial cast + 3 Echoes (4 total casts), each Echo having +40% inc AoE."
+    },
+    "Zarokh's Revolt": {
+      "name_en": "Zarokh's Revolt",
+      "name_zh_tw": "澤洛克的反叛",
+      "slug": "Zarokhs_Revolt",
+      "req_lv": 65,
+      "cost_mult": 2.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Spell"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global — NOTE: missing Lineage tag in PoE2DB dump, treat as Lineage); Category: Seal (mutually exclusive with Expand, Unleash, Salvo, Tul's Avalanche).",
+      "drop_source": "Zarokh, the Temporal (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Repeatable Spells you cast yourself, Sealing them over time and giving them a moderate Cooldown. The Seals are broken when cast, each causing the Spell to Repeat. Cannot Support Skills which already have a Cooldown or gain seals.",
+      "mod_lines_clean": [
+        "Cooldown Time: 10.00 s",
+        "Supported Skills have a maximum of 5 Seals",
+        "Supported Skills Repeat 1 time per Seal broken",
+        "Supported Spells gain a Seal every 50% of cast time",
+        "Supported Skills deal 20% less Damage when Repeating"
+      ],
+      "classification": "bespoke_primitive",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 2.0,
+        "override_cooldown_s": 10.0,
+        "max_seals": 5,
+        "seal_gain_cast_time_mult": 0.5,
+        "repeat_more_dmg_mult": 0.8
+      },
+      "bespoke_spec": {
+        "formula": "Assign Cooldown Time = 10.00s (scaled by CDR). Accumulate up to 5 Seals at rate 1 Seal per (0.50 * cast_time_s). On cast, break N seals -> 1 initial cast (1.0x dmg) + N repeats (0.80x dmg each).",
+        "conditions": "Repeatable self-cast Spells with no existing Cooldown and not already Sealed.",
+        "downsides": "10.00s Cooldown; 200% cost multiplier; 20% less damage on Repeats.",
+        "eligible_skills": "Repeatable self-cast Spells without Cooldown or Seals."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Spell",
+          "Repeatable",
+          "Self-cast"
+        ],
+        "cannot_support": [
+          "Cooldown",
+          "Sealed"
+        ],
+        "gem_family": [
+          "Seal"
+        ],
+        "supported_gem_count_poe2db": 52,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
+      },
+      "limit_global": true,
+      "gem_family": [
+        "Seal"
+      ],
+      "lineage_mechanic": "zarokhs_revolt",
+      "mechanic_params": {
+        "cost_mult": 2.0,
+        "override_cooldown_s": 10.0,
+        "max_seals": 5,
+        "seal_gain_cast_time_mult": 0.5,
+        "repeat_more_dmg_mult": 0.8
+      },
+      "sim_formula": "cost_mult *= 2.00; assigns Cooldown = 10.00s (scaled by CDR). Gains 1 Seal per 0.50 * cast_time_s (max 5). Breaks N seals on cast -> 1 initial cast (1.0x dmg) + N repeats (0.80x dmg each)."
+    },
+    "Zerphi's Infamy": {
+      "name_en": "Zerphi's Infamy",
+      "name_zh_tw": "澤佛伊的惡名",
+      "slug": "Zerphis_Infamy",
+      "req_lv": 65,
+      "cost_mult": 1.0,
+      "reservation_mult": null,
+      "spirit_cost_flat": 0,
+      "tags": [
+        "Support",
+        "Lineage",
+        "Warcry"
+      ],
+      "limit_rule": "Limit: 1 Lineage support per build (global); Category: Zerphi's Legacy.",
+      "drop_source": "Atziri, the Red Queen (Pinnacle Boss)",
+      "min_tier": "chase",
+      "obtainable_in_1_0": true,
+      "supports_clause": "Supports Attacks and Warcries you use yourself. Supported Skills gain a Glory requirement, and build Glory when you spend Life on Skills. Supported Skills deal more damage and have significantly increased area of effect.",
+      "mod_lines_clean": [
+        "Supported Skills require 50 Glory to use",
+        "Supported Skills gain Glory equal to 5% of Life spent on other Skills",
+        "Supported Skills have 50% increased Area of Effect",
+        "Supported Skills deal 50% more Damage"
+      ],
+      "classification": "bespoke_sim_mechanic",
+      "support_def_fields": {
+        "is_lineage": true,
+        "cost_mult": 1.0,
+        "requires_glory": 50.0,
+        "glory_pct_other_life_spent": 0.05,
+        "inc_aoe": 0.5,
+        "more_damage": 1.5
+      },
+      "bespoke_spec": {
+        "formula": "Skill requires 50 Glory to cast. Whenever any OTHER skill spends L Life in timeline sim, add 0.05 * L Glory toward this skill's pool (capped at 50). Cast deals 1.50x more Damage with +50% inc AoE.",
+        "conditions": "Attacks and Warcries you use yourself. Requires an honest Life-spending skill on the bar (e.g. Lifetap, Atalui's Bloodletting, Blood Magic) to actually reach 50 Glory; if no Life is spent on other skills, uptime is 0%.",
+        "downsides": "50 Glory gate severely restricts uptime without sustained Life spending on other skills.",
+        "eligible_skills": "Self-used Attacks and Warcries."
+      },
+      "fail_closed_reasons": [],
+      "compatibility_rules": {
+        "requires_skill_types": [
+          "Attack OR Warcry",
+          "Self-used"
+        ],
+        "cannot_support": [],
+        "gem_family": [
+          "Zerphi"
+        ],
+        "supported_gem_count_poe2db": 253,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
+      }
+    }
+  }
+}

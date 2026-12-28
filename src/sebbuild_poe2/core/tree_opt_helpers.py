@@ -28,6 +28,13 @@ from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import validators as _V
 from sebbuild_poe2.core.progression import _neighbors, _norm_roots, _sort_nids
 
+
+def _nid_sort_key(nid: str) -> tuple[int, int, str]:
+    """Deterministic sort key handling both numeric and non-numeric passive node IDs."""
+    s = str(nid)
+    return (0, int(s), "") if s.isdigit() else (1, 0, s)
+
+
 # ===========================================================================
 # 1. Multi-source value-aware shortest paths & Steiner tree routing
 # ===========================================================================
@@ -728,7 +735,6 @@ def _build_realistic_standard_rare(
 ) -> je.StandardRareJewel | None:
     """Construct a PoE2DB-legal Standard Rare jewel with tier-capped ideal mods, legal affix split, and roll caps."""
     pool = je.load_standard_rare_jewel_pool().get(base_type, {})
-    mods: list[je.RareJewelMod] = []
     tier_l = tier.strip().lower()
     # Publishing policy: <= 2 ideal mods in Early, <= 3 in Mid/Late/Chase (max 2P/2S)
     max_mods = rp.EARLY_JEWEL_MAX_MODS if tier_l == "early" else 3
@@ -737,31 +743,37 @@ def _build_realistic_standard_rare(
     else:
         p_lim = 2 if tier_l in ("late", "chase") else 1
         s_lim = 1 if p_lim == 2 else 2
-    if not suffix_keys:
-        p_lim = min(min(2, max_mods), len(prefix_keys))
-        s_lim = 0
-    elif not prefix_keys:
-        p_lim = 0
-        s_lim = min(min(2, max_mods), len(suffix_keys))
 
-    for key in prefix_keys[:p_lim]:
-        spec = pool.get(je.canonical_rare_jewel_stat_key(key))
-        if spec is None or spec.affix_type != "prefix":
-            continue
-        val = realistic_roll_value(spec.min_val, spec.max_val, tier)
-        rq = je.compute_rare_mod_roll_quality(base_type, key, val)
-        mods.append(je.RareJewelMod(key, val, "prefix", roll_quality=rq))
+    def _resolve_valid(keys: Sequence[str], expected_affix: Literal["prefix", "suffix"]) -> list[je.RareJewelMod]:
+        resolved: list[je.RareJewelMod] = []
+        seen_fams: set[str] = set()
+        for key in keys:
+            spec = pool.get(je.canonical_rare_jewel_stat_key(key))
+            if spec is None or spec.affix_type != expected_affix or spec.mod_family in seen_fams:
+                continue
+            seen_fams.add(spec.mod_family)
+            val = realistic_roll_value(spec.min_val, spec.max_val, tier)
+            rq = je.compute_rare_mod_roll_quality(base_type, key, val)
+            resolved.append(je.RareJewelMod(key, val, expected_affix, roll_quality=rq))
+        return resolved
 
-    for key in suffix_keys[:s_lim]:
-        if len(mods) >= max_mods:
+    valid_p = _resolve_valid(prefix_keys, "prefix")
+    valid_s = _resolve_valid(suffix_keys, "suffix")
+
+    chosen_p = valid_p[: min(2, p_lim)]
+    chosen_s = valid_s[: min(2, s_lim)]
+    # Backfill asymmetric prefix/suffix pools up to max_mods while preserving the strict 2P/2S PoE2 cap.
+    rem_p = valid_p[len(chosen_p) :]
+    rem_s = valid_s[len(chosen_s) :]
+    while len(chosen_p) + len(chosen_s) < max_mods:
+        if len(chosen_p) < 2 and rem_p:
+            chosen_p.append(rem_p.pop(0))
+        elif len(chosen_s) < 2 and rem_s:
+            chosen_s.append(rem_s.pop(0))
+        else:
             break
-        spec = pool.get(je.canonical_rare_jewel_stat_key(key))
-        if spec is None or spec.affix_type != "suffix":
-            continue
-        val = realistic_roll_value(spec.min_val, spec.max_val, tier)
-        rq = je.compute_rare_mod_roll_quality(base_type, key, val)
-        mods.append(je.RareJewelMod(key, val, "suffix", roll_quality=rq))
 
+    mods = [*chosen_p, *chosen_s]
     if not mods:
         return None
     jw = je.StandardRareJewel(base_type=base_type, socket_nid=socket_nid, mods=tuple(mods))
@@ -1482,7 +1494,7 @@ def retime_campaign(
                     options.append(nodes)
             pending = [n for n in options if (i, n) not in cache]
             if pending:
-                results = evaluate(i + 1, [sorted(n, key=int) for n in pending])
+                results = evaluate(i + 1, [_sort_nids(n) for n in pending])
                 cache.update(((i, n), score) for n, score in zip(pending, results, strict=True))
             passed = [n for n in options if cache[i, n] is not None]
             if not passed or passed[0] != base:
@@ -1502,7 +1514,7 @@ def retime_campaign(
             )
         history.append({"stages": stats, "feasible_paths": path.feasible_paths, "score": path.score})
         if chosen == current:
-            return [sorted(n, key=int) for n in current], history
+            return [_sort_nids(n) for n in current], history
         current = chosen
 
 
@@ -1555,7 +1567,7 @@ def compete_megalomaniac(
     names = {n: node["name"] for n, node in geom.anointable_notables.items()}
     excluded = {names[n] for n in blocked if n in names}
     allowed = []
-    for nid in sorted(names, key=int):
+    for nid in sorted(names, key=_nid_sort_key):
         if names[nid] in excluded:
             continue
         try:
@@ -1570,7 +1582,7 @@ def compete_megalomaniac(
     def probe(groups, *, screen):
         candidates = []
         for group in groups:
-            ids = tuple(sorted(group, key=int))
+            ids = tuple(sorted(group, key=_nid_sort_key))
             if len(ids) != len(base) or ids in seen:
                 continue
             seen.add(ids)
@@ -1991,9 +2003,9 @@ def optimize_tree_clusters_and_stubs(
         if not strays:
             break
         if node_heuristic_fn is not None:
-            strays.sort(key=lambda n: (0 if n in attr_set else 1, float(node_heuristic_fn(n)), int(n)))
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, float(node_heuristic_fn(n)), _nid_sort_key(n)))
         else:
-            strays.sort(key=lambda n: (0 if n in attr_set else 1, int(n)))
+            strays.sort(key=lambda n: (0 if n in attr_set else 1, _nid_sort_key(n)))
 
         n_paths = _notable_paths(bb)
         if not n_paths:
@@ -2055,8 +2067,8 @@ def propagate_nested_stage_swap(
 
     ordered_stages = list(stage_range)
     tc: dict[int, set[str]] = {k: set(cur_stages[k]) for k in ordered_stages}
-    drop_ord = sorted(drop_nodes, key=int)
-    add_ord = sorted(add_nodes, key=int)
+    drop_ord = sorted(drop_nodes, key=_nid_sort_key)
+    add_ord = sorted(add_nodes, key=_nid_sort_key)
     for k in ordered_stages:
         if k < start_stage:
             continue
@@ -2110,8 +2122,8 @@ def remap_jewel_loadout_sockets(
     jws = [copy.deepcopy(dict(jw)) if isinstance(jw, Mapping) else copy.deepcopy(jw) for jw in (jewel_loadout or ())]
     old_socks = old_base & set(jewel_nodes)
     new_socks = new_base & set(jewel_nodes)
-    dropped = sorted(old_socks - new_socks, key=int)
-    added = sorted(new_socks - old_socks, key=int)
+    dropped = sorted(old_socks - new_socks, key=_nid_sort_key)
+    added = sorted(new_socks - old_socks, key=_nid_sort_key)
     if not dropped and not added:
         return jws
     if len(dropped) != len(added):
@@ -2197,7 +2209,7 @@ def find_attr_snake_cuts(
     """
     out: list[tuple[int, int, set[str], list[str]]] = []
     seen_tails: set[frozenset[str]] = set()
-    for a in sorted(base & set(attr_nodes), key=int):
+    for a in sorted(base & set(attr_nodes), key=_nid_sort_key):
         rest_try = base - {a}
         seen = {root}
         stack = [root]
@@ -2210,7 +2222,7 @@ def find_attr_snake_cuts(
         tail = base - seen
         if not (min_tail <= len(tail) <= max_tail):
             continue
-        t_socks = sorted(tail & set(jewel_nodes), key=int)
+        t_socks = sorted(tail & set(jewel_nodes), key=_nid_sort_key)
         if len(t_socks) > 1 or (set(t_socks) & set(locked_sockets)):
             continue
         if any((raw_nodes.get(x) or {}).get("isKeystone") for x in tail):
@@ -2256,7 +2268,7 @@ def find_removable_branch_subtrees(
 
     subtrees_by_cut: list[tuple[str, set[str], set[str], int]] = []
     seen_sub: set[frozenset[str]] = set()
-    for u in sorted(cur_set - hard_prot, key=int):
+    for u in sorted(cur_set - hard_prot, key=_nid_sort_key):
         rem_g = s_root - {u}
         vis = {root}
         q = [root]
@@ -2300,7 +2312,7 @@ def find_leaf_spurs(
     deg = {n: sum(1 for w in adj.get(n, ()) if w in full) for n in base}
     spur_roots = [
         n
-        for n in sorted(base, key=int)
+        for n in sorted(base, key=_nid_sort_key)
         if deg[n] == 1 and n not in jewel_nodes and n != root and not (raw_nodes.get(n) or {}).get("isKeystone")
     ]
     spurs: list[set[str]] = []
@@ -2353,14 +2365,14 @@ def bfs_shortest_paths_to_targets(
     sources = (base_nodes | {root}) if include_root else set(base_nodes)
     parent: dict[str, str | None] = {u: None for u in sources}
     depth: dict[str, int] = {u: 0 for u in sources}
-    q: deque[str] = deque(sorted(sources, key=int))
+    q: deque[str] = deque(sorted(sources, key=_nid_sort_key))
     found: dict[str, list[str]] = {}
     while q and len(found) < len(target_ids):
         u = q.popleft()
         du = depth[u]
         if du >= max_hops:
             continue
-        for nb in sorted(adj.get(u, ()), key=int):
+        for nb in sorted(adj.get(u, ()), key=_nid_sort_key):
             if nb in parent or nb in forbidden or nb == root:
                 continue
             nd = nodes_meta.get(nb) or {}
@@ -2440,7 +2452,7 @@ def generate_socket_relocation_and_branch_swaps(
 
     # A) Jewel-socket relocation
     sock_cuts = [row for row in subtrees_by_cut if len(row[2]) == 1]
-    sock_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
+    sock_cuts.sort(key=lambda r: (-r[3], -len(r[1]), _nid_sort_key(r[0])))
     for _u, drop_sub, socks_in_sub, n_attr_drop in sock_cuts:
         s_old = next(iter(socks_in_sub))
         base_rem = cur_set - drop_sub
@@ -2462,7 +2474,7 @@ def generate_socket_relocation_and_branch_swaps(
             for s_new, path in sock_paths_map.items()
             if len(path) < len(drop_sub) and (radius_validator is None or radius_validator(s_old, s_new))
         ]
-        near_socks.sort(key=lambda item: (item[0], int(item[1])))
+        near_socks.sort(key=lambda item: (item[0], _nid_sort_key(item[1])))
         for plen, s_new, spath in near_socks[:3]:
             after_sock = base_rem | set(spath)
             if not audit_attribute_node_hygiene(after_sock, adj, nodes_meta, root=root).is_clean:
@@ -2490,7 +2502,7 @@ def generate_socket_relocation_and_branch_swaps(
 
     # B) Multi-node non-socket Attribute-branch exchange
     branch_cuts = [row for row in subtrees_by_cut if len(row[2]) == 0 and len(row[1]) >= 3 and row[3] >= 2]
-    branch_cuts.sort(key=lambda r: (-r[3], -len(r[1]), int(r[0])))
+    branch_cuts.sort(key=lambda r: (-r[3], -len(r[1]), _nid_sort_key(r[0])))
     for _u, drop_sub, _, n_attr_drop in branch_cuts[:6]:
         base_rem = cur_set - drop_sub
         packed = pack_fn(base_rem, len(drop_sub), forbidden | frozenset(drop_sub))

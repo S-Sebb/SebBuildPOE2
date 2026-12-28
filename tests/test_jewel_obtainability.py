@@ -10,17 +10,11 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import validators as val
-from sebbuild_poe2.invoker import budget as inv_budget
-from sebbuild_poe2.invoker import optimizer as inv_opt
-from sebbuild_poe2.maa_sword import engine as maa_eng
-from sebbuild_poe2.maa_sword import optimizer as maa_opt
 
 
 def _sample_socket(geom: je.PassiveTreeGeometry) -> str:
@@ -138,55 +132,6 @@ def test_generators_optimizer_and_compete_megalomaniac_never_emit_unverified_meg
     ranked, count = toh.compete_megalomaniac(mega, (), _fail_eval, lambda _: 2.0, 100.0)
     assert ranked == [] and count == 0 and not called
 
-    # Both build-specific candidate generators omit Megalomaniac across all 4 tiers
-    inv_res = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
-    for tier in ("early", "mid", "late", "chase"):
-        nodes = inv_res[tier]["nodes"]
-        sock = next((n for n in nodes if geom.is_regular_jewel_socket(n)), "25809")
-        cands = inv_opt._generate_socket_jewel_candidates(tier, sock, nodes, geom=geom)
-        assert all(not isinstance(j, je.MegalomaniacJewel) for j, _ in cands), f"Invoker {tier} emitted Megalomaniac"
-
-    maa_res = json.loads(P.MAA_RESULTS_JSON.read_text())
-    for tier in ("early", "mid", "late", "chase"):
-        row = maa_res[tier]
-        nodes = set(row["alloc_nodes"])
-        sock = next(n for n in sorted(nodes, key=int) if geom.is_regular_jewel_socket(n))
-        cands = maa_opt._generate_maa_socket_candidates(
-            tier,
-            sock,
-            nodes,
-            maa_eng.RAW_NODES,
-            geom,
-            has_blood_magic=True,
-            amulet_anoint_nid=None,
-            raw_ele_margin=50.0,
-            allow_disconnected=False,
-            max_disconnected_picks=0,
-            max_droppable_leaves=0,
-            beam_width=12,
-        )
-        assert all(not isinstance(c.jewel, je.MegalomaniacJewel) for c in cands), f"MAA {tier} emitted Megalomaniac"
-
-
-@pytest.mark.parametrize("tier", ("late", "chase"))
-def test_invoker_budget_audit_fails_closed_on_unobtainable_megalomaniac(tier):
-    geom = je.get_default_geometry()
-    sid = _sample_socket(geom)
-    mega = je.MegalomaniacJewel(("Blazing Arms", "Unexpected Finesse"), sid)
-    audit = inv_budget.audit_stage_whole_build_budget(
-        tier,
-        items=(),
-        jewels=(mega,),
-        sbar=(),
-        skill_levels={},
-        skill_qualities={},
-        amulet_anoint=None,
-        use_lavianga=False,
-    )
-    assert not audit["passes_whole_build_budget_gate"]
-    assert audit["whole_build_verification_status"] == "unobtainable_jewel"
-    assert audit["unobtainable_jewels"]
-
 
 def test_committed_results_contain_no_unobtainable_jewels():
     geom = je.get_default_geometry()
@@ -216,15 +161,3 @@ def test_verified_exact_roll_price_overrides_generic_estimate():
     assert not je.is_jewel_legal_for_tier(pair, "early", geom=geom, market_evidence=pricey)
     rep = je.validate_jewel_loadout([pair], "early", [sid], geom, market_evidence=pricey)
     assert not rep.valid and rep.total_price_div >= 999.0
-
-
-def test_maa_cost_ledger_fails_closed_on_unparseable_jewel():
-    """A saved jewel the ledger cannot deserialize must count as unobtainable, never silently pass."""
-    import copy
-
-    doc = json.loads(P.MAA_RESULTS_JSON.read_text(encoding="utf-8"))
-    rec = copy.deepcopy(doc["chase"])
-    js = rec.setdefault("jewel_summary", {})
-    js["jewels"] = [{"family": "megalomaniac", "notables": ["Acceleration", "Battle Fever"]}]  # no socket_nid
-    ledger = maa_opt.build_maa_whole_build_cost_ledger("chase", rec, ())
-    assert ledger["unobtainable_uniques"], ledger.get("unobtainable_uniques")

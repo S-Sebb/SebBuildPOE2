@@ -9,15 +9,6 @@ from pathlib import Path
 
 from sebbuild_poe2.core import paths as P
 
-EXPECTED_ECONOMY_CATEGORIES = {
-    "Currency",
-    "Runes",
-    "SoulCores",
-    "Delirium",
-    "UncutGems",
-    "LineageSupportGems",
-}
-
 
 def _load_tree_nodes(path: Path) -> dict[str, dict]:
     return json.loads(path.read_text(encoding="utf-8"))["nodes"]
@@ -56,18 +47,6 @@ def test_poe2db_refreshed_item_dumps() -> None:
     makoto = (P.POE2DB_DIR / "Makoto.txt").read_text(encoding="utf-8")
     assert len(cradle) > 1500 and "Anemic Flask" in cradle
     assert len(makoto) > 2000 and "Perfect Draw" in makoto
-
-
-def test_economy_snapshot_2026_12_18_schema() -> None:
-    snap_path = P.REPO_ROOT / "src" / "sebbuild_poe2" / "invoker" / "economy_snapshot_2026_12_18.json"
-    snap = json.loads(snap_path.read_text(encoding="utf-8"))
-    assert snap["league"] == "Conquerors of Wraeclast"
-    assert snap["snapshot_date"] == "2026-12-18"
-    assert snap["primary_currency"] == "divine"
-    cats = snap["categories"]
-    assert set(cats.keys()) == EXPECTED_ECONOMY_CATEGORIES
-    for cat in EXPECTED_ECONOMY_CATEGORIES:
-        assert len(cats[cat]) > 0, cat
 
 
 def test_all_shipped_invoker_and_maa_specs_connected_on_100c_tree() -> None:

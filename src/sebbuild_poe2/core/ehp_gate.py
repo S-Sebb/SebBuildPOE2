@@ -76,7 +76,7 @@ def meets_ehp_floor(tier: str, total_ehp: float) -> bool:
 
 def assert_pob_ehp_values(ehp_by_tier: Mapping[str, float]) -> dict[str, float]:
     """Validate unrounded PoB2 TotalEHP mapping for required ``late`` and ``chase`` tiers."""
-    missing = [t for t in ("late", "chase") if t not in ehp_by_tier]
+    missing = [t for t in ("late", "chase") if t not in ehp_by_tier or ehp_by_tier[t] is None]
     if missing:
         raise ValueError(f"Missing required PoB2 TotalEHP measurements for tiers: {missing}")
     out: dict[str, float] = {}
@@ -187,12 +187,15 @@ def compute_xml_gameplay_hash(xml_text: str) -> str:
 
 
 def compute_raw_section_gameplay_hash(xml_text: str) -> str:
-    """Compute SHA-256 over verbatim raw ``<Tree>``, ``<Skills>``, ``<Items>``, ``<Config>`` slices.
+    """Compute SHA-256 over verbatim raw ``<Build ...>`` attributes and ``<Tree>``, ``<Skills>``, ``<Items>``, ``<Config>`` slices.
 
     Ignores ``<PlayerStat>`` and ``<Notes>`` without ``ET.fromstring`` attribute whitespace
     normalization, matching ``maa_sword.builder.canonical_pob_gameplay_sha256``.
     """
     parts: list[str] = []
+    m_build = re.search(r"<Build\b[^>]*>", xml_text)
+    if m_build is not None:
+        parts.append(m_build.group(0))
     for tag in ("Tree", "Skills", "Items", "Config"):
         m = re.search(rf"<{tag}\b[^>]*>.*?</{tag}>", xml_text, flags=re.DOTALL)
         if m is not None:

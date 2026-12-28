@@ -106,6 +106,9 @@ def capped_defense_tiebreak(
     total = 0.0
     per_axis = float(cap) / float(len(headroom_ratios))
     for r in headroom_ratios:
+        if math.isinf(r) and r > 0.0:
+            total += per_axis
+            continue
         rv = float(r) if math.isfinite(r) else 0.0
         excess = max(0.0, rv - 1.0)
         if excess > 0.0:

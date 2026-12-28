@@ -22,6 +22,7 @@ Single shared core engine for all SebBuildPOE2 optimizers covering:
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -29,7 +30,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from sebbuild_poe2.core import paths as _P
 
@@ -1236,6 +1237,11 @@ def _tokenize_stat_text(text: str, *, is_description: bool = False) -> frozenset
 
 
 def _derive_canonical_stat_key(description: str) -> str:
+    low = description.strip().lower()
+    if re.fullmatch(r"\d+(?:\.\d+)?%\s+increased\s+maximum\s+mana", low):
+        return "mana_pct"
+    if re.fullmatch(r"recover\s+\d+(?:\.\d+)?%\s+of\s+maximum\s+mana\s+on\s+kill", low):
+        return "mana_on_kill_pct"
     cleaned = _RANGE_RE.sub("", description)
     cleaned = _SINGLE_NUM_RE.sub("", cleaned)
     words = [
@@ -1373,12 +1379,15 @@ def get_time_lost_mod_specs(
     """Return cached normalized PoE2DB 1.0 grant specs for `base_type` (main or desecrated pool)."""
     if base_type not in TIME_LOST_BASE_TYPES:
         raise ValueError(f"Unknown Time-Lost base_type {base_type!r}; expected one of {sorted(TIME_LOST_BASE_TYPES)}")
-    cache_key = (base_type, mods_dir, desecrated_only)
+    mods_dir_resolved = Path(mods_dir).resolve()
+    cache_key = (base_type, mods_dir_resolved, desecrated_only)
     cached = _TIME_LOST_SPEC_CACHE.get(cache_key)
     if cached is not None:
         return cached
 
-    fp = mods_dir / (f"Time-Lost_{base_type}_desecrated.json" if desecrated_only else f"Time-Lost_{base_type}.json")
+    fp = mods_dir_resolved / (
+        f"Time-Lost_{base_type}_desecrated.json" if desecrated_only else f"Time-Lost_{base_type}.json"
+    )
     raw_entries: list[dict] = json.loads(fp.read_text(encoding="utf-8"))
     specs = tuple(
         spec
@@ -2554,15 +2563,18 @@ class PassiveTreeGeometry:
         illegal_disc = disc_set - unlocked
 
         # Identify outward chaining attempts: illegal disconnected nodes adjacent to a legal disconnected node
+        # Restrict BFS strictly to `illegal_disc - overlap - unknown_disc` so base-tree overlaps / unknown IDs
+        # are never traversed or misclassified as outward chains.
         chained: set[str] = set()
-        if illegal_disc:
+        chain_candidates = illegal_disc - overlap - unknown_disc
+        if chain_candidates:
             frontier = set(legal_disc)
             visited_chain: set[str] = set()
             while frontier:
                 nxt: set[str] = set()
                 for u in frontier:
                     for nb in self.adj.get(u, ()):
-                        if nb in illegal_disc and nb not in visited_chain:
+                        if nb in chain_candidates and nb not in visited_chain:
                             visited_chain.add(nb)
                             nxt.add(nb)
                 frontier = nxt
@@ -2570,7 +2582,7 @@ class PassiveTreeGeometry:
 
             if chained:
                 errors.append(f"Illegal outward chaining from disconnected nodes: {_sort_node_ids(chained)}")
-            non_chained_illegal = illegal_disc - chained - unknown_disc - overlap
+            non_chained_illegal = chain_candidates - chained
             if non_chained_illegal:
                 errors.append(
                     "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
@@ -2883,7 +2895,7 @@ def evaluate_megalomaniac(
     seen_nids: set[str] = set()
 
     for entry in jewel.notables:
-        nid = geom.resolve_anointable_notable_nid(entry)
+        nid = _resolve_notable_nid_deterministic(entry, geom)
         display_name = str(geom.anointable_notables[nid].get("name", entry))
         if nid in allocated_nids or nid in seen_nids:
             dup_nids.append(nid)
@@ -2918,7 +2930,8 @@ def evaluate_heart_of_the_well(jewel: HeartOfTheWellJewel) -> dict[str, float]:
     for roll in jewel.suffixes:
         if roll.mod_key not in HEART_OF_THE_WELL_SUFFIXES:
             raise KeyError(f"Unknown Heart of the Well suffix: {roll.mod_key!r}")
-        totals[roll.mod_key] = totals.get(roll.mod_key, 0.0) + float(roll.value)
+        out_key = "mana_on_kill_pct" if roll.mod_key == "recover_mana_on_kill" else roll.mod_key
+        totals[out_key] = totals.get(out_key, 0.0) + float(roll.value)
     return totals
 
 
@@ -3075,6 +3088,19 @@ def validate_jewel_mechanics(
                 errors.append(f"StandardRareJewel illegal fractured split {p}P/{s}S")
         elif p > 2 or s > 2:
             errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S)")
+        seen_stat_keys: set[str] = set()
+        for m in jewel.mods:
+            norm_sk = m.stat_key.strip().lower()
+            if norm_sk in seen_stat_keys:
+                errors.append(f"StandardRareJewel duplicate stat_key {m.stat_key!r}")
+            seen_stat_keys.add(norm_sk)
+            if not math.isfinite(float(m.value)):
+                errors.append(f"StandardRareJewel {m.stat_key!r} has non-finite value {m.value!r}")
+            rq = float(m.roll_quality)
+            if not math.isfinite(rq) or not (0.0 <= rq <= 1.0):
+                errors.append(
+                    f"StandardRareJewel {m.stat_key!r} has invalid roll_quality={m.roll_quality!r} (must be finite in [0, 1])"
+                )
 
     return errors
 
@@ -3226,6 +3252,8 @@ def _corrupt_implicit_premium(implicit: CorruptImplicit | None) -> float:
         return 3.0
     if implicit.key == "chaos_res":
         return 1.5 + 1.5 * _roll_quality(implicit.value, 3.0, 7.0)
+    if implicit.key in ("strength", "dexterity", "intelligence"):
+        return 0.5 + 0.5 * _roll_quality(implicit.value, 4.0, 6.0)
     return 0.5 + 0.5 * _roll_quality(implicit.value, 5.0, 10.0)
 
 
@@ -3236,9 +3264,20 @@ def _safe_canonical_keystone(keystone_name_or_nid: str | int, geom: PassiveTreeG
         return str(keystone_name_or_nid)
 
 
-def _safe_canonical_notable_nid(entry: str | int, geom: PassiveTreeGeometry) -> str | None:
+def _resolve_notable_nid_deterministic(entry: str | int, geom: PassiveTreeGeometry) -> str:
+    """Resolve an anointable notable name/ID, picking the lowest numeric node ID for ambiguous names."""
     try:
         return geom.resolve_anointable_notable_nid(entry)
+    except ValueError:
+        nids = geom.notable_name_to_nids.get(str(entry))
+        if nids:
+            return min(nids, key=lambda s: (int(s) if s.isdigit() else float("inf"), s))
+        raise
+
+
+def _safe_canonical_notable_nid(entry: str | int, geom: PassiveTreeGeometry) -> str | None:
+    try:
+        return _resolve_notable_nid_deterministic(entry, geom)
     except (KeyError, ValueError):
         return None
 
@@ -3483,7 +3522,13 @@ def estimate_jewel_price_div(
         if n == 0:
             base = 0.05
         else:
-            avg_q = sum(max(0.0, min(1.0, m.roll_quality)) for m in jewel.mods) / n
+            rqs: list[float] = []
+            for m in jewel.mods:
+                rq = float(m.roll_quality)
+                if not math.isfinite(rq):
+                    raise ValueError(f"StandardRareJewel {m.stat_key!r} has non-finite roll_quality={m.roll_quality!r}")
+                rqs.append(max(0.0, min(1.0, rq)))
+            avg_q = sum(rqs) / n
             if n <= 2:
                 base = 0.2 + 0.3 * avg_q
             elif n == 3:
@@ -3735,6 +3780,122 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Mind", "DamageRemovedFromManaBeforeLife"): "mom_pct",
     ("of Enduring", "AilmentThreshold"): "inc_ele_ailment_threshold",
     ("of Withstanding", "IncreasedStunThreshold"): "inc_stun_threshold",
+    # Additional PoE2 1.0 Ruby / Emerald / Sapphire rare jewel modifiers
+    ("Protecting", "IncreasedBlockChance"): "inc_block",
+    ("Rancorous", "CriticalAilmentEffect"): "crit_ailment_mag",
+    ("Exploiting", "DamagevsArmourBrokenEnemies"): "inc_dmg_vs_armour_broken",
+    ("Searing", "FireResistancePenetration"): "pen_fire",
+    ("of Ignition", "IgniteChanceIncrease"): "inc_flammability_mag",
+    ("Burning", "IgniteEffect"): "ignite_mag",
+    ("of Lengthening", "SkillEffectDuration"): "skill_duration",
+    ("of Fending", "Knockback"): "inc_knockback_dist",
+    ("of Sacrifice", "LifeCost"): "mana_cost_to_life_pct",
+    ("Beating", "SpecificWeaponDamage"): "inc_mace",
+    ("of Thumping", "MaceStun"): "mace_stun_buildup",
+    ("Companion", "MinionAreaOfEffect"): "minion_aoe",
+    ("Fortuitous", "MinionLife"): "minion_life",
+    ("of Confidence", "MinionPhysicalDamageReduction"): "minion_pdr",
+    ("of Retribution", "GainRage"): "rage_when_hit",
+    ("Shielding", "ShieldArmourIncrease"): "inc_shield_defences",
+    ("of Stunning", "StunDamageIncrease"): "stun_buildup",
+    ("Haemorrhaging", "BleedingDamage"): "inc_bleed_mag",
+    ("Retaliating", "Thorns"): "inc_thorns_dmg",
+    ("Shaman's", "TotemDamage"): "inc_totem_dmg",
+    ("Carved", "IncreasedTotemLife"): "inc_totem_life",
+    ("of Ancestry", "SummonTotemCastSpeed"): "inc_totem_placement_speed",
+    ("Yelling", "WarcryDamage"): "inc_warcry_dmg",
+    ("of Valour", "BannerValourGained"): "inc_banner_glory",
+    ("Rallying", "BannerArea"): "inc_banner_aoe",
+    ("of Inspiring", "BannerDuration"): "inc_banner_duration",
+    ("Iconic", "PresenceRadius"): "inc_presence_aoe",
+    ("of Kinesis", "SanddiskArea"): "sand_disk_aoe",
+    ("of Hurling", "SanddiskTravelDistance"): "sand_disk_travel_dist",
+    ("of Apocalypse", "SurpassingChanceFissure"): "surpassing_chance_fissure",
+    ("Bestial", "DamageForm"): "inc_dmg_shapeshifted",
+    ("Overgrown", "DamageForm"): "inc_plant_dmg",
+    ("of Ailing", "AilmentChance"): "ailment_chance_inc",
+    ("Acrimonious", "AilmentEffect"): "ailment_mag",
+    ("Stifling", "BlindEffect"): "blind_effect",
+    ("Precise", "SpecificWeaponAccuracy"): "bow_acc_inc",
+    ("Perforating", "SpecificWeaponDamage"): "inc_bow",
+    ("of Chaining", "ChainFromTerrain"): "chain_from_terrain_chance",
+    ("of the Woodland", "CharmDuration"): "charm_duration",
+    ("of the Thicker", "CharmChargesGained"): "charm_charges_gained",
+    ("Verdant", "CharmDamageWhileUsing"): "inc_dmg_active_charm",
+    ("Bolting", "CrossbowDamage"): "inc_crossbow",
+    ("of Reloading", "CrossbowReloadSpeed"): "crossbow_reload_speed",
+    ("of Suffusion", "DamagingAilmentDuration"): "damaging_ailment_duration",
+    ("of Diminishing", "DebuffTime"): "faster_debuff_expiry",
+    ("of Suffering", "ElementalAilmentDuration"): "ele_ailment_duration",
+    ("of Decrepifying", "FasterAilmentDamage"): "faster_ailment_dmg",
+    ("of Gathering", "BeltFlaskChargesGained"): "flask_charges_gained",
+    ("of Prolonging", "FlaskDuration"): "flask_duration",
+    ("of Forking", "ForkingProjectiles"): "fork_extra_proj_chance",
+    ("Heralding", "HeraldDamage"): "inc_herald_dmg",
+    ("of Recovery", "FlaskLifeRecovery"): "flask_life_recovery",
+    ("of Pathfinding", "FlaskChargeGenerationPercent"): "life_flask_charges_gained",
+    ("Surging", "LightningResistancePenetration"): "pen_light",
+    ("of Quenching", "FlaskManaRecovery"): "flask_mana_recovery",
+    ("of Fountains", "FlaskChargeGenerationPercent"): "mana_flask_charges_gained",
+    ("of Targeting", "CurseCastSpeed"): "mark_use_speed",
+    ("of Tracking", "MarkDuration"): "mark_duration",
+    ("Marking", "CurseEffectiveness"): "mark_effect",
+    ("of Piercing", "ChanceToPierce"): "surpassing_chance_pierce",
+    ("of Pinning", "PinBuildup"): "pin_buildup",
+    ("Venomous", "PoisonEffect"): "poison_mag",
+    ("of Infection", "PoisonDuration"): "poison_duration",
+    ("Archer's", "ProjectileDamage"): "inc_proj",
+    ("Soaring", "ProjectileSpeed"): "inc_proj_speed",
+    ("Monk's", "SpecificWeaponDamage"): "inc_quarterstaff",
+    ("of Glaciers", "QuarterstaffFreezeBuildup"): "quarterstaff_freeze_buildup",
+    ("Fletching", "EquipmentModifierEffect"): "inc_quiver_bonuses",
+    ("of Shocking", "ShockChanceIncrease"): "shock_chance_inc",
+    ("of Paralyzing", "ShockDuration"): "shock_duration",
+    ("Jolting", "ShockEffect"): "shock_mag",
+    ("of Hastening", "SlowPotency"): "reduced_slow_potency",
+    ("Spearheaded", "SpearDamage"): "inc_spear",
+    ("of Stoutness", "IncreasedStunThresholdIfNoRecentStun"): "stun_threshold_no_recent_stun",
+    ("Retreating", "ProjectileDamageIfMeleeHitRecently"): "inc_proj_dmg_recent_melee",
+    ("Engaging", "MeleeDamageIfProjectileHitRecently"): "inc_melee_dmg_recent_proj",
+    ("Parrying", "AllDamage"): "inc_parry_dmg",
+    ("of Unsettling", "ParriedDebuff"): "parried_debuff_duration",
+    ("of Biding", "StunThresholdDuringParry"): "stun_threshold_during_parry",
+    ("Kinship", "CompanionDamage"): "inc_companion_dmg",
+    ("Kindred", "CompanionLife"): "inc_companion_life",
+    ("Hazardous", "HazardDamage"): "inc_hazard_dmg",
+    ("of Scavenging", "TrapCooldownRecovery"): "trap_cdr",
+    ("Shanking", "ImpaleEffect"): "impale_mag",
+    ("Sadistic", "ImpaleSurpassingChanceExtraction"): "surpassing_chance_impale_extract",
+    ("of Suffering", "AdditionalMaximumImpale"): "max_impales",
+    ("of Rearming", "HazardRearmChance"): "hazard_rearm_chance",
+    ("Clustered", "HazardRearmChance"): "inc_fragment_dmg",
+    ("of Frost", "IncreasedChillDuration"): "chill_duration",
+    ("Numbing", "ColdResistancePenetration"): "pen_cold",
+    ("Necromantic", "AllDamage"): "inc_dmg_recent_corpse",
+    ("Expanding", "CurseAreaOfEffect"): "curse_aoe",
+    ("of Chanting", "CurseDelay"): "faster_curse_activation",
+    ("of Continuation", "BaseCurseDuration"): "curse_duration",
+    ("Hexing", "CurseEffectiveness"): "curse_mag",
+    ("of Generation", "Energy"): "meta_energy_gain",
+    ("Focusing", "FocusEnergyShield"): "inc_focus_es",
+    ("of Freezing", "FreezeDamageIncrease"): "freeze_buildup",
+    ("of Snowbreathing", "FreezeThreshold"): "freeze_threshold",
+    ("of Success", "MaximumLifeOnKillPercent"): "life_on_kill_pct",
+    ("of Infusion", "DamageTakenGainedAsLife"): "life_recoup",
+    ("of Osmosis", "ManaGainedOnKillPercentage"): "mana_on_kill_pct",
+    ("of Orchestration", "MinionAttackSpeedAndCastSpeed"): "minion_speed",
+    ("of Righteousness", "MinionChaosResistance"): "minion_chaos_res",
+    ("of Gripping", "MinionCriticalStrikeMultiplier"): "minion_crit_dmg",
+    ("Authoritative", "MinionDamage"): "inc_minion_dmg",
+    ("of Acclimatisation", "MinionElementalResistances"): "minion_ele_res",
+    ("of Offering", "OfferingDuration"): "offering_duration",
+    ("Sacrificial", "OfferingLife"): "offering_life",
+    ("Mystic", "WeaponCasterDamagePrefix"): "inc_spell",
+    ("of Barriers", "StunThresholdfromEnergyShield"): "es_to_stun_threshold",
+    ("of Inuring", "AilmentThresholdfromEnergyShield"): "es_to_ailment_threshold",
+    ("Trapping", "TrapDamage"): "inc_trap_dmg",
+    ("Triggered", "DamageWithTriggeredSpells"): "inc_triggered_spell_dmg",
+    ("Withering", "WitheredEffect"): "withered_mag",
 }
 
 #: Legacy optimizer aliases -> canonical key (Invoker historically used different names for the same mods).
@@ -3831,17 +3992,18 @@ def validate_standard_rare_jewel_poe2db(jewel: StandardRareJewel, *, mods_dir: P
         if spec.mod_family in seen_fams:
             errors.append(f"StandardRareJewel ({jewel.base_type}) duplicate mod family {spec.mod_family!r}")
         seen_fams.add(spec.mod_family)
-        if not (spec.min_val <= float(mod.value) <= spec.max_val):
+        if not math.isfinite(float(mod.value)) or not (spec.min_val <= float(mod.value) <= spec.max_val):
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB range "
                 f"[{spec.min_val:g}, {spec.max_val:g}]"
             )
             continue
         expected = _roll_quality(float(mod.value), spec.min_val, spec.max_val)
-        if abs(float(mod.roll_quality) - expected) > 1e-6:
+        rq_val = float(mod.roll_quality)
+        if not math.isfinite(rq_val) or abs(rq_val - expected) > 1e-6:
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value:g} declares roll_quality="
-                f"{mod.roll_quality:.4f} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
+                f"{mod.roll_quality!r} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
             )
     return errors
 
@@ -3881,3 +4043,293 @@ def resolve_time_lost_grant_spec(
         mods_dir=mods_dir,
     )
     return spec
+
+
+# ---------------------------------------------------------------------------
+# PoE2 1.0 Special Jewel Mod Pools & Affix-Limit Validation (v16a)
+# ---------------------------------------------------------------------------
+
+DEFAULT_SPECIAL_MODS_PATH: Path = _P.POE2DB_DIR / "special_mods_1.0.json"
+
+_NORMAL_JEWEL_MOD_POOL_CACHE: dict[tuple[Path, int, int], tuple[dict[str, Any], ...]] = {}
+_ABYSS_DESECRATED_JEWEL_POOL_CACHE: dict[tuple[Path, int, int], dict[str, tuple[dict[str, Any], ...]]] = {}
+
+
+def _stat_special_mods_file(special_mods_path: Path | None) -> tuple[Path, int, int] | None:
+    path = (Path(special_mods_path) if special_mods_path is not None else DEFAULT_SPECIAL_MODS_PATH).resolve()
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    if not path.is_file():
+        return None
+    return (path, st.st_mtime_ns, st.st_size)
+
+
+def _read_special_mods_payload(path: Path) -> Mapping[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    return data if isinstance(data, Mapping) else None
+
+
+def _is_radius_jewel_entry(entry: Mapping[str, Any]) -> bool:
+    if entry.get("is_radius_jewel") is True:
+        return True
+    for key in ("weight_key", "weight_keys", "weightKey"):
+        raw = entry.get(key)
+        if (
+            isinstance(raw, Sequence)
+            and not isinstance(raw, (str, bytes))
+            and any("radius_jewel" in str(item).lower() for item in raw)
+        ):
+            return True
+    raw_weights = entry.get("weights")
+    return isinstance(raw_weights, Mapping) and any("radius_jewel" in str(k).lower() for k in raw_weights)
+
+
+def _is_unspawnable_jewel_entry(entry: Mapping[str, Any]) -> bool:
+    if entry.get("spawnable") is False:
+        return True
+    if "weight_val" in entry:
+        wv = entry.get("weight_val")
+        if not isinstance(wv, Sequence) or isinstance(wv, (str, bytes)):
+            return True
+        return not any(isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 for w in wv)
+    if "weights" in entry:
+        rw = entry.get("weights")
+        if not isinstance(rw, Mapping):
+            return True
+        return not any(isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 for w in rw.values())
+    return False
+
+
+def _evict_path_cache(cache: dict[tuple[Path, int, int], Any], resolved_path: Path) -> None:
+    stale = [k for k in cache if k[0] == resolved_path]
+    for k in stale:
+        cache.pop(k, None)
+
+
+def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: str = "") -> str:
+    """Map an untyped `ModVeiled.lua` jewel entry to its canonical pool bucket."""
+    tokens: list[str] = []
+    if fallback_group:
+        tokens.append(fallback_group.lower())
+
+    for key in ("pool", "group", "category", "id", "mod_id"):
+        val = entry.get(key)
+        if isinstance(val, str) and val:
+            tokens.append(val.lower())
+
+    weight_keys: list[str] = []
+    for key in ("weight_keys", "weightKey", "weight_key"):
+        raw = entry.get(key)
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            weight_keys.extend(str(item).lower() for item in raw if item)
+    raw_weights = entry.get("weights")
+    if isinstance(raw_weights, Mapping):
+        weight_keys.extend(str(k).lower() for k in raw_weights if k)
+    tokens.extend(weight_keys)
+
+    joined = " ".join(tokens)
+    if "historic_abyss_jewel" in joined or "historicabyssjewel" in joined:
+        return "historic_abyss_jewel"
+    if "heart_unique_jewel" in joined or "uniqueheart" in joined:
+        return "heart_unique_jewel"
+    if "watcher_abyss" in joined or "watcherabyss" in joined or "uniquewatcherveiled" in joined:
+        return "watcher_abyss"
+    if "normal_abyss_jewel" in joined or "normalabyssjewel" in joined:
+        return "normal_abyss_jewel"
+    if "radius_abyss_jewel" in joined or "radiusabyssjewel" in joined:
+        return "radius_abyss_jewel"
+    if "kulemak_abyss_special_prefix" in joined or "kulemak_abyss" in joined or "kulemakabyss" in joined:
+        return "kulemak_abyss_special_prefix"
+
+    for wk in weight_keys:
+        if wk and wk != "default":
+            return wk
+    if fallback_group:
+        return fallback_group
+    return "other_desecrated_jewel"
+
+
+def load_normal_jewel_mod_pool(
+    special_mods_path: Path | None = None,
+    *,
+    include_radius: bool = False,
+    include_unspawnable: bool = False,
+) -> tuple[dict[str, Any], ...]:
+    """
+    Load the PoE2 1.0 `ModJewel.lua` Prefix/Suffix entries (`jewel_mods`) from
+    `data/poe2db_1.0/special_mods_1.0.json` (or `special_mods_path`).
+
+    By default filters out radius-jewel mods and unspawnable all-zero-weight mods.
+    Pass `include_radius=True` and/or `include_unspawnable=True` for diagnostic inspection.
+    Gracefully returns `()` if the file is missing, unreadable, or lacks `jewel_mods`.
+    Returns defensive deep copies so caller mutations cannot poison the module cache.
+    """
+    cache_key = _stat_special_mods_file(special_mods_path)
+    if cache_key is None:
+        return ()
+    cached = _NORMAL_JEWEL_MOD_POOL_CACHE.get(cache_key)
+    if cached is None:
+        payload = _read_special_mods_payload(cache_key[0])
+        if payload is None:
+            return ()
+
+        raw = payload.get("jewel_mods")
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            entries = tuple(copy.deepcopy(dict(item)) for item in raw if isinstance(item, Mapping))
+        elif isinstance(raw, Mapping):
+            entries = tuple(
+                copy.deepcopy({"id": str(mod_id), **dict(item)} if "id" not in item else dict(item))
+                for mod_id, item in raw.items()
+                if isinstance(item, Mapping)
+            )
+        else:
+            return ()
+
+        _evict_path_cache(_NORMAL_JEWEL_MOD_POOL_CACHE, cache_key[0])
+        _NORMAL_JEWEL_MOD_POOL_CACHE[cache_key] = entries
+        cached = entries
+
+    filtered = [
+        item
+        for item in cached
+        if (include_radius or not _is_radius_jewel_entry(item))
+        and (include_unspawnable or not _is_unspawnable_jewel_entry(item))
+    ]
+    return tuple(copy.deepcopy(item) for item in filtered)
+
+
+def load_abyss_desecrated_jewel_pools(
+    special_mods_path: Path | None = None,
+    *,
+    include_unspawnable: bool = False,
+) -> dict[str, tuple[dict[str, Any], ...]]:
+    """
+    Load the untyped `ModVeiled.lua` jewel entries (`desecrated_jewel_mods`) from
+    `data/poe2db_1.0/special_mods_1.0.json`, grouped into canonical pools such as:
+    `historic_abyss_jewel`, `heart_unique_jewel`, `watcher_abyss`,
+    `normal_abyss_jewel`, `radius_abyss_jewel`, and `kulemak_abyss_special_prefix`.
+
+    By default filters out unspawnable all-zero-weight mods (`include_unspawnable=True`
+    keeps them). Gracefully returns `{}` if the file is missing, unreadable, or lacks
+    `desecrated_jewel_mods`. Returns defensive deep copies so caller mutations cannot
+    poison the module cache.
+    """
+    cache_key = _stat_special_mods_file(special_mods_path)
+    if cache_key is None:
+        return {}
+    cached = _ABYSS_DESECRATED_JEWEL_POOL_CACHE.get(cache_key)
+    if cached is None:
+        payload = _read_special_mods_payload(cache_key[0])
+        if payload is None:
+            return {}
+
+        raw = payload.get("desecrated_jewel_mods")
+        grouped: dict[str, list[dict[str, Any]]] = {}
+
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            for item in raw:
+                if not isinstance(item, Mapping):
+                    continue
+                pool_name = _classify_desecrated_jewel_pool(item)
+                grouped.setdefault(pool_name, []).append(copy.deepcopy(dict(item)))
+        elif isinstance(raw, Mapping):
+            for k, v in raw.items():
+                if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
+                    for item in v:
+                        if not isinstance(item, Mapping):
+                            continue
+                        pool_name = _classify_desecrated_jewel_pool(item, fallback_group=str(k))
+                        grouped.setdefault(pool_name, []).append(copy.deepcopy(dict(item)))
+                elif isinstance(v, Mapping):
+                    entry = {"id": str(k), **dict(v)} if "id" not in v else dict(v)
+                    pool_name = _classify_desecrated_jewel_pool(entry)
+                    grouped.setdefault(pool_name, []).append(copy.deepcopy(entry))
+        else:
+            return {}
+
+        frozen = {pool_name: tuple(items) for pool_name, items in grouped.items()}
+        _evict_path_cache(_ABYSS_DESECRATED_JEWEL_POOL_CACHE, cache_key[0])
+        _ABYSS_DESECRATED_JEWEL_POOL_CACHE[cache_key] = frozen
+        cached = frozen
+
+    out: dict[str, tuple[dict[str, Any], ...]] = {}
+    for pool_name, items in cached.items():
+        if include_unspawnable:
+            kept = tuple(copy.deepcopy(item) for item in items)
+        else:
+            kept = tuple(copy.deepcopy(item) for item in items if not _is_unspawnable_jewel_entry(item))
+        if kept:
+            out[pool_name] = kept
+    return out
+
+
+def jewel_affix_limits(
+    base_type: str,
+    *,
+    rarity: str = "Rare",
+    is_corrupted: bool = False,
+    is_abyss: bool = False,
+) -> tuple[int, int, int]:
+    """
+    Return `(max_prefixes, max_suffixes, max_total)` for a PoE2 1.0 jewel
+    (per PoB2 `Classes/Item.lua:1833-1855`):
+    - Normal or Unique rarity jewel: `(0, 0, 0)`
+    - Magic jewel: `(1, 1, 2)`
+    - Standard Rare jewel (including non-corrupted Abyss jewel): `(2, 2, 4)`
+    - Corrupted Abyss Rare jewel: `(3, 3, 6)`
+    """
+    rarity_norm = rarity.strip().lower()
+    abyss_flag = is_abyss or ("abyss" in base_type.lower())
+
+    if rarity_norm in ("normal", "unique"):
+        return (0, 0, 0)
+    if rarity_norm == "magic":
+        return (1, 1, 2)
+    if rarity_norm != "rare":
+        raise ValueError(f"Unknown jewel rarity {rarity!r}; expected one of 'Normal', 'Magic', 'Rare', 'Unique'")
+    if abyss_flag and is_corrupted:
+        return (3, 3, 6)
+    return (2, 2, 4)
+
+
+def validate_jewel_affix_counts(
+    rarity: str,
+    prefixes: int,
+    suffixes: int,
+    *,
+    is_corrupted: bool = False,
+    is_abyss: bool = False,
+    base_type: str = "",
+) -> list[str]:
+    """
+    Validate explicit prefix/suffix counts against PoE2 1.0 jewel affix limits
+    (`Classes/Item.lua:1833-1855`). Returns a list of error strings (empty when legal).
+    """
+    errors: list[str] = []
+    if prefixes < 0:
+        errors.append(f"Jewel prefix count cannot be negative: {prefixes}")
+    if suffixes < 0:
+        errors.append(f"Jewel suffix count cannot be negative: {suffixes}")
+    if errors:
+        return errors
+
+    max_p, max_s, max_total = jewel_affix_limits(
+        base_type,
+        rarity=rarity,
+        is_corrupted=is_corrupted,
+        is_abyss=is_abyss,
+    )
+    total = prefixes + suffixes
+    label = f"{rarity} {'Corrupted ' if is_corrupted else ''}{'Abyss ' if (is_abyss or 'abyss' in base_type.lower()) else ''}Jewel"
+    if prefixes > max_p:
+        errors.append(f"{label} has {prefixes} prefixes (max {max_p})")
+    if suffixes > max_s:
+        errors.append(f"{label} has {suffixes} suffixes (max {max_s})")
+    if total > max_total:
+        errors.append(f"{label} has {total} total affixes (max {max_total})")
+    return errors

@@ -1,4 +1,4 @@
-"""Unit tests for the shared Sequential Exact Global Tree Solver and Chayula jewel preservation."""
+"""Unit tests for the shared Sequential Exact Global Tree Solver."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ import random
 import pytest
 
 from sebbuild_poe2.core import exact_tree_solver as ets
-from sebbuild_poe2.core.tree_audit import audit_attribute_node_hygiene
-from sebbuild_poe2.core.tree_graph import TreeGraph
 
 
 def _brute_force_rooted_subtree(
@@ -93,193 +91,55 @@ def test_cpp_and_python_dp_match_brute_force_unconstrained_and_required(seed: in
     assert s2_py is not None and abs(batch[1][1] - s2_py[1]) < 1e-9
 
 
-def test_solve_global_passive_tree_blank_slate_all_4282_nodes() -> None:
-    """Blank-slate solve over ALL ~4,282 reachable Monk nodes produces a connected, unlock-legal, zero-bloat tree."""
-    from sebbuild_poe2.invoker import sim as v7sim
-    from sebbuild_poe2.invoker import sim_base as v10
+def test_exhaustive_local_polish_wheel_closing_redundant_attr_tuple() -> None:
+    """Wheel-closing branch handles tuple ``redundant_attrs`` without TypeError."""
+    from types import SimpleNamespace
 
-    tg = TreeGraph("Monk", roots=[v10.START_ID])
-    budget = 65
-
-    def _agg_stats(nodes: list[str], extra: dict[str, float] | None = None) -> dict[str, float]:
-        tot: dict[str, float] = {}
-        for nid in nodes:
-            for k, v in (v7sim.V7_NODE_STATS.get(nid) or {}).items():
-                tot[k] = tot.get(k, 0.0) + float(v)
-        if extra:
-            for k, v in extra.items():
-                tot[k] = tot.get(k, 0.0) + float(v)
-        return tot
-
-    def _metrics(tot: dict[str, float]) -> dict[str, float]:
-        boss = (
-            1000.0
-            * (
-                1.0
-                + 0.01 * tot.get("inc_chaos", 0.0)
-                + 0.01 * tot.get("inc_dagger", 0.0)
-                + 0.01 * tot.get("inc_attack", 0.0)
-            )
-            * (1.0 + 0.015 * tot.get("crit_multi", 0.0) + 0.02 * tot.get("attack_speed", 0.0))
-            * (1.0 + 0.15 * min(2.0, tot.get("shade_limit", 0.0)))
-        )
-        clear = boss * (1.0 + 0.01 * tot.get("aoe_inc", 0.0))
-        pool = 2000.0 * (1.0 + 0.012 * tot.get("es_pct", 0.0) + 0.005 * tot.get("body_es_inc", 0.0))
-        ehp = pool * (1.0 + 0.008 * tot.get("evasion_pct", 0.0) + 0.10 * min(1.0, tot.get("spectral_ward", 0.0)))
-        mana = 0.4 + 0.005 * tot.get("mana_regen_pct", 0.0)
-        return {"boss": boss, "clear": clear, "pool": pool, "ehp": ehp, "mana": mana}
-
-    def _eval_tree(nodes: list[str]) -> tuple[float, dict[str, float]]:
-        m = _metrics(_agg_stats(nodes))
-        socks = sum(1 for n in nodes if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
-        sc = m["boss"] * (1.0 + 0.04 * socks) + 0.15 * m["pool"]
-        return sc, m
-
-    def _make_delta(center: list[str]):
-        base = _agg_stats(center)
-
-        def _dfn(deltas: dict[str, float]) -> dict[str, float]:
-            tot = dict(base)
-            for k, v in deltas.items():
-                tot[k] = tot.get(k, 0.0) + float(v)
-            return _metrics(tot)
-
-        return _dfn
-
-    sol = ets.solve_global_passive_tree(
-        tg,
-        v10.START_ID,
-        budget,
-        v7sim.V7_NODE_STATS,
-        _eval_tree,
-        _make_delta,
-        initial_nodes=None,
-        max_iters=2,
-        pareto_profile="fast",
-        do_local_polish=True,
-        polish_max_rounds=4,
-        seed=1337,
-    )
-    assert sol.stats["reachable_nodes"] >= 4000
-    assert len(sol.nodes) == budget
-    assert tg.is_legal_allocation(set(sol.nodes) | {v10.START_ID})
-    hyg = audit_attribute_node_hygiene(sol.nodes, tg.adj, tg.eff_nodes, root=v10.START_ID)
-    assert hyg.is_clean, f"Expected zero attribute bloat, got {hyg}"
-    # Verify smooth Jacobian captured boolean/flag stat (`shade_limit`) cleanly without blowing up
-    assert sol.jacobian["shade_limit"]["boss"] > 0.0
-    assert sol.jacobian["shade_limit"]["boss"] < 1.0
-
-
-def test_optimize_invoker_jewels_preserves_chayula_params_and_no_route_seed_sockets() -> None:
-    """Regression test: optimize_invoker_jewels preserves ALL Chayula / Original Sin / WP / ITB / Archon params."""
-    from sebbuild_poe2.core import jewel_engine as je
-    from sebbuild_poe2.invoker import optimizer as opt
-
-    assert not hasattr(opt, "_route_seed_sockets"), "_route_seed_sockets must be deleted!"
-
-    # Verify Chaos jewel profile unlocks inc_chaos / notable_extra_chaos / extra_chaos / Dominion / Pure Chaos
-    geom = je.get_default_geometry()
-    ps_cha = opt._invoker_jewel_profile("chase", (), geom, ascendancy="acolyte_of_chayula", ring_original_sin=True)
-    assert "inc_chaos" in ps_cha.rare_prefix_keys
-    assert any("notable_extra_chaos" in pair for pair in ps_cha.against_the_darkness_mod_pairs)
-    assert any("extra_chaos" in pair for pair in ps_cha.hotw_prefix_pairs)
-    assert any("Dominion" in tup or "Pure Chaos" in tup for tup in ps_cha.megalomaniac_notable_tuples)
-
-    # Solve a real blank-slate Chayula Chase tree with Withering Disintegration (59451) and optimize jewels
-    all_monk = opt.get_monk_ascendancies(include_all_monk=True)
-    cha_asc = next(
-        a
-        for a in all_monk
-        if a.get("ascendancy") == "acolyte_of_chayula"
-        and (a.get("asc_overrides") or {}).get("chayula_archon")
-        and (a.get("asc_overrides") or {}).get("chayula_gift")
-        and (a.get("asc_overrides") or {}).get("chayula_lucid_dreaming")
-        and (a.get("asc_overrides") or {}).get("chayula_waking_dream")
-    )
-    cha_cfg = {
-        "tier": "chase",
-        "ascendancy": "acolyte_of_chayula",
-        "asc_nodes": list(cha_asc["asc_nodes"]),
-        "asc_overrides": dict(cha_asc["asc_overrides"]),
-        "amulet_mode": "solar",
-        "use_solar": True,
-        "weapon_style": "triple_ele",
-        "weapon_base": "Honed Dagger",
-        "ring_original_sin": True,
-        "use_withering_presence": True,
-        "withering_presence_prolonged": True,
-        "use_despair": False,
-        "lucid_flame": "purple",
-        "herald_mode": "none",
-        "use_cloak": False,
-        "use_her_decl": False,
-        "use_wind_dancer": False,
-        "use_ghost_dance": False,
-        "clarity_tier": 2,
-        "precision_tier": 0,
-        "use_blasphemy_curse": False,
-        "buff": "none",
-        "itb_supports": ["Abundant Remnants II", "Harmonic Remnants II", "Remnant Potency"],
-        "archon_supports": [
-            "Prolonged Duration II",
-            "Close Combat II",
-            "Concentrated Area",
-            "Chaos Attunement",
-            "Execute II",
-        ],
-        "sa_supports_override": [
-            "Efficiency II",
-            "Close Combat II",
-            "Vorana's Siege",
-            "Rigwald's Ferocity",
-            "Chaos Attunement",
-        ],
-        "use_lavianga": True,
-        "shroud_gem_lv_cap": 1,
-        "anoint": "Celestial Concoction",
-        "karui": "kaom",
+    adj = {
+        "1": ["2", "4"],
+        "2": ["1", "3"],
+        "3": ["2", "5", "7"],
+        "4": ["1", "5", "6"],
+        "5": ["3", "4"],
+        "6": ["4"],
+        "7": ["3"],
     }
-    nodes, r_pre, _ = opt.solve_invoker_passive_tree_global(
-        "chase",
-        cha_cfg,
-        initial_nodes=None,
-        required_nodes=("59451",),
-        max_iters=2,
-        pareto_profile="fast",
-        do_local_polish=False,
+    eff_nodes = {
+        "1": {"name": "Start", "classStartIndex": 0},
+        "2": {"name": "Strength", "stats": ["+5 to Strength"], "isAttribute": True},
+        "3": {"name": "Core Notable", "isNotable": True},
+        "4": {"name": "Small 4", "stats": ["+5% Damage"]},
+        "5": {"name": "Small 5", "stats": ["+5% Damage"]},
+        "6": {"name": "Small 6", "stats": ["+1% Damage"]},
+        "7": {"name": "Bonus Notable", "isNotable": True},
+    }
+    fake_tg = SimpleNamespace(
+        adj=adj,
+        eff_nodes=eff_nodes,
+        attr_nodes=frozenset({"2"}),
+        important_nodes=frozenset({"1", "3", "7"}),
+        unlock_prereqs={},
+        satisfies_unlock_constraints=lambda _nodes: True,
+        all_shortest_paths_from=lambda *_a, **_k: ({}, {}),
     )
-    assert r_pre is not None and opt.passes_hard_acceptance(r_pre, "chase")
-    pre_boss = float(r_pre["bossing"]["sustained_dps"])
+    # 1-for-1: (2 -> 5) loses -0.1, (6 -> 7) is 0.0, (6 -> 5) leaves attr node 2 redundant.
+    # Wheel-closing 2-for-2 (6, 2) -> (5, 7) wins via nonlinear synergy (+5.0) at line 1820.
+    scores = {"1": 0.0, "2": 1.3, "3": 10.0, "4": 1.0, "5": 1.2, "6": 1.2, "7": 1.2}
 
-    jw_out = opt.optimize_invoker_jewels(
-        "chase",
-        nodes,
-        amulet_anoint="Celestial Concoction",
-        karui_lesson="kaom",
-        asc_overrides=cha_cfg["asc_overrides"],
-        use_solar_amulet=True,
-        amulet_mode="solar",
-        weapon_base="Honed Dagger",
-        weapon_style="triple_ele",
-        extra_spirit_buff="none",
-        herald_mode="none",
-        use_wind_dancer=False,
-        use_ghost_dance=False,
-        clarity_tier=2,
-        precision_tier=0,
-        use_her_decl=False,
-        use_cloak=False,
-        sa_supports_override=cha_cfg["sa_supports_override"],
-        use_lavianga=True,
-        shroud_gem_lv_cap=1,
-        top_per_socket=4,
-        top_joint_full_verify=4,
-        **opt._extra_jewel_opt_kwargs(cha_cfg),
+    def _eval(nodes: list[str]) -> tuple[float, dict[str, object]]:
+        ns = set(nodes)
+        syn = 5.0 if ("5" in ns and "7" in ns) else 0.0
+        return sum(scores[n] for n in ns) + syn, {}
+
+    best_nodes, best_sc, _meta, _stats = ets.exhaustive_local_polish(
+        ["1", "2", "3", "4", "6"],
+        fake_tg,  # type: ignore[arg-type]
+        "1",
+        _eval,
+        node_weights=scores,
+        max_rounds=3,
+        enable_branch_swaps=True,
+        exhaustive_uncapped=True,
     )
-    r_post = jw_out["eval_result"]
-    assert r_post["ascendancy"] == "acolyte_of_chayula"
-    assert r_post["ring_original_sin"] is True
-    assert r_post["use_withering_presence"] is True
-    assert list(r_post["itb_supports"]) == cha_cfg["itb_supports"]
-    assert list(r_post["archon_supports"]) == cha_cfg["archon_supports"]
-    assert float(r_post["bossing"]["sustained_dps"]) >= pre_boss * 0.98
+    assert set(best_nodes) == {"3", "4", "5", "7"}
+    assert best_sc == pytest.approx(18.4)

@@ -27,6 +27,7 @@ Sections:
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -367,6 +368,26 @@ def base_stats(level: int, strength: int = 0, dexterity: int = 0, intelligence: 
 
 #: PoB2 default `resistancePenalty` after Act 6 (`CalcSetup.lua:980-983`): -60% Fire/Cold/Lightning, 0% Chaos.
 CAMPAIGN_ELE_RES_PENALTY_PCT: int = -60
+#: PoB2 `ConfigOptions.lua:113` per-act campaign elemental resistance penalties (Acts 1-6: 0% to -50%, Endgame: -60%).
+CAMPAIGN_ACT_ELE_RES_PENALTY_PCT: dict[int, int] = {
+    1: 0,
+    2: -10,
+    3: -20,
+    4: -30,
+    5: -40,
+    6: -50,
+}
+#: Priority-1 PoE2 1.0 support gem tier minimum unlock levels (Tier 1..5).
+SUPPORT_TIER_MIN_LEVEL: dict[int, int] = {1: 1, 2: 22, 3: 41, 4: 45, 5: 55}
+
+
+def act_ele_res_penalty_pct(act_num: int | None) -> int:
+    """Return the PoE2 1.0 elemental resistance penalty for a campaign act (1..6) or endgame (`None` -> -60)."""
+    if act_num is None:
+        return CAMPAIGN_ELE_RES_PENALTY_PCT
+    return CAMPAIGN_ACT_ELE_RES_PENALTY_PCT.get(int(act_num), CAMPAIGN_ELE_RES_PENALTY_PCT)
+
+
 CAMPAIGN_CHAOS_RES_PENALTY_PCT: int = 0
 CAMPAIGN_SPIRIT: int = 100  # King in the Mists 30 + Ignagduk 30 + Blighted Revulsion 40
 CAMPAIGN_FLAT_LIFE: int = 20  # Candlemass
@@ -449,33 +470,37 @@ class CampaignRewards:
     boons: ExpeditionBoons = field(default_factory=ExpeditionBoons)
 
 
-def resolve_campaign_rewards(
-    choices: CampaignChoices | None = None,
-    boons: ExpeditionBoons = DEFAULT_ENDGAME_BOONS,
+@functools.lru_cache(maxsize=256)
+def _resolve_campaign_rewards_cached(
+    choices: CampaignChoices | None,
+    boons: ExpeditionBoons,
+    act_num: int | None,
 ) -> CampaignRewards:
-    """Resolve the complete PoE2 1.0 Acts 1-6 permanent reward ledger for a set of choices.
-
-    With all three resistance tattoos and zero boons the net Elemental Resistance is `-60 + 10 + 5 = -45%`.
-    Rakiata's Lesson grants ALL three effects (15% Armour→Ele, Deflection = 12% of Evasion, 12% faster ES start).
-    Olroth's Boon (`Quest_us.txt:898-901`) grants +1 Weapon Set Passive Skill Point (`weapon_set_passive_points`),
-    leaving regular quest `passive_points == 24`.
-    """
     c = choices if choices is not None else CampaignChoices()
-    res = dict(CAMPAIGN_FIXED_RES_PCT)
+    act = None if act_num is None else int(act_num)
+    if act is None:
+        res = dict(CAMPAIGN_FIXED_RES_PCT)
+    else:
+        res = {
+            "fire": 10 if act >= 3 else 0,
+            "cold": 10 if act >= 1 else 0,
+            "lightning": 10 if act >= 2 else 0,
+        }
     res["chaos"] = 0
     strength = dexterity = intelligence = 0
-    if c.tattoo_ngamahu == "fire_res":
-        res["fire"] += 5
-    else:
-        strength += 5
-    if c.tattoo_tasalio == "cold_res":
-        res["cold"] += 5
-    else:
-        intelligence += 5
-    if c.tattoo_tawhoa == "light_res":
-        res["lightning"] += 5
-    else:
-        dexterity += 5
+    if act is None or act >= 4:
+        if c.tattoo_ngamahu == "fire_res":
+            res["fire"] += 5
+        else:
+            strength += 5
+        if c.tattoo_tasalio == "cold_res":
+            res["cold"] += 5
+        else:
+            intelligence += 5
+        if c.tattoo_tawhoa == "light_res":
+            res["lightning"] += 5
+        else:
+            dexterity += 5
 
     passive_points = CAMPAIGN_QUEST_PASSIVES
     weapon_set_passive_points = 1 if boons.olroth else 0
@@ -486,10 +511,8 @@ def resolve_campaign_rewards(
         for k in ("fire", "cold", "lightning"):
             res[k] += 5
 
-    net = {
-        k: v + (CAMPAIGN_ELE_RES_PENALTY_PCT if k != "chaos" else CAMPAIGN_CHAOS_RES_PENALTY_PCT)
-        for k, v in res.items()
-    }
+    ele_res_penalty = act_ele_res_penalty_pct(act)
+    net = {k: v + (ele_res_penalty if k != "chaos" else CAMPAIGN_CHAOS_RES_PENALTY_PCT) for k, v in res.items()}
     rakiata = c.karui_lesson == "rakiata"
     return CampaignRewards(
         passive_points=passive_points,
@@ -499,7 +522,7 @@ def resolve_campaign_rewards(
         inc_mana_pct=inc_mana,
         res_pct=res,
         net_res_pct=net,
-        ele_res_penalty_pct=CAMPAIGN_ELE_RES_PENALTY_PCT,
+        ele_res_penalty_pct=ele_res_penalty,
         weapon_set_passive_points=weapon_set_passive_points,
         strength=strength,
         dexterity=dexterity,
@@ -517,6 +540,55 @@ def resolve_campaign_rewards(
         inc_life_flask_recovery_pct=30 if c.goddess_of_justice == "life_flask" else 0,
         inc_mana_flask_recovery_pct=30 if c.goddess_of_justice == "mana_flask" else 0,
         boons=boons,
+    )
+
+
+def resolve_campaign_rewards(
+    choices: CampaignChoices | None = None,
+    boons: ExpeditionBoons = DEFAULT_ENDGAME_BOONS,
+    act_num: int | None = None,
+) -> CampaignRewards:
+    """Resolve the complete PoE2 1.0 Acts 1-6 permanent reward ledger for a set of choices.
+
+    With all three resistance tattoos and zero boons the net Elemental Resistance is `-60 + 10 + 5 = -45%`.
+    Rakiata's Lesson grants ALL three effects (15% Armour→Ele, Deflection = 12% of Evasion, 12% faster ES start).
+    Olroth's Boon (`Quest_us.txt:898-901`) grants +1 Weapon Set Passive Skill Point (`weapon_set_passive_points`),
+    leaving regular quest `passive_points == 24`.
+
+    When ``act_num`` is set (1..6), only campaign rewards earned up to that act are included: Act 1 Beira
+    (+10% Cold), Act 2 Garukhan (+10% Lightning), Act 3 Blackjaw (+10% Fire), and Act 4+ Halls of the Dead
+    tattoos; the per-act elemental resistance penalty from ``act_ele_res_penalty_pct(act_num)`` applies instead of
+    the endgame -60%. ``act_num=None`` preserves the full Act-6/endgame ledger exactly.
+    """
+    act = None if act_num is None else int(act_num)
+    cached = _resolve_campaign_rewards_cached(choices, boons, act)
+    # Return a defensive copy so callers mutating res_pct / net_res_pct cannot corrupt the cache.
+    return CampaignRewards(
+        passive_points=cached.passive_points,
+        spirit=cached.spirit,
+        flat_life=cached.flat_life,
+        inc_life_pct=cached.inc_life_pct,
+        inc_mana_pct=cached.inc_mana_pct,
+        res_pct=dict(cached.res_pct),
+        net_res_pct=dict(cached.net_res_pct),
+        ele_res_penalty_pct=cached.ele_res_penalty_pct,
+        weapon_set_passive_points=cached.weapon_set_passive_points,
+        strength=cached.strength,
+        dexterity=cached.dexterity,
+        intelligence=cached.intelligence,
+        charm_slots=cached.charm_slots,
+        inc_charm_charges_gained_pct=cached.inc_charm_charges_gained_pct,
+        inc_charm_duration_pct=cached.inc_charm_duration_pct,
+        inc_stun_threshold_pct=cached.inc_stun_threshold_pct,
+        inc_ele_ailment_threshold_pct=cached.inc_ele_ailment_threshold_pct,
+        inc_mana_regen_pct=cached.inc_mana_regen_pct,
+        inc_global_defences_pct=cached.inc_global_defences_pct,
+        armour_applies_to_ele_pct=cached.armour_applies_to_ele_pct,
+        deflection_pct_of_evasion=cached.deflection_pct_of_evasion,
+        faster_es_recharge_start_pct=cached.faster_es_recharge_start_pct,
+        inc_life_flask_recovery_pct=cached.inc_life_flask_recovery_pct,
+        inc_mana_flask_recovery_pct=cached.inc_mana_flask_recovery_pct,
+        boons=cached.boons,
     )
 
 
@@ -782,9 +854,12 @@ def player_hit_chance(accuracy: float, enemy_evasion: float, uncapped: bool = Fa
 
     `round(1.25 * acc / (acc + 0.3 * ev) * 100)` clamped to `[5%, 100%]` (lower clamp only when `uncapped`).
     """
-    if accuracy < 0:
+    if accuracy <= 0:
         return 0.05
-    raw = (accuracy * 1.25) / (accuracy + enemy_evasion * 0.3) * 100.0
+    denom = accuracy + enemy_evasion * 0.3
+    if denom <= 0.0:
+        return 1.0
+    raw = (accuracy * 1.25) / denom * 100.0
     pct = max(lua_round(raw), 5) if uncapped else max(min(lua_round(raw), 100), 5)
     return pct / 100.0
 
@@ -796,7 +871,10 @@ def enemy_hit_chance(evasion: float, enemy_accuracy: float) -> float:
     """
     if enemy_accuracy < 0:
         return 0.05
-    raw = (1.0 - (0.95 * evasion) / (evasion + 4.0 * enemy_accuracy)) * 100.0
+    denom = evasion + 4.0 * enemy_accuracy
+    if denom <= 0.0:
+        return 0.05 if evasion > 0.0 else 1.0
+    raw = (1.0 - (0.95 * evasion) / denom) * 100.0
     return max(min(lua_round(raw), 100), 5) / 100.0
 
 
@@ -1856,11 +1934,13 @@ def effective_penetration_res(enemy_res: float, pen: float) -> float:
     return enemy_res
 
 
-def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
-    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
+@functools.lru_cache(maxsize=512)
+def _normalize_conv_row_cached(
+    src: str, items: tuple[tuple[str, float], ...]
+) -> tuple[tuple[tuple[str, float], ...], float]:
     out: dict[str, float] = {}
     total = 0.0
-    for dst_raw, frac_raw in (row or {}).items():
+    for dst_raw, frac_raw in items:
         dst = dst_raw.lower()
         if dst not in DAMAGE_TYPES:
             raise KeyError(f"Unknown damage type {dst_raw!r}; expected one of {DAMAGE_TYPES}")
@@ -1872,7 +1952,14 @@ def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict
         scale = 1.0 / total
         out = {d: v * scale for d, v in out.items()}
         total = 1.0
-    return out, total
+    return tuple(out.items()), total
+
+
+def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
+    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
+    key_items = tuple((str(dst), float(frac)) for dst, frac in (row or {}).items())
+    norm_items, total = _normalize_conv_row_cached(src, key_items)
+    return dict(norm_items), total
 
 
 @dataclass(frozen=True)
@@ -1898,6 +1985,118 @@ class DamagePipelineResult:
     @property
     def total_avg(self) -> float:
         return sum(self.avg_by_type.values())
+
+
+_DAMAGE_TYPE_IDX: dict[str, int] = {t: i for i, t in enumerate(DAMAGE_TYPES)}
+_ConvMapKey = tuple[tuple[str, tuple[tuple[str, float], ...]], ...]
+_IDENTITY_CONV_ROWS: tuple[tuple[float, float, float, float, float], ...] = (
+    (0.0, 0.0, 0.0, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 0.0, 0.0),
+)
+_IDENTITY_RETAINED: tuple[float, float, float, float, float] = (1.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def _conv_map_to_key(conv_map: Mapping[str, Mapping[str, float]] | None) -> _ConvMapKey:
+    if not conv_map:
+        return ()
+    return tuple(
+        (str(src_k), tuple((str(dst_k), float(frac)) for dst_k, frac in (dst_map or {}).items()))
+        for src_k, dst_map in conv_map.items()
+    )
+
+
+def _validate_conv_key_sources(conv_key: _ConvMapKey, label: str) -> dict[str, tuple[tuple[str, float], ...]]:
+    validated: dict[str, tuple[tuple[str, float], ...]] = {}
+    for src_k, dst_items in conv_key:
+        s = src_k.lower()
+        if s not in _DAMAGE_TYPE_IDX:
+            raise KeyError(f"Unknown {label} source damage type {src_k!r}; expected one of {DAMAGE_TYPES}")
+        if s in validated:
+            raise ValueError(f"Duplicate case-insensitive {label} source damage type {src_k!r}")
+        validated[s] = dst_items
+    return validated
+
+
+@functools.lru_cache(maxsize=4096)
+def compile_damage_conversion_matrix(
+    skill_conv_key: _ConvMapKey = (),
+    global_conv_key: _ConvMapKey = (),
+) -> tuple[tuple[tuple[float, float, float, float, float], ...], tuple[float, float, float, float, float]]:
+    """Compile skill + simultaneous global conversion into immutable 5-tuples `(conv_rows, retained_tuple)`.
+
+    Preserves exact case-insensitive source/destination validation, >100% row scaling, and PoE2 whole-percent
+    largest-remainder rounding (`CalcOffence.lua:2668-2676`). Cached cleanly by immutable tuple keys.
+    """
+    if not skill_conv_key and not global_conv_key:
+        return _IDENTITY_CONV_ROWS, _IDENTITY_RETAINED
+
+    skill_conv_l = _validate_conv_key_sources(skill_conv_key, "skill_conv")
+    global_conv_l = _validate_conv_key_sources(global_conv_key, "global_conv")
+
+    norm_global: dict[str, tuple[tuple[tuple[str, float], ...], float]] = {
+        t: _normalize_conv_row_cached(t, global_conv_l.get(t, ())) for t in DAMAGE_TYPES
+    }
+
+    conv_rows: list[tuple[float, float, float, float, float]] = []
+    retained_list: list[float] = []
+
+    for src in DAMAGE_TYPES:
+        s_row, s_total = _normalize_conv_row_cached(src, skill_conv_l.get(src, ()))
+        s_retained = 1.0 - s_total
+
+        dest_weights = [0.0, 0.0, 0.0, 0.0, 0.0]
+        src_idx = _DAMAGE_TYPE_IDX[src]
+
+        if s_retained > 0.0:
+            g_row, g_total = norm_global[src]
+            dest_weights[src_idx] += s_retained * (1.0 - g_total)
+            for g_dst, g_frac in g_row:
+                dest_weights[_DAMAGE_TYPE_IDX[g_dst]] += s_retained * g_frac
+
+        for s_dst, s_frac in s_row:
+            if s_frac > 0.0:
+                g_row, g_total = norm_global[s_dst]
+                dest_weights[_DAMAGE_TYPE_IDX[s_dst]] += s_frac * (1.0 - g_total)
+                for g_dst, g_frac in g_row:
+                    dest_weights[_DAMAGE_TYPE_IDX[g_dst]] += s_frac * g_frac
+
+        # PoE2 stores each outgoing conversion destination as a whole percent (`CalcOffence.lua:2668-2676`).
+        # Cap total outgoing rounded conversion at 100% via largest-remainder adjustment so rounding never hits 101%.
+        exact_pcts: dict[str, float] = {}
+        rounded_pcts: dict[str, int] = {}
+        converted_pct_total = 0
+        for d_idx, dst in enumerate(DAMAGE_TYPES):
+            if d_idx != src_idx:
+                val = dest_weights[d_idx] * 100.0
+                r_val = lua_round(val)
+                exact_pcts[dst] = val
+                rounded_pcts[dst] = r_val
+                converted_pct_total += r_val
+        if converted_pct_total > 100:
+            excess = converted_pct_total - 100
+            candidates = [dst for dst in DAMAGE_TYPES if dst != src and rounded_pcts[dst] > 0]
+            candidates.sort(key=lambda d: (exact_pcts[d] - rounded_pcts[d], _DAMAGE_TYPE_IDX[d]))
+            for dst in candidates:
+                if excess <= 0:
+                    break
+                take = min(excess, rounded_pcts[dst])
+                rounded_pcts[dst] -= take
+                excess -= take
+            converted_pct_total = sum(rounded_pcts.values())
+
+        row_vals = [0.0, 0.0, 0.0, 0.0, 0.0]
+        for dst, pct in rounded_pcts.items():
+            row_vals[_DAMAGE_TYPE_IDX[dst]] = pct / 100.0
+        conv_rows.append((row_vals[0], row_vals[1], row_vals[2], row_vals[3], row_vals[4]))
+        retained_list.append(max(0.0, 1.0 - converted_pct_total / 100.0))
+
+    return (
+        (conv_rows[0], conv_rows[1], conv_rows[2], conv_rows[3], conv_rows[4]),
+        (retained_list[0], retained_list[1], retained_list[2], retained_list[3], retained_list[4]),
+    )
 
 
 def resolve_damage_pipeline(
@@ -1930,115 +2129,109 @@ def resolve_damage_pipeline(
       5. When `round_endpoints=True` (default, matching `CalcOffence.lua:225-226`), final min/max endpoints are
          rounded with `lua_round` (e.g. `5 * 1.10 -> 6`); pass `round_endpoints=False` for unrounded analytic floats.
     """
-    b_min = {t: float(base_min.get(t, 0.0)) for t in DAMAGE_TYPES}
-    b_max = {t: float(base_max.get(t, 0.0)) for t in DAMAGE_TYPES}
+    b_min_t = (
+        float(base_min.get("physical", 0.0)),
+        float(base_min.get("fire", 0.0)),
+        float(base_min.get("cold", 0.0)),
+        float(base_min.get("lightning", 0.0)),
+        float(base_min.get("chaos", 0.0)),
+    )
+    b_max_t = (
+        float(base_max.get("physical", 0.0)),
+        float(base_max.get("fire", 0.0)),
+        float(base_max.get("cold", 0.0)),
+        float(base_max.get("lightning", 0.0)),
+        float(base_max.get("chaos", 0.0)),
+    )
 
-    skill_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (skill_conv or {}).items()}
-    global_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (global_conv or {}).items()}
+    conv_rows, retained_t = compile_damage_conversion_matrix(
+        _conv_map_to_key(skill_conv),
+        _conv_map_to_key(global_conv),
+    )
 
-    # Pre-normalize global conversions per source type.
-    norm_global: dict[str, tuple[dict[str, float], float]] = {
-        t: _normalize_conv_row(global_conv_l.get(t), t) for t in DAMAGE_TYPES
-    }
+    # Step 1+2 application: post-conversion damage by type.
+    if conv_rows is _IDENTITY_CONV_ROWS:
+        post_min_l = list(b_min_t)
+        post_max_l = list(b_max_t)
+    else:
+        post_min_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+        post_max_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+        for dt_idx in range(5):
+            p_min = b_min_t[dt_idx] * retained_t[dt_idx]
+            p_max = b_max_t[dt_idx] * retained_t[dt_idx]
+            for src_idx in range(5):
+                if src_idx != dt_idx:
+                    c = conv_rows[src_idx][dt_idx]
+                    if c > 0.0:
+                        p_min += b_min_t[src_idx] * c
+                        p_max += b_max_t[src_idx] * c
+            post_min_l[dt_idx] = p_min
+            post_max_l[dt_idx] = p_max
 
-    # Step 1 (skill innate) + Step 2 (simultaneous global + whole-percent rounding).
-    conv_table: dict[str, dict[str, float]] = {t: {d: 0.0 for d in DAMAGE_TYPES} for t in DAMAGE_TYPES}
-    retained_mult: dict[str, float] = {t: 1.0 for t in DAMAGE_TYPES}
-
-    for src in DAMAGE_TYPES:
-        s_row, s_total = _normalize_conv_row(skill_conv_l.get(src), src)
-        s_retained = 1.0 - s_total
-
-        # Track destination weights after simultaneous global conversion.
-        dest_weights: dict[str, float] = {d: 0.0 for d in DAMAGE_TYPES}
-
-        # Unconverted share undergoes global conversion of `src`.
-        if s_retained > 0.0:
-            g_row, g_total = norm_global[src]
-            dest_weights[src] += s_retained * (1.0 - g_total)
-            for g_dst, g_frac in g_row.items():
-                dest_weights[g_dst] += s_retained * g_frac
-
-        # Skill-converted shares simultaneously undergo global conversion of their skill-converted type.
-        for s_dst, s_frac in s_row.items():
-            if s_frac > 0.0:
-                g_row, g_total = norm_global[s_dst]
-                dest_weights[s_dst] += s_frac * (1.0 - g_total)
-                for g_dst, g_frac in g_row.items():
-                    dest_weights[g_dst] += s_frac * g_frac
-
-        # PoE2 stores each outgoing conversion destination as a whole percent (`CalcOffence.lua:2668-2676`).
-        converted_pct_total = 0
-        for dst in DAMAGE_TYPES:
-            if dst == src:
-                continue
-            pct = lua_round(dest_weights[dst] * 100.0)
-            conv_table[src][dst] = pct / 100.0
-            converted_pct_total += pct
-        retained_mult[src] = max(0.0, 1.0 - min(converted_pct_total, 100) / 100.0)
-
-    post_min: dict[str, float] = {}
-    post_max: dict[str, float] = {}
-    for dt in DAMAGE_TYPES:
-        p_min = b_min[dt] * retained_mult[dt]
-        p_max = b_max[dt] * retained_mult[dt]
-        for src in DAMAGE_TYPES:
-            if src != dt:
-                c = conv_table[src][dt]
-                if c > 0.0:
-                    p_min += b_min[src] * c
-                    p_max += b_max[src] * c
-        post_min[dt] = p_min
-        post_max[dt] = p_max
+    post_min = {DAMAGE_TYPES[i]: post_min_l[i] for i in range(5)}
+    post_max = {DAMAGE_TYPES[i]: post_max_l[i] for i in range(5)}
 
     # Step 3: Gains from POST-CONVERSION source damage (`CalcOffence.lua:162-179`).
-    gft_l: dict[str, dict[str, float]] = {}
-    for src_k, dst_map in (gain_from_type or {}).items():
-        s = src_k.lower()
-        if s not in DAMAGE_TYPES:
-            raise KeyError(f"Unknown gain source type {src_k!r}; expected one of {DAMAGE_TYPES}")
-        row = gft_l.setdefault(s, {})
-        for dst_k, val in dst_map.items():
-            d = dst_k.lower()
-            if d not in DAMAGE_TYPES:
-                raise KeyError(f"Unknown gain destination type {dst_k!r}; expected one of {DAMAGE_TYPES}")
-            if float(val) > 0.0:
-                row[d] = row.get(d, 0.0) + float(val)
+    gained_min_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+    gained_max_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+    if gain_from_type or gain_from_all:
+        gft_rows: list[list[float]] | None = None
+        if gain_from_type:
+            gft_rows = [[0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(5)]
+            for src_k, dst_map in gain_from_type.items():
+                s = src_k.lower()
+                s_idx = _DAMAGE_TYPE_IDX.get(s)
+                if s_idx is None:
+                    raise KeyError(f"Unknown gain source type {src_k!r}; expected one of {DAMAGE_TYPES}")
+                row = gft_rows[s_idx]
+                for dst_k, val in dst_map.items():
+                    d = dst_k.lower()
+                    d_idx = _DAMAGE_TYPE_IDX.get(d)
+                    if d_idx is None:
+                        raise KeyError(f"Unknown gain destination type {dst_k!r}; expected one of {DAMAGE_TYPES}")
+                    fv = float(val)
+                    if fv > 0.0:
+                        row[d_idx] += fv
 
-    gfa_l: dict[str, float] = {}
-    for dst_k, val in (gain_from_all or {}).items():
-        d = dst_k.lower()
-        if d not in DAMAGE_TYPES:
-            raise KeyError(f"Unknown gain_from_all destination {dst_k!r}; expected one of {DAMAGE_TYPES}")
-        if float(val) > 0.0:
-            gfa_l[d] = gfa_l.get(d, 0.0) + float(val)
+        gfa_vals = [0.0, 0.0, 0.0, 0.0, 0.0]
+        if gain_from_all:
+            for dst_k, val in gain_from_all.items():
+                d = dst_k.lower()
+                d_idx = _DAMAGE_TYPE_IDX.get(d)
+                if d_idx is None:
+                    raise KeyError(f"Unknown gain_from_all destination {dst_k!r}; expected one of {DAMAGE_TYPES}")
+                fv = float(val)
+                if fv > 0.0:
+                    gfa_vals[d_idx] += fv
 
-    gained_min: dict[str, float] = {t: 0.0 for t in DAMAGE_TYPES}
-    gained_max: dict[str, float] = {t: 0.0 for t in DAMAGE_TYPES}
-    for dst in DAMAGE_TYPES:
-        g_all = gfa_l.get(dst, 0.0)
-        g_min = 0.0
-        g_max = 0.0
-        for src in DAMAGE_TYPES:
-            g_mult = gft_l.get(src, {}).get(dst, 0.0) + g_all
-            if g_mult > 0.0:
-                g_min += post_min[src] * g_mult
-                g_max += post_max[src] * g_mult
-        gained_min[dst] = g_min
-        gained_max[dst] = g_max
+        for dst_idx in range(5):
+            g_all = gfa_vals[dst_idx]
+            g_min = 0.0
+            g_max = 0.0
+            for src_idx in range(5):
+                g_mult = (gft_rows[src_idx][dst_idx] if gft_rows is not None else 0.0) + g_all
+                if g_mult > 0.0:
+                    g_min += post_min_l[src_idx] * g_mult
+                    g_max += post_max_l[src_idx] * g_mult
+            gained_min_l[dst_idx] = g_min
+            gained_max_l[dst_idx] = g_max
+
+    gained_min = {DAMAGE_TYPES[i]: gained_min_l[i] for i in range(5)}
+    gained_max = {DAMAGE_TYPES[i]: gained_max_l[i] for i in range(5)}
 
     # Step 4: Final-type-only increased/more scaling + min/max roll-specific more multipliers (`CalcOffence.lua:207-226`).
-    inc_l = {k.lower(): float(v) for k, v in (inc_by_type or {}).items()}
-    more_l = {k.lower(): float(v) for k, v in (more_by_type or {}).items()}
-    min_m_l = {k.lower(): float(v) for k, v in (min_more_by_type or {}).items()}
-    max_m_l = {k.lower(): float(v) for k, v in (max_more_by_type or {}).items()}
+    inc_l = {k.lower(): float(v) for k, v in (inc_by_type or {}).items()} if inc_by_type else {}
+    more_l = {k.lower(): float(v) for k, v in (more_by_type or {}).items()} if more_by_type else {}
+    min_m_l = {k.lower(): float(v) for k, v in (min_more_by_type or {}).items()} if min_more_by_type else {}
+    max_m_l = {k.lower(): float(v) for k, v in (max_more_by_type or {}).items()} if max_more_by_type else {}
 
     out_min: dict[str, float] = {}
     out_max: dict[str, float] = {}
     out_avg: dict[str, float] = {}
-    for dt in DAMAGE_TYPES:
-        s_min = post_min[dt] + gained_min[dt]
-        s_max = post_max[dt] + gained_max[dt]
+    for dt_idx in range(5):
+        dt = DAMAGE_TYPES[dt_idx]
+        s_min = post_min_l[dt_idx] + gained_min_l[dt_idx]
+        s_max = post_max_l[dt_idx] + gained_max_l[dt_idx]
         if s_min == 0.0 and s_max == 0.0:
             out_min[dt] = 0.0
             out_max[dt] = 0.0

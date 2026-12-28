@@ -192,7 +192,9 @@ def test_gear_stat_map_covers_all_parse_mod_line_keys_and_applies_exact_stats():
     ws1 = resolve_character_stats(st_boost, 2)
     h1 = evaluate_skill_hit(ws1, st_boost.skills[0], monster)
     assert ws1.max_life == pytest.approx(ws0.max_life + 105.0, abs=0.5)  # +100 flat * 1.05 campaign inc_life
-    assert ws1.move_speed_pct == pytest.approx(ws0.move_speed_pct + 10.0, rel=1e-6)
+    assert ws1.move_speed_pct == pytest.approx(
+        ws0.move_speed_pct + (1.0 + ws0.loadout.gear_ms_pen / 100.0) * 10.0, rel=1e-6
+    )
     assert h1.attack_time_s < h0.attack_time_s
     assert h1.crit_mult > h0.crit_mult
 
@@ -711,13 +713,25 @@ def test_impale_isolation_heralds_keystones_ws3_and_core_audit_invariants():
         shared_nodes=(NODE_FRANTIC_FIGHTER,),
         items=_maa_endgame_items(),
     )
+    ws_ff = resolve_character_stats(st_ff, 2)
+    assert ws_ff.surrounded_boss_active is False
+    # Without Constricting Command (-4), boss combat passes surrounded=False so Frantic Fighter does not apply.
     assert evaluate_skill_hit(
-        resolve_character_stats(st_ff, 2), EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=True
+        ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
     ).total_post_mit == pytest.approx(
         evaluate_skill_hit(
             ws_maa, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
         ).total_post_mit,
         rel=1e-9,
+    )
+    # When surrounded=True (e.g. Constricting Command -4 in boss or clear), Frantic Fighter applies cleanly.
+    assert (
+        evaluate_skill_hit(
+            ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=True
+        ).total_post_mit
+        > evaluate_skill_hit(
+            ws_ff, EquippedSkill("Cyclone", gem_lv=20), monster, context="boss", surrounded=False
+        ).total_post_mit
     )
 
 
@@ -882,3 +896,406 @@ def test_campaign_and_chase_rares_pass_roll_policy_and_never_mutate_global_bases
     assert len(legal_skills_for_spec(spec, st_chase)) > 10
     assert any(u.name == "Soul Tether" for u in legal_uniques_for_stage("Belt1", spec.stage("Early"), spec))
     assert all(u.name != "Mageblood" for u in legal_uniques_for_stage("Belt1", spec.stage("Early"), spec))
+
+
+# ---------------------------------------------------------------------------
+# 8. Wave 3 Post-Audit Priority-1 Parser & Simulator Mechanics Regressions
+# ---------------------------------------------------------------------------
+
+
+def test_wave3_post_audit_parsers_and_mechanics():
+    from sebbuild_poe2.core import jewel_engine as je
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import optimizer as uopt
+
+    # 1) Charged Slash 75% Phys -> Lightning conversion
+    cs = load_skill_spec("Charged Slash")
+    assert cs.skill_conversions.get("physical", {}).get("lightning") == pytest.approx(0.75)
+
+    # 2) Runeforged Grasping Mail (Lv65, 61 STR, 61 DEX), Heavy Belt (Lv50), Laced Boots (pure EV, 17 DEX)
+    rgm = cat.get_base_def("Runeforged Grasping Mail")
+    assert (rgm.req_lv, rgm.req_str, rgm.req_dex) == (65, 61, 61)
+    assert im.BASES["Heavy Belt"].req_lv == 50
+    assert cat.get_base_def("Heavy Belt").req_lv == 50
+    lb = cat.get_base_def("Laced Boots")
+    assert (lb.req_lv, lb.req_dex, lb.base_es) == (11, 17, 0.0)
+    assert lb.base_evasion > 0.0
+
+    # 3) Scalar Movement Speed boots roll real MS on Act 1 -> Chase
+    for st_key, exp_ms in (("Act 1", 10.0), ("Act 4", 25.0), ("Late", 30.0), ("Chase", 35.0)):
+        st = MONK_DAGGER_SPEC.stage(st_key)
+        b_base = legal_armour_bases("Boots1", "ev", min(st.ilvl_cap, st.char_lv))[0].base_name
+        b_item = build_stage_rare_item("Boots1", b_base, st, "ev")
+        assert b_item.computed_global.get("inc_ms", 0.0) >= exp_ms
+
+    # 4) PoB2 base compatibility: Enriched Bloodstone Amulet excluded; Bloodstone Amulet legal
+    ams_82 = uopt._legal_jewellery_bases("Amulets", 82)
+    assert "Enriched Bloodstone Amulet" not in ams_82
+    assert "Bloodstone Amulet" in ams_82
+
+    # 5) Original Sin explicit Presence line & Shadow Assault exact Shade Dash table (199% Lv13, 281% Lv20)
+    osin = cat.make_original_sin()
+    assert any("Chaos Resistance" in ln and "0" in ln for ln in osin.all_explicit_lines())
+    sa = load_skill_spec("Shadow Assault")
+    assert sa.row_at(13).extra_fields.get("shade_dash_ad_pct") == pytest.approx(199.0)
+    assert sa.row_at(20).extra_fields.get("shade_dash_ad_pct") == pytest.approx(281.0)
+
+    # 6) Blade Vortex Impale-gated: 0 Impale sources => 0 DPS!
+    st_late = MONK_DAGGER_SPEC.stage("Late")
+    st_bv0 = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_late,
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Blade Vortex", gem_lv=20, role="boss"),),
+    )
+    rep_bv0, _ = simulate_timeline(st_bv0, resolve_character_stats(st_bv0, 2), "boss")
+    assert rep_bv0.dps == 0.0
+
+    # 7) Attrition: 0% on normal clear mobs; 1% per 2s on Rare/Unique bosses (NOT 1%/1s)
+    st_att0 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", gem_lv=20, role="clear"),),
+    )
+    st_att1 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(
+            EquippedSkill("Cyclone", gem_lv=20, role="clear"),
+            EquippedSkill("Attrition", gem_lv=20, role="spirit"),
+        ),
+    )
+    clr0 = simulate_timeline(st_att0, resolve_character_stats(st_att0, 1), "clear")[0].dps
+    clr1 = simulate_timeline(st_att1, resolve_character_stats(st_att1, 1), "clear")[0].dps
+    boss0 = simulate_timeline(st_att0, resolve_character_stats(st_att0, 2), "boss")[0].dps
+    boss1 = simulate_timeline(st_att1, resolve_character_stats(st_att1, 2), "boss")[0].dps
+    assert clr1 == pytest.approx(clr0, rel=1e-6)
+    assert boss1 > boss0 * 1.05
+
+    # 8) Concentrated Area (50% less AoE) penalizes Clear DPS!
+    st_clr_base = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", gem_lv=20, role="clear"),),
+    )
+    st_clr_conc = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Cyclone", supports=("Concentrated Area",), gem_lv=20, role="clear"),),
+    )
+    d_base = simulate_timeline(st_clr_base, resolve_character_stats(st_clr_base, 1), "clear")[0].dps
+    d_conc = simulate_timeline(st_clr_conc, resolve_character_stats(st_clr_conc, 1), "clear")[0].dps
+    assert d_conc < d_base
+
+    # 9) AgainstTheDarknessJewel & PrismOfBeliefJewel strictly increase hit DPS in sim.py
+    geom = je.get_default_geometry()
+    sock = min(geom.regular_jewel_sockets)
+    notable_in_rad = next(nid for nid in geom.nodes_in_circle(sock, "large") if geom.is_notable_passive(nid))
+    m_boss = scoring.endgame_boss_profile()
+    base_st = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_late,
+        shared_nodes=(sock, notable_in_rad),
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    h_base = evaluate_skill_hit(resolve_character_stats(base_st, 2), base_st.skills[0], m_boss)
+    atd_st = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_late,
+        shared_nodes=(sock, notable_in_rad),
+        jewels={
+            sock: je.AgainstTheDarknessJewel(
+                socket_nid=sock,
+                mods=(je.AgainstTheDarknessModRoll(mod_key="notable_extra_cold", value=4.0),),
+            )
+        },
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    h_atd = evaluate_skill_hit(resolve_character_stats(atd_st, 2), atd_st.skills[0], m_boss)
+    assert h_atd.total_post_mit > h_base.total_post_mit
+    pob_st = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_late,
+        shared_nodes=(sock, notable_in_rad),
+        jewels={sock: je.PrismOfBeliefJewel(skill_name="Blade of Night", level_bonus=3, socket_nid=sock)},
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    h_pob = evaluate_skill_hit(resolve_character_stats(pob_st, 2), pob_st.skills[0], m_boss)
+    assert h_pob.total_post_mit > h_base.total_post_mit
+
+    # 10) Duelist class-overridden start node 59915 yields real non-zero stats via class eff_nodes
+    ws_duel0 = resolve_character_stats(
+        BuildState(spec=MAA_SWORD_SPEC, stage=MAA_SWORD_SPEC.stage("Late"), items=_maa_endgame_items()), 1
+    )
+    ws_duel1 = resolve_character_stats(
+        BuildState(
+            spec=MAA_SWORD_SPEC,
+            stage=MAA_SWORD_SPEC.stage("Late"),
+            shared_nodes=("59915",),
+            items=_maa_endgame_items(),
+        ),
+        1,
+    )
+    assert ws_duel1.tree_stats != ws_duel0.tree_stats
+
+    # 11) Soul Tether 5% ES/s drain fails self_drain_ok when ES > 0 and recovery == 0
+    items_st = _monk_endgame_items()
+    items_st["Belt1"] = im.make_soul_tether()
+    st_tether = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_late,
+        items=items_st,
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    res_tether = evaluate_build_state(st_tether)
+    assert res_tether.ws2_stats.gear_stats.get("es_degen_pct_per_sec", 0.0) == pytest.approx(5.0)
+    assert res_tether.boss.self_drain_ok is False
+
+
+def test_wave3_round2_audit_mechanics_and_fail_closed_regressions():
+    """Focused regressions for Round 2 audit fixes: Eviscerate Frenzy, Withered DoT-only, self_drain 50%, fail-closed affixes, 7 bases."""
+    import copy
+
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified.sim import rare_item_affix_ranges_and_values, validate_rare_affix_integrity
+
+    # 1) Eviscerate Priority-1 Frenzy Charge requirement (`Eviscerate.txt:47-63`)
+    ev_sp = load_skill_spec("Eviscerate")
+    assert ev_sp.requires_frenzy_charges == 1
+    assert ev_sp.consumes_frenzy_charges is True
+    assert ev_sp.cannot_gain_frenzy_during_use is True
+    assert ev_sp.strikes_per_frenzy_charge == 3
+    assert ev_sp.charge_more_as == pytest.approx(5.80)
+
+    st_ev0 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Eviscerate", gem_lv=20, role="boss"),),
+    )
+    res_ev0 = evaluate_build_state(st_ev0)
+    assert res_ev0.legal is False
+    assert any("Frenzy Charge" in v for v in res_ev0.violations)
+    assert res_ev0.boss.dps == 0.0
+
+    # 2) Withered is DoT-only (5% increased DoT taken/stack; does NOT boost Chaos Hit damage!)
+    m_boss = scoring.endgame_boss_profile()
+    st_ch = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=MONK_DAGGER_SPEC.stage("Late"),
+        items={**_monk_endgame_items(), "Ring1": cat.make_original_sin()},
+        skills=(EquippedSkill("Blade of Night", gem_lv=20, role="boss"),),
+    )
+    ws_ch = resolve_character_stats(st_ch, 2)
+    h_w0 = evaluate_skill_hit(ws_ch, st_ch.skills[0], m_boss, wither_stacks=0)
+    h_w10 = evaluate_skill_hit(ws_ch, st_ch.skills[0], m_boss, wither_stacks=10)
+    assert h_w0.post_chaos > 0.0
+    assert h_w10.post_chaos == pytest.approx(h_w0.post_chaos, rel=1e-9)
+
+    # Withering Presence DOES amplify Bleed DoT in timeline!
+    st_bl0 = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(EquippedSkill("Bloodied Blade", gem_lv=20, role="boss"),),
+    )
+    st_bl_w = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(),
+        skills=(
+            EquippedSkill("Bloodied Blade", gem_lv=20, role="boss"),
+            EquippedSkill("Withering Presence", gem_lv=20, role="spirit"),
+        ),
+    )
+    rep_bl0, _ = simulate_timeline(st_bl0, resolve_character_stats(st_bl0, 2), "boss")
+    rep_bl_w, _ = simulate_timeline(st_bl_w, resolve_character_stats(st_bl_w, 2), "boss")
+    assert rep_bl0.bleed_dps > 0.0
+    assert rep_bl_w.bleed_dps > rep_bl0.bleed_dps * 1.15
+
+    # 3) 100x self_drain_ok unit fix: draining down to ~8% HP (well below 50% gate) MUST fail self_drain_ok!
+    st_drain_low = BuildState(
+        spec=MAA_SWORD_SPEC,
+        stage=MAA_SWORD_SPEC.stage("Late"),
+        items=_maa_endgame_items(life_regen_flat=30.0, life_leech=0.0),
+        skills=(
+            EquippedSkill("Cyclone", supports=("Rage II",), gem_lv=20, role="boss"),
+            EquippedSkill("Berserk", gem_lv=20, role="spirit"),
+        ),
+    )
+    rep_dl, _ = simulate_timeline(st_drain_low, resolve_character_stats(st_drain_low, 2), "boss")
+    assert rep_dl.min_self_life_pct < 50.0
+    assert rep_dl.self_drain_ok is False
+
+    # 4) All 7 Priority-1 corrected base definitions
+    vl = cat.get_base_def("Vampiric Longsword")
+    assert (vl.req_lv, vl.phys_min, vl.phys_max, vl.req_str, vl.req_dex) == (9, 15.0, 25.0, 14, 11)
+    rbs = cat.get_base_def("Runeforged Bastard Sword")
+    assert rbs.base_crit == pytest.approx(5.0)
+    ss = cat.get_base_def("Sanctuary Sword")
+    assert (ss.phys_min, ss.phys_max) == (10.0, 17.0)
+    wt = cat.get_base_def("Wicker Tiara")
+    assert (wt.req_lv, wt.req_int, wt.base_es) == (10, 17, 29.0)
+    gw = cat.get_base_def("Gauze Wraps")
+    assert (gw.req_lv, gw.req_dex, gw.req_int, gw.base_evasion, gw.base_es) == (4, 6, 6, 9.0, 6.0)
+    assert cat.get_base_def("Amethyst Ring").req_lv == 20
+    assert cat.get_base_def("Prismatic Ring").req_lv == 35
+
+    # 5) Fail-closed rare affix validation: v < lo (-99%), affix.level > ilvl, and missing mod table ALL emit violations!
+    st_late = MAA_SWORD_SPEC.stage("Late")
+    w_base = legal_weapon_bases(MAA_SWORD_SPEC.allowed_weapon_classes, st_late.ilvl_cap)[0].base_name
+    rare_ok = build_stage_rare_item("Weapon1", w_base, st_late, "ar")
+    assert rare_ok.affixes
+    from dataclasses import replace
+
+    bad_low = copy.deepcopy(rare_ok)
+    ranged_idx = next(
+        i for i, a in enumerate(bad_low.affixes) if rare_item_affix_ranges_and_values(replace(bad_low, affixes=[a]))
+    )
+    bad_low.affixes[ranged_idx] = replace(
+        bad_low.affixes[ranged_idx],
+        values=(-99.0,) * len(bad_low.affixes[ranged_idx].values),
+    )
+    errs_low = rp.validate_rare_item_policy(
+        "late",
+        slot="Weapon1",
+        item_name=bad_low.name,
+        explicit_lines=bad_low.all_explicit_lines(),
+        affix_tiers=[a.affix_tier for a in bad_low.affixes],
+        affix_mod_count=len(bad_low.affixes),
+        affix_ranges_and_values=rare_item_affix_ranges_and_values(bad_low),
+    )
+    assert any("out of legal tier range" in e for e in errs_low)
+
+    bad_tbl = copy.deepcopy(rare_ok)
+    bad_tbl.affixes[0] = replace(
+        bad_tbl.affixes[0],
+        table="nonexistent_mod_table",
+        mod_name="BogusMod",
+        values=(10.0,),
+        affix_tier=1,
+        level=99,
+    )
+    errs_int = validate_rare_affix_integrity(bad_tbl, "Weapon1")
+    assert any("unknown/missing mod table" in e for e in errs_int)
+
+    bad_ilvl = copy.deepcopy(rare_ok)
+    bad_ilvl.ilvl = 1
+    errs_ilvl = validate_rare_affix_integrity(bad_ilvl, "Weapon1")
+    assert any("requires ilvl" in e for e in errs_ilvl)
+
+
+def test_wave3_endgame_power_parity_lv40_mageblood_and_rare_profiles():
+    """Verify Lv40 gem scaling, clean PoB2 Mageblood export, endgame offensive rare profiles, and Remnant/Overabundance II."""
+    from sebbuild_poe2.unified import catalog as cat
+    from sebbuild_poe2.unified import export as uexp
+    from sebbuild_poe2.unified.sim import _effective_gem_lv
+
+    # 1) Lv40 Level Effect table + +Level of all Melee Skills stacking up to Lv34+ (Weapons + Gloves + Amulet + Lv21)
+    sa_sp = load_skill_spec("Shadow Assault")
+    wc_sp = load_skill_spec("Worldcutter")
+    assert 34 in sa_sp.levels and 40 in sa_sp.levels
+    assert sa_sp.row_at(34).ad_pct > sa_sp.row_at(20).ad_pct * 1.8
+    assert 34 in wc_sp.levels and wc_sp.row_at(34).ad_pct > wc_sp.row_at(20).ad_pct * 1.5
+
+    st_ch_m = MONK_DAGGER_SPEC.stage("Chase")
+    d_base = legal_weapon_bases(("Daggers",), st_ch_m.ilvl_cap)[0].base_name
+    w1_tri = build_stage_rare_item("Weapon1", d_base, st_ch_m, "ev_es", weapon_style="tri_ele_crit")
+    w2_tri = build_stage_rare_item("Offhand1", d_base, st_ch_m, "ev_es", weapon_style="tri_ele_crit")
+    gl_tri = build_stage_rare_item(
+        "Gloves1",
+        legal_armour_bases("Gloves1", "ev_es", 82)[0].base_name,
+        st_ch_m,
+        "ev_es",
+        weapon_style="tri_ele_crit",
+    )
+    am_tri = build_stage_rare_item("Amulet1", "Lapis Amulet", st_ch_m, "ev_es", weapon_style="tri_ele_crit")
+    hl_tri = build_stage_rare_item(
+        "Helm1",
+        legal_armour_bases("Helm1", "es", 82)[0].base_name,
+        st_ch_m,
+        "es",
+        weapon_style="tri_ele_crit",
+        ci_es_mode=True,
+    )
+    rg_tri = build_stage_rare_item("Ring1", "Prismatic Ring", st_ch_m, "ev_es", weapon_style="tri_ele_crit")
+    assert w1_tri.computed_global.get("melee_gem_lv", 0.0) >= 3.0
+    assert gl_tri.computed_global.get("melee_gem_lv", 0.0) >= 2.0
+    assert am_tri.computed_global.get("melee_gem_lv", 0.0) >= 3.0
+    assert am_tri.computed_global.get("spirit", 0.0) >= 40.0
+    assert am_tri.computed_global.get("inc_crit", 0.0) > 0.0
+    assert hl_tri.computed_global.get("inc_crit", 0.0) > 0.0
+    assert rg_tri.computed_global.get("glob_light_max", 0.0) > 0.0
+    assert w1_tri.computed_local.get("edps", 0.0) > 200.0
+    assert w1_tri.computed_local.get("crit_chance", 0.0) > cat.get_base_def(d_base).base_crit
+
+    st_lv34 = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_ch_m,
+        items={
+            "Weapon1": w1_tri,
+            "Offhand1": w2_tri,
+            "Gloves1": gl_tri,
+            "Amulet1": am_tri,
+            "Helm1": hl_tri,
+            "Ring1": rg_tri,
+        },
+        skills=(EquippedSkill("Shadow Assault", gem_lv=21, role="boss"),),
+    )
+    ws_34 = resolve_character_stats(st_lv34, 2)
+    eff_lv = _effective_gem_lv(st_lv34.skills[0], sa_sp, ws_34)
+    assert eff_lv >= 32
+
+    # 2) Phys-crit 2H Sword + Gloves + Amulet + Rings + Helm pass roll_policy in Late & Chase, while Early stays generic
+    st_ch_a = MAA_SWORD_SPEC.stage("Chase")
+    sw_base = legal_weapon_bases(("Two Hand Swords",), 82)[0].base_name
+    sw_ch = build_stage_rare_item("Weapon1", sw_base, st_ch_a, "ar", weapon_style="phys_crit")
+    assert sw_ch.computed_global.get("melee_gem_lv", 0.0) >= 4.0
+    assert sw_ch.computed_local.get("pdps", 0.0) > 350.0
+    sw_early = build_stage_rare_item(
+        "Weapon1",
+        legal_weapon_bases(("Two Hand Swords",), 75)[0].base_name,
+        MAA_SWORD_SPEC.stage("Early"),
+        "ar",
+        weapon_style="phys_crit",
+    )
+    assert sw_early.computed_global.get("melee_gem_lv", 0.0) == 0.0
+
+    # 3) Clean PoB2-parseable Mageblood (ZERO 'Mageblood Legacy (...):' prefix!)
+    mb = cat.make_unified_mageblood("chase")
+    mb_txt = uexp.format_unified_pob_item(mb)
+    assert "Mageblood Legacy (" not in mb_txt
+    assert "105% increased Critical Hit Chance" in mb_txt
+    assert "42% increased Movement Speed" in mb_txt
+    assert "+63% to all Elemental Resistances" in mb_txt
+    assert mb.computed_global.get("inc_crit", 0.0) == pytest.approx(105.0)
+    assert mb.computed_global.get("inc_ms", 0.0) == pytest.approx(42.0)
+
+    # 4) Overabundance II +1 Limit scales Shadow Assault & Remnant supports boost Into the Breach
+    assert get_support_effect("Overabundance II").extra_limit == 1
+    assert get_support_effect("Abundant Remnants II").remnant_extra_chance == pytest.approx(0.35)
+    assert get_support_effect("Harmonic Remnants II").remnant_pickup_inc == pytest.approx(0.60)
+    assert get_support_effect("Remnant Potency").remnant_effect_inc == pytest.approx(0.25)
+    st_sa0 = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_ch_m,
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Shadow Assault", gem_lv=20, role="boss"),),
+    )
+    st_sa1 = BuildState(
+        spec=MONK_DAGGER_SPEC,
+        stage=st_ch_m,
+        items=_monk_endgame_items(),
+        skills=(EquippedSkill("Shadow Assault", supports=("Overabundance II",), gem_lv=20, role="boss"),),
+    )
+    d0 = simulate_timeline(st_sa0, resolve_character_stats(st_sa0, 2), "boss")[0].dps
+    d1 = simulate_timeline(st_sa1, resolve_character_stats(st_sa1, 2), "boss")[0].dps
+    # PoE2 1.0 (Keywords.txt:7408): base Shade Limit = 3 -> 4 shades (+ Overabundance II's 40% less duration)
+    assert d1 > d0 * 1.15

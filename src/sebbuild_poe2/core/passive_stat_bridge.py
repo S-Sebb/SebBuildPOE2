@@ -13,9 +13,13 @@ across ``invoker/sim_base.py`` and ``maa_sword/sim_base.py``:
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import tree_parser as tp
 
 __all__ = [
@@ -34,6 +38,7 @@ __all__ = [
     "aggregate_passive_node_deltas",
     "apply_common_downsides",
     "build_class_base_attrs",
+    "get_projected_tree_deltas",
     "project_parsed_node_buckets",
     "project_parsed_node_flat_stats",
 ]
@@ -48,7 +53,7 @@ CLASS_START_NODE: dict[str, str] = {
     "Monk": "44683",
     "Huntress": "50459",
     "Sorceress": "54447",
-    "Druid": "47175",
+    "Druid": "61525",
 }
 
 
@@ -64,9 +69,11 @@ def build_class_base_attrs(raw_tree: Mapping[str, Any]) -> dict[str, tuple[int, 
 COMMON_OFFENCE_KEYS: dict[str, str] = {
     "inc_attack": "inc_attack",
     "inc_melee": "inc_melee",
+    "inc_dagger": "inc_dagger",
     "inc_sword": "inc_sword",
     "inc_2h": "inc_2h",
     "inc_phys": "inc_phys",
+    "added_phys_pct_of_life_cost": "added_phys_pct_of_life_cost",
     "inc_phys_per_10_rage": "inc_phys_per_10_rage",
     "fire_dmg_pct_per_rage": "fire_dmg_pct_per_rage",
     "inc_fire": "inc_fire",
@@ -89,6 +96,7 @@ COMMON_OFFENCE_KEYS: dict[str, str] = {
     "warcry_empower_chance": "warcry_empower_chance",
     "warcry_min_power": "warcry_min_power",
     "crit_chance_inc": "crit_chance_inc",
+    "crit_multi": "crit_multi",
     "acc_pct": "acc_pct",
     "acc_flat": "acc_flat",
     "acc_equal_to_str": "acc_equal_to_str",
@@ -99,9 +107,14 @@ COMMON_OFFENCE_KEYS: dict[str, str] = {
     "max_rage": "max_rage",
     "rage_on_melee_hit": "rage_on_melee_hit",
     "rage_fill_chance_on_hit": "rage_fill_chance_on_hit",
+    "bleed_chance": "bleed_chance",
     "bleed_faster_pct": "bleed_faster_pct",
     "inc_bleed_dur": "inc_bleed_dur",
     "aggravate_old_bleed": "aggravate_old_bleed",
+    "blighted_blade_wither": "blighted_blade_wither",
+    "wither_chaos_hit_taken": "wither_chaos_hit_taken",
+    "wither_mag_inc": "wither_mag_inc",
+    "wither_presence": "wither_presence",
     "ignite_mag_inc": "ignite_mag_inc",
     "ignite_faster_pct": "ignite_faster_pct",
     "flammability_mag_inc": "flammability_mag_inc",
@@ -110,8 +123,11 @@ COMMON_OFFENCE_KEYS: dict[str, str] = {
     "dmg_per_ele_ailment": "dmg_per_ele_ailment",
     "inc_dmg_vs_maimed": "inc_dmg_vs_maimed",
     "inc_dmg_vs_immobilised": "inc_dmg_vs_immobilised",
+    "inc_atk_full_life": "inc_atk_full_life",
+    "inc_atk_low_life": "inc_atk_low_life",
     "inc_atk_while_moving": "inc_atk_while_moving",
     "inc_atk_while_surrounded": "inc_atk_while_surrounded",
+    "inc_dmg_recent_crit_8s": "inc_dmg_recent_crit_8s",
     "inc_dmg_recent_trigger": "inc_dmg_recent_trigger",
     "inc_dmg_per_combo_consumed": "inc_dmg_per_combo_consumed",
     "combo_extra_gain_chance": "combo_extra_gain_chance",
@@ -128,6 +144,7 @@ COMMON_OFFENCE_KEYS: dict[str, str] = {
     "pen_fire": "pen_fire",
     "pen_cold": "pen_cold",
     "pen_light": "pen_light",
+    "ignore_enemy_res": "ignore_enemy_res",
     "onslaught_on_flask": "onslaught_on_flask",
     "lucky_hit_dmg_chance": "lucky_hit_dmg_chance",
     "ready_stance_echo_chance": "ready_stance_echo_chance",
@@ -191,6 +208,8 @@ COMMON_CLEAR_KEYS: dict[str, str] = {
     "strike_splash": "strike_splash",
     "opening_blow_dmg": "opening_blow_dmg",
     "mana_on_kill": "mana_on_kill",
+    "mana_on_kill_pct": "mana_on_kill_pct",
+    "inc_proj": "inc_proj",
 }
 
 COMMON_CONDITIONAL_KEYS: dict[str, str] = {
@@ -198,7 +217,20 @@ COMMON_CONDITIONAL_KEYS: dict[str, str] = {
     "inc_phys_while_herald_of_blood": "inc_phys_while_herald_of_blood",
     "evasion_if_hit_enemy_recently": "ev_hit_recently",
     "evasion_if_hit_recently": "ev_been_hit_rec",
+    "evasion_if_not_hit_recently": "ev_not_been_hit_rec",
+    "ev_hit_recently": "ev_hit_recently",
+    "ev_been_hit_rec": "ev_been_hit_rec",
+    "ev_not_been_hit_rec": "ev_not_been_hit_rec",
     "armour_if_melee_hit_recently": "armour_if_melee_hit_recently",
+    "inc_as_while_surrounded": "inc_as_while_surrounded",
+    "evasion_while_surrounded": "evasion_while_surrounded",
+    "armour_while_surrounded": "armour_while_surrounded",
+    "ar_ev_while_surrounded": "ar_ev_while_surrounded",
+    "move_speed_while_surrounded": "move_speed_while_surrounded",
+    "deflect_rating_while_surrounded": "deflect_rating_while_surrounded",
+    "stun_and_ailment_threshold_surrounded": "stun_and_ailment_threshold_surrounded",
+    "opening_blow_crit_multi": "opening_blow_crit_multi",
+    "inc_crit_dmg_power_charge_recent": "inc_crit_dmg_power_charge_recent",
     "evasion_while_moving": "evasion_while_moving",
     "deflect_rating_while_moving": "deflect_rating_while_moving",
     "acc_while_moving": "acc_while_moving",
@@ -232,6 +264,7 @@ COMMON_CONDITIONAL_KEYS: dict[str, str] = {
     "mana_pct_if_blue_supports": "mana_pct_if_blue_supports",
     "move_speed_if_green_supports": "move_speed_if_green_supports",
     "celestial_concoction": "celestial_concoction",
+    "fortified_flask_mom_pct": "fortified_flask_mom_pct",
 }
 
 COMMON_DEFENCE_KEYS: dict[str, str] = {
@@ -242,12 +275,17 @@ COMMON_DEFENCE_KEYS: dict[str, str] = {
     "armour_pct": "armour_pct",
     "armour_pct_per_rage": "armour_pct_per_rage",
     "armour_if_not_hit_recently": "armour_not_been_hit_rec",
+    "armour_not_been_hit_rec": "armour_not_been_hit_rec",
     "evasion_flat": "evasion_flat",
     "evasion_pct": "evasion_pct",
     "evasion_pct_per_10_int": "evasion_pct_per_10_int",
     "evasion_pct_per_rage": "evasion_pct_per_rage",
+    "body_ev_pct": "body_ev_pct",
     "es_flat": "es_flat",
     "es_pct": "es_pct",
+    "helm_es_pct": "helm_es_pct",
+    "spectral_ward": "spectral_ward",
+    "subterfuge_mask": "subterfuge_mask",
     "life_to_es_conv_pct": "life_to_es_conv_pct",
     "ev_to_deflect": "ev_to_deflect",
     "deflect_rating_inc": "deflect_rating_inc",
@@ -290,6 +328,11 @@ COMMON_SUSTAIN_KEYS: dict[str, str] = {
     "mana_regen_pct": "mana_regen_pct",
     "mana_recovery_inc": "mana_recovery_inc",
     "life_regen_flat": "life_regen_flat",
+    "life_regen_pct": "life_regen_pct",
+    "life_regen_pct_while_surrounded": "life_regen_pct_while_surrounded",
+    "inc_life_leeched": "inc_life_leeched",
+    "inc_mana_leeched": "inc_mana_leeched",
+    "mana_leech_speed_pct": "mana_leech_speed_pct",
     "mana_cost_eff": "mana_cost_eff",
     "mark_mana_cost_eff": "mark_mana_cost_eff",
     "cost_efficiency": "cost_efficiency",
@@ -308,6 +351,9 @@ COMMON_SUSTAIN_KEYS: dict[str, str] = {
     "recoup_speed_pct": "recoup_speed_pct",
     "faster_es_recharge_start": "faster_es_recharge_start",
     "flask_life_rec_inc": "flask_life_rec_inc",
+    "flask_mana_rec_inc": "flask_mana_rec_inc",
+    "flask_charges_gained_inc": "flask_charges_gained_inc",
+    "flask_charges_used_red": "flask_charges_used_red",
     "flask_duration_inc": "flask_duration_inc",
     "flask_no_consume_chance": "flask_no_consume_chance",
     "mana_flask_charges_per_s": "mana_flask_charges_per_s",
@@ -318,7 +364,9 @@ COMMON_SUSTAIN_KEYS: dict[str, str] = {
 COMMON_UTILITY_KEYS: dict[str, str] = {
     "move_speed": "move_speed",
     "ms_penalty_red": "ms_penalty_red",
+    "ignore_armour_ms_penalty": "ignore_armour_ms_penalty",
     "inc_aoe": "inc_aoe",
+    "surrounded_aoe_inc": "surrounded_aoe_inc",
     "herald_aoe_inc": "herald_aoe_inc",
     "warcry_aoe_inc": "warcry_aoe_inc",
     "cdr_inc": "cdr_inc",
@@ -335,6 +383,12 @@ COMMON_UTILITY_KEYS: dict[str, str] = {
     "frenzy_extra_gain_chance": "frenzy_extra_gain_chance",
     "thaumaturgical_dynamism": "thaumaturgical_dynamism",
     "extra_skill_slots": "extra_skill_slots",
+    "extra_remnant_chance": "extra_remnant_chance",
+    "remnant_effect_inc": "remnant_effect_inc",
+    "remnant_pickup_range_inc": "remnant_pickup_range_inc",
+    "max_darkness": "max_darkness",
+    "shade_dur_inc": "shade_dur_inc",
+    "shade_limit": "shade_limit",
 }
 
 COMMON_ATTR_KEYS: dict[str, str] = {
@@ -390,6 +444,8 @@ COMMON_DOWNSIDE_RULES: dict[str, tuple[tuple[str, float], ...]] = {
     "reduced_area_of_effect": (("inc_aoe", -1.0),),
     "reduced_skill_effect_duration": (("skill_dur_inc", -1.0),),
     "reduced_spirit_reservation_efficiency_of_skills": (("spirit_res_eff", -1.0),),
+    "reduced_minion_res_eff": (("reduced_minion_res_eff", 1.0),),
+    "totem_spirit_reservation_cost": (("totem_spirit_reservation_cost", 1.0),),
     "reduced_attributes": (("pct_attr", -1.0),),
     "deflect_dr_penalty": (("deflect_prevent_pct", -1.0),),
     "slower_life_leech_pct": (("life_leech_speed_pct", -1.0),),
@@ -398,7 +454,49 @@ COMMON_DOWNSIDE_RULES: dict[str, tuple[tuple[str, float], ...]] = {
     "reduced_energy_shield_recharge_rate": (("es_recharge_rate", -1.0),),
     "reduced_life_regeneration_rate": (("inc_life_regen_rate", -1.0),),
     "less_spirit": (("less_spirit", 1.0),),
-    "reduced_freeze_duration": (("freeze_dur_inc", -1.0),),
+    "reduced_spirit": (("inc_spirit", -1.0),),
+    "no_spirit": (("no_spirit", 1.0),),
+    "no_spirit_from_equipment": (("no_spirit_from_equipment", 1.0),),
+    "less_spirit_res_eff": (("less_spirit_res_eff", 1.0),),
+    "reduced_freeze_duration_on_enemies": (("freeze_dur_inc", -1.0),),
+    "es_no_recharge": (("es_no_recharge", 1.0),),
+    "es_recovery_restricted": (("es_recovery_restricted", 1.0),),
+    "reduced_mana_recovery_rate": (("mana_recovery_inc", -1.0),),
+    "reduced_life_recovery_from_flasks": (("flask_life_rec_inc", -1.0),),
+    "mana_cost_doubled": (("mana_cost_doubled", 1.0),),
+    "more_mana_cost_no_es": (("more_mana_cost_no_es", 1.0),),
+    "str_life_halved": (("str_life_halved", 1.0),),
+    "triple_weapon_attr_req": (("triple_weapon_attr_req", 1.0),),
+    "never_crit": (("never_crit", 1.0),),
+    "no_non_fire_dmg": (("no_non_fire_dmg", 1.0),),
+    "no_damage_over_time": (("no_damage_over_time", 1.0),),
+    "no_rage_effect": (("no_rage_effect", 1.0),),
+    "evade_unlucky": (("evade_unlucky", 1.0),),
+    "leech_only_life_recovery": (("leech_only_life_recovery", 1.0),),
+    "less_life_leech_speed_pct": (("life_leech_speed_pct", -1.0),),
+    "reduced_presence_area_of_effect": (("presence_aoe_inc", -1.0),),
+    "reduced_proj_speed": (("proj_speed_inc", -1.0),),
+    "reduced_accuracy_rating_while_surrounded": (("acc_while_surrounded", -1.0),),
+    "acc_range_penalty_inc": (("acc_range_penalty_inc", 1.0),),
+    "reduced_magnitude_of_chill_you_inflict": (("chill_mag_inc", -1.0),),
+    "reduced_magnitude_of_shock_you_inflict": (("shock_mag_inc", -1.0),),
+    "reduced_mana_regeneration_rate_while_stationary": (("mana_regen_pct_while_stationary", -1.0),),
+    "reduced_sand_disk_aoe": (("sand_disk_aoe_inc", -1.0),),
+    "reduced_sand_disk_travel_distance": (("sand_disk_travel_dist_inc", -1.0),),
+    "mechanic_downside": (("mechanic_downside", 1.0),),
+    "amulet_disabled_for_player": (("amulet_disabled_for_player", 1.0),),
+    "archon_less_effect": (("archon_less_effect", 1.0),),
+    "archon_rec_slower": (("archon_rec_slower", 1.0),),
+    "cannot_use_charms": (("cannot_use_charms", 1.0),),
+    "dodge_roll_no_avoid": (("dodge_roll_no_avoid", 1.0),),
+    "dot_taken_inc_pct_conditional": (("dot_taken_inc_pct_conditional", 1.0),),
+    "enemy_crit_dmg_more_pct": (("enemy_crit_dmg_more_pct", 1.0),),
+    "increased_damage_taken": (("increased_damage_taken", 1.0),),
+    "lose_defiler_on_phys_hit": (("lose_defiler_on_phys_hit", 1.0),),
+    "self_blind_on_blind_hit": (("self_blind_on_blind_hit", 1.0),),
+    "self_ignite_reflect": (("self_ignite_reflect", 1.0),),
+    "short_base_bleed_dur": (("short_base_bleed_dur", 1.0),),
+    "sprint_ms_halved": (("sprint_ms_halved", 1.0),),
 }
 
 COMMON_NAMED_FLAGS: dict[str, str] = {
@@ -406,6 +504,10 @@ COMMON_NAMED_FLAGS: dict[str, str] = {
     "Spectral Ward": "spectral_ward",
     "Unwavering Stance": "unwavering_stance",
 }
+
+
+_EMPTY_MAPPING: Mapping[str, Any] = MappingProxyType({})
+_BUCKET_KEY_MAP_ITEMS: tuple[tuple[str, dict[str, str]], ...] = tuple(COMMON_BUCKET_KEY_MAPS.items())
 
 
 def apply_common_downsides(
@@ -418,20 +520,26 @@ def apply_common_downsides(
     skip_downsides: frozenset[str] = frozenset(),
 ) -> None:
     """Project signed ``ParsedNodeStats.downsides`` entries into ``out`` using shared rules + build renames."""
-    renames = dict(key_renames) if key_renames else {}
-    overrides = rule_overrides or {}
+    if not downsides:
+        return
+    renames = key_renames if isinstance(key_renames, Mapping) else _EMPTY_MAPPING
+    overrides = rule_overrides if rule_overrides is not None else _EMPTY_MAPPING
     for dk, dv in downsides.items():
-        if dk in skip_downsides:
+        if skip_downsides and dk in skip_downsides:
             continue
         if allowed_downsides is not None and dk not in allowed_downsides:
             continue
-        rules = overrides.get(dk, COMMON_DOWNSIDE_RULES.get(dk))
+        rules = overrides.get(dk, COMMON_DOWNSIDE_RULES.get(dk)) if overrides else COMMON_DOWNSIDE_RULES.get(dk)
         if not rules:
             continue
         fv = float(dv)
-        for target_k, sign in rules:
-            dst = renames.get(target_k, target_k)
-            out[dst] = out.get(dst, 0.0) + sign * fv
+        if renames:
+            for target_k, sign in rules:
+                dst = renames.get(target_k, target_k)
+                out[dst] = out.get(dst, 0.0) + sign * fv
+        else:
+            for target_k, sign in rules:
+                out[target_k] = out.get(target_k, 0.0) + sign * fv
 
 
 def project_parsed_node_buckets(
@@ -445,11 +553,15 @@ def project_parsed_node_buckets(
     skip_downsides: frozenset[str] = frozenset(),
 ) -> None:
     """Project all 8 ``ParsedNodeStats`` positive buckets + signed downsides into ``out``."""
-    renames = key_renames or {}
-    b_over = bucket_overrides or {}
-    for bname, base_map in COMMON_BUCKET_KEY_MAPS.items():
+    renames = key_renames if key_renames is not None else _EMPTY_MAPPING
+    b_over = bucket_overrides if bucket_overrides is not None else _EMPTY_MAPPING
+    has_renames = bool(renames)
+    has_over = bool(b_over)
+    for bname, base_map in _BUCKET_KEY_MAP_ITEMS:
         bucket: Mapping[str, float] = getattr(pn, bname)
-        over_map = b_over.get(bname)
+        if not bucket:
+            continue
+        over_map = b_over.get(bname) if has_over else None
         for ck, cv in bucket.items():
             if over_map is not None and ck in over_map:
                 dst = over_map[ck]
@@ -457,17 +569,95 @@ def project_parsed_node_buckets(
                 canon = base_map.get(ck)
                 if canon is None:
                     continue
-                dst = renames.get(canon, canon)
+                dst = renames.get(canon, canon) if has_renames else canon
             if dst:
                 out[dst] = out.get(dst, 0.0) + float(cv)
 
-    apply_common_downsides(
-        pn.downsides,
-        out,
-        key_renames=renames,
-        rule_overrides=downside_rule_overrides,
-        allowed_downsides=allowed_downsides,
-        skip_downsides=skip_downsides,
+    if pn.downsides:
+        apply_common_downsides(
+            pn.downsides,
+            out,
+            key_renames=renames,
+            rule_overrides=downside_rule_overrides,
+            allowed_downsides=allowed_downsides,
+            skip_downsides=skip_downsides,
+        )
+
+
+def _freeze_mapping(m: Mapping[str, str] | None) -> tuple[tuple[str, str], ...]:
+    if not m:
+        return ()
+    return tuple(sorted(m.items()))
+
+
+def _freeze_bucket_overrides(
+    m: Mapping[str, Mapping[str, str]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
+    if not m:
+        return ()
+    return tuple(sorted((b, tuple(sorted(d.items()))) for b, d in m.items()))
+
+
+def _freeze_downside_overrides(
+    m: Mapping[str, tuple[tuple[str, float], ...]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, float], ...]], ...]:
+    if not m:
+        return ()
+    return tuple(sorted(m.items()))
+
+
+@functools.lru_cache(maxsize=64)
+def _projected_tree_deltas_cached(
+    profile: tp.BuildArchetypeProfile,
+    tree_path: Path,
+    key_renames_t: tuple[tuple[str, str], ...],
+    bucket_overrides_t: tuple[tuple[str, tuple[tuple[str, str], ...]], ...],
+    downside_overrides_t: tuple[tuple[str, tuple[tuple[str, float], ...]], ...],
+    allowed_downsides: frozenset[str] | None,
+    skip_downsides: frozenset[str],
+) -> Mapping[str, tuple[tuple[str, float], ...]]:
+    parsed_map = tp.parse_tree_nodes(profile, tree_path)
+    renames = dict(key_renames_t) if key_renames_t else None
+    b_over = {b: dict(items) for b, items in bucket_overrides_t} if bucket_overrides_t else None
+    d_over = dict(downside_overrides_t) if downside_overrides_t else None
+    flat_map: dict[str, tuple[tuple[str, float], ...]] = {}
+    for nid, pn in parsed_map.items():
+        tmp: dict[str, float] = {}
+        project_parsed_node_buckets(
+            pn,
+            tmp,
+            key_renames=renames,
+            bucket_overrides=b_over,
+            downside_rule_overrides=d_over,
+            allowed_downsides=allowed_downsides,
+            skip_downsides=skip_downsides,
+        )
+        if tmp:
+            flat_map[nid] = tuple(tmp.items())
+        else:
+            flat_map[nid] = ()
+    return MappingProxyType(flat_map)
+
+
+def get_projected_tree_deltas(
+    profile: tp.BuildArchetypeProfile,
+    *,
+    tree_path: Path = _P.TREE_JSON,
+    key_renames: Mapping[str, str] | None = None,
+    bucket_overrides: Mapping[str, Mapping[str, str]] | None = None,
+    downside_rule_overrides: Mapping[str, tuple[tuple[str, float], ...]] | None = None,
+    allowed_downsides: frozenset[str] | None = None,
+    skip_downsides: frozenset[str] = frozenset(),
+) -> Mapping[str, tuple[tuple[str, float], ...]]:
+    """Return a cached read-only mapping of ``node_id -> tuple[(stat_key, delta), ...]`` for ``profile``."""
+    return _projected_tree_deltas_cached(
+        profile,
+        tree_path,
+        _freeze_mapping(key_renames),
+        _freeze_bucket_overrides(bucket_overrides),
+        _freeze_downside_overrides(downside_rule_overrides),
+        allowed_downsides,
+        skip_downsides,
     )
 
 
@@ -527,9 +717,10 @@ def aggregate_passive_node_deltas(
     st: dict[str, float] = dict(base_template)
     travel_nodes: list[str] = []
 
-    all_nids = [str(n) for n in alloc_nodes]
-    if anoint_node and str(anoint_node) not in all_nids and str(anoint_node) in nodes:
-        all_nids.append(str(anoint_node))
+    anoint_nid = str(anoint_node) if anoint_node else None
+    all_nids = list(dict.fromkeys(str(n) for n in alloc_nodes))
+    if anoint_nid and anoint_nid not in all_nids and anoint_nid in nodes:
+        all_nids.append(anoint_nid)
 
     nodes_get = nodes.get
     raw_get = raw_nodes.get
@@ -557,15 +748,15 @@ def aggregate_passive_node_deltas(
         for fk in flags:
             st[fk] = 1.0
 
-        if scale_small and is_small_kind and nid != anoint_node:
+        if scale_small and is_small_kind and nid != anoint_nid:
             for k, v in scaled:
-                st[k] += v * small_node_mult
+                st[k] = st.get(k, 0.0) + v * small_node_mult
         else:
             for k, v in scaled:
-                st[k] += v
+                st[k] = st.get(k, 0.0) + v
 
         if unscaled:
             for k, v in unscaled:
-                st[k] += v
+                st[k] = st.get(k, 0.0) + v
 
     return st, travel_nodes

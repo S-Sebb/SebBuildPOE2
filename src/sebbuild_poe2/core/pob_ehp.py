@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -502,6 +503,15 @@ for _, st in ipairs(plan.stages) do
     end
     local activeItemSet = build.itemsTab.itemSets and build.itemsTab.itemSets[itemSetId]
     local useSecondWs = (activeItemSet and activeItemSet.useSecondWeaponSet == true) or false
+    local populatedSlots = {}
+    if build.itemsTab and build.itemsTab.slots then
+        for sname, slot in pairs(build.itemsTab.slots) do
+            local iid = slot and slot.selItemId
+            if iid and iid > 0 and build.itemsTab.items and build.itemsTab.items[iid] and build.itemsTab.items[iid].baseName then
+                populatedSlots[sname] = tostring(build.itemsTab.items[iid].baseName)
+            end
+        end
+    end
 
     results[tier] = {
         totalEHPExact = string.format("%.17g", totalEHP),
@@ -512,6 +522,21 @@ for _, st in ipairs(plan.stages) do
         enemyIsBoss = envCfg.enemyIsBoss,
         ehpUnluckyWorstOf = envCfg.EHPUnluckyWorstOf or 1,
         resistancePenalty = envCfg.resistancePenalty,
+        populatedSlots = populatedSlots,
+        str = tonumber(out.Str) or 0,
+        dex = tonumber(out.Dex) or 0,
+        int = tonumber(out.Int) or 0,
+        reqStr = tonumber(out.ReqStr) or 0,
+        reqDex = tonumber(out.ReqDex) or 0,
+        reqInt = tonumber(out.ReqInt) or 0,
+        fireRes = tonumber(out.FireResist) or 0,
+        coldRes = tonumber(out.ColdResist) or 0,
+        lightRes = tonumber(out.LightningResist) or 0,
+        chaosRes = tonumber(out.ChaosResist) or 0,
+        spirit = tonumber(out.Spirit) or 0,
+        spiritReserved = tonumber(out.SpiritReserved) or 0,
+        life = tonumber(out.Life) or 0,
+        es = tonumber(out.EnergyShield) or 0,
     }
 end
 
@@ -710,15 +735,21 @@ def _parse_and_validate_xml(xml_text: str, *, allow_partial_pack: bool = False) 
         raise ValueError(f"Malformed PoB2 XML: {exc}") from exc
 
     # Reject hyphenated/dotted/namespaced tag or attribute names (xml.lua:27,52 only accepts [%w]).
+    seen_idents: set[str] = set()
     for el in root.iter():
-        if not _XML_IDENT_RE.fullmatch(el.tag):
-            raise ValueError(f"Unsupported XML tag name <{el.tag}> (only [A-Za-z0-9_] identifiers are allowed)")
+        tag = el.tag
+        if tag not in seen_idents:
+            if not _XML_IDENT_RE.fullmatch(tag):
+                raise ValueError(f"Unsupported XML tag name <{tag}> (only [A-Za-z0-9_] identifiers are allowed)")
+            seen_idents.add(tag)
         for attr_name in el.attrib:
-            if not _XML_IDENT_RE.fullmatch(attr_name):
-                raise ValueError(
-                    f"Unsupported XML attribute name {attr_name!r} on <{el.tag}> "
-                    "(only [A-Za-z0-9_] identifiers are allowed)"
-                )
+            if attr_name not in seen_idents:
+                if not _XML_IDENT_RE.fullmatch(attr_name):
+                    raise ValueError(
+                        f"Unsupported XML attribute name {attr_name!r} on <{tag}> "
+                        "(only [A-Za-z0-9_] identifiers are allowed)"
+                    )
+                seen_idents.add(attr_name)
 
     if root.tag != "PathOfBuilding2":
         raise ValueError(f"Unexpected PoB2 XML root tag <{root.tag}>; expected <PathOfBuilding2>")
@@ -862,12 +893,27 @@ def _parse_and_validate_xml(xml_text: str, *, allow_partial_pack: bool = False) 
     # Full 10-stage pack -> Late (9) and Chase (10); partial pack -> any stage titled Late/Chase!
     if allow_partial_pack and stage_count != _EXPECTED_STAGE_COUNT:
         target_stages_list: list[tuple[str, int]] = []
+        matched_tiers: dict[str, list[int]] = {"late": [], "chase": []}
         for idx, sp_el in enumerate(specs, start=1):
-            t_low = (sp_el.attrib.get("title") or "").strip().lower()
-            if "late" in t_low:
+            t_raw = (sp_el.attrib.get("title") or "").strip()
+            t_low = t_raw.lower()
+            is_late = bool(re.search(r"\blate\b", t_low))
+            is_chase = bool(re.search(r"\bchase\b", t_low))
+            if is_late and is_chase:
+                raise ValueError(
+                    f"Partial pack stage {idx} title {t_raw!r} ambiguously matches both late and chase tiers"
+                )
+            if is_late:
+                matched_tiers["late"].append(idx)
                 target_stages_list.append(("late", idx))
-            elif "chase" in t_low:
+            elif is_chase:
+                matched_tiers["chase"].append(idx)
                 target_stages_list.append(("chase", idx))
+        for tier_name, idxs in matched_tiers.items():
+            if len(idxs) > 1:
+                raise ValueError(
+                    f"Partial pack tier {tier_name!r} matched multiple stages {idxs}; expected at most one"
+                )
         target_stages: tuple[tuple[str, int], ...] = tuple(target_stages_list)
     else:
         target_stages = _TARGET_STAGES
@@ -1095,21 +1141,8 @@ def _build_lua_env(pob_src: Path) -> dict[str, str]:
     return env
 
 
-def measure_pob_ehp_detailed(
-    xml_text: str,
-    *,
-    expected_weapon_set: int | None = None,
-    allow_partial_pack: bool = False,
-) -> dict[str, dict[str, Any]]:
-    """Measure unrounded PoB2 v0.26.0 ``TotalEHP`` + resolved ``weaponSet`` per target stage."""
-    plan = _parse_and_validate_xml(xml_text, allow_partial_pack=allow_partial_pack)
-    if not plan.stages:
-        return {}
-    pob_src, luajit_path = _resolve_pob2_runtime()
-    scratch_root = _resolve_scratch_root()
-    env = _build_lua_env(pob_src)
-
-    plan_payload: dict[str, Any] = {
+def _build_plan_payload(plan: _PackPlan, expected_weapon_set: int | None) -> dict[str, Any]:
+    return {
         "expectedMainSocketGroup": plan.expected_main_socket_group,
         "configSetCount": plan.config_set_count,
         "expectedStageCount": plan.expected_stage_count,
@@ -1127,6 +1160,654 @@ def measure_pob_ehp_detailed(
             for st in plan.stages
         ],
     }
+
+
+def _decode_detailed_stages(
+    plan: _PackPlan,
+    stages_raw: Any,
+    expected_weapon_set: int | None,
+) -> dict[str, dict[str, Any]]:
+    if not isinstance(stages_raw, dict):
+        raise Pob2DependencyError("Headless PoB2 runner returned malformed stages payload")
+
+    detailed: dict[str, dict[str, Any]] = {}
+    for st in plan.stages:
+        tier = st.tier
+        entry = stages_raw.get(tier)
+        if not isinstance(entry, dict):
+            raise Pob2DependencyError(f"Headless PoB2 runner output missing stage {tier!r}")
+        raw_exact = entry.get("totalEHPExact")
+        if not isinstance(raw_exact, str):
+            raise Pob2DependencyError(f"Headless PoB2 runner missing totalEHPExact for {tier!r}")
+        try:
+            ehp_val = _parse_strict_float(raw_exact, f"stages.{tier}.totalEHPExact")
+        except ValueError as exc:
+            raise Pob2DependencyError(f"Headless PoB2 runner emitted invalid totalEHPExact for {tier!r}") from exc
+        if not math.isfinite(ehp_val) or ehp_val <= 0.0:
+            raise ValueError(f"PoB2 returned invalid TotalEHP for {tier!r}: {ehp_val!r}")
+        resolved_ws = int(entry.get("weaponSet") or 1)
+        if expected_weapon_set is not None and resolved_ws != int(expected_weapon_set):
+            raise ValueError(
+                f"{tier}: PoB2 resolved weaponSet={resolved_ws} != expected_weapon_set={expected_weapon_set}"
+            )
+        detailed[tier] = {
+            "total_ehp": ehp_val,
+            "weapon_set": resolved_ws,
+            "use_second_weapon_set": bool(entry.get("useSecondWeaponSet", False)),
+            "level": int(entry.get("level") or st.level),
+            "populated_slots": dict(entry.get("populatedSlots") or {}),
+            "str": float(entry.get("str") or 0.0),
+            "dex": float(entry.get("dex") or 0.0),
+            "int": float(entry.get("int") or 0.0),
+            "req_str": float(entry.get("reqStr") or 0.0),
+            "req_dex": float(entry.get("reqDex") or 0.0),
+            "req_int": float(entry.get("reqInt") or 0.0),
+            "fire_res": float(entry.get("fireRes") or 0.0),
+            "cold_res": float(entry.get("coldRes") or 0.0),
+            "light_res": float(entry.get("lightRes") or 0.0),
+            "chaos_res": float(entry.get("chaosRes") or 0.0),
+            "spirit": float(entry.get("spirit") or 0.0),
+            "spirit_reserved": float(entry.get("spiritReserved") or 0.0),
+            "life": float(entry.get("life") or 0.0),
+            "es": float(entry.get("es") or 0.0),
+        }
+
+    return detailed
+
+
+_LUA_BATCH_RUNNER = r"""
+local manifestPath = arg[1]
+local outPath = arg[2]
+
+if not manifestPath or not outPath then
+    io.stderr:write("Usage: luajit batch_runner.lua <manifest_json> <out_json>\n")
+    os.exit(1)
+end
+
+dofile("HeadlessWrapper.lua")
+
+local origConPrintf = ConPrintf
+function ConPrintf(fmt, ...)
+    if type(fmt) == "string" and fmt:match("^minionTypes:") then
+        return
+    end
+    return origConPrintf(fmt, ...)
+end
+
+local dkjson = require("dkjson")
+local xml = require("xml")
+
+local function readFile(path)
+    local f, err = io.open(path, "rb")
+    if not f then
+        error("Failed to open " .. tostring(path) .. ": " .. tostring(err))
+    end
+    local data = f:read("*a")
+    f:close()
+    return data
+end
+
+local function writeJson(path, obj)
+    local f, err = io.open(path, "wb")
+    if not f then
+        error("Failed to write " .. tostring(path) .. ": " .. tostring(err))
+    end
+    f:write(dkjson.encode(obj))
+    f:close()
+end
+
+local function isFinitePositive(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge and v > 0
+end
+
+local function normalizeQuestValue(s)
+    return tostring(s):gsub("[\r\n\t]", "")
+end
+
+local function isPermittedDefaultOverride(k, v)
+    if k == "EHPUnluckyWorstOf" and v == 1 then return true end
+    if k == "enemyIsBoss" and v == "Pinnacle" then return true end
+    if k == "resistancePenalty" and v == -60 then return true end
+    if k == "enemyDamageType" and v == "Average" then return true end
+    if k == "presetBossSkills" and v == "None" then return true end
+    return false
+end
+
+local function evalOne(xmlText, plan)
+    local function failValidation(msg)
+        error({ kind = "validation", message = tostring(msg) }, 0)
+    end
+
+    if type(plan) ~= "table" or type(plan.stages) ~= "table" then
+        error("Invalid evaluation plan JSON")
+    end
+
+    local parsedXml, xmlErr = xml.ParseXML(xmlText)
+    if not parsedXml or xmlErr then
+        failValidation("PoB2 xml.ParseXML failed: " .. tostring(xmlErr))
+    end
+    if type(parsedXml[1]) ~= "table" or parsedXml[1].elem ~= "PathOfBuilding2" then
+        failValidation("PoB2 xml.ParseXML root is not PathOfBuilding2")
+    end
+
+    local allowedSections = {
+        Build = true, Tree = true, Items = true, Skills = true, Config = true,
+        Notes = true, Party = true, Calcs = true, TreeView = true, Import = true,
+    }
+    local sectionCounts = {}
+    for _, sec in ipairs(parsedXml[1]) do
+        if type(sec) == "table" then
+            if not allowedSections[sec.elem] then
+                failValidation("PoB2 xml.ParseXML saw disallowed top-level section <" .. tostring(sec.elem) .. ">")
+            end
+            sectionCounts[sec.elem] = (sectionCounts[sec.elem] or 0) + 1
+            if sec.elem == "Config" then
+                local hasCfgSet, hasNonCfgSet = false, false
+                for _, ch in ipairs(sec) do
+                    if type(ch) == "table" then
+                        if ch.elem == "ConfigSet" then
+                            hasCfgSet = true
+                        else
+                            hasNonCfgSet = true
+                        end
+                    end
+                end
+                if hasCfgSet and hasNonCfgSet then
+                    failValidation("PoB2 xml.ParseXML saw mixed <ConfigSet> and sibling nodes in <Config>")
+                end
+            end
+        end
+    end
+    for _, req in ipairs({ "Build", "Tree", "Items", "Skills" }) do
+        if sectionCounts[req] ~= 1 then
+            failValidation("PoB2 xml.ParseXML expected exactly 1 <" .. req .. ">, got " .. tostring(sectionCounts[req] or 0))
+        end
+    end
+    for _, opt in ipairs({ "Config", "Party", "Calcs" }) do
+        if (sectionCounts[opt] or 0) > 1 then
+            failValidation("PoB2 xml.ParseXML saw duplicate <" .. opt .. "> sections (" .. tostring(sectionCounts[opt]) .. ")")
+        end
+    end
+
+    __mainObject__.promptMsg = nil
+    newBuild()
+    local baselineConfigInputs = copyTable(build.configTab.input or {}, true)
+    local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)
+    local baselineControlPlaceholders = {}
+    for var, ctrl in pairs(build.configTab.varControls or {}) do
+        if ctrl._className == "EditControl" or ctrl._className == "ResizableEditControl" then
+            baselineControlPlaceholders[var] = ctrl.placeholder
+        end
+    end
+
+    loadBuildFromXML(xmlText, "PobEhpValidation")
+
+    if __mainObject__.promptMsg then
+        failValidation("PoB2 failed to load XML: " .. tostring(__mainObject__.promptMsg))
+    end
+    if not __mainObject__.main or __mainObject__.main.mode ~= "BUILD" then
+        failValidation("PoB2 did not enter BUILD mode (mode=" .. tostring(__mainObject__.main and __mainObject__.main.mode) .. ")")
+    end
+    if not build or not build.targetVersion then
+        failValidation("PoB2 build failed to initialize targetVersion")
+    end
+
+    local expectedStageCount = tonumber(plan.expectedStageCount) or 10
+    if #build.treeTab.specList ~= expectedStageCount then
+        failValidation("Expected " .. tostring(expectedStageCount) .. " passive specs in PoB2, got " .. tostring(#build.treeTab.specList))
+    end
+    if #build.itemsTab.itemSetOrderList ~= expectedStageCount then
+        failValidation("Expected " .. tostring(expectedStageCount) .. " item sets in PoB2, got " .. tostring(#build.itemsTab.itemSetOrderList))
+    end
+    if #build.skillsTab.skillSetOrderList ~= expectedStageCount then
+        failValidation("Expected " .. tostring(expectedStageCount) .. " skill sets in PoB2, got " .. tostring(#build.skillsTab.skillSetOrderList))
+    end
+    local expectedCfgCount = tonumber(plan.configSetCount)
+    if expectedCfgCount and #build.configTab.configSetOrderList ~= expectedCfgCount then
+        failValidation(
+            "Expected " .. tostring(expectedCfgCount) .. " config sets in PoB2, got "
+            .. tostring(#build.configTab.configSetOrderList)
+        )
+    end
+
+    local expectedMainGroup = tonumber(plan.expectedMainSocketGroup)
+    if build.mainSocketGroup ~= expectedMainGroup then
+        failValidation(
+            "Exported mainSocketGroup=" .. tostring(expectedMainGroup)
+            .. " was altered by PoB2 on load to " .. tostring(build.mainSocketGroup)
+        )
+    end
+
+    if build.partyTab and build.partyTab.controls then
+        local partyFields = {
+            "editPartyMemberStats",
+            "editAuras",
+            "editCurses",
+            "editWarcries",
+            "editLinks",
+            "enemyCond",
+            "enemyMods",
+        }
+        for _, field in ipairs(partyFields) do
+            local ctrl = build.partyTab.controls[field]
+            if ctrl and type(ctrl.buf) == "string" and ctrl.buf:match("%S") then
+                failValidation("Non-empty PartyTab " .. field .. " is forbidden (no config inflation)")
+            end
+        end
+    end
+
+    local function resetAllConfigPlaceholders()
+        for _, cfgId in ipairs(build.configTab.configSetOrderList or {}) do
+            local cfgSet = build.configTab.configSets and build.configTab.configSets[cfgId]
+            if cfgSet and type(cfgSet.placeholder) == "table" then
+                for k in pairs(cfgSet.placeholder) do
+                    cfgSet.placeholder[k] = nil
+                end
+                for k, v in pairs(baselinePlaceholders) do
+                    cfgSet.placeholder[k] = v
+                end
+            end
+        end
+        for var, ctrl in pairs(build.configTab.varControls or {}) do
+            if ctrl._className == "EditControl" or ctrl._className == "ResizableEditControl" then
+                ctrl.placeholder = baselineControlPlaceholders[var]
+            end
+        end
+        build.configTab:UpdateControls()
+        build.configTab:BuildModList()
+    end
+
+    resetAllConfigPlaceholders()
+
+    local function validateActiveConfig(tier, stageQuestInputs)
+        local cfgInput = build.configTab.input or {}
+        local activeCfgSet = build.configTab.configSets and build.configTab.configSets[build.configTab.activeConfigSetId]
+
+        local allowedQuestSet = {}
+        if type(stageQuestInputs) == "table" then
+            for _, qname in ipairs(stageQuestInputs) do
+                local ctrl = build.configTab.varControls and build.configTab.varControls[qname]
+                if ctrl == nil then
+                    failValidation(tier .. ": unknown PoB2 quest config input: " .. tostring(qname))
+                end
+                allowedQuestSet[qname] = true
+                local qval = cfgInput[qname]
+                if qval ~= nil then
+                    if type(ctrl.list) == "table" then
+                        local normVal = normalizeQuestValue(qval)
+                        local matched = false
+                        for _, entry in ipairs(ctrl.list) do
+                            if type(entry) == "table" and entry.val ~= nil and normalizeQuestValue(entry.val) == normVal then
+                                matched = true
+                                break
+                            end
+                        end
+                        if not matched then
+                            failValidation(
+                                tier .. ": disallowed quest reward value for " .. tostring(qname)
+                                .. ": " .. tostring(qval)
+                            )
+                        end
+                    elseif type(qval) ~= "boolean" then
+                        failValidation(
+                            tier .. ": quest checkbox " .. tostring(qname) .. " must be boolean, got " .. tostring(qval)
+                        )
+                    end
+                end
+            end
+        end
+
+        for k, v in pairs(cfgInput) do
+            if v ~= baselineConfigInputs[k] and not allowedQuestSet[k] and not isPermittedDefaultOverride(k, v) then
+                failValidation(tier .. ": non-default PoB2 config input " .. tostring(k) .. "=" .. tostring(v))
+            end
+        end
+
+        if cfgInput.EHPUnluckyWorstOf ~= nil and cfgInput.EHPUnluckyWorstOf ~= 1 then
+            failValidation(tier .. ": non-default EHPUnluckyWorstOf=" .. tostring(cfgInput.EHPUnluckyWorstOf) .. " (expected Average / 1)")
+        end
+        if cfgInput.enemyIsBoss ~= "Pinnacle" then
+            failValidation(tier .. ": non-default enemyIsBoss=" .. tostring(cfgInput.enemyIsBoss) .. " (expected Pinnacle)")
+        end
+        if cfgInput.resistancePenalty ~= -60 then
+            failValidation(tier .. ": non-endgame resistancePenalty=" .. tostring(cfgInput.resistancePenalty) .. " (expected -60)")
+        end
+        if cfgInput.enemyDamageType ~= nil and cfgInput.enemyDamageType ~= "Average" then
+            failValidation(tier .. ": non-default enemyDamageType=" .. tostring(cfgInput.enemyDamageType) .. " (expected Average)")
+        end
+        if cfgInput.presetBossSkills ~= nil and cfgInput.presetBossSkills ~= "None" then
+            failValidation(tier .. ": non-default presetBossSkills=" .. tostring(cfgInput.presetBossSkills) .. " (expected None)")
+        end
+        if cfgInput.enemyLevel ~= nil then
+            failValidation(tier .. ": overridden enemyLevel=" .. tostring(cfgInput.enemyLevel))
+        end
+        if cfgInput.customMods ~= nil and tostring(cfgInput.customMods):match("%S") then
+            failValidation(tier .. ": non-empty customMods config inflation is forbidden")
+        end
+        if activeCfgSet and type(activeCfgSet.customModsList) == "table" then
+            for _, blk in ipairs(activeCfgSet.customModsList) do
+                if type(blk) == "table" and blk.enabled ~= false and type(blk.text) == "string" and blk.text:match("%S") then
+                    failValidation(tier .. ": enabled CustomModifierBlock is forbidden")
+                end
+            end
+        end
+    end
+
+    local results = {}
+
+    for _, st in ipairs(plan.stages) do
+        local tier = st.tier
+        local specIdx = tonumber(st.specIndex)
+        local itemSetId = tonumber(st.itemSetId)
+        local skillSetId = tonumber(st.skillSetId)
+        local configSetId = tonumber(st.configSetId)
+        local stageLv = tonumber(st.level)
+
+        local specObj = build.treeTab.specList[specIdx]
+        if not specObj then
+            failValidation(tier .. ": missing spec index " .. tostring(specIdx))
+        end
+        if build.itemsTab.itemSetOrderList[specIdx] ~= itemSetId then
+            failValidation(
+                tier .. ": itemSet order mismatch at stage " .. tostring(specIdx)
+                .. " (got " .. tostring(build.itemsTab.itemSetOrderList[specIdx]) .. ", expected " .. tostring(itemSetId) .. ")"
+            )
+        end
+        if build.skillsTab.skillSetOrderList[specIdx] ~= skillSetId then
+            failValidation(
+                tier .. ": skillSet order mismatch at stage " .. tostring(specIdx)
+                .. " (got " .. tostring(build.skillsTab.skillSetOrderList[specIdx]) .. ", expected " .. tostring(skillSetId) .. ")"
+            )
+        end
+        if not build.itemsTab.itemSets[itemSetId] then
+            failValidation(tier .. ": missing itemSet id " .. tostring(itemSetId))
+        end
+        if not build.skillsTab.skillSets[skillSetId] then
+            failValidation(tier .. ": missing skillSet id " .. tostring(skillSetId))
+        end
+        if not build.configTab.configSets[configSetId] then
+            failValidation(tier .. ": missing configSet id " .. tostring(configSetId))
+        end
+
+        if #build.configTab.configSetOrderList > 1 then
+            local loadout = build:GetLoadoutByName(specObj.title or "Default")
+            if not loadout or loadout.configSetId ~= configSetId then
+                failValidation(
+                    tier .. ": PoB2 GetLoadoutByName(" .. tostring(specObj.title) .. ") configSetId="
+                    .. tostring(loadout and loadout.configSetId) .. " ~= expected " .. tostring(configSetId)
+                )
+            end
+        end
+
+        build.treeTab:SetActiveSpec(specIdx, true)
+        build.itemsTab:SetActiveItemSet(itemSetId, true)
+        build.skillsTab:SetActiveSkillSet(skillSetId, true)
+        if build.configTab.activeConfigSetId ~= configSetId then
+            build.configTab:SetActiveConfigSet(configSetId, false, true)
+        end
+
+        build.characterLevel = stageLv
+        build.characterLevelAutoMode = false
+        if build.controls and build.controls.characterLevel then
+            build.controls.characterLevel:SetText(tostring(stageLv))
+        end
+        build.mainSocketGroup = expectedMainGroup
+
+        validateActiveConfig(tier, st.questInputs)
+
+        build.configTab:BuildModList()
+        build.buildFlag = true
+        runCallback("OnFrame")
+
+        if build.treeTab.activeSpec ~= specIdx then
+            failValidation(tier .. ": activeSpec mismatch (" .. tostring(build.treeTab.activeSpec) .. " ~= " .. tostring(specIdx) .. ")")
+        end
+        if build.itemsTab.activeItemSetId ~= itemSetId then
+            failValidation(tier .. ": activeItemSetId mismatch (" .. tostring(build.itemsTab.activeItemSetId) .. " ~= " .. tostring(itemSetId) .. ")")
+        end
+        if build.skillsTab.activeSkillSetId ~= skillSetId then
+            failValidation(tier .. ": activeSkillSetId mismatch (" .. tostring(build.skillsTab.activeSkillSetId) .. " ~= " .. tostring(skillSetId) .. ")")
+        end
+        if build.configTab.activeConfigSetId ~= configSetId then
+            failValidation(tier .. ": activeConfigSetId mismatch (" .. tostring(build.configTab.activeConfigSetId) .. " ~= " .. tostring(configSetId) .. ")")
+        end
+        if build.characterLevel ~= stageLv then
+            failValidation(tier .. ": characterLevel mismatch (" .. tostring(build.characterLevel) .. " ~= " .. tostring(stageLv) .. ")")
+        end
+
+        local env = build.calcsTab and build.calcsTab.mainEnv
+        local out = build.calcsTab and build.calcsTab.mainOutput
+        if not env or not out then
+            failValidation(tier .. ": PoB2 mainEnv/mainOutput missing after OnFrame")
+        end
+
+        if build.mainSocketGroup ~= expectedMainGroup or env.mainSocketGroup ~= expectedMainGroup then
+            failValidation(
+                tier .. ": mainSocketGroup mismatch (build=" .. tostring(build.mainSocketGroup)
+                .. ", env=" .. tostring(env.mainSocketGroup) .. ", expected=" .. tostring(expectedMainGroup) .. ")"
+            )
+        end
+
+        local sg = build.skillsTab.socketGroupList and build.skillsTab.socketGroupList[expectedMainGroup]
+        if not sg or sg.enabled == false then
+            failValidation(tier .. ": exported mainSocketGroup=" .. tostring(expectedMainGroup) .. " is missing or disabled")
+        end
+        local mainSkill = env.player and env.player.mainSkill
+        if not mainSkill or mainSkill.socketGroup ~= sg then
+            failValidation(tier .. ": exported mainSocketGroup=" .. tostring(expectedMainGroup) .. " did not resolve to an active main skill")
+        end
+
+        local envCfg = env.configInput or {}
+        if envCfg.EHPUnluckyWorstOf ~= nil and envCfg.EHPUnluckyWorstOf ~= 1 then
+            failValidation(tier .. ": runtime env EHPUnluckyWorstOf=" .. tostring(envCfg.EHPUnluckyWorstOf))
+        end
+        if envCfg.enemyIsBoss ~= "Pinnacle" then
+            failValidation(tier .. ": runtime env enemyIsBoss=" .. tostring(envCfg.enemyIsBoss))
+        end
+        if envCfg.resistancePenalty ~= -60 then
+            failValidation(tier .. ": runtime env resistancePenalty=" .. tostring(envCfg.resistancePenalty))
+        end
+        if envCfg.enemyLevel ~= nil then
+            failValidation(tier .. ": runtime env enemyLevel=" .. tostring(envCfg.enemyLevel))
+        end
+
+        local totalEHP = out.TotalEHP
+        if not isFinitePositive(totalEHP) then
+            failValidation(tier .. ": PoB2 returned invalid/nonfinite TotalEHP=" .. tostring(totalEHP))
+        end
+
+        local resolvedWs = tonumber(env.weaponSet) or 1
+        local expectedWs = tonumber(plan.expectedWeaponSet)
+        if expectedWs and resolvedWs ~= expectedWs then
+            failValidation(
+                tier .. ": PoB2 resolved weaponSet=" .. tostring(resolvedWs)
+                .. " ~= expectedWeaponSet=" .. tostring(expectedWs)
+            )
+        end
+        local activeItemSet = build.itemsTab.itemSets and build.itemsTab.itemSets[itemSetId]
+        local useSecondWs = (activeItemSet and activeItemSet.useSecondWeaponSet == true) or false
+        local populatedSlots = {}
+        if build.itemsTab and build.itemsTab.slots then
+            for sname, slot in pairs(build.itemsTab.slots) do
+                local iid = slot and slot.selItemId
+                if iid and iid > 0 and build.itemsTab.items and build.itemsTab.items[iid] and build.itemsTab.items[iid].baseName then
+                    populatedSlots[sname] = tostring(build.itemsTab.items[iid].baseName)
+                end
+            end
+        end
+
+        results[tier] = {
+            totalEHPExact = string.format("%.17g", totalEHP),
+            level = build.characterLevel,
+            mainSocketGroup = env.mainSocketGroup,
+            weaponSet = resolvedWs,
+            useSecondWeaponSet = useSecondWs,
+            enemyIsBoss = envCfg.enemyIsBoss,
+            ehpUnluckyWorstOf = envCfg.EHPUnluckyWorstOf or 1,
+            resistancePenalty = envCfg.resistancePenalty,
+            populatedSlots = populatedSlots,
+            str = tonumber(out.Str) or 0,
+            dex = tonumber(out.Dex) or 0,
+            int = tonumber(out.Int) or 0,
+            reqStr = tonumber(out.ReqStr) or 0,
+            reqDex = tonumber(out.ReqDex) or 0,
+            reqInt = tonumber(out.ReqInt) or 0,
+            fireRes = tonumber(out.FireResist) or 0,
+            coldRes = tonumber(out.ColdResist) or 0,
+            lightRes = tonumber(out.LightningResist) or 0,
+            chaosRes = tonumber(out.ChaosResist) or 0,
+            spirit = tonumber(out.Spirit) or 0,
+            spiritReserved = tonumber(out.SpiritReserved) or 0,
+            life = tonumber(out.Life) or 0,
+            es = tonumber(out.EnergyShield) or 0,
+        }
+    end
+
+    return results
+end
+
+local manifest = dkjson.decode(readFile(manifestPath))
+if type(manifest) ~= "table" then
+    error("Invalid batch manifest JSON")
+end
+
+local batchResults = {}
+for idx, item in ipairs(manifest) do
+    local xmlText = readFile(item.xmlPath)
+    local plan = dkjson.decode(readFile(item.specPath))
+    local ok, res = pcall(evalOne, xmlText, plan)
+    if ok then
+        batchResults[idx] = { ok = true, stages = res }
+    elseif type(res) == "table" and res.kind == "validation" then
+        batchResults[idx] = { ok = false, kind = "validation", error = res.message }
+    else
+        batchResults[idx] = { ok = false, kind = "runtime", error = tostring(res) }
+    end
+end
+
+writeJson(outPath, { ok = true, results = batchResults })
+"""
+
+
+def measure_pob_ehp_batch(
+    items: Sequence[tuple[str, int | None, bool]],
+) -> list[dict[str, dict[str, Any]]]:
+    """Measure multiple XML packs in a single persistent LuaJIT process.
+
+    Each element of ``items`` is ``(xml_text, expected_weapon_set, allow_partial_pack)``.
+    Loads ``HeadlessWrapper.lua`` once and isolates every pack with ``newBuild()`` and
+    ``resetAllConfigPlaceholders()``, matching ``measure_pob_ehp_detailed`` bit-for-bit.
+    """
+    if not items:
+        return []
+
+    plans: list[_PackPlan | None] = []
+    non_empty_indices: list[int] = []
+    for idx, (xml_text, _expected_ws, allow_partial) in enumerate(items):
+        plan = _parse_and_validate_xml(xml_text, allow_partial_pack=allow_partial)
+        plans.append(plan)
+        if plan.stages:
+            non_empty_indices.append(idx)
+
+    outputs: list[dict[str, dict[str, Any]]] = [{} for _ in items]
+    if not non_empty_indices:
+        return outputs
+
+    pob_src, luajit_path = _resolve_pob2_runtime()
+    scratch_root = _resolve_scratch_root()
+    env = _build_lua_env(pob_src)
+
+    with tempfile.TemporaryDirectory(prefix="pob-ehp-batch-", dir=str(scratch_root)) as run_dir_str:
+        run_dir = Path(run_dir_str)
+        manifest: list[dict[str, str]] = []
+        for pos, idx in enumerate(non_empty_indices):
+            xml_text, expected_ws, _allow_partial = items[idx]
+            plan = plans[idx]
+            assert plan is not None
+            xml_path = run_dir / f"build_{pos}.xml"
+            spec_path = run_dir / f"plan_{pos}.json"
+            xml_path.write_text(xml_text, encoding="utf-8")
+            spec_path.write_text(json.dumps(_build_plan_payload(plan, expected_ws)), encoding="utf-8")
+            manifest.append({"xmlPath": str(xml_path), "specPath": str(spec_path)})
+
+        manifest_path = run_dir / "manifest.json"
+        runner_path = run_dir / "batch_runner.lua"
+        out_path = run_dir / "result.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        runner_path.write_text(_LUA_BATCH_RUNNER, encoding="utf-8")
+
+        try:
+            proc = subprocess.run(
+                [str(luajit_path), str(runner_path), str(manifest_path), str(out_path)],
+                cwd=str(pob_src),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=_SUBPROCESS_TIMEOUT_SECONDS * max(1, len(non_empty_indices)),
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise Pob2DependencyError(
+                f"Headless PoB2 batch EHP evaluation timed out for {len(non_empty_indices)} packs"
+            ) from exc
+        except OSError as exc:
+            raise Pob2DependencyError(f"Failed to launch luajit ({luajit_path}): {exc}") from exc
+
+        payload: dict[str, Any] | None = None
+        if out_path.is_file():
+            try:
+                decoded = json.loads(out_path.read_text(encoding="utf-8"))
+                if isinstance(decoded, dict):
+                    payload = decoded
+            except json.JSONDecodeError:
+                payload = None
+
+        if proc.returncode != 0 or payload is None or payload.get("ok") is not True:
+            stderr_tail = (proc.stderr or "")[-2000:].strip()
+            stdout_tail = (proc.stdout or "")[-2000:].strip()
+            hint = ""
+            if "lua-utf8" in stderr_tail or "lua-utf8" in stdout_tail:
+                hint = " (check LUA_CPATH for lua-utf8.so)"
+            raise Pob2DependencyError(
+                f"Headless PoB2 batch evaluation failed (rc={proc.returncode}){hint}.\n"
+                f"STDERR: {stderr_tail}\nSTDOUT: {stdout_tail}"
+            )
+
+        raw_results = payload.get("results")
+        if not isinstance(raw_results, list) or len(raw_results) != len(non_empty_indices):
+            raise Pob2DependencyError("Headless PoB2 batch runner returned malformed results list")
+
+        for pos, idx in enumerate(non_empty_indices):
+            entry = raw_results[pos]
+            if not isinstance(entry, dict):
+                raise Pob2DependencyError(f"Headless PoB2 batch runner malformed entry at index {idx}")
+            if entry.get("ok") is not True:
+                if entry.get("kind") == "validation":
+                    raise ValueError(f"PoB2 validation rejected build XML: {entry.get('error', 'unknown error')}")
+                raise Pob2DependencyError(f"Headless PoB2 batch item {idx} failed: {entry.get('error', 'unknown')}")
+            plan = plans[idx]
+            assert plan is not None
+            _, expected_ws, _ = items[idx]
+            outputs[idx] = _decode_detailed_stages(plan, entry.get("stages"), expected_ws)
+
+    return outputs
+
+
+def measure_pob_ehp_detailed(
+    xml_text: str,
+    *,
+    expected_weapon_set: int | None = None,
+    allow_partial_pack: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """Measure unrounded PoB2 v0.26.0 ``TotalEHP`` + resolved ``weaponSet`` per target stage."""
+    plan = _parse_and_validate_xml(xml_text, allow_partial_pack=allow_partial_pack)
+    if not plan.stages:
+        return {}
+    pob_src, luajit_path = _resolve_pob2_runtime()
+    scratch_root = _resolve_scratch_root()
+    env = _build_lua_env(pob_src)
+
+    plan_payload = _build_plan_payload(plan, expected_weapon_set)
 
     with tempfile.TemporaryDirectory(prefix="pob-ehp-", dir=str(scratch_root)) as run_dir_str:
         run_dir = Path(run_dir_str)
@@ -1181,38 +1862,7 @@ def measure_pob_ehp_detailed(
                 f"STDERR: {stderr_tail}\nSTDOUT: {stdout_tail}"
             )
 
-        stages_raw = payload.get("stages")
-        if not isinstance(stages_raw, dict):
-            raise Pob2DependencyError("Headless PoB2 runner returned malformed stages payload")
-
-        detailed: dict[str, dict[str, Any]] = {}
-        for st in plan.stages:
-            tier = st.tier
-            entry = stages_raw.get(tier)
-            if not isinstance(entry, dict):
-                raise Pob2DependencyError(f"Headless PoB2 runner output missing stage {tier!r}")
-            raw_exact = entry.get("totalEHPExact")
-            if not isinstance(raw_exact, str):
-                raise Pob2DependencyError(f"Headless PoB2 runner missing totalEHPExact for {tier!r}")
-            try:
-                ehp_val = _parse_strict_float(raw_exact, f"stages.{tier}.totalEHPExact")
-            except ValueError as exc:
-                raise Pob2DependencyError(f"Headless PoB2 runner emitted invalid totalEHPExact for {tier!r}") from exc
-            if not math.isfinite(ehp_val) or ehp_val <= 0.0:
-                raise ValueError(f"PoB2 returned invalid TotalEHP for {tier!r}: {ehp_val!r}")
-            resolved_ws = int(entry.get("weaponSet") or 1)
-            if expected_weapon_set is not None and resolved_ws != int(expected_weapon_set):
-                raise ValueError(
-                    f"{tier}: PoB2 resolved weaponSet={resolved_ws} != expected_weapon_set={expected_weapon_set}"
-                )
-            detailed[tier] = {
-                "total_ehp": ehp_val,
-                "weapon_set": resolved_ws,
-                "use_second_weapon_set": bool(entry.get("useSecondWeaponSet", False)),
-                "level": int(entry.get("level") or st.level),
-            }
-
-        return detailed
+        return _decode_detailed_stages(plan, payload.get("stages"), expected_weapon_set)
 
 
 def measure_pob_ehp(

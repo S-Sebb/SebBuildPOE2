@@ -1,0 +1,3228 @@
+[
+  {
+    "Name": "of the Pupil",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(5—8) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Student",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(9—12) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Prodigy",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(13—16) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Augur",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(17—20) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Philosopher",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(21—24) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Sage",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(25—27) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Savant",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(28—30) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Virtuoso",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Intelligence"
+    ],
+    "DropChance": "1",
+    "str": "+(31—33) to Intelligence",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "helmet",
+      "int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "dagger",
+      "warstaff",
+      "flail",
+      "wand",
+      "staff",
+      "sceptre",
+      "trap",
+      "talisman",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Whelpling",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(6—10)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Salamander",
+    "Level": "12",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(11—15)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Drake",
+    "Level": "24",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(16—20)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Kiln",
+    "Level": "36",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(21—25)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Furnace",
+    "Level": "48",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(26—30)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Volcano",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(31—35)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Magma",
+    "Level": "71",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(36—40)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Tzteosh",
+    "Level": "82",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "FireResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(41—45)% to Fire Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "fire_resistance",
+      "elemental",
+      "fire",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Seal",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(6—10)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Penguin",
+    "Level": "14",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(11—15)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Narwhal",
+    "Level": "26",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(16—20)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Yeti",
+    "Level": "38",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(21—25)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Walrus",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(26—30)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Polar Bear",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(31—35)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Ice",
+    "Level": "71",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(36—40)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Haast",
+    "Level": "82",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ColdResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(41—45)% to Cold Resistance",
+    "fossil_no": [
+      "cold_resistance",
+      "elemental_resistance",
+      "elemental",
+      "cold",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Cloud",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(6—10)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Squall",
+    "Level": "13",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(11—15)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Storm",
+    "Level": "25",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(16—20)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Thunderhead",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(21—25)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Tempest",
+    "Level": "49",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(26—30)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Maelstrom",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(31—35)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lightning",
+    "Level": "71",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(36—40)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ephij",
+    "Level": "82",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LightningResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(41—45)% to Lightning Resistance",
+    "fossil_no": [
+      "elemental_resistance",
+      "lightning_resistance",
+      "elemental",
+      "lightning",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lost",
+    "Level": "16",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(4—7)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Banishment",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(8—11)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Eviction",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(12—15)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Expulsion",
+    "Level": "56",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(16—19)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Exile",
+    "Level": "68",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(20—23)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Bameth",
+    "Level": "81",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChaosResistance"
+    ],
+    "DropChance": "1",
+    "str": "+(24—27)% to Chaos Resistance",
+    "fossil_no": [
+      "chaos_resistance",
+      "chaos",
+      "resistance"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "armour",
+      "ring",
+      "amulet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Hale",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(10—19) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Healthy",
+    "Level": "6",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(20—29) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Sanguine",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(30—39) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Stalwart",
+    "Level": "24",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(40—59) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Stout",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(60—79) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Robust",
+    "Level": "38",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(80—99) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Rotund",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(100—119) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Virile",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(120—139) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "Athlete's",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(140—159) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "belt",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Fecund",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(160—179) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "helmet",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Vigorous",
+    "Level": "70",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(180—199) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "shield",
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Rapturous",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(200—224) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Prime",
+    "Level": "80",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedLife"
+    ],
+    "DropChance": "1",
+    "str": "+(225—250) to maximum Life",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Shining",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(10—17) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glimmering",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(18—24) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glittering",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(25—30) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glowing",
+    "Level": "25",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(31—35) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Radiating",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(36—41) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Pulsing",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(42—47) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Blazing",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(48—60) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Dazzling",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(61—73) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "boots",
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Scintillating",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(74—80) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Incandescent",
+    "Level": "70",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(81—90) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Resplendent",
+    "Level": "79",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShield"
+    ],
+    "DropChance": "1",
+    "str": "+(91—96) to maximum Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "focus",
+      "shield",
+      "helmet",
+      "gloves",
+      "boots",
+      "int_armour",
+      "str_dex_int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Protective",
+    "Level": "2",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(15—26)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Strong-Willed",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(27—42)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Resolute",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(43—55)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Fearless",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(56—67)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Dauntless",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(68—79)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Indomitable",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(80—91)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Unassailable",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(92—100)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Unfaltering",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalEnergyShieldPercent"
+    ],
+    "DropChance": "1",
+    "str": "(101—110)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "str_armour",
+      "str_dex_armour",
+      "str_int_armour",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_int_armour",
+      "body_armour",
+      "shield",
+      "default"
+    ]
+  },
+  {
+    "Name": "Monk's",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(6—13)% increased Energy Shield<br>+(7—10) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Prior's",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(14—20)% increased Energy Shield<br>+(11—19) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Abbot's",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(21—26)% increased Energy Shield<br>+(20—25) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Bishop's",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(27—32)% increased Energy Shield<br>+(26—32) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Exarch's",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(33—38)% increased Energy Shield<br>+(33—41) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Pope's",
+    "Level": "78",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndLife"
+    ],
+    "DropChance": "1",
+    "str": "(39—42)% increased Energy Shield<br>+(42—49) to maximum Life",
+    "fossil_no": [
+      "defences",
+      "resource",
+      "life",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Deacon's",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(4—7) to maximum Energy Shield<br>(6—13)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Cardinal's",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(8—13) to maximum Energy Shield<br>(14—20)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Priest's",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(14—16) to maximum Energy Shield<br>(21—26)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "High Priest's",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(17—20) to maximum Energy Shield<br>(27—32)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Archon's",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(21—25) to maximum Energy Shield<br>(33—38)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Divine",
+    "Level": "78",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LocalIncreasedEnergyShieldAndBase"
+    ],
+    "DropChance": "1",
+    "str": "+(26—30) to maximum Energy Shield<br>(39—42)% increased Energy Shield",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "shield",
+      "focus",
+      "int_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Worthy",
+    "Level": "24",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "15% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Apt",
+    "Level": "32",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "20% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Talented",
+    "Level": "40",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "25% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Skilled",
+    "Level": "52",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "30% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Proficient",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LocalAttributeRequirements"
+    ],
+    "DropChance": "1",
+    "str": "35% reduced Attribute Requirements",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "sceptre",
+      "body_armour",
+      "helmet",
+      "shield",
+      "focus",
+      "gloves",
+      "boots",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Thick Skin",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(6—11) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Reinforced Skin",
+    "Level": "8",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(12—29) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Stone Skin",
+    "Level": "15",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(30—49) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Iron Skin",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(50—72) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Steel Skin",
+    "Level": "29",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(73—97) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Granite Skin",
+    "Level": "36",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(98—124) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Platinum Skin",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(125—163) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Adamantite Skin",
+    "Level": "54",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(164—206) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Corundum Skin",
+    "Level": "63",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(207—253) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Obsidian Skin",
+    "Level": "72",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "StunThreshold"
+    ],
+    "DropChance": "1",
+    "str": "+(254—304) to Stun Threshold",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "boots",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Thorny",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(1—2) to (3—4) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Spiny",
+    "Level": "10",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(5—7) to (7—10) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Barbed",
+    "Level": "19",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(11—16) to (17—23) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Pointed",
+    "Level": "38",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(24—35) to (36—53) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Spiked",
+    "Level": "48",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(40—60) to (61—92) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Edged",
+    "Level": "63",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(64—97) to (98—145) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "Jagged",
+    "Level": "74",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ThornsPhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "(101—151) to (152—220) Physical Thorns damage",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "shield",
+      "belt",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Newt",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(1—2) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lizard",
+    "Level": "5",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(2.1—3) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Flatworm",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(3.1—4) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Starfish",
+    "Level": "17",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(4.1—6) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Hydra",
+    "Level": "26",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(6.1—9) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Troll",
+    "Level": "35",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(9.1—13) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Convalescence",
+    "Level": "47",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(13.1—18) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "ring",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Recuperation",
+    "Level": "58",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(18.1—23) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "helmet",
+      "boots",
+      "belt",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Resurgence",
+    "Level": "68",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(23.1—29) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "belt",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Immortality",
+    "Level": "75",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(29.1—33) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Phoenix",
+    "Level": "81",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(33.1—36) Life Regeneration per second",
+    "fossil_no": [
+      "flat_life_regen",
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Lady's",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(30—33) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Baronness'",
+    "Level": "25",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(34—37) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Viscountess'",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(38—42) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Marchioness'",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(43—46) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Countess'",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(47—50) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "Duchess'",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(51—53) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Princess'",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(54—56) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "Queen's",
+    "Level": "78",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "BaseSpirit"
+    ],
+    "DropChance": "1",
+    "str": "+(57—61) to Spirit",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Sealing",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBleedDuration"
+    ],
+    "DropChance": "1",
+    "str": "(36—40)% reduced Duration of Bleeding on You",
+    "fossil_no": [
+      "bleed",
+      "physical",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Alleviation",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBleedDuration"
+    ],
+    "DropChance": "1",
+    "str": "(41—45)% reduced Duration of Bleeding on You",
+    "fossil_no": [
+      "bleed",
+      "physical",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Allaying",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBleedDuration"
+    ],
+    "DropChance": "1",
+    "str": "(46—50)% reduced Duration of Bleeding on You",
+    "fossil_no": [
+      "bleed",
+      "physical",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Assuaging",
+    "Level": "64",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBleedDuration"
+    ],
+    "DropChance": "1",
+    "str": "(51—55)% reduced Duration of Bleeding on You",
+    "fossil_no": [
+      "bleed",
+      "physical",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Staunching",
+    "Level": "76",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBleedDuration"
+    ],
+    "DropChance": "1",
+    "str": "(56—60)% reduced Duration of Bleeding on You",
+    "fossil_no": [
+      "bleed",
+      "physical",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Antitoxin",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedPoisonDuration"
+    ],
+    "DropChance": "1",
+    "str": "(36—40)% reduced Poison Duration on you",
+    "fossil_no": [
+      "poison",
+      "chaos",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Remedy",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedPoisonDuration"
+    ],
+    "DropChance": "1",
+    "str": "(41—45)% reduced Poison Duration on you",
+    "fossil_no": [
+      "poison",
+      "chaos",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Cure",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedPoisonDuration"
+    ],
+    "DropChance": "1",
+    "str": "(46—50)% reduced Poison Duration on you",
+    "fossil_no": [
+      "poison",
+      "chaos",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Panacea",
+    "Level": "64",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedPoisonDuration"
+    ],
+    "DropChance": "1",
+    "str": "(51—55)% reduced Poison Duration on you",
+    "fossil_no": [
+      "poison",
+      "chaos",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Antidote",
+    "Level": "76",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedPoisonDuration"
+    ],
+    "DropChance": "1",
+    "str": "(56—60)% reduced Poison Duration on you",
+    "fossil_no": [
+      "poison",
+      "chaos",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Damping",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBurnDuration"
+    ],
+    "DropChance": "1",
+    "str": "(36—40)% reduced Ignite Duration on you",
+    "fossil_no": [
+      "elemental",
+      "fire",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Quashing",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBurnDuration"
+    ],
+    "DropChance": "1",
+    "str": "(41—45)% reduced Ignite Duration on you",
+    "fossil_no": [
+      "elemental",
+      "fire",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Quelling",
+    "Level": "50",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBurnDuration"
+    ],
+    "DropChance": "1",
+    "str": "(46—50)% reduced Ignite Duration on you",
+    "fossil_no": [
+      "elemental",
+      "fire",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Quenching",
+    "Level": "64",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBurnDuration"
+    ],
+    "DropChance": "1",
+    "str": "(51—55)% reduced Ignite Duration on you",
+    "fossil_no": [
+      "elemental",
+      "fire",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Dousing",
+    "Level": "76",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ReducedBurnDuration"
+    ],
+    "DropChance": "1",
+    "str": "(56—60)% reduced Ignite Duration on you",
+    "fossil_no": [
+      "elemental",
+      "fire",
+      "ailment"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "body_armour",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Buffering",
+    "Level": "48",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "EnergyShieldRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(16—19)% increased Energy Shield Recharge Rate",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "str_dex_int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "int_armour",
+      "focus",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ardour",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "EnergyShieldRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(20—23)% increased Energy Shield Recharge Rate",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "str_dex_int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "int_armour",
+      "focus",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Suffusion",
+    "Level": "81",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "EnergyShieldRegeneration"
+    ],
+    "DropChance": "1",
+    "str": "(24—27)% increased Energy Shield Recharge Rate",
+    "fossil_no": [
+      "defences",
+      "energy_shield"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "helmet",
+      "gloves",
+      "boots",
+      "str_dex_int_armour",
+      "str_int_armour",
+      "dex_int_armour",
+      "int_armour",
+      "focus",
+      "default"
+    ]
+  }
+]
