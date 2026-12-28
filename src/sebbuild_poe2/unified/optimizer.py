@@ -18578,11 +18578,11 @@ def optimize_stage(
     _cc_legal_2d = bool(
         cfg.mode == "full"
         and stage.tier in ("late", "chase")
-        and stage.allow_uniques
         and stage.char_lv >= 38
         and not _cur_has_cc_2d
         and _cc_ue_2d is not None
-        and any(u.name == "Constricting Command" for u in cat.legal_uniques_for_stage("Helm1", stage, spec))
+        and "Constricting Command" not in _cc_ue_2d.BANNED_UNIQUES
+        and _cc_ue_2d.is_unique_modeled_and_safe("Constricting Command")
     )
     if _cc_legal_2d and (deadline is None or (deadline - time.perf_counter()) > 10.0):
         cur_res_2d = sim.evaluate_build_state(state)
