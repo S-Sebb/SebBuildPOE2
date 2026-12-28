@@ -121,8 +121,22 @@ _INNATE_PREFERRED_IDS: dict[str, str] = {
 }
 
 
+@functools.lru_cache(maxsize=4096)
 def _norm_key(text: str) -> str:
-    folded = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    s = str(text)
+    if s.isascii():
+        sl = s.strip().lower()
+        if (
+            "  " not in sl
+            and "\t" not in sl
+            and "\n" not in sl
+            and "\r" not in sl
+            and "\v" not in sl
+            and "\f" not in sl
+        ):
+            return sl
+        return " ".join(sl.split())
+    folded = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return " ".join(folded.strip().lower().split())
 
 
@@ -166,10 +180,16 @@ class GemMeta:
     level_table: Mapping[int, GemLevelReq] = None  # type: ignore[assignment]
     quality_effects: tuple[str, ...] = ()
     supported_by: frozenset[str] = frozenset()
+    norm_name: str = ""
+    lower_skill_types: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.level_table is None:
             object.__setattr__(self, "level_table", {})
+        if not self.norm_name and self.name:
+            object.__setattr__(self, "norm_name", _norm_key(self.name))
+        if not self.lower_skill_types and self.skill_types:
+            object.__setattr__(self, "lower_skill_types", frozenset(t.strip().lower() for t in self.skill_types))
 
     @property
     def support_colors(self) -> tuple[str, ...]:
@@ -1149,14 +1169,16 @@ def _parse_supported_by(txt: str) -> frozenset[str]:
     lines = [ln.strip() for ln in sec.splitlines()[1:] if ln.strip()]
     out: set[str] = set()
     for i, ln in enumerate(lines):
-        m1 = _SUP_BY_TIER_RE.match(ln)
-        if m1:
-            out.add(_norm_key(m1.group(1)))
-            continue
-        m2 = _SUP_BY_INLINE_RE.match(ln)
-        if m2 and not ln.startswith("Supports"):
-            out.add(_norm_key(m2.group(1)))
-            continue
+        if "Tier:" in ln:
+            m1 = _SUP_BY_TIER_RE.match(ln)
+            if m1:
+                out.add(_norm_key(m1.group(1)))
+                continue
+        if "Supports" in ln and not ln.startswith("Supports"):
+            m2 = _SUP_BY_INLINE_RE.match(ln)
+            if m2:
+                out.add(_norm_key(m2.group(1)))
+                continue
         norm_ln = _norm_key(ln)
         if norm_ln in SUPPORT_GEM_FAMILIES:
             out.add(norm_ln)
@@ -3501,6 +3523,11 @@ def get_gem_meta(
     if meta is not None:
         if name in meta:
             return meta[name]
+        if meta is load_all_gem_meta(poe2db_dir):
+            canon = _norm_gem_index(poe2db_dir).get(_norm_key(name))
+            if canon is None:
+                raise KeyError(f"Unknown PoE2 1.0 gem: {name!r}")
+            return meta[canon]
         nk = _norm_key(name)
         for k, v in meta.items():
             if _norm_key(k) == nk:
@@ -3973,18 +4000,22 @@ def is_support_compatible_with_host(
     """
     if not sm.is_support:
         return False, f"Skill {gm.name!r}: {sm.name!r} is not a Support Gem"
-    base_types = frozenset(t.strip().lower() for t in gm.skill_types) if base_host_types is None else base_host_types
+    base_types = gm.lower_skill_types if base_host_types is None else base_host_types
     eff_types = base_types if effective_host_types is None else effective_host_types
 
     # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
     # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
     # `Breachlord's Rift` other.lua:3003-3005).
-    norm_sm = _norm_key(sm.name)
+    norm_sm = sm.norm_name
     supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
     supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
     base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_types)
-    type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=eff_types)
-    has_added_types = len(eff_types) > len(base_types)
+    if eff_types is base_types or len(eff_types) == len(base_types):
+        type_rule_ok = base_type_rule_ok
+        has_added_types = False
+    else:
+        type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=eff_types)
+        has_added_types = len(eff_types) > len(base_types)
     supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
     supports_breachlords_rift = norm_sm == "breachlord's rift" and (
         type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)

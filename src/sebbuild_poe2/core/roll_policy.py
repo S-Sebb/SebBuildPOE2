@@ -150,6 +150,10 @@ _FORBIDDEN_GENERIC_RARE_ALL_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("accuracy", re.compile(r"\baccuracy\s+rating\b", re.IGNORECASE)),
     ("spirit", re.compile(r"\bto\s+spirit\b", re.IGNORECASE)),
 )
+_FORBIDDEN_ANY_RE = re.compile(
+    "|".join(f"(?:{pat.pattern})" for _, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE),
+    re.IGNORECASE,
+)
 #: Additional explicit line patterns forbidden on NON-weapon rares in Campaign / Early / Mid.
 _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("flat_attack_damage", re.compile(r"\badds\b.*\bdamage\s+to\s+attacks\b", re.IGNORECASE)),
@@ -498,14 +502,15 @@ def validate_unique_variant_policy(
                 )
                 reported_price_cap = True
 
-    if int(combo_synergy_count) >= 3 and t != "chase":
-        errors.append(f"{name}: high-synergy {int(combo_synergy_count)}-mod combo is chase-only (disallowed in {t})")
+    combo_n = int(combo_synergy_count)
+    if combo_n >= 3 and t != "chase":
+        errors.append(f"{name}: high-synergy {combo_n}-mod combo is chase-only (disallowed in {t})")
 
     slot_cap = TIER_PER_SLOT_DIV_CAP[t]
     if price_valid and not reported_price_cap and slot_cap is not None and price_f > slot_cap + _EPS:
         errors.append(f"{name}: price {price_f:g} div exceeds {t} per-slot cap {slot_cap:g} div")
 
-    if roll_positions and t in RARE_POLICY_TIERS:
+    if roll_positions:
         roll_cap = unique_roll_cap_for_tier(t, sensitivity)
         valid_positions: list[float] = []
         for idx, pos in enumerate(roll_positions):
@@ -614,9 +619,11 @@ def count_rare_explicit_attr_points(item_mod_lines: Sequence[str]) -> tuple[int,
     d_pts = 0
     i_pts = 0
     for raw_ln in item_mod_lines:
-        for sub_ln in str(raw_ln).splitlines():
+        raw = str(raw_ln)
+        sub_lines = raw.splitlines() if ("\n" in raw or "\r" in raw) else (raw,)
+        for sub_ln in sub_lines:
             ln = sub_ln.strip()
-            if not ln:
+            if not ln or "to " not in ln.lower():
                 continue
             m = _EXPLICIT_ATTR_LINE_RE.match(ln)
             if m is None:
@@ -726,26 +733,30 @@ def validate_rare_item_policy(
         elif allow_generic_attrs is not None:
             attrs_allowed = bool(allow_generic_attrs)
         elif inferred_stage_num is not None:
-            bud = stage_generic_rare_attr_budget(inferred_stage_num, t)
-            attrs_allowed = bud is None or bud > 0
+            bud = STAGE_GENERIC_RARE_ATTR_BUDGET.get(int(inferred_stage_num), 0)
+            attrs_allowed = bud > 0
         else:
             # Unqualified generic tier call (no stage_num/allow_generic_attrs): permit pure single/all-attr
             # suffixes on non-weapons; exact per-stage 0/0/15/25/35/45/55/65 caps are enforced when stage_num
             # is supplied and in unified audit/catalog/optimizer.
-            attrs_allowed = t in ("campaign", "early", "mid")
+            attrs_allowed = True
         for raw_ln in explicit_lines:
-            for sub_ln in str(raw_ln).splitlines():
+            raw = str(raw_ln)
+            sub_lines = raw.splitlines() if ("\n" in raw or "\r" in raw) else (raw,)
+            for sub_ln in sub_lines:
                 ln = sub_ln.strip()
                 if not ln:
                     continue
-                is_pure_attr = _EXPLICIT_ATTR_LINE_RE.match(ln) is not None
-                if attrs_allowed and is_pure_attr:
+                if attrs_allowed and "to " in ln.lower() and _EXPLICIT_ATTR_LINE_RE.match(ln) is not None:
                     continue
                 matched_forbidden = False
-                for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:
-                    if pat.search(ln):
-                        errors.append(f"{item_name} ({slot}): forbidden build-specific rare mod ({tag}) in {t}: {ln!r}")
-                        matched_forbidden = True
+                if _FORBIDDEN_ANY_RE.search(ln):
+                    for tag, pat in _FORBIDDEN_GENERIC_RARE_ALL_RE:
+                        if pat.search(ln):
+                            errors.append(
+                                f"{item_name} ({slot}): forbidden build-specific rare mod ({tag}) in {t}: {ln!r}"
+                            )
+                            matched_forbidden = True
                 if not is_weapon:
                     for tag, pat in _FORBIDDEN_GENERIC_RARE_NON_WEAPON_RE:
                         if pat.search(ln):

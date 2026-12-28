@@ -97,6 +97,71 @@ class MultiSkillSupportResult:
     per_skill_history: dict[str, list[str]] = field(default_factory=dict)
 
 
+@functools.lru_cache(maxsize=4)
+def _load_lineage_min_tier_ranks(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for name, min_t in _load_lineage_min_tiers(poe2db_dir).items():
+        min_r = _tier_rank(min_t)
+        if min_r is not None:
+            out[name] = min_r
+    return out
+
+
+@functools.lru_cache(maxsize=64)
+def _base_support_candidates(
+    char_lv: int,
+    max_support_tier: int,
+    allow_lineage: bool,
+    max_tier_rank: int | None,
+) -> tuple[str, ...]:
+    catalog = gm.load_all_gem_meta()
+    lineage_min_ranks = _load_lineage_min_tier_ranks() if max_tier_rank is not None else {}
+    raw_cands: list[str] = []
+    seen_names: set[str] = set()
+    for meta in catalog.values():
+        if not meta.is_support:
+            continue
+        nm = meta.name
+        if nm in seen_names:
+            continue
+        seen_names.add(nm)
+        if meta.is_lineage:
+            if not allow_lineage or not _V.is_obtainable_lineage_support(nm):
+                continue
+            if max_tier_rank is not None:
+                min_r = lineage_min_ranks.get(meta.norm_name)
+                if min_r is not None and min_r > max_tier_rank:
+                    continue
+        elif meta.tier is not None and int(meta.tier) > max_support_tier:
+            continue
+        if meta.min_level is not None and int(meta.min_level) > char_lv:
+            continue
+        if meta.req_level is not None and int(meta.req_level) > char_lv:
+            continue
+        raw_cands.append(nm)
+    return tuple(raw_cands)
+
+
+@functools.lru_cache(maxsize=256)
+def _cached_legal_pool_for_skill(
+    skill_name: str,
+    char_lv: int,
+    max_support_tier: int,
+    allow_lineage: bool,
+    max_tier_rank: int | None,
+) -> tuple[str, ...]:
+    base_cands = _base_support_candidates(char_lv, max_support_tier, allow_lineage, max_tier_rank)
+    return tuple(
+        ss.legal_support_pool_for_skill(
+            skill_name,
+            base_cands,
+            other_skills_supports=(),
+            forbidden_supports=(),
+            allow_lineage=allow_lineage,
+        )
+    )
+
+
 def datamined_legal_supports(
     skill_name: str,
     *,
@@ -115,21 +180,35 @@ def datamined_legal_supports(
     compatibility, character level, support tier, Lineage limit, optional ``tier`` progression gate,
     and Limit-1 uniqueness across skills.
     """
-    catalog = gm.load_all_gem_meta()
-    pool_filter = {str(s) for s in candidate_pool} if candidate_pool is not None else None
+    char_lv_i = int(char_lv)
+    max_sup_tier_i = int(max_support_tier)
     max_tier_rank = _tier_rank(tier)
-    lineage_min_tiers = _load_lineage_min_tiers() if max_tier_rank is not None else {}
+
+    if candidate_pool is None:
+        base_pool = _cached_legal_pool_for_skill(skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank)
+        if not other_skills_supports and not forbidden_supports:
+            return list(base_pool)
+        return ss.legal_support_pool_for_skill(
+            skill_name,
+            base_pool,
+            other_skills_supports=other_skills_supports,
+            forbidden_supports=forbidden_supports,
+            allow_lineage=allow_lineage,
+        )
+
+    catalog = gm.load_all_gem_meta()
+    pool_filter = {str(s) for s in candidate_pool}
+    lineage_min_ranks = _load_lineage_min_tier_ranks() if max_tier_rank is not None else {}
     raw_cands: list[str] = []
     seen_names: set[str] = set()
 
-    def _lineage_allowed(name: str) -> bool:
+    def _lineage_allowed(name: str, norm_name: str) -> bool:
         if not allow_lineage:
             return False
         if not _V.is_obtainable_lineage_support(name):
             return False
         if max_tier_rank is not None:
-            min_t = lineage_min_tiers.get(_V._norm_key(name))
-            min_r = _tier_rank(min_t)
+            min_r = lineage_min_ranks.get(norm_name)
             if min_r is not None and min_r > max_tier_rank:
                 return False
         return True
@@ -140,38 +219,37 @@ def datamined_legal_supports(
         if meta.name in seen_names:
             continue
         seen_names.add(meta.name)
-        if pool_filter is not None and meta.name not in pool_filter:
+        if meta.name not in pool_filter:
             continue
-        if meta.is_lineage and not _lineage_allowed(meta.name):
+        if meta.is_lineage and not _lineage_allowed(meta.name, meta.norm_name):
             continue
-        if not meta.is_lineage and meta.tier is not None and int(meta.tier) > int(max_support_tier):
+        if not meta.is_lineage and meta.tier is not None and int(meta.tier) > max_sup_tier_i:
             continue
-        if meta.min_level is not None and int(meta.min_level) > int(char_lv):
+        if meta.min_level is not None and int(meta.min_level) > char_lv_i:
             continue
-        if meta.req_level is not None and int(meta.req_level) > int(char_lv):
+        if meta.req_level is not None and int(meta.req_level) > char_lv_i:
             continue
         raw_cands.append(meta.name)
     # Include any candidate_pool entries whose canonical name uses an alias recognized by `gm.get_gem_meta`
-    if pool_filter is not None:
-        for nm in sorted(pool_filter):
-            if nm in seen_names:
-                continue
-            try:
-                meta = gm.get_gem_meta(nm)
-            except KeyError:
-                continue
-            if not meta.is_support:
-                continue
-            if meta.is_lineage and not _lineage_allowed(meta.name):
-                continue
-            if not meta.is_lineage and meta.tier is not None and int(meta.tier) > int(max_support_tier):
-                continue
-            if meta.min_level is not None and int(meta.min_level) > int(char_lv):
-                continue
-            if meta.req_level is not None and int(meta.req_level) > int(char_lv):
-                continue
-            seen_names.add(nm)
-            raw_cands.append(nm)
+    for nm in sorted(pool_filter):
+        if nm in seen_names:
+            continue
+        try:
+            meta = gm.get_gem_meta(nm)
+        except KeyError:
+            continue
+        if not meta.is_support:
+            continue
+        if meta.is_lineage and not _lineage_allowed(meta.name, meta.norm_name):
+            continue
+        if not meta.is_lineage and meta.tier is not None and int(meta.tier) > max_sup_tier_i:
+            continue
+        if meta.min_level is not None and int(meta.min_level) > char_lv_i:
+            continue
+        if meta.req_level is not None and int(meta.req_level) > char_lv_i:
+            continue
+        seen_names.add(nm)
+        raw_cands.append(nm)
 
     return ss.legal_support_pool_for_skill(
         skill_name,

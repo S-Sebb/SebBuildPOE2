@@ -881,9 +881,15 @@ class AilmentTracker:
                 else:
                     partial.append((st, ex, q))
                     if cut_lo < st < cut_hi:
-                        cuts = [t_start, t_end, st] if cuts is None else cuts + [st]
+                        if cuts is None:
+                            cuts = [t_start, t_end, st]
+                        else:
+                            cuts.append(st)
                     if cut_lo < ex < cut_hi:
-                        cuts = [t_start, t_end, ex] if cuts is None else cuts + [ex]
+                        if cuts is None:
+                            cuts = [t_start, t_end, ex]
+                        else:
+                            cuts.append(ex)
         if not partial:
             return dt * (1.0 - base_q)
         if cuts is None:
@@ -943,12 +949,17 @@ class AilmentTracker:
 
     def active_bleed_dps(self, now_t: float) -> float:
         """Expected active highest-stack Bleeding DPS at `now_t` (bypasses Energy Shield per `Keywords.txt`)."""
-        if not self.bleed_events:
+        ev_b = self.bleed_events
+        if not ev_b:
             return 0.0
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-        active = [(q, dps) for ex, q, dps in self.bleed_events if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9]
-        if not active:
+        active = [(q, dps) for ex, q, dps in ev_b if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9]
+        n = len(active)
+        if n == 0:
             return 0.0
+        if n == 1:
+            q, dps = active[0]
+            return (1.0 - q) * dps
         active.sort(key=lambda x: -x[1])
         # Exact expected maximum of independent Bernoulli bleed stacks
         exp_dps = 0.0
@@ -1282,14 +1293,23 @@ class AilmentTracker:
         echoing_thunder = self._integrate_queue(self.player_shock_rec_events, 4.0, t_start, t_end)
         echoing_flames = self._integrate_queue(self.player_ignite_rec_events, 4.0, t_start, t_end)
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-        bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
-        bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
+        if self.bleed_events:
+            bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
+            bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
+            prob_queues: list[tuple[Sequence[tuple[float, float]], float]] = [
+                (self.shock_events, 8.0),
+                (self.ignite_events, 5.0),
+                (bleed_q, bleed_dur),
+            ]
+        else:
+            bleed_u = 0.0
+            prob_queues = [(self.shock_events, 8.0), (self.ignite_events, 5.0)]
 
         # True joint probability union `∫ 1 - q_chill * q_cg * q_freeze * q_shock * q_ignite * q_bleed dt`
         certain_ail_wins = [*self.chill_windows, *self.chilled_ground_windows, *self.freeze_windows]
         vile_wounds = self._integrate_joint_union(
             certain_ail_wins,
-            [(self.shock_events, 8.0), (self.ignite_events, 5.0), (bleed_q, bleed_dur)],
+            prob_queues,
             t_start,
             t_end,
         )
@@ -1503,6 +1523,13 @@ class LeechSustainLedger:
         self.leech_amount_mult = max(0.0, float(leech_amount_mult))
         self.instant_leech_frac = max(0.0, min(1.0, float(instant_leech_frac)))
         self.monster_level = int(monster_level)
+        self._leech_res_mod = max(1.0 - mech.monster_leech_resistance(self.monster_level), 0.0)
+        self._regen_per_s = max(
+            0.0,
+            (self.flat_regen_s + self.pool_max * (self.pct_regen_per_s / 100.0))
+            * self.regen_rate_mult
+            * self.recovery_rate_mult,
+        )
         self.vaal_pact = bool(vaal_pact)
         self.recoup_duration_s = max(0.1, float(recoup_duration_s))
 
@@ -1543,9 +1570,7 @@ class LeechSustainLedger:
         min_pool = self.min_pool
         drain_s = self.drain_s
         vaal_pact = self.vaal_pact
-        base_combined = self.flat_regen_s + pool_max * (self.pct_regen_per_s / 100.0)
-        reg_s = base_combined * self.regen_rate_mult * self.recovery_rate_mult
-        reg_s = max(reg_s, 0.0)
+        reg_s = self._regen_per_s
         flk_s = self.flask_rate_s
         leeches = self._active_leeches
         recoups = self._active_recoups
@@ -1749,13 +1774,12 @@ class LeechSustainLedger:
         """
         self.advance_to(t)
         lp = self.leech_pct if leech_pct_override is None else float(leech_pct_override)
-        raw_leech = mech.leech_hit_amount(
-            total_hit=total_hit,
-            eligible_hit=eligible_hit,
-            leech_pct=lp,
-            amount_mult=self.leech_amount_mult,
-            monster_level=self.monster_level,
-        )
+        if total_hit <= 0.0 or eligible_hit <= 0.0 or lp <= 0.0:
+            raw_leech = 0.0
+        else:
+            share = min(1.0, eligible_hit / total_hit)
+            leechable = min(mech.LEECH_HIT_DAMAGE_CAP, total_hit) * share
+            raw_leech = leechable * lp * self.leech_amount_mult * self._leech_res_mod
 
         # Flat Life/Mana on Hit (instant, never scaled by recovery_rate_mult)
         if on_hit_flat > 0.0 and self.cur < self.pool_max - 1e-9:
@@ -1783,7 +1807,13 @@ class LeechSustainLedger:
         # Over-time Leech (remaining fraction scaled by recovery_rate_mult; 1.0s base duration)
         rem_rate = raw_leech * (1.0 - self.instant_leech_frac) * self.recovery_rate_mult
         if rem_rate > 0.0 and (self.cur < self.pool_max - 1e-9 or self.vaal_pact):
-            self._active_leeches.append((t + 1.0, rem_rate))
+            ex = t + 1.0
+            leeches = self._active_leeches
+            if leeches and leeches[-1][0] == ex:
+                if rem_rate > leeches[-1][1]:
+                    leeches[-1] = (ex, rem_rate)
+            else:
+                leeches.append((ex, rem_rate))
         return inst_applied, rem_rate
 
     def on_damage_taken_recoup(self, t: float, damage_taken: float, recoup_frac: float) -> float:
@@ -2231,7 +2261,7 @@ def compute_defense_summary(
       `shifted_max_hit`, while `armour_applies_to_ele_pct` evaluates Armour pre-resistance on each routed Ele hit!
     * `chaos_inoculation=True` enforces `effective_life = 1.0` and `chaos_max_hit = math.inf`.
     """
-    _, rewards = campaign_ledger(level, choices=campaign_choices, boons=boons)
+    rewards = mech.resolve_campaign_rewards(choices=campaign_choices, boons=boons)
     monster = mech.monster_stats(level=monster_level, profile=monster_profile)
 
     eff_ev = max(0.0, float(evasion)) * (PROTECT_ME_FROM_HARM_EV_MULT if protect_me_from_harm else 1.0)

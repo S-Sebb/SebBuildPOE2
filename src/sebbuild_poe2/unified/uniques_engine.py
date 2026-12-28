@@ -9,6 +9,7 @@ Darkness Enthroned, Ingenuity, Loreweave, Mageblood, and Ventor's Gamble).
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import itertools
 import json
@@ -127,6 +128,37 @@ _TIER_ORDER: Mapping[str, int] = {
 }
 
 _RANGE_PATTERN = re.compile(r"\(\s*(-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\s*\)")
+
+_FB_PCT_RE = re.compile(r"(\d+(?:\.\d+)?)%")
+_FB_SPIRIT_RE = re.compile(r"\+(\d+(?:\.\d+)?)\s+to spirit")
+_FB_ALL_ELE_RES_RE = re.compile(r"\+(\d+(?:\.\d+)?)%\s+to all elemental resistances")
+_FB_ALL_ATTR_RE = re.compile(r"\+(\d+(?:\.\d+)?)\s+to all attributes")
+
+_WEIGHT_DEPENDENT_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Morior Invictus",
+        "Atziri's Splendour",
+        "Loreweave",
+        "Mageblood",
+        "Kalandra's Touch",
+    }
+)
+
+
+def _clone_item(item: im.LiteralItem) -> im.LiteralItem:
+    """Shallow-clone a ``LiteralItem`` copying all mutable container fields."""
+    return dataclasses.replace(
+        item,
+        affixes=list(item.affixes),
+        unique_lines=list(item.unique_lines),
+        augments=list(item.augments),
+        computed_local=dict(item.computed_local),
+        computed_global=dict(item.computed_global),
+        implicit_effects_override=(
+            None if item.implicit_effects_override is None else dict(item.implicit_effects_override)
+        ),
+    )
+
 
 _LOREWEAVE_OFF_ARCHETYPE_RE = re.compile(
     r"\b(?:Grenades?|Crossbows?|Bolts?|Ammunition|Totems?|Minions?|Traps?|Mines?|Ballistas?|Companions?)\b",
@@ -533,9 +565,32 @@ def _score_stats_dict(stats: Mapping[str, float], weights: Mapping[str, float]) 
     return total
 
 
-def _score_line(
-    line: str, is_weapon: bool, is_armour: bool, weights: Mapping[str, float], roll_pos: float = 0.5
-) -> float:
+@functools.lru_cache(maxsize=2048)
+def _parsed_line_ok(line: str, is_weapon: bool, is_armour: bool) -> bool:
+    loc_t: dict[str, float] = {}
+    glob_t: dict[str, float] = {}
+    try:
+        im.parse_mod_line(line, is_weapon, is_armour, loc_t, glob_t)
+        return True
+    except ValueError:
+        return False
+
+
+@functools.lru_cache(maxsize=2048)
+def _parsed_score_line(
+    line: str,
+    is_weapon: bool,
+    is_armour: bool,
+    roll_pos: float,
+) -> tuple[
+    tuple[tuple[str, float], ...],
+    tuple[tuple[str, float], ...],
+    float,
+    float,
+    float,
+    float,
+    float,
+]:
     resolved, _ = resolve_roll_ranges(line, roll_pos)
     loc: dict[str, float] = {}
     glob: dict[str, float] = {}
@@ -543,48 +598,76 @@ def _score_line(
         im.parse_mod_line(resolved, is_weapon, is_armour, loc, glob)
     except ValueError:
         pass
-    score = _score_stats_dict(loc, weights) + _score_stats_dict(glob, weights)
-    # Extra fallback matching for common Morior/Loreweave phrasing not yet in `im.parse_mod_line`
     low = resolved.lower()
-    if "rarity of items found" in low:
-        m = re.search(r"(\d+(?:\.\d+)?)%", resolved)
-        if m and "item_rarity" not in glob:
-            score += float(m.group(1)) * weights.get("item_rarity", 0.0)
+    fb_rarity = 0.0
+    if "rarity of items found" in low and "item_rarity" not in glob:
+        m = _FB_PCT_RE.search(resolved)
+        if m:
+            fb_rarity = float(m.group(1))
+    fb_spirit = 0.0
     if "to spirit" in low and "spirit" not in glob:
-        m = re.search(r"\+(\d+(?:\.\d+)?)\s+to spirit", low)
+        m = _FB_SPIRIT_RE.search(low)
         if m:
-            score += float(m.group(1)) * weights.get("spirit", 0.0)
+            fb_spirit = float(m.group(1))
+    fb_all_ele_res = 0.0
     if "to all elemental resistances" in low and not any(rk in glob for rk in ("fire_res", "cold_res", "light_res")):
-        m = re.search(r"\+(\d+(?:\.\d+)?)%\s+to all elemental resistances", low)
+        m = _FB_ALL_ELE_RES_RE.search(low)
         if m:
-            v = float(m.group(1))
-            score += v * (
-                weights.get("all_ele_res", 0.0)
-                or (weights.get("fire_res", 0.0) + weights.get("cold_res", 0.0) + weights.get("light_res", 0.0))
-            )
+            fb_all_ele_res = float(m.group(1))
+    fb_all_attr = 0.0
     if "to all attributes" in low and "all_attributes" not in glob and "all_attrs" not in glob:
-        m = re.search(r"\+(\d+(?:\.\d+)?)\s+to all attributes", low)
+        m = _FB_ALL_ATTR_RE.search(low)
         if m:
-            v = float(m.group(1))
-            score += v * (
-                weights.get("all_attributes", 0.0)
-                + weights.get("all_attrs", 0.0)
-                + weights.get("str", 0.0)
-                + weights.get("dex", 0.0)
-                + weights.get("int", 0.0)
-            )
+            fb_all_attr = float(m.group(1))
+    fb_global_def = 0.0
     if "global armour, evasion and energy shield" in low:
-        m = re.search(r"(\d+(?:\.\d+)?)%", resolved)
+        m = _FB_PCT_RE.search(resolved)
         if m:
-            v = float(m.group(1))
-            score += v * (
-                weights.get("inc_armour", 0.0)
-                + weights.get("inc_evasion", 0.0)
-                + weights.get("inc_es", 0.0)
-                + weights.get("armour", 0.0)
-                + weights.get("evasion", 0.0)
-                + weights.get("es", 0.0)
-            )
+            fb_global_def = float(m.group(1))
+    return (
+        tuple(loc.items()),
+        tuple(glob.items()),
+        fb_rarity,
+        fb_spirit,
+        fb_all_ele_res,
+        fb_all_attr,
+        fb_global_def,
+    )
+
+
+def _score_line(
+    line: str, is_weapon: bool, is_armour: bool, weights: Mapping[str, float], roll_pos: float = 0.5
+) -> float:
+    loc_items, glob_items, fb_rarity, fb_spirit, fb_all_ele_res, fb_all_attr, fb_global_def = _parsed_score_line(
+        line, is_weapon, is_armour, float(roll_pos)
+    )
+    score = _score_stats_dict(dict(loc_items), weights) + _score_stats_dict(dict(glob_items), weights)
+    if fb_rarity:
+        score += fb_rarity * weights.get("item_rarity", 0.0)
+    if fb_spirit:
+        score += fb_spirit * weights.get("spirit", 0.0)
+    if fb_all_ele_res:
+        score += fb_all_ele_res * (
+            weights.get("all_ele_res", 0.0)
+            or (weights.get("fire_res", 0.0) + weights.get("cold_res", 0.0) + weights.get("light_res", 0.0))
+        )
+    if fb_all_attr:
+        score += fb_all_attr * (
+            weights.get("all_attributes", 0.0)
+            + weights.get("all_attrs", 0.0)
+            + weights.get("str", 0.0)
+            + weights.get("dex", 0.0)
+            + weights.get("int", 0.0)
+        )
+    if fb_global_def:
+        score += fb_global_def * (
+            weights.get("inc_armour", 0.0)
+            + weights.get("inc_evasion", 0.0)
+            + weights.get("inc_es", 0.0)
+            + weights.get("armour", 0.0)
+            + weights.get("evasion", 0.0)
+            + weights.get("es", 0.0)
+        )
     return score
 
 
@@ -617,12 +700,9 @@ def _finalize_and_tag(
         s_ln = str(ln).strip()
         if not s_ln:
             continue
-        loc_t: dict[str, float] = {}
-        glob_t: dict[str, float] = {}
-        try:
-            im.parse_mod_line(s_ln, is_weapon, is_armour, loc_t, glob_t)
+        if _parsed_line_ok(s_ln, is_weapon, is_armour):
             safe_parsed.append(s_ln)
-        except ValueError:
+        else:
             deferred_extra.append(s_ln)
     item = im.LiteralItem(
         slot=slot,
@@ -1075,6 +1155,34 @@ def _synthesize_ingenuity(
     return [(item, price_div, meta)]
 
 
+@functools.lru_cache(maxsize=1)
+def _loreweave_mod_pool_cached() -> tuple[tuple[str, bool], ...]:
+    """Parse and cache the filtered Loreweave Unique Ring modifier pool once."""
+    catalog = load_uniques_catalog()
+    entry = catalog.get("Loreweave")
+    if entry is None:
+        return ()
+    seen_mods: set[str] = set()
+    pool: list[tuple[str, bool]] = []
+    for raw_entry in entry.get("random_mod_pool", ()):
+        token = str(raw_entry).strip()
+        if not token:
+            continue
+        ring = catalog.get(token)
+        candidate_lines = ring.get("explicit_lines", ()) if ring is not None else (token,)
+        for cand_line in candidate_lines:
+            s_mod = str(cand_line).strip()
+            if not s_mod or s_mod in seen_mods or _is_cosmetic_line(s_mod):
+                continue
+            if _LOREWEAVE_OFF_ARCHETYPE_RE.search(s_mod):
+                continue
+            if not _line_parses_cleanly(s_mod, False, True):
+                continue
+            seen_mods.add(s_mod)
+            pool.append((s_mod, _LOREWEAVE_WARCRY_RE.search(s_mod) is not None))
+    return tuple(pool)
+
+
 def _synthesize_loreweave(
     entry: Mapping[str, Any],
     slot: str,
@@ -1101,35 +1209,15 @@ def _synthesize_loreweave(
     if errs:
         return []
 
-    # Score parseable Unique Ring Modifiers from the 97-entry datamined pool.
-    # Entries in `uniques_1.0.json` are unique ring names (e.g. 'Andvarius', "Berek's Pass");
-    # expand each ring to its parseable explicit lines (or parse directly if a raw mod string).
-    catalog = load_uniques_catalog()
-    seen_mods: set[str] = set()
+    has_warcry_weight = any("warcry" in k.lower() and float(v) > 0.0 for k, v in weights.items())
     scored: list[tuple[float, str]] = []
-    for raw_entry in entry.get("random_mod_pool", ()):
-        token = str(raw_entry).strip()
-        if not token:
+    for s_mod, is_warcry in _loreweave_mod_pool_cached():
+        if is_warcry and not has_warcry_weight:
             continue
-        ring = catalog.get(token)
-        candidate_lines = ring.get("explicit_lines", ()) if ring is not None else (token,)
-        for cand_line in candidate_lines:
-            s_mod = str(cand_line).strip()
-            if not s_mod or s_mod in seen_mods or _is_cosmetic_line(s_mod):
-                continue
-            if _LOREWEAVE_OFF_ARCHETYPE_RE.search(s_mod):
-                continue
-            if _LOREWEAVE_WARCRY_RE.search(s_mod) and not any(
-                "warcry" in k.lower() and float(v) > 0.0 for k, v in weights.items()
-            ):
-                continue
-            if not _line_parses_cleanly(s_mod, False, True):
-                continue
-            seen_mods.add(s_mod)
-            sc = _score_line(s_mod, False, True, weights, roll_pos=cap)
-            if sc <= 0.0:
-                continue
-            scored.append((sc, s_mod))
+        sc = _score_line(s_mod, False, True, weights, roll_pos=cap)
+        if sc <= 0.0:
+            continue
+        scored.append((sc, s_mod))
     scored.sort(key=lambda pair: (-pair[0], pair[1]))
     chosen_raw = [m for _sc, m in scored[:3]]
     chosen_resolved = [resolve_roll_ranges(m, cap)[0] for m in chosen_raw]
@@ -1273,6 +1361,92 @@ def _synthesize_ventors_gamble(
     return [(item, price_div, meta)]
 
 
+@functools.lru_cache(maxsize=512)
+def _synthesize_static_unique_cached(
+    unique_name: str,
+    slot: str,
+    stage_tier: str,
+    stage_num: int,
+    char_lv: int,
+    ilvl_cap: int,
+    is_campaign: bool,
+) -> tuple[tuple[im.LiteralItem, float, dict[str, Any]], ...]:
+    entry = load_uniques_catalog().get(unique_name)
+    if entry is None:
+        return ()
+
+    dummy_stage = StageSpec(
+        name=stage_tier,
+        tier=stage_tier,
+        stage_num=stage_num,
+        char_lv=char_lv,
+        ilvl_cap=ilvl_cap,
+        passive_budget=0,
+        asc_pts=0,
+        max_support_tier=5,
+        allow_lineage=True,
+        max_links=6,
+        budget_cap_div=None,
+        require_ele_res_cap=False,
+        min_pob_ehp=0.0,
+        max_respec_from_prev=0,
+    )
+    if unique_name == "Darkness Enthroned":
+        return tuple(_synthesize_darkness_enthroned(entry, slot, dummy_stage, None))
+    if unique_name == "Ingenuity":
+        return tuple(_synthesize_ingenuity(entry, slot, dummy_stage, None))
+    if unique_name == "Ventor's Gamble":
+        return tuple(_synthesize_ventors_gamble(entry, slot, dummy_stage, None))
+
+    # Generic modeled unique synthesis
+    sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+    roll_cap = _roll_cap_for_stage(dummy_stage, sensitivity)
+    price_raw = entry.get("market_price_div")
+    if price_raw is None:
+        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
+    price_div = float(price_raw or 0.0)
+
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(dummy_stage),
+        name=unique_name,
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(roll_cap,),
+    )
+    if errs:
+        return ()
+
+    parsed_lines = [
+        resolve_roll_ranges(str(ln), roll_cap)[0]
+        for ln in entry.get("explicit_lines", ())
+        if not _is_cosmetic_line(str(ln))
+    ]
+    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
+    variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage_tier}"
+    is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
+    item = _finalize_and_tag(
+        name=unique_name,
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, ilvl_cap),
+        parsed_lines=parsed_lines,
+        extra_lines=extra_lines,
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=20 if is_weapon_or_armour else 0,
+        implicit_override=imp_lines if imp_lines else None,
+        notes=f"{unique_name} ({stage_tier}, roll_cap={roll_cap:.2f})",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_cap,
+        sensitivity=sensitivity,
+    )
+    return ((item, price_div, meta),)
+
+
 def synthesize_unique_variants(
     unique_name: str,
     slot: str,
@@ -1299,72 +1473,78 @@ def synthesize_unique_variants(
     if _TIER_ORDER.get(min_tier, 1) > int(stage.stage_num):
         return []
 
-    weights = _combined_weights(stat_weights, constraint_shadows)
+    if unique_name in _WEIGHT_DEPENDENT_UNIQUES:
+        weights = _combined_weights(stat_weights, constraint_shadows)
+        if unique_name == "Morior Invictus":
+            return _synthesize_morior_invictus(entry, slot, stage, weights, remaining_budget_div)
+        if unique_name == "Atziri's Splendour":
+            return _synthesize_atziris_splendour(entry, slot, stage, weights, remaining_budget_div)
+        if unique_name == "Loreweave":
+            return _synthesize_loreweave(entry, slot, stage, weights, remaining_budget_div)
+        if unique_name == "Mageblood":
+            return _synthesize_mageblood(entry, slot, stage, weights, remaining_budget_div)
+        # Kalandra's Touch and any other state-dependent unique fall through uncached.
+        sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+        roll_cap = _roll_cap_for_stage(stage, sensitivity)
+        price_raw = entry.get("market_price_div")
+        if price_raw is None:
+            price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
+        price_div = float(price_raw or 0.0)
+        if not _budget_ok(price_div, remaining_budget_div):
+            return []
+        errs = rp.validate_unique_variant_policy(
+            _policy_tier(stage),
+            name=unique_name,
+            price_div=price_div,
+            sensitivity=sensitivity,
+            roll_positions=(roll_cap,),
+        )
+        if errs:
+            return []
+        parsed_lines = [
+            resolve_roll_ranges(str(ln), roll_cap)[0]
+            for ln in entry.get("explicit_lines", ())
+            if not _is_cosmetic_line(str(ln))
+        ]
+        extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+        imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
+        variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
+        is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
+        item = _finalize_and_tag(
+            name=unique_name,
+            slot=slot,
+            entry=entry,
+            ilvl=min(82, stage.ilvl_cap),
+            parsed_lines=parsed_lines,
+            extra_lines=extra_lines,
+            price_div=price_div,
+            variant_id=variant_id,
+            quality=20 if is_weapon_or_armour else 0,
+            implicit_override=imp_lines if imp_lines else None,
+            notes=f"{unique_name} ({stage.tier}, roll_cap={roll_cap:.2f})",
+        )
+        meta = _build_meta(
+            variant_id=variant_id,
+            price_div=price_div,
+            roll_pos=roll_cap,
+            sensitivity=sensitivity,
+        )
+        return [(item, price_div, meta)]
 
-    if unique_name == "Morior Invictus":
-        return _synthesize_morior_invictus(entry, slot, stage, weights, remaining_budget_div)
-    if unique_name == "Atziri's Splendour":
-        return _synthesize_atziris_splendour(entry, slot, stage, weights, remaining_budget_div)
-    if unique_name == "Darkness Enthroned":
-        return _synthesize_darkness_enthroned(entry, slot, stage, remaining_budget_div)
-    if unique_name == "Ingenuity":
-        return _synthesize_ingenuity(entry, slot, stage, remaining_budget_div)
-    if unique_name == "Loreweave":
-        return _synthesize_loreweave(entry, slot, stage, weights, remaining_budget_div)
-    if unique_name == "Mageblood":
-        return _synthesize_mageblood(entry, slot, stage, weights, remaining_budget_div)
-    if unique_name == "Ventor's Gamble":
-        return _synthesize_ventors_gamble(entry, slot, stage, remaining_budget_div)
-
-    # Generic modeled unique synthesis
-    sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
-    roll_cap = _roll_cap_for_stage(stage, sensitivity)
-    price_raw = entry.get("market_price_div")
-    if price_raw is None:
-        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
-    price_div = float(price_raw or 0.0)
-    if not _budget_ok(price_div, remaining_budget_div):
-        return []
-
-    errs = rp.validate_unique_variant_policy(
-        _policy_tier(stage),
-        name=unique_name,
-        price_div=price_div,
-        sensitivity=sensitivity,
-        roll_positions=(roll_cap,),
+    cached = _synthesize_static_unique_cached(
+        unique_name,
+        slot,
+        str(stage.tier),
+        int(stage.stage_num),
+        int(stage.char_lv),
+        int(stage.ilvl_cap),
+        bool(stage.is_campaign),
     )
-    if errs:
-        return []
-
-    parsed_lines = [
-        resolve_roll_ranges(str(ln), roll_cap)[0]
-        for ln in entry.get("explicit_lines", ())
-        if not _is_cosmetic_line(str(ln))
-    ]
-    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
-    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
-    variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
-    is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
-    item = _finalize_and_tag(
-        name=unique_name,
-        slot=slot,
-        entry=entry,
-        ilvl=min(82, stage.ilvl_cap),
-        parsed_lines=parsed_lines,
-        extra_lines=extra_lines,
-        price_div=price_div,
-        variant_id=variant_id,
-        quality=20 if is_weapon_or_armour else 0,
-        implicit_override=imp_lines if imp_lines else None,
-        notes=f"{unique_name} ({stage.tier}, roll_cap={roll_cap:.2f})",
-    )
-    meta = _build_meta(
-        variant_id=variant_id,
-        price_div=price_div,
-        roll_pos=roll_cap,
-        sensitivity=sensitivity,
-    )
-    return [(item, price_div, meta)]
+    out: list[tuple[im.LiteralItem, float, dict]] = []
+    for item, price_div, meta in cached:
+        if _budget_ok(price_div, remaining_budget_div):
+            out.append((_clone_item(item), price_div, dict(meta)))
+    return out
 
 
 @functools.lru_cache(maxsize=1)

@@ -773,18 +773,23 @@ def _load_zh_tw_dictionary() -> dict[str, dict[str, str]]:
     return out
 
 
+_WS_RE = re.compile(r"\s+")
+_HASH_PCT_RE = re.compile(r"#\s+%")
+_PLUS_PLACEHOLDER_RE = re.compile(r"\+\{(\d+)\}")
+
+
 def _loc_via_mod_templates(line: str) -> str | None:
     """Translate a stat line via canonical ``mod_templates`` in ``zh_tw_dictionary_1.0.json``."""
     templates = _load_zh_tw_dictionary().get("mod_templates")
     if not templates:
         return None
-    s = re.sub(r"\s+", " ", line).strip()
+    s = _WS_RE.sub(" ", line).strip()
     if not s:
         return None
     nums = _MOD_TMPL_TOKEN_RE.findall(s)
     en_key = _MOD_TMPL_TOKEN_RE.sub("#", s)
-    en_key = re.sub(r"#\s+%", "#%", en_key)
-    en_key = re.sub(r"\s+", " ", en_key).strip().lower()
+    en_key = _HASH_PCT_RE.sub("#%", en_key)
+    en_key = _WS_RE.sub(" ", en_key).strip().lower()
 
     has_negative = any(tok.startswith("-") for tok in nums)
     candidates = [en_key]
@@ -822,8 +827,7 @@ def _loc_via_mod_templates(line: str) -> str | None:
     if indices and (min(indices) != 0 or max(indices) >= len(nums)):
         return None
     if has_negative:
-        tmpl = re.sub(
-            r"\+\{(\d+)\}",
+        tmpl = _PLUS_PLACEHOLDER_RE.sub(
             lambda m: f"{{{m.group(1)}}}" if nums[int(m.group(1))].startswith("-") else m.group(0),
             tmpl,
         )
@@ -970,31 +974,18 @@ def _compute_equip_item_rarity(st: Any, sim_res: Any) -> float:
     return min(ws_totals) if ws_totals else 0.0
 
 
-def _loc_mod_line(line: str, locale: ExportLocale) -> str:
-    """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
-    s = line.strip()
-    if _is_hidden_datamine_line(s):
-        return ""
-    if locale != "zh_TW":
-        return line
-    m_gs_lv = re.match(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$", s)
-    if m_gs_lv:
-        return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"
-    m_gs = re.match(r"^Grants Skill:\s*(.+)$", s)
-    if m_gs:
-        return f"賦予技能：{_loc_skill(m_gs.group(1).strip(), locale)}"
-    if m_dual_res := re.match(r"^\+([0-9.]+)% to (Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances$", s):
-        return f"+{m_dual_res.group(1)}% {_ZH_ELE[m_dual_res.group(2)]}與{_ZH_ELE[m_dual_res.group(3)]}抗性"
-    if m_dual_attr := re.match(
-        r"^\+([0-9.]+) to (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence)$", s
-    ):
-        return f"+{m_dual_attr.group(1)} {_ZH_ATTR[m_dual_attr.group(2)]}與{_ZH_ATTR[m_dual_attr.group(3)]}"
-    if m_extra := re.match(
-        r"^Gain ([0-9.]+)% of (Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$", s
-    ):
-        src_prefix = f"{_ZH_ELE[m_extra.group(2).strip()]}" if m_extra.group(2) else ""
-        return f"獲得 {m_extra.group(1)}% {src_prefix}傷害的額外{_ZH_ELE[m_extra.group(3)]}傷害"
-    pats = (
+_MOD_GS_LV_RE = re.compile(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$")
+_MOD_GS_RE = re.compile(r"^Grants Skill:\s*(.+)$")
+_MOD_DUAL_RES_RE = re.compile(r"^\+([0-9.]+)% to (Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances$")
+_MOD_DUAL_ATTR_RE = re.compile(
+    r"^\+([0-9.]+) to (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence)$"
+)
+_MOD_EXTRA_DMG_RE = re.compile(
+    r"^Gain ([0-9.]+)% of (Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$"
+)
+_MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pat), repl)
+    for pat, repl in (
         (
             r"^([0-9.]+)% increased Rarity of Items found per Socket(?:ed Rune or Soul Core| filled)$",
             r"每鑲嵌一顆符文或靈魂核心，物品稀有度提高 \1%",
@@ -1186,10 +1177,34 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^Corrupted$", r"已汙染"),
         (r"^Sanctified$", r"已聖化"),
     )
-    for pat, repl in pats:
-        m = re.match(pat, s)
+)
+
+
+@functools.lru_cache(maxsize=4096)
+def _loc_mod_line(line: str, locale: ExportLocale) -> str:
+    """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
+    s = line.strip()
+    if _is_hidden_datamine_line(s):
+        return ""
+    if locale != "zh_TW":
+        return line
+    m_gs_lv = _MOD_GS_LV_RE.match(s)
+    if m_gs_lv:
+        return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"
+    m_gs = _MOD_GS_RE.match(s)
+    if m_gs:
+        return f"賦予技能：{_loc_skill(m_gs.group(1).strip(), locale)}"
+    if m_dual_res := _MOD_DUAL_RES_RE.match(s):
+        return f"+{m_dual_res.group(1)}% {_ZH_ELE[m_dual_res.group(2)]}與{_ZH_ELE[m_dual_res.group(3)]}抗性"
+    if m_dual_attr := _MOD_DUAL_ATTR_RE.match(s):
+        return f"+{m_dual_attr.group(1)} {_ZH_ATTR[m_dual_attr.group(2)]}與{_ZH_ATTR[m_dual_attr.group(3)]}"
+    if m_extra := _MOD_EXTRA_DMG_RE.match(s):
+        src_prefix = f"{_ZH_ELE[m_extra.group(2).strip()]}" if m_extra.group(2) else ""
+        return f"獲得 {m_extra.group(1)}% {src_prefix}傷害的額外{_ZH_ELE[m_extra.group(3)]}傷害"
+    for pat, repl in _MOD_PATTERNS_ZH:
+        m = pat.match(s)
         if m:
-            return re.sub(pat, repl, s)
+            return m.expand(repl)
     if (via_tmpl := _loc_via_mod_templates(s)) is not None:
         return via_tmpl
     return s
@@ -1251,127 +1266,84 @@ _ZH_POOL = {"Life": "生命", "Mana": "魔力", "Energy Shield": "能量護盾"}
 _ZH_ATTR = {"Strength": "力量", "Dexterity": "敏捷", "Intelligence": "智慧"}
 
 
-def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
-    """Translate jewel header labels, names, bases, and mod lines cleanly into ``zh_TW``."""
-    if locale != "zh_TW":
-        return line
-    import re
-
-    s = line.strip()
-    if s in _ZH_JEWEL_EXACT:
-        return _ZH_JEWEL_EXACT[s]
-    if s.startswith(("Greater ", "Grand ")):
-        pref = "進階" if s.startswith("Greater ") else "宏偉"
-        rest = s.split(" ", 1)[1]
-        return pref + _ZH_JEWEL_EXACT.get(rest, rest)
-    if m := re.match(
-        r"^([0-9.]+)% (increased|reduced) (.+) per 10 (Strength|Dexterity|Intelligence)$",
-        s,
-    ):
-        attr_zh = _ZH_ATTR[m.group(4)]
-        phrase = m.group(3)
-        phrase_map = {
-            "Spell Damage": "法術傷害",
-            "Attack Damage": "攻擊傷害",
-            "Melee Damage": "近戰傷害",
-            "Projectile Damage": "投射物傷害",
-            "Physical Damage": "物理傷害",
-            "Elemental Damage": "元素傷害",
-            "Fire Damage": "火焰傷害",
-            "Cold Damage": "冰冷傷害",
-            "Lightning Damage": "閃電傷害",
-            "Chaos Damage": "混沌傷害",
-            "Area of Effect": "效果範圍",
-            "Attack Speed": "攻擊速度",
-            "Cast Speed": "施放速度",
-            "Evasion Rating": "閃避值",
-            "Energy Shield": "能量護盾",
-            "Armour": "護甲值",
-            "Life": "生命",
-            "Mana": "魔力",
-            "Spirit": "精魂",
-        }
-        phrase_zh = phrase_map.get(phrase)
-        if phrase_zh is None:
-            phrase_zh = phrase
-            for en_w, zh_w in (
-                ("Spell", "法術"),
-                ("Attack", "攻擊"),
-                ("Melee", "近戰"),
-                ("Projectile", "投射物"),
-                ("Physical", "物理"),
-                ("Elemental", "元素"),
-                ("Fire", "火焰"),
-                ("Cold", "冰冷"),
-                ("Lightning", "閃電"),
-                ("Chaos", "混沌"),
-                ("Damage", "傷害"),
-                ("Speed", "速度"),
-                ("Area of Effect", "效果範圍"),
-                ("Evasion Rating", "閃避值"),
-                ("Energy Shield", "能量護盾"),
-                ("Armour", "護甲值"),
-                ("Life", "生命"),
-                ("Mana", "魔力"),
-                ("Spirit", "精魂"),
-            ):
-                phrase_zh = re.sub(rf"\b{re.escape(en_w)}\b", zh_w, phrase_zh)
-        verb_zh = "提高" if m.group(2) == "increased" else "降低"
-        return f"每 10 點{attr_zh}：{phrase_zh}{verb_zh} {m.group(1)}%"
-    if m := re.match(
-        r"^([0-9.]+)% increased (Armour|Evasion Rating|Energy Shield) from Equipped Body Armour$",
-        s,
-    ):
-        stat_zh = {"Armour": "護甲值", "Evasion Rating": "閃避值", "Energy Shield": "能量護盾"}[m.group(2)]
-        return f"來自已裝備身體護甲的{stat_zh}增加 {m.group(1)}%"
-    if m := re.match(r"^([0-9.]+)% increased Life Regeneration rate$", s):
-        return f"增加 {m.group(1)}% 生命回復率"
-    if m := re.match(
-        r"^([0-9.]+)% increased Attack Speed while a Rare or Unique [Ee]nemy is in your Presence$",
-        s,
-    ):
-        return f"你的存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
-    if m := re.match(r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$", s):
-        return f"召喚物增加 {m.group(1)}% 攻擊和施法速度"
-    mod_tr = _loc_mod_line(s, locale)
-    if mod_tr != s:
-        return mod_tr
-    if m := re.match(r"^\+(\d+) to Level of all (.+) Skills$", s):
-        return f"所有{_loc_skill(m.group(2), locale)}技能等級 +{m.group(1)}"
-    if m := re.match(r"^(Small|Notable) Passive Skills in Radius also grant (.+)$", s):
-        kind = "小型" if m.group(1) == "Small" else "核心"
-        return f"範圍內{kind}天賦額外賦予：{_loc_jewel_line(m.group(2), locale)}"
-    if m := re.match(r"^([0-9.]+)% increased Effect of (Small|Notable) Passive Skills in Radius$", s):
-        kind = "小型" if m.group(2) == "Small" else "核心"
-        return f"範圍內{kind}天賦效果提高 {m.group(1)}%"
-    if m := re.match(r"^Allocates (.+)$", s):
-        nm = m.group(1).strip()
-        return f"配置 {_loc_anoint(nm, locale)}"
-    if m := re.match(r"^Gain ([0-9.]+) Rage on Melee Hit$", s):
-        return f"近戰擊中獲得 {m.group(1)} 點盛怒"
-    if m := re.match(r"^Gain ([0-9.]+)% of Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$", s):
-        return f"獲得 {m.group(1)}% 傷害的額外{_ZH_ELE[m.group(2)]}傷害"
-    if m := re.match(
-        r"^([0-9.]+)% increased (Attack|Melee|Physical|Elemental|Fire|Cold|Lightning|Chaos|Area|Projectile|Spell) Damage$",
-        s,
-    ):
-        return f"{_ZH_DMG_TAG[m.group(2)]}傷害提高 {m.group(1)}%"
-    if m := re.match(
-        r"^([0-9.]+)% increased (Damage|Attack Speed) with (Swords|Daggers|Two Handed Weapons|One Handed Weapons|Maces|Axes|Bows|Quarterstaves)$",
-        s,
-    ):
-        stat_zh = "傷害" if m.group(2) == "Damage" else "攻擊速度"
-        return f"{_ZH_WGRP[m.group(3)]}{stat_zh}提高 {m.group(1)}%"
-    if m := re.match(r"^([0-9.]+)% increased maximum (Life|Mana|Energy Shield)$", s):
-        return f"最大{_ZH_POOL[m.group(2)]}提高 {m.group(1)}%"
-    if m := re.match(r"^([0-9.]+)% increased (Strength|Dexterity|Intelligence)$", s):
-        return f"{_ZH_ATTR[m.group(2)]}提高 {m.group(1)}%"
-    if m := re.match(r"^\+([0-9.]+)% to Maximum (Fire|Cold|Lightning|Chaos) Resistance$", s):
-        return f"最大{_ZH_ELE[m.group(2)]}抗性 +{m.group(1)}%"
-    if m := re.match(r"^Recover ([0-9.]+)% of (Life|Mana|Energy Shield) on Kill$", s):
-        return f"擊殺時回復 {m.group(1)}% {_ZH_POOL[m.group(2)]}"
-    if m := re.match(r"^Penetrates ([0-9.]+)% (Fire|Cold|Lightning|Elemental) Resistance$", s):
-        return f"穿透 {m.group(1)}% {_ZH_ELE[m.group(2)]}抗性"
+_JEWEL_PER_ATTR_RE = re.compile(r"^([0-9.]+)% (increased|reduced) (.+) per 10 (Strength|Dexterity|Intelligence)$")
+_JEWEL_PER_ATTR_PHRASE_MAP: dict[str, str] = {
+    "Spell Damage": "法術傷害",
+    "Attack Damage": "攻擊傷害",
+    "Melee Damage": "近戰傷害",
+    "Projectile Damage": "投射物傷害",
+    "Physical Damage": "物理傷害",
+    "Elemental Damage": "元素傷害",
+    "Fire Damage": "火焰傷害",
+    "Cold Damage": "冰冷傷害",
+    "Lightning Damage": "閃電傷害",
+    "Chaos Damage": "混沌傷害",
+    "Area of Effect": "效果範圍",
+    "Attack Speed": "攻擊速度",
+    "Cast Speed": "施放速度",
+    "Evasion Rating": "閃避值",
+    "Energy Shield": "能量護盾",
+    "Armour": "護甲值",
+    "Life": "生命",
+    "Mana": "魔力",
+    "Spirit": "精魂",
+}
+_JEWEL_PER_ATTR_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\b{re.escape(en_w)}\b"), zh_w)
+    for en_w, zh_w in (
+        ("Spell", "法術"),
+        ("Attack", "攻擊"),
+        ("Melee", "近戰"),
+        ("Projectile", "投射物"),
+        ("Physical", "物理"),
+        ("Elemental", "元素"),
+        ("Fire", "火焰"),
+        ("Cold", "冰冷"),
+        ("Lightning", "閃電"),
+        ("Chaos", "混沌"),
+        ("Damage", "傷害"),
+        ("Speed", "速度"),
+        ("Area of Effect", "效果範圍"),
+        ("Evasion Rating", "閃避值"),
+        ("Energy Shield", "能量護盾"),
+        ("Armour", "護甲值"),
+        ("Life", "生命"),
+        ("Mana", "魔力"),
+        ("Spirit", "精魂"),
+    )
+)
+_JEWEL_BODY_STAT_ZH: dict[str, str] = {
+    "Armour": "護甲值",
+    "Evasion Rating": "閃避值",
+    "Energy Shield": "能量護盾",
+}
+_JEWEL_BODY_ARMOUR_RE = re.compile(
+    r"^([0-9.]+)% increased (Armour|Evasion Rating|Energy Shield) from Equipped Body Armour$"
+)
+_JEWEL_LIFE_REGEN_RE = re.compile(r"^([0-9.]+)% increased Life Regeneration rate$")
+_JEWEL_PRESENCE_AS_RE = re.compile(
+    r"^([0-9.]+)% increased Attack Speed while a Rare or Unique [Ee]nemy is in your Presence$"
+)
+_JEWEL_MINION_ASCS_RE = re.compile(r"^Minions have ([0-9.]+)% increased Attack and Cast Speed$")
+_JEWEL_PLUS_SKILL_LV_RE = re.compile(r"^\+(\d+) to Level of all (.+) Skills$")
+_JEWEL_RADIUS_ALSO_GRANT_RE = re.compile(r"^(Small|Notable) Passive Skills in Radius also grant (.+)$")
+_JEWEL_RADIUS_EFFECT_RE = re.compile(r"^([0-9.]+)% increased Effect of (Small|Notable) Passive Skills in Radius$")
+_JEWEL_ALLOCATES_RE = re.compile(r"^Allocates (.+)$")
+_JEWEL_RAGE_HIT_RE = re.compile(r"^Gain ([0-9.]+) Rage on Melee Hit$")
+_JEWEL_EXTRA_DMG_RE = re.compile(r"^Gain ([0-9.]+)% of Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$")
+_JEWEL_INC_DMG_RE = re.compile(
+    r"^([0-9.]+)% increased (Attack|Melee|Physical|Elemental|Fire|Cold|Lightning|Chaos|Area|Projectile|Spell) Damage$"
+)
+_JEWEL_WGRP_RE = re.compile(
+    r"^([0-9.]+)% increased (Damage|Attack Speed) with (Swords|Daggers|Two Handed Weapons|One Handed Weapons|Maces|Axes|Bows|Quarterstaves)$"
+)
+_JEWEL_INC_POOL_RE = re.compile(r"^([0-9.]+)% increased maximum (Life|Mana|Energy Shield)$")
+_JEWEL_INC_ATTR_RE = re.compile(r"^([0-9.]+)% increased (Strength|Dexterity|Intelligence)$")
+_JEWEL_MAX_RES_RE = re.compile(r"^\+([0-9.]+)% to Maximum (Fire|Cold|Lightning|Chaos) Resistance$")
+_JEWEL_RECOVER_KILL_RE = re.compile(r"^Recover ([0-9.]+)% of (Life|Mana|Energy Shield) on Kill$")
+_JEWEL_PEN_RES_RE = re.compile(r"^Penetrates ([0-9.]+)% (Fire|Cold|Lightning|Elemental) Resistance$")
+_JEWEL_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pat), repl)
     for pat, repl in (
         (r"^([0-9.]+)% increased Global Physical Damage$", r"增加 \1% 全域物理傷害"),
         (r"^([0-9.]+)% increased Critical Hit Chance for Attacks$", r"攻擊暴擊率提高 \1%"),
@@ -1400,11 +1372,11 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         (r"^([0-9.]+)% increased Warcry Speed$", r"戰吼速度提高 \1%"),
         (r"^([0-9.]+)% increased Spirit$", r"精魂提高 \1%"),
         (r"^\+([0-9.]+) to Maximum Rage$", r"最大盛怒 +\1"),
-    ):
-        if re.match(pat, s):
-            return re.sub(pat, repl, s)
-    # Clean phrase-level fallback so ZERO raw English words leak into zh_TW jewel tooltips
-    out = s
+    )
+)
+# CRITICAL: preserve exact sequential order (e.g. "being" -> "" affects word boundaries of subsequent words).
+_JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\b{re.escape(en_w)}\b", re.IGNORECASE), zh_w)
     for en_w, zh_w in (
         ("Physical Damage", "物理傷害"),
         ("Elemental Damage", "元素傷害"),
@@ -1532,8 +1504,82 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         ("Cost", "消耗"),
         ("gained", "獲得"),
         ("used", "消耗"),
-    ):
-        out = re.sub(rf"\b{re.escape(en_w)}\b", zh_w, out, flags=re.IGNORECASE)
+    )
+)
+
+
+@functools.lru_cache(maxsize=4096)
+def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
+    """Translate jewel header labels, names, bases, and mod lines cleanly into ``zh_TW``."""
+    if locale != "zh_TW":
+        return line
+
+    s = line.strip()
+    if s in _ZH_JEWEL_EXACT:
+        return _ZH_JEWEL_EXACT[s]
+    if s.startswith(("Greater ", "Grand ")):
+        pref = "進階" if s.startswith("Greater ") else "宏偉"
+        rest = s.split(" ", 1)[1]
+        return pref + _ZH_JEWEL_EXACT.get(rest, rest)
+    if m := _JEWEL_PER_ATTR_RE.match(s):
+        attr_zh = _ZH_ATTR[m.group(4)]
+        phrase = m.group(3)
+        phrase_zh = _JEWEL_PER_ATTR_PHRASE_MAP.get(phrase)
+        if phrase_zh is None:
+            phrase_zh = phrase
+            for pat_w, zh_w in _JEWEL_PER_ATTR_WORD_PATS:
+                phrase_zh = pat_w.sub(zh_w, phrase_zh)
+        verb_zh = "提高" if m.group(2) == "increased" else "降低"
+        return f"每 10 點{attr_zh}：{phrase_zh}{verb_zh} {m.group(1)}%"
+    if m := _JEWEL_BODY_ARMOUR_RE.match(s):
+        return f"來自已裝備身體護甲的{_JEWEL_BODY_STAT_ZH[m.group(2)]}增加 {m.group(1)}%"
+    if m := _JEWEL_LIFE_REGEN_RE.match(s):
+        return f"增加 {m.group(1)}% 生命回復率"
+    if m := _JEWEL_PRESENCE_AS_RE.match(s):
+        return f"你的存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
+    if m := _JEWEL_MINION_ASCS_RE.match(s):
+        return f"召喚物增加 {m.group(1)}% 攻擊和施法速度"
+    mod_tr = _loc_mod_line(s, locale)
+    if mod_tr != s:
+        return mod_tr
+    if m := _JEWEL_PLUS_SKILL_LV_RE.match(s):
+        return f"所有{_loc_skill(m.group(2), locale)}技能等級 +{m.group(1)}"
+    if m := _JEWEL_RADIUS_ALSO_GRANT_RE.match(s):
+        kind = "小型" if m.group(1) == "Small" else "核心"
+        return f"範圍內{kind}天賦額外賦予：{_loc_jewel_line(m.group(2), locale)}"
+    if m := _JEWEL_RADIUS_EFFECT_RE.match(s):
+        kind = "小型" if m.group(2) == "Small" else "核心"
+        return f"範圍內{kind}天賦效果提高 {m.group(1)}%"
+    if m := _JEWEL_ALLOCATES_RE.match(s):
+        nm = m.group(1).strip()
+        return f"配置 {_loc_anoint(nm, locale)}"
+    if m := _JEWEL_RAGE_HIT_RE.match(s):
+        return f"近戰擊中獲得 {m.group(1)} 點盛怒"
+    if m := _JEWEL_EXTRA_DMG_RE.match(s):
+        return f"獲得 {m.group(1)}% 傷害的額外{_ZH_ELE[m.group(2)]}傷害"
+    if m := _JEWEL_INC_DMG_RE.match(s):
+        return f"{_ZH_DMG_TAG[m.group(2)]}傷害提高 {m.group(1)}%"
+    if m := _JEWEL_WGRP_RE.match(s):
+        stat_zh = "傷害" if m.group(2) == "Damage" else "攻擊速度"
+        return f"{_ZH_WGRP[m.group(3)]}{stat_zh}提高 {m.group(1)}%"
+    if m := _JEWEL_INC_POOL_RE.match(s):
+        return f"最大{_ZH_POOL[m.group(2)]}提高 {m.group(1)}%"
+    if m := _JEWEL_INC_ATTR_RE.match(s):
+        return f"{_ZH_ATTR[m.group(2)]}提高 {m.group(1)}%"
+    if m := _JEWEL_MAX_RES_RE.match(s):
+        return f"最大{_ZH_ELE[m.group(2)]}抗性 +{m.group(1)}%"
+    if m := _JEWEL_RECOVER_KILL_RE.match(s):
+        return f"擊殺時回復 {m.group(1)}% {_ZH_POOL[m.group(2)]}"
+    if m := _JEWEL_PEN_RES_RE.match(s):
+        return f"穿透 {m.group(1)}% {_ZH_ELE[m.group(2)]}抗性"
+    for pat, repl in _JEWEL_PATTERNS_ZH:
+        m = pat.match(s)
+        if m:
+            return m.expand(repl)
+    # Clean phrase-level fallback so ZERO raw English words leak into zh_TW jewel tooltips
+    out = s
+    for pat_w, zh_w in _JEWEL_FALLBACK_WORD_PATS:
+        out = pat_w.sub(zh_w, out)
     return out
 
 
@@ -1639,11 +1685,11 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
 # ===========================================================================
 
 
+_RARE_ATTR_RE = re.compile(r"^\+(\d+) to (Strength|Dexterity|Intelligence|all Attributes)$")
+
+
 def _rare_explicit_attr_totals(items: Mapping[str, im.LiteralItem]) -> tuple[int, int, int]:
     """Sum explicit +Strength/+Dexterity/+Intelligence/+all Attributes lines across Rare items."""
-    import re
-
-    pat = re.compile(r"^\+(\d+) to (Strength|Dexterity|Intelligence|all Attributes)$")
     s_tot = 0
     d_tot = 0
     i_tot = 0
@@ -1651,7 +1697,7 @@ def _rare_explicit_attr_totals(items: Mapping[str, im.LiteralItem]) -> tuple[int
         if it.rarity != "Rare":
             continue
         for ln in it.all_explicit_lines():
-            m = pat.match(ln.strip())
+            m = _RARE_ATTR_RE.match(ln.strip())
             if not m:
                 continue
             val = int(m.group(1))
@@ -2356,6 +2402,7 @@ def verify_dual_weapon_set_pob_ehp(
     *,
     measure_fn=None,
     enforce_floors: bool = True,
+    default_xml: str | None = None,
 ) -> dict[str, dict[str, float]]:
     """Verify live headless PoB2 TotalEHP & full import round-trip parity on BOTH Weapon Set I and Weapon Set II.
 
@@ -2484,9 +2531,11 @@ def verify_dual_weapon_set_pob_ehp(
     if all(t in out.get(f"ws{n}", {}) for n in (1, 2) for t in ("late", "chase")):
         min_ehp = {t: min(out["ws1"][t], out["ws2"][t]) for t in ("late", "chase")}
         try:
-            default_xml = build_unified_pob2_xml(results, validate=True)
+            resolved_default_xml = (
+                default_xml if default_xml is not None else build_unified_pob2_xml(results, validate=True)
+            )
             rec = ehp_gate.make_pob_ehp_verification_record(
-                default_xml,
+                resolved_default_xml,
                 min_ehp,
                 pob2_version=pob2_ver,
             )
@@ -2553,7 +2602,7 @@ def export_unified_build(
     pob_ehp_by_ws: dict[str, dict[str, float]] | None = None
     if verify_pob_ehp:
         if ehp_measure_fn is not None or ehp_gate.has_live_pob_ehp_env():
-            pob_ehp_by_ws = verify_dual_weapon_set_pob_ehp(results, measure_fn=ehp_measure_fn)
+            pob_ehp_by_ws = verify_dual_weapon_set_pob_ehp(results, measure_fn=ehp_measure_fn, default_xml=xml_text)
             if pob_ehp_by_ws and hasattr(results, "save_json"):
                 results.save_json(out_dir / f"{spec.build_id}_unified_results.json")
         else:

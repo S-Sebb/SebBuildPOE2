@@ -1336,12 +1336,124 @@ def _node_sort_key(nid: str) -> tuple[int, int, str]:
     return (0, int(nid), "") if nid.isdigit() else (1, 0, nid)
 
 
+def is_attribute_node_hygiene_clean(
+    alloc_nodes: Iterable[str],
+    adj: Mapping[str, Iterable[str]],
+    raw_nodes: Mapping[str, Mapping[str, object]],
+    *,
+    root: str = "50986",
+    attr_nodes: frozenset[str] | set[str] | None = None,
+    important_nodes: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """Fast exact boolean equivalent of ``audit_attribute_node_hygiene(...).is_clean``.
+
+    Skips ``is_attribute_node`` dict lookups when ``attr_nodes`` is supplied, exits immediately on
+    any attribute node with induced degree ``<= 1`` before running Tarjan DFS, and avoids sorting.
+    """
+    alloc_set = set(alloc_nodes) if isinstance(alloc_nodes, (set, frozenset)) else {str(n) for n in alloc_nodes}
+    alloc_set.discard(root)
+    if attr_nodes is not None:
+        attr_set = alloc_set & attr_nodes
+    else:
+        attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
+    if not attr_set:
+        return True
+
+    s = alloc_set | {root}
+    # Fast degree <= 1 check before building the full induced subgraph or running Tarjan DFS
+    for a in attr_set:
+        deg_a = 0
+        for nb in adj.get(a, ()):
+            if nb in s:
+                deg_a += 1
+                if deg_a >= 2:
+                    break
+        if deg_a <= 1:
+            return False
+
+    sub_adj: dict[str, list[str]] = {u: [nb for nb in adj.get(u, ()) if nb in s] for u in s}
+    non_attrs = alloc_set - attr_set
+    if important_nodes is not None:
+        important_set = alloc_set & important_nodes
+    else:
+        important_set = {
+            n
+            for n in alloc_set
+            if raw_nodes.get(n, {}).get("isNotable")
+            or raw_nodes.get(n, {}).get("isKeystone")
+            or raw_nodes.get(n, {}).get("isJewelSocket")
+        }
+
+    # Iterative Tarjan articulation-point DFS from `root` on `sub_adj` (no sorting).
+    tin: dict[str, int] = {root: 0}
+    low: dict[str, int] = {root: 0}
+    parent: dict[str, str | None] = {root: None}
+    sub_has_non_attr: dict[str, bool] = {root: False}
+    sub_has_imp: dict[str, bool] = {root: False}
+    disc_non_attr: dict[str, bool] = {root: False}
+    disc_imp: dict[str, bool] = {root: False}
+
+    timer = 0
+    stack: list[tuple[str, int]] = [(root, 0)]
+    while stack:
+        u, idx = stack[-1]
+        nbs = sub_adj[u]
+        if idx < len(nbs):
+            stack[-1] = (u, idx + 1)
+            v = nbs[idx]
+            if v == parent[u]:
+                continue
+            if v in tin:
+                low[u] = min(low[u], tin[v])
+            else:
+                timer += 1
+                tin[v] = low[v] = timer
+                parent[v] = u
+                sub_has_non_attr[v] = v in non_attrs
+                sub_has_imp[v] = v in important_set
+                disc_non_attr[v] = False
+                disc_imp[v] = False
+                stack.append((v, 0))
+        else:
+            stack.pop()
+            p = parent[u]
+            if p is not None:
+                low[p] = min(low[p], low[u])
+                if sub_has_non_attr[u]:
+                    sub_has_non_attr[p] = True
+                if sub_has_imp[u]:
+                    sub_has_imp[p] = True
+                if low[u] >= tin[p]:
+                    if sub_has_non_attr[u]:
+                        disc_non_attr[p] = True
+                    if sub_has_imp[u]:
+                        disc_imp[p] = True
+
+    if len(tin) == len(s):
+        for a in attr_set:
+            if not disc_non_attr.get(a, False) or not disc_imp.get(a, False):
+                return False
+        return True
+
+    # Degenerate disconnected `s`: exact induced-subgraph check matching `audit_attribute_node_hygiene`.
+    unreach = s - tin.keys()
+    for a in attr_set:
+        if a not in tin:
+            if not ((unreach - {a}) & non_attrs) or not ((unreach - {a}) & important_set):
+                return False
+        elif not disc_non_attr.get(a, False) or not disc_imp.get(a, False):
+            return False
+    return True
+
+
 def audit_attribute_node_hygiene(
     alloc_nodes: Iterable[str],
     adj: Mapping[str, Iterable[str]],
     raw_nodes: Mapping[str, Mapping[str, object]],
     *,
     root: str = "50986",
+    attr_nodes: frozenset[str] | set[str] | None = None,
+    important_nodes: frozenset[str] | set[str] | None = None,
 ) -> AttributeHygieneReport:
     """Audit an allocated passive set for non-travel Attribute nodes in ``O(|S| + |E_S|)``.
 
@@ -1352,7 +1464,10 @@ def audit_attribute_node_hygiene(
     """
     alloc_set = {str(n) for n in alloc_nodes} - {root}
     s = alloc_set | {root}
-    attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
+    if attr_nodes is not None:
+        attr_set = alloc_set & attr_nodes
+    else:
+        attr_set = {n for n in alloc_set if is_attribute_node(n, raw_nodes)}
     if not attr_set:
         return AttributeHygieneReport(
             attr_nodes=(),
@@ -1385,13 +1500,16 @@ def audit_attribute_node_hygiene(
                     q_leaf.append(nb)
 
     non_attrs = alloc_set - attr_set
-    important_set = {
-        n
-        for n in alloc_set
-        if raw_nodes.get(n, {}).get("isNotable")
-        or raw_nodes.get(n, {}).get("isKeystone")
-        or raw_nodes.get(n, {}).get("isJewelSocket")
-    }
+    if important_nodes is not None:
+        important_set = alloc_set & important_nodes
+    else:
+        important_set = {
+            n
+            for n in alloc_set
+            if raw_nodes.get(n, {}).get("isNotable")
+            or raw_nodes.get(n, {}).get("isKeystone")
+            or raw_nodes.get(n, {}).get("isJewelSocket")
+        }
 
     # 2. Single iterative Tarjan articulation-point DFS from `root` on `sub_adj` (O(|S| + |E_S|)!)
     # When `s` is connected from `root`, removing `a != root` disconnects EXACTLY the union of DFS subtrees

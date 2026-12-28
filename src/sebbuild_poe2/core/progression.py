@@ -79,10 +79,11 @@ def connected_component(
     roots = _norm_roots(start_nid)
     nset = {str(n) for n in nodes} | roots
     vis: set[str] = set(roots)
-    dq: deque[str] = deque(_sort_nids(roots))
+    dq: deque[str] = deque(roots)
+    get_nb = adj.get
     while dq:
         u = dq.popleft()
-        for nb in _neighbors(adj, u):
+        for nb in get_nb(u, ()):
             if nb in nset and nb not in vis:
                 vis.add(nb)
                 dq.append(nb)
@@ -176,8 +177,8 @@ def path_within_allowed(
     target = str(dst)
     if target in src_set:
         return [target] if include_src else []
-    is_sorted = isinstance(adj, SortedAdj)
-    if is_sorted and isinstance(allowed, (set, frozenset)) and all(type(n) is str for n in allowed):
+    adj = as_sorted_adj(adj)
+    if isinstance(allowed, (set, frozenset)) and all(type(n) is str for n in allowed):
         allowed_set: set[str] | frozenset[str] = allowed
     else:
         allowed_set = {str(n) for n in allowed}
@@ -186,11 +187,10 @@ def path_within_allowed(
 
     prev: dict[str, str | None] = {s: None for s in src_set}
     dq: deque[str] = deque(sorted(src_set, key=_nid_key))
-    get_nb = adj.get if is_sorted else None
+    get_nb = adj.get
     while dq:
         u = dq.popleft()
-        nbs = get_nb(u, ()) if get_nb is not None else _neighbors(adj, u)
-        for nb in nbs:
+        for nb in get_nb(u, ()):
             if nb in allowed_set and nb not in prev:
                 prev[nb] = u
                 if nb == target:
@@ -238,14 +238,15 @@ def exclusive_branch(
     if cut & prot:
         return set()
 
-    # Walk strictly backward from the attachment points of `cut` into `kept`
-    frontier: set[str] = {nb for u in cut for nb in _neighbors(adj, u) if nb in kept}
+    # Walk strictly backward from the attachment points of `cut` into `kept` (order-independent peeling)
+    get_nb = adj.get
+    frontier: set[str] = {nb for u in cut for nb in get_nb(u, ()) if nb in kept and nb not in prot}
     while frontier:
         next_frontier: set[str] = set()
-        for u in _sort_nids(frontier):
+        for u in frontier:
             if u not in kept or u in prot:
                 continue
-            nbs_in_kept = [nb for nb in _neighbors(adj, u) if nb in kept]
+            nbs_in_kept = [nb for nb in get_nb(u, ()) if nb in kept]
             if len(nbs_in_kept) <= 1:
                 kept.remove(u)
                 cut.add(u)
@@ -285,6 +286,7 @@ def grow_campaign_progression(
       2. Greedy frontier expansion inside ``anchor_nodes`` ranked by ``score_fn(nid, stage_name)`` (or deterministic
          shortest-ID tie-break when ``score_fn`` is omitted).
     """
+    adj = as_sorted_adj(adj)
     roots = _norm_roots(start_nid)
     disc = {str(n) for n in disconnected_allowed}
     anchor_set = ({str(n) for n in anchor_nodes} - roots) - disc
@@ -336,23 +338,25 @@ def grow_campaign_progression(
             if path is not None and len(path) <= rem:
                 cur.update(path)
 
-        # Phase 2: greedy frontier fill up to budget
-        while len(cur) < budget:
-            frontier: set[str] = set()
-            for u in cur | roots:
-                for nb in _neighbors(adj, u):
+        # Phase 2: greedy frontier fill up to budget (incremental frontier maintenance)
+        if len(cur) < budget:
+            get_nb = adj.get
+            frontier: set[str] = {
+                nb for u in (cur | roots) for nb in get_nb(u, ()) if nb in allowed and nb not in cur and nb not in roots
+            }
+            while len(cur) < budget and frontier:
+                if score_fn is not None:
+                    best = max(
+                        _sort_nids(frontier),
+                        key=lambda nid: (round(float(score_fn(nid, sname)), 9), -(int(nid) if nid.isdigit() else 0)),
+                    )
+                else:
+                    best = min(frontier, key=_nid_key)
+                cur.add(best)
+                frontier.remove(best)
+                for nb in get_nb(best, ()):
                     if nb in allowed and nb not in cur and nb not in roots:
                         frontier.add(nb)
-            if not frontier:
-                break
-            if score_fn is not None:
-                best = max(
-                    _sort_nids(frontier),
-                    key=lambda nid: (round(float(score_fn(nid, sname)), 9), -(int(nid) if nid.isdigit() else 0)),
-                )
-            else:
-                best = _sort_nids(frontier)[0]
-            cur.add(best)
 
         if not verify_connected(cur, roots, adj):
             raise RuntimeError(f"Stage {sname!r} failed connectivity verification")
@@ -640,12 +644,16 @@ def plan_stage_travel_attributes(
     stage_reg: dict[str, list[str]] = {}
     stage_all: dict[str, list[str]] = {}
     stage_tr: dict[str, list[str]] = {}
+    stage_tr_sets: dict[str, set[str]] = {}
     stage_tl: dict[str, dict[str, float]] = {}
     stage_base: dict[str, tuple[float, float, float]] = {}
     stage_fix_raw: dict[str, tuple[float, float, float]] = {}
     stage_fix_plan: dict[str, tuple[float, float, float]] = {}
     stage_mul: dict[str, tuple[float, float, float]] = {}
     stage_active_ws: dict[str, tuple[int, ...]] = {}
+    transition_limits: list[tuple[int | None, bool]] = [(None, True)]
+    for i_t in range(1, len(stage_names)):
+        transition_limits.append(_resolve_stage_respec_limit(stage_names[i_t - 1], stage_names[i_t], respec_limits))
 
     travel_by_stage: dict[str, dict[str, AttrName]] = {}
     attrs_by_stage: dict[str, tuple[int, int, int]] = {}
@@ -658,7 +666,9 @@ def plan_stage_travel_attributes(
         all_s = _sort_nids(set(reg) | set(disc))
         stage_reg[s] = reg
         stage_all[s] = all_s
-        stage_tr[s] = [n for n in all_s if n in travel_pool]
+        tr_list = [n for n in all_s if n in travel_pool]
+        stage_tr[s] = tr_list
+        stage_tr_sets[s] = set(tr_list)
 
         jws = jewel_map.get(s)
         if jws:
@@ -713,9 +723,32 @@ def plan_stage_travel_attributes(
         ml = mult_map.get(s, (1.0, 1.0, 1.0))
         stage_mul[s] = (max(0.1, float(ml[0])), max(0.1, float(ml[1])), max(0.1, float(ml[2])))
 
+    def _raw_to_pool(
+        rs: float,
+        rd: float,
+        ri: float,
+        mults: tuple[float, float, float],
+        s_name: str,
+        cur_tmap: Mapping[str, AttrName],
+    ) -> tuple[int, int, int]:
+        vs = rs * mults[0]
+        vd = rd * mults[1]
+        vi = ri * mults[2]
+        if abs(vs - round(vs)) < 1e-7 or abs(vd - round(vd)) < 1e-7 or abs(vi - round(vi)) < 1e-7:
+            return _eval_stage_pool(
+                stage_base[s_name],
+                stage_fix_plan[s_name],
+                mults,
+                stage_tr[s_name],
+                cur_tmap,
+                stage_tl[s_name],
+            )
+        return (math.floor(vs + 1e-9), math.floor(vd + 1e-9), math.floor(vi + 1e-9))
+
     def _surplus_attr_choice(
         stage_name: str,
         cur_tmap: Mapping[str, AttrName],
+        cur_raw: tuple[float, float, float] | None = None,
     ) -> AttrName:
         """Choose the best attribute for a surplus travel node once hard requirements are met.
 
@@ -727,14 +760,19 @@ def plan_stage_travel_attributes(
         buf_s, buf_d, buf_i = attr_safety_buffer
         if buf_s > 0 or buf_d > 0 or buf_i > 0:
             req_s_b, req_d_b, req_i_b = stage_reqs.get(stage_name, (0, 0, 0))
-            cs_b, cd_b, ci_b = _eval_stage_pool(
-                stage_base[stage_name],
-                stage_fix_plan[stage_name],
-                stage_mul[stage_name],
-                stage_tr[stage_name],
-                cur_tmap,
-                stage_tl[stage_name],
-            )
+            if cur_raw is not None:
+                cs_b, cd_b, ci_b = _raw_to_pool(
+                    cur_raw[0], cur_raw[1], cur_raw[2], stage_mul[stage_name], stage_name, cur_tmap
+                )
+            else:
+                cs_b, cd_b, ci_b = _eval_stage_pool(
+                    stage_base[stage_name],
+                    stage_fix_plan[stage_name],
+                    stage_mul[stage_name],
+                    stage_tr[stage_name],
+                    cur_tmap,
+                    stage_tl[stage_name],
+                )
             gaps = {
                 "str": (req_s_b + buf_s) - cs_b,
                 "dex": (req_d_b + buf_d) - cd_b,
@@ -756,26 +794,27 @@ def plan_stage_travel_attributes(
         idx_cur: int,
         cur_tnid: str,
         cur_tmap: Mapping[str, AttrName],
+        cur_raw: tuple[float, float, float] | None = None,
     ) -> AttrName:
         """Earliest-deadline / minimum-slack selector across future constrained stages."""
         horizon: list[int] = []
         for j in range(idx_cur + 1, len(stage_names)):
-            lim, known = _resolve_stage_respec_limit(stage_names[j - 1], stage_names[j], respec_limits)
+            lim, known = transition_limits[j]
             if not known or lim is None:
                 break
             horizon.append(j)
 
         if not horizon:
-            return _surplus_attr_choice(stage_names[idx_cur], cur_tmap)
+            return _surplus_attr_choice(stage_names[idx_cur], cur_tmap, cur_raw=cur_raw)
 
         critical: list[tuple[int, int, int, int, int]] = []
         earliest_need: tuple[int, int, int, int] | None = None
 
         for j in horizon:
             sj = stage_names[j]
-            tr_j = stage_tr[sj]
-            if cur_tnid not in tr_j:
+            if cur_tnid not in stage_tr_sets[sj]:
                 continue
+            tr_j = stage_tr[sj]
             tl_j = stage_tl[sj]
             req_s, req_d, req_i = stage_reqs.get(sj, (0, 0, 0))
             cs, cd, ci = _eval_stage_pool(stage_base[sj], stage_fix_plan[sj], stage_mul[sj], tr_j, cur_tmap, tl_j)
@@ -812,11 +851,14 @@ def plan_stage_travel_attributes(
             for attr, need in order:
                 if need > 0:
                     return attr
-        return _surplus_attr_choice(stage_names[idx_cur], cur_tmap)
+        return _surplus_attr_choice(stage_names[idx_cur], cur_tmap, cur_raw=cur_raw)
 
     for idx_s, s in enumerate(stage_names):
         tr_s = stage_tr[s]
         tl_s = stage_tl[s]
+        base_s = stage_base[s]
+        fix_s = stage_fix_plan[s]
+        mul_s = stage_mul[s]
         req_s, req_d, req_i = stage_reqs.get(s, (0, 0, 0))
         req_tuple = (req_s, req_d, req_i)
 
@@ -827,7 +869,7 @@ def plan_stage_travel_attributes(
             reserved_changed_nodes: frozenset[str] = frozenset()
         else:
             prev_s = stage_names[idx_s - 1]
-            limit, known_trans = _resolve_stage_respec_limit(prev_s, s, respec_limits)
+            limit, known_trans = transition_limits[idx_s]
             prev_tmap = travel_by_stage[prev_s]
             # Reserve ALL non-flip changes (regular removals, ascendancy removals, WS transfers) without double-counting!
             pre_rep = m.measure_stage_respec(
@@ -844,6 +886,9 @@ def plan_stage_travel_attributes(
 
         cur_tmap: dict[str, AttrName] = {}
         new_tr: list[str] = []
+        rs = base_s[0] + fix_s[0]
+        rd = base_s[1] + fix_s[1]
+        ri = base_s[2] + fix_s[2]
 
         if known_trans and limit is None and idx_s > 0:
             # Unlimited respec transition (e.g., Mid -> Late, Late -> Chase): optimize all travel nodes freely.
@@ -852,34 +897,58 @@ def plan_stage_travel_attributes(
                 key=lambda n: (-round(5.0 * max(0.0, 1.0 + tl_s.get(n, 0.0)), 6), int(n) if n.isdigit() else 0),
             )
             for nid in ordered_tr:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _raw_to_pool(rs, rd, ri, mul_s, s, cur_tmap)
                 shortfalls = {"str": req_s - cs, "dex": req_d - cd, "int": req_i - ci}
                 worst_attr = max(_ATTR_ORDER, key=lambda a: (shortfalls[a], a != default_attr))
                 if shortfalls[worst_attr] > 0:
-                    cur_tmap[nid] = worst_attr
+                    chosen = worst_attr
                 else:
-                    cur_tmap[nid] = _future_lookahead_choice(idx_s, nid, cur_tmap)
+                    chosen = _future_lookahead_choice(idx_s, nid, cur_tmap, cur_raw=(rs, rd, ri))
+                cur_tmap[nid] = chosen
+                step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
+                if chosen == "str":
+                    rs += step
+                elif chosen == "dex":
+                    rd += step
+                else:
+                    ri += step
         else:
             # Constrained respec transition (0 for Act 1->6, <=10 for Act 6->Early / Early->Mid)
             for nid in tr_s:
                 if nid in prev_tmap:
-                    cur_tmap[nid] = prev_tmap[nid]
+                    ch = prev_tmap[nid]
+                    cur_tmap[nid] = ch
+                    step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
+                    if ch == "str":
+                        rs += step
+                    elif ch == "dex":
+                        rd += step
+                    else:
+                        ri += step
                 else:
                     new_tr.append(nid)
 
             for nid in new_tr:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _raw_to_pool(rs, rd, ri, mul_s, s, cur_tmap)
                 shortfalls = {"str": req_s - cs, "dex": req_d - cd, "int": req_i - ci}
                 worst_attr = max(_ATTR_ORDER, key=lambda a: (shortfalls[a], a != default_attr))
                 if shortfalls[worst_attr] > 0:
-                    cur_tmap[nid] = worst_attr
+                    chosen = worst_attr
                 else:
-                    cur_tmap[nid] = _future_lookahead_choice(idx_s, nid, cur_tmap)
+                    chosen = _future_lookahead_choice(idx_s, nid, cur_tmap, cur_raw=(rs, rd, ri))
+                cur_tmap[nid] = chosen
+                step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
+                if chosen == "str":
+                    rs += step
+                elif chosen == "dex":
+                    rd += step
+                else:
+                    ri += step
 
             max_flips = 0 if (not known_trans or limit is None) else max(0, limit - len(reserved_changed_nodes))
             flips_used = 0
             while known_trans and limit is not None:
-                cs, cd, ci = _eval_stage_pool(stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, cur_tmap, tl_s)
+                cs, cd, ci = _raw_to_pool(rs, rd, ri, mul_s, s, cur_tmap)
                 cur_vals = {"str": cs, "dex": cd, "int": ci}
                 reqs_d = {"str": req_s, "dex": req_d, "int": req_i}
                 shortfalls = {a: reqs_d[a] - cur_vals[a] for a in _ATTR_ORDER}
@@ -899,11 +968,34 @@ def plan_stage_travel_attributes(
                     if not is_free and flips_used >= max_flips:
                         continue
                     step = 5.0 * max(0.0, 1.0 + tl_s.get(nid, 0.0))
-                    test_map = dict(cur_tmap)
-                    test_map[nid] = need_attr
-                    ts2, td2, ti2 = _eval_stage_pool(
-                        stage_base[s], stage_fix_plan[s], stage_mul[s], tr_s, test_map, tl_s
-                    )
+                    nrs, nrd, nri = rs, rd, ri
+                    if old_a == "str":
+                        nrs -= step
+                    elif old_a == "dex":
+                        nrd -= step
+                    else:
+                        nri -= step
+                    if need_attr == "str":
+                        nrs += step
+                    elif need_attr == "dex":
+                        nrd += step
+                    else:
+                        nri += step
+                    vs_t = nrs * mul_s[0]
+                    vd_t = nrd * mul_s[1]
+                    vi_t = nri * mul_s[2]
+                    if (
+                        abs(vs_t - round(vs_t)) < 1e-7
+                        or abs(vd_t - round(vd_t)) < 1e-7
+                        or abs(vi_t - round(vi_t)) < 1e-7
+                    ):
+                        test_map = dict(cur_tmap)
+                        test_map[nid] = need_attr
+                        ts2, td2, ti2 = _eval_stage_pool(base_s, fix_s, mul_s, tr_s, test_map, tl_s)
+                    else:
+                        ts2 = math.floor(vs_t + 1e-9)
+                        td2 = math.floor(vd_t + 1e-9)
+                        ti2 = math.floor(vi_t + 1e-9)
                     after = {"str": ts2, "dex": td2, "int": ti2}
                     if after[old_a] < reqs_d[old_a]:
                         continue
@@ -914,6 +1006,20 @@ def plan_stage_travel_attributes(
                         best_nid = nid
                 if best_nid is None:
                     break
+                old_b = cur_tmap[best_nid]
+                step_b = 5.0 * max(0.0, 1.0 + tl_s.get(best_nid, 0.0))
+                if old_b == "str":
+                    rs -= step_b
+                elif old_b == "dex":
+                    rd -= step_b
+                else:
+                    ri -= step_b
+                if need_attr == "str":
+                    rs += step_b
+                elif need_attr == "dex":
+                    rd += step_b
+                else:
+                    ri += step_b
                 cur_tmap[best_nid] = need_attr
                 if best_nid not in reserved_changed_nodes:
                     flips_used += 1
@@ -1056,27 +1162,46 @@ def pick_ws_leaves(
         raise ValueError(f"count must be >= 0, got {count}")
     if count == 0:
         return []
+    adj = as_sorted_adj(adj)
+    get_nb = adj.get
     roots = _norm_roots(start_nid)
     prot = {str(p) for p in protected} | roots
     pref = {str(p) for p in preferred}
     sh = {str(n) for n in alloc_nodes} | roots
     picked: list[str] = []
 
+    deg: dict[str, int] = {u: sum(1 for nb in get_nb(u, ()) if nb in sh) for u in sh}
+    leaves: set[str] = {u for u in sh if u not in prot and deg[u] == 1}
+    score_cache: dict[str, float] = {}
+
+    def _get_score(u: str) -> float:
+        if score_fn is None:
+            return 0.0
+        if u not in score_cache:
+            score_cache[u] = round(float(score_fn(u)), 9)
+        return score_cache[u]
+
     for _ in range(count):
-        leaves = [
-            u for u in _sort_nids(sh - roots) if u not in prot and sum(1 for nb in _neighbors(adj, u) if nb in sh) == 1
-        ]
         if not leaves:
             raise ValueError(f"Only {len(picked)}/{count} peelable leaf nodes available without breaking connectivity")
         pick = max(
             leaves,
             key=lambda u: (
                 1 if u in pref else 0,
-                round(float(score_fn(u)), 9) if score_fn is not None else 0.0,
+                _get_score(u),
                 int(u) if u.isdigit() else 0,
             ),
         )
         sh.remove(pick)
+        leaves.remove(pick)
+        for nb in get_nb(pick, ()):
+            if nb in sh:
+                nd = deg[nb] - 1
+                deg[nb] = nd
+                if nd == 1 and nb not in prot:
+                    leaves.add(nb)
+                elif nb in leaves:
+                    leaves.remove(nb)
         picked.append(pick)
 
     if not verify_connected(sh - roots, roots, adj):

@@ -13,9 +13,13 @@ across ``invoker/sim_base.py`` and ``maa_sword/sim_base.py``:
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import tree_parser as tp
 
 __all__ = [
@@ -34,6 +38,7 @@ __all__ = [
     "aggregate_passive_node_deltas",
     "apply_common_downsides",
     "build_class_base_attrs",
+    "get_projected_tree_deltas",
     "project_parsed_node_buckets",
     "project_parsed_node_flat_stats",
 ]
@@ -489,6 +494,10 @@ COMMON_NAMED_FLAGS: dict[str, str] = {
 }
 
 
+_EMPTY_MAPPING: Mapping[str, Any] = MappingProxyType({})
+_BUCKET_KEY_MAP_ITEMS: tuple[tuple[str, dict[str, str]], ...] = tuple(COMMON_BUCKET_KEY_MAPS.items())
+
+
 def apply_common_downsides(
     downsides: Mapping[str, float],
     out: MutableMapping[str, float],
@@ -499,20 +508,26 @@ def apply_common_downsides(
     skip_downsides: frozenset[str] = frozenset(),
 ) -> None:
     """Project signed ``ParsedNodeStats.downsides`` entries into ``out`` using shared rules + build renames."""
-    renames = dict(key_renames) if key_renames else {}
-    overrides = rule_overrides or {}
+    if not downsides:
+        return
+    renames = key_renames if isinstance(key_renames, Mapping) else _EMPTY_MAPPING
+    overrides = rule_overrides if rule_overrides is not None else _EMPTY_MAPPING
     for dk, dv in downsides.items():
-        if dk in skip_downsides:
+        if skip_downsides and dk in skip_downsides:
             continue
         if allowed_downsides is not None and dk not in allowed_downsides:
             continue
-        rules = overrides.get(dk, COMMON_DOWNSIDE_RULES.get(dk))
+        rules = overrides.get(dk, COMMON_DOWNSIDE_RULES.get(dk)) if overrides else COMMON_DOWNSIDE_RULES.get(dk)
         if not rules:
             continue
         fv = float(dv)
-        for target_k, sign in rules:
-            dst = renames.get(target_k, target_k)
-            out[dst] = out.get(dst, 0.0) + sign * fv
+        if renames:
+            for target_k, sign in rules:
+                dst = renames.get(target_k, target_k)
+                out[dst] = out.get(dst, 0.0) + sign * fv
+        else:
+            for target_k, sign in rules:
+                out[target_k] = out.get(target_k, 0.0) + sign * fv
 
 
 def project_parsed_node_buckets(
@@ -526,11 +541,15 @@ def project_parsed_node_buckets(
     skip_downsides: frozenset[str] = frozenset(),
 ) -> None:
     """Project all 8 ``ParsedNodeStats`` positive buckets + signed downsides into ``out``."""
-    renames = key_renames or {}
-    b_over = bucket_overrides or {}
-    for bname, base_map in COMMON_BUCKET_KEY_MAPS.items():
+    renames = key_renames if key_renames is not None else _EMPTY_MAPPING
+    b_over = bucket_overrides if bucket_overrides is not None else _EMPTY_MAPPING
+    has_renames = bool(renames)
+    has_over = bool(b_over)
+    for bname, base_map in _BUCKET_KEY_MAP_ITEMS:
         bucket: Mapping[str, float] = getattr(pn, bname)
-        over_map = b_over.get(bname)
+        if not bucket:
+            continue
+        over_map = b_over.get(bname) if has_over else None
         for ck, cv in bucket.items():
             if over_map is not None and ck in over_map:
                 dst = over_map[ck]
@@ -538,17 +557,95 @@ def project_parsed_node_buckets(
                 canon = base_map.get(ck)
                 if canon is None:
                     continue
-                dst = renames.get(canon, canon)
+                dst = renames.get(canon, canon) if has_renames else canon
             if dst:
                 out[dst] = out.get(dst, 0.0) + float(cv)
 
-    apply_common_downsides(
-        pn.downsides,
-        out,
-        key_renames=renames,
-        rule_overrides=downside_rule_overrides,
-        allowed_downsides=allowed_downsides,
-        skip_downsides=skip_downsides,
+    if pn.downsides:
+        apply_common_downsides(
+            pn.downsides,
+            out,
+            key_renames=renames,
+            rule_overrides=downside_rule_overrides,
+            allowed_downsides=allowed_downsides,
+            skip_downsides=skip_downsides,
+        )
+
+
+def _freeze_mapping(m: Mapping[str, str] | None) -> tuple[tuple[str, str], ...]:
+    if not m:
+        return ()
+    return tuple(sorted(m.items()))
+
+
+def _freeze_bucket_overrides(
+    m: Mapping[str, Mapping[str, str]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
+    if not m:
+        return ()
+    return tuple(sorted((b, tuple(sorted(d.items()))) for b, d in m.items()))
+
+
+def _freeze_downside_overrides(
+    m: Mapping[str, tuple[tuple[str, float], ...]] | None,
+) -> tuple[tuple[str, tuple[tuple[str, float], ...]], ...]:
+    if not m:
+        return ()
+    return tuple(sorted(m.items()))
+
+
+@functools.lru_cache(maxsize=64)
+def _projected_tree_deltas_cached(
+    profile: tp.BuildArchetypeProfile,
+    tree_path: Path,
+    key_renames_t: tuple[tuple[str, str], ...],
+    bucket_overrides_t: tuple[tuple[str, tuple[tuple[str, str], ...]], ...],
+    downside_overrides_t: tuple[tuple[str, tuple[tuple[str, float], ...]], ...],
+    allowed_downsides: frozenset[str] | None,
+    skip_downsides: frozenset[str],
+) -> Mapping[str, tuple[tuple[str, float], ...]]:
+    parsed_map = tp.parse_tree_nodes(profile, tree_path)
+    renames = dict(key_renames_t) if key_renames_t else None
+    b_over = {b: dict(items) for b, items in bucket_overrides_t} if bucket_overrides_t else None
+    d_over = dict(downside_overrides_t) if downside_overrides_t else None
+    flat_map: dict[str, tuple[tuple[str, float], ...]] = {}
+    for nid, pn in parsed_map.items():
+        tmp: dict[str, float] = {}
+        project_parsed_node_buckets(
+            pn,
+            tmp,
+            key_renames=renames,
+            bucket_overrides=b_over,
+            downside_rule_overrides=d_over,
+            allowed_downsides=allowed_downsides,
+            skip_downsides=skip_downsides,
+        )
+        if tmp:
+            flat_map[nid] = tuple(tmp.items())
+        else:
+            flat_map[nid] = ()
+    return MappingProxyType(flat_map)
+
+
+def get_projected_tree_deltas(
+    profile: tp.BuildArchetypeProfile,
+    *,
+    tree_path: Path = _P.TREE_JSON,
+    key_renames: Mapping[str, str] | None = None,
+    bucket_overrides: Mapping[str, Mapping[str, str]] | None = None,
+    downside_rule_overrides: Mapping[str, tuple[tuple[str, float], ...]] | None = None,
+    allowed_downsides: frozenset[str] | None = None,
+    skip_downsides: frozenset[str] = frozenset(),
+) -> Mapping[str, tuple[tuple[str, float], ...]]:
+    """Return a cached read-only mapping of ``node_id -> tuple[(stat_key, delta), ...]`` for ``profile``."""
+    return _projected_tree_deltas_cached(
+        profile,
+        tree_path,
+        _freeze_mapping(key_renames),
+        _freeze_bucket_overrides(bucket_overrides),
+        _freeze_downside_overrides(downside_rule_overrides),
+        allowed_downsides,
+        skip_downsides,
     )
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -537,18 +537,23 @@ _ALWAYS_TRUE_PROFILE_FLAGS = _toks(
 )
 
 
-def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...]) -> tp.BuildArchetypeProfile:
+@functools.lru_cache(maxsize=256)
+def _build_archetype_profile_cached(
+    build_id: str,
+    allowed_weapon_classes: tuple[str, ...],
+    enabled_skill_names: tuple[str, ...],
+) -> tp.BuildArchetypeProfile:
     wtypes: set[str] = {"melee"}
-    for wc in spec.allowed_weapon_classes:
+    for wc in allowed_weapon_classes:
         low = wc.lower()
         for needle, tags in _WEAPON_TAG_RULES:
             if needle in low:
                 wtypes.update(tags)
         if "bow" in low and "crossbow" not in low:
             wtypes.add("bow")
-    en = [cat.load_skill_spec(eq.name) for eq in skills if eq.enabled]
+    en = [cat.load_skill_spec(name) for name in enabled_skill_names]
     return tp.BuildArchetypeProfile(
-        name=spec.build_id,
+        name=build_id,
         weapon_types=frozenset(wtypes),
         uses_spells=any(s.is_spell for s in en),
         uses_projectiles=any(s.is_projectile for s in en),
@@ -558,6 +563,14 @@ def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...])
         uses_heralds=any(s.is_herald for s in en),
         uses_channelling=any(s.is_channel for s in en),
         **dict.fromkeys(_ALWAYS_TRUE_PROFILE_FLAGS, True),
+    )
+
+
+def _build_archetype_profile(spec: BuildSpec, skills: tuple[EquippedSkill, ...]) -> tp.BuildArchetypeProfile:
+    return _build_archetype_profile_cached(
+        spec.build_id,
+        tuple(spec.allowed_weapon_classes),
+        tuple(eq.name for eq in skills if eq.enabled),
     )
 
 
@@ -666,11 +679,15 @@ def _normalize_jewel_stats(raw_j: Mapping[str, float], totals: dict[str, float])
             totals[canon] = totals.get(canon, 0.0) + jv
 
 
-def _aggregate_ws_tree_stats(
-    state: BuildState, ws_nodes_all: list[str], profile: tp.BuildArchetypeProfile
-) -> tuple[dict[str, float], set[str], dict[str, float]]:
-    """Aggregate tree + anoint + all unique/rare jewel stats, returning ``(totals, extra_keystones, fc_penalties)``."""
-    cls_n, t_root = state.spec.class_name, state.spec.tree_root
+@functools.lru_cache(maxsize=4096)
+def _cached_pure_tree_anoint_totals(
+    profile: tp.BuildArchetypeProfile,
+    cls_n: str,
+    t_root: str,
+    nodes_fs: frozenset[str],
+    travel_items: tuple[tuple[str, str], ...],
+    anoint_node: str,
+) -> tuple[tuple[str, float], ...]:
     node_tbl = _cached_profile_node_table(profile, cls_n, t_root)
 
     def _entry(sid: str) -> tuple[bool, tuple[tuple[str, float], ...]]:
@@ -679,30 +696,46 @@ def _aggregate_ws_tree_stats(
             node_tbl[sid] = e
         return e
 
+    travel_map = dict(travel_items)
     totals: dict[str, float] = {}
-    seen: set[str] = set()
-    extra_keystones: set[str] = set()
-    fc_penalties: dict[str, float] = {}
-    for nid in ws_nodes_all:
-        sid = str(nid)
-        if sid in seen:
-            continue
-        seen.add(sid)
+    for sid in nodes_fs:
         is_tr, pairs = _entry(sid)
         if is_tr:
-            ap = str(state.travel_map.get(sid, "dex")).lower()
+            ap = travel_map.get(sid, "dex")
             if ap in ("str", "dex", "int"):
                 totals[ap] = totals.get(ap, 0.0) + 5.0
         else:
             for k, v in pairs:
                 totals[k] = totals.get(k, 0.0) + v
 
-    if state.anoint_node and str(state.anoint_node) not in seen:
-        for k, v in _entry(str(state.anoint_node))[1]:
+    if anoint_node and anoint_node not in nodes_fs:
+        for k, v in _entry(anoint_node)[1]:
             totals[k] = totals.get(k, 0.0) + v
+    return tuple(totals.items())
+
+
+def _aggregate_ws_tree_stats(
+    state: BuildState, ws_nodes_all: list[str], profile: tp.BuildArchetypeProfile
+) -> tuple[dict[str, float], set[str], dict[str, float]]:
+    """Aggregate tree + anoint + all unique/rare jewel stats, returning ``(totals, extra_keystones, fc_penalties)``."""
+    cls_n, t_root = state.spec.class_name, state.spec.tree_root
+    seen = frozenset(str(nid) for nid in ws_nodes_all)
+    travel_items = tuple(sorted((str(k), str(v).lower()) for k, v in state.travel_map.items()))
+    anoint_sid = str(state.anoint_node) if state.anoint_node else ""
+    totals = dict(_cached_pure_tree_anoint_totals(profile, cls_n, t_root, seen, travel_items, anoint_sid))
+    extra_keystones: set[str] = set()
+    fc_penalties: dict[str, float] = {}
 
     if not state.jewels:
         return totals, extra_keystones, fc_penalties
+
+    node_tbl = _cached_profile_node_table(profile, cls_n, t_root)
+
+    def _entry(sid: str) -> tuple[bool, tuple[tuple[str, float], ...]]:
+        if (e := node_tbl.get(sid)) is None:
+            e = _cached_node_delta(sid, profile, cls_n, t_root)
+            node_tbl[sid] = e
+        return e
 
     geom = je.get_default_geometry()
 
@@ -781,15 +814,16 @@ def _cached_class_base_attrs() -> dict[str, tuple[int, int, int]]:
     return psb.build_class_base_attrs(tg.load_raw_tree())
 
 
-_LOADOUT_CACHE: dict[tuple[Any, ...], im.LoadoutAggregation] = {}
+_LOADOUT_CACHE: OrderedDict[tuple[Any, ...], tuple[im.LoadoutAggregation, dict[str, float]]] = OrderedDict()
+_LOADOUT_CACHE_MAXSIZE = 16384
 
 
 def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
     affs = tuple((a.table, a.mod_name, a.affix_tier, tuple(a.values)) for a in it.affixes)
     imp = tuple(it.implicit_lines_override) if it.implicit_lines_override is not None else None
-    imp_eff = tuple(sorted(it.implicit_effects_override.items())) if it.implicit_effects_override is not None else None
-    cloc = tuple(sorted(it.computed_local.items()))
-    cglob = tuple(sorted((k, v) for k, v in it.computed_global.items() if not k.startswith("_")))
+    imp_eff = frozenset(it.implicit_effects_override.items()) if it.implicit_effects_override is not None else None
+    cloc = frozenset(it.computed_local.items())
+    cglob = frozenset((k, v) for k, v in it.computed_global.items() if not k.startswith("_"))
     h = (
         it.slot,
         it.rarity,
@@ -805,12 +839,13 @@ def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
     return (*h, affs, tuple(it.unique_lines), tuple(it.augments), it.anoint_node, imp, imp_eff, cloc, cglob)
 
 
-def _cached_aggregate_loadout(
+def _cached_aggregate_loadout_and_gs(
     active_items: list[im.LiteralItem], weapon_set: int, lmtg: bool, gb: bool, w_attr_red: float
-) -> im.LoadoutAggregation:
+) -> tuple[im.LoadoutAggregation, dict[str, float]]:
     key = (tuple(_item_cache_sig(it) for it in active_items), weapon_set, lmtg, gb, w_attr_red)
     if (hit := _LOADOUT_CACHE.get(key)) is not None:
-        return hit
+        _LOADOUT_CACHE.move_to_end(key)
+        return hit[0], dict(hit[1])
     res = im.aggregate_loadout(
         active_items,
         weapon_set=weapon_set,
@@ -819,9 +854,17 @@ def _cached_aggregate_loadout(
         weapon_attr_red_pct=w_attr_red,
         bases=cat.all_base_items(),
     )
-    if len(_LOADOUT_CACHE) >= 2048:
-        _LOADOUT_CACHE.clear()
-    _LOADOUT_CACHE[key] = res
+    gs = _normalize_gear_global_stats(res.global_stats)
+    _LOADOUT_CACHE[key] = (res, gs)
+    if len(_LOADOUT_CACHE) > _LOADOUT_CACHE_MAXSIZE:
+        _LOADOUT_CACHE.popitem(last=False)
+    return res, dict(gs)
+
+
+def _cached_aggregate_loadout(
+    active_items: list[im.LiteralItem], weapon_set: int, lmtg: bool, gb: bool, w_attr_red: float
+) -> im.LoadoutAggregation:
+    res, _ = _cached_aggregate_loadout_and_gs(active_items, weapon_set, lmtg, gb, w_attr_red)
     return res
 
 
@@ -1134,12 +1177,11 @@ def resolve_character_stats(
 
     active_items = _active_items_for_ws(state.items, weapon_set)
     ub = cat.all_base_items()
-    loadout = _cached_aggregate_loadout(active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0)
+    loadout, gs = _cached_aggregate_loadout_and_gs(active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0)
     weap_classes = tuple(
         ub[it.base_name].item_class for it in active_items if ub[it.base_name].item_class in im.WEAPON_CLASSES
     )
     bm = bm or loadout.blood_magic
-    gs = _normalize_gear_global_stats(loadout.global_stats)
     _apply_unique_ring_scaling(active_items, gs)
 
     def _s(k: str) -> float:
@@ -1516,6 +1558,34 @@ class _SkillHitTemplate:
     burgeon_per_s: float
     burgeon_cap: float
     exec_self_ll_more: float
+    # Precomputed v15 fast-path invariants (lossless parity with mech.resolve_damage_pipeline)
+    conv_rows: tuple[tuple[float, float, float, float, float], ...]
+    retained_tuple: tuple[float, float, float, float, float]
+    gain_from_type_mat: tuple[tuple[float, float, float, float, float], ...]  # [dst_idx][src_idx] in mech.DAMAGE_TYPES
+    has_gft: bool
+    max_m_phys: float
+    has_medved: bool
+    has_atziri_imp: bool
+    has_uruk: bool
+    has_bhatair: bool
+    has_proto17: bool
+    has_garukhan: bool
+    war_banner_atk_more: float
+    inc_as_surrounded: float
+    crit_chance_inc_sum: float
+    inc_empowered_sum: float
+    inc_atk_moving: float
+    inc_dmg_maimed: float
+    inc_atk_surrounded_sum: float
+    inc_atk_full_life: float
+    inc_atk_low_life: float
+    inc_dmg_recent_crit_8s_sum: float
+    inc_phys_per_10_rage: float
+    fire_dmg_pct_per_rage: float
+    presence_enemy_fire_res: float
+    wither_mag_inc: float
+    wither_chaos_hit_taken: float
+    cannot_reroll_crit: float
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -1748,6 +1818,53 @@ def _build_skill_hit_template(
         + sup_crit_dmg_inc
     ) / 100.0
     scv = skill_conv_override if skill_conv_override is not None else (sp.skill_conversions or None)
+    conv_rows, retained_tuple = mech.compile_damage_conversion_matrix(
+        mech._conv_map_to_key(scv),
+        mech._conv_map_to_key(global_conv),
+    )
+
+    # Pre-redirect gain_from_type for Embitter / ele_to_chaos_100 and pack into [dst_idx][src_idx] in mech.DAMAGE_TYPES order.
+    gft_redir = {k: dict(v) for k, v in gain_from_type.items()}
+    if embitter:
+        for sm in gft_redir.values():
+            mv = sum(sm.get(k, 0.0) for k in ("physical", "fire", "lightning", "chaos"))
+            if mv > 0.0:
+                sm["cold"] = sm.get("cold", 0.0) + mv
+                for k in ("physical", "fire", "lightning", "chaos"):
+                    if k in sm:
+                        sm[k] = 0.0
+    if stats.ele_to_chaos_100:
+        for sm in gft_redir.values():
+            mv = sum(sm.get(k, 0.0) for k in ("cold", "fire", "lightning"))
+            if mv > 0.0:
+                sm["chaos"] = sm.get("chaos", 0.0) + mv
+                for k in ("cold", "fire", "lightning"):
+                    if k in sm:
+                        sm[k] = 0.0
+    dt_idx = mech._DAMAGE_TYPE_IDX
+    gft_grid = [[0.0, 0.0, 0.0, 0.0, 0.0] for _ in range(5)]
+    has_gft = False
+    for src_k, dst_map in gft_redir.items():
+        s_i = dt_idx.get(src_k.lower())
+        if s_i is None:
+            continue
+        for dst_k, val in dst_map.items():
+            d_i = dt_idx.get(dst_k.lower())
+            if d_i is None:
+                continue
+            fv = float(val)
+            if fv > 0.0:
+                gft_grid[d_i][s_i] += fv
+                has_gft = True
+    gain_from_type_mat = tuple((r[0], r[1], r[2], r[3], r[4]) for r in gft_grid)
+
+    has_medved = any(se.lineage_mechanic == "medveds_felling" for se in sup_effects)
+    has_atziri_imp = any(se.lineage_mechanic == "atziris_impatience" for se in sup_effects)
+    has_uruk = any(se.lineage_mechanic == "uruks_smelting" for se in sup_effects)
+    has_bhatair = any(se.lineage_mechanic == "bhatairs_vengeance" for se in sup_effects)
+    has_proto17 = any(se.lineage_mechanic == "prototype_seventeen" for se in sup_effects)
+    has_garukhan = any(se.lineage_mechanic == "garukhans_resolve" for se in sup_effects)
+    wb_atk_more = float(cat.load_skill_spec("War Banner").special_flags.get("aura_atk_more", 1.25))
 
     return _SkillHitTemplate(
         sp=sp,
@@ -1793,6 +1910,33 @@ def _build_skill_hit_template(
         burgeon_per_s=burg_per_s,
         burgeon_cap=burg_cap,
         exec_self_ll_more=exec_self_ll_more,
+        conv_rows=conv_rows,
+        retained_tuple=retained_tuple,
+        gain_from_type_mat=gain_from_type_mat,
+        has_gft=has_gft,
+        max_m_phys=max_m_phys,
+        has_medved=has_medved,
+        has_atziri_imp=has_atziri_imp,
+        has_uruk=has_uruk,
+        has_bhatair=has_bhatair,
+        has_proto17=has_proto17,
+        has_garukhan=has_garukhan,
+        war_banner_atk_more=wb_atk_more,
+        inc_as_surrounded=t("inc_as_while_surrounded", 0.0) / 100.0,
+        crit_chance_inc_sum=t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0),
+        inc_empowered_sum=t("inc_empowered", 0.0) + g("inc_empowered", 0.0),
+        inc_atk_moving=t("inc_atk_while_moving", 0.0),
+        inc_dmg_maimed=t("inc_dmg_vs_maimed", 0.0),
+        inc_atk_surrounded_sum=t("inc_atk_while_surrounded", 0.0) + g("inc_atk_while_surrounded", 0.0),
+        inc_atk_full_life=t("inc_atk_full_life", 0.0),
+        inc_atk_low_life=t("inc_atk_low_life", 0.0),
+        inc_dmg_recent_crit_8s_sum=t("inc_dmg_recent_crit_8s", 0.0) + g("inc_dmg_recent_crit_8s", 0.0),
+        inc_phys_per_10_rage=t("inc_phys_per_10_rage", 0.0),
+        fire_dmg_pct_per_rage=t("fire_dmg_pct_per_rage", 0.0),
+        presence_enemy_fire_res=g("presence_enemy_fire_res", 0.0),
+        wither_mag_inc=t("wither_mag_inc", 0.0),
+        wither_chaos_hit_taken=t("wither_chaos_hit_taken", 0.0),
+        cannot_reroll_crit=g("cannot_reroll_crit", 0.0),
     )
 
 
@@ -1841,13 +1985,10 @@ def _evaluate_template_hit(
     is_ambush: bool = False,
     uruk_breaks: int = 0,
 ) -> HitBreakdown:
-    sp, ld, ts, gs = tpl.sp, stats.loadout, stats.tree_stats, stats.gear_stats
-    t, g = ts.get, gs.get
+    sp, ld = tpl.sp, stats.loadout
     rb_below = rage_below_max_override if rage_below_max_override is not None else (rage < stats.max_rage - 1e-6)
 
-    has_medved = any(se.lineage_mechanic == "medveds_felling" for se in tpl.sup_effects)
-    med_stacks = float(int(rage) // 5) if (has_medved and rage >= 5.0) else 0.0
-    has_atziri_imp = any(se.lineage_mechanic == "atziris_impatience" for se in tpl.sup_effects)
+    med_stacks = float(int(rage) // 5) if (tpl.has_medved and rage >= 5.0) else 0.0
 
     inc_spd = (
         tpl.base_inc_spd
@@ -1855,7 +1996,7 @@ def _evaluate_template_hit(
         + (tpl.has_rbm_as if rb_below else 0.0)
         + (0.25 if war_banner_active and sp.is_attack else 0.0)
         + (charge_reg_speed_inc if frenzy_charges >= 1 else 0.0)
-        + (t("inc_as_while_surrounded", 0.0) / 100.0 if (context != "boss" and surrounded) else 0.0)
+        + (tpl.inc_as_surrounded if (context != "boss" and surrounded) else 0.0)
     )
     total_spd = max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
     eff_spd = total_spd * (sp.dw_as_mult if ld.is_dual_wield else 1.0)
@@ -1886,7 +2027,7 @@ def _evaluate_template_hit(
         life_cost, mana_cost = (raw_cost, 0.0) if tpl.converts_to_life else (0.0, raw_cost)
     if med_stacks > 0.0:
         life_cost += stats.max_life * 0.01 * med_stacks
-    if has_atziri_imp:
+    if tpl.has_atziri_imp:
         life_cost += stats.max_life * 0.25
         mana_cost += stats.max_mana * 0.25
 
@@ -1929,57 +2070,31 @@ def _evaluate_template_hit(
     )
     # Priority-1 `49874 Karui Artefacts`: Attacks gain added Physical damage equal to 15% of their Life Cost.
     ka_flat = ((tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale) if (tpl.karui_pct > 0.0 and life_cost > 0.0) else 0.0
-    b_min = {
-        "physical": tpl.b_min[0] + j_lo + ab_lo + ka_flat,
-        "cold": tpl.b_min[1],
-        "fire": tpl.b_min[2],
-        "lightning": tpl.b_min[3],
-        "chaos": tpl.b_min[4],
-    }
-    b_max = {
-        "physical": max(tpl.b_min[0] + j_lo + ab_lo + ka_flat, tpl.b_max[0] + j_hi + ab_hi + ka_flat),
-        "cold": tpl.b_max[1],
-        "fire": tpl.b_max[2],
-        "lightning": tpl.b_max[3],
-        "chaos": tpl.b_max[4],
-    }
+    # In mech.DAMAGE_TYPES order: (0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos)
+    b0_lo = tpl.b_min[0] + j_lo + ab_lo + ka_flat
+    b0_hi = max(b0_lo, tpl.b_max[0] + j_hi + ab_hi + ka_flat)
+    b_min_t = (b0_lo, tpl.b_min[2], tpl.b_min[1], tpl.b_min[3], tpl.b_min[4])
+    b_max_t = (b0_hi, tpl.b_max[2], tpl.b_max[1], tpl.b_max[3], tpl.b_max[4])
 
-    phys_t_uruk = (
-        0.05 * min(4, max(0, uruk_breaks))
-        if (enemy_armour_broken and any(se.lineage_mechanic == "uruks_smelting" for se in tpl.sup_effects))
+    phys_t_uruk = (0.05 * min(4, max(0, uruk_breaks))) if (enemy_armour_broken and tpl.has_uruk) else 0.0
+    bhatair_cold = (0.01 * float(int(rage) // 2)) if (tpl.has_bhatair and enemy_frozen and rage >= 2.0) else 0.0
+    ga_p = tpl.gain_all[0] + (
+        min(tpl.atalui_cap, tpl.atalui_rate * (life_cost / 20.0))
+        if (tpl.atalui_rate > 0.0 and life_cost > 0.0)
         else 0.0
     )
-    has_bhatair = any(se.lineage_mechanic == "bhatairs_vengeance" for se in tpl.sup_effects)
-    bhatair_cold = (0.01 * float(int(rage) // 2)) if (has_bhatair and enemy_frozen and rage >= 2.0) else 0.0
-    gain_all = {
-        "physical": tpl.gain_all[0]
-        + (
-            min(tpl.atalui_cap, tpl.atalui_rate * (life_cost / 20.0))
-            if (tpl.atalui_rate > 0.0 and life_cost > 0.0)
-            else 0.0
-        ),
-        "cold": tpl.gain_all[1] + ice_bite_extra_cold + (0.30 if freezing_mark_active else 0.0) + bhatair_cold,
-        "fire": tpl.gain_all[2] + empowered_extra_fire,
-        "lightning": tpl.gain_all[3],
-        "chaos": tpl.gain_all[4] + purple_flames * purple_flame_extra_chaos_per_stack,
-    }
-    gain_from_type = {k: dict(v) for k, v in tpl.gain_from_type.items()}
-
-    def _redirect(dst: str, srcs: tuple[str, ...]) -> None:
-        gain_all[dst] += sum(gain_all[k] for k in srcs)
-        for k in srcs:
-            gain_all[k] = 0.0
-        for sm in gain_from_type.values():
-            if (mv := sum(sm.get(k, 0.0) for k in srcs)) > 0.0:
-                sm[dst] = sm.get(dst, 0.0) + mv
-                for k in srcs:
-                    if k in sm:
-                        sm[k] = 0.0
+    ga_c = tpl.gain_all[1] + ice_bite_extra_cold + (0.30 if freezing_mark_active else 0.0) + bhatair_cold
+    ga_f = tpl.gain_all[2] + empowered_extra_fire
+    ga_l = tpl.gain_all[3]
+    ga_ch = tpl.gain_all[4] + purple_flames * purple_flame_extra_chaos_per_stack
 
     if tpl.embitter:
-        _redirect("cold", ("physical", "fire", "lightning", "chaos"))
+        ga_c += ga_p + ga_f + ga_l + ga_ch
+        ga_p = ga_f = ga_l = ga_ch = 0.0
     if stats.ele_to_chaos_100:
-        _redirect("chaos", ("cold", "fire", "lightning"))
+        ga_ch += ga_c + ga_f + ga_l
+        ga_c = ga_f = ga_l = 0.0
+    ga_t = (ga_p, ga_f, ga_c, ga_l, ga_ch)
 
     global_more = tpl.base_global_more * attrition_more * ambush_more
     if stats.lead_the_crusade_mode == "surrounded" and context != "boss" and surrounded:
@@ -1995,50 +2110,44 @@ def _evaluate_template_hit(
             if c_bools[ci_idx]:
                 global_more *= cm_val
     if war_banner_active and sp.is_attack:
-        global_more *= float(cat.load_skill_spec("War Banner").special_flags.get("aura_atk_more", 1.25))
+        global_more *= tpl.war_banner_atk_more
     eff_rage = mech.effective_rage(rage, rage_effect_mult) if sp.is_attack else 0
     if eff_rage > 0:
         global_more *= 1.0 + 0.01 * eff_rage
 
-    more_by_type = {
-        "physical": tpl.base_more_by_type[0] * (1.20 if (archon_active and context == "boss") else 1.0),
-        "cold": tpl.base_more_by_type[1],
-        "fire": tpl.base_more_by_type[2],
-        "lightning": tpl.base_more_by_type[3],
-        "chaos": tpl.base_more_by_type[4] * (1.20 if (archon_active and context == "boss") else 1.0),
-    }
+    archon_m = 1.20 if (archon_active and context == "boss") else 1.0
+    more_t = (
+        tpl.base_more_by_type[0] * archon_m,
+        tpl.base_more_by_type[2],
+        tpl.base_more_by_type[1],
+        tpl.base_more_by_type[3],
+        tpl.base_more_by_type[4] * archon_m,
+    )
 
     acc_eff = stats.accuracy * (1.50 if (war_banner_active and sp.is_attack) else 1.0)
     hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
     if stats.resolute_technique:
         crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
     else:
-        has_proto17 = any(se.lineage_mechanic == "prototype_seventeen" for se in tpl.sup_effects)
-        proto_crit_inc = (20.0 * float(int(rage) // 5)) if (has_proto17 and rage >= 5.0) else 0.0
+        proto_crit_inc = (20.0 * float(int(rage) // 5)) if (tpl.has_proto17 and rage >= 5.0) else 0.0
         eff_grim_crit = grim_crit_inc + proto_crit_inc
         if eff_grim_crit > 0.0:
             base_cr = (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) / 100.0
-            raw_cr = min(
-                1.0,
-                base_cr
-                * (1.0 + (t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0) + eff_grim_crit) / 100.0)
-                * tpl.sup_more_crit,
-            )
+            raw_cr = min(1.0, base_cr * (1.0 + (tpl.crit_chance_inc_sum + eff_grim_crit) / 100.0) * tpl.sup_more_crit)
         else:
             raw_cr = min(1.0, tpl.base_crit_raw)
-        has_garukhan = any(se.lineage_mechanic == "garukhans_resolve" for se in tpl.sup_effects)
-        if has_garukhan:
+        if tpl.has_garukhan:
             raw_cr = min(0.50, raw_cr)
         eff_cdb = 2.50 if stats.has_maligaros_virtuosity else tpl.base_crit_dmg_bonus
         acc_c = sp.is_attack and not cannot_be_evaded
         # Maligaro's Virtuosity: "Your Critical Hit Chance cannot be rerolled" (disables Lucky/Bifurcate/Inevitable).
-        allow_reroll = not stats.has_maligaros_virtuosity and g("cannot_reroll_crit", 0.0) <= 0.0
+        allow_reroll = not stats.has_maligaros_virtuosity and tpl.cannot_reroll_crit <= 0.0
         crit_exp = mech.effective_crit_expectation(
             raw_cr,
             hit_ch,
             eff_cdb,
             lucky_crit=False,
-            bifurcate=(has_garukhan and allow_reroll),
+            bifurcate=(tpl.has_garukhan and allow_reroll),
             inevitable=(tpl.inev and allow_reroll),
             accuracy_check=acc_c,
         )
@@ -2053,61 +2162,108 @@ def _evaluate_template_hit(
     )
 
     dyn_g_inc = (
-        ((t("inc_empowered", 0.0) + g("inc_empowered", 0.0)) if empowered_extra_fire > 0.0 else 0.0)
-        + (t("inc_atk_while_moving", 0.0) if moving else 0.0)
-        + (t("inc_dmg_vs_maimed", 0.0) if enemy_maimed else 0.0)
+        (tpl.inc_empowered_sum if empowered_extra_fire > 0.0 else 0.0)
+        + (tpl.inc_atk_moving if moving else 0.0)
+        + (tpl.inc_dmg_maimed if enemy_maimed else 0.0)
+        + (tpl.inc_atk_surrounded_sum if (context != "boss" and surrounded) else 0.0)
         + (
-            (t("inc_atk_while_surrounded", 0.0) + g("inc_atk_while_surrounded", 0.0))
-            if (context != "boss" and surrounded)
-            else 0.0
-        )
-        + (
-            (
-                t("inc_atk_full_life", 0.0)
-                if (stats.chaos_inoculation or not self_low_life)
-                else t("inc_atk_low_life", 0.0)
-            )
+            (tpl.inc_atk_full_life if (stats.chaos_inoculation or not self_low_life) else tpl.inc_atk_low_life)
             if sp.is_attack
             else 0.0
         )
-        + ((t("inc_dmg_recent_crit_8s", 0.0) + g("inc_dmg_recent_crit_8s", 0.0)) * crit_8s_uptime)
+        + (tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime)
     ) / 100.0
-    inc_by_type = {
-        "physical": tpl.base_inc_by_type[0] + (t("inc_phys_per_10_rage", 0.0) * (eff_rage // 10)) / 100.0,
-        "cold": tpl.base_inc_by_type[1],
-        "fire": tpl.base_inc_by_type[2] + (t("fire_dmg_pct_per_rage", 0.0) * eff_rage) / 100.0,
-        "lightning": tpl.base_inc_by_type[3],
-        "chaos": tpl.base_inc_by_type[4],
-    }
-
-    pipe = mech.resolve_damage_pipeline(
-        b_min,
-        b_max,
-        skill_conv=tpl.skill_conv,
-        global_conv=tpl.global_conv,
-        gain_from_type=gain_from_type,
-        gain_from_all=gain_all,
-        inc_by_type=inc_by_type,
-        more_by_type=more_by_type,
-        global_inc=tpl.base_g_inc + dyn_g_inc,
-        global_more=global_more,
-        max_more_by_type=tpl.max_more_by_type,
-        round_endpoints=False,
+    g_inc_tot = tpl.base_g_inc + dyn_g_inc
+    inc_t = (
+        tpl.base_inc_by_type[0] + (tpl.inc_phys_per_10_rage * (eff_rage // 10)) / 100.0,
+        tpl.base_inc_by_type[2] + (tpl.fire_dmg_pct_per_rage * eff_rage) / 100.0,
+        tpl.base_inc_by_type[1],
+        tpl.base_inc_by_type[3],
+        tpl.base_inc_by_type[4],
     )
 
-    def _avg_elem(k: str) -> float:
-        base_a = pipe.avg_by_type[k]
-        if is_ambush and stats.ambush_lucky_frac > 0.0:
-            lk = mech.lucky_range_expected(pipe.min_by_type[k], pipe.max_by_type[k], mode="lucky")
-            return (1.0 - stats.ambush_lucky_frac) * base_a + stats.ambush_lucky_frac * lk
-        return base_a
+    # Inlined 5-type PoE2 1.0 damage pipeline (matches mech.resolve_damage_pipeline(round_endpoints=False) bit-for-bit).
+    conv_rows = tpl.conv_rows
+    if conv_rows is mech._IDENTITY_CONV_ROWS:
+        post_min_t = b_min_t
+        post_max_t = b_max_t
+    else:
+        ret_t = tpl.retained_tuple
+        pm_lo: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+        pm_hi: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+        for dt_i in range(5):
+            p_lo = b_min_t[dt_i] * ret_t[dt_i]
+            p_hi = b_max_t[dt_i] * ret_t[dt_i]
+            for s_i in range(5):
+                if s_i != dt_i:
+                    c = conv_rows[s_i][dt_i]
+                    if c > 0.0:
+                        p_lo += b_min_t[s_i] * c
+                        p_hi += b_max_t[s_i] * c
+            pm_lo[dt_i] = p_lo
+            pm_hi[dt_i] = p_hi
+        post_min_t = (pm_lo[0], pm_lo[1], pm_lo[2], pm_lo[3], pm_lo[4])
+        post_max_t = (pm_hi[0], pm_hi[1], pm_hi[2], pm_hi[3], pm_hi[4])
 
-    pre_p = (
-        mech.lucky_range_expected(pipe.min_by_type["physical"], pipe.max_by_type["physical"], mode="lucky")
-        if stats.phys_hits_lucky
-        else _avg_elem("physical")
-    )
-    pre_c, pre_f, pre_l, pre_ch = (_avg_elem(k) for k in ("cold", "fire", "lightning", "chaos"))
+    out_min_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+    out_max_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+    out_avg_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+    has_gft = tpl.has_gft
+    gft_mat = tpl.gain_from_type_mat
+    any_ga = ga_p > 0.0 or ga_f > 0.0 or ga_c > 0.0 or ga_l > 0.0 or ga_ch > 0.0
+    max_m_p = max(0.0, tpl.max_m_phys)
+    for dt_i in range(5):
+        if has_gft or any_ga:
+            g_all = max(0.0, ga_t[dt_i])
+            g_lo = 0.0
+            g_hi = 0.0
+            gft_row = gft_mat[dt_i] if has_gft else None
+            for s_i in range(5):
+                gm = (gft_row[s_i] if gft_row is not None else 0.0) + g_all
+                if gm > 0.0:
+                    g_lo += post_min_t[s_i] * gm
+                    g_hi += post_max_t[s_i] * gm
+            s_lo = post_min_t[dt_i] + g_lo
+            s_hi = post_max_t[dt_i] + g_hi
+        else:
+            s_lo = post_min_t[dt_i]
+            s_hi = post_max_t[dt_i]
+        if s_lo == 0.0 and s_hi == 0.0:
+            continue
+        inc = max(0.0, 1.0 + g_inc_tot + inc_t[dt_i])
+        more = max(0.0, global_more * more_t[dt_i])
+        f_lo = s_lo * inc * more
+        f_hi = s_hi * inc * more * (max_m_p if dt_i == 0 else 1.0)
+        out_min_l[dt_i] = f_lo
+        out_max_l[dt_i] = f_hi
+        out_avg_l[dt_i] = (f_lo + f_hi) / 2.0
+
+    use_amb_lucky = is_ambush and stats.ambush_lucky_frac > 0.0
+    amb_lk = stats.ambush_lucky_frac
+    if stats.phys_hits_lucky:
+        pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode="lucky")
+    elif use_amb_lucky:
+        pre_p = (1.0 - amb_lk) * out_avg_l[0] + amb_lk * mech.lucky_range_expected(
+            out_min_l[0], out_max_l[0], mode="lucky"
+        )
+    else:
+        pre_p = out_avg_l[0]
+
+    if use_amb_lucky:
+        pre_f = (1.0 - amb_lk) * out_avg_l[1] + amb_lk * mech.lucky_range_expected(
+            out_min_l[1], out_max_l[1], mode="lucky"
+        )
+        pre_c = (1.0 - amb_lk) * out_avg_l[2] + amb_lk * mech.lucky_range_expected(
+            out_min_l[2], out_max_l[2], mode="lucky"
+        )
+        pre_l = (1.0 - amb_lk) * out_avg_l[3] + amb_lk * mech.lucky_range_expected(
+            out_min_l[3], out_max_l[3], mode="lucky"
+        )
+        pre_ch = (1.0 - amb_lk) * out_avg_l[4] + amb_lk * mech.lucky_range_expected(
+            out_min_l[4], out_max_l[4], mode="lucky"
+        )
+    else:
+        pre_f, pre_c, pre_l, pre_ch = out_avg_l[1], out_avg_l[2], out_avg_l[3], out_avg_l[4]
     if stats.avatar_of_fire:
         pre_p = pre_c = pre_l = pre_ch = 0.0
 
@@ -2138,7 +2294,7 @@ def _evaluate_template_hit(
     eh = enemy_shocked_mult * hit_ch * yoke_mult * intimidate_mult
     pp = pre_p_imp * (1.0 - phys_dr) * phys_t * eh
     pc = pre_c * _ele_crit_mult(monster.cold_res, tpl.pen_cold) * eh
-    pres_fres = g("presence_enemy_fire_res", 0.0)
+    pres_fres = tpl.presence_enemy_fire_res
     fire_res_eff = monster.fire_res + (
         pres_fres / 100.0 if pres_fres != 0.0 else (-0.25 if stats.has_xophs_blood else 0.0)
     )
@@ -2147,8 +2303,8 @@ def _evaluate_template_hit(
     pl = pre_l * _ele_crit_mult(light_res_eff, tpl.pen_light) * eh
     # Priority-1 `Keywords.txt:1132-1133` + `59451 Withering Disintegration` (Withered applies to Chaos Hits when allocated).
     wither_hit_mult = (
-        1.0 + 0.05 * min(10, max(0, wither_stacks)) * (1.0 + t("wither_mag_inc", 0.0) / 100.0)
-        if (wither_stacks > 0 and t("wither_chaos_hit_taken", 0.0) > 0.0)
+        1.0 + 0.05 * min(10, max(0, wither_stacks)) * (1.0 + tpl.wither_mag_inc / 100.0)
+        if (wither_stacks > 0 and tpl.wither_chaos_hit_taken > 0.0)
         else 1.0
     )
     pch = (
@@ -3249,7 +3405,7 @@ def _evaluate_step_hit(
             rb_flag,
             1.0 if rage_lin else s["bz_eff"],
             fr_k,
-            *cond[:16],
+            *cond[:15],
             e_maimed,
             g_cr,
             s_ll,
@@ -3257,13 +3413,61 @@ def _evaluate_step_hit(
         )
     )
     if (base_hit := cache.get(ckey)) is None:
-        b1 = (s["context"], float(memo_r), s["bz_eff"], s["jagged_flat"], s["purple_per_stack"])
-        b2 = (e_maimed, is_mov, is_surr, -1.0 if has_burg else 0.0, rb_flag if has_rbm else None, s_ll, g_cr, is_amb)
-        kw = dict(zip(_BASE_HIT_KEYS, (*b1, *b2), strict=True))
-        if not fast_ok:
-            dyn_v = (int(s["frenzy"]), s["charge_reg_speed_inc"], *cond[:9], ban_on, meg_ok, rf_ok, combo_u)
-            kw.update(zip(_DYN_HIT_KEYS, dyn_v, strict=True))
-        base_hit = _evaluate_template_hit(tpl, s["stats"], active_eq, s["monster"], **kw)
+        if fast_ok:
+            base_hit = _evaluate_template_hit(
+                tpl,
+                s["stats"],
+                active_eq,
+                s["monster"],
+                context=s["context"],
+                rage=float(memo_r),
+                rage_effect_mult=s["bz_eff"],
+                jagged_flat_phys=s["jagged_flat"],
+                purple_flame_extra_chaos_per_stack=s["purple_per_stack"],
+                enemy_maimed=e_maimed,
+                moving=is_mov,
+                surrounded=is_surr,
+                channel_s=-1.0 if has_burg else 0.0,
+                rage_below_max_override=rb_flag if has_rbm else None,
+                self_low_life=s_ll,
+                grim_crit_inc=g_cr,
+                is_ambush=is_amb,
+            )
+        else:
+            base_hit = _evaluate_template_hit(
+                tpl,
+                s["stats"],
+                active_eq,
+                s["monster"],
+                context=s["context"],
+                rage=float(memo_r),
+                rage_effect_mult=s["bz_eff"],
+                frenzy_charges=int(s["frenzy"]),
+                charge_reg_speed_inc=s["charge_reg_speed_inc"],
+                archon_active=cond[0],
+                empowered_extra_fire=cond[1],
+                freezing_mark_active=cond[2],
+                ice_bite_extra_cold=cond[3],
+                jagged_shards=cond[4],
+                jagged_flat_phys=s["jagged_flat"],
+                purple_flames=cond[5],
+                purple_flame_extra_chaos_per_stack=s["purple_per_stack"],
+                enemy_low_life=cond[6],
+                enemy_bleeding=bleed_on,
+                enemy_frozen=cond[8],
+                enemy_maimed=e_maimed,
+                moving=is_mov,
+                surrounded=is_surr,
+                channel_s=-1.0 if has_burg else 0.0,
+                war_banner_active=ban_on,
+                meginord_ready=meg_ok,
+                rageforged_has_rage=rf_ok,
+                combo_consumed=combo_u,
+                rage_below_max_override=rb_flag if has_rbm else None,
+                self_low_life=s_ll,
+                grim_crit_inc=g_cr,
+                is_ambush=is_amb,
+            )
         cache[ckey] = base_hit
 
     g_scale = att_m * amb_m * (1.0 + min(burg_p[1], burg_p[0] * chan_s) if (has_burg and chan_s > 0.0) else 1.0)
@@ -3606,8 +3810,21 @@ def simulate_timeline(
     has_archon = "Archon of Chayula" in by and context == "boss"
     has_wb = "War Banner" in by
     has_sb = "Sandblast" in by
-    same_life = s["self_life_ledger"] is s["life_ledger"]
+    s_life_ledger = s["life_ledger"]
+    s_self_life_ledger = s["self_life_ledger"]
+    s_mana_ledger = s["mana_ledger"]
+    same_life = s_self_life_ledger is s_life_ledger
+    s_has_life_drain = s["has_life_drain"]
+    s_no_dot = s["no_dot"]
+    s_has_utilities = s["has_utilities"]
+    s_glory = s["glory"]
+    s_meg_skills = s["meg_skills"]
+    s_zerphi_skills = s["zerphi_skills"]
+    s_spend = s["spend"]
+    s_advance = s["advance"]
+    s_advance_dark_shades = s["advance_dark_shades"]
     has_sap_of_nightmares = "25781" in stats.active_nodes
+    is_boss_ctx = context == "boss"
     meta_cache: dict[int, tuple[Any, ...]] = {}
 
     def _get_meta(eq_k: EquippedSkill) -> tuple[Any, ...]:
@@ -3677,7 +3894,7 @@ def simulate_timeline(
         ] >= 6.0 - 1e-9:
             s["frenzy"] = min(5, s["frenzy"] + 1)
             s["last_valako_t"] = t
-        if _step_utility_casts(s, p_shade_limit):
+        if s_has_utilities and _step_utility_casts(s, p_shade_limit):
             continue
 
         active_eq: EquippedSkill | None = primary
@@ -3970,7 +4187,7 @@ def simulate_timeline(
                 p_hit_crit=bh.crit_chance,
                 source_skill=a_spec.name,
             )
-        if (not s["no_dot"]) and ail_f > 0.0 and tracker.ignite_events:
+        if (not s_no_dot) and ail_f > 0.0 and tracker.ignite_events:
             ig = 0.20 * ail_f * max(0.0, min(1.0, tracker._queue_prob(tracker.ignite_events, t, 5.0))) * wither_dot_mult
             if ig > 0.0:
                 s["ignite_instances"].append((t, t + 5.0, ig))
@@ -4003,14 +4220,14 @@ def simulate_timeline(
             s["frenzy"] = min(5, s["frenzy"] + 1)
             s["last_cf_t"] = t
 
-        if s["no_dot"]:
+        if s_no_dot:
             b_dps = 0.0
         else:
             b_dps = (tracker.active_bleed_dps(t) if tracker.bleed_events else 0.0) * wither_dot_mult
             if s["wc_blood_dps"] > 0.0 and t < s["blood_ground_until"]:
                 b_dps += s["wc_blood_dps"] * wither_dot_mult
             s["total_bleed_dmg"] += b_dps * dt
-        if context != "boss":
+        if not is_boss_ctx:
             grasp_dmg = (h_tot * ke_m * frac) if ke_m else 0.0
             _step_herald_effects(s, st_dmg, b_dps, dt, n_hits, grasp_exp_dmg=grasp_dmg)
 
@@ -4019,62 +4236,67 @@ def simulate_timeline(
             no_ch, no_fr = (0.0 if t < tracker.chill_until_t else 1.0), (0.0 if t < tracker.freeze_until_t else 1.0)
             if (p_sp := (1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)) * bh.crit_chance) > 0.0:
                 s["mana_rem_exp"] += p_sp
-                s["mana_ledger"].on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=75.0 * p_sp)
+                s_mana_ledger.on_hit(t, total_hit=0.0, eligible_hit=0.0, on_hit_flat=75.0 * p_sp)
                 s["next_mrem_t"] = t + 2.0
 
         m_mult = dt if bh.is_cost_per_second else frac
         life_spent_step = bh.life_cost * m_mult
-        s["spend"](bh.mana_cost * m_mult, life_spent_step)
-        if life_spent_step > 0.0 and s["zerphi_skills"]:
-            gl = s["glory"]
-            for z_name, z_req, z_pct in s["zerphi_skills"]:
+        s_spend(bh.mana_cost * m_mult, life_spent_step)
+        if life_spent_step > 0.0 and s_zerphi_skills:
+            for z_name, z_req, z_pct in s_zerphi_skills:
                 if z_name != a_spec.name:
                     zk = f"meg:{z_name}"
-                    gl[zk] = min(max(100.0, z_req), gl[zk] + life_spent_step * z_pct)
+                    s_glory[zk] = min(max(100.0, z_req), s_glory[zk] + life_spent_step * z_pct)
         leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
         if leech_elig > 0.0:
             if not stats.blood_magic and mana_lf > 0.0:
-                for _ in range(n_hits):
-                    s["mana_ledger"].on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
-            if s["has_life_drain"] and life_lf > 0.0:
-                for _ in range(n_hits):
-                    s["life_ledger"].on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
-                    if not same_life:
-                        s["self_life_ledger"].on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                if s_mana_ledger.instant_leech_frac == 0.0:
+                    s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                else:
+                    for _ in range(n_hits):
+                        s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+            if s_has_life_drain and life_lf > 0.0:
+                if s_life_ledger.instant_leech_frac == 0.0:
+                    s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                else:
+                    for _ in range(n_hits):
+                        s_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                if not same_life:
+                    if s_self_life_ledger.instant_leech_frac == 0.0:
+                        s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
+                    else:
+                        for _ in range(n_hits):
+                            s_self_life_ledger.on_hit(t, total_hit=h_tot, eligible_hit=leech_elig)
 
-        if (
-            bh.crit_chance > 0.0
-            and bh.hit_chance > 0.0
-            and any(se.lineage_mechanic == "prototype_seventeen" for se in meta[18].sup_effects)
-        ):
+        a_tpl: _SkillHitTemplate = meta[18]
+        if bh.crit_chance > 0.0 and bh.hit_chance > 0.0 and a_tpl.has_proto17:
             s["rage"] = max(0.0, s["rage"] * (1.0 - min(1.0, bh.crit_chance)))
         rg = stats.rage_on_melee_hit + active_sup_rage
         if a_spec.is_melee:
             s["combo"] = min(20, s["combo"] + n_hits)
-            if any(se.lineage_mechanic == "medveds_felling" for se in meta[18].sup_effects):
+            if a_tpl.has_medved:
                 s["rage"] = min(float(stats.max_rage), s["rage"] + 0.20 * float(stats.max_rage))
                 s["max_rage_reached"] = max(s["max_rage_reached"], s["rage"])
             # Priority-1 `Meginords_Pride.txt`: generates 50% of Monster Power as Glory per-skill on melee hit.
-            if s["meg_skills"]:
+            if s_meg_skills:
                 mp = s["monster_power"]
-                gl = s["glory"]
-                for m_name, m_req, m_pct in s["meg_skills"]:
+                for m_name, m_req, m_pct in s_meg_skills:
                     mk = f"meg:{m_name}"
-                    gl[mk] = min(max(100.0, m_req), gl[mk] + mp * m_pct * n_hits)
+                    s_glory[mk] = min(max(100.0, m_req), s_glory[mk] + mp * m_pct * n_hits)
             if rg > 0 and t - s["last_rage_t"] >= 0.5 - 1e-9:
                 s["rage"] = min(float(stats.max_rage), s["rage"] + rg)
                 s["max_rage_reached"], s["last_rage_t"] = max(s["max_rage_reached"], s["rage"]), t
-            if any(se.lineage_mechanic == "uruks_smelting" for se in meta[18].sup_effects):
+            if a_tpl.has_uruk:
                 s["uruk_breaks"] = min(4, int(s["uruk_breaks"]) + 1)
 
         if t - s["last_glory_t"] >= 0.5 - 1e-9:
-            gg, gl = (10.0 if context == "boss" else 15.0), s["glory"]
+            gg = 10.0 if is_boss_ctx else 15.0
             if has_wb:
-                gl["War Banner"] = min(100.0, gl["War Banner"] + gg)
+                s_glory["War Banner"] = min(100.0, s_glory["War Banner"] + gg)
             if has_sb and t >= s["sb_until"]:
-                gl["Sandblast"] = min(100.0, gl["Sandblast"] + gg)
+                s_glory["Sandblast"] = min(100.0, s_glory["Sandblast"] + gg)
             if has_archon and h_pch > 0.0 and not archon_on and t >= s["archon_rec_until"]:
-                gl["Archon of Chayula"] = min(100.0, gl["Archon of Chayula"] + 20.0)
+                s_glory["Archon of Chayula"] = min(100.0, s_glory["Archon of Chayula"] + 20.0)
             s["last_glory_t"] = t
 
         s["archon_active_s"] += dt if archon_on else 0.0
@@ -4083,9 +4305,9 @@ def simulate_timeline(
         s["frenzy_uptime_s"] += dt if s["frenzy"] >= 1 else 0.0
         s["jagged_area"] += len(s["jagged_shards"]) * dt
         s["breach_area"] += eff_purple * dt
-        s["advance_dark_shades"](dt)
+        s_advance_dark_shades(dt)
         s["t"] += dt
-        s["advance"]()
+        s_advance()
 
     return _build_timeline_report(s), first_hit
 
@@ -4116,13 +4338,19 @@ def _damage_bypasses_es_frac(stats: ResolvedWeaponSetStats) -> float:
     return min(1.0, max(0.0, raw / 100.0))
 
 
-def _compute_defense_for_ws(state: BuildState, stats: ResolvedWeaponSetStats) -> sc.DefenseSummary:
+def _compute_defense_for_ws(
+    state: BuildState,
+    stats: ResolvedWeaponSetStats,
+    *,
+    self_cursed: bool | None = None,
+) -> sc.DefenseSummary:
     ts, gs, is_c = stats.tree_stats, stats.gear_stats, state.stage.is_campaign
     cc = cc_mod.normalize_campaign_choices(state.campaign_choices)
     act_n = state.stage.act_num
     rf, rc, rl = stats.fire_res_raw, stats.cold_res_raw, stats.light_res_raw
     rch = stats.chaos_res_raw
-    self_cursed = _has_self_curse_support(state, stats.weapon_set)
+    if self_cursed is None:
+        self_cursed = _has_self_curse_support(state, stats.weapon_set)
     if self_cursed:
         # Priority-1 `Overabundance_III.txt`: random uncapped Curse inflicted on use (avg Elemental Weakness/Despair/Vulnerability).
         rf -= 12.0
@@ -4192,21 +4420,30 @@ def _compute_defense_for_ws(state: BuildState, stats: ResolvedWeaponSetStats) ->
     return dsum
 
 
-def _compute_spirit_for_ws(state: BuildState, ws_stats: ResolvedWeaponSetStats) -> sc.SpiritLedger:
+def _compute_spirit_for_ws(
+    state: BuildState,
+    ws_stats: ResolvedWeaponSetStats,
+    *,
+    skill_specs: Mapping[str, cat.SkillSpec] | None = None,
+    sup_effects: Mapping[str, cat.SupportEffect] | None = None,
+) -> sc.SpiritLedger:
     ws, act_n = ws_stats.weapon_set, state.stage.act_num
     camp_sp = 100 if act_n is None else (30 if act_n <= 2 else (60 if act_n <= 4 else 100))
     ps_skills: list[sc.PersistentSpiritSkill] = []
     for eq in state.skills:
         if not eq.enabled or ws not in eq.weapon_sets:
             continue
-        sp = cat.load_skill_spec(eq.name)
+        sp = skill_specs[eq.name] if skill_specs is not None else cat.load_skill_spec(eq.name)
         if sp.reservation_spirit <= 0 and not sp.is_persistent:
             continue
-        ex = sum(cat.get_support_effect(sn).spirit_add for sn in eq.supports)
-        has_atziri_comm = any(cat.get_support_effect(sn).lineage_mechanic == "atziris_communion" for sn in eq.supports)
+        ex = 0.0
+        has_atziri_comm = False
         res_mult = 1.0
         for sn in eq.supports:
-            se_sp = cat.get_support_effect(sn)
+            se_sp = sup_effects[sn] if sup_effects is not None else cat.get_support_effect(sn)
+            ex += se_sp.spirit_add
+            if se_sp.lineage_mechanic == "atziris_communion":
+                has_atziri_comm = True
             if se_sp.reservation_mult != 1.0:
                 res_mult *= se_sp.reservation_mult
         if sp.reservation_spirit > 0 or ex > 0:
@@ -4320,6 +4557,18 @@ def _cached_skill_bar_legality(
     return errs, slots_used, ws_reqs
 
 
+@functools.lru_cache(maxsize=4096)
+def _cached_disconnected_count(class_name: str, ascendancy_id: str, tree_root: str, ws_fs: frozenset[str]) -> int:
+    graph = _cached_tree_graph(class_name, ascendancy_id, tree_root)
+    vis, q = {tree_root}, deque([tree_root])
+    while q:
+        for nb in graph.adj.get(q.popleft(), ()):
+            if nb in ws_fs and nb not in vis:
+                vis.add(nb)
+                q.append(nb)
+    return len(ws_fs - vis)
+
+
 def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: list[str]) -> None:
     raw_nodes, asc_names = tg.load_raw_tree()["nodes"], _cached_ascendancy_id_to_name()
     graph = _cached_tree_graph(state.spec.class_name, state.ascendancy_id, state.spec.tree_root)
@@ -4362,18 +4611,12 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
         violations.append(f"Passive points {tot} > {state.stage.name} budget {eff_budget}")
     if not (sh or w1 or w2 or w3):
         return
+    cls_n, asc_id, root_s = state.spec.class_name, state.ascendancy_id, str(state.spec.tree_root)
     for lbl, ws_set in [("WS1", sh | w1), ("WS2", sh | w2)] + ([("WS3", sh | w3)] if w3 else []):
         if ws_set:
-            vis, q = {str(state.spec.tree_root)}, deque([str(state.spec.tree_root)])
-            while q:
-                for nb in graph.adj.get(q.popleft(), ()):
-                    if nb in ws_set and nb not in vis:
-                        vis.add(nb)
-                        q.append(nb)
-            if ws_set - vis:
-                violations.append(
-                    f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {len(ws_set - vis)} nodes"
-                )
+            disc = _cached_disconnected_count(cls_n, asc_id, root_s, frozenset(ws_set))
+            if disc:
+                violations.append(f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {disc} nodes")
 
 
 def _estimate_pob2_total_ehp(
@@ -4382,6 +4625,7 @@ def _estimate_pob2_total_ehp(
     *,
     is_campaign: bool,
     state: BuildState | None = None,
+    self_cursed: bool | None = None,
 ) -> float:
     """Calibrated PoB2 v0.26.0 TotalEHP estimator matching ``CalcDefence.lua`` (full EV + 70% enemy crit bonus)."""
     base_d = 965.0 if not is_campaign else max(50.0, 12.0 * dsum.level)
@@ -4460,7 +4704,9 @@ def _estimate_pob2_total_ehp(
     if bypass > 0.0:
         hits_to_die = min(hits_to_die, life_pool / max(1e-9, non_ch * bypass + ch_hit))
     ehp = float(hits_to_die * total_in / max(0.05, 1.0 - ev_c))
-    if state is not None and _has_self_curse_support(state, stats.weapon_set):
+    if self_cursed is None:
+        self_cursed = state is not None and _has_self_curse_support(state, stats.weapon_set)
+    if self_cursed:
         ehp *= 1.0 / 1.10
     return ehp
 
@@ -4477,6 +4723,28 @@ def _cached_mod_entry(table: str, mod_name: str) -> tuple[bool, int, tuple[tuple
     req_ilvl = int(row.get("level", 0) or 0)
     rngs = tuple((float(lo), float(hi)) for lo, hi in rp.parse_rare_mod_ranges(raw))
     return (True, req_ilvl, rngs)
+
+
+def _rare_affix_integrity_and_ranges(
+    item: im.LiteralItem, slot: str
+) -> tuple[list[str], tuple[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]], ...]]:
+    errs: list[str] = []
+    out: list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]] = []
+    for a in item.affixes:
+        found, req_ilvl, rngs = _cached_mod_entry(a.table, a.mod_name)
+        if not found:
+            errs.append(f"{slot} ({item.name}): unknown/missing mod table or affix {a.table!r}:{a.mod_name!r}")
+            continue
+        eff_req = max(int(a.level), req_ilvl)
+        if eff_req > item.ilvl:
+            errs.append(f"{slot} ({item.name}): affix {a.mod_name!r} requires ilvl {eff_req} > item ilvl {item.ilvl}")
+        if rngs:
+            if len(rngs) != len(a.values):
+                errs.append(
+                    f"{slot} ({item.name}): affix {a.mod_name!r} value count {len(a.values)} != range count {len(rngs)}"
+                )
+            out.append((a.mod_name, rngs, tuple(a.values)))
+    return errs, tuple(out)
 
 
 def rare_item_affix_ranges_and_values(
@@ -4794,17 +5062,37 @@ def evaluate_build_state(
         state, weapon_set=1, extra_tree_stats=extra_tree_stats, _accessed_tree_keys=_accessed_tree_keys
     )
 
+    skill_specs: dict[str, cat.SkillSpec] = {}
+    sup_effects: dict[str, cat.SupportEffect] = {}
+    for eq in state.skills:
+        if eq.name not in skill_specs:
+            skill_specs[eq.name] = cat.load_skill_spec(eq.name)
+        for sn in eq.supports:
+            if sn not in sup_effects:
+                sup_effects[sn] = cat.get_support_effect(sn)
+
+    def _self_curse_ws(wn: int) -> bool:
+        return any(
+            eq.enabled and wn in eq.weapon_sets and any(sup_effects[sn].self_curse_on_use for sn in eq.supports)
+            for eq in state.skills
+        )
+
+    self_curse_ws1 = _self_curse_ws(1)
+    self_curse_ws2 = _self_curse_ws(2)
+    self_curse_ws3 = _self_curse_ws(3)
+    self_curse_map = {1: self_curse_ws1, 2: self_curse_ws2, 3: self_curse_ws3}
+
     def _ws_same(w: int, nodes: tuple[str, ...]) -> bool:
         return (
             state.ws1_nodes == nodes
             and f"Weapon{w}" not in state.items
             and f"Offhand{w}" not in state.items
             and state.asc_choices.get("ws1_mastery") == state.asc_choices.get(f"ws{w}_mastery")
-            and _has_self_curse_support(state, 1) == _has_self_curse_support(state, w)
+            and self_curse_ws1 == self_curse_map[w]
             and all(
                 (1 in e.weapon_sets) == (w in e.weapon_sets)
                 for e in state.skills
-                if e.enabled and (cat.load_skill_spec(e.name).is_persistent or e.role in ("spirit", "herald", "banner"))
+                if e.enabled and (skill_specs[e.name].is_persistent or e.role in ("spirit", "herald", "banner"))
             )
         )
 
@@ -4833,11 +5121,75 @@ def evaluate_build_state(
     boss_rep, boss_hit = simulate_timeline(state, ws2, "boss", ws3_stats=ws3)
     clear_rep, clear_hit = simulate_timeline(state, ws1, "clear", ws3_stats=ws3)
     exp_rep, _ = simulate_timeline(state, ws1, "expedition", ws3_stats=ws3)
-    def_ws1 = _compute_defense_for_ws(state, ws1)
-    def_ws2 = def_ws1 if ws2_same else _compute_defense_for_ws(state, ws2)
-    sp_ws1 = _compute_spirit_for_ws(state, ws1)
-    sp_ws2 = sp_ws1 if ws2_same else _compute_spirit_for_ws(state, ws2)
-    sp_ws3 = (sp_ws1 if ws3_same else _compute_spirit_for_ws(state, ws3)) if ws3 else None
+
+    def _def_sig(wst: ResolvedWeaponSetStats, sc_flag: bool) -> tuple[Any, ...]:
+        ts, gs = wst.tree_stats, wst.gear_stats
+        return (
+            wst.max_life,
+            wst.max_es,
+            wst.max_mana,
+            wst.armour,
+            wst.evasion_pre_pmfh,
+            wst.fire_res_raw,
+            wst.cold_res_raw,
+            wst.light_res_raw,
+            wst.chaos_res_raw,
+            wst.max_fire_res,
+            wst.max_cold_res,
+            wst.max_light_res,
+            wst.max_chaos_res,
+            wst.protect_me_from_harm,
+            wst.chaos_inoculation,
+            wst.mind_over_matter,
+            wst.chayulas_gift,
+            wst.has_xophs_blood,
+            wst.non_fire_taken_as_fire_pct,
+            _phys_taken_as_fire_pct(wst),
+            wst.has_brass_dome,
+            wst.has_abyssus,
+            wst.abyssus_inc_phys_taken_per_rage,
+            wst.max_rage,
+            ts.get("armour_to_ele", 0.0),
+            gs.get("armour_to_ele", 0.0),
+            ts.get("ev_to_deflect", 0.0),
+            gs.get("ev_to_deflect", 0.0),
+            ts.get("mom_pct", 0.0),
+            gs.get("mom_pct", 0.0),
+            ts.get("phys_taken_as_fire", 0.0),
+            gs.get("phys_taken_as_fire", 0.0),
+            ts.get("phys_taken_as_light", 0.0),
+            gs.get("phys_taken_as_light", 0.0),
+            ts.get("phys_taken_as_cold", 0.0),
+            gs.get("phys_taken_as_cold", 0.0),
+            ts.get("phys_taken_as_chaos", 0.0),
+            gs.get("phys_taken_as_chaos", 0.0),
+            ts.get("armour_to_fire", 0.0),
+            gs.get("armour_to_fire", 0.0),
+            ts.get("phys_dr_pct", 0.0),
+            gs.get("phys_dr_pct", 0.0),
+            ts.get("inc_block", 0.0),
+            gs.get("inc_block", 0.0),
+            ts.get("block_pct", 0.0),
+            gs.get("block_pct", 0.0),
+            ts.get("deflect_prevent_pct", 0.0),
+            gs.get("deflect_prevent_pct", 0.0),
+            float(getattr(wst.loadout, "shield_block", 0.0) or 0.0),
+            _damage_bypasses_es_frac(wst),
+            sc_flag,
+        )
+
+    def_ws1 = _compute_defense_for_ws(state, ws1, self_cursed=self_curse_ws1)
+    def_same_12 = ws2_same or (_def_sig(ws1, self_curse_ws1) == _def_sig(ws2, self_curse_ws2))
+    def_ws2 = def_ws1 if def_same_12 else _compute_defense_for_ws(state, ws2, self_cursed=self_curse_ws2)
+    sp_ws1 = _compute_spirit_for_ws(state, ws1, skill_specs=skill_specs, sup_effects=sup_effects)
+    sp_ws2 = (
+        sp_ws1 if ws2_same else _compute_spirit_for_ws(state, ws2, skill_specs=skill_specs, sup_effects=sup_effects)
+    )
+    sp_ws3 = (
+        (sp_ws1 if ws3_same else _compute_spirit_for_ws(state, ws3, skill_specs=skill_specs, sup_effects=sup_effects))
+        if ws3
+        else None
+    )
 
     violations: list[str] = []
     add_v, spec, stg = violations.append, state.spec, state.stage
@@ -4852,8 +5204,9 @@ def evaluate_build_state(
         if it.ilvl > stg.ilvl_cap:
             add_v(f"{sl} ({it.name}): ilvl {it.ilvl} > {stg.name} ilvl_cap {stg.ilvl_cap}")
         if it.rarity == "Rare":
-            violations.extend(validate_rare_affix_integrity(it, sl))
-            aff_t, rv_t = tuple(a.affix_tier for a in it.affixes), tuple(rare_item_affix_ranges_and_values(it))
+            aff_errs, rv_t = _rare_affix_integrity_and_ranges(it, sl)
+            violations.extend(aff_errs)
+            aff_t = tuple(a.affix_tier for a in it.affixes)
             violations.extend(
                 _cached_rare_policy_errors(
                     stg.tier, sl, it.name, tuple(it.all_explicit_lines()), aff_t, len(it.affixes), rv_t
@@ -4916,7 +5269,7 @@ def evaluate_build_state(
     seen_lineage_names: dict[str, str] = {}
     seen_lineage_families: dict[str, str] = {}
     for eq in state.skills:
-        sp = cat.load_skill_spec(eq.name)
+        sp = skill_specs[eq.name]
         lv_c = max(sp.min_level, min(21, eq.gem_lv))
         bar_sig.append((eq.name, eq.supports, lv_c, eq.quality, eq.enabled, eq.is_ascendancy_granted, eq.weapon_sets))
         if not eq.enabled:
@@ -4949,8 +5302,10 @@ def evaluate_build_state(
                 off_ic = cat.get_base_def(off_it.base_name).item_class if off_it else ""
                 if not (sp.special_flags.get("allows_parrying_shield") and off_ic in ("Bucklers", "Shields")):
                     add_v(f"{eq.name} on WS{wid} requires Dual Wielding")
+        combo_builder_checked = False
+        combo_has_builder = False
         for sn in eq.supports:
-            se = cat.get_support_effect(sn)
+            se = sup_effects[sn]
             if se.is_lineage and not stg.allow_lineage:
                 add_v(f"{eq.name}: Lineage support {sn!r} disallowed in {stg.name}")
             elif se.is_lineage and _tier_rank(stg.tier) < _tier_rank(se.min_tier):
@@ -4975,16 +5330,18 @@ def evaluate_build_state(
             if se.requires_limit_skill and not sp.has_limit:
                 add_v(f"{eq.name}: {sn!r} only supports skills with a Limit")
             if se.combo_cost > 0:
-                has_builder = any(
-                    other is not eq
-                    and other.enabled
-                    and bool(other.weapon_sets & eq.weapon_sets)
-                    and cat.load_skill_spec(other.name).is_melee
-                    and _is_usable_primary_attack(other)
-                    and not any(cat.get_support_effect(osn).combo_cost > 0 for osn in other.supports)
-                    for other in state.skills
-                )
-                if not has_builder:
+                if not combo_builder_checked:
+                    combo_builder_checked = True
+                    combo_has_builder = any(
+                        other is not eq
+                        and other.enabled
+                        and bool(other.weapon_sets & eq.weapon_sets)
+                        and skill_specs[other.name].is_melee
+                        and _is_usable_primary_attack(other)
+                        and not any(sup_effects[osn].combo_cost > 0 for osn in other.supports)
+                        for other in state.skills
+                    )
+                if not combo_has_builder:
                     add_v(f"{eq.name}: {sn!r} requires a melee combo builder skill on the same Weapon Set")
 
     bar_errors, slots_used, ws_gem_reqs = _cached_skill_bar_legality(
@@ -5050,10 +5407,17 @@ def evaluate_build_state(
     ):
         add_v("Chaos Inoculation combined with damage bypassing Energy Shield (fatal 1-Life bypass)")
 
-    pob_ehp_est = min(
-        _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=stg.is_campaign, state=state),
-        _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=stg.is_campaign, state=state),
+    pob_ehp_1 = _estimate_pob2_total_ehp(
+        def_ws1, ws1, is_campaign=stg.is_campaign, state=state, self_cursed=self_curse_ws1
     )
+    pob_ehp_2 = (
+        pob_ehp_1
+        if def_same_12
+        else _estimate_pob2_total_ehp(
+            def_ws2, ws2, is_campaign=stg.is_campaign, state=state, self_cursed=self_curse_ws2
+        )
+    )
+    pob_ehp_est = min(pob_ehp_1, pob_ehp_2)
     equip_iir = min(ws1.item_rarity_pct, ws2.item_rarity_pct)
     if ws3 is not None:
         equip_iir = min(equip_iir, ws3.item_rarity_pct)

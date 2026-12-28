@@ -280,6 +280,8 @@ def _audit_pillar_1_legality(
     sr: opt.UnifiedStageResult,
     fresh_sim: sim.SimResult,
     findings: list[AuditFinding],
+    *,
+    graph: tg.TreeGraph | None = None,
 ) -> None:
     st = sr.state
     stage = st.stage
@@ -592,7 +594,8 @@ def _audit_pillar_1_legality(
                 f"exceed {sname} cap {ws_cap}",
             )
         )
-    graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
+    if graph is None:
+        graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
     sh = set(st.shared_nodes)
     w1 = set(st.ws1_nodes)
     w2 = set(st.ws2_nodes)
@@ -1144,6 +1147,7 @@ def _audit_pillar_2_optimality(
     *,
     prev_sr: opt.UnifiedStageResult | None = None,
     recheck_optimality: bool = True,
+    graph: tg.TreeGraph | None = None,
 ) -> None:
     st = sr.state
     stage = st.stage
@@ -1198,7 +1202,10 @@ def _audit_pillar_2_optimality(
     )
     need_recheck = recheck_optimality and stale_or_missing
     if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes):
-        graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
+        if graph is None:
+            graph = tg.TreeGraph(
+                class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root]
+            )
         dead_nodes = opt.dead_archetype_node_ids(st.spec, st.skills, items=st.items)
         lock_prev = bool(prev_sr is not None and stage.max_respec_from_prev == 0)
         req_nodes: set[str] = set(prev_sr.state.shared_nodes) if lock_prev else set()
@@ -1209,35 +1216,58 @@ def _audit_pillar_2_optimality(
 
         modeled_sups = tuple(cat._support_catalog().keys())
         primary_bars = {eq.name: tuple(eq.supports) for eq in st.skills if eq.enabled and eq.role in ("boss", "clear")}
+        travel_cache: dict[
+            tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]],
+            tuple[Any, bool],
+        ] = {
+            (tuple(st.shared_nodes), tuple(st.ws1_nodes), tuple(st.ws2_nodes)): (st.travel_map, True),
+        }
 
         def _eval_check(
             sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], _d: dict[str, Any]
         ):
             if len(sh) + len(st.disconnected_nodes) + max(len(w1), len(w2)) > eff_budget:
                 return None
+            sh_t = tuple(sh)
+            w1_t = tuple(w1)
+            w2_t = tuple(w2)
             cand = copy.copy(st)
-            cand.shared_nodes = tuple(sh)
-            cand.ws1_nodes = tuple(w1)
-            cand.ws2_nodes = tuple(w2)
+            cand.shared_nodes = sh_t
+            cand.ws1_nodes = w1_t
+            cand.ws2_nodes = w2_t
             cand.skills = tuple(replace(eq, supports=bars.get(eq.name, eq.supports)) for eq in st.skills)
-            rem_flips = (
-                opt._remaining_travel_flips(prev_sr, cand)
-                if (prev_sr is not None and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
-                else None
-            )
-            cand.travel_map = opt._plan_travel_map_for_state(
-                cand,
-                prev_travel_map=prev_sr.state.travel_map if prev_sr is not None else None,
-                lock_prev_travel=lock_prev or (rem_flips == 0),
-                max_travel_flips=rem_flips,
-            )
-            if (
-                prev_sr is not None
-                and stage.max_respec_from_prev is not None
-                and stage.max_respec_from_prev > 0
-                and opt._total_stage_respec(prev_sr.state, cand) > stage.max_respec_from_prev
-            ):
-                return None
+            t_key = (sh_t, w1_t, w2_t)
+            cached_t = travel_cache.get(t_key)
+            if cached_t is not None:
+                travel_map_val, respec_ok = cached_t
+                if not respec_ok:
+                    return None
+                cand.travel_map = travel_map_val
+            else:
+                rem_flips = (
+                    opt._remaining_travel_flips(prev_sr, cand)
+                    if (
+                        prev_sr is not None
+                        and stage.max_respec_from_prev is not None
+                        and stage.max_respec_from_prev > 0
+                    )
+                    else None
+                )
+                cand.travel_map = opt._plan_travel_map_for_state(
+                    cand,
+                    prev_travel_map=prev_sr.state.travel_map if prev_sr is not None else None,
+                    lock_prev_travel=lock_prev or (rem_flips == 0),
+                    max_travel_flips=rem_flips,
+                )
+                respec_ok = not (
+                    prev_sr is not None
+                    and stage.max_respec_from_prev is not None
+                    and stage.max_respec_from_prev > 0
+                    and opt._total_stage_respec(prev_sr.state, cand) > stage.max_respec_from_prev
+                )
+                travel_cache[t_key] = (cand.travel_map, respec_ok)
+                if not respec_ok:
+                    return None
             r = sim.evaluate_build_state(cand)
             return (r.objective - (0.0 if r.legal else 3.0 * len(r.violations)), {})
 
@@ -1805,6 +1835,13 @@ _SET_SEGMENT_PATTERNS: tuple[tuple[int, re.Pattern[str]], ...] = (
 )
 
 
+_TAG_RE = re.compile(r"<[^>]+>")
+_ENG_WORD_RE = re.compile(r"[A-Za-z]{4,}")
+_ALLOWED_EN_TOKENS = frozenset({"PoB2", "PoE2", "http", "https", "ninja", "github"})
+_ALIAS_PATTERNS: dict[str, re.Pattern[str] | None] = {}
+
+
+@functools.lru_cache(maxsize=1)
 def _known_skill_aliases() -> dict[str, str]:
     """Return mapping of lowercase EN & zh_TW skill display names -> canonical EN skill name."""
     meta = gm.load_all_gem_meta()
@@ -1820,6 +1857,7 @@ def _known_skill_aliases() -> dict[str, str]:
     return out
 
 
+@functools.lru_cache(maxsize=1)
 def _known_unique_aliases() -> dict[str, str]:
     out: dict[str, str] = {}
     for en_name, zh_name in exp._ZH_UNIQUES.items():
@@ -1828,10 +1866,22 @@ def _known_unique_aliases() -> dict[str, str]:
     return out
 
 
-def _mention_present(text: str, alias: str) -> bool:
+def _get_alias_pattern(alias: str) -> re.Pattern[str] | None:
+    if alias in _ALIAS_PATTERNS:
+        return _ALIAS_PATTERNS[alias]
     if any("\u4e00" <= ch <= "\u9fff" for ch in alias):
+        pat: re.Pattern[str] | None = None
+    else:
+        pat = re.compile(rf"(?<![A-Za-z]){re.escape(alias)}(?![A-Za-z])", re.IGNORECASE)
+    _ALIAS_PATTERNS[alias] = pat
+    return pat
+
+
+def _mention_present(text: str, alias: str) -> bool:
+    pat = _get_alias_pattern(alias)
+    if pat is None:
         return alias in text
-    return re.search(rf"(?<![A-Za-z]){re.escape(alias)}(?![A-Za-z])", text, re.IGNORECASE) is not None
+    return pat.search(text) is not None
 
 
 def _audit_stage_doc_consistency(
@@ -2110,9 +2160,6 @@ def _audit_stage_doc_consistency(
 
     # 4.6 Unlocalized zh_TW check: flag any English skill/support/base/anoint/unique/mod text leaking into zh_TW!
     if loc_doc == "zh_TW":
-        _TAG_RE = re.compile(r"<[^>]+>")
-        _ENG_WORD_RE = re.compile(r"[A-Za-z]{4,}")
-        _ALLOWED_EN_TOKENS = frozenset({"PoB2", "PoE2", "http", "https", "ninja", "github"})
         zh_texts = [desc]
         zh_texts.extend(
             str(sk.get("additional_text") or "") for sk in (doc.get("skills") or ()) if isinstance(sk, Mapping)
@@ -2553,6 +2600,7 @@ def audit_unified_results(
     findings: list[AuditFinding] = []
     ordered = results.ordered_stages()
     prev_sr: opt.UnifiedStageResult | None = None
+    graph_cache: dict[tuple[str, str, str], tg.TreeGraph] = {}
 
     for sr in ordered:
         fresh_sim = sim.evaluate_build_state(sr.state)
@@ -2561,8 +2609,15 @@ def audit_unified_results(
             if (prev_sr is not None and (sr.state.stage.is_campaign or prev_sr.stage_num == sr.stage_num - 1))
             else None
         )
-        _audit_pillar_1_legality(sr, fresh_sim, findings)
-        _audit_pillar_2_optimality(sr, fresh_sim, findings, prev_sr=use_prev, recheck_optimality=recheck_optimality)
+        g_key = (sr.state.spec.class_name, sr.state.ascendancy_id, sr.state.spec.tree_root)
+        graph = graph_cache.get(g_key)
+        if graph is None:
+            graph = tg.TreeGraph(class_name=g_key[0], ascendancy_id=g_key[1], roots=[g_key[2]])
+            graph_cache[g_key] = graph
+        _audit_pillar_1_legality(sr, fresh_sim, findings, graph=graph)
+        _audit_pillar_2_optimality(
+            sr, fresh_sim, findings, prev_sr=use_prev, recheck_optimality=recheck_optimality, graph=graph
+        )
         _audit_pillar_3_playfeel(sr, fresh_sim, findings, prev_sr=use_prev)
         prev_sr = sr
 

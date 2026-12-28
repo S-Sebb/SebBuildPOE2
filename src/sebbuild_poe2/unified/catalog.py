@@ -1787,19 +1787,31 @@ def _support_catalog() -> dict[str, SupportEffect]:
     return raw
 
 
+@functools.lru_cache(maxsize=1)
+def _support_catalog_indexes() -> tuple[dict[str, SupportEffect], dict[str, SupportEffect], dict[str, SupportEffect]]:
+    cat = _support_catalog()
+    low_map: dict[str, SupportEffect] = {}
+    folded_map: dict[str, SupportEffect] = {}
+    for k, v in cat.items():
+        lk = k.lower()
+        low_map.setdefault(lk, v)
+        folded_map.setdefault(_fold_diacritics(lk), v)
+    return (cat, low_map, folded_map)
+
+
 def get_support_effect(name: str) -> SupportEffect:
     """Return the Priority-1 ``SupportEffect`` for ``name``; raises ``ValueError`` for unmodeled supports."""
-    cat = _support_catalog()
-    if name in cat:
-        return cat[name]
+    cat, low_map, folded_map = _support_catalog_indexes()
+    hit = cat.get(name)
+    if hit is not None:
+        return hit
     low = name.strip().lower()
-    for k, v in cat.items():
-        if k.lower() == low:
-            return v
-    folded = _fold_diacritics(low)
-    for k, v in cat.items():
-        if _fold_diacritics(k.lower()) == folded:
-            return v
+    hit = low_map.get(low)
+    if hit is not None:
+        return hit
+    hit = folded_map.get(_fold_diacritics(low))
+    if hit is not None:
+        return hit
     raise ValueError(f"Unknown or unmodeled support gem: {name!r}")
 
 
@@ -1877,6 +1889,41 @@ def _normalize_implicit_line(raw: str) -> str:
     return s
 
 
+_IMP_MAX_DARKNESS_RE = re.compile(r"\+(\d+(?:\.\d+)?) to Maximum Darkness")
+_IMP_MELEE_STRIKE_RANGE_RE = re.compile(r"(\d+(?:\.\d+)?)% increased Melee Strike Range with this weapon")
+_IMP_EXTRA_SKILL_SLOT_RE = re.compile(r"Grants (\d+(?:\.\d+)?) additional Skill Slots?")
+_IMP_ACC_FLAT_RE = re.compile(r"\+(\d+(?:\.\d+)?) to Accuracy Rating")
+_IMP_CAST_SPEED_RE = re.compile(r"(\d+(?:\.\d+)?)% increased Cast Speed")
+_IMP_MAX_QUALITY_RE = re.compile(r"\+(\d+(?:\.\d+)?)% to Maximum Quality")
+_IMP_ADDS_DMG_ATTACKS_RE = re.compile(
+    r"Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Fire|Lightning|Chaos) Damage to Attacks"
+)
+_IMP_DUAL_RES_RE = re.compile(
+    r"\+(\d+(?:\.\d+)?)% to (Fire and Cold|Fire and Lightning|Cold and Lightning) Resistances"
+)
+_IMP_ALL_MAX_RES_RE = re.compile(r"\+(\d+(?:\.\d+)?)% to all maximum Resistances")
+_IMP_RAGE_ON_HIT_SEARCH_RE = re.compile(r"Grants? (\d+(?:\.\d+)?) Rage on Hit")
+_IMP_CHAOS_PER_RAGE_SEARCH_RE = re.compile(r"Gains? (\d+) to (\d+) Added Chaos damage per Rage")
+_IMP_LIFE_ON_KILL_RE = re.compile(r"Gains? (\d+(?:\.\d+)?) Life per enemy killed")
+_IMP_PREFIX_ALLOWED_RE = re.compile(r"([+-]\d+) Prefix Modifiers? allowed")
+_IMP_SUFFIX_ALLOWED_RE = re.compile(r"([+-]\d+) Suffix Modifiers? allowed")
+_IMP_EXTRA_FIRE_SAC_FLAME_RE = re.compile(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame")
+_IMP_FRENZY_SAC_FLAME_RE = re.compile(r"Gain (\d+) Frenzy Charge every (\d+) second while at maximum Sacrificial Flame")
+_IMP_GRANTS_SKILL_RE = re.compile(r"Grants Skill: (.+)")
+_IMP_SKILL_SLUG_RE = re.compile(r"[^a-z0-9]+")
+_IMP_BLEED_REFRESH_RE = re.compile(r"Hits have (\d+(?:\.\d+)?)% chance to refresh Bleeding Duration")
+_IMP_ARMOUR_BREAK_RE = re.compile(r"Breaks (\d+(?:\.\d+)?) Armour on Hit")
+_IMP_ATTACK_AOE_RE = re.compile(r"(\d+(?:\.\d+)?)% increased Area of Effect for Attacks")
+_IMP_PARRIED_MAG_RE = re.compile(r"(\d+(?:\.\d+)?)% increased Parried Debuff Magnitude")
+_IMP_RALLY_DMG_RE = re.compile(r"Rallies for (\d+(?:\.\d+)?)% of Weapon Damage")
+_IMP_READY_MS_LESS_RE = re.compile(r"Ready Stance has (\d+(?:\.\d+)?)% less Movement Speed Penalty")
+_IMP_MAX_SOCKETS_RE = re.compile(r"\+(\d+) to maximum Sockets")
+_IMP_READIED_AOE_RE = re.compile(r"Skills used while Readied have (\d+(?:\.\d+)?)% increased Area of Effect")
+_IMP_EXTRA_IMPALE_EXTRACT_RE = re.compile(r"Extracts up to (\d+) additional Impales on Hit")
+_IMP_AMBUSH_CORR_BREAK_RE = re.compile(r"Ambushing Hits with this [Ww]eapon (?:inflict|Break).*")
+_IMP_IGNITE_FASTER_RE = re.compile(r"Igni?t?es? you inflict deal Damage (\d+(?:\.\d+)?)% faster")
+
+
 def _implicit_effects_from_line(line: str) -> dict[str, float]:
     """Map one normalized Priority-1 base implicit line onto canonical sim gear stat keys."""
     s = line.strip()
@@ -1890,21 +1937,19 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
         return {"grants_skill_parry_dagger_if_offhand": 1.0}
     if s == "Ambushing Strikes are Lunaris Boosted":
         return {"lunaris_ambush": 1.0}
-    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Maximum Darkness", s):
+    if m := _IMP_MAX_DARKNESS_RE.fullmatch(s):
         return {"max_darkness": float(m.group(1))}
-    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Melee Strike Range with this weapon", s):
+    if m := _IMP_MELEE_STRIKE_RANGE_RE.fullmatch(s):
         return {"melee_strike_range_pct": float(m.group(1))}
-    if m := re.fullmatch(r"Grants (\d+(?:\.\d+)?) additional Skill Slots?", s):
+    if m := _IMP_EXTRA_SKILL_SLOT_RE.fullmatch(s):
         return {"extra_skill_slots": float(m.group(1))}
-    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Accuracy Rating", s):
+    if m := _IMP_ACC_FLAT_RE.fullmatch(s):
         return {"acc_flat": float(m.group(1))}
-    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Cast Speed", s):
+    if m := _IMP_CAST_SPEED_RE.fullmatch(s):
         return {"inc_cast_speed": float(m.group(1))}
-    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Maximum Quality", s):
+    if m := _IMP_MAX_QUALITY_RE.fullmatch(s):
         return {"max_quality_pct": float(m.group(1))}
-    if m := re.fullmatch(
-        r"Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Cold|Fire|Lightning|Chaos) Damage to Attacks", s
-    ):
+    if m := _IMP_ADDS_DMG_ATTACKS_RE.fullmatch(s):
         dt = (
             "light"
             if m.group(3).lower() == "lightning"
@@ -1917,33 +1962,33 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
             f"flat_{dt}_min": lo_v,
             f"flat_{dt}_max": hi_v,
         }
-    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to (Fire and Cold|Fire and Lightning|Cold and Lightning) Resistances", s):
+    if m := _IMP_DUAL_RES_RE.fullmatch(s):
         a, b = m.group(2).split(" and ")
         v = float(m.group(1))
         out: dict[str, float] = {}
         for el in (a, b):
             out[f"{'light' if el == 'Lightning' else el.lower()}_res"] = v
         return out
-    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to all maximum Resistances", s):
+    if m := _IMP_ALL_MAX_RES_RE.fullmatch(s):
         v = float(m.group(1))
         return {"max_fire_res": v, "max_cold_res": v, "max_light_res": v, "max_chaos_res": v}
     if "Rage on Hit" in s and "Added Chaos damage per Rage" in s:
-        out: dict[str, float] = {}
-        if m := re.search(r"Grants? (\d+(?:\.\d+)?) Rage on Hit", s):
+        out = {}
+        if m := _IMP_RAGE_ON_HIT_SEARCH_RE.search(s):
             out["rage_on_hit"] = float(m.group(1))
-        if m := re.search(r"Gains? (\d+) to (\d+) Added Chaos damage per Rage", s):
+        if m := _IMP_CHAOS_PER_RAGE_SEARCH_RE.search(s):
             out["added_chaos_per_rage_min"] = float(m.group(1))
             out["added_chaos_per_rage_max"] = float(m.group(2))
         return out
-    if m := re.fullmatch(r"Grants? (\d+(?:\.\d+)?) Rage on Hit", s):
+    if m := _IMP_RAGE_ON_HIT_SEARCH_RE.fullmatch(s):
         return {"rage_on_hit": float(m.group(1))}
-    if m := re.fullmatch(r"Gains? (\d+) to (\d+) Added Chaos damage per Rage", s):
+    if m := _IMP_CHAOS_PER_RAGE_SEARCH_RE.fullmatch(s):
         return {"added_chaos_per_rage_min": float(m.group(1)), "added_chaos_per_rage_max": float(m.group(2))}
-    if m := re.fullmatch(r"Gains? (\d+(?:\.\d+)?) Life per enemy killed", s):
+    if m := _IMP_LIFE_ON_KILL_RE.fullmatch(s):
         return {"life_on_kill_flat": float(m.group(1))}
-    if m := re.fullmatch(r"([+-]\d+) Prefix Modifiers? allowed", s):
+    if m := _IMP_PREFIX_ALLOWED_RE.fullmatch(s):
         return {"prefix_mods_allowed": float(m.group(1))}
-    if m := re.fullmatch(r"([+-]\d+) Suffix Modifiers? allowed", s):
+    if m := _IMP_SUFFIX_ALLOWED_RE.fullmatch(s):
         return {"suffix_mods_allowed": float(m.group(1))}
     if "Inflict Abyssal Wasting on Hit" in s:
         return {"inflict_abyssal_wasting": 1.0}
@@ -1955,9 +2000,9 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
         return {"catalysts_applicable": 1.0}
     if "always Ignite targets that are on Full Life" in s:
         return {"always_ignite_full_life": 1.0}
-    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of Damage as Extra Fire Damage per Sacrificial Flame", s):
+    if m := _IMP_EXTRA_FIRE_SAC_FLAME_RE.fullmatch(s):
         return {"extra_fire_per_sacrificial_flame_pct": float(m.group(1))}
-    if m := re.fullmatch(r"Gain (\d+) Frenzy Charge every (\d+) second while at maximum Sacrificial Flame", s):
+    if m := _IMP_FRENZY_SAC_FLAME_RE.fullmatch(s):
         return {
             "frenzy_per_sec_at_max_sacrificial_flame": float(m.group(1)) / max(1.0, float(m.group(2))),
         }
@@ -1976,24 +2021,24 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
             out[k] = float(v)
 
     # Common descriptive implicit lines without dedicated `parse_mod_line` handlers.
-    if m := re.fullmatch(r"Grants Skill: (.+)", s):
-        slug = re.sub(r"[^a-z0-9]+", "_", m.group(1).lower()).strip("_")
+    if m := _IMP_GRANTS_SKILL_RE.fullmatch(s):
+        slug = _IMP_SKILL_SLUG_RE.sub("_", m.group(1).lower()).strip("_")
         out[f"grants_skill_{slug}"] = 1.0
-    elif m := re.fullmatch(r"Hits have (\d+(?:\.\d+)?)% chance to refresh Bleeding Duration", s):
+    elif m := _IMP_BLEED_REFRESH_RE.fullmatch(s):
         out["bleeding_refresh_chance_pct"] = float(m.group(1))
-    elif m := re.fullmatch(r"Breaks (\d+(?:\.\d+)?) Armour on Hit", s):
+    elif m := _IMP_ARMOUR_BREAK_RE.fullmatch(s):
         out["armour_break_on_hit"] = float(m.group(1))
-    elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Area of Effect for Attacks", s):
+    elif m := _IMP_ATTACK_AOE_RE.fullmatch(s):
         out["inc_aoe"] = float(m.group(1))
-    elif m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Parried Debuff Magnitude", s):
+    elif m := _IMP_PARRIED_MAG_RE.fullmatch(s):
         out["inc_parried_debuff_mag"] = float(m.group(1))
-    elif m := re.fullmatch(r"Rallies for (\d+(?:\.\d+)?)% of Weapon Damage", s):
+    elif m := _IMP_RALLY_DMG_RE.fullmatch(s):
         out["rally_weapon_damage_pct"] = float(m.group(1))
-    elif m := re.fullmatch(r"Ready Stance has (\d+(?:\.\d+)?)% less Movement Speed Penalty", s):
+    elif m := _IMP_READY_MS_LESS_RE.fullmatch(s):
         out["ready_stance_ms_penalty_less_pct"] = float(m.group(1))
-    elif m := re.fullmatch(r"\+(\d+) to maximum Sockets", s):
+    elif m := _IMP_MAX_SOCKETS_RE.fullmatch(s):
         out["max_sockets_bonus"] = float(m.group(1))
-    elif m := re.fullmatch(r"Skills used while Readied have (\d+(?:\.\d+)?)% increased Area of Effect", s):
+    elif m := _IMP_READIED_AOE_RE.fullmatch(s):
         out["readied_skill_aoe_pct"] = float(m.group(1))
     elif "Buried Blades are Ancestrally Boosted" in s:
         out["buried_blades_ancestral"] = 1.0
@@ -2011,7 +2056,7 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
         out["vampiric_strikes_cd_s"] = float(num.group(1)) if num else 6.0
     elif "Impales inflicted with this Weapon are Electrified" in s:
         out["impales_electrified"] = 1.0
-    elif m := re.fullmatch(r"Extracts up to (\d+) additional Impales on Hit", s):
+    elif m := _IMP_EXTRA_IMPALE_EXTRACT_RE.fullmatch(s):
         out["extra_impale_extractions"] = float(m.group(1))
     elif "Projectile Attacks Chain an additional time" in s:
         out["projectile_chain_extra"] = 1.0
@@ -2019,7 +2064,7 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
         out["ambushing_hits_lucky"] = 1.0
     elif "Ambushing Hits with this weapon inflict Bleeding" in s:
         out["ambushing_hits_bleed"] = 1.0
-    elif m := re.fullmatch(r"Ambushing Hits with this [Ww]eapon (?:inflict|Break).*", s):
+    elif _IMP_AMBUSH_CORR_BREAK_RE.fullmatch(s):
         if "Corrupted Blood" in s:
             num = _SINGLE_NUM_RE.search(s)
             if num:
@@ -2028,7 +2073,7 @@ def _implicit_effects_from_line(line: str) -> dict[str, float]:
             num = _SINGLE_NUM_RE.search(s)
             if num:
                 out["ambushing_armour_break"] = float(num.group(1))
-    elif m := re.fullmatch(r"Igni?t?es? you inflict deal Damage (\d+(?:\.\d+)?)% faster", s):
+    elif m := _IMP_IGNITE_FASTER_RE.fullmatch(s):
         out["ignite_damage_faster_pct"] = float(m.group(1))
     return out
 
