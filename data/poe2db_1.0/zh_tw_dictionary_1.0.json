@@ -2745,9 +2745,11 @@
   "notables": {
     "Backup Plan": "備案",
     "Bestial Rage": "野獸狂怒",
+    "Crypt Acolyte": "地穴侍僧",
     "Fortified Flask": "護體藥劑",
     "Mental Perseverance": "堅毅心靈",
-    "Personal Touch": "個人風格"
+    "Personal Touch": "個人風格",
+    "Spiral into Mania": "狂熱漩渦"
   },
   "mod_templates": {
     "# life regeneration per second": "{0}每秒生命回復",

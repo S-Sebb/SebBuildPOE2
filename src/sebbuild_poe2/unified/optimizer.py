@@ -17334,57 +17334,125 @@ def _fill_unspent_passives(
         forb_fill |= {nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket")}
     if sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}:
         forb_fill.update(_CI_INCOMPATIBLE_NODES)
+
+    w_fb = _node_weights_fallback(node_stats)
+    lock_prev_travel = bool(prev_result is not None and stage.max_respec_from_prev == 0)
+    prev_tm = prev_result.state.travel_map if prev_result is not None else None
+    cur_st, cur_res = state, final_res
+    cur_sh = list(state.shared_nodes)
+    cur_sh_set = set(cur_sh)
+    cur_fun = _fun_criteria_met(cur_res)
+    cur_attr_ok = _attr_margin_ok(cur_st, cur_res, stage)
+    orig_obj = float(final_res.objective)
+    orig_viol_cnt = len(final_res.violations)
+    changed = False
+
+    def _eval_fill_cand(new_sh: tuple[str, ...]) -> tuple[sim.BuildState, sim.SimResult] | None:
+        cand_f = copy.copy(cur_st)
+        cand_f.shared_nodes = new_sh
+        cand_f.jewels = _sync_socket_jewels(cand_f)
+        mf = _remaining_travel_flips(prev_result, cand_f)
+        cand_f.travel_map = _plan_travel_map_for_state(
+            cand_f,
+            prev_travel_map=prev_tm,
+            lock_prev_travel=lock_prev_travel or (mf == 0),
+            max_travel_flips=mf,
+            attr_safety_margin=cfg.attr_safety_margin,
+            use_progression_planner=(mf is None),
+        )
+        if (
+            prev_result is not None
+            and stage.max_respec_from_prev is not None
+            and _total_stage_respec(prev_result.state, cand_f) > int(stage.max_respec_from_prev)
+        ):
+            return None
+        cand_f_res = sim.evaluate_build_state(cand_f)
+        return cand_f, cand_f_res
+
+    def _fill_accept(cand_f: sim.BuildState, cand_f_res: sim.SimResult, obj_tol: float) -> bool:
+        if final_res.legal:
+            return bool(
+                cand_f_res.legal
+                and cand_f_res.objective >= orig_obj - obj_tol
+                and _fun_criteria_met(cand_f_res) >= cur_fun
+                and (not cur_attr_ok or _attr_margin_ok(cand_f, cand_f_res, stage))
+            )
+        return bool(
+            cand_f_res.legal
+            or (len(cand_f_res.violations) <= orig_viol_cnt and cand_f_res.objective >= orig_obj - obj_tol)
+        )
+
+    # Greedy 1-point-at-a-time connected frontier fill (avoids zero-value bulk nodes).
+    ws1_set = {str(n) for n in state.ws1_nodes}
+    ws2_set = {str(n) for n in state.ws2_nodes}
+    while len(cur_sh) < target_sh:
+        frontier: set[str] = set()
+        for nid in cur_sh:
+            for nb in graph.adj.get(nid, ()):
+                nb_s = str(nb)
+                if nb_s in cur_sh_set or nb_s in forb_fill:
+                    continue
+                nd = graph.eff_nodes.get(nb_s)
+                if nd is None or nd.get("isKeystone") or nd.get("ascendancyName") or nd.get("isAscendancyStart"):
+                    continue
+                if stage.act_num == 1 and nd.get("isJewelSocket"):
+                    continue
+                frontier.add(nb_s)
+        if not frontier:
+            break
+        ranked_nb = sorted(frontier, key=lambda nid: (-float(w_fb.get(nid, 0.0)), nid))
+        best_step: tuple[sim.BuildState, sim.SimResult, str] | None = None
+        tested = 0
+        for nid in ranked_nb:
+            if tested >= 12:
+                break
+            next_sh_set = cur_sh_set | {nid}
+            if not (
+                _hyg_clean(next_sh_set | ws1_set, graph, spec.tree_root)
+                and _hyg_clean(next_sh_set | ws2_set, graph, spec.tree_root)
+            ):
+                continue
+            tested += 1
+            ev = _eval_fill_cand((*cur_sh, nid))
+            if ev is None:
+                continue
+            c_st, c_res = ev
+            if not _fill_accept(c_st, c_res, 0.05):
+                continue
+            if best_step is None or (c_res.legal, c_res.objective) > (best_step[1].legal, best_step[1].objective):
+                best_step = (c_st, c_res, nid)
+        if best_step is None:
+            break
+        cur_st, cur_res, pick_nid = best_step
+        cur_sh.append(pick_nid)
+        cur_sh_set.add(pick_nid)
+        changed = True
+
+    if len(cur_sh) >= target_sh and changed:
+        return cur_st, cur_res, True
+
+    # Fallback: bulk hygiene-clean fill from current greedy progress (allows tiny -0.05 tie-breaker dip).
     filled_sh = tuple(
         _enforce_clean_hygiene(
-            list(state.shared_nodes),
+            list(cur_sh),
             graph,
             spec.tree_root,
             target_sh,
-            _node_weights_fallback(node_stats),
-            required_nodes=state.shared_nodes,
+            w_fb,
+            required_nodes=tuple(cur_sh),
             forbidden_nodes=forb_fill,
             max_sockets=0 if stage.act_num == 1 else None,
         )
     )
-    if len(filled_sh) <= len(state.shared_nodes):
-        return state, final_res, False
-    if not (
-        _hyg_clean(set(filled_sh) | set(state.ws1_nodes), graph, spec.tree_root)
-        and _hyg_clean(set(filled_sh) | set(state.ws2_nodes), graph, spec.tree_root)
+    if len(filled_sh) > len(cur_sh) and (
+        _hyg_clean(set(filled_sh) | ws1_set, graph, spec.tree_root)
+        and _hyg_clean(set(filled_sh) | ws2_set, graph, spec.tree_root)
     ):
-        return state, final_res, False
-    cand_f = copy.copy(state)
-    cand_f.shared_nodes = filled_sh
-    cand_f.jewels = _sync_socket_jewels(cand_f)
-    lock_prev_travel = bool(prev_result is not None and stage.max_respec_from_prev == 0)
-    mf = _remaining_travel_flips(prev_result, cand_f)
-    cand_f.travel_map = _plan_travel_map_for_state(
-        cand_f,
-        prev_travel_map=(prev_result.state.travel_map if prev_result is not None else None),
-        lock_prev_travel=lock_prev_travel or (mf == 0),
-        max_travel_flips=mf,
-        attr_safety_margin=cfg.attr_safety_margin,
-        use_progression_planner=(mf is None),
-    )
-    if (
-        prev_result is not None
-        and stage.max_respec_from_prev is not None
-        and _total_stage_respec(prev_result.state, cand_f) > int(stage.max_respec_from_prev)
-    ):
-        return state, final_res, False
-    cand_f_res = sim.evaluate_build_state(cand_f)
-    if final_res.legal:
-        if (
-            cand_f_res.legal
-            and cand_f_res.objective >= final_res.objective - 1e-6
-            and _fun_criteria_met(cand_f_res) >= _fun_criteria_met(final_res)
-            and (not _attr_margin_ok(state, final_res, stage) or _attr_margin_ok(cand_f, cand_f_res, stage))
-        ):
-            return cand_f, cand_f_res, True
-    elif cand_f_res.legal or (
-        len(cand_f_res.violations) <= len(final_res.violations) and cand_f_res.objective >= final_res.objective - 1e-6
-    ):
-        return cand_f, cand_f_res, True
+        ev_bulk = _eval_fill_cand(filled_sh)
+        if ev_bulk is not None and _fill_accept(ev_bulk[0], ev_bulk[1], 0.05):
+            return ev_bulk[0], ev_bulk[1], True
+    if changed:
+        return cur_st, cur_res, True
     return state, final_res, False
 
 
@@ -19328,6 +19396,13 @@ def optimize_stage(
         state, final_res, chosen_arch, gear_pool, cfg, prev_result, deadline=deadline
     )
     opt_audit = None if live_ch else opt_audit
+    # Once live PoB2 has evaluated the stage, only keep a live-verified state in best_legal_rec
+    # so L19655 never rolls back a live-PoB2 rescue to an earlier higher-sim-objective state.
+    if pob_ver is not None:
+        if final_res.legal and not _respec_exceeded(state) and _whole_build_cost_within_budget(state, stage)[0]:
+            best_legal_rec = (state, final_res, chosen_arch, graph, node_stats)
+        else:
+            best_legal_rec = None
 
     _ci_gd_missing_post = _ci_needs_ghost_dance(state, final_res)
     if (
@@ -19685,6 +19760,43 @@ def optimize_stage(
         )
         if re_res.legal or not final_res.legal:
             state, final_res, opt_audit = re_st, re_res, re_aud
+
+    # Re-verify live PoB2 dual-set EHP if late mutations altered the state after Step 4.
+    if _late_mutated and stage.min_pob_ehp > 0.0 and cfg.use_live_pob_feedback:
+        _pre_pob2 = (state, final_res, chosen_arch, opt_audit)
+        state, final_res, chosen_arch, pob_w1_2, pob_w2_2, pob_ver_2, live_ch2 = _apply_live_pob_ehp_feedback(
+            state, final_res, chosen_arch, gear_pool, cfg, prev_result, deadline=time.perf_counter() + 45.0
+        )
+        if pob_ver_2 is not None:
+            pob_w1, pob_w2, pob_ver = pob_w1_2, pob_w2_2, pob_ver_2
+        if live_ch2:
+            opt_audit = None
+            if cfg.run_optimality_audit and (
+                cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
+            ):
+                re2_st, re2_res, re2_aud = _polish_and_certify_stage(
+                    state, graph, node_stats, cfg, prev_result=prev_result, deadline=time.perf_counter() + 20.0
+                )
+                if re2_res.legal or not final_res.legal:
+                    _, _, _, pw1_c, pw2_c, pv_c, ch_c = _apply_live_pob_ehp_feedback(
+                        re2_st,
+                        re2_res,
+                        chosen_arch,
+                        (),
+                        cfg,
+                        prev_result,
+                        deadline=time.perf_counter() + 15.0,
+                    )
+                    if pv_c is not None and not ch_c and pw1_c is not None and pw2_c is not None:
+                        _mn_c = min(pw1_c, pw2_c)
+                        _ehp_ok_c = (
+                            (_mn_c > stage.min_pob_ehp) if stage.tier == "chase" else (_mn_c >= stage.min_pob_ehp)
+                        )
+                        if _ehp_ok_c:
+                            state, final_res, opt_audit = re2_st, re2_res, re2_aud
+                            pob_w1, pob_w2, pob_ver = pw1_c, pw2_c, pv_c
+        elif pob_ver_2 is None:
+            state, final_res, chosen_arch, opt_audit = _pre_pob2
 
     if opt_audit is None and cfg.run_optimality_audit:
         lk_fb = len(
