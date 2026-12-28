@@ -842,6 +842,10 @@ def _deserialize_stage_spec(d: Mapping[str, Any]) -> StageSpec:
         min_fun_criteria=int(d.get("min_fun_criteria", 0) or 0),
         require_full_runes=bool(d.get("require_full_runes", False)),
         min_item_rarity=float(d.get("min_item_rarity", 0.0) or 0.0),
+        allowed_clear_skills=tuple(str(x) for x in (d.get("allowed_clear_skills") or ())),
+        banned_clear_skills=tuple(str(x) for x in (d.get("banned_clear_skills") or ())),
+        allowed_boss_skills=tuple(str(x) for x in (d.get("allowed_boss_skills") or ())),
+        banned_boss_skills=tuple(str(x) for x in (d.get("banned_boss_skills") or ())),
     )
 
 

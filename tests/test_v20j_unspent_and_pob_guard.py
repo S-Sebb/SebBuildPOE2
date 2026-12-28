@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.unified import export, sim, specs
 from sebbuild_poe2.unified import optimizer as opt
+
+
+def test_deserialize_stage_spec_preserves_skill_limits() -> None:
+    monk_late = opt._deserialize_stage_spec(asdict(specs.MONK_DAGGER_SPEC.stage("Late")))
+    assert monk_late.banned_clear_skills == ("Shadow Assault",)
+    maa_late = opt._deserialize_stage_spec(asdict(specs.MAA_SWORD_SPEC.stage("Late")))
+    assert maa_late.allowed_clear_skills == ("Eviscerate", "Infernal Step")
+    assert maa_late.allowed_boss_skills == ("Worldcutter",)
 
 
 def test_zh_tw_notables_crypt_acolyte_and_spiral_into_mania() -> None:
