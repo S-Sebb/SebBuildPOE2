@@ -35,6 +35,7 @@ from typing import Any, Literal
 
 import jsonschema
 
+from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import mechanics as mech
@@ -1000,27 +1001,81 @@ def _audit_unique_budget_and_variant_policy(
     sname: str,
     findings: list[AuditFinding],
 ) -> None:
+    # Whole-build & per-slot economy budget checks (covers rares, uniques, special mods,
+    # socketables, Lineage supports, jewels, and anointments — even when no uniques are equipped).
+    bd: econ.BuildCostBreakdown | None = None
+    try:
+        items_map = getattr(st, "items", None)
+        if items_map is not None:
+            if hasattr(st, "stage"):
+                bd = econ.estimate_build_total_cost_div(st, stage)
+            else:
+                bd = econ.estimate_build_total_cost_div(
+                    items_map,
+                    stage,
+                    skills=getattr(st, "skills", ()),
+                    jewels=getattr(st, "jewels", None),
+                    anoint_node=getattr(st, "anoint_node", None),
+                    anoint_name=getattr(st, "anoint_name", None),
+                )
+    except (AttributeError, TypeError, ValueError):
+        bd = None
+
+    if bd is not None:
+        for msg in bd.violations:
+            if "per-slot cap" in msg:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "PER_SLOT_BUDGET_EXCEEDED",
+                        f"{sname}: {msg}",
+                        details={
+                            "per_slot_cap_div": bd.per_slot_cap_div,
+                            "per_slot_div": bd.per_slot_div,
+                            "snapshot_date": econ.MARKET_SNAPSHOT_DATE,
+                        },
+                    )
+                )
+        if bd.budget_cap_div is not None and bd.total_div > float(bd.budget_cap_div) + 1e-6:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "WHOLE_BUILD_BUDGET_EXCEEDED",
+                    f"{sname} whole-build cost {bd.total_div:.2f} div > budget_cap_div {float(bd.budget_cap_div):.2f}",
+                    details={
+                        "rares_div": bd.rares_div,
+                        "uniques_div": bd.uniques_div,
+                        "special_mods_div": bd.special_mods_div,
+                        "socketables_div": bd.socketables_div,
+                        "lineage_div": bd.lineage_div,
+                        "jewels_div": bd.jewels_div,
+                        "anoint_div": bd.anoint_div,
+                        "total_div": bd.total_div,
+                        "budget_cap_div": bd.budget_cap_div,
+                        "per_slot_cap_div": bd.per_slot_cap_div,
+                        "snapshot_date": econ.MARKET_SNAPSHOT_DATE,
+                    },
+                )
+            )
+
     prices = _load_unique_market_base_prices()
     unique_items = [(sl, it) for sl, it in st.items.items() if it.rarity == "Unique"]
     if not unique_items:
         return
 
-    budget_cap = getattr(stage, "budget_cap_div", None)
-    total_cost: float | None = None
     ue_violations: list[str] = []
-    cost_by_slot: dict[str, float] = {}
     try:
         from sebbuild_poe2.unified import uniques_engine as ue_mod
 
         est_fn = getattr(ue_mod, "estimate_build_unique_cost_div", None)
         if callable(est_fn):
             res = est_fn(st.items, stage)
-            if isinstance(res, tuple):
-                total_cost = float(res[0])
-                if len(res) >= 2 and isinstance(res[1], (list, tuple)):
-                    ue_violations = [str(v) for v in res[1]]
-            else:
-                total_cost = float(res)
+            if isinstance(res, tuple) and len(res) >= 2 and isinstance(res[1], (list, tuple)):
+                ue_violations = [str(v) for v in res[1]]
     except ImportError:
         pass
     for ue_msg in ue_violations:
@@ -1033,24 +1088,6 @@ def _audit_unique_budget_and_variant_policy(
                 ue_msg,
             )
         )
-    if budget_cap is not None:
-        if total_cost is None:
-            total_cost, cost_by_slot = _estimate_unique_cost_fallback(st)
-        if total_cost > float(budget_cap) + 1e-6:
-            findings.append(
-                AuditFinding(
-                    1,
-                    "CRITICAL",
-                    sname,
-                    "UNIQUE_BUDGET_EXCEEDED",
-                    f"{sname} equipped uniques cost {total_cost:.2f} div > stage budget_cap_div {float(budget_cap):.2f}",
-                    details={
-                        "total_unique_cost_div": total_cost,
-                        "budget_cap_div": float(budget_cap),
-                        "by_slot": cost_by_slot,
-                    },
-                )
-            )
 
     for sl, it in unique_items:
         eff_sockets = max(len(it.augments), int(getattr(it, "socket_count", 0) or 0))
@@ -1485,6 +1522,14 @@ def _audit_pillar_2_optimality(
                 sks_new = list(st.skills)
                 sks_new[idx] = replace(host_eq, supports=(*host_eq.supports, ps_name))
                 cand.skills = tuple(sks_new)
+                try:
+                    bd_c = econ.estimate_build_total_cost_div(cand, stage)
+                    if bd_c.violations or (
+                        bd_c.budget_cap_div is not None and bd_c.total_div > float(bd_c.budget_cap_div) + 1e-6
+                    ):
+                        continue
+                except (AttributeError, TypeError, ValueError):
+                    pass
                 c_res = sim.evaluate_build_state(cand)
                 if not c_res.legal:
                     continue
@@ -1599,6 +1644,14 @@ def _audit_pillar_2_optimality(
             sks_new = list(st.skills)
             sks_new[idx] = replace(eq, supports=(*eq.supports, sn))
             cand.skills = tuple(sks_new)
+            try:
+                bd_c = econ.estimate_build_total_cost_div(cand, stage)
+                if bd_c.violations or (
+                    bd_c.budget_cap_div is not None and bd_c.total_div > float(bd_c.budget_cap_div) + 1e-6
+                ):
+                    continue
+            except (AttributeError, TypeError, ValueError):
+                pass
             c_res = sim.evaluate_build_state(cand)
             if c_res.legal and c_res.objective > fresh_sim.objective + 1e-4:
                 findings.append(

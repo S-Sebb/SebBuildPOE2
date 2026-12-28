@@ -83,9 +83,9 @@ UNIQUE_SENSITIVITY_ROLL_CAPS: dict[str, dict[str, float]] = {
 #: Per-slot divine cap by tier (`None` = uncapped).
 TIER_PER_SLOT_DIV_CAP: dict[str, float | None] = {
     "campaign": 0.25,
-    "early": 0.5,
-    "mid": 3.0,
-    "late": 15.0,
+    "early": 1.5,
+    "mid": 4.5,
+    "late": 20.0,
     "chase": None,
 }
 
@@ -93,8 +93,8 @@ TIER_PER_SLOT_DIV_CAP: dict[str, float | None] = {
 TIER_TOTAL_BUILD_DIV_CAP: dict[str, float | None] = {
     "campaign": 0.5,
     "early": 5.0,
-    "mid": 6.0,
-    "late": 25.0,
+    "mid": 10.0,
+    "late": 40.0,
     "chase": None,
 }
 
@@ -665,12 +665,15 @@ def validate_rare_item_policy(
     fail_closed_missing_ranges: bool = False,
     stage_num: int | None = None,
     allow_generic_attrs: bool | None = None,
+    special_affix_indices: Iterable[int] = (),
 ) -> list[str]:
     """Unified rare item policy validator shared identically by Monk and Master at Arms across all 10 stages.
 
     Enforces:
     1. Max explicit mod count (`RARE_WEAPON_MAX_MODS` for weapons, `RARE_MAX_MODS` for armour/jewellery).
-    2. Affix tier density (`RARE_MAX_T1`, `RARE_MAX_T2`; skipped on campaign where ilvl caps apply).
+    2. Affix tier density (`RARE_MAX_T1`, `RARE_MAX_T2`; skipped on campaign where ilvl caps apply, and
+       excludes indices in `special_affix_indices` so Desecrated/Essence affixes without natural tiers do
+       not trigger natural T1/T2 limits).
     3. Within-tier numeric roll cap (`RARE_ROLL_POSITION_CAP`: 0.50 campaign / 0.55 early / 0.60 mid / 0.70 late).
     4. Generic-only rare mod rule on `campaign`, `early`, and `mid` (zero build-specific dependency mods).
     5. When ``fail_closed_missing_ranges=True``, explicit lines without matching roll ranges/values are rejected
@@ -695,8 +698,11 @@ def validate_rare_item_policy(
     if n_mods > max_mods:
         errors.append(f"{item_name} ({slot}): {n_mods} explicit mods exceeds {t} max {max_mods}")
 
+    special_idx = frozenset(int(i) for i in special_affix_indices)
     if t != "campaign" and affix_tiers:
-        errors.extend(validate_rare_tier_density(affix_tiers, t, item_name=item_name))
+        natural_tiers = [tier_val for idx, tier_val in enumerate(affix_tiers) if idx not in special_idx]
+        if natural_tiers:
+            errors.extend(validate_rare_tier_density(natural_tiers, t, item_name=item_name))
 
     cap = RARE_ROLL_POSITION_CAP.get(t)
     for mname, ranges, vals in affix_ranges_and_values:
@@ -912,7 +918,7 @@ def validate_desecrated_affix_policy(tier: str, affixes: Sequence[Any]) -> list[
     """Validate Desecrated/Abyssal affixes on a rare item (`Classes/Item.lua:735-736,1845`; `Data/ModVeiled.lua`).
 
     Enforces:
-    - Disallowed in ``campaign`` and ``early`` stages.
+    - Disallowed in ``campaign``, ``early``, and ``mid`` stages (matches ``GENERIC_ONLY_RARE_TIERS``).
     - At most 1 Desecrated affix per item.
     - Desecrated affixes count toward the standard 3P/3S rare item affix cap.
     """
@@ -921,8 +927,8 @@ def validate_desecrated_affix_policy(tier: str, affixes: Sequence[Any]) -> list[
     desecrated = [a for a in affixes if bool(getattr(a, "is_desecrated", False))]
     if not desecrated:
         return errors
-    if t in ("campaign", "early"):
-        errors.append(f"Desecrated affixes are disallowed in {t} (allowed in mid/late/chase only)")
+    if t in GENERIC_ONLY_RARE_TIERS:
+        errors.append(f"Desecrated affixes are disallowed in {t} (allowed in late/chase only)")
     if len(desecrated) > 1:
         errors.append(f"Item has {len(desecrated)} Desecrated affixes; maximum is 1 per rare item")
     p_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "P")

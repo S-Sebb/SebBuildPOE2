@@ -18,6 +18,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import roll_policy as rp
@@ -27,6 +28,8 @@ from sebbuild_poe2.unified.specs import StageSpec
 
 __all__ = [
     "MODELED_BESPOKE_UNIQUES",
+    "all_legal_uniques_for_slot",
+    "estimate_build_total_cost_div",
     "estimate_build_unique_cost_div",
     "is_unique_modeled_and_safe",
     "load_uniques_catalog",
@@ -771,6 +774,133 @@ def _score_line(
     return score
 
 
+_PRIMITIVE_TYPE_WEIGHT_HINTS: Mapping[str, tuple[str, ...]] = {
+    "stat_per_stat": ("str", "dex", "int", "all_attributes", "all_attrs", "dps", "ehp", "flat_life", "flat_es"),
+    "stat_conversion_pool": ("flat_life", "flat_es", "flat_mana", "mana", "armour", "evasion", "ehp"),
+    "stat_modifier_applies_to": ("dps", "inc_attack", "inc_ele", "inc_phys", "ehp", "attack_speed"),
+    "damage_conversion_global": ("dps", "inc_ele", "inc_fire", "inc_cold", "inc_light", "inc_chaos", "inc_phys"),
+    "extra_damage_as": ("dps", "inc_ele", "inc_fire", "inc_cold", "inc_light", "inc_chaos", "inc_attack"),
+    "damage_taken_as": ("ehp", "fire_res", "cold_res", "light_res", "chaos_res", "armour"),
+    "flat_damage_added": ("dps", "inc_attack", "inc_ele", "pdps", "edps"),
+    "res_override_or_cap": ("fire_res", "cold_res", "light_res", "chaos_res", "all_ele_res", "ehp"),
+    "defence_mechanic_override": ("ehp", "flat_life", "flat_es", "armour", "evasion", "block_chance"),
+    "ailment_interaction": ("dps", "inc_ele", "ehp", "fire_res", "cold_res", "light_res"),
+    "crit_override": ("dps", "inc_crit", "crit_chance_inc", "crit_multi", "crit_mult_flat", "inc_crit_dmg"),
+    "skill_cost_and_spirit": ("spirit", "mana", "max_mana", "flat_mana"),
+    "leech_and_recoup": ("ehp", "flat_life", "mana", "max_life"),
+    "keystone_grant": ("dps", "ehp", "spirit", "flat_life", "flat_es"),
+    "presence_or_enemy_debuff": ("dps", "ehp", "inc_ele", "inc_attack", "spirit"),
+    "conditional_state_override": ("dps", "ehp", "attack_speed", "inc_as", "move_speed", "inc_ms"),
+    "socket_or_equipment_override": ("dps", "ehp", "spirit", "all_ele_res", "item_rarity"),
+    "weapon_local_override": ("dps", "pdps", "edps", "inc_attack", "attack_speed", "inc_as", "crit_chance_inc"),
+    "flask_or_charm_mechanic": ("ehp", "flat_life", "mana", "item_rarity", "move_speed"),
+    "rage_or_charge_mechanic": ("dps", "inc_attack", "attack_speed", "inc_as", "crit_chance_inc", "ehp"),
+    "damage_luck_roll": ("dps", "inc_light", "inc_ele", "inc_attack", "crit_chance_inc"),
+    "self_damage_or_downside": ("ehp", "flat_life", "fire_res", "cold_res", "light_res", "chaos_res"),
+}
+
+
+def _extract_primitive_meta(name: str) -> tuple[bool, tuple[str, ...], frozenset[str]]:
+    """Extract ``(has_primitives, primitive_types, primitive_tags)`` safely from ``unique_primitives``."""
+    prims = up.get_unique_primitives(name)
+    if not prims:
+        return False, (), frozenset()
+    types: list[str] = []
+    seen_types: set[str] = set()
+    tags: set[str] = set()
+    for entry in prims:
+        if isinstance(entry, Mapping):
+            ptype = str(entry.get("type", "")).strip().lower()
+            if ptype:
+                tags.add(ptype)
+                if ptype not in seen_types:
+                    seen_types.add(ptype)
+                    types.append(ptype)
+            params = entry.get("params")
+            if isinstance(params, Mapping):
+                for pk, pv in params.items():
+                    spk = str(pk).strip().lower()
+                    if spk:
+                        tags.add(spk)
+                    if isinstance(pv, str):
+                        spv = pv.strip().lower()
+                        if spv:
+                            tags.add(spv)
+                    elif isinstance(pv, (list, tuple, set, frozenset)):
+                        for sub in pv:
+                            if isinstance(sub, str):
+                                ssub = sub.strip().lower()
+                                if ssub:
+                                    tags.add(ssub)
+        elif isinstance(entry, str):
+            ptype = entry.strip().lower()
+            if ptype:
+                tags.add(ptype)
+                if ptype not in seen_types:
+                    seen_types.add(ptype)
+                    types.append(ptype)
+    return bool(prims), tuple(types), frozenset(tags)
+
+
+def _score_primitive_relevance(
+    has_primitives: bool,
+    primitive_types: tuple[str, ...],
+    primitive_tags: frozenset[str],
+    weights: Mapping[str, float],
+) -> float:
+    """Compute a strictly positive relevance score for uniques with modeled primitives."""
+    if not has_primitives:
+        return 0.0
+    score = 0.0
+    for ptype in primitive_types:
+        hint_keys = _PRIMITIVE_TYPE_WEIGHT_HINTS.get(ptype, ())
+        matched = sum(max(0.0, float(weights.get(k, 0.0))) for k in hint_keys)
+        score += 1.0 + matched
+    if weights and primitive_tags:
+        for wk, wv in weights.items():
+            fw = float(wv)
+            if fw > 0.0 and wk.lower() in primitive_tags:
+                score += fw
+    return max(1.0, score)
+
+
+def _live_market_unique_prices() -> dict[str, float]:
+    """Read base unique prices from live ``core.economy.load_market_snapshot().get('uniques', {})``."""
+    snap = econ.load_market_snapshot()
+    raw = snap.get("uniques") if isinstance(snap, Mapping) else None
+    out: dict[str, float] = {}
+    if isinstance(raw, Mapping):
+        for nm, info in raw.items():
+            if isinstance(info, Mapping):
+                p = info.get("price_div")
+            elif isinstance(info, (int, float)):
+                p = info
+            else:
+                p = None
+            if isinstance(p, (int, float)) and p > 0:
+                out[econ._fold_name(str(nm))] = float(p)
+    return out
+
+
+def _resolve_base_unique_price(
+    name: str,
+    entry: Mapping[str, Any],
+    *,
+    live_prices: Mapping[str, float] | None = None,
+    legacy_market: Mapping[str, float] | None = None,
+) -> float:
+    """Resolve base unique price: live snapshot first, then ``uniques_1.0.json``, then legacy catalog."""
+    live = _live_market_unique_prices() if live_prices is None else live_prices
+    live_val = live.get(econ._fold_name(name))
+    if live_val is not None and live_val > 0.0:
+        return float(live_val)
+    price_raw = entry.get("market_price_div")
+    if price_raw is not None:
+        return float(price_raw)
+    legacy = cat.load_unique_market_prices() if legacy_market is None else legacy_market
+    return float(legacy.get(name, 0.0) or 0.0)
+
+
 def _finalize_and_tag(
     *,
     name: str,
@@ -781,6 +911,7 @@ def _finalize_and_tag(
     extra_lines: Sequence[str] = (),
     extra_global: Mapping[str, float] | None = None,
     price_div: float,
+    base_price_div: float | None = None,
     variant_id: str,
     quality: int = 20,
     corrupted: bool = False,
@@ -823,6 +954,7 @@ def _finalize_and_tag(
         for k, v in extra_global.items():
             item.computed_global[k] = float(v)
     item.computed_global["_unique_price_div"] = float(price_div)
+    item.computed_global["_unique_base_price_div"] = float(base_price_div if base_price_div is not None else price_div)
     if has_vaal_extra_socket:
         item.computed_global["_unique_has_vaal_extra_socket"] = 1.0
     if is_cultivated:
@@ -1105,7 +1237,7 @@ def _synthesize_atziris_splendour(
         out.append((item, price_div, meta))
 
     # Base 6-socket Soul-Core-only (affordable from Early+)
-    base_price = float(entry.get("market_price_div") or 0.04)
+    base_price = _resolve_base_unique_price("Atziri's Splendour", entry) or 0.04
     _emit(
         variant_id="atziris_splendour_base_6s",
         price_div=base_price,
@@ -1390,6 +1522,7 @@ def _synthesize_mageblood(
     mb_item = cat.make_unified_mageblood("chase", slot=slot, legacies=best_tuple)
     mb_item.computed_global["mageblood_charm_slots"] = float(rp.MAGEBLOOD_CHARM_SLOTS_CAP)
     mb_item.computed_global["_unique_price_div"] = float(price_div)
+    mb_item.computed_global["_unique_base_price_div"] = float(price_div)
     variant_id = "mageblood_chase_4dup_combo" if n_dups >= 2 else "mageblood_chase_std"
     meta = _build_meta(
         variant_id=variant_id,
@@ -1501,10 +1634,7 @@ def _synthesize_static_unique_cached(
     # Generic modeled unique synthesis
     sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
     roll_cap = _roll_cap_for_stage(dummy_stage, sensitivity)
-    price_raw = entry.get("market_price_div")
-    if price_raw is None:
-        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
-    price_div = float(price_raw or 0.0)
+    price_div = _resolve_base_unique_price(unique_name, entry)
 
     errs = rp.validate_unique_variant_policy(
         _policy_tier(dummy_stage),
@@ -1556,10 +1686,7 @@ def _build_generic_variant(
 ) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
     sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
     roll_cap = _roll_cap_for_stage(stage, sensitivity)
-    price_raw = entry.get("market_price_div")
-    if price_raw is None:
-        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
-    price_div = float(price_raw or 0.0)
+    price_div = _resolve_base_unique_price(unique_name, entry)
     if not _budget_ok(price_div, remaining_budget_div):
         return []
 
@@ -1634,12 +1761,15 @@ def _append_corrupted_variants(
     is_weapon = ic in im.WEAPON_CLASSES
     is_armour = ic in im.ARMOUR_CLASSES
     corrupt_roll_pos = 0.75 if stage.tier == "chase" else 0.50
-    premium_div = 4.0 if stage.tier == "chase" else 1.5
+    tier_policy = _policy_tier(stage)
+    slot_cap = rp.TIER_PER_SLOT_DIV_CAP.get(tier_policy)
+    eff_budget: float | None = remaining_budget_div
+    if eff_budget is None and slot_cap is not None:
+        eff_budget = slot_cap
+    elif eff_budget is not None and slot_cap is not None:
+        eff_budget = min(eff_budget, slot_cap)
 
     base_item, base_price, base_meta = base_triple
-    corrupt_price = float(base_price) + premium_div
-    if not _budget_ok(corrupt_price, remaining_budget_div):
-        return variants
 
     seen_lines: set[str] = set()
     candidates: list[tuple[float, str]] = []
@@ -1661,12 +1791,21 @@ def _append_corrupted_variants(
 
     candidates.sort(key=lambda pair: (-pair[0], pair[1]))
     out = list(variants)
-    for idx, (_sc, c_line) in enumerate(candidates[:2], start=1):
+    added = 0
+    for _sc, c_line in candidates:
+        if added >= 2:
+            break
+        corrupt_price, _added_cost = econ.estimate_corrupted_item_cost_div(base_price, ic, (c_line,))
+        if not _budget_ok(corrupt_price, eff_budget):
+            continue
+        added += 1
         c_item = _clone_item(base_item)
         c_item.corrupted = True
         c_item.is_corrupted = True
         c_item.corrupted_implicit_lines = (c_line,)
         c_item.computed_global["_unique_price_div"] = float(corrupt_price)
+        c_item.computed_global["_unique_base_price_div"] = float(base_price)
+        c_item.computed_global["_unique_price_includes_corrupt"] = 1.0
         loc_c: dict[str, float] = {}
         glob_c: dict[str, float] = {}
         try:
@@ -1679,8 +1818,10 @@ def _append_corrupted_variants(
             c_item.computed_global[mk] = c_item.computed_global.get(mk, 0.0) + float(mv)
         c_item.notes = f"{c_item.notes} [corrupted implicit: {c_line}]"
         c_meta = dict(base_meta)
-        c_meta["variant_id"] = f"{base_meta.get('variant_id', 'unique')}_corrupt{idx}"
+        c_meta["variant_id"] = f"{base_meta.get('variant_id', 'unique')}_corrupt{added}"
         c_meta["price_div"] = float(corrupt_price)
+        c_meta["base_price_div"] = float(base_price)
+        c_meta["price_includes_corrupt"] = True
         c_meta["is_corrupted"] = True
         c_meta["corrupted_implicit_lines"] = (c_line,)
         out.append((c_item, corrupt_price, c_meta))
@@ -1755,6 +1896,7 @@ def synthesize_unique_variants(
 def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
     """Precompute static parsed stats & metadata per modeled-and-safe unique for <50ms prescreening."""
     index: dict[str, dict[str, Any]] = {}
+    live_prices = _live_market_unique_prices()
     market = cat.load_unique_market_prices()
     for name, entry in load_uniques_catalog().items():
         if not is_unique_modeled_and_safe(name):
@@ -1776,17 +1918,24 @@ def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
         stats: dict[str, float] = dict(loc)
         for k, v in glob.items():
             stats[k] = stats.get(k, 0.0) + v
-        price_raw = entry.get("market_price_div")
-        if price_raw is None:
-            price_raw = market.get(name, 0.0)
+        price_div = _resolve_base_unique_price(
+            name,
+            entry,
+            live_prices=live_prices,
+            legacy_market=market,
+        )
+        has_prims, prim_types, prim_tags = _extract_primitive_meta(name)
         index[name] = {
             "slot": str(entry.get("slot", "")),
             "item_class": item_class,
             "req_lv": int(entry.get("req_lv", 1) or 1),
             "min_tier_ord": _TIER_ORDER.get(str(entry.get("min_tier", "act1")).strip().lower(), 1),
-            "price_div": float(price_raw or 0.0),
+            "price_div": float(price_div),
             "sensitivity": _policy_sensitivity(entry.get("price_sensitivity")),
             "stats": stats,
+            "has_primitives": has_prims,
+            "primitive_types": prim_types,
+            "primitive_tags": prim_tags,
         }
     return index
 
@@ -1844,7 +1993,8 @@ def prescreen_uniques_for_slot(
     elif eff_budget is not None and slot_cap is not None:
         eff_budget = min(eff_budget, slot_cap)
 
-    scored_names: list[tuple[float, float, float, str]] = []
+    scored_names: list[tuple[float, float, float, float, str]] = []
+    prim_names: list[tuple[float, str]] = []
     idx = _precomputed_unique_index()
     for name, info in idx.items():
         if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc):
@@ -1860,9 +2010,18 @@ def prescreen_uniques_for_slot(
             continue
         stats = info["stats"]
         lin_score = _score_stats_dict(stats, weights)
+        prim_score = _score_primitive_relevance(
+            bool(info.get("has_primitives")),
+            tuple(info.get("primitive_types") or ()),
+            info.get("primitive_tags") or frozenset(),
+            weights,
+        )
+        total_score = lin_score + prim_score
         rar_score = float(stats.get("item_rarity", 0.0))
         def_score = sum(float(stats.get(k, 0.0)) for k in _DEFENCE_STAT_KEYS if k in stats)
-        scored_names.append((lin_score, rar_score, def_score, name))
+        scored_names.append((total_score, prim_score, rar_score, def_score, name))
+        if info.get("has_primitives"):
+            prim_names.append((total_score, name))
 
     if not scored_names:
         return []
@@ -1876,24 +2035,36 @@ def prescreen_uniques_for_slot(
             candidate_names.append(nm)
 
     # 1. Flagship combo uniques whenever legal for this slot & stage
-    for _lin, _rar, _def, nm in scored_names:
+    for _tot, _prim, _rar, _def, nm in scored_names:
         if nm in _FLAGSHIP_COMBO_UNIQUES:
             _add_name(nm)
 
-    # 2. Top rarity contributor when rarity shadow > 0
+    # 2. Dedicated slots for top primitive-modeled uniques
+    if prim_names:
+        prim_quota = max(2, top_k // 3)
+        prim_names.sort(key=lambda t: (-t[0], t[1]))
+        prim_added = 0
+        for _tot, nm in prim_names:
+            if prim_added >= prim_quota:
+                break
+            if nm not in seen_names:
+                _add_name(nm)
+                prim_added += 1
+
+    # 3. Top rarity contributor when rarity shadow > 0
     if float(constraint_shadows.get("item_rarity", 0.0)) > 0.0:
-        best_rar = max(scored_names, key=lambda t: t[1])
-        if best_rar[1] > 0.0:
-            _add_name(best_rar[3])
+        best_rar = max(scored_names, key=lambda t: t[2])
+        if best_rar[2] > 0.0:
+            _add_name(best_rar[4])
 
-    # 3. Top defensive contributor
-    best_def = max(scored_names, key=lambda t: t[2])
-    if best_def[2] > 0.0:
-        _add_name(best_def[3])
+    # 4. Top defensive contributor
+    best_def = max(scored_names, key=lambda t: t[3])
+    if best_def[3] > 0.0:
+        _add_name(best_def[4])
 
-    # 4. Fill by top overall linear score
-    scored_names.sort(key=lambda t: (-t[0], t[3]))
-    for _lin, _rar, _def, nm in scored_names:
+    # 5. Fill by top overall score (plain stats + primitive relevance)
+    scored_names.sort(key=lambda t: (-t[0], t[4]))
+    for _tot, _prim, _rar, _def, nm in scored_names:
         if len(candidate_names) >= max(top_k, len(seen_names)):
             break
         _add_name(nm)
@@ -1921,12 +2092,112 @@ def prescreen_uniques_for_slot(
     return results
 
 
+def all_legal_uniques_for_slot(
+    slot: str,
+    stage: StageSpec,
+    state: Any,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    allowed_weapon_classes: Sequence[str] = (),
+    remaining_budget_div: float | None = None,
+    max_variants_per_unique: int = 2,
+) -> list[tuple[im.LiteralItem, float, dict]]:
+    """Return ALL modeled, level-/tier-/slot-/budget-legal unique variants for ``slot`` (no ``top_k`` cap)."""
+    del state  # reserved for future context-aware scoring
+    if max_variants_per_unique <= 0:
+        return []
+    allowed_wc = set(allowed_weapon_classes)
+    tier_policy = _policy_tier(stage)
+    slot_cap = rp.TIER_PER_SLOT_DIV_CAP.get(tier_policy)
+    eff_budget: float | None = remaining_budget_div
+    if eff_budget is None and slot_cap is not None:
+        eff_budget = slot_cap
+    elif eff_budget is not None and slot_cap is not None:
+        eff_budget = min(eff_budget, slot_cap)
+
+    results: list[tuple[im.LiteralItem, float, dict]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    idx = _precomputed_unique_index()
+    for name, info in idx.items():
+        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc):
+            continue
+        if info["req_lv"] > stage.char_lv:
+            continue
+        if stage.is_campaign and info["req_lv"] > stage.ilvl_cap:
+            continue
+        if info["min_tier_ord"] > stage.stage_num:
+            continue
+        if name not in _FLAGSHIP_COMBO_UNIQUES and not _budget_ok(info["price_div"], eff_budget):
+            continue
+
+        variants = synthesize_unique_variants(
+            name,
+            slot,
+            stage,
+            stat_weights,
+            constraint_shadows=constraint_shadows,
+            remaining_budget_div=eff_budget,
+        )
+        if not variants:
+            continue
+
+        if len(variants) <= max_variants_per_unique:
+            chosen = variants
+        else:
+            # Prefer best base (uncorrupted) variant + best corrupted/combo variant when >1
+            base_vars = [v for v in variants if not v[0].is_corrupted and not v[0].corrupted]
+            alt_vars = [v for v in variants if v[0].is_corrupted or v[0].corrupted]
+            chosen = []
+            if base_vars:
+                chosen.append(base_vars[0])
+            if alt_vars and len(chosen) < max_variants_per_unique:
+                chosen.append(alt_vars[0])
+            if len(chosen) < max_variants_per_unique:
+                chosen_ids = {id(v) for v in chosen}
+                for v in variants:
+                    if id(v) in chosen_ids:
+                        continue
+                    chosen.append(v)
+                    if len(chosen) >= max_variants_per_unique:
+                        break
+
+        for item, price_div, meta in chosen:
+            key = (item.name, str(meta.get("variant_id", "")))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            results.append((item, price_div, meta))
+    return results
+
+
+def estimate_build_total_cost_div(
+    state_or_items: Any,
+    stage: Any = None,
+    *,
+    skills: Sequence[Any] = (),
+    jewels: Any = None,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+) -> econ.BuildCostBreakdown:
+    """Delegate full-build Divine Orb cost aggregation to ``core.economy.estimate_build_total_cost_div``."""
+    return econ.estimate_build_total_cost_div(
+        state_or_items,
+        stage,
+        skills=skills,
+        jewels=jewels,
+        anoint_node=anoint_node,
+        anoint_name=anoint_name,
+    )
+
+
 def estimate_build_unique_cost_div(
     items: Mapping[str, im.LiteralItem],
     stage: StageSpec,
 ) -> tuple[float, list[str]]:
     """Sum divine cost across equipped uniques and validate per-slot & total-build budget caps."""
     catalog = load_uniques_catalog()
+    live_prices = _live_market_unique_prices()
     market = cat.load_unique_market_prices()
     tier = _policy_tier(stage)
     total_div = 0.0
@@ -1937,12 +2208,15 @@ def estimate_build_unique_cost_div(
             continue
         price_raw = item.computed_global.get("_unique_price_div")
         if price_raw is None:
-            entry = catalog.get(item.name)
-            if entry is not None and entry.get("market_price_div") is not None:
-                price_raw = entry["market_price_div"]
-            else:
-                price_raw = market.get(item.name, 0.0)
-        price_div = float(price_raw or 0.0)
+            entry = catalog.get(item.name, {})
+            price_div = _resolve_base_unique_price(
+                item.name,
+                entry,
+                live_prices=live_prices,
+                legacy_market=market,
+            )
+        else:
+            price_div = float(price_raw or 0.0)
         total_div += price_div
 
         entry = catalog.get(item.name, {})

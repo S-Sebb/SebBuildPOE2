@@ -88,8 +88,8 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
     end_rows: tuple[tuple[int, str, StageTier, int, int, bool, int, float | None, bool, float], ...] = (
         # (num, name, tier, asc_pts, ilvl_cap, lineage, max_links, budget_div, ele_cap, min_ehp)
         (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, 0.0),
-        (8, "Mid", "mid", 8, 82, True, 5, 6.0, False, 0.0),
-        (9, "Late", "late", 8, 82, True, 6, 25.0, True, 12000.0),
+        (8, "Mid", "mid", 8, 82, True, 5, 10.0, False, 0.0),
+        (9, "Late", "late", 8, 82, True, 6, 40.0, True, 12000.0),
         (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0),
     )
     names = [f"Act {act}" for act, *_ in camp_rows] + [row[1] for row in end_rows]

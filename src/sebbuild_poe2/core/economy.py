@@ -1,0 +1,1444 @@
+"""
+Unified PoE2 1.0 Build Economy & Market-Cost Valuation Engine.
+
+Provides deterministic, cached pricing for:
+  * Rare items (generic campaign/early/mid, mod-combo synergy pricer for late/chase,
+    plus desecrated, essence, and Vaal corruption surcharges)
+  * Unique items (with corruption surcharge without double-counting)
+  * Socketables (Runes, Soul Cores, Idols, Abyssal Eyes, Congealed Mist)
+  * Lineage Supports (flagship, pinnacle/boss, standard/global)
+  * Jewels (StandardRare, PrismOfBelief, AgainstTheDarkness, HeartOfTheWell, TimeLost, uniques)
+  * Amulet Anointments
+  * Full build aggregation (`BuildCostBreakdown`) checked against `roll_policy` caps.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import re
+import statistics
+import unicodedata
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import roll_policy as rp
+
+# ===========================================================================
+# 1. Public Data Structure
+# ===========================================================================
+
+
+@dataclass(frozen=True)
+class BuildCostBreakdown:
+    """Itemized Divine Orb valuation of a complete build stage."""
+
+    rares_div: float
+    uniques_div: float
+    special_mods_div: float
+    socketables_div: float
+    lineage_div: float
+    jewels_div: float
+    anoint_div: float
+    total_div: float
+    budget_cap_div: float | None
+    per_slot_cap_div: float | None
+    per_slot_div: dict[str, float]
+    itemized_notes: tuple[str, ...]
+    violations: tuple[str, ...]
+
+
+# ===========================================================================
+# 2. Constants & Regexes
+# ===========================================================================
+
+_NUM_RE = re.compile(r"\(\s*\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*\)|[+-]?\d+(?:\.\d+)?")
+_WS_RE = re.compile(r"\s+")
+_SLOT_SUFFIX_RE = re.compile(r"\s*\([^)]*\)\s*$")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_HIGH_VALUE_CORRUPT_RE = re.compile(
+    r"(?i)additional\s+socket|level\s+of\s+all|\bspirit\b|maximum\s+.*\bresistance|critical"
+)
+
+# Rare affix classification patterns
+_SKILL_LEVEL_RE = re.compile(r"(?i)\+\s*\d+\s+to\s+level\s+of\s+all\b|level\s+of\s+all\s+.*\bskills\b")
+_SPIRIT_RE = re.compile(r"(?i)\bto\s+spirit\b|\bspirit\b")
+_MS_RE = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*%\s+increased\s+movement\s+speed")
+_RARITY_RE = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*%\s+increased\s+rarity\s+of\s+items\s+found")
+_LOCAL_PHYS_PCT_RE = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*%\s+increased\s+physical\s+damage")
+_ACCURACY_RE = re.compile(r"(?i)\baccuracy\s+rating\b")
+_CRIT_CHANCE_RE = re.compile(r"(?i)\bcritical\s+hit\s+chance\b")
+_CRIT_BONUS_RE = re.compile(r"(?i)\bcritical\s+damage\s+bonus\b")
+_ALL_ELE_RES_RE = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*%\s+to\s+all\s+elemental\s+resistances")
+_CHARM_SLOT_RE = re.compile(r"(?i)\badditional\s+charm\s+slot\b")
+_FLAT_DMG_RE = re.compile(
+    r"(?i)\badds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:physical|fire|cold|lightning|chaos)\s+damage\b"
+)
+_SPEED_RE = re.compile(r"(?i)\bincreased\s+(?:attack|cast|skill)\s+speed\b")
+_LIFE_ES_RE = re.compile(r"(?i)\bmaximum\s+(?:life|energy\s+shield)\b")
+_DEF_CORE_RE = re.compile(
+    r"(?i)\bmaximum\s+(?:life|energy\s+shield)\b|"
+    r"\b(?:armour|evasion(?:\s+rating)?|energy\s+shield)\b"
+)
+_CHAOS_RES_RE = re.compile(r"(?i)\bto\s+chaos\s+resistance\b")
+_MANA_REGEN_RE = re.compile(r"(?i)\bmana\s+regeneration\b")
+_LEECH_RE = re.compile(r"(?i)\bleech(?:es)?\b.*\bas\s+(?:life|mana)\b")
+_ALL_ATTR_RE = re.compile(r"(?i)\bto\s+all\s+attributes\b")
+_BLOCK_RE = re.compile(r"(?i)\bblock\s+chance\b")
+_GEM_QUAL_AOE_RE = re.compile(r"(?i)\bquality\s+of\s+.*\bgems\b|\barea\s+of\s+effect\b")
+_SINGLE_ELE_RES_RE = re.compile(r"(?i)\bto\s+(?:fire|cold|lightning)\s+resistance\b")
+_SINGLE_ATTR_RE = re.compile(
+    r"(?i)\bto\s+(?:strength|dexterity|intelligence)(?:\s+and\s+(?:strength|dexterity|intelligence))?\b"
+)
+_STANDARD_HINT_RE = re.compile(
+    r"(?i)\blife\s+regeneration\b|\bstun\s+threshold\b|\blight\s+radius\b|"
+    r"\breduced\s+attribute\s+requirements\b|\bmana\s+per\s+enemy\s+killed\b|\bthorns\b"
+)
+
+_PREMIUM_PTS: dict[int, float] = {1: 2.6, 2: 1.5, 3: 0.75}
+_CORE_PTS: dict[int, float] = {1: 1.5, 2: 0.85, 3: 0.40}
+_STANDARD_PTS: dict[int, float] = {1: 0.55, 2: 0.30, 3: 0.14}
+_SYNERGY_MULT: dict[int, float] = {0: 1.0, 1: 1.0, 2: 1.25, 3: 1.75, 4: 2.75, 5: 4.6, 6: 7.5}
+_T1_MULT: dict[int, float] = {0: 1.0, 1: 1.85, 2: 3.4}
+
+_ITEM_CLASS_TO_WEIGHT_KEYS: dict[str, tuple[str, ...]] = {
+    "Body Armours": ("body_armour", "armour"),
+    "Helmets": ("helmet", "armour"),
+    "Gloves": ("gloves", "armour"),
+    "Boots": ("boots", "armour"),
+    "Shields": ("shield", "armour"),
+    "Targes": ("shield", "armour"),
+    "Crest Shields": ("shield", "armour"),
+    "Bucklers": ("buckler", "shield", "armour"),
+    "Foci": ("focus", "armour"),
+    "Amulets": ("amulet",),
+    "Rings": ("ring",),
+    "Belts": ("belt",),
+    "Quivers": ("quiver",),
+    "Bows": ("bow", "two_hand_weapon", "weapon"),
+    "Crossbows": ("crossbow", "two_hand_weapon", "weapon"),
+    "Quarterstaves": ("warstaff", "two_hand_weapon", "weapon"),
+    "Staves": ("staff", "two_hand_weapon", "weapon"),
+    "Wands": ("wand", "one_hand_weapon", "weapon"),
+    "Sceptres": ("sceptre", "one_hand_weapon", "weapon"),
+    "Daggers": ("dagger", "one_hand_weapon", "weapon"),
+    "Claws": ("claw", "one_hand_weapon", "weapon"),
+    "Flails": ("flail", "one_hand_weapon", "weapon"),
+    "Spears": ("spear", "one_hand_weapon", "weapon"),
+    "Talismans": ("talisman", "two_hand_weapon", "weapon"),
+    "One Hand Swords": ("sword", "one_hand_weapon", "weapon"),
+    "Two Hand Swords": ("sword", "two_hand_weapon", "weapon"),
+    "One Hand Axes": ("axe", "one_hand_weapon", "weapon"),
+    "Two Hand Axes": ("axe", "two_hand_weapon", "weapon"),
+    "One Hand Maces": ("mace", "one_hand_weapon", "weapon"),
+    "Two Hand Maces": ("mace", "two_hand_weapon", "weapon"),
+    "Jewels": ("jewel",),
+}
+
+_FLASK_CHARM_CLASSES: frozenset[str] = frozenset({"Life Flasks", "Mana Flasks", "Utility Flasks", "Charms", "Flasks"})
+
+_HIGH_SOUL_CORES: frozenset[str] = frozenset(
+    {
+        "soul core of citaqualotl",
+        "soul core of tacati",
+        "soul core of jiquani",
+        "soul core of ticaba",
+        "soul core of zalatl",
+    }
+)
+
+_FLAGSHIP_LINEAGE_RAW: tuple[str, ...] = (
+    "Rakiata's Flow",
+    "Atalui's Bloodletting",
+    "Dialla's Desire",
+    "Uhtred's Augury",
+    "Uhtred's Exodus",
+    "Uhtred's Omen",
+    "Uhtred's Constellation",
+    "Uhtred's Rite",
+    "Zarokh's Refrain",
+    "Zarokh's Revolt",
+    "Atziri's Allure",
+    "Atziri's Impatience",
+    "Atziri's Communion",
+    "Arbiter's Ignition",
+    "Vilenta's Propulsion",
+)
+
+_BOSS_DROP_SOURCES: tuple[str, ...] = (
+    "xesht",
+    "olroth",
+    "king in the mists",
+    "simulacrum",
+    "atziri",
+    "arbiter",
+    "zarokh",
+    "breach",
+)
+
+_CHASE_ANOINT_NAMES: frozenset[str] = frozenset(
+    {
+        "whisper of doom",
+        "whispers of doom",
+        "charisma",
+        "sovereignty",
+        "overcharge",
+        "pure power",
+        "heartseeker",
+        "throatseeker",
+        "fatal blade",
+        "assassination",
+        "wild storm",
+        "tempestuous",
+        "crushing verdict",
+        "titanic",
+        "jack of all trades",
+    }
+)
+
+
+# ===========================================================================
+# 3. Text Normalization & Tier Helpers
+# ===========================================================================
+
+
+def _normalize_tier(tier: str | None) -> str:
+    t = str(tier or "mid").strip().lower()
+    if t in {"campaign", "act1", "act2", "act3", "act4", "act5", "act6"} or t.startswith("act"):
+        return "campaign"
+    if t in {"early", "mid", "late", "chase"}:
+        return t
+    return "mid"
+
+
+def _fold_name(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return _WS_RE.sub(" ", ascii_only.replace("\u2019", "'").replace("\u2018", "'")).strip().lower()
+
+
+def _normalize_mod_line(line: str) -> str:
+    clean = _HTML_TAG_RE.sub("", line or "")
+    clean = clean.replace("\u2014", "-").replace("\u2013", "-")
+    clean = _NUM_RE.sub("#", clean)
+    clean = clean.replace("+", "").strip().lower()
+    return _WS_RE.sub(" ", clean)
+
+
+def _normalize_augment_name(name: str) -> str:
+    return _fold_name(_SLOT_SUFFIX_RE.sub("", name or ""))
+
+
+def _item_class_for(item: im.LiteralItem) -> str:
+    bdef = im.BASES.get(item.base_name)
+    if bdef is not None:
+        return bdef.item_class
+    slot = (item.slot or "").strip()
+    if slot.startswith(("Weapon", "MainHand", "OffHand")):
+        return "One Hand Swords"
+    if slot.startswith("Body"):
+        return "Body Armours"
+    if slot.startswith("Helm"):
+        return "Helmets"
+    if slot.startswith("Glove"):
+        return "Gloves"
+    if slot.startswith("Boot"):
+        return "Boots"
+    if slot.startswith("Amulet"):
+        return "Amulets"
+    if slot.startswith("Ring"):
+        return "Rings"
+    if slot.startswith("Belt"):
+        return "Belts"
+    if slot.startswith("Quiver"):
+        return "Quivers"
+    if slot.startswith(("LifeFlask", "ManaFlask", "Flask")):
+        return "Life Flasks"
+    if slot.startswith("Charm"):
+        return "Charms"
+    if slot.startswith(("Jewel", "Socket")):
+        return "Jewels"
+    return ""
+
+
+def _weight_keys_for_item_class(item_class: str) -> tuple[str, ...]:
+    if item_class in _ITEM_CLASS_TO_WEIGHT_KEYS:
+        return _ITEM_CLASS_TO_WEIGHT_KEYS[item_class]
+    ic = (item_class or "").strip().lower().replace(" ", "_")
+    if ic in {
+        "body_armour",
+        "helmet",
+        "gloves",
+        "boots",
+        "shield",
+        "buckler",
+        "focus",
+        "amulet",
+        "ring",
+        "belt",
+        "quiver",
+        "bow",
+        "crossbow",
+        "warstaff",
+        "staff",
+        "wand",
+        "sceptre",
+        "dagger",
+        "claw",
+        "flail",
+        "spear",
+        "talisman",
+        "sword",
+        "axe",
+        "mace",
+        "one_hand_weapon",
+        "two_hand_weapon",
+        "weapon",
+        "armour",
+        "jewel",
+    }:
+        return (ic,)
+    return ()
+
+
+def _first_number_in(text: str) -> float | None:
+    m = re.search(r"\d+(?:\.\d+)?", text or "")
+    return float(m.group(0)) if m else None
+
+
+# ===========================================================================
+# 4. Cached Data Loaders (Priority-1 Datamine JSONs)
+# ===========================================================================
+
+_FLAGSHIP_LINEAGE: frozenset[str] = frozenset(_fold_name(n) for n in _FLAGSHIP_LINEAGE_RAW)
+
+
+@functools.lru_cache(maxsize=1)
+def load_market_snapshot() -> dict[str, Any]:
+    """Load the live PoE2 1.0 market snapshot JSON if present."""
+    path = _P.POE2DB_DIR / "market_snapshot_1.0.json"
+    if not path.exists():
+        return {}
+    try:
+        with path.open(encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+MARKET_SNAPSHOT_DATE: str = str(load_market_snapshot().get("snapshot_date") or "")
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_lineage_prices() -> dict[str, float]:
+    snap = load_market_snapshot()
+    raw = snap.get("lineage_supports") or {}
+    out: dict[str, float] = {}
+    if isinstance(raw, Mapping):
+        for name, info in raw.items():
+            if not isinstance(info, Mapping):
+                continue
+            p = info.get("price_div")
+            if isinstance(p, (int, float)) and p > 0:
+                fk = _fold_name(str(name))
+                out[fk] = float(p)
+                if fk.endswith(" support"):
+                    out[fk[: -len(" support")].strip()] = float(p)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_socketable_prices() -> dict[str, float]:
+    snap = load_market_snapshot()
+    out: dict[str, float] = {}
+    for cat in ("runes", "soul_cores", "idols", "abyss"):
+        raw = snap.get(cat) or {}
+        if not isinstance(raw, Mapping):
+            continue
+        for name, info in raw.items():
+            if not isinstance(info, Mapping):
+                continue
+            p = info.get("price_div")
+            if isinstance(p, (int, float)) and p > 0:
+                out[_fold_name(str(name))] = float(p)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_essence_prices() -> tuple[dict[str, float], dict[str, float]]:
+    snap = load_market_snapshot()
+    raw = snap.get("essences") or {}
+    exact: dict[str, float] = {}
+    by_tier: dict[str, list[float]] = {
+        "lesser": [],
+        "regular": [],
+        "greater": [],
+        "perfect": [],
+        "corrupt": [],
+    }
+    if isinstance(raw, Mapping):
+        for name, info in raw.items():
+            if not isinstance(info, Mapping):
+                continue
+            p = info.get("price_div")
+            if not isinstance(p, (int, float)) or p <= 0:
+                continue
+            fp = float(p)
+            fk = _fold_name(str(name))
+            exact[fk] = fp
+            if fk.startswith("lesser "):
+                by_tier["lesser"].append(fp)
+            elif fk.startswith("greater "):
+                by_tier["greater"].append(fp)
+            elif fk.startswith("perfect "):
+                by_tier["perfect"].append(fp)
+            elif fk.startswith("essence of "):
+                by_tier["regular"].append(fp)
+            else:
+                by_tier["corrupt"].append(fp)
+    medians = {t: float(statistics.median(vals)) for t, vals in by_tier.items() if vals}
+    return exact, medians
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_desecrated_anchors() -> tuple[float, float]:
+    """
+    Derive (core_surcharge, premium_surcharge) in Div from live Abyss bones & Omen.
+
+    Formula:
+      * preserved_median = median(Preserved Jawbone, Preserved Collarbone, Preserved Rib)
+      * ancient_median   = median(Ancient Jawbone, Ancient Collarbone, Ancient Rib)
+      * omen_echoes      = Omen of Abyssal Echoes (from snapshot["omens"])
+      * core_surcharge   = clamp(preserved_median + 0.5 * ancient_median, 1.0, 2.5)
+      * premium_surcharge = clamp(ancient_median + omen_echoes, 3.5, 6.5)
+    Falls back to (1.5, 3.5) when live data is absent.
+    """
+    snap = load_market_snapshot()
+    abyss = snap.get("abyss") or {}
+    omens = snap.get("omens") or {}
+    if not isinstance(abyss, Mapping) or not abyss:
+        return (1.5, 3.5)
+
+    def _get_price(tbl: Mapping[str, Any], key: str) -> float | None:
+        info = tbl.get(key)
+        if isinstance(info, Mapping):
+            p = info.get("price_div")
+            if isinstance(p, (int, float)) and p > 0:
+                return float(p)
+        return None
+
+    preserved = [
+        p
+        for name in ("Preserved Jawbone", "Preserved Collarbone", "Preserved Rib")
+        if (p := _get_price(abyss, name)) is not None
+    ]
+    ancient = [
+        p
+        for name in ("Ancient Jawbone", "Ancient Collarbone", "Ancient Rib")
+        if (p := _get_price(abyss, name)) is not None
+    ]
+    if not preserved and not ancient:
+        return (1.5, 3.5)
+
+    preserved_med = float(statistics.median(preserved)) if preserved else 0.05
+    ancient_med = float(statistics.median(ancient)) if ancient else 2.0
+    omen_echoes = (_get_price(omens, "Omen of Abyssal Echoes") if isinstance(omens, Mapping) else None) or 2.0
+
+    core = max(1.0, min(2.5, preserved_med + 0.5 * ancient_med))
+    premium = max(3.5, min(6.5, ancient_med + omen_echoes))
+    return (round(core, 4), round(premium, 4))
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_unique_prices() -> dict[str, float]:
+    snap = load_market_snapshot()
+    raw = snap.get("uniques") or {}
+    out: dict[str, float] = {}
+    if isinstance(raw, Mapping):
+        for name, info in raw.items():
+            if isinstance(info, Mapping):
+                p = info.get("price_div")
+                if isinstance(p, (int, float)) and p > 0:
+                    out[_fold_name(str(name))] = float(p)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_unique_jewel_prices() -> dict[str, float]:
+    snap = load_market_snapshot()
+    out: dict[str, float] = {}
+    raw = snap.get("unique_jewels") or {}
+    if isinstance(raw, Mapping):
+        for name, info in raw.items():
+            if isinstance(info, Mapping):
+                p = info.get("price_div")
+                if isinstance(p, (int, float)) and p > 0:
+                    out[_fold_name(str(name))] = float(p)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_market_anoint_prices() -> dict[str, float]:
+    snap = load_market_snapshot()
+    raw = snap.get("anoint_recipes_div") or {}
+    out: dict[str, float] = {}
+    if isinstance(raw, Mapping):
+        for name, p in raw.items():
+            if isinstance(p, (int, float)) and p > 0:
+                out[_fold_name(str(name))] = float(p)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_corrupted_implicits() -> tuple[dict[str, Any], ...]:
+    path = _P.POE2DB_DIR / "special_mods_1.0.json"
+    if not path.exists():
+        return ()
+    with path.open(encoding="utf-8") as f:
+        raw = json.load(f)
+    entries = raw.get("corrupted_implicits", ())
+    out: list[dict[str, Any]] = []
+    for e in entries:
+        wkeys = tuple(str(k).strip().lower() for k in (e.get("weight_key") or ()))
+        wvals = tuple(float(v) for v in (e.get("weight_val") or ()))
+        norm_lines = frozenset(_normalize_mod_line(ln) for ln in (e.get("lines") or ()) if ln)
+        out.append({"weight_key": wkeys, "weight_val": wvals, "norm_lines": norm_lines})
+    return tuple(out)
+
+
+@functools.lru_cache(maxsize=1)
+def _load_unique_prices() -> dict[str, float]:
+    prices: dict[str, float] = {}
+    sv_path = _P.POE2DB_DIR / "special_variant_market_2026-12-16.json"
+    if sv_path.exists():
+        with sv_path.open(encoding="utf-8") as f:
+            sv = json.load(f)
+        base_uniques = sv.get("base_uniques") or {}
+        if isinstance(base_uniques, Mapping):
+            for name, info in base_uniques.items():
+                if isinstance(info, Mapping):
+                    p = info.get("price_div")
+                elif isinstance(info, (int, float)):
+                    p = info
+                else:
+                    p = None
+                if isinstance(p, (int, float)) and p > 0:
+                    prices[_fold_name(str(name))] = float(p)
+        elif isinstance(base_uniques, Sequence):
+            for info in base_uniques:
+                if isinstance(info, Mapping) and info.get("name"):
+                    p = info.get("price_div")
+                    if isinstance(p, (int, float)) and p > 0:
+                        prices[_fold_name(str(info["name"]))] = float(p)
+
+    uq_path = _P.POE2DB_DIR / "uniques_1.0.json"
+    if uq_path.exists():
+        with uq_path.open(encoding="utf-8") as f:
+            uq = json.load(f)
+        uniques = uq.get("uniques") or {}
+        if isinstance(uniques, Mapping):
+            for name, info in uniques.items():
+                if isinstance(info, Mapping):
+                    p = info.get("market_price_div")
+                    if isinstance(p, (int, float)) and p > 0:
+                        prices[_fold_name(str(name))] = float(p)
+        elif isinstance(uniques, Sequence):
+            for info in uniques:
+                if isinstance(info, Mapping) and info.get("name"):
+                    p = info.get("market_price_div")
+                    if isinstance(p, (int, float)) and p > 0:
+                        prices[_fold_name(str(info["name"]))] = float(p)
+    return prices
+
+
+@functools.lru_cache(maxsize=1)
+def _load_augment_types() -> dict[str, str]:
+    path = _P.POE2DB_DIR / "augments_1.0.json"
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as f:
+        raw = json.load(f)
+    out: dict[str, str] = {}
+    for name, entry in (raw.get("augments") or {}).items():
+        if not isinstance(entry, Mapping):
+            continue
+        aug_type = ""
+        for slot_info in (entry.get("slots") or {}).values():
+            if isinstance(slot_info, Mapping) and slot_info.get("type"):
+                aug_type = str(slot_info["type"])
+                break
+        if aug_type:
+            out[_normalize_augment_name(str(name))] = aug_type
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_lineage_prices() -> dict[str, tuple[bool, bool]]:
+    """Map folded lineage support name -> (is_flagship, is_boss_drop)."""
+    path = _P.POE2DB_DIR / "lineage_supports_1.0.json"
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as f:
+        raw = json.load(f)
+    out: dict[str, tuple[bool, bool]] = {}
+    lss = raw.get("lineage_supports") or {}
+    items_iter = lss.items() if isinstance(lss, Mapping) else ((str(e.get("name_en", "")), e) for e in lss)
+    for key, info in items_iter:
+        if not isinstance(info, Mapping):
+            continue
+        folded_key = _fold_name(str(key))
+        folded_en = _fold_name(str(info.get("name_en") or key))
+        drop_src = str(info.get("drop_source") or "").lower()
+        is_flagship = folded_key in _FLAGSHIP_LINEAGE or folded_en in _FLAGSHIP_LINEAGE
+        is_boss = any(tok in drop_src for tok in _BOSS_DROP_SOURCES)
+        out[folded_key] = (is_flagship, is_boss)
+        if folded_en:
+            out[folded_en] = (is_flagship, is_boss)
+        # Also allow optional " support" suffix lookup
+        if folded_en.endswith(" support"):
+            out[folded_en[: -len(" support")].strip()] = (is_flagship, is_boss)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_drop_chance_lookup() -> tuple[dict[tuple[str, str], float], dict[str, bool]]:
+    """
+    Load real DropChance values from `data/poe2db_1.0/mods_json/*.json`.
+
+    CRITICAL: 42 of 61 tables contain placeholder `DropChance == 1` or missing.
+    A table is marked `is_real_table[table_stem] = True` ONLY when `max(DropChance) > 10`.
+    """
+    lookup: dict[tuple[str, str], float] = {}
+    is_real_table: dict[str, bool] = {}
+    if not _P.MODS_DIR.exists():
+        return lookup, is_real_table
+    for path in sorted(_P.MODS_DIR.glob("*.json")):
+        table_stem = path.stem
+        try:
+            with path.open(encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(rows, list):
+            continue
+        parsed_rows: list[tuple[str, float]] = []
+        max_dc = 0.0
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            dc_raw = row.get("DropChance")
+            dc: float | None = None
+            if isinstance(dc_raw, (int, float)):
+                dc = float(dc_raw)
+            elif isinstance(dc_raw, str):
+                s = dc_raw.strip()
+                if s.replace(".", "", 1).isdigit():
+                    dc = float(s)
+            if dc is not None and dc > max_dc:
+                max_dc = dc
+            name = str(row.get("Name") or "").strip().lower()
+            if name and dc is not None:
+                parsed_rows.append((name, dc))
+        real = max_dc > 10.0
+        is_real_table[table_stem] = real
+        is_real_table[table_stem.lower()] = real
+        if real:
+            for name, dc in parsed_rows:
+                key = (table_stem.lower(), name)
+                if key not in lookup or dc < lookup[key]:
+                    lookup[key] = dc
+    return lookup, is_real_table
+
+
+def _get_real_drop_chance(table: str, mod_name: str) -> float | None:
+    if not table or not mod_name:
+        return None
+    lookup, is_real = _load_drop_chance_lookup()
+    tkey = table[:-5].lower() if table.lower().endswith(".json") else table.lower()
+    if not is_real.get(tkey, False):
+        return None
+    return lookup.get((tkey, mod_name.strip().lower()))
+
+
+# ===========================================================================
+# 5. Vaal Corruption Pricing
+# ===========================================================================
+
+
+@functools.lru_cache(maxsize=4096)
+def _corrupted_item_cost_cached(
+    base_price_div: float,
+    item_class: str,
+    lines: tuple[str, ...],
+) -> tuple[float, float]:
+    base = max(0.0, float(base_price_div))
+    if not lines:
+        return (round(base, 4), 0.0)
+
+    wkeys = set(_weight_keys_for_item_class(item_class))
+    implicits = _load_corrupted_implicits()
+    norm_inputs = {_normalize_mod_line(ln) for ln in lines}
+
+    pool_weight_sum = 0.0
+    pool_entry_count = 0
+    target_weight = 0.0
+    matched_target = False
+
+    for entry in implicits:
+        ekeys = entry["weight_key"]
+        evals = entry["weight_val"]
+        entry_w = 0.0
+        in_pool = False
+        for k, v in zip(ekeys, evals, strict=False):
+            if k in wkeys and v > 0.0:
+                entry_w = max(entry_w, v)
+                in_pool = True
+        if in_pool:
+            pool_weight_sum += entry_w
+            pool_entry_count += 1
+            if entry["norm_lines"] & norm_inputs:
+                target_weight = max(target_weight, entry_w)
+                matched_target = True
+
+    if not matched_target or target_weight <= 0.0:
+        target_weight = 1.0
+    if pool_weight_sum <= 0.0:
+        pool_weight_sum = max(1.0, float(pool_entry_count or len(implicits) or 1))
+
+    expected_odds = max(4.0, 4.0 * (pool_weight_sum / max(1.0, target_weight)))
+    corrupt_mult = max(2.2, min(8.0, 1.5 + 0.15 * expected_odds))
+    if any(_HIGH_VALUE_CORRUPT_RE.search(ln) for ln in lines):
+        corrupt_mult = min(10.0, corrupt_mult * 1.4)
+        min_floor = 4.0
+    else:
+        min_floor = 1.5
+
+    total = max(base * corrupt_mult, base + min_floor)
+    return (round(total, 4), round(total - base, 4))
+
+
+def estimate_corrupted_item_cost_div(
+    base_price_div: float,
+    item_class: str,
+    corrupted_implicit_lines: Sequence[str],
+) -> tuple[float, float]:
+    """Return `(total_corrupted_price_div, added_corruption_cost_div)`."""
+    clean_lines = tuple(str(ln).strip() for ln in (corrupted_implicit_lines or ()) if str(ln).strip())
+    if not clean_lines:
+        return (round(max(0.0, float(base_price_div)), 4), 0.0)
+    return _corrupted_item_cost_cached(round(max(0.0, float(base_price_div)), 6), str(item_class or ""), clean_lines)
+
+
+# ===========================================================================
+# 6. Rare Item Pricing (Generic + Mod-Combo Synergy Pricer)
+# ===========================================================================
+
+
+def _classify_rare_affix(
+    text: str,
+    table: str,
+    mod_name: str,
+    is_weapon: bool,
+) -> tuple[str, bool]:
+    """
+    Classify a single rare affix into `("premium" | "core" | "standard", is_local_weapon_dps)`.
+    """
+    flat_text = " ".join(ln.strip() for ln in (text or "").splitlines() if ln.strip())
+    low = flat_text.lower()
+
+    is_skill = bool(_SKILL_LEVEL_RE.search(flat_text))
+    is_spirit = bool(_SPIRIT_RE.search(flat_text))
+    has_local_phys_pct = bool(_LOCAL_PHYS_PCT_RE.search(flat_text))
+    has_acc = bool(_ACCURACY_RE.search(flat_text))
+    has_crit_chance = bool(_CRIT_CHANCE_RE.search(flat_text))
+    has_crit_bonus = bool(_CRIT_BONUS_RE.search(flat_text))
+    has_flat_dmg = bool(_FLAT_DMG_RE.search(flat_text))
+    has_speed = bool(_SPEED_RE.search(flat_text))
+
+    is_local_dps = is_weapon and (has_local_phys_pct or has_flat_dmg or has_speed or has_crit_chance or is_skill)
+
+    # Premium checks
+    if is_skill or is_spirit or _CHARM_SLOT_RE.search(flat_text):
+        return ("premium", is_local_dps)
+
+    ms_match = _MS_RE.search(flat_text)
+    if ms_match and float(ms_match.group(1)) >= 25.0:
+        return ("premium", is_local_dps)
+
+    rar_match = _RARITY_RE.search(flat_text)
+    if rar_match and float(rar_match.group(1)) >= 18.0:
+        return ("premium", is_local_dps)
+
+    if is_weapon:
+        if has_local_phys_pct and has_acc:
+            return ("premium", True)
+        if has_local_phys_pct:
+            phys_m = _LOCAL_PHYS_PCT_RE.search(flat_text)
+            if phys_m and float(phys_m.group(1)) >= 130.0:
+                return ("premium", True)
+        if has_crit_chance:
+            return ("premium", True)
+
+    all_res_m = _ALL_ELE_RES_RE.search(flat_text)
+    if all_res_m and float(all_res_m.group(1)) >= 12.0:
+        return ("premium", is_local_dps)
+
+    # Real DropChance <= 200 scarcity signal (ONLY on tables with max_dc > 10!)
+    dc = _get_real_drop_chance(table, mod_name)
+    if dc is not None and dc <= 200.0:
+        return ("premium", is_local_dps)
+
+    # Core checks
+    if (
+        has_flat_dmg
+        or has_speed
+        or has_crit_bonus
+        or has_crit_chance
+        or has_acc
+        or has_local_phys_pct
+        or _DEF_CORE_RE.search(flat_text)
+        or _CHAOS_RES_RE.search(flat_text)
+        or _MANA_REGEN_RE.search(flat_text)
+        or _LEECH_RE.search(flat_text)
+        or _ALL_ATTR_RE.search(flat_text)
+        or _BLOCK_RE.search(flat_text)
+        or _GEM_QUAL_AOE_RE.search(flat_text)
+    ):
+        return ("core", is_local_dps)
+
+    if _SINGLE_ELE_RES_RE.search(flat_text) or _SINGLE_ATTR_RE.search(flat_text) or _STANDARD_HINT_RE.search(low):
+        return ("standard", False)
+
+    return ("standard", False)
+
+
+def _essence_tier_cost(mod_name: str, level: int, tier: str) -> tuple[float, bool]:
+    """Return `(essence_price_div, is_high_tier_for_preservation_overhead)`."""
+    low = _fold_name(mod_name or "")
+    exact, medians = _load_market_essence_prices()
+    is_high = False
+    if "corrupt" in low:
+        tier_key = "corrupt"
+        is_high = True
+    elif "perfect" in low:
+        tier_key = "perfect"
+        is_high = True
+    elif "greater" in low:
+        tier_key = "greater"
+        is_high = True
+    elif "lesser" in low:
+        tier_key = "lesser"
+    elif "regular" in low:
+        tier_key = "regular"
+    else:
+        tier_key = "perfect" if tier == "chase" else "greater"
+        is_high = True
+
+    if low and low in exact:
+        return (exact[low], is_high)
+    if tier_key in medians:
+        return (medians[tier_key], is_high)
+
+    # Fallback when live snapshot is absent
+    fallback = {
+        "corrupt": 4.5,
+        "perfect": 2.5,
+        "greater": 0.75,
+        "lesser": 0.05,
+        "regular": 0.15,
+    }
+    return (fallback[tier_key], is_high)
+
+
+def _affix_pts(bucket: str, affix_tier: int) -> float:
+    at = int(affix_tier)
+    if bucket == "premium":
+        return _PREMIUM_PTS.get(at, 0.35)
+    if bucket == "core":
+        return _CORE_PTS.get(at, 0.18)
+    return _STANDARD_PTS.get(at, 0.06)
+
+
+@functools.lru_cache(maxsize=4096)
+def _rare_item_cost_cached(
+    tier: str,
+    slot: str,
+    rarity: str,
+    item_class: str,
+    is_corrupted: bool,
+    corrupted_lines: tuple[str, ...],
+    affixes_fp: tuple[tuple[str, str, int, int, str, bool, bool], ...],
+) -> tuple[float, float]:
+    if tier == "campaign" or rarity == "Normal":
+        return (0.0, 0.0)
+
+    is_flask_or_charm = item_class in _FLASK_CHARM_CLASSES or slot.startswith(
+        ("LifeFlask", "ManaFlask", "Charm", "Flask")
+    )
+    if is_flask_or_charm and rarity == "Magic":
+        n_fc = len(affixes_fp)
+        if n_fc == 0:
+            val = 0.0
+        elif n_fc == 1:
+            val = {"early": 0.005, "mid": 0.015, "late": 0.05, "chase": 0.125}[tier]
+        else:
+            val = {"early": 0.01, "mid": 0.03, "late": 0.10, "chase": 0.25}[tier]
+        return (val, 0.0)
+
+    is_weapon = item_class in im.WEAPON_CLASSES
+    is_amulet = item_class == "Amulets" or slot.startswith("Amulet")
+    is_boots = item_class == "Boots" or slot.startswith("Boot")
+
+    # Special-mod surcharges apply in all non-campaign tiers
+    des_core, des_prem = _load_market_desecrated_anchors()
+    has_live_ess = bool(_load_market_essence_prices()[1])
+    pres_overhead = 0.35 if has_live_ess else 1.0
+    des_cost = 0.0
+    ess_cost = 0.0
+    has_high_ess = False
+    total_syn_incl_special = 0
+
+    if tier in {"early", "mid"}:
+        n_aff = len(affixes_fp)
+        n_t2 = sum(1 for a in affixes_fp if a[2] <= 2)
+        if tier == "early":
+            base_natural = 0.02 + 0.015 * n_aff + 0.025 * n_t2
+        else:
+            base_natural = 0.04 + 0.025 * n_aff + 0.04 * n_t2
+
+        for table, mod_name, _at, _lv, text, is_des, is_ess in affixes_fp:
+            bucket, _ = _classify_rare_affix(text, table, mod_name, is_weapon)
+            if bucket in {"premium", "core"}:
+                total_syn_incl_special += 1
+            if is_des:
+                des_cost += des_prem if bucket == "premium" else des_core
+            if is_ess:
+                ec, is_hi = _essence_tier_cost(mod_name, _lv, tier)
+                ess_cost += ec
+                if is_hi:
+                    has_high_ess = True
+        if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
+            ess_cost += pres_overhead
+    else:
+        # Late / Chase mod-combo synergy pricer
+        base_pts_sum = 0.0
+        n_syn_nat = 0
+        n_t1_nat = 0
+        local_dps_count = 0
+        has_amu_skills = False
+        has_amu_partner = False
+        has_boots_ms = False
+        has_boots_life_es = False
+        has_boots_rarity = False
+        n_core_nat = 0
+
+        for table, mod_name, affix_tier, level, text, is_des, is_ess in affixes_fp:
+            bucket, is_local_dps = _classify_rare_affix(text, table, mod_name, is_weapon)
+            if bucket in {"premium", "core"}:
+                total_syn_incl_special += 1
+
+            if is_des:
+                des_cost += des_prem if bucket == "premium" else des_core
+                continue
+            if is_ess:
+                ec, is_hi = _essence_tier_cost(mod_name, level, tier)
+                ess_cost += ec
+                if is_hi:
+                    has_high_ess = True
+                continue
+
+            base_pts_sum += _affix_pts(bucket, affix_tier)
+            if bucket in {"premium", "core"}:
+                n_syn_nat += 1
+            if bucket == "core":
+                n_core_nat += 1
+            if affix_tier <= 1:
+                n_t1_nat += 1
+            if is_local_dps:
+                local_dps_count += 1
+
+            if is_amulet:
+                if _SKILL_LEVEL_RE.search(text):
+                    has_amu_skills = True
+                if _SPIRIT_RE.search(text) or _CRIT_CHANCE_RE.search(text) or _CRIT_BONUS_RE.search(text):
+                    has_amu_partner = True
+                rm = _RARITY_RE.search(text)
+                if rm and float(rm.group(1)) >= 18.0:
+                    has_amu_partner = True
+
+            if is_boots:
+                msm = _MS_RE.search(text)
+                if msm and float(msm.group(1)) >= 25.0:
+                    has_boots_ms = True
+                if _LIFE_ES_RE.search(text):
+                    has_boots_life_es = True
+                rm = _RARITY_RE.search(text)
+                if rm and float(rm.group(1)) >= 18.0:
+                    has_boots_rarity = True
+
+        if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
+            ess_cost += pres_overhead
+
+        syn_mult = _SYNERGY_MULT.get(min(6, n_syn_nat), 7.5)
+        archetype_mult = 1.0
+        if is_weapon:
+            if local_dps_count >= 4:
+                archetype_mult = 1.85
+            elif local_dps_count >= 3:
+                archetype_mult = 1.35
+        elif is_amulet and has_amu_skills and has_amu_partner:
+            archetype_mult = 1.5
+        elif is_boots and has_boots_ms and has_boots_life_es and (has_boots_rarity or n_core_nat >= 2):
+            archetype_mult = 1.35
+
+        t1_mult = _T1_MULT.get(n_t1_nat, 6.0)
+        base_natural = max(0.15, 0.18 * base_pts_sum * syn_mult * archetype_mult * t1_mult)
+
+    special_surcharge = des_cost + ess_cost
+    subtotal = base_natural + special_surcharge
+
+    if is_corrupted and corrupted_lines:
+        corr_total, corr_added = _corrupted_item_cost_cached(
+            round(max(0.0, subtotal), 6),
+            item_class,
+            corrupted_lines,
+        )
+        return (round(corr_total, 4), round(special_surcharge + corr_added, 4))
+
+    return (round(subtotal, 4), round(special_surcharge, 4))
+
+
+def estimate_rare_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[float, float]:
+    """Return `(total_rare_div, special_mod_surcharge_div)`."""
+    t = _normalize_tier(tier)
+    if t == "campaign":
+        return (0.0, 0.0)
+    ic = _item_class_for(item)
+    is_corr = bool(getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False))
+    corr_lines = tuple(
+        str(ln).strip() for ln in (getattr(item, "corrupted_implicit_lines", ()) or ()) if str(ln).strip()
+    )
+    affixes_fp = tuple(
+        (
+            str(a.table),
+            str(a.mod_name),
+            int(getattr(a, "affix_tier", 3)),
+            int(getattr(a, "level", 0)),
+            str(a.text),
+            bool(getattr(a, "is_desecrated", False)),
+            bool(getattr(a, "is_essence", False)),
+        )
+        for a in (item.affixes or ())
+    )
+    return _rare_item_cost_cached(
+        t,
+        str(item.slot or ""),
+        str(item.rarity or "Rare"),
+        ic,
+        is_corr,
+        corr_lines,
+        affixes_fp,
+    )
+
+
+# ===========================================================================
+# 7. Unique Item Pricing
+# ===========================================================================
+
+
+@functools.lru_cache(maxsize=4096)
+def _unique_item_cost_cached(
+    name: str,
+    item_class: str,
+    explicit_price: float | None,
+    includes_corrupt: bool,
+    explicit_base_price: float | None,
+    is_corrupted: bool,
+    corrupted_lines: tuple[str, ...],
+) -> tuple[float, float]:
+    if explicit_price is not None:
+        base = max(0.0, float(explicit_price))
+    else:
+        fk = _fold_name(name)
+        live_price = _load_market_unique_prices().get(fk)
+        if live_price is not None and live_price > 0.0:
+            base = float(live_price)
+        else:
+            prices = _load_unique_prices()
+            base = max(0.0, float(prices.get(fk, 0.0)))
+
+    if is_corrupted and corrupted_lines:
+        if includes_corrupt:
+            if explicit_base_price is not None:
+                corr_surcharge = max(0.0, base - max(0.0, float(explicit_base_price)))
+            else:
+                corr_surcharge = 0.0
+            return (round(base, 4), round(corr_surcharge, 4))
+        total_corr, added_corr = _corrupted_item_cost_cached(round(base, 6), item_class, corrupted_lines)
+        return (round(total_corr, 4), round(added_corr, 4))
+
+    return (round(base, 4), 0.0)
+
+
+def estimate_unique_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[float, float]:
+    """Return `(total_unique_div, corruption_surcharge_div)`."""
+    _ = _normalize_tier(tier)
+    cg = item.computed_global or {}
+    exp_raw = cg.get("_unique_price_div")
+    explicit_price = float(exp_raw) if isinstance(exp_raw, (int, float)) else None
+    includes_corrupt = float(cg.get("_unique_price_includes_corrupt", 0.0) or 0.0) > 0.0
+    exp_base_raw = cg.get("_unique_base_price_div")
+    explicit_base = float(exp_base_raw) if isinstance(exp_base_raw, (int, float)) else None
+    is_corr = bool(getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False))
+    corr_lines = tuple(
+        str(ln).strip() for ln in (getattr(item, "corrupted_implicit_lines", ()) or ()) if str(ln).strip()
+    )
+    return _unique_item_cost_cached(
+        str(item.name or ""),
+        _item_class_for(item),
+        explicit_price,
+        includes_corrupt,
+        explicit_base,
+        is_corr,
+        corr_lines,
+    )
+
+
+# ===========================================================================
+# 8. Socketables, Lineage Supports, Jewels & Anointments
+# ===========================================================================
+
+
+@functools.lru_cache(maxsize=2048)
+def _single_augment_cost(aug_name: str) -> float:
+    norm = _normalize_augment_name(aug_name)
+    if not norm:
+        return 0.0
+    live = _load_market_socketable_prices().get(norm)
+    if live is not None:
+        return live
+    aug_types = _load_augment_types()
+    atype = aug_types.get(norm, "")
+    if atype == "Rune" or "rune" in norm:
+        return 0.03
+    if atype == "SoulCore" or "soul core" in norm:
+        if "azcapa" in norm:
+            return 1.2
+        if norm in _HIGH_SOUL_CORES or any(k in norm for k in ("citaqualotl", "tacati", "jiquani", "ticaba", "zalatl")):
+            return 0.8
+        return 0.35
+    if atype == "Idol" or "idol" in norm or "erian" in norm:
+        if "rarity" in norm or "rabbit" in norm or "erian" in norm:
+            return 1.5
+        return 0.6
+    if atype in {"AbyssalEye", "CongealedMist"} or "abyssal eye" in norm or "congealed mist" in norm:
+        return 1.0
+    return 0.0
+
+
+def estimate_socketables_cost_div(items: Mapping[str, im.LiteralItem], tier: str) -> float:
+    """Total Divine Orb cost of socketed Runes, Soul Cores, Idols, Abyssal Eyes, and Congealed Mist."""
+    t = _normalize_tier(tier)
+    if t == "campaign" or not items:
+        return 0.0
+    total = 0.0
+    for item in items.values():
+        augs = getattr(item, "augments", None)
+        if not augs:
+            continue
+        for aug in augs:
+            total += _single_augment_cost(str(aug))
+    return round(total, 4)
+
+
+@functools.lru_cache(maxsize=2048)
+def _single_lineage_cost(support_name: str, tier: str) -> float:
+    norm = _fold_name(support_name)
+    if not norm:
+        return 0.0
+    live_map = _load_market_lineage_prices()
+    live = live_map.get(norm)
+    if live is None and norm.endswith(" support"):
+        live = live_map.get(norm[: -len(" support")].strip())
+    if live is not None:
+        return live
+    table = _load_lineage_prices()
+    entry = table.get(norm)
+    if entry is None and norm.endswith(" support"):
+        entry = table.get(norm[: -len(" support")].strip())
+    if entry is None:
+        return 0.0
+    is_flagship, is_boss = entry
+    if is_flagship:
+        return 4.5 if tier == "chase" else 3.5
+    if is_boss:
+        return 1.5
+    return 0.6
+
+
+def estimate_lineage_supports_cost_div(skills: Sequence[Any], tier: str) -> float:
+    """Total Divine Orb cost of socketed Lineage Support gems."""
+    t = _normalize_tier(tier)
+    if t in {"campaign", "early"} or not skills:
+        return 0.0
+    total = 0.0
+    for entry in skills:
+        if isinstance(entry, str):
+            total += _single_lineage_cost(entry, t)
+        elif isinstance(entry, Mapping):
+            for sup in entry.get("supports") or ():
+                total += _single_lineage_cost(str(sup), t)
+        else:
+            supports = getattr(entry, "supports", None)
+            if supports:
+                for sup in supports:
+                    total += _single_lineage_cost(str(sup), t)
+    return round(total, 4)
+
+
+def _single_jewel_cost(jewel: Any, tier: str) -> float:
+    if jewel is None:
+        return 0.0
+
+    is_dict = isinstance(jewel, Mapping)
+    family = str(jewel.get("family", "") if is_dict else getattr(jewel, "family", "") or "")
+    cls_name = family or type(jewel).__name__
+    low_cls = cls_name.lower().replace("_", "").replace("-", "").replace(" ", "")
+
+    if "standardrare" in low_cls:
+        mods = jewel.get("mods", ()) if is_dict else (getattr(jewel, "mods", ()) or ())
+        n = len(mods)
+        if n <= 0:
+            return 0.0
+        if n == 1:
+            return 0.05
+        if n == 2:
+            return 0.25
+        if n == 3:
+            return 1.2
+        if n == 4:
+            return 4.0
+        return 12.0
+
+    if "prismofbelief" in low_cls:
+        lb_raw = jewel.get("level_bonus", 1) if is_dict else getattr(jewel, "level_bonus", 1)
+        lb = int(lb_raw or 1)
+        live_base = _load_market_unique_jewel_prices().get("prism of belief") or _load_market_unique_prices().get(
+            "prism of belief", 0.0
+        )
+        if lb >= 3:
+            return max(live_base * 4.0, 25.0)
+        if lb == 2:
+            return max(live_base * 1.0, 6.0)
+        return max(live_base * 0.35, 1.5)
+
+    if "againstthedarkness" in low_cls:
+        live = _load_market_unique_jewel_prices().get("against the darkness") or _load_market_unique_prices().get(
+            "against the darkness"
+        )
+        if live is not None and live > 0.0:
+            return live
+        return 10.0 if tier == "chase" else 4.0
+
+    if "heartofthewell" in low_cls:
+        live = _load_market_unique_jewel_prices().get("heart of the well") or _load_market_unique_prices().get(
+            "heart of the well"
+        )
+        if live is not None and live > 0.0:
+            return live
+        return 10.0 if tier == "chase" else 4.0
+
+    if "timelost" in low_cls:
+        small = jewel.get("small_grants", ()) if is_dict else (getattr(jewel, "small_grants", ()) or ())
+        notable = jewel.get("notable_grants", ()) if is_dict else (getattr(jewel, "notable_grants", ()) or ())
+        des = jewel.get("desecrated_mod") if is_dict else getattr(jewel, "desecrated_mod", None)
+        return 1.5 + 1.0 * (len(small) + len(notable)) + (1.5 if des else 0.0)
+
+    # Other unique jewels: ControlledMetamorphosis, FleshCrucible, FromNothing, Megalomaniac, etc.
+    lookup_name = str(jewel.get("name", "") if is_dict else getattr(jewel, "name", "") or "")
+    if not lookup_name:
+        if "controlledmetamorphosis" in low_cls:
+            lookup_name = "Controlled Metamorphosis"
+        elif "fleshcrucible" in low_cls:
+            lookup_name = "Flesh Crucible"
+        elif "fromnothing" in low_cls:
+            lookup_name = "From Nothing"
+        elif "megalomaniac" in low_cls:
+            lookup_name = "Megalomaniac"
+    if lookup_name:
+        fk = _fold_name(lookup_name)
+        live = _load_market_unique_jewel_prices().get(fk) or _load_market_unique_prices().get(fk)
+        if live is not None and live > 0.0:
+            return live
+        p = _load_unique_prices().get(fk, 0.0)
+        if p > 0.0:
+            return p
+    return 5.0 if tier == "chase" else 3.5
+
+
+def estimate_jewels_cost_div(jewels: Sequence[Any] | Mapping[str, Any] | None, tier: str) -> float:
+    """Total Divine Orb cost of socketed passive-tree jewels."""
+    t = _normalize_tier(tier)
+    if t == "campaign" or not jewels:
+        return 0.0
+    seq = jewels.values() if isinstance(jewels, Mapping) else jewels
+    return round(sum(_single_jewel_cost(j, t) for j in seq), 4)
+
+
+def estimate_anoint_cost_div(anoint_node: str | None, anoint_name: str | None, tier: str) -> float:
+    """Divine Orb cost of amulet anointment distilled emotions."""
+    t = _normalize_tier(tier)
+    if t == "campaign" or (not anoint_node and not anoint_name):
+        return 0.0
+    if anoint_name:
+        live = _load_market_anoint_prices().get(_fold_name(anoint_name))
+        if live is not None:
+            return round(live, 4)
+    has_live_delirium = bool(load_market_snapshot().get("delirium"))
+    if has_live_delirium:
+        if t == "early":
+            return 0.05
+        if t == "mid":
+            return 0.15
+        return 0.5
+    if t == "early":
+        return 0.1
+    if t == "mid":
+        return 0.25
+    if anoint_name and _fold_name(anoint_name) in _CHASE_ANOINT_NAMES:
+        return 1.5
+    return 0.5
+
+
+# ===========================================================================
+# 9. Full Build Aggregation
+# ===========================================================================
+
+
+def _extract_stage_tier(stage: Any) -> str:
+    if stage is None:
+        return "mid"
+    if isinstance(stage, str):
+        return _normalize_tier(stage)
+    raw = getattr(stage, "tier", None)
+    if raw is not None:
+        return _normalize_tier(str(raw))
+    if isinstance(stage, Mapping) and stage.get("tier") is not None:
+        return _normalize_tier(str(stage["tier"]))
+    return "mid"
+
+
+def estimate_build_total_cost_div(
+    state_or_items: Any,
+    stage: Any = None,
+    *,
+    skills: Sequence[Any] = (),
+    jewels: Any = None,
+    anoint_node: str | None = None,
+    anoint_name: str | None = None,
+) -> BuildCostBreakdown:
+    """
+    Estimate total build Divine Orb cost and validate against tier budget caps.
+
+    Accepts either a `BuildState` (with `.items` and `.stage`) or `(items_mapping, stage)`.
+    """
+    if hasattr(state_or_items, "items") and hasattr(state_or_items, "stage"):
+        items: Mapping[str, im.LiteralItem] = state_or_items.items
+        eff_stage = state_or_items.stage if stage is None else stage
+        eff_skills = skills if skills else getattr(state_or_items, "skills", ())
+        eff_jewels = jewels if jewels is not None else getattr(state_or_items, "jewels", None)
+        eff_anoint_node = anoint_node if anoint_node is not None else getattr(state_or_items, "anoint_node", None)
+        eff_anoint_name = anoint_name if anoint_name is not None else getattr(state_or_items, "anoint_name", None)
+    else:
+        items = state_or_items
+        eff_stage = stage
+        eff_skills = skills
+        eff_jewels = jewels
+        eff_anoint_node = anoint_node
+        eff_anoint_name = anoint_name
+
+    tier = _extract_stage_tier(eff_stage)
+
+    rares_div = 0.0
+    uniques_div = 0.0
+    special_mods_div = 0.0
+    per_slot_div: dict[str, float] = {}
+    notes: list[str] = []
+
+    for slot, item in items.items():
+        if item is None:
+            continue
+        if item.rarity == "Unique":
+            u_total, u_corr = estimate_unique_item_cost_div(item, tier)
+            u_base = max(0.0, u_total - u_corr)
+            uniques_div += u_base
+            special_mods_div += u_corr
+            per_slot_div[slot] = round(u_total, 4)
+            if u_corr > 0.0:
+                notes.append(f"{slot} ({item.name}): {u_base:.2f} + {u_corr:.2f} corrupt = {u_total:.2f} Div")
+        else:
+            r_total, r_spec = estimate_rare_item_cost_div(item, tier)
+            r_base = max(0.0, r_total - r_spec)
+            rares_div += r_base
+            special_mods_div += r_spec
+            per_slot_div[slot] = round(r_total, 4)
+            if r_spec > 0.0:
+                notes.append(f"{slot} ({item.name}): {r_base:.2f} + {r_spec:.2f} special = {r_total:.2f} Div")
+
+    socketables_div = estimate_socketables_cost_div(items, tier)
+    lineage_div = estimate_lineage_supports_cost_div(eff_skills, tier)
+    jewels_div = estimate_jewels_cost_div(eff_jewels, tier)
+
+    eff_anoint_name = eff_anoint_name or (
+        getattr(items.get("Amulet"), "anoint_name", None) if isinstance(items, Mapping) else None
+    )
+    eff_anoint_node = eff_anoint_node or (
+        getattr(items.get("Amulet"), "anoint_node", None) if isinstance(items, Mapping) else None
+    )
+    anoint_div = estimate_anoint_cost_div(eff_anoint_node, eff_anoint_name, tier)
+
+    rares_r = round(rares_div, 4)
+    uniques_r = round(uniques_div, 4)
+    special_r = round(special_mods_div, 4)
+    total_div = round(
+        rares_r + uniques_r + special_r + socketables_div + lineage_div + jewels_div + anoint_div,
+        4,
+    )
+
+    stage_cap = getattr(eff_stage, "budget_cap_div", None) if eff_stage is not None else None
+    if stage_cap is None and tier != "chase":
+        budget_cap_div = rp.TIER_TOTAL_BUILD_DIV_CAP.get(tier)
+    else:
+        budget_cap_div = float(stage_cap) if stage_cap is not None else None
+
+    per_slot_cap_div = None if tier == "chase" else rp.TIER_PER_SLOT_DIV_CAP.get(tier)
+
+    violations: list[str] = []
+    if per_slot_cap_div is not None and tier != "chase":
+        for slot, slot_cost in per_slot_div.items():
+            if slot_cost > float(per_slot_cap_div) + 1e-6:
+                violations.append(
+                    f"slot {slot} cost {slot_cost:.2f} Div exceeds {tier} per-slot cap {per_slot_cap_div:.2f} Div"
+                )
+    if budget_cap_div is not None and total_div > float(budget_cap_div) + 1e-6:
+        violations.append(f"total build cost {total_div:.2f} Div exceeds {tier} budget cap {budget_cap_div:.2f} Div")
+
+    return BuildCostBreakdown(
+        rares_div=rares_r,
+        uniques_div=uniques_r,
+        special_mods_div=special_r,
+        socketables_div=socketables_div,
+        lineage_div=lineage_div,
+        jewels_div=jewels_div,
+        anoint_div=anoint_div,
+        total_div=total_div,
+        budget_cap_div=budget_cap_div,
+        per_slot_cap_div=per_slot_cap_div,
+        per_slot_div=per_slot_div,
+        itemized_notes=tuple(notes),
+        violations=tuple(violations),
+    )

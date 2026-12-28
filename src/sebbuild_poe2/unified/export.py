@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from sebbuild_poe2.core import campaign_choices as cc
+from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import ehp_gate, pob_ehp
 from sebbuild_poe2.core import export_helpers as exp3
 from sebbuild_poe2.core import gem_meta as gm
@@ -751,7 +752,16 @@ def _is_hidden_datamine_line(line: str) -> bool:
 @functools.lru_cache(maxsize=1)
 def _load_zh_tw_dictionary() -> dict[str, dict[str, str]]:
     """Load auto-generated PoE2 1.0 ``zh_TW`` dictionary from ``data/poe2db_1.0/zh_tw_dictionary_1.0.json``."""
-    sections = ("uniques", "lineage_supports", "bases", "augments", "notables", "mod_templates", "granted_skills")
+    sections = (
+        "uniques",
+        "lineage_supports",
+        "bases",
+        "augments",
+        "notables",
+        "keystones",
+        "mod_templates",
+        "granted_skills",
+    )
     empty: dict[str, dict[str, str]] = {k: {} for k in sections}
     dict_path = _paths.POE2DB_DIR / "zh_tw_dictionary_1.0.json"
     if not dict_path.is_file():
@@ -884,6 +894,12 @@ def _loc_anoint(name: str, locale: ExportLocale) -> str:
     if name in _ZH_ANOINTS:
         return _ZH_ANOINTS[name]
     return _load_zh_tw_dictionary()["notables"].get(name, name)
+
+
+def _loc_keystone(name: str, locale: ExportLocale) -> str:
+    if locale != "zh_TW":
+        return name
+    return _load_zh_tw_dictionary()["keystones"].get(name, name)
 
 
 def _loc_build_title(display_name: str, locale: ExportLocale) -> str:
@@ -1345,6 +1361,20 @@ _JEWEL_PLUS_SKILL_LV_RE = re.compile(r"^\+(\d+) to Level of all (.+) Skills$")
 _JEWEL_RADIUS_ALSO_GRANT_RE = re.compile(r"^(Small|Notable) Passive Skills in Radius also grant (.+)$")
 _JEWEL_RADIUS_EFFECT_RE = re.compile(r"^([0-9.]+)% increased Effect of (Small|Notable) Passive Skills in Radius$")
 _JEWEL_ALLOCATES_RE = re.compile(r"^Allocates (.+)$")
+_JEWEL_FROM_NOTHING_NAME_RE = re.compile(r"^From Nothing\s*\((.+)\)$")
+_JEWEL_ALLOCATED_VIA_FN_RE = re.compile(r"^Allocated via From Nothing\s*\((.+)\)$")
+_JEWEL_ALLOCATED_VIA_CM_RE = re.compile(r"^Allocated via Controlled Metamorphosis\s*\((.+?)\s*Ring\)$")
+_JEWEL_RING_SIZE_ZH: dict[str, str] = {
+    "Very Small": "極小型",
+    "Small": "小型",
+    "Medium": "中型",
+    "Large": "大型",
+    "Very Large": "極大型",
+    "Massive": "巨大",
+}
+_JEWEL_PASSIVES_RADIUS_OF_RE = re.compile(
+    r"^Passives in [Rr]adius of (.+) can be Allocated without being connected to your tree$"
+)
 _JEWEL_RAGE_HIT_RE = re.compile(r"^Gain ([0-9.]+) Rage on Melee Hit$")
 _JEWEL_EXTRA_DMG_RE = re.compile(r"^Gain ([0-9.]+)% of Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$")
 _JEWEL_INC_DMG_RE = re.compile(
@@ -1537,6 +1567,15 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         pref = "進階" if s.startswith("Greater ") else "宏偉"
         rest = s.split(" ", 1)[1]
         return pref + _ZH_JEWEL_EXACT.get(rest, rest)
+    if m := _JEWEL_FROM_NOTHING_NAME_RE.match(s):
+        return f"無中生有（{_loc_keystone(m.group(1).strip(), locale)}）"
+    if m := _JEWEL_ALLOCATED_VIA_FN_RE.match(s):
+        return f"透過無中生有（{_loc_keystone(m.group(1).strip(), locale)}）配置"
+    if m := _JEWEL_ALLOCATED_VIA_CM_RE.match(s):
+        rlbl = m.group(1).strip()
+        return f"透過受控變形（{_JEWEL_RING_SIZE_ZH.get(rlbl, rlbl)}環）配置"
+    if m := _JEWEL_PASSIVES_RADIUS_OF_RE.match(s):
+        return f"{_loc_keystone(m.group(1).strip(), locale)} 範圍內的天賦不需連線即可配置"
     if m := _JEWEL_PER_ATTR_RE.match(s):
         attr_zh = _ZH_ATTR[m.group(4)]
         phrase = m.group(3)
@@ -1988,6 +2027,26 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         lines.append(
             f"<rgb(200, 220, 255)>{{Stats & Res:}} {ws1.strength} STR / {ws1.dexterity} DEX / {ws1.intelligence} INT | "
             f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{iir_en}{res_note_en}{attr_note_en}"
+        )
+
+    bd = econ.estimate_build_total_cost_div(st)
+    if locale == "zh_TW":
+        cap_zh = f"/ {float(bd.budget_cap_div):.1f} " if bd.budget_cap_div is not None else "/ 無上限 "
+        snap_zh = econ.MARKET_SNAPSHOT_DATE or "未知"
+        lines.append(
+            f"<rgb(255, 220, 110)>{{預估總造價：}}{bd.total_div:.1f} {cap_zh}神聖石"
+            f"（稀有裝備 {bd.rares_div:.1f} / 傳奇 {bd.uniques_div:.1f} / 特殊詞綴 {bd.special_mods_div:.1f} / "
+            f"鑲嵌物 {bd.socketables_div:.1f} / 血脈輔助 {bd.lineage_div:.1f} / 珠寶 {bd.jewels_div:.1f} / "
+            f"塗油 {bd.anoint_div:.1f}）［快照：{snap_zh}］"
+        )
+    else:
+        cap_en = f"/ {float(bd.budget_cap_div):.1f} div" if bd.budget_cap_div is not None else "div (Uncapped)"
+        snap_en = econ.MARKET_SNAPSHOT_DATE or "unknown"
+        lines.append(
+            f"<rgb(255, 210, 100)>{{Estimated Build Cost:}} {bd.total_div:.1f} {cap_en} "
+            f"(Rares {bd.rares_div:.1f} / Uniques {bd.uniques_div:.1f} / Special Mods {bd.special_mods_div:.1f} / "
+            f"Socketables {bd.socketables_div:.1f} / Lineage {bd.lineage_div:.1f} / Jewels {bd.jewels_div:.1f} / "
+            f"Anoint {bd.anoint_div:.1f}) [Snapshot: {snap_en}]"
         )
 
     return "\n".join(lines[:8])
