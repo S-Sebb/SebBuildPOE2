@@ -95,16 +95,13 @@ def normalize_campaign_choices(
             apply an explicit valid ``karui_lesson`` override if it differs.
     """
     base = defaults if defaults is not None else CampaignChoices()
+    norm_kl = str(karui_lesson).strip().lower() if karui_lesson is not None else ""
     if isinstance(raw_or_choices, CampaignChoices):
-        if (
-            override_karui_on_instance
-            and karui_lesson in ("kaom", "rakiata")
-            and raw_or_choices.karui_lesson != karui_lesson
-        ):
+        if override_karui_on_instance and norm_kl in ("kaom", "rakiata") and raw_or_choices.karui_lesson != norm_kl:
             return CampaignChoices(
                 clan_relic=raw_or_choices.clan_relic,
                 venom_draught=raw_or_choices.venom_draught,
-                karui_lesson=karui_lesson,  # type: ignore[arg-type]
+                karui_lesson=norm_kl,  # type: ignore[arg-type]
                 tattoo_ngamahu=raw_or_choices.tattoo_ngamahu,
                 tattoo_tasalio=raw_or_choices.tattoo_tasalio,
                 tattoo_tawhoa=raw_or_choices.tattoo_tawhoa,
@@ -119,14 +116,12 @@ def normalize_campaign_choices(
     raw_kl = src.get("karui_lesson")
     if raw_kl is not None and str(raw_kl).strip():
         eff_kl = str(raw_kl).strip().lower()
-    elif karui_lesson is not None and str(karui_lesson).strip():
-        eff_kl = str(karui_lesson).strip().lower()
+    elif norm_kl:
+        eff_kl = norm_kl
     else:
         eff_kl = base.karui_lesson
-    if override_karui_on_instance and karui_lesson is not None and str(karui_lesson).strip():
-        cand_kl = str(karui_lesson).strip().lower()
-        if cand_kl in ("kaom", "rakiata"):
-            eff_kl = cand_kl
+    if override_karui_on_instance and norm_kl in ("kaom", "rakiata"):
+        eff_kl = norm_kl
     if eff_kl not in ("kaom", "rakiata"):
         eff_kl = base.karui_lesson
 
@@ -471,13 +466,23 @@ def optimize_campaign_choices(
     compare on ``key_fn`` or attach payload in closure). Uses strict ``>`` so earlier candidates win exact ties.
     """
     if not candidates:
-        fallback = initial_best if initial_best is not None else CampaignChoices()
+        if initial_best is not None:
+            rk0 = evaluate_fn(initial_best)
+            return (initial_best, rk0, [(rk0, initial_best)]) if return_all else (initial_best, rk0)
+        fallback = CampaignChoices()
         return (fallback, None, []) if return_all else (fallback, None)
 
     scored: list[tuple[Any, CampaignChoices]] = []
-    best_cc = initial_best if initial_best is not None else candidates[0]
-    best_key: Any = None
+    if initial_best is not None:
+        best_cc = initial_best
+        best_key: Any = evaluate_fn(initial_best)
+        scored.append((best_key, initial_best))
+    else:
+        best_cc = candidates[0]
+        best_key = None
     for cc in candidates:
+        if initial_best is not None and cc == initial_best:
+            continue
         rk = evaluate_fn(cc)
         scored.append((rk, cc))
         if best_key is None or rk > best_key:

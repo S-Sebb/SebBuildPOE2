@@ -231,7 +231,7 @@ def build_v3_skill_bar(
             )
         if is_maa_dual:
             if is_maa_early:
-                wc_set_lbl = "終局前期 5 輔助；完美工匠石後補「分量」"
+                wc_set_lbl = "終局前期 5 輔助（含效率 II 與分量）"
             elif is_maa_mid:
                 wc_set_lbl = "祭血術版：沉重揮擊＋分量"
             elif is_maa_late:
@@ -272,7 +272,6 @@ def build_v3_skill_bar(
                     + "：}滅世天切蓄力前按住進入沙戮姿態。",
                 )
             )
-            str_glv = str_gem_lv_override if str_gem_lv_override is not None else 20
             bar.append(
                 (
                     "Infernal Cry",
@@ -281,14 +280,7 @@ def build_v3_skill_bar(
                 )
             )
         else:
-            if is_maa_early:
-                wc_set_lbl = "Starter 5 Supports; add Heft 5th after Perfect Jeweller's Orb"
-            elif is_maa_mid:
-                wc_set_lbl = "Blood Magic: Heavy Swing + Heft"
-            elif is_maa_late:
-                wc_set_lbl = "Vorana's Siege + Heft"
-            else:
-                wc_set_lbl = "Weapon Set II"
+            wc_set_lbl = "Weapon Set II"
             bar.append(
                 (
                     "Worldcutter",
@@ -538,8 +530,6 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
         "Ring2": "Ring 2",
         "Belt1": "Belt",
     }
-    is_bm = L["armor_mode"] == "armour_bp"
-
     items_xml: list[str] = []
     itemsets_xml: list[str] = []
     late_smap: dict[str, int] = {}
@@ -550,6 +540,7 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
         (1, f"Late Endgame (10-25 Div, Lv{L['char_lv']}, Weapon Set II)", L, late_smap),
         (2, f"Chase Endgame (500+ Div: Mageblood + Prism +2, Lv{C['char_lv']}, Weapon Set II)", C, chase_smap),
     ]:
+        is_bm_cur = r["armor_mode"] == "armour_bp"
         srefs: list[str] = []
         jewels = [it for it in r["gear_summary"] if it["slot"].startswith("Jewel")]
         equip = [it for it in r["gear_summary"] if not it["slot"].startswith("Jewel")]
@@ -571,7 +562,7 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
                 "Ultimate Mana Flask",
                 ["Quality: 0", "Item Level: 75", "Implicits: 0"],
             )
-            if is_bm
+            if is_bm_cur
             else (
                 "UNIQUE",
                 "Lavianga's Spirits",
@@ -650,7 +641,7 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
             ]
             for sn in sups:
                 gxml.append(
-                    f'\t\t\t\t<Gem nameSpec="{sx.escape(sn)}" gemId="{GEM_META[sn]}" level="20" quality="20" enabled="true"/>'
+                    f'\t\t\t\t<Gem nameSpec="{sx.escape(sn)}" gemId="{GEM_META[sn]}" level="1" quality="0" enabled="true"/>'
                 )
             sblocks.append(
                 f'\t\t\t<Skill mainActiveSkill="1" enabled="true" label="{sx.escape(sk_name)}">\n'
@@ -680,6 +671,15 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
         f"- Walk/Cyclone MS: {Cm['walk_ms_pct']:+.0f}% / {Cm['cyclone_ms_pct']:+.0f}% | Spirit: {C['spirit']['used']}/{C['spirit']['total']} | Sustain: {Co['sustain_type']} ({Co['cost_per_s']:.0f}/{Co['recovery_s']:.0f})\n"
     )
     L_res = [int(x) for x in Ld["res"].split("/")]
+    chaos_res_pct = L_res[3]
+    if Ld.get("static_chaos_mh") is not None:
+        chaos_mh_val: int | float = Ld["static_chaos_mh"]
+    elif chaos_res_pct >= 100:
+        chaos_mh_val = 9999999
+    else:
+        # PoE2 1.0: Chaos hits deal 2x damage to Energy Shield (`pool = life + es / 2`).
+        chaos_pool = float(Ld["life"]) + float(Ld["es"]) / 2.0
+        chaos_mh_val = round(chaos_pool / max(0.05, 1.0 - chaos_res_pct / 100.0))
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
 \t<Build level="{L["char_lv"]}" targetVersion="0_1" mainSocketGroup="1" viewMode="TREE" className="{L["class_name"]}" ascendClassName="{L["asc_name"]}">
@@ -695,7 +695,7 @@ def build_pob2_xml(L: dict, C: dict, short_title: str) -> str:
 \t\t<PlayerStat stat="FireMaximumHitTaken" value="{Ld["static_ele_mh"]}"/>
 \t\t<PlayerStat stat="ColdMaximumHitTaken" value="{Ld["static_ele_mh"]}"/>
 \t\t<PlayerStat stat="LightningMaximumHitTaken" value="{Ld["static_ele_mh"]}"/>
-\t\t<PlayerStat stat="ChaosMaximumHitTaken" value="{Ld["static_ele_mh"]}"/>
+\t\t<PlayerStat stat="ChaosMaximumHitTaken" value="{chaos_mh_val}"/>
 \t\t<PlayerStat stat="FireResist" value="{L_res[0]}"/>
 \t\t<PlayerStat stat="ColdResist" value="{L_res[1]}"/>
 \t\t<PlayerStat stat="LightningResist" value="{L_res[2]}"/>
@@ -768,14 +768,18 @@ def build_solved_exile_json(L: dict, C: dict, short_title: str, poeninja_url: st
     seen_ids = set()
     late_set, chase_set = set(L["alloc_nodes"]), set(C["alloc_nodes"])
     ws2_late, ws2_chase = set(L.get("weapon_set_2_nodes", [])), set(C.get("weapon_set_2_nodes", []))
-    asc_set = set(C["asc_nodes"])
+    asc_late, asc_chase = set(L["asc_nodes"]), set(C["asc_nodes"])
+    asc_set = asc_late | asc_chase
+    all_asc_nodes = sorted(asc_set, key=int)
 
-    for nid in sorted(late_set | chase_set, key=int) + C["asc_nodes"]:
+    for nid in sorted(late_set | chase_set, key=int) + all_asc_nodes:
         pid = HASH_TO_ID.get(str(nid))
         if not pid or pid in seen_ids:
             continue
         seen_ids.add(pid)
-        if nid in asc_set or (nid in late_set and nid in chase_set):
+        in_late = (nid in late_set) or (nid in asc_late)
+        in_chase = (nid in chase_set) or (nid in asc_chase)
+        if in_late and in_chase:
             if (nid in ws2_late) != (nid in ws2_chase):
                 for iv_sub, is_ws2 in (([1, 92], nid in ws2_late), ([93, 100], nid in ws2_chase)):
                     sub_e: dict = {"id": pid, "level_interval": iv_sub}
@@ -788,7 +792,7 @@ def build_solved_exile_json(L: dict, C: dict, short_title: str, poeninja_url: st
                 continue
             iv = [1, 100]
             is_ws2_node = (nid in ws2_late) or (nid in ws2_chase) or (C["asc_id"] == "Duelist1" and nid == "13437")
-        elif nid in late_set:
+        elif in_late:
             iv, is_ws2_node = [1, 92], (nid in ws2_late)
         else:
             iv, is_ws2_node = [93, 100], (nid in ws2_chase)
@@ -963,12 +967,19 @@ def validate_schema(doc: dict, label: str) -> None:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     POB_DIR.mkdir(parents=True, exist_ok=True)
-    # Remove old v2 top-level .build and pob2 files so v3 pack is spotless
-    for old in list(OUT_DIR.glob("*.build")) + list(POB_DIR.glob("*.xml")) + list(POB_DIR.glob("*.pob2.txt")):
-        old.unlink()
+    # Remove only Top-5 pack outputs owned by TOP5_META (never wipe active 10-stage pob2/ files!)
+    for _, _, slug in TOP5_META:
+        for old in (OUT_DIR / f"{slug}.build", POB_DIR / f"{slug}.xml", POB_DIR / f"{slug}.pob2.txt"):
+            if old.exists():
+                old.unlink()
 
     res = json.loads(RESULTS_PATH.read_text())
+    links_path = POB_DIR / "pob_links.json"
     links: dict[str, str] = {}
+    if links_path.is_file():
+        existing = json.loads(links_path.read_text(encoding="utf-8"))
+        if isinstance(existing, dict):
+            links = {str(k): str(v) for k, v in existing.items()}
     rows: list[str] = []
 
     for key, short_name, slug in TOP5_META:
@@ -1001,7 +1012,7 @@ def main() -> None:
 
     inv_c = res["master_at_arms_blood_sand_sword"]["chase"]
     inv_co, inv_cd = inv_c["offense"], inv_c["defenses"]
-    (OUT_DIR / "pob_links.json").write_text(json.dumps(links, indent=2))
+    links_path.write_text(json.dumps(links, indent=2) + "\n", encoding="utf-8")
     readme = (
         "# PoE2 1.0.0 Top 5 Sword Builds (v3 — Blood & Sand Stances, Heralds & Flashy Visuals)\n\n"
         f"> **Selected #1 Build (10-Stage Progression Pack):** **Master at Arms Sword (Duelist → Master at Arms)** — "

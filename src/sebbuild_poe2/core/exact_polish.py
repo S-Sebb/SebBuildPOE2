@@ -158,14 +158,11 @@ def _enumerate_legal_shared_ws_1for1_swaps(
 
     adj_full1 = {v for u in full1 for v in tg.adj.get(u, ())}
     adj_full2 = {v for u in full2 for v in tg.adj.get(u, ())}
-    frontier = sorted(
-        (
-            v
-            for v in (adj_full1 & adj_full2)
-            if v not in occupied and v not in forb_set and not is_attribute_node(v, tg.eff_nodes)
-        ),
+    frontier_all = sorted(
+        (v for v in (adj_full1 & adj_full2) if v not in occupied and v not in forb_set),
         key=lambda s: int(s) if s.isdigit() else 10**9,
     )
+    frontier_non_attr = [v for v in frontier_all if not is_attribute_node(v, tg.eff_nodes)]
     removable = sorted(
         (u for u in shared_set if u not in req_set),
         key=lambda s: int(s) if s.isdigit() else 10**9,
@@ -177,7 +174,8 @@ def _enumerate_legal_shared_ws_1for1_swaps(
         sh_minus_u = shared_set - {u}
         comp1, n_comps1 = _label_connected_components(full1 - {u}, tg)
         comp2, n_comps2 = _label_connected_components(full2 - {u}, tg)
-        for v in frontier:
+        cand_frontier = frontier_all if (n_comps1 > 1 or n_comps2 > 1) else frontier_non_attr
+        for v in cand_frontier:
             v_is_sock = bool(tg.eff_nodes.get(v, {}).get("isJewelSocket"))
             new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
             if max_sockets is not None and new_socks > max_sockets:
@@ -678,6 +676,7 @@ def polish_stage_to_fixed_point(
                 clear_node_weights=clear_node_weights or node_weights,
                 boss_node_weights=boss_node_weights or node_weights,
                 max_ws_points=max_ws_points,
+                required_nodes=required_nodes,
                 forbidden_nodes=forbidden_nodes,
                 deadline=deadline,
                 tol=tol,
@@ -1115,11 +1114,15 @@ def audit_stage_optimality(
                 if sc_v > cand_best_sc.get(g_add, -1e300):
                     cand_best_sc[g_add] = sc_v
 
-        if audit_2swap_supports and len(cur_sups) >= 2 and len(cand_best_sc) >= 2:
+        all_2swap_pool = list(dict.fromkeys(g for g in pool_sk if g not in cur_set_s))
+        if audit_2swap_supports and len(cur_sups) >= 2 and len(all_2swap_pool) >= 2:
             if deadline is not None and time.perf_counter() >= deadline:
                 support_audit_complete = False
                 continue
-            ranked_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: -kv[1])]
+            scored_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: (-kv[1], kv[0]))]
+            scored_set = set(scored_cands)
+            unscored_cands = [g for g in all_2swap_pool if g not in scored_set]
+            ranked_cands = [*scored_cands, *unscored_cands]
             if top_m_2swap is not None and len(ranked_cands) > int(top_m_2swap):
                 support_audit_complete = False
                 top_m = ranked_cands[: int(top_m_2swap)]

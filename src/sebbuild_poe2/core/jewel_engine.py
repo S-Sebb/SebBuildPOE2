@@ -1373,12 +1373,15 @@ def get_time_lost_mod_specs(
     """Return cached normalized PoE2DB 1.0 grant specs for `base_type` (main or desecrated pool)."""
     if base_type not in TIME_LOST_BASE_TYPES:
         raise ValueError(f"Unknown Time-Lost base_type {base_type!r}; expected one of {sorted(TIME_LOST_BASE_TYPES)}")
-    cache_key = (base_type, mods_dir, desecrated_only)
+    mods_dir_resolved = Path(mods_dir).resolve()
+    cache_key = (base_type, mods_dir_resolved, desecrated_only)
     cached = _TIME_LOST_SPEC_CACHE.get(cache_key)
     if cached is not None:
         return cached
 
-    fp = mods_dir / (f"Time-Lost_{base_type}_desecrated.json" if desecrated_only else f"Time-Lost_{base_type}.json")
+    fp = mods_dir_resolved / (
+        f"Time-Lost_{base_type}_desecrated.json" if desecrated_only else f"Time-Lost_{base_type}.json"
+    )
     raw_entries: list[dict] = json.loads(fp.read_text(encoding="utf-8"))
     specs = tuple(
         spec
@@ -2554,15 +2557,18 @@ class PassiveTreeGeometry:
         illegal_disc = disc_set - unlocked
 
         # Identify outward chaining attempts: illegal disconnected nodes adjacent to a legal disconnected node
+        # Restrict BFS strictly to `illegal_disc - overlap - unknown_disc` so base-tree overlaps / unknown IDs
+        # are never traversed or misclassified as outward chains.
         chained: set[str] = set()
-        if illegal_disc:
+        chain_candidates = illegal_disc - overlap - unknown_disc
+        if chain_candidates:
             frontier = set(legal_disc)
             visited_chain: set[str] = set()
             while frontier:
                 nxt: set[str] = set()
                 for u in frontier:
                     for nb in self.adj.get(u, ()):
-                        if nb in illegal_disc and nb not in visited_chain:
+                        if nb in chain_candidates and nb not in visited_chain:
                             visited_chain.add(nb)
                             nxt.add(nb)
                 frontier = nxt
@@ -2570,7 +2576,7 @@ class PassiveTreeGeometry:
 
             if chained:
                 errors.append(f"Illegal outward chaining from disconnected nodes: {_sort_node_ids(chained)}")
-            non_chained_illegal = illegal_disc - chained - unknown_disc - overlap
+            non_chained_illegal = chain_candidates - chained
             if non_chained_illegal:
                 errors.append(
                     "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
@@ -3075,6 +3081,19 @@ def validate_jewel_mechanics(
                 errors.append(f"StandardRareJewel illegal fractured split {p}P/{s}S")
         elif p > 2 or s > 2:
             errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S)")
+        seen_stat_keys: set[str] = set()
+        for m in jewel.mods:
+            norm_sk = m.stat_key.strip().lower()
+            if norm_sk in seen_stat_keys:
+                errors.append(f"StandardRareJewel duplicate stat_key {m.stat_key!r}")
+            seen_stat_keys.add(norm_sk)
+            if not math.isfinite(float(m.value)):
+                errors.append(f"StandardRareJewel {m.stat_key!r} has non-finite value {m.value!r}")
+            rq = float(m.roll_quality)
+            if not math.isfinite(rq) or not (0.0 <= rq <= 1.0):
+                errors.append(
+                    f"StandardRareJewel {m.stat_key!r} has invalid roll_quality={m.roll_quality!r} (must be finite in [0, 1])"
+                )
 
     return errors
 
@@ -3226,6 +3245,8 @@ def _corrupt_implicit_premium(implicit: CorruptImplicit | None) -> float:
         return 3.0
     if implicit.key == "chaos_res":
         return 1.5 + 1.5 * _roll_quality(implicit.value, 3.0, 7.0)
+    if implicit.key in ("strength", "dexterity", "intelligence"):
+        return 0.5 + 0.5 * _roll_quality(implicit.value, 4.0, 6.0)
     return 0.5 + 0.5 * _roll_quality(implicit.value, 5.0, 10.0)
 
 
@@ -3483,7 +3504,13 @@ def estimate_jewel_price_div(
         if n == 0:
             base = 0.05
         else:
-            avg_q = sum(max(0.0, min(1.0, m.roll_quality)) for m in jewel.mods) / n
+            rqs: list[float] = []
+            for m in jewel.mods:
+                rq = float(m.roll_quality)
+                if not math.isfinite(rq):
+                    raise ValueError(f"StandardRareJewel {m.stat_key!r} has non-finite roll_quality={m.roll_quality!r}")
+                rqs.append(max(0.0, min(1.0, rq)))
+            avg_q = sum(rqs) / n
             if n <= 2:
                 base = 0.2 + 0.3 * avg_q
             elif n == 3:
@@ -3831,17 +3858,18 @@ def validate_standard_rare_jewel_poe2db(jewel: StandardRareJewel, *, mods_dir: P
         if spec.mod_family in seen_fams:
             errors.append(f"StandardRareJewel ({jewel.base_type}) duplicate mod family {spec.mod_family!r}")
         seen_fams.add(spec.mod_family)
-        if not (spec.min_val <= float(mod.value) <= spec.max_val):
+        if not math.isfinite(float(mod.value)) or not (spec.min_val <= float(mod.value) <= spec.max_val):
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value} outside PoE2DB range "
                 f"[{spec.min_val:g}, {spec.max_val:g}]"
             )
             continue
         expected = _roll_quality(float(mod.value), spec.min_val, spec.max_val)
-        if abs(float(mod.roll_quality) - expected) > 1e-6:
+        rq_val = float(mod.roll_quality)
+        if not math.isfinite(rq_val) or abs(rq_val - expected) > 1e-6:
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}) {mod.stat_key!r}={mod.value:g} declares roll_quality="
-                f"{mod.roll_quality:.4f} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
+                f"{mod.roll_quality!r} but PoE2DB [{spec.min_val:g}, {spec.max_val:g}] gives {expected:.4f}"
             )
     return errors
 

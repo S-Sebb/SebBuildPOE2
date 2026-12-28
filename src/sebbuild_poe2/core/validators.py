@@ -226,8 +226,8 @@ def validate_stage_progression(
                         for nid, reqs in unmet.items()
                     )
                     errors.append(f"{snap.stage}: unmet passive unlockConstraint(s): {details}")
-                if snap.ws1_nodes:
-                    ws1_set = {str(n) for n in snap.ws1_nodes}
+                if snap.ws1_nodes or snap.ws2_nodes:
+                    ws1_set = {str(n) for n in (snap.ws1_nodes or ())}
                     ws2_set = {str(n) for n in (snap.ws2_nodes or ())}
                     ws1_eff = (alloc - ws2_set) | ws1_set
                     unmet_ws1 = tree_graph.unmet_unlock_constraints(ws1_eff)
@@ -237,6 +237,14 @@ def validate_stage_progression(
                             for nid, reqs in unmet_ws1.items()
                         )
                         errors.append(f"{snap.stage} (Set I): unmet passive unlockConstraint(s): {details_ws1}")
+                    ws2_eff = (alloc - ws1_set) | ws2_set
+                    unmet_ws2 = tree_graph.unmet_unlock_constraints(ws2_eff)
+                    if unmet_ws2:
+                        details_ws2 = ", ".join(
+                            f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                            for nid, reqs in unmet_ws2.items()
+                        )
+                        errors.append(f"{snap.stage} (Set II): unmet passive unlockConstraint(s): {details_ws2}")
 
     # 2. Consecutive transition respec verification
     for (prev_snap, prev_reg), (cur_snap, cur_reg) in zip(

@@ -555,6 +555,7 @@ _ZH_ANOINTS: Mapping[str, str] = {
     "Chakra of Thought": "思維脈輪",
     "Dangerous Blossom": "危險綻放",
     "Deep Trance": "深度恍惚",
+    "First Teachings of the Keeper": "守護者的初次教誨",
 }
 
 _ZH_CLASS_FALLBACK: Mapping[str, str] = {
@@ -645,13 +646,13 @@ _SLOT_TO_INVENTORY_ID: Mapping[str, tuple[str, int, int]] = {
     "Charm3": ("Charm1", 2, 0),
 }
 
+_WS3_ONLY_SLOTS: frozenset[str] = frozenset({"Weapon3", "Offhand3"})
+
 _SLOT_TO_POB_NAME: Mapping[str, str] = {
     "Weapon1": "Weapon 1",
     "Offhand1": "Weapon 2",
     "Weapon2": "Weapon 1 Swap",
     "Offhand2": "Weapon 2 Swap",
-    "Weapon3": "Weapon 1 Set 3",
-    "Offhand3": "Weapon 2 Set 3",
     "BodyArmour1": "Body Armour",
     "Helm1": "Helmet",
     "Gloves1": "Gloves",
@@ -1382,8 +1383,8 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
     res = sr.sim
     enabled = [eq for eq in st.skills if eq.enabled]
 
-    boss_skills = [eq for eq in enabled if eq.role == "boss" and 2 in eq.weapon_sets]
-    clear_skills = [eq for eq in enabled if eq.role == "clear" and 1 in eq.weapon_sets]
+    boss_skills = [eq for eq in enabled if eq.role in ("boss", "both") and 2 in eq.weapon_sets]
+    clear_skills = [eq for eq in enabled if eq.role in ("clear", "both") and 1 in eq.weapon_sets]
     if not clear_skills and boss_skills:
         clear_skills = [eq for eq in boss_skills if 1 in eq.weapon_sets]
     if not boss_skills and clear_skills:
@@ -1935,14 +1936,19 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
 
     items_pob: dict[str, str] = {}
     for sl_key, it in st.items.items():
+        if sl_key in _WS3_ONLY_SLOTS:
+            continue
         pob_slot = _SLOT_TO_POB_NAME.get(sl_key)
         if pob_slot:
             items_pob[pob_slot] = format_unified_pob_item(it)
-    # Mirror Weapon1/Offhand1 into Swap slots if explicit Weapon2/Offhand2 absent so WS2 has real weapons!
-    if "Weapon 1 Swap" not in items_pob and "Weapon 1" in items_pob:
-        items_pob["Weapon 1 Swap"] = items_pob["Weapon 1"]
-    if "Weapon 2 Swap" not in items_pob and "Weapon 2" in items_pob:
-        items_pob["Weapon 2 Swap"] = items_pob["Weapon 2"]
+    # Mirror Weapon1/Offhand1 into Swap slots ONLY when explicit Weapon2 ("Weapon 1 Swap") is absent,
+    # so an explicit 2H Weapon2 does not inherit an illegal mirrored Offhand1 ("Weapon 2 Swap").
+    has_explicit_ws2_main = "Weapon 1 Swap" in items_pob
+    if not has_explicit_ws2_main:
+        if "Weapon 1" in items_pob:
+            items_pob["Weapon 1 Swap"] = items_pob["Weapon 1"]
+        if "Weapon 2 Swap" not in items_pob and "Weapon 2" in items_pob:
+            items_pob["Weapon 2 Swap"] = items_pob["Weapon 2"]
 
     ws1_m, ws2_m, _, clean_asc, extra_me = _resolve_mastery_export_sets(st)
     ws1_full = list(dict.fromkeys([*st.ws1_nodes, *([ws1_m] if ws1_m else [])]))
@@ -2132,9 +2138,11 @@ def verify_dual_weapon_set_pob_ehp(
                 if detailed_vals is not None and t in detailed_vals:
                     info = detailed_vals[t]
                     sr_t = sr_by_tier[t]
-                    # 1) Every equipped gear slot in BuildState must actually be populated in PoB2!
+                    # 1) Every equipped 2-set gear slot in BuildState must actually be populated in PoB2!
                     pop_slots = info.get("populated_slots") or {}
                     for sl_key in sr_t.state.items:
+                        if sl_key in _WS3_ONLY_SLOTS:
+                            continue
                         pob_sl = _SLOT_TO_POB_NAME.get(sl_key)
                         if pob_sl and pob_sl not in pop_slots:
                             raise ValueError(

@@ -859,51 +859,63 @@ def repair_tree_hygiene(
     if not req_set.issubset(alloc):
         return None
 
-    # Strip any unmet unlockConstraint nodes iteratively
-    while True:
-        unmet = tg.unmet_unlock_constraints(alloc | {root_s})
-        if not unmet:
-            break
-        if set(unmet.keys()) & req_set:
-            return None
-        alloc -= set(unmet.keys())
-        alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
-        if not req_set.issubset(alloc):
-            return None
-
-    # Iteratively clean attribute bloat (dead-end, redundant, zero-notable-subtree attr nodes)
-    for _ in range(16):
-        hyg = audit_attribute_node_hygiene(alloc, tg.adj, tg.eff_nodes, root=root_s)
-        if hyg.is_clean:
-            break
-        bad = (set(hyg.dead_end_attrs) | set(hyg.redundant_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
-        if not bad:
-            return None
-        # Peel dead-end / zero-notable-sub attrs first, then one redundant attr at a time to preserve connectivity.
-        non_red = (set(hyg.dead_end_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
-        if non_red:
-            alloc -= non_red
-            alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
-        else:
-            red_sorted = sorted(
-                set(hyg.redundant_attrs) - req_set,
-                key=lambda n: (node_weights.get(n, 0.0), int(n) if n.isdigit() else 10**9),
-            )
-            dropped = False
-            for r_n in red_sorted:
-                if _is_still_connected_without(alloc | {root_s}, r_n, root_s, tg.adj):
-                    alloc.remove(r_n)
-                    dropped = True
-                    break
-            if not dropped:
-                return None
-        # Re-check unlockConstraint after stripping
-        unmet = tg.unmet_unlock_constraints(alloc | {root_s})
-        if unmet:
+    def _clean_hygiene_and_unlocks() -> bool:
+        nonlocal alloc
+        # Strip any unmet unlockConstraint nodes iteratively
+        while True:
+            unmet = tg.unmet_unlock_constraints(alloc | {root_s})
+            if not unmet:
+                break
+            if set(unmet.keys()) & req_set:
+                return False
             alloc -= set(unmet.keys())
             alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
-        if not req_set.issubset(alloc):
-            return None
+            if not req_set.issubset(alloc):
+                return False
+
+        # Iteratively clean attribute bloat (dead-end, redundant, zero-notable-subtree attr nodes)
+        for _ in range(16):
+            hyg = audit_attribute_node_hygiene(alloc, tg.adj, tg.eff_nodes, root=root_s)
+            if hyg.is_clean:
+                return req_set.issubset(alloc)
+            bad = (set(hyg.dead_end_attrs) | set(hyg.redundant_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
+            if not bad:
+                return False
+            # Peel dead-end / zero-notable-sub attrs first, then one redundant attr at a time to preserve connectivity.
+            non_red = (set(hyg.dead_end_attrs) | set(hyg.zero_notable_sub_attrs)) - req_set
+            if non_red:
+                alloc -= non_red
+                alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
+            else:
+                red_sorted = sorted(
+                    set(hyg.redundant_attrs) - req_set,
+                    key=lambda n: (node_weights.get(n, 0.0), int(n) if n.isdigit() else 10**9),
+                )
+                dropped = False
+                for r_n in red_sorted:
+                    if _is_still_connected_without(alloc | {root_s}, r_n, root_s, tg.adj):
+                        alloc.remove(r_n)
+                        dropped = True
+                        break
+                if not dropped:
+                    return False
+            # Re-check unlockConstraint iteratively after stripping
+            while True:
+                unmet = tg.unmet_unlock_constraints(alloc | {root_s})
+                if not unmet:
+                    break
+                if set(unmet.keys()) & req_set:
+                    return False
+                alloc -= set(unmet.keys())
+                alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
+            if not req_set.issubset(alloc):
+                return False
+        return audit_attribute_node_hygiene(alloc, tg.adj, tg.eff_nodes, root=root_s).is_clean and req_set.issubset(
+            alloc
+        )
+
+    if not _clean_hygiene_and_unlocks():
+        return None
 
     # Enforce max_sockets by peeling excess removable sockets
     if max_sockets is not None:
@@ -922,14 +934,8 @@ def repair_tree_hygiene(
                 key=lambda n: (node_weights.get(n, 0.0), int(n) if n.isdigit() else 10**9),
             )
             alloc.remove(drop_s)
-            # Re-clean any newly exposed dead-end attribute nodes
-            hyg_s = audit_attribute_node_hygiene(alloc, tg.adj, tg.eff_nodes, root=root_s)
-            if not hyg_s.is_clean:
-                bad_s = (
-                    set(hyg_s.dead_end_attrs) | set(hyg_s.redundant_attrs) | set(hyg_s.zero_notable_sub_attrs)
-                ) - req_set
-                alloc -= bad_s
-                alloc = _connected_component(alloc | {root_s}, root_s, tg.adj) - {root_s}
+            if not _clean_hygiene_and_unlocks():
+                return None
 
     # Trim if somehow > budget
     while len(alloc) > budget:
@@ -945,10 +951,44 @@ def repair_tree_hygiene(
             and tg.satisfies_unlock_constraints(alloc - {n})
             and audit_attribute_node_hygiene(alloc - {n}, tg.adj, tg.eff_nodes, root=root_s).is_clean
         ]
-        if not leaves:
-            return None
-        drop_n = min(leaves, key=lambda n: (node_weights.get(n, 0.0), int(n) if n.isdigit() else 10**9))
-        alloc.remove(drop_n)
+        if leaves:
+            drop_n = min(leaves, key=lambda n: (node_weights.get(n, 0.0), int(n) if n.isdigit() else 10**9))
+            alloc.remove(drop_n)
+            continue
+        if len(alloc) - budget >= 2:
+            pair_cands: list[tuple[float, tuple[int, str], tuple[int, str], str, str]] = []
+            for leaf in alloc:
+                if leaf in req_set or is_attribute_node(leaf, tg.eff_nodes):
+                    continue
+                if (
+                    min_sockets is not None
+                    and tg.eff_nodes.get(leaf, {}).get("isJewelSocket")
+                    and cur_socks <= min_sockets
+                ):
+                    continue
+                for a in tg.adj.get(leaf, ()):
+                    if a not in alloc or a in req_set or not is_attribute_node(a, tg.eff_nodes):
+                        continue
+                    cand = alloc - {a, leaf}
+                    if not req_set.issubset(cand):
+                        continue
+                    if len(_connected_component(cand | {root_s}, root_s, tg.adj)) != len(cand) + 1:
+                        continue
+                    if not tg.satisfies_unlock_constraints(cand):
+                        continue
+                    if not audit_attribute_node_hygiene(cand, tg.adj, tg.eff_nodes, root=root_s).is_clean:
+                        continue
+                    pair_w = float(node_weights.get(a, 0.0)) + float(node_weights.get(leaf, 0.0))
+                    a_k = (int(a), "") if a.isdigit() else (10**9, a)
+                    l_k = (int(leaf), "") if leaf.isdigit() else (10**9, leaf)
+                    pair_cands.append((pair_w, a_k, l_k, a, leaf))
+            if pair_cands:
+                pair_cands.sort(key=lambda x: (x[0], x[1], x[2]))
+                _, _, _, drop_a, drop_leaf = pair_cands[0]
+                alloc.remove(drop_a)
+                alloc.remove(drop_leaf)
+                continue
+        return None
 
     # Refill up to exact budget with highest average value-per-point adjacent 1-hop or 2..4-hop legal paths.
     # Never pick a weak 1-hop small leaf when a 2..4-hop path achieves strictly higher average value per point,
@@ -969,6 +1009,7 @@ def repair_tree_hygiene(
         best_v: str | None = None
         best_v_w = -1e18
         fallback_v: str | None = None
+        fallback_v_w = -1e18
         for v in ranked_f:
             if max_sockets is not None and tg.eff_nodes.get(v, {}).get("isJewelSocket") and cur_socks >= max_sockets:
                 continue
@@ -984,6 +1025,7 @@ def repair_tree_hygiene(
                     break
                 if fallback_v is None:
                     fallback_v = v
+                    fallback_v_w = wv
         # Compare best 1-hop frontier leaf against 2..min(rem_pts, 4)-hop paths by average value per point!
         best_path: list[str] | None = None
         best_path_avg = -1e18
@@ -1035,7 +1077,7 @@ def repair_tree_hygiene(
             else:
                 alloc.add(best_v)
             continue
-        if best_path is not None:
+        if best_path is not None and (fallback_v is None or best_path_avg > fallback_v_w + 1e-12):
             alloc.update(best_path)
             continue
         if fallback_v is None:
@@ -1043,6 +1085,8 @@ def repair_tree_hygiene(
         alloc.add(fallback_v)
 
     if len(alloc) != budget:
+        return None
+    if not req_set.issubset(alloc) or (alloc & forb_set):
         return None
     if min_sockets is not None and sum(1 for n in alloc if tg.eff_nodes.get(n, {}).get("isJewelSocket")) < min_sockets:
         return None
@@ -1697,8 +1741,13 @@ def exhaustive_local_polish(
 
         branch_cands.sort(key=lambda x: (-x[0], x[1], x[2]))
         legal_cands_b: list[set[str]] = []
+        seen_cands_b: set[frozenset[str]] = set()
         for _, rem_t, add_t in branch_cands:
             cand = (cur_set - set(rem_t)) | set(add_t)
+            cand_fs = frozenset(cand)
+            if cand_fs in seen_cands_b:
+                continue
+            seen_cands_b.add(cand_fs)
             if len(_connected_component(cand | {root_s}, root_s, tg.adj)) != len(cand) + 1:
                 continue
             if not tg.satisfies_unlock_constraints(cand):
@@ -1916,7 +1965,18 @@ def solve_global_passive_tree(
     warm_center_nodes: list[str] | None = None
     if initial_nodes is not None:
         init_clean = sorted({str(x) for x in initial_nodes} - {root_s}, key=lambda s: int(s) if s.isdigit() else 10**9)
-        if len(init_clean) == budget and tg.is_legal_allocation(set(init_clean) | {root_s}):
+        init_set = set(init_clean)
+        init_socks = sum(1 for n in init_clean if tg.eff_nodes.get(n, {}).get("isJewelSocket"))
+        init_socks_ok = (min_sockets is None or init_socks >= min_sockets) and (
+            max_sockets is None or init_socks <= max_sockets
+        )
+        if (
+            len(init_clean) == budget
+            and not (init_set & forb_set)
+            and req_set.issubset(init_set)
+            and init_socks_ok
+            and tg.is_legal_allocation(init_set | {root_s})
+        ):
             r_init = _eval_real_cached(init_clean)
             if r_init is not None:
                 best_nodes = init_clean
@@ -1924,9 +1984,10 @@ def solve_global_passive_tree(
                 best_meta = dict(r_init[1])
         elif (
             0 < len(init_clean) < budget
-            and not (set(init_clean) & forb_set)
-            and req_set.issubset(set(init_clean))
-            and tg.is_legal_allocation(set(init_clean) | {root_s})
+            and not (init_set & forb_set)
+            and req_set.issubset(init_set)
+            and (max_sockets is None or init_socks <= max_sockets)
+            and tg.is_legal_allocation(init_set | {root_s})
         ):
             # Preserve partial legal warm-start as it=0 Jacobian center AND extend it greedily once weights exist!
             warm_center_nodes = init_clean
@@ -2251,18 +2312,24 @@ def solve_global_passive_tree(
         ranked_dp = sorted(dp_candidates.items(), key=lambda kv: (-kv[1], kv[0]))
         to_eval: list[list[str]] = []
         seen_to_eval: set[tuple[str, ...]] = set()
-        # Guarantee top crit-basin candidates are always evaluated by the real simulator!
+        # Guarantee top crit-basin candidates are always evaluated by the real simulator (within cap)!
         for tkey, _ in sorted(crit_dp_candidates.items(), key=lambda kv: (-kv[1], kv[0]))[:6]:
+            if len(to_eval) >= max_real_evals_per_iter:
+                break
             if tkey not in seen_to_eval:
                 seen_to_eval.add(tkey)
                 to_eval.append(list(tkey))
-        # Ensure at least top-3 trees for every observed socket count get real simulator evaluation!
+        # Ensure diverse observed socket counts get real simulator evaluation (within cap)!
         by_sock_cnt: dict[int, list[tuple[str, ...]]] = {}
         for tkey, _ in ranked_dp:
             scnt = sum(1 for nid in tkey if tg.eff_nodes.get(nid, {}).get("isJewelSocket"))
             by_sock_cnt.setdefault(scnt, []).append(tkey)
         for scnt in sorted(by_sock_cnt.keys()):
+            if len(to_eval) >= max_real_evals_per_iter:
+                break
             for tkey in by_sock_cnt[scnt][:4]:
+                if len(to_eval) >= max_real_evals_per_iter:
+                    break
                 if tkey not in seen_to_eval:
                     seen_to_eval.add(tkey)
                     to_eval.append(list(tkey))
@@ -2578,6 +2645,7 @@ def solve_ws_split_exact(
     clear_node_weights: Mapping[str, float] | None = None,
     boss_node_weights: Mapping[str, float] | None = None,
     max_ws_points: int = 24,
+    required_nodes: Iterable[str] = (),
     forbidden_nodes: Iterable[str] = (),
     max_rounds: int = 24,
     max_cands_per_round: int = 128,
@@ -2602,7 +2670,8 @@ def solve_ws_split_exact(
          unifying beats splitting (guaranteeing 0-point unsplit always stays strictly optimal if splitting doesn't help).
     """
     root_s = str(root)
-    forb = ({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
     cw = dict(clear_node_weights or {})
     bw = dict(boss_node_weights or {})
 
@@ -2615,6 +2684,7 @@ def solve_ws_split_exact(
     ws1 = {str(x) for x in initial_ws1} - {root_s}
     ws2 = {str(x) for x in initial_ws2} - {root_s}
     shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2
+    req_in_sh = req_set & shared
     if total_budget is None:
         total_budget = len(shared) + max(len(ws1), len(ws2))
     else:
@@ -2643,7 +2713,7 @@ def solve_ws_split_exact(
         for _ in range(size):
             removable: list[str] = []
             for u in _non_articulation_nodes(rem, root_s, tg.adj):
-                if not _is_ws_splittable_node(u, tg, forb):
+                if u in req_set or not _is_ws_splittable_node(u, tg, forb):
                     continue
                 if any(w in rem and w != u and u in reqs for w, reqs in tg.unlock_prereqs.items()):
                     continue
@@ -2772,6 +2842,8 @@ def solve_ws_split_exact(
             _seen: set[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = seen_keys,
             _normal_out: list[tuple[float, set[str], set[str], set[str]]] = scored_moves,
         ) -> None:
+            if req_in_sh and not req_in_sh.issubset(n_sh):
+                return
             key = _state_key(n_sh, n_w1, n_w2)
             if key in cache or key in _seen:
                 return
@@ -2899,7 +2971,9 @@ def solve_ws_split_exact(
         # Compute non-articulation sets ONCE per round directly on `shared`, `set1`, `set2` so `[:leaf_cap]`
         # is never wasted on illegal shared articulation points and membership checks stay O(1)!
         sh_non_art_set = {
-            u for u in _non_articulation_nodes(shared, root_s, tg.adj) if _is_ws_splittable_node(u, tg, forb)
+            u
+            for u in _non_articulation_nodes(shared, root_s, tg.adj)
+            if u not in req_set and _is_ws_splittable_node(u, tg, forb)
         }
         set1_non_art = set(_non_articulation_nodes(set1, root_s, tg.adj))
         set2_non_art = set(_non_articulation_nodes(set2, root_s, tg.adj))
@@ -3035,11 +3109,12 @@ def solve_ws_split_exact(
 
         if deadline is not None and time.perf_counter() >= deadline:
             break
-        if not scored_moves and not seed_moves and not shrink_moves:
+        total_moves = len(scored_moves) + len(seed_moves) + len(shrink_moves)
+        if total_moves == 0:
             converged = True
             break
         if max_cands_per_round <= 0:
-            converged = True
+            converged = False
             break
         batch_moves: list[tuple[float, set[str], set[str], set[str]]] = []
         if seed_moves:
@@ -3065,8 +3140,9 @@ def solve_ws_split_exact(
             if len(batch_moves) >= max_cands_per_round:
                 break
             batch_moves.append(mv)
+        truncated = max_cands_per_round <= 0 or len(batch_moves) < total_moves
         if not batch_moves:
-            converged = True
+            converged = not truncated
             break
         batch_inputs = [(_slist(sh), _slist(w1), _slist(w2)) for _, sh, w1, w2 in batch_moves]
 
@@ -3086,7 +3162,7 @@ def solve_ws_split_exact(
                 best_step = (sc, n_sh, n_w1, n_w2, dict(meta))
 
         if best_step is None:
-            converged = True
+            converged = not truncated
             break
         cur_score, shared, ws1, ws2, cur_meta = best_step
 
@@ -3143,6 +3219,8 @@ def solve_nested_progression_dp(
         taking dead (0-weight) Early nodes during Acts 1-6 unless mathematically required for connectivity.
       * Evaluates every unique monotonic progression chain in the real simulator and returns the exact winner.
     """
+    if not stage_budgets:
+        raise ValueError("stage_budgets must be non-empty")
     root_s = str(root)
     graph = IndexedTreeGraph.from_tree_graph(tg, root_s)
     forb_set = ({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}

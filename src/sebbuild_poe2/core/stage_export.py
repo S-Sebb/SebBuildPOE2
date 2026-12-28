@@ -1541,13 +1541,9 @@ def sync_pob_links_and_manifest(
     if errs:
         raise ValueError(f"PoB2 export verification failed for {stem!r}: {errs}")
 
-    pob_dir.mkdir(parents=True, exist_ok=True)
     xml_path = pob_dir / f"{stem}.xml"
     code_path = pob_dir / f"{stem}.pob2.txt"
     links_path = pob_dir / "pob_links.json"
-
-    _atomic_write_text(xml_path, xml_text)
-    _atomic_write_text(code_path, code + "\n")
 
     links: dict[str, str] = {}
     if links_path.is_file():
@@ -1556,6 +1552,9 @@ def sync_pob_links_and_manifest(
             links = {str(k): str(v) for k, v in raw.items()}
 
     if not upload:
+        pob_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(xml_path, xml_text)
+        _atomic_write_text(code_path, code + "\n")
         url = links.get(link_key)
         if not url:
             for fk in fallback_keys:
@@ -1577,7 +1576,11 @@ def sync_pob_links_and_manifest(
 
         upload_fn = upload_poe_ninja
 
+    # Upload BEFORE touching xml_path/code_path/links_path so upload failures never leave stale or partial files on disk.
     url = str(upload_fn(code))
+    pob_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_text(xml_path, xml_text)
+    _atomic_write_text(code_path, code + "\n")
     links[link_key] = url
     for ak in alias_keys:
         links[str(ak)] = url

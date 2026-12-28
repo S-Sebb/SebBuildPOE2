@@ -88,14 +88,8 @@ def _is_support_legal_for_skill(skill_name: str, sup_name: str) -> bool:
         return False
     if not sup.is_support:
         return False
-    if host.supported_by:
-        return (
-            sup.name.lower() in host.supported_by
-            or sup_name.lower() in host.supported_by
-            or sup.name in host.supported_by
-            or sup_name in host.supported_by
-        )
-    return len(gm.validate_skill_bar_legality([(skill_name, [sup_name])], check_poe2db_compatibility=True)) == 0
+    ok, _ = gm.is_support_compatible_with_host(host, sup, check_poe2db_compatibility=True)
+    return ok
 
 
 def legal_support_pool_for_skill(
@@ -330,8 +324,11 @@ def optimize_skill_supports_2swap(
             )
             continue
 
-        # --- Phase 2: Exact 2-swap (simultaneous 2-slot substitution) ---
-        if not enable_2swap or len(mutable_idxs) < 2:
+        # --- Phase 2: Exact 2-swap (simultaneous 2-slot substitution, 2-add, or 1-drop + 2-add) ---
+        can_2swap = len(mutable_idxs) >= 2
+        can_2add = len(cur) + 2 <= max_sockets
+        can_1drop_2add = len(cur) + 1 <= max_sockets and bool(mutable_idxs)
+        if not enable_2swap or not (can_2swap or can_2add or can_1drop_2add):
             converged = True
             break
 

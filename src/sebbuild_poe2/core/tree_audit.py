@@ -189,6 +189,32 @@ _OFFENCE_KEY_WEIGHT: dict[str, float] = {
     "gain_ele_as_cold": 2.0,
     "gain_ele_as_fire": 2.0,
     "gain_ele_as_lightning": 2.0,
+    "gain_ele_as_chaos": 2.2,
+    "extra_phys_cold_vs_shocked": 1.4,
+    "extra_phys_fire_vs_heavy_stun": 1.4,
+    "extra_phys_light_vs_chilled": 1.4,
+    "added_phys_pct_of_life_cost": 1.5,
+    "added_fire_equal_to_ratio": 1.2,
+    "added_cold_equal_to_ratio": 1.2,
+    "added_light_equal_to_ratio": 1.2,
+    "added_dmg_equal_to_ratio": 1.2,
+    "ailment_mag_vs_marked": 0.70,
+    "archon_crit_multi": 0.90,
+    "archon_effect_inc": 0.90,
+    "ele_archon_trigger": 12.0,
+    "blighted_blade_wither": 12.0,
+    "wither_mag_inc": 0.80,
+    "wither_on_hit_chance": 0.65,
+    "wither_presence": 12.0,
+    "chaos_dot_per_capped_chaos_res": 1.2,
+    "enemy_blood_fever_cb_pct": 0.75,
+    "enemy_concentration_break_pct": 0.35,
+    "inc_decay": 0.80,
+    "proj_ailment_chance_inc": 0.55,
+    "proj_stun_buildup_inc": 0.45,
+    "rage_fill_chance_on_hit": 0.90,
+    "sand_disk_wind_blade": 0.80,
+    "trap_skill_level_bonus": 16.0,
     "flat_atk_phys_min": 0.40,
     "flat_atk_phys_max": 0.40,
     "flat_atk_fire_min": 0.40,
@@ -404,6 +430,24 @@ _CLEAR_KEY_WEIGHT: dict[str, float] = {
     "opening_blow_dmg": 0.65,
     "strike_splash": 18.0,
     "shock_prolif_chance": 0.45,
+    "dagger_proj_double_chance": 0.85,
+    "inc_proj": 0.80,
+    "inc_proj_melee_rec": 0.75,
+    "necrolyte_decay_spread": 10.0,
+    "proj_add_chance": 0.85,
+    "proj_add_moving_chance": 0.65,
+    "proj_cdb_close_2m": 0.85,
+    "proj_cdb_far_6m": 0.85,
+    "proj_chain_terrain_chance": 0.65,
+    "proj_dmg_close_2m": 0.70,
+    "proj_dmg_far_6m": 0.70,
+    "proj_dmg_per_pierce": 0.75,
+    "proj_dmg_vs_heavy_stunned": 0.55,
+    "proj_fork_chance": 0.75,
+    "proj_fork_extra_chance": 0.75,
+    "proj_pierce_broken_armour": 10.0,
+    "proj_pierce_chance": 0.65,
+    "proj_pierce_close_3m": 0.55,
 }
 
 _DEFENCE_KEY_WEIGHT: dict[str, float] = {
@@ -415,9 +459,55 @@ _DEFENCE_KEY_WEIGHT: dict[str, float] = {
     "es_flat": 0.35,
     "armour_pct": 0.75,
     "armour_flat": 0.06,
+    "body_armour_pct": 0.45,
+    "body_armour_more_pct": 0.70,
+    "body_ev_pct": 0.45,
+    "body_ev_more_pct": 0.70,
+    "body_es_pct": 0.55,
+    "body_es_more_pct": 0.85,
+    "helm_armour_pct": 0.30,
+    "helm_ev_pct": 0.30,
+    "helm_es_pct": 0.40,
+    "gloves_armour_pct": 0.25,
+    "gloves_ev_pct": 0.25,
+    "gloves_es_pct": 0.30,
+    "boots_armour_pct": 0.25,
+    "boots_armour_more_pct": 0.40,
+    "boots_ev_pct": 0.25,
+    "boots_es_pct": 0.30,
+    "shield_armour_pct": 0.40,
+    "shield_ev_pct": 0.40,
+    "shield_es_pct": 0.45,
+    "focus_es_pct": 0.45,
+    "armour_pct_per_rage": 6.0,
+    "evasion_pct_per_rage": 6.0,
+    "evasion_pct_per_10_int": 3.5,
+    "life_to_es_conv_pct": 1.4,
     "ev_to_deflect": 1.1,
+    "armour_to_deflect": 1.1,
     "deflect_dr_inc": 1.5,
+    "deflect_prevent_pct": 1.5,
+    "deflect_crit_prevent_pct": 1.2,
     "deflect_rating_inc": 0.70,
+    "ev_as_extra_armour": 0.90,
+    "evasion_to_ele_dr_pct": 0.90,
+    "es_added_to_armour_pdr_pct": 0.75,
+    "armour_per_boots_es": 12.0,
+    "es_per_helm_armour": 12.0,
+    "es_per_max_life": 12.0,
+    "body_es_to_max_life_pct": 0.85,
+    "armour_per_connected_notable": 1.5,
+    "armour_if_hit_recently": 0.35,
+    "armour_if_not_hit_recently": 0.35,
+    "armour_break_taken_red": 0.35,
+    "freeze_on_you_red": 0.35,
+    "runic_ward_per_body_ar_ev": 10.0,
+    "runic_ward_per_body_es": 10.0,
+    "wither_enemy_dmg_red": 1.2,
+    "archon_ailment_immune": 10.0,
+    "archon_all_res": 1.0,
+    "archon_es_start": 0.50,
+    "mana_flask_guard_pct": 0.45,
     "armour_to_ele": 0.95,
     "armour_to_fire": 0.60,
     "armour_to_cold": 0.60,
@@ -575,10 +665,22 @@ _SUSTAIN_KEY_WEIGHT: dict[str, float] = {
     "arcane_surge_on_crit_chance": 1.2,
     "spirit_flat": 1.2,
     "inc_spirit": 2.5,
+    "spirit_pct": 2.5,
+    "spirit_per_body_es": 14.0,
+    "spirit_per_body_ev": 14.0,
+    "spirit_per_empty_charm": 0.90,
+    "spirit_per_max_life": 14.0,
     "spirit_res_eff": 1.4,
     "herald_res_eff": 0.90,
     "mana_flat": 0.15,
     "mana_pct": 0.70,
+    "mana_per_max_life": 10.0,
+    "life_leech_speed_pct": 0.55,
+    "mana_leech_speed_pct": 0.45,
+    "shade_dmg_recoup_life": 0.50,
+    "life_regen_pct_while_surrounded": 4.5,
+    "life_regen_pct_while_low_life": 4.0,
+    "life_regen_pct_if_hit_recently": 5.0,
 }
 
 _UTILITY_KEY_WEIGHT: dict[str, float] = {
@@ -690,6 +792,10 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "max_cold_res_if_supports": 6.0,
     "max_light_res_if_supports": 6.0,
     "max_chaos_res_if_supports": 6.0,
+    "max_fire_res_per_supports": 6.0,
+    "max_cold_res_per_supports": 6.0,
+    "max_light_res_per_supports": 6.0,
+    "max_chaos_res_per_supports": 6.0,
     "ar_ev_low_life_pct": 0.20,
     "evasion_low_life_pct": 0.20,
     "armour_low_life_pct": 0.20,
@@ -781,7 +887,12 @@ _CONDITIONAL_OFFENCE_KEY_WEIGHT: dict[str, float] = {
 }
 
 _CONDITIONAL_SUSTAIN_KEY_WEIGHT: dict[str, float] = {
+    "celestial_concoction": 28.0,
+    "mreg_shocked_recently": 0.45,
     "mana_regen_while_shocked": 0.15,
+    "life_recover_pct_on_warcry": 1.2,
+    "mana_recover_pct_on_warcry": 1.0,
+    "faster_es_recharge_if_stunned_recently": 0.35,
     "mana_regen_pct_while_stationary": 0.25,
     "mana_regen_pct_while_moving": 0.35,
     "mana_regen_pct_max_if_remnant_recent": 4.0,
@@ -844,6 +955,8 @@ _DOWNSIDE_KEY_WEIGHT: dict[str, float] = {
     "mana_cost_doubled": 0.25,
     "str_life_halved": 0.30,
     "less_spirit_res_eff": 0.85,
+    "reduced_minion_res_eff": 0.65,
+    "totem_spirit_reservation_cost": 0.45,
     "deflect_dr_penalty": 1.5,
     "no_damage_over_time": 16.0,
     "self_ignite_reflect": 14.0,
@@ -919,16 +1032,19 @@ def _ailment_cond_line_active(
         has_cold = bool(profile.uses_freeze_chill)
         has_poison = bool(profile.uses_poison)
 
+    matched: list[bool] = []
     if "burning" in sl or "ignited" in sl or "ignite" in sl:
-        return has_ignite
+        matched.append(has_ignite)
     if "bleeding" in sl or "bleed" in sl:
-        return has_bleed
+        matched.append(has_bleed)
     if "shocked" in sl or "shock" in sl:
-        return has_shock
+        matched.append(has_shock)
     if "frozen" in sl or "freeze" in sl or "chilled" in sl or "chill" in sl:
-        return has_cold
+        matched.append(has_cold)
     if "poisoned" in sl or "poison" in sl:
-        return has_poison
+        matched.append(has_poison)
+    if matched:
+        return any(matched)
     if "elemental ailment" in sl:
         return has_ignite or has_shock or has_cold
     if "ailment" in sl:
@@ -1216,6 +1332,10 @@ def is_attribute_node(nid: str, raw_nodes: Mapping[str, Mapping[str, object]]) -
     return nd.get("name") == "Attribute" or bool(nd.get("isGenericAttribute"))
 
 
+def _node_sort_key(nid: str) -> tuple[int, int, str]:
+    return (0, int(nid), "") if nid.isdigit() else (1, 0, nid)
+
+
 def audit_attribute_node_hygiene(
     alloc_nodes: Iterable[str],
     adj: Mapping[str, Iterable[str]],
@@ -1240,7 +1360,7 @@ def audit_attribute_node_hygiene(
             redundant_attrs=(),
             zero_notable_sub_attrs=(),
         )
-    attrs = tuple(sorted(attr_set, key=int))
+    attrs = tuple(sorted(attr_set, key=_node_sort_key))
 
     # Build induced subgraph ONCE over `s` (never scan the 1,500-node global `adj` repeatedly!)
     sub_adj: dict[str, list[str]] = {u: [nb for nb in adj.get(u, ()) if nb in s] for u in s}
@@ -1337,10 +1457,8 @@ def audit_attribute_node_hygiene(
             elif not disc_imp.get(a, False):
                 zero_notable_sub.append(a)
     else:
-        # Degenerate disconnected `s`: exact induced-subgraph BFS (still O(|S| + |E_S|) per node!)
+        # Degenerate disconnected `s`: exact induced-subgraph check
         unreach = s - tin.keys()
-        unreach_non_attr = bool(unreach & non_attrs)
-        unreach_imp = bool(unreach & important_set)
         for a in attrs:
             if a in dead_set:
                 continue
@@ -1348,8 +1466,8 @@ def audit_attribute_node_hygiene(
                 has_na = bool((unreach - {a}) & non_attrs)
                 has_im = bool((unreach - {a}) & important_set)
             else:
-                has_na = disc_non_attr.get(a, False) or unreach_non_attr
-                has_im = disc_imp.get(a, False) or unreach_imp
+                has_na = disc_non_attr.get(a, False)
+                has_im = disc_imp.get(a, False)
             if not has_na:
                 redundant.append(a)
             elif not has_im:
@@ -1357,7 +1475,7 @@ def audit_attribute_node_hygiene(
 
     return AttributeHygieneReport(
         attr_nodes=attrs,
-        dead_end_attrs=tuple(sorted(dead_ends, key=int)),
-        redundant_attrs=tuple(sorted(redundant, key=int)),
-        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=int)),
+        dead_end_attrs=tuple(sorted(dead_ends, key=_node_sort_key)),
+        redundant_attrs=tuple(sorted(redundant, key=_node_sort_key)),
+        zero_notable_sub_attrs=tuple(sorted(zero_notable_sub, key=_node_sort_key)),
     )

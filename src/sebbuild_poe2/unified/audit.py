@@ -696,7 +696,9 @@ def _audit_pillar_2_optimality(
                     )
                 )
     eff_budget = sim.effective_passive_budget(stage, st.asc_nodes)
-    tot_pas = len(st.shared_nodes) + max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
+    tot_pas = (
+        len(st.shared_nodes) + len(st.disconnected_nodes) + max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
+    )
     if tot_pas < eff_budget:
         findings.append(
             AuditFinding(
@@ -712,7 +714,8 @@ def _audit_pillar_2_optimality(
     # NEVER clear an already-recorded incomplete certificate (`passive_audit_complete=False` or
     # `support_audit_complete=False`) via a partial recheck that skips 2-swap supports!
     audit_obj = sr.optimality_audit
-    is_fast_large = (sr.search_metadata.get("mode") == "fast") and (len(st.shared_nodes) > 25)
+    is_fast_mode = sr.search_metadata.get("mode") == "fast"
+    is_fast_large = is_fast_mode and (len(st.shared_nodes) > 25)
     prior_pas_incomplete = bool(audit_obj is not None and not audit_obj.passive_audit_complete)
     prior_sup_incomplete = bool(audit_obj is not None and not audit_obj.support_audit_complete)
     stale_or_missing = (
@@ -738,7 +741,7 @@ def _audit_pillar_2_optimality(
         def _eval_check(
             sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], _d: dict[str, Any]
         ):
-            if len(sh) + max(len(w1), len(w2)) > eff_budget:
+            if len(sh) + len(st.disconnected_nodes) + max(len(w1), len(w2)) > eff_budget:
                 return None
             cand = copy.copy(st)
             cand.shared_nodes = tuple(sh)
@@ -797,8 +800,9 @@ def _audit_pillar_2_optimality(
             audit_2swap_supports=False,
             tol=1e-5,
         )
-        # Preserve any prior support-2swap incompleteness so partial recheck never falsely marks it complete!
-        if prior_sup_incomplete:
+        # Preserve any prior support-2swap incompleteness, and never falsely mark a full-mode
+        # >=4-link stage's support audit complete when 2-swap supports were skipped in recheck!
+        if prior_sup_incomplete or (not is_fast_mode and stage.max_links >= 4):
             audit_obj.support_audit_complete = False
         if prior_pas_incomplete and not audit_obj.passive_audit_complete:
             audit_obj.passive_audit_complete = False
@@ -1919,8 +1923,9 @@ def _audit_pillar_4_exports(
             if idx_s < len(specs):
                 sp_el = specs[idx_s]
                 xml_nodes = {n.strip() for n in (sp_el.attrib.get("nodes") or "").split(",") if n.strip()}
-                for ws_el in sp_el.findall("./WeaponSet"):
-                    xml_nodes.update(n.strip() for n in (ws_el.attrib.get("nodes") or "").split(",") if n.strip())
+                for ws_tag in ("./WeaponSet1", "./WeaponSet2"):
+                    for ws_el in sp_el.findall(ws_tag):
+                        xml_nodes.update(n.strip() for n in (ws_el.attrib.get("nodes") or "").split(",") if n.strip())
                 ws1_m, ws2_m, _, clean_asc, _ = exp._resolve_mastery_export_sets(st)
                 exp_xml_nodes = (
                     set(st.shared_nodes)
@@ -1976,13 +1981,25 @@ def _audit_pillar_4_exports(
                 ]
                 remaining_xml_skills = list(actual_xml_skills)
                 for eq_name, exp_sups, exp_sets in expected_xml_skills:
-                    exact_idx = next(
+                    exact_full_idx = next(
                         (
                             i
-                            for i, (nm, sups, _sets) in enumerate(remaining_xml_skills)
-                            if nm == eq_name and sups == exp_sups
+                            for i, (nm, sups, sets) in enumerate(remaining_xml_skills)
+                            if nm == eq_name and sups == exp_sups and sets == exp_sets
                         ),
                         None,
+                    )
+                    exact_idx = (
+                        exact_full_idx
+                        if exact_full_idx is not None
+                        else next(
+                            (
+                                i
+                                for i, (nm, sups, _sets) in enumerate(remaining_xml_skills)
+                                if nm == eq_name and sups == exp_sups
+                            ),
+                            None,
+                        )
                     )
                     same_idx = (
                         exact_idx

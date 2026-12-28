@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core.item_model import BaseItemDef, LiteralItem
 
 __all__ = [
@@ -204,9 +205,9 @@ RARE_ATTR_SUFFIX_BY_TIER: dict[str, dict[str, tuple[str, tuple[float, ...]]]] = 
         "all": ("of the Universe", (20.0,)),
     },
     "late": {
-        "str": ("of the Titan", (32.0,)),
-        "dex": ("of the Phantom", (32.0,)),
-        "int": ("of the Virtuoso", (32.0,)),
+        "str": ("of the Leviathan", (29.0,)),
+        "dex": ("of the Jaguar", (29.0,)),
+        "int": ("of the Savant", (29.0,)),
         "all": ("of the Universe", (20.0,)),
     },
     "chase": {
@@ -267,7 +268,7 @@ def parse_gear_attr_suffix_spec(
 
 
 DEFAULT_SLOT_ALIAS_MAP: dict[str, tuple[str, str | None]] = {
-    "gloves": ("Gloves1", "Gloves_str"),
+    "gloves": ("Gloves1", None),
     "boots": ("Boots1", None),
     "belt": ("Belt1", "Belts"),
     "amulet": ("Amulet1", "Amulets"),
@@ -332,7 +333,26 @@ def apply_decoupled_gear_attr_suffixes(
         if cur is None or cur.rarity != "Rare":
             continue
         if tbl_cls is None:
-            tbl_cls = cur.affixes[0].table if cur.affixes else default_boots_table
+            if cur.affixes:
+                tbl_cls = cur.affixes[0].table
+            elif sl_k in ("gloves", "boots"):
+                prefix_cls = "Gloves" if sl_k == "gloves" else "Boots"
+                bdef = im.BASES.get(cur.base_name)
+                if bdef is not None:
+                    tags = [
+                        t
+                        for t, v in (("str", bdef.base_armour), ("dex", bdef.base_evasion), ("int", bdef.base_es))
+                        if v > 0
+                    ]
+                    tbl_cls = (
+                        f"{prefix_cls}_{'_'.join(tags)}"
+                        if tags
+                        else ("Gloves_str" if sl_k == "gloves" else default_boots_table)
+                    )
+                else:
+                    tbl_cls = "Gloves_str" if sl_k == "gloves" else default_boots_table
+            else:
+                tbl_cls = default_boots_table
         tbl_m = load_mod_table_fn(tbl_cls)
         if aff_nm not in tbl_m:
             continue
@@ -432,7 +452,7 @@ def rebalance_rare_resists(
         return out
 
     use_t3_early = False
-    ele_val = 33.0 if t_low == "early" else (34.0 if t_low == "mid" else (39.0 if t_low == "late" else 40.0))
+    ele_val = 33.0 if t_low == "early" else (34.0 if t_low == "mid" else (38.0 if t_low == "late" else 40.0))
     ch_val = 18.0 if t_low == "early" else (18.0 if t_low == "mid" else (22.0 if t_low == "late" else 23.0))
     res_meta = (
         {
@@ -465,10 +485,32 @@ def rebalance_rare_resists(
     def _is_multi_ele_deficit() -> bool:
         return sum(1 for rk in ("fire_res", "cold_res", "light_res") if deficits[rk] > 1e-6) >= 2
 
+    def _ring_mirror_mult(slot_name: str) -> float:
+        if slot_name not in ("Ring1", "Ring2"):
+            return 1.0
+        opp = "Ring2" if slot_name == "Ring1" else "Ring1"
+        if any(cand.slot == opp and cand.name == "Kalandra's Touch" for cand in out):
+            return 2.0
+        return 1.0
+
+    def _clamp_res_val(table_name: str, af_name: str, af_val: float) -> float:
+        try:
+            tbl_m = im.load_mod_table(table_name)
+            entry = tbl_m.get(af_name)
+            if entry is not None:
+                clamped = rp.clamp_rare_affix_values(entry.get("str", ""), (af_val,), t_low)
+                if clamped:
+                    return float(clamped[0])
+        except (KeyError, ValueError, FileNotFoundError):
+            pass
+        return af_val
+
     def _swap_affix_to_all_res(idx: int, ai: int, af_name: str, af_val: float, af_line: str) -> None:
         it_cur = out[idx]
+        mirror_mult = _ring_mirror_mult(it_cur.slot)
         affs = list(it_cur.affixes)
         old_af = affs[ai]
+        eff_val = _clamp_res_val(old_af.table, af_name, af_val)
         glob = dict(it_cur.computed_global)
         rm_loc: dict[str, float] = {}
         rm_glob: dict[str, float] = {}
@@ -476,9 +518,9 @@ def rebalance_rare_resists(
         for k_rm, v_rm in rm_glob.items():
             glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
             if k_rm in g:
-                g[k_rm] = float(g.get(k_rm, 0.0)) - v_rm
+                g[k_rm] = float(g.get(k_rm, 0.0)) - v_rm * mirror_mult
         try:
-            new_af = im.make_affix(old_af.table, af_name, (af_val,))
+            new_af = im.make_affix(old_af.table, af_name, (eff_val,))
         except (KeyError, ValueError):
             new_af = im.ValidatedAffix(
                 table=old_af.table,
@@ -486,15 +528,15 @@ def rebalance_rare_resists(
                 gen="S",
                 level=fallback_affix_lv,
                 families=("AllResistances",),
-                values=(af_val,),
-                text=af_line,
+                values=(eff_val,),
+                text=af_line if eff_val == af_val else f"+{int(eff_val)}% to all Elemental Resistances",
                 affix_tier=fallback_affix_tier,
             )
         affs[ai] = new_af
         for rk in ("fire_res", "cold_res", "light_res"):
-            glob[rk] = glob.get(rk, 0.0) + af_val
-            g[rk] = float(g.get(rk, 0.0)) + af_val
-            deficits[rk] = max(0.0, deficits[rk] - af_val)
+            glob[rk] = glob.get(rk, 0.0) + eff_val
+            g[rk] = float(g.get(rk, 0.0)) + eff_val * mirror_mult
+            deficits[rk] = max(0.0, deficits[rk] - eff_val * mirror_mult)
         out[idx] = dataclasses.replace(it_cur, affixes=affs, computed_global=glob)
 
     # Pass 1: When >=2 elemental resistances are short, use T2 All Elemental Resistances on Amulet/Rings first
@@ -618,10 +660,11 @@ def rebalance_rare_resists(
                 if surplus_only and cur_res_k is None:
                     continue
                 if cur_res_k is not None:
+                    mirror_mult = _ring_mirror_mult(it.slot)
                     surplus = float(g.get(cur_res_k, 0.0)) - (
                         eff_chaos_target if cur_res_k == "chaos_res" else ele_target
                     )
-                    if surplus < cur_res_v - 1e-6:
+                    if surplus < cur_res_v * mirror_mult - 1e-6:
                         continue
                 if "mana regeneration" in line_l:
                     if not can_drop_one_nirvana:
@@ -639,19 +682,29 @@ def rebalance_rare_resists(
                     break
                 if pick_k is None:
                     continue
-                af_name, af_fam, af_val, af_line = res_meta[pick_k]
+                mirror_mult = _ring_mirror_mult(it.slot)
+                af_name, af_fam, af_val_raw, af_line = res_meta[pick_k]
+                af_val = _clamp_res_val(af.table, af_name, af_val_raw)
                 if cur_res_k is not None:
                     glob[cur_res_k] = glob.get(cur_res_k, 0.0) - cur_res_v
-                    g[cur_res_k] = float(g.get(cur_res_k, 0.0)) - cur_res_v
+                    g[cur_res_k] = float(g.get(cur_res_k, 0.0)) - cur_res_v * mirror_mult
                 else:
                     rm_loc = {}
                     rm_glob = {}
                     im.parse_mod_line(af.text, False, False, rm_loc, rm_glob)
                     for k_rm, v_rm in rm_glob.items():
                         glob[k_rm] = glob.get(k_rm, 0.0) - v_rm
+                        if k_rm in g:
+                            g[k_rm] = float(g.get(k_rm, 0.0)) - v_rm * mirror_mult
                 try:
                     new_af = im.make_affix(af.table, af_name, (af_val,))
                 except (KeyError, ValueError):
+                    res_lbl = {
+                        "fire_res": "Fire Resistance",
+                        "cold_res": "Cold Resistance",
+                        "light_res": "Lightning Resistance",
+                        "chaos_res": "Chaos Resistance",
+                    }[pick_k]
                     new_af = im.ValidatedAffix(
                         table=af.table,
                         mod_name=af_name,
@@ -659,13 +712,13 @@ def rebalance_rare_resists(
                         level=fallback_affix_lv,
                         families=(af_fam,),
                         values=(af_val,),
-                        text=af_line,
+                        text=af_line if af_val == af_val_raw else f"+{int(af_val)}% to {res_lbl}",
                         affix_tier=fallback_affix_tier,
                     )
                 affs[ai] = new_af
                 glob[pick_k] = glob.get(pick_k, 0.0) + af_val
-                g[pick_k] = float(g.get(pick_k, 0.0)) + af_val
-                deficits[pick_k] = max(0.0, deficits[pick_k] - af_val)
+                g[pick_k] = float(g.get(pick_k, 0.0)) + af_val * mirror_mult
+                deficits[pick_k] = max(0.0, deficits[pick_k] - af_val * mirror_mult)
                 changed = True
             if changed:
                 out[idx] = dataclasses.replace(it, affixes=affs, computed_global=glob)

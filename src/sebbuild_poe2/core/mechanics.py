@@ -816,9 +816,12 @@ def player_hit_chance(accuracy: float, enemy_evasion: float, uncapped: bool = Fa
 
     `round(1.25 * acc / (acc + 0.3 * ev) * 100)` clamped to `[5%, 100%]` (lower clamp only when `uncapped`).
     """
-    if accuracy < 0:
+    if accuracy <= 0:
         return 0.05
-    raw = (accuracy * 1.25) / (accuracy + enemy_evasion * 0.3) * 100.0
+    denom = accuracy + enemy_evasion * 0.3
+    if denom <= 0.0:
+        return 1.0
+    raw = (accuracy * 1.25) / denom * 100.0
     pct = max(lua_round(raw), 5) if uncapped else max(min(lua_round(raw), 100), 5)
     return pct / 100.0
 
@@ -830,7 +833,10 @@ def enemy_hit_chance(evasion: float, enemy_accuracy: float) -> float:
     """
     if enemy_accuracy < 0:
         return 0.05
-    raw = (1.0 - (0.95 * evasion) / (evasion + 4.0 * enemy_accuracy)) * 100.0
+    denom = evasion + 4.0 * enemy_accuracy
+    if denom <= 0.0:
+        return 0.05 if evasion > 0.0 else 1.0
+    raw = (1.0 - (0.95 * evasion) / denom) * 100.0
     return max(min(lua_round(raw), 100), 5) / 100.0
 
 
@@ -1976,8 +1982,22 @@ def resolve_damage_pipeline(
     b_min = {t: float(base_min.get(t, 0.0)) for t in DAMAGE_TYPES}
     b_max = {t: float(base_max.get(t, 0.0)) for t in DAMAGE_TYPES}
 
-    skill_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (skill_conv or {}).items()}
-    global_conv_l: dict[str, Mapping[str, float]] = {k.lower(): v for k, v in (global_conv or {}).items()}
+    def _validate_conv_sources(
+        conv_map: Mapping[str, Mapping[str, float]] | None,
+        label: str,
+    ) -> dict[str, Mapping[str, float]]:
+        validated: dict[str, Mapping[str, float]] = {}
+        for src_k, dst_map in (conv_map or {}).items():
+            s = str(src_k).lower()
+            if s not in DAMAGE_TYPES:
+                raise KeyError(f"Unknown {label} source damage type {src_k!r}; expected one of {DAMAGE_TYPES}")
+            if s in validated:
+                raise ValueError(f"Duplicate case-insensitive {label} source damage type {src_k!r}")
+            validated[s] = dst_map
+        return validated
+
+    skill_conv_l = _validate_conv_sources(skill_conv, "skill_conv")
+    global_conv_l = _validate_conv_sources(global_conv, "global_conv")
 
     # Pre-normalize global conversions per source type.
     norm_global: dict[str, tuple[dict[str, float], float]] = {
@@ -2011,14 +2031,24 @@ def resolve_damage_pipeline(
                     dest_weights[g_dst] += s_frac * g_frac
 
         # PoE2 stores each outgoing conversion destination as a whole percent (`CalcOffence.lua:2668-2676`).
-        converted_pct_total = 0
-        for dst in DAMAGE_TYPES:
-            if dst == src:
-                continue
-            pct = lua_round(dest_weights[dst] * 100.0)
+        # Cap total outgoing rounded conversion at 100% via largest-remainder adjustment so rounding never hits 101%.
+        exact_pcts: dict[str, float] = {dst: dest_weights[dst] * 100.0 for dst in DAMAGE_TYPES if dst != src}
+        rounded_pcts: dict[str, int] = {dst: lua_round(val) for dst, val in exact_pcts.items()}
+        converted_pct_total = sum(rounded_pcts.values())
+        if converted_pct_total > 100:
+            excess = converted_pct_total - 100
+            candidates = [dst for dst in DAMAGE_TYPES if dst != src and rounded_pcts[dst] > 0]
+            candidates.sort(key=lambda d: (exact_pcts[d] - rounded_pcts[d], DAMAGE_TYPES.index(d)))
+            for dst in candidates:
+                if excess <= 0:
+                    break
+                take = min(excess, rounded_pcts[dst])
+                rounded_pcts[dst] -= take
+                excess -= take
+            converted_pct_total = sum(rounded_pcts.values())
+        for dst, pct in rounded_pcts.items():
             conv_table[src][dst] = pct / 100.0
-            converted_pct_total += pct
-        retained_mult[src] = max(0.0, 1.0 - min(converted_pct_total, 100) / 100.0)
+        retained_mult[src] = max(0.0, 1.0 - converted_pct_total / 100.0)
 
     post_min: dict[str, float] = {}
     post_max: dict[str, float] = {}

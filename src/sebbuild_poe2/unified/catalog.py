@@ -1113,9 +1113,12 @@ def skill_weapon_requirements_ok(
     if bool(skill.special_flags.get("requires_dual_wield")) and not is_dual_wield:
         return False
     if weapon_class is not None:
-        if skill.weapon_classes_required and weapon_class not in skill.weapon_classes_required:
-            return False
-        return not (weapon_class in dw_classes and not is_dual_wield)
+        return weapon_reqs_compatible(
+            skill.weapon_classes_required,
+            (weapon_class,),
+            is_dual_wield=is_dual_wield,
+            dual_wield_classes=dw_classes,
+        )
     return weapon_reqs_compatible(
         skill.weapon_classes_required,
         allowed,
@@ -1239,6 +1242,7 @@ class SupportEffect:
     rage_per_power: float = 0.0
     sundered_armour: bool = False
     self_curse_on_use: bool = False
+    limit_mult: float = 1.0
 
 
 def _gem_tier_from_meta(name: str, fallback: int | None) -> int | None:
@@ -1391,7 +1395,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             rage_per_power=0.8,
         ),
         "Daresso's Passion": SupportEffect("Daresso's Passion", tier=None, is_lineage=True, banner_glory_mult=0.50),
-        "Ice Bite I": SupportEffect("Ice Bite I", tier=_gem_tier_from_meta("Ice Bite I", 2), ice_bite_extra_cold=0.25),
+        "Ice Bite I": SupportEffect("Ice Bite I", tier=_gem_tier_from_meta("Ice Bite I", 1), ice_bite_extra_cold=0.25),
         "Ice Bite II": SupportEffect(
             "Ice Bite II", tier=_gem_tier_from_meta("Ice Bite II", 3), ice_bite_extra_cold=0.30
         ),
@@ -1489,7 +1493,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
         ),
         "Overabundance I": SupportEffect(
             "Overabundance I",
-            tier=_gem_tier_from_meta("Overabundance I", 2),
+            tier=_gem_tier_from_meta("Overabundance I", 1),
             more_duration=0.50,
             extra_limit=1,
             requires_limit_skill=True,
@@ -1504,7 +1508,8 @@ def _support_catalog() -> dict[str, SupportEffect]:
         "Overabundance III": SupportEffect(
             "Overabundance III",
             tier=_gem_tier_from_meta("Overabundance III", 5),
-            extra_limit=1,
+            extra_limit=0,
+            limit_mult=2.0,
             requires_limit_skill=True,
             self_curse_on_use=True,
         ),
@@ -1949,7 +1954,9 @@ def _parse_armour_bases_from_lines(lines: list[str], cls_name: str) -> list[im.B
             next_start = starts[si_pos + 1] if si_pos + 1 < len(starts) else n_lines
             raw_imp: list[str] = []
             for k in range(j, max(j, min(next_start - 1, n_lines))):
-                if lines[k] in ("Show Crafting", "Close", "Ulaman", "Amanamu", "Kurgal"):
+                if lines[k] in ("Show Crafting", "Close", "Ulaman", "Amanamu", "Kurgal") or lines[k].startswith(
+                    "Vaal Orb Corrupted Enchantment"
+                ):
                     break
                 raw_imp.append(lines[k])
             raw_txt = " ".join(raw_imp).strip()
@@ -2476,11 +2483,15 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
 
     # Priority-1 flask / charm bases (local overrides — fix stale global `Gargantuan Mana Flask` req Lv49 -> 40).
     flask_charm_bases = (
+        im.BaseItemDef("Lesser Life Flask", "Life Flasks", 1),
+        im.BaseItemDef("Medium Life Flask", "Life Flasks", 4),
         im.BaseItemDef("Greater Life Flask", "Life Flasks", 10),
         im.BaseItemDef("Giant Life Flask", "Life Flasks", 23),
         im.BaseItemDef("Gargantuan Life Flask", "Life Flasks", 40),
         im.BaseItemDef("Transcendent Life Flask", "Life Flasks", 50),
         im.BaseItemDef("Ultimate Life Flask", "Life Flasks", 60),
+        im.BaseItemDef("Lesser Mana Flask", "Mana Flasks", 1),
+        im.BaseItemDef("Medium Mana Flask", "Mana Flasks", 4),
         im.BaseItemDef("Greater Mana Flask", "Mana Flasks", 10),
         im.BaseItemDef("Giant Mana Flask", "Mana Flasks", 23),
         im.BaseItemDef("Gargantuan Mana Flask", "Mana Flasks", 40),
@@ -3801,6 +3812,8 @@ _LIFE_FLASK_LADDER: tuple[tuple[str, int], ...] = (
     ("Gargantuan Life Flask", 40),
     ("Giant Life Flask", 23),
     ("Greater Life Flask", 10),
+    ("Medium Life Flask", 4),
+    ("Lesser Life Flask", 1),
 )
 _MANA_FLASK_LADDER: tuple[tuple[str, int], ...] = (
     ("Ultimate Mana Flask", 60),
@@ -3808,6 +3821,8 @@ _MANA_FLASK_LADDER: tuple[tuple[str, int], ...] = (
     ("Gargantuan Mana Flask", 40),
     ("Giant Mana Flask", 23),
     ("Greater Mana Flask", 10),
+    ("Medium Mana Flask", 4),
+    ("Lesser Mana Flask", 1),
 )
 # Preferred (Life Flask, Mana Flask) base names per campaign act; each pick is
 # still gated against Priority-1 `get_base_def(name).req_lv <= max_lv`.
@@ -3866,9 +3881,10 @@ def _build_stage_flasks_and_charms_cached(
         life_base = _pick_flask_base("Ultimate Life Flask", _LIFE_FLASK_LADDER, max_lv)
         mana_base = _pick_flask_base("Ultimate Mana Flask", _MANA_FLASK_LADDER, max_lv)
 
-    charm_base = "Thawing Charm" if get_base_def("Thawing Charm").req_lv <= max_lv else "Stone Charm"
-    if get_base_def(charm_base).req_lv > max_lv:
-        charm_base = "Stone Charm"
+    charm_base = next(
+        (c for c in ("Thawing Charm", "Stone Charm") if get_base_def(c).req_lv <= max_lv),
+        None,
+    )
     quality = 0 if stage.is_campaign else 20
 
     def _ilvl_for(base_name: str) -> int:
@@ -3900,43 +3916,48 @@ def _build_stage_flasks_and_charms_cached(
     )
     finalize_unified_item(mana_item, base_def=mana_bdef)
 
-    charm_bdef = get_base_def(charm_base)
-    charm_item = im.LiteralItem(
-        slot="Charm1",
-        rarity="Normal",
-        name=charm_base,
-        base_name=charm_base,
-        ilvl=_ilvl_for(charm_base),
-        quality=quality,
-        unique_lines=[],
-        notes=f"Stage-legal utility Charm ({charm_base}, req Lv {charm_bdef.req_lv})",
-    )
-    finalize_unified_item(charm_item, base_def=charm_bdef)
-
     out_items: list[tuple[str, im.LiteralItem]] = [
         ("LifeFlask1", life_item),
         ("ManaFlask1", mana_item),
-        ("Charm1", charm_item),
     ]
-    if int(charm_slots) >= 2:
-        c2_base = (
-            "Staunching Charm"
-            if (charm_base != "Staunching Charm" and get_base_def("Staunching Charm").req_lv <= max_lv)
-            else ("Stone Charm" if charm_base != "Stone Charm" else "Thawing Charm")
-        )
-        c2_bdef = get_base_def(c2_base)
-        charm2_item = im.LiteralItem(
-            slot="Charm2",
+    if charm_base is not None:
+        charm_bdef = get_base_def(charm_base)
+        charm_item = im.LiteralItem(
+            slot="Charm1",
             rarity="Normal",
-            name=c2_base,
-            base_name=c2_base,
-            ilvl=_ilvl_for(c2_base),
+            name=charm_base,
+            base_name=charm_base,
+            ilvl=_ilvl_for(charm_base),
             quality=quality,
             unique_lines=[],
-            notes=f"Stage-legal secondary utility Charm ({c2_base}, req Lv {c2_bdef.req_lv})",
+            notes=f"Stage-legal utility Charm ({charm_base}, req Lv {charm_bdef.req_lv})",
         )
-        finalize_unified_item(charm2_item, base_def=c2_bdef)
-        out_items.append(("Charm2", charm2_item))
+        finalize_unified_item(charm_item, base_def=charm_bdef)
+        out_items.append(("Charm1", charm_item))
+
+        if int(charm_slots) >= 2:
+            c2_base = next(
+                (
+                    c
+                    for c in ("Staunching Charm", "Stone Charm", "Thawing Charm")
+                    if c != charm_base and get_base_def(c).req_lv <= max_lv
+                ),
+                None,
+            )
+            if c2_base is not None:
+                c2_bdef = get_base_def(c2_base)
+                charm2_item = im.LiteralItem(
+                    slot="Charm2",
+                    rarity="Normal",
+                    name=c2_base,
+                    base_name=c2_base,
+                    ilvl=_ilvl_for(c2_base),
+                    quality=quality,
+                    unique_lines=[],
+                    notes=f"Stage-legal secondary utility Charm ({c2_base}, req Lv {c2_bdef.req_lv})",
+                )
+                finalize_unified_item(charm2_item, base_def=c2_bdef)
+                out_items.append(("Charm2", charm2_item))
 
     return tuple(out_items)
 
@@ -4069,15 +4090,20 @@ def _legal_uniques_cached(
             lambda t: make_unified_mageblood(t),
         ),
         UniqueCatalogEntry(
-            "Original Sin", "Ring1", 20, (), prices.get("Original Sin", 1.43), lambda _t: make_original_sin(slot=slot)
+            "Original Sin",
+            slot if slot.rstrip("123") == "Ring" else "Ring1",
+            20,
+            (),
+            prices.get("Original Sin", 1.43),
+            lambda _t, _sl=slot: make_original_sin(slot=_sl),
         ),
         UniqueCatalogEntry(
             "Kalandra's Touch",
-            "Ring2",
+            slot if slot.rstrip("123") == "Ring" else "Ring2",
             60,
             (),
             prices.get("Kalandra's Touch", 27.0),
-            lambda _t: im.make_kalandras_touch(slot="Ring2"),
+            lambda _t, _sl=slot: im.make_kalandras_touch(slot="Ring1" if _sl == "Ring1" else "Ring2"),
         ),
         UniqueCatalogEntry(
             "Lavianga's Spirits",

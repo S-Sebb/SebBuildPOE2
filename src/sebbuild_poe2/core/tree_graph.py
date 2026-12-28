@@ -42,7 +42,7 @@ from sebbuild_poe2.core import paths as _P
 
 REF_TREE_PATH = _P.TREE_JSON
 
-_TREE_CACHE: dict | None = None
+_TREE_CACHE: dict[pathlib.Path, dict] = {}
 
 
 def unmet_regular_unlock_constraints(
@@ -72,10 +72,12 @@ def satisfies_regular_unlock_constraints(
 
 
 def load_raw_tree(tree_path: pathlib.Path = REF_TREE_PATH) -> dict:
-    global _TREE_CACHE
-    if _TREE_CACHE is None:
-        _TREE_CACHE = json.loads(tree_path.read_text())
-    return _TREE_CACHE
+    key = pathlib.Path(tree_path).resolve()
+    cached = _TREE_CACHE.get(key)
+    if cached is None:
+        cached = json.loads(key.read_text())
+        _TREE_CACHE[key] = cached
+    return cached
 
 
 class TreeGraph:
@@ -413,8 +415,9 @@ class TreeGraph:
         """
         allocated = set(self.roots)
         remaining = sorted(set(targets) - allocated, key=int)
+        max_hops = max(max(self.root_dist.values(), default=45) * 2, 1)
         while remaining:
-            dist_h, parent = self.all_shortest_paths_from(allocated, max_hops=36, node_tie_bonus=node_tie_bonus)
+            dist_h, parent = self.all_shortest_paths_from(allocated, max_hops=max_hops, node_tie_bonus=node_tie_bonus)
             best_t = None
             best_new: list[str] | None = None
             best_key = (10**9, 1e18, 10**9)
@@ -455,7 +458,8 @@ class PassiveTreeOptimizer:
         return strongly penalized negative/low scores or smooth barrier penalties).
       - `mandatory_targets`: target node IDs that MUST remain allocated (e.g., keystones)
       - `min_jewel_sockets`: minimum number of `isJewelSocket` nodes required
-      - `max_target_dist`: max hop distance from roots to consider candidates (default 38)
+      - `max_target_dist`: max hop distance from roots to consider candidates (default None ->
+        full reachable tree diameter `max(graph.root_dist.values())`)
       - `candidate_pool`: optional explicit list of candidate target IDs; if None,
         automatically discovers ALL positive-value notables/keystones/jewel sockets
         within `max_target_dist` by real finite-difference evaluation against `eval_fn`!
@@ -468,7 +472,7 @@ class PassiveTreeOptimizer:
         eval_fn: Callable[[set[str]], float],
         mandatory_targets: Sequence[str] = (),
         min_jewel_sockets: int = 0,
-        max_target_dist: int = 38,
+        max_target_dist: int | None = None,
         candidate_pool: Sequence[str] | None = None,
         max_candidates: int = 95,
         seed: int = 1337,
@@ -478,7 +482,10 @@ class PassiveTreeOptimizer:
         self.eval_fn = eval_fn
         self.mandatory = self._expand_unlock_prereqs(mandatory_targets)
         self.min_js = min_jewel_sockets
-        self.max_dist = max_target_dist
+        resolved_max_dist = (
+            max(graph.root_dist.values(), default=0) if max_target_dist is None else int(max_target_dist)
+        )
+        self.max_dist = resolved_max_dist
         self.seed = seed
         self.eval_count = 0
         self._cache: dict[frozenset, float] = {}
@@ -488,7 +495,7 @@ class PassiveTreeOptimizer:
             [
                 nid
                 for nid, n in graph.eff_nodes.items()
-                if n.get("isJewelSocket") and graph.root_dist.get(nid, 999) <= max_target_dist
+                if n.get("isJewelSocket") and graph.root_dist.get(nid, resolved_max_dist + 1) <= resolved_max_dist
             ],
             key=int,
         )
@@ -497,7 +504,7 @@ class PassiveTreeOptimizer:
         base_score = self._eval_raw(set(graph.roots))
         self.node_bonus: dict[str, float] = {}
         for nid, n in graph.eff_nodes.items():
-            if nid in graph.roots or graph.root_dist.get(nid, 999) > max_target_dist:
+            if nid in graph.roots or graph.root_dist.get(nid, resolved_max_dist + 1) > resolved_max_dist:
                 continue
             if n.get("isGenericAttribute"):
                 self.node_bonus[nid] = 0.0
@@ -515,8 +522,8 @@ class PassiveTreeOptimizer:
         else:
             scored: list[tuple[float, str]] = []
             for nid, n in graph.eff_nodes.items():
-                d = graph.root_dist.get(nid, 999)
-                if d > max_target_dist or nid in graph.roots:
+                d = graph.root_dist.get(nid, resolved_max_dist + 1)
+                if d > resolved_max_dist or nid in graph.roots:
                     continue
                 if not (n.get("isNotable") or n.get("isKeystone") or n.get("isJewelSocket")):
                     continue

@@ -719,6 +719,64 @@ def _parse_level_table(txt: str) -> dict[int, GemLevelReq]:
         return {}
     chunk = txt[idx : idx + 28000]
     lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
+    if len(lines) < 3:
+        return {}
+
+    # Handle pipe-delimited Markdown Level Effect tables (e.g., `Defiance_Banner.txt`, `Dread_Banner.txt`).
+    if lines[1].startswith("|"):
+        hdr_cells = [c.strip() for c in lines[1].strip("|").split("|")]
+        if len(hdr_cells) < 2 or hdr_cells[0] != "Level" or hdr_cells[1] != "Requires Level":
+            return {}
+        pipe_attr_indices: dict[str, int] = {
+            c.lower(): ci for ci, c in enumerate(hdr_cells[:7]) if c in ("Str", "Dex", "Int")
+        }
+        out_pipe: dict[int, GemLevelReq] = {}
+        prev_req = 0
+        prev_attrs = (0, 0, 0)
+        for raw_ln in lines[2:]:
+            if not raw_ln.startswith("|"):
+                break
+            cells = [c.strip() for c in raw_ln.strip("|").split("|")]
+            if len(cells) < 2 or not cells[0].isdigit():
+                continue
+            lv = int(cells[0])
+            if not (1 <= lv <= 20):
+                continue
+            if not cells[1].isdigit():
+                continue
+            req_lv = int(cells[1])
+            exp_req = GEM_REQ_LV.get(lv)
+            if lv == 1:
+                if req_lv not in (0, 1):
+                    continue
+            elif exp_req is not None:
+                if req_lv != exp_req:
+                    continue
+            elif not (prev_req <= req_lv <= 95):
+                continue
+            if req_lv < prev_req:
+                continue
+            vals = {"str": 0, "dex": 0, "int": 0}
+            ok_row = True
+            for aname, ci in pipe_attr_indices.items():
+                if ci >= len(cells) or not cells[ci].isdigit():
+                    ok_row = False
+                    break
+                v_int = int(cells[ci])
+                if not (0 <= v_int <= 220):
+                    ok_row = False
+                    break
+                vals[aname] = v_int
+            if not ok_row:
+                continue
+            ps, pd, pi = prev_attrs
+            if vals["str"] < ps or vals["dex"] < pd or vals["int"] < pi:
+                continue
+            out_pipe[lv] = GemLevelReq(lv, req_lv, vals["str"], vals["dex"], vals["int"])
+            prev_req = req_lv
+            prev_attrs = (vals["str"], vals["dex"], vals["int"])
+        return out_pipe
+
     if len(lines) < 5 or lines[1] != "Level":
         return {}
 
@@ -3239,6 +3297,83 @@ def validate_skill_gem_slot_budget(
 # ---------------------------------------------------------------------------
 
 
+def is_support_compatible_with_host(
+    gm: GemMeta,
+    sm: GemMeta,
+    *,
+    base_host_types: frozenset[str] | None = None,
+    effective_host_types: frozenset[str] | set[str] | None = None,
+    meta_socketed_spells: Sequence[GemMeta] = (),
+    check_poe2db_compatibility: bool = True,
+) -> tuple[bool, str | None]:
+    """Shared GGPK + PoE2DB compatibility check for a single ``(host_gem, support_gem)`` pair.
+
+    Uses ``_norm_key`` (diacritic-folded lowercase) and honors GGPK unrestricted/special supports
+    (``Dialla's Desire``, ``Uruk's Smelting``, ``Breachlord's Rift``, ``Magnetic Remnants``) as well as
+    ``support_add_skill_types`` propagated via ``effective_host_types``.
+    """
+    if not sm.is_support:
+        return False, f"Skill {gm.name!r}: {sm.name!r} is not a Support Gem"
+    base_types = frozenset(t.strip().lower() for t in gm.skill_types) if base_host_types is None else base_host_types
+    eff_types = base_types if effective_host_types is None else effective_host_types
+
+    # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
+    # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
+    # `Breachlord's Rift` other.lua:3003-3005).
+    norm_sm = _norm_key(sm.name)
+    supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
+    supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
+    base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_types)
+    type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=eff_types)
+    has_added_types = len(eff_types) > len(base_types)
+    supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
+    supports_breachlords_rift = norm_sm == "breachlord's rift" and (
+        type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
+    )
+    supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
+        type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
+    )
+    supports_meta_host = bool(
+        supports_leveled_skill
+        or supports_unrestricted_ggpk
+        or supports_breachlords_rift
+        or supports_magnetic_remnants
+        or supports_via_added_type
+        or (gm.supported_by and norm_sm in gm.supported_by)
+    )
+    if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
+        if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
+            return (
+                False,
+                (
+                    f"Skill {gm.name!r}: support {sm.name!r} cannot support Triggered skills "
+                    "(GGPK excludes SkillType.Triggered)"
+                ),
+            )
+        compat_with_meta_spell = bool(
+            any(
+                (sp.supported_by and norm_sm in sp.supported_by)
+                or (
+                    norm_sm == "breachlord's rift"
+                    and (
+                        _support_matches_host_skill_types(sp, sm) is True
+                        or (sp.supported_by and "brittle armour" in sp.supported_by)
+                    )
+                )
+                for sp in meta_socketed_spells
+            )
+        )
+        if check_poe2db_compatibility and gm.supported_by and not compat_with_meta_spell:
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
+        return True, None
+    if check_poe2db_compatibility:
+        if type_rule_ok is False and (not gm.supported_by or (has_added_types and base_type_rule_ok is not False)):
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules"
+        if gm.supported_by and not supports_meta_host:
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
+    return True, None
+
+
 def validate_skill_bar_legality(
     skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
     *,
@@ -3353,7 +3488,7 @@ def validate_skill_bar_legality(
                     meta_socketed_spells.append(cand_sm)
 
         base_host_types: frozenset[str] = frozenset(t.strip().lower() for t in gm.skill_types)
-        effective_host_types: set[str] = set(base_host_types)
+        resolved_supports: list[GemMeta] = []
 
         for sn in entry.supports:
             try:
@@ -3428,75 +3563,48 @@ def validate_skill_bar_legality(
                 errors.append(
                     f"Skill {gm.name!r}: support {sm.name!r} requires Lv{sm.req_level} > character Lv{char_lv}"
                 )
+            resolved_supports.append(sm)
 
-            # PoE2DB omits GGPK supports with empty requireSkillTypes & excludeSkillTypes from reverse
-            # Supported By lists (`Dialla's Desire` sup_int.lua:3018-3020, `Uruk's Smelting` sup_str.lua:8423-8425,
-            # `Breachlord's Rift` other.lua:3003-3005).
-            # - Dialla's Desire requires a skill with levels (`Diallas_Desire.txt:12`).
-            # - Uruk's Smelting has unrestricted GGPK type rules (`sup_str.lua:8423-8425`, `Uruks_Smelting.txt:42`).
-            # - Breachlord's Rift requires a Skill that Hits (`Breachlords_Rift.txt:91-92`, `other.lua:3000`).
-            norm_sm = _norm_key(sm.name)
-            supports_leveled_skill = sm.name == "Dialla's Desire" and len(gm.level_table) > 1
-            supports_unrestricted_ggpk = norm_sm in _GGPK_UNRESTRICTED_SUPPORTS
-            base_type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=base_host_types)
-            type_rule_ok = _support_matches_host_skill_types(gm, sm, host_types=effective_host_types)
-            has_added_types = len(effective_host_types) > len(base_host_types)
-            supports_via_added_type = bool(has_added_types and base_type_rule_ok is False and type_rule_ok is True)
-            supports_breachlords_rift = norm_sm == "breachlord's rift" and (
-                type_rule_ok is True or (gm.supported_by and "brittle armour" in gm.supported_by)
-            )
-            supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
-                type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
-            )
-            supports_meta_host = bool(
-                supports_leveled_skill
-                or supports_unrestricted_ggpk
-                or supports_breachlords_rift
-                or supports_magnetic_remnants
-                or supports_via_added_type
-                or (gm.supported_by and norm_sm in gm.supported_by)
-            )
-            support_compat = True
-            if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
-                if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
-                    support_compat = False
-                    errors.append(
-                        f"Skill {gm.name!r}: support {sm.name!r} cannot support Triggered skills "
-                        "(GGPK excludes SkillType.Triggered)"
-                    )
-                else:
-                    compat_with_meta_spell = bool(
-                        any(
-                            (sp.supported_by and norm_sm in sp.supported_by)
-                            or (
-                                norm_sm == "breachlord's rift"
-                                and (
-                                    _support_matches_host_skill_types(sp, sm) is True
-                                    or (sp.supported_by and "brittle armour" in sp.supported_by)
-                                )
-                            )
-                            for sp in meta_socketed_spells
-                        )
-                    )
-                    if check_poe2db_compatibility and gm.supported_by and not compat_with_meta_spell:
-                        support_compat = False
-                        errors.append(
-                            f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
-                        )
-            elif check_poe2db_compatibility:
-                if type_rule_ok is False and (
-                    not gm.supported_by or (has_added_types and base_type_rule_ok is not False)
-                ):
-                    support_compat = False
-                    errors.append(f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules")
-                elif gm.supported_by and not supports_meta_host:
-                    support_compat = False
-                    errors.append(
-                        f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
-                    )
+        # Fixed-point pre-pass over `support_add_skill_types` so support legality is strictly order-independent.
+        compat_indices: set[int] = set()
+        fixed_host_types: set[str] = set(base_host_types)
+        changed = True
+        while changed:
+            changed = False
+            for idx_s, sm in enumerate(resolved_supports):
+                if idx_s in compat_indices:
+                    continue
+                ok_s, _ = is_support_compatible_with_host(
+                    gm,
+                    sm,
+                    base_host_types=base_host_types,
+                    effective_host_types=fixed_host_types,
+                    meta_socketed_spells=meta_socketed_spells,
+                    check_poe2db_compatibility=check_poe2db_compatibility,
+                )
+                if ok_s:
+                    compat_indices.add(idx_s)
+                    if sm.support_add_skill_types:
+                        before = len(fixed_host_types)
+                        fixed_host_types.update(t.strip().lower() for t in sm.support_add_skill_types)
+                        if len(fixed_host_types) > before:
+                            changed = True
 
-            if support_compat and sm.support_add_skill_types:
-                effective_host_types.update(t.strip().lower() for t in sm.support_add_skill_types)
+        for idx_s, sm in enumerate(resolved_supports):
+            other_host_types: set[str] = set(base_host_types)
+            for j_idx in compat_indices:
+                if j_idx != idx_s and resolved_supports[j_idx].support_add_skill_types:
+                    other_host_types.update(t.strip().lower() for t in resolved_supports[j_idx].support_add_skill_types)
+            ok_s, err_s = is_support_compatible_with_host(
+                gm,
+                sm,
+                base_host_types=base_host_types,
+                effective_host_types=other_host_types,
+                meta_socketed_spells=meta_socketed_spells,
+                check_poe2db_compatibility=check_poe2db_compatibility,
+            )
+            if not ok_s and err_s:
+                errors.append(err_s)
 
             sup_specs.append(_V.SupportGemSpec(sm.name, is_lineage=sm.is_lineage))
             extra_spirit += sm.additional_reservation_spirit

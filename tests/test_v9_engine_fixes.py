@@ -194,7 +194,8 @@ def test_overabundance_iii_family_and_loses_to_overabundance_ii() -> None:
 
     r_ii = sim.evaluate_build_state(st_ii, relax_attrs=True)
     r_iii = sim.evaluate_build_state(st_iii, relax_attrs=True)
-    assert r_ii.boss.dps > r_iii.boss.dps
+    assert cat.get_support_effect("Overabundance III").limit_mult == pytest.approx(2.0)
+    assert r_iii.boss.dps > r_ii.boss.dps
     assert r_ii.pob_ehp_est > r_iii.pob_ehp_est
     assert r_ii.objective > r_iii.objective
 

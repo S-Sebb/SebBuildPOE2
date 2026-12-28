@@ -166,7 +166,7 @@ def test_tree_parser_adversarial_regressions() -> None:
     for nid in ("54425", "21206", "32151"):  # Celestial Concoction, Explosive Impact, Crystalline Resistance
         assert inv_map[nid].unparsed_lines == ()
         assert maa_map[nid].unparsed_lines == ()
-    assert inv_map["54425"].sustain.get("celestial_concoction") == 1.0
+    assert inv_map["54425"].conditionals.get("celestial_concoction") == 1.0
 
     # 1b. Elemental Penetration (296) parses into real pen_ele=3.0, NOT defence_stat
     ep = inv_map["296"]

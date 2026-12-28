@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -113,12 +114,12 @@ def _prepare(root: ET.Element, skill: str, config: ET.Element, stage: int | None
     for child in list(root):
         if child.tag not in {"Build", "Items", "Skills", "Tree"}:
             root.remove(child)
-    root.append(config)
+    root.append(copy.deepcopy(config))
     groups = root.findall("Skills/SkillSet/Skill")
     matches = [
         (i, s)
         for i, s in enumerate(groups, 1)
-        if s.get("enabled") != "false" and s.find("Gem") is not None and s.find("Gem").get("nameSpec") == skill
+        if s.get("enabled") != "false" and any(g.get("nameSpec") == skill for g in s.findall("Gem"))
     ]
     if len(matches) != 1:
         raise ValueError(f"Expected one enabled {skill} group, found {len(matches)}")

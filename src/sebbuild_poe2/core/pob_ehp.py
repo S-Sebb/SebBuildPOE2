@@ -886,12 +886,27 @@ def _parse_and_validate_xml(xml_text: str, *, allow_partial_pack: bool = False) 
     # Full 10-stage pack -> Late (9) and Chase (10); partial pack -> any stage titled Late/Chase!
     if allow_partial_pack and stage_count != _EXPECTED_STAGE_COUNT:
         target_stages_list: list[tuple[str, int]] = []
+        matched_tiers: dict[str, list[int]] = {"late": [], "chase": []}
         for idx, sp_el in enumerate(specs, start=1):
-            t_low = (sp_el.attrib.get("title") or "").strip().lower()
-            if "late" in t_low:
+            t_raw = (sp_el.attrib.get("title") or "").strip()
+            t_low = t_raw.lower()
+            is_late = bool(re.search(r"\blate\b", t_low))
+            is_chase = bool(re.search(r"\bchase\b", t_low))
+            if is_late and is_chase:
+                raise ValueError(
+                    f"Partial pack stage {idx} title {t_raw!r} ambiguously matches both late and chase tiers"
+                )
+            if is_late:
+                matched_tiers["late"].append(idx)
                 target_stages_list.append(("late", idx))
-            elif "chase" in t_low:
+            elif is_chase:
+                matched_tiers["chase"].append(idx)
                 target_stages_list.append(("chase", idx))
+        for tier_name, idxs in matched_tiers.items():
+            if len(idxs) > 1:
+                raise ValueError(
+                    f"Partial pack tier {tier_name!r} matched multiple stages {idxs}; expected at most one"
+                )
         target_stages: tuple[tuple[str, int], ...] = tuple(target_stages_list)
     else:
         target_stages = _TARGET_STAGES

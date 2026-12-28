@@ -73,7 +73,7 @@ def _toks(raw: str) -> list[str]:
 
 
 _ID_KEYS_RAW = (
-    "str dex int all_attr pct_attr life_flat life_pct mana_flat mana_pct armour_flat armour_pct evasion_flat "
+    "str dex int all_attr pct_attr pct_str pct_dex pct_int life_flat life_pct mana_flat mana_pct armour_flat armour_pct evasion_flat "
     "evasion_pct es_flat es_pct inc_block block_pct armour_to_ele armour_to_fire phys_taken_as_fire phys_dr_pct "
     "life_as_extra_es_pct fire_res cold_res light_res chaos_res all_ele_res max_fire_res max_cold_res "
     "max_light_res max_chaos_res acc_flat acc_pct attack_speed skill_speed crit_chance_inc crit_dmg_bonus "
@@ -89,7 +89,8 @@ _ID_KEYS_RAW = (
     "crit_ignores_ele_res inevitable_attack_crits blood_price_pct boss_life_reserved_pct "
     "infinite_shades max_darkness shade_limit shade_dur_inc skill_dur_inc deflect_prevent_pct "
     "flask_inc_amount_pct flask_charges_per_second flask_reduced_amount_pct flask_mana_rec_inc "
-    "flask_life_rec_inc flask_charges_gained_inc flask_duration_inc instant_life_flask "
+    "flask_life_rec_inc flask_charges_gained_inc flask_charges_used_red flask_no_consume_chance "
+    "flask_duration_inc mana_flask_charges_per_s life_flask_charges_per_s instant_life_flask "
     "mana_on_kill recover_life_on_kill"
 )
 _ALIAS_KEYS_RAW = (
@@ -139,8 +140,10 @@ GEAR_STAT_KEY_MAP: Mapping[str, str | None] = {
     **dict.fromkeys(_toks(_IGN_KEYS_RAW), None),
 }
 
-# Priority-1 GGPK `Data/Bases/flask.lua` base recovery tables: (amount, duration_s, max_charges, charges_per_use)
+# Priority-1 PoE2 1.0 (`poe2db.tw` / GGPK) base flask recovery tables: (amount, duration_s, max_charges, charges_per_use)
 _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
+    "Lesser Mana Flask": (50.0, 2.0, 60.0, 10.0),
+    "Medium Mana Flask": (70.0, 3.0, 65.0, 10.0),
     "Greater Mana Flask": (90.0, 2.5, 75.0, 10.0),
     "Giant Mana Flask": (165.0, 3.5, 75.0, 10.0),
     "Gargantuan Mana Flask": (185.0, 2.0, 75.0, 10.0),
@@ -148,6 +151,8 @@ _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
     "Ultimate Mana Flask": (310.0, 3.0, 75.0, 10.0),
 }
 _LIFE_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
+    "Lesser Life Flask": (50.0, 3.0, 60.0, 10.0),
+    "Medium Life Flask": (90.0, 5.0, 65.0, 10.0),
     "Greater Life Flask": (150.0, 4.0, 75.0, 10.0),
     "Giant Life Flask": (340.0, 4.0, 75.0, 10.0),
     "Gargantuan Life Flask": (710.0, 5.0, 75.0, 10.0),
@@ -290,6 +295,7 @@ class ResolvedWeaponSetStats:
     life_regen_pct_s: float = 0.0
     life_regen_flat_s: float = 0.0
     life_regen_rate_mult: float = 1.0
+    life_recovery_rate_mult: float = 1.0
     mana_recovery_rate_mult: float = 1.0
     inc_mana_leeched_pct: float = 0.0
     inc_life_leeched_pct: float = 0.0
@@ -688,8 +694,9 @@ _LOADOUT_CACHE: dict[tuple[Any, ...], im.LoadoutAggregation] = {}
 def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
     affs = tuple((a.table, a.mod_name, a.affix_tier, tuple(a.values)) for a in it.affixes)
     imp = tuple(it.implicit_lines_override) if it.implicit_lines_override is not None else None
+    imp_eff = tuple(sorted(it.implicit_effects_override.items())) if it.implicit_effects_override is not None else None
     h = (it.slot, it.rarity, it.name, it.base_name, it.ilvl, it.quality)
-    return (*h, affs, tuple(it.unique_lines), tuple(it.augments), it.anoint_node, imp)
+    return (*h, affs, tuple(it.unique_lines), tuple(it.augments), it.anoint_node, imp, imp_eff)
 
 
 def _cached_aggregate_loadout(
@@ -718,17 +725,23 @@ def _compute_flask_recovery_rates(
     crw: mech.CampaignRewards,
     ps_bon: Mapping[str, float],
     *,
+    gs: Mapping[str, float] | None = None,
     mana_rec_mult: float,
     life_rec_mult: float,
     boss_dur_s: float,
 ) -> tuple[float, float, float, float]:
     """Compute honest charge-limited ManaFlask1 & LifeFlask1 recovery rates (boss_mps, clear_mps, boss_lps, clear_lps)."""
     m_boss = m_clear = l_boss = l_clear = 0.0
-    chg_gain_m = max(0.1, 1.0 + ts.get("flask_charges_gained_inc", 0.0) / 100.0)
-    use_chg_m = max(0.1, 1.0 - ts.get("flask_charges_used_red", 0.0) / 100.0) * max(
-        0.1, 1.0 - ts.get("flask_no_consume_chance", 0.0) / 100.0
+    _gs = gs or {}
+
+    def _fg(k: str) -> float:
+        return ts.get(k, 0.0) + _gs.get(k, 0.0)
+
+    chg_gain_m = max(0.1, 1.0 + _fg("flask_charges_gained_inc") / 100.0)
+    use_chg_m = max(0.1, 1.0 - _fg("flask_charges_used_red") / 100.0) * max(
+        0.1, 1.0 - _fg("flask_no_consume_chance") / 100.0
     )
-    dur_m = max(0.25, 1.0 + ts.get("flask_duration_inc", 0.0) / 100.0)
+    dur_m = max(0.25, 1.0 + _fg("flask_duration_inc") / 100.0)
 
     mf = items.get("ManaFlask1")
     if mf is not None and mf.name != "Lavianga's Spirits" and mf.base_name in _MANA_FLASK_BASES:
@@ -739,15 +752,11 @@ def _compute_flask_recovery_rates(
             loc_m = max(
                 0.1, 1.0 + (mg.get("flask_inc_amount_pct", 0.0) - mg.get("flask_reduced_amount_pct", 0.0)) / 100.0
             )
-            glob_m = max(
-                0.1, 1.0 + (float(crw.inc_mana_flask_recovery_pct) + ts.get("flask_mana_rec_inc", 0.0)) / 100.0
-            )
+            glob_m = max(0.1, 1.0 + (float(crw.inc_mana_flask_recovery_pct) + _fg("flask_mana_rec_inc")) / 100.0)
             amt_per_use = base_amt * qual_m * loc_m * glob_m * mana_rec_mult
             eff_dur = max(0.5, base_dur * dur_m)
             eff_use_chg = max(1.0, use_chg * use_chg_m)
-            passive_cps = (
-                mg.get("flask_charges_per_second", 0.0) + ts.get("mana_flask_charges_per_s", 0.0)
-            ) * chg_gain_m
+            passive_cps = (mg.get("flask_charges_per_second", 0.0) + _fg("mana_flask_charges_per_s")) * chg_gain_m
             boss_uses = min(boss_dur_s / eff_dur, (max_chg + passive_cps * boss_dur_s) / eff_use_chg)
             m_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
             # Clear/Expedition pack kills steadily refill Mana Flask charges -> full active flask rate.
@@ -764,7 +773,7 @@ def _compute_flask_recovery_rates(
             1.0
             + (
                 float(crw.inc_life_flask_recovery_pct)
-                + ts.get("flask_life_rec_inc", 0.0)
+                + _fg("flask_life_rec_inc")
                 + ps_bon.get("life_flask_rec_inc_pct", 0.0)
             )
             / 100.0,
@@ -772,7 +781,7 @@ def _compute_flask_recovery_rates(
         amt_per_use = base_amt * qual_m * loc_m * glob_m * life_rec_mult
         eff_dur = 1.0 if lg.get("instant_life_flask", 0.0) > 0.0 else max(0.5, base_dur * dur_m)
         eff_use_chg = max(1.0, use_chg * use_chg_m)
-        passive_cps = (lg.get("flask_charges_per_second", 0.0) + ts.get("life_flask_charges_per_s", 0.0)) * chg_gain_m
+        passive_cps = (lg.get("flask_charges_per_second", 0.0) + _fg("life_flask_charges_per_s")) * chg_gain_m
         boss_uses = min(boss_dur_s / eff_dur, (max_chg + passive_cps * boss_dur_s) / eff_use_chg)
         l_boss = min(amt_per_use / eff_dur, (boss_uses * amt_per_use) / max(1.0, boss_dur_s))
         l_clear = amt_per_use / eff_dur
@@ -908,9 +917,9 @@ def resolve_character_stats(
     inc_def = (crw.inc_global_defences_pct if (act_n is None or act_n >= 4) else 0) / 100.0
 
     pct_a, all_a = _s("pct_attr") / 100.0, _s("all_attr")
-    tot_str = math.floor((base_str + t_str + _s("str") + all_a) * (1.0 + pct_a + ts.get("pct_str", 0.0) / 100.0))
-    tot_dex = math.floor((base_dex + t_dex + _s("dex") + all_a) * (1.0 + pct_a + ts.get("pct_dex", 0.0) / 100.0))
-    tot_int = math.floor((base_int + t_int + _s("int") + all_a) * (1.0 + pct_a + ts.get("pct_int", 0.0) / 100.0))
+    tot_str = math.floor((base_str + t_str + _s("str") + all_a) * (1.0 + pct_a + _s("pct_str") / 100.0))
+    tot_dex = math.floor((base_dex + t_dex + _s("dex") + all_a) * (1.0 + pct_a + _s("pct_dex") / 100.0))
+    tot_int = math.floor((base_int + t_int + _s("int") + all_a) * (1.0 + pct_a + _s("pct_int") / 100.0))
 
     bstats = mech.base_stats(state.stage.char_lv, tot_str, tot_dex, tot_int)
     ps_bon = _collect_persistent_spirit_support_bonuses(state.skills, weapon_set)
@@ -988,15 +997,18 @@ def resolve_character_stats(
     acc_m = (1.0 + (_s("acc_pct") + ps_bon["accuracy_inc_pct"]) / 100.0) * (2.0 if rt else 1.0)
     accuracy = max(1.0, (bstats.accuracy + _s("acc_flat") + acc_ex) * acc_m)
     mreg_m = 1.0 + (c_mreg + _s("mana_regen_pct") + ps_bon["mana_regen_inc_pct"]) / 100.0
-    mana_rec_mult = max(0.1, 1.0 + _s("mana_recovery_inc") / 100.0)
-    mana_regen_s = max_mana * (bstats.mana_regen_pct_per_s / 100.0) * mreg_m * (0.5 if mom else 1.0)
+    # Priority-1 `45918 Mind Over Matter`: "50% less Mana Recovery Rate" is multiplicative (* 0.5),
+    # not additive; cancel the additive -50.0 projected by `passive_stat_bridge` before applying `* 0.5`.
+    mana_rec_inc = _s("mana_recovery_inc") + (50.0 if mom else 0.0)
+    mana_rec_mult = max(0.1, 1.0 + mana_rec_inc / 100.0) * (0.5 if mom else 1.0)
+    mana_regen_s = max_mana * (bstats.mana_regen_pct_per_s / 100.0) * mreg_m * mana_rec_mult
     life_regen_flat = _s("life_regen_flat")
     life_regen_pct_s = _s("life_regen_pct") + ps_bon["life_regen_pct_s"]
     life_regen_rate_mult = max(
         0.0, (1.0 + _s("inc_life_regen_rate") / 100.0) * (1.0 - _s("less_life_regen_rate_pct") / 100.0)
     )
     life_rec_mult = max(0.1, 1.0 + (_s("inc_life_recovery_rate") + _s("life_recovery_inc")) / 100.0)
-    life_regen_s = (life_regen_flat + max_life * (life_regen_pct_s / 100.0)) * life_regen_rate_mult
+    life_regen_s = (life_regen_flat + max_life * (life_regen_pct_s / 100.0)) * life_regen_rate_mult * life_rec_mult
 
     boss_dur_ref = 25.0 if state.stage.is_campaign else 48.0
     mf_boss, mf_clear, lf_boss, lf_clear = _compute_flask_recovery_rates(
@@ -1004,6 +1016,7 @@ def resolve_character_stats(
         ts,
         crw,
         ps_bon,
+        gs=gs,
         mana_rec_mult=mana_rec_mult,
         life_rec_mult=life_rec_mult,
         boss_dur_s=boss_dur_ref,
@@ -1082,6 +1095,7 @@ def resolve_character_stats(
         life_regen_pct_s=life_regen_pct_s,
         life_regen_flat_s=life_regen_flat,
         life_regen_rate_mult=life_regen_rate_mult,
+        life_recovery_rate_mult=life_rec_mult,
         mana_recovery_rate_mult=mana_rec_mult,
         inc_mana_leeched_pct=_s("inc_mana_leeched"),
         inc_life_leeched_pct=_s("inc_life_leeched"),
@@ -1597,7 +1611,7 @@ def _evaluate_template_hit(
 
     eff_crit_8s = max(0.0, min(1.0, crit_exp.effective_crit_chance))
     hits_per_swing_8s = sp.dw_hits_per_swing if ld.is_dual_wield else 1
-    hits_in_8s = max(0.0, (8.0 / max(0.05, atk_time)) * float(hits_per_swing_8s) * hit_ch)
+    hits_in_8s = max(0.0, (8.0 / max(0.05, atk_time)) * float(hits_per_swing_8s))
     crit_8s_uptime = (
         0.0
         if (stats.resolute_technique or eff_crit_8s <= 0.0 or hits_in_8s <= 0.0)
@@ -1932,9 +1946,19 @@ def _skill_can_inflict_impale(
     return n, 1.0 + sp.more_impale_mag
 
 
-def _extra_field(by: Mapping[str, EquippedSkill], name: str, key: str, default: float) -> float:
+def _extra_field(
+    by: Mapping[str, EquippedSkill],
+    name: str,
+    key: str,
+    default: float,
+    stats: ResolvedWeaponSetStats | None = None,
+) -> float:
     eq = by.get(name)
-    return cat.load_skill_spec(name).row_at(eq.gem_lv).extra_fields.get(key, default) if eq is not None else default
+    if eq is None:
+        return default
+    sp = cat.load_skill_spec(name)
+    lv = _effective_gem_lv(eq, sp, stats) if stats is not None else eq.gem_lv
+    return sp.row_at(lv).extra_fields.get(key, default)
 
 
 def _effective_skill_cooldown_s(
@@ -2020,12 +2044,17 @@ def _select_timeline_skills(
         return evaluate_skill_hit(stats, eq, monster, context=context, ad_pct_override=ad, **kw) if eq else None
 
     def _ef(name: str, key: str, default: float) -> float:
-        return _extra_field(by_name, name, key, default)
+        return _extra_field(by_name, name, key, default, stats)
 
     sb_eq = by_name.get("Sandblast")
     ht_eq = by_name.get("Herald of Thunder") if context != "boss" else None
     hi_eq = by_name.get("Herald of Ice") if context != "boss" else None
-    sb_ad = cat.load_skill_spec("Sandblast").row_at(sb_eq.gem_lv).ad_pct if sb_eq else 0.0
+    sb_sp = cat.load_skill_spec("Sandblast") if sb_eq is not None else None
+    sb_ad = (
+        sb_sp.row_at(_effective_gem_lv(sb_eq, sb_sp, stats)).ad_pct
+        if (sb_eq is not None and sb_sp is not None)
+        else 0.0
+    )
     sb_hit = _hoist(sb_eq, sb_ad, meginord_ready=False, rageforged_has_rage=False)
     sb_more_dur = (
         math.prod(cat.get_support_effect(sn).more_duration for sn in sb_eq.supports) if sb_eq is not None else 1.0
@@ -2042,9 +2071,11 @@ def _select_timeline_skills(
         cannot_be_evaded=True,
         skill_conv_override={"physical": {"cold": 1.0}},
     )
+    p_sp = cat.load_skill_spec(primary.name)
+    p_eff_lv = _effective_gem_lv(primary, p_sp, stats)
     ib_hit = _hoist(
         EquippedSkill(primary.name, (), primary.gem_lv, 0, role="utility") if imp_blade_sup else None,
-        110.0 + (primary.gem_lv - 1) * 12.0,
+        110.0 + (p_eff_lv - 1) * 12.0,
     )
 
     # Worldcutter Sand-Enhanced Sandstorm & Blood-Enhanced Blood Ground (`Worldcutter.txt:50-84`)
@@ -2143,22 +2174,24 @@ def _select_timeline_skills(
         or grim_eq is not None
         or cat.load_skill_spec(primary.name).shade_dash_ad_range is not None
     )
-    skill_dur_inc = (
-        ts.get("skill_dur_inc", 0.0)
-        + ts.get("shade_dur_inc", 0.0)
-        + gs.get("skill_dur_inc", 0.0)
-        + gs.get("shade_dur_inc", 0.0)
-    )
+    skill_dur_only_inc = ts.get("skill_dur_inc", 0.0) + gs.get("skill_dur_inc", 0.0)
+    shade_dur_inc = ts.get("shade_dur_inc", 0.0) + gs.get("shade_dur_inc", 0.0)
+    shade_total_dur_inc = skill_dur_only_inc + shade_dur_inc
     inf_shades = gs.get("infinite_shades", 0.0) > 0.0
     shroud_sups = [cat.get_support_effect(sn) for sn in shroud_eq.supports] if shroud_eq else []
+    shroud_sp = cat.load_skill_spec("Shroud") if shroud_eq is not None else None
     shroud_cd_s = (
-        _effective_skill_cooldown_s(shroud_eq, cat.load_skill_spec("Shroud"), stats, shroud_sups)
-        if shroud_eq is not None
+        _effective_skill_cooldown_s(shroud_eq, shroud_sp, stats, shroud_sups)
+        if (shroud_eq is not None and shroud_sp is not None)
         else 9.0
     )
     shroud_more_dur = math.prod(se.more_duration for se in shroud_sups) if shroud_sups else 1.0
-    shroud_shade_dur_s = 999.0 if inf_shades else 6.0 * max(0.1, 1.0 + skill_dur_inc / 100.0) * shroud_more_dur
-    shroud_mana = cat.load_skill_spec("Shroud").row_at(shroud_eq.gem_lv).mana if shroud_eq is not None else 0.0
+    shroud_shade_dur_s = 999.0 if inf_shades else 6.0 * max(0.1, 1.0 + shade_total_dur_inc / 100.0) * shroud_more_dur
+    shroud_mana = (
+        shroud_sp.row_at(_effective_gem_lv(shroud_eq, shroud_sp, stats)).mana
+        if (shroud_eq is not None and shroud_sp is not None)
+        else 0.0
+    )
     shroud_has_conceal = any(sn == "Conceal" for sn in shroud_eq.supports) if shroud_eq is not None else False
     grim_dark_mult = (
         1.0 + (_ef("Grim Bargain", "darkness_consumed_inc", 22.0) + 0.25 * float(grim_eq.quality)) / 100.0
@@ -2166,14 +2199,16 @@ def _select_timeline_skills(
         else 1.0
     )
     grim_crit_q = float(grim_eq.quality) if grim_eq is not None else 0.0
-    ecl_base_drain_s = max(60.0, 558.0 - 6.0 * ecl_eq.gem_lv) / 60.0 if ecl_eq is not None else 7.3
+    ecl_sp = cat.load_skill_spec("Eclipse") if ecl_eq is not None else None
+    ecl_eff_lv = _effective_gem_lv(ecl_eq, ecl_sp, stats) if (ecl_eq is not None and ecl_sp is not None) else 0
+    ecl_base_drain_s = max(60.0, 558.0 - 6.0 * ecl_eff_lv) / 60.0 if ecl_eq is not None else 7.3
     ecl_retain_pct = round(1.25 * float(ecl_eq.quality)) if ecl_eq is not None else 0
     ecl_cast_s = (
         0.75 / max(0.25, 1.0 + (ts.get("skill_speed", 0.0) + gs.get("skill_speed", 0.0)) / 100.0)
         if ecl_eq is not None
         else 0.75
     )
-    ecl_mana = cat.load_skill_spec("Eclipse").row_at(ecl_eq.gem_lv).mana if ecl_eq is not None else 0.0
+    ecl_mana = ecl_sp.row_at(ecl_eff_lv).mana if (ecl_eq is not None and ecl_sp is not None) else 0.0
 
     has_ice_bite = any(se.ice_bite_extra_cold > 0.0 for se in p_sups)
     ice_bite_val = max((se.ice_bite_extra_cold for se in p_sups), default=0.0)
@@ -2210,7 +2245,7 @@ def _select_timeline_skills(
     )
     mana_ledger = sc.LeechSustainLedger(
         pool_max=max(0.0, stats.max_mana),
-        flat_regen_s=stats.mana_regen_s,
+        flat_regen_s=stats.mana_regen_s / max(1e-9, stats.mana_recovery_rate_mult),
         recovery_rate_mult=stats.mana_recovery_rate_mult,
         leech_pct=stats.mana_leech_pct / 100.0,
         leech_amount_mult=max(0.0, 1.0 + stats.inc_mana_leeched_pct / 100.0),
@@ -2242,6 +2277,7 @@ def _select_timeline_skills(
         flat_regen_s=stats.life_regen_flat_s + itb_red_lps,
         pct_regen_per_s=stats.life_regen_pct_s,
         regen_rate_mult=stats.life_regen_rate_mult,
+        recovery_rate_mult=stats.life_recovery_rate_mult,
         leech_pct=stats.life_leech_pct / 100.0,
         leech_amount_mult=max(0.0, 1.0 + stats.inc_life_leeched_pct / 100.0),
         monster_level=monster.level,
@@ -2253,6 +2289,7 @@ def _select_timeline_skills(
             flat_regen_s=stats.life_regen_flat_s + itb_red_lps,
             pct_regen_per_s=stats.life_regen_pct_s,
             regen_rate_mult=stats.life_regen_rate_mult,
+            recovery_rate_mult=stats.life_recovery_rate_mult,
             leech_pct=stats.life_leech_pct / 100.0,
             leech_amount_mult=max(0.0, 1.0 + stats.inc_life_leeched_pct / 100.0),
             monster_level=monster.level,
@@ -2275,11 +2312,12 @@ def _select_timeline_skills(
         if ic_eq is not None
         else 0.0
     )
-    ic_mana = cat.load_skill_spec("Infernal Cry").row_at(ic_eq.gem_lv).mana if ic_eq is not None else 0.0
+    ic_sp = cat.load_skill_spec("Infernal Cry") if ic_eq is not None else None
+    ic_mana = (
+        ic_sp.row_at(_effective_gem_lv(ic_eq, ic_sp, stats)).mana if (ic_eq is not None and ic_sp is not None) else 0.0
+    )
     ic_cd_s = (
-        _effective_skill_cooldown_s(ic_eq, cat.load_skill_spec("Infernal Cry"), stats, ic_sups)
-        if ic_eq is not None
-        else 8.0
+        _effective_skill_cooldown_s(ic_eq, ic_sp, stats, ic_sups) if (ic_eq is not None and ic_sp is not None) else 8.0
     )
     ic_raging_cry_rage = sum(se.rage_per_power for se in ic_sups)
     wb_eq = by_name.get("War Banner")
@@ -2455,7 +2493,8 @@ def _select_timeline_skills(
             "ambush_pending": False,
             "sa_combo_idx": 0,
             "cb_pool": 0.0,
-            "skill_dur_inc": skill_dur_inc,
+            "skill_dur_only_inc": skill_dur_only_inc,
+            "shade_dur_inc": shade_total_dur_inc,
             "inf_shades": inf_shades,
         }
     )
@@ -2610,8 +2649,8 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
         sp = cat.load_skill_spec("Sniper's Mark")
         sups_sm = [cat.get_support_effect(sn) for sn in sm.supports]
         sm_dur = 8.0 * (math.prod(se.more_duration for se in sups_sm) if sups_sm else 1.0)
-        sm_cd = max(6.0, _effective_skill_cooldown_s(sm, sp, stats, sups_sm))
-        _done(sp.cast_time_s or 0.50, sp.row_at(sm.gem_lv).mana)
+        sm_cd = max(0.50, _effective_skill_cooldown_s(sm, sp, stats, sups_sm))
+        _done(sp.cast_time_s or 0.50, sp.row_at(_effective_gem_lv(sm, sp, stats)).mana)
         s["smark_target_until"], s["smark_crit_acc"], s["next_smark_t"] = (
             s["t"] + sm_dur,
             0.0,
@@ -2638,18 +2677,19 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
             s["rage"] -= rf.rageforged_rage_cost * (1.0 - rf.rageforged_free_chance)
         sh = evaluate_skill_hit(stats, skw, monster, context=ctx, meginord_ready=meg_ok, rageforged_has_rage=rf_ok)
         s["total_direct_dmg"] += sh.total_post_mit
-        sk_cd = max(
-            15.0
-            / max(
-                0.1,
-                1.0
-                + sum(se.inc_cdr for se in sups)
-                + (stats.tree_stats.get("cdr_inc", 0.0) + stats.gear_stats.get("cdr", 0.0)) / 100.0,
-            ),
-            1.0,
-        )
+        sk_sp = cat.load_skill_spec("Skewer")
+        sk_raw_cd = _effective_skill_cooldown_s(skw, sk_sp, stats, sups)
+        if sk_raw_cd > 0.0:
+            sk_cd = max(1.0, sk_raw_cd)
+        else:
+            sk_cdr = (
+                stats.tree_stats.get("cdr_inc", 0.0)
+                + stats.gear_stats.get("cdr", 0.0)
+                + stats.gear_stats.get("cdr_inc", 0.0)
+            ) / 100.0 + sum(se.inc_cdr for se in sups)
+            sk_cd = max(1.0, 15.0 / max(0.1, 1.0 + sk_cdr))
         _done(max(0.20, sh.attack_time_s), sh.mana_cost, sh.life_cost, reset_ch=True)
-        s["weakness_rem"] = cat.load_skill_spec("Skewer").weakness_hp_pct * float(monster.base_life)
+        s["weakness_rem"] = sk_sp.weakness_hp_pct * float(monster.base_life)
         s["next_skewer_t"] = s["t"] + sk_cd
         return True
     if (
@@ -2792,7 +2832,7 @@ def _step_herald_effects(
     by, stats, monster, t, tr = s["by_name"], s["stats"], s["monster"], s["t"], s["tracker"]
     s["mob_bl"] = min(float(monster.base_life), s["mob_bl"] + b_dps * dt)
     if "Herald of Chayula" in by:
-        s["mob_decay"] += _extra_field(by, "Herald of Chayula", "decay_per_hit", 108.0) * n_hits
+        s["mob_decay"] += _extra_field(by, "Herald of Chayula", "decay_per_hit", 108.0, stats) * n_hits
     s["mob_hp"] -= single_target_dmg + b_dps * dt
     if s["hot_bolts"] > 0 and s["ht_hit"]:
         s["total_herald_dmg"] += s["ht_hit"].total_post_mit
@@ -2834,8 +2874,8 @@ def _step_herald_effects(
         rp_v = (
             0.5
             * (
-                _extra_field(by, "Herald of Blood", "phys_min", 107.0)
-                + _extra_field(by, "Herald of Blood", "phys_max", 160.0)
+                _extra_field(by, "Herald of Blood", "phys_min", 107.0, stats)
+                + _extra_field(by, "Herald of Blood", "phys_max", 160.0, stats)
             )
             * hi
             * hm
@@ -2861,7 +2901,7 @@ def _step_herald_effects(
             (
                 t,
                 t + 5.0,
-                0.20 * (_extra_field(by, "Herald of Ash", "overkill_pct", 49.0) / 100.0) * overkill * wither_dot,
+                0.20 * (_extra_field(by, "Herald of Ash", "overkill_pct", 49.0, stats) / 100.0) * overkill * wither_dot,
             )
         )
     s["mob_hp"], s["mob_bl"], s["mob_decay"] = s["pack_mob_hp"], 0.0, 0.0
@@ -3005,7 +3045,9 @@ def _build_skill_meta(
     eff_lv = _effective_gem_lv(eq_k, sp_k, stats)
     t_lv = max(0.0, min(1.0, (eff_lv - sp_k.min_level) / max(1.0, 20.0 - sp_k.min_level)))
     sa_rat: float | None = None
-    sa_shade_limit = 3 + stats.shade_limit_bonus + sum(se.extra_limit for se in sups_k)
+    sa_shade_limit = math.floor(
+        (3 + stats.shade_limit_bonus + sum(se.extra_limit for se in sups_k)) * math.prod(se.limit_mult for se in sups_k)
+    )
     more_dur_k = math.prod(se.more_duration for se in sups_k) if sups_k else 1.0
     sa_q_dur = float(eq_k.quality) if sp_k.shade_dash_ad_range is not None else 0.0
     sa_shade_dur = 999.0 if inf_shades else 6.0 * max(0.1, 1.0 + (sa_q_dur + skill_dur_inc) / 100.0) * more_dur_k
@@ -3108,7 +3150,7 @@ def simulate_timeline(
                 tree_maim,
                 rage_lin,
                 s["cannot_freeze_sup"],
-                s["skill_dur_inc"],
+                s["shade_dur_inc"],
                 s["inf_shades"],
             )
             meta_cache[id(eq_k)] = m
@@ -3156,7 +3198,7 @@ def simulate_timeline(
                     dq_w.append(s["next_wither_t"] + s["wp_dur"])
                     s["next_wither_t"] += s["wp_int"]
             if has_wither_away and not dq_w:
-                dq_w.append(t + 8.0 * (1.0 + s["skill_dur_inc"]))
+                dq_w.append(t + 8.0 * max(0.1, 1.0 + s["skill_dur_only_inc"] / 100.0))
         if has_cr and t >= s["next_cr_t"] - 1e-9:
             s["frenzy"], s["next_cr_t"] = max(0, s["frenzy"] - 1), s["next_cr_t"] + 10.0
         # Valako's Roar Charm / Defensive Styles (25284) periodic Frenzy Charge generation
@@ -3471,7 +3513,7 @@ def simulate_timeline(
                     s["wither_hit_acc"] -= 1.0
                     if len(dq_w) >= 10:
                         dq_w.popleft()
-                    dq_w.append(t + 4.0 * (1.0 + s["skill_dur_inc"]))
+                    dq_w.append(t + 4.0 * max(0.1, 1.0 + s["skill_dur_only_inc"] / 100.0))
         if (
             not a_spec.cannot_gain_frenzy_during_use
             and has_smark
@@ -3818,7 +3860,13 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
                 )
 
 
-def _estimate_pob2_total_ehp(dsum: sc.DefenseSummary, stats: ResolvedWeaponSetStats, *, is_campaign: bool) -> float:
+def _estimate_pob2_total_ehp(
+    dsum: sc.DefenseSummary,
+    stats: ResolvedWeaponSetStats,
+    *,
+    is_campaign: bool,
+    state: BuildState | None = None,
+) -> float:
     """Calibrated PoB2 v0.26.0 TotalEHP estimator matching ``CalcDefence.lua`` (full EV + 70% enemy crit bonus)."""
     base_d = 965.0 if not is_campaign else max(50.0, 12.0 * dsum.level)
     d_chaos = float(round(base_d / 2.5))
@@ -3874,7 +3922,10 @@ def _estimate_pob2_total_ehp(dsum: sc.DefenseSummary, stats: ResolvedWeaponSetSt
     bypass = _damage_bypasses_es_frac(stats)
     if bypass > 0.0:
         hits_to_die = min(hits_to_die, life_pool / max(1e-9, non_ch * bypass + ch_hit))
-    return float(hits_to_die * total_in / max(0.05, 1.0 - ev_c))
+    ehp = float(hits_to_die * total_in / max(0.05, 1.0 - ev_c))
+    if state is not None and _has_self_curse_support(state, stats.weapon_set):
+        ehp *= 1.0 / 1.10
+    return ehp
 
 
 @functools.lru_cache(maxsize=4096)
@@ -4015,7 +4066,11 @@ def _evaluate_fun_and_flashy(
                 if tok in fc.ALLOWED_AUTO_TRIGGER_SOURCES:
                     auto_tr.add(tok)
         if eq.name == "Shadow Assault":
-            sh_lim = 3 + ws2.shade_limit_bonus + sum(cat.get_support_effect(sn).extra_limit for sn in eq.supports)
+            sa_sups = [cat.get_support_effect(sn) for sn in eq.supports]
+            sh_lim = math.floor(
+                (3 + ws2.shade_limit_bonus + sum(se.extra_limit for se in sa_sups))
+                * math.prod(se.limit_mult for se in sa_sups)
+            )
             if sh_lim >= 6:
                 vis.add("shade_swarm_6plus")
                 other_fun.add("shade_swarm_6plus")
@@ -4208,6 +4263,7 @@ def evaluate_build_state(
             and f"Weapon{w}" not in state.items
             and f"Offhand{w}" not in state.items
             and state.asc_choices.get("ws1_mastery") == state.asc_choices.get(f"ws{w}_mastery")
+            and _has_self_curse_support(state, 1) == _has_self_curse_support(state, w)
             and all(
                 (1 in e.weapon_sets) == (w in e.weapon_sets)
                 for e in state.skills
@@ -4284,7 +4340,13 @@ def evaluate_build_state(
                 add_v(f"WS{wn}: dual-wielding two-handed weapons requires Giant's Blood ({KS_GIANTS_BLOOD})")
     _validate_tree_ascendancy_and_disconnected(state, violations)
 
-    all_n = set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes) | set(state.ws3_nodes)
+    all_n = (
+        set(state.shared_nodes)
+        | set(state.ws1_nodes)
+        | set(state.ws2_nodes)
+        | set(state.ws3_nodes)
+        | set(state.disconnected_nodes)
+    )
     if banned := scoring.find_banned_playfeel_keystones(all_n):
         add_v(f"Banned play-feel keystones allocated: {banned}")
 
@@ -4414,8 +4476,8 @@ def evaluate_build_state(
         add_v("Chaos Inoculation combined with damage bypassing Energy Shield (fatal 1-Life bypass)")
 
     pob_ehp_est = min(
-        _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=stg.is_campaign),
-        _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=stg.is_campaign),
+        _estimate_pob2_total_ehp(def_ws1, ws1, is_campaign=stg.is_campaign, state=state),
+        _estimate_pob2_total_ehp(def_ws2, ws2, is_campaign=stg.is_campaign, state=state),
     )
     res_deficit = 0.0
     if stg.require_ele_res_cap:

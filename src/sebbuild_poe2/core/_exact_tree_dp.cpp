@@ -34,7 +34,8 @@ int solve_single_on_children(
     int* out_count,
     double* out_best_val
 ) {
-    if (n <= 0 || budget <= 0 || budget > n || order == nullptr || weight == nullptr || out_nodes == nullptr ||
+    if (n <= 0 || budget <= 0 || budget > n || budget > static_cast<int>(std::numeric_limits<int16_t>::max()) ||
+        order == nullptr || weight == nullptr || out_nodes == nullptr ||
         out_count == nullptr || out_best_val == nullptr) {
         if (out_count != nullptr) *out_count = 0;
         if (out_best_val != nullptr) *out_best_val = kNegInf;
@@ -238,8 +239,16 @@ int solve_tree_knapsack_batch(
     int* out_counts,
     double* out_best_vals
 ) {
-    if (num_problems <= 0 || weights_flat == nullptr || out_nodes_flat == nullptr || out_counts == nullptr ||
+    if (num_problems <= 0 || budget <= 0 || budget > n ||
+        budget > static_cast<int>(std::numeric_limits<int16_t>::max()) ||
+        weights_flat == nullptr || out_nodes_flat == nullptr || out_counts == nullptr ||
         out_best_vals == nullptr) {
+        if (out_counts != nullptr && out_best_vals != nullptr && num_problems > 0) {
+            for (int p = 0; p < num_problems; ++p) {
+                out_counts[p] = 0;
+                out_best_vals[p] = kNegInf;
+            }
+        }
         return -1;
     }
     int root = -1;

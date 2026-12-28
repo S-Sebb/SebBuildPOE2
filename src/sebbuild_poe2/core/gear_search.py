@@ -245,6 +245,7 @@ def search_orthogonal_beam(
             break
         rounds += 1
         next_batch: list[dict[str, Any]] = []
+        queued_fps: set[tuple[tuple[str, Hashable], ...]] = set()
         for fp, seed_ev in seeds:
             expanded_fps.add(fp)
             base_st = seed_ev.state
@@ -256,7 +257,10 @@ def search_orthogonal_beam(
                         continue
                     nxt = _mutate(base_st, {slot: v})
                     if nxt is not None:
-                        next_batch.append(nxt)
+                        nxt_fp = canonical_state_key(nxt, fp_keys)
+                        if nxt_fp not in evaluated_by_fp and nxt_fp not in queued_fps:
+                            queued_fps.add(nxt_fp)
+                            next_batch.append(nxt)
             # Axis 2: Physically coupled 2-slot moves (e.g. Body+Belt, Amulet+SpiritPreset)
             # Use head+tail stratified ordering + expanding square-shell traversal so tail uniques
             # (e.g. Mageblood, Original Sin) are ALWAYS explored even when len(v1)*len(v2) > max_coupled_per_pair!
@@ -273,13 +277,18 @@ def search_orthogonal_beam(
                 emitted = 0
                 for i1, i2 in _iter_coupled_indices(len(cand1), len(cand2)):
                     nxt = _mutate(base_st, {s1: cand1[i1], s2: cand2[i2]})
-                    if nxt is not None:
-                        next_batch.append(nxt)
-                        emitted += 1
-                        if emitted >= config.max_coupled_per_pair:
-                            break
+                    if nxt is None:
+                        continue
+                    nxt_fp = canonical_state_key(nxt, fp_keys)
+                    if nxt_fp in evaluated_by_fp or nxt_fp in queued_fps:
+                        continue
+                    queued_fps.add(nxt_fp)
+                    next_batch.append(nxt)
+                    emitted += 1
+                    if emitted >= config.max_coupled_per_pair:
+                        break
         newly_evaled = _eval_new(next_batch)
-        if not newly_evaled:
+        if not newly_evaled and not _select_beam_seeds():
             converged = True
             break
 

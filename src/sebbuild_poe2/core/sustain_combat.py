@@ -1441,6 +1441,9 @@ def advance_mana_leech(
         expiry, rate = max(active, key=lambda x: x[1])
         until = min(expiry, end, flask_end if flask_end > now else end)
         total = rate + regen + (flask_rate if flask_end > now else 0.0)
+        if total <= 0.0:
+            now = until
+            continue
         duration = min(until - now, missing / total)
         gain += duration * rate
         missing -= duration * total
@@ -1562,7 +1565,7 @@ class LeechSustainLedger:
                 self.total_regen_effective += reg_s * t_fill
                 self.total_flask_effective += flk_s * t_fill
                 cur = pool_max
-                rem_after = seg - t_fill if t_fill > 1e-12 else 0.0
+                rem_after = seg - t_fill
                 if rem_after > 1e-12:
                     self.total_spent += drain_s * rem_after
                     if inflow_s > 1e-12:
@@ -1658,7 +1661,9 @@ class LeechSustainLedger:
                 cur = pool_max
                 if not vaal_pact:
                     leeches.clear()
-                t_p += t_fill if t_fill > 1e-12 else seg
+                # Advance by t_fill (even when t_fill <= 1e-12) so the remaining segment
+                # rem_after = seg - t_fill runs at cur = pool_max on the next iteration instead of jumping over it.
+                t_p += t_fill
                 continue
 
             # Case 2: Continuous drain exhausts pool (`cur -> 0`) mid-segment or while already at `0`!
@@ -2094,6 +2099,16 @@ def sim_glory_uptime(
     rem = max(0.0, fight_dur_s - (charge_t + cast_t))
     if rem <= 0.0:
         return GloryUptimeResult("war_banner", 0.0, period, charge_t, active_dur, 0.0, tot_glory_s)
+    if period <= 0.0:
+        return GloryUptimeResult(
+            mode="war_banner",
+            uptime=1.0 if active_dur > 0.0 else 0.0,
+            cycle_period_s=0.0,
+            charge_time_s=charge_t,
+            active_duration_s=active_dur,
+            expected_glory_retained=0.0,
+            effective_glory_per_s=tot_glory_s,
+        )
     n_full = int(rem // period)
     tail = rem - n_full * period
     active_time = n_full * active_dur + min(active_dur, tail)

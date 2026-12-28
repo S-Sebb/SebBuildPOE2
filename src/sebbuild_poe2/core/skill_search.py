@@ -78,6 +78,8 @@ def datamined_legal_supports(
             continue
         if meta.min_level is not None and int(meta.min_level) > int(char_lv):
             continue
+        if meta.req_level is not None and int(meta.req_level) > int(char_lv):
+            continue
         raw_cands.append(meta.name)
     # Include any candidate_pool entries whose canonical name uses an alias recognized by `gm.get_gem_meta`
     if pool_filter is not None:
@@ -95,6 +97,8 @@ def datamined_legal_supports(
             if not meta.is_lineage and meta.tier is not None and int(meta.tier) > int(max_support_tier):
                 continue
             if meta.min_level is not None and int(meta.min_level) > int(char_lv):
+                continue
+            if meta.req_level is not None and int(meta.req_level) > int(char_lv):
                 continue
             seen_names.add(nm)
             raw_cands.append(nm)
@@ -254,12 +258,12 @@ def prune_skill_bar_by_value(
     locked = {str(s) for s in locked_skills}
     cur = [str(s) for s in active_skills]
     while len(cur) > int(max_slots):
-        droppable = [s for s in cur if s not in locked]
-        if not droppable:
+        droppable_idxs = [i for i, s in enumerate(cur) if s not in locked]
+        if not droppable_idxs:
             raise ValueError(f"Cannot prune {len(cur)} skills to max_slots={max_slots}: all skills are locked!")
         best_next: tuple[float, list[str], dict[str, Any]] | None = None
-        for sk in droppable:
-            trial = [x for x in cur if x != sk]
+        for idx in droppable_idxs:
+            trial = [*cur[:idx], *cur[idx + 1 :]]
             ev = eval_skills_fn(trial)
             if ev is None:
                 continue

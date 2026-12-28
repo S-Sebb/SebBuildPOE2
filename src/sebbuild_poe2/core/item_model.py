@@ -1127,6 +1127,9 @@ def parse_mod_line(
     if m := re.fullmatch(r"([0-9.]+) Life Regeneration per second", s):
         glob["life_regen_flat"] = glob.get("life_regen_flat", 0.0) + float(m.group(1))
         return
+    if m := re.fullmatch(r"Regenerate (\d+(?:\.\d+)?)% of maximum Life per second", s, re.IGNORECASE):
+        glob["life_regen_pct"] = glob.get("life_regen_pct", 0.0) + float(m.group(1))
+        return
     if m := re.fullmatch(r"Leech(?:es)? ([0-9.]+)% of Physical(?: Attack)? Damage as Life", s):
         glob["phys_life_leech"] = glob.get("phys_life_leech", 0.0) + float(m.group(1))
         return
@@ -1135,9 +1138,6 @@ def parse_mod_line(
         return
     if m := re.fullmatch(r"([0-9.]+)% increased amount of Life Leeched", s):
         glob["inc_life_leeched"] = glob.get("inc_life_leeched", 0.0) + float(m.group(1))
-        return
-    if m := re.fullmatch(r"\+(\d+) to Maximum Rage", s):
-        glob["max_rage"] = glob.get("max_rage", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"Gain (\d+) Rage on Melee Hit", s):
         glob["rage_on_melee_hit"] = glob.get("rage_on_melee_hit", 0.0) + float(m.group(1))

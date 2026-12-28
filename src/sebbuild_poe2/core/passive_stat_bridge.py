@@ -48,7 +48,7 @@ CLASS_START_NODE: dict[str, str] = {
     "Monk": "44683",
     "Huntress": "50459",
     "Sorceress": "54447",
-    "Druid": "47175",
+    "Druid": "61525",
 }
 
 
@@ -427,6 +427,8 @@ COMMON_DOWNSIDE_RULES: dict[str, tuple[tuple[str, float], ...]] = {
     "reduced_area_of_effect": (("inc_aoe", -1.0),),
     "reduced_skill_effect_duration": (("skill_dur_inc", -1.0),),
     "reduced_spirit_reservation_efficiency_of_skills": (("spirit_res_eff", -1.0),),
+    "reduced_minion_res_eff": (("reduced_minion_res_eff", 1.0),),
+    "totem_spirit_reservation_cost": (("totem_spirit_reservation_cost", 1.0),),
     "reduced_attributes": (("pct_attr", -1.0),),
     "deflect_dr_penalty": (("deflect_prevent_pct", -1.0),),
     "slower_life_leech_pct": (("life_leech_speed_pct", -1.0),),
@@ -606,9 +608,10 @@ def aggregate_passive_node_deltas(
     st: dict[str, float] = dict(base_template)
     travel_nodes: list[str] = []
 
-    all_nids = [str(n) for n in alloc_nodes]
-    if anoint_node and str(anoint_node) not in all_nids and str(anoint_node) in nodes:
-        all_nids.append(str(anoint_node))
+    anoint_nid = str(anoint_node) if anoint_node else None
+    all_nids = list(dict.fromkeys(str(n) for n in alloc_nodes))
+    if anoint_nid and anoint_nid not in all_nids and anoint_nid in nodes:
+        all_nids.append(anoint_nid)
 
     nodes_get = nodes.get
     raw_get = raw_nodes.get
@@ -636,7 +639,7 @@ def aggregate_passive_node_deltas(
         for fk in flags:
             st[fk] = 1.0
 
-        if scale_small and is_small_kind and nid != anoint_node:
+        if scale_small and is_small_kind and nid != anoint_nid:
             for k, v in scaled:
                 st[k] = st.get(k, 0.0) + v * small_node_mult
         else:
