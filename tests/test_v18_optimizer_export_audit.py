@@ -340,7 +340,9 @@ def test_audit_special_affix_indices_slot_pairing_unsupported_base_and_lineage(m
     monkeypatch.setattr(cat, "get_support_effect", _raise_for_unmodeled)
     st_lin = copy.copy(st)
     st_lin.skills = (
-        sim.EquippedSkill("SkillA", ("Ahn's Citadel",), 10, 0, frozenset({1}), "boss", True),
+        sim.EquippedSkill(
+            "SkillA", ("Ahn's Citadel", "Vorana's Siege", "Concentrated Area"), 10, 0, frozenset({1}), "boss", True
+        ),
         sim.EquippedSkill("SkillB", ("Ahn's Citadel",), 10, 0, frozenset({2}), "clear", True),
     )
     lin_findings: list[audit.AuditFinding] = []

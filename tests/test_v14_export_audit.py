@@ -373,12 +373,22 @@ def test_audit_lineage_diacritic_min_tier_and_gem_family(monkeypatch: pytest.Mon
             )
         return orig_get(name)
 
+    # gem_family conflict scoped per-skill per Priority-1 datamine ("within one Skill"):
+    # two different skills do NOT conflict; same skill DOES conflict.
     monkeypatch.setattr(cat, "get_support_effect", _fake_get_support_effect)
-    skills_fam = (
+    skills_fam_diff = (
         sim.EquippedSkill(name="SkillA", role="boss", supports=("FakeBreachA",), weapon_sets=(2,)),
         sim.EquippedSkill(name="SkillB", role="clear", supports=("FakeBreachB",), weapon_sets=(1,)),
     )
-    st_fam = _mk_stub_sr({}, skills=skills_fam, stage=_mk_stage(name="Chase", tier="chase")).state
-    findings_fam: list[audit.AuditFinding] = []
-    audit._audit_lineage_supports(st_fam, "Chase", findings_fam, stage=st_fam.stage)
-    assert any(f.code == "LINEAGE_FAMILY_CONFLICT" and f.severity == "CRITICAL" for f in findings_fam)
+    st_fam_diff = _mk_stub_sr({}, skills=skills_fam_diff, stage=_mk_stage(name="Chase", tier="chase")).state
+    findings_fam_diff: list[audit.AuditFinding] = []
+    audit._audit_lineage_supports(st_fam_diff, "Chase", findings_fam_diff, stage=st_fam_diff.stage)
+    assert not any(f.code == "LINEAGE_FAMILY_CONFLICT" for f in findings_fam_diff)
+
+    skills_fam_same = (
+        sim.EquippedSkill(name="SkillA", role="boss", supports=("FakeBreachA", "FakeBreachB"), weapon_sets=(2,)),
+    )
+    st_fam_same = _mk_stub_sr({}, skills=skills_fam_same, stage=_mk_stage(name="Chase", tier="chase")).state
+    findings_fam_same: list[audit.AuditFinding] = []
+    audit._audit_lineage_supports(st_fam_same, "Chase", findings_fam_same, stage=st_fam_same.stage)
+    assert any(f.code == "LINEAGE_FAMILY_CONFLICT" and f.severity == "CRITICAL" for f in findings_fam_same)

@@ -140,7 +140,7 @@ def test_darkness_ingenuity_loreweave_mageblood_tier_gating() -> None:
         assert len(vs) == 1
         assert vs[0][0].computed_global["ingenuity_ring_eff_pct"] == expected
 
-    # Loreweave 78% Late / 80% Chase
+    # Loreweave 78% Late / 79% Chase (capped at chase roll position 0.8)
     assert ue.synthesize_unique_variants("Loreweave", "BodyArmour1", mid, {}) == []
     lw_late = ue.synthesize_unique_variants("Loreweave", "BodyArmour1", late, {"fire_res": 2.0, "max_life": 1.0})
     assert len(lw_late) == 1
@@ -149,7 +149,7 @@ def test_darkness_ingenuity_loreweave_mageblood_tier_gating() -> None:
 
     lw_chase = ue.synthesize_unique_variants("Loreweave", "BodyArmour1", chase, {"fire_res": 2.0, "max_life": 1.0})
     assert len(lw_chase) == 1
-    assert lw_chase[0][0].computed_global["loreweave_max_res"] == 80.0
+    assert lw_chase[0][0].computed_global["loreweave_max_res"] == 79.0
 
     # Mageblood Chase-only
     assert ue.synthesize_unique_variants("Mageblood", "Belt1", late, {"inc_ms": 5.0}) == []

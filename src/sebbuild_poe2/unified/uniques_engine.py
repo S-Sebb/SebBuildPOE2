@@ -9,6 +9,7 @@ Darkness Enthroned, Ingenuity, Loreweave, Mageblood, and Ventor's Gamble).
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import functools
 import itertools
@@ -165,6 +166,8 @@ _FLAGSHIP_COMBO_UNIQUES: frozenset[str] = frozenset(
         "Mageblood",
         "Original Sin",
         "Kalandra's Touch",
+        "Ventor's Gamble",
+        "Ming's Heart",
     }
 )
 
@@ -420,13 +423,18 @@ _DEFENCE_STAT_KEYS: frozenset[str] = frozenset(
 
 
 @functools.lru_cache(maxsize=1)
-def load_uniques_catalog() -> dict[str, dict[str, Any]]:
+def _load_uniques_catalog_cached() -> dict[str, dict[str, Any]]:
     """Load and cache all 501 equippable uniques from ``data/poe2db_1.0/uniques_1.0.json``."""
     raw = json.loads(_UNIQUES_JSON_PATH.read_text(encoding="utf-8"))
     uniques = raw.get("uniques", {})
     if not isinstance(uniques, dict):
         return {}
     return uniques
+
+
+def load_uniques_catalog() -> dict[str, dict[str, Any]]:
+    """Load and cache all 501 equippable uniques (returns a deep defensive copy)."""
+    return copy.deepcopy(_load_uniques_catalog_cached())
 
 
 @functools.lru_cache(maxsize=1)
@@ -596,7 +604,7 @@ def is_unique_modeled_and_safe(unique_name: str) -> bool:
       (using integer mid-roll rounding) or returns ``True`` from ``im.is_safe_non_combat_line``.
     - Returns ``False`` for all other classifications.
     """
-    entry = load_uniques_catalog().get(unique_name)
+    entry = _load_uniques_catalog_cached().get(unique_name)
     if entry is None:
         return False
     cls = str(entry.get("classification", "")).strip()
@@ -944,6 +952,24 @@ def _finalize_and_tag(
             safe_parsed.append(s_ln)
         else:
             deferred_extra.append(s_ln)
+    imp_eff_override: dict[str, float] | None = None
+    if implicit_override:
+        imp_loc: dict[str, float] = {}
+        imp_glob: dict[str, float] = {}
+        for imp_ln in implicit_override:
+            s_imp = str(imp_ln).strip()
+            if not s_imp:
+                continue
+            try:
+                im.parse_mod_line(s_imp, is_weapon, is_armour, imp_loc, imp_glob)
+            except ValueError:
+                continue
+        if imp_loc:
+            for lk, lv in imp_loc.items():
+                key = lk if lk.startswith("local_") else f"local_{lk}"
+                imp_glob[key] = imp_glob.get(key, 0.0) + float(lv)
+        if imp_glob:
+            imp_eff_override = imp_glob
     item = im.LiteralItem(
         slot=slot,
         rarity="Unique",
@@ -954,6 +980,7 @@ def _finalize_and_tag(
         unique_lines=safe_parsed,
         corrupted=corrupted,
         implicit_lines_override=implicit_override,
+        implicit_effects_override=imp_eff_override,
         notes=notes,
     )
     cat.finalize_unified_item(item, base_def=bdef, req_lv_override=req_lv)
@@ -1399,31 +1426,45 @@ def _synthesize_ingenuity(
     return [(item, price_div, meta)]
 
 
+# Priority-1 datamined Loreweave exotic modifier pool verified from
+# https://poe2db.tw/us/Loreweave (#LoreweaveModifiers, 97 entries).
+# Kept strictly to genuine entries from that pool that parse cleanly under PoE2 1.0 item_model;
+# deduplicated strictly by mod family during selection (never two from the same family).
+_LOREWEAVE_EXOTIC_POOL_LINES: tuple[tuple[str, str], ...] = (
+    ("+(10—20)% of Armour also applies to Chaos Damage", "Blackheart"),
+    ("+(0—30)% of Armour also applies to Chaos Damage", "Blackheart"),
+    ("You have Consecrated Ground around you while stationary", "Gifts from Above"),
+    ("Gain (10—15)% of Damage as Extra Chaos Damage", "Ming's Heart"),
+    ("Gain (0—25)% of Damage as Extra Chaos Damage", "Ming's Heart"),
+    ("(10—15)% increased Quantity of Gold Dropped by Slain Enemies", "Perandus Seal"),
+)
+
+
 @functools.lru_cache(maxsize=1)
-def _loreweave_mod_pool_cached() -> tuple[tuple[str, bool], ...]:
-    """Parse and cache the filtered Loreweave Unique Ring modifier pool once."""
-    catalog = load_uniques_catalog()
-    entry = catalog.get("Loreweave")
-    if entry is None:
-        return ()
+def _loreweave_mod_pool_cached() -> tuple[tuple[str, tuple[str, ...], bool], ...]:
+    """Parse and cache the Priority-1 datamined Loreweave exotic modifier pool keyed by mod family."""
     seen_mods: set[str] = set()
-    pool: list[tuple[str, bool]] = []
-    for raw_entry in entry.get("random_mod_pool", ()):
-        token = str(raw_entry).strip()
-        if not token:
+    pool: list[tuple[str, tuple[str, ...], bool]] = []
+    for raw_mod, _src_unique in _LOREWEAVE_EXOTIC_POOL_LINES:
+        s_mod = str(raw_mod).strip()
+        if not s_mod or s_mod in seen_mods or _is_cosmetic_line(s_mod):
             continue
-        ring = catalog.get(token)
-        candidate_lines = ring.get("explicit_lines", ()) if ring is not None else (token,)
-        for cand_line in candidate_lines:
-            s_mod = str(cand_line).strip()
-            if not s_mod or s_mod in seen_mods or _is_cosmetic_line(s_mod):
-                continue
-            if _LOREWEAVE_OFF_ARCHETYPE_RE.search(s_mod):
-                continue
-            if not _line_parses_cleanly(s_mod, False, True):
-                continue
-            seen_mods.add(s_mod)
-            pool.append((s_mod, _LOREWEAVE_WARCRY_RE.search(s_mod) is not None))
+        if _LOREWEAVE_OFF_ARCHETYPE_RE.search(s_mod):
+            continue
+        resolved_probe, _ = resolve_roll_ranges(s_mod, 0.8)
+        if not _line_parses_cleanly(resolved_probe, False, True):
+            continue
+        loc: dict[str, float] = {}
+        glob: dict[str, float] = {}
+        try:
+            im.parse_mod_line(resolved_probe, False, True, loc, glob)
+        except ValueError:
+            continue
+        fam_key = tuple(sorted({*loc.keys(), *glob.keys()}))
+        if not fam_key:
+            continue
+        seen_mods.add(s_mod)
+        pool.append((s_mod, fam_key, _LOREWEAVE_WARCRY_RE.search(s_mod) is not None))
     return tuple(pool)
 
 
@@ -1436,7 +1477,7 @@ def _synthesize_loreweave(
 ) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
     sensitivity = "high_combo_and_socket_dependent"
     cap = _roll_cap_for_stage(stage, sensitivity)
-    max_res = 80.0 if stage.tier == "chase" else 78.0
+    max_res = 75.0 + 5.0 * cap
     live_price = _resolve_base_unique_price("Loreweave", entry)
     price_div = max(live_price, 25.0 if stage.tier == "chase" else 5.0)
     if not _budget_ok(price_div, remaining_budget_div):
@@ -1449,22 +1490,38 @@ def _synthesize_loreweave(
         price_div=price_div,
         sensitivity=sensitivity,
         combo_synergy_count=syn_count,
-        roll_positions=(min(cap, (max_res - 75.0) / 5.0),),
+        roll_positions=((max_res - 75.0) / 5.0,),
     )
     if errs:
         return []
 
     has_warcry_weight = any("warcry" in k.lower() and float(v) > 0.0 for k, v in weights.items())
-    scored: list[tuple[float, str]] = []
-    for s_mod, is_warcry in _loreweave_mod_pool_cached():
+    pool = _loreweave_mod_pool_cached()
+    eligible_fams: set[tuple[str, ...]] = set()
+    scored: list[tuple[float, str, tuple[str, ...]]] = []
+    for s_mod, fam_key, is_warcry in pool:
         if is_warcry and not has_warcry_weight:
             continue
+        eligible_fams.add(fam_key)
         sc = _score_line(s_mod, False, True, weights, roll_pos=cap)
-        if sc <= 0.0:
+        scored.append((sc, s_mod, fam_key))
+
+    # Fail closed if fewer than 3 distinct mod families exist in the datamined exotic pool.
+    if len(eligible_fams) < 3:
+        return []
+
+    scored.sort(key=lambda t: (-t[0], t[1]))
+    chosen_raw: list[str] = []
+    used_fams: set[tuple[str, ...]] = set()
+    for _sc, s_mod, fam_key in scored:
+        if fam_key in used_fams:
             continue
-        scored.append((sc, s_mod))
-    scored.sort(key=lambda pair: (-pair[0], pair[1]))
-    chosen_raw = [m for _sc, m in scored[:3]]
+        used_fams.add(fam_key)
+        chosen_raw.append(s_mod)
+        if len(chosen_raw) >= 3:
+            break
+    if len(chosen_raw) < 3:
+        return []
     chosen_resolved = [resolve_roll_ranges(m, cap)[0] for m in chosen_raw]
 
     base_lines = [
@@ -1589,6 +1646,7 @@ def _synthesize_ventors_gamble(
         f"+{l_res}% to Lightning Resistance",
         f"{rarity}% increased Rarity of Items found",
     )
+    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_pos)[0] for ln in entry.get("implicit_lines", ()))
     item = _finalize_and_tag(
         name="Ventor's Gamble",
         slot=slot,
@@ -1598,6 +1656,7 @@ def _synthesize_ventors_gamble(
         price_div=price_div,
         variant_id=variant_id,
         quality=0,
+        implicit_override=imp_lines if imp_lines else None,
         notes=f"Ventor's Gamble ({variant_id})",
     )
     meta = _build_meta(
@@ -1620,7 +1679,7 @@ def _synthesize_static_unique_cached(
     ilvl_cap: int,
     is_campaign: bool,
 ) -> tuple[tuple[im.LiteralItem, float, dict[str, Any]], ...]:
-    entry = load_uniques_catalog().get(unique_name)
+    entry = _load_uniques_catalog_cached().get(unique_name)
     if entry is None:
         return ()
 
@@ -1703,6 +1762,8 @@ def _build_generic_variant(
     sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
     roll_cap = _roll_cap_for_stage(stage, sensitivity)
     price_div = _resolve_base_unique_price(unique_name, entry)
+    if price_div <= 0.0 and remaining_budget_div is not None:
+        return []
     if not _budget_ok(price_div, remaining_budget_div):
         return []
 
@@ -1786,6 +1847,9 @@ def _append_corrupted_variants(
         eff_budget = min(eff_budget, slot_cap)
 
     base_item, base_price, base_meta = base_triple
+    bdef = _get_or_make_base_def(entry)
+    req_lv = int(entry.get("req_lv", 1) or 1)
+    saved_unique_meta = {k: float(v) for k, v in base_item.computed_global.items() if k.startswith("_unique_")}
 
     seen_lines: set[str] = set()
     candidates: list[tuple[float, str]] = []
@@ -1814,25 +1878,21 @@ def _append_corrupted_variants(
         corrupt_price, _added_cost = econ.estimate_corrupted_item_cost_div(base_price, ic, (c_line,))
         if not _budget_ok(corrupt_price, eff_budget):
             continue
-        added += 1
         c_item = _clone_item(base_item)
         c_item.corrupted = True
         c_item.is_corrupted = True
         c_item.corrupted_implicit_lines = (c_line,)
+        try:
+            cat.finalize_unified_item(c_item, base_def=bdef, req_lv_override=req_lv)
+        except (ValueError, KeyError, RuntimeError, TypeError):
+            continue
+        for uk, uv in saved_unique_meta.items():
+            c_item.computed_global[uk] = uv
         c_item.computed_global["_unique_price_div"] = float(corrupt_price)
         c_item.computed_global["_unique_base_price_div"] = float(base_price)
         c_item.computed_global["_unique_price_includes_corrupt"] = 1.0
-        loc_c: dict[str, float] = {}
-        glob_c: dict[str, float] = {}
-        try:
-            im.parse_mod_line(c_line, is_weapon, is_armour, loc_c, glob_c)
-        except ValueError:
-            pass
-        for mk, mv in loc_c.items():
-            c_item.computed_local[mk] = c_item.computed_local.get(mk, 0.0) + float(mv)
-        for mk, mv in glob_c.items():
-            c_item.computed_global[mk] = c_item.computed_global.get(mk, 0.0) + float(mv)
         c_item.notes = f"{c_item.notes} [corrupted implicit: {c_line}]"
+        added += 1
         c_meta = dict(base_meta)
         c_meta["variant_id"] = f"{base_meta.get('variant_id', 'unique')}_corrupt{added}"
         c_meta["price_div"] = float(corrupt_price)
@@ -1856,7 +1916,7 @@ def synthesize_unique_variants(
     """Synthesize legal, tier-capped, budget-aware variants for ``unique_name`` in ``slot``."""
     if not is_unique_modeled_and_safe(unique_name):
         return []
-    entry = load_uniques_catalog().get(unique_name)
+    entry = _load_uniques_catalog_cached().get(unique_name)
     if entry is None:
         return []
 
@@ -1903,6 +1963,8 @@ def synthesize_unique_variants(
     )
     out: list[tuple[im.LiteralItem, float, dict]] = []
     for item, price_div, meta in cached:
+        if price_div <= 0.0 and remaining_budget_div is not None:
+            continue
         if _budget_ok(price_div, remaining_budget_div):
             out.append((_clone_item(item), price_div, dict(meta)))
     if unique_name in _FLAGSHIP_COMBO_UNIQUES:
@@ -1916,7 +1978,7 @@ def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
     index: dict[str, dict[str, Any]] = {}
     live_prices = _live_market_unique_prices()
     market = cat.load_unique_market_prices()
-    for name, entry in load_uniques_catalog().items():
+    for name, entry in _load_uniques_catalog_cached().items():
         if not is_unique_modeled_and_safe(name):
             continue
         item_class = str(entry.get("item_class", ""))
@@ -1958,16 +2020,29 @@ def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
     return index
 
 
-def _slot_matches(entry_slot: str, entry_class: str, target_slot: str, allowed_weapon_classes: set[str]) -> bool:
+def _slot_matches(
+    entry_slot: str,
+    entry_class: str,
+    target_slot: str,
+    allowed_weapon_classes: set[str],
+    mainhand_class: str | None = None,
+) -> bool:
     if target_slot in ("Ring1", "Ring2"):
         return entry_slot == "Ring1"
     if target_slot in ("Weapon1", "Weapon2"):
         if entry_slot != "Weapon1":
             return False
+        if target_slot == "Weapon2" and not allowed_weapon_classes and entry_class in _TWO_HAND_WEAPON_CLASSES:
+            return False
         if allowed_weapon_classes:
             return entry_class in allowed_weapon_classes
         return True
-    if target_slot in ("Offhand1", "Offhand2"):
+    if target_slot in ("Offhand1", "Offhand2", "Offhand3"):
+        if mainhand_class is not None:
+            if mainhand_class in _TWO_HAND_WEAPON_CLASSES and mainhand_class != "Bows":
+                return False
+            if mainhand_class == "Bows":
+                return entry_class == "Quivers"
         if entry_class in _TWO_HAND_WEAPON_CLASSES:
             return False
         if entry_slot == "Offhand1":
@@ -1994,6 +2069,7 @@ def prescreen_uniques_for_slot(
     *,
     constraint_shadows: Mapping[str, float] = {},
     allowed_weapon_classes: Sequence[str] = (),
+    mainhand_class: str | None = None,
     top_k: int = 12,
     remaining_budget_div: float | None = None,
 ) -> list[tuple[im.LiteralItem, float, dict]]:
@@ -2015,13 +2091,16 @@ def prescreen_uniques_for_slot(
     prim_names: list[tuple[float, str]] = []
     idx = _precomputed_unique_index()
     for name, info in idx.items():
-        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc):
+        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class):
             continue
         if info["req_lv"] > stage.char_lv:
             continue
         if stage.is_campaign and info["req_lv"] > stage.ilvl_cap:
             continue
         if info["min_tier_ord"] > stage.stage_num:
+            continue
+        # Fail closed on unpriced uniques whenever a finite budget cap is active.
+        if name not in _FLAGSHIP_COMBO_UNIQUES and eff_budget is not None and info["price_div"] <= 0.0:
             continue
         # For special combo uniques, let synthesize_unique_variants handle exact variant pricing
         if name not in _FLAGSHIP_COMBO_UNIQUES and not _budget_ok(info["price_div"], eff_budget):
@@ -2044,56 +2123,54 @@ def prescreen_uniques_for_slot(
     if not scored_names:
         return []
 
+    scored_names.sort(key=lambda t: (-t[0], t[4]))
     candidate_names: list[str] = []
     seen_names: set[str] = set()
 
     def _add_name(nm: str) -> None:
-        if nm not in seen_names:
+        if nm not in seen_names and len(candidate_names) < top_k:
             seen_names.add(nm)
             candidate_names.append(nm)
 
-    # 1. Flagship combo uniques whenever legal for this slot & stage
+    # 1. Flagship combo uniques whenever legal for this slot & stage (counted against top_k)
     for _tot, _prim, _rar, _def, nm in scored_names:
         if nm in _FLAGSHIP_COMBO_UNIQUES:
             _add_name(nm)
 
     # 2. Dedicated slots for top primitive-modeled uniques
-    if prim_names:
+    if prim_names and len(candidate_names) < top_k:
         prim_quota = max(2, top_k // 3)
         prim_names.sort(key=lambda t: (-t[0], t[1]))
         prim_added = 0
         for _tot, nm in prim_names:
-            if prim_added >= prim_quota:
+            if prim_added >= prim_quota or len(candidate_names) >= top_k:
                 break
             if nm not in seen_names:
                 _add_name(nm)
                 prim_added += 1
 
     # 3. Top rarity contributor when rarity shadow > 0
-    if float(constraint_shadows.get("item_rarity", 0.0)) > 0.0:
+    if float(constraint_shadows.get("item_rarity", 0.0)) > 0.0 and len(candidate_names) < top_k:
         best_rar = max(scored_names, key=lambda t: t[2])
         if best_rar[2] > 0.0:
             _add_name(best_rar[4])
 
     # 4. Top defensive contributor
-    best_def = max(scored_names, key=lambda t: t[3])
-    if best_def[3] > 0.0:
-        _add_name(best_def[4])
+    if len(candidate_names) < top_k:
+        best_def = max(scored_names, key=lambda t: t[3])
+        if best_def[3] > 0.0:
+            _add_name(best_def[4])
 
-    # 5. Fill by top overall score (plain stats + primitive relevance)
-    scored_names.sort(key=lambda t: (-t[0], t[4]))
+    # 5. Fill remaining slots by top overall score (plain stats + primitive relevance)
     for _tot, _prim, _rar, _def, nm in scored_names:
-        if len(candidate_names) >= max(top_k, len(seen_names)):
+        if len(candidate_names) >= top_k:
             break
         _add_name(nm)
 
-    # Synthesize actual variants for shortlisted candidates
-    results: list[tuple[im.LiteralItem, float, dict]] = []
-    seen_keys: set[tuple[str, str]] = set()
-    included_uniques: set[str] = set()
+    # Synthesize actual variants for shortlisted candidates, emitting round-robin so every unique's
+    # primary variant gets in before corrupted/secondary variants consume the variant budget.
+    per_unique_variants: list[list[tuple[im.LiteralItem, float, dict]]] = []
     for nm in candidate_names:
-        if len(included_uniques) >= top_k:
-            break
         variants = synthesize_unique_variants(
             nm,
             slot,
@@ -2102,16 +2179,25 @@ def prescreen_uniques_for_slot(
             constraint_shadows=constraint_shadows,
             remaining_budget_div=eff_budget,
         )
-        added_any = False
-        for item, price_div, meta in variants:
+        if variants:
+            per_unique_variants.append(variants)
+
+    max_total_variants = max(top_k, (top_k * 3) // 2)
+    results: list[tuple[im.LiteralItem, float, dict]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    max_rounds = max((len(vs) for vs in per_unique_variants), default=0)
+    for v_idx in range(max_rounds):
+        for vs in per_unique_variants:
+            if len(results) >= max_total_variants:
+                return results
+            if v_idx >= len(vs):
+                continue
+            item, price_div, meta = vs[v_idx]
             key = (item.name, str(meta.get("variant_id", "")))
             if key in seen_keys:
                 continue
             seen_keys.add(key)
             results.append((item, price_div, meta))
-            added_any = True
-        if added_any:
-            included_uniques.add(nm)
     return results
 
 
@@ -2123,6 +2209,7 @@ def all_legal_uniques_for_slot(
     *,
     constraint_shadows: Mapping[str, float] = {},
     allowed_weapon_classes: Sequence[str] = (),
+    mainhand_class: str | None = None,
     remaining_budget_div: float | None = None,
     max_variants_per_unique: int = 2,
 ) -> list[tuple[im.LiteralItem, float, dict]]:
@@ -2143,13 +2230,15 @@ def all_legal_uniques_for_slot(
     seen_keys: set[tuple[str, str]] = set()
     idx = _precomputed_unique_index()
     for name, info in idx.items():
-        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc):
+        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class):
             continue
         if info["req_lv"] > stage.char_lv:
             continue
         if stage.is_campaign and info["req_lv"] > stage.ilvl_cap:
             continue
         if info["min_tier_ord"] > stage.stage_num:
+            continue
+        if name not in _FLAGSHIP_COMBO_UNIQUES and eff_budget is not None and info["price_div"] <= 0.0:
             continue
         if name not in _FLAGSHIP_COMBO_UNIQUES and not _budget_ok(info["price_div"], eff_budget):
             continue

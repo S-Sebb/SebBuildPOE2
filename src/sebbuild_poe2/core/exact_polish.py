@@ -71,6 +71,8 @@ class StageOptimalityAudit:
     support_audit_complete: bool = True
     locked_node_count: int = 0
     discrete_audit_complete: bool = True
+    support_2swap_audit_complete: bool = True
+    ws3_node_count: int = 0
 
     @property
     def is_provably_local_optimum(self) -> bool:
@@ -111,9 +113,9 @@ def _state_cache_key(
 ) -> tuple[Any, ...]:
     """Deterministic hashable memoization key for a full build-evaluation state."""
     return (
-        tuple(str(n) for n in nodes),
-        tuple(str(n) for n in ws1),
-        tuple(str(n) for n in ws2),
+        tuple(sorted((str(n) for n in nodes), key=_nid_key)),
+        tuple(sorted((str(n) for n in ws1), key=_nid_key)),
+        tuple(sorted((str(n) for n in ws2), key=_nid_key)),
         _bars_key(bars),
         _disc_key(disc),
     )
@@ -224,43 +226,50 @@ def _enumerate_legal_shared_ws_1for1_swaps(
     root: str,
     tg: TreeGraph,
     *,
+    ws3_nodes: Iterable[str] = (),
     required_nodes: Iterable[str] = (),
     forbidden_nodes: Iterable[str] = (),
     max_sockets: int | None = None,
     min_sockets: int | None = None,
 ) -> list[tuple[str, str]]:
-    """Enumerate 100% of legal shared 1-for-1 swaps ``(drop_u, add_v)`` on a split WS1/WS2 tree.
+    """Enumerate 100% of legal shared 1-for-1 swaps ``(drop_u, add_v)`` on a split WS1/WS2(/WS3) tree.
 
     Enforces:
-      - ``shared``, ``ws1``, and ``ws2`` remain pairwise disjoint (and disjoint from ``root``).
-      - BOTH ``new_shared | ws1`` and ``new_shared | ws2`` stay connected to ``root`` (including
-        articulation-reconnecting bridge swaps across both weapon-set trees!).
-      - Both effective weapon-set trees satisfy ``unlockConstraint`` and attribute-node hygiene,
+      - ``shared``, ``ws1``, ``ws2`` (and ``ws3`` if present) remain pairwise disjoint (and disjoint from ``root``).
+      - ``new_shared | ws1``, ``new_shared | ws2`` (and ``new_shared | ws3`` when non-empty) stay connected
+        to ``root`` (including articulation-reconnecting bridge swaps across all weapon-set trees!).
+      - Every effective weapon-set tree satisfies ``unlockConstraint`` and attribute-node hygiene,
         and ``new_shared`` obeys ``min_sockets`` / ``max_sockets``.
     """
     root_s = str(root)
     w1_set = {str(x) for x in ws1_nodes} - {root_s}
     w2_set = {str(x) for x in ws2_nodes} - {root_s}
-    shared_set = ({str(x) for x in shared_nodes} - {root_s}) - w1_set - w2_set
+    w3_set = {str(x) for x in ws3_nodes} - {root_s}
+    shared_set = ({str(x) for x in shared_nodes} - {root_s}) - w1_set - w2_set - w3_set
     req_set = {str(x) for x in required_nodes} - {root_s}
     forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
 
     full1 = shared_set | w1_set | {root_s}
     full2 = shared_set | w2_set | {root_s}
-    occupied = shared_set | w1_set | w2_set | {root_s}
+    full3 = (shared_set | w3_set | {root_s}) if w3_set else None
+    occupied = shared_set | w1_set | w2_set | w3_set | {root_s}
     eff_nodes = tg.eff_nodes
     adj = tg.adj
     unlock_prereqs = getattr(tg, "unlock_prereqs", {})
     rev_unlock = _build_reverse_unlock_index(unlock_prereqs)
     base_eff1_ok = tg.satisfies_unlock_constraints(shared_set | w1_set)
     base_eff2_ok = tg.satisfies_unlock_constraints(shared_set | w2_set)
+    base_eff3_ok = tg.satisfies_unlock_constraints(shared_set | w3_set) if w3_set else True
 
     cur_socks = sum(1 for n in shared_set if eff_nodes.get(n, {}).get("isJewelSocket"))
 
     adj_full1 = {v for u in full1 for v in adj.get(u, ())}
     adj_full2 = {v for u in full2 for v in adj.get(u, ())}
+    adj_common = adj_full1 & adj_full2
+    if full3 is not None:
+        adj_common &= {v for u in full3 for v in adj.get(u, ())}
     frontier_all = sorted(
-        (v for v in (adj_full1 & adj_full2) if v not in occupied and v not in forb_set),
+        (v for v in adj_common if v not in occupied and v not in forb_set),
         key=_nid_key,
     )
     is_attr = {v: is_attribute_node(v, eff_nodes) for v in frontier_all}
@@ -271,6 +280,7 @@ def _enumerate_legal_shared_ws_1for1_swaps(
 
     ap1, base_c1 = _articulation_points(full1, adj)
     ap2, base_c2 = _articulation_points(full2, adj)
+    ap3, base_c3 = _articulation_points(full3, adj) if full3 is not None else (set(), 1)
 
     out: list[tuple[str, str]] = []
     for u in removable:
@@ -286,7 +296,12 @@ def _enumerate_legal_shared_ws_1for1_swaps(
             n_comps2 = 1
         else:
             comp2, n_comps2 = _label_connected_components(full2 - {u}, tg)
-        cand_frontier = frontier_all if (n_comps1 > 1 or n_comps2 > 1) else frontier_non_attr
+        if full3 is None or (base_c3 == 1 and u not in ap3):
+            comp3: dict[str, int] | None = None
+            n_comps3 = 1
+        else:
+            comp3, n_comps3 = _label_connected_components(full3 - {u}, tg)
+        cand_frontier = frontier_all if (n_comps1 > 1 or n_comps2 > 1 or n_comps3 > 1) else frontier_non_attr
         for v in cand_frontier:
             new_socks = cur_socks - u_sock + int(is_sock[v])
             if max_sockets is not None and new_socks > max_sockets:
@@ -308,6 +323,14 @@ def _enumerate_legal_shared_ws_1for1_swaps(
                 assert comp2 is not None
                 if len({comp2[nb] for nb in nbs if nb in comp2}) != n_comps2:
                     continue
+            if full3 is not None:
+                if n_comps3 == 1:
+                    if not any(nb != u and nb in full3 for nb in nbs):
+                        continue
+                else:
+                    assert comp3 is not None
+                    if len({comp3[nb] for nb in nbs if nb in comp3}) != n_comps3:
+                        continue
             new_shared = sh_minus_u | {v}
             eff1 = new_shared | w1_set
             eff2 = new_shared | w2_set
@@ -315,6 +338,10 @@ def _enumerate_legal_shared_ws_1for1_swaps(
                 continue
             if not _unlock_ok_after_swap(u, v, eff2, base_eff2_ok, unlock_prereqs, rev_unlock, tg):
                 continue
+            if full3 is not None:
+                eff3 = new_shared | w3_set
+                if not _unlock_ok_after_swap(u, v, eff3, base_eff3_ok, unlock_prereqs, rev_unlock, tg):
+                    continue
             tg_attr = getattr(tg, "attr_nodes", None)
             tg_imp = getattr(tg, "important_nodes", None)
             if not is_attribute_node_hygiene_clean(
@@ -323,6 +350,10 @@ def _enumerate_legal_shared_ws_1for1_swaps(
                 continue
             if not is_attribute_node_hygiene_clean(
                 eff2, adj, eff_nodes, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp
+            ):
+                continue
+            if full3 is not None and not is_attribute_node_hygiene_clean(
+                new_shared | w3_set, adj, eff_nodes, root=root_s, attr_nodes=tg_attr, important_nodes=tg_imp
             ):
                 continue
             out.append((u, v))
@@ -345,7 +376,7 @@ def _polish_shared_split_tree(
     max_sockets: int | None = None,
     min_sockets: int | None = None,
     max_rounds: int = 12,
-    max_branch_size: int = 4,
+    max_branch_size: int = 6,
     tol: float = 1e-7,
     deadline: float | None = None,
 ) -> tuple[list[str], float, dict[str, Any], int]:
@@ -691,6 +722,7 @@ def polish_stage_to_fixed_point(
     char_lv: int = 98,
     max_support_tier: int = 5,
     allow_lineage: bool = True,
+    tier: str | None = None,
     max_links_by_skill: Mapping[str, int] | None = None,
     min_links_by_skill: Mapping[str, int] | None = None,
     candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
@@ -763,46 +795,56 @@ def polish_stage_to_fixed_point(
             break
         cycles += 1
         start_score = score
+        cycle_complete = True
 
-        # 1. Exact 1-swap + 2-swap supports across ALL active skills
-        if bars and (deadline is None or time.perf_counter() < deadline):
-            _n_s, _w1_s, _w2_s, _d_s = list(nodes), list(ws1), list(ws2), dict(disc)
-            s_batch = None
-            if eval_batch_fn is not None:
+        # 1. Exact 1-swap + 2-swap + cross-skill Lineage transfer supports across ALL active skills
+        if bars:
+            if deadline is not None and time.perf_counter() >= deadline:
+                cycle_complete = False
+            else:
+                _n_s, _w1_s, _w2_s, _d_s = list(nodes), list(ws1), list(ws2), dict(disc)
+                s_batch = None
+                if eval_batch_fn is not None:
 
-                def _sup_batch(
-                    bar_list: list[dict[str, tuple[str, ...]]],
-                    _n: list[str] = _n_s,
-                    _w1: list[str] = _w1_s,
-                    _w2: list[str] = _w2_s,
-                    _d: dict[str, Any] = _d_s,
-                ) -> list[tuple[float, dict[str, Any]] | None]:
-                    return _eval_batch_cached([(_n, _w1, _w2, b, _d) for b in bar_list])
+                    def _sup_batch(
+                        bar_list: list[dict[str, tuple[str, ...]]],
+                        _n: list[str] = _n_s,
+                        _w1: list[str] = _w1_s,
+                        _w2: list[str] = _w2_s,
+                        _d: dict[str, Any] = _d_s,
+                    ) -> list[tuple[float, dict[str, Any]] | None]:
+                        return _eval_batch_cached([(_n, _w1, _w2, b, _d) for b in bar_list])
 
-                s_batch = _sup_batch
+                    s_batch = _sup_batch
 
-            sres = sks.optimize_all_skill_supports_fixed_point(
-                bars,
-                lambda b, _n=_n_s, _w1=_w1_s, _w2=_w2_s, _d=_d_s: _eval_cached(_n, _w1, _w2, b, _d),
-                eval_bars_batch_fn=s_batch,
-                char_lv=char_lv,
-                max_support_tier=max_support_tier,
-                allow_lineage=allow_lineage,
-                max_links_by_skill=max_links_by_skill,
-                min_links_by_skill=min_links_by_skill,
-                candidate_pools_by_skill=candidate_pools_by_skill,
-                forbidden_by_skill=forbidden_supports_by_skill,
-                enable_2swap=enable_2swap_supports,
-                tol=tol,
-            )
-            stats["support_evals"] += sres.total_evals
-            if sres.score > score + tol:
-                bars = sres.skill_bars
-                score = sres.score
-                meta = sres.meta
+                sres = sks.optimize_all_skill_supports_fixed_point(
+                    bars,
+                    lambda b, _n=_n_s, _w1=_w1_s, _w2=_w2_s, _d=_d_s: _eval_cached(_n, _w1, _w2, b, _d),
+                    eval_bars_batch_fn=s_batch,
+                    char_lv=char_lv,
+                    max_support_tier=max_support_tier,
+                    allow_lineage=allow_lineage,
+                    tier=tier,
+                    max_links_by_skill=max_links_by_skill,
+                    min_links_by_skill=min_links_by_skill,
+                    candidate_pools_by_skill=candidate_pools_by_skill,
+                    forbidden_by_skill=forbidden_supports_by_skill,
+                    enable_2swap=enable_2swap_supports,
+                    tol=tol,
+                    deadline=deadline,
+                )
+                stats["support_evals"] += sres.total_evals
+                if not sres.converged and deadline is not None and time.perf_counter() >= deadline:
+                    cycle_complete = False
+                if sres.score > score + tol:
+                    bars = sres.skill_bars
+                    score = sres.score
+                    meta = sres.meta
 
         # 2. Exhaustive 1-for-1 (incl. bridge swaps!) + branch swaps on base/shared tree (BOTH unsplit & split!)
-        if deadline is None or time.perf_counter() < deadline:
+        if deadline is not None and time.perf_counter() >= deadline:
+            cycle_complete = False
+        else:
             _w1_p, _w2_p, _b_p, _d_p = list(ws1), list(ws2), dict(bars), dict(disc)
             p_batch = None
             if eval_batch_fn is not None:
@@ -832,10 +874,14 @@ def polish_stage_to_fixed_point(
                     min_sockets=min_sockets,
                     exhaustive_uncapped=True,
                     enable_branch_swaps=True,
+                    max_branch_size=6,
+                    allow_attribute_frontier=True,
                     tol=tol,
                     deadline=deadline,
                 )
                 stats["passive_evals"] += int(p_st.get("evals", 0))
+                if p_st.get("converged", 0) == 0 and deadline is not None and time.perf_counter() >= deadline:
+                    cycle_complete = False
             else:
 
                 def _split_eval_batch(
@@ -861,66 +907,74 @@ def polish_stage_to_fixed_point(
                     forbidden_nodes=forbidden_nodes,
                     max_sockets=max_sockets,
                     min_sockets=min_sockets,
-                    max_branch_size=4,
+                    max_branch_size=6,
                     tol=tol,
                     deadline=deadline,
                 )
                 stats["passive_evals"] += split_evals
+                if deadline is not None and time.perf_counter() >= deadline:
+                    cycle_complete = False
             if p_sc > score + tol:
                 nodes = p_nodes
                 score = p_sc
                 meta = p_meta
 
         # 3. Optional Weapon Set I / II split polish
-        if enable_ws_split and (deadline is None or time.perf_counter() < deadline):
-            _b_w, _d_w = dict(bars), dict(disc)
-            w_batch = None
-            if eval_batch_fn is not None:
+        if enable_ws_split:
+            if deadline is not None and time.perf_counter() >= deadline:
+                cycle_complete = False
+            else:
+                _b_w, _d_w = dict(bars), dict(disc)
+                w_batch = None
+                if eval_batch_fn is not None:
 
-                def _ws_batch(
-                    triples: list[tuple[list[str], list[str], list[str]]],
-                    _b: dict[str, tuple[str, ...]] = _b_w,
-                    _d: dict[str, Any] = _d_w,
-                ) -> list[tuple[float, dict[str, Any]] | None]:
-                    return _eval_batch_cached([(sh, w1, w2, _b, _d) for sh, w1, w2 in triples])
+                    def _ws_batch(
+                        triples: list[tuple[list[str], list[str], list[str]]],
+                        _b: dict[str, tuple[str, ...]] = _b_w,
+                        _d: dict[str, Any] = _d_w,
+                    ) -> list[tuple[float, dict[str, Any]] | None]:
+                        return _eval_batch_cached([(sh, w1, w2, _b, _d) for sh, w1, w2 in triples])
 
-                w_batch = _ws_batch
+                    w_batch = _ws_batch
 
-            wres = ets.solve_ws_split_exact(
-                nodes,
-                tg,
-                root,
-                lambda sh, w1, w2, _b=_b_w, _d=_d_w: _eval_cached(sh, w1, w2, _b, _d),
-                initial_ws1=ws1,
-                initial_ws2=ws2,
-                eval_batch_fn=w_batch,
-                clear_node_weights=clear_node_weights or node_weights,
-                boss_node_weights=boss_node_weights or node_weights,
-                max_ws_points=max_ws_points,
-                required_nodes=required_nodes,
-                forbidden_nodes=forbidden_nodes,
-                deadline=deadline,
-                tol=tol,
-            )
-            stats["ws_evals"] += wres.evals
-            if wres.score > score + tol:
-                nodes = wres.shared_nodes
-                ws1 = wres.ws1_nodes
-                ws2 = wres.ws2_nodes
-                score = wres.score
-                meta = wres.meta
+                wres = ets.solve_ws_split_exact(
+                    nodes,
+                    tg,
+                    root,
+                    lambda sh, w1, w2, _b=_b_w, _d=_d_w: _eval_cached(sh, w1, w2, _b, _d),
+                    initial_ws1=ws1,
+                    initial_ws2=ws2,
+                    eval_batch_fn=w_batch,
+                    clear_node_weights=clear_node_weights or node_weights,
+                    boss_node_weights=boss_node_weights or node_weights,
+                    max_ws_points=max_ws_points,
+                    required_nodes=required_nodes,
+                    forbidden_nodes=forbidden_nodes,
+                    deadline=deadline,
+                    tol=tol,
+                )
+                stats["ws_evals"] += wres.evals
+                if not wres.converged and deadline is not None and time.perf_counter() >= deadline:
+                    cycle_complete = False
+                if wres.score > score + tol:
+                    nodes = wres.shared_nodes
+                    ws1 = wres.ws1_nodes
+                    ws2 = wres.ws2_nodes
+                    score = wres.score
+                    meta = wres.meta
 
         # 4. Discrete single-slot polish (anoints, runes, jewels, Spirit presets)
         for key, vals in disc_doms.items():
             if deadline is not None and time.perf_counter() >= deadline:
+                cycle_complete = False
                 break
             cur_v = disc.get(key)
             cands = [v for v in vals if v != cur_v]
             if not cands:
                 continue
-            n_k = tuple(str(n) for n in nodes)
-            w1_k = tuple(str(n) for n in ws1)
-            w2_k = tuple(str(n) for n in ws2)
+            n_k = tuple(sorted((str(n) for n in nodes), key=_nid_key))
+            w1_k = tuple(sorted((str(n) for n in ws1), key=_nid_key))
+            w2_k = tuple(sorted((str(n) for n in ws2), key=_nid_key))
             b_k = _bars_key(bars)
             key_s = str(key)
             if key_s in disc or any(str(k) == key_s for k in disc):
@@ -955,8 +1009,11 @@ def polish_stage_to_fixed_point(
                     score = float(ev[0])
                     meta = dict(ev[1])
 
+        if deadline is not None and time.perf_counter() >= deadline:
+            cycle_complete = False
         if score <= start_score + tol:
-            converged = True
+            if cycle_complete:
+                converged = True
             break
 
     return StagePolishResult(
@@ -980,24 +1037,26 @@ def _enumerate_legal_ws_branch_1for1_swaps(
     root: str,
     tg: TreeGraph,
     *,
+    extra_blocked: Iterable[str] = (),
     required_nodes: Iterable[str] = (),
     forbidden_nodes: Iterable[str] = (),
 ) -> list[tuple[str, str]]:
     """Enumerate 100% of legal 1-for-1 swaps ``(drop_u, add_v)`` within one weapon-set branch.
 
     Enforces PoE2 weapon-set rules: no keystones or jewel sockets in a weapon-set branch,
-    disjointness from ``shared_nodes | other_ws | {root}``, connectivity of ``shared | new_own_ws``
-    from ``root``, ``unlockConstraint`` satisfaction, and clean attribute-node hygiene.
+    disjointness from ``shared_nodes | other_ws | extra_blocked | {root}``, connectivity of
+    ``shared | new_own_ws`` from ``root``, ``unlockConstraint`` satisfaction, and clean attribute-node hygiene.
     """
     root_s = str(root)
     sh_set = {str(x) for x in shared_nodes} - {root_s}
     own_set = {str(x) for x in own_ws} - {root_s} - sh_set
     oth_set = {str(x) for x in other_ws} - {root_s} - sh_set - own_set
+    ext_set = {str(x) for x in extra_blocked} - {root_s}
     if not own_set:
         return []
     req_set = {str(x) for x in required_nodes} - {root_s}
     forb_set = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
-    blocked = sh_set | own_set | oth_set | forb_set | {root_s}
+    blocked = sh_set | own_set | oth_set | ext_set | forb_set | {root_s}
     eff_nodes = tg.eff_nodes
     adj = tg.adj
     unlock_prereqs = getattr(tg, "unlock_prereqs", {})
@@ -1169,6 +1228,7 @@ def audit_stage_optimality(
     *,
     ws1_nodes: Sequence[str] = (),
     ws2_nodes: Sequence[str] = (),
+    ws3_nodes: Sequence[str] | None = None,
     discrete_choices: Mapping[str, Any] | None = None,
     discrete_domains: Mapping[str, Sequence[Any]] | None = None,
     eval_batch_fn: Callable[
@@ -1183,6 +1243,7 @@ def audit_stage_optimality(
     char_lv: int = 98,
     max_support_tier: int = 5,
     allow_lineage: bool = True,
+    tier: str | None = None,
     candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
     forbidden_supports_by_skill: Mapping[str, Iterable[str]] | None = None,
     max_links_by_skill: Mapping[str, int] | None = None,
@@ -1193,10 +1254,11 @@ def audit_stage_optimality(
     deadline: float | None = None,
     eval_cache: dict[Any, Any] | None = None,
 ) -> StageOptimalityAudit:
-    """Independently verify 0 improving legal moves across passives (shared, bridge, WS1, WS2 & cross-set), 1+2-swap supports, and discrete slots."""
+    """Independently verify 0 improving legal moves across passives (shared, bridge, WS1, WS2, WS3 & cross-set), 1+2-swap supports, and discrete slots."""
     w1 = sorted({str(n) for n in ws1_nodes} - {str(root)}, key=_nid_key)
     w2 = sorted({str(n) for n in ws2_nodes} - {str(root)}, key=_nid_key)
-    ws_union = set(w1) | set(w2)
+    w3 = sorted({str(n) for n in (ws3_nodes or ())} - {str(root)}, key=_nid_key)
+    ws_union = set(w1) | set(w2) | set(w3)
     base_nodes = sorted(({str(n) for n in nodes} - {str(root)}) - ws_union, key=_nid_key)
     bars = {str(k): tuple(str(x) for x in v) for k, v in skill_bars.items()}
     disc = dict(discrete_choices or {})
@@ -1206,7 +1268,7 @@ def audit_stage_optimality(
 
     cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
 
-    locked_cnt = len(({str(x) for x in required_nodes} - {str(root)}) & (set(base_nodes) | set(w1) | set(w2)))
+    locked_cnt = len(({str(x) for x in required_nodes} - {str(root)}) & (set(base_nodes) | ws_union))
 
     def _incomplete_audit(base_score: float = 0.0) -> StageOptimalityAudit:
         return StageOptimalityAudit(
@@ -1220,6 +1282,8 @@ def audit_stage_optimality(
             support_audit_complete=False,
             discrete_audit_complete=False,
             locked_node_count=locked_cnt,
+            support_2swap_audit_complete=False,
+            ws3_node_count=len(w3),
         )
 
     base_key = _state_cache_key(base_nodes, w1, w2, bars, disc)
@@ -1275,7 +1339,7 @@ def audit_stage_optimality(
             return _run_chunk(range(len(keys))), False
 
         out_all: list[tuple[float, dict[str, Any]] | None] = []
-        chunk_sz = max(1024, min(len(keys) // 4, 8192)) if (eval_batch_fn is not None and len(keys) > 1) else 1
+        chunk_sz = max(1, min(256, max(1, len(keys) // 4))) if (eval_batch_fn is not None and len(keys) > 1) else 1
         for i in range(0, len(keys), chunk_sz):
             if time.perf_counter() >= deadline:
                 return out_all, True
@@ -1300,7 +1364,7 @@ def audit_stage_optimality(
         cur_set = set(base_nodes)
         w1_set = set(w1)
         w2_set = set(w2)
-        if not w1 and not w2:
+        if not w1 and not w2 and not w3:
             swaps_1 = ets.enumerate_all_legal_1for1_swaps(
                 base_nodes,
                 root,
@@ -1309,6 +1373,7 @@ def audit_stage_optimality(
                 forbidden_nodes=forbidden_nodes,
                 max_sockets=max_sockets,
                 min_sockets=min_sockets,
+                allow_attribute_frontier=True,
             )
             batch_p = [(_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc) for u, v in swaps_1]
             outs_p, hit_dl = _run_batch(batch_p)
@@ -1324,6 +1389,7 @@ def audit_stage_optimality(
                 w2,
                 root,
                 tg,
+                ws3_nodes=w3,
                 required_nodes=required_nodes,
                 forbidden_nodes=forbidden_nodes,
                 max_sockets=max_sockets,
@@ -1335,6 +1401,7 @@ def audit_stage_optimality(
                 w2,
                 root,
                 tg,
+                extra_blocked=w3,
                 required_nodes=required_nodes,
                 forbidden_nodes=forbidden_nodes,
             )
@@ -1344,6 +1411,7 @@ def audit_stage_optimality(
                 w1,
                 root,
                 tg,
+                extra_blocked=w3,
                 required_nodes=required_nodes,
                 forbidden_nodes=forbidden_nodes,
             )
@@ -1389,6 +1457,7 @@ def audit_stage_optimality(
     checked_s1 = 0
     checked_s2 = 0
     support_audit_complete = True
+    support_2swap_audit_complete = True
     imp_disc: list[tuple[str, Any, float]] = []
     checked_disc = 0
     discrete_audit_complete = True
@@ -1404,6 +1473,12 @@ def audit_stage_optimality(
     def _bar_state_key(sk_s: str, c: tuple[str, ...]) -> tuple[Any, ...]:
         b_idx = bk_idx_map[sk_s]
         return (base_n_k, base_w1_k, base_w2_k, (*base_bk[:b_idx], (sk_s, c), *base_bk[b_idx + 1 :]), base_dk)
+
+    def _pair_bar_state_key(sk_a: str, c_a: tuple[str, ...], sk_b: str, c_b: tuple[str, ...]) -> tuple[Any, ...]:
+        nb = list(base_bk)
+        nb[bk_idx_map[sk_a]] = (sk_a, c_a)
+        nb[bk_idx_map[sk_b]] = (sk_b, c_b)
+        return (base_n_k, base_w1_k, base_w2_k, tuple(nb), base_dk)
 
     def _disc_state_key(key: Any, v: Any) -> tuple[Any, ...]:
         key_s = str(key)
@@ -1430,6 +1505,96 @@ def audit_stage_optimality(
         if g not in _fam_cache:
             _fam_cache[g] = ss._support_families(g)
         return _fam_cache[g]
+
+    def _build_lineage_transfer_cands() -> list[tuple[str, tuple[str, ...], str, tuple[str, ...]]]:
+        """Build coordinated Limit-1 Lineage cross-skill transfer candidates ``(sk_src, src_bar, sk_dst, dst_bar)``."""
+        if not allow_lineage or len(bars) < 2:
+            return []
+        transfers: list[tuple[str, tuple[str, ...], str, tuple[str, ...]]] = []
+        seen_t: set[tuple[str, tuple[str, ...], str, tuple[str, ...]]] = set()
+        for sk_src, src_sups in bars.items():
+            src_lin_idxs = [(i, g) for i, g in enumerate(src_sups) if _get_lin(g) is not None]
+            if not src_lin_idxs:
+                continue
+            src_other = [sups for osk, sups in bars.items() if osk != sk_src]
+            src_set = set(src_sups)
+            for idx_src, lin_gem in src_lin_idxs:
+                src_without = (*src_sups[:idx_src], *src_sups[idx_src + 1 :])
+                src_pool = sks.datamined_legal_supports(
+                    sk_src,
+                    char_lv=char_lv,
+                    max_support_tier=max_support_tier,
+                    allow_lineage=allow_lineage,
+                    tier=tier,
+                    candidate_pool=pools_map.get(sk_src),
+                    other_skills_supports=[*src_other, (lin_gem,)],
+                    forbidden_supports=forb_map.get(sk_src, ()),
+                )
+                used_lin_src = frozenset(
+                    lk for osk_s in (*src_other, (lin_gem,)) for s in osk_s if (lk := _get_lin(s)) is not None
+                )
+                src_cands: list[tuple[str, ...]] = []
+                seen_src: set[frozenset[str]] = set()
+                if ss._is_combo_legal(sk_src, src_without, used_lineage_elsewhere=used_lin_src):
+                    seen_src.add(frozenset(src_without))
+                    src_cands.append(src_without)
+                for rep_g in src_pool:
+                    if rep_g in src_set or _get_lin(rep_g) is not None:
+                        continue
+                    cand_s = (*src_sups[:idx_src], rep_g, *src_sups[idx_src + 1 :])
+                    fs_s = frozenset(cand_s)
+                    if fs_s not in seen_src and ss._is_combo_legal(sk_src, cand_s, used_lineage_elsewhere=used_lin_src):
+                        seen_src.add(fs_s)
+                        src_cands.append(cand_s)
+                        if len(src_cands) >= 8:
+                            break
+                if not src_cands:
+                    continue
+                for sk_dst, dst_sups in bars.items():
+                    if sk_dst == sk_src or lin_gem in dst_sups:
+                        continue
+                    other_dst = [src_without if osk == sk_src else sups for osk, sups in bars.items() if osk != sk_dst]
+                    dst_pool = sks.datamined_legal_supports(
+                        sk_dst,
+                        char_lv=char_lv,
+                        max_support_tier=max_support_tier,
+                        allow_lineage=allow_lineage,
+                        tier=tier,
+                        candidate_pool=pools_map.get(sk_dst),
+                        other_skills_supports=other_dst,
+                        forbidden_supports=forb_map.get(sk_dst, ()),
+                    )
+                    if lin_gem not in dst_pool:
+                        continue
+                    used_lin_dst = frozenset(
+                        lk for osk_s in other_dst for s in osk_s if (lk := _get_lin(s)) is not None
+                    )
+                    max_sups_dst = max_links_map.get(sk_dst, max(len(dst_sups), 5))
+                    dst_cands: list[tuple[str, ...]] = []
+                    seen_dst: set[frozenset[str]] = set()
+                    if len(dst_sups) < max_sups_dst:
+                        c_add = (*dst_sups, lin_gem)
+                        fs_d = frozenset(c_add)
+                        if fs_d not in seen_dst and ss._is_combo_legal(
+                            sk_dst, c_add, used_lineage_elsewhere=used_lin_dst
+                        ):
+                            seen_dst.add(fs_d)
+                            dst_cands.append(c_add)
+                    for j_d in range(len(dst_sups)):
+                        c_rep = (*dst_sups[:j_d], lin_gem, *dst_sups[j_d + 1 :])
+                        fs_d = frozenset(c_rep)
+                        if fs_d not in seen_dst and ss._is_combo_legal(
+                            sk_dst, c_rep, used_lineage_elsewhere=used_lin_dst
+                        ):
+                            seen_dst.add(fs_d)
+                            dst_cands.append(c_rep)
+                    for sc in src_cands:
+                        for dc in dst_cands:
+                            tk = (sk_src, sc, sk_dst, dc)
+                            if tk not in seen_t:
+                                seen_t.add(tk)
+                                transfers.append(tk)
+        return transfers
 
     def _build_skill_2swap_cands(
         sk: str,
@@ -1480,14 +1645,15 @@ def audit_stage_optimality(
 
     pool_independent = top_m_2swap is None and eval_batch_fn is not None
     if pool_independent:
-        # Pool all independent uncached states across skills (1-swap + 2-swap) and discrete slots into one batch.
+        # Pool all independent uncached states across skills (1-swap + 2-swap + Lineage transfers) and discrete slots into one batch.
         pooled_keys: list[Any] = []
-        pooled_specs: list[tuple[str, Any, Any]] = []  # ("s1"|"s2"|"d", sk_or_key, cand_tuple_or_val)
+        pooled_specs: list[tuple[str, Any, Any]] = []  # ("s1"|"s2"|"lt"|"d", target_k, val)
         for sk, cur_sups in bars.items():
             if deadline is not None and time.perf_counter() >= deadline:
                 support_audit_complete = False
+                support_2swap_audit_complete = False
                 break
-            max_sups_sk = max_links_map.get(sk, len(cur_sups))
+            max_sups_sk = max_links_map.get(sk, max(len(cur_sups), 5))
             if not cur_sups and max_sups_sk <= 0:
                 continue
             other_sups = [sups for osk, sups in bars.items() if osk != sk]
@@ -1496,6 +1662,7 @@ def audit_stage_optimality(
                 char_lv=char_lv,
                 max_support_tier=max_support_tier,
                 allow_lineage=allow_lineage,
+                tier=tier,
                 candidate_pool=pools_map.get(sk),
                 other_skills_supports=other_sups,
                 forbidden_supports=forb_map.get(sk, ()),
@@ -1534,14 +1701,22 @@ def audit_stage_optimality(
                 pooled_specs.append(("s1", sk, c))
 
             all_2swap_pool = list(dict.fromkeys(g for g in pool_sk if g not in cur_set_s))
-            if audit_2swap_supports and len(cur_sups) >= 2 and len(all_2swap_pool) >= 2:
-                if deadline is not None and time.perf_counter() >= deadline:
+            if len(cur_sups) >= 2 and len(all_2swap_pool) >= 2:
+                if not audit_2swap_supports:
+                    support_2swap_audit_complete = False
+                elif deadline is not None and time.perf_counter() >= deadline:
                     support_audit_complete = False
-                    continue
-                s2_cands = _build_skill_2swap_cands(sk, cur_sups, all_2swap_pool, seen_s, used_lin)
-                for c in s2_cands:
-                    pooled_keys.append(_bar_state_key(sk, c))
-                    pooled_specs.append(("s2", sk, c))
+                    support_2swap_audit_complete = False
+                else:
+                    s2_cands = _build_skill_2swap_cands(sk, cur_sups, all_2swap_pool, seen_s, used_lin)
+                    for c in s2_cands:
+                        pooled_keys.append(_bar_state_key(sk, c))
+                        pooled_specs.append(("s2", sk, c))
+
+        if support_audit_complete and (deadline is None or time.perf_counter() < deadline):
+            for sk_src, sc, sk_dst, dc in _build_lineage_transfer_cands():
+                pooled_keys.append(_pair_bar_state_key(sk_src, sc, sk_dst, dc))
+                pooled_specs.append(("lt", (sk_src, sk_dst), (sc, dc)))
 
         for key, vals in (discrete_domains or {}).items():
             if deadline is not None and time.perf_counter() >= deadline:
@@ -1559,12 +1734,18 @@ def audit_stage_optimality(
             kind, target_k, val = pooled_specs[idx]
             if kind == "d":
                 return (base_nodes, w1, w2, bars, {**disc, target_k: val})
+            if kind == "lt":
+                s_from, s_to = target_k
+                s_bar, d_bar = val
+                return (base_nodes, w1, w2, {**bars, s_from: s_bar, s_to: d_bar}, disc)
             return (base_nodes, w1, w2, {**bars, target_k: val}, disc)
 
         pooled_outs, hit_pooled = _run_batch_keyed(pooled_keys, _make_pooled_item)
         if hit_pooled:
-            if any(sp[0] in ("s1", "s2") for sp in pooled_specs[len(pooled_outs) :]):
+            if any(sp[0] in ("s1", "s2", "lt") for sp in pooled_specs[len(pooled_outs) :]):
                 support_audit_complete = False
+            if any(sp[0] == "s2" for sp in pooled_specs[len(pooled_outs) :]):
+                support_2swap_audit_complete = False
             if any(sp[0] == "d" for sp in pooled_specs[len(pooled_outs) :]):
                 discrete_audit_complete = False
         for (kind, target_k, val), ev in zip(pooled_specs[: len(pooled_outs)], pooled_outs, strict=True):
@@ -1576,6 +1757,12 @@ def audit_stage_optimality(
                 checked_s2 += 1
                 if ev is not None and float(ev[0]) > base_sc + tol:
                     imp_sup.append((target_k, val, float(ev[0]) - base_sc))
+            elif kind == "lt":
+                checked_s2 += 1
+                if ev is not None and float(ev[0]) > base_sc + tol:
+                    s_from, s_to = target_k
+                    _, d_bar = val
+                    imp_sup.append((f"{s_from}->{s_to}", d_bar, float(ev[0]) - base_sc))
             else:
                 checked_disc += 1
                 if ev is not None and float(ev[0]) > base_sc + tol:
@@ -1584,8 +1771,9 @@ def audit_stage_optimality(
         for sk, cur_sups in bars.items():
             if deadline is not None and time.perf_counter() >= deadline:
                 support_audit_complete = False
+                support_2swap_audit_complete = False
                 break
-            max_sups_sk = max_links_map.get(sk, len(cur_sups))
+            max_sups_sk = max_links_map.get(sk, max(len(cur_sups), 5))
             if not cur_sups and max_sups_sk <= 0:
                 continue
             other_sups = [sups for osk, sups in bars.items() if osk != sk]
@@ -1594,6 +1782,7 @@ def audit_stage_optimality(
                 char_lv=char_lv,
                 max_support_tier=max_support_tier,
                 allow_lineage=allow_lineage,
+                tier=tier,
                 candidate_pool=pools_map.get(sk),
                 other_skills_supports=other_sups,
                 forbidden_supports=forb_map.get(sk, ()),
@@ -1652,31 +1841,58 @@ def audit_stage_optimality(
                         cand_best_sc[g_add] = sc_v
 
             all_2swap_pool = list(dict.fromkeys(g for g in pool_sk if g not in cur_set_s))
-            if audit_2swap_supports and len(cur_sups) >= 2 and len(all_2swap_pool) >= 2:
-                if deadline is not None and time.perf_counter() >= deadline:
+            if len(cur_sups) >= 2 and len(all_2swap_pool) >= 2:
+                if not audit_2swap_supports:
+                    support_2swap_audit_complete = False
+                elif deadline is not None and time.perf_counter() >= deadline:
                     support_audit_complete = False
+                    support_2swap_audit_complete = False
                     continue
-                scored_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: (-kv[1], kv[0]))]
-                scored_set = set(scored_cands)
-                unscored_cands = [g for g in all_2swap_pool if g not in scored_set]
-                ranked_cands = [*scored_cands, *unscored_cands]
-                if top_m_2swap is not None and len(ranked_cands) > int(top_m_2swap):
-                    support_audit_complete = False
-                    top_m = ranked_cands[: int(top_m_2swap)]
                 else:
-                    top_m = ranked_cands
-                s2_cands = _build_skill_2swap_cands(sk, cur_sups, top_m, seen_s, used_lin)
-                s2_keys = [_bar_state_key(sk, c) for c in s2_cands]
-                s2_outs, hit_s2 = _run_batch_keyed(
-                    s2_keys,
-                    lambda idx, _sk=sk, _c=s2_cands: (base_nodes, w1, w2, {**bars, _sk: _c[idx]}, disc),
+                    scored_cands = [g for g, _ in sorted(cand_best_sc.items(), key=lambda kv: (-kv[1], kv[0]))]
+                    scored_set = set(scored_cands)
+                    unscored_cands = [g for g in all_2swap_pool if g not in scored_set]
+                    ranked_cands = [*scored_cands, *unscored_cands]
+                    if top_m_2swap is not None and len(ranked_cands) > int(top_m_2swap):
+                        support_audit_complete = False
+                        support_2swap_audit_complete = False
+                        top_m = ranked_cands[: int(top_m_2swap)]
+                    else:
+                        top_m = ranked_cands
+                    s2_cands = _build_skill_2swap_cands(sk, cur_sups, top_m, seen_s, used_lin)
+                    s2_keys = [_bar_state_key(sk, c) for c in s2_cands]
+                    s2_outs, hit_s2 = _run_batch_keyed(
+                        s2_keys,
+                        lambda idx, _sk=sk, _c=s2_cands: (base_nodes, w1, w2, {**bars, _sk: _c[idx]}, disc),
+                    )
+                    checked_s2 += len(s2_outs)
+                    if hit_s2:
+                        support_audit_complete = False
+                        support_2swap_audit_complete = False
+                    for c, ev in zip(s2_cands[: len(s2_outs)], s2_outs, strict=True):
+                        if ev is not None and float(ev[0]) > base_sc + tol:
+                            imp_sup.append((sk, c, float(ev[0]) - base_sc))
+
+        if support_audit_complete and (deadline is None or time.perf_counter() < deadline):
+            lt_cands = _build_lineage_transfer_cands()
+            if lt_cands:
+                lt_keys = [_pair_bar_state_key(sf, sc, st, dc) for sf, sc, st, dc in lt_cands]
+                lt_outs, hit_lt = _run_batch_keyed(
+                    lt_keys,
+                    lambda idx, _lt=lt_cands: (
+                        base_nodes,
+                        w1,
+                        w2,
+                        {**bars, _lt[idx][0]: _lt[idx][1], _lt[idx][2]: _lt[idx][3]},
+                        disc,
+                    ),
                 )
-                checked_s2 += len(s2_outs)
-                if hit_s2:
+                checked_s2 += len(lt_outs)
+                if hit_lt:
                     support_audit_complete = False
-                for c, ev in zip(s2_cands[: len(s2_outs)], s2_outs, strict=True):
+                for (sf, _, st, dc), ev in zip(lt_cands[: len(lt_outs)], lt_outs, strict=True):
                     if ev is not None and float(ev[0]) > base_sc + tol:
-                        imp_sup.append((sk, c, float(ev[0]) - base_sc))
+                        imp_sup.append((f"{sf}->{st}", dc, float(ev[0]) - base_sc))
 
         for key, vals in (discrete_domains or {}).items():
             if deadline is not None and time.perf_counter() >= deadline:
@@ -1716,4 +1932,6 @@ def audit_stage_optimality(
         support_audit_complete=support_audit_complete,
         discrete_audit_complete=discrete_audit_complete,
         locked_node_count=locked_cnt,
+        support_2swap_audit_complete=support_2swap_audit_complete,
+        ws3_node_count=len(w3),
     )

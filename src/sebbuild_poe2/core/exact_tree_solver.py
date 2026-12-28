@@ -195,7 +195,14 @@ def solve_tree_knapsack_exact_py(
     Returns ``(selected_indices, total_weight)`` or ``None`` if infeasible.
     """
     n = len(order)
-    if n <= 0 or budget <= 0 or budget > n or len(parent_idx) != n or len(weight) != n:
+    if (
+        n <= 0
+        or budget <= 0
+        or budget > n
+        or len(parent_idx) != n
+        or len(weight) != n
+        or (req is not None and len(req) != n)
+    ):
         return None
     root = int(order[0])
     if root < 0 or root >= n or int(parent_idx[root]) != -1:
@@ -312,7 +319,14 @@ def solve_tree_knapsack_exact(
         return solve_tree_knapsack_exact_py(order, parent_idx, weight, budget, req=req)
 
     n = len(order)
-    if n <= 0 or budget <= 0 or budget > n or len(parent_idx) != n or len(weight) != n:
+    if (
+        n <= 0
+        or budget <= 0
+        or budget > n
+        or len(parent_idx) != n
+        or len(weight) != n
+        or (req is not None and len(req) != n)
+    ):
         return None
     c_order = (ctypes.c_int32 * n)(*(int(x) for x in order))
     c_par = (ctypes.c_int32 * n)(*(int(x) for x in parent_idx))
@@ -369,7 +383,7 @@ def solve_tree_knapsack_batch(
 
     n = len(order)
     k = len(weights_list)
-    if n <= 0 or budget <= 0 or budget > n or len(parent_idx) != n:
+    if n <= 0 or budget <= 0 or budget > n or len(parent_idx) != n or (req is not None and len(req) != n):
         return [None] * k
     c_order = (ctypes.c_int32 * n)(*(int(x) for x in order))
     c_par = (ctypes.c_int32 * n)(*(int(x) for x in parent_idx))
@@ -494,6 +508,135 @@ class IndexedTreeGraph:
         )
 
 
+def _enforce_unlock_prereq_ancestors(
+    adj_idx: Sequence[Sequence[int]],
+    root: int,
+    order: list[int],
+    parent: list[int],
+    unlock_prereqs_idx: Mapping[int, tuple[int, ...]],
+    *,
+    max_hops: int = 14,
+) -> tuple[list[int], list[int]]:
+    """Re-parent spanning-tree edges where graph-theoretically feasible so `unlock_prereqs` stay ancestors.
+
+    Whenever a node ``u`` has unlock prerequisites ``reqs`` in ``unlock_prereqs_idx``, attempts to route
+    non-leaf prerequisites as ancestors of ``u`` along simple paths avoiding each prerequisite's own
+    ancestors (preserving tree acyclicity by construction) and rebuilds topological ``order`` from ``root``.
+    """
+    if not unlock_prereqs_idx:
+        return order, parent
+    n = len(parent)
+    new_parent = list(parent)
+    changed = False
+
+    def _ancestors(node: int) -> set[int]:
+        anc: set[int] = set()
+        cur = new_parent[node]
+        steps = 0
+        while cur != -1 and steps < n:
+            if cur in anc:
+                break
+            anc.add(cur)
+            cur = new_parent[cur]
+            steps += 1
+        return anc
+
+    def _bfs_path_avoiding(src: int, dst: int, avoid: set[int]) -> list[int] | None:
+        if src == dst:
+            return [src]
+        if dst in avoid:
+            return None
+        prev: dict[int, int] = {src: -1}
+        q: deque[tuple[int, int]] = deque([(src, 0)])
+        while q:
+            x, d = q.popleft()
+            if d >= max_hops:
+                continue
+            for nb in adj_idx[x]:
+                if nb in avoid or nb in prev:
+                    continue
+                prev[nb] = x
+                if nb == dst:
+                    path = [dst]
+                    cur_p = x
+                    while cur_p != -1:
+                        path.append(cur_p)
+                        cur_p = prev[cur_p]
+                    path.reverse()
+                    return path
+                q.append((nb, d + 1))
+        return None
+
+    for u, reqs in sorted(unlock_prereqs_idx.items()):
+        if u == root or not reqs or -1 in reqs:
+            continue
+        req_set = set(reqs)
+        anc_u = _ancestors(u)
+        if req_set.issubset(anc_u):
+            continue
+        # Only non-leaf prerequisites (deg >= 2) can ever be an ancestor of another node in any spanning tree.
+        viable = [r for r in reqs if r != u and len(adj_idx[r]) >= 2]
+        if not viable:
+            continue
+        # Order viable prereqs: already ancestors of u first, then higher degree, then lower index
+        viable.sort(key=lambda r: (0 if r in anc_u else 1, -len(adj_idx[r]), r))
+        # Chain viable[0] -> ... -> viable[-1] -> ... -> u when acyclic paths exist
+        prev_r = viable[0]
+        for nxt_r in viable[1:]:
+            if prev_r in _ancestors(nxt_r):
+                prev_r = nxt_r
+                continue
+            avoid_r = _ancestors(prev_r) | {root, u}
+            path_r = _bfs_path_avoiding(prev_r, nxt_r, avoid_r)
+            if path_r is not None and len(path_r) >= 2:
+                for idx_p in range(1, len(path_r)):
+                    new_parent[path_r[idx_p]] = path_r[idx_p - 1]
+                changed = True
+                prev_r = nxt_r
+        # Route u beneath the deepest chained prereq (or best viable prereq covering most reqs)
+        best_tail = max(
+            viable,
+            key=lambda r: (len((_ancestors(r) | {r}) & req_set), 1 if r == prev_r else 0, -r),
+        )
+        if best_tail not in _ancestors(u):
+            avoid_u = _ancestors(best_tail) | {root}
+            path_u = _bfs_path_avoiding(best_tail, u, avoid_u)
+            if path_u is not None and len(path_u) >= 2:
+                for idx_p in range(1, len(path_u)):
+                    new_parent[path_u[idx_p]] = path_u[idx_p - 1]
+                changed = True
+
+    if not changed:
+        return order, parent
+
+    # Rebuild topological BFS order from root and verify valid n-node spanning tree
+    children: list[list[int]] = [[] for _ in range(n)]
+    for i in range(n):
+        p = new_parent[i]
+        if i == root:
+            if p != -1:
+                return order, parent
+        elif p < 0 or p >= n:
+            return order, parent
+        else:
+            children[p].append(i)
+    new_order: list[int] = [root]
+    seen = [False] * n
+    seen[root] = True
+    q_ord: deque[int] = deque([root])
+    while q_ord:
+        x = q_ord.popleft()
+        for ch in children[x]:
+            if seen[ch]:
+                return order, parent
+            seen[ch] = True
+            new_order.append(ch)
+            q_ord.append(ch)
+    if len(new_order) != n:
+        return order, parent
+    return new_order, new_parent
+
+
 def build_spanning_tree(
     graph: IndexedTreeGraph,
     mode: str = "bfs",
@@ -525,10 +668,14 @@ def build_spanning_tree(
                     parent[v] = u
                     order.append(v)
                     q.append(v)
-        return order, parent
+        return _enforce_unlock_prereq_ancestors(graph.adj_idx, root, order, parent, graph.unlock_prereqs_idx)
 
-    # Normalize positive node scores into [0, 1] for scale-free prize-weighted edge costs.
+    # Normalize positive node scores into [0, 1] for scale-free prize-weighted edge costs,
+    # assign jewel sockets a positive proxy prize (when not explicitly forbidden via negative score),
+    # and apply a mild penalty to negative-weight nodes so corridors avoid dead nodes.
     norm_pos = [0.0] * n
+    neg_pen = [0.0] * n
+    denom = 1.0
     if node_scores is not None:
         pos_vals = [float(s) for s in node_scores if s > 0.0]
         if pos_vals:
@@ -539,24 +686,33 @@ def build_spanning_tree(
                 sv = float(node_scores[i])
                 if sv > 0.0:
                     norm_pos[i] = min(1.0, sv / denom)
+                elif sv < 0.0:
+                    neg_pen[i] = min(0.30, 0.15 + 0.15 * min(1.0, abs(sv) / denom))
+        else:
+            for i in range(n):
+                if float(node_scores[i]) < 0.0:
+                    neg_pen[i] = 0.20
+    for i in range(n):
+        if graph.is_socket[i] and (node_scores is None or float(node_scores[i]) >= 0.0):
+            norm_pos[i] = max(norm_pos[i], 0.85)
 
     r = rng if rng is not None else random.Random(1337)
     node_cost = [1.0] * n
     if mode == "prize_mild":
         for i in range(n):
-            base = 1.15 if graph.is_attr[i] else 1.0
+            base = (1.15 if graph.is_attr[i] else 1.0) + neg_pen[i]
             node_cost[i] = max(0.18, base - 0.50 * norm_pos[i])
     elif mode == "prize_strong":
         for i in range(n):
-            base = 1.25 if graph.is_attr[i] else 1.0
+            base = (1.25 if graph.is_attr[i] else 1.0) + neg_pen[i]
             node_cost[i] = max(0.08, base - 0.80 * norm_pos[i])
     elif mode == "rand_mild":
         for i in range(n):
-            base = (1.10 if graph.is_attr[i] else 1.0) - 0.40 * norm_pos[i]
+            base = (1.10 if graph.is_attr[i] else 1.0) + neg_pen[i] - 0.40 * norm_pos[i]
             node_cost[i] = max(0.10, base * (0.65 + 0.70 * r.random()))
     elif mode == "rand_strong":
         for i in range(n):
-            base = 1.0 - 0.25 * norm_pos[i]
+            base = 1.0 + neg_pen[i] - 0.25 * norm_pos[i]
             node_cost[i] = max(0.08, base * (0.25 + 1.75 * r.random()))
     else:
         raise ValueError(f"Unknown spanning tree mode: {mode!r}")
@@ -581,7 +737,7 @@ def build_spanning_tree(
                 dist[v] = nd
                 parent[v] = u
                 heapq.heappush(pq, (nd, v))
-    return order, parent
+    return _enforce_unlock_prereq_ancestors(graph.adj_idx, root, order, parent, graph.unlock_prereqs_idx)
 
 
 def build_subgraph_spanning_tree(
@@ -614,16 +770,27 @@ def build_subgraph_spanning_tree(
 
     # Randomized Dijkstra weights over the cyclic union subgraph U
     sub_cost = [0.20 + 1.60 * r.random() for _ in range(m)]
+    denom = 1.0
+    has_pos = False
     if node_scores is not None:
         pos_vals = [float(node_scores[g]) for g in sub_to_global if node_scores[g] > 0.0]
         if pos_vals:
+            has_pos = True
             pos_vals.sort()
             denom = max(1e-9, pos_vals[min(len(pos_vals) - 1, int(0.9 * len(pos_vals)))])
-            for i, g in enumerate(sub_to_global):
-                sv = float(node_scores[g])
-                if sv > 0.0:
-                    sub_cost[i] = max(0.08, sub_cost[i] * (1.0 - 0.35 * min(1.0, sv / denom)))
+    for i, g in enumerate(sub_to_global):
+        sv = float(node_scores[g]) if node_scores is not None else 0.0
+        if graph.is_socket[g] and sv >= 0.0:
+            proxy = max(0.85, min(1.0, sv / denom) if has_pos and sv > 0.0 else 0.85)
+            sub_cost[i] = max(0.08, sub_cost[i] * (1.0 - 0.35 * proxy))
+        elif has_pos and sv > 0.0:
+            sub_cost[i] = max(0.08, sub_cost[i] * (1.0 - 0.35 * min(1.0, sv / denom)))
+        elif node_scores is not None and sv < 0.0:
+            sub_cost[i] = sub_cost[i] * 1.20
 
+    sub_adj: list[list[int]] = [
+        [global_to_sub[v_g] for v_g in graph.adj_idx[g] if v_g in global_to_sub] for g in sub_to_global
+    ]
     dist = [1e30] * m
     parent = [-1] * m
     settled = [False] * m
@@ -636,16 +803,23 @@ def build_subgraph_spanning_tree(
             continue
         settled[u_sub] = True
         order.append(u_sub)
-        u_g = sub_to_global[u_sub]
-        for v_g in graph.adj_idx[u_g]:
-            v_sub = global_to_sub.get(v_g)
-            if v_sub is None or settled[v_sub]:
+        for v_sub in sub_adj[u_sub]:
+            if settled[v_sub]:
                 continue
             nd = d + sub_cost[v_sub]
             if nd < dist[v_sub]:
                 dist[v_sub] = nd
                 parent[v_sub] = u_sub
                 heapq.heappush(pq, (nd, v_sub))
+    sub_unlock: dict[int, tuple[int, ...]] = {}
+    if graph.unlock_prereqs_idx:
+        for u_sub, u_g in enumerate(sub_to_global):
+            reqs_g = graph.unlock_prereqs_idx.get(u_g)
+            if reqs_g and -1 not in reqs_g:
+                reqs_s = tuple(global_to_sub[r_g] for r_g in reqs_g if r_g in global_to_sub)
+                if len(reqs_s) == len(reqs_g):
+                    sub_unlock[u_sub] = reqs_s
+    order, parent = _enforce_unlock_prereq_ancestors(sub_adj, root_sub, order, parent, sub_unlock)
     return sub_to_global, order, parent
 
 
@@ -674,13 +848,17 @@ def compute_smooth_stat_jacobian(
     """
     # Collect max single-node magnitude for EVERY stat key present on reachable nodes.
     max_mag: dict[str, float] = {}
+    has_neg_val: set[str] = set()
     nids_iter = reachable_nids if reachable_nids is not None else node_stats.keys()
     for nid in nids_iter:
         st = node_stats.get(nid)
         if not st:
             continue
         for k, v in st.items():
-            av = abs(float(v))
+            fv = float(v)
+            if fv < 0.0:
+                has_neg_val.add(k)
+            av = abs(fv)
             if av > max_mag.get(k, 0.0):
                 max_mag[k] = av
 
@@ -710,9 +888,23 @@ def compute_smooth_stat_jacobian(
         step = min(50.0, raw_mag) if raw_mag > 1e-9 else 1.0
         m_p = eval_stat_delta_fn({k: step})
         if m_p is None:
-            # Clean bounded negative sensitivity for stats that break legality (e.g., incompatible keystones).
+            # Never encode legality failure as a signed linear derivative (which would flip into a positive
+            # reward when a node carries a negative stat value `v < 0`!). Store a one-sided penalty instead.
             pen = -0.15 / step
-            cur_jac[k] = {"boss": pen, "clear": pen, "exp_clear": pen, "pool": pen, "ehp": pen, "mana": pen}
+            row_ill: dict[str, float] = {
+                "boss": 0.0,
+                "clear": 0.0,
+                "exp_clear": 0.0,
+                "pool": 0.0,
+                "ehp": 0.0,
+                "mana": 0.0,
+                "_illegal_pos_pen": pen,
+            }
+            if k in has_neg_val:
+                m_n = eval_stat_delta_fn({k: -step})
+                if m_n is None:
+                    row_ill["_illegal_neg_pen"] = pen
+            cur_jac[k] = row_ill
             continue
         missing_p = [rk for rk in req_keys if rk not in m_p]
         if missing_p:
@@ -745,10 +937,15 @@ def compute_smooth_stat_jacobian(
             if prev_row is None:
                 damped[k] = cur_row
             else:
-                damped[k] = {
+                d_row = {
                     dim: one_m * float(prev_row.get(dim, 0.0)) + ema_alpha * cur_row[dim]
                     for dim in ("boss", "clear", "exp_clear", "pool", "ehp", "mana")
                 }
+                if "_illegal_pos_pen" in cur_row:
+                    d_row["_illegal_pos_pen"] = cur_row["_illegal_pos_pen"]
+                if "_illegal_neg_pen" in cur_row:
+                    d_row["_illegal_neg_pen"] = cur_row["_illegal_neg_pen"]
+                damped[k] = d_row
         cur_jac = damped
 
     base_summary = {
@@ -785,7 +982,10 @@ def score_all_nodes_from_jacobian(
             weights[i] = 0.0
             continue
         if graph.is_socket[i]:
-            weights[i] = float(socket_value) if allow_sockets else -1e4
+            s_val = float(socket_value) if allow_sockets else -1e4
+            if allow_sockets and extra_node_bonus is not None and nid in extra_node_bonus:
+                s_val += float(extra_node_bonus[nid])
+            weights[i] = s_val
             continue
         st = node_stats.get(nid)
         val = 0.0
@@ -794,14 +994,20 @@ def score_all_nodes_from_jacobian(
                 jrow = jacobian.get(k)
                 if jrow is None:
                     continue
-                val += float(v) * (
-                    w_boss * jrow["boss"]
-                    + w_clear * jrow["clear"]
-                    + w_exp_clear * jrow.get("exp_clear", jrow["clear"])
-                    + w_pool * jrow["pool"]
-                    + w_ehp * jrow["ehp"]
-                    + w_mana * jrow["mana"]
-                )
+                fv = float(v)
+                if fv > 0.0 and "_illegal_pos_pen" in jrow:
+                    val += fv * float(jrow["_illegal_pos_pen"])
+                elif fv < 0.0 and "_illegal_neg_pen" in jrow:
+                    val += abs(fv) * float(jrow["_illegal_neg_pen"])
+                else:
+                    val += fv * (
+                        w_boss * jrow["boss"]
+                        + w_clear * jrow["clear"]
+                        + w_exp_clear * jrow.get("exp_clear", jrow["clear"])
+                        + w_pool * jrow["pool"]
+                        + w_ehp * jrow["ehp"]
+                        + w_mana * jrow["mana"]
+                    )
         if graph.is_attr[i]:
             # Attribute nodes only get extra incentive when `attr_bonus > 0`; otherwise small negative bias
             # keeps DP from attaching dead-end attribute leaves purely on noise.
@@ -1017,7 +1223,7 @@ def repair_tree_hygiene(
             break
         if dropped_one:
             continue
-        if len(alloc) - budget >= 2:
+        if len(alloc) - budget >= 1:
             pair_cands: list[tuple[float, tuple[int, str], tuple[int, str], str, str]] = []
             for leaf in alloc:
                 if leaf in req_set or leaf in attr_nodes:
@@ -1099,35 +1305,29 @@ def repair_tree_hygiene(
         if rem_pts >= 2:
             max_h = min(rem_pts, 4)
             dist_h, parent_h = tg.all_shortest_paths_from(full, max_hops=max_h, node_tie_bonus=dict(node_weights))
-            pos_targets = sorted(
-                (
-                    (
-                        -float(node_weights.get(tgt, 0.0)) / float(h),
-                        -float(node_weights.get(tgt, 0.0)),
-                        h,
-                        _nid_key(tgt),
-                        tgt,
-                    )
-                    for tgt, h in dist_h.items()
-                    if 2 <= h <= max_h
-                    and tgt not in forb_set
-                    and tgt not in attr_nodes
-                    and float(node_weights.get(tgt, 0.0)) > 0.0
-                )
-            )
-            for _, _, _, _, tgt in pos_targets[:48]:
+            # Rank 2..4-hop candidate paths by FULL path average weight (not destination weight alone).
+            path_cands: list[tuple[float, int, tuple[int, ...], list[str]]] = []
+            for tgt, h in dist_h.items():
+                if not (2 <= h <= max_h) or tgt in forb_set or tgt in attr_nodes:
+                    continue
                 path = tg.extract_new_nodes(parent_h, full, tgt)
                 if not path or len(path) > rem_pts or any(x in forb_set for x in path):
                     continue
+                avg_w = sum(float(node_weights.get(x, 0.0)) for x in path) / float(len(path))
+                if avg_w <= 0.0 and float(node_weights.get(tgt, 0.0)) <= 0.0:
+                    continue
+                p_key = tuple(_nid_key(x) for x in path)
+                path_cands.append((avg_w, len(path), p_key, path))
+            path_cands.sort(key=lambda row: (-row[0], row[1], row[2]))
+            for avg_w, _, p_key_nodes, path in path_cands[:96]:
                 add_socks = sum(1 for x in path if eff_nodes.get(x, {}).get("isJewelSocket"))
                 if max_sockets is not None and cur_socks + add_socks > max_sockets:
                     continue
-                avg_w = sum(float(node_weights.get(x, 0.0)) for x in path) / float(len(path))
                 if best_v is not None and avg_w <= best_v_w + 1e-12:
-                    continue
-                p_key = (len(path), tuple(_nid_key(x) for x in path))
+                    break
+                p_key = (len(path), p_key_nodes)
                 if best_path is not None and avg_w < best_path_avg - 1e-12:
-                    continue
+                    break
                 if (
                     best_path is not None
                     and abs(avg_w - best_path_avg) <= 1e-12
@@ -1229,7 +1429,7 @@ def _find_removable_small_branches(
     tg: TreeGraph,
     *,
     required_nodes: set[str],
-    max_size: int = 4,
+    max_size: int = 6,
     min_sockets: int | None = None,
     node_weights: Mapping[str, float] | None = None,
 ) -> list[tuple[str, ...]]:
@@ -1341,6 +1541,14 @@ def _find_removable_small_branches(
                     if key not in seen:
                         seen.add(key)
                         out.append(key)
+    nw_sort = node_weights or {}
+    out.sort(
+        key=lambda br: (
+            sum(float(nw_sort.get(x, 0.0)) for x in br) / float(len(br)),
+            -len(br),
+            br,
+        )
+    )
     return out
 
 
@@ -1351,10 +1559,10 @@ def _find_connected_frontier_additions(
     node_weights: Mapping[str, float],
     *,
     forbidden_nodes: set[str],
-    max_size: int = 4,
+    max_size: int = 6,
     max_per_size: int = 24,
 ) -> dict[int, list[tuple[str, ...]]]:
-    """Find top connected multi-node frontier paths of size ``2..max_size`` reaching notables/sockets/high-value nodes."""
+    """Find top connected multi-node frontier paths & greedy clusters of size ``2..max_size``."""
     full = alloc | {root}
     dist_h, parent = tg.all_shortest_paths_from(full, max_hops=max_size, node_tie_bonus=dict(node_weights))
     by_size: dict[int, list[tuple[float, tuple[str, ...]]]] = {k: [] for k in range(2, max_size + 1)}
@@ -1377,8 +1585,9 @@ def _find_connected_frontier_additions(
             tot_w += 1e-4  # tie-break preference for meaningful destinations
         by_size[h].append((tot_w, key))
 
-    # Also include 2-node pairs of independent positive 1-hop frontier nodes so 2-node branch drops
-    # like `(attr_parent + dead_leaf)` can swap directly into 2 positive frontier nodes!
+    # Also include 2-node pairs of independent positive 1-hop frontier nodes AND greedy highest-value
+    # connected k-node frontier additions (for k=2..max_size) so evicting a 5- or 6-node dead cluster
+    # can swap atomically into the best 5-6 connected frontier nodes (not only a single linear 5-hop spur!).
     if max_size >= 2:
         hop1_pos = sorted(
             (
@@ -1410,6 +1619,46 @@ def _find_connected_frontier_additions(
                 seen.add(key)
                 tot_w = float(node_weights.get(v1, 0.0)) + float(node_weights.get(v2, 0.0))
                 by_size[2].append((tot_w, key))
+
+        # Greedy multi-node connected frontier refills of size 2..max_size seeded from top 1-hop starts
+        # (and pure best-first from the full frontier) so multi-branch replacements of any size k are found.
+        if max_size >= 3 and top_h1:
+            seed_starts: list[list[str]] = [[]] + [[v] for v in top_h1[:6]]
+            for seed_init in seed_starts:
+                cur_add = set(seed_init)
+                cur_full = full | cur_add
+                fr: set[str] = {
+                    nb
+                    for u in cur_full
+                    for nb in tg.adj.get(u, ())
+                    if nb not in cur_full and nb not in forbidden_nodes and not is_attribute_node(nb, tg.eff_nodes)
+                }
+                while len(cur_add) < max_size and fr:
+                    best_nb = max(
+                        fr,
+                        key=lambda x: (
+                            float(node_weights.get(x, 0.0)),
+                            1 if tg.eff_nodes.get(x, {}).get("isNotable") else 0,
+                            -(int(x) if x.isdigit() else 10**9),
+                        ),
+                    )
+                    cur_add.add(best_nb)
+                    cur_full.add(best_nb)
+                    fr.discard(best_nb)
+                    for nb2 in tg.adj.get(best_nb, ()):
+                        if (
+                            nb2 not in cur_full
+                            and nb2 not in forbidden_nodes
+                            and not is_attribute_node(nb2, tg.eff_nodes)
+                        ):
+                            fr.add(nb2)
+                    k_now = len(cur_add)
+                    if k_now >= 2:
+                        key = tuple(sorted(cur_add, key=lambda s: int(s) if s.isdigit() else 10**9))
+                        if key not in seen:
+                            seen.add(key)
+                            tot_w = sum(float(node_weights.get(x, 0.0)) for x in cur_add)
+                            by_size[k_now].append((tot_w, key))
 
     out: dict[int, list[tuple[str, ...]]] = {}
     for k, rows in by_size.items():
@@ -1476,7 +1725,10 @@ def enumerate_all_legal_1for1_swaps(
     }
 
     out: list[tuple[str, str]] = []
-    # 1. Non-articulation drops x adjacent frontier nodes (fast O(1) hygiene path when deg_v == 1 & u_clean)
+    # 1. Non-articulation drops x adjacent frontier nodes (fast O(1) hygiene path when deg_v == 1 & u_clean).
+    #    Note: when `u` is NOT an articulation point, `full - {u}` is already connected, so an added
+    #    attribute node `v` can never be a clean bridge (always dead-end or redundant).
+    frontier_non_attr = [v for v in frontier if v not in attr_nodes]
     for u in removable_non_art:
         u_is_sock = bool(eff_nodes.get(u, {}).get("isJewelSocket"))
         rem_minus_u = cur_set - {u}
@@ -1484,7 +1736,7 @@ def enumerate_all_legal_1for1_swaps(
             rem_minus_u, adj, eff_nodes, root=root_s, attr_nodes=attr_nodes, important_nodes=imp_nodes
         )
         u_nbs_set = set(adj.get(u, ()))
-        for v in frontier:
+        for v in frontier_non_attr:
             v_is_sock = bool(eff_nodes.get(v, {}).get("isJewelSocket"))
             new_socks = cur_socks - int(u_is_sock) + int(v_is_sock)
             if max_sockets is not None and new_socks > max_sockets:
@@ -1570,8 +1822,9 @@ def exhaustive_local_polish(
     max_1for1_evals_per_round: int = 260,
     exhaustive_uncapped: bool = False,
     enable_branch_swaps: bool = True,
-    max_branch_size: int = 4,
+    max_branch_size: int = 6,
     max_branch_evals_per_round: int = 80,
+    allow_attribute_frontier: bool = False,
     tol: float = 1e-7,
     deadline: float | None = None,
 ) -> tuple[list[str], float, dict[str, Any], dict[str, int]]:
@@ -1643,6 +1896,7 @@ def exhaustive_local_polish(
             forbidden_nodes=forb_set,
             max_sockets=max_sockets,
             min_sockets=min_sockets,
+            allow_attribute_frontier=allow_attribute_frontier,
         )
         removable_set = {u for u, _ in all_legal_1}
         frontier_set = {v for _, v in all_legal_1}
@@ -1785,8 +2039,9 @@ def exhaustive_local_polish(
                 est_delta = sum(float(nw.get(x, 0.0)) for x in add_t) - rem_w
                 branch_cands.append((est_delta, rem_t, add_t))
 
-        # Wheel-closing 2-for-2 moves: when adding a frontier node `v` closes a loop and makes an existing
-        # attribute node `r_attr` redundant, pair `(u, r_attr) -> (v, v2)` so redundant_attrs never traps a wheel!
+        # Wheel-closing 2-for-2 moves: when adding a frontier node `v` (including attribute or low-`nw`
+        # loop-closing nodes!) closes a loop and makes an existing attribute node `r_attr` redundant,
+        # pair `(u, r_attr) -> (v, v2)` so redundant_attrs never traps a wheel!
         top_fr_1 = sorted(
             {
                 v
@@ -1796,12 +2051,33 @@ def exhaustive_local_polish(
             },
             key=lambda x: (-float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
         )
-        wheel_v_cands = [v for v in top_fr_1 if sum(1 for nb in tg.adj.get(v, ()) if nb in full) >= 2][:12]
+        all_fr_loop = [
+            v
+            for v in {nb for u_n in full for nb in tg.adj.get(u_n, ()) if nb not in full and nb not in forb_set}
+            if sum(1 for nb in tg.adj.get(v, ()) if nb in full) >= 2
+        ]
+        all_fr_loop.sort(
+            key=lambda v: (
+                -sum(1 for nb in tg.adj.get(v, ()) if nb in full),
+                -(
+                    1
+                    if (
+                        tg.eff_nodes.get(v, {}).get("isNotable")
+                        or tg.eff_nodes.get(v, {}).get("isJewelSocket")
+                        or tg.eff_nodes.get(v, {}).get("isKeystone")
+                    )
+                    else 0
+                ),
+                -float(nw.get(v, 0.0)),
+                int(v) if v.isdigit() else 10**9,
+            )
+        )
+        wheel_v_cands = all_fr_loop if exhaustive_uncapped else all_fr_loop[:24]
         wheel_u_cands = sorted(
             (u for u in _non_articulation_nodes(cur_set, root_s, tg.adj) if u not in req_set),
             key=lambda x: (float(nw.get(x, 0.0)), int(x) if x.isdigit() else 10**9),
-        )[:10]
-        wheel_v2_cands = top_fr_1[:10]
+        )[: (16 if exhaustive_uncapped else 10)]
+        wheel_v2_cands = top_fr_1[: (14 if exhaustive_uncapped else 10)]
         for v in wheel_v_cands:
             for u in wheel_u_cands:
                 if u == v:
@@ -1836,10 +2112,27 @@ def exhaustive_local_polish(
                         est_delta = float(nw.get(v, 0.0)) + float(nw.get(v2, 0.0)) - rem_w
                         branch_cands.append((est_delta, rem_t, add_t))
 
-        branch_cands.sort(key=lambda x: (-x[0], x[1], x[2]))
+        branch_cands.sort(key=lambda x: (-x[0], -len(x[1]), x[1], x[2]))
         legal_cands_b: list[set[str]] = []
         seen_cands_b: set[frozenset[str]] = set()
-        for _, rem_t, add_t in branch_cands:
+        # Reserve a small per-branch-size slice when capped so larger dead-cluster evictions (k=5..6)
+        # are never starved by ties among k=2 candidates when Jacobian weights are stale or flat.
+        if not exhaustive_uncapped and max_branch_evals_per_round > 0:
+            by_sz_b: dict[int, list[tuple[float, tuple[str, ...], tuple[str, ...]]]] = {}
+            for item_b in branch_cands:
+                by_sz_b.setdefault(len(item_b[1]), []).append(item_b)
+            ordered_branch_cands: list[tuple[float, tuple[str, ...], tuple[str, ...]]] = []
+            reserved_keys: set[tuple[tuple[str, ...], tuple[str, ...]]] = set()
+            for sz_k in sorted(by_sz_b.keys(), reverse=True):
+                for item_b in by_sz_b[sz_k][:4]:
+                    ordered_branch_cands.append(item_b)
+                    reserved_keys.add((item_b[1], item_b[2]))
+            for item_b in branch_cands:
+                if (item_b[1], item_b[2]) not in reserved_keys:
+                    ordered_branch_cands.append(item_b)
+        else:
+            ordered_branch_cands = branch_cands
+        for _, rem_t, add_t in ordered_branch_cands:
             cand = (cur_set - set(rem_t)) | set(add_t)
             cand_fs = frozenset(cand)
             if cand_fs in seen_cands_b:
@@ -2101,6 +2394,7 @@ def solve_global_passive_tree(
     active_stat_keys: list[str] | None = None
     last_full_probe_nodes: set[str] | None = None
     last_node_weights: dict[str, float] = {}
+    best_node_weights: dict[str, float] = {}
     no_improve_streak = 0
     total_dp_runs = 0
     total_unique_repaired = 0
@@ -2108,7 +2402,7 @@ def solve_global_passive_tree(
     iters_done = 0
 
     for it in range(max(1, int(max_iters))):
-        if deadline is not None and time.perf_counter() >= deadline:
+        if deadline is not None and time.perf_counter() >= deadline and best_nodes is not None:
             break
         iters_done += 1
         # 1. Smooth real-simulator log-Jacobian centered at current best tree (or warm partial / blank slate on it=0!)
@@ -2151,7 +2445,7 @@ def solve_global_passive_tree(
             merged_active = set(active_stat_keys)
             merged_active.update(k for k, row in jacobian.items() if any(abs(v) > 1e-12 for v in row.values()))
             active_stat_keys = sorted(merged_active)
-        if deadline is not None and time.perf_counter() >= deadline:
+        if deadline is not None and time.perf_counter() >= deadline and best_nodes is not None:
             break
 
         # Estimate dimensionless base jewel socket value relative to p95 notable weight so socket_scale
@@ -2205,10 +2499,15 @@ def solve_global_passive_tree(
                 )
             )
         ref_w_map = {graph.idx_to_nid[i]: base_ref_w[i] for i in range(graph.n)}
+        span_ref_w = list(base_ref_w)
         for i in range(graph.n):
             if graph.is_socket[i]:
-                ref_w_map[graph.idx_to_nid[i]] = base_socket_val if allow_sockets else -1e4
+                s_val = base_socket_val if allow_sockets else -1e4
+                ref_w_map[graph.idx_to_nid[i]] = s_val
+                span_ref_w[i] = s_val
         last_node_weights = ref_w_map
+        if not best_node_weights:
+            best_node_weights = ref_w_map
 
         # If we received a partial legal warm-start (`0 < len < budget`), greedily extend it to `budget`
         # on it=0 so it enters the real-simulator incumbent race immediately!
@@ -2244,6 +2543,7 @@ def solve_global_passive_tree(
                     best_nodes = ext_warm
                     best_score = float(r_warm[0])
                     best_meta = dict(r_warm[1])
+                    best_node_weights = ref_w_map
 
         # 2. Global Pareto Spanning-Tree Sweep over ALL N reachable nodes via exact C++17 DP
         dp_candidates: dict[tuple[str, ...], float] = {}
@@ -2252,23 +2552,33 @@ def solve_global_passive_tree(
             dp_candidates[warm_extended_key] = sum(ref_w_map.get(nid, 0.0) for nid in warm_extended_key)
         dp_budget_incl_root = budget + 1
         idx_to_nid = graph.idx_to_nid
-        packed_weight_vecs = _pack_weights_array(weight_vecs, graph.n) if use_cpp else None
-        w_maps = [{idx_to_nid[i]: w_vec[i] for i in range(graph.n)} for w_vec in weight_vecs]
-        for mode in span_modes:
-            if deadline is not None and time.perf_counter() >= deadline:
+        # On a cold start (`best_nodes is None`) where deadline already expired during Jacobian probing,
+        # run a single minimal BFS DP pass so we still return a legal tree instead of raising RuntimeError.
+        past_dl_cold = deadline is not None and time.perf_counter() >= deadline and best_nodes is None
+        run_modes = ["bfs"] if past_dl_cold else list(span_modes)
+        run_weight_vecs = weight_vecs[:1] if past_dl_cold else weight_vecs
+        run_w_maps = (
+            [{idx_to_nid[i]: w_vec[i] for i in range(graph.n)} for w_vec in run_weight_vecs]
+            if past_dl_cold
+            else [{idx_to_nid[i]: w_vec[i] for i in range(graph.n)} for w_vec in weight_vecs]
+        )
+        w_maps = run_w_maps
+        packed_weight_vecs = _pack_weights_array(run_weight_vecs, graph.n) if use_cpp else None
+        for mode in run_modes:
+            if deadline is not None and time.perf_counter() >= deadline and (best_nodes is not None or dp_candidates):
                 break
-            order, parent_idx = build_spanning_tree(graph, mode=mode, node_scores=base_ref_w, rng=rng)
+            order, parent_idx = build_spanning_tree(graph, mode=mode, node_scores=span_ref_w, rng=rng)
             batch_res = solve_tree_knapsack_batch(
                 order,
                 parent_idx,
-                weight_vecs,
+                run_weight_vecs,
                 dp_budget_incl_root,
                 req=req_mask,
                 use_cpp=use_cpp,
                 packed_weights=packed_weight_vecs,
             )
-            total_dp_runs += len(weight_vecs)
-            for res_i, w_map in zip(batch_res, w_maps, strict=True):
+            total_dp_runs += len(run_weight_vecs)
+            for res_i, w_map in zip(batch_res, run_w_maps, strict=True):
                 if res_i is None:
                     continue
                 sel_idxs, _dp_val = res_i
@@ -2345,9 +2655,12 @@ def solve_global_passive_tree(
                     allow_sockets=allow_sockets,
                 )
                 crit_ref_map = {graph.idx_to_nid[i]: crit_ref_w[i] for i in range(graph.n)}
+                crit_span_ref_w = list(crit_ref_w)
                 for i in range(graph.n):
                     if graph.is_socket[i]:
-                        crit_ref_map[graph.idx_to_nid[i]] = base_socket_val if allow_sockets else -1e4
+                        s_val = base_socket_val if allow_sockets else -1e4
+                        crit_ref_map[graph.idx_to_nid[i]] = s_val
+                        crit_span_ref_w[i] = s_val
                 crit_grid = [
                     (0.0, 0.10, 0.0, 0.65, 0.0),
                     (0.35, 0.15, 0.35, 0.65, 0.0),
@@ -2381,7 +2694,7 @@ def solve_global_passive_tree(
                 for c_mode in ("prize_mild", "prize_strong"):
                     if deadline is not None and time.perf_counter() >= deadline:
                         break
-                    c_order, c_parent = build_spanning_tree(graph, mode=c_mode, node_scores=crit_ref_w, rng=rng)
+                    c_order, c_parent = build_spanning_tree(graph, mode=c_mode, node_scores=crit_span_ref_w, rng=rng)
                     c_batch = solve_tree_knapsack_batch(
                         c_order,
                         c_parent,
@@ -2499,7 +2812,7 @@ def solve_global_passive_tree(
 
         iter_scored: list[tuple[float, list[str], dict[str, Any]]] = []
         improved_this_iter = False
-        if deadline is not None and time.perf_counter() >= deadline:
+        if deadline is not None and time.perf_counter() >= deadline and best_nodes is not None:
             break
         # Batch-evaluate all unique DP candidate trees in one parallel eval_batch_fn call (deterministic order).
         for cand_nodes, ev in zip(to_eval, _eval_real_batch(to_eval), strict=True):
@@ -2511,6 +2824,15 @@ def solve_global_passive_tree(
                 best_score = sc
                 best_nodes = cand_nodes
                 best_meta = meta
+                ckey_b = tuple(cand_nodes)
+                if (
+                    crit_ref_map_active is not None
+                    and ckey_b in crit_dp_candidates
+                    and crit_dp_candidates[ckey_b] > dp_candidates.get(ckey_b, -1e18)
+                ):
+                    best_node_weights = crit_ref_map_active
+                else:
+                    best_node_weights = ref_w_map
                 improved_this_iter = True
 
         # 3. Union-Subgraph Cyclic Recombination on U = T_1 U ... U T_8
@@ -2547,7 +2869,7 @@ def solve_global_passive_tree(
                 if deadline is not None and time.perf_counter() >= deadline:
                     break
                 sub_to_g, sub_order, sub_parent = build_subgraph_spanning_tree(
-                    graph, union_idxs, node_scores=base_ref_w, rng=rng
+                    graph, union_idxs, node_scores=span_ref_w, rng=rng
                 )
                 if len(sub_to_g) < dp_budget_incl_root:
                     continue
@@ -2630,6 +2952,14 @@ def solve_global_passive_tree(
                     best_score = sc
                     best_nodes = cand_u
                     best_meta = meta
+                    if (
+                        crit_ref_map_active is not None
+                        and tkey in union_crit_cands
+                        and union_crit_cands[tkey] > union_cands.get(tkey, -1e18)
+                    ):
+                        best_node_weights = crit_ref_map_active
+                    else:
+                        best_node_weights = ref_w_map
                     improved_this_iter = True
 
         if improved_this_iter:
@@ -2642,6 +2972,9 @@ def solve_global_passive_tree(
     if best_nodes is None:
         raise RuntimeError(f"solve_global_passive_tree: failed to find any legal tree for budget={budget}!")
 
+    # Refresh node_weights from the winning basin (or re-score winning tree if needed) before local polish.
+    polish_node_weights = best_node_weights if best_node_weights else last_node_weights
+
     # 4. Exact Nonlinear Exhaustive Local Convergence Polish directly on the REAL simulator
     polish_stats: dict[str, int] = {}
     if do_local_polish and (deadline is None or time.perf_counter() < deadline):
@@ -2651,7 +2984,7 @@ def solve_global_passive_tree(
             root_s,
             eval_tree_fn,
             eval_batch_fn=eval_batch_fn,
-            node_weights=last_node_weights,
+            node_weights=polish_node_weights,
             required_nodes=req_set,
             forbidden_nodes=forb_set,
             max_sockets=max_sockets,
@@ -2669,7 +3002,7 @@ def solve_global_passive_tree(
         score=best_score,
         meta=best_meta,
         jacobian=jacobian or {},
-        node_weights=last_node_weights,
+        node_weights=polish_node_weights,
         stats={
             "reachable_nodes": graph.n,
             "iters": iters_done,
@@ -2815,6 +3148,8 @@ def solve_ws_split_exact(
     ws2 = {str(x) for x in initial_ws2} - {root_s}
     shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2
     req_in_sh = req_set & shared
+    req_in_ws1 = req_set & ws1
+    req_in_ws2 = req_set & ws2
     if total_budget is None:
         total_budget = len(shared) + max(len(ws1), len(ws2))
     else:
@@ -2936,7 +3271,7 @@ def solve_ws_split_exact(
                         if w_v2 <= 0.0:
                             continue
                         avg2 = 0.5 * (w_m + w_v2)
-                        if avg2 <= 0.0:
+                        if avg2 <= 0.0 and best_1 is not None:
                             continue
                         k2 = (-avg2, _nkey(m), _nkey(v2))
                         if best_2_key is None or k2 < best_2_key:
@@ -2951,10 +3286,72 @@ def solve_ws_split_exact(
                                 continue
                             best_2, best_2_avg, best_2_key = (m, v2), avg2, k2
 
-            if best_2 is not None and (best_1 is None or best_2_avg > best_1_w + 1e-12):
+            best_3: tuple[str, str, str] | None = None
+            best_3_avg = -1e18
+            best_3_key: tuple[float, tuple[int, int | str], tuple[int, int | str], tuple[int, int | str]] | None = None
+            if rem_slots >= 3:
+                for m1 in hop1_cands:
+                    m1_attr = is_attribute_node(m1, tg.eff_nodes)
+                    w_m1 = float(weights.get(m1, 0.0))
+                    cur_m1 = cur | {m1}
+                    for m2 in tg.adj.get(m1, ()):
+                        if m2 in cur_m1 or m2 in blocked or m2 in forb:
+                            continue
+                        if not _is_ws_splittable_node(m2, tg, forb):
+                            continue
+                        reqs_m2 = tg.unlock_prereqs.get(m2)
+                        if reqs_m2 and not reqs_m2.issubset(cur_m1):
+                            continue
+                        m2_attr = is_attribute_node(m2, tg.eff_nodes)
+                        w_m2 = float(weights.get(m2, 0.0))
+                        cur_m12 = cur_m1 | {m2}
+                        for v3 in tg.adj.get(m2, ()):
+                            if v3 in cur_m12 or v3 in blocked or v3 in forb:
+                                continue
+                            if not _is_ws_splittable_node(v3, tg, forb):
+                                continue
+                            if is_attribute_node(v3, tg.eff_nodes):
+                                continue
+                            if (m1_attr or m2_attr) and not tg.eff_nodes.get(v3, {}).get("isNotable"):
+                                continue
+                            reqs_v3 = tg.unlock_prereqs.get(v3)
+                            if reqs_v3 and not reqs_v3.issubset(cur_m12):
+                                continue
+                            w_v3 = float(weights.get(v3, 0.0))
+                            if w_v3 <= 0.0:
+                                continue
+                            avg3 = (w_m1 + w_m2 + w_v3) / 3.0
+                            if avg3 <= 0.0 and (best_1 is not None or best_2 is not None):
+                                continue
+                            k3 = (-avg3, _nkey(m1), _nkey(m2), _nkey(v3))
+                            if best_3_key is None or k3 < best_3_key:
+                                if (m1_attr or m2_attr) and not is_attribute_node_hygiene_clean(
+                                    (cur_m12 | {v3}) - {root_s},
+                                    tg.adj,
+                                    tg.eff_nodes,
+                                    root=root_s,
+                                    attr_nodes=getattr(tg, "attr_nodes", None),
+                                    important_nodes=getattr(tg, "important_nodes", None),
+                                ):
+                                    continue
+                                best_3, best_3_avg, best_3_key = (m1, m2, v3), avg3, k3
+
+            # Choose the highest average-value legal step among 1-hop, 2-hop, and 3-hop (2-attr bridge) paths
+            pick_kind = 0
+            pick_avg = -1e18
+            if best_1 is not None:
+                pick_kind, pick_avg = 1, best_1_w
+            if best_2 is not None and (pick_kind == 0 or best_2_avg > pick_avg + 1e-12):
+                pick_kind, pick_avg = 2, best_2_avg
+            if best_3 is not None and (pick_kind == 0 or best_3_avg > pick_avg + 1e-12):
+                pick_kind, pick_avg = 3, best_3_avg
+            if pick_kind == 3 and best_3 is not None:
+                added.extend(best_3)
+                cur.update(best_3)
+            elif pick_kind == 2 and best_2 is not None:
                 added.extend(best_2)
                 cur.update(best_2)
-            elif best_1 is not None:
+            elif pick_kind == 1 and best_1 is not None:
                 added.append(best_1)
                 cur.add(best_1)
             else:
@@ -2988,6 +3385,10 @@ def solve_ws_split_exact(
             _normal_out: list[tuple[float, set[str], set[str], set[str], bool, bool, bool]] = scored_moves,
         ) -> None:
             if req_in_sh and not req_in_sh.issubset(n_sh):
+                return
+            if req_in_ws1 and not req_in_ws1.issubset(n_sh | n_w1):
+                return
+            if req_in_ws2 and not req_in_ws2.issubset(n_sh | n_w2):
                 return
             key = _fs_key(n_sh, n_w1, n_w2)
             if key in cache or key in _seen:
@@ -3188,16 +3589,18 @@ def solve_ws_split_exact(
                 w1_leaves = [u for u in set1_non_art if u in ws1]
                 for u in sorted(w1_leaves, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
                     _add_move(float(bw.get(u, 0.0)), shared | {u}, ws1 - {u}, ws2)
-                    _add_move(-float(cw.get(u, 0.0)), shared, ws1 - {u}, ws2)
+                    if u not in req_set:
+                        _add_move(-float(cw.get(u, 0.0)), shared, ws1 - {u}, ws2)
             if ws2:
                 w2_leaves = [u for u in set2_non_art if u in ws2]
                 for u in sorted(w2_leaves, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[:leaf_cap]:
                     _add_move(float(cw.get(u, 0.0)), shared | {u}, ws1, ws2 - {u})
-                    _add_move(-float(bw.get(u, 0.0)), shared, ws1, ws2 - {u})
+                    if u not in req_set:
+                        _add_move(-float(bw.get(u, 0.0)), shared, ws1, ws2 - {u})
 
         # Move 2: Polish inside ws1 or ws2 (1-for-1) — shared and the opposite tree are unchanged.
         if ws1:
-            w1_rem = [u for u in set1_non_art if u in ws1]
+            w1_rem = [u for u in set1_non_art if u in ws1 and u not in req_set]
             top_f1_p = sorted(front1, key=lambda x: (-float(cw.get(x, 0.0)), _nkey(x)))[:polish_frontier_cap]
             for u in w1_rem:
                 for v in top_f1_p:
@@ -3211,7 +3614,7 @@ def solve_ws_split_exact(
                         check_set2=False,
                     )
         if ws2:
-            w2_rem = [u for u in set2_non_art if u in ws2]
+            w2_rem = [u for u in set2_non_art if u in ws2 and u not in req_set]
             top_f2_p = sorted(front2, key=lambda x: (-float(bw.get(x, 0.0)), _nkey(x)))[:polish_frontier_cap]
             for u in w2_rem:
                 for v in top_f2_p:
@@ -3232,20 +3635,22 @@ def solve_ws_split_exact(
             w2_leaves = sorted((u for u in set2_non_art if u in ws2), key=_nkey)
             for u1 in w1_leaves:
                 for u2 in w2_leaves:
-                    _add_move(
-                        float(cw.get(u2, 0.0)) - float(cw.get(u1, 0.0)),
-                        shared | {u2},
-                        ws1 - {u1},
-                        ws2 - {u2},
-                        target_list=shrink_moves,
-                    )
-                    _add_move(
-                        float(bw.get(u1, 0.0)) - float(bw.get(u2, 0.0)),
-                        shared | {u1},
-                        ws1 - {u1},
-                        ws2 - {u2},
-                        target_list=shrink_moves,
-                    )
+                    if u1 not in req_set:
+                        _add_move(
+                            float(cw.get(u2, 0.0)) - float(cw.get(u1, 0.0)),
+                            shared | {u2},
+                            ws1 - {u1},
+                            ws2 - {u2},
+                            target_list=shrink_moves,
+                        )
+                    if u2 not in req_set:
+                        _add_move(
+                            float(bw.get(u1, 0.0)) - float(bw.get(u2, 0.0)),
+                            shared | {u1},
+                            ws1 - {u1},
+                            ws2 - {u2},
+                            target_list=shrink_moves,
+                        )
 
         if deadline is not None and time.perf_counter() >= deadline:
             break
@@ -3407,9 +3812,9 @@ def solve_nested_progression_dp(
     if not stage_budgets:
         raise ValueError("stage_budgets must be non-empty")
     root_s = str(root)
-    graph = IndexedTreeGraph.from_tree_graph(tg, root_s)
     forb_set = ({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}
-    early_set = {str(x) for x in (early_nodes or ())} - {root_s}
+    graph = IndexedTreeGraph.from_tree_graph(tg, root_s, forbidden_nodes=forb_set)
+    early_set = {str(x) for x in (early_nodes or ())} - {root_s} - forb_set
     sock_caps = dict(max_sockets_by_stage or {})
     rng = random.Random(seed)
 
@@ -3478,7 +3883,8 @@ def solve_nested_progression_dp(
     for c_w in coupling_grid:
         for mode in span_modes:
             span_scores = [
-                agg_w.get(graph.idx_to_nid[i], 0.0) + (c_w if graph.idx_to_nid[i] in early_set else 0.0)
+                agg_w.get(graph.idx_to_nid[i], 0.0)
+                + (c_w if (graph.idx_to_nid[i] in early_set and agg_w.get(graph.idx_to_nid[i], 0.0) > 0.0) else 0.0)
                 for i in range(graph.n)
             ]
             order, parent = build_spanning_tree(graph, mode=mode, node_scores=span_scores, rng=rng)
@@ -3491,7 +3897,7 @@ def solve_nested_progression_dp(
                 b_mask = stage_blocked_mask[s_idx]
                 if c_w != 0.0:
                     for i in early_idxs:
-                        if not b_mask[i]:
+                        if not b_mask[i] and base_stage_w_vec[s_idx][i] > 0.0:
                             weights_vec[i] += c_w
                 req_mask = [0] * graph.n
                 req_mask[graph.root_idx] = 1

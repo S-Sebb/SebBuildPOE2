@@ -746,13 +746,13 @@ def _corrupted_item_cost_cached(
                 matched_target = True
 
     if not wkeys or pool_weight_sum <= 0.0 or not matched_target or target_weight <= 0.0:
-        corrupt_mult = 2.5
+        corrupt_mult = 1.45
     else:
         expected_odds = max(4.0, 4.0 * (pool_weight_sum / target_weight))
-        corrupt_mult = max(2.2, min(8.0, 1.5 + 0.15 * expected_odds))
+        corrupt_mult = max(1.35, min(2.0, 1.2 + 0.01 * expected_odds))
     if any(_HIGH_VALUE_CORRUPT_RE.search(ln) for ln in lines):
-        corrupt_mult = min(10.0, corrupt_mult * 1.4)
-        min_floor = 4.0
+        corrupt_mult = min(2.4, corrupt_mult * 1.2)
+        min_floor = 2.0
     else:
         min_floor = 1.5
 
@@ -984,13 +984,11 @@ def _rare_item_cost_cached(
 
             if is_des:
                 des_cost += des_prem if bucket == "premium" else des_core
-                continue
             if is_ess:
                 ec, is_hi = _essence_tier_cost(mod_name, level, tier)
                 ess_cost += ec
                 if is_hi:
                     has_high_ess = True
-                continue
 
             base_pts_sum += _affix_pts(bucket, affix_tier)
             if bucket in {"premium", "core"}:
@@ -1389,6 +1387,44 @@ def _jewel_cost_cached(
     return 5.0 if tier == "chase" else 3.5
 
 
+_DELEGATED_JEWEL_TYPES: frozenset[str] = frozenset(
+    {
+        "FromNothingJewel",
+        "ControlledMetamorphosisJewel",
+        "AgainstTheDarknessJewel",
+        "HeartOfTheWellJewel",
+        "TimeLostJewel",
+        "FleshCrucibleJewel",
+        "PrismOfBeliefJewel",
+        "MegalomaniacJewel",
+    }
+)
+
+_JEWEL_CLASS_TO_MARKET_NAME: dict[str, str] = {
+    "FromNothingJewel": "from nothing",
+    "ControlledMetamorphosisJewel": "controlled metamorphosis",
+    "AgainstTheDarknessJewel": "against the darkness",
+    "HeartOfTheWellJewel": "heart of the well",
+    "FleshCrucibleJewel": "flesh crucible",
+    "PrismOfBeliefJewel": "prism of belief",
+    "MegalomaniacJewel": "megalomaniac",
+}
+
+
+@functools.lru_cache(maxsize=2048)
+def _typed_jewel_cost_cached(jewel: Any) -> float:
+    from sebbuild_poe2.core import jewel_engine as je
+
+    cls_name = type(jewel).__name__
+    est = float(je.estimate_jewel_price_div(jewel))
+    mname = _JEWEL_CLASS_TO_MARKET_NAME.get(cls_name)
+    if mname:
+        floor = _load_market_unique_jewel_prices().get(mname) or _load_market_unique_prices().get(mname, 0.0)
+        if floor and floor > est:
+            est = float(floor)
+    return round(est, 4)
+
+
 def _single_jewel_cost(jewel: Any, tier: str) -> float:
     if jewel is None:
         return 0.0
@@ -1396,23 +1432,8 @@ def _single_jewel_cost(jewel: Any, tier: str) -> float:
     cls_name = type(jewel).__name__
     if cls_name == "StandardRareJewel":
         return _jewel_cost_cached("standardrarejewel", tier, len(jewel.mods), 1, 0, 0, False, "")
-    if cls_name == "PrismOfBeliefJewel":
-        return _jewel_cost_cached("prismofbeliefjewel", tier, 0, int(jewel.level_bonus or 1), 0, 0, False, "")
-    if cls_name == "AgainstTheDarknessJewel":
-        return _jewel_cost_cached("againstthedarknessjewel", tier, 0, 1, 0, 0, False, "")
-    if cls_name == "HeartOfTheWellJewel":
-        return _jewel_cost_cached("heartofthewelljewel", tier, 0, 1, 0, 0, False, "")
-    if cls_name == "TimeLostJewel":
-        return _jewel_cost_cached(
-            "timelostjewel",
-            tier,
-            0,
-            1,
-            len(jewel.small_grants),
-            len(jewel.notable_grants),
-            bool(jewel.desecrated_mod),
-            "",
-        )
+    if cls_name in _DELEGATED_JEWEL_TYPES:
+        return _typed_jewel_cost_cached(jewel)
 
     if type(jewel) is dict or isinstance(jewel, Mapping):
         family = str(jewel.get("family", "") or "")

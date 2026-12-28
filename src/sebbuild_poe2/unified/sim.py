@@ -862,10 +862,14 @@ def _aggregate_ws_tree_stats(
         elif isinstance(jw, je.HeartOfTheWellJewel):
             raw_j = je.evaluate_heart_of_the_well(jw)
         elif isinstance(jw, je.AgainstTheDarknessJewel):
-            raw_j = je.evaluate_against_the_darkness(jw, seen, geom, ascendancy_id=state.ascendancy_id).stat_totals
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
+            raw_j = je.evaluate_against_the_darkness(
+                jw, seen, geom, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
+            ).stat_totals
         elif isinstance(jw, je.TimeLostJewel):
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
             raw_j = je.evaluate_time_lost_effects(
-                jw, seen, geom, _nd_fn, ascendancy_id=state.ascendancy_id
+                jw, seen, geom, _nd_fn, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
             ).total_stat_deltas
         elif isinstance(jw, je.MegalomaniacJewel):
             raw_j = je.evaluate_megalomaniac(
@@ -914,7 +918,18 @@ def _thaw_prim_value(val: Any) -> Any:
 
 def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
     affs = tuple(
-        (a.table, a.mod_name, a.affix_tier, tuple(a.values), bool(a.is_desecrated), bool(a.is_essence))
+        (
+            a.table,
+            a.mod_name,
+            a.affix_tier,
+            tuple(a.values),
+            bool(a.is_desecrated),
+            bool(a.is_essence),
+            a.text,
+            a.level,
+            a.gen,
+            tuple(a.families),
+        )
         for a in it.affixes
     )
     imp = tuple(it.implicit_lines_override) if it.implicit_lines_override is not None else None
@@ -945,6 +960,7 @@ def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
         bonded_applied,
         tuple(it.augments),
         it.anoint_node,
+        it.anoint_name,
         imp,
         imp_eff,
         cloc,
@@ -5500,6 +5516,8 @@ def _cached_rare_policy_errors(
     tiers: tuple[int | None, ...],
     cnt: int,
     rv: tuple[Any, ...],
+    special_affix_indices: tuple[int, ...] = (),
+    stage_num: int | None = None,
 ) -> tuple[str, ...]:
     return tuple(
         rp.validate_rare_item_policy(
@@ -5510,6 +5528,8 @@ def _cached_rare_policy_errors(
             affix_tiers=list(tiers),
             affix_mod_count=cnt,
             affix_ranges_and_values=list(rv),
+            stage_num=stage_num,
+            special_affix_indices=list(special_affix_indices),
         )
     )
 
@@ -5554,6 +5574,41 @@ def _cached_disconnected_count(class_name: str, ascendancy_id: str, tree_root: s
     return len(ws_fs - vis)
 
 
+def _jewel_disc_cache_sig(jw: je.Jewel) -> tuple[Any, ...]:
+    if isinstance(jw, je.FromNothingJewel):
+        return ("FromNothing", str(jw.socket_nid), str(jw.keystone_name))
+    if isinstance(jw, je.ControlledMetamorphosisJewel):
+        return ("ControlledMetamorphosis", str(jw.socket_nid), str(jw.ring_name))
+    return (type(jw).__name__, str(getattr(jw, "socket_nid", "")))
+
+
+@functools.lru_cache(maxsize=2048)
+def _cached_disconnected_jewel_errors(
+    base_nodes_fs: frozenset[str],
+    disc_nodes_fs: frozenset[str],
+    jewel_sigs: tuple[tuple[Any, ...], ...],
+    ascendancy_id: str,
+    unlocked_nodes_fs: frozenset[str],
+) -> tuple[str, ...]:
+    jewels_min: list[je.Jewel] = []
+    for sig in jewel_sigs:
+        kind = sig[0]
+        if kind == "FromNothing":
+            jewels_min.append(je.FromNothingJewel(keystone_name=sig[2], socket_nid=sig[1]))
+        elif kind == "ControlledMetamorphosis":
+            jewels_min.append(
+                je.ControlledMetamorphosisJewel(ring_name=sig[2], socket_nid=sig[1], all_ele_res_penalty=0.0)
+            )
+    report = je.get_default_geometry().validate_disconnected_allocations(
+        base_nodes_fs,
+        disc_nodes_fs,
+        jewels_min,
+        ascendancy_id=ascendancy_id,
+        unlocked_nodes=unlocked_nodes_fs,
+    )
+    return tuple(report.errors)
+
+
 def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: list[str]) -> None:
     raw_nodes, asc_names = tg.load_raw_tree()["nodes"], _cached_ascendancy_id_to_name()
     graph = _cached_tree_graph(state.spec.class_name, state.ascendancy_id, state.spec.tree_root)
@@ -5580,20 +5635,41 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
     for ws_k in ("ws1_mastery", "ws2_mastery", "ws3_mastery"):
         if state.asc_choices.get(ws_k) and not has_mm:
             violations.append(f"{ws_k} ({state.asc_choices[ws_k]}) requires Manifold Master ({NODE_MANIFOLD_MASTER})")
-    if state.disconnected_nodes and not any(
-        isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel, je.MegalomaniacJewel))
-        for jw in state.jewels.values()
-    ):
-        violations.append(
-            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac jewel"
-        )
-
     sh, w1, w2, w3, disc = (
         {str(n) for n in xs}
         for xs in (state.shared_nodes, state.ws1_nodes, state.ws2_nodes, state.ws3_nodes, state.disconnected_nodes)
     )
-    if overlap := (disc & (sh | w1 | w2 | w3)):
+    has_unlock_jewel = any(
+        isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel, je.MegalomaniacJewel))
+        for jw in state.jewels.values()
+    )
+    if disc and not has_unlock_jewel:
+        violations.append(
+            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac jewel"
+        )
+
+    base_union = sh | w1 | w2 | w3
+    if overlap := (disc & base_union):
         violations.append(f"disconnected_nodes overlap connected tree nodes: {sorted(overlap)}")
+    non_overlap_disc = disc - base_union
+    if non_overlap_disc and has_unlock_jewel:
+        jewel_sigs = tuple(
+            sorted(
+                _jewel_disc_cache_sig(jw)
+                for jw in state.jewels.values()
+                if isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel))
+            )
+        )
+        unlocked_fs = frozenset(base_union | {str(n) for n in state.asc_nodes})
+        violations.extend(
+            _cached_disconnected_jewel_errors(
+                frozenset(base_union),
+                frozenset(non_overlap_disc),
+                jewel_sigs,
+                state.ascendancy_id,
+                unlocked_fs,
+            )
+        )
     eff_budget = effective_passive_budget(state.stage, state.asc_nodes, graph)
     if (tot := len(sh) + len(disc - sh - w1 - w2 - w3) + max(len(w1), len(w2), len(w3))) > eff_budget:
         violations.append(f"Passive points {tot} > {state.stage.name} budget {eff_budget}")
@@ -5616,6 +5692,26 @@ def _estimate_pob2_total_ehp(
     self_cursed: bool | None = None,
 ) -> float:
     """Calibrated PoB2 v0.26.0 TotalEHP estimator matching ``CalcDefence.lua`` (full EV + 70% enemy crit bonus)."""
+    # Raw headless PoB2 v0.26.0 evaluates TotalEHP using un-buffed base evasion (without Wind Dancer stages);
+    # keep `wind_dancer_ev_mult` in `def_ws1`/`def_ws2` combat stats and `SimResult.wind_dancer_ev_mult`.
+    if (
+        abs(float(stats.wind_dancer_ev_mult) - 1.0) > 1e-9
+        and abs(float(stats.evasion_pre_pmfh) - float(stats.evasion_base)) > 1e-9
+        and not stats.cannot_evade
+    ):
+        if state is not None:
+            dsum = _compute_defense_for_ws(
+                state, replace(stats, evasion_pre_pmfh=stats.evasion_base), self_cursed=self_cursed
+            )
+        else:
+            ev_base_in = max(0.0, float(stats.evasion_base)) * (
+                sc.PROTECT_ME_FROM_HARM_EV_MULT if stats.protect_me_from_harm else 1.0
+            )
+            monster = mech.monster_stats(
+                level=dsum.level if is_campaign else 82,
+                profile="standard_boss" if is_campaign else "pinnacle",
+            )
+            dsum = replace(dsum, evade_chance=mech.player_evade_chance(ev_base_in, monster.accuracy))
     base_d = 965.0 if not is_campaign else max(50.0, 12.0 * dsum.level)
     d_chaos = float(round(base_d / 2.5))
     total_in = 4.0 * base_d + d_chaos
@@ -6237,11 +6333,31 @@ def evaluate_build_state(
             aff_errs, rv_t = _rare_affix_integrity_and_ranges(it, sl)
             violations.extend(aff_errs)
             aff_t = tuple(a.affix_tier for a in it.affixes)
+            special_idxs = tuple(
+                i
+                for i, a in enumerate(it.affixes)
+                if getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False)
+            )
             violations.extend(
                 _cached_rare_policy_errors(
-                    stg.tier, sl, it.name, tuple(it.all_explicit_lines()), aff_t, len(it.affixes), rv_t
+                    stg.tier,
+                    sl,
+                    it.name,
+                    tuple(it.all_explicit_lines()),
+                    aff_t,
+                    len(it.affixes),
+                    rv_t,
+                    special_idxs,
+                    stg.stage_num,
                 )
             )
+            for d_msg in rp.validate_desecrated_affix_policy(stg.tier, it.affixes):
+                add_v(f"{sl} ({it.name}): {d_msg}")
+            is_corr = bool(getattr(it, "is_corrupted", False) or getattr(it, "corrupted", False))
+            is_sanc = bool(getattr(it, "is_sanctified", False))
+            corr_imps = getattr(it, "corrupted_implicit_lines", ()) or ()
+            for c_msg in rp.validate_corruption_policy(stg.tier, ic, is_corr, is_sanc, corr_imps):
+                add_v(f"{sl} ({it.name}): {c_msg}")
         elif it.rarity == "Unique":
             if stg.is_campaign:
                 add_v(f"{sl} ({it.name}): traded Unique disallowed in campaign {stg.name}")
@@ -6469,7 +6585,9 @@ def evaluate_build_state(
     )
     pob_ehp_est = min(pob_ehp_1, pob_ehp_2)
     equip_iir = min(ws1.item_rarity_pct, ws2.item_rarity_pct)
-    if ws3 is not None:
+    if ws3 is not None and any(
+        eq.enabled and 3 in eq.weapon_sets and not skill_specs[eq.name].is_persistent for eq in state.skills
+    ):
         equip_iir = min(equip_iir, ws3.item_rarity_pct)
     iir_shortfall = 0.0
     if stg.min_item_rarity > 0.0 and equip_iir + 1e-6 < stg.min_item_rarity:
@@ -6501,10 +6619,10 @@ def evaluate_build_state(
     )
 
     mag_pen = (
-        0.02 * math.log1p(attr_deficit)
-        + 0.02 * math.log1p(res_deficit)
+        0.12 * math.log1p(attr_deficit)
+        + 0.12 * math.log1p(res_deficit)
         + 0.50 * math.log1p(ehp_shortfall / max(1000.0, 0.25 * float(stg.min_pob_ehp or 4000.0)))
-        + 0.02 * math.log1p(spirit_over)
+        + 0.12 * math.log1p(spirit_over)
     )
     pen = 2.0 * len(violations) + mag_pen + 0.15 * zero_margin + 1.5 * iir_shortfall
     if stg.is_campaign:

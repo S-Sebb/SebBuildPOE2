@@ -89,7 +89,7 @@ def test_corrupted_item_cost_odds_and_floor() -> None:
     assert added_std == pytest.approx(total_std - 1.0, abs=1e-4)
 
     total_hi, added_hi = econ.estimate_corrupted_item_cost_div(1.0, "Body Armours", ["+1 to Level of all Skill Gems"])
-    assert total_hi >= 5.0
+    assert total_hi >= 3.0
     assert total_hi > total_std
     assert added_hi == pytest.approx(total_hi - 1.0, abs=1e-4)
 
@@ -447,8 +447,8 @@ def test_socketables_lineage_jewels_and_anoints() -> None:
     assert econ.estimate_jewels_cost_div(jewels, "campaign") == 0.0
     j_cost_late = econ.estimate_jewels_cost_div(jewels, "late")
     expected_atd = snap["unique_jewels"]["Against the Darkness"]["price_div"]
-    # 1.2 + 6.0 + (1.5 + 3.0 + 1.5) + live ATD
-    assert j_cost_late == pytest.approx(13.2 + expected_atd, abs=1e-4)
+    # 1.2 + 22.0 (Ice Strike meta +2 via jewel_engine) + (1.5 + 3.0 + 1.5) + live ATD
+    assert j_cost_late == pytest.approx(29.2 + expected_atd, abs=1e-4)
 
     assert econ.estimate_anoint_cost_div("123", "Overcharge", "campaign") == 0.0
     assert econ.estimate_anoint_cost_div(None, None, "late") == 0.0
@@ -787,14 +787,14 @@ def test_v18_multiline_rare_affix_classification() -> None:
 
 
 def test_v18_corrupted_unknown_class_fallback_and_mutation_safety() -> None:
-    # Empty or unknown item class uses conservative 2.5x fallback (not 127-entry inflation to 8x)
-    assert econ.estimate_corrupted_item_cost_div(10.0, "", ["(15-25)% increased Armour"]) == (25.0, 15.0)
-    assert econ.estimate_corrupted_item_cost_div(10.0, "UnknownWidget", ["unknown implicit"]) == (25.0, 15.0)
-    # Unknown line on recognized class also uses conservative 2.5x fallback
-    assert econ.estimate_corrupted_item_cost_div(10.0, "Body Armours", ["totally unknown line"]) == (25.0, 15.0)
-    # Recognized class + matched corrupted implicit keeps multiplicative Vaal odds (> 2.5x)
+    # Empty or unknown item class uses conservative 1.45x fallback
+    assert econ.estimate_corrupted_item_cost_div(10.0, "", ["(15-25)% increased Armour"]) == (14.5, 4.5)
+    assert econ.estimate_corrupted_item_cost_div(10.0, "UnknownWidget", ["unknown implicit"]) == (14.5, 4.5)
+    # Unknown line on recognized class also uses conservative 1.45x fallback
+    assert econ.estimate_corrupted_item_cost_div(10.0, "Body Armours", ["totally unknown line"]) == (14.5, 4.5)
+    # Recognized class + matched corrupted implicit keeps multiplicative Vaal odds (> 1.45x)
     known_total, known_added = econ.estimate_corrupted_item_cost_div(10.0, "Body Armours", ["+15% to Chaos Resistance"])
-    assert known_total > 25.0
+    assert known_total > 14.5
     assert known_added == pytest.approx(known_total - 10.0, abs=1e-4)
 
     # In-place mutation of an item must NOT return a stale cached value keyed by id(item)

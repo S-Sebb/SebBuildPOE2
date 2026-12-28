@@ -14,6 +14,7 @@ import functools
 import json
 import math
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -551,8 +552,11 @@ def _load_bases_1_0_cached() -> dict[str, im.BaseItemDef]:
 
 
 def load_bases_1_0() -> dict[str, im.BaseItemDef]:
-    """Load and cache all 1,800 GGPK PoE2 1.0+ base items from ``data/poe2db_1.0/bases_1.0.json``."""
-    return dict(_load_bases_1_0_cached())
+    """Load and cache all 1,800 GGPK PoE2 1.0+ base items (returns defensive copies of mutable ``implicit_effects``)."""
+    return {
+        k: dataclasses.replace(v, implicit_effects=dict(v.implicit_effects))
+        for k, v in _load_bases_1_0_cached().items()
+    }
 
 
 @functools.lru_cache(maxsize=1)
@@ -604,6 +608,11 @@ def mod_table_for_base(slot: str, base_def: im.BaseItemDef) -> str | None:
             cand = f"{prefix}_{tag}"
             if _table_exists(cand):
                 return cand
+        # Priority-1 note (poe2db.tw): all 17 tri-stat (str_dex_int) bases are either unique-only
+        # (Grand Regalia/Sacrificial Regalia/Grand Visage/Grand Manchettes/Grand Cuisses),
+        # race-reward (Golden Mantle / BodyDemigods1), or Breach Ring-mod-only (Grasping Mail:
+        # "Can roll Ring Modifiers"). core/item_model.py:validate_mod_table_for_base strictly rejects
+        # cross-tag/cross-class tables, so returning None is required for PoE2 1.0+ legality.
         return None
     return None
 
@@ -717,7 +726,11 @@ def _all_legal_bases_for_slot_cached(
         else:
             continue
 
-        if arch_tag is not None and cls in _ARMOUR_DEF_TAG_CLASSES and _armour_defence_tag(bdef) != arch_tag:
+        if (
+            arch_tag is not None
+            and (cls in _ARMOUR_DEF_TAG_CLASSES or cls in ("Shields", "Bucklers", "Foci"))
+            and _armour_defence_tag(bdef) != arch_tag
+        ):
             continue
 
         # Fail-closed on unmodeled special/variant bases (e.g. Portent/Absent/Distorted Amulets,
@@ -944,6 +957,15 @@ def _all_legal_affixes_for_base_ro(
     )
 
 
+def _copy_affix_dict(a: dict[str, Any]) -> dict[str, Any]:
+    out = dict(a)
+    for key in ("parsed_stats", "local_stats"):
+        val_d = out.get(key)
+        if isinstance(val_d, dict):
+            out[key] = dict(val_d)
+    return out
+
+
 def all_legal_affixes_for_base(
     slot: str,
     base_def: im.BaseItemDef,
@@ -958,7 +980,7 @@ def all_legal_affixes_for_base(
         stage,
         max_attr_suffix_points=max_attr_suffix_points,
     )
-    return ([dict(p) for p in prefs], [dict(s) for s in suffs])
+    return ([_copy_affix_dict(p) for p in prefs], [_copy_affix_dict(s) for s in suffs])
 
 
 # ===========================================================================
@@ -1420,6 +1442,61 @@ def _score_finalized_item(
     return score
 
 
+_STAT_BUCKET_CHAMPION_KEYS: tuple[str, ...] = (
+    "fire_res",
+    "cold_res",
+    "light_res",
+    "chaos_res",
+    "all_ele_res",
+    "str",
+    "dex",
+    "int",
+    "all_attr",
+    "inc_ms",
+    "item_rarity",
+    "max_life",
+    "max_es",
+    "ar_flat",
+    "ev_flat",
+    "es_flat",
+    "phys_pct",
+    "phys_min",
+    "fire_min",
+    "cold_min",
+    "light_min",
+    "aps_pct",
+    "crit_chance_inc",
+    "crit_mult_flat",
+    "inc_ele_attack_dmg",
+)
+
+
+def _augment_pool_with_bucket_champions(
+    scored_side: Sequence[tuple[float, dict[str, Any]]],
+    base_limit: int = 24,
+) -> list[tuple[float, dict[str, Any]]]:
+    """Keep top ``base_limit`` affixes plus the best-scoring champion per key stat bucket."""
+    pool = list(scored_side[:base_limit])
+    seen_names = {a["mod_name"] for _sc, a in pool}
+    champs: dict[str, tuple[float, dict[str, Any]]] = {}
+    for sc, aff in scored_side[base_limit:]:
+        ps = aff.get("parsed_stats") or {}
+        ls = aff.get("local_stats") or {}
+        for bk in _STAT_BUCKET_CHAMPION_KEYS:
+            val_b = float(ps.get(bk, 0.0) or 0.0) + float(ls.get(bk, 0.0) or 0.0)
+            if val_b <= 0.0:
+                continue
+            prev = champs.get(bk)
+            if prev is None or sc > prev[0]:
+                champs[bk] = (sc, aff)
+    for sc, aff in champs.values():
+        nm = aff["mod_name"]
+        if nm not in seen_names:
+            seen_names.add(nm)
+            pool.append((sc, aff))
+    return pool
+
+
 def _select_optimal_affixes(
     scored_prefixes: Sequence[tuple[float, dict[str, Any]]],
     scored_suffixes: Sequence[tuple[float, dict[str, Any]]],
@@ -1438,9 +1515,10 @@ def _select_optimal_affixes(
     is_armour: bool = False,
 ) -> list[dict[str, Any]]:
     """Beam-exact selection of disjoint-family P/S affixes respecting all tier & budget caps."""
-    # Interleave top candidates across P and S so the beam stays sharp and fast.
-    pool_p = list(scored_prefixes[:24])
-    pool_s = list(scored_suffixes[:24])
+    # Interleave top candidates across P and S, augmented with per-stat-bucket champions so
+    # resistance/attribute/MS/IIR/flat-vs-pct synergy affixes are never truncated before beam search.
+    pool_p = _augment_pool_with_bucket_champions(scored_prefixes, base_limit=24)
+    pool_s = _augment_pool_with_bucket_champions(scored_suffixes, base_limit=24)
     cands = sorted(pool_p + pool_s, key=lambda x: x[0], reverse=True)
 
     use_nonlinear = base_def is not None and bool(eff_w) and (is_weapon or is_armour)
@@ -1828,6 +1906,15 @@ def _all_legal_augments_for_item_ro(
     return tuple(out)
 
 
+def _copy_augment_dict(e: dict[str, Any]) -> dict[str, Any]:
+    out = dict(e)
+    for key in ("effects", "local_stats", "global_stats"):
+        val_d = out.get(key)
+        if isinstance(val_d, dict):
+            out[key] = dict(val_d)
+    return out
+
+
 def all_legal_augments_for_item(
     slot: str,
     item: im.LiteralItem,
@@ -1836,7 +1923,9 @@ def all_legal_augments_for_item(
     used_limit_ids: set[str] | frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """Return all legal PoE2 1.0+ augments compatible with ``item`` at ``stage``."""
-    return [dict(e) for e in _all_legal_augments_for_item_ro(slot, item, stage, used_limit_ids=used_limit_ids)]
+    return [
+        _copy_augment_dict(e) for e in _all_legal_augments_for_item_ro(slot, item, stage, used_limit_ids=used_limit_ids)
+    ]
 
 
 def _item_socket_count(item: im.LiteralItem) -> int:
@@ -2000,6 +2089,18 @@ def _augment_unit_cost_div(aug_name: str, tier: str) -> float:
     return float(econ.estimate_socketables_cost_div({"_probe": probe}, str(tier)))
 
 
+def _score_result(res: Any, score_fn: Callable[[Any], float] | None) -> Any:
+    if score_fn is not None:
+        return float(score_fn(res))
+    return _extract_eval_score(res)
+
+
+def _score_not_worse(trial_score: Any, cur_score: Any) -> bool:
+    if isinstance(trial_score, tuple) and isinstance(cur_score, tuple):
+        return trial_score[0] >= cur_score[0] and trial_score[1] >= cur_score[1]
+    return float(trial_score) >= float(cur_score) - 1e-12
+
+
 def optimize_socketables_global(
     state: Any,
     stage: StageSpec,
@@ -2010,6 +2111,8 @@ def optimize_socketables_global(
     max_rounds: int = 2,
     top_k_per_socket: int = 12,
     budget_ok_fn: Callable[[Any], bool] | None = None,
+    score_fn: Callable[[Any], float] | None = None,
+    deadline: float | None = None,
 ) -> tuple[Any, Any]:
     """Jointly optimize socketables across all socketed slots in ``state.items`` with global ``Limit: 1`` checks."""
     eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
@@ -2029,7 +2132,7 @@ def optimize_socketables_global(
     cur_items: dict[str, im.LiteralItem] = {k: _clone_item(v) for k, v in state.items.items()}
     cur_state = _replace_state_items(state, cur_items)
     cur_res = eval_fn(cur_state)
-    cur_score = _extract_eval_score(cur_res)
+    cur_score = _score_result(cur_res, score_fn)
 
     socket_slots = [sl for sl, it in cur_items.items() if _item_socket_count(it) > 0]
     working_slots: dict[str, list[str]] = {}
@@ -2038,9 +2141,15 @@ def optimize_socketables_global(
         n_sock = _item_socket_count(it)
         working_slots[sl] = list(it.augments) + [""] * max(0, n_sock - len(it.augments))
 
+    timed_out = False
     for _rnd in range(max(1, int(max_rounds))):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         improved_any = False
         for sl in socket_slots:
+            if deadline is not None and time.perf_counter() >= deadline:
+                timed_out = True
+                break
             item = cur_items[sl]
             slot_augs = working_slots[sl]
             n_sock = _item_socket_count(item)
@@ -2063,6 +2172,9 @@ def optimize_socketables_global(
                 else []
             )
             for idx in range(n_sock):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    timed_out = True
+                    break
                 used = _used_limit_ids_excluding(working_slots, sl, idx, lim_idx)
                 top_cands: list[dict[str, Any]] = []
                 seen_keys: set[str] = set()
@@ -2140,6 +2252,9 @@ def optimize_socketables_global(
                     or (item.rarity == "Unique" and n_sock > 0)
                 )
                 for cand in top_cands:
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        timed_out = True
+                        break
                     cand_key = cand["key"]
                     if cand_key == old_aug:
                         continue
@@ -2157,12 +2272,9 @@ def optimize_socketables_global(
                         trial_res = eval_fn(trial_state)
                     except (ValueError, KeyError):
                         continue
-                    trial_score = _extract_eval_score(trial_res)
+                    trial_score = _score_result(trial_res, score_fn)
                     if trial_score > best_score or (
-                        force_fill_empty
-                        and best_aug == ""
-                        and trial_score[0] >= best_score[0]
-                        and trial_score[1] >= best_score[1]
+                        force_fill_empty and best_aug == "" and _score_not_worse(trial_score, best_score)
                     ):
                         best_score = trial_score
                         best_res = trial_res
@@ -2175,6 +2287,10 @@ def optimize_socketables_global(
                     cur_res = best_res
                     cur_score = best_score
                     improved_any = True
+                if timed_out:
+                    break
+            if timed_out:
+                break
             # Budget-constrained socket-fill rescue: if mandatory sockets remain empty because earlier
             # sockets picked pricier augments (e.g. 5x Tacati leaving <0.12 Div for the 6th socket),
             # downgrade the priciest filled sockets to cheaper legal augments until all sockets fill.
@@ -2185,6 +2301,9 @@ def optimize_socketables_global(
             )
             if force_fill_slot and use_budget_filter and all_cheapest_augs and any(a == "" for a in slot_augs):
                 for _rescue_step in range(n_sock * 2):
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        timed_out = True
+                        break
                     empty_idxs = [i for i, a in enumerate(slot_augs) if a == ""]
                     if not empty_idxs:
                         break
@@ -2193,6 +2312,9 @@ def optimize_socketables_global(
                     e_idx = empty_idxs[0]
                     used_e = _used_limit_ids_excluding(working_slots, sl, e_idx, lim_idx)
                     for _sc, a in all_cheapest_augs:
+                        if deadline is not None and time.perf_counter() >= deadline:
+                            timed_out = True
+                            break
                         if _augment_unit_cost_div(a["name"], tier) > max_aug_cost:
                             break
                         if (
@@ -2219,8 +2341,8 @@ def optimize_socketables_global(
                             trial_res = eval_fn(trial_state)
                         except (ValueError, KeyError):
                             continue
-                        trial_score = _extract_eval_score(trial_res)
-                        if trial_score[0] >= cur_score[0] and trial_score[1] >= cur_score[1]:
+                        trial_score = _score_result(trial_res, score_fn)
+                        if _score_not_worse(trial_score, cur_score):
                             slot_augs[e_idx] = a["key"]
                             item = trial_item
                             cur_items[sl] = trial_item
@@ -2229,6 +2351,8 @@ def optimize_socketables_global(
                             improved_any = True
                             filled_one = True
                             break
+                    if timed_out:
+                        break
                     if filled_one:
                         continue
                     # Otherwise downgrade the most expensive filled socket to a strictly cheaper legal augment.
@@ -2238,8 +2362,14 @@ def optimize_socketables_global(
                     )
                     downgraded = False
                     for cur_c, f_idx, f_key in filled_costs:
+                        if deadline is not None and time.perf_counter() >= deadline:
+                            timed_out = True
+                            break
                         used_f = _used_limit_ids_excluding(working_slots, sl, f_idx, lim_idx)
                         for _sc, a in all_cheapest_augs:
+                            if deadline is not None and time.perf_counter() >= deadline:
+                                timed_out = True
+                                break
                             if a["key"] == f_key:
                                 continue
                             acost = _augment_unit_cost_div(a["name"], tier)
@@ -2269,8 +2399,8 @@ def optimize_socketables_global(
                                 trial_res = eval_fn(trial_state)
                             except (ValueError, KeyError):
                                 continue
-                            trial_score = _extract_eval_score(trial_res)
-                            if trial_score[0] >= cur_score[0] and trial_score[1] >= cur_score[1]:
+                            trial_score = _score_result(trial_res, score_fn)
+                            if _score_not_worse(trial_score, cur_score):
                                 slot_augs[f_idx] = a["key"]
                                 item = trial_item
                                 cur_items[sl] = trial_item
@@ -2279,11 +2409,13 @@ def optimize_socketables_global(
                                 improved_any = True
                                 downgraded = True
                                 break
-                        if downgraded:
+                        if downgraded or timed_out:
                             break
-                    if not downgraded:
+                    if not downgraded or timed_out:
                         break
-        if not improved_any:
+            if timed_out:
+                break
+        if timed_out or not improved_any:
             break
 
     # Ensure returned items never contain empty placeholder strings.
@@ -2321,6 +2453,11 @@ def polish_rare_affixes_exact(
     slots: Sequence[str] | None = None,
     max_cands_per_slot: int = 20,
     max_rounds: int = 2,
+    budget_ok_fn: Callable[[Any], bool] | None = None,
+    score_fn: Callable[[Any], float] | None = None,
+    deadline: float | None = None,
+    allowed_weapon_classes: Sequence[str] | None = None,
+    mainhand_class: str | None = None,
 ) -> tuple[Any, Any]:
     """Coordinate-polish Rare slots via 1-for-1 legal affix replacements and alternative base swaps."""
     tier = str(stage.tier)
@@ -2337,7 +2474,7 @@ def polish_rare_affixes_exact(
     cur_items: dict[str, im.LiteralItem] = {k: _clone_item(v) for k, v in state.items.items()}
     cur_state = _replace_state_items(state, cur_items)
     cur_res = eval_fn(cur_state)
-    cur_score = _extract_eval_score(cur_res)
+    cur_score = _score_result(cur_res, score_fn)
 
     target_slots = list(slots) if slots is not None else list(cur_items.keys())
     rare_slots = [
@@ -2346,9 +2483,16 @@ def polish_rare_affixes_exact(
         if sl in cur_items and cur_items[sl].rarity == "Rare" and not str(sl).startswith("Jewel")
     ]
 
+    timed_out = False
+    allowed_wc = tuple(allowed_weapon_classes) if allowed_weapon_classes is not None else ()
     for _rnd in range(max(1, int(max_rounds))):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         improved_any = False
         for sl in rare_slots:
+            if deadline is not None and time.perf_counter() >= deadline:
+                timed_out = True
+                break
             item = cur_items[sl]
             base_def = _lookup_base_def(item.base_name)
             if base_def is None:
@@ -2373,6 +2517,9 @@ def polish_rare_affixes_exact(
 
             # 1-for-1 affix replacements
             for a_idx in range(len(item.affixes)):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    timed_out = True
+                    break
                 old_aff = item.affixes[a_idx]
                 others = [item.affixes[j] for j in range(len(item.affixes)) if j != a_idx]
                 used_fams = {f for o in others for f in o.families}
@@ -2385,6 +2532,9 @@ def polish_rare_affixes_exact(
                 best_res = cur_res
                 best_score = cur_score
                 for cand in cands:
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        timed_out = True
+                        break
                     if cand["mod_name"] == old_aff.mod_name:
                         continue
                     if set(cand["family"]) & used_fams:
@@ -2430,8 +2580,11 @@ def polish_rare_affixes_exact(
                         continue
                     trial_items = dict(cur_items)
                     trial_items[sl] = trial_item
-                    trial_res = eval_fn(_replace_state_items(state, trial_items))
-                    trial_score = _extract_eval_score(trial_res)
+                    trial_state = _replace_state_items(state, trial_items)
+                    if budget_ok_fn is not None and not budget_ok_fn(trial_state):
+                        continue
+                    trial_res = eval_fn(trial_state)
+                    trial_score = _score_result(trial_res, score_fn)
                     if trial_score > best_score:
                         best_score = trial_score
                         best_res = trial_res
@@ -2445,9 +2598,25 @@ def polish_rare_affixes_exact(
                     cur_res = best_res
                     cur_score = best_score
                     improved_any = True
+                if timed_out:
+                    break
+            if timed_out:
+                break
 
             # Try top alternative legal bases (e.g. Gold Ring, Gold Amulet, Prismatic Ring)
-            alt_bases = [b for b in all_legal_bases_for_slot(sl, stage) if b.base_name != item.base_name]
+            alt_bases = [
+                b
+                for b in all_legal_bases_for_slot(
+                    sl,
+                    stage,
+                    allowed_weapon_classes=allowed_wc,
+                    mainhand_class=mainhand_class,
+                )
+                if b.base_name != item.base_name
+                and not (
+                    sl == "Weapon2" and allowed_weapon_classes is None and b.item_class in _TWO_HAND_WEAPON_CLASSES
+                )
+            ]
             if eff_w:
                 alt_bases.sort(
                     key=lambda b: _score_local_and_global_stats({}, b.implicit_effects, eff_w, b, item.quality),
@@ -2457,6 +2626,9 @@ def polish_rare_affixes_exact(
             best_alt_res = cur_res
             best_alt_score = cur_score
             for alt_base in alt_bases[:5]:
+                if deadline is not None and time.perf_counter() >= deadline:
+                    timed_out = True
+                    break
                 try:
                     trial_item = _clone_item(item)
                     trial_item.base_name = alt_base.base_name
@@ -2485,8 +2657,11 @@ def polish_rare_affixes_exact(
                     continue
                 trial_items = dict(cur_items)
                 trial_items[sl] = trial_item
-                trial_res = eval_fn(_replace_state_items(state, trial_items))
-                trial_score = _extract_eval_score(trial_res)
+                trial_state = _replace_state_items(state, trial_items)
+                if budget_ok_fn is not None and not budget_ok_fn(trial_state):
+                    continue
+                trial_res = eval_fn(trial_state)
+                trial_score = _score_result(trial_res, score_fn)
                 if trial_score > best_alt_score:
                     best_alt_score = trial_score
                     best_alt_res = trial_res
@@ -2496,8 +2671,10 @@ def polish_rare_affixes_exact(
                 cur_res = best_alt_res
                 cur_score = best_alt_score
                 improved_any = True
+            if timed_out:
+                break
 
-        if not improved_any:
+        if timed_out or not improved_any:
             break
 
     return (_replace_state_items(state, cur_items), cur_res)
@@ -2575,9 +2752,9 @@ _SHIELD_SUBSLOT_TO_ESSENCE: dict[str, str] = {
 }
 
 _FLASK_CHARM_SLOT_MAP: dict[str, tuple[str, str, frozenset[str]]] = {
-    "lifeflask1": ("Life Flasks", "flask_mods", frozenset({"life_flask", "default"})),
-    "manaflask1": ("Mana Flasks", "flask_mods", frozenset({"mana_flask", "default"})),
-    "charm1": ("Charms", "charm_mods", frozenset({"utility_flask", "default"})),
+    "lifeflask": ("Life Flasks", "flask_mods", frozenset({"life_flask", "default"})),
+    "manaflask": ("Mana Flasks", "flask_mods", frozenset({"mana_flask", "default"})),
+    "charm": ("Charms", "charm_mods", frozenset({"utility_flask", "default"})),
 }
 
 
@@ -2705,10 +2882,6 @@ def _build_rare_with_replaced_affix(
         if des_indices:
             affixes = [a for i, a in enumerate(affixes) if i != des_indices[0]]
 
-    # Check family collision; if a colliding affix is on the same side, skip to avoid duplicate ModFamily.
-    if any((set(a.families) & new_fams) for a in affixes):
-        return None
-
     same_side = [i for i, a in enumerate(affixes) if a.gen == new_aff.gen]
     if len(same_side) >= 3:
         # Replace the weakest same-side affix (never displace an existing desecrated affix with an essence).
@@ -2718,6 +2891,8 @@ def _build_rare_with_replaced_affix(
         if not eligible:
             return None
         weakest_idx = min(eligible, key=lambda i: _score_affix_obj(affixes[i], is_weapon, is_armour, eff_w, sctx))
+        if any((set(a.families) & new_fams) for i, a in enumerate(affixes) if i != weakest_idx):
+            return None
         affixes[weakest_idx] = new_aff
     elif max_mods is not None and len(affixes) >= max_mods:
         # Respect the tier's total explicit mod cap by replacing the weakest eligible affix.
@@ -2729,8 +2904,12 @@ def _build_rare_with_replaced_affix(
         if not eligible:
             return None
         weakest_idx = min(eligible, key=lambda i: _score_affix_obj(affixes[i], is_weapon, is_armour, eff_w, sctx))
+        if any((set(a.families) & new_fams) for i, a in enumerate(affixes) if i != weakest_idx):
+            return None
         affixes[weakest_idx] = new_aff
     else:
+        if any((set(a.families) & new_fams) for a in affixes):
+            return None
         affixes.append(new_aff)
 
     p_cnt = sum(1 for a in affixes if a.gen == "P")
@@ -3090,11 +3269,13 @@ def synthesize_corrupted_implicit_upgrade(
         finalized.corrupted = True
         finalized.corrupted_implicit_lines = (line,)
         if eff_cap is not None:
+            # Gate on incremental corruption cost consistent with the uniques path.
             if finalized.rarity == "Unique":
-                cost_div, _ = econ.estimate_unique_item_cost_div(finalized, tier)
+                base_cost, _ = econ.estimate_unique_item_cost_div(item, tier)
             else:
-                cost_div, _ = econ.estimate_rare_item_cost_div(finalized, tier)
-            if cost_div > eff_cap + 1e-6:
+                base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
+            _total_cost, added_cost = econ.estimate_corrupted_item_cost_div(base_cost, ic, (line,))
+            if added_cost > eff_cap + 1e-6:
                 continue
         seen_texts.add(line)
         scored.append((sc, line, finalized))
@@ -3167,8 +3348,18 @@ def synthesize_combined_special_upgrades(
         ):
             return (False, 0.0)
         cost_div, _ = econ.estimate_rare_item_cost_div(cand, tier)
-        if eff_cap is not None and cost_div > eff_cap + 1e-6:
-            return (False, cost_div)
+        if eff_cap is not None:
+            if getattr(cand, "is_corrupted", False) and getattr(cand, "corrupted_implicit_lines", ()):
+                base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
+                _tot_c, added_c = econ.estimate_corrupted_item_cost_div(
+                    base_cost,
+                    base_def.item_class,
+                    tuple(getattr(cand, "corrupted_implicit_lines", ()) or ()),
+                )
+                if added_c > eff_cap + 1e-6:
+                    return (False, cost_div)
+            elif cost_div > eff_cap + 1e-6:
+                return (False, cost_div)
         return (True, cost_div)
 
     seen: set[tuple[str, tuple[str, ...], bool, tuple[str, ...]]] = set()
@@ -3267,7 +3458,7 @@ def _prune_rare_to_budget(
     *,
     allow_generic_attrs: bool,
 ) -> tuple[im.LiteralItem, float] | None:
-    """Greedily drop lowest-value/highest-cost affixes until ``cost_div <= target_cap``."""
+    """Repair rare cost to ``<= target_cap`` by downgrading same-family tiers before dropping affixes."""
     del sctx
     tier = str(stage.tier)
     is_weapon = base_def.item_class in im.WEAPON_CLASSES
@@ -3277,6 +3468,72 @@ def _prune_rare_to_budget(
     if cur_cost <= target_cap + 1e-6:
         return (cur, cur_cost)
 
+    # Phase 1: Same-family tier downgrade (T1 -> T2 -> T3 -> ...) to keep full mod coverage.
+    prefs_ro, suffs_ro = _all_legal_affixes_for_base_ro(slot, base_def, stage, max_attr_suffix_points=None)
+    pool_by_gen: dict[str, tuple[dict[str, Any], ...]] = {"P": prefs_ro, "S": suffs_ro}
+    seen_aff_sigs: set[tuple[str, ...]] = {tuple(sorted(a.mod_name for a in cur.affixes))}
+    for _step in range(max(1, len(cur.affixes) * 3)):
+        best_afford: tuple[float, float, im.LiteralItem] | None = None
+        best_step: tuple[float, float, im.LiteralItem] | None = None
+        for idx, old_aff in enumerate(cur.affixes):
+            old_tier = int(old_aff.affix_tier)
+            old_fams = set(old_aff.families)
+            other_fams = {f for j, o in enumerate(cur.affixes) if j != idx for f in o.families}
+            for cand in pool_by_gen.get(old_aff.gen, ()):
+                if int(cand["affix_tier"]) <= old_tier:
+                    continue
+                cfams = set(cand["family"])
+                if not (cfams & old_fams):
+                    continue
+                if cfams & other_fams:
+                    continue
+                if cand["mod_name"] == old_aff.mod_name:
+                    continue
+                try:
+                    new_aff = im.make_affix(cand["table_name"], cand["mod_name"], cand["values"])
+                except (ValueError, KeyError):
+                    continue
+                trial = _clone_item(cur)
+                trial.affixes[idx] = new_aff
+                sig = tuple(sorted(a.mod_name for a in trial.affixes))
+                if sig in seen_aff_sigs:
+                    continue
+                try:
+                    trial = cat.finalize_unified_item(trial, base_def=base_def)
+                except (ValueError, KeyError, RuntimeError, TypeError):
+                    continue
+                trial.ilvl = min(int(stage.ilvl_cap), max(int(trial.ilvl), int(base_def.req_lv)))
+                if rp.validate_rare_item_policy(
+                    tier,
+                    slot=slot,
+                    item_name=trial.name,
+                    explicit_lines=trial.all_explicit_lines(),
+                    affix_tiers=[a.affix_tier for a in trial.affixes],
+                    affix_ranges_and_values=_affix_ranges_and_values(trial),
+                    fail_closed_missing_ranges=True,
+                    stage_num=int(stage.stage_num),
+                    allow_generic_attrs=allow_generic_attrs,
+                ):
+                    continue
+                t_cost, _ = econ.estimate_rare_item_cost_div(trial, tier)
+                t_score = _score_finalized_item(trial, base_def, eff_w, is_weapon, is_armour)
+                if t_cost <= target_cap + 1e-6:
+                    c_tup = (t_score, -t_cost, trial)
+                    if best_afford is None or c_tup[:2] > best_afford[:2]:
+                        best_afford = c_tup
+                elif t_cost < cur_cost - 1e-6:
+                    c_tup = (-t_cost, t_score, trial)
+                    if best_step is None or c_tup[:2] > best_step[:2]:
+                        best_step = c_tup
+        if best_afford is not None:
+            return (best_afford[2], -best_afford[1])
+        if best_step is None:
+            break
+        cur = best_step[2]
+        cur_cost = -best_step[0]
+        seen_aff_sigs.add(tuple(sorted(a.mod_name for a in cur.affixes)))
+
+    # Phase 2: Fall back to greedily dropping lowest-value/highest-cost whole affixes.
     while len(cur.affixes) > 1:
         best_afford: tuple[float, float, im.LiteralItem] | None = None
         best_next: tuple[float, float, im.LiteralItem] | None = None
@@ -3487,15 +3744,14 @@ def synthesize_optimal_flask_or_charm(
     """Synthesize top ``top_k`` Magic Flask/Charm ``LiteralItem``s (1P/1S cap, Charm ``quality=0``)."""
     if top_k <= 0:
         return []
-    spec = _FLASK_CHARM_SLOT_MAP.get(str(slot).strip().lower())
+    slot_key = re.sub(r"\d+$", "", str(slot).strip().lower())
+    spec = _FLASK_CHARM_SLOT_MAP.get(slot_key)
     if spec is None:
         return []
     item_class, mod_pool_key, allowed_wkeys = spec
 
     bases = [
-        b
-        for b in _load_bases_1_0_cached().values()
-        if b.item_class == item_class and int(b.req_lv) <= int(stage.char_lv)
+        b for b in _merged_bases_cached().values() if b.item_class == item_class and int(b.req_lv) <= int(stage.char_lv)
     ]
     if not bases:
         return []

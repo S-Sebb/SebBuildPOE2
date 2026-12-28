@@ -169,7 +169,7 @@ def test_uniques_prescreen_and_loreweave_cache_and_static_isolation() -> None:
     lw2 = ue.synthesize_unique_variants("Loreweave", "BodyArmour", _CHASE, _SAMPLE_WEIGHTS)
     assert lw1 and lw2
     assert lw1[0][2]["chosen_ring_mods"] == lw2[0][2]["chosen_ring_mods"]
-    assert lw1[0][0].computed_global["loreweave_max_res"] == 80.0
+    assert lw1[0][0].computed_global["loreweave_max_res"] == 79.0
 
     # Morior Invictus & Mageblood still synthesize cleanly
     mi = ue.synthesize_unique_variants("Morior Invictus", "BodyArmour", _CHASE, _SAMPLE_WEIGHTS)

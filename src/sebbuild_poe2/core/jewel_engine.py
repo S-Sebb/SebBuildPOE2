@@ -2890,7 +2890,7 @@ def evaluate_megalomaniac(
     seen_nids: set[str] = set()
 
     for entry in jewel.notables:
-        nid = geom.resolve_anointable_notable_nid(entry)
+        nid = _resolve_notable_nid_deterministic(entry, geom)
         display_name = str(geom.anointable_notables[nid].get("name", entry))
         if nid in allocated_nids or nid in seen_nids:
             dup_nids.append(nid)
@@ -3258,9 +3258,20 @@ def _safe_canonical_keystone(keystone_name_or_nid: str | int, geom: PassiveTreeG
         return str(keystone_name_or_nid)
 
 
-def _safe_canonical_notable_nid(entry: str | int, geom: PassiveTreeGeometry) -> str | None:
+def _resolve_notable_nid_deterministic(entry: str | int, geom: PassiveTreeGeometry) -> str:
+    """Resolve an anointable notable name/ID, picking the lowest numeric node ID for ambiguous names."""
     try:
         return geom.resolve_anointable_notable_nid(entry)
+    except ValueError:
+        nids = geom.notable_name_to_nids.get(str(entry))
+        if nids:
+            return min(nids, key=lambda s: (int(s) if s.isdigit() else float("inf"), s))
+        raise
+
+
+def _safe_canonical_notable_nid(entry: str | int, geom: PassiveTreeGeometry) -> str | None:
+    try:
+        return _resolve_notable_nid_deterministic(entry, geom)
     except (KeyError, ValueError):
         return None
 
@@ -3763,6 +3774,122 @@ STANDARD_RARE_POE2DB_TO_STAT_KEY: dict[tuple[str, str], str] = {
     ("of Mind", "DamageRemovedFromManaBeforeLife"): "mom_pct",
     ("of Enduring", "AilmentThreshold"): "inc_ele_ailment_threshold",
     ("of Withstanding", "IncreasedStunThreshold"): "inc_stun_threshold",
+    # Additional PoE2 1.0 Ruby / Emerald / Sapphire rare jewel modifiers
+    ("Protecting", "IncreasedBlockChance"): "inc_block",
+    ("Rancorous", "CriticalAilmentEffect"): "crit_ailment_mag",
+    ("Exploiting", "DamagevsArmourBrokenEnemies"): "inc_dmg_vs_armour_broken",
+    ("Searing", "FireResistancePenetration"): "pen_fire",
+    ("of Ignition", "IgniteChanceIncrease"): "inc_flammability_mag",
+    ("Burning", "IgniteEffect"): "ignite_mag",
+    ("of Lengthening", "SkillEffectDuration"): "skill_duration",
+    ("of Fending", "Knockback"): "inc_knockback_dist",
+    ("of Sacrifice", "LifeCost"): "mana_cost_to_life_pct",
+    ("Beating", "SpecificWeaponDamage"): "inc_mace",
+    ("of Thumping", "MaceStun"): "mace_stun_buildup",
+    ("Companion", "MinionAreaOfEffect"): "minion_aoe",
+    ("Fortuitous", "MinionLife"): "minion_life",
+    ("of Confidence", "MinionPhysicalDamageReduction"): "minion_pdr",
+    ("of Retribution", "GainRage"): "rage_when_hit",
+    ("Shielding", "ShieldArmourIncrease"): "inc_shield_defences",
+    ("of Stunning", "StunDamageIncrease"): "stun_buildup",
+    ("Haemorrhaging", "BleedingDamage"): "inc_bleed_mag",
+    ("Retaliating", "Thorns"): "inc_thorns_dmg",
+    ("Shaman's", "TotemDamage"): "inc_totem_dmg",
+    ("Carved", "IncreasedTotemLife"): "inc_totem_life",
+    ("of Ancestry", "SummonTotemCastSpeed"): "inc_totem_placement_speed",
+    ("Yelling", "WarcryDamage"): "inc_warcry_dmg",
+    ("of Valour", "BannerValourGained"): "inc_banner_glory",
+    ("Rallying", "BannerArea"): "inc_banner_aoe",
+    ("of Inspiring", "BannerDuration"): "inc_banner_duration",
+    ("Iconic", "PresenceRadius"): "inc_presence_aoe",
+    ("of Kinesis", "SanddiskArea"): "sand_disk_aoe",
+    ("of Hurling", "SanddiskTravelDistance"): "sand_disk_travel_dist",
+    ("of Apocalypse", "SurpassingChanceFissure"): "surpassing_chance_fissure",
+    ("Bestial", "DamageForm"): "inc_dmg_shapeshifted",
+    ("Overgrown", "DamageForm"): "inc_plant_dmg",
+    ("of Ailing", "AilmentChance"): "ailment_chance_inc",
+    ("Acrimonious", "AilmentEffect"): "ailment_mag",
+    ("Stifling", "BlindEffect"): "blind_effect",
+    ("Precise", "SpecificWeaponAccuracy"): "bow_acc_inc",
+    ("Perforating", "SpecificWeaponDamage"): "inc_bow",
+    ("of Chaining", "ChainFromTerrain"): "chain_from_terrain_chance",
+    ("of the Woodland", "CharmDuration"): "charm_duration",
+    ("of the Thicker", "CharmChargesGained"): "charm_charges_gained",
+    ("Verdant", "CharmDamageWhileUsing"): "inc_dmg_active_charm",
+    ("Bolting", "CrossbowDamage"): "inc_crossbow",
+    ("of Reloading", "CrossbowReloadSpeed"): "crossbow_reload_speed",
+    ("of Suffusion", "DamagingAilmentDuration"): "damaging_ailment_duration",
+    ("of Diminishing", "DebuffTime"): "faster_debuff_expiry",
+    ("of Suffering", "ElementalAilmentDuration"): "ele_ailment_duration",
+    ("of Decrepifying", "FasterAilmentDamage"): "faster_ailment_dmg",
+    ("of Gathering", "BeltFlaskChargesGained"): "flask_charges_gained",
+    ("of Prolonging", "FlaskDuration"): "flask_duration",
+    ("of Forking", "ForkingProjectiles"): "fork_extra_proj_chance",
+    ("Heralding", "HeraldDamage"): "inc_herald_dmg",
+    ("of Recovery", "FlaskLifeRecovery"): "flask_life_recovery",
+    ("of Pathfinding", "FlaskChargeGenerationPercent"): "life_flask_charges_gained",
+    ("Surging", "LightningResistancePenetration"): "pen_light",
+    ("of Quenching", "FlaskManaRecovery"): "flask_mana_recovery",
+    ("of Fountains", "FlaskChargeGenerationPercent"): "mana_flask_charges_gained",
+    ("of Targeting", "CurseCastSpeed"): "mark_use_speed",
+    ("of Tracking", "MarkDuration"): "mark_duration",
+    ("Marking", "CurseEffectiveness"): "mark_effect",
+    ("of Piercing", "ChanceToPierce"): "surpassing_chance_pierce",
+    ("of Pinning", "PinBuildup"): "pin_buildup",
+    ("Venomous", "PoisonEffect"): "poison_mag",
+    ("of Infection", "PoisonDuration"): "poison_duration",
+    ("Archer's", "ProjectileDamage"): "inc_proj",
+    ("Soaring", "ProjectileSpeed"): "inc_proj_speed",
+    ("Monk's", "SpecificWeaponDamage"): "inc_quarterstaff",
+    ("of Glaciers", "QuarterstaffFreezeBuildup"): "quarterstaff_freeze_buildup",
+    ("Fletching", "EquipmentModifierEffect"): "inc_quiver_bonuses",
+    ("of Shocking", "ShockChanceIncrease"): "shock_chance_inc",
+    ("of Paralyzing", "ShockDuration"): "shock_duration",
+    ("Jolting", "ShockEffect"): "shock_mag",
+    ("of Hastening", "SlowPotency"): "reduced_slow_potency",
+    ("Spearheaded", "SpearDamage"): "inc_spear",
+    ("of Stoutness", "IncreasedStunThresholdIfNoRecentStun"): "stun_threshold_no_recent_stun",
+    ("Retreating", "ProjectileDamageIfMeleeHitRecently"): "inc_proj_dmg_recent_melee",
+    ("Engaging", "MeleeDamageIfProjectileHitRecently"): "inc_melee_dmg_recent_proj",
+    ("Parrying", "AllDamage"): "inc_parry_dmg",
+    ("of Unsettling", "ParriedDebuff"): "parried_debuff_duration",
+    ("of Biding", "StunThresholdDuringParry"): "stun_threshold_during_parry",
+    ("Kinship", "CompanionDamage"): "inc_companion_dmg",
+    ("Kindred", "CompanionLife"): "inc_companion_life",
+    ("Hazardous", "HazardDamage"): "inc_hazard_dmg",
+    ("of Scavenging", "TrapCooldownRecovery"): "trap_cdr",
+    ("Shanking", "ImpaleEffect"): "impale_mag",
+    ("Sadistic", "ImpaleSurpassingChanceExtraction"): "surpassing_chance_impale_extract",
+    ("of Suffering", "AdditionalMaximumImpale"): "max_impales",
+    ("of Rearming", "HazardRearmChance"): "hazard_rearm_chance",
+    ("Clustered", "HazardRearmChance"): "inc_fragment_dmg",
+    ("of Frost", "IncreasedChillDuration"): "chill_duration",
+    ("Numbing", "ColdResistancePenetration"): "pen_cold",
+    ("Necromantic", "AllDamage"): "inc_dmg_recent_corpse",
+    ("Expanding", "CurseAreaOfEffect"): "curse_aoe",
+    ("of Chanting", "CurseDelay"): "faster_curse_activation",
+    ("of Continuation", "BaseCurseDuration"): "curse_duration",
+    ("Hexing", "CurseEffectiveness"): "curse_mag",
+    ("of Generation", "Energy"): "meta_energy_gain",
+    ("Focusing", "FocusEnergyShield"): "inc_focus_es",
+    ("of Freezing", "FreezeDamageIncrease"): "freeze_buildup",
+    ("of Snowbreathing", "FreezeThreshold"): "freeze_threshold",
+    ("of Success", "MaximumLifeOnKillPercent"): "life_on_kill_pct",
+    ("of Infusion", "DamageTakenGainedAsLife"): "life_recoup",
+    ("of Osmosis", "ManaGainedOnKillPercentage"): "mana_on_kill",
+    ("of Orchestration", "MinionAttackSpeedAndCastSpeed"): "minion_speed",
+    ("of Righteousness", "MinionChaosResistance"): "minion_chaos_res",
+    ("of Gripping", "MinionCriticalStrikeMultiplier"): "minion_crit_dmg",
+    ("Authoritative", "MinionDamage"): "inc_minion_dmg",
+    ("of Acclimatisation", "MinionElementalResistances"): "minion_ele_res",
+    ("of Offering", "OfferingDuration"): "offering_duration",
+    ("Sacrificial", "OfferingLife"): "offering_life",
+    ("Mystic", "WeaponCasterDamagePrefix"): "inc_spell",
+    ("of Barriers", "StunThresholdfromEnergyShield"): "es_to_stun_threshold",
+    ("of Inuring", "AilmentThresholdfromEnergyShield"): "es_to_ailment_threshold",
+    ("Trapping", "TrapDamage"): "inc_trap_dmg",
+    ("Triggered", "DamageWithTriggeredSpells"): "inc_triggered_spell_dmg",
+    ("Withering", "WitheredEffect"): "withered_mag",
 }
 
 #: Legacy optimizer aliases -> canonical key (Invoker historically used different names for the same mods).

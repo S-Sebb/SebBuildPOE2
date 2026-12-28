@@ -229,10 +229,19 @@ def test_repair_late_resistances_includes_ws3_and_forwards_flags_and_jewellery_a
     opt._repair_late_resistances(st, "ev_es", es_hybrid_mode=True)
     assert calls, "WS3 resistance gap should trigger repair even when WS1 and WS2 are capped"
     c0 = calls[0]
-    assert c0["args"][0] == "Ring1"
+    assert c0["args"][0] == "Belt1"
     assert c0["kwargs"]["allow_chaos_mana_leech"] is True
     assert c0["kwargs"]["es_hybrid_mode"] is True
-    assert list(c0["kwargs"]["augments"]) == ["Iron Rune"]
+    # Ensure Ring1 augment forwarding is still verified when Belt1 and Ring2 are Unique.
+    st.items = {
+        **st.items,
+        "Belt1": replace(st.items["Belt1"], rarity="Unique"),
+        "Ring2": replace(st.items["Ring2"], rarity="Unique"),
+    }
+    calls.clear()
+    opt._repair_late_resistances(st, "ev_es", es_hybrid_mode=True)
+    assert calls and calls[0]["args"][0] == "Ring1"
+    assert list(calls[0]["kwargs"]["augments"]) == ["Iron Rune"]
 
 
 # ---------------------------------------------------------------------------
@@ -244,7 +253,8 @@ def test_carry_forward_and_restore_gem_levels_forward_flags() -> None:
     src_cf = inspect.getsource(opt._build_carry_forward_state)
     assert "weapon_style=_wstyle_cf" in src_cf
     assert "ci_es_mode=_ci_cf" in src_cf
-    assert "allow_chaos_mana_leech=_has_chaos_mana_leech(cand)" in src_cf
+    assert "allow_chaos_mana_leech=_cml_cf" in src_cf
+    assert "_cml_cf = _has_chaos_mana_leech(cand)" in src_cf
 
     src_rg = inspect.getsource(opt._restore_gem_levels)
     assert "allow_chaos_mana_leech=_has_chaos_mana_leech(cand)" in src_rg
@@ -597,9 +607,9 @@ def test_live_pob_ehp_feedback_rejects_regressing_live_checks(monkeypatch: pytes
 def test_pairs_u_assigns_ws3_for_parry_opener() -> None:
     src = inspect.getsource(opt._optimize_active_skills)
     idx = src.index("pairs_u = []")
-    block = src[idx : idx + 1200]
-    assert "frozenset({3}) if a.is_parry_opener else frozenset({2})" in block
-    assert "frozenset({3}) if b.is_parry_opener else frozenset({2})" in block
+    block = " ".join(src[idx : idx + 1400].split())
+    assert "frozenset({3}) if a.is_parry_opener else (frozenset({1, 2}) if a.is_travel else frozenset({2}))" in block
+    assert "frozenset({3}) if b.is_parry_opener else (frozenset({1, 2}) if b.is_travel else frozenset({2}))" in block
 
 
 # ---------------------------------------------------------------------------

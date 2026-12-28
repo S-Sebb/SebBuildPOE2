@@ -316,16 +316,25 @@ def grow_campaign_progression(
     prio = [str(x) for x in (priority_order or ()) if str(x) in anchor_set]
     excl_map = {k: {str(x) for x in vals} for k, vals in (excluded_nodes_by_stage or {}).items()}
 
+    # Precompute cumulative future exclusions for strict 0-respec nesting:
+    # any node excluded in stage j >= i cannot be allocated in stage i either.
+    future_excl: list[set[str]] = [set() for _ in range(len(items))]
+    running_excl: set[str] = set()
+    for idx_e in range(len(items) - 1, -1, -1):
+        running_excl = running_excl | excl_map.get(items[idx_e][0], set())
+        future_excl[idx_e] = set(running_excl)
+
     cur: set[str] = set()
     out: dict[str, list[str]] = {}
 
-    for sname, budget in items:
+    for idx_st, (sname, budget) in enumerate(items):
         excluded = excl_map.get(sname, set())
         if cur & excluded:
             raise ValueError(
                 f"Stage {sname!r} excludes nodes already allocated in a prior stage: {sorted(cur & excluded)}"
             )
-        allowed = (anchor_set - excluded) | roots
+        effective_excluded = future_excl[idx_st]
+        allowed = (anchor_set - effective_excluded) | roots
 
         # Phase 1: route priority targets that fit remaining budget
         for target in prio:
@@ -357,6 +366,41 @@ def grow_campaign_progression(
                 for nb in get_nb(best, ()):
                     if nb in allowed and nb not in cur and nb not in roots:
                         frontier.add(nb)
+
+        if len(cur) < budget:
+            # If future-only exclusions blocked reachability, retry allowing future-excluded nodes ONLY
+            # if strictly needed for current-stage budget (otherwise raise loudly — never silently return 0!).
+            if effective_excluded - excluded:
+                allowed_cur = (anchor_set - excluded) | roots
+                get_nb = adj.get
+                frontier_c: set[str] = {
+                    nb
+                    for u in (cur | roots)
+                    for nb in get_nb(u, ())
+                    if nb in allowed_cur and nb not in cur and nb not in roots
+                }
+                while len(cur) < budget and frontier_c:
+                    if score_fn is not None:
+                        best = max(
+                            _sort_nids(frontier_c),
+                            key=lambda nid: (
+                                0 if nid in effective_excluded else 1,
+                                round(float(score_fn(nid, sname)), 9),
+                                -(int(nid) if nid.isdigit() else 0),
+                            ),
+                        )
+                    else:
+                        best = min(frontier_c, key=lambda nid: (1 if nid in effective_excluded else 0, _nid_key(nid)))
+                    cur.add(best)
+                    frontier_c.remove(best)
+                    for nb in get_nb(best, ()):
+                        if nb in allowed_cur and nb not in cur and nb not in roots:
+                            frontier_c.add(nb)
+            if len(cur) < budget:
+                raise ValueError(
+                    f"Stage {sname!r} cannot reach budget={budget} (only {len(cur)} reachable in anchor_nodes "
+                    f"after excluding {sorted(excluded)}); excluded articulation node(s) disconnect start_nid"
+                )
 
         if not verify_connected(cur, roots, adj):
             raise RuntimeError(f"Stage {sname!r} failed connectivity verification")
@@ -1073,13 +1117,16 @@ def plan_stage_travel_attributes(
             # stage_fix_raw[s] is already pure non-gear fixed attributes (any included gear grants were
             # stripped across all sets above), so validate_attribute_requirements adds each set's gear grants
             # independently via equip fixpoint with zero cross-set leakage!
+            # Preserve exact unfloored raw sums before `% increased attributes` scaling so
+            # `validators._scale_attrs` matches `_eval_stage_pool` (`floor(raw * mult + 1e-9)`) on every
+            # integer boundary.
             raw_s = stage_base[s][0] + stage_fix_raw[s][0] + tr_s_sum
             raw_d = stage_base[s][1] + stage_fix_raw[s][1] + tr_d_sum
             raw_i = stage_base[s][2] + stage_fix_raw[s][2] + tr_i_sum
             base_triple = v.AttributeTriple(
-                strength=math.floor(raw_s + 1e-9),
-                dexterity=math.floor(raw_d + 1e-9),
-                intelligence=math.floor(raw_i + 1e-9),
+                strength=round(raw_s) if abs(raw_s - round(raw_s)) < 1e-9 else raw_s,  # type: ignore[arg-type]
+                dexterity=round(raw_d) if abs(raw_d - round(raw_d)) < 1e-9 else raw_d,  # type: ignore[arg-type]
+                intelligence=round(raw_i) if abs(raw_i - round(raw_i)) < 1e-9 else raw_i,  # type: ignore[arg-type]
             )
             base_by_ws: dict[int, v.AttributeTriple] = {ws: base_triple for ws in active_ws}
 

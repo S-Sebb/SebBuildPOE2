@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -130,7 +131,7 @@ def _base_support_candidates(
                 continue
             if max_tier_rank is not None:
                 min_r = lineage_min_ranks.get(meta.norm_name)
-                if min_r is not None and min_r > max_tier_rank:
+                if (min_r is None and lineage_min_ranks) or (min_r is not None and min_r > max_tier_rank):
                     continue
         elif meta.tier is not None and int(meta.tier) > max_support_tier:
             continue
@@ -209,7 +210,7 @@ def datamined_legal_supports(
             return False
         if max_tier_rank is not None:
             min_r = lineage_min_ranks.get(norm_name)
-            if min_r is not None and min_r > max_tier_rank:
+            if (min_r is None and lineage_min_ranks) or (min_r is not None and min_r > max_tier_rank):
                 return False
         return True
 
@@ -270,6 +271,7 @@ def optimize_all_skill_supports_fixed_point(
     char_lv: int = 98,
     max_support_tier: int = 5,
     allow_lineage: bool = True,
+    tier: str | None = None,
     max_links_by_skill: Mapping[str, int] | None = None,
     min_links_by_skill: Mapping[str, int] | None = None,
     candidate_pools_by_skill: Mapping[str, Iterable[str]] | None = None,
@@ -280,12 +282,16 @@ def optimize_all_skill_supports_fixed_point(
     max_outer_rounds: int = 4,
     max_inner_rounds: int = 8,
     tol: float = 1e-7,
+    deadline: float | None = None,
 ) -> MultiSkillSupportResult:
-    """Alternating exact 1-swap + 2-swap support optimization across EVERY skill until true fixed point.
+    """Alternating exact 1-swap + 2-swap + cross-skill Lineage transfer optimization across EVERY skill until fixed point.
 
     Runs ``core.support_search.optimize_skill_supports_2swap`` on each skill in ``skill_order``
     (default: all keys in ``initial_bars``), dynamically respecting cross-skill Limit-1 Lineage
-    ownership at every step, and repeats until an entire outer cycle achieves 0 improvements.
+    ownership and optional ``tier`` progression gating at every step, tests coordinated cross-skill
+    Lineage transfers (moving a Limit-1 Lineage gem from owner skill A to receiver skill B while
+    refilling A's freed slot with its best legal regular support or drop), and repeats until an
+    entire outer cycle achieves 0 improvements.
     """
     bars: dict[str, tuple[str, ...]] = {str(sk): tuple(str(x) for x in sups) for sk, sups in initial_bars.items()}
     order = [str(sk) for sk in (skill_order if skill_order is not None else list(bars.keys())) if str(sk) in bars]
@@ -306,16 +312,32 @@ def optimize_all_skill_supports_fixed_point(
     converged = False
     history: dict[str, list[str]] = {sk: [] for sk in order}
 
+    def _eval_trials(trials: list[dict[str, tuple[str, ...]]]) -> list[tuple[float, dict[str, Any]] | None]:
+        nonlocal total_evals
+        if not trials:
+            return []
+        total_evals += len(trials)
+        if eval_bars_batch_fn is not None and len(trials) > 1:
+            return eval_bars_batch_fn(trials)
+        return [eval_bars_fn(t) for t in trials]
+
     for _ in range(max_outer_rounds):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         outer_rounds += 1
         improved_outer = False
+        hit_deadline = False
         for sk in order:
+            if deadline is not None and time.perf_counter() >= deadline:
+                hit_deadline = True
+                break
             other_sups = [sups for osk, sups in bars.items() if osk != sk]
             pool_sk = datamined_legal_supports(
                 sk,
                 char_lv=char_lv,
                 max_support_tier=max_support_tier,
                 allow_lineage=allow_lineage,
+                tier=tier,
                 candidate_pool=pools_map.get(sk),
                 other_skills_supports=other_sups,
                 forbidden_supports=forb_map.get(sk, ()),
@@ -374,6 +396,173 @@ def optimize_all_skill_supports_fixed_point(
                 history[sk].extend(sres.history)
                 improved_outer = True
 
+        # Coordinated cross-skill Limit-1 Lineage transfer:
+        # When skill A owns a Lineage gem, test transferring it to skill B while replacing A's freed
+        # slot with the best legal non-Lineage replacement (or dropping it if allowed).
+        if not hit_deadline and allow_lineage and len(order) >= 2:
+            best_transfer: tuple[float, str, tuple[str, ...], str, tuple[str, ...], str, dict[str, Any]] | None = None
+            for sk_src in order:
+                if deadline is not None and time.perf_counter() >= deadline:
+                    hit_deadline = True
+                    break
+                src_sups = bars[sk_src]
+                src_lineage_idxs = [(i, g) for i, g in enumerate(src_sups) if ss._lineage_key(g) is not None]
+                if not src_lineage_idxs:
+                    continue
+                min_k_src = min_links_map.get(sk_src, 0 if allow_add_drop else len(src_sups))
+                src_other_with_lin = [sups for osk, sups in bars.items() if osk != sk_src]
+                for idx_src, lin_gem in src_lineage_idxs:
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        hit_deadline = True
+                        break
+                    lin_key = ss._lineage_key(lin_gem)
+                    if lin_key is None:
+                        continue
+                    # Legal receivers for `lin_gem` (excluding `lin_gem` from `sk_src`'s other-skills mask)
+                    src_without_lin = (*src_sups[:idx_src], *src_sups[idx_src + 1 :])
+                    dst_options: list[tuple[str, list[tuple[str, ...]]]] = []
+                    for sk_dst in order:
+                        if sk_dst == sk_src:
+                            continue
+                        dst_sups = bars[sk_dst]
+                        if lin_gem in dst_sups:
+                            continue
+                        other_for_dst = [
+                            src_without_lin if osk == sk_src else sups for osk, sups in bars.items() if osk != sk_dst
+                        ]
+                        dst_pool = datamined_legal_supports(
+                            sk_dst,
+                            char_lv=char_lv,
+                            max_support_tier=max_support_tier,
+                            allow_lineage=allow_lineage,
+                            tier=tier,
+                            candidate_pool=pools_map.get(sk_dst),
+                            other_skills_supports=other_for_dst,
+                            forbidden_supports=forb_map.get(sk_dst, ()),
+                        )
+                        if lin_gem not in dst_pool:
+                            continue
+                        used_lin_dst = frozenset(
+                            lk for osk_s in other_for_dst for s in osk_s if (lk := ss._lineage_key(s)) is not None
+                        )
+                        max_k_dst = max_links_map.get(sk_dst, max(len(dst_sups), 5))
+                        dst_cands: list[tuple[str, ...]] = []
+                        seen_dst: set[frozenset[str]] = set()
+                        if len(dst_sups) < max_k_dst:
+                            cand_add = (*dst_sups, lin_gem)
+                            fs = frozenset(cand_add)
+                            if fs not in seen_dst and ss._is_combo_legal(
+                                sk_dst, cand_add, used_lineage_elsewhere=used_lin_dst
+                            ):
+                                seen_dst.add(fs)
+                                dst_cands.append(cand_add)
+                        for j_dst in range(len(dst_sups)):
+                            cand_rep = (*dst_sups[:j_dst], lin_gem, *dst_sups[j_dst + 1 :])
+                            fs = frozenset(cand_rep)
+                            if fs not in seen_dst and ss._is_combo_legal(
+                                sk_dst, cand_rep, used_lineage_elsewhere=used_lin_dst
+                            ):
+                                seen_dst.add(fs)
+                                dst_cands.append(cand_rep)
+                        if dst_cands:
+                            dst_options.append((sk_dst, dst_cands))
+                    if not dst_options:
+                        continue
+
+                    # Candidate replacements for `sk_src`'s freed slot (holding `lin_gem` reserved by receiver)
+                    src_pool = datamined_legal_supports(
+                        sk_src,
+                        char_lv=char_lv,
+                        max_support_tier=max_support_tier,
+                        allow_lineage=allow_lineage,
+                        tier=tier,
+                        candidate_pool=pools_map.get(sk_src),
+                        other_skills_supports=[*src_other_with_lin, (lin_gem,)],
+                        forbidden_supports=forb_map.get(sk_src, ()),
+                    )
+                    used_lin_src = frozenset(
+                        lk
+                        for osk_s in (*src_other_with_lin, (lin_gem,))
+                        for s in osk_s
+                        if (lk := ss._lineage_key(s)) is not None
+                    )
+                    src_set = set(src_sups)
+                    src_cands: list[tuple[str, ...]] = []
+                    seen_src: set[frozenset[str]] = set()
+                    if (
+                        allow_add_drop
+                        and len(src_without_lin) >= min_k_src
+                        and ss._is_combo_legal(sk_src, src_without_lin, used_lineage_elsewhere=used_lin_src)
+                    ):
+                        seen_src.add(frozenset(src_without_lin))
+                        src_cands.append(src_without_lin)
+                    for rep_g in src_pool:
+                        if rep_g in src_set or ss._lineage_key(rep_g) is not None:
+                            continue
+                        cand_src = (*src_sups[:idx_src], rep_g, *src_sups[idx_src + 1 :])
+                        fs = frozenset(cand_src)
+                        if fs not in seen_src and ss._is_combo_legal(
+                            sk_src, cand_src, used_lineage_elsewhere=used_lin_src
+                        ):
+                            seen_src.add(fs)
+                            src_cands.append(cand_src)
+                    if not src_cands:
+                        continue
+
+                    # Rank `sk_src` replacements quickly when the pool is large so joint pairing stays compact
+                    if len(src_cands) > 4:
+                        if deadline is not None and time.perf_counter() >= deadline:
+                            hit_deadline = True
+                            break
+                        solo_outs = _eval_trials([{**bars, sk_src: sc} for sc in src_cands])
+                        ranked_src = sorted(
+                            (
+                                (float(ev[0]) if ev is not None else -1e300, idx_c, sc)
+                                for idx_c, (sc, ev) in enumerate(zip(src_cands, solo_outs, strict=True))
+                            ),
+                            key=lambda x: (-x[0], x[1]),
+                        )
+                        top_src = [sc for _, _, sc in ranked_src[:3]]
+                        if src_without_lin in src_cands and src_without_lin not in top_src:
+                            top_src.append(src_without_lin)
+                    else:
+                        top_src = src_cands
+
+                    # Build and evaluate joint transfer trials `(sk_src -> src_bar, sk_dst -> dst_bar)`
+                    joint_specs: list[tuple[str, tuple[str, ...], str, tuple[str, ...]]] = []
+                    joint_trials: list[dict[str, tuple[str, ...]]] = []
+                    for sk_dst, dst_cands in dst_options:
+                        for sc in top_src:
+                            for dc in dst_cands:
+                                joint_specs.append((sk_src, sc, sk_dst, dc))
+                                joint_trials.append({**bars, sk_src: sc, sk_dst: dc})
+                    if not joint_trials:
+                        continue
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        hit_deadline = True
+                        break
+                    joint_outs = _eval_trials(joint_trials)
+                    for (s_from, s_bar, s_to, d_bar), ev in zip(joint_specs, joint_outs, strict=True):
+                        if ev is None:
+                            continue
+                        sc_v = float(ev[0])
+                        if sc_v > cur_score + tol and (best_transfer is None or sc_v > best_transfer[0]):
+                            best_transfer = (sc_v, s_from, s_bar, s_to, d_bar, lin_gem, dict(ev[1]))
+
+            if best_transfer is not None:
+                t_sc, s_from, s_bar, s_to, d_bar, lin_gem, t_meta = best_transfer
+                bars[s_from] = s_bar
+                bars[s_to] = d_bar
+                cur_score = t_sc
+                cur_meta = t_meta
+                total_s2 += 1
+                msg = f"lineage_transfer: {lin_gem} ({s_from} -> {s_to}) -> {t_sc:.6f}"
+                history[s_from].append(msg)
+                history[s_to].append(msg)
+                improved_outer = True
+
+        if hit_deadline or (deadline is not None and time.perf_counter() >= deadline):
+            break
         if not improved_outer:
             converged = True
             break

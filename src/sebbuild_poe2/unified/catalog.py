@@ -2252,11 +2252,20 @@ def _parse_armour_bases_from_lines(lines: list[str], cls_name: str) -> list[im.B
             next_start = starts[si_pos + 1] if si_pos + 1 < len(starts) else n_lines
             raw_imp: list[str] = []
             for k in range(j, max(j, min(next_start - 1, n_lines))):
-                if lines[k] in ("Show Crafting", "Close", "Ulaman", "Amanamu", "Kurgal") or lines[k].startswith(
-                    "Vaal Orb Corrupted Enchantment"
-                ):
+                ln_k = lines[k]
+                if ln_k in (
+                    "Show Crafting",
+                    "Close",
+                    "Ulaman",
+                    "Amanamu",
+                    "Kurgal",
+                    "Featherweight Boots",
+                    "Golden Visage",
+                    "Golden Bracers",
+                    "Golden Greaves",
+                ) or ln_k.startswith("Vaal Orb Corrupted Enchantment"):
                     break
-                raw_imp.append(lines[k])
+                raw_imp.append(ln_k)
             raw_txt = " ".join(raw_imp).strip()
             imp_lines: tuple[str, ...] = ()
             imp_effects: dict[str, float] = {}
@@ -3120,15 +3129,18 @@ def finalize_unified_item(
         eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
         for k, raw_v in aug.effects.items():
             v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
-            if k == "local_phys_pct":
-                loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
-            elif k == "local_ar_pct":
-                loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
-            elif k == "local_ev_pct":
-                loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
-            elif k == "local_es_pct":
-                loc["es_pct"] = loc.get("es_pct", 0.0) + v
-            elif k.startswith("local_") and k.endswith(("_min", "_max")):
+            if k in (
+                "local_phys_pct",
+                "local_ar_pct",
+                "local_ev_pct",
+                "local_es_pct",
+                "local_aps_pct",
+                "local_crit_flat",
+                "local_crit_pct",
+                "local_ar_flat",
+                "local_ev_flat",
+                "local_es_flat",
+            ) or (k.startswith("local_") and k.endswith(("_min", "_max"))):
                 lk = k[len("local_") :]
                 loc[lk] = loc.get(lk, 0.0) + v
             else:

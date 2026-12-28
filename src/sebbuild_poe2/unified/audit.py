@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import inspect
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -38,12 +39,14 @@ import jsonschema
 from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import paths as _paths
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.core import skill_search as sks
 from sebbuild_poe2.core import stage_export as se
+from sebbuild_poe2.core import support_families as sf
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.core import validators as val
@@ -658,10 +661,33 @@ def _audit_pillar_1_legality(
         for je_msg in j_errs:
             findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_JEWEL", f"Socket {sid}: {je_msg}"))
 
+    has_ws3 = bool(st.ws3_nodes) or ("Weapon3" in st.items) or ("Offhand3" in st.items)
+    sh = set(st.shared_nodes)
+    w1 = set(st.ws1_nodes)
+    w2 = set(st.ws2_nodes)
+    w3 = set(st.ws3_nodes)
+
+    if st.jewels:
+        je_tier = stage.tier if stage.tier in je.TIER_JEWEL_BUDGETS else "early"
+        jlv = je.validate_jewel_loadout(
+            list(st.jewels.values()),
+            tier=je_tier,
+            allocated_nodes=sh | w1 | w2 | w3,
+            geom=je.get_default_geometry(),
+            disconnected_nodes=st.disconnected_nodes,
+            ascendancy_id=st.ascendancy_id,
+            enforce_obtainability=True,
+        )
+        for j_err in jlv.errors:
+            findings.append(AuditFinding(1, "CRITICAL", sname, "JEWEL_LOADOUT_ILLEGAL", j_err))
+
     # 1.3 Attribute safety margin check: ZERO_ATTR_MARGIN (HIGH) when margin == 0; warn <5 campaign / <10 endgame!
     req_s, req_d, req_i = opt._calc_required_attrs(st)
     min_safe_buf = 5 if stage.is_campaign else 10
-    for ws_lbl, wst in (("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)):
+    ws_stats_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
+    if has_ws3 and fresh_sim.ws3_stats is not None:
+        ws_stats_checks.append(("WS3", fresh_sim.ws3_stats))
+    for ws_lbl, wst in ws_stats_checks:
         for aname, cur_v, req_v in (
             ("STR", wst.strength, req_s),
             ("DEX", wst.dexterity, req_d),
@@ -693,7 +719,10 @@ def _audit_pillar_1_legality(
 
     # 1.4 Hard 75% Ele Res when stage.require_ele_res_cap
     if stage.require_ele_res_cap:
-        for ws_lbl, dsum in (("WS1", fresh_sim.defense_ws1), ("WS2", fresh_sim.defense_ws2)):
+        ws_def_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.defense_ws1), ("WS2", fresh_sim.defense_ws2)]
+        if has_ws3 and fresh_sim.ws3_stats is not None:
+            ws_def_checks.append(("WS3", sim._compute_defense_for_ws(st, fresh_sim.ws3_stats)))
+        for ws_lbl, dsum in ws_def_checks:
             for rname, rval in (
                 ("Fire", dsum.net_fire_res_pct),
                 ("Cold", dsum.net_cold_res_pct),
@@ -712,23 +741,25 @@ def _audit_pillar_1_legality(
 
     # 1.5 Dead / stray attribute leaves, WS point caps & dead archetype-mismatched passives
     ws_cap = opt.ws_point_cap_for_stage(stage, st.asc_nodes)
-    if len(st.ws1_nodes) > ws_cap or len(st.ws2_nodes) > ws_cap:
+    if len(st.ws1_nodes) > ws_cap or len(st.ws2_nodes) > ws_cap or (has_ws3 and len(st.ws3_nodes) > ws_cap):
+        ws_desc = f"WS1={len(st.ws1_nodes)}, WS2={len(st.ws2_nodes)}"
+        if has_ws3:
+            ws_desc += f", WS3={len(st.ws3_nodes)}"
         findings.append(
             AuditFinding(
                 1,
                 "CRITICAL",
                 sname,
                 "WS_CAP_EXCEEDED",
-                f"Weapon Set specialization points (WS1={len(st.ws1_nodes)}, WS2={len(st.ws2_nodes)}) "
-                f"exceed {sname} cap {ws_cap}",
+                f"Weapon Set specialization points ({ws_desc}) exceed {sname} cap {ws_cap}",
             )
         )
     if graph is None:
         graph = tg.TreeGraph(class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root])
-    sh = set(st.shared_nodes)
-    w1 = set(st.ws1_nodes)
-    w2 = set(st.ws2_nodes)
-    for ws_lbl, eff_nodes in (("WS1", sh | w1), ("WS2", sh | w2)):
+    ws_hyg_checks: list[tuple[str, set[str]]] = [("WS1", sh | w1), ("WS2", sh | w2)]
+    if has_ws3:
+        ws_hyg_checks.append(("WS3", sh | w3))
+    for ws_lbl, eff_nodes in ws_hyg_checks:
         if not eff_nodes:
             continue
         hyg = ta.audit_attribute_node_hygiene(eff_nodes, graph.adj, graph.eff_nodes, root=st.spec.tree_root)
@@ -745,7 +776,7 @@ def _audit_pillar_1_legality(
             )
 
     dead_arch = opt.dead_archetype_node_ids(st.spec, st.skills, items=st.items)
-    alloc_reg = sh | w1 | w2 | set(st.ws3_nodes)
+    alloc_reg = sh | w1 | w2 | w3
     bad_arch_nodes = sorted(alloc_reg & dead_arch)
     if bad_arch_nodes:
         raw_nodes = tg.load_raw_tree()["nodes"]
@@ -1207,13 +1238,14 @@ def _audit_lineage_supports(
 ) -> None:
     lin_meta = _load_lineage_support_meta()
     seen_lineage: dict[str, list[str]] = {}
-    seen_families: dict[str, list[str]] = {}
+    seen_families_by_skill: dict[str, dict[str, list[str]]] = {}
     cur_tier = str(getattr(stage, "tier", "") or "") if stage is not None else ""
     cur_rank = _tier_rank(cur_tier) if cur_tier else 999
 
     for eq in st.skills:
         if not eq.enabled:
             continue
+        skill_fams = seen_families_by_skill.setdefault(eq.name, {})
         for sn in eq.supports:
             sn_key = val._norm_key(sn)
             if sn_key in val.UNOBTAINABLE_LINEAGE_1_0:
@@ -1248,7 +1280,17 @@ def _audit_lineage_supports(
                     )
                     sup_eff = None
                 else:
-                    raise
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "UNKNOWN_SUPPORT",
+                            f"{eq.name} uses unknown/unmodeled support {sn!r}",
+                            details={"skill": eq.name, "support": sn},
+                        )
+                    )
+                    continue
             is_lineage = is_known_lineage or bool(getattr(sup_eff, "is_lineage", False))
             if is_lineage:
                 min_tier_raw = (
@@ -1282,7 +1324,12 @@ def _audit_lineage_supports(
                 ):
                     seen_lineage.setdefault(sn_key, []).append(eq.name)
 
+            # Priority-1 datamine (e.g. Voranas_Siege.txt, Tuls_Stillness.txt):
+            # Support category exclusivity applies across ALL supports within one Skill.
             fams: set[str] = set()
+            for fam in sf.SUPPORT_GEM_FAMILIES.get(sn_key, ()):
+                if fam:
+                    fams.add(str(fam))
             if sup_eff is not None:
                 for fam in getattr(sup_eff, "gem_family", ()) or ():
                     if fam:
@@ -1298,8 +1345,7 @@ def _audit_lineage_supports(
                         if fam:
                             fams.add(str(fam))
             for fam in fams:
-                if "lineage" in fam.lower() or meta is not None or bool(getattr(sup_eff, "is_lineage", False)):
-                    seen_families.setdefault(fam, []).append(f"{sn} ({eq.name})")
+                skill_fams.setdefault(fam, []).append(sn)
 
     for sn_key, skills_using in seen_lineage.items():
         if len(skills_using) > 1:
@@ -1315,18 +1361,19 @@ def _audit_lineage_supports(
                 )
             )
 
-    for fam, holders in seen_families.items():
-        if len(holders) > 1:
-            findings.append(
-                AuditFinding(
-                    1,
-                    "CRITICAL",
-                    sname,
-                    "LINEAGE_FAMILY_CONFLICT",
-                    f"Support gem family {fam!r} conflict across equipped skills: {', '.join(holders)}",
-                    details={"gem_family": fam, "holders": holders},
+    for skill_name, fam_map in seen_families_by_skill.items():
+        for fam, holders in fam_map.items():
+            if len(holders) > 1:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "LINEAGE_FAMILY_CONFLICT",
+                        f"Support gem family {fam!r} conflict within skill {skill_name!r}: {', '.join(holders)}",
+                        details={"skill": skill_name, "gem_family": fam, "holders": holders},
+                    )
                 )
-            )
 
 
 # ===========================================================================
@@ -1395,7 +1442,7 @@ def _audit_pillar_2_optimality(
         or bool(audit_obj.improving_support_swaps)
     )
     need_recheck = recheck_optimality and stale_or_missing
-    if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes):
+    if need_recheck and (st.shared_nodes or st.ws1_nodes or st.ws2_nodes or st.ws3_nodes):
         if graph is None:
             graph = tg.TreeGraph(
                 class_name=st.spec.class_name, ascendancy_id=st.ascendancy_id, roots=[st.spec.tree_root]
@@ -1438,7 +1485,7 @@ def _audit_pillar_2_optimality(
         def _eval_check(
             sh: list[str], w1: list[str], w2: list[str], bars: dict[str, tuple[str, ...]], _d: dict[str, Any]
         ):
-            if len(sh) + len(st.disconnected_nodes) + max(len(w1), len(w2)) > eff_budget:
+            if len(sh) + len(st.disconnected_nodes) + max(len(w1), len(w2), len(st.ws3_nodes)) > eff_budget:
                 return None
             sh_t = tuple(sh)
             w1_t = tuple(w1)
@@ -1511,6 +1558,12 @@ def _audit_pillar_2_optimality(
             and eq.name in primary_bars
             and (eq.role == "clear" or (clear_prim_p2 is not None and eq.name == clear_prim_p2.name))
         }
+        _ep_params = inspect.signature(ep.audit_stage_optimality).parameters
+        _ep_extra: dict[str, Any] = {}
+        if "tier" in _ep_params:
+            _ep_extra["tier"] = stage.tier
+        if "ws3_nodes" in _ep_params and st.ws3_nodes:
+            _ep_extra["ws3_nodes"] = list(st.ws3_nodes)
         audit_obj = ep.audit_stage_optimality(
             sname,
             list(st.shared_nodes),
@@ -1532,6 +1585,7 @@ def _audit_pillar_2_optimality(
             audit_passives=True,
             audit_2swap_supports=False,
             tol=1e-5,
+            **_ep_extra,
         )
         # Preserve any prior support-2swap incompleteness, and never falsely mark a full-mode
         # >=4-link stage's support audit complete when 2-swap supports were skipped in recheck!
@@ -1543,7 +1597,7 @@ def _audit_pillar_2_optimality(
     lock_prev_p2 = bool(prev_sr is not None and stage.max_respec_from_prev == 0)
     expected_locked_p2 = len(
         ((set(prev_sr.state.shared_nodes) if lock_prev_p2 else set()) | {str(sid) for sid in st.jewels})
-        & (set(st.shared_nodes) | set(st.ws1_nodes) | set(st.ws2_nodes))
+        & (set(st.shared_nodes) | set(st.ws1_nodes) | set(st.ws2_nodes) | set(st.ws3_nodes))
     )
     if audit_obj is not None and audit_obj.locked_node_count == 0 and expected_locked_p2 > 0:
         audit_obj.locked_node_count = expected_locked_p2
@@ -2850,7 +2904,21 @@ def audit_unified_results(
     graph_cache: dict[tuple[str, str, str], tg.TreeGraph] = {}
 
     for sr in ordered:
-        fresh_sim = sim.evaluate_build_state(sr.state)
+        try:
+            fresh_sim = sim.evaluate_build_state(sr.state)
+        except (KeyError, ValueError) as exc:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sr.stage_name,
+                    "SIM_EVAL_ERROR",
+                    f"Failed to evaluate stage {sr.stage_name!r}: {type(exc).__name__}: {exc}",
+                    details={"error_type": type(exc).__name__, "error": str(exc)},
+                )
+            )
+            prev_sr = sr
+            continue
         use_prev = (
             prev_sr
             if (prev_sr is not None and (sr.state.stage.is_campaign or prev_sr.stage_num == sr.stage_num - 1))
