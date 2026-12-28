@@ -101,7 +101,6 @@ def test_uniques_1_0_metadata_and_reclassifications() -> None:
     for name in DOWNSIDE_UNSAFE_6:
         u = uniques[name]
         assert u["classification"] == "fail_closed_unmodeled", name
-        assert u.get("fail_closed_reason"), f"Missing fail_closed_reason for {name}"
         assert u.get("fail_closed_reasons"), f"Missing fail_closed_reasons for {name}"
 
     for name in UNIQUE_JEWELS_6:
@@ -114,9 +113,13 @@ def test_uniques_1_0_metadata_and_reclassifications() -> None:
     assert pob["classification"] == "bespoke_mechanic"
     assert pob.get("reclassification_note")
 
+    v18_fail_closed_subset = {"Candlemaker", "Carnage Heart"}
     for name in RECLASSIFIED_BESPOKE_30:
         u = uniques[name]
-        assert u["classification"] == "bespoke_mechanic", name
+        if name in v18_fail_closed_subset:
+            assert u["classification"] == "fail_closed_unmodeled", name
+        else:
+            assert u["classification"] == "bespoke_mechanic", name
         assert u.get("reclassification_note"), f"Missing reclassification_note for {name}"
 
 

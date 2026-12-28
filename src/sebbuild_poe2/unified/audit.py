@@ -356,6 +356,60 @@ def _audit_pillar_1_legality(
                     )
                 )
 
+    # 1.1c Unique slot-restriction pairings (e.g. "Can't use Body Armour", "Can't use other Rings")
+    _ring1_eq = st.items.get("Ring1") is not None
+    _ring2_eq = st.items.get("Ring2") is not None
+    _slot_restr_rules: tuple[tuple[tuple[str, ...], str, str], ...] = (
+        (("can't use body armour",), "BodyArmour1", "Body Armour"),
+        (("can't use helmet", "can't use helmets"), "Helm1", "Helmet"),
+        (("can't use gloves",), "Gloves1", "Gloves"),
+        (("can't use boots",), "Boots1", "Boots"),
+    )
+    for sl_u, it_u in st.items.items():
+        if not it_u.unique_lines:
+            continue
+        low_ulines = [str(ln).lower() for ln in it_u.unique_lines]
+        for markers, forbidden_sl, label in _slot_restr_rules:
+            if any(m in ln for m in markers for ln in low_ulines) and st.items.get(forbidden_sl) is not None:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "ILLEGAL_UNIQUE_SLOT_PAIRING",
+                        f"{sl_u} ({it_u.name}) forbids equipping {label} ({forbidden_sl}: {st.items[forbidden_sl].name})",
+                        details={"slot": sl_u, "item_name": it_u.name, "forbidden_slot": forbidden_sl},
+                    )
+                )
+        if any("can't use other rings" in ln for ln in low_ulines) and _ring1_eq and _ring2_eq:
+            other_sl = "Ring2" if sl_u == "Ring1" else "Ring1"
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "ILLEGAL_UNIQUE_SLOT_PAIRING",
+                    f"{sl_u} ({it_u.name}) forbids equipping other Rings ({other_sl}: {st.items[other_sl].name})",
+                    details={"slot": sl_u, "item_name": it_u.name, "forbidden_slot": other_sl},
+                )
+            )
+        if any(("can't use offhand" in ln or "can't use off-hand" in ln) for ln in low_ulines):
+            oh_slots = (
+                ("Offhand2",) if sl_u == "Weapon2" else ("Offhand1",) if sl_u == "Weapon1" else ("Offhand1", "Offhand2")
+            )
+            for oh_sl in oh_slots:
+                if st.items.get(oh_sl) is not None:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "ILLEGAL_UNIQUE_SLOT_PAIRING",
+                            f"{sl_u} ({it_u.name}) forbids equipping Offhand ({oh_sl}: {st.items[oh_sl].name})",
+                            details={"slot": sl_u, "item_name": it_u.name, "forbidden_slot": oh_sl},
+                        )
+                    )
+
     # 1.2 Explicit roll_policy verification on every item & jewel
     tier_jewel_key = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
     for sl, it in st.items.items():
@@ -390,10 +444,26 @@ def _audit_pillar_1_legality(
                     f"(req_lv={it.req_lv}, catalog_req_lv={getattr(bdef, 'req_lv', None)})",
                 )
             )
+        if it.base_name in getattr(cat, "POB2_UNSUPPORTED_BASES", frozenset()):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "POB2_UNSUPPORTED_BASE",
+                    f"{sl} ({it.name}) uses PoB2-unsupported base {it.base_name!r}",
+                    details={"slot": sl, "item_name": it.name, "base_name": it.base_name},
+                )
+            )
         if it.rarity == "Unique":
             for ue_msg in _validate_equipped_unique_rolls(it, stage.tier):
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_UNIQUE", f"{sl}: {ue_msg}"))
         if it.rarity == "Rare":
+            special_idxs = [
+                i
+                for i, a in enumerate(it.affixes)
+                if getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False)
+            ]
             rp_errs = rp.validate_rare_item_policy(
                 stage.tier,
                 slot=sl,
@@ -403,6 +473,7 @@ def _audit_pillar_1_legality(
                 affix_mod_count=len(it.affixes),
                 affix_ranges_and_values=sim.rare_item_affix_ranges_and_values(it),
                 stage_num=stage.stage_num,
+                special_affix_indices=special_idxs,
             )
             for re_msg in rp_errs:
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
@@ -1160,6 +1231,7 @@ def _audit_lineage_supports(
 
             meta = lin_meta.get(sn_key)
             is_known_lineage = meta is not None or val.is_obtainable_lineage_support(sn)
+            sup_eff: Any = None
             try:
                 sup_eff = cat.get_support_effect(sn)
             except ValueError:
@@ -1174,12 +1246,19 @@ def _audit_lineage_supports(
                             details={"skill": eq.name, "support": sn},
                         )
                     )
-                    continue
-                raise
+                    sup_eff = None
+                else:
+                    raise
             is_lineage = is_known_lineage or bool(getattr(sup_eff, "is_lineage", False))
             if is_lineage:
                 min_tier_raw = (
-                    str(getattr(sup_eff, "min_tier", "") or (meta or {}).get("min_tier") or "").strip().lower()
+                    str(
+                        (getattr(sup_eff, "min_tier", "") if sup_eff is not None else "")
+                        or (meta or {}).get("min_tier")
+                        or ""
+                    )
+                    .strip()
+                    .lower()
                 )
                 if stage is not None and min_tier_raw and cur_rank < _tier_rank(min_tier_raw):
                     findings.append(
@@ -1196,23 +1275,28 @@ def _audit_lineage_supports(
             if is_lineage:
                 limit_rule = str((meta or {}).get("limit_rule") or "")
                 if (
-                    bool(getattr(sup_eff, "is_lineage", False))
+                    is_known_lineage
+                    or (sup_eff is not None and bool(getattr(sup_eff, "is_lineage", False)))
                     or "limit: 1" in limit_rule.lower()
                     or "lineage" in limit_rule.lower()
                 ):
                     seen_lineage.setdefault(sn_key, []).append(eq.name)
 
             fams: set[str] = set()
-            for fam in getattr(sup_eff, "gem_family", ()) or ():
-                if fam:
-                    fams.add(str(fam))
-            compat_fam = ((meta or {}).get("compatibility_rules") or {}).get("family") or ()
-            if isinstance(compat_fam, str):
-                fams.add(compat_fam)
-            else:
-                for fam in compat_fam:
+            if sup_eff is not None:
+                for fam in getattr(sup_eff, "gem_family", ()) or ():
                     if fam:
                         fams.add(str(fam))
+            compat_rules = (meta or {}).get("compatibility_rules") or {}
+            for fam_key in ("family", "gem_family"):
+                compat_fam = compat_rules.get(fam_key) or ()
+                if isinstance(compat_fam, str):
+                    if compat_fam:
+                        fams.add(compat_fam)
+                else:
+                    for fam in compat_fam:
+                        if fam:
+                            fams.add(str(fam))
             for fam in fams:
                 if "lineage" in fam.lower() or meta is not None or bool(getattr(sup_eff, "is_lineage", False)):
                     seen_families.setdefault(fam, []).append(f"{sn} ({eq.name})")

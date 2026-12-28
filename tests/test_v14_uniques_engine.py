@@ -64,8 +64,8 @@ def test_modeled_bespoke_uniques_exact_32_and_fail_closed() -> None:
     ):
         assert removed not in ue.MODELED_BESPOKE_UNIQUES
 
-    # Wave 16+: Doryani's Prototype, Svalinn, and Kaom's Roots are modeled via unique_primitives_1.0.json;
-    # Grand Spectrum, Aurseize, Makoto, Olroth's Resolve, Gloamgown, and Arvil's Wheel stay strictly fail-closed.
+    # Wave 18: unmodeled-downside uniques (Doryani's Prototype, Svalinn, The Bringer of Rain, Thief's Torment)
+    # stay strictly fail-closed alongside Grand Spectrum / Aurseize / Makoto / Olroth's Resolve / Gloamgown / Arvil's Wheel.
     for still_blocked in (
         "Grand Spectrum",
         "Aurseize",
@@ -73,10 +73,14 @@ def test_modeled_bespoke_uniques_exact_32_and_fail_closed() -> None:
         "Olroth's Resolve",
         "Gloamgown",
         "Arvil's Wheel",
+        "Doryani's Prototype",
+        "Svalinn",
+        "The Bringer of Rain",
+        "Thief's Torment",
     ):
         assert ue.is_unique_modeled_and_safe(still_blocked) is False
 
-    for primitive_modeled in ("Doryani's Prototype", "Svalinn", "Kaom's Roots"):
+    for primitive_modeled in ("Kaom's Roots", "Crown of Eyes", "The Coming Calamity"):
         assert ue.is_unique_modeled_and_safe(primitive_modeled) is True
 
 

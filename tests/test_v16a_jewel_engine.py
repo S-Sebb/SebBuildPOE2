@@ -56,8 +56,10 @@ def test_load_normal_jewel_mod_pool_from_synthetic_fixture(tmp_path: Path) -> No
     assert loaded[0]["id"] == "JewelAxeDamage1"
     assert loaded[1]["type"] == "Suffix"
 
-    # Second call hits cache and returns identical tuple
-    assert je.load_normal_jewel_mod_pool(fixture) is loaded
+    # Second call hits cache and returns an equal defensive copy (preventing cache poisoning)
+    second = je.load_normal_jewel_mod_pool(fixture)
+    assert second == loaded
+    assert second is not loaded
 
 
 def test_load_normal_jewel_mod_pool_supports_mapping_shape(tmp_path: Path) -> None:

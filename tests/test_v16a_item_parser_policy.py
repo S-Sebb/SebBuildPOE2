@@ -126,8 +126,8 @@ def test_parser_polarity_and_key_reuse() -> None:
     assert g["inc_evasion"] == pytest.approx(-10.0)
     assert g["inc_es"] == pytest.approx(-10.0)
 
-    loc, _ = _parse("20% reduced Attribute Requirements", is_a=True)
-    assert loc["attr_req_inc_pct"] == pytest.approx(-20.0)
+    _, g = _parse("20% reduced Attribute Requirements", is_a=True)
+    assert g["attr_req_inc_pct"] == pytest.approx(-20.0)
 
     _, g = _parse("18% increased Life and Mana Recovery from Flasks")
     assert g["flask_life_rec_inc"] == pytest.approx(18.0)

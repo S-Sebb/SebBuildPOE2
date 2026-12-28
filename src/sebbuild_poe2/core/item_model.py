@@ -25,6 +25,7 @@ Consolidates the table-driven literal item model shared across SebBuildPOE2 buil
 
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import math
@@ -904,6 +905,8 @@ def validate_augment_slot_compatibility(
         "Boots": "boots",
         "Shields": "shield",
         "Bucklers": "buckler",
+        "Targes": "shield",
+        "Crest Shields": "shield",
         "Foci": "focus",
     }
     sub = class_to_subslot.get(item_class)
@@ -911,10 +914,14 @@ def validate_augment_slot_compatibility(
         allowed_slots.add(sub)
         if sub == "buckler":
             allowed_slots.add("shield")
-    if item_class in ("Shields", "Bucklers"):
+    if item_class in ("Shields", "Bucklers", "Targes", "Crest Shields"):
         derived = _shield_subslot_for_base(base_item)
         if derived is not None:
             allowed_slots.add(derived)
+        elif item_class == "Targes":
+            allowed_slots.add("targe")
+        elif item_class == "Crest Shields":
+            allowed_slots.add("crest shield")
         elif item_class == "Shields" and req in ("tower shield", "targe", "crest shield"):
             # Safe fallback when base_item is omitted: generic shield permits shield sub-slots
             allowed_slots.add(req)
@@ -1384,7 +1391,7 @@ _PM_RE_249 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Bolt Speed")
 _PM_RE_250 = re.compile(r"Breaks (\d+(?:\.\d+)?) Armour on Hit")
 _PM_RE_251 = re.compile(r"Bleeding you inflict deals damage (\d+(?:\.\d+)?)% faster")
 _PM_RE_252 = re.compile(r"(\d+(?:\.\d+)?)% chance to Maim on Hit")
-_PM_RE_253 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) (?:Spell )?Critical Hit Chance")
+_PM_RE_253 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) (Spell )?Critical Hit Chance")
 _PM_RE_254 = re.compile(
     r"(\d+(?:\.\d+)?)% (increased|reduced) (Fire|Cold|Lightning|Chaos|Physical|Elemental|Spell|Attack|Melee) Damage"
 )
@@ -1427,7 +1434,7 @@ _PM_RE_290 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increase
 _PM_RE_291 = re.compile(r"Allies in your Presence have (\d+(?:\.\d+)?)% increased Critical Damage Bonus")
 _PM_RE_292 = re.compile(r"(\d+(?:\.\d+)?)% chance to gain a Charge when you Kill an Enemy", re.IGNORECASE)
 _PM_RE_293 = re.compile(r"Grants (\d+(?:\.\d+)?) Mana per Enemy Hit", re.IGNORECASE)
-_PM_RE_294 = re.compile(r"Gain (\d+(?:\.\d+)?) Mana per Enemy Hit(?: with Attacks)?", re.IGNORECASE)
+_PM_RE_294 = re.compile(r"Gain (\d+(?:\.\d+)?) Mana per Enemy Hit( with Attacks)?", re.IGNORECASE)
 _PM_RE_295 = re.compile(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as Energy Shield", re.IGNORECASE)
 _PM_RE_296 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Evasion(?: Rating)?", re.IGNORECASE)
 _PM_RE_297 = re.compile(r"(\d+(?:\.\d+)?)% (increased|reduced) Armour and Energy Shield", re.IGNORECASE)
@@ -2283,7 +2290,7 @@ def _parse_mod_line_ops(
         ops.append((True, 0, "ailment_threshold_flat", v))
         return tuple(ops)
     if m := _PM_RE_174.fullmatch(s):
-        ops.append((False, 0, "attr_req_inc_pct", -float(m.group(1))))
+        ops.append((True, 0, "attr_req_inc_pct", -float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_175.fullmatch(s):
         v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
@@ -2404,7 +2411,7 @@ def _parse_mod_line_ops(
         ops.append((True, 0, "life_as_extra_runic_ward_pct", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_205.fullmatch(s):
-        ops.append((True, 0, "crit_dmg_taken_red_pct", float(m.group(1))))
+        ops.append((True, 0, "reduced_crit_dmg_taken", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_206.fullmatch(s):
         ops.append((True, 0, "crit_chance_taken_red_pct", float(m.group(1))))
@@ -2572,7 +2579,8 @@ def _parse_mod_line_ops(
         return tuple(ops)
     if m := _PM_RE_253.fullmatch(s):
         v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
-        ops.append((True, 0, "inc_crit", v))
+        key = "spell_crit_chance_inc" if m.group(3) else "inc_crit"
+        ops.append((True, 0, key, v))
         return tuple(ops)
     if m := _PM_RE_254.fullmatch(s):
         v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
@@ -2590,63 +2598,63 @@ def _parse_mod_line_ops(
         ops.append((True, 0, kmap[m.group(3).lower()], v))
         return tuple(ops)
     if m := _PM_RE_256.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "mana_recovery_rate_inc", v))
         return tuple(ops)
     if m := _PM_RE_257.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_mana_leeched", v))
         return tuple(ops)
     if m := _PM_RE_258.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_charges_used_red", -v))
         return tuple(ops)
     if m := _PM_RE_259.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "socketed_rune_effect_pct", v))
         return tuple(ops)
     if _PM_RE_260.fullmatch(s):
         return tuple(ops)
     if m := _PM_RE_261.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "charm_duration_inc", v))
         return tuple(ops)
     if m := _PM_RE_262.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_life_rec_inc", v))
         return tuple(ops)
     if m := _PM_RE_263.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_mana_rec_inc", v))
         return tuple(ops)
     if m := _PM_RE_264.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_amount_recovered_inc", v))
         return tuple(ops)
     if m := _PM_RE_265.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_recovery_rate_inc", v))
         return tuple(ops)
     if m := _PM_RE_266.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_charges_used_red", -v))
         return tuple(ops)
     if m := _PM_RE_267.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_max_charges_inc", v))
         return tuple(ops)
     if m := _PM_RE_268.fullmatch(s):
         ops.append((True, 0, "flask_max_charges_flat", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_269.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_charges_gained_inc", v))
         return tuple(ops)
     if m := _PM_RE_270.fullmatch(s):
         ops.append((True, 0, "flask_charge_on_crit_pct", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_271.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "flask_duration_inc", v))
         return tuple(ops)
     if m := _PM_RE_272.fullmatch(s):
@@ -2656,59 +2664,59 @@ def _parse_mod_line_ops(
         ops.append((False, 0, "max_quality_bonus", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_274.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_life_regen_rate", v))
         return tuple(ops)
     if m := _PM_RE_275.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_ele_attack_dmg", v))
         return tuple(ops)
     if m := _PM_RE_276.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "proj_dmg_inc", v))
         return tuple(ops)
     if m := _PM_RE_277.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "crossbow_reload_speed_inc", v))
         return tuple(ops)
     if m := _PM_RE_278.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_skill_speed", v))
         return tuple(ops)
     if m := _PM_RE_279.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_as", v))
         return tuple(ops)
     if m := _PM_RE_280.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
-        ops.append((True, 0, "chaos_res_pct", v))
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "chaos_res", v))
         return tuple(ops)
     if m := _PM_RE_281.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_es", v))
         return tuple(ops)
     if m := _PM_RE_282.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_life", v))
         return tuple(ops)
     if m := _PM_RE_283.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_mana", v))
         return tuple(ops)
     if m := _PM_RE_284.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
         return tuple(ops)
     if m := _PM_RE_285.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
         return tuple(ops)
     if m := _PM_RE_286.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "inc_block", v))
         return tuple(ops)
     if m := _PM_RE_287.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((True, 0, "acc_inc", v))
         return tuple(ops)
     if m := _PM_RE_288.fullmatch(s):
@@ -2730,23 +2738,24 @@ def _parse_mod_line_ops(
         ops.append((True, 0, "mana_on_hit", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_294.fullmatch(s):
-        ops.append((True, 0, "mana_on_hit", float(m.group(1))))
+        key = "attack_mana_on_hit" if m.group(2) else "mana_on_hit"
+        ops.append((True, 0, key, float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_295.fullmatch(s):
         ops.append((True, 0, "recoup_es_pct", float(m.group(1))))
         return tuple(ops)
     if m := _PM_RE_296.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
         ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
         return tuple(ops)
     if m := _PM_RE_297.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ar_pct", v) if is_armour else (True, 0, "inc_armour", v))
         ops.append((False, 0, "es_pct", v) if is_armour else (True, 0, "inc_es", v))
         return tuple(ops)
     if m := _PM_RE_298.fullmatch(s):
-        v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
         ops.append((False, 0, "ev_pct", v) if is_armour else (True, 0, "inc_evasion", v))
         ops.append((False, 0, "es_pct", v) if is_armour else (True, 0, "inc_es", v))
         return tuple(ops)
@@ -2873,20 +2882,26 @@ def finalize_item(
     imp_eff = item.implicit_effects_override if item.implicit_effects_override is not None else base.implicit_effects
     glob: dict[str, float] = {k: float(v) for k, v in imp_eff.items()}
 
+    eff_corrupted = bool(item.corrupted or item.is_corrupted)
     for ln in item.all_explicit_lines():
         parse_mod_line(ln, is_weapon, is_armour, loc, glob)
-    for ln in item.corrupted_implicit_lines:
-        parse_mod_line(ln, is_weapon, is_armour, loc, glob)
+    if eff_corrupted:
+        for ln in item.corrupted_implicit_lines:
+            parse_mod_line(ln, is_weapon, is_armour, loc, glob)
 
     if glob.get("no_attr_requirements", 0.0) > 0.0:
         item.req_str = 0
         item.req_dex = 0
         item.req_int = 0
-    elif glob.get("attr_req_inc_pct", 0.0) != 0.0:
-        req_mult = max(0.0, 1.0 + glob["attr_req_inc_pct"] / 100.0)
-        item.req_str = math.floor(item.req_str * req_mult + 1e-9)
-        item.req_dex = math.floor(item.req_dex * req_mult + 1e-9)
-        item.req_int = math.floor(item.req_int * req_mult + 1e-9)
+    else:
+        if glob.get("attr_req_inc_pct", 0.0) != 0.0:
+            req_mult = max(0.0, 1.0 + glob["attr_req_inc_pct"] / 100.0)
+            item.req_str = math.floor(item.req_str * req_mult + 1e-9)
+            item.req_dex = math.floor(item.req_dex * req_mult + 1e-9)
+            item.req_int = math.floor(item.req_int * req_mult + 1e-9)
+        if glob.get("str_req_inc_pct", 0.0) != 0.0:
+            str_mult = max(0.0, 1.0 + glob["str_req_inc_pct"] / 100.0)
+            item.req_str = math.floor(item.req_str * str_mult + 1e-9)
 
     only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
     max_sock_override = max(
@@ -2910,7 +2925,6 @@ def finalize_item(
         item.slot,
         explicit_socket_override=max_sock_override if max_sock_override > 0 else None,
     )
-    eff_corrupted = bool(item.corrupted or item.is_corrupted)
     if sock_caps is not None:
         ordinary_sock_cap, _, hard_sock_cap = sock_caps
         if len(item.augments) > hard_sock_cap:
@@ -2962,19 +2976,23 @@ def finalize_item(
             else:
                 glob[k] = glob.get(k, 0.0) + v
         if eff_can_use_bonded and aug.bonded_lines:
-            b_loc: dict[str, float] = {}
-            b_glob: dict[str, float] = {}
             for bl in aug.bonded_lines:
+                bs = bl.strip()
+                if not bs:
+                    continue
                 try:
-                    parse_mod_line(bl, is_weapon, is_armour, b_loc, b_glob)
+                    b_ops = _parse_mod_line_ops(bs, is_weapon, is_armour)
                 except ValueError:
                     continue
-            for lk, raw_v in b_loc.items():
-                v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
-                loc[lk] = loc.get(lk, 0.0) + v
-            for gk, raw_v in b_glob.items():
-                v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
-                glob[gk] = glob.get(gk, 0.0) + v
+                for is_glob, op, k, raw_v in b_ops:
+                    target = glob if is_glob else loc
+                    if op == 0:
+                        v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
+                        target[k] = target.get(k, 0.0) + v
+                    elif op == 1:
+                        target[k] = float(raw_v)
+                    else:
+                        target[k] = max(target.get(k, 0.0), float(raw_v))
 
     n_sock = len(item.augments)
     if n_sock > 0:
@@ -3685,12 +3703,13 @@ def aggregate_loadout(
 
     # Active weapon local averages (5 damage types)
     active_weapons = [w for w in (mh, oh) if w is not None and base_map[w.base_name].item_class in WEAPON_CLASSES]
+    weapon_locals_by_slot: dict[str, dict[str, float]] = {w.slot: w.computed_local for w in active_weapons}
     n_w = max(1, len(active_weapons))
 
     def _wavg(k: str, default: float = 0.0) -> float:
         if not active_weapons:
             return default
-        return sum(w.computed_local.get(k, 0.0) for w in active_weapons) / n_w
+        return sum(weapon_locals_by_slot[w.slot].get(k, 0.0) for w in active_weapons) / n_w
 
     # Aggregate armour, requirements & global stats (resolving Kalandra's Touch dynamically if not pre-populated)
     tot_ar = tot_ev = tot_es = tot_ms_pen = 0.0
@@ -3716,21 +3735,6 @@ def aggregate_loadout(
         req_dex = max(req_dex, int(d_req))
         req_int = max(req_int, int(i_req))
 
-        if base.item_class in ARMOUR_CLASSES:
-            ar = it.computed_local.get("armour", 0.0)
-            ev = it.computed_local.get("evasion", 0.0)
-            es = it.computed_local.get("es", 0.0)
-            tot_ar += ar
-            tot_ev += ev
-            tot_es += es
-            tot_ms_pen += it.computed_local.get("ms_pen", 0.0)
-            if it.slot == "BodyArmour1":
-                body_ar, body_ev, body_es = ar, ev, es
-            elif it.slot == "Helm1":
-                helm_es = es
-            elif base.item_class == "Shields":
-                shield_blk = it.computed_local.get("block", 0.0)
-
         # Effective item global stats (mirror opposite ring for Kalandra's Touch if unpopulated, ignoring `_` metadata keys)
         it_glob = it.computed_global
         if it_glob.get("kalandras_touch", 0.0) > 0.0:
@@ -3748,6 +3752,60 @@ def aggregate_loadout(
         else:
             eff_glob = it_glob
 
+        item_has_bonded_flag = it_glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0
+        eff_local = it.computed_local
+        b_glob_ops_to_apply: list[tuple[int, str, float]] = []
+        if (can_use_bonded or item_has_bonded_flag) and it.augments and not (it_glob.get("_bonded_applied", 0.0) > 0.0):
+            is_w_it = base.item_class in WEAPON_CLASSES
+            is_a_it = base.item_class in ARMOUR_CLASSES
+            sc_mult = 1.0 + it_glob.get("soul_core_effect_pct", 0.0) / 100.0
+            aug_mult = 1.0 + it_glob.get("socketed_augment_effect_pct", 0.0) / 100.0
+            has_local_bonded = False
+            for aug_key in it.augments:
+                aug_def = _resolve_augment(aug_key)
+                if aug_def is None or not aug_def.bonded_lines:
+                    continue
+                is_soul_core = ("soul core" in aug_def.name.lower()) or ("soul core" in aug_key.lower())
+                eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
+                for bl in aug_def.bonded_lines:
+                    bs = bl.strip()
+                    if not bs:
+                        continue
+                    try:
+                        b_ops = _parse_mod_line_ops(bs, is_w_it, is_a_it)
+                    except ValueError:
+                        continue
+                    for is_glob, op, bk, raw_bv in b_ops:
+                        if is_glob:
+                            bv = (
+                                float(math.floor(raw_bv * eff_mult + 1e-9))
+                                if (op == 0 and eff_mult != 1.0)
+                                else float(raw_bv)
+                            )
+                            b_glob_ops_to_apply.append((op, bk, bv))
+                        else:
+                            has_local_bonded = True
+            if has_local_bonded:
+                it_ref = finalize_item(copy.copy(it), req_lv_override=it.req_lv, can_use_bonded=True)
+                eff_local = it_ref.computed_local
+                if it.slot in weapon_locals_by_slot:
+                    weapon_locals_by_slot[it.slot] = eff_local
+
+        if base.item_class in ARMOUR_CLASSES:
+            ar = eff_local.get("armour", 0.0)
+            ev = eff_local.get("evasion", 0.0)
+            es = eff_local.get("es", 0.0)
+            tot_ar += ar
+            tot_ev += ev
+            tot_es += es
+            tot_ms_pen += eff_local.get("ms_pen", 0.0)
+            if it.slot == "BodyArmour1":
+                body_ar, body_ev, body_es = ar, ev, es
+            elif it.slot == "Helm1":
+                helm_es = es
+            elif base.item_class in ("Shields", "Targes", "Crest Shields", "Bucklers"):
+                shield_blk = eff_local.get("block", 0.0)
+
         for k, v in eff_glob.items():
             if k == "_bonded_applied":
                 continue
@@ -3761,29 +3819,16 @@ def aggregate_loadout(
             else:
                 glob[k] = glob.get(k, 0.0) + float(v)
 
-        item_has_bonded_flag = it_glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0
-        if (can_use_bonded or item_has_bonded_flag) and it.augments and not (it_glob.get("_bonded_applied", 0.0) > 0.0):
-            is_w_it = base.item_class in WEAPON_CLASSES
-            is_a_it = base.item_class in ARMOUR_CLASSES
-            b_loc_agg: dict[str, float] = {}
-            b_glob_agg: dict[str, float] = {}
-            for aug_key in it.augments:
-                aug_def = _resolve_augment(aug_key)
-                if aug_def is None or not aug_def.bonded_lines:
-                    continue
-                for bl in aug_def.bonded_lines:
-                    try:
-                        parse_mod_line(bl, is_w_it, is_a_it, b_loc_agg, b_glob_agg)
-                    except ValueError:
-                        continue
-            for bk, bv in b_glob_agg.items():
-                if bk == "spirit" and lead_me_through_grace:
-                    stripped_spirit += float(bv)
-                    continue
-                if bk in _MAX_MERGE_KEYS:
-                    glob[bk] = max(glob.get(bk, 0.0), float(bv))
-                else:
-                    glob[bk] = glob.get(bk, 0.0) + float(bv)
+        for op, bk, bv in b_glob_ops_to_apply:
+            if bk == "spirit" and lead_me_through_grace:
+                stripped_spirit += float(bv)
+                continue
+            if op == 1:
+                glob[bk] = float(bv)
+            elif op == 2 or bk in _MAX_MERGE_KEYS:
+                glob[bk] = max(glob.get(bk, 0.0), float(bv))
+            else:
+                glob[bk] = glob.get(bk, 0.0) + float(bv)
 
     return LoadoutAggregation(
         weapon_set=weapon_set,

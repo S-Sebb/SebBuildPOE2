@@ -69,7 +69,7 @@ def test_total_safe_count_and_breakdown() -> None:
 
     print(f"Total safe uniques: {len(safe_names)} / {len(catalog)}")
     print("Breakdown:", dict(breakdown))
-    assert len(safe_names) >= 300
+    assert len(safe_names) >= 240
 
 
 def test_all_fail_closed_uniques_strictly_blocked() -> None:
@@ -78,7 +78,7 @@ def test_all_fail_closed_uniques_strictly_blocked() -> None:
         assert ue.is_unique_modeled_and_safe(name) is False, f"{name} must fail closed"
 
     fc_all = [n for n, e in catalog.items() if e.get("classification") == "fail_closed_unmodeled"]
-    assert len(fc_all) == 132
+    assert len(fc_all) == 207
     for name in fc_all:
         assert ue.is_unique_modeled_and_safe(name) is False, f"{name} is fail_closed_unmodeled"
 

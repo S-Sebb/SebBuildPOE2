@@ -3170,7 +3170,7 @@
     "+#% to thorns critical hit chance": "+{0}%荊棘的暴擊率",
     "+#% to unarmed melee attack critical hit chance": "+{0}%空手近戰攻擊的暴擊率",
     "-# physical damage taken from attack hits": "-{0}受到的攻擊擊中物理傷害",
-    "-# physical damage taken from hits": "擊中-{0}承受物理傷害",
+    "-# physical damage taken from hits": "-{0}受到的擊中物理傷害",
     "accuracy rating is doubled": "命中值加倍",
     "adds # to # chaos damage": "附加{0}至{1}混沌傷害",
     "adds # to # chaos damage to attacks": "攻擊附加{0}至{1}混沌傷害",

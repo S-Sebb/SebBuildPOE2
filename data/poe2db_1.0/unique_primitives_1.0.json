@@ -63,7 +63,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Ab Aeterno']"
     },
@@ -262,7 +262,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Apep's Supremacy\"] (slot=Offhand1, base=Voodoo Focus)"
     },
@@ -339,7 +339,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Asphyxia's Wrath\"] (slot=Offhand1, base=Broadhead Quiver)"
     },
@@ -360,7 +360,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Atsak's Sight\"] (slot=Helm1, base=Veiled Mask)"
     },
@@ -429,9 +429,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Spells which cost Life Gain (80—120)% of Damage as Extra Physical Damage"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Atziri's Rule\"] (slot=Weapon1, base=Reflecting Staff)"
@@ -451,7 +449,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Beira's Anguish\"]"
     },
@@ -582,9 +580,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Targets you have Extracted Impale from cannot ever recover life"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Belmund's Bane\"] (slot=Weapon1, base=Winged Dagger)"
@@ -619,9 +615,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Hits against you have (50—35)% reduced Critical Hit Chance while you are Chilled"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Berek's Grip\"]"
@@ -736,7 +730,7 @@
       "downside_lines": [
         "(15—10)% reduced Attack Speed"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Beyond Reach'] (slot=Offhand1, base=Visceral Quiver)"
     },
@@ -772,7 +766,7 @@
       "downside_lines": [
         "(50—10)% reduced Charm Effect Duration"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bijouborne']"
     },
@@ -802,9 +796,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "(15—10)% reduced Flask Charges used"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Birthright Buckle']"
@@ -975,7 +967,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Blistering Bond']"
     },
@@ -1037,7 +1029,7 @@
       "downside_lines": [
         "90% less Life Recovered"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Blood of the Warrior']"
     },
@@ -1142,33 +1134,6 @@
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Brain Rattler'] (slot=Weapon1, base=Studded Greatclub)"
     },
-    "Bramblejack": {
-      "slot": "BodyArmour1",
-      "primitives": [
-        {
-          "type": "defence_mechanic_override",
-          "params": {
-            "kind": "cannot_evade",
-            "value": true
-          },
-          "downside": true
-        },
-        {
-          "type": "conditional_state_override",
-          "params": {
-            "condition": "conditional",
-            "effects": {}
-          },
-          "downside": false
-        }
-      ],
-      "downside_lines": [
-        "Cannot Evade Enemy Attacks"
-      ],
-      "generic_lines_ok": true,
-      "roll_sensitivity": "normal",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bramblejack'] (slot=BodyArmour1, base=Rusted Cuirass)"
-    },
     "Breath of the Mountains": {
       "slot": "Charm1",
       "primitives": [
@@ -1236,7 +1201,7 @@
       "downside_lines": [
         "50% reduced Evasion Rating"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bristleboar'] (slot=BodyArmour1, base=Leather Vest)"
     },
@@ -1318,7 +1283,7 @@
       "downside_lines": [
         "Lose 5% of maximum Life per second"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bursting Decay']"
     },
@@ -1414,7 +1379,7 @@
       "downside_lines": [
         "(20—10)% reduced Cold Damage"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json:Candlemaker"
     },
@@ -1435,7 +1400,7 @@
       "downside_lines": [
         "20% reduced maximum Life"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json:Carnage Heart"
     },
@@ -1532,7 +1497,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Chernobog's Pillar\"] (slot=Offhand1, base=Blacksteel Tower Shield)"
     },
@@ -1655,7 +1620,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Cospri's Will\"] (slot=BodyArmour1, base=Assassin Garb)"
     },
@@ -1704,10 +1669,9 @@
         }
       ],
       "downside_lines": [
-        "(15—10)% reduced Flask Charges used",
         "You are Cursed with Despair"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Coward's Legacy\"]; data/poe2db_1.0/Cowards_Legacy.txt"
     },
@@ -1749,7 +1713,9 @@
           "downside": false
         }
       ],
-      "downside_lines": [],
+      "downside_lines": [
+        "-10% to Fire Resistance"
+      ],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Crown of Eyes'] (slot=Helm1, base=Vermeil Circlet)"
@@ -1852,7 +1818,7 @@
       "downside_lines": [
         "Lose 5% of maximum Life per second"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Death Articulated']"
     },
@@ -1933,7 +1899,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Decree of Acuity'] (slot=Helm1, base=Ancient Visor)"
     },
@@ -2007,7 +1973,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "defend_with_armour_pct",
-            "value": "(150—200)",
+            "value": 175.0,
             "params": {
               "condition": "while_have_es"
             }
@@ -2023,10 +1989,8 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Damage over Time cannot bypass your Energy Shield"
-      ],
-      "generic_lines_ok": true,
+      "downside_lines": [],
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Decree of Loyalty'] (slot=BodyArmour1, base=Ancient Mail)"
     },
@@ -2078,7 +2042,7 @@
       "downside_lines": [
         "20% reduced Stun Threshold"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Dionadair'] (slot=Offhand1, base=Splintered Tower Shield)"
     },
@@ -2138,7 +2102,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "damage_from_blocked_hits_pct",
-            "value": "(25—40)"
+            "value": 33.0
           },
           "downside": false
         },
@@ -2157,7 +2121,7 @@
       "downside_lines": [
         "You take (25—40)% of damage from Blocked Hits"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Doomgate'] (slot=Offhand1, base=Braced Tower Shield)"
     },
@@ -2193,7 +2157,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Doryani's Prototype\"] (slot=BodyArmour1, base=Scale Mail)"
     },
@@ -2267,7 +2231,7 @@
           "type": "weapon_local_override",
           "params": {
             "kind": "weapon_local_override",
-            "value": "(2—4)",
+            "value": 3.0,
             "params": {
               "action": "arrows_return_on_pierce"
             }
@@ -2278,7 +2242,7 @@
           "type": "weapon_local_override",
           "params": {
             "kind": "weapon_local_override",
-            "value": "(42—64)",
+            "value": 53.0,
             "params": {
               "action": "proj_dmg_inc_per_pierce"
             }
@@ -2289,7 +2253,7 @@
           "type": "weapon_local_override",
           "params": {
             "kind": "weapon_local_override",
-            "value": "(42—64)",
+            "value": 53.0,
             "params": {
               "action": "proj_crit_inc_per_pierce"
             }
@@ -2298,7 +2262,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Drillneck'] (slot=Offhand1, base=Penetrating Quiver)"
     },
@@ -2391,7 +2355,7 @@
           "type": "crit_override",
           "params": {
             "kind": "crit_override",
-            "value": "(1—3)",
+            "value": 2.0,
             "params": {
               "action": "critical_weakness_apply",
               "condition": "spell_crit"
@@ -2401,7 +2365,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Effigy of Cruelty'] (slot=Offhand1, base=Antler Focus)"
     },
@@ -2456,7 +2420,7 @@
       "downside_lines": [
         "+20 Strength Requirement"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Ervig's Cane\"] (slot=Weapon1, base=Druidic Staff)"
     },
@@ -2545,7 +2509,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Evergrasping Ring']"
     },
@@ -2674,7 +2638,7 @@
       "downside_lines": [
         "Take 100 Fire Damage when you Ignite an Enemy"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Fireflower']"
     },
@@ -2905,7 +2869,7 @@
       "downside_lines": [
         "Maximum Energy Shield cannot be Converted"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Geofri's Sanctuary\"] (slot=BodyArmour1, base=Revered Vestments)"
     },
@@ -3011,7 +2975,7 @@
       "downside_lines": [
         "20% reduced Light Radius"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Gloomform'] (slot=BodyArmour1, base=Waxed Jacket)"
     },
@@ -3067,7 +3031,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Goldshaper'] (slot=Weapon1, base=Construct Hammer)"
     },
@@ -3099,7 +3063,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Goregirdle']"
     },
@@ -3196,7 +3160,7 @@
       "downside_lines": [
         "Lose all Rage on reaching Maximum Rage"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "high_combo_and_socket_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Hateforge']; data/poe2db_1.0/Hateforge.txt"
     },
@@ -3215,7 +3179,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Heatshiver'] (slot=Helm1, base=Velvet Cap)"
     },
@@ -3246,7 +3210,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Hiltless'] (slot=Weapon1, base=Arced Blade)"
     },
@@ -3408,7 +3372,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Icefang Orbit']"
     },
@@ -3669,7 +3633,7 @@
         "50% reduced Flask Life Recovery rate",
         "50% reduced Flask Mana Recovery rate"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Keelhaul']"
     },
@@ -3705,18 +3669,19 @@
       "slot": "Gloves1",
       "primitives": [
         {
-          "type": "res_override_or_cap",
+          "type": "presence_or_enemy_debuff",
           "params": {
-            "element": "Elemental",
-            "set_value": 10.0
+            "kind": "enemy_res_delta",
+            "element": "all_ele",
+            "value": -10.0
           },
           "downside": false
         },
         {
           "type": "res_override_or_cap",
           "params": {
-            "element": "Elemental",
-            "set_value": -50.0
+            "element": "all_ele",
+            "pen_floor": -50.0
           },
           "downside": false
         }
@@ -3760,9 +3725,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Grants Skill: Mana Drain"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Lifesprig'] (slot=Weapon1, base=Attuned Wand)"
@@ -3993,9 +3956,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Skills reserve 50% less Spirit"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Matsya'] (slot=Weapon1, base=Crescent Quarterstaff)"
@@ -4020,7 +3981,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Meginord's Girdle\"]; data/poe2db_1.0/Meginords_Girdle.txt"
     },
@@ -4066,7 +4027,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Melting Maelstrom']; data/poe2db_1.0/Melting_Maelstrom.txt"
     },
@@ -4095,7 +4056,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Midnight Braid']"
     },
@@ -4126,7 +4087,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Mind of the Council'] (slot=Helm1, base=Death Mask)"
     },
@@ -4223,7 +4184,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Molten Tenet']"
     },
@@ -4303,7 +4264,7 @@
       "downside_lines": [
         "Take 100 Chaos damage per second per Endurance Charge"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Nebuloch'] (slot=Weapon1, base=Execratus Hammer)"
     },
@@ -4375,7 +4336,7 @@
       "downside_lines": [
         "+150 Strength Requirement"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Nightfall'] (slot=Offhand1, base=Glacial Fortress)"
     },
@@ -4404,13 +4365,7 @@
         {
           "type": "crit_override",
           "params": {
-            "kind": "set:base_crit_chance_weapons",
-            "value": 7.0,
-            "params": {
-              "stat": "base_crit_chance_weapons",
-              "mode": "set",
-              "value": 7.0
-            }
+            "set_base_weapon_crit": 7.0
           },
           "downside": false
         }
@@ -4500,7 +4455,7 @@
           "type": "weapon_local_override",
           "params": {
             "kind": "weapon_local_override",
-            "value": "(10—15)",
+            "value": 12.0,
             "params": {
               "action": "max_impales_bonus"
             }
@@ -4522,7 +4477,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "avoid_hit_damage_pct",
-            "value": "(10—30)",
+            "value": 20.0,
             "params": {
               "damage_type": "Physical"
             }
@@ -4533,7 +4488,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "avoid_hit_damage_pct",
-            "value": "(10—30)",
+            "value": 20.0,
             "params": {
               "damage_type": "Fire"
             }
@@ -4544,7 +4499,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "avoid_hit_damage_pct",
-            "value": "(10—30)",
+            "value": 20.0,
             "params": {
               "damage_type": "Cold"
             }
@@ -4555,7 +4510,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "avoid_hit_damage_pct",
-            "value": "(10—30)",
+            "value": 20.0,
             "params": {
               "damage_type": "Lightning"
             }
@@ -4566,7 +4521,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "avoid_hit_damage_pct",
-            "value": "(10—30)",
+            "value": 20.0,
             "params": {
               "damage_type": "Chaos"
             }
@@ -4657,7 +4612,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Prayers for Rain'] (slot=BodyArmour1, base=Keth Raiment)"
     },
@@ -4709,7 +4664,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Prized Pain']"
     },
@@ -4771,13 +4726,9 @@
         {
           "type": "crit_override",
           "params": {
-            "kind": "crit_override",
-            "value": true,
-            "params": {
-              "action": "no_crit_damage_bonus"
-            }
+            "set_crit_multi": 0.0
           },
-          "downside": false
+          "downside": true
         }
       ],
       "downside_lines": [
@@ -4805,7 +4756,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Queen of the Forest'] (slot=BodyArmour1, base=Smuggler Coat)"
     },
@@ -4894,7 +4845,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Rathpith Globe'] (slot=Offhand1, base=Sacred Focus)"
     },
@@ -4921,7 +4872,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Redbeak'] (slot=Weapon1, base=Shortsword)"
     },
@@ -4979,7 +4930,7 @@
       "downside_lines": [
         "Lose all Power Charges on reaching maximum Power Charges"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Redflare Conduit'] (slot=BodyArmour1, base=Anchorite Garb)"
     },
@@ -5012,7 +4963,7 @@
           "type": "leech_and_recoup",
           "params": {
             "kind": "leech_and_recoup",
-            "value": "(70—60)",
+            "value": 65.0,
             "params": {
               "action": "life_flask_constant_less_recovery"
             }
@@ -5026,7 +4977,7 @@
         "Recovery from your Life Flasks cannot be applied to anything other than you",
         "(70—60)% less Life Flask Recovery"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Reverie'] (slot=BodyArmour1, base=Shaman Mantle)"
     },
@@ -5127,7 +5078,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Rondel de Ezo'] (slot=Offhand1, base=Plated Buckler)"
     },
@@ -5220,7 +5171,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Sable Edge'] (slot=Weapon1, base=Covetous Blade)"
     },
@@ -5241,9 +5192,9 @@
           "type": "res_override_or_cap",
           "params": {
             "element": "all_ele",
-            "set_value": 0.0
+            "enemy_res_lowest": true
           },
-          "downside": true
+          "downside": false
         }
       ],
       "downside_lines": [
@@ -5287,10 +5238,10 @@
           "downside": false
         },
         {
-          "type": "defence_mechanic_override",
+          "type": "self_damage_or_downside",
           "params": {
             "kind": "cannot_block",
-            "value": true
+            "value": 1.0
           },
           "downside": true
         },
@@ -5448,7 +5399,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Sanguis Heroum']"
     },
@@ -5459,7 +5410,7 @@
           "type": "leech_and_recoup",
           "params": {
             "kind": "leech_and_recoup",
-            "value": "(25—100)",
+            "value": 63.0,
             "params": {
               "action": "self_dmg_on_skill_mana_cost_pct",
               "damage_type": "Physical"
@@ -5471,7 +5422,7 @@
       "downside_lines": [
         "15% reduced Cast Speed"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Scold's Bridle\"] (slot=Helm1, base=Jade Tiara)"
     },
@@ -5510,7 +5461,7 @@
       "downside_lines": [
         "5% reduced Critical Spell Damage Bonus per Critical Hit you've dealt with Spells Recently"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "high_combo_and_socket_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Seed of Cataclysm']"
     },
@@ -5575,7 +5526,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Serpent's Lesson\"] (slot=Offhand1, base=Tonal Focus)"
     },
@@ -5664,7 +5615,7 @@
       "downside_lines": [
         "(30—20)% reduced Flask Life Recovery rate"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Shavronne's Satchel\"]"
     },
@@ -5916,7 +5867,7 @@
         "Right ring slot: Projectiles from Spells cannot Fork",
         "Projectiles from Spells cannot Pierce"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "high_combo_and_socket_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Snakepit']"
     },
@@ -5953,9 +5904,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Targets Blinded by you cannot inflict Damaging Ailments"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Solerai's Radiance\"]; data/poe2db_1.0/Solerais_Radiance.txt"
@@ -6117,7 +6066,7 @@
       "downside_lines": [
         "Deal no Elemental Damage"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Splinter of Lorrata'] (slot=Weapon1, base=Hardwood Spear)"
     },
@@ -6166,7 +6115,7 @@
       "downside_lines": [
         "Lose 10% of your maximum Mana when you Block"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Stone of Lazhwar']"
     },
@@ -6204,7 +6153,7 @@
       "downside_lines": [
         "(15—10)% reduced Attack Speed"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Surge of the Tide'] (slot=Weapon1, base=Lumbering Talisman)"
     },
@@ -6244,7 +6193,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "damage_from_blocked_hits_pct",
-            "value": "(0—20)"
+            "value": 10.0
           },
           "downside": false
         }
@@ -6252,7 +6201,7 @@
       "downside_lines": [
         "You take (0—20)% of damage from Blocked Hits"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "high",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Svalinn'] (slot=Offhand1, base=Crucible Tower Shield)"
     },
@@ -6340,9 +6289,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Enemies Frozen by you take 100% increased Damage"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json:Taryn's Shiver; https://poe2db.tw/us/Taryns_Shiver (confirmed '(53—59)% more Spell Damage' and 'Enemies Frozen by you take 100% increased Damage')"
@@ -6396,7 +6343,7 @@
             "scope": "damage_taken",
             "lucky": false
           },
-          "downside": true
+          "downside": false
         },
         {
           "type": "defence_mechanic_override",
@@ -6407,9 +6354,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Damage of Enemies Hitting you is Unlucky while you are on Low Life"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Barrow Dweller'] (slot=BodyArmour1, base=Rogue Armour)"
@@ -6432,7 +6377,7 @@
       "downside_lines": [
         "Lose 1 Endurance Charge when you take Damage from a Deflected Hit"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Biting Gale'] (slot=BodyArmour1, base=Full Plate)"
     },
@@ -6448,9 +6393,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Lightning Damage of Enemies Hitting you is Unlucky during effect"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Black Cat']"
@@ -6481,7 +6424,7 @@
       "downside_lines": [
         "While not on Full Life, Sacrifice 10% of maximum Mana per Second to Recover that much Life"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Black Doubt'] (slot=BodyArmour1, base=Hexer's Robe)"
     },
@@ -6498,7 +6441,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Black Insignia'] (slot=Helm1, base=Corsair Cap)"
     },
@@ -6556,7 +6499,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Bringer of Rain'] (slot=Helm1, base=Decorated Helm)"
     },
@@ -6615,9 +6558,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Lightning Damage of Enemies Hitting you is Unlucky"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Burrower']"
@@ -6662,14 +6603,12 @@
           "type": "res_override_or_cap",
           "params": {
             "element": "all_ele",
-            "set_value": 0.0
+            "ignore_enemy_res": true
           },
-          "downside": true
+          "downside": false
         }
       ],
-      "downside_lines": [
-        "Enemies in your Presence have no Elemental Resistances"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Coming Calamity'] (slot=BodyArmour1, base=Heroic Armour)"
@@ -6701,7 +6640,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Covenant'] (slot=BodyArmour1, base=Altar Robe)"
     },
@@ -6739,7 +6678,7 @@
       "downside_lines": [
         "Cannot use Warcries"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Empty Roar'] (slot=Weapon1, base=Cultist Greathammer)"
     },
@@ -6814,7 +6753,7 @@
           "params": {
             "kind": "ailment_rule",
             "ailment": "ignite",
-            "value": "(50—100)",
+            "value": 75.0,
             "params": {
               "action": "deal_damage_faster"
             }
@@ -6868,7 +6807,7 @@
       "downside_lines": [
         "Lose 5% of maximum Life per second"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "high_roll_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Gnashing Sash']"
     },
@@ -6915,7 +6854,7 @@
         "(60—40)% reduced Reload speed",
         "Sacrifice 300 Life to not consume the last bolt when firing"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Last Lament'] (slot=Weapon1, base=Desolate Crossbow)"
     },
@@ -6934,9 +6873,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "(30—50)% reduced Ignite Duration on you"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Mutable Star'] (slot=BodyArmour1, base=Cleric Vestments)"
@@ -7011,7 +6948,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Pandemonius']; data/poe2db_1.0/The_Pandemonius.txt"
     },
@@ -7030,7 +6967,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Rat Cage'] (slot=BodyArmour1, base=Scout's Vest)"
     },
@@ -7140,9 +7077,9 @@
           "type": "damage_luck_roll",
           "params": {
             "scope": "enemy_phys_hit",
-            "lucky": true
+            "lucky": false
           },
-          "downside": true
+          "downside": false
         },
         {
           "type": "stat_conversion_pool",
@@ -7153,11 +7090,18 @@
             "remove_src": true
           },
           "downside": false
+        },
+        {
+          "type": "self_damage_or_downside",
+          "params": {
+            "kind": "life_recovery_rate_red_pct",
+            "value": 30.0
+          },
+          "downside": true
         }
       ],
       "downside_lines": [
-        "30% reduced Life Recovery rate",
-        "Physical Damage of Enemies Hitting you is Unlucky"
+        "30% reduced Life Recovery rate"
       ],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
@@ -7299,7 +7243,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Thaumic Draw'] (slot=Offhand1, base=Volant Quiver)"
     },
@@ -7386,7 +7330,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Vile Knight'] (slot=Helm1, base=Shielded Helm)"
     },
@@ -7431,7 +7375,7 @@
           "type": "presence_or_enemy_debuff",
           "params": {
             "kind": "presence_or_enemy_debuff",
-            "value": "(50—60)",
+            "value": 55.0,
             "params": {
               "debuff": "exposure",
               "trigger": "on_hit"
@@ -7474,7 +7418,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "low",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Thief's Torment\"]"
     },
@@ -7513,7 +7457,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Thrillsteel'] (slot=Helm1, base=Spired Greathelm)"
     },
@@ -7586,7 +7530,7 @@
         "10% reduced Intelligence",
         "You have no Life Regeneration"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Titanrot Cataphract'] (slot=BodyArmour1, base=Maraketh Cuirass)"
     },
@@ -7637,7 +7581,7 @@
       "downside_lines": [
         "5% reduced Attack Speed"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Treefingers']"
     },
@@ -7708,7 +7652,7 @@
           "type": "defence_mechanic_override",
           "params": {
             "kind": "damage_taken_from_mana_before_life_pct",
-            "value": "(10—20)"
+            "value": 15.0
           },
           "downside": false
         },
@@ -7789,7 +7733,7 @@
         "(15—10)% reduced Attack Speed",
         "Cannot use Projectile Attacks"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Tyranny's Grip\"] (slot=Weapon1, base=Ironhead Spear)"
     },
@@ -7799,15 +7743,9 @@
         {
           "type": "crit_override",
           "params": {
-            "kind": "set:crit_damage_bonus",
-            "value": 0.0,
-            "params": {
-              "stat": "crit_damage_bonus",
-              "mode": "set",
-              "value": 0.0
-            }
+            "set_crit_multi": 0.0
           },
-          "downside": false
+          "downside": true
         }
       ],
       "downside_lines": [
@@ -7925,7 +7863,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Veilpiercer']"
     },
@@ -7960,7 +7898,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Venopuncture']"
     },
@@ -7992,7 +7930,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Vigilant View']"
     },
@@ -8031,7 +7969,7 @@
       "downside_lines": [
         "25% reduced maximum Mana"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Voll's Protector\"] (slot=BodyArmour1, base=Plated Vestments)"
     },
@@ -8097,7 +8035,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Vow of Naoma'] (slot=BodyArmour1, base=Wayfarer Jacket)"
     },
@@ -8214,7 +8152,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Window to Paradise'] (slot=Offhand1, base=Barricade Tower Shield)"
     },
@@ -8320,7 +8258,7 @@
           "params": {
             "kind": "ailment_rule",
             "ailment": "freeze",
-            "value": "(-50—-40)",
+            "value": -45.0,
             "params": {
               "action": "duration_mult"
             }
@@ -8332,7 +8270,7 @@
         "No Physical Damage",
         "(50—40)% less Freeze Duration on Enemies"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Winter's Bite\"] (slot=Weapon1, base=Glass Shank)"
     },
@@ -8382,7 +8320,7 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Wulfsbane'] (slot=Offhand1, base=Painted Tower Shield)"
     },
@@ -8523,9 +8461,7 @@
           "downside": false
         }
       ],
-      "downside_lines": [
-        "Corrupted Blood cannot be inflicted on you"
-      ],
+      "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "medium",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Zerphi's Genesis\"]; data/poe2db_1.0/Zerphis_Genesis.txt"
@@ -8581,7 +8517,7 @@
         "Lose 1% of maximum Life per second while you have a Soul",
         "(50—0)% less Life Regeneration Rate"
       ],
-      "generic_lines_ok": true,
+      "generic_lines_ok": false,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Zerphi's Serape\"] (slot=BodyArmour1, base=Torment Jacket)"
     }

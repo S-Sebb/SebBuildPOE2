@@ -448,6 +448,22 @@ class ResolvedWeaponSetStats:
     self_life_degen_pct_s: float = 0.0
     corrupted_mana_to_life_pct: float = 0.0
     has_flask_equipped: bool = False
+    has_life_flask_equipped: bool = False
+    has_mana_flask_equipped: bool = False
+    has_shield: bool = False
+    cannot_evade: bool = False
+    cannot_block: bool = False
+    no_life_regen: bool = False
+    no_mana_regen: bool = False
+    max_endurance_charges: int = 3
+    has_endurance_charge_gen: bool = False
+    has_external_ignite_source: bool = False
+    has_external_pin_source: bool = False
+    has_active_attack_skill: bool = False
+    n_distinct_cd_skills: int = 0
+    poison_stacks: float = 0.0
+    life_recovery_rate_red_pct: float = 0.0
+    proj_speed_inc_pct: float = 0.0
     life_reserved_pct: float = 0.0
     has_abyssus: bool = False
     has_atziris_disdain: bool = False
@@ -887,12 +903,25 @@ _LOADOUT_CACHE: OrderedDict[tuple[Any, ...], tuple[im.LoadoutAggregation, dict[s
 _LOADOUT_CACHE_MAXSIZE = 16384
 
 
+def _thaw_prim_value(val: Any) -> Any:
+    """Recursively convert read-only ``MappingProxyType``/``Mapping`` trees into plain picklable dicts/tuples."""
+    if isinstance(val, Mapping):
+        return {k: _thaw_prim_value(v) for k, v in val.items()}
+    if isinstance(val, (tuple, list)):
+        return tuple(_thaw_prim_value(v) for v in val)
+    return val
+
+
 def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
-    affs = tuple((a.table, a.mod_name, a.affix_tier, tuple(a.values)) for a in it.affixes)
+    affs = tuple(
+        (a.table, a.mod_name, a.affix_tier, tuple(a.values), bool(a.is_desecrated), bool(a.is_essence))
+        for a in it.affixes
+    )
     imp = tuple(it.implicit_lines_override) if it.implicit_lines_override is not None else None
     imp_eff = frozenset(it.implicit_effects_override.items()) if it.implicit_effects_override is not None else None
     cloc = frozenset(it.computed_local.items())
     cglob = frozenset((k, v) for k, v in it.computed_global.items() if not k.startswith("_"))
+    bonded_applied = bool(it.computed_global.get("_bonded_applied"))
     h = (
         it.slot,
         it.rarity,
@@ -910,8 +939,10 @@ def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
         affs,
         tuple(it.unique_lines),
         tuple(it.corrupted_implicit_lines),
+        bool(it.corrupted),
         bool(it.is_corrupted),
         bool(it.is_sanctified),
+        bonded_applied,
         tuple(it.augments),
         it.anoint_node,
         imp,
@@ -940,6 +971,7 @@ def _cached_aggregate_loadout_and_gs(
         giants_blood=gb,
         weapon_attr_red_pct=w_attr_red,
         bases=cat.all_base_items(),
+        can_use_bonded=can_use_bonded,
     )
     gs = _normalize_gear_global_stats(res.global_stats)
     _LOADOUT_CACHE[key] = (res, gs)
@@ -966,6 +998,7 @@ def _extract_non_legacy_equipped_primitives(
     """Return ``(unique_name, primitive_entry)`` pairs ONLY for uniques NOT in ``_LEGACY_SIM_HANDLED_UNIQUES``.
 
     Zero-overhead fast path: returns ``()`` immediately when no non-legacy unique is equipped.
+    Thaws ``MappingProxyType`` recursively so ``SimResult`` remains picklable.
     """
     if not items:
         return ()
@@ -977,7 +1010,9 @@ def _extract_non_legacy_equipped_primitives(
     if not has_cand:
         return ()
     return tuple(
-        (nm, entry) for nm, entry in up.extract_equipped_primitives(items) if nm not in _LEGACY_SIM_HANDLED_UNIQUES
+        (nm, _thaw_prim_value(entry))
+        for nm, entry in up.extract_equipped_primitives(items)
+        if nm not in _LEGACY_SIM_HANDLED_UNIQUES
     )
 
 
@@ -1294,11 +1329,8 @@ def resolve_character_stats(
         or ts.get("can_use_bonded", 0.0) > 0.0
         or any(it.computed_global.get("can_use_bonded", 0.0) > 0.0 for it in active_items)
     )
-    ub = cat.all_base_items()
-    loadout, gs = _cached_aggregate_loadout_and_gs(
-        active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0, can_use_bonded
-    )
-    # Non-legacy unique primitives (zero overhead fast path when none equipped).
+    # Extract non-legacy unique primitives & granted keystones BEFORE loadout aggregation
+    # so granted Giant's Blood / keystones apply to aggregate_loadout.
     active_items_map = {
         sl: it for sl, it in state.items.items() if it in active_items and it.name not in _LEGACY_SIM_HANDLED_UNIQUES
     }
@@ -1315,10 +1347,21 @@ def resolve_character_stats(
             aof = aof or ("Avatar of Fire" in granted_ks)
             ir = ir or ("Iron Reflexes" in granted_ks)
             gb = gb or ("Giant's Blood" in granted_ks)
+    ub = cat.all_base_items()
+    loadout, gs = _cached_aggregate_loadout_and_gs(
+        active_items, weapon_set, lmtg, gb, 20.0 if has_mm else 0.0, can_use_bonded
+    )
+    _def_pm = up.compute_defense_primitive_mods(equipped_prims, context="boss") if equipped_prims else None
+    _sp_pm = up.compute_spirit_primitive_mods(equipped_prims) if equipped_prims else None
     weap_classes = tuple(
         ub[it.base_name].item_class for it in active_items if ub[it.base_name].item_class in im.WEAPON_CLASSES
     )
-    bm = bm or loadout.blood_magic
+    bm = (
+        bm
+        or loadout.blood_magic
+        or bool(loadout.global_stats.get("blood_magic", 0.0) > 0.0)
+        or bool(_sp_pm and _sp_pm.get("blood_magic_life_cost"))
+    )
     _apply_unique_ring_scaling(active_items, gs)
 
     def _s(k: str) -> float:
@@ -1449,8 +1492,12 @@ def resolve_character_stats(
     life_regen_rate_mult = max(
         0.0, (1.0 + _s("inc_life_regen_rate") / 100.0) * (1.0 - _s("less_life_regen_rate_pct") / 100.0)
     )
-    life_rec_mult = max(
+    life_rec_red_pct = float(_def_pm.get("life_recovery_rate_red_pct", 0.0) or 0.0) if _def_pm else 0.0
+    life_rec_base = max(
         0.1, 1.0 + (_s("inc_life_recovery_rate") + _s("life_recovery_inc") + _s("life_recovery_rate_inc")) / 100.0
+    )
+    life_rec_mult = (
+        life_rec_base * max(0.0, 1.0 - life_rec_red_pct / 100.0) if life_rec_red_pct > 0.0 else life_rec_base
     )
     life_regen_to_es = _s("life_regen_to_es") > 0.0 or ("Zealot's Oath" in granted_ks)
     life_regen_s = (life_regen_flat + max_life * (life_regen_pct_s / 100.0)) * life_regen_rate_mult * life_rec_mult
@@ -1486,6 +1533,9 @@ def resolve_character_stats(
             "max_power": 3.0 + _s("max_power_charges"),
             "max_endurance": 3.0 + _s("max_endurance_charges"),
             "spirit": gs.get("spirit", 0.0),
+            "reservation_eff_pct": gs.get("reservation_eff_pct", 0.0),
+            "skill_cost_inc_pct": gs.get("skill_cost_inc_pct", 0.0),
+            "blood_magic_life_cost": 1.0 if bm else 0.0,
         }
         _ps_out = up.apply_pre_stat_primitives(equipped_prims, _ps_in, context="boss")
         tot_str = int(max(0.0, _ps_out.get("str", float(tot_str))))
@@ -1508,13 +1558,42 @@ def resolve_character_stats(
             _ps_out["lightning_max_res"] - _ps_in["lightning_max_res"]
         )
         gs["max_chaos_res"] = gs.get("max_chaos_res", 0.0) + (_ps_out["chaos_max_res"] - _ps_in["chaos_max_res"])
-        if _ps_out.get("max_rage", _ps_in["max_rage"]) != _ps_in["max_rage"]:
-            gs["max_rage"] = gs.get("max_rage", 0.0) + (_ps_out["max_rage"] - _ps_in["max_rage"])
+        for _rk, _gk in (
+            ("max_rage", "max_rage"),
+            ("max_frenzy", "max_frenzy_charges"),
+            ("max_power", "max_power_charges"),
+            ("max_endurance", "max_endurance_charges"),
+            ("reservation_eff_pct", "reservation_eff_pct"),
+            ("skill_cost_inc_pct", "skill_cost_inc_pct"),
+        ):
+            if _ps_out.get(_rk, _ps_in[_rk]) != _ps_in[_rk]:
+                gs[_gk] = gs.get(_gk, 0.0) + (_ps_out[_rk] - _ps_in[_rk])
+        if _ps_out.get("blood_magic_life_cost", 0.0) > 0.0 and not bm:
+            bm = True
+            max_mana = 0.0
         if _ps_out.get("spirit", _ps_in["spirit"]) != _ps_in["spirit"]:
             gs["spirit"] = _ps_out["spirit"]
         raw_fire_res = _s("fire_res") + _s("all_ele_res")
         raw_cold_res = _s("cold_res") + _s("all_ele_res")
         raw_light_res = _s("light_res") + _s("all_ele_res")
+
+    # Defense primitive hard downsides (cannot_evade, cannot_block, no_life_regen, no_mana_regen, life_drain_per_s_pct).
+    # Note: apply_pre_stat_primitives already applies max_life_less_pct / max_es_less_pct / max_mana_less_pct
+    # and res_penalty_all, so we do NOT double-multiply those here.
+    prim_cannot_evade = bool(_def_pm and _def_pm.get("cannot_evade"))
+    prim_cannot_block = bool(_def_pm and _def_pm.get("cannot_block"))
+    prim_no_life_regen = bool(_def_pm and _def_pm.get("no_life_regen"))
+    prim_no_mana_regen = bool(_def_pm and _def_pm.get("no_mana_regen"))
+    prim_life_drain_pct_s = float(_def_pm.get("life_drain_per_s_pct", 0.0) or 0.0) if _def_pm else 0.0
+    if prim_cannot_evade:
+        ev_base = ev_pre = ev_eff = 0.0
+        gd_reg = 0.0
+    if prim_no_life_regen:
+        life_regen_s = 0.0
+        life_regen_pct_s = 0.0
+        life_regen_flat = 0.0
+    if prim_no_mana_regen:
+        mana_regen_s = 0.0
 
     life_reserved_pct = 0.0
     has_her_declaration = False
@@ -1594,6 +1673,113 @@ def resolve_character_stats(
         (30 + int(_s("max_rage")), int(_s("rage_on_melee_hit") + gs.get("rage_on_hit", 0.0))),
     )
     _act_weaps = [it for it in active_items if ub[it.base_name].item_class in im.WEAPON_CLASSES]
+    _has_shield = any(
+        it.slot in (f"Offhand{weapon_set}", "Offhand1") and ub[it.base_name].item_class in ("Shields", "Bucklers")
+        for it in active_items
+    )
+    _max_end = max(0, 3 + int(_s("max_endurance_charges")))
+    _has_end_gen = bool(
+        _s("extra_endurance_charge_chance_pct") > 0.0
+        or _s("endurance_charge_on_hit") > 0.0
+        or _s("endurance_charge_on_kill") > 0.0
+        or _s("endurance_charge_on_block") > 0.0
+        or _s("endurance_charge_when_hit") > 0.0
+        or any(
+            eq_e.enabled
+            and weapon_set in eq_e.weapon_sets
+            and eq_e.name in ("Enduring Cry", "Magma Barrier", "Charge Infusion", "Resonating Shield")
+            for eq_e in state.skills
+        )
+    )
+    _has_ext_ignite = bool(
+        aof
+        or uniq_meta["has_xophs_blood"]
+        or loadout.weapon_fire_max > 0.0
+        or loadout.glob_fire[1] > 0.0
+        or _s("extra_fire") > 0.0
+        or ts.get("extra_fire_all", 0.0) > 0.0
+        or any(
+            eq_i.enabled
+            and weapon_set in eq_i.weapon_sets
+            and not any(
+                cat.get_support_effect(sn_i).lineage_mechanic == "innocences_ambition" for sn_i in eq_i.supports
+            )
+            and (
+                eq_i.name
+                in (
+                    "Herald of Ash",
+                    "Infernal Cry",
+                    "Flame Wall",
+                    "Solar Orb",
+                    "Flammability",
+                    "Fireball",
+                    "Incinerate",
+                    "Firestorm",
+                    "Ember Fusillade",
+                    "Living Bomb",
+                )
+                or bool(cat.load_skill_spec(eq_i.name).special_flags.get("can_ignite"))
+                or bool(
+                    (cat.load_skill_spec(eq_i.name).skill_conversions or {}).get("physical", {}).get("fire", 0.0) > 0.0
+                )
+            )
+            for eq_i in state.skills
+        )
+    )
+    _has_ext_pin = bool(
+        _s("pin_chance_pct") > 0.0
+        or any(
+            eq_p.enabled
+            and weapon_set in eq_p.weapon_sets
+            and not any(
+                cat.get_support_effect(sn_p).lineage_mechanic == "darktongues_reproach" for sn_p in eq_p.supports
+            )
+            and (
+                bool(cat.load_skill_spec(eq_p.name).special_flags.get("can_pin"))
+                or any(
+                    "pin" in sn_p.lower() or bool(cat.get_support_effect(sn_p).extra_fields.get("can_pin"))
+                    for sn_p in eq_p.supports
+                )
+            )
+            for eq_p in state.skills
+        )
+    )
+    _has_active_atk = any(
+        (sp_a := cat.load_skill_spec(eq_a.name)).is_attack
+        and not sp_a.base_deals_no_damage
+        and not sp_a.is_persistent
+        and not sp_a.is_herald
+        and not sp_a.is_triggered
+        and not sp_a.is_travel
+        for eq_a in state.skills
+        if eq_a.enabled and weapon_set in eq_a.weapon_sets
+    )
+    _n_distinct_cd = len(
+        {
+            eq_c.name
+            for eq_c in state.skills
+            if eq_c.enabled and weapon_set in eq_c.weapon_sets and cat.load_skill_spec(eq_c.name).cooldown_s > 0.0
+        }
+    )
+    _poison_ch = ts.get("poison_chance", 0.0) + gs.get("poison_chance_pct", 0.0)
+    _poison_stacks = float(
+        gs.get("poison_stacks", 0.0)
+        or ts.get("poison_stacks", 0.0)
+        or (min(5.0, max(0.0, _poison_ch / 100.0 * 3.0)) if _poison_ch > 0.0 else 0.0)
+    )
+    _vilenta_pct = 0.0
+    for eq_v in state.skills:
+        if eq_v.enabled and weapon_set in eq_v.weapon_sets:
+            for sn_v in eq_v.supports:
+                se_v = cat.get_support_effect(sn_v)
+                _vp = float(
+                    se_v.extra_fields.get("cast_speed_to_proj_speed_pct", 0.0)
+                    or (se_v.extra_fields.get("extra_fields") or {}).get("cast_speed_to_proj_speed_pct", 0.0)
+                    or 0.0
+                )
+                if _vp > 0.0:
+                    _vilenta_pct += _vp
+    _proj_spd_inc = _s("proj_speed_inc") + _vilenta_pct * max(0.0, _s("cast_speed"))
     _ambush_lucky_frac = (
         sum(1 for it in _act_weaps if float(it.computed_global.get("ambushing_hits_lucky", 0.0) or 0.0) > 0.0)
         / float(len(_act_weaps))
@@ -1651,9 +1837,25 @@ def resolve_character_stats(
         has_maligaros_virtuosity=uniq_meta["has_maligaros_virtuosity"],
         has_howa=uniq_meta["has_howa"],
         temporalis_flat_cdr_s=uniq_meta["temporalis_flat_cdr_s"],
-        self_life_degen_pct_s=uniq_meta["self_life_degen_pct_s"],
+        self_life_degen_pct_s=uniq_meta["self_life_degen_pct_s"] + prim_life_drain_pct_s,
         corrupted_mana_to_life_pct=uniq_meta["corrupted_mana_to_life_pct"],
         has_flask_equipped=("LifeFlask1" in state.items or "ManaFlask1" in state.items),
+        has_life_flask_equipped=("LifeFlask1" in state.items),
+        has_mana_flask_equipped=("ManaFlask1" in state.items),
+        has_shield=_has_shield,
+        cannot_evade=prim_cannot_evade,
+        cannot_block=prim_cannot_block,
+        no_life_regen=prim_no_life_regen,
+        no_mana_regen=prim_no_mana_regen,
+        max_endurance_charges=_max_end,
+        has_endurance_charge_gen=_has_end_gen,
+        has_external_ignite_source=_has_ext_ignite,
+        has_external_pin_source=_has_ext_pin,
+        has_active_attack_skill=_has_active_atk,
+        n_distinct_cd_skills=_n_distinct_cd,
+        poison_stacks=_poison_stacks,
+        life_recovery_rate_red_pct=life_rec_red_pct,
+        proj_speed_inc_pct=_proj_spd_inc,
         life_reserved_pct=life_reserved_pct,
         has_abyssus=uniq_meta["has_abyssus"],
         has_atziris_disdain=uniq_meta["has_atziris_disdain"],
@@ -1814,6 +2016,18 @@ class _SkillHitTemplate:
     has_ailiths_chimes: bool = False
     eff_gem_lv: int = 20
     prim_hit_mods: Mapping[str, Any] | None = None
+    cannot_ignite: bool = False
+    cannot_pin: bool = False
+    enemy_res_delta: tuple[tuple[str, float], ...] = ()
+    ignore_enemy_res: frozenset[str] = frozenset()
+    enemy_res_lowest: bool = False
+    pen_floor: float = 0.0
+    enemy_dmg_taken_inc_pct: float = 0.0
+    set_base_weapon_crit: float | None = None
+    poison_faster_per_rage: float = 0.0
+    cast_speed_to_proj_speed_pct: float = 0.0
+    sevira_blood_nova_min: float = 0.0
+    sevira_blood_nova_max: float = 0.0
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -1920,7 +2134,8 @@ def _build_skill_hit_template(
     if ld.is_dual_wield and sp.dw_hits_per_swing > 1 and sp.dw_damage_mult != 1.0:
         global_more *= sp.dw_damage_mult
     more_as_sup = sp.more_as_mult * max(0.1, 1.0 - g("less_skill_speed_pct", 0.0) / 100.0)
-    cost_mult = more_cost = sup_more_crit = 1.0
+    cost_mult = max(0.0, 1.0 + g("skill_cost_inc_pct", 0.0) / 100.0)
+    more_cost = sup_more_crit = 1.0
     m_phys = m_cold = m_fire = m_light = m_chaos = 1.0
     max_m_phys = 1.0
     inc_as_sup = sup_crit_dmg_inc = atalui_rate = atalui_cap = 0.0
@@ -2134,6 +2349,33 @@ def _build_skill_hit_template(
     wb_atk_more = float(cat.load_skill_spec("War Banner").special_flags.get("aura_atk_more", 1.25))
 
     # Apply non-legacy unique primitive hit mods (flat_added, extra_as, conversions, downsides).
+    _enemy_res_delta: dict[str, float] = {}
+    _ignore_enemy_res: set[str] = set()
+    _enemy_res_lowest = False
+    _pen_floor = 0.0
+    _enemy_dmg_taken_inc_pct = 0.0
+    _set_base_weapon_crit: float | None = None
+    _poison_faster_per_rage = 0.0
+    _cast_spd_to_proj_spd_pct = 0.0
+    _sevira_bn_min = 0.0
+    _sevira_bn_max = 0.0
+    for _se_ef in sup_effects:
+        _ef_d = _se_ef.extra_fields
+        _ef_nested = _ef_d.get("extra_fields") if isinstance(_ef_d.get("extra_fields"), Mapping) else {}
+        _pf_r = float(_ef_d.get("poison_faster_per_rage", 0.0) or _ef_nested.get("poison_faster_per_rage", 0.0) or 0.0)
+        if _pf_r > 0.0:
+            _poison_faster_per_rage += _pf_r
+        _vp_r = float(
+            _ef_d.get("cast_speed_to_proj_speed_pct", 0.0) or _ef_nested.get("cast_speed_to_proj_speed_pct", 0.0) or 0.0
+        )
+        if _vp_r > 0.0:
+            _cast_spd_to_proj_spd_pct += _vp_r
+        if _se_ef.lineage_mechanic == "seviras_devotion" and _se_ef.lv_table:
+            _row_sd = _se_ef.lv_table.get(min(20, max(1, eff_lv))) or _se_ef.lv_table.get(20)
+            if isinstance(_row_sd, Mapping):
+                _sevira_bn_min += float(_row_sd.get("phys_min", 0.0) or 0.0)
+                _sevira_bn_max += float(_row_sd.get("phys_max", 0.0) or 0.0)
+
     if prim_hit_mods is not None:
         _flat_add = prim_hit_mods["flat_added"]
         if _flat_add:
@@ -2165,10 +2407,39 @@ def _build_skill_hit_template(
             global_conv[_csrc][_cdst] = global_conv[_csrc].get(_cdst, 0.0) + _cpct / 100.0
         if prim_hit_mods["dmg_more_mult"] != 1.0:
             global_more *= prim_hit_mods["dmg_more_mult"]
-        if prim_hit_mods["speed_more_mult"] != 1.0:
-            more_as_sup *= prim_hit_mods["speed_more_mult"]
-        if prim_hit_mods["enemy_dmg_taken_inc_pct"] != 0.0:
-            global_more *= max(0.0, 1.0 + prim_hit_mods["enemy_dmg_taken_inc_pct"] / 100.0)
+        # Scope attack_speed_less_pct ONLY to attacks and cast_speed_less_pct ONLY to spells.
+        _atk_spd_less_mult = 1.0
+        _cast_spd_less_mult = 1.0
+        _saw_spd_ds = False
+        for _ds in prim_hit_mods.get("downsides", ()) or ():
+            _dk = str(_ds.get("kind", "")).strip().lower()
+            _dv = abs(float(_ds.get("value", 0.0) or 0.0))
+            if _dk == "attack_speed_less_pct":
+                _atk_spd_less_mult *= max(0.0, 1.0 - _dv / 100.0)
+                _saw_spd_ds = True
+            elif _dk == "cast_speed_less_pct":
+                _cast_spd_less_mult *= max(0.0, 1.0 - _dv / 100.0)
+                _saw_spd_ds = True
+        if _saw_spd_ds:
+            more_as_sup *= _atk_spd_less_mult if sp.is_attack else _cast_spd_less_mult
+        else:
+            if sp.is_attack and float(prim_hit_mods.get("attack_speed_less_pct", 0.0) or 0.0) > 0.0:
+                more_as_sup *= max(0.0, 1.0 - float(prim_hit_mods["attack_speed_less_pct"]) / 100.0)
+            elif (not sp.is_attack) and float(prim_hit_mods.get("cast_speed_less_pct", 0.0) or 0.0) > 0.0:
+                more_as_sup *= max(0.0, 1.0 - float(prim_hit_mods["cast_speed_less_pct"]) / 100.0)
+            elif prim_hit_mods.get("speed_more_mult", 1.0) != 1.0:
+                more_as_sup *= float(prim_hit_mods["speed_more_mult"])
+        # Store enemy_dmg_taken_inc_pct for additive enemy-damage-taken bucket (NOT global_more).
+        _enemy_dmg_taken_inc_pct += float(prim_hit_mods.get("enemy_dmg_taken_inc_pct", 0.0) or 0.0)
+        for _er_k, _er_v in (prim_hit_mods.get("enemy_res_delta") or {}).items():
+            _enemy_res_delta[str(_er_k).lower()] = _enemy_res_delta.get(str(_er_k).lower(), 0.0) + float(_er_v)
+        _enemy_res_lowest = bool(prim_hit_mods.get("enemy_res_lowest", False))
+        _pf_raw = float(prim_hit_mods.get("pen_floor", 0.0) or 0.0)
+        _pen_floor = (_pf_raw / 100.0) if abs(_pf_raw) > 1.0 else _pf_raw
+        if stats.equipped_prims:
+            _def_ign = up.compute_defense_primitive_mods(stats.equipped_prims, context=context)
+            for _iel in _def_ign.get("ignore_enemy_res", ()) or ():
+                _ignore_enemy_res.add(str(_iel).lower())
         _cm_less = float(prim_hit_mods.get("crit_multi_less_pct", 0.0))
         if _cm_less > 0.0:
             base_cdb *= max(0.0, 1.0 - _cm_less / 100.0)
@@ -2178,6 +2449,11 @@ def _build_skill_hit_template(
             base_cdb += float(prim_hit_mods["crit_mods"]["crit_multi_delta"]) / 100.0
         if prim_hit_mods["crit_mods"]["crit_chance_more_pct"] != 0.0:
             sup_more_crit *= max(0.0, 1.0 + float(prim_hit_mods["crit_mods"]["crit_chance_more_pct"]) / 100.0)
+        if prim_hit_mods["crit_mods"].get("set_base_weapon_crit") is not None:
+            _set_base_weapon_crit = float(prim_hit_mods["crit_mods"]["set_base_weapon_crit"])
+            if sp.base_crit_pct is None:
+                base_cr = _set_base_weapon_crit / 100.0
+                base_crit_raw = base_cr * (1.0 + _s("crit_chance_inc") / 100.0) * sup_more_crit
         if prim_hit_mods["conversions"]:
             conv_rows, retained_tuple = mech.compile_damage_conversion_matrix(
                 mech._conv_map_to_key(scv),
@@ -2209,27 +2485,30 @@ def _build_skill_hit_template(
         elif prim_hit_mods["crit_mods"]["always_crit"]:
             base_crit_raw = 1.0
 
-    # Apply bespoke Lineage support static multipliers & downsides (Wave 16b).
+    # Apply bespoke Lineage support static multipliers & downsides (Wave 16b / v18 fixes).
+    _cannot_ignite = bool(has_innocences_ambition)
+    _cannot_pin = bool(has_darktongues_reproach)
     if has_arbiters_ignition and sp.is_spell:
-        # Verified Elemental Archon: 1.25x more Elemental Spell dmg; cannot deal Non-Elemental Spell dmg.
-        global_more *= 1.25
+        # Verified Elemental Archon: 1.25x only for fire/ignite-capable spell with no active non-instant attacks.
+        if stats.has_external_ignite_source and not stats.has_active_attack_skill:
+            global_more *= 1.25
         m_phys = 0.0
         m_chaos = 0.0
-    if has_zarokhs_refrain and sp.is_spell:
-        # 1 initial cast + 3 Echoes = 4 total casts per cooldown cycle.
+    if has_zarokhs_refrain and sp.is_spell and sp.cooldown_s <= 0:
+        # 1 initial cast + 3 Echoes = 4 total casts per 5s cooldown cycle.
         global_more *= 4.0
-    if has_zarokhs_revolt and sp.is_spell:
-        # Conservative baseline: 1 initial (1.0x) + 3 seals (0.8x each) = 3.4x burst multiplier.
-        global_more *= 1.0 + 3.0 * 0.80
-    if has_uhtreds_rite:
-        # Overflowing Chalice / Life Flask 8s buff (applied conservatively when Life Flask slot present).
+    if has_zarokhs_revolt and sp.is_spell and sp.cooldown_s <= 0:
+        # Conservative baseline: 1 initial (1.0x) + 3 seals (0.8x each) = 3.4x burst multiplier per 10s CD cycle.
+        global_more *= 1.0 + min(5, 3) * 0.80
+    if has_uhtreds_rite and stats.has_mana_flask_equipped:
+        # Overflowing Chalice / Mana Flask buff: +20% cost efficiency ONLY when ManaFlask1 is equipped.
         cost_eff_pct += 20.0
-    if has_innocences_ambition and sp.is_projectile:
-        # Added Fire (20, 30) vs Ignited targets; downside: cannot Ignite (handled in ailment checks).
+    if has_innocences_ambition and sp.is_projectile and stats.has_external_ignite_source:
+        # Added Fire (20, 30) vs Ignited targets ONLY when an external Ignite source exists; downside: cannot Ignite.
         b_min_l[2] += 20.0 * ad_scale
         b_max_l[2] += 30.0 * ad_scale
-    if has_darktongues_reproach:
-        # Triggered Bone Spire Lv1-20 table lookup (phys AoE spell).
+    if has_darktongues_reproach and stats.has_external_pin_source:
+        # Triggered Bone Spire Lv1-20 table lookup (phys AoE spell) ONLY when an external Pin source exists.
         for _se_dt in sup_effects:
             if _se_dt.lineage_mechanic == "darktongues_reproach" and _se_dt.lv_table:
                 _row_bs = _se_dt.lv_table.get(min(20, max(1, eff_lv))) or _se_dt.lv_table.get(20)
@@ -2330,6 +2609,18 @@ def _build_skill_hit_template(
         has_ailiths_chimes=has_ailiths_chimes,
         eff_gem_lv=eff_lv,
         prim_hit_mods=prim_hit_mods,
+        cannot_ignite=_cannot_ignite,
+        cannot_pin=_cannot_pin,
+        enemy_res_delta=tuple(sorted(_enemy_res_delta.items())),
+        ignore_enemy_res=frozenset(_ignore_enemy_res),
+        enemy_res_lowest=_enemy_res_lowest,
+        pen_floor=_pen_floor,
+        enemy_dmg_taken_inc_pct=_enemy_dmg_taken_inc_pct,
+        set_base_weapon_crit=_set_base_weapon_crit,
+        poison_faster_per_rage=_poison_faster_per_rage,
+        cast_speed_to_proj_speed_pct=_cast_spd_to_proj_spd_pct,
+        sevira_blood_nova_min=_sevira_bn_min,
+        sevira_blood_nova_max=_sevira_bn_max,
     )
 
 
@@ -2377,6 +2668,7 @@ def _evaluate_template_hit(
     ad_pct_override: float | None = None,
     is_ambush: bool = False,
     uruk_breaks: int = 0,
+    poison_stacks: float | None = None,
 ) -> HitBreakdown:
     sp, ld = tpl.sp, stats.loadout
     rb_below = rage_below_max_override if rage_below_max_override is not None else (rage < stats.max_rage - 1e-6)
@@ -2423,6 +2715,15 @@ def _evaluate_template_hit(
     if tpl.has_atziri_imp:
         life_cost += stats.max_life * 0.25
         mana_cost += stats.max_mana * 0.25
+    # Apply Paquate's Pact (Warcry-only) & Sevira's Devotion (CD-gated) life costs BEFORE ka_flat & Atalui's Bloodletting.
+    if tpl.has_paquates_pact and sp.is_warcry:
+        # Upfront Life cost = min(0.30, 0.10 * recent_uses_4s) * max_life (conservative 1 use = 10%).
+        life_cost += stats.max_life * 0.10
+    _sevira_cd_scale = 0.0
+    if tpl.has_seviras_devotion and sp.is_attack:
+        _aps_sd = 1.0 / max(0.05, atk_time)
+        _sevira_cd_scale = 1.0 / max(1.0, 4.0 * max(0.5, _aps_sd))
+        life_cost += 0.25 * stats.max_life * _sevira_cd_scale
 
     if sp.base_deals_no_damage and ad_pct_override is None and sp.name != "Sandblast":
         return HitBreakdown(
@@ -2463,9 +2764,12 @@ def _evaluate_template_hit(
     )
     # Priority-1 `49874 Karui Artefacts`: Attacks gain added Physical damage equal to 15% of their Life Cost.
     ka_flat = ((tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale) if (tpl.karui_pct > 0.0 and life_cost > 0.0) else 0.0
+    # Sevira's Devotion Blood Nova phys hit contribution (4s CD amortized).
+    sd_lo = tpl.sevira_blood_nova_min * _sevira_cd_scale if _sevira_cd_scale > 0.0 else 0.0
+    sd_hi = tpl.sevira_blood_nova_max * _sevira_cd_scale if _sevira_cd_scale > 0.0 else 0.0
     # In mech.DAMAGE_TYPES order: (0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos)
-    b0_lo = tpl.b_min[0] + j_lo + ab_lo + ka_flat
-    b0_hi = max(b0_lo, tpl.b_max[0] + j_hi + ab_hi + ka_flat)
+    b0_lo = tpl.b_min[0] + j_lo + ab_lo + ka_flat + sd_lo
+    b0_hi = max(b0_lo, tpl.b_max[0] + j_hi + ab_hi + ka_flat + sd_hi)
     b_min_t = (b0_lo, tpl.b_min[2], tpl.b_min[1], tpl.b_min[3], tpl.b_min[4])
     b_max_t = (b0_hi, tpl.b_max[2], tpl.b_max[1], tpl.b_max[3], tpl.b_max[4])
 
@@ -2504,25 +2808,41 @@ def _evaluate_template_hit(
                 global_more *= cm_val
     if war_banner_active and sp.is_attack:
         global_more *= tpl.war_banner_atk_more
-    # Wave 16b bespoke Lineage runtime modifiers in hit evaluation.
+    # Wave 16b / v18 bespoke Lineage runtime modifiers in hit evaluation.
     if tpl.has_arakaali_lust:
         # 8% more Hit damage per active Poison stack on enemy (up to 40% at 5 stacks).
-        global_more *= 1.0 + min(0.40, 0.08 * 0.0)
-    if tpl.has_ngamahus_fire and sp.is_spell:
-        # Self-cast Fire Spells with Endurance Charge: Ancestral Boost (1.30x more dmg).
+        _act_ps = stats.poison_stacks if poison_stacks is None else float(poison_stacks)
+        if _act_ps > 0.0:
+            global_more *= 1.0 + min(0.40, 0.08 * _act_ps)
+    if tpl.has_ngamahus_fire and sp.is_spell and stats.max_endurance_charges > 0 and stats.has_endurance_charge_gen:
+        # Fail closed unless build has max_endurance > 0 AND an Endurance Charge generator.
         global_more *= 1.30
-    if tpl.has_styrns_ferocity and sp.is_attack:
-        # Crushed: -15% enemy PDR (handled below on phys mitigation).
-        pass
-    if tpl.has_uhtreds_rite and stats.has_flask_equipped:
-        # Life Flask used in past 8s: 1.20x more damage.
-        global_more *= 1.20
-    if tpl.has_paquates_pact:
-        # Upfront Life cost = min(0.30, 0.10 * recent_uses_4s) * max_life (conservative 1 use = 10%).
-        life_cost += stats.max_life * 0.10
-    if tpl.has_seviras_devotion and sp.is_attack:
-        # Triggers Blood Nova consuming 25% of current life on 4s CD.
-        life_cost += stats.max_life * 0.25 * 0.25
+    if tpl.has_uhtreds_rite and stats.has_life_flask_equipped:
+        # Life Flask used in past 8s: 1.20x more dmg with realistic uptime (0.65 boss, 1.0 clear).
+        _uf_up = 0.65 if context == "boss" else 1.0
+        global_more *= 1.0 + 0.20 * _uf_up
+    if tpl.has_uhtreds_constellation and sp.cooldown_s > 0.0 and stats.n_distinct_cd_skills > 0:
+        global_more *= 1.0 + 0.08 * min(4, stats.n_distinct_cd_skills)
+    if tpl.has_styrns_mountain and sp.is_melee and stats.has_shield:
+        _base_blk = float(getattr(ld, "shield_block", 0.0) or 0.0)
+        _blk_frac = (
+            0.0
+            if stats.cannot_block
+            else min(
+                0.75,
+                max(
+                    0.0,
+                    _base_blk
+                    * max(
+                        0.0,
+                        1.0 + (stats.tree_stats.get("inc_block", 0.0) + stats.gear_stats.get("inc_block", 0.0)) / 100.0,
+                    )
+                    + (stats.tree_stats.get("block_pct", 0.0) + stats.gear_stats.get("block_pct", 0.0)),
+                ),
+            )
+            / 100.0
+        )
+        global_more *= 1.0 + 0.20 * min(1.0, _blk_frac)
 
     eff_rage = mech.effective_rage(rage, rage_effect_mult) if sp.is_attack else 0
     if eff_rage > 0:
@@ -2539,13 +2859,26 @@ def _evaluate_template_hit(
 
     acc_eff = stats.accuracy * (1.50 if (war_banner_active and sp.is_attack) else 1.0)
     hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
+    _phm = tpl.prim_hit_mods
+    _cm = _phm["crit_mods"] if _phm is not None else None
     if stats.resolute_technique:
         crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
     else:
         proto_crit_inc = (20.0 * float(int(rage) // 5)) if (tpl.has_proto17 and rage >= 5.0) else 0.0
         eff_grim_crit = grim_crit_inc + proto_crit_inc
-        if eff_grim_crit > 0.0:
-            base_cr = (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) / 100.0
+        if _cm is not None and _cm.get("cannot_crit"):
+            raw_cr = 0.0
+        elif _cm is not None and _cm.get("always_crit"):
+            raw_cr = 1.0
+        elif _cm is not None and _cm.get("set_crit_chance") is not None:
+            raw_cr = max(0.0, min(1.0, float(_cm["set_crit_chance"]) / 100.0))
+        elif eff_grim_crit > 0.0:
+            _bcr_pct = (
+                sp.base_crit_pct
+                if sp.base_crit_pct is not None
+                else (tpl.set_base_weapon_crit if tpl.set_base_weapon_crit is not None else max(5.0, ld.weapon_crit))
+            )
+            base_cr = _bcr_pct / 100.0
             raw_cr = min(1.0, base_cr * (1.0 + (tpl.crit_chance_inc_sum + eff_grim_crit) / 100.0) * tpl.sup_more_crit)
         else:
             raw_cr = min(1.0, tpl.base_crit_raw)
@@ -2555,11 +2888,12 @@ def _evaluate_template_hit(
         acc_c = sp.is_attack and not cannot_be_evaded
         # Maligaro's Virtuosity: "Your Critical Hit Chance cannot be rerolled" (disables Lucky/Bifurcate/Inevitable).
         allow_reroll = not stats.has_maligaros_virtuosity and tpl.cannot_reroll_crit <= 0.0
+        _lucky_crit = bool(_cm.get("lucky_crit")) and allow_reroll if _cm is not None else False
         crit_exp = mech.effective_crit_expectation(
             raw_cr,
             hit_ch,
             eff_cdb,
-            lucky_crit=False,
+            lucky_crit=_lucky_crit,
             bifurcate=(tpl.has_garukhan and allow_reroll),
             inevitable=(tpl.inev and allow_reroll),
             accuracy_check=acc_c,
@@ -2651,9 +2985,9 @@ def _evaluate_template_hit(
         out_max_l[dt_i] = f_hi
         out_avg_l[dt_i] = (f_lo + f_hi) / 2.0
 
-    use_amb_lucky = is_ambush and stats.ambush_lucky_frac > 0.0
+    use_amb_lucky = (not tpl.has_eshs_prowess) and is_ambush and stats.ambush_lucky_frac > 0.0
     amb_lk = stats.ambush_lucky_frac
-    if stats.phys_hits_lucky:
+    if (not tpl.has_eshs_prowess) and stats.phys_hits_lucky:
         pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode="lucky")
     elif use_amb_lucky:
         pre_p = (1.0 - amb_lk) * out_avg_l[0] + amb_lk * mech.lucky_range_expected(
@@ -2680,27 +3014,75 @@ def _evaluate_template_hit(
     if stats.avatar_of_fire:
         pre_p = pre_c = pre_l = pre_ch = 0.0
 
-    # Wave 16b: non-legacy unique primitive luck roll EV (disables when Esh's Prowess bimodal rolls active).
-    _phm = tpl.prim_hit_mods
-    if _phm is not None and not tpl.has_eshs_prowess and _phm["lucky_damage"] is not None:
-        _lk_mode = "lucky" if _phm["lucky_damage"] else "unlucky"
-        pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode=_lk_mode)
-        pre_f = mech.lucky_range_expected(out_min_l[1], out_max_l[1], mode=_lk_mode)
-        pre_c = mech.lucky_range_expected(out_min_l[2], out_max_l[2], mode=_lk_mode)
-        pre_l = mech.lucky_range_expected(out_min_l[3], out_max_l[3], mode=_lk_mode)
-        pre_ch = mech.lucky_range_expected(out_min_l[4], out_max_l[4], mode=_lk_mode)
+    # Wave 16b / v18: scoped non-legacy unique primitive luck roll EV (disables when Esh's Prowess active).
+    if _phm is not None and not tpl.has_eshs_prowess:
+        _l_scopes = _phm.get("lucky_damage_scopes")
+        _u_scopes = _phm.get("unlucky_damage_scopes")
+        if _l_scopes or _u_scopes:
+
+            def _scope_to_idxs(scopes: Any) -> set[int]:
+                idxs: set[int] = set()
+                for _sc_nm in scopes or ():
+                    _s = str(_sc_nm).strip().lower()
+                    if _s in ("all", "hit", "damage"):
+                        idxs.update((0, 1, 2, 3, 4))
+                    elif _s in ("elemental", "ele"):
+                        idxs.update((1, 2, 3))
+                    elif _s in ("physical", "phys"):
+                        idxs.add(0)
+                    elif _s == "fire":
+                        idxs.add(1)
+                    elif _s == "cold":
+                        idxs.add(2)
+                    elif _s == "lightning":
+                        idxs.add(3)
+                    elif _s == "chaos":
+                        idxs.add(4)
+                return idxs
+
+            _lk_idxs = _scope_to_idxs(_l_scopes)
+            _uk_idxs = _scope_to_idxs(_u_scopes)
+            _vals = [pre_p, pre_f, pre_c, pre_l, pre_ch]
+            for _di in range(5):
+                if _di in _uk_idxs:
+                    _vals[_di] = mech.lucky_range_expected(out_min_l[_di], out_max_l[_di], mode="unlucky")
+                elif _di in _lk_idxs:
+                    _vals[_di] = mech.lucky_range_expected(out_min_l[_di], out_max_l[_di], mode="lucky")
+            pre_p, pre_f, pre_c, pre_l, pre_ch = _vals
+        elif _phm.get("lucky_damage") is not None:
+            _lk_mode = "lucky" if _phm["lucky_damage"] else "unlucky"
+            pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode=_lk_mode)
+            pre_f = mech.lucky_range_expected(out_min_l[1], out_max_l[1], mode=_lk_mode)
+            pre_c = mech.lucky_range_expected(out_min_l[2], out_max_l[2], mode=_lk_mode)
+            pre_l = mech.lucky_range_expected(out_min_l[3], out_max_l[3], mode=_lk_mode)
+            pre_ch = mech.lucky_range_expected(out_min_l[4], out_max_l[4], mode=_lk_mode)
+        elif _phm.get("unlucky_damage"):
+            pre_p = mech.lucky_range_expected(out_min_l[0], out_max_l[0], mode="unlucky")
+            pre_f = mech.lucky_range_expected(out_min_l[1], out_max_l[1], mode="unlucky")
+            pre_c = mech.lucky_range_expected(out_min_l[2], out_max_l[2], mode="unlucky")
+            pre_l = mech.lucky_range_expected(out_min_l[3], out_max_l[3], mode="unlucky")
+            pre_ch = mech.lucky_range_expected(out_min_l[4], out_max_l[4], mode="unlucky")
 
     pre_p_imp = pre_p * crit_exp.damage_multiplier + max(0.0, extracted_impale_phys)
     phys_dr = mech.enemy_armour_reduction(monster.armour, pre_p_imp, fully_broken=enemy_armour_broken)
-    if tpl.has_styrns_ferocity:
-        # Crushed lowers enemy PDR by 15% (can go negative per PoE2 1.0 datamine).
+    if tpl.has_styrns_ferocity and sp.is_attack and stats.has_shield:
+        # Crushed lowers enemy PDR by 15% (strictly gated behind Attack + Shield).
         phys_dr -= 0.15
     ow_b = 0.15 if (enemy_bleeding and tpl.has_open_wound) else 0.0
     phys_t = 1.0 + (mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC if enemy_armour_broken else 0.0) + ow_b + phys_t_uruk
     invert_ele_res = tpl.has_invert_emp and empowered_extra_fire > 0.0
+    _er_d = dict(tpl.enemy_res_delta) if tpl.enemy_res_delta else {}
 
-    def _ele_crit_mult(br: float, ps: float) -> float:
-        base_m = max(0.0, 1.0 - (-br if invert_ele_res else mech.effective_penetration_res(br, tpl.pen_e + ps)))
+    def _ele_crit_mult(br: float, ps: float, el_name: str) -> float:
+        if el_name in tpl.ignore_enemy_res:
+            eff_r = 0.0
+        elif invert_ele_res:
+            eff_r = -br
+        elif tpl.pen_floor != 0.0:
+            eff_r = max(br - max(0.0, tpl.pen_e + ps), tpl.pen_floor) if br > tpl.pen_floor else br
+        else:
+            eff_r = mech.effective_penetration_res(br, tpl.pen_e + ps)
+        base_m = max(0.0, 1.0 - eff_r)
         if stats.crit_ignores_ele_res and not invert_ele_res and crit_exp.effective_crit_chance > 0.0 and br > 0.0:
             # Priority-1 `63713 Sunder my Enemies...`: Critical Hits ignore non-negative Enemy Monster Elemental Resistances.
             non_crit_w = 1.0 - crit_exp.effective_crit_chance
@@ -2710,36 +3092,41 @@ def _evaluate_template_hit(
 
     # Yoke of Suffering: counts Elemental ailments ONLY (NOT Bleed!), using rolled pct (default 17.5%).
     yoke_ailments = int(enemy_frozen) + int(enemy_shocked_mult > 1.0)
-    yoke_mult = (
-        (1.0 + (stats.yoke_inc_dmg_per_ailment_pct / 100.0) * yoke_ailments)
+    yoke_inc = (
+        ((stats.yoke_inc_dmg_per_ailment_pct / 100.0) * yoke_ailments)
         if (stats.has_yoke_of_suffering and yoke_ailments > 0)
-        else 1.0
+        else 0.0
     )
     # Her Declaration: Intimidates enemies in Presence (10% increased damage taken, non-stacking).
-    intimidate_mult = 1.10 if (stats.has_her_declaration and context == "boss") else 1.0
-    eh = enemy_shocked_mult * hit_ch * yoke_mult * intimidate_mult
-    pp = pre_p_imp * (1.0 - phys_dr) * phys_t * eh
-    pc = pre_c * _ele_crit_mult(monster.cold_res, tpl.pen_cold) * eh
+    intimidate_inc = 0.10 if (stats.has_her_declaration and context == "boss") else 0.0
+    # Additive enemy-damage-taken bucket (Yoke + Intimidate + primitive enemy_dmg_taken_inc_pct).
+    enemy_taken_mult = max(0.0, 1.0 + tpl.enemy_dmg_taken_inc_pct / 100.0 + yoke_inc + intimidate_inc)
+    eh = enemy_shocked_mult * hit_ch * enemy_taken_mult
+    cold_res_eff = monster.cold_res + _er_d.get("cold", 0.0) / 100.0
     pres_fres = tpl.presence_enemy_fire_res
-    fire_res_eff = monster.fire_res + (
-        pres_fres / 100.0 if pres_fres != 0.0 else (-0.25 if stats.has_xophs_blood else 0.0)
+    fire_res_eff = (
+        monster.fire_res
+        + (pres_fres / 100.0 if pres_fres != 0.0 else (-0.25 if stats.has_xophs_blood else 0.0))
+        + _er_d.get("fire", 0.0) / 100.0
     )
-    pf = pre_f * _ele_crit_mult(fire_res_eff, tpl.pen_fire) * eh
-    light_res_eff = (stats.light_res_raw / 100.0) if stats.has_doryanis_prototype else monster.lightning_res
-    pl = pre_l * _ele_crit_mult(light_res_eff, tpl.pen_light) * eh
+    light_res_eff = (
+        (stats.light_res_raw / 100.0) if stats.has_doryanis_prototype else monster.lightning_res
+    ) + _er_d.get("lightning", 0.0) / 100.0
+    if tpl.enemy_res_lowest:
+        _low_r = min(cold_res_eff, fire_res_eff, light_res_eff)
+        cold_res_eff = fire_res_eff = light_res_eff = _low_r
+    chaos_res_eff = (0.0 if stats.ele_to_chaos_100 else monster.chaos_res) + _er_d.get("chaos", 0.0) / 100.0
+    pp = pre_p_imp * (1.0 - phys_dr) * phys_t * eh
+    pc = pre_c * _ele_crit_mult(cold_res_eff, tpl.pen_cold, "cold") * eh
+    pf = pre_f * _ele_crit_mult(fire_res_eff, tpl.pen_fire, "fire") * eh
+    pl = pre_l * _ele_crit_mult(light_res_eff, tpl.pen_light, "lightning") * eh
     # Priority-1 `Keywords.txt:1132-1133` + `59451 Withering Disintegration` (Withered applies to Chaos Hits when allocated).
     wither_hit_mult = (
         1.0 + 0.05 * min(10, max(0, wither_stacks)) * (1.0 + tpl.wither_mag_inc / 100.0)
         if (wither_stacks > 0 and tpl.wither_chaos_hit_taken > 0.0)
         else 1.0
     )
-    pch = (
-        pre_ch
-        * max(0.0, 1.0 - (0.0 if stats.ele_to_chaos_100 else monster.chaos_res))
-        * crit_exp.damage_multiplier
-        * eh
-        * wither_hit_mult
-    )
+    pch = pre_ch * max(0.0, 1.0 - chaos_res_eff) * crit_exp.damage_multiplier * eh * wither_hit_mult
     pre, post = (pre_p, pre_c, pre_f, pre_l, pre_ch), (pp, pc, pf, pl, pch)
     t1, t2 = (
         (sum(post), crit_exp.effective_crit_chance, crit_exp.damage_multiplier, hit_ch),
@@ -2794,6 +3181,7 @@ def evaluate_skill_hit(
     grim_crit_inc: float = 0.0,
     is_ambush: bool = False,
     uruk_breaks: int = 0,
+    poison_stacks: float | None = None,
 ) -> HitBreakdown:
     """Evaluate exact pre- and post-mitigation 5-element hit damage for ANY skill using generic ``SkillSpec`` traits."""
     tpl = _build_skill_hit_template(
@@ -2846,6 +3234,7 @@ def evaluate_skill_hit(
         ad_pct_override=ad_pct_override,
         is_ambush=is_ambush,
         uruk_breaks=uruk_breaks,
+        poison_stacks=poison_stacks,
     )
 
 
@@ -3001,10 +3390,13 @@ def _effective_skill_cooldown_s(
 ) -> float:
     row = sp.row_at(_effective_gem_lv(eq, sp, stats))
     base_cd = float(row.extra_fields.get("cooldown_s", 0.0) or sp.cooldown_s or 0.0)
-    if base_cd <= 0.0:
+    has_zr_refrain = sp.is_spell and any(se.lineage_mechanic == "zarokhs_refrain" for se in sups)
+    has_zr_revolt = sp.is_spell and any(se.lineage_mechanic == "zarokhs_revolt" for se in sups)
+    if base_cd <= 0.0 and not (has_zr_refrain or has_zr_revolt):
         return 0.0
-    base_cd = max(0.0, base_cd - stats.temporalis_flat_cdr_s)
-    if base_cd <= 0.0:
+    if base_cd > 0.0:
+        base_cd = max(0.0, base_cd - stats.temporalis_flat_cdr_s)
+    if base_cd <= 0.0 and not (has_zr_refrain or has_zr_revolt):
         return 0.0
     ts, gs = stats.tree_stats, stats.gear_stats
     cdr_inc = (
@@ -3017,7 +3409,13 @@ def _effective_skill_cooldown_s(
     for se in sups:
         if se.lineage_mechanic == "uhtreds_constellation":
             cdr_mult *= float(se.extra_fields.get("more_cdr_mult", 0.5))
-    return max(0.10, base_cd / max(0.10, (1.0 + cdr_inc) * cdr_mult))
+    eff_cdr = max(0.10, (1.0 + cdr_inc) * cdr_mult)
+    eff_cd = (base_cd / eff_cdr) if base_cd > 0.0 else 0.0
+    if has_zr_refrain:
+        eff_cd = max(eff_cd, 5.0 / eff_cdr)
+    if has_zr_revolt:
+        eff_cd = max(eff_cd, 10.0 / eff_cdr)
+    return max(0.10, eff_cd)
 
 
 def _select_timeline_skills(
@@ -3275,6 +3673,7 @@ def _select_timeline_skills(
     has_life_drain = (
         ("Berserk" in by_name)
         or stats.blood_magic
+        or stats.self_life_degen_pct_s > 0.0
         or any(
             cat.get_support_effect(sn).converts_mana_to_life_cost
             for eq in state.skills
@@ -4177,8 +4576,8 @@ def _build_skill_meta(
     )
     i0 = _skill_can_inflict_impale(eq_k, stats, is_empowered=False)
     i1 = _skill_can_inflict_impale(eq_k, stats, is_empowered=True)
-    hf = sc.HitSourceFlags(can_freeze=not cannot_freeze_sup, source_skill=sp_k.name)
     sup_rage = sum(se.rage_on_melee_hit for se in sups_k)
+    hf = sc.HitSourceFlags(can_freeze=not cannot_freeze_sup, can_ignite=not tpl.cannot_ignite, source_skill=sp_k.name)
     return (
         *r1,
         *r2,
@@ -4613,7 +5012,8 @@ def simulate_timeline(
                 p_hit_crit=bh.crit_chance,
                 source_skill=a_spec.name,
             )
-        if (not s_no_dot) and ail_f > 0.0 and tracker.ignite_events:
+        a_tpl: _SkillHitTemplate = meta[18]
+        if (not s_no_dot) and (not a_tpl.cannot_ignite) and ail_f > 0.0 and tracker.ignite_events:
             ig = 0.20 * ail_f * max(0.0, min(1.0, tracker._queue_prob(tracker.ignite_events, t, 5.0))) * wither_dot_mult
             if ig > 0.0:
                 s["ignite_instances"].append((t, t + 5.0, ig))
@@ -4795,13 +5195,7 @@ def _compute_defense_for_ws(
         rc -= 12.0
         rl -= 12.0
         rch -= 12.0
-    if has_seraphs_heart:
-        # Seraph's Heart: 20% chance enemy hits treat all resists as 90% -> EV shift toward 90%.
-        rf = rf * 0.80 + 90.0 * 0.20
-        rc = rc * 0.80 + 90.0 * 0.20
-        rl = rl * 0.80 + 90.0 * 0.20
-        rch = rch * 0.80 + 90.0 * 0.20
-    # Wave 16b: apply non-legacy unique primitive defense mods (zero overhead when empty).
+    # Wave 16b / v18: apply non-legacy unique primitive defense mods (zero overhead when empty).
     _def_pm: dict[str, Any] | None = None
     if stats.equipped_prims:
         _def_pm = up.compute_defense_primitive_mods(stats.equipped_prims, context="boss")
@@ -4822,7 +5216,24 @@ def _compute_defense_for_ws(
         rf -= float(full_rw.res_pct["fire"] - act_rw.res_pct["fire"])
         rc -= float(full_rw.res_pct["cold"] - act_rw.res_pct["cold"])
         rl -= float(full_rw.res_pct["lightning"] - act_rw.res_pct["lightning"])
-    d1 = (state.stage.char_lv, stats.max_life, stats.max_es, stats.armour, stats.evasion_pre_pmfh)
+    _eff_ev_in = 0.0 if (stats.cannot_evade or (_def_pm and _def_pm.get("cannot_evade"))) else stats.evasion_pre_pmfh
+    _hit_convs: dict[str, dict[str, float]] = {}
+    if stats.chayulas_gift:
+        _hit_convs["physical"] = {"chaos": 0.20}
+    _dta_phys_to_fire = 0.0
+    if _def_pm:
+        for _d_src, _d_dst, _d_pct, _d_hit_only in _def_pm.get("damage_taken_as", ()) or ():
+            _src_l = str(_d_src).strip().lower()
+            _dst_l = str(_d_dst).strip().lower()
+            _frac = float(_d_pct) / 100.0
+            if _frac <= 0.0 or not _src_l or not _dst_l:
+                continue
+            if _src_l == "physical" and _dst_l == "fire":
+                _dta_phys_to_fire += float(_d_pct)
+            else:
+                _row_hc = _hit_convs.setdefault(_src_l, {})
+                _row_hc[_dst_l] = _row_hc.get(_dst_l, 0.0) + _frac
+    d1 = (state.stage.char_lv, stats.max_life, stats.max_es, stats.armour, _eff_ev_in)
     d2 = (rf, rc, rl, rch)
     d3 = (stats.max_fire_res, stats.max_cold_res, stats.max_light_res, stats.max_chaos_res)
     d4 = (
@@ -4832,7 +5243,7 @@ def _compute_defense_for_ws(
     mom_eff_pct = (
         100.0 if stats.mind_over_matter else min(100.0, max(0.0, ts.get("mom_pct", 0.0) + gs.get("mom_pct", 0.0)))
     )
-    d5 = (_phys_taken_as_fire_pct(stats), {"physical": {"chaos": 0.20}} if stats.chayulas_gift else None)
+    d5 = (_phys_taken_as_fire_pct(stats) + _dta_phys_to_fire, _hit_convs or None)
     d6 = (stats.protect_me_from_harm, stats.chaos_inoculation, mom_eff_pct)
     d7 = (stats.max_mana if mom_eff_pct > 0.0 else 0.0, cc)
     d8 = (
@@ -4841,21 +5252,73 @@ def _compute_defense_for_ws(
         mech.act_ele_res_penalty_pct(act_n),
     )
     dsum = sc.compute_defense_summary(**dict(zip(_DEF_KEYS, (*d1, *d2, *d3, *d4, *d5, *d6, *d7, *d8), strict=True)))
-    if _def_pm is not None and _def_pm["ehp_taken_mult"] > 1.0 and dsum.total_hit_pool > 0.0:
-        _d_scale = 1.0 / _def_pm["ehp_taken_mult"]
-        dsum = replace(
-            dsum,
-            total_hit_pool=dsum.total_hit_pool * _d_scale,
-            phys_max_hit=dsum.phys_max_hit * _d_scale,
-            fire_max_hit=dsum.fire_max_hit * _d_scale,
-            cold_max_hit=dsum.cold_max_hit * _d_scale,
-            light_max_hit=dsum.light_max_hit * _d_scale,
-            ele_max_hit=dsum.ele_max_hit * _d_scale,
-            chaos_max_hit=(dsum.chaos_max_hit if math.isinf(dsum.chaos_max_hit) else dsum.chaos_max_hit * _d_scale),
-            phys_ehp=dsum.phys_ehp * _d_scale,
-            ele_ehp=dsum.ele_ehp * _d_scale,
-            chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * _d_scale),
+    if has_seraphs_heart:
+        # Seraph's Heart: 20% chance enemy hits treat all resists as 90% -> EV computed AFTER act penalty & cap.
+        def _sh_eff_res(capped_res: float) -> float:
+            eff_taken = 0.80 * (1.0 - capped_res / 100.0) + 0.20 * 0.10
+            return 100.0 * (1.0 - eff_taken)
+
+        _sh_f = _sh_eff_res(dsum.net_fire_res_pct)
+        _sh_c = _sh_eff_res(dsum.net_cold_res_pct)
+        _sh_l = _sh_eff_res(dsum.net_light_res_pct)
+        _sh_ch = 100.0 if stats.chaos_inoculation else _sh_eff_res(dsum.net_chaos_res_pct)
+        _rw_sh = mech.resolve_campaign_rewards(choices=cc)
+        _pen_sh = _rw_sh.ele_res_penalty_pct
+        dsum = sc.compute_defense_summary(
+            **dict(
+                zip(
+                    _DEF_KEYS,
+                    (
+                        *d1,
+                        _sh_f - (_rw_sh.net_res_pct["fire"] - _pen_sh),
+                        _sh_c - (_rw_sh.net_res_pct["cold"] - _pen_sh),
+                        _sh_l - (_rw_sh.net_res_pct["lightning"] - _pen_sh),
+                        _sh_ch - _rw_sh.net_res_pct["chaos"],
+                        max(90.0, stats.max_fire_res),
+                        max(90.0, stats.max_cold_res),
+                        max(90.0, stats.max_light_res),
+                        max(90.0, stats.max_chaos_res),
+                        *d4,
+                        *d5,
+                        *d6,
+                        *d7,
+                        state.stage.char_lv if is_c else 82,
+                        "standard_boss" if is_c else "pinnacle",
+                        0,
+                    ),
+                    strict=True,
+                )
+            )
         )
+    if _def_pm is not None and dsum.total_hit_pool > 0.0:
+        _all_taken_inc = float(_def_pm.get("dmg_taken_inc_pct", 0.0) or 0.0)
+        _phys_taken_m = max(
+            0.01, 1.0 + (_all_taken_inc + float(_def_pm.get("phys_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0
+        )
+        _ele_taken_m = max(
+            0.01, 1.0 + (_all_taken_inc + float(_def_pm.get("ele_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0
+        )
+        _chaos_taken_m = max(
+            0.01, 1.0 + (_all_taken_inc + float(_def_pm.get("chaos_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0
+        )
+        if _phys_taken_m != 1.0 or _ele_taken_m != 1.0 or _chaos_taken_m != 1.0:
+            _ps = 1.0 / _phys_taken_m
+            _es = 1.0 / _ele_taken_m
+            _cs = 1.0 / _chaos_taken_m
+            _pool_s = 1.0 / max(_phys_taken_m, _ele_taken_m, _chaos_taken_m)
+            dsum = replace(
+                dsum,
+                total_hit_pool=dsum.total_hit_pool * _pool_s,
+                phys_max_hit=dsum.phys_max_hit * _ps,
+                fire_max_hit=dsum.fire_max_hit * _es,
+                cold_max_hit=dsum.cold_max_hit * _es,
+                light_max_hit=dsum.light_max_hit * _es,
+                ele_max_hit=dsum.ele_max_hit * _es,
+                chaos_max_hit=(dsum.chaos_max_hit if math.isinf(dsum.chaos_max_hit) else dsum.chaos_max_hit * _cs),
+                phys_ehp=dsum.phys_ehp * _ps,
+                ele_ehp=dsum.ele_ehp * _es,
+                chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * _cs),
+            )
     if (self_cursed or has_atziri_allure) and dsum.total_hit_pool > 0.0:
         c_scale = 1.0 / 1.10
         dsum = replace(
@@ -4940,20 +5403,47 @@ def _compute_spirit_for_ws(
         else (ws_stats.loadout.equipment_spirit + ws_stats.loadout.stripped_equipment_spirit)
     )
     sp_pct_mult = 1.0 + ws_stats.gear_stats.get("spirit_pct", 0.0) / 100.0
+    has_no_spirit = bool(
+        ws_stats.tree_stats.get("no_spirit", 0.0) > 0.0 or ws_stats.gear_stats.get("no_spirit", 0.0) > 0.0
+    )
+    spirit_set_val: float | None = None
+    res_eff_bonus = 0.0
     if ws_stats.equipped_prims:
         _sp_pm = up.compute_spirit_primitive_mods(ws_stats.equipped_prims)
+        if _sp_pm.get("no_spirit"):
+            has_no_spirit = True
         if _sp_pm.get("spirit_set") is not None:
-            eq_spirit = float(_sp_pm["spirit_set"])
-            tree_spirit = 0.0
-        elif _sp_pm.get("no_spirit"):
-            eq_spirit = 0.0
-            tree_spirit = 0.0
-        elif _sp_pm.get("spirit_flat"):
+            spirit_set_val = float(_sp_pm["spirit_set"])
+        if _sp_pm.get("spirit_flat"):
             tree_spirit += float(_sp_pm["spirit_flat"])
-    if sp_pct_mult != 1.0:
+        res_eff_bonus += float(_sp_pm.get("reservation_eff_pct", 0.0) or 0.0)
+        _stat_lookup = {
+            "str": float(ws_stats.strength),
+            "strength": float(ws_stats.strength),
+            "dex": float(ws_stats.dexterity),
+            "dexterity": float(ws_stats.dexterity),
+            "int": float(ws_stats.intelligence),
+            "intelligence": float(ws_stats.intelligence),
+            "life": float(ws_stats.max_life),
+            "max_life": float(ws_stats.max_life),
+            "mana": float(ws_stats.max_mana),
+            "max_mana": float(ws_stats.max_mana),
+            "es": float(ws_stats.max_es),
+            "max_es": float(ws_stats.max_es),
+        }
+        for _sps in _sp_pm.get("spirit_per_stat", ()) or ():
+            _src_k = str(_sps.get("src_stat", "")).strip().lower()
+            _per = float(_sps.get("per_amount", 0.0) or 0.0)
+            _dst = float(_sps.get("dst_amount", 0.0) or 0.0)
+            if _per > 0.0 and _dst != 0.0 and _src_k in _stat_lookup:
+                _gain = math.floor(max(0.0, _stat_lookup[_src_k]) / _per) * _dst
+                if _sps.get("cap") is not None:
+                    _gain = min(_gain, float(_sps["cap"]))
+                tree_spirit += _gain
+    if not has_no_spirit and spirit_set_val is None and sp_pct_mult != 1.0:
         eq_spirit *= max(0.0, sp_pct_mult)
         tree_spirit *= max(0.0, sp_pct_mult)
-    return sc.compute_spirit_ledger(
+    ledger = sc.compute_spirit_ledger(
         ps_skills,
         campaign_spirit=camp_sp,
         equipment_flat_spirit=eq_spirit,
@@ -4961,12 +5451,25 @@ def _compute_spirit_for_ws(
         lead_me_through_grace=ws_stats.lead_me_through_grace,
         body_local_evasion=ws_stats.loadout.body_local_evasion,
         body_local_es=ws_stats.loadout.body_local_es,
+        global_inc_res_eff_pct=res_eff_bonus,
         less_spirit_pct=float(ws_stats.tree_stats.get("less_spirit", 0.0)),
-        has_no_spirit=bool(
-            ws_stats.tree_stats.get("no_spirit", 0.0) > 0.0 or ws_stats.gear_stats.get("no_spirit", 0.0) > 0.0
-        ),
+        has_no_spirit=has_no_spirit,
         less_spirit_res_eff_pct=float(ws_stats.tree_stats.get("less_spirit_res_eff", 0.0)),
     )
+    if not has_no_spirit and spirit_set_val is not None:
+        _cap = max(0, math.floor(spirit_set_val))
+        ledger = replace(
+            ledger,
+            campaign_spirit=0,
+            equipment_spirit_effective=0,
+            jewel_item_spirit_effective=0,
+            passive_area_spirit=0,
+            grace_body_spirit=0,
+            total_capacity=_cap,
+            unreserved_spirit=_cap - ledger.total_reserved,
+            is_legal=ledger.total_reserved <= _cap,
+        )
+    return ledger
 
 
 def _ascendancy_id_to_name(raw_tree: Mapping[str, Any]) -> dict[str, str]:
@@ -5122,18 +5625,37 @@ def _estimate_pob2_total_ehp(
 
     gs = stats.gear_stats
     ts = stats.tree_stats
+    _ehp_def_pm = (
+        up.compute_defense_primitive_mods(stats.equipped_prims, context="boss") if stats.equipped_prims else None
+    )
     p_f = min(1.0, max(0.0, _phys_taken_as_fire_pct(stats) / 100.0))
     p_l = min(1.0, max(0.0, (ts.get("phys_taken_as_light", 0.0) + gs.get("phys_taken_as_light", 0.0)) / 100.0))
     p_c = min(1.0, max(0.0, (ts.get("phys_taken_as_cold", 0.0) + gs.get("phys_taken_as_cold", 0.0)) / 100.0))
     p_ch_g = min(1.0, max(0.0, (ts.get("phys_taken_as_chaos", 0.0) + gs.get("phys_taken_as_chaos", 0.0)) / 100.0))
     p_ch = min(1.0, (0.20 if stats.chayulas_gift else 0.0) + p_ch_g)
+    nf_to_f = min(1.0, max(0.0, stats.non_fire_taken_as_fire_pct / 100.0)) if stats.has_xophs_blood else 0.0
+    if _ehp_def_pm:
+        for _d_src, _d_dst, _d_pct, _d_ho in _ehp_def_pm.get("damage_taken_as", ()) or ():
+            _s_l = str(_d_src).strip().lower()
+            _d_l = str(_d_dst).strip().lower()
+            _fr = max(0.0, float(_d_pct) / 100.0)
+            if _s_l == "physical":
+                if _d_l == "fire":
+                    p_f += _fr
+                elif _d_l == "lightning":
+                    p_l += _fr
+                elif _d_l == "cold":
+                    p_c += _fr
+                elif _d_l == "chaos":
+                    p_ch += _fr
+            elif _s_l in ("non_fire", "non-fire", "all_non_fire") and _d_l == "fire":
+                nf_to_f = min(1.0, nf_to_f + _fr)
     p_tot = p_f + p_l + p_c + p_ch
     if p_tot > 1.0:
         p_f, p_l, p_c, p_ch = p_f / p_tot, p_l / p_tot, p_c / p_tot, p_ch / p_tot
     ele_arm = dsum.armour * max(0.0, dsum.armour_applies_to_ele_pct) / 100.0
     fire_arm = ele_arm + dsum.armour * max(0.0, (ts.get("armour_to_fire", 0.0) + gs.get("armour_to_fire", 0.0))) / 100.0
     p_raw = base_d * crit_eff
-    nf_to_f = min(1.0, max(0.0, stats.non_fire_taken_as_fire_pct / 100.0)) if stats.has_xophs_blood else 0.0
     p_phys = p_raw * max(0.0, 1.0 - p_f - p_l - p_c - p_ch)
     p_fire = p_raw * p_f + (p_phys + p_raw * (p_l + p_c)) * nf_to_f
     p_phys *= 1.0 - nf_to_f
@@ -5152,18 +5674,38 @@ def _estimate_pob2_total_ehp(
         if stats.has_abyssus
         else 1.0
     )
-    t_phys = (
-        p_phys * max(0.10, 1.0 - min(0.90, _ar(dsum.effective_armour_for_phys, p_phys) + flat_pdr)) * abyssus_pt_mult
+    _all_ti = float(_ehp_def_pm.get("dmg_taken_inc_pct", 0.0) or 0.0) if _ehp_def_pm else 0.0
+    _phys_ti_m = (
+        max(0.01, 1.0 + (_all_ti + float(_ehp_def_pm.get("phys_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0)
+        if _ehp_def_pm
+        else 1.0
     )
-    t_fire = p_fire * (1.0 - _ar(fire_arm, p_fire)) * f_m + p_raw * eh_f_dr * f_m
-    t_light_conv = p_light_c * (1.0 - _ar(ele_arm, p_light_c)) * l_m
-    t_cold_conv = p_cold_c * (1.0 - _ar(ele_arm, p_cold_c)) * c_m
-    t_chaos = (d_chaos * crit_eff + p_raw * p_ch) * ch_m
+    _ele_ti_m = (
+        max(0.01, 1.0 + (_all_ti + float(_ehp_def_pm.get("ele_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0)
+        if _ehp_def_pm
+        else 1.0
+    )
+    _chaos_ti_m = (
+        max(0.01, 1.0 + (_all_ti + float(_ehp_def_pm.get("chaos_dmg_taken_inc_pct", 0.0) or 0.0)) / 100.0)
+        if _ehp_def_pm
+        else 1.0
+    )
+    t_phys = (
+        p_phys
+        * max(0.10, 1.0 - min(0.90, _ar(dsum.effective_armour_for_phys, p_phys) + flat_pdr))
+        * abyssus_pt_mult
+        * _phys_ti_m
+    )
+    t_fire = (p_fire * (1.0 - _ar(fire_arm, p_fire)) * f_m + p_raw * eh_f_dr * f_m) * _ele_ti_m
+    t_light_conv = p_light_c * (1.0 - _ar(ele_arm, p_light_c)) * l_m * _ele_ti_m
+    t_cold_conv = p_cold_c * (1.0 - _ar(ele_arm, p_cold_c)) * c_m * _ele_ti_m
+    t_chaos = (d_chaos * crit_eff + p_raw * p_ch) * ch_m * _chaos_ti_m
 
     base_blk = float(getattr(stats.loadout, "shield_block", 0.0) or 0.0)
     inc_blk = ts.get("inc_block", 0.0) + gs.get("inc_block", 0.0)
     flat_blk = ts.get("block_pct", 0.0) + gs.get("block_pct", 0.0)
-    block_c = min(75.0, max(0.0, base_blk * max(0.0, 1.0 + inc_blk / 100.0) + flat_blk)) / 100.0
+    _cant_blk = stats.cannot_block or bool(_ehp_def_pm and _ehp_def_pm.get("cannot_block"))
+    block_c = 0.0 if _cant_blk else (min(75.0, max(0.0, base_blk * max(0.0, 1.0 + inc_blk / 100.0) + flat_blk)) / 100.0)
     defl_eff = min(
         1.0,
         max(
@@ -5172,7 +5714,7 @@ def _estimate_pob2_total_ehp(
         ),
     )
     mit = max(0.05, (1.0 - block_c) * (1.0 - dsum.deflect_chance * defl_eff))
-    non_ch = (t_phys + t_fire + t_light_conv + t_cold_conv + p_raw * eh_dr * (c_m + l_m)) * mit
+    non_ch = (t_phys + t_fire + t_light_conv + t_cold_conv + p_raw * eh_dr * (c_m + l_m) * _ele_ti_m) * mit
     ch_hit = t_chaos * mit
     es_pool, life_pool = (
         max(0.0, dsum.energy_shield),
@@ -5657,6 +6199,9 @@ def evaluate_build_state(
             gs.get("deflect_prevent_pct", 0.0),
             float(getattr(wst.loadout, "shield_block", 0.0) or 0.0),
             _damage_bypasses_es_frac(wst),
+            wst.cannot_evade,
+            wst.cannot_block,
+            tuple(sorted({nm for nm, _ in wst.equipped_prims})),
             sc_flag,
         )
 
@@ -5703,6 +6248,26 @@ def evaluate_build_state(
                 add_v(f"{sl} ({it.name}): unpriced Unique cannot pass {stg.name} budget gate")
     if stg.budget_cap_div is not None and unique_spend > stg.budget_cap_div + 1e-6:
         add_v(f"Unique spend {unique_spend:.2f} Div > {stg.name} cap {stg.budget_cap_div:.2f} Div")
+    # Hard equipment slot-restriction legality checks from equipped items' unique_lines.
+    for _it_r in state.items.values():
+        if _it_r is None:
+            continue
+        for _ul_raw in _it_r.unique_lines or ():
+            _ul = str(_ul_raw).replace("\u2019", "'").strip().lower()
+            if "can't use body armour" in _ul and "BodyArmour1" in state.items:
+                add_v("illegal slot pairing: Can't use Body Armour while BodyArmour1 is equipped")
+            if "can't use other rings" in _ul and "Ring1" in state.items and "Ring2" in state.items:
+                add_v("illegal slot pairing: Can't use other Rings while both Ring1 and Ring2 are equipped")
+            if ("can't use helmets" in _ul or "can't use helmet" in _ul) and "Helm1" in state.items:
+                add_v("illegal slot pairing: Can't use Helmets while Helm1 is equipped")
+            if "can't use gloves" in _ul and "Gloves1" in state.items:
+                add_v("illegal slot pairing: Can't use Gloves while Gloves1 is equipped")
+            if "can't use boots" in _ul and "Boots1" in state.items:
+                add_v("illegal slot pairing: Can't use Boots while Boots1 is equipped")
+            if "can't use offhand" in _ul or "can't use off-hand" in _ul:
+                for _oh_s in ("Offhand1", "Offhand2", "Offhand3"):
+                    if _oh_s in state.items:
+                        add_v(f"illegal slot pairing: Can't use Offhand while {_oh_s} is equipped")
     ws_s = {1: ws1, 2: ws2, 3: ws3}
     for wn in (1, 2, 3):
         w_it = state.items.get(f"Weapon{wn}")

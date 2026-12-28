@@ -21,7 +21,6 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
 from sebbuild_poe2.core import paths as _P
@@ -29,6 +28,7 @@ from sebbuild_poe2.core import paths as _P
 __all__ = [
     "CANONICAL_PRIMITIVES",
     "DEFAULT_PRIMITIVES_JSON_PATH",
+    "FrozenMapping",
     "apply_pre_stat_primitives",
     "collect_granted_keystones",
     "compute_defense_primitive_mods",
@@ -72,16 +72,62 @@ CANONICAL_PRIMITIVES: frozenset[str] = frozenset(
     }
 )
 
-_EMPTY_MAPPING: Mapping[str, Any] = MappingProxyType({})
+
+def _rebuild_frozen_mapping(data: dict[str, Any]) -> FrozenMapping:
+    """Pickle reconstructor for ``FrozenMapping``."""
+    return FrozenMapping(data)
+
+
+class FrozenMapping(Mapping[str, Any]):
+    """Picklable read-only mapping (replaces unpicklable ``MappingProxyType``)."""
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data: Mapping[str, Any] = ()) -> None:
+        object.__setattr__(self, "_data", dict(data))
+
+    def __getitem__(self, key: str) -> Any:
+        return self._data[key]
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._data
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        raise TypeError("'FrozenMapping' object does not support item assignment")
+
+    def __delitem__(self, key: str) -> None:
+        raise TypeError("'FrozenMapping' object does not support item deletion")
+
+    def __repr__(self) -> str:
+        return f"FrozenMapping({self._data!r})"
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, FrozenMapping):
+            return self._data == other._data
+        if isinstance(other, Mapping):
+            return self._data == dict(other)
+        return NotImplemented
+
+    def __reduce__(self) -> tuple[Any, tuple[dict[str, Any]]]:
+        return (_rebuild_frozen_mapping, (dict(self._data),))
+
+
+_EMPTY_MAPPING: Mapping[str, Any] = FrozenMapping({})
 _ELEMENT_NAMES: tuple[str, ...] = ("fire", "cold", "lightning")
 _ALL_RES_ELEMENTS: tuple[str, ...] = ("fire", "cold", "lightning", "chaos")
-_SCOPE_WILDCARDS: frozenset[str] = frozenset({"", "all", "global", "hit", "hits", "damage"})
+_SCOPE_WILDCARDS: frozenset[str] = frozenset({"", "all", "any", "global", "hit", "hits", "damage"})
 
 
 def _freeze(value: Any) -> Any:
-    """Recursively freeze dicts/lists into read-only MappingProxyType/tuple structures."""
+    """Recursively freeze dicts/lists into picklable read-only FrozenMapping/tuple structures."""
     if isinstance(value, Mapping):
-        return MappingProxyType({str(k): _freeze(v) for k, v in value.items()})
+        return FrozenMapping({str(k): _freeze(v) for k, v in value.items()})
     if isinstance(value, list):
         return tuple(_freeze(v) for v in value)
     return value
@@ -105,7 +151,7 @@ def _load_catalog_cached(path_str: str) -> Mapping[str, Mapping[str, Any]]:
     for name, rec in uniques.items():
         if isinstance(name, str) and isinstance(rec, Mapping):
             frozen[name] = _freeze(rec)
-    return MappingProxyType(frozen)
+    return FrozenMapping(frozen)
 
 
 def load_unique_primitives_catalog(
@@ -302,7 +348,7 @@ def _scope_matches(scope: Any, skill_tags: frozenset[str]) -> bool:
     if s in _SCOPE_WILDCARDS:
         return True
     if not skill_tags:
-        return True
+        return False
     norm_tags = {t.strip().lower() for t in skill_tags}
     return s in norm_tags
 
@@ -332,7 +378,8 @@ def apply_pre_stat_primitives(
 
     stats: dict[str, float] = dict(base_stats)
 
-    # 1. Pool conversions first so downstream per-stat / modifier rules see converted totals.
+    # Pass 1: additive, multiplier, conversion, and scaling primitives.
+    # 1a. Pool conversions first so downstream per-stat / modifier rules see converted totals.
     for _name, entry in equipped_prims:
         if entry.get("type") != "stat_conversion_pool":
             continue
@@ -344,12 +391,17 @@ def apply_pre_stat_primitives(
             continue
         src_val = _as_float(stats.get(src, 0.0))
         converted = src_val * (pct / 100.0)
-        stats[dst] = _as_float(stats.get(dst, 0.0)) + converted
         if p.get("remove_src") is True:
             removed = src_val * (min(max(pct, 0.0), 100.0) / 100.0)
-            stats[src] = src_val - removed
+            if src == dst:
+                stats[dst] = src_val - removed + converted
+            else:
+                stats[dst] = _as_float(stats.get(dst, 0.0)) + converted
+                stats[src] = src_val - removed
+        else:
+            stats[dst] = _as_float(stats.get(dst, 0.0)) + converted
 
-    # 2. Modifier cross-application (e.g. increases to X also apply to Y at pct%).
+    # 1b. Modifier cross-application (e.g. increases to X also apply to Y at pct%).
     for _name, entry in equipped_prims:
         if entry.get("type") != "stat_modifier_applies_to":
             continue
@@ -362,7 +414,7 @@ def apply_pre_stat_primitives(
         src_val = _as_float(stats.get(src_mod, 0.0))
         stats[dst_mod] = _as_float(stats.get(dst_mod, 0.0)) + src_val * (pct / 100.0)
 
-    # 3. Attribute/stat-per-stat scaling with optional cap.
+    # 1c. Attribute/stat-per-stat scaling with optional cap.
     for _name, entry in equipped_prims:
         if entry.get("type") != "stat_per_stat":
             continue
@@ -381,22 +433,14 @@ def apply_pre_stat_primitives(
             gain = min(gain, _as_float(cap))
         stats[dst_stat] = _as_float(stats.get(dst_stat, 0.0)) + gain
 
-    # 4. Resistance overrides, skill cost/spirit, rage/charges, socket/equipment, conditional, downside.
+    # 1d. Remaining additive/scaling rules (deltas, flat/per_stat spirit, charges, socket, conditional, downsides).
     for _name, entry in equipped_prims:
         ptype = entry.get("type")
         p = entry.get("params", {})
 
         if ptype == "res_override_or_cap":
-            elements = _expand_elements(p.get("element"))
-            if p.get("set_value") is not None:
-                sv = _as_float(p.get("set_value"))
-                for el in elements:
-                    stats[f"{el}_res"] = sv
-            if p.get("max_res_set") is not None:
-                ms = _as_float(p.get("max_res_set"))
-                for el in elements:
-                    stats[f"{el}_max_res"] = ms
             if p.get("max_res_delta") is not None:
+                elements = _expand_elements(p.get("element"))
                 md = _as_float(p.get("max_res_delta"))
                 for el in elements:
                     key = f"{el}_max_res"
@@ -405,12 +449,20 @@ def apply_pre_stat_primitives(
         elif ptype == "skill_cost_and_spirit":
             kind = str(p.get("kind", "")).strip().lower()
             val = _as_float(p.get("value"))
-            if kind == "no_spirit":
-                stats["spirit"] = 0.0
-            elif kind == "spirit_set":
-                stats["spirit"] = val
-            elif kind == "spirit_flat":
+            if kind == "spirit_flat":
                 stats["spirit"] = _as_float(stats.get("spirit", 0.0)) + val
+            elif kind == "spirit_per_stat":
+                extra = p.get("params") if isinstance(p.get("params"), Mapping) else _EMPTY_MAPPING
+                src_stat = str(extra.get("src_stat", p.get("src_stat", "")))
+                per_amt = _as_float(extra.get("per_amount", p.get("per_amount")))
+                dst_amt = _as_float(extra.get("dst_amount", p.get("dst_amount", val)))
+                if src_stat and per_amt > 0.0 and dst_amt != 0.0:
+                    src_val = max(0.0, _as_float(stats.get(src_stat, 0.0)))
+                    gain = math.floor(src_val / per_amt) * dst_amt
+                    cap = extra.get("cap", p.get("cap"))
+                    if cap is not None:
+                        gain = min(gain, _as_float(cap))
+                    stats["spirit"] = _as_float(stats.get("spirit", 0.0)) + gain
             elif kind == "reservation_eff_pct":
                 stats["reservation_eff_pct"] = _as_float(stats.get("reservation_eff_pct", 0.0)) + val
             elif kind == "skill_cost_inc_pct":
@@ -454,8 +506,36 @@ def apply_pre_stat_primitives(
                     for ek, ev in effects.items():
                         stats[str(ek)] = _as_float(stats.get(str(ek), 0.0)) + _as_float(ev) * uptime
 
-        elif ptype == "self_damage_or_downside":
+        elif ptype == "self_damage_or_downside" and str(p.get("kind", "")).strip().lower() != "no_spirit":
             _apply_downside_pre_stat(stats, p)
+
+    # Pass 2: absolute overrides (set_value, max_res_set, spirit_set).
+    for _name, entry in equipped_prims:
+        ptype = entry.get("type")
+        p = entry.get("params", {})
+
+        if ptype == "res_override_or_cap":
+            elements = _expand_elements(p.get("element"))
+            if p.get("set_value") is not None:
+                sv = _as_float(p.get("set_value"))
+                for el in elements:
+                    stats[f"{el}_res"] = sv
+            if p.get("max_res_set") is not None:
+                ms = _as_float(p.get("max_res_set"))
+                for el in elements:
+                    stats[f"{el}_max_res"] = ms
+
+        elif ptype == "skill_cost_and_spirit" and str(p.get("kind", "")).strip().lower() == "spirit_set":
+            stats["spirit"] = _as_float(p.get("value"))
+
+    # Pass 3: hard zeroing (no_spirit ALWAYS wins last regardless of item order).
+    for _name, entry in equipped_prims:
+        ptype = entry.get("type")
+        p = entry.get("params", {})
+        if ptype in {"skill_cost_and_spirit", "self_damage_or_downside"} and (
+            str(p.get("kind", "")).strip().lower() == "no_spirit"
+        ):
+            stats["spirit"] = 0.0
 
     return stats
 
@@ -544,6 +624,7 @@ def compute_hit_primitive_mods(
         "ailment_mods": [],
         "crit_mods": {
             "set_crit_chance": None,
+            "set_base_weapon_crit": None,
             "set_crit_multi": None,
             "crit_chance_more_pct": 0.0,
             "crit_multi_delta": 0.0,
@@ -554,10 +635,15 @@ def compute_hit_primitive_mods(
         "weapon_mods": [],
         "presence_mods": [],
         "enemy_res_delta": {},
+        "ignore_enemy_res": [],
+        "enemy_res_lowest": False,
+        "pen_floor": None,
         "enemy_dmg_taken_inc_pct": 0.0,
         "luck_rolls": [],
         "lucky_damage": None,
         "unlucky_damage": False,
+        "lucky_damage_scopes": set(),
+        "unlucky_damage_scopes": set(),
         "conditional_effects": {},
         "dmg_less_pct": 0.0,
         "attack_speed_less_pct": 0.0,
@@ -579,7 +665,10 @@ def compute_hit_primitive_mods(
     weapon_mods: list[dict[str, Any]] = result["weapon_mods"]
     presence_mods: list[dict[str, Any]] = result["presence_mods"]
     enemy_res_delta: dict[str, float] = result["enemy_res_delta"]
+    ignore_enemy_res: list[str] = result["ignore_enemy_res"]
     luck_rolls: list[tuple[str, bool]] = result["luck_rolls"]
+    lucky_scopes: set[str] = result["lucky_damage_scopes"]
+    unlucky_scopes: set[str] = result["unlucky_damage_scopes"]
     cond_effects: dict[str, float] = result["conditional_effects"]
     downsides: list[dict[str, Any]] = result["downsides"]
 
@@ -632,6 +721,8 @@ def compute_hit_primitive_mods(
             val = p.get("value")
             if kind == "set_crit_chance" and val is not None:
                 crit_mods["set_crit_chance"] = _as_float(val)
+            elif kind in {"set_base_weapon_crit", "set:base_crit_chance_weapons"} and val is not None:
+                crit_mods["set_base_weapon_crit"] = _as_float(val)
             elif kind == "set_crit_multi" and val is not None:
                 crit_mods["set_crit_multi"] = _as_float(val)
             elif kind == "crit_chance_more_pct" and val is not None:
@@ -646,6 +737,37 @@ def compute_hit_primitive_mods(
                 crit_mods["lucky_crit"] = True
             elif kind == "unlucky_crit":
                 crit_mods["lucky_crit"] = False
+            # Also support direct parameter-key form (e.g. {"set_crit_multi": 0.0}, {"set_base_weapon_crit": 7.0}).
+            if not kind:
+                if p.get("set_crit_chance") is not None:
+                    crit_mods["set_crit_chance"] = _as_float(p.get("set_crit_chance"))
+                if p.get("set_base_weapon_crit") is not None:
+                    crit_mods["set_base_weapon_crit"] = _as_float(p.get("set_base_weapon_crit"))
+                if p.get("set_crit_multi") is not None:
+                    crit_mods["set_crit_multi"] = _as_float(p.get("set_crit_multi"))
+                if p.get("crit_chance_more_pct") is not None:
+                    crit_mods["crit_chance_more_pct"] += _as_float(p.get("crit_chance_more_pct"))
+                if p.get("crit_multi_delta") is not None:
+                    crit_mods["crit_multi_delta"] += _as_float(p.get("crit_multi_delta"))
+                if p.get("cannot_crit") is True:
+                    crit_mods["cannot_crit"] = True
+                if p.get("always_crit") is True:
+                    crit_mods["always_crit"] = True
+                if p.get("lucky_crit") is not None:
+                    crit_mods["lucky_crit"] = bool(p.get("lucky_crit"))
+
+        elif ptype == "res_override_or_cap":
+            elements = _expand_elements(p.get("element"))
+            if p.get("ignore_enemy_res") is True:
+                for el in elements:
+                    if el not in ignore_enemy_res:
+                        ignore_enemy_res.append(el)
+            if p.get("enemy_res_lowest") is True:
+                result["enemy_res_lowest"] = True
+            if p.get("pen_floor") is not None:
+                pf = _as_float(p.get("pen_floor"))
+                cur_pf = result["pen_floor"]
+                result["pen_floor"] = pf if cur_pf is None else min(cur_pf, pf)
 
         elif ptype == "weapon_local_override":
             kind = str(p.get("kind", "")).strip().lower()
@@ -661,7 +783,7 @@ def compute_hit_primitive_mods(
             if kind == "enemy_dmg_taken_inc_pct":
                 result["enemy_dmg_taken_inc_pct"] += val
             elif kind == "enemy_res_delta":
-                for el in _expand_elements(extra.get("element", "ele")):
+                for el in _expand_elements(p.get("element") or extra.get("element", "ele")):
                     enemy_res_delta[el] = enemy_res_delta.get(el, 0.0) + val
 
         elif ptype == "damage_luck_roll":
@@ -670,10 +792,9 @@ def compute_hit_primitive_mods(
             luck_rolls.append((scope, lucky))
             if scope in {"damage", "hit", "all", "lightning", "elemental"}:
                 if lucky:
-                    result["lucky_damage"] = True
+                    lucky_scopes.add(scope)
                 else:
-                    result["lucky_damage"] = False
-                    result["unlucky_damage"] = True
+                    unlucky_scopes.add(scope)
             elif scope == "crit":
                 crit_mods["lucky_crit"] = lucky
 
@@ -702,6 +823,26 @@ def compute_hit_primitive_mods(
             elif kind == "crit_multi_less_pct":
                 result["crit_multi_less_pct"] += val
 
+    # Cancel lucky and unlucky rolls applying to the same scope (or conflicting global scopes).
+    overlap = lucky_scopes & unlucky_scopes
+    if overlap:
+        lucky_scopes -= overlap
+        unlucky_scopes -= overlap
+    global_luck_scopes = {"damage", "hit", "all"}
+    if (lucky_scopes & global_luck_scopes) and (unlucky_scopes & global_luck_scopes):
+        lucky_scopes -= global_luck_scopes
+        unlucky_scopes -= global_luck_scopes
+    if lucky_scopes and not unlucky_scopes:
+        result["lucky_damage"] = True
+        result["unlucky_damage"] = False
+    elif unlucky_scopes and not lucky_scopes:
+        result["lucky_damage"] = False
+        result["unlucky_damage"] = True
+    else:
+        # Neutral: sim.py checks `lucky_damage is not None` to distinguish neutral from unlucky.
+        result["lucky_damage"] = None
+        result["unlucky_damage"] = False
+
     return result
 
 
@@ -729,6 +870,7 @@ def compute_defense_primitive_mods(
         "max_es_less_pct": 0.0,
         "max_mana_less_pct": 0.0,
         "life_drain_per_s_pct": 0.0,
+        "life_recovery_rate_red_pct": 0.0,
         "res_penalty_all": 0.0,
         "no_life_regen": False,
         "no_mana_regen": False,
@@ -796,6 +938,14 @@ def compute_defense_primitive_mods(
             val = _as_float(p.get("value"))
             extra = dict(p.get("params")) if isinstance(p.get("params"), Mapping) else {}
             defence_overrides.append({"kind": kind, "value": val, "params": extra})
+            if kind == "cannot_block":
+                result["cannot_block"] = True
+            elif kind == "cannot_evade":
+                result["cannot_evade"] = True
+            elif kind == "no_life_regen":
+                result["no_life_regen"] = True
+            elif kind == "no_mana_regen":
+                result["no_mana_regen"] = True
 
         elif ptype == "leech_and_recoup":
             kind = str(p.get("kind", "")).strip().lower()
@@ -842,6 +992,8 @@ def compute_defense_primitive_mods(
                 result["max_mana_mult"] *= max(0.0, 1.0 - val / 100.0)
             elif kind == "life_drain_per_s_pct":
                 result["life_drain_per_s_pct"] += val
+            elif kind == "life_recovery_rate_red_pct":
+                result["life_recovery_rate_red_pct"] += val
             elif kind == "res_penalty_all":
                 result["res_penalty_all"] += val
             elif kind == "no_life_regen":

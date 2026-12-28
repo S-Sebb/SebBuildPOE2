@@ -205,12 +205,27 @@ _CHASE_ANOINT_NAMES: frozenset[str] = frozenset(
 # ===========================================================================
 
 
+_FAST_TIERS: dict[str, str] = {
+    "campaign": "campaign",
+    "early": "early",
+    "mid": "mid",
+    "late": "late",
+    "chase": "chase",
+}
+_NO_LINEAGE_TIERS: frozenset[str] = frozenset({"campaign", "early"})
+
+
 def _normalize_tier(tier: str | None) -> str:
+    if isinstance(tier, str):
+        fast = _FAST_TIERS.get(tier)
+        if fast is not None:
+            return fast
     t = str(tier or "mid").strip().lower()
-    if t in {"campaign", "act1", "act2", "act3", "act4", "act5", "act6"} or t.startswith("act"):
+    fast = _FAST_TIERS.get(t)
+    if fast is not None:
+        return fast
+    if t in {"act1", "act2", "act3", "act4", "act5", "act6"} or t.startswith("act"):
         return "campaign"
-    if t in {"early", "mid", "late", "chase"}:
-        return t
     return "mid"
 
 
@@ -232,36 +247,41 @@ def _normalize_augment_name(name: str) -> str:
     return _fold_name(_SLOT_SUFFIX_RE.sub("", name or ""))
 
 
-def _item_class_for(item: im.LiteralItem) -> str:
-    bdef = im.BASES.get(item.base_name)
+@functools.lru_cache(maxsize=2048)
+def _item_class_for_key(base_name: str, slot: str) -> str:
+    bdef = im.BASES.get(base_name)
     if bdef is not None:
         return bdef.item_class
-    slot = (item.slot or "").strip()
-    if slot.startswith(("Weapon", "MainHand", "OffHand")):
+    s = slot.strip()
+    if s.startswith(("Weapon", "MainHand", "OffHand")):
         return "One Hand Swords"
-    if slot.startswith("Body"):
+    if s.startswith("Body"):
         return "Body Armours"
-    if slot.startswith("Helm"):
+    if s.startswith("Helm"):
         return "Helmets"
-    if slot.startswith("Glove"):
+    if s.startswith("Glove"):
         return "Gloves"
-    if slot.startswith("Boot"):
+    if s.startswith("Boot"):
         return "Boots"
-    if slot.startswith("Amulet"):
+    if s.startswith("Amulet"):
         return "Amulets"
-    if slot.startswith("Ring"):
+    if s.startswith("Ring"):
         return "Rings"
-    if slot.startswith("Belt"):
+    if s.startswith("Belt"):
         return "Belts"
-    if slot.startswith("Quiver"):
+    if s.startswith("Quiver"):
         return "Quivers"
-    if slot.startswith(("LifeFlask", "ManaFlask", "Flask")):
+    if s.startswith(("LifeFlask", "ManaFlask", "Flask")):
         return "Life Flasks"
-    if slot.startswith("Charm"):
+    if s.startswith("Charm"):
         return "Charms"
-    if slot.startswith(("Jewel", "Socket")):
+    if s.startswith(("Jewel", "Socket")):
         return "Jewels"
     return ""
+
+
+def _item_class_for(item: im.LiteralItem) -> str:
+    return _item_class_for_key(item.base_name, item.slot or "")
 
 
 def _weight_keys_for_item_class(item_class: str) -> tuple[str, ...]:
@@ -494,6 +514,27 @@ def _load_market_anoint_prices() -> dict[str, float]:
 
 
 @functools.lru_cache(maxsize=1)
+def _load_node_id_to_name() -> dict[str, str]:
+    """Load passive tree `node_id -> node_name` mapping for resolving anoint_node IDs."""
+    from sebbuild_poe2.core import tree_graph
+
+    try:
+        raw = tree_graph.load_raw_tree()
+    except (OSError, ValueError):
+        return {}
+    nodes = raw.get("nodes") or {}
+    if not isinstance(nodes, Mapping):
+        return {}
+    out: dict[str, str] = {}
+    for nid, nd in nodes.items():
+        if isinstance(nd, Mapping):
+            name = nd.get("name")
+            if name:
+                out[str(nid)] = str(name)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
 def _load_corrupted_implicits() -> tuple[dict[str, Any], ...]:
     path = _P.POE2DB_DIR / "special_mods_1.0.json"
     if not path.exists():
@@ -704,13 +745,11 @@ def _corrupted_item_cost_cached(
                 target_weight = max(target_weight, entry_w)
                 matched_target = True
 
-    if not matched_target or target_weight <= 0.0:
-        target_weight = 1.0
-    if pool_weight_sum <= 0.0:
-        pool_weight_sum = max(1.0, float(pool_entry_count or len(implicits) or 1))
-
-    expected_odds = max(4.0, 4.0 * (pool_weight_sum / max(1.0, target_weight)))
-    corrupt_mult = max(2.2, min(8.0, 1.5 + 0.15 * expected_odds))
+    if not wkeys or pool_weight_sum <= 0.0 or not matched_target or target_weight <= 0.0:
+        corrupt_mult = 2.5
+    else:
+        expected_odds = max(4.0, 4.0 * (pool_weight_sum / target_weight))
+        corrupt_mult = max(2.2, min(8.0, 1.5 + 0.15 * expected_odds))
     if any(_HIGH_VALUE_CORRUPT_RE.search(ln) for ln in lines):
         corrupt_mult = min(10.0, corrupt_mult * 1.4)
         min_floor = 4.0
@@ -738,6 +777,10 @@ def estimate_corrupted_item_cost_div(
 # ===========================================================================
 
 
+def _regex_sum(pattern: re.Pattern[str], text: str) -> float:
+    return sum(float(m.group(1)) for m in pattern.finditer(text))
+
+
 def _classify_rare_affix(
     text: str,
     table: str,
@@ -761,30 +804,25 @@ def _classify_rare_affix(
 
     is_local_dps = is_weapon and (has_local_phys_pct or has_flat_dmg or has_speed or has_crit_chance or is_skill)
 
-    # Premium checks
+    # Premium checks (sum across all lines so stacked multi-line mods aren't stopped at the first match)
     if is_skill or is_spirit or _CHARM_SLOT_RE.search(flat_text):
         return ("premium", is_local_dps)
 
-    ms_match = _MS_RE.search(flat_text)
-    if ms_match and float(ms_match.group(1)) >= 25.0:
+    if _regex_sum(_MS_RE, flat_text) >= 25.0:
         return ("premium", is_local_dps)
 
-    rar_match = _RARITY_RE.search(flat_text)
-    if rar_match and float(rar_match.group(1)) >= 18.0:
+    if _regex_sum(_RARITY_RE, flat_text) >= 18.0:
         return ("premium", is_local_dps)
 
     if is_weapon:
         if has_local_phys_pct and has_acc:
             return ("premium", True)
-        if has_local_phys_pct:
-            phys_m = _LOCAL_PHYS_PCT_RE.search(flat_text)
-            if phys_m and float(phys_m.group(1)) >= 130.0:
-                return ("premium", True)
+        if has_local_phys_pct and _regex_sum(_LOCAL_PHYS_PCT_RE, flat_text) >= 130.0:
+            return ("premium", True)
         if has_crit_chance:
             return ("premium", True)
 
-    all_res_m = _ALL_ELE_RES_RE.search(flat_text)
-    if all_res_m and float(all_res_m.group(1)) >= 12.0:
+    if _regex_sum(_ALL_ELE_RES_RE, flat_text) >= 12.0:
         return ("premium", is_local_dps)
 
     # Real DropChance <= 200 scarcity signal (ONLY on tables with max_dc > 10!)
@@ -903,24 +941,27 @@ def _rare_item_cost_cached(
     total_syn_incl_special = 0
 
     if tier in {"early", "mid"}:
-        n_aff = len(affixes_fp)
-        n_t2 = sum(1 for a in affixes_fp if a[2] <= 2)
-        if tier == "early":
-            base_natural = 0.02 + 0.015 * n_aff + 0.025 * n_t2
-        else:
-            base_natural = 0.04 + 0.025 * n_aff + 0.04 * n_t2
-
-        for table, mod_name, _at, _lv, text, is_des, is_ess in affixes_fp:
+        n_aff = 0
+        n_t2 = 0
+        for table, mod_name, affix_tier, level, text, is_des, is_ess in affixes_fp:
             bucket, _ = _classify_rare_affix(text, table, mod_name, is_weapon)
             if bucket in {"premium", "core"}:
                 total_syn_incl_special += 1
             if is_des:
                 des_cost += des_prem if bucket == "premium" else des_core
             if is_ess:
-                ec, is_hi = _essence_tier_cost(mod_name, _lv, tier)
+                ec, is_hi = _essence_tier_cost(mod_name, level, tier)
                 ess_cost += ec
                 if is_hi:
                     has_high_ess = True
+            if not is_des and not is_ess:
+                n_aff += 1
+                if affix_tier <= 2:
+                    n_t2 += 1
+        if tier == "early":
+            base_natural = 0.02 + 0.015 * n_aff + 0.025 * n_t2
+        else:
+            base_natural = 0.04 + 0.025 * n_aff + 0.04 * n_t2
         if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
             ess_cost += pres_overhead
     else:
@@ -964,20 +1005,20 @@ def _rare_item_cost_cached(
             if is_amulet:
                 if _SKILL_LEVEL_RE.search(text):
                     has_amu_skills = True
-                if _SPIRIT_RE.search(text) or _CRIT_CHANCE_RE.search(text) or _CRIT_BONUS_RE.search(text):
-                    has_amu_partner = True
-                rm = _RARITY_RE.search(text)
-                if rm and float(rm.group(1)) >= 18.0:
+                if (
+                    _SPIRIT_RE.search(text)
+                    or _CRIT_CHANCE_RE.search(text)
+                    or _CRIT_BONUS_RE.search(text)
+                    or _regex_sum(_RARITY_RE, text) >= 18.0
+                ):
                     has_amu_partner = True
 
             if is_boots:
-                msm = _MS_RE.search(text)
-                if msm and float(msm.group(1)) >= 25.0:
+                if _regex_sum(_MS_RE, text) >= 25.0:
                     has_boots_ms = True
                 if _LIFE_ES_RE.search(text):
                     has_boots_life_es = True
-                rm = _RARITY_RE.search(text)
-                if rm and float(rm.group(1)) >= 18.0:
+                if _regex_sum(_RARITY_RE, text) >= 18.0:
                     has_boots_rarity = True
 
         if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
@@ -1012,27 +1053,55 @@ def _rare_item_cost_cached(
     return (round(subtotal, 4), round(special_surcharge, 4))
 
 
+_LITERAL_ITEM = im.LiteralItem
+_FAST_TIERS_GET = _FAST_TIERS.get
+
+
 def estimate_rare_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[float, float]:
     """Return `(total_rare_div, special_mod_surcharge_div)`."""
-    t = _normalize_tier(tier)
+    t = _FAST_TIERS_GET(tier) or _normalize_tier(tier)
     if t == "campaign":
         return (0.0, 0.0)
-    ic = _item_class_for(item)
+    if type(item) is _LITERAL_ITEM:
+        slot = item.slot
+        ic = _item_class_for_key(item.base_name, slot or "")
+        is_corr = item.is_corrupted or item.corrupted
+        raw_cl = item.corrupted_implicit_lines
+        corr_lines = tuple([s for ln in raw_cl if (s := str(ln).strip())]) if raw_cl else ()
+        affs = item.affixes
+        if affs:
+            affixes_fp = tuple(
+                [(a.table, a.mod_name, a.affix_tier, a.level, a.text, a.is_desecrated, a.is_essence) for a in affs]
+            )
+        else:
+            affixes_fp = ()
+        return _rare_item_cost_cached(
+            t,
+            slot or "",
+            item.rarity or "Rare",
+            ic,
+            is_corr,
+            corr_lines,
+            affixes_fp,
+        )
+    ic = _item_class_for_key(item.base_name, item.slot or "")
     is_corr = bool(getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False))
     corr_lines = tuple(
         str(ln).strip() for ln in (getattr(item, "corrupted_implicit_lines", ()) or ()) if str(ln).strip()
     )
     affixes_fp = tuple(
-        (
-            str(a.table),
-            str(a.mod_name),
-            int(getattr(a, "affix_tier", 3)),
-            int(getattr(a, "level", 0)),
-            str(a.text),
-            bool(getattr(a, "is_desecrated", False)),
-            bool(getattr(a, "is_essence", False)),
-        )
-        for a in (item.affixes or ())
+        [
+            (
+                str(a.table),
+                str(a.mod_name),
+                int(getattr(a, "affix_tier", 3)),
+                int(getattr(a, "level", 0)),
+                str(a.text),
+                bool(getattr(a, "is_desecrated", False)),
+                bool(getattr(a, "is_essence", False)),
+            )
+            for a in (item.affixes or ())
+        ]
     )
     return _rare_item_cost_cached(
         t,
@@ -1086,7 +1155,32 @@ def _unique_item_cost_cached(
 
 def estimate_unique_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[float, float]:
     """Return `(total_unique_div, corruption_surcharge_div)`."""
-    _ = _normalize_tier(tier)
+    if tier not in _FAST_TIERS:
+        _normalize_tier(tier)
+    if type(item) is _LITERAL_ITEM:
+        cg = item.computed_global
+        if cg:
+            exp_raw = cg.get("_unique_price_div")
+            explicit_price = float(exp_raw) if isinstance(exp_raw, (int, float)) else None
+            includes_corrupt = float(cg.get("_unique_price_includes_corrupt", 0.0) or 0.0) > 0.0
+            exp_base_raw = cg.get("_unique_base_price_div")
+            explicit_base = float(exp_base_raw) if isinstance(exp_base_raw, (int, float)) else None
+        else:
+            explicit_price = None
+            includes_corrupt = False
+            explicit_base = None
+        is_corr = item.is_corrupted or item.corrupted
+        raw_cl = item.corrupted_implicit_lines
+        corr_lines = tuple([s for ln in raw_cl if (s := str(ln).strip())]) if raw_cl else ()
+        return _unique_item_cost_cached(
+            item.name or "",
+            _item_class_for_key(item.base_name, item.slot or ""),
+            explicit_price,
+            includes_corrupt,
+            explicit_base,
+            is_corr,
+            corr_lines,
+        )
     cg = item.computed_global or {}
     exp_raw = cg.get("_unique_price_div")
     explicit_price = float(exp_raw) if isinstance(exp_raw, (int, float)) else None
@@ -1123,6 +1217,11 @@ def _single_augment_cost(aug_name: str) -> float:
         return live
     aug_types = _load_augment_types()
     atype = aug_types.get(norm, "")
+    # Check Idol / Erian / Rabbit before Rune (Legacy of Erian's Cobble has type "Rune" in augments_1.0.json)
+    if atype == "Idol" or "idol" in norm or "erian" in norm or "rabbit" in norm:
+        if "rarity" in norm or "rabbit" in norm or "erian" in norm:
+            return 1.5
+        return 0.6
     if atype == "Rune" or "rune" in norm:
         return 0.03
     if atype == "SoulCore" or "soul core" in norm:
@@ -1131,27 +1230,31 @@ def _single_augment_cost(aug_name: str) -> float:
         if norm in _HIGH_SOUL_CORES or any(k in norm for k in ("citaqualotl", "tacati", "jiquani", "ticaba", "zalatl")):
             return 0.8
         return 0.35
-    if atype == "Idol" or "idol" in norm or "erian" in norm:
-        if "rarity" in norm or "rabbit" in norm or "erian" in norm:
-            return 1.5
-        return 0.6
     if atype in {"AbyssalEye", "CongealedMist"} or "abyssal eye" in norm or "congealed mist" in norm:
         return 1.0
     return 0.0
 
 
+@functools.lru_cache(maxsize=4096)
+def _augments_tuple_cost_cached(augments: tuple[str, ...], tier: str) -> float:
+    if tier == "campaign" or not augments:
+        return 0.0
+    total = 0.0
+    for aug in augments:
+        total += _single_augment_cost(aug if type(aug) is str else str(aug))
+    return total
+
+
 def estimate_socketables_cost_div(items: Mapping[str, im.LiteralItem], tier: str) -> float:
     """Total Divine Orb cost of socketed Runes, Soul Cores, Idols, Abyssal Eyes, and Congealed Mist."""
-    t = _normalize_tier(tier)
+    t = _FAST_TIERS.get(tier) or _normalize_tier(tier)
     if t == "campaign" or not items:
         return 0.0
     total = 0.0
     for item in items.values():
-        augs = getattr(item, "augments", None)
-        if not augs:
-            continue
-        for aug in augs:
-            total += _single_augment_cost(str(aug))
+        augs = item.augments if type(item) is im.LiteralItem else getattr(item, "augments", None)
+        if augs:
+            total += _augments_tuple_cost_cached(augs if type(augs) is tuple else tuple(augs), t)
     return round(total, 4)
 
 
@@ -1180,59 +1283,68 @@ def _single_lineage_cost(support_name: str, tier: str) -> float:
     return 0.6
 
 
+@functools.lru_cache(maxsize=4096)
+def _lineage_tuple_cost_cached(supports: tuple[str, ...], tier: str) -> float:
+    if tier in _NO_LINEAGE_TIERS or not supports:
+        return 0.0
+    total = 0.0
+    for sup in supports:
+        total += _single_lineage_cost(sup if type(sup) is str else str(sup), tier)
+    return total
+
+
 def estimate_lineage_supports_cost_div(skills: Sequence[Any], tier: str) -> float:
     """Total Divine Orb cost of socketed Lineage Support gems."""
-    t = _normalize_tier(tier)
-    if t in {"campaign", "early"} or not skills:
+    t = _FAST_TIERS_GET(tier) or _normalize_tier(tier)
+    if t in _NO_LINEAGE_TIERS or not skills:
         return 0.0
     total = 0.0
     for entry in skills:
-        if isinstance(entry, str):
+        et = type(entry)
+        if et is str:
             total += _single_lineage_cost(entry, t)
-        elif isinstance(entry, Mapping):
-            for sup in entry.get("supports") or ():
-                total += _single_lineage_cost(str(sup), t)
+        elif et is dict or isinstance(entry, Mapping):
+            sups = entry.get("supports")
+            if sups:
+                total += _lineage_tuple_cost_cached(sups if type(sups) is tuple else tuple(sups), t)
         else:
             supports = getattr(entry, "supports", None)
             if supports:
-                for sup in supports:
-                    total += _single_lineage_cost(str(sup), t)
+                total += _lineage_tuple_cost_cached(supports if type(supports) is tuple else tuple(supports), t)
     return round(total, 4)
 
 
-def _single_jewel_cost(jewel: Any, tier: str) -> float:
-    if jewel is None:
-        return 0.0
-
-    is_dict = isinstance(jewel, Mapping)
-    family = str(jewel.get("family", "") if is_dict else getattr(jewel, "family", "") or "")
-    cls_name = family or type(jewel).__name__
-    low_cls = cls_name.lower().replace("_", "").replace("-", "").replace(" ", "")
-
+@functools.lru_cache(maxsize=4096)
+def _jewel_cost_cached(
+    low_cls: str,
+    tier: str,
+    n_mods: int,
+    level_bonus: int,
+    n_small: int,
+    n_notable: int,
+    has_des: bool,
+    lookup_name: str,
+) -> float:
     if "standardrare" in low_cls:
-        mods = jewel.get("mods", ()) if is_dict else (getattr(jewel, "mods", ()) or ())
-        n = len(mods)
-        if n <= 0:
+        if n_mods <= 0:
             return 0.0
-        if n == 1:
+        if n_mods == 1:
             return 0.05
-        if n == 2:
+        if n_mods == 2:
             return 0.25
-        if n == 3:
+        if n_mods == 3:
             return 1.2
-        if n == 4:
+        if n_mods == 4:
             return 4.0
         return 12.0
 
     if "prismofbelief" in low_cls:
-        lb_raw = jewel.get("level_bonus", 1) if is_dict else getattr(jewel, "level_bonus", 1)
-        lb = int(lb_raw or 1)
         live_base = _load_market_unique_jewel_prices().get("prism of belief") or _load_market_unique_prices().get(
             "prism of belief", 0.0
         )
-        if lb >= 3:
+        if level_bonus >= 3:
             return max(live_base * 4.0, 25.0)
-        if lb == 2:
+        if level_bonus == 2:
             return max(live_base * 1.0, 6.0)
         return max(live_base * 0.35, 1.5)
 
@@ -1253,24 +1365,21 @@ def _single_jewel_cost(jewel: Any, tier: str) -> float:
         return 10.0 if tier == "chase" else 4.0
 
     if "timelost" in low_cls:
-        small = jewel.get("small_grants", ()) if is_dict else (getattr(jewel, "small_grants", ()) or ())
-        notable = jewel.get("notable_grants", ()) if is_dict else (getattr(jewel, "notable_grants", ()) or ())
-        des = jewel.get("desecrated_mod") if is_dict else getattr(jewel, "desecrated_mod", None)
-        return 1.5 + 1.0 * (len(small) + len(notable)) + (1.5 if des else 0.0)
+        return 1.5 + 1.0 * (n_small + n_notable) + (1.5 if has_des else 0.0)
 
     # Other unique jewels: ControlledMetamorphosis, FleshCrucible, FromNothing, Megalomaniac, etc.
-    lookup_name = str(jewel.get("name", "") if is_dict else getattr(jewel, "name", "") or "")
-    if not lookup_name:
+    eff_name = lookup_name
+    if not eff_name:
         if "controlledmetamorphosis" in low_cls:
-            lookup_name = "Controlled Metamorphosis"
+            eff_name = "Controlled Metamorphosis"
         elif "fleshcrucible" in low_cls:
-            lookup_name = "Flesh Crucible"
+            eff_name = "Flesh Crucible"
         elif "fromnothing" in low_cls:
-            lookup_name = "From Nothing"
+            eff_name = "From Nothing"
         elif "megalomaniac" in low_cls:
-            lookup_name = "Megalomaniac"
-    if lookup_name:
-        fk = _fold_name(lookup_name)
+            eff_name = "Megalomaniac"
+    if eff_name:
+        fk = _fold_name(eff_name)
         live = _load_market_unique_jewel_prices().get(fk) or _load_market_unique_prices().get(fk)
         if live is not None and live > 0.0:
             return live
@@ -1280,22 +1389,100 @@ def _single_jewel_cost(jewel: Any, tier: str) -> float:
     return 5.0 if tier == "chase" else 3.5
 
 
+def _single_jewel_cost(jewel: Any, tier: str) -> float:
+    if jewel is None:
+        return 0.0
+
+    cls_name = type(jewel).__name__
+    if cls_name == "StandardRareJewel":
+        return _jewel_cost_cached("standardrarejewel", tier, len(jewel.mods), 1, 0, 0, False, "")
+    if cls_name == "PrismOfBeliefJewel":
+        return _jewel_cost_cached("prismofbeliefjewel", tier, 0, int(jewel.level_bonus or 1), 0, 0, False, "")
+    if cls_name == "AgainstTheDarknessJewel":
+        return _jewel_cost_cached("againstthedarknessjewel", tier, 0, 1, 0, 0, False, "")
+    if cls_name == "HeartOfTheWellJewel":
+        return _jewel_cost_cached("heartofthewelljewel", tier, 0, 1, 0, 0, False, "")
+    if cls_name == "TimeLostJewel":
+        return _jewel_cost_cached(
+            "timelostjewel",
+            tier,
+            0,
+            1,
+            len(jewel.small_grants),
+            len(jewel.notable_grants),
+            bool(jewel.desecrated_mod),
+            "",
+        )
+
+    if type(jewel) is dict or isinstance(jewel, Mapping):
+        family = str(jewel.get("family", "") or "")
+        eff_cls = family or cls_name
+        low_cls = eff_cls.lower().replace("_", "").replace("-", "").replace(" ", "")
+        if "standardrare" in low_cls:
+            return _jewel_cost_cached(low_cls, tier, len(jewel.get("mods", ()) or ()), 1, 0, 0, False, "")
+        if "prismofbelief" in low_cls:
+            return _jewel_cost_cached(low_cls, tier, 0, int(jewel.get("level_bonus", 1) or 1), 0, 0, False, "")
+        if "againstthedarkness" in low_cls or "heartofthewell" in low_cls:
+            return _jewel_cost_cached(low_cls, tier, 0, 1, 0, 0, False, "")
+        if "timelost" in low_cls:
+            return _jewel_cost_cached(
+                low_cls,
+                tier,
+                0,
+                1,
+                len(jewel.get("small_grants", ()) or ()),
+                len(jewel.get("notable_grants", ()) or ()),
+                bool(jewel.get("desecrated_mod")),
+                "",
+            )
+        return _jewel_cost_cached(low_cls, tier, 0, 1, 0, 0, False, str(jewel.get("name", "") or ""))
+
+    family = str(getattr(jewel, "family", "") or "")
+    eff_cls = family or cls_name
+    low_cls = eff_cls.lower().replace("_", "").replace("-", "").replace(" ", "")
+    if "standardrare" in low_cls:
+        return _jewel_cost_cached(low_cls, tier, len(getattr(jewel, "mods", ()) or ()), 1, 0, 0, False, "")
+    if "prismofbelief" in low_cls:
+        return _jewel_cost_cached(low_cls, tier, 0, int(getattr(jewel, "level_bonus", 1) or 1), 0, 0, False, "")
+    if "againstthedarkness" in low_cls or "heartofthewell" in low_cls:
+        return _jewel_cost_cached(low_cls, tier, 0, 1, 0, 0, False, "")
+    if "timelost" in low_cls:
+        return _jewel_cost_cached(
+            low_cls,
+            tier,
+            0,
+            1,
+            len(getattr(jewel, "small_grants", ()) or ()),
+            len(getattr(jewel, "notable_grants", ()) or ()),
+            bool(getattr(jewel, "desecrated_mod", None)),
+            "",
+        )
+    return _jewel_cost_cached(low_cls, tier, 0, 1, 0, 0, False, str(getattr(jewel, "name", "") or ""))
+
+
 def estimate_jewels_cost_div(jewels: Sequence[Any] | Mapping[str, Any] | None, tier: str) -> float:
     """Total Divine Orb cost of socketed passive-tree jewels."""
-    t = _normalize_tier(tier)
+    t = _FAST_TIERS_GET(tier) or _normalize_tier(tier)
     if t == "campaign" or not jewels:
         return 0.0
-    seq = jewels.values() if isinstance(jewels, Mapping) else jewels
-    return round(sum(_single_jewel_cost(j, t) for j in seq), 4)
+    seq = jewels.values() if (type(jewels) is dict or isinstance(jewels, Mapping)) else jewels
+    total = 0.0
+    for j in seq:
+        total += _single_jewel_cost(j, t)
+    return round(total, 4)
 
 
+@functools.lru_cache(maxsize=4096)
 def estimate_anoint_cost_div(anoint_node: str | None, anoint_name: str | None, tier: str) -> float:
     """Divine Orb cost of amulet anointment distilled emotions."""
-    t = _normalize_tier(tier)
+    t = _FAST_TIERS.get(tier) or _normalize_tier(tier)
     if t == "campaign" or (not anoint_node and not anoint_name):
         return 0.0
-    if anoint_name:
-        live = _load_market_anoint_prices().get(_fold_name(anoint_name))
+    eff_name = anoint_name
+    if not eff_name and anoint_node:
+        eff_name = _load_node_id_to_name().get(str(anoint_node))
+    if eff_name:
+        live = _load_market_anoint_prices().get(_fold_name(eff_name))
         if live is not None:
             return round(live, 4)
     has_live_delirium = bool(load_market_snapshot().get("delirium"))
@@ -1309,7 +1496,7 @@ def estimate_anoint_cost_div(anoint_node: str | None, anoint_name: str | None, t
         return 0.1
     if t == "mid":
         return 0.25
-    if anoint_name and _fold_name(anoint_name) in _CHASE_ANOINT_NAMES:
+    if eff_name and _fold_name(eff_name) in _CHASE_ANOINT_NAMES:
         return 1.5
     return 0.5
 
@@ -1366,39 +1553,62 @@ def estimate_build_total_cost_div(
     rares_div = 0.0
     uniques_div = 0.0
     special_mods_div = 0.0
+    socketables_raw = 0.0
     per_slot_div: dict[str, float] = {}
     notes: list[str] = []
 
+    is_campaign = tier == "campaign"
+    lit_cls = _LITERAL_ITEM
+    aug_cached = _augments_tuple_cost_cached
+    rare_fn = estimate_rare_item_cost_div
+    uniq_fn = estimate_unique_item_cost_div
+    notes_append = notes.append
     for slot, item in items.items():
         if item is None:
             continue
+        is_lit = type(item) is lit_cls
+        augs = item.augments if is_lit else getattr(item, "augments", None)
+        if not is_campaign and augs:
+            slot_sock_div = aug_cached(augs if type(augs) is tuple else tuple(augs), tier)
+            socketables_raw += slot_sock_div
+        else:
+            slot_sock_div = 0.0
+
         if item.rarity == "Unique":
-            u_total, u_corr = estimate_unique_item_cost_div(item, tier)
-            u_base = max(0.0, u_total - u_corr)
+            u_total, u_corr = uniq_fn(item, tier)
+            u_base = u_total - u_corr if u_total > u_corr else 0.0
             uniques_div += u_base
             special_mods_div += u_corr
-            per_slot_div[slot] = round(u_total, 4)
+            per_slot_div[slot] = round(u_total + slot_sock_div, 4) if slot_sock_div else u_total
             if u_corr > 0.0:
-                notes.append(f"{slot} ({item.name}): {u_base:.2f} + {u_corr:.2f} corrupt = {u_total:.2f} Div")
+                notes_append(f"{slot} ({item.name}): {u_base:.2f} + {u_corr:.2f} corrupt = {u_total:.2f} Div")
         else:
-            r_total, r_spec = estimate_rare_item_cost_div(item, tier)
-            r_base = max(0.0, r_total - r_spec)
+            r_total, r_spec = rare_fn(item, tier)
+            r_base = r_total - r_spec if r_total > r_spec else 0.0
             rares_div += r_base
             special_mods_div += r_spec
-            per_slot_div[slot] = round(r_total, 4)
+            per_slot_div[slot] = round(r_total + slot_sock_div, 4) if slot_sock_div else r_total
             if r_spec > 0.0:
-                notes.append(f"{slot} ({item.name}): {r_base:.2f} + {r_spec:.2f} special = {r_total:.2f} Div")
+                notes_append(f"{slot} ({item.name}): {r_base:.2f} + {r_spec:.2f} special = {r_total:.2f} Div")
 
-    socketables_div = estimate_socketables_cost_div(items, tier)
+    socketables_div = round(socketables_raw, 4) if socketables_raw else 0.0
     lineage_div = estimate_lineage_supports_cost_div(eff_skills, tier)
     jewels_div = estimate_jewels_cost_div(eff_jewels, tier)
 
-    eff_anoint_name = eff_anoint_name or (
-        getattr(items.get("Amulet"), "anoint_name", None) if isinstance(items, Mapping) else None
-    )
-    eff_anoint_node = eff_anoint_node or (
-        getattr(items.get("Amulet"), "anoint_node", None) if isinstance(items, Mapping) else None
-    )
+    if not eff_anoint_name or not eff_anoint_node:
+        amulet_item = (
+            (items.get("Amulet1") or items.get("Amulet"))
+            if (type(items) is dict or isinstance(items, Mapping))
+            else None
+        )
+        if amulet_item is not None:
+            is_amu_lit = type(amulet_item) is lit_cls
+            if not eff_anoint_name:
+                eff_anoint_name = amulet_item.anoint_name if is_amu_lit else getattr(amulet_item, "anoint_name", None)
+            if not eff_anoint_node:
+                eff_anoint_node = amulet_item.anoint_node if is_amu_lit else getattr(amulet_item, "anoint_node", None)
+    if not eff_anoint_name and eff_anoint_node:
+        eff_anoint_name = _load_node_id_to_name().get(str(eff_anoint_node))
     anoint_div = estimate_anoint_cost_div(eff_anoint_node, eff_anoint_name, tier)
 
     rares_r = round(rares_div, 4)

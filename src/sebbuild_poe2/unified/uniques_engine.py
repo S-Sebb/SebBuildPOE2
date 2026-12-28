@@ -283,7 +283,7 @@ _FORWARD_REDUCED_OR_LESS_RE = re.compile(
     r"less\s+(?:[a-z]+\s+){0,2}damage\s+taken"
     r"|reduced\s+(?:[a-z]+\s+){0,2}damage\s+taken"
     r"|reduced\s+attribute\s+requirements"
-    r"|reduced\s+cooldown"
+    r"|reduced\s+cooldown(?!\s+recovery)"
     r"|reduced\s+mana\s+cost"
     r"|less\s+cost"
     r"|reduced\s+cost"
@@ -292,6 +292,7 @@ _FORWARD_REDUCED_OR_LESS_RE = re.compile(
     r"|less\s+reservation"
     r"|reduced\s+charm\s+charges\s+used"
     r"|reduced\s+effect\s+of\s+(?:chill|shock|ignite|freeze|curses?)"
+    r"|reduced\s+magnitude\s+of\s+(?:ignite|chill|shock|freeze|bleed|poison)\s+on\s+you"
     r"|reduced\s+critical\s+damage\s+bonus"
     r"|reduced\s+duration\s+of\s+(?:chill|shock|ignite|freeze|curses?)\s+on\s+you"
     r"|reduced\s+duration\s+of\s+debuffs"
@@ -311,9 +312,17 @@ _INVERTED_DOWNSIDE_RE = re.compile(
     r"|reduced\s+duration\s+of\s+ignite,\s*shock\s+and\s+chill"
     r"|reduced\s+rarity\s+of\s+items\s+found"
     r"|reduced\s+charm\s+charges\s+gained"
+    r"|reduced\s+charm\s+effect\s+duration"
+    r"|reduced\s+cold\s+damage"
+    r"|reduced\s+presence\s+area\s+of\s+effect"
+    r"|reduced\s+energy\s+shield\s+recharge\s+rate"
+    r"|reduced\s+flask\s+life\s+recovery\s+rate"
+    r"|reduced\s+reload\s+speed"
+    r"|reduced\s+cooldown\s+recovery(?:\s+rate)?"
     r"|reduced\s+(?:attack|cast|skill)\s+speed"
     r"|reduced\s+amount\s+recovered"
     r"|less\s+(?:armour|evasion|energy\s+shield|life|mana|damage)\b"
+    r"|less\s+"
     r")\b",
     re.IGNORECASE,
 )
@@ -1079,6 +1088,7 @@ def _synthesize_morior_invictus(
         return (item, price_div, meta)
 
     out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+    live_price = _resolve_base_unique_price("Morior Invictus", entry)
 
     # 4-socket Late/Chase variant (up to 2 meta synergy mods in Late)
     late_chosen: list[str] = []
@@ -1092,7 +1102,7 @@ def _synthesize_morior_invictus(
             meta_used += 1
         late_chosen.append(raw_mod)
     late_roll = min(0.60, cap)
-    late_price = 3.0 if meta_used <= 1 else (8.0 if stage.tier == "late" else 12.0)
+    late_price = max(live_price, 3.0 if meta_used <= 1 else (8.0 if stage.tier == "late" else 12.0))
     v4 = _make_variant(
         variant_id="morior_invictus_4s_mid",
         socket_count=4,
@@ -1113,7 +1123,7 @@ def _synthesize_morior_invictus(
             variant_id="morior_invictus_5s_meta_3mod",
             socket_count=5,
             roll_pos=min(0.80, cap),
-            price_div=50.0,
+            price_div=max(live_price, 50.0),
             has_vaal_extra_socket=True,
             chosen_mods=chase_chosen,
             synergy_count=chase_syn,
@@ -1289,7 +1299,8 @@ def _synthesize_darkness_enthroned(
     scale_by_tier = {"campaign": 70.0, "early": 70.0, "mid": 75.0, "late": 80.0, "chase": 90.0}
     price_by_tier = {"campaign": 0.01, "early": 0.01, "mid": 0.25, "late": 1.5, "chase": 10.0}
     scale = scale_by_tier[stage.tier]
-    price_div = price_by_tier[stage.tier]
+    live_price = _resolve_base_unique_price("Darkness Enthroned", entry)
+    price_div = max(live_price, price_by_tier[stage.tier])
     roll_pos = (scale - 50.0) / 50.0
     if not _budget_ok(price_div, remaining_budget_div):
         return []
@@ -1343,7 +1354,8 @@ def _synthesize_ingenuity(
     scale_by_tier = {"campaign": 24.0, "early": 24.0, "mid": 25.0, "late": 26.0, "chase": 28.0}
     price_by_tier = {"campaign": 0.04, "early": 0.04, "mid": 0.25, "late": 1.0, "chase": 5.0}
     scale = scale_by_tier[stage.tier]
-    price_div = price_by_tier[stage.tier]
+    live_price = _resolve_base_unique_price("Ingenuity", entry)
+    price_div = max(live_price, price_by_tier[stage.tier])
     roll_pos = (scale - 20.0) / 10.0
     if not _budget_ok(price_div, remaining_budget_div):
         return []
@@ -1425,7 +1437,8 @@ def _synthesize_loreweave(
     sensitivity = "high_combo_and_socket_dependent"
     cap = _roll_cap_for_stage(stage, sensitivity)
     max_res = 80.0 if stage.tier == "chase" else 78.0
-    price_div = 25.0 if stage.tier == "chase" else 5.0
+    live_price = _resolve_base_unique_price("Loreweave", entry)
+    price_div = max(live_price, 25.0 if stage.tier == "chase" else 5.0)
     if not _budget_ok(price_div, remaining_budget_div):
         return []
 
@@ -1515,7 +1528,8 @@ def _synthesize_mageblood(
             best_tuple = combo
 
     n_dups = 4 - len(set(best_tuple))
-    price_div = 450.0 if n_dups >= 2 else 250.0
+    live_price = _resolve_base_unique_price("Mageblood", entry)
+    price_div = max(live_price, 450.0 if n_dups >= 2 else 250.0)
     if not _budget_ok(price_div, remaining_budget_div):
         return []
 
@@ -1562,6 +1576,8 @@ def _synthesize_ventors_gamble(
         roll_pos = 0.50
         variant_id = f"ventors_gamble_{stage.tier}"
 
+    live_price = _resolve_base_unique_price("Ventor's Gamble", entry)
+    price_div = max(live_price, price_div)
     if not _budget_ok(price_div, remaining_budget_div):
         return []
     life, spirit, f_res, c_res, l_res, rarity = vals
@@ -1867,7 +1883,9 @@ def synthesize_unique_variants(
             return _synthesize_mageblood(entry, slot, stage, weights, remaining_budget_div)
         # Kalandra's Touch and any other state-dependent unique fall through uncached.
         out = _build_generic_variant(unique_name, entry, slot, stage, remaining_budget_div)
-        return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
+        if unique_name not in _FLAGSHIP_COMBO_UNIQUES:
+            return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
+        return out
 
     if up.is_unique_primitive_modeled(unique_name):
         # Never cache primitive-modeled uniques in _synthesize_static_unique_cached.
@@ -2072,7 +2090,10 @@ def prescreen_uniques_for_slot(
     # Synthesize actual variants for shortlisted candidates
     results: list[tuple[im.LiteralItem, float, dict]] = []
     seen_keys: set[tuple[str, str]] = set()
+    included_uniques: set[str] = set()
     for nm in candidate_names:
+        if len(included_uniques) >= top_k:
+            break
         variants = synthesize_unique_variants(
             nm,
             slot,
@@ -2081,14 +2102,16 @@ def prescreen_uniques_for_slot(
             constraint_shadows=constraint_shadows,
             remaining_budget_div=eff_budget,
         )
+        added_any = False
         for item, price_div, meta in variants:
             key = (item.name, str(meta.get("variant_id", "")))
             if key in seen_keys:
                 continue
             seen_keys.add(key)
             results.append((item, price_div, meta))
-            if len(results) >= top_k:
-                return results
+            added_any = True
+        if added_any:
+            included_uniques.add(nm)
     return results
 
 

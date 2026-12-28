@@ -698,9 +698,28 @@ def validate_rare_item_policy(
     if n_mods > max_mods:
         errors.append(f"{item_name} ({slot}): {n_mods} explicit mods exceeds {t} max {max_mods}")
 
-    special_idx = frozenset(int(i) for i in special_affix_indices)
+    special_set: set[int] = set()
+    tier_bound = len(affix_tiers) if affix_tiers else n_mods
+    for raw_i in special_affix_indices:
+        if isinstance(raw_i, bool) or not isinstance(raw_i, int):
+            errors.append(f"{item_name} ({slot}): special_affix_indices entry {raw_i!r} must be an integer index")
+            continue
+        if raw_i < 0 or raw_i >= tier_bound:
+            errors.append(
+                f"{item_name} ({slot}): special_affix_indices index {raw_i} out of bounds (affix count {tier_bound})"
+            )
+            continue
+        special_set.add(raw_i)
+    if len(special_set) > 2:
+        errors.append(
+            f"{item_name} ({slot}): {len(special_set)} special_affix_indices exceeds max 2 "
+            "(at most 1 Desecrated + 1 Essence)"
+        )
+        valid_special_idx: frozenset[int] = frozenset()
+    else:
+        valid_special_idx = frozenset(special_set)
     if t != "campaign" and affix_tiers:
-        natural_tiers = [tier_val for idx, tier_val in enumerate(affix_tiers) if idx not in special_idx]
+        natural_tiers = [tier_val for idx, tier_val in enumerate(affix_tiers) if idx not in valid_special_idx]
         if natural_tiers:
             errors.extend(validate_rare_tier_density(natural_tiers, t, item_name=item_name))
 
@@ -910,8 +929,23 @@ _KNOWN_ESSENCE_TIERS: frozenset[str] = frozenset({"lesser", "regular", "greater"
 UNCORRUPTIBLE_ITEM_CLASSES: frozenset[str] = frozenset(
     {"Flask", "Life Flasks", "Mana Flasks", "Utility Flasks", "Charm", "Charms", "Transcendent Limb"}
 )
+_UNCORRUPTIBLE_ITEM_CLASSES_LOWER: frozenset[str] = frozenset(c.lower() for c in UNCORRUPTIBLE_ITEM_CLASSES)
 _FLASK_ITEM_CLASSES: frozenset[str] = frozenset({"Flask", "Life Flasks", "Mana Flasks", "Utility Flasks"})
+_FLASK_ITEM_CLASSES_LOWER: frozenset[str] = frozenset(c.lower() for c in _FLASK_ITEM_CLASSES)
 _CHARM_ITEM_CLASSES: frozenset[str] = frozenset({"Charm", "Charms"})
+_CHARM_ITEM_CLASSES_LOWER: frozenset[str] = frozenset(c.lower() for c in _CHARM_ITEM_CLASSES)
+
+
+def _normalize_affix_gen(affix: Any) -> str | None:
+    raw = getattr(affix, "gen", None)
+    if not isinstance(raw, str):
+        return None
+    norm = raw.strip().lower()
+    if norm in ("p", "prefix"):
+        return "P"
+    if norm in ("s", "suffix"):
+        return "S"
+    return None
 
 
 def validate_desecrated_affix_policy(tier: str, affixes: Sequence[Any]) -> list[str]:
@@ -931,8 +965,16 @@ def validate_desecrated_affix_policy(tier: str, affixes: Sequence[Any]) -> list[
         errors.append(f"Desecrated affixes are disallowed in {t} (allowed in late/chase only)")
     if len(desecrated) > 1:
         errors.append(f"Item has {len(desecrated)} Desecrated affixes; maximum is 1 per rare item")
-    p_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "P")
-    s_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "S")
+    p_cnt = 0
+    s_cnt = 0
+    for idx, a in enumerate(affixes):
+        g = _normalize_affix_gen(a)
+        if g == "P":
+            p_cnt += 1
+        elif g == "S":
+            s_cnt += 1
+        else:
+            errors.append(f"Affix[{idx}] has unrecognized/missing gen {getattr(a, 'gen', None)!r}")
     if p_cnt > 3 or s_cnt > 3:
         errors.append(f"Desecrated affix exceeds 3P/3S rare cap ({p_cnt}P/{s_cnt}S)")
     return errors
@@ -972,7 +1014,7 @@ def validate_corruption_policy(
     if is_sanctified:
         errors.append("Sanctified items cannot be corrupted (Classes/Item.lua:1913)")
     cls = str(item_class).strip()
-    if cls in UNCORRUPTIBLE_ITEM_CLASSES:
+    if cls.lower() in _UNCORRUPTIBLE_ITEM_CLASSES_LOWER:
         errors.append(f"Item class {cls!r} cannot be corrupted (Classes/Item.lua:1913)")
     if t == "campaign":
         errors.append("Corrupted items and corrupted implicits are disallowed in campaign")
@@ -989,16 +1031,28 @@ def validate_flask_charm_policy(
     """Validate Magic Flask / Charm affix limits (max 1P/1S) and Charm quality=0 (`Classes/Item.lua:1985`)."""
     _rare_tier(tier)
     cls = str(item_class).strip()
-    is_flask = cls in _FLASK_ITEM_CLASSES
-    is_charm = cls in _CHARM_ITEM_CLASSES
+    cls_low = cls.lower()
+    is_flask = cls_low in _FLASK_ITEM_CLASSES_LOWER
+    is_charm = cls_low in _CHARM_ITEM_CLASSES_LOWER
     if not (is_flask or is_charm):
         return []
     errors: list[str] = []
-    p_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "P")
-    s_cnt = sum(1 for a in affixes if getattr(a, "gen", None) == "S")
+    p_cnt = 0
+    s_cnt = 0
+    for idx, a in enumerate(affixes):
+        g = _normalize_affix_gen(a)
+        if g == "P":
+            p_cnt += 1
+        elif g == "S":
+            s_cnt += 1
+        else:
+            errors.append(f"{cls}: affix[{idx}] has unrecognized/missing gen {getattr(a, 'gen', None)!r}")
     if p_cnt > 1 or s_cnt > 1:
         errors.append(f"{cls}: illegal affix counts {p_cnt}P/{s_cnt}S (max 1P/1S)")
-    q = int(quality)
+    if isinstance(quality, bool) or not isinstance(quality, int):
+        errors.append(f"{cls}: quality must be an integer (got {quality!r})")
+        return errors
+    q = quality
     if is_charm and q != 0:
         errors.append(f"{cls}: quality must be 0 (got {q}); Charms cannot gain quality (Classes/Item.lua:1985)")
     if is_flask and not (0 <= q <= 20):

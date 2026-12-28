@@ -1403,7 +1403,9 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         more_sk_spd = float(flds.get("more_skill_speed", 1.0) or 1.0)
         ele_mana_leech = bool(flds.get("mana_leech_from_elemental", False))
         slug = str(entry.get("lineage_mechanic") or "") or _lineage_mechanic_slug(name)
-        merged_extra = {**gen_eff, **flds}
+        gen_extra = gen_eff.get("extra_fields") if isinstance(gen_eff.get("extra_fields"), Mapping) else {}
+        merged_extra = {**gen_extra, **gen_eff, **flds}
+        merged_extra.pop("extra_fields", None)
         pse_raw = flds.get("persistent_spirit_effects") or gen_eff.get("persistent_spirit_effects")
         pse_map = dict(pse_raw) if isinstance(pse_raw, Mapping) else {}
 
@@ -1416,8 +1418,8 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 limit_global=True,
                 req_lv=req_lv,
                 cost_mult=cost_mult if existing.cost_mult == 1.0 else existing.cost_mult,
-                reservation_mult=res_mult,
-                spirit_cost_flat=sp_flat,
+                reservation_mult=res_mult if res_mult != 1.0 else existing.reservation_mult,
+                spirit_cost_flat=sp_flat if sp_flat != 0 else existing.spirit_cost_flat,
                 spirit_add=sp_add if existing.spirit_add == 0.0 else existing.spirit_add,
                 gem_lv_bonus=gem_lv_bonus or existing.gem_lv_bonus,
                 quality_bonus=qual_bonus or existing.quality_bonus,
@@ -1894,6 +1896,12 @@ POB2_UNSUPPORTED_BASES: frozenset[str] = frozenset(
         "Presence Glorious Plate",
         "Stealth Umbral Garb",
         "Warcry Conqueror Plate",
+        "Nailed Fist",
+        "Rusted Hatchet",
+        "Stone Axe",
+        "Speed Austere Garb",
+        "Stunned Champion Cuirass",
+        "Threshold Warlord Cuirass",
     }
 )
 
@@ -3090,6 +3098,9 @@ def finalize_unified_item(
     additional_slot_types = im.parse_additional_augment_slot_types(explicit_lines)
     sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
     aug_mult = 1.0 + glob.get("socketed_augment_effect_pct", 0.0) / 100.0
+    eff_can_use_bonded = bool(can_use_bonded or glob.get("socketed_idols_use_bonded_modifiers", 0.0) > 0.0)
+    if eff_can_use_bonded and item.augments:
+        glob["_bonded_applied"] = 1.0
     for aug_key in item.augments:
         im.validate_augment_slot_compatibility(
             aug_key,
@@ -3097,7 +3108,9 @@ def finalize_unified_item(
             additional_slot_types=additional_slot_types,
             item_name=item.name,
         )
-        aug = im.AUGMENTS[aug_key]
+        aug = im._resolve_augment(aug_key)
+        if aug is None:
+            raise KeyError(f"Unknown augment: {aug_key!r}")
         is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
         if only_soul_cores and not is_soul_core:
             raise ValueError(f"{item.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})")
@@ -3117,6 +3130,22 @@ def finalize_unified_item(
                 loc[lk] = loc.get(lk, 0.0) + v
             else:
                 glob[k] = glob.get(k, 0.0) + v
+        if eff_can_use_bonded and aug.bonded_lines:
+            for bl in aug.bonded_lines:
+                try:
+                    ops = im._parse_mod_line_ops(bl, bool(is_weapon), bool(is_armour))
+                except ValueError:
+                    continue
+                for is_glob, op, k, raw_v in ops:
+                    target = glob if is_glob else loc
+                    if op == 0:
+                        v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
+                        target[k] = target.get(k, 0.0) + v
+                    elif op == 1:
+                        target[k] = float(raw_v)
+                    else:
+                        v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
+                        target[k] = max(target.get(k, 0.0), v)
 
     n_sock = len(item.augments)
     if n_sock > 0:
@@ -4071,6 +4100,7 @@ def make_valakos_roar(*, slot: str = "Charm1") -> im.LiteralItem:
         req_lv=12,
         parsed_lines=(),
         extra_lines=("Grants a Frenzy Charge on use",),
+        quality=0,
         notes="Priority-1 poe2db.tw/us/Valakos_Roar",
     )
 

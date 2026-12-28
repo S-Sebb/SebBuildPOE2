@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import roll_policy as rp
@@ -176,11 +178,12 @@ def test_nonlinear_armour_es_synergy_beats_equal_linear_flats() -> None:
     assert "PctES" in names
     assert len(names & {"FlatESA", "FlatESB"}) == 1
 
-    # Verify hybrid key contributes to ES delta equivalently.
+    # Verify hybrid key contributes to ES delta equivalently (multiplicative quality: (150+80)*1.6*1.2 - 150*1.2 = 261.6).
     sctx = gs._build_scorer_ctx(eff_w, robe, 20)
     sc_pct = gs._score_affix_combo([flat_es_1, pct_es], robe, 20, eff_w, sctx, is_weapon=False, is_armour=True)
     sc_hyb = gs._score_affix_combo([flat_es_1, hybrid_es], robe, 20, eff_w, sctx, is_weapon=False, is_armour=True)
-    assert sc_pct == sc_hyb == 234.0
+    assert sc_pct == pytest.approx(261.6)
+    assert sc_hyb == pytest.approx(261.6)
 
 
 def test_mid_rejects_desecrated_and_build_specific_essence() -> None:

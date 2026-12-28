@@ -60,18 +60,30 @@ def test_special_mods_counts_and_schema() -> None:
     assert data["schema_version"] == 1
 
     desecrated = data["desecrated_mods"]
-    assert len(desecrated) == 352
-    assert sum(1 for m in desecrated if m["affix"] == "Prefix") == 161
-    assert sum(1 for m in desecrated if m["affix"] == "Suffix") == 191
+    assert len(desecrated) == 297
+    assert sum(1 for m in desecrated if m["affix"] == "Prefix") == 126
+    assert sum(1 for m in desecrated if m["affix"] == "Suffix") == 171
+    assert all(isinstance(m["spawnable"], bool) for m in desecrated)
 
     desecrated_jewels = data["desecrated_jewel_mods"]
-    assert len(desecrated_jewels) == 91
+    assert len(desecrated_jewels) == 146
+    dj_cats = Counter(m.get("category") for m in desecrated_jewels)
+    assert dj_cats["watcher_abyss"] == 11
+    assert dj_cats["radius_abyss_jewel"] == 12
+    assert dj_cats["normal_abyss_jewel"] == 32
+    assert all(m.get("node_type") == 2 for m in desecrated_jewels if m.get("category") == "radius_abyss_jewel")
+    assert all(isinstance(m["spawnable"], bool) for m in desecrated_jewels)
 
     corrupted = data["corrupted_implicits"]
     assert len(corrupted) == 127
     c_types = Counter(m["type"] for m in corrupted)
     assert c_types["Corrupted"] == 119
     assert c_types["SpecialCorrupted"] == 8
+    assert all(isinstance(m["spawnable"], bool) for m in corrupted)
+
+    upgraded_corrupted = data["upgraded_corrupted_implicits"]
+    assert len(upgraded_corrupted) == 111
+    assert all(isinstance(m["spawnable"], bool) for m in upgraded_corrupted)
 
     essences = data["essences"]
     assert len(essences) == 82
@@ -88,16 +100,23 @@ def test_special_mods_counts_and_schema() -> None:
     assert len(flasks) == 78
     assert sum(1 for m in flasks if m["type"] == "Prefix") == 43
     assert sum(1 for m in flasks if m["type"] == "Suffix") == 35
+    assert all(isinstance(m["spawnable"], bool) for m in flasks)
 
     charms = data["charm_mods"]
     assert len(charms) == 51
     assert sum(1 for m in charms if m["type"] == "Prefix") == 27
     assert sum(1 for m in charms if m["type"] == "Suffix") == 24
+    assert all(isinstance(m["spawnable"], bool) for m in charms)
 
     jewels = data["jewel_mods"]
     assert len(jewels) == 398
     assert sum(1 for m in jewels if m["type"] == "Prefix") == 175
     assert sum(1 for m in jewels if m["type"] == "Suffix") == 223
+    for m in jewels:
+        assert isinstance(m["is_radius_jewel"], bool)
+        assert m["node_type"] is None or isinstance(m["node_type"], int)
+        assert isinstance(m["spawnable"], bool)
+        assert isinstance(m["tags"], list)
 
     rules = data["rules"]
     assert "desecrated" in rules["line_flags"]
@@ -121,6 +140,7 @@ def test_special_mods_no_dnt_or_unused() -> None:
         "desecrated_mods",
         "desecrated_jewel_mods",
         "corrupted_implicits",
+        "upgraded_corrupted_implicits",
         "essences",
         "flask_mods",
         "charm_mods",
@@ -191,3 +211,30 @@ def test_unique_primitives_contract_and_fail_closed() -> None:
     assert any("-10%" in ln for ln in uniques["Adonia's Ego"]["downside_lines"])
     assert any("reduced Cold Damage" in ln for ln in uniques["Candlemaker"]["downside_lines"])
     assert any("Dexterity Requirement" in ln for ln in uniques["Shyaba"]["downside_lines"])
+
+    # Wave 18: strictly fail-closed uniques
+    for fc_name in ("The Bringer of Rain", "Thief's Torment", "Doryani's Prototype", "Bramblejack"):
+        assert fc_name not in uniques or uniques[fc_name]["generic_lines_ok"] is False, (
+            f"{fc_name} must be strictly fail-closed"
+        )
+
+    # Wave 18: 0 raw (lo—hi) range strings in primitive params
+    range_re = re.compile(r"\(\s*-?\d+(?:\.\d+)?\s*[—–]\s*-?\d+(?:\.\d+)?\s*\)")
+
+    def _assert_no_raw_ranges(obj: object, where: str) -> None:
+        if isinstance(obj, str):
+            assert not range_re.search(obj), f"Raw range string left in {where}: {obj!r}"
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                _assert_no_raw_ranges(v, f"{where}.{k}")
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                _assert_no_raw_ranges(v, f"{where}[{i}]")
+
+    for name, rec in uniques.items():
+        for i, prim in enumerate(rec["primitives"]):
+            _assert_no_raw_ranges(prim["params"], f"{name}.primitives[{i}].params")
+            if rec["generic_lines_ok"] and prim["type"] == "conditional_state_override":
+                assert prim["params"].get("effects") != {}, (
+                    f"Empty conditional_state_override effects on safe unique {name}"
+                )

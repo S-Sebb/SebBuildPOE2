@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import math
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
@@ -801,15 +802,18 @@ def _loc_via_mod_templates(line: str) -> str | None:
     en_key = _HASH_PCT_RE.sub("#%", en_key)
     en_key = _WS_RE.sub(" ", en_key).strip().lower()
 
-    has_negative = any(tok.startswith("-") for tok in nums)
+    def _is_neg_tok(tok: str) -> bool:
+        t = tok.strip()
+        return t.startswith("-") or (t.startswith("(") and t[1:].lstrip().startswith("-"))
+
+    has_negative = any(_is_neg_tok(tok) for tok in nums)
     candidates = [en_key]
     if "+#" in en_key:
         candidates.append(en_key.replace("+#", "#"))
-    if not has_negative:
-        if en_key.startswith("#"):
-            candidates.append("+" + en_key)
-        elif " #" in en_key:
-            candidates.append(en_key.replace(" #", " +#"))
+    if en_key.startswith("#"):
+        candidates.append("+" + en_key)
+    elif " #" in en_key:
+        candidates.append(en_key.replace(" #", " +#"))
     for base_c in list(candidates):
         if " use" in base_c:
             if " uses" in base_c:
@@ -838,7 +842,7 @@ def _loc_via_mod_templates(line: str) -> str | None:
         return None
     if has_negative:
         tmpl = _PLUS_PLACEHOLDER_RE.sub(
-            lambda m: f"{{{m.group(1)}}}" if nums[int(m.group(1))].startswith("-") else m.group(0),
+            lambda m: f"{{{m.group(1)}}}" if _is_neg_tok(nums[int(m.group(1))]) else m.group(0),
             tmpl,
         )
     try:
@@ -1735,12 +1739,26 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     for ln in item.unique_lines:
         _emit_explicit_line(ln)
 
+    sc_mult = 1.0 + float(item.computed_global.get("soul_core_effect_pct", 0.0) or 0.0) / 100.0
+    aug_mult = 1.0 + float(item.computed_global.get("socketed_augment_effect_pct", 0.0) or 0.0) / 100.0
     for aug_name in item.augments:
         aug_def = im._resolve_augment(aug_name)
         if aug_def is not None:
+            is_soul_core = ("soul core" in aug_def.name.lower()) or ("soul core" in aug_name.lower())
+            eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
             for aug_line in aug_def.text.splitlines():
                 aug_clean = aug_line.strip()
                 if aug_clean:
+                    if (
+                        eff_mult != 1.0
+                        and not _is_hidden_datamine_line(aug_clean)
+                        and not aug_clean.lower().startswith(("grants ", "only ", "limited "))
+                    ):
+                        aug_clean = re.sub(
+                            r"\d+(?:\.\d+)?",
+                            lambda m, _em=eff_mult: str(math.floor(float(m.group(0)) * _em + 1e-9)),
+                            aug_clean,
+                        )
                     lines.append(f"{{crafted}}{aug_clean}")
 
     if (getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False)) and "Corrupted" not in trailing:
@@ -2071,8 +2089,48 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
     else:
         bdef = cat.all_base_items().get(it.base_name)
         raw_imps = list(bdef.implicit_lines) if (bdef is not None and bdef.implicit_lines) else []
+    for c_imp in getattr(it, "corrupted_implicit_lines", ()) or ():
+        c_clean = str(c_imp).strip()
+        if c_clean and c_clean not in raw_imps:
+            raw_imps.append(c_clean)
     imp_lines = [loc for ln in raw_imps if (loc := _loc_mod_line(ln, locale))]
-    lines_exp = [loc for ln in it.all_explicit_lines() if (loc := _loc_mod_line(ln, locale))]
+
+    trailing: list[str] = []
+    lines_exp: list[str] = []
+
+    def _push_exp(raw_ln: str, *, is_desecrated: bool = False) -> None:
+        clean = raw_ln.strip()
+        if not clean or _is_hidden_datamine_line(clean):
+            return
+        if clean in ("Corrupted", "Sanctified"):
+            if clean not in trailing:
+                trailing.append(clean)
+            return
+        raw_no_tag = clean.removeprefix("{desecrated}").strip() if clean.startswith("{desecrated}") else clean
+        if raw_no_tag in ("Corrupted", "Sanctified"):
+            if raw_no_tag not in trailing:
+                trailing.append(raw_no_tag)
+            return
+        loc = _loc_mod_line(raw_no_tag, locale)
+        if not loc:
+            return
+        if (is_desecrated or clean.startswith("{desecrated}")) and not loc.startswith("{desecrated}"):
+            loc = f"{{desecrated}}{loc}"
+        lines_exp.append(loc)
+
+    for affix in it.affixes:
+        aff_des = bool(getattr(affix, "is_desecrated", False))
+        for ln in affix.text.splitlines():
+            _push_exp(ln, is_desecrated=aff_des)
+    for ln in it.unique_lines:
+        _push_exp(ln)
+
+    if (getattr(it, "is_corrupted", False) or getattr(it, "corrupted", False)) and "Corrupted" not in trailing:
+        trailing.append("Corrupted")
+    if getattr(it, "is_sanctified", False) and "Sanctified" not in trailing:
+        trailing.append("Sanctified")
+    trailing_loc = [loc for t_ln in trailing if (loc := _loc_mod_line(t_ln, locale))]
+
     aug_str = (
         (("、".join(_loc_rune(a, locale) for a in it.augments)) if locale == "zh_TW" else (", ".join(it.augments)))
         if it.augments
@@ -2092,6 +2150,7 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
             parts.append(f"塗油：{an_zh}")
         if aug_str:
             parts.append(f"符文：{aug_str}")
+        parts.extend(trailing_loc)
         return "\n".join(parts)
     hdr = (
         f"<orange>{{Unique:}} {it.name} ({it.base_name})"
@@ -2103,6 +2162,7 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
         parts.append(f"Anoint: {it.anoint_name}")
     if aug_str:
         parts.append(f"Runes: {aug_str}")
+    parts.extend(trailing_loc)
     return "\n".join(parts)
 
 

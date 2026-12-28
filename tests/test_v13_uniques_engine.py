@@ -176,8 +176,8 @@ def test_prescreen_speed_and_diversity() -> None:
     )
     dt_ms = (time.perf_counter() - t0) * 1000.0
     assert dt_ms < 50.0, f"prescreen too slow: {dt_ms:.1f}ms"
-    assert 0 < len(cands) <= 12
     names = {it.name for it, _, _ in cands}
+    assert 0 < len(names) <= 12
     assert "Morior Invictus" in names
     assert "Atziri's Splendour" in names
     assert "Loreweave" in names

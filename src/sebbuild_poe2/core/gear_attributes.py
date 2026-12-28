@@ -173,9 +173,9 @@ def resolve_attribute_amulet_base(
     if allow_solar and low in ("solar", "solar amulet"):
         return "Solar Amulet"
     if low in ("enriched_bloodstone", "enriched bloodstone amulet"):
-        return "Enriched Bloodstone Amulet"
+        return "Bloodstone Amulet"
     if low in ("enriched_crimson", "enriched crimson amulet"):
-        return "Enriched Crimson Amulet"
+        return "Crimson Amulet"
     return default
 
 

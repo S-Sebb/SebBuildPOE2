@@ -517,13 +517,289 @@ def test_build_total_cost_exact_sum_violations_and_warm_speed() -> None:
     assert any("budget cap" in v for v in tight.violations)
     assert any("per-slot cap" in v for v in tight.violations)
 
-    # Warm timing check (< 30 us/call)
-    for _ in range(50):
-        econ.estimate_build_total_cost_div(state)
-    n_iters = 2000
+    # Warm timing check (< 25 us/call on 10,000 iterations: 9 rares + 1 unique + 1 rune/slot + 2 lineage + 2 jewels + 1 anoint)
+    perf_items = {
+        "BodyArmour": _rare(
+            "BodyArmour",
+            "Expert Waxed Jacket",
+            [
+                _affix("+120 to maximum Life"),
+                _affix("90% increased Evasion Rating"),
+                _affix("+38% to Fire Resistance", gen="S"),
+            ],
+            augments=["Iron Rune (Body Armour)"],
+        ),
+        "Helmet": _rare(
+            "Helmet",
+            "Expert Hunter Hood",
+            [
+                _affix("+80 to maximum Life"),
+                _affix("70% increased Evasion Rating"),
+                _affix("+35% to Cold Resistance", gen="S"),
+            ],
+            augments=["Iron Rune (Helmet)"],
+        ),
+        "Gloves": _rare(
+            "Gloves",
+            "Expert Spined Bracers",
+            [
+                _affix("+70 to maximum Life"),
+                _affix("18% increased Attack Speed", gen="S"),
+                _affix("+30% to Lightning Resistance", gen="S"),
+            ],
+            augments=["Iron Rune (Gloves)"],
+        ),
+        "Boots": _rare(
+            "Boots",
+            "Expert Lizardscale Boots",
+            [
+                _affix("30% increased Movement Speed"),
+                _affix("+90 to maximum Life"),
+                _affix("+20% to Chaos Resistance", gen="S"),
+            ],
+            augments=["Iron Rune (Boots)"],
+        ),
+        "Belt": _rare(
+            "Belt",
+            "Rawhide Belt",
+            [
+                _affix("+90 to maximum Life"),
+                _affix("+30% to Fire Resistance", gen="S"),
+                _affix("+30% to Cold Resistance", gen="S"),
+            ],
+            augments=["Iron Rune (Belt)"],
+        ),
+        "Ring1": _rare(
+            "Ring1",
+            "Iron Ring",
+            [
+                _affix("+70 to maximum Life"),
+                _affix("+35% to Fire Resistance", gen="S"),
+                _affix("+10 to all Attributes", gen="S"),
+            ],
+            augments=["Iron Rune (Ring)"],
+        ),
+        "Ring2": _rare(
+            "Ring2",
+            "Ruby Ring",
+            [
+                _affix("+70 to maximum Life"),
+                _affix("+35% to Cold Resistance", gen="S"),
+                _affix("+10 to all Attributes", gen="S"),
+            ],
+            augments=["Iron Rune (Ring)"],
+        ),
+        "Weapon1": _rare(
+            "Weapon1",
+            "Greatsword",
+            [
+                _affix("145% increased Physical Damage"),
+                _affix("Adds 30 to 55 Physical Damage"),
+                _affix("22% increased Attack Speed", gen="S"),
+            ],
+            augments=["Iron Rune (Weapon)"],
+        ),
+        "Weapon2": _rare(
+            "Weapon2",
+            "Expert Waxed Jacket",
+            [
+                _affix("+80 to maximum Life"),
+                _affix("+30% to Lightning Resistance", gen="S"),
+                _affix("60% increased Evasion Rating"),
+            ],
+            augments=["Iron Rune (Weapon)"],
+        ),
+        "Amulet1": im.LiteralItem(
+            slot="Amulet1",
+            rarity="Unique",
+            name="Hinekora's Sight",
+            base_name="Gold Amulet",
+            ilvl=82,
+            quality=0,
+            augments=["Iron Rune (Amulet)"],
+            anoint_node="47569",
+            anoint_name=None,
+            computed_global={"_unique_price_div": 2.5},
+        ),
+    }
+    perf_state = SimpleNamespace(
+        items=perf_items,
+        stage=SimpleNamespace(tier="late", budget_cap_div=100.0),
+        skills=(SimpleNamespace(supports=("Rakiata's Flow", "Ahn's Citadel")),),
+        jewels={
+            "j1": je.StandardRareJewel(
+                base_type="Ruby",
+                socket_nid="1",
+                mods=(
+                    je.RareJewelMod("inc_life", 5.0, "prefix", 0.5),
+                    je.RareJewelMod("inc_dmg", 10.0, "prefix", 0.5),
+                    je.RareJewelMod("crit", 10.0, "suffix", 0.5),
+                ),
+            ),
+            "j2": je.PrismOfBeliefJewel(skill_name="Ice Strike", level_bonus=2, socket_nid="2"),
+        },
+        anoint_node="47569",
+        anoint_name=None,
+    )
+    for _ in range(100):
+        econ.estimate_build_total_cost_div(perf_state)
+    n_iters = 10000
     t0 = time.perf_counter()
     for _ in range(n_iters):
-        econ.estimate_build_total_cost_div(state)
+        econ.estimate_build_total_cost_div(perf_state)
     us_per_call = (time.perf_counter() - t0) * 1e6 / n_iters
     print(f"PERF warm estimate_build_total_cost_div = {us_per_call:.2f} us/call")
-    assert us_per_call < 30.0
+    assert us_per_call < 25.0
+
+
+def test_v18_amulet1_and_anoint_node_resolution() -> None:
+    snap = econ.load_market_snapshot()
+    expected_price = snap["anoint_recipes_div"]["A Debt to Darkness"]
+
+    # Case 1: Amulet1 slot holds anoint_name (no top-level state anoint)
+    items_named = {
+        "Amulet1": im.LiteralItem(
+            slot="Amulet1",
+            rarity="Unique",
+            name="Hinekora's Sight",
+            base_name="Gold Amulet",
+            ilvl=82,
+            quality=0,
+            anoint_node="47569",
+            anoint_name="A Debt to Darkness",
+            computed_global={"_unique_price_div": 2.0},
+        ),
+    }
+    st_named = SimpleNamespace(items=items_named, stage=SimpleNamespace(tier="late", budget_cap_div=50.0))
+    assert econ.estimate_build_total_cost_div(st_named).anoint_div == pytest.approx(expected_price, abs=1e-4)
+
+    # Case 2: Only state.anoint_node is set (anoint_name is None on both state and Amulet1)
+    items_no_anoint = {
+        "Amulet1": im.LiteralItem(
+            slot="Amulet1",
+            rarity="Unique",
+            name="Hinekora's Sight",
+            base_name="Gold Amulet",
+            ilvl=82,
+            quality=0,
+            computed_global={"_unique_price_div": 2.0},
+        ),
+    }
+    st_node_only = SimpleNamespace(
+        items=items_no_anoint,
+        stage=SimpleNamespace(tier="late", budget_cap_div=50.0),
+        anoint_node="47569",
+        anoint_name=None,
+    )
+    assert econ.estimate_build_total_cost_div(st_node_only).anoint_div == pytest.approx(expected_price, abs=1e-4)
+    assert econ.estimate_anoint_cost_div("47569", None, "late") == pytest.approx(expected_price, abs=1e-4)
+
+
+def test_v18_erian_cobble_priced_as_idol() -> None:
+    assert econ._single_augment_cost("Legacy of Erian's Cobble") == 1.5
+    items = {"Weapon1": _rare("Weapon1", "Greatsword", [], augments=["Legacy of Erian's Cobble"])}
+    assert econ.estimate_socketables_cost_div(items, "late") == 1.5
+
+
+def test_v18_unique_jewel_fallback_to_uniques_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(econ, "_load_market_unique_jewel_prices", dict)
+    monkeypatch.setattr(econ, "_load_market_unique_prices", lambda: {"custom unique jewel": 12.34})
+    econ._jewel_cost_cached.cache_clear()
+    try:
+        j = {"family": "OtherUniqueJewel", "name": "Custom Unique Jewel"}
+        assert econ.estimate_jewels_cost_div([j], "late") == pytest.approx(12.34, abs=1e-4)
+    finally:
+        econ._jewel_cost_cached.cache_clear()
+
+
+def test_v18_early_mid_rare_excludes_special_affixes_from_base() -> None:
+    des_core, _ = econ._load_market_desecrated_anchors()
+    _, ess_medians = econ._load_market_essence_prices()
+
+    # 2 natural affixes (1 T2 + 1 T3) + 1 desecrated T1 + 1 essence T2
+    item = _rare(
+        "BodyArmour",
+        "Expert Waxed Jacket",
+        [
+            _affix("+80 to maximum Life", tier=2),
+            _affix("+40 to maximum Mana", tier=3),
+            _affix("+35% to Fire Resistance", tier=1, gen="S", is_desecrated=True),
+            _affix("60% increased Evasion Rating", tier=2, mod_name="Greater Evasion", is_essence=True),
+        ],
+    )
+    expected_spec = round(des_core + ess_medians["greater"], 4)
+
+    # Early: base = 0.02 + 0.015 * 2 + 0.025 * 1 = 0.075
+    e_total, e_spec = econ.estimate_rare_item_cost_div(item, "early")
+    assert e_spec == pytest.approx(expected_spec, abs=1e-4)
+    assert e_total - e_spec == pytest.approx(0.075, abs=1e-4)
+
+    # Mid: base = 0.04 + 0.025 * 2 + 0.04 * 1 = 0.13
+    m_total, m_spec = econ.estimate_rare_item_cost_div(item, "mid")
+    assert m_spec == pytest.approx(expected_spec, abs=1e-4)
+    assert m_total - m_spec == pytest.approx(0.13, abs=1e-4)
+
+
+def test_v18_per_slot_cap_includes_socketables_without_double_count() -> None:
+    items = {
+        "BodyArmour": _rare(
+            "BodyArmour",
+            "Expert Waxed Jacket",
+            [_affix("+80 to maximum Life", tier=2)],
+            augments=["Legacy of Erian's Cobble"],
+        ),
+    }
+    r_total, r_spec = econ.estimate_rare_item_cost_div(items["BodyArmour"], "early")
+    assert r_total < 0.2
+    bd = econ.estimate_build_total_cost_div(items, SimpleNamespace(tier="early", budget_cap_div=10.0))
+
+    assert bd.socketables_div == pytest.approx(1.5, abs=1e-4)
+    assert bd.per_slot_div["BodyArmour"] == pytest.approx(r_total + 1.5, abs=1e-4)
+    assert bd.rares_div == pytest.approx(r_total - r_spec, abs=1e-4)
+    component_sum = (
+        bd.rares_div
+        + bd.uniques_div
+        + bd.special_mods_div
+        + bd.socketables_div
+        + bd.lineage_div
+        + bd.jewels_div
+        + bd.anoint_div
+    )
+    assert bd.total_div == pytest.approx(component_sum, abs=1e-4)
+    assert any("BodyArmour" in v and "per-slot cap" in v for v in bd.violations)
+
+
+def test_v18_multiline_rare_affix_classification() -> None:
+    assert econ._classify_rare_affix("12% increased Movement Speed\n+15% increased Movement Speed", "", "", False) == (
+        "premium",
+        False,
+    )
+    assert econ._classify_rare_affix(
+        "10% increased Rarity of Items found\n12% increased Rarity of Items found", "", "", False
+    ) == ("premium", False)
+    assert econ._classify_rare_affix(
+        "+7% to all Elemental Resistances\n+7% to all Elemental Resistances", "", "", False
+    ) == ("premium", False)
+    assert econ._classify_rare_affix("70% increased Physical Damage\n65% increased Physical Damage", "", "", True) == (
+        "premium",
+        True,
+    )
+
+
+def test_v18_corrupted_unknown_class_fallback_and_mutation_safety() -> None:
+    # Empty or unknown item class uses conservative 2.5x fallback (not 127-entry inflation to 8x)
+    assert econ.estimate_corrupted_item_cost_div(10.0, "", ["(15-25)% increased Armour"]) == (25.0, 15.0)
+    assert econ.estimate_corrupted_item_cost_div(10.0, "UnknownWidget", ["unknown implicit"]) == (25.0, 15.0)
+    # Unknown line on recognized class also uses conservative 2.5x fallback
+    assert econ.estimate_corrupted_item_cost_div(10.0, "Body Armours", ["totally unknown line"]) == (25.0, 15.0)
+    # Recognized class + matched corrupted implicit keeps multiplicative Vaal odds (> 2.5x)
+    known_total, known_added = econ.estimate_corrupted_item_cost_div(10.0, "Body Armours", ["+15% to Chaos Resistance"])
+    assert known_total > 25.0
+    assert known_added == pytest.approx(known_total - 10.0, abs=1e-4)
+
+    # In-place mutation of an item must NOT return a stale cached value keyed by id(item)
+    mutable_item = _rare("BodyArmour", "Expert Waxed Jacket", [_affix("+80 to maximum Life", tier=3)])
+    cost_before, _ = econ.estimate_rare_item_cost_div(mutable_item, "early")
+    mutable_item.affixes.append(_affix("60% increased Evasion Rating", tier=2))
+    cost_after, _ = econ.estimate_rare_item_cost_div(mutable_item, "early")
+    assert cost_after > cost_before

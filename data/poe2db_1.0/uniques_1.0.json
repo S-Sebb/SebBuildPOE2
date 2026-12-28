@@ -2047,8 +2047,7 @@
           "roll_position_cap": 0.55,
           "description": "Base leveling chest (req Lv1)."
         }
-      ],
-      "fail_closed_reason": "Unmodeled defensive downside: '25% chance to be inflicted with Bleeding when Hit' causes self-bleed damage/ailment pressure when hit."
+      ]
     },
     "Cospri's Will": {
       "name_en": "Cospri's Will",
@@ -2251,7 +2250,7 @@
       "market_price_div": 0.0133,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "PoE2 1.0.0 reworked Scale Mail: forces nearby enemies' Lightning Resistance equal to player's Lightning Resistance while making player's Lightning Res not apply to Lightning damage taken (mitigated by Armour instead). 1.0.0 adds -20% to -40% Lightning Res and bans cultivated Lightning Res.",
         "formula": {
@@ -2262,7 +2261,9 @@
         },
         "pob_xml": "Unique Scale Mail with explicit 1.0.0 '-30% to Lightning Resistance' (midpoint of -20 to -40%) plus all base explicits."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "doryanis_prototype_base_1_0",
@@ -2393,8 +2394,7 @@
           "roll_position_cap": 0.55,
           "description": "Strong leveling +100 Spirit chest (req Lv1)."
         }
-      ],
-      "fail_closed_reason": "Unmodeled major downside: 'Gain no inherent bonus from Intelligence' strips inherent INT->Mana scaling."
+      ]
     },
     "Forgotten Warden": {
       "name_en": "Forgotten Warden",
@@ -2590,8 +2590,7 @@
           "roll_position_cap": 0.6,
           "description": "High-recharge-rate / 10s-delay ES chest (req Lv45, +30-40 Spirit)."
         }
-      ],
-      "fail_closed_reason": "Unmodeled major downside/override: 'Your base Energy Shield Recharge Delay is 10 seconds' overrides base ES recharge delay constant."
+      ]
     },
     "Gloomform": {
       "name_en": "Gloomform",
@@ -3363,14 +3362,16 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "30% slower start of ES Recharge (base delay / (1 - 0.30) or * 1.30; verify PoE2 1.0 CalcDefence formula) + 'Energy Shield Recharge is not interrupted by Damage if Recharge began Recently' (4s window of uninterruptible ES recharge, Wickerman-style).",
         "downsides": "Longer delay before ES recharge begins.",
         "sockets": null,
         "pob2_xml": "Standard <Item> lines; timeline/EHP recovery models uninterruptible recharge window if recharge uptime triggers."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "prayers_for_rain_realistic_late",
@@ -3483,14 +3484,16 @@
       "market_price_div": 0.0766,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "Overrides total Movement Speed bonus to min(75%, 25% + floor(evasion_rating / 600)%). Requires 30,000 Evasion Rating to hit the 75% cap. 'Other Modifiers to Movement Speed except for Sprinting do not apply' (ignores boots MS, passive MS, Tailwind MS, slows? verify exact PoE2 1.0 order).",
         "downsides": "(-15 to -10)% Fire Resistance; locks out all non-Sprinting MS modifiers (even boots 35% MS).",
         "sockets": null,
         "pob2_xml": "Emit split 2-line MS lock verbatim on <Item>; compute MS override post-evasion in sim.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "queen_of_the_forest_realistic_late",
@@ -3552,14 +3555,16 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "PoE2 1.0.0 rebalance (VH): (80-100)% inc EV/ES, +3 Max Power Charges, 20% chance to gain Power Charge on Hit, 'Lose all Power Charges on reaching maximum Power Charges', 'Shocks you when you reach maximum Power Charges'. 1.0.0 rule: Vaal Cultivation Orb can NO LONGER remove the lose-all-charges mod. Cultivated pool adds 150-300% EV/ES, 2-5% Mana recover on PC consume, PC/sec if haven't lost PC recently, 25-50% reduced Shock effect.",
         "downsides": "Self-Shock on max Power Charges; dumps all Power Charges on hitting cap (anti-synergy with charge-stacking unless consumed/triggered).",
         "sockets": null,
         "pob2_xml": "Emit base/Cultivated mods verbatim; model Power Charge cycle and self-Shock downside in timeline sim."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "redflare_conduit_realistic_late",
@@ -3607,14 +3612,16 @@
       "market_price_div": 0.0766,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "Grants Skill Level 8 Rite of Restoration. 'Cannot use Life Flasks'; 'Non-Unique Life Flasks apply their Effects constantly' at (60-70)% less Life Flask Recovery (i.e., 0.30x-0.40x continuous Life/s), cannot be Instant, cannot apply to others. Also -10% Fire Resistance.",
         "downsides": "-10% Fire Res; disables active Life Flask burst healing and Unique Life Flasks.",
         "sockets": null,
         "pob2_xml": "Emit split 5-line flask rule verbatim; compute constant non-unique Life Flask HP/s * (1 - less_pct/100) in sustain_combat.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "reverie_realistic_late",
@@ -4291,14 +4298,16 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "'Deflect all Hits you take while you have Endurance Charges', '-10% to amount of Damage Prevented by Deflection', 'Lose 1 Endurance Charge when you take Damage from a Deflected Hit'. Effective guaranteed deflection uptime depends on Endurance Charge generation rate.",
         "downsides": "-10% Deflection damage prevented; drains Endurance Charges on every deflected hit.",
         "sockets": null,
         "pob2_xml": "Emit verbatim; model 100% Deflect chance only when Endurance Charge uptime > 0 in sustain_combat.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "the_biting_gale_realistic_late",
@@ -4341,14 +4350,16 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "'Damage over Time bypasses your Energy Shield' + 'While not on Full Life, Sacrifice 10% of maximum Mana per Second to Recover that much Life' (strong mana->life sustain when Mana pool is large, zero benefit if Mana starved).",
         "downsides": "DoT bypasses ES (dangerous on low-life/ES builds); drains 10% max Mana/sec whenever not at Full Life.",
         "sockets": null,
         "pob2_xml": "Emit split 2-line mechanic verbatim; model DoT bypassing ES and 10% max Mana/sec drain/recovery."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "the_black_doubt_realistic_late",
@@ -4509,14 +4520,16 @@
       "market_price_div": 0.0342,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "PoE2 1.0.0 VH adds 3 Covenant skills (Covenant of Beidat [Mana drain, sacrifices Undead Minions, Spell Dmg + Mana/kill], Covenant of Ghorr [Life drain, Bloatflies, DoT + Life/kill], Covenant of K'Tash [ES drain, interrupts ES recharge, Minion Dmg + ES/kill + Soul]); base card shows Level 10 Life Remnants + 10% Spell Damage Leeched as Life + 'Skills Gain 100% of Mana Cost as Extra Life Cost'. Cultivated pool adds (10-25)% Life Cost Efficiency (0.5.0 nerf from 25-50%), (5-10)% inc max Life, (1-3)% Life Regen/s.",
         "downsides": "Skills gain 100% of Mana Cost as Extra Life Cost (doubles total resource cost); Covenant aura drains respective pool.",
         "sockets": null,
         "pob2_xml": "Emit base/1.0.0 skill and Cultivated mods verbatim; model extra Life cost in sustain_combat.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "the_covenant_realistic_late",
@@ -4714,14 +4727,16 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "'100% of Fire Damage from Hits taken as Physical Damage' — converts all incoming Fire hit damage into Physical hit damage (mitigated by Armour instead of Fire Res; enables ignoring Fire Res for hits while making Fire hits vulnerable to large-hit Armour falloff!). Also +300 flat Life and 25% reduced Attribute Requirements.",
         "downsides": "Fire DoT still hits Fire Res; huge Fire hits overwhelm Armour unless Phys DR / extra mitigation stacked.",
         "sockets": null,
         "pob2_xml": "Emit verbatim; apply 100% fire->phys hit conversion in pob_ehp.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "the_rat_cage_realistic_late",
@@ -4922,14 +4937,16 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "Level 6 Stone Ward skill, (400-500)% inc Armour, (15-30)% inc Strength, 10% reduced Dex & Int, 'You have no Life Regeneration', 'Cannot be Light Stunned'. Strong Strength-stacking & Armour chest.",
         "downsides": "'You have no Life Regeneration' (zeroes Life Regen/s); -10% Dex & Int.",
         "sockets": null,
         "pob2_xml": "Emit verbatim; force life_regen_s = 0 and apply pct_str / -10 pct_dex / -10 pct_int."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "titanrot_cataphract_realistic_late",
@@ -5019,14 +5036,16 @@
       "market_price_div": 0.02,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "'25% chance to gain a Power Charge on Critical Hit' — reliable Power Charge generator for high-crit builds (unlocks charge spenders / crit synergies). Also '25% reduced maximum Mana'.",
         "downsides": "25% reduced maximum Mana.",
         "sockets": null,
         "pob2_xml": "Emit verbatim; register as valid Power Charge generator in sim.py."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "volls_protector_realistic_late",
@@ -5070,14 +5089,16 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "Level 8 Dancing Mirages skill, '20% less Damage taken if you have not been Hit Recently', '100% increased Evasion Rating if you have been Hit Recently' (mutual exclusion conditional state: either 0.80x dmg taken OR +100% global inc EV).",
         "downsides": "Cannot have both buffs simultaneously; 20% less dmg taken drops immediately after taking a hit.",
         "sockets": null,
         "pob2_xml": "Emit verbatim; model conditional hit-recently state in EHP check."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "vow_of_naoma_realistic_late",
@@ -5340,14 +5361,16 @@
       "market_price_div": 0.0756,
       "price_sensitivity": "high_roll_dependent",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": "PoE2 1.0.0 rework (VH): moved to Torment Jacket base (Req Lv 65; scraped card still shows Reckoner Jacket Lv 61). Grants (210-270)% inc EV/ES, 'Life Regeneration can Overflow Maximum Life', '(50-0)% less Life Regeneration Rate' (lower is MUCH better!), 'Lose 1% of max Life/s while you have a Soul', '(2-4)% inc Life Regen rate per Soul', 'Soul Eater'. Cultivated pool replaces Soul Eater / EV+ES with Boss Soul Eater ('Eat a Soul when you Hit a Unique Enemy, no more than once every 0.5 seconds'), (15-30)% Presence AoE, +(90-120) ES, (-30 to +30)% reduced Cost Efficiency.",
         "downsides": "1% max Life/s degen while holding a Soul; bad roll on (50-0)% less Life Regen Rate guts recovery; Cultivated variant can lose base Soul Eater.",
         "sockets": null,
         "pob2_xml": "Emit 1.0.0 Torment Jacket base & Req Lv 65; support market variant 'zerphis_serape_cult_boss_soul_eater' for bossing."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "zerphis_serape_realistic_early",
@@ -6399,7 +6422,7 @@
       "market_price_div": 0.0766,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Grants permanent Onslaught (20% increased Skill Speed).",
         "mechanics": [
@@ -6408,7 +6431,8 @@
         "downsides": []
       },
       "fail_closed_reasons": [
-        "Onslaught buff flag not yet parsed/mapped in item_model.py."
+        "Onslaught buff flag not yet parsed/mapped in item_model.py.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -6780,7 +6804,7 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Ramping hit damage vs Rare/Unique enemies: +4% inc dmg per second they've been in Presence (cap +200% at 50s).",
         "mechanics": [
@@ -6791,7 +6815,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Elapsed-Presence ramp state not tracked in combat sim."
+        "Elapsed-Presence ramp state not tracked in combat sim.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -7134,7 +7159,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "generic_ready",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "summary": "All 4 base lines parse cleanly (flat_mana, item_rarity, life_as_extra_es_pct, bypasses ES ignored). Cultivated swaps to 10% MoM, (5-10)% max Life, (6-10)% Mana Recoup.",
         "mechanics": [
@@ -7342,9 +7367,7 @@
           "-10% to Fire Resistance"
         ]
       },
-      "fail_closed_reasons": [
-        "Spell-to-Attack increased damage transfer not wired from item."
-      ],
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "crown_of_eyes_late",
@@ -7384,7 +7407,7 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Gain Tailwind on Critical Hit, no more than once per second.",
         "mechanics": [
@@ -7393,7 +7416,8 @@
         "downsides": []
       },
       "fail_closed_reasons": [
-        "Tailwind stack generation from item not wired in combat sim."
+        "Tailwind stack generation from item not wired in combat sim.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -7532,7 +7556,7 @@
       "market_price_div": 0.0381,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Take (25-100)% of Mana Costs paid for Skills as Physical Damage (self-hit trigger engine / self_life_ledger drain).",
         "mechanics": [
@@ -7544,7 +7568,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Self-damage from Mana Costs not modeled in self_life_ledger."
+        "Self-damage from Mana Costs not modeled in self_life_ledger.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -7656,7 +7681,7 @@
       "market_price_div": 0.0383,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Gain 1% of Cold Damage as Extra Fire Damage per 1% Chill Magnitude on enemy.",
         "mechanics": [
@@ -7667,7 +7692,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Dynamic Chill-magnitude-scaled Cold-as-Extra-Fire conversion not wired."
+        "Dynamic Chill-magnitude-scaled Cold-as-Extra-Fire conversion not wired.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -7711,7 +7737,7 @@
       "market_price_div": 0.1524,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "late",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "4 innate hidden Augment sockets; gains bonuses from socketed augments as though also a Body Armour; Can't use Body Armour; Wield 2H Axes/Maces/Swords in one hand (Giant's Blood-like without 3x attr!).",
         "mechanics": [
@@ -7731,7 +7757,8 @@
         }
       },
       "fail_closed_reasons": [
-        "Body Armour lock & 1H 2H-weapon wielding flag not wired in sim validator."
+        "Body Armour lock & 1H 2H-weapon wielding flag not wired in sim validator.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -8060,7 +8087,7 @@
       "market_price_div": 0.0274,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Attacks cost an additional 6% of max Mana; Attacks gain Added max Lightning Damage equal to (6-9)% of max Mana.",
         "mechanics": [
@@ -8072,7 +8099,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Max-Mana-scaled attack cost & added max Lightning damage not wired."
+        "Max-Mana-scaled attack cost & added max Lightning damage not wired.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -8215,7 +8243,7 @@
       "market_price_div": 0.0342,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Converts (15-30)% of Evasion as extra Armour; forces You are Blind, but reverses Blind effect (turns penalty into bonus Accuracy & Evasion).",
         "mechanics": [
@@ -8228,7 +8256,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Reversed Blind effect not wired in sim."
+        "Reversed Blind effect not wired in sim.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -8625,7 +8654,7 @@
       "market_price_div": 0.2299,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "grants_giants_blood_and_ignore_mh_str",
         "lines": [
@@ -8638,7 +8667,9 @@
           "Giant's Blood triples other attribute requirements on 2H weapons in 1H"
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "treefingers_base",
@@ -8711,7 +8742,7 @@
       "market_price_div": 0.0383,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "granted_skill_and_flammability_double",
         "lines": [
@@ -8724,7 +8755,9 @@
           "(-20—-10)% to Cold Resistance"
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "candlemaker_base",
@@ -8815,8 +8848,7 @@
           "roll_position_cap": 0.55,
           "description": "Aurseize (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ],
-      "fail_closed_reason": "Unmodeled sustain downside: 'Lose 2% of maximum Life on Kill' would overstate clear/sustain if unlocked without modeling on-kill life loss."
+      ]
     },
     "Shackles of the Wretched": {
       "name_en": "Shackles of the Wretched",
@@ -8921,8 +8953,7 @@
           "roll_position_cap": 0.55,
           "description": "Doedre's Tenure (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ],
-      "fail_closed_reason": "Unmodeled major DPS downside: 'Spells have +0.1 seconds to Total Cast Time' directly alters base cast time for every spell."
+      ]
     },
     "Kitoko's Current": {
       "name_en": "Kitoko's Current",
@@ -9360,7 +9391,7 @@
       "market_price_div": 1.0,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "hateforge_rage_and_cultivated_no_loss",
         "lines": [
@@ -9374,7 +9405,9 @@
           "Base item loses all Rage at max Rage; (-10—10) to Maximum Rage roll can hurt."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "hateforge_base",
@@ -10038,7 +10071,7 @@
       "market_price_div": 0.8775,
       "price_sensitivity": "low",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "perpetual_rage_regen_and_no_inherent_loss",
         "lines": [
@@ -10051,7 +10084,9 @@
           "5% of maximum Life lost per second (requires strong recovery/leech/regen)."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "death_articulated_base",
@@ -12616,12 +12651,13 @@
       "market_price_div": 0.0381,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics_summary": "Dodge Roll avoids all Hits (including un-evadable/AoE hits); downside: gain Overencumbrance for 4 seconds on Dodge Roll."
       },
       "fail_closed_reasons": [
-        "Dodge Roll hit-avoidance override and Overencumbrance 4s downside are not modeled in sim.py."
+        "Dodge Roll hit-avoidance override and Overencumbrance 4s downside are not modeled in sim.py.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -13288,9 +13324,11 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": null,
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act1",
@@ -13522,7 +13560,7 @@
       "market_price_div": 0.1132,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "id": "pandemonius_frozen_invert",
         "summary": "Grants Skill: Heart of Ice. Hits treat Frozen enemies' Elemental Resistances as inverted (`-res`), and hits Blind Chilled enemies.",
@@ -13533,7 +13571,9 @@
         ],
         "pob2_xml_note": "Model inverted ele res conditionally on Freeze uptime."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "early",
@@ -13654,7 +13694,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "id": "stone_of_lazhwar_mana_block",
         "summary": "Grants +5% Block chance per 10% of current maximum Mana remaining (up to +50% at full mana), at the cost of losing 10% of maximum Mana whenever you Block.",
@@ -13669,7 +13709,9 @@
         ],
         "pob2_xml_note": "Model mana-gated block chance and mana drain per blocked hit."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act1",
@@ -14478,7 +14520,7 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "id": "fireflower_self_ignite_dmg",
         "summary": "Huge +(1-4) to Level of all Fire Skills scaler; deals 100 Fire Damage to self whenever you Ignite an enemy (mitigated by Fire Resistance).",
@@ -14492,7 +14534,9 @@
         ],
         "pob2_xml_note": "Add fire_gem_lv to GEAR_STAT_KEY_MAP; roll cap Early/Mid=+2, Late=+3, Chase=+3/+4."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "early",
@@ -15029,7 +15073,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "poison_chill_contribution",
         "lines": [
@@ -15042,7 +15086,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act3",
@@ -15084,7 +15130,7 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "extra_life_cost_and_thorns_on_melee_hit",
         "lines": [
@@ -15097,7 +15143,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act4",
@@ -15205,7 +15253,7 @@
       "market_price_div": 0.0115,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "lucky_spell_crit_and_recent_crit_penalty",
         "lines": [
@@ -15220,7 +15268,9 @@
         "existing_handler": false,
         "cultivated_eligible": true
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act1",
@@ -15271,7 +15321,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "bleed_chill_and_shatter",
         "lines": [
@@ -15285,7 +15335,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act3",
@@ -15621,7 +15673,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "fire_bleed_conversion",
         "lines": [
@@ -15635,7 +15687,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act1",
@@ -16182,7 +16236,7 @@
       "market_price_div": 0.0115,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "hexproof_curse_spread_dark_whisper",
         "lines": [
@@ -16194,7 +16248,9 @@
         "downsides": [],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act2",
@@ -16238,7 +16294,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "distance_acc_penalty_and_evade_cap_50",
         "lines": [
@@ -16251,7 +16307,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act2",
@@ -16347,7 +16405,7 @@
       "market_price_div": 0.023,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "disable_other_ring_and_lgoh_mgoh",
         "lines": [
@@ -16361,7 +16419,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act2",
@@ -16402,7 +16462,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "presence_allies_and_enemies_extra_chaos",
         "lines": [
@@ -16415,7 +16475,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act3",
@@ -16479,7 +16541,7 @@
       "market_price_div": 0.0377,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "slot_dependent_spell_proj_fork_chain_and_cultivated",
         "lines": [
@@ -16498,7 +16560,9 @@
         "existing_handler": false,
         "cultivated_eligible": true
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act3",
@@ -17065,7 +17129,7 @@
       "market_price_div": 6.0,
       "price_sensitivity": "medium",
       "min_tier": "late",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "life_degen_and_added_phys_pct_of_max_life",
         "lines": [
@@ -17078,7 +17142,9 @@
         ],
         "existing_handler": false
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -17123,7 +17189,7 @@
       "market_price_div": 0.0115,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Gain (5-30) Rage when any Life Flask effect ends if you have at least 200 Strength (1.0.0 rework).",
@@ -17135,7 +17201,9 @@
         "sim_notes": "Gate Rage-on-flask-end on resolved str >= 200 and active Life Flask cadence; Glory/s requires Life Flask used Recently (4s window).",
         "pob2_xml_note": "Standard unique Belt XML with 1.0.0 lines (req_lv 40, +30-45% Cold Res, Rage & Glory mods)."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "meginords_girdle_std",
@@ -17185,7 +17253,7 @@
       "market_price_div": 0.0058,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "50% of Damage taken Recouped as Mana (needs recoup_mana_pct mapped in GEAR_STAT_KEY_MAP).",
@@ -17195,7 +17263,9 @@
         "sim_notes": "Do NOT count Mana Recoup in self_drain_ok (requires enemy hits). Credit Arcane Surge uptime only when Mana Flask charges sustain it.",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "midnight_braid_std",
@@ -17240,7 +17310,7 @@
       "market_price_div": 0.0112,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Grants Skill: Level 1 Geyser (implicit).",
@@ -17254,7 +17324,9 @@
         "sim_notes": "Model triggered Geyser cadence from flask charge generation & recovery rate penalties.",
         "pob2_xml_note": "Include granted Level 1 Geyser skill in PoB2 XML if used."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "keelhaul_std",
@@ -17444,7 +17516,7 @@
       "market_price_div": 676.1,
       "price_sensitivity": "high_roll_dependent",
       "min_tier": "chase",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Life Recovery from Flasks can Overflow Maximum Life (currently parsed to life_flask_overflow, IGNORED in GEAR_STAT_KEY_MAP).",
@@ -17456,7 +17528,9 @@
         "sim_notes": "Mandatory downside wiring: add 5% max Life/s drain into self_life_ledger so self_drain_ok fails closed if regen/leech cannot cover it without a Life Flask.",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "gnashing_sash_chase",
@@ -17569,7 +17643,7 @@
       "market_price_div": 0.0167,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Defend with 200% of Armour (doubles effective Armour in hit mitigation formula).",
@@ -17581,7 +17655,9 @@
         "sim_notes": "Apply armour*2.0 inside EHP/physical hit calculation and hard-clamp final PDR <= 0.50.",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "goregirdle_std",
@@ -17626,7 +17702,7 @@
       "market_price_div": 0.1132,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Gain 10% of Physical Damage as Extra Fire Damage (note: regex missing for non-'from Hits' wording).",
@@ -17639,7 +17715,9 @@
         "sim_notes": "Must apply enemy phys-as-extra-fire multiplier in incoming hit EHP calculations whenever Molten Tenet is equipped.",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "molten_tenet_std",
@@ -17860,7 +17938,7 @@
       "market_price_div": 0.151,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "1.0.0 rework: Grants 5% increased Movement Speed, You are Cursed with Despair, and You count as on Low Life (previously only while <=75% Life).",
@@ -17873,7 +17951,9 @@
         "sim_notes": "Set counts_as_low_life=True and apply Despair self-curse Chaos Res penalty on base version (note: Cultivated variants can remove Despair and negative Strength, though they also drop 'You count as on Low Life'!).",
         "pob2_xml_note": "Must emit 1.0.0 wording ('You count as on Low Life' unconditionally, 'You are Cursed with Despair')."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "cowards_legacy_base",
@@ -17925,7 +18005,7 @@
       "market_price_div": 0.0115,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Grants Skill: Level 11 Cast on Charm Use (implicit).",
@@ -17938,7 +18018,9 @@
         "sim_notes": "Model Cast on Charm Use trigger budget from charm charges gained & slot count.",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "bijouborne_std",
@@ -18488,7 +18570,7 @@
       "market_price_div": 0.0755,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Life Recovery from Flasks also applies to Energy Shield."
@@ -18499,7 +18581,9 @@
         "sim_notes": "Route Life Flask recovery amount to Energy Shield pool alongside Life (still excluded from self_drain_ok zero-flask check).",
         "pob2_xml_note": "Standard unique Belt XML."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "shavronnes_satchel_std",
@@ -18601,14 +18685,16 @@
       "market_price_div": 0.0762,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Enemies Chilled by your Hits increase damage taken by Chill Magnitude (multiplicative enemy dmg taken increased by chill effect %; e.g., up to 30% base Chill magnitude -> 1.30x hit/DoT taken).",
         "downsides": "None.",
         "pob2_xml": "Add custom/unique mod `Enemy Chilled by your Hits take increased Damage equal to Chill Magnitude`.",
         "version_note": "No 1.0.0 rework in dump."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -18927,13 +19013,15 @@
       "market_price_div": 0.8814,
       "price_sensitivity": "medium",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Attack Projectiles Return if they Pierced >= (2-4) times; Projectiles deal (42-64)% increased Hit Damage and (42-64)% increased Crit Chance per Pierce. Cultivated version replaces all 6 explicits with Projectile Speed, Evasion while Sprinting, and +1 Pierce.",
         "downsides": "Original Pierce scaling needs explicit pierce count input; Cultivated drops Life/AS/Deflection/Return/per-pierce scaling.",
         "pob2_xml": "Penetrating Quiver + custom pierce count mod."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19031,13 +19119,15 @@
       "market_price_div": 0.02,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Grants Level 14 Archmage and Level 14 Mana Tempest; benefits granted by BOTH apply to Attacks; Mana Leech recovers based on Lightning Damage as well as Physical Damage.",
         "downsides": "Spirit reservation for Archmage; Mana drain from Mana Tempest.",
         "pob2_xml": "Volant Quiver + custom Archmage/Mana Tempest-for-Attacks flag."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19080,13 +19170,15 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Chaos Damage from Hits also contributes to Freeze Buildup and Electrocute Buildup.",
         "downsides": "(15—10)% reduced Attack Speed (inverted roll: 10% reduced is best).",
         "pob2_xml": "Visceral Quiver + negative AS + extra Chaos from Phys for Attacks."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19225,13 +19317,15 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "You take (25—40)% of damage from Blocked Hits (inverted roll: 25% is best; in PoE2 base blocked hit takes 0% damage so this is a downside!); Enemies are Culled on Block.",
         "downsides": "Takes 25-40% of damage through blocked hits (Glancing-like partial damage taken).",
         "pob2_xml": "Braced Tower Shield + block mitigation override."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19423,13 +19517,15 @@
       "market_price_div": 0.1904,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Grants Level 14 Cast on Block; Chance to Block Damage is Lucky (`p_eff = 1 - (1-p)^2`); You take (0—20)% of damage from Blocked Hits (inverted roll: 0% is best).",
         "downsides": "Takes 0-20% damage through blocked hits; triggers require Cast on Block socketed skill.",
         "pob2_xml": "Crucible Tower Shield + Lucky Block + block damage taken."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19473,14 +19569,16 @@
       "market_price_div": 1.3,
       "price_sensitivity": "medium",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Gain 1% of damage as Fire damage per 1% Chance to Block (`chernobog_extra_fire_per_block` already listed in `_MAX_MERGE_KEYS` in core/item_model.py:2037! Scales linearly with effective Attack Block chance, e.g. 50% Block = 50% extra Fire).",
         "downsides": "None (also 26% base Block, -3% MS base penalty, 86 Str req).",
         "pob2_xml": "Blacksteel Tower Shield + `Gain 1% of Damage as Extra Fire Damage per 1% Chance to Block`.",
         "version_note": "Verified in local data/poe2db_1.0/Chernobogs_Pillar.txt (0.5.5 fix for Legacy stacking)."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19526,13 +19624,15 @@
       "market_price_div": 0.1524,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Grants Level 16 Soaring Midnight; +150 Str req (249 Str total); huge 350-450% local Armour; (10-20)% Fire taken as Cold and (10-20)% Lightning taken as Cold (great with max Cold res / Aegis-style scaling).",
         "downsides": "249 Strength requirement; -3% base MS.",
         "pob2_xml": "Glacial Fortress + Fire/Light taken as Cold + +150 Str req."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19717,13 +19817,15 @@
       "market_price_div": 0.0068,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Critical Hits with Spells apply (1—3) Stacks of Critical Weakness (each stack grants +0.5% base Crit Chance vs target up to 20 stacks / +10% base crit).",
         "downsides": "Low base ES (Antler Focus).",
         "pob2_xml": "Antler Focus + `more Spell Damage` + Critical Weakness stacks."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19825,14 +19927,16 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "Low Life/Low Mana inversion: count as on Low Life while <=35% Mana, and on Low Mana while <=35% Life. Cultivated replaces ALL 4 explicits with +(60-100) ES and (5-10)% Damage Taken Recouped as Life, Mana, and ES.",
         "downsides": "Only 26 base ES uncultivated.",
         "pob2_xml": "Tonal Focus + Low Life/Mana threshold cross-link.",
         "version_note": "1.0.0 note is 3D model bugfix only."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -19936,13 +20040,15 @@
       "market_price_div": 0.0067,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "100% chance to Poison on Hit with Spell Damage; +25% chance to be Poisoned; 20% Elemental Hit Damage taken as Chaos. Cultivated replaces ES%/Recharge/Ele-as-Chaos/self-poison with +(16-26)% Chaos Res, (1.5-3)% Life Regen, and (30-40)% Poison Mag while Poisoned.",
         "downsides": "+25% chance to be Poisoned (original only).",
         "pob2_xml": "Voodoo Focus + Ele taken as Chaos + Spell Poison."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -20005,14 +20111,16 @@
       "market_price_div": 0.0383,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanic": "1.0.0 REBALANCE (from version_history_1_0 — cached card is stale!): Non-Channelling Spells cost an additional 7% of maximum Life (was 6%); Non-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 max Life (was 3%); Non-Channelling Skills deal 7% increased Spell Damage per 100 max Life (was 6%). Combined into single mod `rathpith surge [3]`. Cultivated pool updated in 1.0.0: removed Mana-scaling mods; added `Lose 4% of max Life/s + DoT/Decay per 100 max Life` and `Lose 4% of max Life/s + Minion Crit/Dmg per 100 max Life`.",
         "downsides": "Additional 7% max Life cost per cast (or 4% max Life/s degen on new Cultivated variants).",
         "pob2_xml": "Sacred Focus + 1.0.0 Rathpith Surge formulas (1% crit / 7% dmg / 7% life cost per 100 max Life).",
         "version_note": "CRITICAL 1.0.0 rebalance! Cached explicit_lines in all_uniques_1.0.json are STALE (show 6%/3%/6%). Always use VH 1.0.0 (7%/1%/7%)."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -20527,8 +20635,7 @@
           "description": "Continuous rolls capped at <=0.80 normalized position per core/roll_policy.py. High-roll + Vaal Orb corrupted enchantment (+3% max Block / 15-25% local def / +1 socket).",
           "cultivated_eligible": false
         }
-      ],
-      "fail_closed_reason": "Unmodeled sustain downsides: 'Lose 1% of maximum Life on Kill' and 'Lose 1% of maximum Mana on Kill' would overstate clear/sustain if unlocked without modeling on-kill losses. (Also note 'Targes' missing from ARMOUR_CLASSES.)"
+      ]
     },
     "Feathered Fortress": {
       "name_en": "Feathered Fortress",
@@ -21070,7 +21177,7 @@
       "market_price_div": 1.73,
       "price_sensitivity": "low",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Cold-only dagger (No Physical Damage) that Impales Frozen enemies 5 times using Cold damage as Physical for Impale Magnitude; Opening Blows guarantee Freeze once per enemy (1.0.1 nerf), with 40-50% less Freeze Duration on enemies.",
         "mods": [
@@ -21084,7 +21191,8 @@
       },
       "fail_closed_reasons": [
         "Opening-blow once-per-enemy Freeze (1.0.1) and Cold-as-Physical Impale magnitude are unmodeled in unified/sim.py.",
-        "glob.no_phys_dmg is currently ignored in GEAR_STAT_KEY_MAP."
+        "glob.no_phys_dmg is currently ignored in GEAR_STAT_KEY_MAP.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -21361,7 +21469,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Classic Act 1 Shortsword: Low Life lingering buffer (20s) + 100% increased Damage while on Low Life.",
         "mods": [
@@ -21373,7 +21481,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Low Life 20s lingering state and conditional 100% increased Damage while on Low Life are unmodeled in sim.py."
+        "Low Life 20s lingering state and conditional 100% increased Damage while on Low Life are unmodeled in sim.py.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -21802,7 +21911,7 @@
       "market_price_div": 0.0385,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Self-damage Arced Blade (req 27): permanently Blood-Soaked; consuming Blood-Soaked adds 3-6 Phys per 10 Blood Loss; Attacking deals 8% max Life as self-Phys damage causing Blood Loss.",
         "cleaned_explicit_lines": [
@@ -21820,7 +21929,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Blood-Soaked state, Blood Loss scaling, and 8% max Life self-damage per attack are unmodeled in sim.py."
+        "Blood-Soaked state, Blood Loss scaling, and 8% max Life self-damage per attack are unmodeled in sim.py.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -22051,7 +22161,7 @@
       "market_price_div": 11.0,
       "price_sensitivity": "high_roll_dependent",
       "min_tier": "late",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "11.0 div Covetous Blade (previously Rod of Enervation, req 65). Grants Lv15 Feasting Blade, 250-350% local Phys, +2-3 Melee gem lv, 15-20% Phys Life Leech, +20-30 Str/Dex, Bleed deals dmg 100% faster, 25% inc AS while Leeching, and Overleech.",
         "mods": [
@@ -22063,7 +22173,8 @@
       },
       "fail_closed_reasons": [
         "Feasting Blade (Lv15), conditional 25% inc AS while Leeching, Bleed 100% faster, and Overleech are unmodeled in sim.py.",
-        "High roll sensitivity (250-350% Phys + discrete 2-3 Melee Skill Levels)."
+        "High roll sensitivity (250-350% Phys + discrete 2-3 Melee Skill Levels).",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -22187,7 +22298,7 @@
       "market_price_div": 0.077,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Act 1 Hardwood Spear (req 1): Deal no Elemental Damage, Always Poison on Hit, Poison inflicted with this weapon is Necrotic.",
         "mods": [
@@ -22197,7 +22308,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Necrotic Poison override, guaranteed Poison on Hit, and Deal no Elemental Damage downside are unmodeled."
+        "Necrotic Poison override, guaranteed Poison on Hit, and Deal no Elemental Damage downside are unmodeled.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -22240,7 +22352,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "summary": "Act 1 Ironhead Spear (req 5): 150-200% local Phys, 15-10% reduced AS (downside), +15-30 Str, Strikes deal Splash, Knockback on Hit, Cannot use Projectile Attacks (downside).",
         "mods": [
@@ -22251,7 +22363,8 @@
         ]
       },
       "fail_closed_reasons": [
-        "Local reduced Attack Speed unparsed; Splash, Knockback, and Projectile Attack lockout unmodeled."
+        "Local reduced Attack Speed unparsed; Splash, Knockback, and Projectile Attack lockout unmodeled.",
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
       ],
       "tier_variants": [
         {
@@ -23368,7 +23481,7 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Gain 1 Reckoning when Hit by an Enemy.",
@@ -23377,7 +23490,9 @@
         ],
         "cleaned_lines_note": "Game/datamine typo: 'consume an Endurance Charges' -> singular 'Endurance Charge'."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act5",
@@ -24674,14 +24789,16 @@
       "market_price_div": 0.0065,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "All Attacks count as Empowered Attacks (always triggers empowered attack scaling/supports).",
           "Downside: Cannot use Warcries (disables Warcry skills)."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "act2",
@@ -25624,7 +25741,7 @@
       "market_price_div": 0.0385,
       "price_sensitivity": "medium",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "mechanics": [
           "Grants Skill: Level 17 Requiem.",
@@ -25632,7 +25749,9 @@
           "Sacrifice 300 Life to not consume the last bolt when firing (feeds self_life_ledger! Infinite final-bolt loop if Life sustain covers 300 Life/shot)."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "early",
@@ -26354,9 +26473,7 @@
         "mechanic": "frozen_enemies_take_100pct_inc_dmg",
         "details": "Enemies Frozen by you take 100% increased Damage (additive damage-taken multiplier when freeze_uptime > 0)."
       },
-      "fail_closed_reasons": [
-        "Enemies Frozen by you take 100% increased Damage"
-      ],
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "late",
@@ -28570,7 +28687,7 @@
       "market_price_div": 0.0115,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "effect_keys": [
           "flask_no_remove_at_full_life",
@@ -28584,7 +28701,9 @@
         ],
         "notes": "Requires active-flask uptime model in unified/sim.py; currently sim.py only models base recovery rate."
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "base_low_roll",
@@ -28783,7 +28902,7 @@
       "market_price_div": 0.7548,
       "price_sensitivity": "low",
       "min_tier": "mid",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "effect_keys": [
           "flask_no_remove_at_full_mana",
@@ -28795,7 +28914,9 @@
           "25% of current Mana dealt as Chaos Damage to you when effect ends (lethal risk without Chaos Res or Chaos Inoculation)."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "base",
@@ -29137,7 +29258,7 @@
       "market_price_div": null,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "effect_keys": [
           "charm_consecrated_ground_on_use",
@@ -29148,7 +29269,9 @@
           "Internal datamine lines ('charm create consecrated ground when used duration ms [4000]', 'radius [14]') leaked into scraped explicit_lines and must be stripped."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "base",
@@ -29226,7 +29349,7 @@
       "market_price_div": null,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "bespoke_mechanic",
+      "classification": "fail_closed_unmodeled",
       "bespoke_spec": {
         "effect_keys": [
           "charm_ignited_ground_life_pct",
@@ -29237,7 +29360,9 @@
           "Reactive trigger (Ignite); ground-effect Ignite DPS unmodeled in unified/sim.py."
         ]
       },
-      "fail_closed_reasons": [],
+      "fail_closed_reasons": [
+        "Wave 18 fail-closed audit: unmodeled downside, slot-disabling mechanic, or stub conditional_state_override."
+      ],
       "tier_variants": [
         {
           "variant_id": "base",

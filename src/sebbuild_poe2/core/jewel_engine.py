@@ -22,6 +22,7 @@ Single shared core engine for all SebBuildPOE2 optimizers covering:
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -3940,6 +3941,43 @@ def _read_special_mods_payload(path: Path) -> Mapping[str, Any] | None:
     return data if isinstance(data, Mapping) else None
 
 
+def _is_radius_jewel_entry(entry: Mapping[str, Any]) -> bool:
+    if entry.get("is_radius_jewel") is True:
+        return True
+    for key in ("weight_key", "weight_keys", "weightKey"):
+        raw = entry.get(key)
+        if (
+            isinstance(raw, Sequence)
+            and not isinstance(raw, (str, bytes))
+            and any("radius_jewel" in str(item).lower() for item in raw)
+        ):
+            return True
+    raw_weights = entry.get("weights")
+    return isinstance(raw_weights, Mapping) and any("radius_jewel" in str(k).lower() for k in raw_weights)
+
+
+def _is_unspawnable_jewel_entry(entry: Mapping[str, Any]) -> bool:
+    if entry.get("spawnable") is False:
+        return True
+    if "weight_val" in entry:
+        wv = entry.get("weight_val")
+        if not isinstance(wv, Sequence) or isinstance(wv, (str, bytes)):
+            return True
+        return not any(isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 for w in wv)
+    if "weights" in entry:
+        rw = entry.get("weights")
+        if not isinstance(rw, Mapping):
+            return True
+        return not any(isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 for w in rw.values())
+    return False
+
+
+def _evict_path_cache(cache: dict[tuple[Path, int, int], Any], resolved_path: Path) -> None:
+    stale = [k for k in cache if k[0] == resolved_path]
+    for k in stale:
+        cache.pop(k, None)
+
+
 def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: str = "") -> str:
     """Map an untyped `ModVeiled.lua` jewel entry to its canonical pool bucket."""
     tokens: list[str] = []
@@ -3952,7 +3990,7 @@ def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: st
             tokens.append(val.lower())
 
     weight_keys: list[str] = []
-    for key in ("weight_keys", "weightKey"):
+    for key in ("weight_keys", "weightKey", "weight_key"):
         raw = entry.get(key)
         if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
             weight_keys.extend(str(item).lower() for item in raw if item)
@@ -3966,8 +4004,12 @@ def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: st
         return "historic_abyss_jewel"
     if "heart_unique_jewel" in joined or "uniqueheart" in joined:
         return "heart_unique_jewel"
-    if "watcher_abyss" in joined or "watcherabyss" in joined:
+    if "watcher_abyss" in joined or "watcherabyss" in joined or "uniquewatcherveiled" in joined:
         return "watcher_abyss"
+    if "normal_abyss_jewel" in joined or "normalabyssjewel" in joined:
+        return "normal_abyss_jewel"
+    if "radius_abyss_jewel" in joined or "radiusabyssjewel" in joined:
+        return "radius_abyss_jewel"
     if "kulemak_abyss_special_prefix" in joined or "kulemak_abyss" in joined or "kulemakabyss" in joined:
         return "kulemak_abyss_special_prefix"
 
@@ -3979,90 +4021,118 @@ def _classify_desecrated_jewel_pool(entry: Mapping[str, Any], fallback_group: st
     return "other_desecrated_jewel"
 
 
-def load_normal_jewel_mod_pool(special_mods_path: Path | None = None) -> tuple[dict[str, Any], ...]:
+def load_normal_jewel_mod_pool(
+    special_mods_path: Path | None = None,
+    *,
+    include_radius: bool = False,
+    include_unspawnable: bool = False,
+) -> tuple[dict[str, Any], ...]:
     """
     Load the PoE2 1.0 `ModJewel.lua` Prefix/Suffix entries (`jewel_mods`) from
     `data/poe2db_1.0/special_mods_1.0.json` (or `special_mods_path`).
 
+    By default filters out radius-jewel mods and unspawnable all-zero-weight mods.
+    Pass `include_radius=True` and/or `include_unspawnable=True` for diagnostic inspection.
     Gracefully returns `()` if the file is missing, unreadable, or lacks `jewel_mods`.
-    Cached by `(resolved_path, mtime_ns, size)` without inflating `PassiveTreeGeometry`.
+    Returns defensive deep copies so caller mutations cannot poison the module cache.
     """
     cache_key = _stat_special_mods_file(special_mods_path)
     if cache_key is None:
         return ()
     cached = _NORMAL_JEWEL_MOD_POOL_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
+    if cached is None:
+        payload = _read_special_mods_payload(cache_key[0])
+        if payload is None:
+            return ()
 
-    payload = _read_special_mods_payload(cache_key[0])
-    if payload is None:
-        return ()
+        raw = payload.get("jewel_mods")
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            entries = tuple(copy.deepcopy(dict(item)) for item in raw if isinstance(item, Mapping))
+        elif isinstance(raw, Mapping):
+            entries = tuple(
+                copy.deepcopy({"id": str(mod_id), **dict(item)} if "id" not in item else dict(item))
+                for mod_id, item in raw.items()
+                if isinstance(item, Mapping)
+            )
+        else:
+            return ()
 
-    raw = payload.get("jewel_mods")
-    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-        entries = tuple(dict(item) for item in raw if isinstance(item, Mapping))
-    elif isinstance(raw, Mapping):
-        entries = tuple(
-            {"id": str(mod_id), **dict(item)} if "id" not in item else dict(item)
-            for mod_id, item in raw.items()
-            if isinstance(item, Mapping)
-        )
-    else:
-        return ()
+        _evict_path_cache(_NORMAL_JEWEL_MOD_POOL_CACHE, cache_key[0])
+        _NORMAL_JEWEL_MOD_POOL_CACHE[cache_key] = entries
+        cached = entries
 
-    _NORMAL_JEWEL_MOD_POOL_CACHE[cache_key] = entries
-    return entries
+    filtered = [
+        item
+        for item in cached
+        if (include_radius or not _is_radius_jewel_entry(item))
+        and (include_unspawnable or not _is_unspawnable_jewel_entry(item))
+    ]
+    return tuple(copy.deepcopy(item) for item in filtered)
 
 
 def load_abyss_desecrated_jewel_pools(
     special_mods_path: Path | None = None,
+    *,
+    include_unspawnable: bool = False,
 ) -> dict[str, tuple[dict[str, Any], ...]]:
     """
     Load the untyped `ModVeiled.lua` jewel entries (`desecrated_jewel_mods`) from
     `data/poe2db_1.0/special_mods_1.0.json`, grouped into canonical pools such as:
-    `historic_abyss_jewel`, `heart_unique_jewel`, `watcher_abyss`, and
-    `kulemak_abyss_special_prefix`.
+    `historic_abyss_jewel`, `heart_unique_jewel`, `watcher_abyss`,
+    `normal_abyss_jewel`, `radius_abyss_jewel`, and `kulemak_abyss_special_prefix`.
 
-    Gracefully returns `{}` if the file is missing, unreadable, or lacks `desecrated_jewel_mods`.
+    By default filters out unspawnable all-zero-weight mods (`include_unspawnable=True`
+    keeps them). Gracefully returns `{}` if the file is missing, unreadable, or lacks
+    `desecrated_jewel_mods`. Returns defensive deep copies so caller mutations cannot
+    poison the module cache.
     """
     cache_key = _stat_special_mods_file(special_mods_path)
     if cache_key is None:
         return {}
     cached = _ABYSS_DESECRATED_JEWEL_POOL_CACHE.get(cache_key)
-    if cached is not None:
-        return dict(cached)
+    if cached is None:
+        payload = _read_special_mods_payload(cache_key[0])
+        if payload is None:
+            return {}
 
-    payload = _read_special_mods_payload(cache_key[0])
-    if payload is None:
-        return {}
+        raw = payload.get("desecrated_jewel_mods")
+        grouped: dict[str, list[dict[str, Any]]] = {}
 
-    raw = payload.get("desecrated_jewel_mods")
-    grouped: dict[str, list[dict[str, Any]]] = {}
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+            for item in raw:
+                if not isinstance(item, Mapping):
+                    continue
+                pool_name = _classify_desecrated_jewel_pool(item)
+                grouped.setdefault(pool_name, []).append(copy.deepcopy(dict(item)))
+        elif isinstance(raw, Mapping):
+            for k, v in raw.items():
+                if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
+                    for item in v:
+                        if not isinstance(item, Mapping):
+                            continue
+                        pool_name = _classify_desecrated_jewel_pool(item, fallback_group=str(k))
+                        grouped.setdefault(pool_name, []).append(copy.deepcopy(dict(item)))
+                elif isinstance(v, Mapping):
+                    entry = {"id": str(k), **dict(v)} if "id" not in v else dict(v)
+                    pool_name = _classify_desecrated_jewel_pool(entry)
+                    grouped.setdefault(pool_name, []).append(copy.deepcopy(entry))
+        else:
+            return {}
 
-    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-        for item in raw:
-            if not isinstance(item, Mapping):
-                continue
-            pool_name = _classify_desecrated_jewel_pool(item)
-            grouped.setdefault(pool_name, []).append(dict(item))
-    elif isinstance(raw, Mapping):
-        for k, v in raw.items():
-            if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
-                for item in v:
-                    if not isinstance(item, Mapping):
-                        continue
-                    pool_name = _classify_desecrated_jewel_pool(item, fallback_group=str(k))
-                    grouped.setdefault(pool_name, []).append(dict(item))
-            elif isinstance(v, Mapping):
-                entry = {"id": str(k), **dict(v)} if "id" not in v else dict(v)
-                pool_name = _classify_desecrated_jewel_pool(entry)
-                grouped.setdefault(pool_name, []).append(entry)
-    else:
-        return {}
+        frozen = {pool_name: tuple(items) for pool_name, items in grouped.items()}
+        _evict_path_cache(_ABYSS_DESECRATED_JEWEL_POOL_CACHE, cache_key[0])
+        _ABYSS_DESECRATED_JEWEL_POOL_CACHE[cache_key] = frozen
+        cached = frozen
 
-    frozen = {pool_name: tuple(items) for pool_name, items in grouped.items()}
-    _ABYSS_DESECRATED_JEWEL_POOL_CACHE[cache_key] = frozen
-    return dict(frozen)
+    out: dict[str, tuple[dict[str, Any], ...]] = {}
+    for pool_name, items in cached.items():
+        if include_unspawnable:
+            kept = tuple(copy.deepcopy(item) for item in items)
+        else:
+            kept = tuple(copy.deepcopy(item) for item in items if not _is_unspawnable_jewel_entry(item))
+        if kept:
+            out[pool_name] = kept
+    return out
 
 
 def jewel_affix_limits(
@@ -4075,7 +4145,7 @@ def jewel_affix_limits(
     """
     Return `(max_prefixes, max_suffixes, max_total)` for a PoE2 1.0 jewel
     (per PoB2 `Classes/Item.lua:1833-1855`):
-    - Normal rarity jewel: `(0, 0, 0)`
+    - Normal or Unique rarity jewel: `(0, 0, 0)`
     - Magic jewel: `(1, 1, 2)`
     - Standard Rare jewel (including non-corrupted Abyss jewel): `(2, 2, 4)`
     - Corrupted Abyss Rare jewel: `(3, 3, 6)`
@@ -4083,10 +4153,12 @@ def jewel_affix_limits(
     rarity_norm = rarity.strip().lower()
     abyss_flag = is_abyss or ("abyss" in base_type.lower())
 
-    if rarity_norm == "normal":
+    if rarity_norm in ("normal", "unique"):
         return (0, 0, 0)
     if rarity_norm == "magic":
         return (1, 1, 2)
+    if rarity_norm != "rare":
+        raise ValueError(f"Unknown jewel rarity {rarity!r}; expected one of 'Normal', 'Magic', 'Rare', 'Unique'")
     if abyss_flag and is_corrupted:
         return (3, 3, 6)
     return (2, 2, 4)

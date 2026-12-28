@@ -255,6 +255,8 @@ class _ForkBatch:
         self.min_batch = max(1, int(min_batch))
         self.pool: Any = None
         self._pool_attempted = False
+        self._prev_fork_fn: Callable[..., Any] | None = None
+        self._owns_fork_fn = False
 
     def map(
         self,
@@ -273,7 +275,17 @@ class _ForkBatch:
         if len(items) >= mb:
             if not self._pool_attempted:
                 self._pool_attempted = True
-                self.pool = _open_fork_pool(self.eval_fn, self.max_workers)
+                if self.max_workers > 1 and sys.platform == "linux" and not multiprocessing.current_process().daemon:
+                    global _FORK_EVAL_FN
+                    self._prev_fork_fn = _FORK_EVAL_FN
+                    self._owns_fork_fn = True
+                    self.pool = _open_fork_pool(self.eval_fn, self.max_workers)
+                    if self.pool is None:
+                        _FORK_EVAL_FN = self._prev_fork_fn
+                        self._prev_fork_fn = None
+                        self._owns_fork_fn = False
+                else:
+                    self.pool = None
             if self.pool is not None:
                 fn = _fork_worker_eval_score_only if score_only else _fork_worker_eval
                 chunksize = max(1, math.ceil(len(items) / max(1, self.max_workers * 2)))
@@ -288,6 +300,11 @@ class _ForkBatch:
             self.pool.close()
             self.pool.join()
             self.pool = None
+        if self._owns_fork_fn:
+            global _FORK_EVAL_FN
+            _FORK_EVAL_FN = self._prev_fork_fn
+            self._prev_fork_fn = None
+            self._owns_fork_fn = False
         self._pool_attempted = False
 
     def __enter__(self) -> Self:
@@ -553,7 +570,7 @@ def deserialize_literal_item(data: Mapping[str, Any]) -> im.LiteralItem:
         {str(k): float(v) for k, v in ie.items()} if isinstance(ie, Mapping) else None,
         str(data.get("notes", "")),
         corrupted=bool(data.get("corrupted", False)),
-        corrupted_implicit_lines=tuple(str(x) for x in data.get("corrupted_implicit_lines", ())),
+        corrupted_implicit_lines=tuple(str(x) for x in (data.get("corrupted_implicit_lines") or ())),
         is_corrupted=bool(data.get("is_corrupted", False)),
         is_sanctified=bool(data.get("is_sanctified", False)),
     )
@@ -1442,6 +1459,10 @@ def _item_content_key(it: im.LiteralItem) -> tuple[Any, ...]:
         it.quality,
         it.anoint_node,
         it.anoint_name,
+        bool(getattr(it, "corrupted", False)),
+        bool(getattr(it, "is_corrupted", False)),
+        bool(getattr(it, "is_sanctified", False)),
+        tuple(getattr(it, "corrupted_implicit_lines", ()) or ()),
         tuple(it.augments),
         tuple(
             (
@@ -1451,6 +1472,8 @@ def _item_content_key(it: im.LiteralItem) -> tuple[Any, ...]:
                 a.gen,
                 tuple(round(float(v), 5) for v in a.values),
                 tuple(a.families),
+                bool(getattr(a, "is_desecrated", False)),
+                bool(getattr(a, "is_essence", False)),
             )
             for a in it.affixes
         ),
@@ -4321,21 +4344,30 @@ def _free_search_score(
 def _whole_build_cost_within_budget(
     state: sim.BuildState,
     stage: StageSpec | None = None,
-) -> tuple[bool, float, econ.BuildCostBreakdown]:
+) -> tuple[bool, float, econ.BuildCostBreakdown | None]:
     """Return ``(ok, total_div, breakdown)`` for the complete build state against tier/stage caps."""
     eff_stage = state.stage if stage is None else stage
+    if str(getattr(eff_stage, "tier", "") or "") == "chase" and getattr(eff_stage, "budget_cap_div", None) is None:
+        return True, 0.0, None
     bd = econ.estimate_build_total_cost_div(state, eff_stage)
     cap = bd.budget_cap_div if bd.budget_cap_div is not None else getattr(eff_stage, "budget_cap_div", None)
     ok = (not bd.violations) and (cap is None or float(bd.total_div) <= float(cap) + 1e-6)
     return ok, float(bd.total_div), bd
 
 
-def _lineage_price_within_budget(name: str, stage: StageSpec) -> bool:
+def _lineage_price_within_budget(
+    name: str,
+    stage: StageSpec,
+    *,
+    remaining_budget_div: float | None = None,
+) -> bool:
     """Fast pre-check: skip unaffordable Lineage supports up front when standalone price > stage budget cap."""
     cap = getattr(stage, "budget_cap_div", None)
     tier = str(getattr(stage, "tier", "") or "")
     if cap is None:
         cap = rp.TIER_TOTAL_BUILD_DIV_CAP.get(tier)
+    if remaining_budget_div is not None:
+        cap = float(remaining_budget_div) if cap is None else min(float(cap), float(remaining_budget_div))
     if cap is None:
         return True
     try:
@@ -4343,7 +4375,7 @@ def _lineage_price_within_budget(name: str, stage: StageSpec) -> bool:
         cost = float(econ.estimate_lineage_supports_cost_div((probe,), tier or "mid"))
         return cost <= float(cap) + 1e-6
     except (KeyError, ValueError, TypeError, AttributeError):
-        return True
+        return False
 
 
 _COUPLED_2SLOT_PAIRS: tuple[tuple[str, str], ...] = (
@@ -4423,13 +4455,17 @@ def _repair_whole_build_budget(
 ) -> tuple[sim.BuildState, sim.SimResult]:
     """Deterministically repair an over-budget build state down to ``total_div <= budget_cap_div``."""
     ok, _total_div, bd = _whole_build_cost_within_budget(state)
-    if ok or (state.stage.budget_cap_div is None and not bd.violations):
+    if ok or (state.stage.budget_cap_div is None and (bd is None or not bd.violations)):
         return state, res
 
     stage = state.stage
     tier = str(getattr(stage, "tier", "mid") or "mid")
-    cap = bd.budget_cap_div if bd.budget_cap_div is not None else getattr(stage, "budget_cap_div", None)
-    per_slot_cap = bd.per_slot_cap_div
+    cap = (
+        bd.budget_cap_div
+        if (bd is not None and bd.budget_cap_div is not None)
+        else getattr(stage, "budget_cap_div", None)
+    )
+    per_slot_cap = None if bd is None else bd.per_slot_cap_div
     cur_st, cur_res = state, res
     sup_cat = cat._support_catalog()
     gs_u = _load_gear_synth()
@@ -4455,6 +4491,28 @@ def _repair_whole_build_budget(
                         used.add(entry_u.limit_group)
         return used
 
+    def _item_socket_restr(it: im.LiteralItem) -> tuple[bool, bool]:
+        if gs_u is not None and callable(getattr(gs_u, "_item_socket_restrictions", None)):
+            try:
+                r_sr = gs_u._item_socket_restrictions(it)
+                return (bool(r_sr[0]), bool(r_sr[1]))
+            except (KeyError, ValueError, TypeError, AttributeError):
+                pass
+        only_sc = bool(it.computed_global.get("only_soul_cores", 0.0) > 0.0)
+        only_ru = bool(it.computed_global.get("only_runes", 0.0) > 0.0)
+        ln_low = it.name.lower()
+        if "atziri's splendour" in ln_low or "atziri's splendor" in ln_low:
+            only_sc = True
+        if "runeseeker's call" in ln_low:
+            only_ru = True
+        for ln in it.all_explicit_lines():
+            ll = ln.lower()
+            if "only soul cores" in ll:
+                only_sc = True
+            if "only runes" in ll:
+                only_ru = True
+        return (only_sc, only_ru)
+
     def _cheap_aug_candidates(
         sl: str,
         target_item: im.LiteralItem,
@@ -4464,6 +4522,7 @@ def _repair_whole_build_budget(
         limit: int = 8,
     ) -> list[str]:
         ranked: list[tuple[float, str]] = []
+        only_sc, only_ru = _item_socket_restr(target_item)
         used_ids = _used_limit_ids(cur_st.items, skip=(sl, skip_idx) if skip_idx is not None else None)
         if gs_u is not None and hasattr(gs_u, "all_legal_augments_for_item"):
             try:
@@ -4475,6 +4534,11 @@ def _repair_whole_build_budget(
                 cand_name = str(entry.get("key") or entry.get("name") or "").strip()
                 base_name = str(entry.get("name") or cand_name).strip()
                 if not cand_name or cand_name in seen_names:
+                    continue
+                e_type = str(entry.get("type") or "")
+                if only_sc and e_type != "Soul Core":
+                    continue
+                if only_ru and e_type != "Rune":
                     continue
                 if entry.get("limit") == 1 and (
                     cand_name in used_ids
@@ -4496,6 +4560,8 @@ def _repair_whole_build_budget(
             ranked.sort(key=lambda t: (t[0], t[1]))
         if ranked:
             return [name for _, name in ranked[:limit]]
+        if only_sc:
+            return []
         return list(_CHEAP_REPAIR_RUNES[:limit])
 
     def _preserve_cheap_augs(sl: str, target_item: im.LiteralItem, old_item: im.LiteralItem | None) -> list[str]:
@@ -4510,6 +4576,7 @@ def _repair_whole_build_budget(
                 pass
         if desired_n <= 0:
             return []
+        only_sc, only_ru = _item_socket_restr(target_item)
         old_augs = list(old_item.augments) if (old_item is not None and old_item.augments) else []
         cheap_pool_names = _cheap_aug_candidates(sl, target_item, limit=max(8, desired_n + 4))
         limited_reg = val.load_limited_augments()
@@ -4519,19 +4586,30 @@ def _repair_whole_build_budget(
             picked: str | None = None
             if idx < len(old_augs):
                 an = old_augs[idx]
-                try:
-                    probe = copy.copy(target_item)
-                    probe.augments = [an]
-                    acost = float(econ.estimate_socketables_cost_div({sl: probe}, tier))
-                except (KeyError, ValueError, TypeError):
-                    acost = 999.0
-                if acost <= 0.2:
+                ck_an = _canonical_aug_key(an)
+                entry_an = limited_reg.get(ck_an)
+                is_lim_dup = entry_an is not None and (
+                    an in used_ids or ck_an in used_ids or (entry_an.limit_group and entry_an.limit_group in used_ids)
+                )
+                ad_an = im._resolve_augment(an)
+                at_an = str(getattr(ad_an, "aug_type", "") or "") if ad_an is not None else ""
+                is_sc_aug = (at_an == "Soul Core") or ("soul core" in an.lower())
+                is_ru_aug = (at_an == "Rune") or ("rune" in an.lower() and not is_sc_aug)
+                restr_ok = not ((only_sc and not is_sc_aug) or (only_ru and not is_ru_aug))
+                if not is_lim_dup and restr_ok:
                     try:
-                        bdef_t = cat.get_base_def(target_item.base_name)
-                        im.validate_augment_slot_compatibility(an, bdef_t.item_class)
-                        picked = an
+                        probe = copy.copy(target_item)
+                        probe.augments = [an]
+                        acost = float(econ.estimate_socketables_cost_div({sl: probe}, tier))
                     except (KeyError, ValueError, TypeError):
-                        picked = None
+                        acost = 999.0
+                    if acost <= 0.2:
+                        try:
+                            bdef_t = cat.get_base_def(target_item.base_name)
+                            im.validate_augment_slot_compatibility(an, bdef_t.item_class)
+                            picked = an
+                        except (KeyError, ValueError, TypeError):
+                            picked = None
             if picked is None:
                 for cand_name in cheap_pool_names:
                     ck_c = _canonical_aug_key(cand_name)
@@ -4555,7 +4633,7 @@ def _repair_whole_build_budget(
                         used_ids.add(entry_p.limit_group)
         return out_augs
 
-    def _eval_cand(cand: sim.BuildState) -> tuple[sim.SimResult, bool, float, econ.BuildCostBreakdown]:
+    def _eval_cand(cand: sim.BuildState) -> tuple[sim.SimResult, bool, float, econ.BuildCostBreakdown | None]:
         if prev_travel_map is not None:
             r_tmp = sim.evaluate_build_state(cand)
             if any("attributes (" in v for v in r_tmp.violations):
@@ -4573,10 +4651,11 @@ def _repair_whole_build_budget(
     def _try_repair_pass(*, allow_illegal: bool) -> bool:
         nonlocal cur_st, cur_res
         ok, total_div, bd = _whole_build_cost_within_budget(cur_st, stage)
-        if ok:
+        if ok or bd is None:
             return False
         cur_viols = len(bd.violations)
         must_keep_legal = cur_res.legal and not allow_illegal
+        cur_iir_ok = min_iir <= 0.0 or _equip_item_rarity_pct(cur_res) >= min_iir
 
         # 1) Replace most expensive Lineage support with best legal affordable non-Lineage support (or drop).
         lin_entries: list[tuple[float, int, int, str]] = []
@@ -4595,8 +4674,7 @@ def _repair_whole_build_budget(
                         scost = 0.0
                     lin_entries.append((scost, si, pi, sn))
         lin_entries.sort(key=lambda t: -t[0])
-        if lin_entries:
-            _sc, si, pi, _sn_bad = lin_entries[0]
+        for _sc, si, pi, _sn_bad in lin_entries:
             eq = cur_st.skills[si]
             kept = tuple(s for k, s in enumerate(eq.supports) if k != pi)
             used_fams = {f for s0 in kept for f in gm.SUPPORT_GEM_FAMILIES.get(s0.lower(), ())}
@@ -4633,19 +4711,20 @@ def _repair_whole_build_budget(
                     continue
                 if must_keep_legal and not rc.legal:
                     continue
-                if tot_c < total_div - 1e-6 or len(bd_c.violations) < cur_viols:
-                    key = (1 if rc.legal else 0, -len(bd_c.violations), float(rc.objective))
+                v_cnt = 0 if bd_c is None else len(bd_c.violations)
+                if tot_c < total_div - 1e-6 or v_cnt < cur_viols:
+                    key = (1 if rc.legal else 0, -v_cnt, float(rc.objective))
                     if best_lin is None or key > (
                         1 if best_lin[1].legal else 0,
                         -best_lin[3],
                         best_lin[4],
                     ):
-                        best_lin = (cand, rc, tot_c, len(bd_c.violations), float(rc.objective))
+                        best_lin = (cand, rc, tot_c, v_cnt, float(rc.objective))
             if best_lin is not None:
                 cur_st, cur_res = best_lin[0], best_lin[1]
                 return True
 
-        # 2) Replace expensive augments/socketables (> 0.2 Div) with the cheapest slot-compatible legal augment.
+        # 2) Replace expensive augments/socketables with the cheapest slot-compatible legal augment.
         aug_entries: list[tuple[float, str, int, str]] = []
         for sl, it in cur_st.items.items():
             if not it.augments:
@@ -4657,14 +4736,10 @@ def _repair_whole_build_budget(
                     acost = float(econ.estimate_socketables_cost_div({sl: probe}, tier))
                 except (KeyError, ValueError, TypeError):
                     acost = 0.0
-                if acost > 0.2:
+                if acost > 0.0:
                     aug_entries.append((acost, sl, ai, an))
         aug_entries.sort(key=lambda t: (-t[0], 1 if ("rabbit" in t[3].lower() or "rarity" in t[3].lower()) else 0))
         if aug_entries:
-            if min_iir > 0.0:
-                non_iir = [e for e in aug_entries if "rabbit" not in e[3].lower() and "rarity" not in e[3].lower()]
-                if non_iir:
-                    aug_entries = non_iir
             for _ac, sl, ai, _an in aug_entries:
                 it_old = cur_st.items[sl]
                 cheap_names = _cheap_aug_candidates(sl, it_old, skip_idx=ai, max_cost_exclusive=_ac, limit=8)
@@ -4683,7 +4758,10 @@ def _repair_whole_build_budget(
                         continue
                     if must_keep_legal and not rc.legal:
                         continue
-                    if (tot_c < total_div - 1e-6 or len(bd_c.violations) < cur_viols) and (
+                    if cur_iir_ok and min_iir > 0.0 and _equip_item_rarity_pct(rc) < min_iir:
+                        continue
+                    v_cnt = 0 if bd_c is None else len(bd_c.violations)
+                    if (tot_c < total_div - 1e-6 or v_cnt < cur_viols) and (
                         best_aug is None
                         or (
                             (rc.legal and not best_aug[1].legal)
@@ -4719,9 +4797,8 @@ def _repair_whole_build_budget(
                     cand_j.disconnected_nodes = ()
                 try:
                     rc, _ok_c, tot_c, bd_c = _eval_cand(cand_j)
-                    if (not (must_keep_legal and not rc.legal)) and (
-                        tot_c < total_div - 1e-6 or len(bd_c.violations) < cur_viols
-                    ):
+                    v_cnt = 0 if bd_c is None else len(bd_c.violations)
+                    if (not (must_keep_legal and not rc.legal)) and (tot_c < total_div - 1e-6 or v_cnt < cur_viols):
                         cur_st, cur_res = cand_j, rc
                         return True
                 except (KeyError, ValueError, RuntimeError, TypeError):
@@ -4749,8 +4826,11 @@ def _repair_whole_build_budget(
                         cand_s = copy.copy(cur_st)
                         cand_s.items = {**cur_st.items, sl: stripped}
                         rc, _ok_c, tot_c, bd_c = _eval_cand(cand_s)
-                        if (not (must_keep_legal and not rc.legal)) and (
-                            tot_c < total_div - 1e-6 or len(bd_c.violations) < cur_viols
+                        v_cnt = 0 if bd_c is None else len(bd_c.violations)
+                        if (
+                            (not (must_keep_legal and not rc.legal))
+                            and (not (cur_iir_ok and min_iir > 0.0 and _equip_item_rarity_pct(rc) < min_iir))
+                            and (tot_c < total_div - 1e-6 or v_cnt < cur_viols)
                         ):
                             cur_st, cur_res = cand_s, rc
                             return True
@@ -4843,7 +4923,7 @@ def _repair_whole_build_budget(
                 c_it = _sync_amulet_anoint_for_swap(copy.copy(cur_st), cur_st, sl, c_it)
                 cand_r = copy.copy(cur_st)
                 cand_r.items = {**cur_st.items, sl: c_it}
-                if _violates_kalandra_ring_pair(cand_r.items):
+                if _is_illegal_pair_items(cand_r.items):
                     continue
                 try:
                     rc, _ok_c, tot_c, bd_c = _eval_cand(cand_r)
@@ -4851,22 +4931,28 @@ def _repair_whole_build_budget(
                     continue
                 if must_keep_legal and not rc.legal:
                     continue
-                if tot_c < total_div - 1e-6 or len(bd_c.violations) < cur_viols:
+                v_cnt = 0 if bd_c is None else len(bd_c.violations)
+                iir_ok_c = (not cur_iir_ok) or min_iir <= 0.0 or _equip_item_rarity_pct(rc) >= min_iir
+                if tot_c < total_div - 1e-6 or v_cnt < cur_viols:
                     key = (
                         1 if rc.legal else 0,
+                        1 if iir_ok_c else 0,
                         1 if (cap is None or tot_c <= float(cap) + 1e-6) else 0,
-                        -len(bd_c.violations),
+                        -v_cnt,
                         -tot_c,
                         float(rc.objective),
                     )
                     if best_rep is None or key > (
                         1 if best_rep[1].legal else 0,
+                        1
+                        if ((not cur_iir_ok) or min_iir <= 0.0 or _equip_item_rarity_pct(best_rep[1]) >= min_iir)
+                        else 0,
                         1 if (cap is None or best_rep[2] <= float(cap) + 1e-6) else 0,
                         -best_rep[3],
                         -best_rep[2],
                         best_rep[4],
                     ):
-                        best_rep = (cand_r, rc, tot_c, len(bd_c.violations), float(rc.objective))
+                        best_rep = (cand_r, rc, tot_c, v_cnt, float(rc.objective))
             if best_rep is not None:
                 cur_st, cur_res = best_rep[0], best_rep[1]
                 return True
@@ -4880,7 +4966,7 @@ def _repair_whole_build_budget(
         if ok:
             break
         progressed = _try_repair_pass(allow_illegal=False)
-        if not progressed and cur_res.legal:
+        if not progressed and not cur_res.legal:
             progressed = _try_repair_pass(allow_illegal=True)
         if not progressed:
             break
@@ -5122,7 +5208,7 @@ def _ensure_stage_item_rarity(
                 if cur_st.items.get(slot) == cand_it:
                     continue
                 cand_st.items = {**cur_st.items, slot: cand_it}
-                if _violates_kalandra_ring_pair(cand_st.items):
+                if _is_illegal_pair_items(cand_st.items):
                     continue
                 cand_attr_pts = other_attr_pts + (_rare_explicit_attr_pts(cand_it) if cand_it.rarity == "Rare" else 0)
                 if stage_attr_bud_r is not None and cand_attr_pts > int(stage_attr_bud_r):
@@ -5145,13 +5231,37 @@ def _ensure_stage_item_rarity(
 
 
 def _is_illegal_pair_items(items: Mapping[str, im.LiteralItem]) -> bool:
-    """True if ``items`` violates Kalandra's Touch or duplicate non-allowed unique rings."""
+    """True if ``items`` violates unique slot restrictions, Kalandra's Touch, duplicate rings, or handedness."""
     if _violates_kalandra_ring_pair(items):
         return True
     r1, r2 = items.get("Ring1"), items.get("Ring2")
-    return bool(
-        r1 is not None and r2 is not None and r1.rarity == "Unique" and r2.rarity == "Unique" and r1.name == r2.name
-    )
+    if r1 is not None and r2 is not None and r1.rarity == "Unique" and r2.rarity == "Unique" and r1.name == r2.name:
+        return True
+    has_body = items.get("BodyArmour1") is not None
+    has_both_rings = r1 is not None and r2 is not None
+    for it in items.values():
+        if not it.unique_lines:
+            continue
+        for ln in it.unique_lines:
+            ll = str(ln).lower()
+            if has_body and "can't use body armour" in ll:
+                return True
+            if has_both_rings and "can't use other rings" in ll:
+                return True
+    for ws in (1, 2, 3):
+        w_it = items.get(f"Weapon{ws}")
+        oh_it = items.get(f"Offhand{ws}")
+        if oh_it is None:
+            continue
+        oh_cls = _item_weapon_class(oh_it)
+        w_cls = _item_weapon_class(w_it)
+        if oh_cls in _TWO_HAND_WEAPON_CLASSES:
+            return True
+        if oh_cls == "Quivers" and w_cls != "Bows":
+            return True
+        if w_cls in _TWO_HAND_WEAPON_CLASSES and not (w_cls == "Bows" and oh_cls == "Quivers"):
+            return True
+    return False
 
 
 def _apply_pair_swap(
@@ -5175,14 +5285,20 @@ def _apply_pair_swap(
     it_b = _sync_amulet_anoint_for_swap(cand_st, base_state, slot_b, item_b)
     new_items[slot_a] = it_a
     new_items[slot_b] = it_b
-    w1_it = new_items.get("Weapon1")
-    oh1_it = new_items.get("Offhand1")
-    w1_cls = _item_weapon_class(w1_it)
-    oh1_cls = _item_weapon_class(oh1_it)
-    if w1_cls in _TWO_HAND_WEAPON_CLASSES and oh1_it is not None and not (w1_cls == "Bows" and oh1_cls == "Quivers"):
-        if slot_a == "Offhand1" or slot_b == "Offhand1":
-            return None
-        new_items.pop("Offhand1", None)
+    for ws in (1, 2):
+        w_sl, o_sl = f"Weapon{ws}", f"Offhand{ws}"
+        w_it = new_items.get(w_sl)
+        oh_it = new_items.get(o_sl)
+        if oh_it is None:
+            continue
+        w_cls = _item_weapon_class(w_it)
+        oh_cls = _item_weapon_class(oh_it)
+        bad_2h = w_cls in _TWO_HAND_WEAPON_CLASSES and not (w_cls == "Bows" and oh_cls == "Quivers")
+        bad_quiver = oh_cls == "Quivers" and w_cls != "Bows"
+        if bad_2h or bad_quiver:
+            if slot_a == o_sl or slot_b == o_sl:
+                return None
+            new_items.pop(o_sl, None)
     if _is_illegal_pair_items(new_items):
         return None
     if stage_attr_bud is not None:
@@ -5274,16 +5390,18 @@ def _run_coupled_2slot_and_knapsack_sweep(
 
         # 2) Knapsack budget reallocation: pair over-budget high-scoring slotA with cheap budget-tier slotB.
         if cap is not None and over_budget_hi and cheap_pool:
+            _, cur_total, _ = _whole_build_cost_within_budget(cur_st, stage)
             knap_jobs: list[tuple[sim.BuildState]] = []
             for slot_a, hi_list in over_budget_hi.items():
                 if deadline is not None and time.perf_counter() >= deadline:
                     break
-                for it_hi, hi_sc, new_total in hi_list:
+                cur_a = cur_st.items.get(slot_a)
+                cur_a_cost = _single_item_cost_div(cur_a, tier) if cur_a is not None else 0.0
+                for it_hi, hi_sc, _stale_new_total in hi_list:
                     if hi_sc <= cur_sc + 1e-7:
                         continue
-                    excess = float(new_total) - float(cap)
-                    if excess <= 0.0:
-                        continue
+                    hi_cost = _single_item_cost_div(it_hi, tier)
+                    excess = float(cur_total) - float(cur_a_cost) + float(hi_cost) - float(cap)
                     for slot_b, lo_list in cheap_pool.items():
                         if slot_b == slot_a:
                             continue
@@ -5412,27 +5530,40 @@ def _run_universal_free_gear_search(
         cand_cls = _item_weapon_class(cand_it)
         if slot_name in ("Offhand1", "Offhand2") and cand_cls in _TWO_HAND_WEAPON_CLASSES:
             return None
-        if slot_name == "Offhand1" and w1_class == "Bows" and cand_cls != "Quivers":
-            return None
+        w2_class = _item_weapon_class(base_st.items.get("Weapon2"))
+        if slot_name == "Offhand1":
+            if w1_class == "Bows" and cand_cls != "Quivers":
+                return None
+            if cand_cls == "Quivers" and w1_class != "Bows":
+                return None
+        elif slot_name == "Offhand2":
+            if w2_class == "Bows" and cand_cls != "Quivers":
+                return None
+            if cand_cls == "Quivers" and w2_class != "Bows":
+                return None
         cand_st = copy.copy(base_st)
         cand_it = _sync_amulet_anoint_for_swap(cand_st, base_st, slot_name, cand_it)
         live_cur_it = base_st.items.get(slot_name)
-        if live_cur_it == cand_it and not (
-            slot_name == "Weapon1"
-            and cand_cls in _TWO_HAND_WEAPON_CLASSES
-            and "Offhand1" in base_st.items
-            and not (cand_cls == "Bows" and _item_weapon_class(base_st.items.get("Offhand1")) == "Quivers")
-        ):
+        ws_num = 1 if slot_name == "Weapon1" else (2 if slot_name == "Weapon2" else 0)
+        oh_slot = f"Offhand{ws_num}" if ws_num else ""
+        oh_cur = base_st.items.get(oh_slot) if oh_slot else None
+        oh_cur_cls = _item_weapon_class(oh_cur)
+        need_pop_oh = bool(
+            oh_cur is not None
+            and (
+                (cand_cls in _TWO_HAND_WEAPON_CLASSES and not (cand_cls == "Bows" and oh_cur_cls == "Quivers"))
+                or (oh_cur_cls == "Quivers" and cand_cls != "Bows")
+            )
+        )
+        if live_cur_it == cand_it and not need_pop_oh:
             return None
         new_items = {**base_st.items, slot_name: cand_it}
         popped_oh_pts = 0
-        if slot_name == "Weapon1" and cand_cls in _TWO_HAND_WEAPON_CLASSES:
-            oh1 = new_items.get("Offhand1")
-            if oh1 is not None and not (cand_cls == "Bows" and _item_weapon_class(oh1) == "Quivers"):
-                popped_oh_pts = _rare_explicit_attr_pts(oh1) if oh1.rarity == "Rare" else 0
-                new_items.pop("Offhand1", None)
+        if need_pop_oh and oh_cur is not None:
+            popped_oh_pts = _rare_explicit_attr_pts(oh_cur) if oh_cur.rarity == "Rare" else 0
+            new_items.pop(oh_slot, None)
         cand_st.items = new_items
-        if _violates_kalandra_ring_pair(cand_st.items):
+        if _is_illegal_pair_items(cand_st.items):
             return None
         cand_attr_pts = (
             other_attr_pts_val - popped_oh_pts + (_rare_explicit_attr_pts(cand_it) if cand_it.rarity == "Rare" else 0)
@@ -5607,7 +5738,7 @@ def _run_universal_free_gear_search(
             cand_st = _make_slot_candidate_state(base_st, slot_name, cand_it, w1_class, other_attr_pts_val)
             if cand_st is None:
                 return None
-            ok_bud, _tot_div, _ = _whole_build_cost_within_budget(cand_st, stage)
+            ok_bud, tot_div, _ = _whole_build_cost_within_budget(cand_st, stage)
             try:
                 r_c = sim.evaluate_build_state(cand_st)
                 if prev_travel_map is not None and any("attributes (" in v for v in r_c.violations):
@@ -5640,198 +5771,200 @@ def _run_universal_free_gear_search(
         all_uniques_fn = getattr(ue_u, "all_legal_uniques_for_slot", None) if ue_u is not None else None
         pareto_rares_fn = getattr(gs_u, "synthesize_pareto_rares_for_slot", None) if gs_u is not None else None
 
-        for slot in slots:
-            if deadline is not None and time.perf_counter() >= deadline:
-                break
-            w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
-            if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
-                continue
-            is_flask_or_charm = slot in _FLASK_CHARM_SLOT_SET
-            cur_it = cur_st.items.get(slot)
-            other_attr_pts = sum(
-                _rare_explicit_attr_pts(it) for s_k, it in cur_st.items.items() if s_k != slot and it.rarity == "Rare"
-            )
-            slot_entries: list[tuple[im.LiteralItem, float, float, float, float, float]] = []
-            slot_over: list[tuple[im.LiteralItem, float, float]] = []
-            raw_cands: list[im.LiteralItem] = []
-
-            # Phase A: Exhaustive unique screening.
-            if ue_u is not None and not stage.is_campaign:
-                try:
-                    if callable(all_uniques_fn):
-                        u_cands = all_uniques_fn(
-                            slot,
-                            stage,
-                            cur_st,
-                            sw,
-                            constraint_shadows=sh,
-                            allowed_weapon_classes=spec.allowed_weapon_classes,
-                            remaining_budget_div=slot_or_stage_cap,
-                            max_variants_per_unique=2,
-                        )
-                    else:
-                        u_cands = ue_u.prescreen_uniques_for_slot(
-                            slot,
-                            stage,
-                            cur_st,
-                            sw,
-                            constraint_shadows=sh,
-                            allowed_weapon_classes=spec.allowed_weapon_classes,
-                            top_k=40,
-                            remaining_budget_div=slot_or_stage_cap,
-                        )
-                    for entry in u_cands:
-                        if isinstance(entry, tuple) and entry and isinstance(entry[0], im.LiteralItem):
-                            raw_cands.append(entry[0])
-                        elif isinstance(entry, im.LiteralItem):
-                            raw_cands.append(entry)
-                except (KeyError, ValueError, RuntimeError, TypeError):
-                    pass
-
-            # Phase B: Wide budget-stratified Pareto rare + combined special-mod pool.
-            if gs_u is not None:
-                if is_flask_or_charm:
-                    synth_fc = getattr(gs_u, "synthesize_optimal_flask_or_charm", None)
-                    if callable(synth_fc):
-                        try:
-                            raw_cands.extend(
-                                _unpack_synth_items(synth_fc(slot, stage, sw, constraint_shadows=sh, top_k=6))
-                            )
-                        except (KeyError, ValueError, RuntimeError, TypeError):
-                            pass
-                else:
-                    try:
-                        rem_attr_pts = None if stage_attr_bud is None else max(0, int(stage_attr_bud) - other_attr_pts)
-                        bases = gs_u.all_legal_bases_for_slot(
-                            slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
-                        )
-                        if slot == "Offhand1" and w1_cls == "Bows":
-                            bases = [b for b in bases if b.item_class == "Quivers"]
-                        elif slot in ("Offhand1", "Offhand2"):
-                            bases = [b for b in bases if b.item_class not in _TWO_HAND_WEAPON_CLASSES]
-                        pick_bases = _select_diverse_rare_bases(bases, slot, 10, include_rarity_bases=(min_iir > 0.0))
-                        augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
-                        qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
-                        an_n = cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
-                        an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
-                        if callable(pareto_rares_fn) and pick_bases:
-                            raw_p = pareto_rares_fn(
-                                slot,
-                                pick_bases,
-                                stage,
-                                sw,
-                                constraint_shadows=sh,
-                                focus_modes=focus_modes,
-                                remaining_budget_div=slot_or_stage_cap,
-                                max_attr_suffix_points=rem_attr_pts,
-                                include_special_mods=True,
-                                quality=qual,
-                                augments=augs,
-                                anoint_node=an_n,
-                                anoint_name=an_nm,
-                            )
-                            raw_cands.extend(_unpack_synth_items(raw_p))
-                        else:
-                            for bdef in pick_bases:
-                                for fm in focus_modes:
-                                    raw_cands.append(
-                                        gs_u.synthesize_optimal_rare(
-                                            slot,
-                                            bdef,
-                                            stage,
-                                            sw,
-                                            constraint_shadows=sh,
-                                            augments=augs,
-                                            quality=qual,
-                                            anoint_node=an_n,
-                                            anoint_name=an_nm,
-                                            max_attr_suffix_points=rem_attr_pts,
-                                            focus_mode=fm,
-                                        )
-                                    )
-                    except (KeyError, ValueError, RuntimeError, TypeError):
-                        pass
-
-            # Deduplicate candidates and evaluate in parallel.
-            uniq_cands: list[im.LiteralItem] = []
-            seen_fp: set[tuple[Any, ...]] = set()
-            for c_it in raw_cands:
-                fp = _literal_item_fingerprint(c_it)
-                if fp not in seen_fp:
-                    seen_fp.add(fp)
-                    uniq_cands.append(c_it)
-
-            if uniq_cands:
-                with _ForkBatch(
-                    lambda c_it, _sl=slot, _bs=cur_st, _w1=w1_cls, _oa=other_attr_pts: _eval_slot_item_parallel(
-                        _sl, c_it, _bs, _w1, _oa
-                    ),
-                    config.max_workers,
-                    min_batch=8,
-                ) as sfb:
-                    outs = sfb.map([(c_it,) for c_it in uniq_cands], deadline=deadline)
-                best_ok: tuple[float, sim.BuildState, sim.SimResult] | None = None
-                for out in outs:
-                    if out is None:
-                        continue
-                    ok_bud, tot_div, sc_c, dps_c, ehp_c, iir_c, cost_c, it_c, st_c, r_c = out
-                    if ok_bud:
-                        if not (cur_res.legal and not r_c.legal):
-                            slot_entries.append((it_c, sc_c, dps_c, ehp_c, iir_c, cost_c))
-                            if sc_c > cur_sc + 1e-7 and (best_ok is None or sc_c > best_ok[0] + 1e-7):
-                                best_ok = (sc_c, st_c, r_c)
-                    elif sc_c > cur_sc + 1e-7 and not (cur_res.legal and not r_c.legal):
-                        slot_over.append((it_c, sc_c, tot_div))
-                if best_ok is not None:
-                    cur_sc, cur_st, cur_res = best_ok
-
-            if slot_entries:
-                pareto_pool[slot] = _build_slot_pareto_shortlist(slot_entries, limit=8)
-                cheapest = sorted(slot_entries, key=lambda e: (e[5], -e[1]))[:2]
-                cheap_pool[slot] = [(e[0], e[5]) for e in cheapest]
-            if slot_over:
-                slot_over.sort(key=lambda e: -e[1])
-                over_budget_hi[slot] = slot_over[:3]
-
-        # Phase C1: Second single-slot sweep over merged Rare+Unique Pareto pools (up to 2 rounds total).
-        for _rnd in range(1):
-            if deadline is not None and time.perf_counter() >= deadline:
-                break
-            improved = False
+        with _ForkBatch(_eval_slot_item_parallel, config.max_workers, min_batch=8) as sfb:
             for slot in slots:
                 if deadline is not None and time.perf_counter() >= deadline:
                     break
-                p_list = [e[0] for e in pareto_pool.get(slot, ())]
-                if not p_list:
-                    continue
                 w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
+                if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
+                    continue
+                is_flask_or_charm = slot in _FLASK_CHARM_SLOT_SET
+                cur_it = cur_st.items.get(slot)
                 other_attr_pts = sum(
                     _rare_explicit_attr_pts(it)
                     for s_k, it in cur_st.items.items()
                     if s_k != slot and it.rarity == "Rare"
                 )
-                with _ForkBatch(
-                    lambda c_it, _sl=slot, _bs=cur_st, _w1=w1_cls, _oa=other_attr_pts: _eval_slot_item_parallel(
-                        _sl, c_it, _bs, _w1, _oa
-                    ),
-                    config.max_workers,
-                    min_batch=8,
-                ) as sfb2:
-                    outs2 = sfb2.map([(c_it,) for c_it in p_list], deadline=deadline)
-                best_r2: tuple[float, sim.BuildState, sim.SimResult] | None = None
-                for out in outs2:
-                    if out is None:
+                slot_entries: list[tuple[im.LiteralItem, float, float, float, float, float]] = []
+                slot_over: list[tuple[im.LiteralItem, float, float]] = []
+                raw_cands: list[im.LiteralItem] = []
+
+                # Phase A: Exhaustive unique screening.
+                if ue_u is not None and not stage.is_campaign:
+                    try:
+                        if callable(all_uniques_fn):
+                            u_cands = all_uniques_fn(
+                                slot,
+                                stage,
+                                cur_st,
+                                sw,
+                                constraint_shadows=sh,
+                                allowed_weapon_classes=spec.allowed_weapon_classes,
+                                remaining_budget_div=slot_or_stage_cap,
+                                max_variants_per_unique=2,
+                            )
+                        else:
+                            u_cands = ue_u.prescreen_uniques_for_slot(
+                                slot,
+                                stage,
+                                cur_st,
+                                sw,
+                                constraint_shadows=sh,
+                                allowed_weapon_classes=spec.allowed_weapon_classes,
+                                top_k=40,
+                                remaining_budget_div=slot_or_stage_cap,
+                            )
+                        for entry in u_cands:
+                            if isinstance(entry, tuple) and entry and isinstance(entry[0], im.LiteralItem):
+                                raw_cands.append(entry[0])
+                            elif isinstance(entry, im.LiteralItem):
+                                raw_cands.append(entry)
+                    except (KeyError, ValueError, RuntimeError, TypeError):
+                        pass
+
+                # Phase B: Wide budget-stratified Pareto rare + combined special-mod pool.
+                if gs_u is not None:
+                    if is_flask_or_charm:
+                        synth_fc = getattr(gs_u, "synthesize_optimal_flask_or_charm", None)
+                        if callable(synth_fc):
+                            try:
+                                raw_cands.extend(
+                                    _unpack_synth_items(synth_fc(slot, stage, sw, constraint_shadows=sh, top_k=6))
+                                )
+                            except (KeyError, ValueError, RuntimeError, TypeError):
+                                pass
+                    else:
+                        try:
+                            rem_attr_pts = (
+                                None if stage_attr_bud is None else max(0, int(stage_attr_bud) - other_attr_pts)
+                            )
+                            bases = gs_u.all_legal_bases_for_slot(
+                                slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
+                            )
+                            if slot == "Offhand1" and w1_cls == "Bows":
+                                bases = [b for b in bases if b.item_class == "Quivers"]
+                            elif slot in ("Offhand1", "Offhand2"):
+                                bases = [b for b in bases if b.item_class not in _TWO_HAND_WEAPON_CLASSES]
+                            pick_bases = _select_diverse_rare_bases(
+                                bases, slot, 10, include_rarity_bases=(min_iir > 0.0)
+                            )
+                            augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
+                            qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
+                            an_n = (
+                                cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
+                            )
+                            an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
+                            if callable(pareto_rares_fn) and pick_bases:
+                                raw_p = pareto_rares_fn(
+                                    slot,
+                                    pick_bases,
+                                    stage,
+                                    sw,
+                                    constraint_shadows=sh,
+                                    focus_modes=focus_modes,
+                                    remaining_budget_div=slot_or_stage_cap,
+                                    max_attr_suffix_points=rem_attr_pts,
+                                    include_special_mods=True,
+                                    quality=qual,
+                                    augments=augs,
+                                    anoint_node=an_n,
+                                    anoint_name=an_nm,
+                                )
+                                raw_cands.extend(_unpack_synth_items(raw_p))
+                            else:
+                                for bdef in pick_bases:
+                                    for fm in focus_modes:
+                                        raw_cands.append(
+                                            gs_u.synthesize_optimal_rare(
+                                                slot,
+                                                bdef,
+                                                stage,
+                                                sw,
+                                                constraint_shadows=sh,
+                                                augments=augs,
+                                                quality=qual,
+                                                anoint_node=an_n,
+                                                anoint_name=an_nm,
+                                                max_attr_suffix_points=rem_attr_pts,
+                                                focus_mode=fm,
+                                            )
+                                        )
+                        except (KeyError, ValueError, RuntimeError, TypeError):
+                            pass
+
+                # Deduplicate candidates and evaluate in parallel.
+                uniq_cands: list[im.LiteralItem] = []
+                seen_fp: set[tuple[Any, ...]] = set()
+                for c_it in raw_cands:
+                    fp = _literal_item_fingerprint(c_it)
+                    if fp not in seen_fp:
+                        seen_fp.add(fp)
+                        uniq_cands.append(c_it)
+
+                if uniq_cands:
+                    outs = sfb.map(
+                        [(slot, c_it, cur_st, w1_cls, other_attr_pts) for c_it in uniq_cands],
+                        deadline=deadline,
+                    )
+                    best_ok: tuple[float, sim.BuildState, sim.SimResult] | None = None
+                    for out in outs:
+                        if out is None:
+                            continue
+                        ok_bud, tot_div, sc_c, dps_c, ehp_c, iir_c, cost_c, it_c, st_c, r_c = out
+                        if ok_bud:
+                            if not (cur_res.legal and not r_c.legal):
+                                slot_entries.append((it_c, sc_c, dps_c, ehp_c, iir_c, cost_c))
+                                if sc_c > cur_sc + 1e-7 and (best_ok is None or sc_c > best_ok[0] + 1e-7):
+                                    best_ok = (sc_c, st_c, r_c)
+                        elif sc_c > cur_sc + 1e-7 and not (cur_res.legal and not r_c.legal):
+                            slot_over.append((it_c, sc_c, tot_div))
+                    if best_ok is not None:
+                        cur_sc, cur_st, cur_res = best_ok
+
+                if slot_entries:
+                    pareto_pool[slot] = _build_slot_pareto_shortlist(slot_entries, limit=8)
+                    cheapest = sorted(slot_entries, key=lambda e: (e[5], -e[1]))[:2]
+                    cheap_pool[slot] = [(e[0], e[5]) for e in cheapest]
+                if slot_over:
+                    slot_over.sort(key=lambda e: -e[1])
+                    over_budget_hi[slot] = slot_over[:3]
+
+        # Phase C1: Second single-slot sweep over merged Rare+Unique Pareto pools (up to 2 rounds total).
+        with _ForkBatch(_eval_slot_item_parallel, config.max_workers, min_batch=8) as sfb2:
+            for _rnd in range(1):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    break
+                improved = False
+                for slot in slots:
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        break
+                    p_list = [e[0] for e in pareto_pool.get(slot, ())]
+                    if not p_list:
                         continue
-                    ok_bud, _tot, sc_c, _dps, _ehp, _iir, _cost, _it_c, st_c, r_c = out
-                    if not ok_bud or (cur_res.legal and not r_c.legal):
-                        continue
-                    if sc_c > cur_sc + 1e-7 and (best_r2 is None or sc_c > best_r2[0] + 1e-7):
-                        best_r2 = (sc_c, st_c, r_c)
-                if best_r2 is not None:
-                    cur_sc, cur_st, cur_res = best_r2
-                    improved = True
-            if not improved:
-                break
+                    w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
+                    other_attr_pts = sum(
+                        _rare_explicit_attr_pts(it)
+                        for s_k, it in cur_st.items.items()
+                        if s_k != slot and it.rarity == "Rare"
+                    )
+                    outs2 = sfb2.map(
+                        [(slot, c_it, cur_st, w1_cls, other_attr_pts) for c_it in p_list],
+                        deadline=deadline,
+                    )
+                    best_r2: tuple[float, sim.BuildState, sim.SimResult] | None = None
+                    for out in outs2:
+                        if out is None:
+                            continue
+                        ok_bud, _tot, sc_c, _dps, _ehp, _iir, _cost, _it_c, st_c, r_c = out
+                        if not ok_bud or (cur_res.legal and not r_c.legal):
+                            continue
+                        if sc_c > cur_sc + 1e-7 and (best_r2 is None or sc_c > best_r2[0] + 1e-7):
+                            best_r2 = (sc_c, st_c, r_c)
+                    if best_r2 is not None:
+                        cur_sc, cur_st, cur_res = best_r2
+                        improved = True
+                if not improved:
+                    break
 
         # Phase C2: 12-pair coupled 2-slot sweep + Knapsack budget reallocation sweep.
         if deadline is None or time.perf_counter() < deadline:
@@ -6595,7 +6728,7 @@ def _optimize_gear_beam(
                 and all(("attributes (" in v or "mana unsustainable" in v) for v in rc.violations)
             )
             ok_bud_g, _tot_div_g, bd_g = _whole_build_cost_within_budget(cand, stage)
-            bud_pen = 0.0 if ok_bud_g else 5.0 * max(1, len(bd_g.violations))
+            bud_pen = 0.0 if ok_bud_g else 5.0 * max(1, 0 if bd_g is None else len(bd_g.violations))
             if temp_only and is_full and stage.tier in ("late", "chase") and ok_bud_g:
                 rc_rel = (
                     sim.evaluate_build_state(cand, relax_attrs=True)
@@ -7460,15 +7593,17 @@ def _optimize_active_skills(
             out_v: list[tuple[str, ...]] = [b_s]
             if max_sups < 2:
                 return out_v
-            b_legal = set(
-                sks.datamined_legal_supports(
+            b_legal = {
+                sn
+                for sn in sks.datamined_legal_supports(
                     b_sk.name,
                     char_lv=stg.char_lv,
                     max_support_tier=stg.max_support_tier,
                     allow_lineage=stg.allow_lineage,
                     candidate_pool=tuple(_sup_cat_p.keys()),
                 )
-            )
+                if (not _is_lin_p(sn) or _lineage_price_within_budget(sn, stg))
+            }
 
             def _inject(base_s: tuple[str, ...], add_sn: str) -> tuple[str, ...] | None:
                 if add_sn not in b_legal or add_sn in base_s:
@@ -7516,14 +7651,15 @@ def _optimize_active_skills(
                 candidate_pool=tuple(_sup_cat_p.keys()),
                 other_skills_supports=[b_sups_used],
             )
-            c_legal_set = set(c_legal)
+            c_legal_set = {sn for sn in c_legal if (not _is_lin_p(sn) or _lineage_price_within_budget(sn, stg))}
             kept = [s for s in c_s if s not in b_lin and s != "Concentrated Area" and s in c_legal_set]
             used_fams = {f for s in kept for f in gm.SUPPORT_GEM_FAMILIES.get(s.lower(), ())}
             ranked_fill = sorted(
                 (
                     sn
                     for sn in c_legal
-                    if sn not in kept
+                    if sn in c_legal_set
+                    and sn not in kept
                     and sn != "Concentrated Area"
                     and sn not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS
                     and (se_f := _sup_cat_p.get(sn)) is not None
@@ -7590,13 +7726,19 @@ def _optimize_active_skills(
                         )
         if pair_jobs:
             pair_outs = fb.map([(_bar_with((b, c)),) for b, c in pair_jobs])
+            cur_p_ok, cur_p_tot, _ = _whole_build_cost_within_budget(best_st, stg)
             for out in pair_outs:
                 if out is None:
                     continue
                 _, meta = out
                 r = meta["res"]
-                if _bar_better(meta["state"], r, best_st, best_res):
-                    best_st, best_res = meta["state"], r
+                cand_p_st = meta["state"]
+                ok_p, tot_p, _ = _whole_build_cost_within_budget(cand_p_st, stg)
+                if not (ok_p or ((not cur_p_ok) and tot_p <= cur_p_tot + 1e-6)):
+                    continue
+                if _bar_better(cand_p_st, r, best_st, best_res):
+                    best_st, best_res = cand_p_st, r
+                    cur_p_ok, cur_p_tot = ok_p, tot_p
 
         # Utility + mobility skill sweep (all candidates evaluated in parallel; supports fun comfort parity).
         ut_cands: list[cat.SkillSpec] = []
@@ -7780,8 +7922,14 @@ def _optimize_spirit_and_persistent_supports(
     sp_ok = lambda r: r.spirit_ledger.is_legal and r.spirit_ws2.is_legal
     sp_rem = lambda r: min(r.spirit_ledger.unreserved_spirit, r.spirit_ws2.unreserved_spirit)
     sp_rem_ws = lambda r: (r.spirit_ledger.unreserved_spirit, r.spirit_ws2.unreserved_spirit)
+    sup_cat_sp = cat._support_catalog()
     try:
         best_st, best_res = _ev(cur)
+        bud_ok, bud_tot, _ = _whole_build_cost_within_budget(best_st, stg)
+
+        def _sp_bud_allows(cst_s: sim.BuildState) -> tuple[bool, bool, float]:
+            ok_s, tot_s, _ = _whole_build_cost_within_budget(cst_s, stg)
+            return (ok_s or ((not bud_ok) and tot_s <= bud_tot + 1e-6)), ok_s, tot_s
 
         # Step 0: Repair Spirit over-reservation
         while cur and not sp_ok(best_res):
@@ -7822,18 +7970,21 @@ def _optimize_spirit_and_persistent_supports(
             if not trials:
                 break
             outs = _eval_many([t[2] for t in trials])
-            best_a: tuple[sim.EquippedSkill, sim.BuildState, sim.SimResult] | None = None
+            best_a: tuple[sim.EquippedSkill, sim.BuildState, sim.SimResult, bool, float] | None = None
             for (sk, eq_c, _), out in zip(trials, outs, strict=True):
                 if out is None:
                     continue
                 cst, cres = out
                 if cres.skill_slots_used > cres.skill_slots_max or not sp_ok(cres):
                     continue
+                allow_a, ok_a, tot_a = _sp_bud_allows(cst)
+                if not allow_a:
+                    continue
                 gains[sk.name] = max(gains.get(sk.name, -1e9), cres.objective - best_res.objective)
                 if _is_strictly_better(cres, best_res, tol=1e-5, min_fun=min_fun) and (
                     best_a is None or _is_strictly_better(cres, best_a[2], tol=0.0, min_fun=min_fun)
                 ):
-                    best_a = (eq_c, cst, cres)
+                    best_a = (eq_c, cst, cres, ok_a, tot_a)
                 elif (
                     config.mode == "fast"
                     and rnd == 0
@@ -7846,6 +7997,7 @@ def _optimize_spirit_and_persistent_supports(
                 break
             cur.append(best_a[0])
             best_st, best_res = best_a[1], best_a[2]
+            bud_ok, bud_tot = best_a[3], best_a[4]
 
         # Step B: Generalized 1-for-1, 1-for-2, and 2-for-1 Spirit swaps for arbitrary Spirit costs (batch-parallel)
         sw_p = (
@@ -7900,20 +8052,24 @@ def _optimize_spirit_and_persistent_supports(
             if not uniq_trials:
                 break
             outs_b = _eval_many(uniq_trials)
-            best_b: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
+            best_b: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult, bool, float] | None = None
             for tr, out in zip(uniq_trials, outs_b, strict=True):
                 if out is None:
                     continue
                 cst, cres = out
                 if cres.skill_slots_used > cres.skill_slots_max or not sp_ok(cres):
                     continue
+                allow_b, ok_b, tot_b = _sp_bud_allows(cst)
+                if not allow_b:
+                    continue
                 if _is_strictly_better(cres, best_res, tol=1e-5, min_fun=min_fun) and (
                     best_b is None or _is_strictly_better(cres, best_b[2], tol=0.0, min_fun=min_fun)
                 ):
-                    best_b = (tr, cst, cres)
+                    best_b = (tr, cst, cres, ok_b, tot_b)
             if best_b is None:
                 break
-            cur, best_st, best_res = best_b
+            cur, best_st, best_res = best_b[0], best_b[1], best_b[2]
+            bud_ok, bud_tot = best_b[3], best_b[4]
 
         # Step B4: Generic WS1 Clear vs WS2 Boss Spirit split
         if config.mode == "full":
@@ -7942,15 +8098,19 @@ def _optimize_spirit_and_persistent_supports(
                     if out is None:
                         continue
                     cst, cres = out
+                    allow_sp, ok_sp, tot_sp = _sp_bud_allows(cst)
+                    if not allow_sp:
+                        continue
                     if (
                         cres.skill_slots_used <= cres.skill_slots_max
                         and sp_ok(cres)
                         and _is_strictly_better(cres, best_res, tol=0.005, min_fun=min_fun)
                         and (best_sp is None or _is_strictly_better(cres, best_sp[2], tol=0.0, min_fun=min_fun))
                     ):
-                        best_sp = (tr, cst, cres)
+                        best_sp = (tr, cst, cres, ok_sp, tot_sp)
                 if best_sp is not None:
-                    cur, best_st, best_res = best_sp
+                    cur, best_st, best_res = best_sp[0], best_sp[1], best_sp[2]
+                    bud_ok, bud_tot = best_sp[3], best_sp[4]
 
         # Step D: Drop any zero-gain or unenabled persistent Spirit skill (batch-parallel)
         dropped_any = False
@@ -8010,22 +8170,26 @@ def _optimize_spirit_and_persistent_supports(
                 if not trials_a2:
                     break
                 outs_a2 = _eval_many([t[1] for t in trials_a2])
-                best_a2: tuple[sim.EquippedSkill, sim.BuildState, sim.SimResult] | None = None
+                best_a2: tuple[sim.EquippedSkill, sim.BuildState, sim.SimResult, bool, float] | None = None
                 for (eq_c, _), out in zip(trials_a2, outs_a2, strict=True):
                     if out is None:
                         continue
                     cst, cres = out
                     if cres.skill_slots_used > cres.skill_slots_max or not sp_ok(cres):
                         continue
+                    allow_a2, ok_a2, tot_a2 = _sp_bud_allows(cst)
+                    if not allow_a2:
+                        continue
                     force_gd = has_ci_sp and eq_c.name == "Ghost Dance" and cres.legal and cres.ws1_stats.max_es > 0
                     if (force_gd or _is_strictly_better(cres, best_res, tol=1e-5, min_fun=min_fun)) and (
                         best_a2 is None or _is_strictly_better(cres, best_a2[2], tol=0.0, min_fun=min_fun)
                     ):
-                        best_a2 = (eq_c, cst, cres)
+                        best_a2 = (eq_c, cst, cres, ok_a2, tot_a2)
                 if best_a2 is None:
                     break
                 cur.append(best_a2[0])
                 best_st, best_res = best_a2[1], best_a2[2]
+                bud_ok, bud_tot = best_a2[3], best_a2[4]
             if (
                 has_ci_sp
                 and best_res.ws1_stats.max_es > 0
@@ -8059,11 +8223,14 @@ def _optimize_spirit_and_persistent_supports(
                                 [*gd_others[:j], replace(eo, weapon_sets=frozenset({1})), *gd_others[j + 1 :], gd_both]
                             )
                 gd_outs = _eval_many(gd_trials)
-                best_gd: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
+                best_gd: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult, bool, float] | None = None
                 for tr_gd, out_gd in zip(gd_trials, gd_outs, strict=True):
                     if out_gd is None:
                         continue
                     cst_gd, cres_gd = out_gd
+                    allow_gd, ok_gd, tot_gd = _sp_bud_allows(cst_gd)
+                    if not allow_gd:
+                        continue
                     if (
                         cres_gd.legal
                         and cres_gd.skill_slots_used <= cres_gd.skill_slots_max
@@ -8071,9 +8238,10 @@ def _optimize_spirit_and_persistent_supports(
                         and cres_gd.ws2_stats.ghost_dance_es_regen_s > 0.0
                         and (best_gd is None or _is_strictly_better(cres_gd, best_gd[2], tol=0.0, min_fun=min_fun))
                     ):
-                        best_gd = (tr_gd, cst_gd, cres_gd)
+                        best_gd = (tr_gd, cst_gd, cres_gd, ok_gd, tot_gd)
                 if best_gd is not None:
-                    cur, best_st, best_res = best_gd
+                    cur, best_st, best_res = best_gd[0], best_gd[1], best_gd[2]
+                    bud_ok, bud_tot = best_gd[3], best_gd[4]
         # Step C: Attach persistent Spirit supports using per-WS leftover Spirit (`rem1`, `rem2`)
         max_sups = max(0, stg.max_links - 1)
         for _ in range(6 if (cur and max_sups > 0) else 0):
@@ -8102,6 +8270,7 @@ def _optimize_spirit_and_persistent_supports(
                         psn in heq.supports
                         or psn in used_ps
                         or (has_ci_sp and psn in _ci_dead_ps)
+                        or (_is_lineage_support(sup_cat_sp, psn) and not _lineage_price_within_budget(psn, stg))
                         or float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[psn]["spirit"]) > host_rem + 1e-6
                     ):
                         continue
@@ -8111,12 +8280,15 @@ def _optimize_spirit_and_persistent_supports(
             if not trials_c:
                 break
             outs_c = _eval_many([t[0] for t in trials_c])
-            best_m: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult] | None = None
+            best_m: tuple[list[sim.EquippedSkill], sim.BuildState, sim.SimResult, bool, float] | None = None
             for (tr, _), out in zip(trials_c, outs_c, strict=True):
                 if out is None:
                     continue
                 cst, cres = out
                 if not sp_ok(cres):
+                    continue
+                allow_m, ok_m, tot_m = _sp_bud_allows(cst)
+                if not allow_m:
                     continue
                 cw1, bw1 = cres.ws1_stats, best_res.ws1_stats
                 cw2, bw2 = cres.ws2_stats, best_res.ws2_stats
@@ -8138,10 +8310,11 @@ def _optimize_spirit_and_persistent_supports(
                 if (_is_strictly_better(cres, best_res, tol=1e-6, min_fun=min_fun) or s_gain) and (
                     best_m is None or _is_strictly_better(cres, best_m[2], tol=0.0, min_fun=min_fun)
                 ):
-                    best_m = (tr, cst, cres)
+                    best_m = (tr, cst, cres, ok_m, tot_m)
             if best_m is None:
                 break
-            cur, best_st, best_res = best_m
+            cur, best_st, best_res = best_m[0], best_m[1], best_m[2]
+            bud_ok, bud_tot = best_m[3], best_m[4]
 
         return best_st, best_res
     finally:
@@ -9416,22 +9589,31 @@ def _optimize_jewels(state: sim.BuildState, config: OptimizerConfig) -> tuple[si
             best_r: sim.SimResult = cur_res
             best_val = -1e30
             has_existing = sid in cur_st.jewels
-            cur_bud_ok, _, _ = _whole_build_cost_within_budget(cur_st, stage)
+            cur_bud_ok, cur_bud_tot, _ = _whole_build_cost_within_budget(cur_st, stage)
+            best_bud_ok, best_bud_tot = cur_bud_ok, cur_bud_tot
             for ev in outs:
                 if ev is None:
                     continue
                 val, r, tr = ev
-                if stage.budget_cap_div is not None and cur_bud_ok:
-                    ev_bud_ok, _, _ = _whole_build_cost_within_budget(tr, stage)
+                ev_bud_ok, ev_bud_tot, _ = _whole_build_cost_within_budget(tr, stage)
+                if cur_bud_ok:
                     if not ev_bud_ok:
                         continue
-                better = _is_strictly_better(r, best_r, tol=1e-6, min_fun=min_fun) or (
-                    val > best_val + 1e-9 and (not r.legal and not best_r.legal)
+                elif ev_bud_tot > cur_bud_tot + 1e-6:
+                    continue
+                cost_improved = (not cur_bud_ok) and (
+                    (ev_bud_ok and not best_bud_ok) or (ev_bud_tot < best_bud_tot - 1e-6)
+                )
+                better = (
+                    cost_improved
+                    or _is_strictly_better(r, best_r, tol=1e-6, min_fun=min_fun)
+                    or (val > best_val + 1e-9 and (not r.legal and not best_r.legal))
                 )
                 if not has_existing and best_st_sock is None:
                     better = True
                 if better and (r.legal or not best_r.legal):
                     best_st_sock, best_r, best_val = tr, r, val
+                    best_bud_ok, best_bud_tot = ev_bud_ok, ev_bud_tot
             if best_st_sock is not None:
                 cur_st = best_st_sock
                 cur_res = best_r
@@ -9600,7 +9782,8 @@ def _optimize_anoint(
         + (0.05 * _fun_score_of(sim_res) if min_fun > 0 else 0.0)
     )
     best_st, best_res = state, sim_res
-    base_anoint_bud_ok, _, _ = _whole_build_cost_within_budget(state, stage)
+    base_anoint_bud_ok, base_anoint_tot, _ = _whole_build_cost_within_budget(state, stage)
+    best_anoint_bud_ok, best_anoint_tot = base_anoint_bud_ok, base_anoint_tot
     if affordable:
         with _ForkBatch(_eval_anoint, config.max_workers, min_batch=24) as fb:
             outs = fb.map(affordable)
@@ -9608,17 +9791,29 @@ def _optimize_anoint(
             if out is None:
                 continue
             val, cand, r = out
-            if stage.budget_cap_div is not None and base_anoint_bud_ok:
-                ok_a, _, _ = _whole_build_cost_within_budget(cand, stage)
+            ok_a, tot_a, _ = _whole_build_cost_within_budget(cand, stage)
+            if base_anoint_bud_ok:
                 if not ok_a:
                     continue
-            if _is_strictly_better(r, best_res, tol=1e-5, min_fun=min_fun) or (
-                r.legal == best_res.legal
-                and _fun_criteria_met(r) >= _fun_criteria_met(best_res)
-                and (r.legal or len(r.violations) <= len(best_res.violations))
-                and val > best_val + 1e-6
+            elif tot_a > base_anoint_tot + 1e-6:
+                continue
+            cost_improved_a = (
+                (not base_anoint_bud_ok)
+                and (r.legal or not best_res.legal)
+                and ((ok_a and not best_anoint_bud_ok) or (tot_a < best_anoint_tot - 1e-6))
+            )
+            if (
+                cost_improved_a
+                or _is_strictly_better(r, best_res, tol=1e-5, min_fun=min_fun)
+                or (
+                    r.legal == best_res.legal
+                    and _fun_criteria_met(r) >= _fun_criteria_met(best_res)
+                    and (r.legal or len(r.violations) <= len(best_res.violations))
+                    and val > best_val + 1e-6
+                )
             ):
                 best_val, best_st, best_res = val, cand, r
+                best_anoint_bud_ok, best_anoint_tot = ok_a, tot_a
     return best_st, best_res
 
 
@@ -11633,21 +11828,27 @@ def _fill_primary_supports(
     max_sups = max(0, stage.max_links - 1)
     if not res.legal or max_sups <= 0:
         return state, res
-    all_s = tuple(cat._support_catalog().keys())
+    sup_cat_bf = cat._support_catalog()
+    all_s = tuple(sup_cat_bf.keys())
+    cur_bf_ok, cur_bf_tot, _ = _whole_build_cost_within_budget(state, stage)
     with _ForkBatch(lambda s_: sim.evaluate_build_state(s_), cfg.max_workers, min_batch=24) as fb:
         for i in range(len(state.skills)):
             eq0 = state.skills[i]
             if not eq0.enabled or eq0.role not in ("boss", "clear") or len(eq0.supports) >= max_sups:
                 continue
             other_sups = [e.supports for j, e in enumerate(state.skills) if j != i and e.enabled]
-            ls = sks.datamined_legal_supports(
-                eq0.name,
-                char_lv=stage.char_lv,
-                max_support_tier=stage.max_support_tier,
-                allow_lineage=stage.allow_lineage,
-                candidate_pool=all_s,
-                other_skills_supports=other_sups,
-            )
+            ls = [
+                sn
+                for sn in sks.datamined_legal_supports(
+                    eq0.name,
+                    char_lv=stage.char_lv,
+                    max_support_tier=stage.max_support_tier,
+                    allow_lineage=stage.allow_lineage,
+                    candidate_pool=all_s,
+                    other_skills_supports=other_sups,
+                )
+                if (not _is_lineage_support(sup_cat_bf, sn) or _lineage_price_within_budget(sn, stage))
+            ]
             while i < len(state.skills):
                 eq = state.skills[i]
                 if len(eq.supports) >= max_sups:
@@ -11666,19 +11867,23 @@ def _fill_primary_supports(
                 if not trials:
                     break
                 outs_t = fb.map([(tr,) for _, tr in trials])
-                best_bf: tuple[str, sim.BuildState, sim.SimResult] | None = None
+                best_bf: tuple[str, sim.BuildState, sim.SimResult, bool, float] | None = None
                 for (sn, tr), rb in zip(trials, outs_t, strict=True):
                     if rb is None:
+                        continue
+                    ok_bf, tot_bf, _ = _whole_build_cost_within_budget(tr, stage)
+                    if not (ok_bf or ((not cur_bf_ok) and tot_bf <= cur_bf_tot + 1e-6)):
                         continue
                     if (
                         rb.legal
                         and not _has_zero_attr_margin(tr, rb)
                         and _is_strictly_better(rb, best_bf[2] if best_bf else res, tol=1e-5, min_fun=min_fun)
                     ):
-                        best_bf = (sn, tr, rb)
+                        best_bf = (sn, tr, rb, ok_bf, tot_bf)
                 if best_bf is None:
                     break
                 state, res = best_bf[1], best_bf[2]
+                cur_bf_ok, cur_bf_tot = best_bf[3], best_bf[4]
     return state, res
 
 
@@ -12157,7 +12362,7 @@ def optimize_stage(
         last_outer_sig = round_start_sig if _state_content_key(state) == round_start_sig else None
 
     # 2b. Late/Chase Chaos Inoculation (pure-ES) candidate evaluation (unconditional in full mode)
-    full_ci_budget = cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0
+    full_ci_budget = eff_budget_s is None or eff_budget_s >= 60.0
     ci_budget_ok = deadline is None or time.perf_counter() < deadline or full_ci_budget
     if (
         cfg.mode == "full"
@@ -12363,7 +12568,7 @@ def optimize_stage(
         # Never let a previous-tier carry_best win Chase/Late unchallenged without testing current-tier gear/uniques!
         up_dl = (
             max(deadline, time.perf_counter() + 30.0)
-            if (deadline is not None and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0))
+            if (deadline is not None and (eff_budget_s is None or eff_budget_s >= 60.0))
             else deadline
         )
         ug_st, _, ug_arch = _optimize_gear_beam(
@@ -12861,11 +13066,7 @@ def optimize_stage(
             state, final_res, opt_audit = p_st, p_res, p_aud
     elif opt_audit is not None and not opt_audit.passive_audit_complete and cfg.mode == "fast":
         opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
-    elif (
-        cfg.run_optimality_audit
-        and cfg.mode == "full"
-        and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
-    ):
+    elif cfg.run_optimality_audit and cfg.mode == "full" and (eff_budget_s is None or eff_budget_s >= 60.0):
         need_rc = (
             opt_audit is None
             or not (
@@ -12941,11 +13142,7 @@ def optimize_stage(
     )
     if _post_gl_st.skills != state.skills:
         state, final_res = _post_gl_st, _post_gl_res
-        if (
-            cfg.run_optimality_audit
-            and cfg.mode == "full"
-            and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
-        ):
+        if cfg.run_optimality_audit and cfg.mode == "full" and (eff_budget_s is None or eff_budget_s >= 60.0):
             re_dl = max(deadline, time.perf_counter() + 45.0) if deadline is not None else None
             re_st, re_res, re_aud = _polish_and_certify_stage(
                 state, graph, node_stats, cfg, prev_result=prev_result, deadline=re_dl
@@ -12973,13 +13170,15 @@ def optimize_stage(
 
     _ok_stage_bud, _, _ = _whole_build_cost_within_budget(state, stage)
     if not _ok_stage_bud:
-        state, final_res = _repair_whole_build_budget(
+        rep_st, rep_res = _repair_whole_build_budget(
             state,
             final_res,
             cfg,
             prev_travel_map=(prev_result.state.travel_map if prev_result else None),
             deadline=deadline,
         )
+        if rep_res.legal or not final_res.legal:
+            state, final_res = rep_st, rep_res
         if opt_audit is not None:
             opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
 

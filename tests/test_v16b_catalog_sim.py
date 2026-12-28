@@ -184,25 +184,56 @@ def test_new_bespoke_lineage_supports_affect_sim_output() -> None:
     ws_base = sim.resolve_character_stats(st_base, weapon_set=1)
     h_base = sim.evaluate_skill_hit(ws_base, base_skill, boss, context="boss")
 
-    # Styrn's Ferocity applies Crushed (-15% enemy PDR) -> higher post-mitigation hit DPS.
-    st_styrn = _make_minimal_state(
+    # Styrn's Ferocity applies Crushed (-15% enemy PDR) only when a Shield is equipped.
+    st_styrn_no_sh = _make_minimal_state(
         items={"Weapon1": weap},
         skills=(sim.EquippedSkill(name="Cyclone", supports=("Styrn's Ferocity",), gem_lv=20, quality=20, role="boss"),),
     )
-    h_styrn = sim.evaluate_skill_hit(
-        sim.resolve_character_stats(st_styrn, weapon_set=1), st_styrn.skills[0], boss, context="boss"
+    h_styrn_no_sh = sim.evaluate_skill_hit(
+        sim.resolve_character_stats(st_styrn_no_sh, weapon_set=1), st_styrn_no_sh.skills[0], boss, context="boss"
     )
-    assert h_styrn.total_post_mit > h_base.total_post_mit
+    assert h_styrn_no_sh.total_post_mit == pytest.approx(h_base.total_post_mit)
 
-    # Paquate's Pact adds upfront Life cost.
-    st_paq = _make_minimal_state(
+    weap_1h = cat.finalize_unified_item(
+        im.LiteralItem(slot="Weapon1", rarity="Rare", name="Test 1H", base_name="Broadsword", ilvl=75, quality=20)
+    )
+    shield = cat.finalize_unified_item(
+        im.LiteralItem(
+            slot="Offhand1", rarity="Rare", name="Test Shield", base_name="Hardwood Targe", ilvl=75, quality=20
+        )
+    )
+    st_sh_base = _make_minimal_state(items={"Weapon1": weap_1h, "Offhand1": shield}, skills=(base_skill,))
+    h_sh_base = sim.evaluate_skill_hit(
+        sim.resolve_character_stats(st_sh_base, weapon_set=1), base_skill, boss, context="boss"
+    )
+    st_styrn_sh = _make_minimal_state(
+        items={"Weapon1": weap_1h, "Offhand1": shield},
+        skills=(sim.EquippedSkill(name="Cyclone", supports=("Styrn's Ferocity",), gem_lv=20, quality=20, role="boss"),),
+    )
+    h_styrn_sh = sim.evaluate_skill_hit(
+        sim.resolve_character_stats(st_styrn_sh, weapon_set=1), st_styrn_sh.skills[0], boss, context="boss"
+    )
+    assert h_styrn_sh.total_post_mit > h_sh_base.total_post_mit
+
+    # Paquate's Pact adds upfront Life cost strictly on Warcry skills (not non-Warcry Cyclone).
+    st_paq_cyc = _make_minimal_state(
         items={"Weapon1": weap},
         skills=(sim.EquippedSkill(name="Cyclone", supports=("Paquate's Pact",), gem_lv=20, quality=20, role="boss"),),
     )
-    h_paq = sim.evaluate_skill_hit(
-        sim.resolve_character_stats(st_paq, weapon_set=1), st_paq.skills[0], boss, context="boss"
+    h_paq_cyc = sim.evaluate_skill_hit(
+        sim.resolve_character_stats(st_paq_cyc, weapon_set=1), st_paq_cyc.skills[0], boss, context="boss"
     )
-    assert h_paq.life_cost > h_base.life_cost
+    assert h_paq_cyc.life_cost == pytest.approx(h_base.life_cost)
+
+    wc_skill = sim.EquippedSkill(name="Infernal Cry", supports=(), gem_lv=20, quality=20, role="util")
+    st_wc_base = _make_minimal_state(items={"Weapon1": weap}, skills=(wc_skill,))
+    h_wc_base = sim.evaluate_skill_hit(
+        sim.resolve_character_stats(st_wc_base, weapon_set=1), wc_skill, boss, context="boss"
+    )
+    wc_paq = sim.EquippedSkill(name="Infernal Cry", supports=("Paquate's Pact",), gem_lv=20, quality=20, role="util")
+    st_paq = _make_minimal_state(items={"Weapon1": weap}, skills=(wc_paq,))
+    h_paq = sim.evaluate_skill_hit(sim.resolve_character_stats(st_paq, weapon_set=1), wc_paq, boss, context="boss")
+    assert h_paq.life_cost > h_wc_base.life_cost
 
     # Atziri's Allure reflects curse to player -> reduces EHP / total hit pool.
     st_def_base = _make_minimal_state(items={"Weapon1": weap}, skills=(base_skill,))
