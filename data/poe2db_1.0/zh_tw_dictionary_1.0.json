@@ -3562,6 +3562,7 @@
     "gain no inherent bonus from intelligence": "無法獲得智慧的固有加成",
     "gain overencumbrance for # seconds when you dodge roll": "當你閃避翻滾時獲得超重，持續{0}秒",
     "gain physical thorns damage equal to #% - #% of maximum life": "獲得等同於最大生命{0}%{1}%的物理荊棘傷害",
+    "gain physical thorns damage equal to #% of item armour on equipped body armour": "獲得等同於已裝備身體護甲的物品護甲值{0}%的物理荊棘傷害",
     "gain redblade ferocity for # seconds when your warcry counts at least # power": "當你的戰吼視為擁有至少{0}強度時，獲得紅刃殘惡，持續{1}秒",
     "gain sand-ingrained after inflicting a total of # wind blades": "在施加總數為{0}的疾風刀刃後，獲得沙埋",
     "gain sand-ingrained after using a skill from ready stance": "從準備姿態下使用技能後獲得沙埋",

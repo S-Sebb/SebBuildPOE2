@@ -292,16 +292,19 @@ __all__ = [
     "KS_RESOLUTE_TECHNIQUE",
     "BuildState",
     "EquippedSkill",
+    "EvalBaseContext",
     "HitBreakdown",
     "ResolvedWeaponSetStats",
     "SimResult",
     "TimelineReport",
     "effective_passive_budget",
     "evaluate_build_state",
+    "evaluate_passive_swap_delta",
     "evaluate_skill_hit",
     "has_frenzy_charge_generator",
     "has_valid_impale_source",
     "paid_ascendancy_point_count",
+    "prepare_passive_eval_context",
     "resolve_character_stats",
     "simulate_timeline",
 ]
@@ -6691,3 +6694,369 @@ def evaluate_build_state(
         fun_criteria=fun_criteria,
         equip_item_rarity_pct=equip_iir,
     )
+
+
+# ===========================================================================
+# 7. Incremental Passive-Swap Delta Evaluator
+# ===========================================================================
+
+_SIM_SPECIAL_NODE_IDS: frozenset[str] = frozenset(
+    {
+        NODE_RAW_POWER,
+        NODE_FRANTIC_FIGHTER,
+        NODE_MASTERY_CONVICTION,
+        NODE_MASTERY_MALICE,
+        NODE_MASTERY_PINPOINT,
+        NODE_KARUI_ARTEFACTS,
+        NODE_SUNDER_MY_ENEMIES,
+        NODE_LEAD_THE_CRUSADE,
+        NODE_DEFENSIVE_STYLES,
+        NODE_LEAD_ME_THROUGH_GRACE,
+        NODE_PROTECT_ME_FROM_HARM,
+        NODE_MANIFOLD_MASTER,
+        NODE_THREADS_OF_CHAOS,
+        NODE_CHAYULAS_GIFT,
+        NODE_LUCID_DREAMING,
+        NODE_ARCHON_OF_CHAYULA,
+        KS_CHAOS_INOCULATION,
+        KS_BLOOD_MAGIC,
+        KS_MIND_OVER_MATTER,
+        KS_ELDRITCH_BATTERY,
+        KS_RESOLUTE_TECHNIQUE,
+        KS_AVATAR_OF_FIRE,
+        KS_IRON_REFLEXES,
+        KS_GIANTS_BLOOD,
+    }
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _static_sensitive_tree_nodes() -> frozenset[str]:
+    """Return tree node IDs whose allocation can change keystones, sockets, ascendancy, or unlocks."""
+    sensitive: set[str] = set(_SIM_SPECIAL_NODE_IDS)
+    raw_nodes = tg.load_raw_tree()["nodes"]
+    for nid, nd in raw_nodes.items():
+        if (
+            nd.get("isKeystone")
+            or nd.get("isJewelSocket")
+            or nd.get("isMultipleChoiceOption")
+            or nd.get("isAscendancyStart")
+            or nd.get("ascendancyId")
+            or nd.get("ascendancyName")
+            or nd.get("unlockConstraint")
+        ):
+            sensitive.add(str(nid))
+    return frozenset(sensitive)
+
+
+def _compute_sensitive_nodes_for_state(state: BuildState, base_union: frozenset[str]) -> frozenset[str]:
+    sensitive = set(_static_sensitive_tree_nodes())
+    if state.anoint_node:
+        sensitive.add(str(state.anoint_node))
+    if not state.jewels:
+        return frozenset(sensitive)
+    geom = je.get_default_geometry()
+    unlocked = base_union | {str(n) for n in state.asc_nodes}
+    for sock_id, jw in state.jewels.items():
+        sensitive.add(str(sock_id))
+        jw_sock = str(getattr(jw, "socket_nid", "") or "")
+        if jw_sock:
+            sensitive.add(jw_sock)
+        if isinstance(jw, je.FromNothingJewel):
+            try:
+                ks_nid = str(geom.resolve_keystone_nid(jw.keystone_name))
+                sensitive.add(ks_nid)
+                sensitive.update(
+                    geom.nodes_in_circle(
+                        ks_nid,
+                        "small",
+                        include_small=True,
+                        include_attribute=True,
+                        include_notable=True,
+                        include_keystone=True,
+                        include_jewel_socket=True,
+                        ascendancy_id=state.ascendancy_id,
+                        unlocked_nodes=unlocked,
+                    )
+                )
+            except (KeyError, ValueError):
+                pass
+        elif isinstance(jw, je.ControlledMetamorphosisJewel):
+            try:
+                sensitive.update(
+                    geom.nodes_in_ring(
+                        jw.socket_nid,
+                        jw.ring_name,
+                        include_small=True,
+                        include_attribute=True,
+                        include_notable=True,
+                        include_keystone=True,
+                        include_jewel_socket=True,
+                        ascendancy_id=state.ascendancy_id,
+                        unlocked_nodes=unlocked,
+                    )
+                )
+            except (KeyError, ValueError):
+                pass
+        elif isinstance(jw, je.AgainstTheDarknessJewel):
+            try:
+                sensitive.update(
+                    geom.nodes_in_circle(
+                        jw.socket_nid,
+                        "small",
+                        include_small=True,
+                        include_attribute=False,
+                        include_notable=True,
+                        include_keystone=False,
+                        include_jewel_socket=False,
+                        ascendancy_id=state.ascendancy_id,
+                        unlocked_nodes=unlocked,
+                    )
+                )
+            except (KeyError, ValueError):
+                pass
+        elif isinstance(jw, je.TimeLostJewel):
+            try:
+                sensitive.update(
+                    geom.nodes_in_circle(
+                        jw.socket_nid,
+                        jw.radius_tier,
+                        include_small=True,
+                        include_attribute=False,
+                        include_notable=True,
+                        include_keystone=False,
+                        include_jewel_socket=False,
+                        ascendancy_id=state.ascendancy_id,
+                        unlocked_nodes=unlocked,
+                    )
+                )
+            except (KeyError, ValueError):
+                pass
+        elif isinstance(jw, je.MegalomaniacJewel):
+            for nm in jw.notables:
+                try:
+                    sensitive.add(str(geom.resolve_anointable_notable_nid(nm)))
+                except (KeyError, ValueError):
+                    pass
+        elif isinstance(jw, je.FleshCrucibleJewel):
+            try:
+                sensitive.add(str(geom.resolve_keystone_nid(jw.keystone_name)))
+            except (KeyError, ValueError):
+                pass
+    return frozenset(sensitive)
+
+
+def _is_ws_connected(adj: Mapping[str, Any], root_s: str, ws_set: frozenset[str]) -> bool:
+    if not ws_set:
+        return True
+    vis: set[str] = {root_s}
+    q: deque[str] = deque([root_s])
+    while q:
+        for nb in adj.get(q.popleft(), ()):
+            if nb in ws_set and nb not in vis:
+                vis.add(nb)
+                q.append(nb)
+    return len(ws_set - vis) == 0
+
+
+@dataclass(frozen=True)
+class EvalBaseContext:
+    """Immutable base-state context for fast incremental passive-swap evaluation."""
+
+    base_state: BuildState
+    base_result: SimResult
+    accessed_tree_keys: frozenset[str]
+    profile: tp.BuildArchetypeProfile
+    node_table: dict[str, tuple[bool, tuple[tuple[str, float], ...]]]
+    graph: tg.TreeGraph
+    base_shared: frozenset[str]
+    ws1_nodes: frozenset[str]
+    ws2_nodes: frozenset[str]
+    ws3_nodes: frozenset[str]
+    non_shared_nodes: frozenset[str]
+    sensitive_nodes: frozenset[str]
+    travel_map: Mapping[str, str]
+    extra_tree_stats: Mapping[str, float] | None = None
+    relax_attrs: bool = False
+    eff_passive_budget: int = 0
+    base_total_passives: int = 0
+    base_ws_connected_ok: bool = True
+    base_tree_stats_ws1: Mapping[str, float] = field(default_factory=dict)
+
+
+def prepare_passive_eval_context(
+    state: BuildState,
+    *,
+    extra_tree_stats: Mapping[str, float] | None = None,
+    relax_attrs: bool = False,
+) -> EvalBaseContext:
+    """Capture base tree stats, accessed dependency keys, and legality guards for ``state``."""
+    accessed: set[str] = set()
+    snap_travel = {str(k): str(v).lower() for k, v in state.travel_map.items()}
+    snap_extra = dict(extra_tree_stats) if extra_tree_stats is not None else None
+    snap_shared = tuple(str(n) for n in state.shared_nodes)
+    snap_state = replace(state, shared_nodes=snap_shared, travel_map=snap_travel)
+
+    base_result = evaluate_build_state(
+        snap_state,
+        extra_tree_stats=snap_extra,
+        relax_attrs=relax_attrs,
+        _accessed_tree_keys=accessed,
+    )
+    # Snapshot plain dicts so downstream reads of base_result never mutate `accessed`.
+    base_ts_ws1 = dict(base_result.ws1_stats.tree_stats)
+    base_result.ws1_stats.tree_stats = base_ts_ws1
+    base_result.ws2_stats.tree_stats = dict(base_result.ws2_stats.tree_stats)
+    if base_result.ws3_stats is not None:
+        base_result.ws3_stats.tree_stats = dict(base_result.ws3_stats.tree_stats)
+
+    cls_n, asc_id, root_s = snap_state.spec.class_name, snap_state.ascendancy_id, str(snap_state.spec.tree_root)
+    profile = _build_archetype_profile(snap_state.spec, snap_state.skills)
+    node_table = _cached_profile_node_table(profile, cls_n, root_s)
+    graph = _cached_tree_graph(cls_n, asc_id, root_s)
+
+    base_shared = frozenset(snap_shared)
+    ws1_fs = frozenset(str(n) for n in snap_state.ws1_nodes)
+    ws2_fs = frozenset(str(n) for n in snap_state.ws2_nodes)
+    ws3_fs = frozenset(str(n) for n in snap_state.ws3_nodes)
+    disc_fs = frozenset(str(n) for n in snap_state.disconnected_nodes)
+    asc_fs = frozenset(str(n) for n in snap_state.asc_nodes)
+    base_union = base_shared | ws1_fs | ws2_fs | ws3_fs
+    non_shared = ws1_fs | ws2_fs | ws3_fs | disc_fs | asc_fs
+    sensitive = _compute_sensitive_nodes_for_state(snap_state, base_union)
+
+    ws_ok = True
+    for ws_set in (base_shared | ws1_fs, base_shared | ws2_fs):
+        if ws_set and _cached_disconnected_count(cls_n, asc_id, root_s, ws_set) != 0:
+            ws_ok = False
+            break
+    if ws_ok and ws3_fs and _cached_disconnected_count(cls_n, asc_id, root_s, base_shared | ws3_fs) != 0:
+        ws_ok = False
+
+    eff_budget = effective_passive_budget(snap_state.stage, snap_state.asc_nodes, graph)
+    base_tot = len(base_shared) + len(disc_fs - base_union) + max(len(ws1_fs), len(ws2_fs), len(ws3_fs))
+    return EvalBaseContext(
+        base_state=snap_state,
+        base_result=base_result,
+        accessed_tree_keys=frozenset(accessed),
+        profile=profile,
+        node_table=node_table,
+        graph=graph,
+        base_shared=base_shared,
+        ws1_nodes=ws1_fs,
+        ws2_nodes=ws2_fs,
+        ws3_nodes=ws3_fs,
+        non_shared_nodes=non_shared,
+        sensitive_nodes=sensitive,
+        travel_map=snap_travel,
+        extra_tree_stats=snap_extra,
+        relax_attrs=relax_attrs,
+        eff_passive_budget=eff_budget,
+        base_total_passives=base_tot,
+        base_ws_connected_ok=ws_ok,
+        base_tree_stats_ws1=base_ts_ws1,
+    )
+
+
+def evaluate_passive_swap_delta(
+    ctx: EvalBaseContext,
+    added_nodes: Iterable[str],
+    removed_nodes: Iterable[str],
+) -> SimResult:
+    """Evaluate swapping ``removed_nodes`` out for ``added_nodes`` in ``shared_nodes``.
+
+    Short-circuits in O(|delta|) returning ``ctx.base_result`` when:
+    - no touched node is a keystone, jewel socket, jewel-radius node, anoint,
+      ascendancy/multiple-choice/unlockConstraint node, or WS/disconnected node;
+    - net passive count and WS1/WS2/WS3 connectivity are unchanged; and
+    - no stat key in ``ctx.accessed_tree_keys`` has a non-zero net delta.
+
+    Otherwise transparently builds the updated ``BuildState`` and delegates to
+    ``evaluate_build_state(...)`` for exact parity.
+    """
+    rem_set = {str(n) for n in removed_nodes}
+    add_set = {str(n) for n in added_nodes}
+    if overlap := (rem_set & add_set):
+        rem_set -= overlap
+        add_set -= overlap
+    actual_rem = rem_set & ctx.base_shared
+    actual_add = add_set - ctx.base_shared
+    if not actual_rem and not actual_add:
+        return ctx.base_result
+
+    def _full_eval() -> SimResult:
+        new_shared = tuple(n for n in ctx.base_state.shared_nodes if n not in actual_rem) + tuple(sorted(actual_add))
+        new_state = replace(ctx.base_state, shared_nodes=new_shared)
+        return evaluate_build_state(
+            new_state,
+            extra_tree_stats=ctx.extra_tree_stats,
+            relax_attrs=ctx.relax_attrs,
+        )
+
+    # Guard: node count change, disconnected base, sensitive node, or WS/disc/asc overlap.
+    if not ctx.base_ws_connected_ok or len(actual_add) != len(actual_rem):
+        return _full_eval()
+    touched = actual_rem | actual_add
+    if (touched & ctx.sensitive_nodes) or (touched & ctx.non_shared_nodes):
+        return _full_eval()
+
+    # Compute exact net stat delta across only removed & added nodes.
+    node_tbl = ctx.node_table
+    cls_n = ctx.base_state.spec.class_name
+    root_s = str(ctx.base_state.spec.tree_root)
+    profile = ctx.profile
+    travel_map = ctx.travel_map
+    delta: dict[str, float] = {}
+
+    for sid in actual_rem:
+        if (entry := node_tbl.get(sid)) is None:
+            entry = _cached_node_delta(sid, profile, cls_n, root_s)
+            node_tbl[sid] = entry
+        is_tr, pairs = entry
+        if is_tr:
+            ap = travel_map.get(sid, "dex")
+            if ap in ("str", "dex", "int"):
+                delta[ap] = delta.get(ap, 0.0) - 5.0
+        else:
+            for k, v in pairs:
+                if v != 0.0:
+                    delta[k] = delta.get(k, 0.0) - v
+
+    for sid in actual_add:
+        if (entry := node_tbl.get(sid)) is None:
+            entry = _cached_node_delta(sid, profile, cls_n, root_s)
+            node_tbl[sid] = entry
+        is_tr, pairs = entry
+        if is_tr:
+            ap = travel_map.get(sid, "dex")
+            if ap in ("str", "dex", "int"):
+                delta[ap] = delta.get(ap, 0.0) + 5.0
+        else:
+            for k, v in pairs:
+                if v != 0.0:
+                    delta[k] = delta.get(k, 0.0) + v
+
+    accessed = ctx.accessed_tree_keys
+    for k, dv in delta.items():
+        if abs(dv) > 1e-12 and k in accessed:
+            return _full_eval()
+
+    # Verify tree connectivity stays intact across every active weapon set.
+    adj = ctx.graph.adj
+    new_shared_set = (ctx.base_shared - actual_rem) | actual_add
+    if len(actual_rem) == 1 and len(actual_add) == 1 and not ctx.ws1_nodes and not ctx.ws2_nodes and not ctx.ws3_nodes:
+        (u,) = actual_rem
+        (v,) = actual_add
+        if u != root_s and sum(1 for nb in adj.get(u, ()) if nb in ctx.base_shared or nb == root_s) <= 1:
+            rem_core = ctx.base_shared - actual_rem
+            if v == root_s or any(nb in rem_core or nb == root_s for nb in adj.get(v, ())):
+                return ctx.base_result
+
+    if not _is_ws_connected(adj, root_s, new_shared_set | ctx.ws1_nodes):
+        return _full_eval()
+    if (ctx.ws1_nodes != ctx.ws2_nodes) and not _is_ws_connected(adj, root_s, new_shared_set | ctx.ws2_nodes):
+        return _full_eval()
+    if ctx.ws3_nodes and not _is_ws_connected(adj, root_s, new_shared_set | ctx.ws3_nodes):
+        return _full_eval()
+
+    return ctx.base_result

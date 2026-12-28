@@ -33,8 +33,11 @@ from sebbuild_poe2.core.tree_graph import TreeGraph
 __all__ = [
     "StageOptimalityAudit",
     "StagePolishResult",
+    "ZobristStateCache",
+    "ZobristTreeHasher",
     "audit_stage_optimality",
     "polish_stage_to_fixed_point",
+    "splitmix64",
 ]
 
 
@@ -119,6 +122,171 @@ def _state_cache_key(
         _bars_key(bars),
         _disc_key(disc),
     )
+
+
+_MASK64 = (1 << 64) - 1
+_ZOBRIST_DOMAIN_SALTS: tuple[int, int, int] = (
+    0x9E3779B97F4A7C15,  # shared / unsplit passive nodes
+    0xBF58476D1CE4E5B9,  # weapon-set 1 passive nodes
+    0x94D049BB133111EB,  # weapon-set 2 passive nodes
+)
+
+
+def splitmix64(x: int) -> int:
+    """Deterministic 64-bit SplitMix64 bit-mixer (process-independent, pure Python stdlib)."""
+    z = (int(x) + 0x9E3779B97F4A7C15) & _MASK64
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & _MASK64
+    return (z ^ (z >> 31)) & _MASK64
+
+
+class ZobristTreeHasher:
+    """Deterministic 64-bit SplitMix64 Zobrist hasher for passive trees (shared + WS1 + WS2).
+
+    Process-independent (never uses Python's salted ``hash()``) and supports O(1) incremental
+    swap updates via ``xor_swap(base_hash, drop_nid, add_nid, domain=...)``.
+    """
+
+    __slots__ = ("_tables",)
+
+    def __init__(self) -> None:
+        self._tables: tuple[dict[str, int], dict[str, int], dict[str, int]] = ({}, {}, {})
+
+    def node_token(self, nid: str, domain: int = 0) -> int:
+        """Return the deterministic 64-bit Zobrist token for ``(domain, nid)``."""
+        s = str(nid)
+        tbl = self._tables[domain]
+        tok = tbl.get(s)
+        if tok is not None:
+            return tok
+        salt = _ZOBRIST_DOMAIN_SALTS[domain]
+        if s.isdigit():
+            seed_v = (int(s) ^ salt) & _MASK64
+        else:
+            # Deterministic 64-bit FNV-1a fold over UTF-8 bytes so non-numeric IDs are process-independent
+            acc = (0xCBF29CE484222325 ^ salt) & _MASK64
+            for b in s.encode("utf-8"):
+                acc = ((acc ^ b) * 0x100000001B3) & _MASK64
+            seed_v = acc
+        tok = splitmix64(seed_v)
+        tbl[s] = tok
+        return tok
+
+    def hash_nodes(self, nodes: Iterable[str], domain: int = 0) -> int:
+        """Order-independent 64-bit Zobrist XOR hash of unique node IDs in ``nodes``."""
+        h = 0
+        seen: set[str] = set()
+        for n in nodes:
+            s = str(n)
+            if s not in seen:
+                seen.add(s)
+                h ^= self.node_token(s, domain)
+        return h
+
+    def hash_tree(
+        self,
+        nodes: Iterable[str],
+        ws1: Iterable[str] = (),
+        ws2: Iterable[str] = (),
+    ) -> int:
+        """Compute combined 64-bit SplitMix64 Zobrist hash for ``(shared, ws1, ws2)``."""
+        return self.hash_nodes(nodes, 0) ^ self.hash_nodes(ws1, 1) ^ self.hash_nodes(ws2, 2)
+
+    def xor_swap(self, base_hash: int, drop_nid: str, add_nid: str, domain: int = 0) -> int:
+        """O(1) incremental Zobrist update for swapping ``drop_nid -> add_nid`` in ``domain``."""
+        return base_hash ^ self.node_token(drop_nid, domain) ^ self.node_token(add_nid, domain)
+
+
+class ZobristStateCache:
+    """Collision-safe 64-bit SplitMix64 Zobrist transposition cache with mandatory exact-key confirmation.
+
+    Indexes entries by ``(tree_zobrist_64, bars_key, disc_key)`` for fast O(1) passive-swap
+    rejection/lookup, and ALWAYS confirms exact canonical ``_state_cache_key(...)`` equality on
+    every hash match so zero collision false positives are mathematically possible.
+    """
+
+    def __init__(
+        self,
+        backing_cache: dict[Any, Any] | None = None,
+        *,
+        hasher: ZobristTreeHasher | None = None,
+    ) -> None:
+        self.hasher: ZobristTreeHasher = hasher if hasher is not None else ZobristTreeHasher()
+        self._backing: dict[Any, Any] | None = backing_cache
+        self._buckets: dict[tuple[int, Any, Any], list[tuple[tuple[Any, ...], Any]]] = {}
+        self.hits = 0
+        self.misses = 0
+        self.collisions = 0
+        if backing_cache:
+            for k, v in backing_cache.items():
+                if isinstance(k, tuple) and len(k) == 5:
+                    z_t = self.hasher.hash_tree(k[0], k[1], k[2])
+                    bkey = (z_t, k[3], k[4])
+                    self._buckets.setdefault(bkey, []).append((k, v))
+
+    def lookup(
+        self,
+        exact_key: tuple[Any, ...],
+        *,
+        tree_hash: int | None = None,
+    ) -> tuple[bool, Any]:
+        """Look up ``exact_key`` via Zobrist bucket, ALWAYS confirming ``stored_key == exact_key``."""
+        z_t = tree_hash if tree_hash is not None else self.hasher.hash_tree(exact_key[0], exact_key[1], exact_key[2])
+        bucket = self._buckets.get((z_t, exact_key[3], exact_key[4]))
+        if bucket is None:
+            self.misses += 1
+            return False, None
+        for stored_key, stored_val in bucket:
+            if stored_key == exact_key:
+                self.hits += 1
+                return True, stored_val
+        self.collisions += 1
+        self.misses += 1
+        return False, None
+
+    def lookup_with_lazy_key(
+        self,
+        tree_hash: int,
+        bars_k: Any,
+        disc_k: Any,
+        exact_key_fn: Callable[[], tuple[Any, ...]],
+    ) -> tuple[bool, Any, tuple[Any, ...] | None]:
+        """O(1) Zobrist probe that only constructs ``exact_key`` when a hash bucket matches."""
+        bucket = self._buckets.get((tree_hash, bars_k, disc_k))
+        if bucket is None:
+            self.misses += 1
+            return False, None, None
+        exact_key = exact_key_fn()
+        for stored_key, stored_val in bucket:
+            if stored_key == exact_key:
+                self.hits += 1
+                return True, stored_val, exact_key
+        self.collisions += 1
+        self.misses += 1
+        return False, None, exact_key
+
+    def store(
+        self,
+        exact_key: tuple[Any, ...],
+        value: Any,
+        *,
+        tree_hash: int | None = None,
+    ) -> None:
+        """Store ``(exact_key, value)`` in its Zobrist bucket (preserving colliding distinct keys)."""
+        z_t = tree_hash if tree_hash is not None else self.hasher.hash_tree(exact_key[0], exact_key[1], exact_key[2])
+        bkey = (z_t, exact_key[3], exact_key[4])
+        bucket = self._buckets.get(bkey)
+        if bucket is None:
+            self._buckets[bkey] = [(exact_key, value)]
+        else:
+            for i, (stored_key, _) in enumerate(bucket):
+                if stored_key == exact_key:
+                    bucket[i] = (exact_key, value)
+                    break
+            else:
+                bucket.append((exact_key, value))
+        if self._backing is not None:
+            self._backing[exact_key] = value
 
 
 def _build_reverse_unlock_index(
@@ -742,7 +910,7 @@ def polish_stage_to_fixed_point(
     bars = {str(k): tuple(str(x) for x in v) for k, v in initial_skill_bars.items()}
     disc = dict(initial_discrete or {})
     disc_doms = {str(k): list(v) for k, v in (discrete_domains or {}).items() if v}
-    cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
+    zcache = ZobristStateCache(backing_cache=eval_cache)
 
     def _eval_cached(
         sh: list[str],
@@ -752,34 +920,49 @@ def polish_stage_to_fixed_point(
         d: dict[str, Any],
     ) -> tuple[float, dict[str, Any]] | None:
         key = _state_cache_key(sh, w1, w2, b, d)
-        if key not in cache:
-            cache[key] = eval_fn(sh, w1, w2, b, d)
-        return cache[key]
+        z_t = zcache.hasher.hash_tree(key[0], key[1], key[2])
+        found, val = zcache.lookup(key, tree_hash=z_t)
+        if not found:
+            val = eval_fn(sh, w1, w2, b, d)
+            zcache.store(key, val, tree_hash=z_t)
+        return val
 
     def _eval_batch_cached(
         items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
     ) -> list[tuple[float, dict[str, Any]] | None]:
-        """Deduplicate candidate state keys and reuse memoized evaluations before calling eval_batch_fn."""
+        """Deduplicate candidate states via 64-bit SplitMix64 Zobrist index + exact canonical key equality."""
         if not items:
             return []
         keys = [_state_cache_key(*it) for it in items]
+        z_hashes = [zcache.hasher.hash_tree(k[0], k[1], k[2]) for k in keys]
+        results: list[tuple[float, dict[str, Any]] | None] = [None] * len(items)
+        miss_indices: list[int] = []
         to_run: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]] = []
-        to_run_keys: list[Any] = []
-        seen_keys: set[Any] = set()
-        for key, it in zip(keys, items, strict=True):
-            if key in cache or key in seen_keys:
+        to_run_keys: list[tuple[Any, ...]] = []
+        to_run_z: list[int] = []
+        seen_keys: set[tuple[Any, ...]] = set()
+        for idx, (key, z_t, it) in enumerate(zip(keys, z_hashes, items, strict=True)):
+            found, val = zcache.lookup(key, tree_hash=z_t)
+            if found:
+                results[idx] = val
+                continue
+            miss_indices.append(idx)
+            if key in seen_keys:
                 continue
             seen_keys.add(key)
             to_run_keys.append(key)
+            to_run_z.append(z_t)
             to_run.append(it)
         if to_run:
             if eval_batch_fn is not None and len(to_run) > 1:
                 outs = eval_batch_fn(to_run)
             else:
                 outs = [eval_fn(*it) for it in to_run]
-            for key, out in zip(to_run_keys, outs, strict=True):
-                cache[key] = out
-        return [cache[key] for key in keys]
+            for key, z_t, out in zip(to_run_keys, to_run_z, outs, strict=True):
+                zcache.store(key, out, tree_hash=z_t)
+            for idx in miss_indices:
+                _, results[idx] = zcache.lookup(keys[idx], tree_hash=z_hashes[idx])
+        return results
 
     init_ev = _eval_cached(nodes, ws1, ws2, bars, disc)
     if init_ev is None:
@@ -985,11 +1168,19 @@ def polish_stage_to_fixed_point(
                 ]
             else:
                 c_keys = [_state_cache_key(nodes, ws1, ws2, bars, {**disc, key: v}) for v in cands]
+            z_cur_tree = zcache.hasher.hash_tree(n_k, w1_k, w2_k)
             to_run: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]] = []
-            to_run_keys: list[Any] = []
-            seen_keys: set[Any] = set()
-            for ck, v in zip(c_keys, cands, strict=True):
-                if ck in cache or ck in seen_keys:
+            to_run_keys: list[tuple[Any, ...]] = []
+            seen_keys: set[tuple[Any, ...]] = set()
+            outs: list[tuple[float, dict[str, Any]] | None] = [None] * len(c_keys)
+            miss_idxs: list[int] = []
+            for idx_c, (ck, v) in enumerate(zip(c_keys, cands, strict=True)):
+                found_c, val_c = zcache.lookup(ck, tree_hash=z_cur_tree)
+                if found_c:
+                    outs[idx_c] = val_c
+                    continue
+                miss_idxs.append(idx_c)
+                if ck in seen_keys:
                     continue
                 seen_keys.add(ck)
                 to_run_keys.append(ck)
@@ -1000,8 +1191,9 @@ def polish_stage_to_fixed_point(
                 else:
                     r_outs = [eval_fn(*it) for it in to_run]
                 for ck, out in zip(to_run_keys, r_outs, strict=True):
-                    cache[ck] = out
-            outs = [cache[ck] for ck in c_keys]
+                    zcache.store(ck, out, tree_hash=z_cur_tree)
+                for idx_c in miss_idxs:
+                    _, outs[idx_c] = zcache.lookup(c_keys[idx_c], tree_hash=z_cur_tree)
             stats["discrete_evals"] += len(cands)
             for v, ev in zip(cands, outs, strict=True):
                 if ev is not None and float(ev[0]) > score + tol:
@@ -1016,6 +1208,9 @@ def polish_stage_to_fixed_point(
                 converged = True
             break
 
+    stats["zobrist_hits"] = zcache.hits
+    stats["zobrist_misses"] = zcache.misses
+    stats["zobrist_collisions"] = zcache.collisions
     return StagePolishResult(
         nodes=nodes,
         ws1_nodes=ws1,
@@ -1266,7 +1461,7 @@ def audit_stage_optimality(
     forb_map = {str(k): list(v) for k, v in (forbidden_supports_by_skill or {}).items()}
     max_links_map = {str(k): int(v) for k, v in (max_links_by_skill or {}).items()}
 
-    cache: dict[Any, tuple[float, dict[str, Any]] | None] = eval_cache if eval_cache is not None else {}
+    zcache = ZobristStateCache(backing_cache=eval_cache)
 
     locked_cnt = len(({str(x) for x in required_nodes} - {str(root)}) & (set(base_nodes) | ws_union))
 
@@ -1287,15 +1482,17 @@ def audit_stage_optimality(
         )
 
     base_key = _state_cache_key(base_nodes, w1, w2, bars, disc)
-    if deadline is not None and time.perf_counter() >= deadline and base_key not in cache:
+    base_tree_z = zcache.hasher.hash_tree(base_key[0], base_key[1], base_key[2])
+    base_found, base_cached_ev = zcache.lookup(base_key, tree_hash=base_tree_z)
+    if deadline is not None and time.perf_counter() >= deadline and not base_found:
         # Never spend past-deadline time (or raise) on a baseline evaluation when no cached baseline exists.
         return _incomplete_audit()
     try:
-        if base_key in cache:
-            base_ev = cache[base_key]
+        if base_found:
+            base_ev = base_cached_ev
         else:
             base_ev = eval_fn(base_nodes, w1, w2, bars, disc)
-            cache[base_key] = base_ev
+            zcache.store(base_key, base_ev, tree_hash=base_tree_z)
     except Exception:
         if deadline is not None and time.perf_counter() >= deadline - 0.25:
             return _incomplete_audit()
@@ -1311,29 +1508,55 @@ def audit_stage_optimality(
         item_factory: Callable[
             [int], tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]
         ],
+        *,
+        tree_hashes: Sequence[int] | None = None,
+        shared_tree_hash: int | None = None,
     ) -> tuple[list[tuple[float, dict[str, Any]] | None], bool]:
         if not keys:
             return [], False
 
+        def _z_for(idx: int) -> int:
+            if tree_hashes is not None:
+                return tree_hashes[idx]
+            if shared_tree_hash is not None:
+                return shared_tree_hash
+            k_i = keys[idx]
+            return zcache.hasher.hash_tree(k_i[0], k_i[1], k_i[2])
+
         def _run_chunk(idxs: range) -> list[tuple[float, dict[str, Any]] | None]:
+            chunk_res: list[tuple[float, dict[str, Any]] | None] = [None] * len(idxs)
+            chunk_z: list[int] = [0] * len(idxs)
+            miss_pos: list[int] = []
             to_run: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]] = []
-            to_run_keys: list[Any] = []
-            seen_chunk: set[Any] = set()
-            for idx in idxs:
+            to_run_keys: list[tuple[Any, ...]] = []
+            to_run_z: list[int] = []
+            seen_chunk: set[tuple[Any, ...]] = set()
+            for pos, idx in enumerate(idxs):
                 key = keys[idx]
-                if key in cache or key in seen_chunk:
+                z_t = _z_for(idx)
+                chunk_z[pos] = z_t
+                found, val = zcache.lookup(key, tree_hash=z_t)
+                if found:
+                    chunk_res[pos] = val
+                    continue
+                miss_pos.append(pos)
+                if key in seen_chunk:
                     continue
                 seen_chunk.add(key)
                 to_run_keys.append(key)
+                to_run_z.append(z_t)
                 to_run.append(item_factory(idx))
             if to_run:
                 if eval_batch_fn is not None and len(to_run) > 1:
                     outs = eval_batch_fn(to_run)
                 else:
                     outs = [eval_fn(*it) for it in to_run]
-                for key, out in zip(to_run_keys, outs, strict=True):
-                    cache[key] = out
-            return [cache[keys[idx]] for idx in idxs]
+                for key, z_t, out in zip(to_run_keys, to_run_z, outs, strict=True):
+                    zcache.store(key, out, tree_hash=z_t)
+                for pos in miss_pos:
+                    idx = idxs[pos]
+                    _, chunk_res[pos] = zcache.lookup(keys[idx], tree_hash=chunk_z[pos])
+            return chunk_res
 
         if deadline is None:
             return _run_chunk(range(len(keys))), False
@@ -1348,11 +1571,13 @@ def audit_stage_optimality(
 
     def _run_batch(
         items: list[tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]],
+        *,
+        tree_hashes: Sequence[int] | None = None,
     ) -> tuple[list[tuple[float, dict[str, Any]] | None], bool]:
         if not items:
             return [], False
         keys = [_state_cache_key(*it) for it in items]
-        return _run_batch_keyed(keys, lambda idx: items[idx])
+        return _run_batch_keyed(keys, lambda idx: items[idx], tree_hashes=tree_hashes)
 
     # 1. 100% Exhaustive 1-for-1 passive swaps INCLUDING articulation-reconnecting bridge swaps,
     #    plus WS1-branch, WS2-branch, and WS1<->WS2 swaps when split!
@@ -1376,7 +1601,8 @@ def audit_stage_optimality(
                 allow_attribute_frontier=True,
             )
             batch_p = [(_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc) for u, v in swaps_1]
-            outs_p, hit_dl = _run_batch(batch_p)
+            z_p = [zcache.hasher.xor_swap(base_tree_z, u, v, domain=0) for u, v in swaps_1]
+            outs_p, hit_dl = _run_batch(batch_p, tree_hashes=z_p)
             checked_pas = len(outs_p)
             for (u, v), ev in zip(swaps_1[: len(outs_p)], outs_p, strict=True):
                 if ev is not None and float(ev[0]) > base_sc + tol:
@@ -1424,29 +1650,56 @@ def audit_stage_optimality(
                 required_nodes=required_nodes,
             )
             tags_and_batch: list[
-                tuple[str, str, tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]]
+                tuple[str, str, int, tuple[list[str], list[str], list[str], dict[str, tuple[str, ...]], dict[str, Any]]]
             ] = []
             for u, v in swaps_sh:
-                tags_and_batch.append((u, v, (_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc)))
+                tags_and_batch.append(
+                    (
+                        u,
+                        v,
+                        zcache.hasher.xor_swap(base_tree_z, u, v, domain=0),
+                        (_sort_n((cur_set - {u}) | {v}), w1, w2, bars, disc),
+                    )
+                )
             for u, v in swaps_w1:
                 tags_and_batch.append(
-                    (f"ws1:{u}", f"ws1:{v}", (base_nodes, _sort_n((w1_set - {u}) | {v}), w2, bars, disc))
+                    (
+                        f"ws1:{u}",
+                        f"ws1:{v}",
+                        zcache.hasher.xor_swap(base_tree_z, u, v, domain=1),
+                        (base_nodes, _sort_n((w1_set - {u}) | {v}), w2, bars, disc),
+                    )
                 )
             for u, v in swaps_w2:
                 tags_and_batch.append(
-                    (f"ws2:{u}", f"ws2:{v}", (base_nodes, w1, _sort_n((w2_set - {u}) | {v}), bars, disc))
+                    (
+                        f"ws2:{u}",
+                        f"ws2:{v}",
+                        zcache.hasher.xor_swap(base_tree_z, u, v, domain=2),
+                        (base_nodes, w1, _sort_n((w2_set - {u}) | {v}), bars, disc),
+                    )
                 )
             for u, v in swaps_cross:
+                z_cross = zcache.hasher.xor_swap(
+                    zcache.hasher.xor_swap(base_tree_z, u, v, domain=1),
+                    v,
+                    u,
+                    domain=2,
+                )
                 tags_and_batch.append(
                     (
                         f"ws1:{u}",
                         f"ws2:{v}",
+                        z_cross,
                         (base_nodes, _sort_n((w1_set - {u}) | {v}), _sort_n((w2_set - {v}) | {u}), bars, disc),
                     )
                 )
-            outs_p, hit_dl = _run_batch([item for _, _, item in tags_and_batch])
+            outs_p, hit_dl = _run_batch(
+                [item for _, _, _, item in tags_and_batch],
+                tree_hashes=[z_t for _, _, z_t, _ in tags_and_batch],
+            )
             checked_pas = len(outs_p)
-            for (u_lbl, v_lbl, _), ev in zip(tags_and_batch[: len(outs_p)], outs_p, strict=True):
+            for (u_lbl, v_lbl, _, _), ev in zip(tags_and_batch[: len(outs_p)], outs_p, strict=True):
                 if ev is not None and float(ev[0]) > base_sc + tol:
                     imp_pas.append((u_lbl, v_lbl, float(ev[0]) - base_sc))
             passive_audit_complete = not hit_dl
@@ -1740,7 +1993,7 @@ def audit_stage_optimality(
                 return (base_nodes, w1, w2, {**bars, s_from: s_bar, s_to: d_bar}, disc)
             return (base_nodes, w1, w2, {**bars, target_k: val}, disc)
 
-        pooled_outs, hit_pooled = _run_batch_keyed(pooled_keys, _make_pooled_item)
+        pooled_outs, hit_pooled = _run_batch_keyed(pooled_keys, _make_pooled_item, shared_tree_hash=base_tree_z)
         if hit_pooled:
             if any(sp[0] in ("s1", "s2", "lt") for sp in pooled_specs[len(pooled_outs) :]):
                 support_audit_complete = False
@@ -1822,6 +2075,7 @@ def audit_stage_optimality(
             s1_outs, hit_s1 = _run_batch_keyed(
                 s1_keys,
                 lambda idx, _sk=sk, _c=s1_cands: (base_nodes, w1, w2, {**bars, _sk: _c[idx]}, disc),
+                shared_tree_hash=base_tree_z,
             )
             checked_s1 += len(s1_outs)
             if hit_s1:
@@ -1864,6 +2118,7 @@ def audit_stage_optimality(
                     s2_outs, hit_s2 = _run_batch_keyed(
                         s2_keys,
                         lambda idx, _sk=sk, _c=s2_cands: (base_nodes, w1, w2, {**bars, _sk: _c[idx]}, disc),
+                        shared_tree_hash=base_tree_z,
                     )
                     checked_s2 += len(s2_outs)
                     if hit_s2:
@@ -1886,6 +2141,7 @@ def audit_stage_optimality(
                         {**bars, _lt[idx][0]: _lt[idx][1], _lt[idx][2]: _lt[idx][3]},
                         disc,
                     ),
+                    shared_tree_hash=base_tree_z,
                 )
                 checked_s2 += len(lt_outs)
                 if hit_lt:
@@ -1906,6 +2162,7 @@ def audit_stage_optimality(
             outs_d, hit_d = _run_batch_keyed(
                 d_keys,
                 lambda idx, _k=key, _c=cands_d: (base_nodes, w1, w2, bars, {**disc, _k: _c[idx]}),
+                shared_tree_hash=base_tree_z,
             )
             checked_disc += len(outs_d)
             if hit_d:

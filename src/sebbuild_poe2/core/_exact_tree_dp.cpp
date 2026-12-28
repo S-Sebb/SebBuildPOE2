@@ -8,7 +8,10 @@
 //
 // Amortized O(N * B) complexity: merging child subtrees of capped size <= B
 // counts each pair of nodes at most once at their LCA. Typical runtime for
-// N = 4,282 and B = 122 is ~2-10 ms compiled with `-O3 -std=c++17`.
+// N = 4,282 and B = 122 is ~1-5 ms compiled with `-O3 -std=c++17 -march=native`.
+//
+// FORK-SAFETY: Uses ONLY ephemeral `std::thread` joined before returning (NEVER
+// OpenMP / persistent thread pools) so Python `multiprocessing.fork()` is 100% safe.
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +25,11 @@ namespace {
 
 constexpr double kNegInf = -1e300;
 constexpr double kNegInfHalf = -1e299;
+constexpr int kMaxBatchThreads = 24;
+
+struct alignas(64) ThreadResultSlot {
+    int ok = 0;
+};
 
 struct CSRTree {
     int n = 0;
@@ -30,7 +38,7 @@ struct CSRTree {
     std::vector<int> child_ids;
 };
 
-struct DPWorkspace {
+struct alignas(64) DPWorkspace {
     std::vector<std::vector<double>> dp;
     std::vector<int> sub_sz;
     std::vector<uint8_t> has_req;
@@ -119,9 +127,10 @@ int solve_single_on_csr(
             int16_t* ch_choice = ws.choice_buf.data() + c_off;
 
             const int b_min = ch_req ? 1 : 0;
-            const double* cur_ptr = ws.cur_dp.data();
-            const double* ch_ptr = ch_dp.data();
-            double* next_ptr = ws.next_dp.data();
+            const double* __restrict__ cur_ptr = ws.cur_dp.data();
+            const double* __restrict__ ch_ptr = ch_dp.data();
+            double* __restrict__ next_ptr = ws.next_dp.data();
+            int16_t* __restrict__ choice_ptr = ch_choice;
 
             for (int a = 1; a <= cur_sz; ++a) {
                 const double da = cur_ptr[a];
@@ -131,7 +140,7 @@ int solve_single_on_csr(
                     // b == 0: skip child subtree
                     if (da > next_ptr[a]) {
                         next_ptr[a] = da;
-                        ch_choice[a] = 0;
+                        choice_ptr[a] = 0;
                     }
                 }
                 const int b_start = (b_min == 0) ? 1 : b_min;
@@ -142,7 +151,7 @@ int solve_single_on_csr(
                     const int ab = a + b;
                     if (cand > next_ptr[ab]) {
                         next_ptr[ab] = cand;
-                        ch_choice[ab] = static_cast<int16_t>(b);
+                        choice_ptr[ab] = static_cast<int16_t>(b);
                     }
                 }
             }
@@ -341,8 +350,10 @@ int solve_tree_knapsack_batch(
 
     // Ephemeral C++17 std::thread parallelism: join ALL threads before returning so multiprocessing fork() is 100% safe.
     if (num_problems >= 4) {
-        const int num_threads = std::min(num_problems, 8);
-        std::vector<int> ok_per_thread(static_cast<size_t>(num_threads), 0);
+        const unsigned int hw = std::thread::hardware_concurrency();
+        const int hw_cap = (hw > 0U) ? std::min(kMaxBatchThreads, static_cast<int>(hw)) : kMaxBatchThreads;
+        const int num_threads = std::max(1, std::min(num_problems, hw_cap));
+        std::vector<ThreadResultSlot> ok_per_thread(static_cast<size_t>(num_threads));
         std::vector<std::thread> threads;
         threads.reserve(static_cast<size_t>(num_threads));
         const int chunk = (num_problems + num_threads - 1) / num_threads;
@@ -351,14 +362,14 @@ int solve_tree_knapsack_batch(
             const int p_end = std::min(num_problems, p_beg + chunk);
             if (p_beg >= p_end) break;
             threads.emplace_back([&, t, p_beg, p_end]() {
-                run_slice(p_beg, p_end, ok_per_thread[static_cast<size_t>(t)]);
+                run_slice(p_beg, p_end, ok_per_thread[static_cast<size_t>(t)].ok);
             });
         }
         for (auto& th : threads) {
             th.join();
         }
         int total_ok = 0;
-        for (int v : ok_per_thread) total_ok += v;
+        for (const auto& slot : ok_per_thread) total_ok += slot.ok;
         return total_ok;
     }
 
