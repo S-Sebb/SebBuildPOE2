@@ -8,7 +8,7 @@ EXACT SAME simulator, catalog, and validation rules; only these declarative cons
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -126,8 +126,8 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
     ]
     target_ehp_by_tier: dict[str, float] = {
         **_ehp.DEF_EHP_TARGETS,
-        "late": 30000.0,
-        "chase": 36000.0,
+        "late": 20000.0,
+        "chase": 24000.0,
     }
     stages.extend(
         StageSpec(
@@ -201,7 +201,7 @@ MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
     locale="en",
     results_path=_P.RESULTS_DIR / "unified_monk_dagger_results.json",
     build_dir=_P.BUILDS_DIR / "unified_monk_dagger_en",
-    stages=tuple(replace(s, min_pob_ehp=23000.0) if s.name == "Late" else s for s in DEFAULT_STAGES),
+    stages=DEFAULT_STAGES,
 )
 
 MAA_SWORD_SPEC: BuildSpec = BuildSpec(

@@ -72,3 +72,20 @@ def test_fortified_flask_zh_tw_dictionary_and_export_lookup() -> None:
     export._load_zh_tw_dictionary.cache_clear()
     assert export._loc_anoint("Fortified Flask", "zh_TW") == "護體藥劑"
     assert export._loc_anoint("Fortified Flask", "en") == "Fortified Flask"
+    assert export._loc_anoint("Bestial Rage", "zh_TW") == "野獸狂怒"
+
+
+def test_inspiring_leader_banner_res_is_conditional_not_permanent_defence() -> None:
+    from sebbuild_poe2.core import tree_graph as tg
+    from sebbuild_poe2.core import tree_parser as tp
+
+    raw_nodes = tg.load_raw_tree()["nodes"]
+    parsed = tp.parse_single_node(
+        "4661",
+        raw_nodes["4661"],
+        tp.BuildArchetypeProfile(name="banner_test", uses_banners=True),
+    )
+    assert parsed.defence.get("fire_res", 0.0) == 0.0
+    assert parsed.defence.get("cold_res", 0.0) == 0.0
+    assert parsed.defence.get("light_res", 0.0) == 0.0
+    assert parsed.conditionals.get("banner_all_ele_res") == 25.0

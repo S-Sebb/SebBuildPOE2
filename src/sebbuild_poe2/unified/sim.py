@@ -6516,11 +6516,11 @@ def evaluate_build_state(
         tgt_ref = max(500.0, float(stg.target_pob_ehp or ref))
         eff_ehp = max(500.0, pob_ehp_est)
         if eff_ehp <= tgt_ref:
-            ehp_term = 0.85 * math.tanh(math.log(eff_ehp / tgt_ref))
-        elif eff_ehp <= 1.5 * tgt_ref:
             ehp_term = 0.22 * math.tanh(math.log(eff_ehp / tgt_ref))
+        elif eff_ehp <= 1.25 * tgt_ref:
+            ehp_term = 0.08 * math.tanh(math.log(eff_ehp / tgt_ref))
         else:
-            ehp_term = 0.22 * math.tanh(math.log(1.5)) + 0.08 * math.tanh(math.log(eff_ehp / (1.5 * tgt_ref)))
+            ehp_term = 0.08 * math.tanh(math.log(1.25)) + 0.02 * math.tanh(math.log(eff_ehp / (1.25 * tgt_ref)))
         neg_res_pen = 0.0
         if stg.min_pob_ehp == 0.0:
             min_ele_res = min(

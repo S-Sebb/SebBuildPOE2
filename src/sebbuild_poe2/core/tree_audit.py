@@ -788,6 +788,8 @@ _CONDITIONAL_KEY_WEIGHT: dict[str, float] = {
     "max_cold_res_while_chilled": 2.5,
     "max_light_res_while_shocked": 2.5,
     "max_ele_res_if_hit_recently": 4.0,
+    "banner_all_ele_res": 0.45,
+    "banner_res": 0.25,
     "max_fire_res_if_supports": 6.0,
     "max_cold_res_if_supports": 6.0,
     "max_light_res_if_supports": 6.0,

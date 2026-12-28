@@ -738,12 +738,12 @@ def test_passive_budget_counts_disconnected_nodes_and_flags_overlap() -> None:
 
 
 def test_ehp_term_monotonicity_continuity_and_delta() -> None:
-    tgt_ref = 30000.0
+    tgt_ref = 20000.0
     base = _make_state(
         items={"Weapon1": _make_weapon()},
         skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
     )
-    # Use target_pob_ehp=30000 with min_pob_ehp=0 so headroom ratio stays capped at 1.5 across the sweep.
+    # Use target_pob_ehp=20000 with min_pob_ehp=0 so headroom ratio stays capped at 1.5 across the >=0.70 sweep.
     stg = replace(base.stage, target_pob_ehp=tgt_ref, min_pob_ehp=0.0)
     st = replace(base, stage=stg, spec=replace(base.spec, stages=(stg,)))
 
@@ -752,16 +752,18 @@ def test_ehp_term_monotonicity_continuity_and_delta() -> None:
             return sim.evaluate_build_state(st, relax_attrs=True).objective
 
     # Strictly monotonic across all three piecewise segments.
-    mults = (0.50, 0.70, 0.9999, 1.0, 1.0001, 1.05, 1.25, 1.4999, 1.5, 1.5001, 2.0)
+    mults = (0.50, 0.70, 0.9999, 1.0, 1.0001, 1.05, 1.2499, 1.25, 1.2501, 2.0)
     objs = {m: _obj_at(m) for m in mults}
     for lo, hi in pairwise(mults):
         assert objs[hi] > objs[lo], f"Expected objective({hi}) > objective({lo}), got {objs[hi]} <= {objs[lo]}"
 
-    # Continuous at both branch boundaries: target_pob_ehp and 1.5 * target_pob_ehp.
+    # Continuous at both branch boundaries: target_pob_ehp and 1.25 * target_pob_ehp.
     assert objs[1.0001] - objs[0.9999] < 1e-3
-    assert objs[1.5001] - objs[1.4999] < 1e-3
+    assert objs[1.2501] - objs[1.2499] < 1e-3
 
-    # Moving from 70% to 105% of target_pob_ehp gives ~+0.20 objective gain (> 0.18).
+    # Moving from 70% to 105% of target_pob_ehp gives gentle ~+0.0792 objective gain.
     delta = objs[1.05] - objs[0.70]
-    assert delta > 0.18
-    assert delta == pytest.approx(0.3017, abs=0.005)
+    assert delta == pytest.approx(0.0792, abs=0.002)
+
+    # High-EHP diminishing-returns guard above 1.25 * target_pob_ehp.
+    assert objs[2.0] - objs[1.25] < 0.015

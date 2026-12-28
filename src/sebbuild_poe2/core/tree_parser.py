@@ -2098,6 +2098,10 @@ def _parse_single_clause(
         and ("+" in sl or "increased" in sl or "equal to" in sl)
         and (v := _extract_num(sl)) is not None
     ):
+        if "banner" in sl or "for affected targets" in sl:
+            k = "banner_all_ele_res" if "all elemental" in sl else "banner_res"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
         if "all elemental" in sl:
             _add(buckets, "defence", "fire_res", v)
             _add(buckets, "defence", "cold_res", v)
