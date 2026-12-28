@@ -3002,16 +3002,19 @@ def finalize_unified_item(
     the exact unchanged ``im.BASES`` object; otherwise mirrors that implementation locally with catalog base data
     (elemental weapon bases, ring/flask overrides, Bejewelled augment ban, etc.).
     """
+    prev_ilvl = int(item.ilvl)
     catalog_base = base_def if base_def is not None else get_base_def(item.base_name)
     explicit_lines = item.all_explicit_lines()
     needs_local_special = any(ln.strip() in ("Corrupted", "Sanctified", "Bejewelled") for ln in explicit_lines)
     if catalog_base is im.BASES.get(item.base_name) and not needs_local_special:
-        return im.finalize_item(
+        im.finalize_item(
             item,
             req_lv_override=req_lv_override,
             enforce_ordinary_socket_cap=True,
             can_use_bonded=can_use_bonded,
         )
+        item.ilvl = max(prev_ilvl, int(item.ilvl))
+        return item
 
     base = catalog_base
     is_weapon = base.item_class in im.WEAPON_CLASSES
@@ -3034,7 +3037,7 @@ def finalize_unified_item(
                 if f in seen_fams:
                     raise ValueError(f"{item.name}: duplicate ModFamily {f!r}")
                 seen_fams.add(f)
-        item.ilvl = max([base.req_lv] + [a.level for a in item.affixes])
+        item.ilvl = max([prev_ilvl, base.req_lv] + [a.level for a in item.affixes])
 
     item.req_lv = int(req_lv_override) if req_lv_override is not None else int(base.req_lv)
     item.req_str = int(base.req_str)

@@ -8,7 +8,7 @@ EXACT SAME simulator, catalog, and validation rules; only these declarative cons
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -201,7 +201,7 @@ MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
     locale="en",
     results_path=_P.RESULTS_DIR / "unified_monk_dagger_results.json",
     build_dir=_P.BUILDS_DIR / "unified_monk_dagger_en",
-    stages=DEFAULT_STAGES,
+    stages=tuple(replace(s, min_pob_ehp=23000.0) if s.name == "Late" else s for s in DEFAULT_STAGES),
 )
 
 MAA_SWORD_SPEC: BuildSpec = BuildSpec(

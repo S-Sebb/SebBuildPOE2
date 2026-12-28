@@ -2742,7 +2742,9 @@
     "Xopec's Soul Core of Power": "柔派克的力量靈魂核心",
     "Zalatl's Soul Core of Insulation": "札爾特的絕緣靈魂核心"
   },
-  "notables": {},
+  "notables": {
+    "Fortified Flask": "護體藥劑"
+  },
   "mod_templates": {
     "# life regeneration per second": "{0}每秒生命回復",
     "# life regeneration per second per socket filled": "每個已鑲嵌的插槽每秒回復{0}生命",

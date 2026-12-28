@@ -9,8 +9,11 @@ from types import SimpleNamespace
 from typing import Any
 
 from sebbuild_poe2.core import economy as econ
+from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import progression as prog
 from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.unified import audit, sim
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import export as exp
@@ -531,7 +534,6 @@ def test_repair_item_rarity_reaches_chase_100_pct_floor() -> None:
                 continue
             c_it = copy.copy(it)
             c_it.affixes = [a for a in it.affixes if "rarity" not in a.text.lower()]
-            c_it.augments = [a for a in it.augments if "cobble" not in a.lower() and "rabbit idol" not in a.lower()]
             cat.finalize_unified_item(c_it)
             st.items[slot] = c_it
         r0 = sim.evaluate_build_state(st)
@@ -552,3 +554,133 @@ def test_campaign_act1_full_mode_certifies_audit_complete() -> None:
     assert sr.optimality_audit is not None
     assert sr.optimality_audit.passive_audit_complete is True
     assert sr.optimality_audit.support_audit_complete is True
+
+
+def test_polish_and_certify_blocks_zero_notable_attr_with_empty_ws(monkeypatch: Any) -> None:
+    spec = get_build_spec("monk_dagger")
+    stage = spec.stage("late")
+    st, graph, ns, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
+    root = spec.tree_root
+    forb = set(opt.scoring.BANNED_PLAYFEEL_KEYSTONES)
+    sh = opt._enforce_clean_hygiene([], graph, root, 35, opt._node_weights_fallback(ns), forbidden_nodes=forb)
+    sh_set = set(sh)
+    assert ta.audit_attribute_node_hygiene(sh_set, graph.adj, graph.eff_nodes, root=root).is_clean
+
+    rem = [u for u in sh if prog.verify_connected(sh_set - {u}, root, graph.adj)]
+    adds = sorted(
+        {
+            nb
+            for x in sh_set | {root}
+            for nb in graph.adj.get(x, ())
+            if nb not in sh_set and nb != root and nb not in forb and not ta.is_attribute_node(nb, graph.eff_nodes)
+        }
+    )
+    pair: tuple[str, str, str, str] | None = None
+    for i, u1 in enumerate(rem):
+        for u2 in rem[i + 1 :]:
+            if not prog.verify_connected(sh_set - {u1, u2}, root, graph.adj):
+                continue
+            base_rem = (sh_set - {u1, u2}) | {root}
+            vs = [v for v in adds if any(nb in base_rem for nb in graph.adj.get(v, ()))]
+            for v1 in vs[:5]:
+                if not ta.audit_attribute_node_hygiene(
+                    (sh_set - {u1}) | {v1}, graph.adj, graph.eff_nodes, root=root
+                ).is_clean:
+                    continue
+                for v2 in vs[:5]:
+                    if v2 == v1:
+                        continue
+                    if not ta.audit_attribute_node_hygiene(
+                        (sh_set - {u2}) | {v2}, graph.adj, graph.eff_nodes, root=root
+                    ).is_clean:
+                        continue
+                    hb = ta.audit_attribute_node_hygiene(
+                        (sh_set - {u1, u2}) | {v1, v2}, graph.adj, graph.eff_nodes, root=root
+                    )
+                    if not hb.is_clean and hb.zero_notable_sub_attrs:
+                        pair = (u1, v1, u2, v2)
+                        break
+                if pair is not None:
+                    break
+            if pair is not None:
+                break
+        if pair is not None:
+            break
+    assert pair is not None
+    u1, v1, u2, v2 = pair
+
+    st_test = copy.copy(st)
+    st_test.shared_nodes = tuple(sh)
+    st_test.ws1_nodes = ()
+    st_test.ws2_nodes = ()
+    st_test.jewels = opt._sync_socket_jewels(st_test)
+    st_test.travel_map = opt._plan_travel_map_for_state(
+        st_test, attr_safety_margin=opt.OptimizerConfig.fast().attr_safety_margin
+    )
+
+    orig_eval = sim.evaluate_build_state
+
+    def _favor_swaps(cand_st: sim.BuildState, *a: Any, **kw: Any) -> sim.SimResult:
+        r = orig_eval(cand_st, *a, **kw)
+        r = copy.copy(r)
+        bonus = (10.0 if v1 in cand_st.shared_nodes else 0.0) + (10.0 if v2 in cand_st.shared_nodes else 0.0)
+        r.objective = float(r.objective) + bonus
+        r.legal = True
+        r.violations = ()
+        return r
+
+    def _noop_polish(
+        nodes: list[str],
+        bars: dict[str, tuple[str, ...]],
+        _g: Any,
+        _r: str,
+        eval_fn: Any,
+        **_kw: Any,
+    ) -> ep.StagePolishResult:
+        out = eval_fn(list(nodes), [], [], dict(bars), {})
+        assert out is not None
+        return ep.StagePolishResult(
+            nodes=list(nodes),
+            ws1_nodes=[],
+            ws2_nodes=[],
+            skill_bars=dict(bars),
+            discrete_choices={},
+            score=float(out[0]),
+            meta=out[1],
+            cycles=0,
+            converged=True,
+        )
+
+    audit_calls = [0]
+
+    def _fake_audit(stage_name: str, _nodes: Any, _bars: Any, *_a: Any, **_kw: Any) -> ep.StageOptimalityAudit:
+        audit_calls[0] += 1
+        # Trigger the batch disjoint swap loop (_conv_fast): each swap is individually clean,
+        # but applying both creates a zero_notable_sub_attrs node when ws1/ws2 are empty.
+        swaps = [(u1, v1, 10.0), (u2, v2, 10.0)] if audit_calls[0] == 1 else []
+        return ep.StageOptimalityAudit(
+            stage_name,
+            0.0,
+            0,
+            0,
+            0,
+            0,
+            passive_audit_complete=True,
+            support_audit_complete=True,
+            improving_passive_swaps=swaps,
+        )
+
+    monkeypatch.setattr(sim, "evaluate_build_state", _favor_swaps)
+    monkeypatch.setattr(ep, "polish_stage_to_fixed_point", _noop_polish)
+    monkeypatch.setattr(ep, "audit_stage_optimality", _fake_audit)
+
+    cfg = opt.OptimizerConfig.full(max_workers=1, use_live_pob_feedback=False)
+    out_st, _out_res, _out_aud = opt._polish_and_certify_stage(st_test, graph, ns, cfg)
+
+    assert out_st.ws1_nodes == ()
+    assert out_st.ws2_nodes == ()
+    assert v1 in out_st.shared_nodes
+    assert v2 not in out_st.shared_nodes
+    hyg_out = ta.audit_attribute_node_hygiene(set(out_st.shared_nodes), graph.adj, graph.eff_nodes, root=root)
+    assert hyg_out.is_clean is True
+    assert hyg_out.zero_notable_sub_attrs == ()

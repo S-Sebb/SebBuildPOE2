@@ -11228,7 +11228,7 @@ def _polish_and_certify_stage(
             if not prog.verify_connected(set(sh), spec.tree_root, graph.adj):
                 tree_topo_memo[topo_key] = (False, {})
                 return None
-            if (w1 or w2) and not (
+            if not (
                 _hyg_clean(set(sh) | set(w1), graph, spec.tree_root)
                 and _hyg_clean(set(sh) | set(w2), graph, spec.tree_root)
             ):
@@ -12805,6 +12805,17 @@ def optimize_stage(
             target_spine_bridges=target_spine_bridges,
         )
         state, cur_r = _run_restore_gems(state, cur_r)
+        if (
+            outer_i == 0
+            and cfg.mode == "full"
+            and stage.tier in ("late", "chase")
+            and len(spec.allowed_ascendancies) > 1
+            and stage.max_respec_from_prev is None
+        ):
+            state, cur_r = _optimize_ascendancy(
+                state, cfg, prev_result=prev_result, deadline=time.perf_counter() + 10.0
+            )
+            state, cur_r = _run_restore_gems(state, cur_r)
         if outer_dl is None or time.perf_counter() < outer_dl:
             jw_k = _sweep_sig(state, cfg.mode)
             if last_sweep_key.get("jewels") != jw_k:
@@ -12899,18 +12910,19 @@ def optimize_stage(
         and ci_budget_ok
         and ((ci_hops is not None and ci_hops <= 24) or ci_es_arch)
     ):
-        # Reserve an explicit dedicated Step 2b (CI) budget (>=55s with clamped per-substep minimums)
+        # Reserve an explicit dedicated Step 2b (CI) budget (>=60s split fairly across style seeds)
         # and test BOTH `phys_crit` and `tri_ele_crit` seeds (with `ev_es` CI armor, `Original Sin` & `Mageblood`
         # when legal) so Step 2b is never starved or locked to `base_for_ci`'s weapon style!
-        ci_dl = max(deadline, time.perf_counter() + 55.0) if (deadline is not None and full_ci_budget) else deadline
+        ci_dl = max(deadline, time.perf_counter() + 60.0) if (deadline is not None and full_ci_budget) else deadline
+        seed_dl: float | None = ci_dl
 
         def _ci_sub_dl(frac: float, min_s: float) -> float | None:
-            if ci_dl is None:
+            if seed_dl is None:
                 return None
             if not full_ci_budget:
-                return dl(ci_dl, frac)
+                return dl(seed_dl, frac)
             now = time.perf_counter()
-            return min(ci_dl, max(now + min_s, now + max(0.5, ci_dl - now) * frac))
+            return min(seed_dl, max(now + min_s, now + max(0.5, seed_dl - now) * frac))
 
         cur_res_pre = sim.evaluate_build_state(state)
         base_for_ci = (
@@ -12950,6 +12962,12 @@ def optimize_stage(
         for idx_ci, (ci_wstyle, ci_u_ov) in enumerate(ci_style_seeds):
             if idx_ci > 0 and ci_dl is not None and not full_ci_budget and time.perf_counter() >= ci_dl:
                 break
+            rem_seeds = max(1, len(ci_style_seeds) - idx_ci)
+            seed_dl = (
+                (time.perf_counter() + max(1.0, (ci_dl - time.perf_counter()) / rem_seeds))
+                if (ci_dl is not None and full_ci_budget)
+                else ci_dl
+            )
             ci_seed = copy.copy(base_for_ci)
             ci_seed.campaign_choices = replace(
                 ci_seed.campaign_choices,
@@ -13176,14 +13194,17 @@ def optimize_stage(
     ):
         state, final_res = _optimize_spirit_and_persistent_supports(state, cfg)
 
-    dead_fin = dead_archetype_node_ids(spec, state.skills, items=state.items)
-    can_strip = bool((set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)) & dead_fin) and (
-        prev_result is None or stage.max_respec_from_prev is None or stage.max_respec_from_prev > 0
-    )
-    if can_strip or not (
-        _hyg_clean(set(state.shared_nodes) | set(state.ws1_nodes), graph, spec.tree_root)
-        and _hyg_clean(set(state.shared_nodes) | set(state.ws2_nodes), graph, spec.tree_root)
-    ):
+    def _repair_tree_hygiene_if_needed(*, strip_dead: bool = False) -> None:
+        nonlocal state, final_res, opt_audit
+        dead_fin = dead_archetype_node_ids(spec, state.skills, items=state.items) if strip_dead else set()
+        can_strip = bool((set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)) & dead_fin) and (
+            prev_result is None or stage.max_respec_from_prev is None or stage.max_respec_from_prev > 0
+        )
+        if not can_strip and (
+            _hyg_clean(set(state.shared_nodes) | set(state.ws1_nodes), graph, spec.tree_root)
+            and _hyg_clean(set(state.shared_nodes) | set(state.ws2_nodes), graph, spec.tree_root)
+        ):
+            return
         lk_h = bool(prev_result and stage.max_respec_from_prev == 0)
         eff_budget_fin = max(0, _eff_passive_budget(stage, state.asc_nodes, graph) - len(state.disconnected_nodes))
         ws_cap_fin = ws_point_cap_for_stage(stage, state.asc_nodes)
@@ -13288,6 +13309,8 @@ def optimize_stage(
         )
         final_res = sim.evaluate_build_state(state)
         opt_audit = None
+
+    _repair_tree_hygiene_if_needed(strip_dead=True)
 
     if not stage.is_campaign:
         _stale_changed = False
@@ -13633,6 +13656,8 @@ def optimize_stage(
     if _filled_pas:
         opt_audit = None
 
+    _repair_tree_hygiene_if_needed(strip_dead=False)
+
     if opt_audit is None and cfg.mode == "fast":
         p_st, p_res, p_aud = _polish_and_certify_stage(
             state, graph, node_stats, cfg, prev_result=prev_result, deadline=deadline
@@ -13794,6 +13819,8 @@ def optimize_stage(
             state, final_res = iir_st, iir_res
             if opt_audit is not None:
                 opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
+
+    _repair_tree_hygiene_if_needed(strip_dead=False)
 
     if opt_audit is None and cfg.run_optimality_audit:
         lk_fb = len(
