@@ -1,11 +1,18 @@
 {
   "name": "Act 1 - Monk (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/local-dry-run",
-  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> Blade of Night -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, War Banner | <orange>{Set II:} Shadow Assault, Blade of Night, War Banner\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 17 STR / 26 DEX / 35 INT | F 15% / C 15% / L 15% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)",
+  "link": "https://poe.ninja/poe2/pob/34555",
+  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Herald of Thunder | <orange>{Set II:} Shadow Assault, War Banner\n<rgb(170, 205, 235)>{Spirit:} Set I (30/30): Herald of Thunder | Set II (30/30): War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 31 STR / 41 DEX / 31 INT | F 0% / C 10% / L 0% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
   "passives": [
     {
       "id": "criticals11",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "attack_damage1",
       "level_interval": [
         1,
         100
@@ -19,6 +26,14 @@
       ]
     },
     {
+      "id": "attributes28",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "attack_speed46",
       "level_interval": [
         1,
@@ -26,22 +41,15 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "intelligence4",
+      "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "evasion_and_energy_shield26",
+      "id": "attack42",
       "level_interval": [
         1,
         100
@@ -55,14 +63,14 @@
       ]
     },
     {
-      "id": "cold39__",
+      "id": "attack_damage3",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack_damage3",
+      "id": "criticals3",
       "level_interval": [
         1,
         100
@@ -76,21 +84,21 @@
       ]
     },
     {
-      "id": "lightning41",
+      "id": "attack24",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "lightning42",
+      "id": "attack41__",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "cold28",
+      "id": "attack22",
       "level_interval": [
         1,
         100
@@ -104,13 +112,6 @@
       ]
     },
     {
-      "id": "shadow_monk_notable2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_monk_notable1",
       "level_interval": [
         1,
@@ -118,27 +119,27 @@
       ]
     },
     {
-      "id": "intelligence5",
+      "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "intelligence3",
+      "id": "attack27",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence10",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "evasion_and_energy_shield35_",
-      "level_interval": [
-        1,
-        100
-      ]
     }
   ],
   "skills": [
@@ -148,17 +149,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv5)\nSupports: Concentrated Area, Rage I",
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv5)\nSupports: Crescendo I, Concentrated Area",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemCrescendo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100
@@ -172,7 +173,7 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Blade of Night (Lv5)\nSupports: Lightning Attunement, Rage I",
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv5)\nSupports: Lightning Attunement, Rage I",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
@@ -193,10 +194,34 @@
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
-        10,
+        14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv4)"
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} War Banner (Lv5)"
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
+      "level_interval": [
+        14,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Thunder (Lv5)\nSupports: Concentrated Area, Lightning Attunement",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -208,7 +233,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Storm Dagger (iLvl 8)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
     },
     {
       "inventory_id": "Weapon1",
@@ -218,7 +243,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Storm Dagger (iLvl 8)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
+      "additional_text": "<green>{Base:} Simple Dagger (iLvl 10)\n57% increased Physical Damage\nAdds 5 to 9 Physical Damage"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -238,7 +263,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Wicker Tiara (iLvl 10)\n+24 to maximum Life\n20% increased Energy Shield\n+21 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Face Mask (iLvl 10)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+8 to Evasion Rating\n+6 to maximum Energy Shield"
     },
     {
       "inventory_id": "Gloves1",
@@ -248,7 +273,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Gauze Wraps (iLvl 6)\n+24 to maximum Life\n20% increased Evasion and Energy Shield\n+8 to Evasion Rating\n+6 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Sombre Gloves (iLvl 12)\n+24 to maximum Life\n20% increased Energy Shield\n+21 to maximum Energy Shield"
     },
     {
       "inventory_id": "Boots1",
@@ -258,7 +283,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Frayed Shoes (iLvl 6)\n10% increased Movement Speed\n+24 to maximum Life\n20% increased Evasion and Energy Shield"
+      "additional_text": "<green>{Base:} Iron Greaves (iLvl 11)\n10% increased Movement Speed\n+24 to maximum Life\n20% increased Armour"
     },
     {
       "inventory_id": "Amulet1",
@@ -268,7 +293,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Lapis Amulet (iLvl 11)\n+14 to Intelligence\n+24 to maximum Life\n12% increased Armour\n+17 to maximum Energy Shield"
+      "additional_text": "<green>{Base:} Amber Amulet (iLvl 8)\n+14 to Strength\n12% increased maximum Energy Shield\n12% increased Evasion Rating\n+24 to maximum Life"
     },
     {
       "inventory_id": "Ring1",
@@ -278,7 +303,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Ring (iLvl 11)\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Iron Ring (iLvl 11)\nAdds 1 to 4 Physical Damage to Attacks\n+28 to Evasion Rating\n+24 to maximum Life"
     },
     {
       "inventory_id": "Ring2",
@@ -288,7 +313,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Iron Ring (iLvl 11)\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Golden Hoop (iLvl 12)\n+10 to all Attributes\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
     },
     {
       "inventory_id": "Belt1",
@@ -298,7 +323,47 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Rawhide Belt (iLvl 11)\nHas 1 Charm Slot\n35% increased Life Recovery from Flasks\n+24 to maximum Life\n+37 to Armour\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Wide Belt (iLvl 14)\nHas 2 Charm Slot\n25% increased Flask Charges gained\n+24 to maximum Life\n+37 to Armour\n+19 to maximum Mana"
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Greater Life Flask (iLvl 15)\n50% reduced Amount Recovered\nInstant Recovery"
+    },
+    {
+      "inventory_id": "Flask1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Greater Mana Flask (iLvl 15)\n60% increased Amount Recovered\nGains 0.25 Charges per Second"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Thawing Charm (iLvl 15)\nUsed when you become Frozen"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 1,
+      "slot_y": 0,
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{Base:} Stone Charm (iLvl 15)\nUsed when you become Stunned"
     }
   ]
 }
