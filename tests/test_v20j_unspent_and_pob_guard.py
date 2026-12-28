@@ -373,3 +373,29 @@ def test_live_pob_ehp_feedback_adds_calibrated_passive_tree_candidate() -> None:
     assert chg is True
     assert ver == "v0.26.0"
     assert min(ws1 or 0.0, ws2 or 0.0) == 15821.5
+
+
+def test_free_gear_search_gets_minimum_floor_and_fair_slot_slice() -> None:
+    import time
+
+    sp = specs.MONK_DAGGER_SPEC
+    st_chase = sp.stage("Chase")
+    items = opt._assemble_stage_items(sp, st_chase, archetype="ev_es", weapon_base="Hexed Blade")
+    st = sim.BuildState(spec=sp, stage=st_chase, shared_nodes=(sp.tree_root,), items=items)
+    seen_deadlines: list[float | None] = []
+
+    def _capture_free(
+        st_in: sim.BuildState, res_in: sim.SimResult, *a: object, **kw: object
+    ) -> tuple[sim.BuildState, sim.SimResult]:
+        seen_deadlines.append(kw.get("deadline"))  # type: ignore[arg-type]
+        return st_in, res_in
+
+    expired_dl = time.perf_counter() - 10.0
+    cfg = opt.OptimizerConfig.full(max_workers=1)
+    cfg = opt.OptimizerConfig(**{**cfg.__dict__, "beam_rounds": 1})
+    with patch.object(opt, "_run_universal_free_gear_search", side_effect=_capture_free):
+        opt._optimize_gear_beam(st, cfg, deadline=expired_dl)
+
+    assert len(seen_deadlines) == 1
+    assert seen_deadlines[0] is not None
+    assert seen_deadlines[0] >= time.perf_counter() + 30.0

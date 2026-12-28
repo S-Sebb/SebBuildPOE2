@@ -8328,7 +8328,7 @@ def _run_universal_free_gear_search(
             config.max_workers,
             min_batch=max(12, min(24, config.max_workers)),
         ) as sfb:
-            for slot in slots:
+            for idx_sl, slot in enumerate(slots):
                 if ab_dl is not None and time.perf_counter() >= ab_dl:
                     # Preserve incumbent item in pareto_pool/cheap_pool so Phase C2 can still pair this slot.
                     inc_it = cur_st.items.get(slot)
@@ -8549,9 +8549,15 @@ def _run_universal_free_gear_search(
                         uniq_cands.append(c_it)
 
                 if uniq_cands:
+                    rem_slots = max(1, len(slots) - idx_sl)
+                    slot_dl = (
+                        (time.perf_counter() + max(1.5, (ab_dl - time.perf_counter()) / rem_slots))
+                        if ab_dl is not None
+                        else None
+                    )
                     outs = sfb.map(
                         [(slot, c_it, cur_st, w1_cls, other_attr_pts) for c_it in uniq_cands],
-                        deadline=ab_dl,
+                        deadline=slot_dl,
                     )
                     best_ok: tuple[float, sim.BuildState, sim.SimResult] | None = None
                     for out in outs:
@@ -10246,8 +10252,14 @@ def _optimize_gear_beam(
             pool_sel = fun_ok
     win = max(pool_sel, key=lambda e: (e.objective, e.boss_dps), default=None)
     if win is None:
-        return (state, inc_res, inc_arch, [(state, inc_res, inc_arch)]) if return_pool else (state, inc_res, inc_arch)
-    best_st_g, best_res_g, best_arch_g = win.meta["build_state"], win.meta["sim_res"], str(win.state["archetype"])
+        if config.mode == "full" and stage.tier in ("late", "chase"):
+            best_st_g, best_res_g, best_arch_g = state, inc_res, inc_arch
+        else:
+            return (
+                (state, inc_res, inc_arch, [(state, inc_res, inc_arch)]) if return_pool else (state, inc_res, inc_arch)
+            )
+    else:
+        best_st_g, best_res_g, best_arch_g = win.meta["build_state"], win.meta["sim_res"], str(win.state["archetype"])
 
     # FI-2Pop coupled repair on top infeasible_bridge elites before strict eps=0.0 selection!
     if infeasible_bridge and (deadline is None or time.perf_counter() < deadline):
@@ -10305,12 +10317,16 @@ def _optimize_gear_beam(
     ):
         best_st_g, best_res_g, best_arch_g = state, inc_res, inc_arch
     eff_pinned = frozenset(pinned_slots) | (frozenset({"Weapon1"}) if pin_weapon1 is not None else frozenset())
+    _free_dl = deadline
+    if config.mode == "full" and stage.tier in ("late", "chase") and _free_dl is not None:
+        _min_free_s = 36.0 if stage.tier == "chase" else 22.0
+        _free_dl = max(float(_free_dl), time.perf_counter() + _min_free_s)
     best_st_g, best_res_g = _run_universal_free_gear_search(
         best_st_g,
         best_res_g,
         config,
         prev_travel_map=prev_travel_map,
-        deadline=deadline,
+        deadline=_free_dl,
         ehp_bonus_weight=ehp_bonus_weight,
         prev_result=prev_result,
         pinned_slots=eff_pinned,
@@ -18022,7 +18038,7 @@ def optimize_stage(
     if eff_budget_s is not None and stage.is_campaign:
         eff_budget_s = min(float(eff_budget_s), 28.0)
     if cfg.mode == "full" and stage.tier in ("late", "chase") and eff_budget_s is not None:
-        eff_budget_s = max(float(eff_budget_s), 260.0 if stage.tier == "chase" else 210.0)
+        eff_budget_s = max(float(eff_budget_s), 300.0 if stage.tier == "chase" else 210.0)
     deadline = (t0 + eff_budget_s) if eff_budget_s is not None else None
     outer_dl = (t0 + eff_budget_s * 0.62) if eff_budget_s is not None else None
 
@@ -18137,7 +18153,8 @@ def optimize_stage(
         want_pool = bool(stage.min_pob_ehp > 0.0 or float(getattr(stage, "target_pob_ehp", None) or 0.0) > 0.0)
         if outer_i == 0 and stage.tier in ("late", "chase") and outer_dl is not None:
             now_g = time.perf_counter()
-            gear_dl = min(outer_dl - 26.0, now_g + 34.0) if (outer_dl - now_g) > 30.0 else dl(outer_dl, 0.40)
+            _g_cap = 60.0 if stage.tier == "chase" else 42.0
+            gear_dl = min(outer_dl - 26.0, now_g + _g_cap) if (outer_dl - now_g) > 30.0 else dl(outer_dl, 0.40)
         else:
             gear_dl = dl(outer_dl, 0.40)
         g_out = _optimize_gear_beam(
