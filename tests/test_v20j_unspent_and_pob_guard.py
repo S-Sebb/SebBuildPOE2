@@ -268,3 +268,108 @@ def test_mageblood_chase_emits_bismuth_variant_with_max_variants_3() -> None:
     assert any("to all Elemental Resistances" in ln for ln in bis_items[0].all_explicit_lines())
     for rk in ("fire_res", "cold_res", "light_res"):
         assert float(bis_items[0].computed_global.get(rk, 0.0) or 0.0) >= 63.0
+
+
+def test_live_pob_ehp_feedback_adds_calibrated_passive_tree_candidate() -> None:
+    from sebbuild_poe2.core import ehp_gate, pob_ehp
+    from sebbuild_poe2.unified import export as uexp
+
+    sp = specs.MONK_DAGGER_SPEC
+    st_chase = sp.stage("Chase")
+    base_items = opt._assemble_stage_items(sp, st_chase, archetype="ev_es", weapon_base="Hexed Blade")
+    base_st = sim.BuildState(spec=sp, stage=st_chase, shared_nodes=(sp.tree_root,), items=base_items)
+    base_res = sim.evaluate_build_state(base_st)
+
+    cur_res = sim.SimResult(
+        **{
+            **base_res.__dict__,
+            "legal": True,
+            "violations": (),
+            "objective": 16.15,
+            "pob_ehp_est": 15431.0,
+        }
+    )
+    cal_res = sim.SimResult(
+        **{
+            **base_res.__dict__,
+            "legal": True,
+            "violations": (),
+            "objective": 16.17,
+            "pob_ehp_est": 17273.0,
+        }
+    )
+    seen_min_ehps: list[float] = []
+
+    def _fake_opt_tree(
+        st_in: sim.BuildState, *a: object, **kw: object
+    ) -> tuple[sim.BuildState, sim.SimResult, None, dict[str, dict[str, float]]]:
+        seen_min_ehps.append(float(st_in.stage.min_pob_ehp))
+        out_st = sim.BuildState(
+            spec=sp,
+            stage=st_in.stage,
+            shared_nodes=(sp.tree_root,),
+            items={
+                **base_items,
+                "Helm1": base_items["Helm1"].__class__(**{**base_items["Helm1"].__dict__, "name": "CalTreeWin"}),
+            },
+        )
+        return out_st, cal_res, None, {}
+
+    def _fake_eval(st_arg: sim.BuildState, *a: object, **kw: object) -> sim.SimResult:
+        if st_arg.items["Helm1"].name == "CalTreeWin":
+            return cal_res
+        return cur_res
+
+    def _fake_xml(pk: object, force_ws: int = 1, validate: bool = True) -> str:
+        return next(iter(pk.stages.values())).state.items["Helm1"].name  # type: ignore[attr-defined]
+
+    def _fake_measure(
+        xml_txt: str, expected_weapon_set: int = 1, allow_partial_pack: bool = True
+    ) -> dict[str, dict[str, float]]:
+        ehp_val = 15821.5 if xml_txt == "CalTreeWin" else 14189.9
+        return {
+            "chase": {
+                "total_ehp": ehp_val,
+                "fire_res": 75.0,
+                "cold_res": 75.0,
+                "light_res": 75.0,
+                "str": 200.0,
+                "req_str": 100.0,
+                "dex": 200.0,
+                "req_dex": 100.0,
+                "int": 200.0,
+                "req_int": 100.0,
+                "spirit": 150.0,
+                "spirit_reserved": 120.0,
+            }
+        }
+
+    cfg = opt.OptimizerConfig.full(max_workers=1)
+    with (
+        patch.object(ehp_gate, "has_live_pob_ehp_env", return_value=True),
+        patch.object(uexp, "build_unified_pob2_xml", side_effect=_fake_xml),
+        patch.object(pob_ehp, "measure_pob_ehp_detailed", side_effect=_fake_measure),
+        patch.object(sim, "evaluate_build_state", side_effect=_fake_eval),
+        patch.object(opt, "_optimize_passive_tree", side_effect=_fake_opt_tree),
+        patch.object(opt, "_optimize_gear_beam", return_value=(base_st, cur_res, "ev_es", [])),
+        patch.object(opt, "_whole_build_cost_within_budget", return_value=(True, 100.0, None)),
+        patch.object(opt, "_plan_travel_map_for_state", return_value={}),
+        patch.object(opt, "_repair_late_resistances", side_effect=lambda st_r, *a, **kw: st_r),
+        patch.object(opt, "_load_gear_synth", return_value=None),
+    ):
+        opt._POB_WS_MEASURE_CACHE.clear()
+        out_st, out_res, _, ws1, ws2, ver, chg = opt._apply_live_pob_ehp_feedback(
+            base_st,
+            cur_res,
+            "ev_es",
+            [],
+            cfg,
+            None,
+        )
+    assert seen_min_ehps and seen_min_ehps[0] > st_chase.min_pob_ehp
+    assert out_st.stage == st_chase
+    assert out_st.items["Helm1"].name == "CalTreeWin"
+    assert out_res.objective == 16.17
+    assert chg is True
+    assert ver == "v0.26.0"
+    assert min(ws1 or 0.0, ws2 or 0.0) == 15821.5

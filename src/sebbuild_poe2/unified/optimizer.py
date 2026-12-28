@@ -17212,7 +17212,35 @@ def _apply_live_pob_ehp_feedback(
     _cur_live_ehp = min(float(m_info["ws1"]), float(m_info["ws2"]))
     _ehp_ratio = (_cur_live_ehp / max(1.0, float(final_res.pob_ehp_est))) if _cur_live_ehp > 0.0 else 0.90
     _ehp_ratio = min(1.0, max(0.65, _ehp_ratio))
-    _target_sim_ehp = (float(stage.min_pob_ehp) / _ehp_ratio) * 1.03
+    _target_sim_ehp = (float(stage.min_pob_ehp) / _ehp_ratio) * 1.04
+    if (
+        cfg.mode == "full"
+        and _cur_live_ehp < float(stage.min_pob_ehp)
+        and (prev_result is None or stage.max_respec_from_prev is None or int(stage.max_respec_from_prev) > 0)
+    ):
+        try:
+            st_cal = copy.copy(state)
+            st_cal.stage = replace(stage, min_pob_ehp=max(float(stage.min_pob_ehp), float(_target_sim_ehp)))
+            cal_cfg = replace(
+                cfg,
+                dp_iters=min(2, max(1, cfg.dp_iters)),
+                dp_max_real_evals=min(24, max(12, cfg.dp_max_real_evals)),
+            )
+            t_cal_st, _, _, _ = _optimize_passive_tree(
+                st_cal,
+                cal_cfg,
+                prev_result=prev_result,
+                deadline=time.perf_counter() + 18.0,
+                do_local_polish=False,
+            )
+            t_cal_st = copy.copy(t_cal_st)
+            t_cal_st.stage = stage
+            if _live_respec_ok(t_cal_st) and _whole_build_cost_within_budget(t_cal_st, stage)[0]:
+                t_cal_res = sim.evaluate_build_state(t_cal_st)
+                if t_cal_res.legal or all("Estimated PoB EHP" in v for v in t_cal_res.violations):
+                    ranked.append((t_cal_st, t_cal_res, chosen_arch))
+        except (KeyError, ValueError, RuntimeError, TypeError):
+            pass
     ranked.sort(
         key=lambda t: (
             t[1].legal,
