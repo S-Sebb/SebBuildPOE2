@@ -203,7 +203,36 @@ def _hyg_clean(ns: set[str], graph: tg.TreeGraph, root: str) -> bool:
 # 1. Multiprocessing Helpers, Config & Lossless JSON Serialization
 # ===========================================================================
 
-_CI_INCOMPATIBLE_NODES: frozenset[str] = frozenset({"27491", "51749", "57513"})
+_CI_INCOMPATIBLE_NODES: frozenset[str] = frozenset(
+    {
+        # ES bypass / 0 ES / Blood Magic
+        "27491",  # Heavy Buffer (5% bypasses ES)
+        "33570",  # Soulless Form (10% bypasses ES)
+        "51749",  # Blood Magic (no mana; mana costs converted to life)
+        "57513",  # Eldritch Battery (converts all ES to mana)
+        # Self-life loss on Chaos skill (fatal 1-Life drain on CI)
+        "52191",  # Event Horizon (Lose 3% max Life & ES on Chaos skill)
+        # Skill / Spell Mana Costs converted to Life Costs (fatal skill life_cost > 1 on CI)
+        "54297",
+        "24993",
+        "43721",
+        "9554",
+        "49258",
+        "25678",  # Life Costs and Chaos Damage (3%)
+        "9908",  # Price of Freedom (18%)
+        "53131",  # Tukohama's Brew (50% after Life Flask)
+        "39083",  # Blood Rush (6%)
+        "63470",
+        "50302",
+        "16090",
+        "43324",
+        "57596",  # Life Costs (6%-8%)
+        "51618",  # Life Costs and Regeneration (6%)
+        "48530",
+        "4623",
+        "48524",  # Spell Mana Cost converted to Life Cost (8%-25%)
+    }
+)
 _FORK_EVAL_FN: Callable[..., Any] | None = None
 _FORK_EVAL_STACK: list[tuple[int, Callable[..., Any]]] = []
 _FORK_BASE_EVAL_FN: Callable[..., Any] | None = None
@@ -3855,7 +3884,7 @@ def _repair_late_resistances(
         return _canonical_aug_key(an) in limited_reg
 
     ws_list = _get_ws_list(cur)
-    for _ in range(4):
+    for _ in range(6):
         f_g = max(0.0, tgts["fire"] - (min(w.fire_res_raw for w in ws_list) + rw.net_res_pct["fire"]))
         c_g = max(0.0, tgts["cold"] - (min(w.cold_res_raw for w in ws_list) + rw.net_res_pct["cold"]))
         l_g = max(0.0, tgts["light"] - (min(w.light_res_raw for w in ws_list) + rw.net_res_pct["lightning"]))
@@ -17002,6 +17031,22 @@ def _apply_live_pob_ehp_feedback(
                         focus_mode="ehp",
                     )
                     _body_opts.append((alt_a, new_b))
+                    try:
+                        _body_opts.append(
+                            (
+                                alt_a,
+                                _build_stage_rare_item(
+                                    "BodyArmour1",
+                                    top_b.base_name,
+                                    stage,
+                                    alt_a,
+                                    augments=b_augs,
+                                    ci_es_mode=_ci_live,
+                                ),
+                            )
+                        )
+                    except (KeyError, ValueError, RuntimeError, TypeError):
+                        pass
                 except (KeyError, ValueError, RuntimeError, TypeError):
                     continue
         _oh_opts: list[im.LiteralItem] = []
@@ -17125,26 +17170,41 @@ def _apply_live_pob_ehp_feedback(
         rr = sim.evaluate_build_state(tr)
         if rr.legal or all("Estimated PoB EHP" in v for v in rr.violations):
             ranked.append((tr, rr, alt_arch))
+    _cur_live_ehp = min(float(m_info["ws1"]), float(m_info["ws2"]))
+    _ehp_ratio = (_cur_live_ehp / max(1.0, float(final_res.pob_ehp_est))) if _cur_live_ehp > 0.0 else 0.90
+    _ehp_ratio = min(1.0, max(0.65, _ehp_ratio))
+    _target_sim_ehp = (float(stage.min_pob_ehp) / _ehp_ratio) * 1.03
     ranked.sort(
         key=lambda t: (
             t[1].legal,
-            t[1].pob_ehp_est,
+            t[1].pob_ehp_est >= _target_sim_ehp,
+            t[1].objective if t[1].pob_ehp_est >= _target_sim_ehp else t[1].pob_ehp_est,
             t[1].objective,
+            t[1].pob_ehp_est,
         ),
         reverse=True,
     )
+    best_ok_live: tuple[sim.BuildState, sim.SimResult, str, dict[str, Any]] | None = None
+    ok_live_tested = 0
     for tr, rr, alt_arch in ranked[:12]:
         if (dl is not None and time.perf_counter() >= dl) or (ai := _measure(tr, rr)) is None:
             continue
         tr, rr, ai, _ = _fix_res(tr, rr, alt_arch, ai)
-        if _ok(ai) or (
-            not _ok(m_info)
+        if _ok(ai):
+            ok_live_tested += 1
+            if best_ok_live is None or float(rr.objective) > float(best_ok_live[1].objective) + 1e-6:
+                best_ok_live = (tr, rr, alt_arch, ai)
+            if ok_live_tested >= 3:
+                break
+        elif (
+            best_ok_live is None
+            and not _ok(m_info)
             and _non_regressing_live_checks(ai, m_info)
             and min(ai["ws1"], ai["ws2"]) > min(m_info["ws1"], m_info["ws2"]) + 50.0
         ):
             state, final_res, chosen_arch, m_info, changed = tr, rr, alt_arch, ai, True
-            if _ok(m_info):
-                break
+    if best_ok_live is not None:
+        state, final_res, chosen_arch, m_info, changed = (*best_ok_live, True)
     if not _ok(m_info):
         ehp_st, ehp_res, ehp_arch = _repair_ehp_floor(
             state,
@@ -17895,7 +17955,7 @@ def optimize_stage(
     if eff_budget_s is not None and stage.is_campaign:
         eff_budget_s = min(float(eff_budget_s), 28.0)
     if cfg.mode == "full" and stage.tier in ("late", "chase") and eff_budget_s is not None:
-        eff_budget_s = max(float(eff_budget_s), 210.0)
+        eff_budget_s = max(float(eff_budget_s), 260.0 if stage.tier == "chase" else 210.0)
     deadline = (t0 + eff_budget_s) if eff_budget_s is not None else None
     outer_dl = (t0 + eff_budget_s * 0.62) if eff_budget_s is not None else None
 
@@ -18292,6 +18352,15 @@ def optimize_stage(
                     goddess_of_justice="mana_flask",
                     venom_draught="clarity",
                 )
+            _ci_anoint_node = (
+                None if str(base_for_ci.anoint_node or "") in _CI_INCOMPATIBLE_NODES else base_for_ci.anoint_node
+            )
+            _ci_anoint_name = (
+                base_for_ci.items["Amulet1"].anoint_name
+                if (_ci_anoint_node is not None and "Amulet1" in base_for_ci.items)
+                else None
+            )
+            ci_seed.anoint_node = _ci_anoint_node
             ci_seed.items = _assemble_stage_items(
                 spec,
                 stage,
@@ -18299,8 +18368,8 @@ def optimize_stage(
                 weapon_base=wb_ci,
                 dual_wield=_is_dw_equipped(base_for_ci.items),
                 unique_overrides=ci_u_ov,
-                anoint_node=base_for_ci.anoint_node,
-                anoint_name=base_for_ci.items["Amulet1"].anoint_name if "Amulet1" in base_for_ci.items else None,
+                anoint_node=_ci_anoint_node,
+                anoint_name=_ci_anoint_name,
                 weapon_style=ci_wstyle,
                 ci_es_mode=True,
             )

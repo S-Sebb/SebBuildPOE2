@@ -42,8 +42,20 @@ def _make_seed(spec: specs.BuildSpec, stage_name: str) -> tuple[sim.BuildState, 
 
 
 def test_ci_incompatible_nodes_constant() -> None:
-    """Heavy Buffer (27491), Blood Magic (51749), Eldritch Battery (57513) are blocked for CI."""
-    assert opt._CI_INCOMPATIBLE_NODES == frozenset({"27491", "51749", "57513"})
+    """CI blocks ES bypass, Blood Magic, Eldritch Battery, Event Horizon, and mana-cost-to-life nodes."""
+    expected_core = {
+        "27491",  # Heavy Buffer
+        "33570",  # Soulless Form
+        "51749",  # Blood Magic
+        "57513",  # Eldritch Battery
+        "52191",  # Event Horizon
+        "54297",  # Life Costs and Chaos Damage
+        "24993",  # Life Costs and Chaos Damage
+        "9908",  # Price of Freedom
+        "39083",  # Blood Rush
+        "48524",  # Blood Transfusion
+    }
+    assert expected_core.issubset(opt._CI_INCOMPATIBLE_NODES)
 
 
 def test_enforce_clean_hygiene_blocks_unrequested_keystones_and_keeps_required_ci() -> None:

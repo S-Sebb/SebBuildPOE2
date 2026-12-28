@@ -79,3 +79,157 @@ def test_optimize_stage_resets_best_legal_rec_after_live_pob_feedback() -> None:
     assert "best_legal_rec = (state, final_res, chosen_arch, graph, node_stats)" in fn_src
     assert "if _late_mutated and stage.min_pob_ehp > 0.0 and cfg.use_live_pob_feedback:" in fn_src
     assert "live_ch2" in src
+
+
+def test_ci_incompatible_nodes_exclude_life_cost_chaos_and_event_horizon() -> None:
+    required_blocked = {
+        "27491",
+        "33570",
+        "51749",
+        "57513",
+        "52191",
+        "54297",
+        "24993",
+        "43721",
+        "9554",
+        "49258",
+        "25678",
+        "9908",
+        "39083",
+    }
+    assert required_blocked.issubset(opt._CI_INCOMPATIBLE_NODES)
+
+    spec = specs.MONK_DAGGER_SPEC
+    g = tg.TreeGraph(class_name=spec.class_name, roots={spec.tree_root})
+    root = str(spec.tree_root)
+    # Shortest path to CI (56349)
+    from collections import deque
+
+    dq: deque[tuple[str, list[str]]] = deque([(root, [root])])
+    seen = {root}
+    path_ci: list[str] = []
+    while dq:
+        cur, p = dq.popleft()
+        if cur == sim.KS_CHAOS_INOCULATION:
+            path_ci = p
+            break
+        for nb in g.adj.get(cur, ()):
+            nbs = str(nb)
+            if nbs not in seen and not g.eff_nodes.get(nbs, {}).get("ascendancyName"):
+                seen.add(nbs)
+                dq.append((nbs, [*p, nbs]))
+    seed_nodes = [n for n in path_ci if n != root]
+    weights = {nid: 1.0 for nid in g.eff_nodes}
+    weights["52191"] = 1e6
+    weights["54297"] = 1e6
+    out = opt._enforce_clean_hygiene(
+        seed_nodes,
+        g,
+        root,
+        len(seed_nodes) + 8,
+        weights,
+        required_nodes={sim.KS_CHAOS_INOCULATION},
+        forbidden_nodes=set(opt._CI_INCOMPATIBLE_NODES),
+    )
+    assert sim.KS_CHAOS_INOCULATION in out
+    assert "52191" not in out
+    assert "54297" not in out
+
+
+def test_live_pob_ehp_feedback_prefers_higher_objective_among_passing_candidates() -> None:
+    from sebbuild_poe2.core import ehp_gate, pob_ehp
+    from sebbuild_poe2.unified import export as uexp
+
+    sp = specs.MONK_DAGGER_SPEC
+    st_chase = sp.stage("Chase")
+    base_items = opt._assemble_stage_items(sp, st_chase, archetype="ev_es", weapon_base="Hexed Blade")
+    base_st = sim.BuildState(spec=sp, stage=st_chase, shared_nodes=(sp.tree_root,), items=base_items)
+    base_res = sim.evaluate_build_state(base_st)
+
+    def _mk_cand(label: str, obj: float, est_ehp: float) -> tuple[sim.BuildState, sim.SimResult, str]:
+        c_st = sim.BuildState(
+            spec=sp,
+            stage=st_chase,
+            shared_nodes=(sp.tree_root,),
+            items={
+                **base_items,
+                "Helm1": base_items["Helm1"].__class__(**{**base_items["Helm1"].__dict__, "name": label}),
+            },
+        )
+        c_res = sim.SimResult(
+            **{**base_res.__dict__, "legal": True, "violations": (), "objective": obj, "pob_ehp_est": est_ehp}
+        )
+        return (c_st, c_res, "ev_es")
+
+    cur_res = sim.SimResult(
+        **{
+            **base_res.__dict__,
+            "legal": False,
+            "violations": ("Estimated PoB EHP 13000 <= Chase floor 15000",),
+            "objective": 15.0,
+            "pob_ehp_est": 13000.0,
+        }
+    )
+    high_ehp_low_dps = _mk_cand("LowDpsFocus", 15.1, 19800.0)
+    high_dps_pass = _mk_cand("HighDpsDualWield", 16.0, 17600.0)
+
+    def _fake_eval(st_arg: sim.BuildState, *a: object, **kw: object) -> sim.SimResult:
+        hn = st_arg.items["Helm1"].name
+        if hn == "LowDpsFocus":
+            return high_ehp_low_dps[1]
+        if hn == "HighDpsDualWield":
+            return high_dps_pass[1]
+        return cur_res
+
+    def _fake_xml(pk: object, force_ws: int = 1, validate: bool = True) -> str:
+        st_arg = next(iter(pk.stages.values())).state  # type: ignore[attr-defined]
+        return st_arg.items["Helm1"].name
+
+    def _fake_measure(
+        xml_txt: str, expected_weapon_set: int = 1, allow_partial_pack: bool = True
+    ) -> dict[str, dict[str, float]]:
+        ehp_map = {"LowDpsFocus": 18100.0, "HighDpsDualWield": 15800.0}
+        val = ehp_map.get(xml_txt, 13000.0)
+        return {
+            "chase": {
+                "total_ehp": val,
+                "fire_res": 75.0,
+                "cold_res": 75.0,
+                "light_res": 75.0,
+                "str": 200.0,
+                "req_str": 100.0,
+                "dex": 200.0,
+                "req_dex": 100.0,
+                "int": 200.0,
+                "req_int": 100.0,
+                "spirit": 150.0,
+                "spirit_reserved": 120.0,
+            }
+        }
+
+    cfg = opt.OptimizerConfig.fast()
+    cfg = opt.OptimizerConfig(**{**cfg.__dict__, "use_live_pob_feedback": True})
+    with (
+        patch.object(ehp_gate, "has_live_pob_ehp_env", return_value=True),
+        patch.object(uexp, "build_unified_pob2_xml", side_effect=_fake_xml),
+        patch.object(pob_ehp, "measure_pob_ehp_detailed", side_effect=_fake_measure),
+        patch.object(sim, "evaluate_build_state", side_effect=_fake_eval),
+        patch.object(opt, "_whole_build_cost_within_budget", return_value=(True, 100.0, None)),
+        patch.object(opt, "_plan_travel_map_for_state", return_value={}),
+        patch.object(opt, "_repair_late_resistances", side_effect=lambda st_r, *a, **kw: st_r),
+        patch.object(opt, "_load_gear_synth", return_value=None),
+    ):
+        opt._POB_WS_MEASURE_CACHE.clear()
+        out_st, out_res, _, ws1, ws2, ver, chg = opt._apply_live_pob_ehp_feedback(
+            base_st,
+            cur_res,
+            "ev_es",
+            [high_ehp_low_dps, high_dps_pass],
+            cfg,
+            None,
+        )
+    assert chg is True
+    assert ver == "v0.26.0"
+    assert out_st.items["Helm1"].name == "HighDpsDualWield"
+    assert out_res.objective == 16.0
+    assert min(ws1 or 0.0, ws2 or 0.0) == 15800.0
