@@ -14,12 +14,65 @@ Single central source of truth shared by Monk Dagger, Master at Arms Sword, and 
 
 from __future__ import annotations
 
+import functools
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import support_search as ss
+from sebbuild_poe2.core import validators as _V
+
+_TIER_RANK: dict[str, int] = {
+    "campaign": 0,
+    "act1": 0,
+    "act2": 0,
+    "act3": 0,
+    "act4": 0,
+    "act5": 0,
+    "act6": 0,
+    "early": 1,
+    "mid": 2,
+    "late": 3,
+    "chase": 4,
+}
+
+
+def _tier_rank(tier: str | None) -> int | None:
+    if tier is None:
+        return None
+    norm = "".join(str(tier).strip().lower().split())
+    return _TIER_RANK.get(norm)
+
+
+@functools.lru_cache(maxsize=4)
+def _load_lineage_min_tiers(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
+    json_fp = poe2db_dir / "lineage_supports_1.0.json"
+    if not json_fp.is_file():
+        return {}
+    payload = json.loads(json_fp.read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        return {}
+    raw = payload.get("lineage_supports")
+    if isinstance(raw, Mapping):
+        entries = list(raw.values())
+    elif isinstance(raw, list):
+        entries = raw
+    else:
+        entries = payload.get("entries", payload.get("supports", []))
+    out: dict[str, str] = {}
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        name = entry.get("name_en") or entry.get("name")
+        min_tier = entry.get("min_tier")
+        if name and min_tier:
+            out[_V._norm_key(str(name))] = str(min_tier)
+    return out
+
 
 __all__ = [
     "MultiSkillSupportResult",
@@ -50,6 +103,7 @@ def datamined_legal_supports(
     char_lv: int = 98,
     max_support_tier: int = 5,
     allow_lineage: bool = True,
+    tier: str | None = None,
     candidate_pool: Iterable[str] | None = None,
     other_skills_supports: Iterable[Sequence[str]] = (),
     forbidden_supports: Iterable[str] = (),
@@ -58,12 +112,28 @@ def datamined_legal_supports(
 
     When ``candidate_pool`` is provided (e.g., supports explicitly modeled in a build's combat simulator),
     intersects the datamined legal catalog with ``candidate_pool`` while still enforcing strict PoE2DB
-    compatibility, character level, support tier, Lineage limit, and Limit-1 uniqueness across skills.
+    compatibility, character level, support tier, Lineage limit, optional ``tier`` progression gate,
+    and Limit-1 uniqueness across skills.
     """
     catalog = gm.load_all_gem_meta()
     pool_filter = {str(s) for s in candidate_pool} if candidate_pool is not None else None
+    max_tier_rank = _tier_rank(tier)
+    lineage_min_tiers = _load_lineage_min_tiers() if max_tier_rank is not None else {}
     raw_cands: list[str] = []
     seen_names: set[str] = set()
+
+    def _lineage_allowed(name: str) -> bool:
+        if not allow_lineage:
+            return False
+        if not _V.is_obtainable_lineage_support(name):
+            return False
+        if max_tier_rank is not None:
+            min_t = lineage_min_tiers.get(_V._norm_key(name))
+            min_r = _tier_rank(min_t)
+            if min_r is not None and min_r > max_tier_rank:
+                return False
+        return True
+
     for meta in catalog.values():
         if not meta.is_support:
             continue
@@ -72,7 +142,7 @@ def datamined_legal_supports(
         seen_names.add(meta.name)
         if pool_filter is not None and meta.name not in pool_filter:
             continue
-        if meta.is_lineage and not allow_lineage:
+        if meta.is_lineage and not _lineage_allowed(meta.name):
             continue
         if not meta.is_lineage and meta.tier is not None and int(meta.tier) > int(max_support_tier):
             continue
@@ -92,7 +162,7 @@ def datamined_legal_supports(
                 continue
             if not meta.is_support:
                 continue
-            if meta.is_lineage and not allow_lineage:
+            if meta.is_lineage and not _lineage_allowed(meta.name):
                 continue
             if not meta.is_lineage and meta.tier is not None and int(meta.tier) > int(max_support_tier):
                 continue

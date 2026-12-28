@@ -26,12 +26,12 @@ def test_catalog_loads_all_501_and_fail_closed() -> None:
         "Ingenuity",
         "Loreweave",
         "Mageblood",
-        "Aurseize",
         "Ventor's Gamble",
         "Goldrim",
         "Hinekora's Sight",
     ):
         assert ue.is_unique_modeled_and_safe(name), f"Expected modeled & safe: {name}"
+    assert not ue.is_unique_modeled_and_safe("Aurseize")
 
     assert not ue.is_unique_modeled_and_safe("Does Not Exist Unique")
     fc_names = [n for n, u in cat.items() if u.get("classification") == "fail_closed_unmodeled"]
@@ -76,7 +76,8 @@ def test_morior_invictus_late_vs_chase_and_rarity_shadow() -> None:
     assert meta_l["roll_pos"] <= 0.60
     assert 3.0 <= price_l <= 15.0
     assert item_l.computed_global.get("socket_count") == 4.0
-    assert "item_rarity_per_socket" in item_l.computed_global
+    assert "item_rarity_per_socket" not in item_l.computed_global
+    assert any(k.endswith("_per_socket") for k in item_l.computed_global)
 
     chase_vars = ue.synthesize_unique_variants(
         "Morior Invictus",

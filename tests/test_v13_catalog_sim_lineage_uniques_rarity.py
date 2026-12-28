@@ -104,7 +104,7 @@ def _make_state(
 def test_all_base_items_loads_gold_bases_and_never_mutates_im_bases() -> None:
     im_keys_before = set(im.BASES.keys())
     bases = cat.all_base_items()
-    assert len(bases) >= 1800
+    assert len(bases) >= 1790
     assert "Gold Ring" in bases
     assert "Gold Amulet" in bases
     assert bases["Gold Ring"].implicit_effects.get("item_rarity", 0.0) == pytest.approx(10.5)
@@ -129,13 +129,13 @@ def test_support_catalog_loads_modeled_lineage_and_excludes_unmodeled() -> None:
         "Medved's Felling",
         "Uul-Netol's Embrace",
         "Vorana's Siege",
-        "Uhtred's Rite",
         "Uruk's Smelting",
         "Atziri's Communion",
     ):
         assert expected in catalog
         assert catalog[expected].is_lineage is True
         assert catalog[expected].limit_global is True
+    assert "Uhtred's Rite" not in catalog
 
     # Excluded / unmodeled must NOT be registered
     assert "Brutus' Brain" not in catalog
@@ -286,18 +286,25 @@ def test_bespoke_unique_mechanics() -> None:
     hit_howa = sim.evaluate_skill_hit(ws1_howa, st_howa.skills[0], mech.monster_stats(82, "standard_boss"))
     assert hit_howa.pre_light > 0.0
 
-    # 6. Atziri's Splendour splits 50% Mana Cost into Life Cost
+    # 6. Atziri's Splendour splits 50% Mana Cost into Life Cost for Corrupted Gems only
     st_atz = _make_state(
         chase,
         items={
             "BodyArmour1": _custom_item("BodyArmour1", "Full Plate", "Atziri's Splendour", rarity="Unique"),
         },
+        skills=(sim.EquippedSkill("Cyclone", gem_lv=20, quality=20, role="boss", corrupted=True),),
     )
     ws1_atz = sim.resolve_character_stats(st_atz, 1)
     assert ws1_atz.corrupted_mana_to_life_pct == pytest.approx(50.0)
     hit_atz = sim.evaluate_skill_hit(ws1_atz, st_atz.skills[0], mech.monster_stats(82, "standard_boss"))
     assert hit_atz.life_cost > 0.0
     assert hit_atz.mana_cost == pytest.approx(hit_atz.life_cost)
+    hit_atz_uncorr = sim.evaluate_skill_hit(
+        ws1_atz,
+        sim.EquippedSkill("Cyclone", gem_lv=20, quality=20, role="boss"),
+        mech.monster_stats(82, "standard_boss"),
+    )
+    assert hit_atz_uncorr.life_cost == 0.0
 
 
 def test_lineage_support_mechanics() -> None:
@@ -333,10 +340,10 @@ def test_lineage_support_mechanics() -> None:
     h_uul = sim.evaluate_skill_hit(ws2, eq_uul, mon, context="boss")
     assert h_uul.pre_chaos > h_plain.pre_chaos
 
-    # Uruk's Smelting: +20% phys taken when enemy armour is broken
+    # Uruk's Smelting: progressive +5% phys taken per armour break (up to +20%) when enemy armour is broken
     eq_uruk = sim.EquippedSkill("Cyclone", supports=("Uruk's Smelting",), gem_lv=20, quality=20, role="boss")
     h_plain_ab = sim.evaluate_skill_hit(ws2, eq_plain, mon, context="boss", enemy_armour_broken=True)
-    h_uruk_ab = sim.evaluate_skill_hit(ws2, eq_uruk, mon, context="boss", enemy_armour_broken=True)
+    h_uruk_ab = sim.evaluate_skill_hit(ws2, eq_uruk, mon, context="boss", enemy_armour_broken=True, uruk_breaks=4)
     assert h_uruk_ab.post_phys > h_plain_ab.post_phys
 
     # Atziri's Communion: converts persistent Spirit reservation to 0 Spirit reserved

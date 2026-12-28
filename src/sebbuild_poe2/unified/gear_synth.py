@@ -70,8 +70,44 @@ _DIRECT_MOD_TABLES: dict[str, str] = {
 }
 
 _ARMOUR_DEF_TAG_CLASSES: frozenset[str] = frozenset({"Body Armours", "Helmets", "Gloves", "Boots"})
+_TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "Two Hand Axes",
+        "Two Hand Maces",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Staves",
+        "Talismans",
+    }
+)
+_ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "One Hand Swords",
+        "One Hand Axes",
+        "One Hand Maces",
+        "Daggers",
+        "Claws",
+        "Flails",
+        "Spears",
+        "Wands",
+        "Sceptres",
+    }
+)
 _OFFHAND_CLASSES: frozenset[str] = frozenset({"Shields", "Bucklers", "Foci", "Quivers"})
 _SKIP_CLASSES: frozenset[str] = frozenset({"Life Flasks", "Mana Flasks", "Charms"})
+_MODIFIERS_ALLOWED_RE = re.compile(r"modifiers?\s+allowed", re.IGNORECASE)
+_LIGHT_RADIUS_RE = re.compile(r"light radius", re.IGNORECASE)
+_EPHEMERAL_BASES: frozenset[str] = frozenset(
+    {
+        "Energy Blade",
+        "Energy Blade One Handed",
+        "Energy Blade Two Handed",
+        "Fists of Stone",
+        "Runeforged Fists of Stone",
+    }
+)
 
 _ARCHETYPE_TO_TAG: dict[str, str] = {
     "ar": "str",
@@ -93,9 +129,9 @@ _ITEM_CLASS_TO_AUGMENT_SLOTS: dict[str, frozenset[str]] = {
     "Helmets": frozenset({"helmet", "armour"}),
     "Gloves": frozenset({"gloves", "armour"}),
     "Boots": frozenset({"boots", "armour"}),
-    "Shields": frozenset({"shield", "armour", "tower shield", "crest shield", "targe"}),
+    "Shields": frozenset({"shield", "armour"}),
     "Bucklers": frozenset({"buckler", "armour"}),
-    "Foci": frozenset({"focus", "caster", "armour"}),
+    "Foci": frozenset({"focus", "armour"}),
     "Daggers": frozenset({"dagger", "weapon"}),
     "Claws": frozenset({"claw", "weapon"}),
     "One Hand Swords": frozenset({"one hand sword", "sword", "weapon"}),
@@ -120,13 +156,86 @@ _ADDITIONAL_SLOT_TO_AUGMENT_KEYS: dict[str, frozenset[str]] = {
     "helmet": frozenset({"helmet", "armour"}),
     "gloves": frozenset({"gloves", "armour"}),
     "boots": frozenset({"boots", "armour"}),
-    "shield": frozenset({"shield", "armour", "tower shield", "crest shield", "targe"}),
-    "focus": frozenset({"focus", "caster", "armour"}),
+    "shield": frozenset({"shield", "armour"}),
+    "focus": frozenset({"focus", "armour"}),
     "weapon": frozenset({"weapon"}),
+}
+
+_PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
+    "life": ("flat_life", "inc_life"),
+    "es": ("flat_es", "global_flat_es", "inc_es"),
+    "evasion": ("flat_ev", "global_flat_ev", "inc_evasion"),
+    "armour": ("flat_ar", "global_flat_ar", "inc_armour"),
+    "attack_speed": ("inc_as", "aps_pct", "local_aps_pct", "inc_skill_speed"),
+    "crit_chance_inc": ("inc_crit", "local_crit_pct"),
+    "crit_chance": ("inc_crit", "local_crit_pct"),
+    "crit_multi": ("crit_mult_flat", "inc_crit_dmg"),
+    "crit_dmg": ("crit_mult_flat", "inc_crit_dmg"),
+    "inc_phys": ("weapon_dps", "pdps", "local_phys_pct", "inc_phys_dmg"),
+    "phys_flat": (
+        "weapon_dps",
+        "pdps",
+        "local_phys_min",
+        "local_phys_max",
+        "flat_phys_min",
+        "flat_phys_max",
+    ),
+    "inc_ele": (
+        "weapon_dps",
+        "edps",
+        "inc_ele_attack_dmg",
+        "inc_ele_dmg",
+        "inc_fire",
+        "inc_cold",
+        "inc_light",
+    ),
+    "inc_attack": (
+        "weapon_dps",
+        "pdps",
+        "edps",
+        "inc_ele_attack_dmg",
+        "inc_attack_dmg",
+        "inc_atk_dmg",
+        "inc_melee_dmg",
+        "melee_gem_lv",
+        "projectile_gem_lv",
+    ),
+    "move_speed": ("inc_ms",),
+    "ehp": (
+        "flat_life",
+        "inc_life",
+        "flat_es",
+        "global_flat_es",
+        "inc_es",
+        "flat_ev",
+        "global_flat_ev",
+        "inc_evasion",
+        "flat_ar",
+        "global_flat_ar",
+        "inc_armour",
+    ),
+    "dps": (
+        "weapon_dps",
+        "pdps",
+        "edps",
+        "inc_as",
+        "aps_pct",
+        "inc_crit",
+        "crit_mult_flat",
+        "inc_crit_dmg",
+        "inc_ele_attack_dmg",
+        "inc_generic_dmg",
+        "inc_attack_dmg",
+        "melee_gem_lv",
+        "spell_gem_lv",
+        "projectile_gem_lv",
+        "flat_acc",
+    ),
 }
 
 _DPS_WEIGHT_KEYS: frozenset[str] = frozenset(
     {
+        "dps",
         "weapon_dps",
         "pdps",
         "edps",
@@ -155,17 +264,31 @@ _DPS_WEIGHT_KEYS: frozenset[str] = frozenset(
         "flat_chaos_min",
         "flat_chaos_max",
         "inc_as",
+        "aps_pct",
+        "inc_skill_speed",
         "inc_crit",
         "crit_mult_flat",
+        "inc_crit_dmg",
         "crit_dmg_bonus",
         "melee_gem_lv",
         "attack_gem_lv",
+        "projectile_gem_lv",
         "spell_gem_lv",
         "all_skill_lv",
+        "inc_phys",
         "inc_phys_dmg",
+        "inc_ele",
         "inc_ele_dmg",
+        "inc_ele_attack_dmg",
+        "inc_fire",
+        "inc_cold",
+        "inc_light",
+        "inc_chaos",
         "inc_chaos_dmg",
+        "inc_attack",
+        "inc_attack_dmg",
         "inc_atk_dmg",
+        "inc_melee_dmg",
         "inc_spell_dmg",
         "inc_generic_dmg",
         "flat_acc",
@@ -174,16 +297,24 @@ _DPS_WEIGHT_KEYS: frozenset[str] = frozenset(
 )
 _EHP_WEIGHT_KEYS: frozenset[str] = frozenset(
     {
+        "ehp",
+        "life",
         "flat_life",
         "inc_life",
         "pct_life",
         "life_regen_flat",
         "life_regen_pct",
+        "es",
         "flat_es",
+        "global_flat_es",
         "inc_es",
+        "evasion",
         "flat_ev",
+        "global_flat_ev",
         "inc_evasion",
+        "armour",
         "flat_ar",
+        "global_flat_ar",
         "inc_armour",
         "local_ar_flat",
         "local_ar_pct",
@@ -195,6 +326,7 @@ _EHP_WEIGHT_KEYS: frozenset[str] = frozenset(
         "cold_res",
         "light_res",
         "chaos_res",
+        "all_ele_res",
         "max_fire_res",
         "max_cold_res",
         "max_light_res",
@@ -210,10 +342,12 @@ _RES_ATTR_WEIGHT_KEYS: frozenset[str] = frozenset(
         "cold_res",
         "light_res",
         "chaos_res",
+        "all_ele_res",
         "str",
         "dex",
         "int",
         "all_attrs",
+        "all_attributes",
     }
 )
 
@@ -247,7 +381,7 @@ def _render_implicit_midroll(line: str) -> str:
 
 def _parse_implicit_effects(lines: Sequence[str], item_class: str) -> dict[str, float]:
     is_weapon = item_class in im.WEAPON_CLASSES
-    is_armour = item_class in im.ARMOUR_CLASSES
+    is_armour = item_class in im.ARMOUR_CLASSES or item_class == "Bucklers"
     loc: dict[str, float] = {}
     glob: dict[str, float] = {}
     for raw_ln in lines:
@@ -261,6 +395,10 @@ def _parse_implicit_effects(lines: Sequence[str], item_class: str) -> dict[str, 
             im.parse_mod_line(rendered, is_weapon, is_armour, loc, glob)
         except ValueError:
             continue
+    if loc:
+        for lk, lv in loc.items():
+            key = lk if lk.startswith("local_") else f"local_{lk}"
+            glob[key] = glob.get(key, 0.0) + float(lv)
     return glob
 
 
@@ -351,11 +489,10 @@ def mod_table_for_base(slot: str, base_def: im.BaseItemDef) -> str | None:
         return tbl if _table_exists(tbl) else None
     if cls == "Shields":
         tag = _armour_defence_tag(base_def)
-        if tag:
-            cand = f"Shields_{tag}"
-            if _table_exists(cand):
-                return cand
-        return "Shields_str" if _table_exists("Shields_str") else None
+        if not tag:
+            return None
+        cand = f"Shields_{tag}"
+        return cand if _table_exists(cand) else None
     if cls in _ARMOUR_DEF_TAG_CLASSES:
         prefix = cls.replace(" ", "_")
         tag = _armour_defence_tag(base_def)
@@ -418,6 +555,7 @@ def all_legal_bases_for_slot(
     *,
     allowed_weapon_classes: Sequence[str] = (),
     archetype: str | None = None,
+    mainhand_class: str | None = None,
 ) -> list[im.BaseItemDef]:
     """Return all legal PoE2 1.0+ base items for ``slot`` at ``stage`` across all defence combos."""
     merged = load_bases_1_0()
@@ -425,6 +563,15 @@ def all_legal_bases_for_slot(
     merged.update(cat.all_base_items())
 
     kind = _slot_target_kind(slot)
+    if (
+        kind == "offhand"
+        and mainhand_class is not None
+        and mainhand_class in _TWO_HAND_WEAPON_CLASSES
+        and mainhand_class != "Bows"
+    ):
+        return []
+
+    max_req_lv = min(int(stage.ilvl_cap), int(stage.char_lv))
     allowed_w = {str(w) for w in allowed_weapon_classes if str(w).strip()}
     arch_tag: str | None = None
     if archetype is not None:
@@ -443,7 +590,9 @@ def all_legal_bases_for_slot(
 
     out: list[im.BaseItemDef] = []
     for bdef in merged.values():
-        if int(bdef.req_lv) > int(stage.ilvl_cap):
+        if bdef.base_name in _EPHEMERAL_BASES:
+            continue
+        if int(bdef.req_lv) > max_req_lv:
             continue
         cls = bdef.item_class
         if kind in simple_map:
@@ -455,9 +604,12 @@ def all_legal_bases_for_slot(
             if allowed_w and cls not in allowed_w:
                 continue
         elif kind == "offhand":
-            if cls in _OFFHAND_CLASSES:
+            if mainhand_class == "Bows":
+                if cls != "Quivers":
+                    continue
+            elif cls in _OFFHAND_CLASSES:
                 pass
-            elif cls in im.WEAPON_CLASSES:
+            elif cls in _ONE_HAND_WEAPON_CLASSES:
                 if allowed_w and cls not in allowed_w:
                     continue
             else:
@@ -468,8 +620,9 @@ def all_legal_bases_for_slot(
         if arch_tag is not None and cls in _ARMOUR_DEF_TAG_CLASSES and _armour_defence_tag(bdef) != arch_tag:
             continue
 
-        # Fail-closed on unmodeled special/variant bases (e.g. Portent/Absent/Distorted Amulets).
-        if any("{variant:" in imp or "Modifier allowed" in imp for imp in (bdef.implicit_lines or ())):
+        # Fail-closed on unmodeled special/variant bases (e.g. Portent/Absent/Distorted Amulets,
+        # Tenebrous/Penumbra/Dusk/Gloam Rings).
+        if any("{variant:" in imp or _MODIFIERS_ALLOWED_RE.search(imp) for imp in (bdef.implicit_lines or ())):
             continue
 
         if cls not in _SKIP_CLASSES and mod_table_for_base(slot, bdef) is None:
@@ -514,7 +667,7 @@ def _affix_pool_cached(
     max_attr_suffix_points: int | None,
 ) -> tuple[tuple[dict[str, Any], ...], tuple[dict[str, Any], ...]]:
     is_weapon = item_class in im.WEAPON_CLASSES
-    is_armour = item_class in im.ARMOUR_CLASSES
+    is_armour = item_class in im.ARMOUR_CLASSES or item_class == "Bucklers"
     tbl = im.load_mod_table(table_name)
     cap = rp.RARE_ROLL_POSITION_CAP.get(tier)
     frac = 0.75 if cap is None else min(0.50, float(cap)) if tier == "campaign" else float(cap)
@@ -542,7 +695,7 @@ def _affix_pool_cached(
         if lv > ilvl_cap:
             continue
         atier = int(entry.get("_tier", 1))
-        if tier != "campaign" and max_t1 == 0 and atier == 1:
+        if tier != "campaign" and max_t1 == 0 and atier == 1 and item_class != "Jewels":
             continue
 
         raw_html = str(entry.get("str", ""))
@@ -574,9 +727,13 @@ def _affix_pool_cached(
             try:
                 im.parse_mod_line(ln, is_weapon, is_armour, loc, glob)
             except ValueError:
+                if _LIGHT_RADIUS_RE.search(ln):
+                    continue
                 parse_ok = False
                 break
             if loc == before_loc and glob == before_glob:
+                if _LIGHT_RADIUS_RE.search(ln):
+                    continue
                 parse_ok = False
                 break
         if not parse_ok or (not loc and not glob):
@@ -665,18 +822,33 @@ def all_legal_affixes_for_base(
 # ===========================================================================
 
 
+def _project_stat_weights(raw_weights: Mapping[str, float]) -> dict[str, float]:
+    """Project optimizer probe keys into canonical scoring keys using max (never double-summing)."""
+    out: dict[str, float] = {}
+    for k, v in raw_weights.items():
+        ks = str(k)
+        fv = float(v)
+        out[ks] = fv if ks not in out else max(out[ks], fv)
+    for probe_key, canon_keys in _PROBE_TO_CANONICAL_WEIGHTS.items():
+        pv = float(raw_weights.get(probe_key, 0.0))
+        if pv == 0.0:
+            continue
+        for ck in canon_keys:
+            out[ck] = max(out.get(ck, 0.0), pv)
+    return out
+
+
 def _effective_weights(
     stat_weights: Mapping[str, float],
     constraint_shadows: Mapping[str, float],
     focus_mode: str,
 ) -> dict[str, float]:
-    combined: dict[str, float] = {}
+    raw_combined: dict[str, float] = {}
     for k, v in stat_weights.items():
-        combined[str(k)] = combined.get(str(k), 0.0) + float(v)
+        raw_combined[str(k)] = raw_combined.get(str(k), 0.0) + float(v)
     for k, v in constraint_shadows.items():
-        combined[str(k)] = combined.get(str(k), 0.0) + float(v)
-    if "move_speed" in combined and float(combined["move_speed"]) > 0.0:
-        combined["inc_ms"] = max(combined.get("inc_ms", 0.0), float(combined["move_speed"]))
+        raw_combined[str(k)] = raw_combined.get(str(k), 0.0) + float(v)
+    combined = _project_stat_weights(raw_combined)
 
     mode = str(focus_mode or "balanced").strip().lower()
     if mode == "dps":
@@ -705,8 +877,57 @@ def _score_local_and_global_stats(
     quality: int = 20,
 ) -> float:
     score = 0.0
+    w_dps = float(weights.get("weapon_dps", 0.0)) or float(weights.get("dps", 0.0))
+    w_pdps = float(weights.get("pdps", 0.0))
+    w_edps = float(weights.get("edps", 0.0))
+    w_inc_phys = float(weights.get("inc_phys", 0.0))
+    w_inc_ele = float(weights.get("inc_ele", 0.0))
+    w_inc_chaos = float(weights.get("inc_chaos", 0.0))
+    w_res_sum = (
+        float(weights.get("fire_res", 0.0)) + float(weights.get("cold_res", 0.0)) + float(weights.get("light_res", 0.0))
+    )
+    w_attr_sum = float(weights.get("str", 0.0)) + float(weights.get("dex", 0.0)) + float(weights.get("int", 0.0))
+
     for k, v in global_stats.items():
-        score += float(v) * float(weights.get(k, 0.0))
+        fv = float(v)
+        if k == "all_ele_res":
+            score += fv * max(float(weights.get("all_ele_res", 0.0)), w_res_sum)
+            continue
+        if k in ("all_attrs", "all_attributes"):
+            score += fv * max(
+                float(weights.get("all_attrs", 0.0)),
+                float(weights.get("all_attributes", 0.0)),
+                w_attr_sum,
+            )
+            continue
+        w_direct = float(weights.get(k, 0.0))
+        if w_direct != 0.0:
+            score += fv * w_direct
+            continue
+        if k == "inc_ele":
+            score += fv * max(
+                float(weights.get("inc_ele_dmg", 0.0)),
+                float(weights.get("inc_ele_attack_dmg", 0.0)),
+            )
+        elif k in ("flat_phys_min", "flat_phys_max", "glob_phys_min", "glob_phys_max"):
+            score += 0.5 * fv * max(w_pdps, w_dps, w_inc_phys * 0.25)
+        elif k in (
+            "flat_fire_min",
+            "flat_fire_max",
+            "glob_fire_min",
+            "glob_fire_max",
+            "flat_cold_min",
+            "flat_cold_max",
+            "glob_cold_min",
+            "glob_cold_max",
+            "flat_light_min",
+            "flat_light_max",
+            "glob_light_min",
+            "glob_light_max",
+        ):
+            score += 0.5 * fv * max(w_edps, w_dps, w_inc_ele * 0.25)
+        elif k in ("flat_chaos_min", "flat_chaos_max", "glob_chaos_min", "glob_chaos_max"):
+            score += 0.5 * fv * max(w_edps, w_dps, w_inc_chaos * 0.25)
 
     # Map local stats directly when caller supplies local_* weights.
     for k, v in local_stats.items():
@@ -747,16 +968,13 @@ def _score_local_and_global_stats(
             base_phys_q = base_phys * q_mult
             delta_pdps = (new_phys - base_phys_q) * aps + (base_phys_q + base_ele) * aps * (aps_pct / 100.0)
             delta_edps = flat_ele * aps
-            w_dps = float(weights.get("weapon_dps", 0.0))
-            if w_dps == 0.0:
-                w_dps = float(weights.get("dps", 0.0))
-            score += delta_pdps * (w_dps + float(weights.get("pdps", 0.0)))
-            score += delta_edps * (w_dps + float(weights.get("edps", 0.0)))
+            score += delta_pdps * (w_dps + w_pdps)
+            score += delta_edps * (w_dps + w_edps)
             if (crit_flat := local_stats.get("crit_flat", 0.0)) != 0.0:
                 score += crit_flat * float(weights.get("inc_crit", 0.0)) * 5.0
             if (crit_pct := local_stats.get("crit_pct", 0.0)) != 0.0:
                 score += base_def.base_crit * (crit_pct / 100.0) * float(weights.get("inc_crit", 0.0)) * 5.0
-        elif base_def.item_class in im.ARMOUR_CLASSES:
+        elif base_def.item_class in im.ARMOUR_CLASSES or base_def.item_class == "Bucklers":
             d_ar = local_stats.get("ar_flat", 0.0) * q_mult + base_def.base_armour * q_mult * (
                 local_stats.get("ar_pct", 0.0) / 100.0
             )
@@ -777,15 +995,17 @@ def _dedupe_affix_candidates(
     scores: Mapping[str, float],
     max_t1: int,
     max_per_fam: int = 2,
+    *,
+    allow_t1: bool = False,
 ) -> list[tuple[float, dict[str, Any]]]:
     """Keep the strongest non-dominated candidate(s) per ``(family, is_t1)`` bucket."""
     best_by_bucket: dict[tuple[tuple[str, ...], bool], list[tuple[float, dict[str, Any]]]] = {}
     for a in affixes:
         sc = float(scores.get(a["mod_name"], 0.0))
-        if sc <= 1e-9:
+        if sc <= 0.0:
             continue
         is_t1 = int(a["affix_tier"]) == 1
-        if is_t1 and max_t1 <= 0:
+        if is_t1 and max_t1 <= 0 and not allow_t1:
             continue
         key = (tuple(a["family"]), is_t1)
         bucket = best_by_bucket.setdefault(key, [])
@@ -934,8 +1154,9 @@ def synthesize_optimal_rare(
         for a in suffs
     }
 
-    cand_p = _dedupe_affix_candidates(prefs, p_scores, max_t1=max_t1)
-    cand_s = _dedupe_affix_candidates(suffs, s_scores, max_t1=max_t1)
+    is_jewel = base_def.item_class == "Jewels"
+    cand_p = _dedupe_affix_candidates(prefs, p_scores, max_t1=max_t1, allow_t1=is_jewel)
+    cand_s = _dedupe_affix_candidates(suffs, s_scores, max_t1=max_t1, allow_t1=is_jewel)
 
     chosen = _select_optimal_affixes(
         cand_p,
@@ -943,7 +1164,7 @@ def synthesize_optimal_rare(
         max_p=max_p,
         max_s=max_s,
         max_mods=max_mods,
-        max_t1=max_t1,
+        max_t1=max_mods if is_jewel else max_t1,
         max_t2=max_t2,
         max_attr_cost=eff_attr_cap,
     )
@@ -1089,15 +1310,31 @@ def _lookup_base_def(base_name: str) -> im.BaseItemDef | None:
     return cat.all_base_items().get(base_name)
 
 
+def _shield_subslot_keys(base_def: im.BaseItemDef) -> frozenset[str]:
+    ar = base_def.base_armour > 0.0
+    ev = base_def.base_evasion > 0.0
+    es = base_def.base_es > 0.0
+    if ar and not ev and not es:
+        return frozenset({"tower shield"})
+    if ar and ev and not es:
+        return frozenset({"targe"})
+    if ar and not ev and es:
+        return frozenset({"crest shield"})
+    return frozenset()
+
+
 def _allowed_augment_slot_keys(item: im.LiteralItem) -> set[str]:
     base_def = _lookup_base_def(item.base_name)
     allowed: set[str] = set()
     if base_def is not None:
         allowed.update(_ITEM_CLASS_TO_AUGMENT_SLOTS.get(base_def.item_class, frozenset()))
+        if base_def.item_class == "Shields":
+            allowed.update(_shield_subslot_keys(base_def))
     if "darkness enthroned" in item.name.lower():
         allowed.update({"body armour", "armour"})
     for extra in im.parse_additional_augment_slot_types(item.all_explicit_lines()):
         allowed.update(_ADDITIONAL_SLOT_TO_AUGMENT_KEYS.get(extra, frozenset()))
+    allowed.discard("trap")
     return allowed
 
 
@@ -1166,6 +1403,9 @@ def _item_socket_count(item: im.LiteralItem) -> int:
     explicit = getattr(item, "socket_count", None)
     if explicit is not None:
         return max(0, int(explicit))
+    cg_sock = int(item.computed_global.get("socket_count", 0.0) or 0.0)
+    if cg_sock > 0:
+        return max(len(item.augments), cg_sock)
     low = item.name.lower()
     if "atziri's splendour" in low or "atziri's splendor" in low:
         return max(len(item.augments), 6)
@@ -1249,6 +1489,51 @@ def _used_limit_ids_excluding(
     return used
 
 
+def _finalize_socketed_item(item: im.LiteralItem, aug_slots: list[str]) -> im.LiteralItem:
+    """Return a copy of ``item`` with non-empty ``augments`` re-finalized while preserving unique metadata."""
+    out = copy.deepcopy(item)
+    out.augments = [a for a in aug_slots if a]
+    preserve_keys = (
+        "socket_count",
+        "morior_socket_count",
+        "atziris_splendour_target",
+        "loreweave_max_res",
+        "ingenuity_ring_eff_pct",
+        "mageblood_charm_slots",
+        "no_attr_requirements",
+        "soul_core_effect_pct",
+        "cost_efficiency",
+    )
+    saved_meta = {k: v for k, v in item.computed_global.items() if k.startswith("_") or k in preserve_keys}
+    try:
+        from sebbuild_poe2.unified import catalog as _cat_mod
+
+        _cat_mod.finalize_unified_item(out)
+    except (KeyError, ValueError, RuntimeError, TypeError):
+        pass
+    for k, v in saved_meta.items():
+        if (
+            k.startswith("_")
+            or k not in out.computed_global
+            or k
+            in (
+                "socket_count",
+                "morior_socket_count",
+                "atziris_splendour_target",
+                "loreweave_max_res",
+                "ingenuity_ring_eff_pct",
+                "mageblood_charm_slots",
+                "no_attr_requirements",
+            )
+        ):
+            out.computed_global[k] = v
+    if out.computed_global.get("no_attr_requirements", 0.0) > 0.0:
+        out.req_str = 0
+        out.req_dex = 0
+        out.req_int = 0
+    return out
+
+
 def optimize_socketables_global(
     state: Any,
     stage: StageSpec,
@@ -1269,14 +1554,18 @@ def optimize_socketables_global(
     cur_score = _extract_eval_score(cur_res)
 
     socket_slots = [sl for sl, it in cur_items.items() if _item_socket_count(it) > 0]
+    working_slots: dict[str, list[str]] = {}
+    for sl in socket_slots:
+        it = cur_items[sl]
+        n_sock = _item_socket_count(it)
+        working_slots[sl] = list(it.augments) + [""] * max(0, n_sock - len(it.augments))
 
     for _rnd in range(max(1, int(max_rounds))):
         improved_any = False
         for sl in socket_slots:
             item = cur_items[sl]
+            slot_augs = working_slots[sl]
             n_sock = _item_socket_count(item)
-            if len(item.augments) < n_sock:
-                item.augments = list(item.augments) + [""] * (n_sock - len(item.augments))
             base_def = _lookup_base_def(item.base_name)
             for idx in range(n_sock):
                 used = _used_limit_ids_excluding(cur_items, sl, idx, lim_idx)
@@ -1297,20 +1586,24 @@ def optimize_socketables_global(
                     reverse=True,
                 )
                 top_cands = [a for _sc, a in scored_augs[:top_k_per_socket]]
-                old_aug = item.augments[idx]
+                old_aug = slot_augs[idx]
                 best_aug = old_aug
+                best_item = item
                 best_res = cur_res
                 best_score = cur_score
                 force_fill_empty = old_aug == "" and (
-                    int(stage.stage_num) >= 5 or bool(getattr(stage, "require_full_runes", False))
+                    int(stage.stage_num) >= 5
+                    or bool(getattr(stage, "require_full_runes", False))
+                    or (item.rarity == "Unique" and n_sock > 0)
                 )
                 for cand in top_cands:
                     cand_key = cand["key"]
                     if cand_key == old_aug:
                         continue
+                    trial_slot_augs = list(slot_augs)
+                    trial_slot_augs[idx] = cand_key
+                    trial_item = _finalize_socketed_item(item, trial_slot_augs)
                     trial_items = dict(cur_items)
-                    trial_item = copy.deepcopy(item)
-                    trial_item.augments[idx] = cand_key
                     trial_items[sl] = trial_item
                     trial_state = _replace_state_items(state, trial_items)
                     try:
@@ -1327,15 +1620,18 @@ def optimize_socketables_global(
                         best_score = trial_score
                         best_res = trial_res
                         best_aug = cand_key
+                        best_item = trial_item
                 if best_aug != old_aug:
-                    item.augments[idx] = best_aug
+                    slot_augs[idx] = best_aug
+                    item = best_item
+                    cur_items[sl] = best_item
                     cur_res = best_res
                     cur_score = best_score
                     improved_any = True
         if not improved_any:
             break
 
-    # Clean up empty placeholder slots if any remained unused.
+    # Ensure returned items never contain empty placeholder strings.
     for sl in socket_slots:
         cur_items[sl].augments = [a for a in cur_items[sl].augments if a]
     return (_replace_state_items(state, cur_items), cur_res)
@@ -1344,6 +1640,20 @@ def optimize_socketables_global(
 # ===========================================================================
 # 5. Exact 1-for-1 Rare Affix & Base Coordinate Polish
 # ===========================================================================
+
+
+def _affix_ranges_and_values(
+    item: im.LiteralItem,
+) -> list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]]:
+    out: list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]] = []
+    for aff in item.affixes:
+        tbl = im.load_mod_table(aff.table)
+        entry = tbl.get(aff.mod_name)
+        raw_html = str(entry.get("str", "")) if isinstance(entry, Mapping) else ""
+        ranges = tuple(rp.parse_rare_mod_ranges(raw_html))
+        vals = tuple(float(v) for v in aff.values)
+        out.append((aff.mod_name, ranges, vals))
+    return out
 
 
 def polish_rare_affixes_exact(
@@ -1443,6 +1753,8 @@ def polish_rare_affixes_exact(
                         item_name=trial_item.name,
                         explicit_lines=trial_item.all_explicit_lines(),
                         affix_tiers=[a.affix_tier for a in trial_item.affixes],
+                        affix_ranges_and_values=_affix_ranges_and_values(trial_item),
+                        fail_closed_missing_ranges=True,
                         stage_num=int(stage.stage_num),
                         allow_generic_attrs=(not is_weapon and (rem_attr is None or rem_attr > 0)),
                     )
@@ -1493,6 +1805,8 @@ def polish_rare_affixes_exact(
                     item_name=trial_item.name,
                     explicit_lines=trial_item.all_explicit_lines(),
                     affix_tiers=[a.affix_tier for a in trial_item.affixes],
+                    affix_ranges_and_values=_affix_ranges_and_values(trial_item),
+                    fail_closed_missing_ranges=True,
                     stage_num=int(stage.stage_num),
                     allow_generic_attrs=(not is_weapon and (rem_attr is None or rem_attr > 0)),
                 )

@@ -34,95 +34,69 @@ __all__ = [
 
 _UNIQUES_JSON_PATH = _P.POE2DB_DIR / "uniques_1.0.json"
 
-#: Explicit set of bespoke uniques whose mechanics and downsides are modeled by
-#: ``core/item_model.py`` + ``unified/sim.py``. Note: ``is_unique_modeled_and_safe``
-#: still fails closed if an entry is marked ``classification == "fail_closed_unmodeled"``
-#: in ``uniques_1.0.json``.
+_TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "Two Hand Axes",
+        "Two Hand Maces",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Staves",
+        "Talismans",
+    }
+)
+_ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "One Hand Swords",
+        "One Hand Axes",
+        "One Hand Maces",
+        "Daggers",
+        "Claws",
+        "Flails",
+        "Spears",
+        "Wands",
+        "Sceptres",
+    }
+)
+
+#: Explicit set of 32 bespoke uniques whose BOTH upsides AND downsides are modeled by
+#: ``core/item_model.py`` + ``unified/sim.py``. Everything else fails closed unless it
+#: is ``generic_ready`` / ``needs_generic_parser`` and every non-cosmetic line parses cleanly.
 MODELED_BESPOKE_UNIQUES: frozenset[str] = frozenset(
     {
         "Morior Invictus",
         "Atziri's Splendour",
         "Darkness Enthroned",
         "Ingenuity",
+        "Kalandra's Touch",
         "Loreweave",
         "Mageblood",
         "Ventor's Gamble",
-        "Temporalis",
-        "The Brass Dome",
+        "Hinekora's Sight",
         "Headhunter",
-        "Astramentis",
+        "Soul Tether",
+        "Ryslatha's Coil",
+        "Temporalis",
+        "Widowhail",
         "Hand of Wisdom and Action",
+        "Ghostwrithe",
+        "Kaom's Heart",
+        "Original Sin",
+        "Cloak of Flame",
+        "Blood Price",
+        "The Brass Dome",
+        "Pillar of the Caged God",
         "Maligaro's Virtuosity",
-        "Atziri's Acuity",
-        "Atziri's Step",
-        "Atziri's Disdain",
-        "Alpha's Howl",
-        "Constricting Command",
-        "Hateforge",
-        "Defiance of Destiny",
+        "Ming's Heart",
+        "Abyssus",
         "Yoke of Suffering",
         "Xoph's Blood",
-        "Ming's Heart",
-        "Ryslatha's Coil",
-        "Aegis Aurora",
-        "Mahuxotl's Machination",
-        "Doryani's Prototype",
+        "Atziri's Disdain",
         "Lightning Coil",
-        "Ghostwrithe",
-        "Hyrri's Ire",
-        "Kaom's Heart",
-        "Queen of the Forest",
-        "Skin of the Loyal",
-        "Greed's Embrace",
-        "Aurseize",
-        "Andvarius",
-        "Original Sin",
-        "Kalandra's Touch",
-        "Belmund's Bane",
-        "Greentusk",
-        "Oro's Sacrifice",
-        "Sable Edge",
-        "Makoto",
-        "Pillar of the Caged God",
-        "Widowhail",
-        "Sacred Flame",
-        "Runeseeker's Call",
-        "Soul Tether",
-        "Hinekora's Sight",
-        "Beacon of Azis",
-        "Cloak of Flame",
         "Cloak of Defiance",
-        "Belly of the Beast",
-        "Sorrowshroud",
-        "Crown of Eyes",
-        "Abyssus",
-        "Sandstorm Visage",
+        "Skin of the Loyal",
         "The Everlasting Gaze",
-        "The Pandemonius",
-        "Ligurium Talisman",
-        "Powertread",
-        "Darkray Vectors",
-        "Seven-League Step",
-        "Birth of Fury",
-        "Trampletoe",
-        "Kaom's Roots",
-        "Chernobog's Pillar",
-        "Prism Guardian",
-        "Svalinn",
-        "Oaksworn",
-        "Rise of the Phoenix",
-        "Crest of Ardura",
-        "The Surrender",
-        "Lavianga's Spirits",
-        "The Adorned",
-        "Grand Spectrum",
-        "From Nothing",
-        "Controlled Metamorphosis",
-        "Megalomaniac",
-        "Against the Darkness",
-        "Heart of the Well",
-        "Prism of Belief",
-        "Flesh Crucible",
     }
 )
 
@@ -168,23 +142,154 @@ _COSMETIC_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Morior Invictus 10-entry datamined pool + item_rarity_per_socket (for dynamic rarity shadow optimization).
-_MORIOR_RARITY_MOD = "(8—12)% increased Rarity of Items found per Socket filled"
+# Morior Invictus 10-entry datamined pool (verified against live poe2db.tw/us/Morior_Invictus).
 _MORIOR_META_MOD_TOKENS: tuple[str, ...] = (
     "all elemental resistances",
     "to spirit",
     "all attributes",
     "global armour, evasion and energy shield",
     "chaos resistance",
-    "rarity of items found",
 )
 
 _ATZIRI_CROSS_SLOT_TARGETS: tuple[str, ...] = ("Helmet", "Gloves", "Boots", "Shield")
 _ATZIRI_TARGET_STAT_HINTS: Mapping[str, tuple[str, ...]] = {
-    "Boots": ("inc_ms", "item_rarity", "ev_flat", "global_flat_ev"),
-    "Gloves": ("inc_attack_speed", "aps_pct", "inc_skill_speed", "phys_pct", "crit_mult_flat"),
-    "Helmet": ("inc_crit", "spirit", "fire_res", "cold_res", "light_res", "chaos_res"),
-    "Shield": ("ar_flat", "global_flat_ar", "max_life", "inc_armour", "fire_res", "cold_res", "light_res"),
+    "Boots": ("inc_ms", "move_speed", "item_rarity", "ev_flat", "flat_ev", "global_flat_ev", "evasion"),
+    "Gloves": (
+        "inc_as",
+        "inc_attack_speed",
+        "aps_pct",
+        "attack_speed",
+        "inc_skill_speed",
+        "phys_pct",
+        "inc_phys",
+        "crit_mult_flat",
+        "crit_multi",
+        "inc_crit_dmg",
+    ),
+    "Helmet": (
+        "inc_crit",
+        "crit_chance_inc",
+        "spirit",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "all_ele_res",
+    ),
+    "Shield": (
+        "ar_flat",
+        "flat_ar",
+        "global_flat_ar",
+        "armour",
+        "max_life",
+        "flat_life",
+        "life",
+        "inc_armour",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "all_ele_res",
+    ),
+}
+
+_FORWARD_REDUCED_OR_LESS_RE = re.compile(
+    r"\b(?:"
+    r"less\s+(?:[a-z]+\s+){0,2}damage\s+taken"
+    r"|reduced\s+(?:[a-z]+\s+){0,2}damage\s+taken"
+    r"|reduced\s+attribute\s+requirements"
+    r"|reduced\s+cooldown"
+    r"|reduced\s+mana\s+cost"
+    r"|less\s+cost"
+    r"|reduced\s+cost"
+    r"|reduced\s+spirit\s+cost"
+    r"|reduced\s+reservation"
+    r"|less\s+reservation"
+    r"|reduced\s+charm\s+charges\s+used"
+    r"|reduced\s+effect\s+of\s+(?:chill|shock|ignite|freeze|curses?)"
+    r"|reduced\s+critical\s+damage\s+bonus"
+    r"|reduced\s+duration\s+of\s+(?:chill|shock|ignite|freeze|curses?)\s+on\s+you"
+    r"|reduced\s+duration\s+of\s+debuffs"
+    r"|reduced\s+(?:enemy\s+)?stun\s+threshold"
+    r"|less\s+duration"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_INVERTED_DOWNSIDE_RE = re.compile(
+    r"\b(?:"
+    r"reduced\s+movement\s+speed"
+    r"|increased\s+(?:[a-z]+\s+){0,2}damage\s+taken"
+    r"|reduced\s+maximum\s+(?:life|mana|energy\s+shield)"
+    r"|reduced\s+global\b"
+    r"|take\s+.*%\s+of\s+damage\s+from\s+blocked\s+hits"
+    r"|reduced\s+duration\s+of\s+ignite,\s*shock\s+and\s+chill"
+    r"|reduced\s+rarity\s+of\s+items\s+found"
+    r"|reduced\s+charm\s+charges\s+gained"
+    r"|reduced\s+(?:attack|cast|skill)\s+speed"
+    r"|reduced\s+amount\s+recovered"
+    r"|less\s+(?:armour|evasion|energy\s+shield|life|mana|damage)\b"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_STAT_KEY_TO_ALIASES: Mapping[str, tuple[str, ...]] = {
+    "flat_life": ("life", "max_life", "ehp"),
+    "max_life": ("life", "flat_life", "ehp"),
+    "life": ("flat_life", "max_life", "ehp"),
+    "inc_life": ("life", "max_life", "ehp"),
+    "flat_es": ("es", "max_es", "global_flat_es", "ehp"),
+    "global_flat_es": ("es", "flat_es", "max_es", "ehp"),
+    "max_es": ("es", "flat_es", "ehp"),
+    "es_flat": ("es", "flat_es", "global_flat_es", "ehp"),
+    "es": ("flat_es", "max_es", "global_flat_es", "ehp"),
+    "inc_es": ("es", "max_es", "ehp"),
+    "es_pct": ("inc_es", "es", "ehp"),
+    "flat_ev": ("evasion", "global_flat_ev", "ehp"),
+    "global_flat_ev": ("evasion", "flat_ev", "ehp"),
+    "ev_flat": ("evasion", "flat_ev", "global_flat_ev", "ehp"),
+    "evasion": ("flat_ev", "global_flat_ev", "ehp"),
+    "inc_evasion": ("evasion", "ehp"),
+    "ev_pct": ("inc_evasion", "evasion", "ehp"),
+    "flat_ar": ("armour", "global_flat_ar", "ehp"),
+    "global_flat_ar": ("armour", "flat_ar", "ehp"),
+    "ar_flat": ("armour", "flat_ar", "global_flat_ar", "ehp"),
+    "armour": ("flat_ar", "global_flat_ar", "ehp"),
+    "inc_armour": ("armour", "ehp"),
+    "ar_pct": ("inc_armour", "armour", "ehp"),
+    "inc_as": ("attack_speed", "aps_pct", "dps"),
+    "aps_pct": ("attack_speed", "inc_as", "dps"),
+    "attack_speed": ("inc_as", "aps_pct", "dps"),
+    "inc_skill_speed": ("attack_speed", "inc_as", "dps"),
+    "inc_crit": ("crit_chance_inc", "dps"),
+    "crit_chance_inc": ("inc_crit", "dps"),
+    "crit_mult_flat": ("crit_multi", "inc_crit_dmg", "dps"),
+    "inc_crit_dmg": ("crit_multi", "crit_mult_flat", "dps"),
+    "crit_multi": ("crit_mult_flat", "inc_crit_dmg", "dps"),
+    "phys_pct": ("inc_phys", "inc_attack", "dps"),
+    "inc_phys": ("phys_pct", "inc_attack", "dps"),
+    "weapon_dps": ("dps", "inc_attack"),
+    "pdps": ("dps", "inc_phys", "inc_attack"),
+    "edps": ("dps", "inc_ele", "inc_attack"),
+    "inc_ele_attack_dmg": ("inc_ele", "inc_attack", "dps"),
+    "inc_fire": ("inc_ele", "dps"),
+    "inc_cold": ("inc_ele", "dps"),
+    "inc_light": ("inc_ele", "dps"),
+    "inc_chaos": ("dps",),
+    "inc_generic_dmg": ("inc_attack", "inc_ele", "inc_phys", "dps"),
+    "melee_gem_lv": ("inc_attack", "dps"),
+    "spell_gem_lv": ("inc_ele", "dps"),
+    "projectile_gem_lv": ("inc_attack", "dps"),
+    "inc_ms": ("move_speed",),
+    "move_speed": ("inc_ms",),
+    "max_fire_res": ("fire_res", "ehp"),
+    "max_cold_res": ("cold_res", "ehp"),
+    "max_light_res": ("light_res", "ehp"),
+    "fire_res": ("all_ele_res", "ehp"),
+    "cold_res": ("all_ele_res", "ehp"),
+    "light_res": ("all_ele_res", "ehp"),
+    "chaos_res": ("ehp",),
+    "flat_mana": ("mana", "max_mana"),
+    "flat_acc": ("accuracy",),
 }
 
 _DEFENCE_STAT_KEYS: frozenset[str] = frozenset(
@@ -258,27 +363,51 @@ def _is_decimal_str(s: str) -> bool:
     return "." in s
 
 
+def _normalize_tier_variant(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Normalize a ``tier_variants`` entry to the canonical 5-key schema."""
+    price_raw = raw.get("price_div")
+    if price_raw is None:
+        for alias in ("approx_price_div", "estimated_price_div", "est_price_div"):
+            if raw.get(alias) is not None:
+                price_raw = raw.get(alias)
+                break
+    roll_cap_raw = raw.get("roll_position_cap")
+    if roll_cap_raw is None:
+        roll_cap_raw = raw.get("roll_cap")
+    return {
+        "variant_id": str(raw.get("variant_id", "")),
+        "min_tier": str(raw.get("min_tier", "act1")),
+        "price_div": float(price_raw) if price_raw is not None else None,
+        "roll_position_cap": float(roll_cap_raw) if roll_cap_raw is not None else None,
+        "description": str(raw.get("description") or raw.get("roll_note") or ""),
+    }
+
+
 def resolve_roll_ranges(line: str, roll_pos: float) -> tuple[str, list[float]]:
     """Resolve ``(min—max)`` / ``(min-max)`` ranges in a PoE2 1.0+ mod line at normalized ``roll_pos``.
 
-    ``roll_pos`` is clamped to ``[0.0, 1.0]``. Linear interpolation ``lo + (hi - lo) * pos``
-    naturally handles inverted "lower is better" ranges like ``(25—-25)% reduced Rarity`` or
-    ``(80—70)% reduced Amount Recovered``, as well as negative ranges like ``(-40—-30)%``.
-    For forward ranges ``(lo < hi)`` containing ``less`` (e.g. ``(0—50)% less``), interpolates
-    closer to the smaller penalty at higher ``roll_pos``.
+    ``roll_pos`` is clamped to ``[0.0, 1.0]``. Always normalizes ``lo, hi = min(a, b), max(a, b)``:
+    - Forward buffs (including ``less Damage taken``, ``reduced Attribute Requirements``,
+      ``reduced Cooldown``, ``reduced Mana Cost``, ``less Cost``) interpolate ``lo -> hi``
+      (higher magnitude = better).
+    - Downsides (``reduced Movement Speed``, ``increased Damage taken``, ``reduced maximum Life``,
+      ``reduced Global...``, ``take X% of damage from Blocked Hits``, ``reduced Duration of Ignite,
+      Shock and Chill``, ``reduced Rarity``, ``less Damage`` etc.) interpolate ``hi -> lo``
+      (lower magnitude = better).
     """
     pos = max(0.0, min(1.0, float(roll_pos)))
-    low_line = line.lower()
-    has_less_downside = " less " in f" {low_line} "
+    is_forward_buff = _FORWARD_REDUCED_OR_LESS_RE.search(line) is not None
+    is_inverted_downside = (not is_forward_buff) and (_INVERTED_DOWNSIDE_RE.search(line) is not None)
     values: list[float] = []
 
     def _replace(match: re.Match[str]) -> str:
         s_lo, s_hi = match.group(1), match.group(2)
-        lo = float(s_lo)
-        hi = float(s_hi)
+        a = float(s_lo)
+        b = float(s_hi)
+        lo, hi = min(a, b), max(a, b)
         if lo == hi:
             val = lo
-        elif lo < hi and has_less_downside:
+        elif is_inverted_downside:
             val = hi + (lo - hi) * pos
         else:
             val = lo + (hi - lo) * pos
@@ -377,9 +506,30 @@ def _combined_weights(
 def _score_stats_dict(stats: Mapping[str, float], weights: Mapping[str, float]) -> float:
     total = 0.0
     for k, val in stats.items():
-        w = weights.get(k)
-        if w:
-            total += float(val) * float(w)
+        fv = float(val)
+        if not fv:
+            continue
+        if k in weights:
+            total += fv * float(weights[k])
+            continue
+        if k == "all_ele_res":
+            total += fv * (
+                float(weights.get("fire_res", 0.0))
+                + float(weights.get("cold_res", 0.0))
+                + float(weights.get("light_res", 0.0))
+            )
+            if not any(rk in weights for rk in ("fire_res", "cold_res", "light_res")):
+                total += fv * float(weights.get("ehp", 0.0))
+            continue
+        if k in ("all_attributes", "all_attrs"):
+            total += fv * (
+                float(weights.get("str", 0.0)) + float(weights.get("dex", 0.0)) + float(weights.get("int", 0.0))
+            )
+            continue
+        for alias in _STAT_KEY_TO_ALIASES.get(k, ()):
+            if alias in weights:
+                total += fv * float(weights[alias])
+                break
     return total
 
 
@@ -404,12 +554,21 @@ def _score_line(
         m = re.search(r"\+(\d+(?:\.\d+)?)\s+to spirit", low)
         if m:
             score += float(m.group(1)) * weights.get("spirit", 0.0)
-    if "to all attributes" in low and "all_attributes" not in glob:
+    if "to all elemental resistances" in low and not any(rk in glob for rk in ("fire_res", "cold_res", "light_res")):
+        m = re.search(r"\+(\d+(?:\.\d+)?)%\s+to all elemental resistances", low)
+        if m:
+            v = float(m.group(1))
+            score += v * (
+                weights.get("all_ele_res", 0.0)
+                or (weights.get("fire_res", 0.0) + weights.get("cold_res", 0.0) + weights.get("light_res", 0.0))
+            )
+    if "to all attributes" in low and "all_attributes" not in glob and "all_attrs" not in glob:
         m = re.search(r"\+(\d+(?:\.\d+)?)\s+to all attributes", low)
         if m:
             v = float(m.group(1))
             score += v * (
                 weights.get("all_attributes", 0.0)
+                + weights.get("all_attrs", 0.0)
                 + weights.get("str", 0.0)
                 + weights.get("dex", 0.0)
                 + weights.get("int", 0.0)
@@ -418,7 +577,14 @@ def _score_line(
         m = re.search(r"(\d+(?:\.\d+)?)%", resolved)
         if m:
             v = float(m.group(1))
-            score += v * (weights.get("inc_armour", 0.0) + weights.get("inc_evasion", 0.0) + weights.get("inc_es", 0.0))
+            score += v * (
+                weights.get("inc_armour", 0.0)
+                + weights.get("inc_evasion", 0.0)
+                + weights.get("inc_es", 0.0)
+                + weights.get("armour", 0.0)
+                + weights.get("evasion", 0.0)
+                + weights.get("es", 0.0)
+            )
     return score
 
 
@@ -437,6 +603,9 @@ def _finalize_and_tag(
     corrupted: bool = False,
     implicit_override: tuple[str, ...] | None = None,
     notes: str = "",
+    has_vaal_extra_socket: bool = False,
+    is_cultivated: bool = False,
+    combo_synergy_count: int = 0,
 ) -> im.LiteralItem:
     bdef = _get_or_make_base_def(entry)
     req_lv = int(entry.get("req_lv", 1) or 1)
@@ -474,6 +643,12 @@ def _finalize_and_tag(
         for k, v in extra_global.items():
             item.computed_global[k] = float(v)
     item.computed_global["_unique_price_div"] = float(price_div)
+    if has_vaal_extra_socket:
+        item.computed_global["_unique_has_vaal_extra_socket"] = 1.0
+    if is_cultivated:
+        item.computed_global["_unique_is_cultivated"] = 1.0
+    if combo_synergy_count:
+        item.computed_global["_unique_combo_synergy_count"] = float(combo_synergy_count)
     return item
 
 
@@ -518,8 +693,6 @@ def _synthesize_morior_invictus(
     sensitivity = "high_combo_and_socket_dependent"
     cap = _roll_cap_for_stage(stage, sensitivity)
     pool = list(entry.get("random_mod_pool", ()))
-    if _MORIOR_RARITY_MOD not in pool:
-        pool.append(_MORIOR_RARITY_MOD)
 
     # Rank pool mods dynamically by stat_weights + constraint_shadows
     scored_mods: list[tuple[float, str]] = []
@@ -563,8 +736,6 @@ def _synthesize_morior_invictus(
             "socket_count": float(socket_count),
             "morior_socket_count": float(socket_count),
         }
-        if any("rarity of items found" in m.lower() for m in chosen_mods):
-            extra_global["item_rarity_per_socket"] = float(resolve_roll_ranges(_MORIOR_RARITY_MOD, roll_pos)[1][0])
         item = _finalize_and_tag(
             name="Morior Invictus",
             slot=slot,
@@ -577,6 +748,8 @@ def _synthesize_morior_invictus(
             variant_id=variant_id,
             corrupted=has_vaal_extra_socket,
             notes=f"Morior Invictus ({socket_count}s, roll={roll_pos:.2f})",
+            has_vaal_extra_socket=has_vaal_extra_socket,
+            combo_synergy_count=synergy_count,
         )
         meta = _build_meta(
             variant_id=variant_id,
@@ -661,7 +834,6 @@ def _synthesize_atziris_splendour(
     sensitivity = "high_combo_and_socket_dependent"
     cap = _roll_cap_for_stage(stage, sensitivity)
     target = _pick_atziri_target(weights)
-    target_idx = float(_ATZIRI_CROSS_SLOT_TARGETS.index(target))
     out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
 
     def _emit(
@@ -694,21 +866,20 @@ def _synthesize_atziris_splendour(
             parsed_lines.append(resolve_roll_ranges("+(10—20)% to all Elemental Resistances", roll_pos)[0])
         elif cult_mod_line:
             parsed_lines.append(cult_mod_line)
+        if no_attr_req:
+            parsed_lines.append("Has no Attribute Requirements")
 
+        target_phrase = target if target in ("Gloves", "Boots") else f"a {target}"
         extra_lines = [
             "Only Soul Cores can be Socketed in this item",
-            f"This item gains bonuses from Socketed Soul Cores as though it was also a {target}",
-            "Has 6 Augment Sockets (Hidden)",
+            f"This item gains bonuses from Socketed Soul Cores as though it was also {target_phrase}",
+            "Skills from Corrupted Gems have 50% of Mana Costs Converted to Life Costs",
         ]
-        if no_attr_req:
-            extra_lines.append("Has no Attribute Requirements")
-        extra_lines.append("Skills from Corrupted Gems have 50% of Mana Costs Converted to Life Costs")
 
         extra_global: dict[str, float] = {
             "socket_count": 6.0,
             "only_soul_cores": 1.0,
             "mana_cost_to_life_corrupted": 50.0,
-            "atziris_splendour_target_idx": target_idx,
         }
         if no_attr_req:
             extra_global["no_attr_requirements"] = 1.0
@@ -728,8 +899,13 @@ def _synthesize_atziris_splendour(
             corrupted=is_cultivated,
             implicit_override=("+1 to Level of all Corrupted Skill Gems",),
             notes=f"Atziri's Splendour ({variant_id}, target={target})",
+            is_cultivated=is_cultivated,
         )
-        if not no_attr_req:
+        if no_attr_req:
+            item.req_str = 0
+            item.req_dex = 0
+            item.req_int = 0
+        else:
             # Cultivated variant loses "Has no Attribute Requirements"
             bdef = _get_or_make_base_def(entry)
             item.req_str = int(bdef.req_str)
@@ -765,7 +941,7 @@ def _synthesize_atziris_splendour(
             roll_pos=min(0.70, cap),
             is_cultivated=True,
             cult_mod_line="16% increased Cost Efficiency",
-            extra_cult_glob={"cost_efficiency_pct": 16.0},
+            extra_cult_glob={"cost_efficiency": 16.0},
             no_attr_req=False,
         )
         _emit(
@@ -774,7 +950,7 @@ def _synthesize_atziris_splendour(
             roll_pos=min(0.70, cap),
             is_cultivated=True,
             cult_mod_line="16% increased effect of Socketed Soul Cores",
-            extra_cult_glob={"socketed_soul_core_effect_pct": 16.0},
+            extra_cult_glob={"soul_core_effect_pct": 16.0},
             no_attr_req=False,
         )
     elif stage.tier == "chase":
@@ -784,7 +960,7 @@ def _synthesize_atziris_splendour(
             roll_pos=min(0.80, cap),
             is_cultivated=True,
             cult_mod_line="18% increased effect of Socketed Soul Cores",
-            extra_cult_glob={"socketed_soul_core_effect_pct": 18.0},
+            extra_cult_glob={"soul_core_effect_pct": 18.0},
             no_attr_req=False,
         )
 
@@ -820,11 +996,11 @@ def _synthesize_darkness_enthroned(
         slot=slot,
         entry=entry,
         ilvl=min(82, stage.ilvl_cap),
-        parsed_lines=(f"{int(scale)}% increased effect of Socketed Augment Items",),
-        extra_lines=(
+        parsed_lines=(
+            f"{int(scale)}% increased effect of Socketed Augment Items",
             "This item gains bonuses from Socketed Items as though it was a Body Armour",
-            "Has 2 Augment Sockets (Hidden)",
         ),
+        extra_lines=("Has 2 Augment Sockets (Hidden)",),
         extra_global={
             "augment_also_body": 1.0,
             "socketed_augment_effect_pct": scale,
@@ -869,6 +1045,9 @@ def _synthesize_ingenuity(
     if errs:
         return []
     variant_id = f"ingenuity_{stage.tier}"
+    charm_gained_line, _ = resolve_roll_ranges("(20—-20)% reduced Charm Charges gained", roll_pos)
+    charm_used_line, _ = resolve_roll_ranges("(10—-10)% reduced Charm Charges used", roll_pos)
+    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_pos)[0] for ln in entry.get("implicit_lines", ()))
     item = _finalize_and_tag(
         name="Ingenuity",
         slot=slot,
@@ -878,10 +1057,12 @@ def _synthesize_ingenuity(
             f"{int(scale)}% increased bonuses gained from left Equipped Ring",
             f"{int(scale)}% increased bonuses gained from right Equipped Ring",
         ),
+        extra_lines=(charm_gained_line, charm_used_line),
         extra_global={"ingenuity_ring_eff_pct": scale},
         price_div=price_div,
         variant_id=variant_id,
         quality=0,
+        implicit_override=imp_lines if imp_lines else None,
         notes=f"Ingenuity ({int(scale)}% left/right ring effect)",
     )
     meta = _build_meta(
@@ -970,6 +1151,7 @@ def _synthesize_loreweave(
         price_div=price_div,
         variant_id=variant_id,
         notes=f"Loreweave ({int(max_res)}% Max Res, 3 ring mods)",
+        combo_synergy_count=syn_count,
     )
     meta = _build_meta(
         variant_id=variant_id,
@@ -1235,6 +1417,8 @@ def _slot_matches(entry_slot: str, entry_class: str, target_slot: str, allowed_w
             return entry_class in allowed_weapon_classes
         return True
     if target_slot in ("Offhand1", "Offhand2"):
+        if entry_class in _TWO_HAND_WEAPON_CLASSES:
+            return False
         if entry_slot == "Offhand1":
             return True
         if entry_slot == "Weapon1" and allowed_weapon_classes:
@@ -1371,11 +1555,17 @@ def estimate_build_unique_cost_div(
 
         entry = catalog.get(item.name, {})
         sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+        has_vaal_extra_socket = bool(item.computed_global.get("_unique_has_vaal_extra_socket", 0.0))
+        is_cultivated = bool(item.computed_global.get("_unique_is_cultivated", 0.0))
+        combo_synergy_count = int(item.computed_global.get("_unique_combo_synergy_count", 0.0) or 0)
         per_slot_errs = rp.validate_unique_variant_policy(
             tier,
             name=f"{item.name} ({slot})",
             price_div=price_div,
             sensitivity=sensitivity,
+            has_vaal_extra_socket=has_vaal_extra_socket,
+            is_cultivated=is_cultivated,
+            combo_synergy_count=combo_synergy_count,
         )
         violations.extend(per_slot_errs)
 

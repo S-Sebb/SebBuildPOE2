@@ -62,6 +62,33 @@ Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
 
 _FAIL_SEVERITIES: frozenset[str] = frozenset({"CRITICAL", "HIGH"})
 
+_TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "Two Hand Axes",
+        "Two Hand Maces",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Staves",
+        "Talismans",
+    }
+)
+_ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "One Hand Swords",
+        "One Hand Axes",
+        "One Hand Maces",
+        "Daggers",
+        "Claws",
+        "Flails",
+        "Spears",
+        "Wands",
+        "Sceptres",
+    }
+)
+_INNATE_SOCKET_UNIQUES: frozenset[str] = frozenset({"Morior Invictus", "Atziri's Splendour", "Darkness Enthroned"})
+
 
 @dataclass(frozen=True)
 class AuditFinding:
@@ -280,6 +307,52 @@ def _audit_pillar_1_legality(
             )
             findings.append(AuditFinding(1, "CRITICAL", sname, code, vmsg))
 
+    # 1.1b Weapon handedness legality across all weapon sets (Weapon{w}/Offhand{w})
+    for ws in (1, 2, 3):
+        w_sl = f"Weapon{ws}"
+        o_sl = f"Offhand{ws}"
+        w_it = st.items.get(w_sl)
+        o_it = st.items.get(o_sl)
+        if o_it is None:
+            continue
+        try:
+            o_cls = cat.get_base_def(o_it.base_name).item_class
+        except KeyError:
+            o_cls = ""
+        if o_cls in _TWO_HAND_WEAPON_CLASSES:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "TWO_HAND_IN_OFFHAND",
+                    f"{o_sl} ({o_it.name}, {o_cls}) cannot hold a Two-Handed weapon",
+                    details={"slot": o_sl, "item_class": o_cls, "weapon_set": ws},
+                )
+            )
+        if w_it is not None:
+            try:
+                w_cls = cat.get_base_def(w_it.base_name).item_class
+            except KeyError:
+                w_cls = ""
+            if w_cls in _TWO_HAND_WEAPON_CLASSES and not (w_cls == "Bows" and o_cls == "Quivers"):
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "TWO_HAND_WITH_OFFHAND",
+                        f"{w_sl} ({w_it.name}, {w_cls}) cannot be paired with {o_sl} ({o_it.name}, {o_cls})",
+                        details={
+                            "weapon_slot": w_sl,
+                            "weapon_class": w_cls,
+                            "offhand_slot": o_sl,
+                            "offhand_class": o_cls,
+                            "weapon_set": ws,
+                        },
+                    )
+                )
+
     # 1.2 Explicit roll_policy verification on every item & jewel
     tier_jewel_key = f"act{stage.act_num}" if stage.act_num is not None else stage.tier
     for sl, it in st.items.items():
@@ -371,6 +444,41 @@ def _audit_pillar_1_legality(
                             f"in {sname} (requires {min_sockets})",
                         )
                     )
+
+        # Innate-socket unique checks: empty sockets & SoulCore-only restriction on Atziri's Splendour
+        if it.rarity == "Unique" and it.name in _INNATE_SOCKET_UNIQUES:
+            innate_sock = int(it.computed_global.get("socket_count", 0) or 0)
+            if innate_sock > 0 and len(it.augments) < innate_sock:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "HIGH",
+                        sname,
+                        "EMPTY_RUNE_SOCKETS",
+                        f"{sl} ({it.name}) has {len(it.augments)}/{innate_sock} innate sockets filled",
+                        details={"slot": sl, "item_name": it.name, "filled": len(it.augments), "total": innate_sock},
+                    )
+                )
+        if it.rarity == "Unique" and it.name == "Atziri's Splendour" and it.augments:
+            aug_meta_map = _load_augment_meta()
+            for aug_name in it.augments:
+                ak = val._canonical_augment_key(aug_name)
+                am = aug_meta_map.get(ak)
+                is_soul_core = ("SoulCore" in am["types"]) if am is not None else ("soul core" in aug_name.lower())
+                if not is_soul_core:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "HIGH",
+                            sname,
+                            "ATZIRI_NON_SOULCORE_AUGMENT",
+                            f"{sl} (Atziri's Splendour) only accepts Soul Cores, found {aug_name!r}",
+                            details={"slot": sl, "augment": aug_name},
+                        )
+                    )
+
+    # 1.2b Duplicate Limit: 1 augment check across all equipped items
+    _audit_limited_augments(st, sname, findings)
 
     # Gradual equipment-suffix attribute budget check on stages 1..8 (Act 1=0, Act 2=0, Act 3..Mid = 15..65).
     stage_attr_budget = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
@@ -681,7 +789,7 @@ def _audit_pillar_1_legality(
     _audit_unique_budget_and_variant_policy(st, stage, sname, findings)
 
     # 1.10 Lineage support obtainability & Limit-1 check
-    _audit_lineage_supports(st, sname, findings)
+    _audit_lineage_supports(st, sname, findings, stage=stage)
 
 
 @functools.lru_cache(maxsize=1)
@@ -706,6 +814,96 @@ def _load_unique_market_base_prices() -> dict[str, float]:
 
 
 @functools.lru_cache(maxsize=1)
+def _load_augment_meta() -> dict[str, dict[str, Any]]:
+    fp = _paths.POE2DB_DIR / "augments_1.0.json"
+    if not fp.is_file():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    entries = raw.get("augments", raw) if isinstance(raw, Mapping) else ()
+    if isinstance(entries, Mapping):
+        entries = list(entries.values())
+    out: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        name = str(entry.get("name") or "").strip()
+        if not name:
+            continue
+        slots = entry.get("slots") if isinstance(entry.get("slots"), Mapping) else {}
+        types: set[str] = set()
+        limit_val: int | None = None
+        limit_id: str | None = None
+        for info in slots.values():
+            if not isinstance(info, Mapping):
+                continue
+            if info.get("type"):
+                types.add(str(info["type"]))
+            if info.get("limit") is not None:
+                lv = int(info["limit"])
+                limit_val = lv if limit_val is None else min(limit_val, lv)
+            if info.get("limit_id") is not None:
+                limit_id = str(info["limit_id"])
+        key = val._canonical_augment_key(name)
+        out[key] = {
+            "name": name,
+            "types": frozenset(types),
+            "limit": limit_val,
+            "limit_id": limit_id,
+        }
+    return out
+
+
+def _audit_limited_augments(
+    st: sim.BuildState,
+    sname: str,
+    findings: list[AuditFinding],
+) -> None:
+    """Flag duplicated ``Limit: 1`` augments (or shared ``limit_id``/group) across equipped items."""
+    aug_meta = _load_augment_meta()
+    val_reg = val.load_limited_augments()
+    buckets: dict[str, tuple[int, list[str]]] = {}
+
+    for sl, it in st.items.items():
+        for raw_aug in it.augments:
+            key = val._canonical_augment_key(raw_aug)
+            if not key:
+                continue
+            v_entry = val_reg.get(key)
+            a_entry = aug_meta.get(key)
+            lim_max: int | None = None
+            bucket_id: str | None = None
+            disp_name = raw_aug
+            if v_entry is not None:
+                lim_max = int(v_entry.limit)
+                bucket_id = f"group:{val._norm_key(v_entry.limit_group)}" if v_entry.limit_group else f"item:{key}"
+                disp_name = v_entry.name
+            elif a_entry is not None and (a_entry["limit"] is not None or a_entry["limit_id"] is not None):
+                lim_max = int(a_entry["limit"] if a_entry["limit"] is not None else 1)
+                bucket_id = f"limit_id:{a_entry['limit_id']}" if a_entry["limit_id"] else f"item:{key}"
+                disp_name = a_entry["name"]
+            if lim_max is not None and bucket_id is not None:
+                cur_lim, holders = buckets.get(bucket_id, (lim_max, []))
+                holders.append(f"{disp_name} ({sl})")
+                buckets[bucket_id] = (min(cur_lim, lim_max), holders)
+
+    for bucket_id, (lim_max, holders) in buckets.items():
+        if len(holders) > lim_max:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "DUPLICATE_LIMITED_AUGMENT",
+                    f"Limit-{lim_max} augment exceeded ({len(holders)}): {', '.join(holders)}",
+                    details={"bucket": bucket_id, "limit": lim_max, "holders": holders},
+                )
+            )
+
+
+@functools.lru_cache(maxsize=1)
 def _load_lineage_support_meta() -> dict[str, dict[str, Any]]:
     fp = _paths.POE2DB_DIR / "lineage_supports_1.0.json"
     if not fp.is_file():
@@ -717,7 +915,7 @@ def _load_lineage_support_meta() -> dict[str, dict[str, Any]]:
     entries = raw.get("lineage_supports", {}) if isinstance(raw, Mapping) else {}
     if not isinstance(entries, Mapping):
         return {}
-    return {str(k).strip().lower(): dict(v) for k, v in entries.items() if isinstance(v, Mapping)}
+    return {val._norm_key(str(k)): dict(v) for k, v in entries.items() if isinstance(v, Mapping)}
 
 
 def _estimate_unique_cost_fallback(st: sim.BuildState) -> tuple[float, dict[str, float]]:
@@ -748,18 +946,34 @@ def _audit_unique_budget_and_variant_policy(
         return
 
     budget_cap = getattr(stage, "budget_cap_div", None)
-    if budget_cap is not None:
-        total_cost: float | None = None
-        cost_by_slot: dict[str, float] = {}
-        try:
-            from sebbuild_poe2.unified import uniques_engine as ue
+    total_cost: float | None = None
+    ue_violations: list[str] = []
+    cost_by_slot: dict[str, float] = {}
+    try:
+        from sebbuild_poe2.unified import uniques_engine as ue_mod
 
-            est_fn = getattr(ue, "estimate_build_unique_cost_div", None)
-            if callable(est_fn):
-                res = est_fn(st.items, stage)
-                total_cost = float(res[0] if isinstance(res, tuple) else res)
-        except ImportError:
-            pass
+        est_fn = getattr(ue_mod, "estimate_build_unique_cost_div", None)
+        if callable(est_fn):
+            res = est_fn(st.items, stage)
+            if isinstance(res, tuple):
+                total_cost = float(res[0])
+                if len(res) >= 2 and isinstance(res[1], (list, tuple)):
+                    ue_violations = [str(v) for v in res[1]]
+            else:
+                total_cost = float(res)
+    except ImportError:
+        pass
+    for ue_msg in ue_violations:
+        findings.append(
+            AuditFinding(
+                1,
+                "HIGH",
+                sname,
+                "UNIQUE_POLICY_VIOLATION",
+                ue_msg,
+            )
+        )
+    if budget_cap is not None:
         if total_cost is None:
             total_cost, cost_by_slot = _estimate_unique_cost_fallback(st)
         if total_cost > float(budget_cap) + 1e-6:
@@ -809,18 +1023,31 @@ def _audit_unique_budget_and_variant_policy(
             )
 
 
+def _tier_rank(tier: str) -> int:
+    tl = str(tier or "").strip().lower()
+    if tl in ("campaign", "act1", "act2", "act3", "act4", "act5", "act6"):
+        return 0
+    return {"early": 1, "mid": 2, "late": 3, "chase": 4}.get(tl, 0)
+
+
 def _audit_lineage_supports(
     st: sim.BuildState,
     sname: str,
     findings: list[AuditFinding],
+    *,
+    stage: Any | None = None,
 ) -> None:
     lin_meta = _load_lineage_support_meta()
     seen_lineage: dict[str, list[str]] = {}
+    seen_families: dict[str, list[str]] = {}
+    cur_tier = str(getattr(stage, "tier", "") or "") if stage is not None else ""
+    cur_rank = _tier_rank(cur_tier) if cur_tier else 999
+
     for eq in st.skills:
         if not eq.enabled:
             continue
         for sn in eq.supports:
-            sn_key = sn.strip().lower()
+            sn_key = val._norm_key(sn)
             if sn_key in val.UNOBTAINABLE_LINEAGE_1_0:
                 findings.append(
                     AuditFinding(
@@ -833,11 +1060,49 @@ def _audit_lineage_supports(
                     )
                 )
                 continue
+
             meta = lin_meta.get(sn_key)
-            if meta is not None:
-                limit_rule = str(meta.get("limit_rule") or "")
-                if "limit: 1" in limit_rule.lower() or "lineage" in limit_rule.lower():
+            sup_eff = cat.get_support_effect(sn)
+            is_lineage = meta is not None or bool(getattr(sup_eff, "is_lineage", False))
+            if is_lineage:
+                min_tier_raw = (
+                    str(getattr(sup_eff, "min_tier", "") or (meta or {}).get("min_tier") or "").strip().lower()
+                )
+                if stage is not None and min_tier_raw and cur_rank < _tier_rank(min_tier_raw):
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "LINEAGE_TIER_VIOLATION",
+                            f"{eq.name} uses {sn!r} requiring min_tier={min_tier_raw!r} in {sname} ({cur_tier!r})",
+                            details={"skill": eq.name, "support": sn, "min_tier": min_tier_raw, "tier": cur_tier},
+                        )
+                    )
+
+            if is_lineage:
+                limit_rule = str((meta or {}).get("limit_rule") or "")
+                if (
+                    bool(getattr(sup_eff, "is_lineage", False))
+                    or "limit: 1" in limit_rule.lower()
+                    or "lineage" in limit_rule.lower()
+                ):
                     seen_lineage.setdefault(sn_key, []).append(eq.name)
+
+            fams: set[str] = set()
+            for fam in getattr(sup_eff, "gem_family", ()) or ():
+                if fam:
+                    fams.add(str(fam))
+            compat_fam = ((meta or {}).get("compatibility_rules") or {}).get("family") or ()
+            if isinstance(compat_fam, str):
+                fams.add(compat_fam)
+            else:
+                for fam in compat_fam:
+                    if fam:
+                        fams.add(str(fam))
+            for fam in fams:
+                if "lineage" in fam.lower() or meta is not None or bool(getattr(sup_eff, "is_lineage", False)):
+                    seen_families.setdefault(fam, []).append(f"{sn} ({eq.name})")
 
     for sn_key, skills_using in seen_lineage.items():
         if len(skills_using) > 1:
@@ -850,6 +1115,19 @@ def _audit_lineage_supports(
                     "DUPLICATE_LIMIT1_LINEAGE",
                     f"Limit-1 Lineage support {disp_name!r} equipped on multiple skills: {', '.join(skills_using)}",
                     details={"support": disp_name, "skills": skills_using},
+                )
+            )
+
+    for fam, holders in seen_families.items():
+        if len(holders) > 1:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "LINEAGE_FAMILY_CONFLICT",
+                    f"Support gem family {fam!r} conflict across equipped skills: {', '.join(holders)}",
+                    details={"gem_family": fam, "holders": holders},
                 )
             )
 

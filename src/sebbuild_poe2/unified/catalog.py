@@ -1245,7 +1245,7 @@ class SupportEffect:
     self_curse_on_use: bool = False
     limit_mult: float = 1.0
     # PoE2 1.0+ Lineage Support Gem optional fields (appended to preserve positional compatibility).
-    min_tier: str = "early"
+    min_tier: str = "campaign"
     limit_global: bool = False
     req_lv: int = 1
     gem_lv_bonus: int = 0
@@ -1258,6 +1258,11 @@ class SupportEffect:
     lineage_mechanic: str = ""
     gem_family: tuple[str, ...] = ()
     extra_fields: Mapping[str, Any] = field(default_factory=dict)
+    extra_projectiles: int = 0
+    more_proj_speed: float = 1.0
+    more_chains: float = 1.0
+    more_skill_speed: float = 1.0
+    mana_leech_from_elemental: bool = False
 
 
 def _fold_diacritics(text: str) -> str:
@@ -1272,11 +1277,52 @@ def _lineage_mechanic_slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", folded).strip("_")
 
 
+_MODELED_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
+    {
+        "Dialla's Desire",
+        "Atalui's Bloodletting",
+        "Rigwald's Ferocity",
+        "Garukhan's Resolve",
+        "Vorana's Siege",
+        "Rakiata's Flow",
+        "Daresso's Passion",
+        "Uhtred's Augury",
+        "Uhtred's Omen",
+        "Uhtred's Exodus",
+        "Meginord's Pride",
+        "Mórrigan's Insight",
+        "Uruk's Smelting",
+        "Medved's Felling",
+        "Zerphi's Infamy",
+        "Esh's Radiance",
+        "Tul's Stillness",
+        "Xoph's Pyre",
+        "Uul-Netol's Embrace",
+        "Bhatair's Vengeance",
+        "Her Declaration",
+        "Atziri's Communion",
+        "Atziri's Impatience",
+        "Prototype Seventeen",
+        "Hyrri's Draw",
+        "Dominus' Grasp",
+        "Oisín's Oath",
+    }
+)
+_MODELED_LINEAGE_SUPPORTS_FOLDED: frozenset[str] = frozenset(
+    _fold_diacritics(n).lower() for n in _MODELED_LINEAGE_SUPPORTS
+)
+_LINEAGE_GEM_FAMILY_DEFAULTS: dict[str, tuple[str, ...]] = {
+    "esh's radiance": ("BreachLineage",),
+    "tul's stillness": ("BreachLineage",),
+    "xoph's pyre": ("BreachLineage",),
+    "uul-netol's embrace": ("BreachLineage",),
+    "medved's felling": ("Rage",),
+}
 _EXCLUDED_LINEAGE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha's Brilliance"})
 
 
 def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
-    """Load all modeled obtainable PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
+    """Load strictly the 27 modeled PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
     path = _P.POE2DB_DIR / "lineage_supports_1.0.json"
     if not path.exists():
         return
@@ -1287,7 +1333,8 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
     for name, entry in entries.items():
         if not isinstance(entry, Mapping):
             continue
-        if name in _EXCLUDED_LINEAGE_SUPPORTS:
+        folded_name = _fold_diacritics(name).lower()
+        if name in _EXCLUDED_LINEAGE_SUPPORTS or folded_name not in _MODELED_LINEAGE_SUPPORTS_FOLDED:
             continue
         if entry.get("obtainable_in_1_0") is not True:
             continue
@@ -1298,6 +1345,8 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         compat = entry.get("compatibility_rules") if isinstance(entry.get("compatibility_rules"), Mapping) else {}
         gf_raw = compat.get("gem_family") or ()
         gem_fam = tuple(str(x) for x in gf_raw if x) if isinstance(gf_raw, (list, tuple)) else ()
+        if not gem_fam and folded_name in _LINEAGE_GEM_FAMILY_DEFAULTS:
+            gem_fam = _LINEAGE_GEM_FAMILY_DEFAULTS[folded_name]
         req_lv = int(entry.get("req_lv", 65) or 65)
         min_tier = str(entry.get("min_tier", "late") or "late")
         cost_mult = float(flds.get("cost_mult", entry.get("cost_mult", 1.0)) or 1.0)
@@ -1310,6 +1359,11 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         inc_cdr = float(flds.get("inc_cdr", 0.0) or 0.0)
         more_iso = float(flds.get("isolated_hit_more_damage", 1.0) or 1.0)
         more_ab = float(flds.get("more_armour_break", 1.0) or 1.0)
+        extra_proj = int(flds.get("extra_projectiles", 0) or 0)
+        more_proj_spd = float(flds.get("more_proj_speed", 1.0) or 1.0)
+        more_ch = float(flds.get("more_chains", 1.0) or 1.0)
+        more_sk_spd = float(flds.get("more_skill_speed", 1.0) or 1.0)
+        ele_mana_leech = bool(flds.get("mana_leech_from_elemental", False))
         slug = _lineage_mechanic_slug(name)
         merged_extra = dict(flds)
         pse_raw = flds.get("persistent_spirit_effects")
@@ -1338,6 +1392,11 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 lineage_mechanic=existing.lineage_mechanic or slug,
                 gem_family=gem_fam or existing.gem_family,
                 extra_fields=merged_extra,
+                extra_projectiles=extra_proj or existing.extra_projectiles,
+                more_proj_speed=more_proj_spd if existing.more_proj_speed == 1.0 else existing.more_proj_speed,
+                more_chains=more_ch if existing.more_chains == 1.0 else existing.more_chains,
+                more_skill_speed=more_sk_spd if existing.more_skill_speed == 1.0 else existing.more_skill_speed,
+                mana_leech_from_elemental=ele_mana_leech or existing.mana_leech_from_elemental,
             )
         else:
             raw[name] = SupportEffect(
@@ -1375,6 +1434,11 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 lineage_mechanic=slug,
                 gem_family=gem_fam,
                 extra_fields=merged_extra,
+                extra_projectiles=extra_proj,
+                more_proj_speed=more_proj_spd,
+                more_chains=more_ch,
+                more_skill_speed=more_sk_spd,
+                mana_leech_from_elemental=ele_mana_leech,
             )
 
 
@@ -2717,6 +2781,7 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
                 base_evasion=float(rec.get("base_evasion", 0.0) or 0.0),
                 base_es=float(rec.get("base_es", 0.0) or 0.0),
                 base_block=float(rec.get("base_block", 0.0) or 0.0),
+                base_ms_pen=float(rec.get("base_ms_pen", 0.0) or 0.0),
                 phys_min=float(rec.get("phys_min", 0.0) or 0.0),
                 phys_max=float(rec.get("phys_max", 0.0) or 0.0),
                 base_crit=float(rec.get("base_crit", 0.0) or 0.0),
@@ -2725,6 +2790,17 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
                 implicit_effects=imp_eff,
             )
 
+    # Apply non-real/internal base filter AFTER merging ALL base sources
+    # (prevents Dusk Ring / Gloam Ring from leaking via Rings.txt).
+    _dropped_base_names = frozenset({"Energy Blade", "Fists of Stone", "Runeforged Fists of Stone"})
+    merged = {
+        bname: bdef
+        for bname, bdef in merged.items()
+        if bname not in _dropped_base_names
+        and not any(
+            ("{variant:" in ln or "Modifier allowed" in ln or "Modifiers allowed" in ln) for ln in bdef.implicit_lines
+        )
+    }
     return merged
 
 
@@ -2838,7 +2914,7 @@ def finalize_unified_item(
 
     base = catalog_base
     is_weapon = base.item_class in im.WEAPON_CLASSES
-    is_armour = base.item_class in im.ARMOUR_CLASSES
+    is_armour = base.item_class in im.ARMOUR_CLASSES or base.item_class == "Bucklers"
 
     if item.rarity == "Rare":
         for a in item.affixes:
@@ -2880,7 +2956,18 @@ def finalize_unified_item(
     bejewelled = glob.get("bejewelled", 0.0) > 0.0
 
     only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
-    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    max_sock_override = max(
+        int(glob.get("augment_socket_override", 0.0) or 0.0),
+        int(glob.get("socket_count", 0.0) or 0.0),
+    )
+    if max_sock_override <= 0:
+        low_nm = item.name.lower()
+        if "atziri's splendour" in low_nm or "atziri's splendor" in low_nm:
+            max_sock_override = 6
+        elif "morior invictus" in low_nm:
+            max_sock_override = max(4, int(glob.get("morior_socket_count", 0.0) or 0.0))
+        elif "darkness enthroned" in low_nm:
+            max_sock_override = 2
     sock_caps = val.get_augment_socket_caps(
         base.item_class,
         item.slot,
@@ -2904,6 +2991,7 @@ def finalize_unified_item(
 
     additional_slot_types = im.parse_additional_augment_slot_types(explicit_lines)
     sc_mult = 1.0 + glob.get("soul_core_effect_pct", 0.0) / 100.0
+    aug_mult = 1.0 + glob.get("socketed_augment_effect_pct", 0.0) / 100.0
     for aug_key in item.augments:
         im.validate_augment_slot_compatibility(
             aug_key,
@@ -2915,7 +3003,7 @@ def finalize_unified_item(
         is_soul_core = ("soul core" in aug.name.lower()) or ("soul core" in aug_key.lower())
         if only_soul_cores and not is_soul_core:
             raise ValueError(f"{item.name}: Only Soul Cores can be Socketed in this item (got {aug_key!r})")
-        eff_mult = sc_mult if (is_soul_core and sc_mult != 1.0) else 1.0
+        eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
         for k, raw_v in aug.effects.items():
             v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
             if k == "local_phys_pct":
@@ -2931,6 +3019,17 @@ def finalize_unified_item(
                 loc[lk] = loc.get(lk, 0.0) + v
             else:
                 glob[k] = glob.get(k, 0.0) + v
+
+    n_sock = len(item.augments)
+    if n_sock > 0:
+        if (per_sock_rarity := glob.get("item_rarity_per_socket", 0.0)) != 0.0:
+            glob["item_rarity"] = glob.get("item_rarity", 0.0) + per_sock_rarity * n_sock
+        for k in list(glob.keys()):
+            if k.startswith("_"):
+                continue
+            if k.endswith("_per_socket") and k != "item_rarity_per_socket":
+                base_k = k[: -len("_per_socket")]
+                glob[base_k] = glob.get(base_k, 0.0) + glob[k] * n_sock
 
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}

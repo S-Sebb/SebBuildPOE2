@@ -53,13 +53,13 @@ def test_parse_signed_dual_and_pct_attributes() -> None:
 
 def test_parse_extra_damage_speeds_recovery_degen_and_conversion() -> None:
     _, g_ext = _parse("Gain 25% of Physical Damage as Extra Fire Damage")
-    assert g_ext["extra_fire"] == 25.0
+    assert g_ext["extra_phys_fire"] == 25.0
 
     _, g_ext_el = _parse("Gain 12% of Damage as Extra Chaos Damage")
     assert g_ext_el["extra_chaos"] == 12.0
 
     _, g_ms = _parse("10% reduced Movement Speed")
-    assert g_ms["move_speed"] == -10.0
+    assert g_ms["inc_ms"] == -10.0
 
     loc_w, g_w = _parse("15% reduced Attack Speed", is_weapon=True)
     assert loc_w["local_as_inc"] == -15.0
@@ -67,7 +67,7 @@ def test_parse_extra_damage_speeds_recovery_degen_and_conversion() -> None:
     assert g_w == {}
 
     _, g_as = _parse("10% reduced Attack Speed", is_weapon=False)
-    assert g_as["attack_speed"] == -10.0
+    assert g_as["inc_as"] == -10.0
 
     _, g_cs = _parse("20% increased Cast Speed")
     assert g_cs["cast_speed"] == 20.0

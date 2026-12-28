@@ -60,7 +60,34 @@ WEAPON_CLASSES: frozenset[str] = frozenset(
         "Talismans",
     }
 )
-ARMOUR_CLASSES: frozenset[str] = frozenset({"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Foci"})
+TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "Two Hand Axes",
+        "Two Hand Maces",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Staves",
+        "Talismans",
+    }
+)
+ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "One Hand Swords",
+        "One Hand Axes",
+        "One Hand Maces",
+        "Daggers",
+        "Claws",
+        "Flails",
+        "Spears",
+        "Wands",
+        "Sceptres",
+    }
+)
+ARMOUR_CLASSES: frozenset[str] = frozenset(
+    {"Body Armours", "Helmets", "Gloves", "Boots", "Shields", "Bucklers", "Foci"}
+)
 JEWEL_SLOT_PREFIXES: tuple[str, ...] = ("Jewel", "Socket")
 
 # ===========================================================================
@@ -90,6 +117,14 @@ class AugmentDef:
     slot_type: str
     text: str
     effects: Mapping[str, float]
+    aug_type: str = ""
+    limit: int | None = None
+    limit_id: str | None = None
+    local_mod: bool = False
+    level_req: int = 0
+    can_socket_in_unique: bool = True
+    bonded_lines: tuple[str, ...] = ()
+    unparsed_lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -536,7 +571,11 @@ MOD_TABLE_COMPATIBILITY: dict[str, tuple[str, str | None]] = {
     "Wands": ("Wands", None),
     "Staves": ("Staves", None),
     "Sceptres": ("Sceptres", None),
-    "Shields_str": ("Shields", None),
+    "Talismans": ("Talismans", None),
+    "Quivers": ("Quivers", None),
+    "Shields_str": ("Shields", "str"),
+    "Shields_str_dex": ("Shields", "str_dex"),
+    "Shields_str_int": ("Shields", "str_int"),
     "Bucklers_dex": ("Bucklers", None),
     "Foci_int": ("Foci", None),
     "Rings": ("Rings", None),
@@ -597,7 +636,50 @@ _SLOT_NAME_NORMALIZATION: dict[str, str] = {
     "weapon": "weapon",
 }
 
-_ARMOUR_SUBSLOT_TYPES: frozenset[str] = frozenset({"armour", "body", "helmet", "gloves", "boots", "shield", "focus"})
+_ARMOUR_SUBSLOT_TYPES: frozenset[str] = frozenset(
+    {
+        "armour",
+        "body",
+        "body armour",
+        "helmet",
+        "gloves",
+        "boots",
+        "shield",
+        "tower shield",
+        "buckler",
+        "targe",
+        "crest shield",
+        "focus",
+    }
+)
+_CASTER_WEAPON_CLASSES: frozenset[str] = frozenset({"Wands", "Staves", "Sceptres"})
+_MARTIAL_WEAPON_CLASSES: frozenset[str] = WEAPON_CLASSES - _CASTER_WEAPON_CLASSES
+_WEAPON_SUBSLOT_TO_CLASSES: dict[str, frozenset[str]] = {
+    "weapon": _MARTIAL_WEAPON_CLASSES,
+    "caster": _CASTER_WEAPON_CLASSES,
+    "bow": frozenset({"Bows"}),
+    "crossbow": frozenset({"Crossbows"}),
+    "dagger": frozenset({"Daggers"}),
+    "claw": frozenset({"Claws"}),
+    "flail": frozenset({"Flails"}),
+    "one hand mace": frozenset({"One Hand Maces"}),
+    "one hand sword": frozenset({"One Hand Swords"}),
+    "one hand axe": frozenset({"One Hand Axes"}),
+    "two hand mace": frozenset({"Two Hand Maces"}),
+    "two hand sword": frozenset({"Two Hand Swords"}),
+    "two hand axe": frozenset({"Two Hand Axes"}),
+    "sword": frozenset({"One Hand Swords", "Two Hand Swords"}),
+    "quarterstaff": frozenset({"Quarterstaves"}),
+    "spear": frozenset({"Spears"}),
+    "talisman": frozenset({"Talismans"}),
+    "wand": frozenset({"Wands"}),
+    "staff": frozenset({"Staves"}),
+    "sceptre": frozenset({"Sceptres"}),
+}
+_SHIELD_SUBSLOTS: frozenset[str] = frozenset({"shield", "tower shield", "buckler", "targe", "crest shield"})
+_KNOWN_AUGMENT_SLOT_TYPES: frozenset[str] = (
+    frozenset(_WEAPON_SUBSLOT_TO_CLASSES.keys()) | _ARMOUR_SUBSLOT_TYPES | frozenset({"trap"})
+)
 
 
 def parse_additional_augment_slot_types(lines: Sequence[str]) -> frozenset[str]:
@@ -616,34 +698,42 @@ def parse_additional_augment_slot_types(lines: Sequence[str]) -> frozenset[str]:
 AUGMENTS_JSON_PATH: Path = _P.POE2DB_DIR / "augments_1.0.json"
 
 
-def _parse_augment_lines(lines: Sequence[str], slot_type: str) -> dict[str, float]:
-    """Parse augment stat lines into a merged effects dict via `parse_mod_line`."""
+def _parse_augment_lines(lines: Sequence[str], slot_type: str) -> tuple[dict[str, float], tuple[str, ...]]:
+    """Parse augment stat lines into `(effects, unparsed_lines)`.
+
+    Fail-closed: for multi-line augments where at least one line fails to parse, return empty `effects`
+    so an upside is never applied without its unparsed downside.
+    """
     loc: dict[str, float] = {}
     glob: dict[str, float] = {}
-    is_w = slot_type == "weapon"
-    is_a = slot_type in _ARMOUR_SUBSLOT_TYPES
-    for ln in lines:
-        ln_s = str(ln).strip()
-        if not ln_s:
-            continue
+    slot_l = slot_type.strip().lower()
+    is_w = slot_l in _WEAPON_SUBSLOT_TO_CLASSES
+    is_a = slot_l in _ARMOUR_SUBSLOT_TYPES
+    non_empty = [str(ln).strip() for ln in lines if str(ln).strip()]
+    unparsed: list[str] = []
+    parsed_count = 0
+    for ln_s in non_empty:
         try:
             parse_mod_line(ln_s, is_w, is_a, loc, glob)
+            parsed_count += 1
         except ValueError:
-            continue
+            unparsed.append(ln_s)
+    if parsed_count > 0 and unparsed:
+        return {}, tuple(unparsed)
     effects: dict[str, float] = {}
     for lk, lv in loc.items():
         effects[f"local_{lk}" if not lk.startswith("local_") else lk] = float(lv)
     for gk, gv in glob.items():
         effects[gk] = float(gv)
-    return effects
+    return effects, tuple(unparsed)
 
 
 @functools.lru_cache(maxsize=4)
 def load_all_augments_data(path: Path | None = None) -> dict[str, AugmentDef]:
     """Load and cache `data/poe2db_1.0/augments_1.0.json` if present, falling back to built-in `AUGMENTS`.
 
-    Handles the GGPK-extracted nested schema (`{"augments": {name: {"slots": {slot_name: {"lines": [...]}}}}}`)
-    as well as flat dict-of-augments and list-of-augments JSON shapes.
+    Preserves exact PoE2 1.0+ augment slot types (matching PoB2 `Classes/Item.lua:2546-2563`) and metadata
+    (`aug_type`, `limit`, `limit_id`, `local_mod`, `level_req`, `can_socket_in_unique`, `bonded_lines`).
     """
     merged: dict[str, AugmentDef] = dict(AUGMENTS)
     p = AUGMENTS_JSON_PATH if path is None else Path(path)
@@ -654,37 +744,7 @@ def load_all_augments_data(path: Path | None = None) -> dict[str, AugmentDef]:
     slot_alias = {
         "body armour": "body",
         "body": "body",
-        "helmet": "helmet",
-        "gloves": "gloves",
-        "boots": "boots",
-        "shield": "shield",
-        "tower shield": "shield",
-        "crest shield": "shield",
-        "targe": "shield",
-        "buckler": "shield",
-        "focus": "focus",
-        "armour": "armour",
-        "weapon": "weapon",
         "martial weapon": "weapon",
-        "caster": "weapon",
-        "wand": "weapon",
-        "staff": "weapon",
-        "sceptre": "weapon",
-        "dagger": "weapon",
-        "claw": "weapon",
-        "sword": "weapon",
-        "one hand sword": "weapon",
-        "two hand sword": "weapon",
-        "one hand axe": "weapon",
-        "two hand axe": "weapon",
-        "one hand mace": "weapon",
-        "two hand mace": "weapon",
-        "spear": "weapon",
-        "quarterstaff": "weapon",
-        "bow": "weapon",
-        "crossbow": "weapon",
-        "flail": "weapon",
-        "talisman": "weapon",
     }
 
     if isinstance(raw, Mapping) and isinstance(raw.get("augments"), Mapping):
@@ -703,11 +763,27 @@ def load_all_augments_data(path: Path | None = None) -> dict[str, AugmentDef]:
                 raw_lines = sdata.get("lines") or ()
                 lines = [str(x).strip() for x in raw_lines if str(x).strip()]
                 raw_eff = sdata.get("effects")
+                unparsed: tuple[str, ...] = ()
                 if isinstance(raw_eff, Mapping):
                     effects = {str(ek): float(ev) for ek, ev in raw_eff.items()}
                 else:
-                    effects = _parse_augment_lines(lines, slot_type)
-                adef = AugmentDef(name=name, slot_type=slot_type, text="\n".join(lines), effects=effects)
+                    effects, unparsed = _parse_augment_lines(lines, slot_type)
+                limit_raw = sdata.get("limit")
+                bonded_raw = sdata.get("bonded_lines") or ()
+                adef = AugmentDef(
+                    name=name,
+                    slot_type=slot_type,
+                    text="\n".join(lines),
+                    effects=effects,
+                    aug_type=str(sdata.get("type") or ""),
+                    limit=int(limit_raw) if limit_raw is not None else None,
+                    limit_id=str(sdata["limit_id"]) if sdata.get("limit_id") is not None else None,
+                    local_mod=bool(sdata.get("local_mod", False)),
+                    level_req=int(sdata.get("level_req") or 0),
+                    can_socket_in_unique=bool(sdata.get("can_socket_in_unique", True)),
+                    bonded_lines=tuple(str(x).strip() for x in bonded_raw if str(x).strip()),
+                    unparsed_lines=unparsed,
+                )
                 slot_key = f"{name} ({str(slot_raw).strip().title()})"
                 if slot_key not in merged:
                     merged[slot_key] = adef
@@ -735,13 +811,20 @@ def load_all_augments_data(path: Path | None = None) -> dict[str, AugmentDef]:
         slot_type = slot_alias.get(slot_raw, slot_raw)
         text = str(obj.get("text") or obj.get("stats_text") or "")
         raw_effects = obj.get("effects")
+        unparsed = ()
         if isinstance(raw_effects, Mapping):
             effects = {str(ek): float(ev) for ek, ev in raw_effects.items()}
         elif text:
-            effects = _parse_augment_lines(text.splitlines(), slot_type)
+            effects, unparsed = _parse_augment_lines(text.splitlines(), slot_type)
         else:
             effects = {}
-        merged[key] = AugmentDef(name=name, slot_type=slot_type, text=text, effects=effects)
+        merged[key] = AugmentDef(
+            name=name,
+            slot_type=slot_type,
+            text=text,
+            effects=effects,
+            unparsed_lines=unparsed,
+        )
     return merged
 
 
@@ -753,25 +836,60 @@ def _resolve_augment(aug_key: str) -> AugmentDef | None:
     return load_all_augments_data().get(aug_key)
 
 
+def _shield_subslot_for_base(base_item: BaseItemDef | None) -> str | None:
+    """Derive PoE2 shield sub-slot (`tower shield`/`buckler`/`targe`/`crest shield`) matching `Item.lua:2552-2555`."""
+    if base_item is None:
+        return None
+    has_ar = base_item.base_armour > 0.0
+    has_ev = base_item.base_evasion > 0.0
+    has_es = base_item.base_es > 0.0
+    if has_ar and has_ev and not has_es:
+        return "targe"
+    if has_ar and has_es and not has_ev:
+        return "crest shield"
+    if has_ar and not has_ev and not has_es:
+        return "tower shield"
+    if has_ev and not has_ar and not has_es:
+        return "buckler"
+    return None
+
+
 def validate_augment_slot_compatibility(
     aug_key: str,
     item_class: str,
     *,
-    additional_slot_types: frozenset[str] = frozenset(),
+    additional_slot_types: Iterable[str] = (),
+    base_item: BaseItemDef | None = None,
     item_name: str = "Item",
 ) -> None:
-    """Enforce `AugmentDef.slot_type` against actual equipment class plus sourced additional slot types.
+    """Enforce `AugmentDef.slot_type` against actual equipment class, base defences, and additional slot types.
 
-    Rejects e.g. weapon-only `Jiquani's Soul Core of Severing` on Body Armour / Helmet-bonus `Atziri's Splendour`,
-    and armour-only `Soul Core of Tacati` on a Dagger, BEFORE any augment stat gains are applied.
+    Matches PoB2 `Classes/Item.lua:2546-2563`:
+    - `caster` ONLY matches `Wands`, `Staves`, `Sceptres` (NEVER `Foci`).
+    - `weapon` ONLY matches martial weapons (`WEAPON_CLASSES - {"Wands", "Staves", "Sceptres"}`).
+    - `sword` matches `One Hand Swords` and `Two Hand Swords`; specific weapon/shield sub-slots match their exact
+      sub-class (`base_item` ar/ev/es distinguishes `tower shield`/`buckler`/`targe`/`crest shield`).
+    - `trap` rejects cleanly with `ValueError` on all non-Trap equipment.
     """
     aug = _resolve_augment(aug_key)
     if aug is None:
         raise KeyError(f"{item_name}: unknown augment {aug_key!r}")
     req = aug.slot_type.strip().lower()
-    allowed_slots: set[str] = set(additional_slot_types)
-    if item_class in WEAPON_CLASSES:
-        allowed_slots.add("weapon")
+    if req == "body armour":
+        req = "body"
+    if req not in _KNOWN_AUGMENT_SLOT_TYPES:
+        raise ValueError(f"{item_name}: unsupported augment slot_type {aug.slot_type!r} on {aug_key!r}")
+
+    extra_slots = {str(s).strip().lower() for s in additional_slot_types if str(s).strip()}
+    allowed_slots: set[str] = set(extra_slots)
+
+    if req == "trap":
+        if item_class != "Traps":
+            raise ValueError(
+                f"{item_name} ({item_class}): augment {aug_key!r} requires slot_type='trap', incompatible with non-Trap item"
+            )
+        return
+
     if item_class in ARMOUR_CLASSES:
         allowed_slots.add("armour")
     class_to_subslot = {
@@ -780,20 +898,39 @@ def validate_augment_slot_compatibility(
         "Gloves": "gloves",
         "Boots": "boots",
         "Shields": "shield",
-        "Bucklers": "shield",
+        "Bucklers": "buckler",
         "Foci": "focus",
     }
     sub = class_to_subslot.get(item_class)
     if sub is not None:
         allowed_slots.add(sub)
+        if sub == "buckler":
+            allowed_slots.add("shield")
+    if item_class in ("Shields", "Bucklers"):
+        derived = _shield_subslot_for_base(base_item)
+        if derived is not None:
+            allowed_slots.add(derived)
+        elif item_class == "Shields" and req in ("tower shield", "targe", "crest shield"):
+            # Safe fallback when base_item is omitted: generic shield permits shield sub-slots
+            allowed_slots.add(req)
+
     if allowed_slots & _ARMOUR_SUBSLOT_TYPES:
         allowed_slots.add("armour")
 
-    if req not in ("weapon", "armour", "body", "helmet", "gloves", "boots", "shield", "focus"):
-        raise ValueError(f"{item_name}: unsupported augment slot_type {aug.slot_type!r} on {aug_key!r}")
+    if req in _WEAPON_SUBSLOT_TO_CLASSES:
+        valid_classes = _WEAPON_SUBSLOT_TO_CLASSES[req]
+        if item_class in valid_classes:
+            return
+        if "weapon" in extra_slots and req == "weapon":
+            return
+        raise ValueError(
+            f"{item_name} ({item_class}, additional_slots={sorted(extra_slots)}): "
+            f"augment {aug_key!r} requires slot_type={req!r}, which is incompatible with {item_class!r}"
+        )
+
     if req not in allowed_slots:
         raise ValueError(
-            f"{item_name} ({item_class}, additional_slots={sorted(additional_slot_types)}): "
+            f"{item_name} ({item_class}, additional_slots={sorted(extra_slots)}): "
             f"augment {aug_key!r} requires slot_type={req!r}, which is incompatible with allowed slots {sorted(allowed_slots)}"
         )
 
@@ -860,8 +997,18 @@ def load_mod_table(table_name: str, mods_dir: Path = _P.MODS_DIR) -> dict[str, d
         name = entry["Name"]
         lv = int(entry.get("Level", 0))
         fams = tuple(entry.get("ModFamilyList", []))
-        if name not in by_name or lv > int(by_name[name].get("Level", 0)):
+        if name not in by_name:
             by_name[name] = dict(entry)
+        else:
+            existing_fams = tuple(by_name[name].get("ModFamilyList", []))
+            if fams == existing_fams:
+                if lv > int(by_name[name].get("Level", 0)):
+                    by_name[name] = dict(entry)
+            else:
+                fam_tag = ",".join(fams) if fams else f"gen{gen_id}"
+                disamb = f"{name} [{fam_tag}]"
+                if disamb not in by_name or lv > int(by_name[disamb].get("Level", 0)):
+                    by_name[disamb] = dict(entry)
         family_levels.setdefault((gen_id, fams), []).append(lv)
 
     # Compute exact affix tier (1 = T1 highest level in (gen, family))
@@ -1240,9 +1387,9 @@ def parse_mod_line(
         glob["life_as_extra_es_pct"] = glob.get("life_as_extra_es_pct", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage is taken from Mana before Life", s, re.IGNORECASE):
-        glob["dmg_taken_from_mana_before_life_pct"] = glob.get("dmg_taken_from_mana_before_life_pct", 0.0) + float(
-            m.group(1)
-        )
+        v = float(m.group(1))
+        glob["dmg_taken_from_mana_before_life_pct"] = glob.get("dmg_taken_from_mana_before_life_pct", 0.0) + v
+        glob["mom_pct"] = glob.get("mom_pct", 0.0) + v
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage taken Recouped as (Life|Mana)", s, re.IGNORECASE):
         rk = m.group(2).lower()
@@ -1271,7 +1418,13 @@ def parse_mod_line(
         glob["inc_as"] = glob.get("inc_as", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Attack Speed", s):
-        glob["attack_speed"] = glob.get("attack_speed", 0.0) - float(m.group(1))
+        glob["inc_as"] = glob.get("inc_as", 0.0) - float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Attack Damage", s):
+        glob["less_attack_dmg_pct"] = glob.get("less_attack_dmg_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% less Skill Speed", s):
+        glob["less_skill_speed_pct"] = glob.get("less_skill_speed_pct", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% (increased|reduced) Cast Speed", s):
         v = float(m.group(1)) * (1.0 if m.group(2) == "increased" else -1.0)
@@ -1292,7 +1445,7 @@ def parse_mod_line(
         glob["inc_ms"] = glob.get("inc_ms", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Movement Speed", s):
-        glob["move_speed"] = glob.get("move_speed", 0.0) - float(m.group(1))
+        glob["inc_ms"] = glob.get("inc_ms", 0.0) - float(m.group(1))
         return
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Critical Hit Chance", s):
         glob["inc_crit"] = glob.get("inc_crit", 0.0) + float(m.group(1))
@@ -1363,24 +1516,142 @@ def parse_mod_line(
     if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Rarity of Items found", s):
         glob["item_rarity"] = glob.get("item_rarity", 0.0) - float(m.group(1))
         return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Light Radius", s, re.IGNORECASE):
+        return
     if m := re.fullmatch(
         r"(\d+(?:\.\d+)?)% increased Rarity of Items found per (?:Socket filled|Socketed Rune or Soul Core)", s
     ):
         glob["item_rarity_per_socket"] = glob.get("item_rarity_per_socket", 0.0) + float(m.group(1))
         return
+    # --- Morior Invictus (all 10 PoE2 1.0 random_mod_pool `per Socket filled` lines) ---
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to all Attributes per Socket filled", s):
+        glob["all_attrs_per_socket"] = glob.get("all_attrs_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to all Elemental Resistances per Socket filled", s):
+        glob["all_ele_res_per_socket"] = glob.get("all_ele_res_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Life per Socket filled", s):
+        glob["life_per_socket"] = glob.get("life_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to maximum Mana per Socket filled", s):
+        glob["mana_per_socket"] = glob.get("mana_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?)% to Chaos Resistance per Socket filled", s):
+        glob["chaos_res_per_socket"] = glob.get("chaos_res_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Global Armour, Evasion and Energy Shield per Socket filled", s):
+        glob["global_def_pct_per_socket"] = glob.get("global_def_pct_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?) Life Regeneration per second per Socket filled", s):
+        glob["life_regen_per_socket"] = glob.get("life_regen_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Hits against you have (\d+(?:\.\d+)?)% reduced Critical Damage Bonus per Socket filled", s):
+        glob["reduced_crit_taken_per_socket"] = glob.get("reduced_crit_taken_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Spirit per Socket filled", s):
+        glob["spirit_per_socket"] = glob.get("spirit_per_socket", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"\+(\d+(?:\.\d+)?) to Stun Threshold per Socket filled", s):
+        glob["stun_thresh_per_socket"] = glob.get("stun_thresh_per_socket", 0.0) + float(m.group(1))
+        return
+    # --- Additional unique downsides & PoE2 1.0 chase unique mechanics ---
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced maximum Life", s):
+        glob["inc_life"] = glob.get("inc_life", 0.0) - float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Global (?:Armour, Evasion and Energy Shield|Defences)", s):
+        v = float(m.group(1))
+        glob["inc_armour"] = glob.get("inc_armour", 0.0) - v
+        glob["inc_evasion"] = glob.get("inc_evasion", 0.0) - v
+        glob["inc_es"] = glob.get("inc_es", 0.0) - v
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased Spell Damage", s):
+        glob["inc_spell"] = glob.get("inc_spell", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Skills have ([+-]?\d+(?:\.\d+)?) seconds? to Cooldown", s):
+        glob["flat_cd_s"] = glob.get("flat_cd_s", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% increased bonuses gained from Equipped Quiver", s):
+        glob["widowhail_quiver_eff_pct"] = glob.get("widowhail_quiver_eff_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% more [Mm]aximum Physical Attack Damage", s):
+        glob["ryslatha_more_max_phys_pct"] = glob.get("ryslatha_more_max_phys_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% less [Mm]inimum Physical Attack Damage", s):
+        glob["ryslatha_less_min_phys_pct"] = glob.get("ryslatha_less_min_phys_pct", 0.0) + float(m.group(1))
+        return
     if m := re.fullmatch(
-        r"Gain (\d+(?:\.\d+)?)% of (?:Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage",
+        r"Enemies take (\d+(?:\.\d+)?)% increased Damage for each Elemental Ailment(?: type among your Ailments on them)?",
         s,
     ):
-        emap = {
-            "fire": "extra_fire",
-            "cold": "extra_cold",
-            "lightning": "extra_light",
-            "chaos": "extra_chaos",
-            "physical": "extra_phys",
-        }
-        ek = emap[m.group(2).lower()]
-        glob[ek] = glob.get(ek, 0.0) + float(m.group(1))
+        glob["yoke_inc_dmg_per_ailment"] = glob.get("yoke_inc_dmg_per_ailment", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% reduced Duration of Ignite, Shock and Chill(?: on Enemies)?", s):
+        glob["reduced_ele_ailment_dur_pct"] = glob.get("reduced_ele_ailment_dur_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Non-Fire Damage is taken as Fire damage", s, re.IGNORECASE):
+        glob["non_fire_taken_as_fire_pct"] = glob.get("non_fire_taken_as_fire_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Enemies in your Presence have -(\d+(?:\.\d+)?)% to Fire Resistance", s):
+        glob["presence_enemy_fire_res"] = glob.get("presence_enemy_fire_res", 0.0) - float(m.group(1))
+        return
+    if s == "Avatar of Fire":
+        glob["avatar_of_fire"] = 1.0
+        return
+    if m := re.fullmatch(r"(\d+(?:\.\d+)?)% of Damage taken bypasses Energy Shield", s, re.IGNORECASE):
+        glob["dmg_bypasses_es_pct"] = glob.get("dmg_bypasses_es_pct", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Gain (\d+(?:\.\d+)?)% of maximum Mana as Extra maximum Energy Shield", s, re.IGNORECASE):
+        glob["mana_as_extra_es_pct"] = glob.get("mana_as_extra_es_pct", 0.0) + float(m.group(1))
+        return
+    if s == "Your Critical Hit Chance cannot be Rerolled":
+        glob["cannot_reroll_crit"] = 1.0
+        return
+    if s == "Armour is increased by Uncapped Fire Resistance":
+        glob["uncapped_fire_res_to_armour"] = 1.0
+        return
+    if s == "Energy Shield is increased by Uncapped Cold Resistance":
+        glob["uncapped_cold_res_to_es"] = 1.0
+        return
+    if s == "Evasion Rating is increased by Uncapped Lightning Resistance":
+        glob["uncapped_light_res_to_evasion"] = 1.0
+        return
+    if s == "Elemental Ailment Threshold is increased by Uncapped Chaos Resistance":
+        glob["uncapped_chaos_res_to_ailment_thresh"] = 1.0
+        return
+    if m := re.fullmatch(
+        r"Every Rage also grants (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Added Physical Damage to Melee Attacks", s
+    ):
+        glob["abyssus_phys_min_per_rage"] = glob.get("abyssus_phys_min_per_rage", 0.0) + float(m.group(1))
+        glob["abyssus_phys_max_per_rage"] = glob.get("abyssus_phys_max_per_rage", 0.0) + float(m.group(2))
+        return
+    if m := re.fullmatch(r"Every Rage also grants (\d+(?:\.\d+)?)% increased [Pp]hysical Damage Taken", s):
+        glob["abyssus_inc_phys_taken_per_rage"] = glob.get("abyssus_inc_phys_taken_per_rage", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(r"Every Rage also grants (\d+(?:\.\d+)?) Life gained per enemy killed", s, re.IGNORECASE):
+        glob["abyssus_life_on_kill_per_rage"] = glob.get("abyssus_life_on_kill_per_rage", 0.0) + float(m.group(1))
+        return
+    if m := re.fullmatch(
+        r"Gain (\d+(?:\.\d+)?)% of (Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage",
+        s,
+    ):
+        src_scope = (m.group(2) or "").strip().lower()
+        dst = {
+            "fire": "fire",
+            "cold": "cold",
+            "lightning": "light",
+            "chaos": "chaos",
+            "physical": "phys",
+        }[m.group(3).lower()]
+        val_f = float(m.group(1))
+        if not src_scope:
+            ek = f"extra_{dst}"
+        elif src_scope == "physical":
+            ek = f"extra_phys_{dst}"
+        elif src_scope == "elemental":
+            ek = f"extra_ele_{dst}"
+        else:
+            ek = f"extra_{dst}"
+        glob[ek] = glob.get(ek, 0.0) + val_f
         return
     if m := re.fullmatch(r"Lose (\d+(?:\.\d+)?)% of maximum Life per second", s):
         glob["self_life_degen_pct"] = glob.get("self_life_degen_pct", 0.0) + float(m.group(1))
@@ -1397,7 +1668,7 @@ def parse_mod_line(
         glob["life_to_es_conv_pct"] = glob.get("life_to_es_conv_pct", 0.0) + float(m.group(1))
         return
     if m := re.fullmatch(
-        r"(\d+(?:\.\d+)?)% of Physical Damage from Hits taken as (Fire|Cold|Lightning|Chaos) Damage", s
+        r"(\d+(?:\.\d+)?)% of Physical [Dd]amage from Hits taken as (Fire|Cold|Lightning|Chaos) [Dd]amage", s
     ):
         dmap = {
             "fire": "phys_taken_as_fire",
@@ -1689,7 +1960,22 @@ def finalize_item(
         item.req_int = math.floor(item.req_int * req_mult + 1e-9)
 
     only_soul_cores = glob.get("only_soul_cores", 0.0) > 0.0
-    max_sock_override = int(glob.get("augment_socket_override", 0.0))
+    max_sock_override = max(
+        int(glob.get("augment_socket_override", 0.0) or 0.0),
+        int(item.computed_global.get("augment_socket_override", 0.0) or 0.0),
+        int(item.computed_global.get("socket_count", 0.0) or 0.0),
+    )
+    if max_sock_override <= 0:
+        low_nm = item.name.lower()
+        if "atziri's splendour" in low_nm or "atziri's splendor" in low_nm:
+            max_sock_override = 6
+        elif "morior invictus" in low_nm:
+            max_sock_override = max(
+                4,
+                int(item.computed_global.get("morior_socket_count", 0.0) or 0.0),
+            )
+        elif "darkness enthroned" in low_nm:
+            max_sock_override = 2
     sock_caps = val.get_augment_socket_caps(
         base.item_class,
         item.slot,
@@ -1715,6 +2001,7 @@ def finalize_item(
             aug_key,
             base.item_class,
             additional_slot_types=additional_slot_types,
+            base_item=base,
             item_name=item.name,
         )
         aug = _resolve_augment(aug_key)
@@ -1725,15 +2012,18 @@ def finalize_item(
         eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
         for k, raw_v in aug.effects.items():
             v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
-            if k == "local_phys_pct":
-                loc["phys_pct"] = loc.get("phys_pct", 0.0) + v
-            elif k == "local_ar_pct":
-                loc["ar_pct"] = loc.get("ar_pct", 0.0) + v
-            elif k == "local_ev_pct":
-                loc["ev_pct"] = loc.get("ev_pct", 0.0) + v
-            elif k == "local_es_pct":
-                loc["es_pct"] = loc.get("es_pct", 0.0) + v
-            elif k.startswith("local_") and k.endswith(("_min", "_max")):
+            if k in (
+                "local_phys_pct",
+                "local_ar_pct",
+                "local_ev_pct",
+                "local_es_pct",
+                "local_aps_pct",
+                "local_crit_flat",
+                "local_crit_pct",
+                "local_ar_flat",
+                "local_ev_flat",
+                "local_es_flat",
+            ) or (k.startswith("local_") and k.endswith(("_min", "_max"))):
                 lk = k[len("local_") :]
                 loc[lk] = loc.get(lk, 0.0) + v
             else:
@@ -1741,12 +2031,28 @@ def finalize_item(
 
     n_sock = len(item.augments)
     if n_sock > 0:
-        if (per_sock_rarity := glob.get("item_rarity_per_socket", 0.0)) != 0.0:
-            glob["item_rarity"] = glob.get("item_rarity", 0.0) + per_sock_rarity * n_sock
+        _per_socket_targets: dict[str, tuple[str, ...]] = {
+            "item_rarity_per_socket": ("item_rarity",),
+            "all_attrs_per_socket": ("str", "dex", "int"),
+            "all_ele_res_per_socket": ("fire_res", "cold_res", "light_res"),
+            "life_per_socket": ("flat_life",),
+            "mana_per_socket": ("flat_mana",),
+            "chaos_res_per_socket": ("chaos_res",),
+            "global_def_pct_per_socket": ("inc_armour", "inc_evasion", "inc_es"),
+            "life_regen_per_socket": ("life_regen_flat",),
+            "reduced_crit_taken_per_socket": ("reduced_crit_dmg_taken",),
+            "spirit_per_socket": ("spirit",),
+            "stun_thresh_per_socket": ("stun_threshold",),
+        }
         for k in list(glob.keys()):
-            if k.endswith("_per_socket") and k != "item_rarity_per_socket":
-                base_k = k[: -len("_per_socket")]
-                glob[base_k] = glob.get(base_k, 0.0) + glob[k] * n_sock
+            if not k.endswith("_per_socket"):
+                continue
+            per_v = glob[k]
+            if per_v == 0.0:
+                continue
+            targets = _per_socket_targets.get(k, (k[: -len("_per_socket")],))
+            for tk in targets:
+                glob[tk] = glob.get(tk, 0.0) + per_v * n_sock
 
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
@@ -2353,7 +2659,18 @@ def aggregate_loadout(
                 wsets = frozenset({3})
             else:
                 wsets = frozenset({1, 2, 3})
-            sock_ov = int(it.computed_global.get("augment_socket_override", 0.0))
+            sock_ov = max(
+                int(it.computed_global.get("augment_socket_override", 0.0) or 0.0),
+                int(it.computed_global.get("socket_count", 0.0) or 0.0),
+            )
+            if sock_ov <= 0:
+                low_nm = it.name.lower()
+                if "atziri's splendour" in low_nm or "atziri's splendor" in low_nm:
+                    sock_ov = 6
+                elif "morior invictus" in low_nm:
+                    sock_ov = max(4, int(it.computed_global.get("morior_socket_count", 0.0) or 0.0))
+                elif "darkness enthroned" in low_nm:
+                    sock_ov = 2
             if base is not None:
                 add_slots = parse_additional_augment_slot_types(it.all_explicit_lines())
                 only_sc = it.computed_global.get("only_soul_cores", 0.0) > 0.0
@@ -2364,6 +2681,7 @@ def aggregate_loadout(
                             aug_key,
                             base.item_class,
                             additional_slot_types=add_slots,
+                            base_item=base,
                             item_name=it.name,
                         )
                         if only_sc and "soul core" not in aug_def.name.lower() and "soul core" not in aug_key.lower():
@@ -2456,14 +2774,15 @@ def aggregate_loadout(
             elif base.item_class == "Shields":
                 shield_blk = it.computed_local.get("block", 0.0)
 
-        # Effective item global stats (mirror opposite ring for Kalandra's Touch if it only has the flag)
+        # Effective item global stats (mirror opposite ring for Kalandra's Touch if unpopulated, ignoring `_` metadata keys)
         eff_glob = dict(it.computed_global)
-        if eff_glob.get("kalandras_touch", 0.0) > 0.0 and len(eff_glob) == 1:
+        non_meta_keys = [k for k in eff_glob if not k.startswith("_")]
+        if eff_glob.get("kalandras_touch", 0.0) > 0.0 and non_meta_keys == ["kalandras_touch"]:
             opp_slot = "Ring1" if it.slot == "Ring2" else "Ring2"
             opp = ring_by_slot.get(opp_slot)
             if opp is not None and opp.name != "Kalandra's Touch":
                 for ok, ov in opp.computed_global.items():
-                    if ok != "kalandras_touch":
+                    if ok != "kalandras_touch" and not ok.startswith("_"):
                         eff_glob[ok] = eff_glob.get(ok, 0.0) + ov
 
         for k, v in eff_glob.items():

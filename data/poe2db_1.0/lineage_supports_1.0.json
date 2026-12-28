@@ -1327,7 +1327,10 @@
           "str": 0,
           "dex": 5,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "Electrocute"
+        ]
       }
     },
     "Esh's Prowess": {
@@ -1381,7 +1384,10 @@
           "str": 0,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "Mastery"
+        ]
       }
     },
     "Esh's Radiance": {
@@ -1428,7 +1434,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "BreachLineage"
+        ]
       }
     },
     "Garukhan's Resolve": {
@@ -1487,7 +1496,10 @@
           "str": 0,
           "dex": 5,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "ComboFinisher"
+        ]
       }
     },
     "Greatwolf's Bane": {
@@ -1536,7 +1548,10 @@
           "dex": 0,
           "int": 0
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "LunarBombardment"
+        ]
       }
     },
     "Guatelitzi's Ablation": {
@@ -1580,7 +1595,10 @@
           "str": 0,
           "dex": 0,
           "int": 5
-        }
+        },
+        "gem_family": [
+          "SacrificalOffering"
+        ]
       }
     },
     "Hayoxi's Fulmination": {
@@ -1638,7 +1656,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "CursedGround"
+        ]
       }
     },
     "Helbrym's Hide": {
@@ -1683,7 +1704,10 @@
           "dex": 0,
           "int": 0
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "Helbrym"
+        ]
       }
     },
     "Her Declaration": {
@@ -1736,7 +1760,10 @@
           "str": 0,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "HerDeclaration"
+        ]
       }
     },
     "Hyrri's Draw": {
@@ -1786,7 +1813,10 @@
           "dex": 5,
           "int": 0
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note: terrain arrow attachment reduction is non-DPS cosmetic/terrain."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note: terrain arrow attachment reduction is non-DPS cosmetic/terrain.",
+        "gem_family": [
+          "AdditionalProjectiles"
+        ]
       }
     },
     "Innocence's Ambition": {
@@ -1840,7 +1870,10 @@
           "str": 5,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "InnocencesAmbition"
+        ]
       }
     },
     "Ixchel's Torment": {
@@ -1888,7 +1921,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "Fluke"
+        ]
       }
     },
     "Kalisa's Crescendo": {
@@ -1930,7 +1966,10 @@
           "str": 0,
           "dex": 0,
           "int": 5
-        }
+        },
+        "gem_family": [
+          "KalisasCrescendo"
+        ]
       }
     },
     "Kaom's Madness": {
@@ -1976,7 +2015,10 @@
           "str": 5,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "Fissures"
+        ]
       }
     },
     "Khatal's Rejuvenation": {
@@ -2028,7 +2070,10 @@
           "str": 0,
           "dex": 0,
           "int": 5
-        }
+        },
+        "gem_family": [
+          "KhatalsRejuvenation"
+        ]
       }
     },
     "Kulemak's Dominion": {
@@ -2071,7 +2116,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25.",
+        "gem_family": [
+          "AbyssalLineageTwo"
+        ]
       }
     },
     "Kurgal's Leash": {
@@ -2116,7 +2164,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both). Note low req_lv=25.",
+        "gem_family": [
+          "KurgalLineage"
+        ]
       }
     },
     "Lundara's Gale": {
@@ -2169,7 +2220,10 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import AND manual Lineage flag override until PoE2DB adds the Lineage tag."
+        "note": "Needs gem_meta / local poe2db_1.0 import AND manual Lineage flag override until PoE2DB adds the Lineage tag.",
+        "gem_family": [
+          "LundarasGale"
+        ]
       }
     },
     "Medved's Felling": {
@@ -2224,7 +2278,10 @@
           "str": 0,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "Rage"
+        ]
       }
     },
     "Meginord's Pride": {
@@ -2277,7 +2334,10 @@
           "str": 5,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "MeginordsPride"
+        ]
       }
     },
     "Morgana's Tempest": {
@@ -2326,7 +2386,11 @@
           "dex": 0,
           "int": 5
         },
-        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both)."
+        "note": "Needs gem_meta / local poe2db_1.0 import (currently missing from both).",
+        "gem_family": [
+          "MovingStorms",
+          "Overabundance"
+        ]
       }
     },
     "Mórrigan's Insight": {
@@ -2384,7 +2448,10 @@
           "str": 0,
           "dex": 0,
           "int": 0
-        }
+        },
+        "gem_family": [
+          "BitingFrost"
+        ]
       }
     },
     "Ngamahu's Fire": {
@@ -2446,7 +2513,15 @@
           "Minion skills",
           "non-Fire skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "FistOfWar"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Oisín's Oath": {
@@ -2488,7 +2563,15 @@
         "cannot_support": [
           "non-Hit skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "ManaLeech"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Olroth's Conviction": {
@@ -2526,7 +2609,15 @@
           "Skills that can Empower a specific number of other Skills"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "OlrothsConviction"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Olroth's Hubris": {
@@ -2574,7 +2665,15 @@
           "Sustained Skills",
           "Skills without a cost"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RunicInfusion"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Paquate's Pact": {
@@ -2629,7 +2728,15 @@
           "Warcry"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "CorruptingCry"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Prototype Seventeen": {
@@ -2681,7 +2788,15 @@
           "Channelling Skills",
           "Triggered/Minion skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Prototype"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Rakiata's Flow": {
@@ -2722,7 +2837,15 @@
         "cannot_support": [
           "Non-empowered hits get no inversion benefit"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RakiataLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Ratha's Assault": {
@@ -2768,7 +2891,15 @@
         "cannot_support": [
           "non-Crossbow Ammunition skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "DoubleBarrel"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Rigwald's Ferocity": {
@@ -2829,7 +2960,15 @@
         "cannot_support": [
           "Skills used by Minions"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "RapidAttacks"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Romira's Requital": {
@@ -2870,7 +3009,15 @@
           "Skills that create damageable Companions"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Loyalty"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Seraph's Heart": {
@@ -2918,7 +3065,15 @@
         "cannot_support": [
           "non-Persistent Buff skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SeraphsHeart"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Sevira's Devotion": {
@@ -2975,7 +3130,15 @@
         "cannot_support": [
           "non-Attack skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SevirasDevotion"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Sevira's Malice": {
@@ -3032,7 +3195,15 @@
         "cannot_support": [
           "Skills that already Consume Freeze"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "BitingFrost"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Silas' Hunger": {
@@ -3081,7 +3252,15 @@
         "cannot_support": [
           "Skills used by Minions"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "BoostedStrike"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Sin's Lament": {
@@ -3124,7 +3303,15 @@
         "cannot_support": [
           "non-Projectile skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SinsLament"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Sione's Temper": {
@@ -3172,7 +3359,15 @@
           "Spell"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "AdditionalProjectiles"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Solerai's Spite": {
@@ -3220,7 +3415,15 @@
           "Skills which already Consume Ignite",
           "Skills used by Minions"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "SoleraisSpite"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Styrn's Ferocity": {
@@ -3273,7 +3476,15 @@
         "cannot_support": [
           "non-Shield skills"
         ],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "ArmourBreak"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Styrn's Mountain": {
@@ -3320,7 +3531,15 @@
           "Blocking Skills"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "StyrnsMountain"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Tacati's Ire": {
@@ -3359,7 +3578,15 @@
           "Hit"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "TacatiLineage"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Tangmazu's Thurible": {
@@ -3402,7 +3629,15 @@
           "Skills which summon Companions"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "HulkingMinions"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Tasalio's Rhythm": {
@@ -3445,7 +3680,15 @@
           "Perfect Timing skill (Perfect Strike, Snipe, Gathering Storm)"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "Perfection"
+        ],
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Tawhoa's Tending": {
@@ -3488,7 +3731,15 @@
           "Skills which create Totems"
         ],
         "cannot_support": [],
-        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)"
+        "lineage_limit": "Limit: 1 copy across build (is_lineage=True)",
+        "gem_family": [
+          "HardyTotems"
+        ],
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Tecrod's Revenge": {
@@ -3531,7 +3782,12 @@
         "gem_family": [
           "LastGasp"
         ],
-        "supported_gem_count_poe2db": 22
+        "supported_gem_count_poe2db": 22,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Trickster's Shard": {
@@ -3583,7 +3839,12 @@
         "gem_family": [
           "SpellEcho"
         ],
-        "supported_gem_count_poe2db": 60
+        "supported_gem_count_poe2db": 60,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Tul's Avalanche": {
@@ -3631,7 +3892,12 @@
           "Seal",
           "SpellEcho"
         ],
-        "supported_gem_count_poe2db": 36
+        "supported_gem_count_poe2db": 36,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Tul's Stillness": {
@@ -3679,7 +3945,12 @@
         "gem_family": [
           "BreachLineage"
         ],
-        "supported_gem_count_poe2db": 367
+        "supported_gem_count_poe2db": 367,
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Uhtred's Augury": {
@@ -3724,7 +3995,12 @@
         "gem_family": [
           "UhtredLineage"
         ],
-        "supported_gem_count_poe2db": 513
+        "supported_gem_count_poe2db": 513,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uhtred's Constellation": {
@@ -3781,7 +4057,12 @@
         "gem_family": [
           "SecondWind"
         ],
-        "supported_gem_count_poe2db": 110
+        "supported_gem_count_poe2db": 110,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uhtred's Exodus": {
@@ -3826,7 +4107,12 @@
         "gem_family": [
           "UhtredLineage"
         ],
-        "supported_gem_count_poe2db": 566
+        "supported_gem_count_poe2db": 566,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uhtred's Omen": {
@@ -3871,7 +4157,12 @@
         "gem_family": [
           "UhtredLineage"
         ],
-        "supported_gem_count_poe2db": 513
+        "supported_gem_count_poe2db": 513,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uhtred's Rite": {
@@ -3921,7 +4212,12 @@
         "gem_family": [
           "UhtredChalice"
         ],
-        "supported_gem_count_poe2db": 133
+        "supported_gem_count_poe2db": 133,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uruk's Smelting": {
@@ -3967,7 +4263,12 @@
         "gem_family": [
           "ArmourDemolisher"
         ],
-        "supported_gem_count_poe2db": null
+        "supported_gem_count_poe2db": null,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Uul-Netol's Embrace": {
@@ -4015,7 +4316,12 @@
         "gem_family": [
           "BreachLineage"
         ],
-        "supported_gem_count_poe2db": 407
+        "supported_gem_count_poe2db": 407,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Varashta's Blessing": {
@@ -4054,7 +4360,12 @@
         "gem_family": [
           "VarashtasBlessing"
         ],
-        "supported_gem_count_poe2db": 413
+        "supported_gem_count_poe2db": 413,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Vilenta's Propulsion": {
@@ -4096,7 +4407,12 @@
         "gem_family": [
           "ProjectileSpeed"
         ],
-        "supported_gem_count_poe2db": 31
+        "supported_gem_count_poe2db": 31,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Viridi's Lead": {
@@ -4134,7 +4450,12 @@
         "gem_family": [
           "ViridisLead"
         ],
-        "supported_gem_count_poe2db": 13
+        "supported_gem_count_poe2db": 13,
+        "attr_req": {
+          "str": 0,
+          "dex": 5,
+          "int": 0
+        }
       }
     },
     "Vorana's Siege": {
@@ -4178,7 +4499,12 @@
           "ConcentratedEffect",
           "IncreasedAreaOfEffect"
         ],
-        "supported_gem_count_poe2db": 337
+        "supported_gem_count_poe2db": 337,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Vruun's Aftermath": {
@@ -4216,9 +4542,14 @@
         ],
         "cannot_support": [],
         "gem_family": [
-          "VruunsAftermath"
+          "VruunsWarhorn"
         ],
-        "supported_gem_count_poe2db": 11
+        "supported_gem_count_poe2db": 11,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Vruun's Inevitability": {
@@ -4272,7 +4603,12 @@
         "gem_family": [
           "IncreasedAreaOfEffect"
         ],
-        "supported_gem_count_poe2db": 137
+        "supported_gem_count_poe2db": 137,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Xibaqua's Rending": {
@@ -4318,7 +4654,12 @@
         "gem_family": [
           "XibaquasRending"
         ],
-        "supported_gem_count_poe2db": 12
+        "supported_gem_count_poe2db": 12,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Xoph's Pyre": {
@@ -4366,7 +4707,12 @@
         "gem_family": [
           "BreachLineage"
         ],
-        "supported_gem_count_poe2db": 367
+        "supported_gem_count_poe2db": 367,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     },
     "Zarokh's Refrain": {
@@ -4420,7 +4766,12 @@
         "gem_family": [
           "SpellEcho"
         ],
-        "supported_gem_count_poe2db": 30
+        "supported_gem_count_poe2db": 30,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Zarokh's Revolt": {
@@ -4476,7 +4827,12 @@
         "gem_family": [
           "Seal"
         ],
-        "supported_gem_count_poe2db": 52
+        "supported_gem_count_poe2db": 52,
+        "attr_req": {
+          "str": 0,
+          "dex": 0,
+          "int": 5
+        }
       }
     },
     "Zerphi's Infamy": {
@@ -4528,7 +4884,12 @@
         "gem_family": [
           "Zerphi"
         ],
-        "supported_gem_count_poe2db": 253
+        "supported_gem_count_poe2db": 253,
+        "attr_req": {
+          "str": 5,
+          "dex": 0,
+          "int": 0
+        }
       }
     }
   }

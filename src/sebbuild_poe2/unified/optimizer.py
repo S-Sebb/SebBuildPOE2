@@ -78,9 +78,60 @@ PERSISTENT_SPIRIT_SUPPORTS: tuple[str, ...] = (
     "Vitality II",
 )
 ALL_ARMOUR_ARCHETYPES: tuple[str, ...] = ("ev_es", "ev", "es", "ar", "ar_ev", "ar_es")
-_TWO_HAND_CLASSES: frozenset[str] = frozenset(
-    {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Bows", "Crossbows", "Staves"}
+_TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "Two Hand Swords",
+        "Two Hand Axes",
+        "Two Hand Maces",
+        "Quarterstaves",
+        "Bows",
+        "Crossbows",
+        "Staves",
+        "Talismans",
+    }
 )
+_ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
+    {
+        "One Hand Swords",
+        "One Hand Axes",
+        "One Hand Maces",
+        "Daggers",
+        "Claws",
+        "Flails",
+        "Spears",
+        "Wands",
+        "Sceptres",
+    }
+)
+_TWO_HAND_CLASSES: frozenset[str] = _TWO_HAND_WEAPON_CLASSES
+_SUPPORT_TIER_RANK: dict[str, int] = {"early": 0, "mid": 1, "late": 2, "chase": 3}
+
+
+def _support_tier_rank(tier: str | None) -> int:
+    return _SUPPORT_TIER_RANK.get(str(tier or "early").strip().lower(), 0)
+
+
+def _item_weapon_class(it: im.LiteralItem | None) -> str | None:
+    """Return the PoE2 ``item_class`` for ``it`` (direct attr or base-item catalog lookup)."""
+    if it is None:
+        return None
+    direct = getattr(it, "item_class", None)
+    if isinstance(direct, str) and direct:
+        return direct
+    try:
+        bdef = cat.get_base_def(it.base_name)
+        if bdef is not None and bdef.item_class:
+            return bdef.item_class
+    except (KeyError, ValueError, RuntimeError, TypeError):
+        pass
+    base_map = getattr(im, "BASE_ITEMS", None)
+    if isinstance(base_map, Mapping):
+        bdef2 = base_map.get(it.base_name)
+        if bdef2 is not None and getattr(bdef2, "item_class", None):
+            return str(bdef2.item_class)
+    return None
+
+
 _ARMOUR_SLOTS = ("BodyArmour1", "Helm1", "Gloves1", "Boots1")
 _JEWELLERY_SLOTS = ("Amulet1", "Ring1", "Ring2", "Belt1")
 _ALL_RARE_SLOTS = ("Weapon1", "Offhand1", *_ARMOUR_SLOTS, *_JEWELLERY_SLOTS)
@@ -673,6 +724,7 @@ def _deserialize_stage_spec(d: Mapping[str, Any]) -> StageSpec:
         target_pob_ehp=tp,
         min_fun_criteria=int(d.get("min_fun_criteria", 0) or 0),
         require_full_runes=bool(d.get("require_full_runes", False)),
+        min_item_rarity=float(d.get("min_item_rarity", 0.0) or 0.0),
     )
 
 
@@ -3648,6 +3700,7 @@ _STAT_PROBE_DELTAS: tuple[tuple[str, float], ...] = (
     ("mana_regen_pct", 30.0),
     ("spirit", 30.0),
     ("move_speed", 15.0),
+    ("all_gem_lv", 1.0),
     ("str", 25.0),
     ("dex", 25.0),
     ("int", 25.0),
@@ -3729,7 +3782,7 @@ def _legal_supports_for_skill(
 ) -> list[str]:
     """Return ALL legal modeled supports (including all compatible Lineage supports when allowed by ``stage``)."""
     sc = sup_cat if sup_cat is not None else cat._support_catalog()
-    return sks.datamined_legal_supports(
+    raw = sks.datamined_legal_supports(
         skill_name,
         char_lv=stage.char_lv,
         max_support_tier=stage.max_support_tier,
@@ -3738,6 +3791,17 @@ def _legal_supports_for_skill(
         other_skills_supports=other_skills_supports,
         forbidden_supports=forbidden_supports,
     )
+    st_rank = _support_tier_rank(stage.tier)
+    out: list[str] = []
+    for name in raw:
+        se_eff = sc.get(name)
+        if se_eff is not None and getattr(se_eff, "is_lineage", False):
+            if not val.is_obtainable_lineage_support(name):
+                continue
+            if st_rank < _support_tier_rank(getattr(se_eff, "min_tier", "early")):
+                continue
+        out.append(name)
+    return out
 
 
 def _rare_explicit_attr_pts(item: im.LiteralItem) -> int:
@@ -3825,6 +3889,95 @@ def _compute_gear_stat_weights_and_shadows(
         constraint_shadows["move_speed"] = 25.0
         constraint_shadows["inc_ms"] = 25.0
 
+    # Derive canonical composite shadow keys.
+    all_ele_sh = (
+        float(constraint_shadows.get("fire_res", 0.0))
+        + float(constraint_shadows.get("cold_res", 0.0))
+        + float(constraint_shadows.get("light_res", 0.0))
+    )
+    constraint_shadows["all_ele_res"] = all_ele_sh
+    all_attr_sh = (
+        float(constraint_shadows.get("str", 0.0))
+        + float(constraint_shadows.get("dex", 0.0))
+        + float(constraint_shadows.get("int", 0.0))
+    )
+    constraint_shadows["all_attrs"] = all_attr_sh
+    constraint_shadows["all_attributes"] = all_attr_sh
+
+    # Project probe weights into canonical item_model / gear_synth / uniques_engine keys.
+    w_life = float(stat_weights.get("life", 0.0))
+    w_es = float(stat_weights.get("es", 0.0))
+    w_ev = float(stat_weights.get("evasion", 0.0))
+    w_ar = float(stat_weights.get("armour", 0.0))
+    w_as = float(stat_weights.get("attack_speed", 0.0))
+    w_crit = float(stat_weights.get("crit_chance_inc", 0.0))
+    w_cmult = float(stat_weights.get("crit_multi", 0.0))
+    w_phys = float(stat_weights.get("inc_phys", 0.0))
+    w_ele = float(stat_weights.get("inc_ele", 0.0))
+    w_atk = float(stat_weights.get("inc_attack", 0.0))
+    w_dmg = max(w_phys, w_ele, w_atk)
+    w_pdps = max(w_phys, w_atk)
+    w_edps = max(w_ele, w_atk)
+    w_ms = float(stat_weights.get("move_speed", 0.0))
+    w_gem = float(stat_weights.get("all_gem_lv", 0.0))
+    w_mana = float(stat_weights.get("flat_mana", stat_weights.get("mana_regen_pct", 0.0) * 0.25))
+    w_acc = float(stat_weights.get("flat_acc", 0.0))
+
+    canonical_weights: dict[str, float] = {
+        "flat_life": w_life,
+        "inc_life": w_life * 10.0,
+        "flat_es": w_es,
+        "global_flat_es": w_es,
+        "inc_es": w_es * 5.0,
+        "flat_ev": w_ev,
+        "global_flat_ev": w_ev,
+        "inc_evasion": w_ev * 5.0,
+        "flat_ar": w_ar,
+        "global_flat_ar": w_ar,
+        "inc_armour": w_ar * 5.0,
+        "inc_as": w_as,
+        "aps_pct": w_as,
+        "inc_skill_speed": w_as,
+        "inc_crit": w_crit,
+        "crit_mult_flat": w_cmult,
+        "inc_crit_dmg": w_cmult,
+        "weapon_dps": max(w_pdps, w_edps),
+        "pdps": w_pdps,
+        "edps": w_edps,
+        "inc_ele_attack_dmg": max(w_ele, w_atk),
+        "inc_fire": w_ele,
+        "inc_cold": w_ele,
+        "inc_light": w_ele,
+        "inc_chaos": w_dmg * 0.5,
+        "inc_generic_dmg": w_dmg,
+        "melee_gem_lv": w_gem,
+        "spell_gem_lv": w_gem,
+        "projectile_gem_lv": w_gem,
+        "all_ele_res": max(
+            float(stat_weights.get("fire_res", 0.0))
+            + float(stat_weights.get("cold_res", 0.0))
+            + float(stat_weights.get("light_res", 0.0)),
+            all_ele_sh,
+        ),
+        "all_attrs": max(
+            float(stat_weights.get("str", 0.0))
+            + float(stat_weights.get("dex", 0.0))
+            + float(stat_weights.get("int", 0.0)),
+            all_attr_sh,
+        ),
+        "all_attributes": max(
+            float(stat_weights.get("str", 0.0))
+            + float(stat_weights.get("dex", 0.0))
+            + float(stat_weights.get("int", 0.0)),
+            all_attr_sh,
+        ),
+        "inc_ms": w_ms,
+        "flat_acc": w_acc,
+        "flat_mana": w_mana,
+    }
+    for ck, cv in canonical_weights.items():
+        stat_weights[ck] = max(float(stat_weights.get(ck, 0.0)), float(cv))
+
     return stat_weights, constraint_shadows
 
 
@@ -3863,27 +4016,90 @@ def _select_diverse_rare_bases(
             _add(b)
         return out[:top_k]
 
-    if slot in ("Weapon1", "Offhand1", "Weapon2", "Offhand2"):
-        by_dps = sorted(
-            bases,
-            key=lambda b: ((b.phys_min + b.phys_max) * 0.5 * max(0.5, b.base_aps), b.base_crit, b.req_lv),
+    if slot in ("Offhand1", "Offhand2"):
+
+        def _oh_tot_def(b: im.BaseItemDef) -> float:
+            return float(b.base_armour + b.base_evasion + b.base_es * 2.5)
+
+        def _oh_dps(b: im.BaseItemDef) -> tuple[float, float, int]:
+            return ((b.phys_min + b.phys_max) * 0.5 * max(0.5, b.base_aps), b.base_crit, b.req_lv)
+
+        foci = sorted((b for b in bases if b.item_class == "Foci"), key=lambda b: (b.base_es, b.req_lv), reverse=True)
+        bucklers = sorted(
+            (b for b in bases if b.item_class == "Bucklers"), key=lambda b: (b.base_evasion, b.req_lv), reverse=True
+        )
+        shields = sorted(
+            (b for b in bases if b.item_class == "Shields"), key=lambda b: (_oh_tot_def(b), b.req_lv), reverse=True
+        )
+        quivers = sorted(
+            (b for b in bases if b.item_class == "Quivers"),
+            key=lambda b: (b.req_lv, len(b.implicit_effects), b.base_name),
             reverse=True,
         )
+        oh_1h = sorted(
+            (b for b in bases if b.item_class in _ONE_HAND_WEAPON_CLASSES),
+            key=_oh_dps,
+            reverse=True,
+        )
+        pools: list[list[im.BaseItemDef]] = [p for p in (foci, bucklers, shields, quivers, oh_1h) if p]
+        max_len = max((len(p) for p in pools), default=0)
+        for idx in range(max_len):
+            if len(out) >= top_k:
+                break
+            for p in pools:
+                if idx < len(p) and len(out) < top_k:
+                    _add(p[idx])
+        return out[:top_k]
+
+    if slot in ("Weapon1", "Weapon2"):
+
+        def _w_dps_key(b: im.BaseItemDef) -> tuple[float, float, int]:
+            return ((b.phys_min + b.phys_max) * 0.5 * max(0.5, b.base_aps), b.base_crit, b.req_lv)
+
+        by_dps = sorted(bases, key=_w_dps_key, reverse=True)
         by_crit = sorted(bases, key=lambda b: (b.base_crit, b.base_aps, b.req_lv), reverse=True)
+        by_aps = sorted(bases, key=lambda b: (b.base_aps, b.base_crit, b.req_lv), reverse=True)
         by_def = sorted(bases, key=lambda b: (b.base_es + b.base_evasion + b.base_armour, b.req_lv), reverse=True)
-        for pool in (by_dps, by_crit, by_def):
+        # Round-robin seed one representative per item_class so multi-class searches keep all classes.
+        by_class: dict[str, list[im.BaseItemDef]] = {}
+        for b in by_dps:
+            by_class.setdefault(b.item_class, []).append(b)
+        class_pools = list(by_class.values())
+        for cp in class_pools:
+            if cp and len(out) < top_k:
+                _add(cp[0])
+        for pool in (by_dps, by_crit, by_aps, by_def):
             if pool and len(out) < top_k:
                 _add(pool[0])
+        max_clen = max((len(cp) for cp in class_pools), default=0)
+        for idx in range(1, max_clen):
+            if len(out) >= top_k:
+                break
+            for cp in class_pools:
+                if idx < len(cp) and len(out) < top_k:
+                    _add(cp[idx])
         for b in by_dps:
             if len(out) >= top_k:
                 break
             _add(b)
         return out[:top_k]
 
-    # Armour slots: cover top ES, EV, AR, and total-defence hybrid bases.
+    # Armour slots: explicitly seed pure-ES, pure-EV, pure-AR, and top hybrid/total-defence bases.
     def _tot_def(b: im.BaseItemDef) -> float:
         return float(b.base_armour + b.base_evasion + b.base_es * 2.5)
 
+    pure_es = [b for b in bases if b.base_armour == 0 and b.base_evasion == 0 and b.base_es > 0]
+    pure_ev = [b for b in bases if b.base_armour == 0 and b.base_es == 0 and b.base_evasion > 0]
+    pure_ar = [b for b in bases if b.base_evasion == 0 and b.base_es == 0 and b.base_armour > 0]
+    hybrids = [b for b in bases if sum((b.base_armour > 0, b.base_evasion > 0, b.base_es > 0)) >= 2]
+    for sub_pool, kf in (
+        (pure_es, lambda b: float(b.base_es)),
+        (pure_ev, lambda b: float(b.base_evasion)),
+        (pure_ar, lambda b: float(b.base_armour)),
+        (hybrids, _tot_def),
+    ):
+        if sub_pool and len(out) < top_k:
+            _add(max(sub_pool, key=lambda b, fn=kf: (fn(b), b.req_lv)))
     for key_fn in (
         _tot_def,
         lambda b: float(b.base_es),
@@ -3900,6 +4116,41 @@ def _select_diverse_rare_bases(
     return out[:top_k]
 
 
+def _violates_kalandra_ring_pair(items: Mapping[str, im.LiteralItem]) -> bool:
+    """Return True if both ring slots hold ``Kalandra's Touch`` (invalid/non-functional mirror loop)."""
+    r1 = items.get("Ring1")
+    r2 = items.get("Ring2")
+    return r1 is not None and r2 is not None and r1.name == "Kalandra's Touch" and r2.name == "Kalandra's Touch"
+
+
+def _sync_amulet_anoint_for_swap(
+    cand_st: sim.BuildState,
+    cur_st: sim.BuildState,
+    slot: str,
+    cand_it: im.LiteralItem,
+) -> im.LiteralItem:
+    """Preserve and synchronize ``anoint_node``/``anoint_name`` when swapping ``Amulet1``."""
+    if slot != "Amulet1":
+        return cand_it
+    cur_am = cur_st.items.get("Amulet1")
+    forbids_anoint = any("cannot be anointed" in str(ln).lower() for ln in (cand_it.unique_lines or ()))
+    if forbids_anoint:
+        cand_st.anoint_node = None
+        if cand_it.anoint_node is not None or cand_it.anoint_name is not None:
+            cand_it = copy.copy(cand_it)
+            cand_it.anoint_node = None
+            cand_it.anoint_name = None
+        return cand_it
+    src_node = cand_it.anoint_node or (cur_am.anoint_node if cur_am is not None else None) or cur_st.anoint_node
+    src_name = cand_it.anoint_name or (cur_am.anoint_name if cur_am is not None else None)
+    if src_node and cand_it.anoint_node != src_node:
+        cand_it = copy.copy(cand_it)
+        cand_it.anoint_node = src_node
+        cand_it.anoint_name = src_name
+    cand_st.anoint_node = cand_it.anoint_node
+    return cand_it
+
+
 def _free_search_score(
     res: sim.SimResult,
     stage: StageSpec,
@@ -3907,11 +4158,12 @@ def _free_search_score(
     ehp_bonus_weight: float = 0.0,
     rarity_weight: float = 0.0,
 ) -> float:
-    """Objective helper for free universal gear search respecting legality, EHP, and rarity floor."""
+    """Objective helper for free universal gear search respecting legality, fun gate, EHP, and rarity floor."""
     ehp_b = (ehp_bonus_weight * math.log(max(500.0, res.pob_ehp_est))) if ehp_bonus_weight > 0.0 else 0.0
     soft_ehp = _soft_target_ehp_bonus(res, stage)
-    fun_pen = _fun_gate_penalty(res, stage)
-    viol_pen = 0.0 if res.legal else 5.0 * len(res.violations)
+    missing_fun = max(0, int(getattr(stage, "min_fun_criteria", 0) or 0) - _fun_criteria_met(res))
+    fun_pen = 1e4 * missing_fun
+    viol_pen = 0.0 if res.legal else 1e6 * max(1, len(res.violations))
     min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
     iir_pen = 0.0
     if min_iir > 0.0:
@@ -3934,6 +4186,8 @@ def _unique_cost_within_budget(
         cost_div, _ = ue_mod.estimate_build_unique_cost_div(items, stage)
         cost_f = float(cost_div)
     except (KeyError, ValueError, RuntimeError, TypeError):
+        if stage.budget_cap_div is not None:
+            return False, float("inf")
         return True, 0.0
     if stage.budget_cap_div is None:
         return True, cost_f
@@ -4008,8 +4262,11 @@ def _ensure_stage_item_rarity(
                     max_rounds=1,
                 )
                 ok_bud, _ = _unique_cost_within_budget(soc_st.items, stage, ue_u)
-                if ok_bud and _free_search_score(soc_res, stage, rarity_weight=12.0) > _free_search_score(
-                    cur_res, stage, rarity_weight=12.0
+                if (
+                    ok_bud
+                    and not (cur_res.legal and not soc_res.legal)
+                    and _free_search_score(soc_res, stage, rarity_weight=12.0)
+                    > _free_search_score(cur_res, stage, rarity_weight=12.0)
                 ):
                     cur_st, cur_res = soc_st, soc_res
             except (KeyError, ValueError, RuntimeError, TypeError):
@@ -4088,7 +4345,10 @@ def _ensure_stage_item_rarity(
 
             for cand_it in cands:
                 cand_st = copy.copy(cur_st)
+                cand_it = _sync_amulet_anoint_for_swap(cand_st, cur_st, slot, cand_it)
                 cand_st.items = {**cur_st.items, slot: cand_it}
+                if _violates_kalandra_ring_pair(cand_st.items):
+                    continue
                 if stage_attr_bud_r is not None and sum(
                     _rare_explicit_attr_pts(it) for it in cand_st.items.values() if it.rarity == "Rare"
                 ) > int(stage_attr_bud_r):
@@ -4099,6 +4359,8 @@ def _ensure_stage_item_rarity(
                 try:
                     sc_c, r_c = _eval_rarity(cand_st)
                 except (KeyError, ValueError, RuntimeError, TypeError):
+                    continue
+                if cur_res.legal and not r_c.legal:
                     continue
                 if sc_c > best_sc + 1e-7:
                     cur_st, cur_res, best_sc = cand_st, r_c, sc_c
@@ -4147,6 +4409,9 @@ def _run_universal_free_gear_search(
     for slot in slots:
         if deadline is not None and time.perf_counter() >= deadline:
             break
+        w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
+        if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
+            continue
         cur_it = cur_st.items.get(slot)
         cands: list[im.LiteralItem] = []
 
@@ -4162,6 +4427,10 @@ def _run_universal_free_gear_search(
                 bases = gs_u.all_legal_bases_for_slot(
                     slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
                 )
+                if slot == "Offhand1" and w1_cls == "Bows":
+                    bases = [b for b in bases if b.item_class == "Quivers"]
+                elif slot in ("Offhand1", "Offhand2"):
+                    bases = [b for b in bases if b.item_class not in _TWO_HAND_WEAPON_CLASSES]
                 pick_bases = _select_diverse_rare_bases(bases, slot, top_k_bases, include_rarity_bases=(min_iir > 0.0))
                 augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
                 qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
@@ -4209,8 +4478,21 @@ def _run_universal_free_gear_search(
                 pass
 
         for cand_it in cands:
+            cand_cls = _item_weapon_class(cand_it)
+            if slot in ("Offhand1", "Offhand2") and cand_cls in _TWO_HAND_WEAPON_CLASSES:
+                continue
+            if slot == "Offhand1" and w1_cls == "Bows" and cand_cls != "Quivers":
+                continue
             cand_st = copy.copy(cur_st)
-            cand_st.items = {**cur_st.items, slot: cand_it}
+            cand_it = _sync_amulet_anoint_for_swap(cand_st, cur_st, slot, cand_it)
+            new_items = {**cur_st.items, slot: cand_it}
+            if slot == "Weapon1" and cand_cls in _TWO_HAND_WEAPON_CLASSES:
+                oh1 = new_items.get("Offhand1")
+                if oh1 is not None and not (cand_cls == "Bows" and _item_weapon_class(oh1) == "Quivers"):
+                    new_items.pop("Offhand1", None)
+            cand_st.items = new_items
+            if _violates_kalandra_ring_pair(cand_st.items):
+                continue
             if stage_attr_bud is not None and sum(
                 _rare_explicit_attr_pts(it) for it in cand_st.items.values() if it.rarity == "Rare"
             ) > int(stage_attr_bud):
@@ -4230,6 +4512,8 @@ def _run_universal_free_gear_search(
                     )
                     r_c = sim.evaluate_build_state(cand_st)
             except (KeyError, ValueError, RuntimeError, TypeError):
+                continue
+            if cur_res.legal and not r_c.legal:
                 continue
             sc_c = _free_search_score(r_c, stage, ehp_bonus_weight=ehp_bonus_weight)
             if sc_c > cur_sc + 1e-7:
@@ -4251,13 +4535,17 @@ def _run_universal_free_gear_search(
             )
             ok_bud, _ = _unique_cost_within_budget(soc_st.items, stage, ue_u)
             soc_sc = _free_search_score(soc_res, stage, ehp_bonus_weight=ehp_bonus_weight)
-            if ok_bud and (
-                soc_sc > cur_sc + 1e-7
-                or (
-                    (stage.stage_num >= 5 or stage.require_full_runes)
-                    and soc_sc >= cur_sc - 1e-7
-                    and sum(len(it.augments) for it in soc_st.items.values())
-                    > sum(len(it.augments) for it in cur_st.items.values())
+            if (
+                ok_bud
+                and not (cur_res.legal and not soc_res.legal)
+                and (
+                    soc_sc > cur_sc + 1e-7
+                    or (
+                        (stage.stage_num >= 5 or stage.require_full_runes)
+                        and soc_sc >= cur_sc - 1e-7
+                        and sum(len(it.augments) for it in soc_st.items.values())
+                        > sum(len(it.augments) for it in cur_st.items.values())
+                    )
                 )
             ):
                 cur_st, cur_res, cur_sc = soc_st, soc_res, soc_sc
@@ -4281,7 +4569,7 @@ def _run_universal_free_gear_search(
             )
             ok_bud, _ = _unique_cost_within_budget(pol_st.items, stage, ue_u)
             pol_sc = _free_search_score(pol_res, stage, ehp_bonus_weight=ehp_bonus_weight)
-            if ok_bud and pol_sc > cur_sc + 1e-7:
+            if ok_bud and not (cur_res.legal and not pol_res.legal) and pol_sc > cur_sc + 1e-7:
                 cur_st, cur_res, cur_sc = pol_st, pol_res, pol_sc
         except (KeyError, ValueError, RuntimeError, TypeError):
             pass

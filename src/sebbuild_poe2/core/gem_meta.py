@@ -1107,6 +1107,8 @@ def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
             break
         if ln.endswith(".") or len(ln) > 120:
             break
+        if '">' in ln or _norm_key(ln) == name_norm:
+            continue
         for part in ln.split(","):
             tok = part.strip()
             if tok and tok not in tags:
@@ -2624,8 +2626,62 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
 # `(requireSkillTypes, excludeSkillTypes, addSkillTypes)` for pre-existing `.txt`-parsed Support Gems.
 _GGPK_SUPPORT_SKILL_TYPE_RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
     "Atziri's Communion": (("Persistent",), ("CreatesMinion",), ()),
+    "Arbiter's Ignition": (("Spell", "Hit", "AND"), (), ()),
     "Arbiter's Reach": (("Persistent", "Buff", "AND"), (), ("Duration",)),
+    "Atziri's Allure": (("AppliesCurse",), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Daresso's Passion": (("Banner",), (), ()),
+    "Dominus' Grasp": (("Chains", "Projectile"), ("CannotChain", "ProjectileNoCollision"), ()),
     "Her Declaration": (("Persistent", "Buff", "AND"), (), ()),
+    "Hyrri's Draw": (
+        ("Projectile", "ProjectileNumber", "OR", "Attack", "AND"),
+        ("ProjectilesNumberModifiersNotApplied",),
+        (),
+    ),
+    "Medved's Felling": (("Melee",), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Meginord's Pride": (
+        ("Melee", "Attack", "AND"),
+        ("UsedByProxy", "Triggered", "Persistent", "CanGainGlory", "SupportedByMeginordLineage", "NOT", "AND"),
+        ("CanGainGlory", "SupportedByMeginordLineage"),
+    ),
+    "Ngamahu's Fire": (("Hit", "Spell", "Fire", "AND", "AND"), ("UsedByProxy", "Triggered", "Persistent"), ()),
+    "Paquate's Pact": (("Warcry",), (), ("DamageOverTime", "Duration")),
+    "Rigwald's Ferocity": (("Attack",), ("NoAttackOrCastTime", "Instant"), ()),
+    "Seraph's Heart": (("Persistent", "Buff", "AND"), (), ()),
+    "Styrn's Ferocity": (("Attack", "Hit", "OR", "ShieldSkill", "AND"), (), ()),
+    "Uruk's Smelting": ((), (), ()),
+    "Zarokh's Refrain": (
+        ("Cascadable",),
+        (
+            "Cooldown",
+            "SupportedByZarokh",
+            "NOT",
+            "AND",
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "Channel",
+            "Attack",
+            "CannotHaveCooldown",
+        ),
+        ("Cooldown", "SupportedByZarokh"),
+    ),
+    "Zarokh's Revolt": (
+        ("Unleashable", "Spell", "AND"),
+        (
+            "UsedByProxy",
+            "Triggered",
+            "Persistent",
+            "Instant",
+            "Channel",
+            "ComboStacking",
+            "HasSeals",
+            "SupportedByUnleash",
+            "NOT",
+            "AND",
+            "CannotHaveCooldown",
+        ),
+        ("HasSeals", "SupportedByUnleash", "Cooldown"),
+    ),
     "Cool Headed": (("Persistent", "Buff", "AND"), (), ()),
     "Warm Blooded": (("Persistent", "Buff", "AND"), (), ()),
     "Cannibalism I": (("Persistent", "Buff", "AND"), (), ()),
@@ -3229,7 +3285,18 @@ def _load_lineage_records(poe2db_dir: Path) -> list[dict[str, object]]:
     json_fp = poe2db_dir / _LINEAGE_JSON_NAME
     if json_fp.is_file():
         payload = json.loads(json_fp.read_text(encoding="utf-8"))
-        entries = payload if isinstance(payload, list) else payload.get("entries", payload.get("supports", []))
+        if isinstance(payload, Mapping):
+            raw_entries = payload.get("lineage_supports")
+            if isinstance(raw_entries, Mapping):
+                entries = list(raw_entries.values())
+            elif isinstance(raw_entries, list):
+                entries = raw_entries
+            else:
+                entries = payload.get("entries", payload.get("supports", []))
+        elif isinstance(payload, list):
+            entries = payload
+        else:
+            entries = []
         for entry in entries:
             if not isinstance(entry, Mapping):
                 continue
@@ -3284,6 +3351,8 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     out: dict[str, GemMeta] = {}
     for entry in parsed:
         if entry is None:
+            continue
+        if _norm_key(entry.name) in _V._EXCLUDED_DNT_LINEAGE:
             continue
         prev = out.get(entry.name)
         if prev is None or (prev.source_file in _DEPRIORITIZED_DUMPS and entry.source_file not in _DEPRIORITIZED_DUMPS):
@@ -3360,6 +3429,7 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 min_level=1,
                 req_level=rec_rlv,
                 reservation_spirit=rec_spirit,
+                additional_reservation_spirit=rec_spirit,
                 cost_multiplier_pct=rec_cm,
                 categories=rec_fam,
                 tags=rec_tags,
@@ -3383,6 +3453,9 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 req_level=prev.req_level if prev.req_level is not None else rec_rlv,
                 cost_multiplier_pct=prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else rec_cm,
                 reservation_spirit=prev.reservation_spirit if prev.reservation_spirit > 0 else rec_spirit,
+                additional_reservation_spirit=(
+                    prev.additional_reservation_spirit if prev.additional_reservation_spirit > 0 else rec_spirit
+                ),
                 categories=prev.categories or rec_fam,
                 tags=eff_tags,
                 is_lineage=True,

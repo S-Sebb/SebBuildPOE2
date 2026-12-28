@@ -55,7 +55,13 @@ CAMPAIGN_JEWEL_TIERS: tuple[str, ...] = ("campaign", "act2", "act3", "act4", "ac
 CAMPAIGN_ACT_MAX_AREA_LEVEL: dict[int, int] = {1: 15, 2: 31, 3: 45, 4: 53, 5: 60, 6: 64}
 
 #: Max normalized roll position for continuous unique / jewel rolls.
-UNIQUE_ROLL_POSITION_CAP: dict[str, float] = {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80}
+UNIQUE_ROLL_POSITION_CAP: dict[str, float] = {
+    "campaign": 0.50,
+    "early": 0.55,
+    "mid": 0.60,
+    "late": 0.70,
+    "chase": 0.80,
+}
 
 #: Hard minimum total Item Rarity (%) floor per stage tier.
 STAGE_MIN_ITEM_RARITY: dict[str, float] = {
@@ -68,9 +74,9 @@ STAGE_MIN_ITEM_RARITY: dict[str, float] = {
 
 #: Roll-position caps stratified by unique market sensitivity (`uniq_14_pricing_policy.json`).
 UNIQUE_SENSITIVITY_ROLL_CAPS: dict[str, dict[str, float]] = {
-    "normal": {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80},
-    "high_roll_dependent": {"early": 0.45, "mid": 0.50, "late": 0.60, "chase": 0.80},
-    "high_combo_and_socket_dependent": {"early": 0.40, "mid": 0.50, "late": 0.60, "chase": 0.80},
+    "normal": {"campaign": 0.50, "early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80},
+    "high_roll_dependent": {"campaign": 0.45, "early": 0.45, "mid": 0.50, "late": 0.60, "chase": 0.80},
+    "high_combo_and_socket_dependent": {"campaign": 0.40, "early": 0.40, "mid": 0.50, "late": 0.60, "chase": 0.80},
 }
 
 #: Per-slot divine cap by tier (`None` = uncapped).
@@ -125,7 +131,9 @@ STAGE_GENERIC_RARE_ATTR_BUDGET: dict[int, int] = {
     8: 65,
 }
 _EXPLICIT_ATTR_LINE_RE = re.compile(
-    r"^\+?(\d+(?:\.\d+)?)\s+to\s+(strength|dexterity|intelligence|all\s+attributes)$",
+    r"^\+?(\d+(?:\.\d+)?)\s+to\s+"
+    r"(strength|dexterity|intelligence|all\s+attributes|"
+    r"(?:strength|dexterity|intelligence)\s+and\s+(?:strength|dexterity|intelligence))$",
     re.IGNORECASE,
 )
 
@@ -440,7 +448,7 @@ def stage_min_item_rarity(tier: str) -> float:
 
 def unique_roll_cap_for_tier(tier: str, sensitivity: str = "normal") -> float:
     """Return the normalized roll-position cap for ``tier`` and market ``sensitivity``."""
-    t = _tier(tier)
+    t = _rare_tier(tier)
     sens = str(sensitivity).strip().lower()
     if sens not in UNIQUE_SENSITIVITY_ROLL_CAPS:
         raise KeyError(
@@ -464,9 +472,19 @@ def validate_unique_variant_policy(
     t = _rare_tier(tier)
     errors: list[str] = []
 
+    price_valid = False
+    price_f = 0.0
+    if price_div is not None:
+        price_f = float(price_div)
+        if not math.isfinite(price_f) or price_f < 0.0:
+            errors.append(f"{name}: invalid price_div {price_div!r} (must be finite and non-negative)")
+        else:
+            price_valid = True
+
     if has_vaal_extra_socket and t != "chase":
         errors.append(f"{name}: Vaal +1 extra socket corruption is chase-only (disallowed in {t})")
 
+    reported_price_cap = False
     if is_cultivated:
         if t in ("campaign", "early", "mid"):
             errors.append(f"{name}: Cultivated variant is disallowed in {t} (late/chase only)")
@@ -474,28 +492,37 @@ def validate_unique_variant_policy(
             late_cap = TIER_PER_SLOT_DIV_CAP["late"]
             if price_div is None:
                 errors.append(f"{name}: unpriced Cultivated variant is disallowed in late (chase-only)")
-            elif late_cap is not None and float(price_div) > late_cap + _EPS:
+            elif price_valid and late_cap is not None and price_f > late_cap + _EPS:
                 errors.append(
-                    f"{name}: Cultivated variant price {float(price_div):g} div exceeds late per-slot cap "
-                    f"{late_cap:g} div"
+                    f"{name}: Cultivated variant price {price_f:g} div exceeds late per-slot cap {late_cap:g} div"
                 )
+                reported_price_cap = True
 
     if int(combo_synergy_count) >= 3 and t != "chase":
         errors.append(f"{name}: high-synergy {int(combo_synergy_count)}-mod combo is chase-only (disallowed in {t})")
 
     slot_cap = TIER_PER_SLOT_DIV_CAP[t]
-    if price_div is not None and slot_cap is not None and float(price_div) > slot_cap + _EPS:
-        errors.append(f"{name}: price {float(price_div):g} div exceeds {t} per-slot cap {slot_cap:g} div")
+    if price_valid and not reported_price_cap and slot_cap is not None and price_f > slot_cap + _EPS:
+        errors.append(f"{name}: price {price_f:g} div exceeds {t} per-slot cap {slot_cap:g} div")
 
-    if roll_positions and t in TIERS:
+    if roll_positions and t in RARE_POLICY_TIERS:
         roll_cap = unique_roll_cap_for_tier(t, sensitivity)
+        valid_positions: list[float] = []
         for idx, pos in enumerate(roll_positions):
             fp = float(pos)
+            if not math.isfinite(fp) or fp < 0.0:
+                errors.append(f"{name}: invalid roll[{idx}] position {pos!r} (must be finite and non-negative)")
+                continue
+            valid_positions.append(fp)
             if fp > roll_cap + _EPS:
                 errors.append(
                     f"{name}: roll[{idx}] position {fp:.2f} exceeds {t} cap {roll_cap:.2f} (sensitivity={sensitivity})"
                 )
-        if len(roll_positions) >= 2 and all(float(p) >= 1.0 - _EPS for p in roll_positions):
+        if (
+            len(valid_positions) >= 2
+            and len(valid_positions) == len(roll_positions)
+            and all(p >= 1.0 - _EPS for p in valid_positions)
+        ):
             errors.append(f"{name}: every variable roll is maxed; all-max multi-roll items are unrealistic")
 
     return errors
@@ -606,6 +633,15 @@ def count_rare_explicit_attr_points(item_mod_lines: Sequence[str]) -> tuple[int,
                 s_pts += val
                 d_pts += val
                 i_pts += val
+            elif " and " in kind:
+                parts = [p.strip() for p in kind.split(" and ")]
+                for p in parts:
+                    if p == "strength":
+                        s_pts += val
+                    elif p == "dexterity":
+                        d_pts += val
+                    elif p == "intelligence":
+                        i_pts += val
     return (s_pts, d_pts, i_pts, s_pts + d_pts + i_pts)
 
 

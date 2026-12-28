@@ -151,7 +151,18 @@ def load_lineage_supports(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
     json_fp = poe2db_dir / _LINEAGE_JSON_NAME
     if json_fp.is_file():
         payload = json.loads(json_fp.read_text(encoding="utf-8"))
-        entries = payload if isinstance(payload, list) else payload.get("entries", payload.get("supports", []))
+        if isinstance(payload, Mapping):
+            raw_entries = payload.get("lineage_supports")
+            if isinstance(raw_entries, Mapping):
+                entries = list(raw_entries.values())
+            elif isinstance(raw_entries, list):
+                entries = raw_entries
+            else:
+                entries = payload.get("entries", payload.get("supports", []))
+        elif isinstance(payload, list):
+            entries = payload
+        else:
+            entries = []
         for entry in entries:
             if not isinstance(entry, Mapping):
                 continue

@@ -150,6 +150,23 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Alchemist's Boon": "煉金師恩惠",
     "Blood of the Arena": "競技場之血",
     "Heart of Ice": "冰雪之心",
+    # Unique-granted skills (v13bug-20)
+    "Herald of the Royal Queen": "女皇之捷",
+    "Batwing Brume": "蝠翼迷霧",
+    "Flamewalker": "焰行者",
+    "Arctic Tomb": "極凍之墓",
+    "Mountain's Wake": "群山之醒",
+    "Valako's Charge": "瓦拉庫的衝鋒",
+    "Self Sacrifice": "自我犧牲",
+    "Perfect Draw": "完美抽擊",
+    "Infernal Step": "煉獄步伐",
+    "Power Leylines": "能量地脈",
+    "The Stars Answer": "群星回應",
+    "Feasting Blade": "饗宴之刃",
+    "Purity of Fire": "火焰淨化",
+    "Sand Blink": "沙塵閃現",
+    "Cast on Block": "格擋時施放",
+    "Blessing of Lunaris": "月神祝福",
 }
 
 _ZH_SUPPORTS: Mapping[str, str] = {
@@ -713,9 +730,22 @@ def _baseline_inventory_text(slot_name: str, locale: ExportLocale) -> str:
     return "<green>{Baseline Charm:} Charm (upgrade from drops to a Freeze/Bleed-clearing Charm)"
 
 
-_MOD_TMPL_RANGE_RE = re.compile(r"\(\s*-?\d+(?:\.\d+)?\s*[—–-]\s*-?\d+(?:\.\d+)?\s*\)")
-_MOD_TMPL_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+_MOD_TMPL_TOKEN_RE = re.compile(r"\(\s*-?\d+(?:\.\d+)?\s*[—–-]\s*-?\d+(?:\.\d+)?\s*\)|-?\d+(?:\.\d+)?")
 _MOD_TMPL_PLACEHOLDER_RE = re.compile(r"\{(\d+)\}")
+
+_HIDDEN_DATAMINE_MARKERS: tuple[str, ...] = (
+    "(hidden)",
+    "replace damage hit effect index",
+    "local weapon implicit hidden",
+    "local jewel effect base radius",
+    "local level requirement override",
+)
+
+
+def _is_hidden_datamine_line(line: str) -> bool:
+    """Return True for raw internal/hidden datamine lines that should never be exported."""
+    low = line.strip().lower()
+    return any(marker in low for marker in _HIDDEN_DATAMINE_MARKERS)
 
 
 @functools.lru_cache(maxsize=1)
@@ -751,19 +781,20 @@ def _loc_via_mod_templates(line: str) -> str | None:
     s = re.sub(r"\s+", " ", line).strip()
     if not s:
         return None
-    nums = _MOD_TMPL_NUM_RE.findall(s)
-    en_key = _MOD_TMPL_RANGE_RE.sub("#", s)
-    en_key = _MOD_TMPL_NUM_RE.sub("#", en_key)
+    nums = _MOD_TMPL_TOKEN_RE.findall(s)
+    en_key = _MOD_TMPL_TOKEN_RE.sub("#", s)
     en_key = re.sub(r"#\s+%", "#%", en_key)
     en_key = re.sub(r"\s+", " ", en_key).strip().lower()
 
+    has_negative = any(tok.startswith("-") for tok in nums)
     candidates = [en_key]
     if "+#" in en_key:
         candidates.append(en_key.replace("+#", "#"))
-    if en_key.startswith("#"):
-        candidates.append("+" + en_key)
-    elif " #" in en_key:
-        candidates.append(en_key.replace(" #", " +#"))
+    if not has_negative:
+        if en_key.startswith("#"):
+            candidates.append("+" + en_key)
+        elif " #" in en_key:
+            candidates.append(en_key.replace(" #", " +#"))
     for base_c in list(candidates):
         if " use" in base_c:
             if " uses" in base_c:
@@ -790,6 +821,12 @@ def _loc_via_mod_templates(line: str) -> str | None:
         return None
     if indices and (min(indices) != 0 or max(indices) >= len(nums)):
         return None
+    if has_negative:
+        tmpl = re.sub(
+            r"\+\{(\d+)\}",
+            lambda m: f"{{{m.group(1)}}}" if nums[int(m.group(1))].startswith("-") else m.group(0),
+            tmpl,
+        )
     try:
         return tmpl.format(*nums)
     except (IndexError, ValueError):
@@ -858,26 +895,88 @@ def _loc_base(base_name: str, locale: ExportLocale) -> str:
 
 
 def _compute_equip_item_rarity(st: Any, sim_res: Any) -> float:
-    """Return total Equipment Item Rarity (%) from ``sim_res`` or fallback sum over equipped WS1 gear."""
+    """Return total Equipment Item Rarity (%) from ``sim_res`` or fallback min across weapon sets."""
     val = getattr(sim_res, "equip_item_rarity_pct", None)
     if val is not None:
         return float(val)
-    total = 0.0
     items = getattr(st, "items", None) or {}
-    for sl_key, it in items.items():
-        if sl_key in ("Weapon2", "Offhand2", "Weapon3", "Offhand3"):
-            continue
-        glob = getattr(it, "computed_global", None) or {}
-        total += float(glob.get("item_rarity", 0.0) or 0.0)
-    return total
+    if not items:
+        return 0.0
+
+    weapon_sets: list[int] = [1, 2]
+    if "Weapon3" in items or "Offhand3" in items:
+        weapon_sets.append(3)
+
+    ws_totals: list[float] = []
+    for ws in weapon_sets:
+        active: dict[str, Any] = {}
+        for sl_key, it in items.items():
+            if sl_key in ("Weapon1", "Offhand1", "Weapon2", "Offhand2", "Weapon3", "Offhand3"):
+                if sl_key in (f"Weapon{ws}", f"Offhand{ws}"):
+                    active[sl_key] = it
+            else:
+                active[sl_key] = it
+
+        total = 0.0
+        ing_pct = 0.0
+        item_names: set[str] = set()
+        for it in active.values():
+            nm = str(getattr(it, "name", "") or "")
+            if nm:
+                item_names.add(nm)
+            glob = {k: v for k, v in (getattr(it, "computed_global", None) or {}).items() if not str(k).startswith("_")}
+            item_iir = float(glob.get("item_rarity", 0.0) or 0.0)
+            total += item_iir
+            if nm == "Morior Invictus" and item_iir == 0.0:
+                per_sock = float(glob.get("item_rarity_per_socket", 0.0) or 0.0)
+                if per_sock > 0.0:
+                    total += per_sock * len(getattr(it, "augments", ()) or ())
+            ing_pct += float(glob.get("ingenuity_ring_eff_pct", 0.0) or 0.0)
+
+        r1 = active.get("Ring1")
+        r2 = active.get("Ring2")
+        if r1 is not None and r2 is not None:
+            r1_glob = {
+                k: v for k, v in (getattr(r1, "computed_global", None) or {}).items() if not str(k).startswith("_")
+            }
+            r2_glob = {
+                k: v for k, v in (getattr(r2, "computed_global", None) or {}).items() if not str(k).startswith("_")
+            }
+            r1_iir = float(r1_glob.get("item_rarity", 0.0) or 0.0)
+            r2_iir = float(r2_glob.get("item_rarity", 0.0) or 0.0)
+            r1_name = str(getattr(r1, "name", "") or "")
+            r2_name = str(getattr(r2, "name", "") or "")
+            if r1_name == "Kalandra's Touch" and r2_name != "Kalandra's Touch" and r1_iir == 0.0:
+                total += r2_iir
+            elif r2_name == "Kalandra's Touch" and r1_name != "Kalandra's Touch" and r2_iir == 0.0:
+                total += r1_iir
+
+        if ing_pct > 0.0:
+            scale_delta = ing_pct / 100.0
+            for ring_it in (r1, r2):
+                if ring_it is None:
+                    continue
+                r_glob = {
+                    k: v
+                    for k, v in (getattr(ring_it, "computed_global", None) or {}).items()
+                    if not str(k).startswith("_")
+                }
+                total += float(r_glob.get("item_rarity", 0.0) or 0.0) * scale_delta
+
+        if "Fists of Stone" in item_names:
+            total = min(20.0, total)
+        ws_totals.append(total)
+
+    return min(ws_totals) if ws_totals else 0.0
 
 
 def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
+    s = line.strip()
+    if _is_hidden_datamine_line(s):
+        return ""
     if locale != "zh_TW":
         return line
-
-    s = line.strip()
     m_gs_lv = re.match(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$", s)
     if m_gs_lv:
         return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"
@@ -1488,7 +1587,10 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     lines: list[str] = [f"Rarity: {item.rarity.upper()}", item.name, item.base_name]
     if item.quality > 0:
         lines.append(f"Quality: {int(item.quality)}")
-    sock_count = max(len(item.augments), int(getattr(item, "socket_count", 0) or 0))
+    sock_count = max(
+        len(item.augments),
+        int(item.computed_global.get("socket_count", 0) or 0) or int(getattr(item, "socket_count", 0) or 0),
+    )
     if sock_count > 0:
         lines.append("Sockets: " + " ".join(["S"] * sock_count))
     lines.append(f"Item Level: {int(item.ilvl)}")
@@ -1507,6 +1609,8 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     trailing: list[str] = []
     for ln in item.all_explicit_lines():
         clean = ln.strip()
+        if not clean or _is_hidden_datamine_line(clean):
+            continue
         if clean in ("Corrupted", "Sanctified"):
             if clean not in trailing:
                 trailing.append(clean)
@@ -1519,7 +1623,10 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     for aug_name in item.augments:
         aug_def = im._resolve_augment(aug_name)
         if aug_def is not None:
-            lines.append(f"{{crafted}}{aug_def.text}")
+            for aug_line in aug_def.text.splitlines():
+                aug_clean = aug_line.strip()
+                if aug_clean:
+                    lines.append(f"{{crafted}}{aug_clean}")
 
     if getattr(item, "corrupted", False) and "Corrupted" not in trailing:
         trailing.append("Corrupted")
@@ -1827,8 +1934,8 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
     else:
         bdef = cat.all_base_items().get(it.base_name)
         raw_imps = list(bdef.implicit_lines) if (bdef is not None and bdef.implicit_lines) else []
-    imp_lines = [_loc_mod_line(ln, locale) for ln in raw_imps]
-    lines_exp = [_loc_mod_line(ln, locale) for ln in it.all_explicit_lines()]
+    imp_lines = [loc for ln in raw_imps if (loc := _loc_mod_line(ln, locale))]
+    lines_exp = [loc for ln in it.all_explicit_lines() if (loc := _loc_mod_line(ln, locale))]
     aug_str = (
         (("、".join(_loc_rune(a, locale) for a in it.augments)) if locale == "zh_TW" else (", ".join(it.augments)))
         if it.augments
