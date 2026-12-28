@@ -443,8 +443,9 @@ def test_jewel_engine_nan_guard_implicit_range_bfs_and_cache_path() -> None:
     # validate_disconnected_allocations restricts BFS to illegal_disc - overlap - unknown_disc
     fn_jw = je.FromNothingJewel(keystone_name="Oasis", socket_nid=sid)
     unlocked = geom.from_nothing_allocatable("Oasis")
-    legal_node = next(iter(unlocked))
-    adj_outside = next(nb for nb in geom.adj[legal_node] if nb not in unlocked)
+    legal_node, adj_outside = next(
+        (u, nb) for u in sorted(unlocked) for nb in sorted(geom.adj[u]) if nb not in unlocked
+    )
     rep = geom.validate_disconnected_allocations(
         base_tree_nodes={sid, adj_outside},
         disconnected_nodes={legal_node, adj_outside},

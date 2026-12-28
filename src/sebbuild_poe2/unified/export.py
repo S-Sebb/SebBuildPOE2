@@ -14,8 +14,10 @@ Guarantees ZERO prose/tooltip drift:
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +32,7 @@ from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import paths as _paths
 from sebbuild_poe2.core import stage_export as se
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.unified import catalog as cat
@@ -84,6 +87,8 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Ancestral Cry": "先祖戰吼",
     "Shock and Awe": "雷霆震懾",
     "Parry": "招架",
+    "Raise Shield": "舉盾",
+    "Spear Throw": "長矛投擲",
     "Sword Slash": "劍刃斬",
     "Worldcutter": "滅世天切",
     "Cyclone": "旋風斬",
@@ -144,6 +149,7 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Overwhelming Presence": "壓倒性的存在",
     "Alchemist's Boon": "煉金師恩惠",
     "Blood of the Arena": "競技場之血",
+    "Heart of Ice": "冰雪之心",
 }
 
 _ZH_SUPPORTS: Mapping[str, str] = {
@@ -707,20 +713,132 @@ def _baseline_inventory_text(slot_name: str, locale: ExportLocale) -> str:
     return "<green>{Baseline Charm:} Charm (upgrade from drops to a Freeze/Bleed-clearing Charm)"
 
 
+_MOD_TMPL_RANGE_RE = re.compile(r"\(\s*-?\d+(?:\.\d+)?\s*[—–-]\s*-?\d+(?:\.\d+)?\s*\)")
+_MOD_TMPL_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+_MOD_TMPL_PLACEHOLDER_RE = re.compile(r"\{(\d+)\}")
+
+
+@functools.lru_cache(maxsize=1)
+def _load_zh_tw_dictionary() -> dict[str, dict[str, str]]:
+    """Load auto-generated PoE2 1.0 ``zh_TW`` dictionary from ``data/poe2db_1.0/zh_tw_dictionary_1.0.json``."""
+    sections = ("uniques", "lineage_supports", "bases", "augments", "notables", "mod_templates")
+    empty: dict[str, dict[str, str]] = {k: {} for k in sections}
+    dict_path = _paths.POE2DB_DIR / "zh_tw_dictionary_1.0.json"
+    if not dict_path.is_file():
+        return empty
+    try:
+        raw = json.loads(dict_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        _LOG.warning("Failed to load %s: %s", dict_path, exc)
+        return empty
+    if not isinstance(raw, Mapping):
+        return empty
+    out: dict[str, dict[str, str]] = {}
+    for sec in sections:
+        data = raw.get(sec)
+        if isinstance(data, Mapping):
+            out[sec] = {str(k): str(v) for k, v in data.items() if k and v}
+        else:
+            out[sec] = {}
+    return out
+
+
+def _loc_via_mod_templates(line: str) -> str | None:
+    """Translate a stat line via canonical ``mod_templates`` in ``zh_tw_dictionary_1.0.json``."""
+    templates = _load_zh_tw_dictionary().get("mod_templates")
+    if not templates:
+        return None
+    s = re.sub(r"\s+", " ", line).strip()
+    if not s:
+        return None
+    nums = _MOD_TMPL_NUM_RE.findall(s)
+    en_key = _MOD_TMPL_RANGE_RE.sub("#", s)
+    en_key = _MOD_TMPL_NUM_RE.sub("#", en_key)
+    en_key = re.sub(r"#\s+%", "#%", en_key)
+    en_key = re.sub(r"\s+", " ", en_key).strip().lower()
+
+    candidates = [en_key]
+    if "+#" in en_key:
+        candidates.append(en_key.replace("+#", "#"))
+    if en_key.startswith("#"):
+        candidates.append("+" + en_key)
+    elif " #" in en_key:
+        candidates.append(en_key.replace(" #", " +#"))
+    for base_c in list(candidates):
+        if " use" in base_c:
+            if " uses" in base_c:
+                candidates.append(base_c.replace(" uses", " use"))
+            else:
+                candidates.append(base_c.replace(" use", " uses"))
+        if " second" in base_c:
+            if " seconds" in base_c:
+                candidates.append(base_c.replace(" seconds", " second"))
+            else:
+                candidates.append(base_c.replace(" second", " seconds"))
+
+    tmpl: str | None = None
+    for cand in candidates:
+        found = templates.get(cand)
+        if found is not None:
+            tmpl = found
+            break
+    if tmpl is None:
+        return None
+
+    indices = [int(i) for i in _MOD_TMPL_PLACEHOLDER_RE.findall(tmpl)]
+    if len(set(indices)) != len(nums):
+        return None
+    if indices and (min(indices) != 0 or max(indices) >= len(nums)):
+        return None
+    try:
+        return tmpl.format(*nums)
+    except (IndexError, ValueError):
+        return None
+
+
 def _loc_skill(name: str, locale: ExportLocale) -> str:
     return _ZH_SKILLS.get(name, name) if locale == "zh_TW" else name
 
 
 def _loc_support(name: str, locale: ExportLocale) -> str:
-    return _ZH_SUPPORTS.get(name, name) if locale == "zh_TW" else name
+    if locale != "zh_TW":
+        return name
+    if name in _ZH_SUPPORTS:
+        return _ZH_SUPPORTS[name]
+    return _load_zh_tw_dictionary()["lineage_supports"].get(name, name)
 
 
 def _loc_rune(name: str, locale: ExportLocale) -> str:
-    return _ZH_RUNES.get(name, name) if locale == "zh_TW" else name
+    if locale != "zh_TW":
+        return name
+    if name in _ZH_RUNES:
+        return _ZH_RUNES[name]
+    zh_augs = _load_zh_tw_dictionary()["augments"]
+    if name in zh_augs:
+        return zh_augs[name]
+    base_name = re.sub(r"\s*\([^)]+\)\s*$", "", name).strip()
+    if base_name != name:
+        if base_name in _ZH_RUNES:
+            return _ZH_RUNES[base_name]
+        if base_name in zh_augs:
+            return zh_augs[base_name]
+    return name
 
 
 def _loc_unique(name: str, locale: ExportLocale) -> str:
-    return _ZH_UNIQUES.get(name, name) if locale == "zh_TW" else name
+    if locale != "zh_TW":
+        return name
+    if name in _ZH_UNIQUES:
+        return _ZH_UNIQUES[name]
+    return _load_zh_tw_dictionary()["uniques"].get(name, name)
+
+
+def _loc_anoint(name: str, locale: ExportLocale) -> str:
+    if locale != "zh_TW":
+        return name
+    if name in _ZH_ANOINTS:
+        return _ZH_ANOINTS[name]
+    return _load_zh_tw_dictionary()["notables"].get(name, name)
 
 
 def _loc_build_title(display_name: str, locale: ExportLocale) -> str:
@@ -732,15 +850,32 @@ def _loc_base(base_name: str, locale: ExportLocale) -> str:
         return base_name
     if base_name in _ZH_BASES:
         return _ZH_BASES[base_name]
+    zh_bases = _load_zh_tw_dictionary()["bases"]
+    if base_name in zh_bases:
+        return zh_bases[base_name]
     _LOG.warning("Missing verified zh_TW base translation for %r; returning English base name", base_name)
     return base_name
+
+
+def _compute_equip_item_rarity(st: Any, sim_res: Any) -> float:
+    """Return total Equipment Item Rarity (%) from ``sim_res`` or fallback sum over equipped WS1 gear."""
+    val = getattr(sim_res, "equip_item_rarity_pct", None)
+    if val is not None:
+        return float(val)
+    total = 0.0
+    items = getattr(st, "items", None) or {}
+    for sl_key, it in items.items():
+        if sl_key in ("Weapon2", "Offhand2", "Weapon3", "Offhand3"):
+            continue
+        glob = getattr(it, "computed_global", None) or {}
+        total += float(glob.get("item_rarity", 0.0) or 0.0)
+    return total
 
 
 def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
     if locale != "zh_TW":
         return line
-    import re
 
     s = line.strip()
     m_gs_lv = re.match(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$", s)
@@ -749,7 +884,27 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     m_gs = re.match(r"^Grants Skill:\s*(.+)$", s)
     if m_gs:
         return f"賦予技能：{_loc_skill(m_gs.group(1).strip(), locale)}"
+    if m_dual_res := re.match(r"^\+([0-9.]+)% to (Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances$", s):
+        return f"+{m_dual_res.group(1)}% {_ZH_ELE[m_dual_res.group(2)]}與{_ZH_ELE[m_dual_res.group(3)]}抗性"
+    if m_dual_attr := re.match(
+        r"^\+([0-9.]+) to (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence)$", s
+    ):
+        return f"+{m_dual_attr.group(1)} {_ZH_ATTR[m_dual_attr.group(2)]}與{_ZH_ATTR[m_dual_attr.group(3)]}"
+    if m_extra := re.match(
+        r"^Gain ([0-9.]+)% of (Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$", s
+    ):
+        src_prefix = f"{_ZH_ELE[m_extra.group(2).strip()]}" if m_extra.group(2) else ""
+        return f"獲得 {m_extra.group(1)}% {src_prefix}傷害的額外{_ZH_ELE[m_extra.group(3)]}傷害"
     pats = (
+        (
+            r"^([0-9.]+)% increased Rarity of Items found per Socket(?:ed Rune or Soul Core| filled)$",
+            r"每鑲嵌一顆符文或靈魂核心，物品稀有度提高 \1%",
+        ),
+        (r"^([0-9.]+)% reduced Rarity of Items found$", r"物品稀有度降低 \1%"),
+        (r"^You have no Spirit$", r"你沒有精魂"),
+        (r"^([0-9.]+)% of [Mm]aximum Life Converted to Energy Shield$", r"\1% 最大生命轉換為能量護盾"),
+        (r"^Lose ([0-9.]+)% of maximum Life per second$", r"每秒失去 \1% 最大生命"),
+        (r"^([+-]?[0-9.]+)% to all Maximum Elemental Resistances$", r"全部最大元素抗性 \1%"),
         (r"^\+([0-9.]+) to maximum Life$", r"+\1 最大生命"),
         (r"^\+([0-9.]+) to maximum Mana$", r"+\1 最大魔力"),
         (r"^\+([0-9.]+) to maximum Energy Shield$", r"+\1 最大能量護盾"),
@@ -803,7 +958,19 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
             r"^([0-9.]+)% increased Armour, Evasion and Energy Shield from Equipped Shield$",
             r"增加 \1% 來自裝備盾牌的護甲、閃避與能量護盾",
         ),
-        (r"^([0-9.]+)% increased Global Defences$", r"全域防禦提高 \1%"),
+        (r"^([0-9.]+)% increased Global (?:Defences|Armour, Evasion and Energy Shield)$", r"全域防禦提高 \1%"),
+        (r"^([0-9.]+)% reduced Global (?:Defences|Armour, Evasion and Energy Shield)$", r"全域防禦降低 \1%"),
+        (r"^([0-9.]+)% increased Cast Speed$", r"施法速度提高 \1%"),
+        (r"^([0-9.]+)% reduced Cast Speed$", r"施法速度降低 \1%"),
+        (r"^([0-9.]+)% increased Chance to Block$", r"格擋機率提高 \1%"),
+        (r"^\+?([0-9.]+)% to Quality of all Skills$", r"所有技能品質 +\1%"),
+        (r"^Your Maximum Resistances are ([0-9.]+)%$", r"你的最大抗性為 \1%"),
+        (r"^([0-9.]+)% more maximum Physical Attack Damage$", r"最大物理攻擊傷害提高 \1%（更多）"),
+        (r"^([0-9.]+)% less minimum Physical Attack Damage$", r"最小物理攻擊傷害降低 \1%（較少）"),
+        (r"^Life Flasks gain ([0-9.]+) charges? per Second$", r"生命藥劑每秒獲得 \1 充能"),
+        (r"^Mana Flasks gain ([0-9.]+) charges? per Second$", r"魔力藥劑每秒獲得 \1 充能"),
+        (r"^([0-9.]+)% increased Flask Life Recovery rate$", r"藥劑生命回復率提高 \1%"),
+        (r"^([0-9.]+)% increased Flask Mana Recovery rate$", r"藥劑魔力回復率提高 \1%"),
         (r"^([0-9.]+)% of Damage Recouped as Life$", r"承受傷害的 \1% 轉化為生命回復"),
         (r"^([0-9.]+)% of Damage Recouped as Mana$", r"承受傷害的 \1% 轉化為魔力回復"),
         (r"^Gain ([0-9.]+) Life per Enemy Killed$", r"擊殺敵人時獲得 \1 點生命"),
@@ -814,6 +981,7 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^Adds ([0-9.]+) to ([0-9.]+) Lightning [Dd]amage to Attacks$", r"攻擊附加 \1 至 \2 閃電傷害"),
         (r"^([0-9.]+)% increased maximum Energy Shield$", r"最大能量護盾提高 \1%"),
         (r"^([0-9.]+)% increased maximum Life$", r"最大生命提高 \1%"),
+        (r"^([0-9.]+)% reduced maximum Life$", r"最大生命降低 \1%"),
         (r"^Adds ([0-9.]+) to ([0-9.]+) Physical Damage$", r"附加 \1 至 \2 物理傷害"),
         (r"^Adds ([0-9.]+) to ([0-9.]+) Fire Damage$", r"附加 \1 至 \2 火焰傷害"),
         (r"^Adds ([0-9.]+) to ([0-9.]+) Cold Damage$", r"附加 \1 至 \2 冰冷傷害"),
@@ -863,11 +1031,23 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         (r"^Instant Recovery$", r"立即回復"),
         (r"^Gains ([0-9.]+) Charges per Second$", r"每秒獲得 \1 次充能"),
         (r"^Used when you become Frozen$", r"當你被冰凍時使用"),
+        (r"^Used when you become Stunned$", r"當你被暈眩時使用"),
         (r"^Used when you start Bleeding$", r"當你開始流血時使用"),
         (r"^Used when you take Fire damage from a Hit$", r"當你被火焰傷害擊中時使用"),
         (r"^Used when you take Cold damage from a Hit$", r"當你被冰冷傷害擊中時使用"),
         (r"^Used when you take Lightning damage from a Hit$", r"當你被閃電傷害擊中時使用"),
         (r"^Used when you take Chaos damage from a Hit$", r"當你被混沌傷害擊中時使用"),
+        (r"^Parried Debuff lasts(?: for)? an? additional \+?([0-9.]+) seconds?$", r"招架減益效果持續時間延長 \1 秒"),
+        (r"^([0-9.]+)% increased Parried Debuff Magnitude$", r"招架減益效果強度提高 \1%"),
+        (r"^([0-9.]+)% increased Flask Charges gained$", r"藥劑充能獲取提高 \1%"),
+        (r"^([0-9.]+)% of Skill Mana Costs Converted to Life Costs$", r"\1% 技能魔力消耗轉換為生命消耗"),
+        (
+            r"^([0-9.]+)% Life Recovery from Flasks also applies to Runic Ward$",
+            r"藥劑的 \1% 生命恢復同時套用至符文保護",
+        ),
+        (r"^([0-9.]+)% increased Runic Ward Regeneration Rate$", r"符文保護回復率提高 \1%"),
+        (r"^\+([0-9.]+) to maximum Runic Ward$", r"+\1 最大符文保護"),
+        (r"^Grenade Skills have \+?([0-9.]+) Cooldown Uses?$", r"擲彈技能有 +\1 次冷卻使用次數"),
         (
             r"^Skills used while Readied have ([0-9.]+)% increased Area of Effect$",
             r"蓄勢待發時使用的技能效果範圍提高 \1%",
@@ -911,6 +1091,8 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
         m = re.match(pat, s)
         if m:
             return re.sub(pat, repl, s)
+    if (via_tmpl := _loc_via_mod_templates(s)) is not None:
+        return via_tmpl
     return s
 
 
@@ -1065,7 +1247,7 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         return f"範圍內{kind}天賦效果提高 {m.group(1)}%"
     if m := re.match(r"^Allocates (.+)$", s):
         nm = m.group(1).strip()
-        return f"配置 {_ZH_ANOINTS.get(nm, nm)}"
+        return f"配置 {_loc_anoint(nm, locale)}"
     if m := re.match(r"^Gain ([0-9.]+) Rage on Melee Hit$", s):
         return f"近戰擊中獲得 {m.group(1)} 點盛怒"
     if m := re.match(r"^Gain ([0-9.]+)% of Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$", s):
@@ -1306,8 +1488,9 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     lines: list[str] = [f"Rarity: {item.rarity.upper()}", item.name, item.base_name]
     if item.quality > 0:
         lines.append(f"Quality: {int(item.quality)}")
-    if item.augments:
-        lines.append("Sockets: " + " ".join(["S"] * len(item.augments)))
+    sock_count = max(len(item.augments), int(getattr(item, "socket_count", 0) or 0))
+    if sock_count > 0:
+        lines.append("Sockets: " + " ".join(["S"] * sock_count))
     lines.append(f"Item Level: {int(item.ilvl)}")
 
     if item.implicit_lines_override is not None:
@@ -1334,10 +1517,12 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
         lines.append(clean)
 
     for aug_name in item.augments:
-        aug_def = im.AUGMENTS.get(aug_name)
+        aug_def = im._resolve_augment(aug_name)
         if aug_def is not None:
             lines.append(f"{{crafted}}{aug_def.text}")
 
+    if getattr(item, "corrupted", False) and "Corrupted" not in trailing:
+        trailing.append("Corrupted")
     lines.extend(trailing)
     return "\n".join(lines)
 
@@ -1462,12 +1647,14 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
         return f"{e.name} ({', '.join(ps_sups)})" if ps_sups else e.name
 
     lines: list[str] = []
+    equip_iir = _compute_equip_item_rarity(st, res)
+    show_iir = (float(getattr(st.stage, "min_item_rarity", 0.0) or 0.0) > 0.0) or (equip_iir >= 1.0)
     if locale == "zh_TW":
         sep = "、"
         # Line 1: Anoint + Uniques (only if actually present!)
         head_bits: list[str] = []
         if anoint_nm:
-            head_bits.append(f"<rgb(255, 220, 110)>{{塗油：}}{_ZH_ANOINTS.get(anoint_nm, anoint_nm)}")
+            head_bits.append(f"<rgb(255, 220, 110)>{{塗油：}}{_loc_anoint(anoint_nm, locale)}")
         if uniques:
             u_str = sep.join(_loc_unique(u.name, locale) for u in uniques)
             head_bits.append(f"<orange>{{核心傳奇：}}{u_str}")
@@ -1541,9 +1728,10 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if rs + rd + ri > 0:
                 parts_zh = [lbl for val, lbl in ((rs, f"力 +{rs}"), (rd, f"敏 +{rd}"), (ri, f"智 +{ri}")) if val > 0]
                 attr_note_zh = f"｜裝備屬性詞綴需求：{'／'.join(parts_zh)}"
+        iir_zh = f"／稀有度 {equip_iir:.0f}%" if show_iir else ""
         lines.append(
             f"<rgb(200, 220, 255)>{{屬性與抗性：}}力 {ws1.strength}／敏 {ws1.dexterity}／智 {ws1.intelligence}｜"
-            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{res_note_zh}{attr_note_zh}"
+            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{iir_zh}{res_note_zh}{attr_note_zh}"
         )
     else:
         sep = ", "
@@ -1611,9 +1799,10 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             if rs + rd + ri > 0:
                 parts_en = [lbl for val, lbl in ((rs, f"+{rs} STR"), (rd, f"+{rd} DEX"), (ri, f"+{ri} INT")) if val > 0]
                 attr_note_en = f" | Gear suffix attrs: {' / '.join(parts_en)}"
+        iir_en = f" | IIR {equip_iir:.0f}%" if show_iir else ""
         lines.append(
             f"<rgb(200, 220, 255)>{{Stats & Res:}} {ws1.strength} STR / {ws1.dexterity} DEX / {ws1.intelligence} INT | "
-            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{res_note_en}{attr_note_en}"
+            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{iir_en}{res_note_en}{attr_note_en}"
         )
 
     return "\n".join(lines[:8])
@@ -1650,12 +1839,12 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
         hdr = f"<orange>{{傳奇：}}{disp}" if it.rarity == "Unique" else f"<green>{{基底：}}{disp}（物品等級 {it.ilvl}）"
         parts = [hdr, *imp_lines, *lines_exp]
         if it.anoint_name:
-            an_zh = _ZH_ANOINTS.get(
+            an_zh = _loc_anoint(
                 it.anoint_name,
-                _loc_mastery(it.anoint_node, locale)
-                if (it.anoint_node and it.anoint_node in _ZH_MASTERIES)
-                else it.anoint_name,
+                locale,
             )
+            if an_zh == it.anoint_name and it.anoint_node and it.anoint_node in _ZH_MASTERIES:
+                an_zh = _loc_mastery(it.anoint_node, locale)
             parts.append(f"塗油：{an_zh}")
         if aug_str:
             parts.append(f"符文：{aug_str}")
@@ -2022,6 +2211,9 @@ def build_unified_pob2_xml(
             extra_bits.append(f"WS3 Gear: {', '.join(ws3_items)}")
         if st.ws3_nodes:
             extra_bits.append(f"WS3 Passives: {','.join(st.ws3_nodes)}")
+        equip_iir = _compute_equip_item_rarity(st, s)
+        if float(getattr(st.stage, "min_item_rarity", 0.0) or 0.0) > 0.0 or equip_iir >= 1.0:
+            extra_bits.append(f"IIR {equip_iir:.0f}%")
         suffix = f" | {' | '.join(extra_bits)}" if extra_bits else ""
         note_lines.append(
             f"- {sr.stage_name} (Lv{st.stage.char_lv}): Boss {s.boss.dps:,.0f} DPS | Clear {s.clear.dps:,.0f} DPS | "

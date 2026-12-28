@@ -1,0 +1,2178 @@
+[
+  {
+    "Name": "of the Mongoose",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(5—8) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Lynx",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(9—12) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Fox",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(13—16) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Falcon",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(17—20) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Panther",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(21—24) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Leopard",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(25—27) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Jaguar",
+    "Level": "66",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(28—30) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Phantom",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "Dexterity"
+    ],
+    "DropChance": "1",
+    "str": "+(31—33) to Dexterity",
+    "fossil_no": [
+      "attribute"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "amulet",
+      "gloves",
+      "quiver",
+      "dex_armour",
+      "dex_int_armour",
+      "str_dex_armour",
+      "str_dex_int_armour",
+      "sword",
+      "spear",
+      "claw",
+      "warstaff",
+      "dagger",
+      "bow",
+      "crossbow",
+      "trap",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glinting",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—2) to 3 Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Burnished",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (2—3) to (4—6) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Polished",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (2—4) to (5—8) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Honed",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (4—6) to (8—11) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Gleaming",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (5—7) to (9—13) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Annealed",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (6—10) to (12—17) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Razor-sharp",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (7—11) to (14—20) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Tempered",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (10—15) to (18—26) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Flaring",
+    "Level": "75",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "PhysicalDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (12—19) to (22—32) Physical Damage to Attacks",
+    "fossil_no": [
+      "physical_damage",
+      "damage",
+      "physical",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Heated",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—2) to 3 Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Smouldering",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (3—5) to (6—9) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Smoking",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (6—8) to (10—13) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Burning",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (9—11) to (14—17) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Flaming",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (12—13) to (18—20) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Scorching",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (11—16) to (21—26) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Incinerating",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (13—19) to (27—32) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Blasting",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "FireDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (20—24) to (33—36) Fire damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frosted",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (2—3) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Chilled",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (3—4) to (5—8) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Icy",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (5—6) to (9—11) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frigid",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (7—8) to (12—14) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Freezing",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (9—10) to (15—17) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Frozen",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (11—13) to (18—21) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Glaciated",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (14—15) to (22—24) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Polar",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ColdDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (16—20) to (25—31) Cold damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "cold",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Humming",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (4—6) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Buzzing",
+    "Level": "8",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (10—15) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Snapping",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (16—22) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Crackling",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (23—27) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Sparking",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds 1 to (28—32) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Arcing",
+    "Level": "54",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—2) to (33—40) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Shocking",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—2) to (41—47) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Discharging",
+    "Level": "65",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "LightningDamage"
+    ],
+    "DropChance": "1",
+    "str": "Adds (1—3) to (48—59) Lightning damage to Attacks",
+    "fossil_no": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "lightning",
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of the Archer",
+    "Level": "5",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "GlobalIncreaseProjectileSkillGemLevel"
+    ],
+    "DropChance": "1",
+    "str": "+1 to Level of all Projectile Skills",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "amulet",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Success",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (4—6) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Victory",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (7—9) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Triumph",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (10—18) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Conquest",
+    "Level": "33",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (19—28) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Vanquishing",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (29—40) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Valour",
+    "Level": "55",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "LifeGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (41—53) Life per enemy killed",
+    "fossil_no": [
+      "resource",
+      "life"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Absorption",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (2—3) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Osmosis",
+    "Level": "12",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (4—5) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Infusion",
+    "Level": "23",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (6—9) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Enveloping",
+    "Level": "34",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (10—14) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Consumption",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (15—20) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Siphoning",
+    "Level": "56",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ManaGainedFromEnemyDeath"
+    ],
+    "DropChance": "1",
+    "str": "Gain (21—27) Mana per enemy killed",
+    "fossil_no": [
+      "resource",
+      "mana"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "weapon",
+      "wand",
+      "staff",
+      "ring",
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Skill",
+    "Level": "1",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "IncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(5—7)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ease",
+    "Level": "22",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "IncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(8—10)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Mastery",
+    "Level": "37",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "IncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(11—13)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Renown",
+    "Level": "60",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "IncreasedAttackSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(14—16)% increased Attack Speed",
+    "fossil_no": [
+      "attack",
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Precise",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(11—32) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Reliable",
+    "Level": "11",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(33—60) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Focused",
+    "Level": "18",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(61—84) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Deliberate",
+    "Level": "26",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(85—123) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Consistent",
+    "Level": "36",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(124—167) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Steady",
+    "Level": "48",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(168—236) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Hunter's",
+    "Level": "58",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(237—346) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Ranger's",
+    "Level": "67",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(347—450) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "ring",
+      "amulet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Amazon's",
+    "Level": "76",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "IncreasedAccuracy"
+    ],
+    "DropChance": "1",
+    "str": "+(451—550) to Accuracy Rating",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "gloves",
+      "helmet",
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Menace",
+    "Level": "5",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(10—14)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Havoc",
+    "Level": "20",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(15—19)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Disaster",
+    "Level": "30",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(20—24)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Calamity",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(25—29)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ruin",
+    "Level": "58",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(30—34)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Unmaking",
+    "Level": "72",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeChance"
+    ],
+    "DropChance": "1",
+    "str": "(35—38)% increased Critical Hit Chance for Attacks",
+    "fossil_no": [
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ire",
+    "Level": "8",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(10—14)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Anger",
+    "Level": "21",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(15—19)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Rage",
+    "Level": "31",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(20—24)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Fury",
+    "Level": "45",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(25—29)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Ferocity",
+    "Level": "59",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(30—34)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Destruction",
+    "Level": "74",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AttackCriticalStrikeMultiplier"
+    ],
+    "DropChance": "1",
+    "str": "(35—39)% increased Critical Damage Bonus for Attack Damage",
+    "fossil_no": [
+      "damage",
+      "attack",
+      "critical"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Piercing",
+    "Level": "11",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChanceToPierce"
+    ],
+    "DropChance": "1",
+    "str": "+(12—14)% Surpassing chance to Pierce a target",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Drilling",
+    "Level": "26",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChanceToPierce"
+    ],
+    "DropChance": "1",
+    "str": "+(15—17)% Surpassing chance to Pierce a target",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Puncturing",
+    "Level": "44",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChanceToPierce"
+    ],
+    "DropChance": "1",
+    "str": "+(18—20)% Surpassing chance to Pierce a target",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Skewering",
+    "Level": "61",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChanceToPierce"
+    ],
+    "DropChance": "1",
+    "str": "+(21—23)% Surpassing chance to Pierce a target",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Penetrating",
+    "Level": "77",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "ChanceToPierce"
+    ],
+    "DropChance": "1",
+    "str": "+(24—26)% Surpassing chance to Pierce a target",
+    "fossil_no": [],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Surplus",
+    "Level": "46",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AdditionalArrowChanceCanExceed100%"
+    ],
+    "DropChance": "1",
+    "str": "Bow Attacks have +(25—40)% Surpassing chance to fire an additional Projectile",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "of Splintering",
+    "Level": "80",
+    "ModGenerationTypeID": "2",
+    "ModFamilyList": [
+      "AdditionalArrowChanceCanExceed100%"
+    ],
+    "DropChance": "1",
+    "str": "Bow Attacks have +(41—60)% Surpassing chance to fire an additional Projectile",
+    "fossil_no": [
+      "attack"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Darting",
+    "Level": "14",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ProjectileSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(10—17)% increased Projectile Speed",
+    "fossil_no": [
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Brisk",
+    "Level": "27",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ProjectileSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(18—25)% increased Projectile Speed",
+    "fossil_no": [
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Quick",
+    "Level": "41",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ProjectileSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(26—30)% increased Projectile Speed",
+    "fossil_no": [
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Rapid",
+    "Level": "55",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ProjectileSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(31—35)% increased Projectile Speed",
+    "fossil_no": [
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Nimble",
+    "Level": "82",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "ProjectileSpeed"
+    ],
+    "DropChance": "1",
+    "str": "(36—40)% increased Projectile Speed",
+    "fossil_no": [
+      "speed"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Acute",
+    "Level": "1",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(11—20)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Trenchant",
+    "Level": "16",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(21—25)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Perforating",
+    "Level": "33",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(26—30)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Incisive",
+    "Level": "46",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(31—35)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Lacerating",
+    "Level": "60",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(36—40)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  },
+  {
+    "Name": "Impaling",
+    "Level": "81",
+    "ModGenerationTypeID": "1",
+    "ModFamilyList": [
+      "DamageWithBowSkills"
+    ],
+    "DropChance": "1",
+    "str": "(41—45)% increased Damage with Bow Skills",
+    "fossil_no": [
+      "damage"
+    ],
+    "adds_no": [],
+    "spawn_no": [
+      "quiver",
+      "default"
+    ]
+  }
+]

@@ -8,6 +8,7 @@ Master at Arms, and future builds never duplicate gem tables or legality gates.
 from __future__ import annotations
 
 import functools
+import json
 import math
 import re
 import unicodedata
@@ -2743,6 +2744,537 @@ _GGPK_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
 )
 
 
+# Active PoE2 1.0+ Lineage Support Gems explicitly marked unobtainable in 1.0.0 version history.
+UNOBTAINABLE_LINEAGE_1_0: frozenset[str] = _V.UNOBTAINABLE_LINEAGE_1_0
+
+_LINEAGE_JSON_NAME: str = "lineage_supports_1.0.json"
+
+# Verified PoE2 1.0+ Lineage Support metadata fallback
+# `(name_en, slug_id, req_level, cost_multiplier_pct, spirit_cost_flat, tags, (str, dex, int), gem_family)`.
+# Used to populate all 90 active Lineage supports (including the 32 absent from individual PoE2DB `.txt` dumps
+# and missing req_level/cost_multiplier/tags fields) even when `lineage_supports_1.0.json` is not present.
+# When `data/poe2db_1.0/lineage_supports_1.0.json` exists, its entries override these defaults per normalized name.
+_LINEAGE_FALLBACK_META: tuple[
+    tuple[str, str, int, int, int, tuple[str, ...], tuple[int, int, int], tuple[str, ...]],
+    ...,
+] = (
+    ("Ahn's Citadel", "AhnsCitadel", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ("Fortress",)),
+    ("Ailith's Chimes", "AilithsChimes", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("AilithLineage",)),
+    ("Amanamu's Tithe", "AmanamusTithe", 65, 100, 0, ("Support", "Lineage"), (5, 0, 0), ("AmanamusTithe",)),
+    ("Arakaali's Lust", "ArakaalisLust", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("ArakaaliLineage",)),
+    (
+        "Arbiter's Ignition",
+        "ArbitersIgnition",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Fire"),
+        (0, 0, 5),
+        ("ArbiterLineage",),
+    ),
+    (
+        "Arbiter's Reach",
+        "ArbitersReach",
+        65,
+        100,
+        30,
+        ("Support", "Lineage", "Buff", "Persistent", "Duration"),
+        (0, 0, 0),
+        ("ArbitersReach",),
+    ),
+    (
+        "Arjun's Medal",
+        "ArjunsMedal",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Ammunition", "Projectile"),
+        (0, 5, 0),
+        ("AmmoConservation",),
+    ),
+    (
+        "Atalui's Bloodletting",
+        "AtaluisBloodletting",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Physical"),
+        (5, 0, 0),
+        ("Lifetap",),
+    ),
+    (
+        "Atziri's Allure",
+        "AtzirisAllure",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Curse"),
+        (0, 0, 5),
+        ("AtziriAllureLineage",),
+    ),
+    (
+        "Atziri's Communion",
+        "AtzirisCommunion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Persistent"),
+        (0, 0, 5),
+        ("AtziriCommunionLineage",),
+    ),
+    ("Atziri's Impatience", "AtzirisImpatience", 65, 100, 0, ("Support", "Lineage"), (0, 5, 0), ("CooldownRecovery",)),
+    (
+        "Bhatair's Vengeance",
+        "BhatairsVengeance",
+        65,
+        110,
+        0,
+        ("Support", "Lineage", "Attack", "Warcry", "Cold", "Duration"),
+        (0, 0, 5),
+        ("IceBite",),
+    ),
+    (
+        "Breachlord's Amalgam",
+        "BreachlordsAmalgam",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Lightning", "Cold"),
+        (0, 0, 0),
+        ("GrantsCooldown",),
+    ),
+    (
+        "Breachlord's Rift",
+        "BreachlordsRift",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Lightning", "Cold"),
+        (0, 0, 0),
+        ("ArmourBreak",),
+    ),
+    ("Brutus' Brain", "BrutusBrain", 65, 100, 0, ("Support", "Lineage", "Minion"), (5, 0, 0), ("MeatShield",)),
+    (
+        "Catha's Brilliance",
+        "CathasBrilliance",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Minion", "AoE", "Fire"),
+        (0, 0, 0),
+        ("InfernalLegion",),
+    ),
+    (
+        "Cirel's Cultivation",
+        "CirelsCultivation",
+        65,
+        115,
+        0,
+        ("Support", "Lineage", "Totem"),
+        (5, 0, 0),
+        ("TotemicControl",),
+    ),
+    (
+        "Daresso's Passion",
+        "DaressosPassion",
+        65,
+        100,
+        0,
+        ("Support", "Banner", "Lineage"),
+        (5, 0, 0),
+        ("DaressoLineage",),
+    ),
+    (
+        "Darktongue's Reproach",
+        "DarktonguesReproach",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Physical"),
+        (0, 0, 5),
+        ("DarktonguesReproach",),
+    ),
+    ("Dialla's Desire", "DiallasDesire", 65, 90, 0, ("Support", "Lineage"), (0, 0, 5), ("DiallasDesire",)),
+    (
+        "Doedre's Undoing",
+        "DoedresUndoing",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Chaos", "Curse"),
+        (0, 0, 5),
+        ("CursedGround",),
+    ),
+    (
+        "Dominus' Grasp",
+        "DominusGrasp",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Chaining"),
+        (0, 5, 0),
+        ("Mercy",),
+    ),
+    (
+        "Einhar's Beastrite",
+        "EinharsBeastrite",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Melee", "Strike"),
+        (5, 0, 0),
+        ("Behead",),
+    ),
+    (
+        "Eonyr's Thunder",
+        "EonyrsThunder",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Lightning"),
+        (0, 5, 0),
+        (),
+    ),
+    ("Esh's Prowess", "EshsProwess", 65, 100, 0, ("Support", "Lineage", "Lightning"), (0, 0, 0), ()),
+    ("Esh's Radiance", "EshsRadiance", 65, 120, 0, ("Support", "Lineage", "Lightning", "Chaos"), (0, 0, 5), ()),
+    (
+        "Garukhan's Resolve",
+        "GarukhansResolve",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Conditional"),
+        (0, 5, 0),
+        (),
+    ),
+    (
+        "Greatwolf's Bane",
+        "GreatwolfsBane",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Attack", "Trigger", "AoE", "Physical"),
+        (5, 0, 0),
+        (),
+    ),
+    ("Guatelitzi's Ablation", "GuatelitzisAblation", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    (
+        "Hayoxi's Fulmination",
+        "HayoxisFulmination",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Physical", "Lightning", "Cold", "Fire", "Chaos", "Curse"),
+        (0, 0, 5),
+        (),
+    ),
+    ("Helbrym's Hide", "HelbrymsHide", 65, 130, 0, ("Support", "Lineage", "Shapeshift", "Buff"), (5, 0, 0), ()),
+    ("Her Declaration", "HerDeclaration", 65, 100, 30, ("Support", "Lineage", "Buff", "Persistent"), (0, 0, 0), ()),
+    ("Hyrri's Draw", "HyrrisDraw", 65, 100, 0, ("Support", "Lineage", "Projectile"), (0, 5, 0), ()),
+    (
+        "Innocence's Ambition",
+        "InnocencesAmbition",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Projectile", "Fire"),
+        (5, 0, 0),
+        (),
+    ),
+    ("Ixchel's Torment", "IxchelsTorment", 65, 120, 0, ("Support", "Lineage", "Trigger"), (0, 0, 5), ()),
+    ("Kalisa's Crescendo", "KalisasCrescendo", 65, 100, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    ("Kaom's Madness", "KaomsMadness", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (5, 0, 0), ()),
+    ("Khatal's Rejuvenation", "KhatalsRejuvenation", 65, 120, 0, ("Support", "Lineage", "Remnant"), (0, 0, 5), ()),
+    ("Kulemak's Dominion", "KulemaksDominion", 25, 130, 0, ("Support", "Lineage"), (0, 0, 5), ()),
+    ("Kurgal's Leash", "KurgalsLeash", 25, 120, 0, ("Support", "Lineage", "Minion", "Chaos"), (0, 0, 5), ()),
+    (
+        "Lundara's Gale",
+        "LundarasGale",
+        65,
+        140,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "Projectile", "AoE", "Physical", "Duration", "Wind", "Storm"),
+        (0, 0, 5),
+        (),
+    ),
+    ("Medved's Felling", "MedvedsFelling", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (0, 0, 0), ()),
+    ("Meginord's Pride", "MeginordsPride", 65, 100, 0, ("Support", "Lineage", "Attack", "Melee"), (5, 0, 0), ()),
+    ("Morgana's Tempest", "MorganasTempest", 65, 100, 0, ("Support", "Lineage", "Storm"), (0, 0, 5), ()),
+    (
+        "Mórrigan's Insight",
+        "MorrigansInsight",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Trigger", "Cold", "Duration", "Payoff"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Ngamahu's Fire", "NgamahusFire", 65, 100, 0, ("Support", "Lineage", "Spell", "Fire"), (0, 0, 0), ()),
+    ("Oisín's Oath", "OisinsOath", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Olroth's Conviction", "OlrothsConviction", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Olroth's Hubris", "OlrothsHubris", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    (
+        "Paquate's Pact",
+        "PaquatesPact",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Warcry", "Trigger", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Prototype Seventeen", "PrototypeSeventeen", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Rakiata's Flow", "RakiatasFlow", 65, 120, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Ratha's Assault", "RathasAssault", 65, 110, 0, ("Support", "Lineage", "Ammunition", "Projectile"), (0, 0, 0), ()),
+    ("Rigwald's Ferocity", "RigwaldsFerocity", 65, 100, 0, ("Support", "Lineage", "Attack"), (0, 0, 0), ()),
+    ("Romira's Requital", "RomirasRequital", 65, 100, 0, ("Support", "Lineage", "Minion"), (0, 0, 0), ()),
+    ("Seraph's Heart", "SeraphsHeart", 65, 100, 45, ("Support", "Lineage", "Buff", "Persistent"), (0, 0, 0), ()),
+    (
+        "Sevira's Devotion",
+        "SevirasDevotion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Trigger", "AoE", "Physical", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Sevira's Malice", "SevirasMalice", 65, 100, 0, ("Support", "Lineage", "Payoff"), (0, 0, 0), ()),
+    ("Silas' Hunger", "SilasHunger", 65, 120, 0, ("Support", "Lineage", "Attack", "Melee", "Strike"), (0, 0, 0), ()),
+    ("Sin's Lament", "SinsLament", 65, 100, 0, ("Support", "Lineage", "Projectile", "Cold"), (0, 0, 0), ()),
+    ("Sione's Temper", "SionesTemper", 65, 100, 0, ("Support", "Lineage", "Spell", "Projectile"), (0, 0, 0), ()),
+    (
+        "Solerai's Spite",
+        "SoleraisSpite",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Fire", "Duration"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Styrn's Ferocity", "StyrnsFerocity", 65, 100, 0, ("Support", "Lineage", "Physical"), (0, 0, 0), ()),
+    ("Styrn's Mountain", "StyrnsMountain", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    ("Tacati's Ire", "TacatisIre", 65, 100, 0, ("Support", "Lineage", "Chaos"), (0, 0, 0), ()),
+    (
+        "Tangmazu's Thurible",
+        "TangmazusThurible",
+        65,
+        100,
+        30,
+        ("Support", "Lineage", "Minion", "Persistent"),
+        (0, 0, 0),
+        (),
+    ),
+    ("Tasalio's Rhythm", "TasaliosRhythm", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ()),
+    (
+        "Tawhoa's Tending",
+        "TawhoasTending",
+        65,
+        110,
+        0,
+        ("Support", "Lineage", "Totem", "Trigger", "AoE", "Physical"),
+        (0, 0, 0),
+        (),
+    ),
+    (
+        "Tecrod's Revenge",
+        "TecrodsRevenge",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Minion", "Persistent", "Duration"),
+        (0, 0, 0),
+        ("LastGasp",),
+    ),
+    (
+        "Trickster's Shard",
+        "TrickstersShard",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Trigger", "AoE", "Duration"),
+        (0, 0, 0),
+        ("SpellEcho",),
+    ),
+    (
+        "Tul's Avalanche",
+        "TulsAvalanche",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "AoE"),
+        (0, 0, 0),
+        ("Seal", "SpellEcho"),
+    ),
+    (
+        "Tul's Stillness",
+        "TulsStillness",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Cold", "Chaos"),
+        (0, 0, 0),
+        ("BreachLineage",),
+    ),
+    ("Uhtred's Augury", "UhtredsAugury", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Constellation", "UhtredsConstellation", 65, 150, 0, ("Support", "Lineage"), (0, 0, 0), ("SecondWind",)),
+    ("Uhtred's Exodus", "UhtredsExodus", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Omen", "UhtredsOmen", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("UhtredLineage",)),
+    ("Uhtred's Rite", "UhtredsRite", 65, 100, 0, ("Support", "Lineage", "Duration"), (0, 0, 0), ("UhtredChalice",)),
+    (
+        "Uruk's Smelting",
+        "UruksSmelting",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Physical"),
+        (0, 0, 0),
+        ("ArmourDemolisher",),
+    ),
+    (
+        "Uul-Netol's Embrace",
+        "UulNetolsEmbrace",
+        65,
+        120,
+        0,
+        ("Support", "Lineage", "Physical", "Chaos"),
+        (0, 0, 0),
+        ("BreachLineage",),
+    ),
+    ("Varashta's Blessing", "VarashtasBlessing", 65, 120, 0, ("Support", "Lineage"), (0, 0, 0), ("VarashtasBlessing",)),
+    (
+        "Vilenta's Propulsion",
+        "VilentasPropulsion",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Spell", "Projectile"),
+        (0, 0, 0),
+        ("ProjectileSpeed",),
+    ),
+    ("Viridi's Lead", "ViridisLead", 65, 100, 0, ("Support", "Lineage"), (0, 0, 0), ("ViridisLead",)),
+    (
+        "Vorana's Siege",
+        "VoranasSiege",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "AoE"),
+        (0, 0, 0),
+        ("ConcentratedEffect", "IncreasedAreaOfEffect"),
+    ),
+    (
+        "Vruun's Aftermath",
+        "VruunsAftermath",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Warcry"),
+        (0, 0, 0),
+        ("VruunsAftermath",),
+    ),
+    (
+        "Vruun's Inevitability",
+        "VruunsInevitability",
+        65,
+        100,
+        0,
+        ("Support", "Lineage", "Attack", "Melee", "Conditional"),
+        (0, 0, 0),
+        ("IncreasedAreaOfEffect",),
+    ),
+    (
+        "Xibaqua's Rending",
+        "XibaquasRending",
+        65,
+        115,
+        0,
+        ("Support", "Lineage", "Trigger", "AoE", "Fire"),
+        (0, 0, 0),
+        ("XibaquasRending",),
+    ),
+    ("Xoph's Pyre", "XophsPyre", 65, 120, 0, ("Support", "Lineage", "Fire", "Chaos"), (0, 0, 0), ("BreachLineage",)),
+    (
+        "Zarokh's Refrain",
+        "ZarokhsRefrain",
+        65,
+        130,
+        0,
+        ("Support", "Lineage", "Spell", "AoE"),
+        (0, 0, 0),
+        ("SpellEcho",),
+    ),
+    ("Zarokh's Revolt", "ZarokhsRevolt", 65, 200, 0, ("Support", "Lineage", "Spell"), (0, 0, 0), ("Seal",)),
+    ("Zerphi's Infamy", "ZerphisInfamy", 65, 100, 0, ("Support", "Lineage", "Warcry"), (0, 0, 0), ("Zerphi",)),
+)
+
+
+def _load_lineage_records(poe2db_dir: Path) -> list[dict[str, object]]:
+    """Return normalized PoE2 1.0+ Lineage records, overlaying ``lineage_supports_1.0.json`` when present."""
+    by_norm: dict[str, dict[str, object]] = {}
+    for name_en, slug_id, req_lv, cm_pct, spirit_flat, tags, attr_req, gem_family in _LINEAGE_FALLBACK_META:
+        by_norm[_norm_key(name_en)] = {
+            "name_en": name_en,
+            "slug_id": slug_id,
+            "req_level": req_lv,
+            "cost_multiplier_pct": cm_pct,
+            "spirit_cost_flat": spirit_flat,
+            "tags": tags,
+            "attr_req": attr_req,
+            "gem_family": gem_family,
+            "source_file": "lineage_fallback_1.0",
+        }
+    json_fp = poe2db_dir / _LINEAGE_JSON_NAME
+    if json_fp.is_file():
+        payload = json.loads(json_fp.read_text(encoding="utf-8"))
+        entries = payload if isinstance(payload, list) else payload.get("entries", payload.get("supports", []))
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            raw_name = str(entry.get("name_en") or entry.get("name") or "").strip()
+            if not raw_name:
+                continue
+            nk = _norm_key(raw_name)
+            cr = entry.get("compatibility_rules") if isinstance(entry.get("compatibility_rules"), Mapping) else {}
+            attr_map = cr.get("attr_req") if isinstance(cr.get("attr_req"), Mapping) else {}
+            raw_tags = list(entry.get("tags") or ())
+            if "Support" not in raw_tags:
+                raw_tags.insert(0, "Support")
+            if "Lineage" not in raw_tags:
+                raw_tags.insert(1, "Lineage")
+            raw_cm = entry.get("cost_mult")
+            if raw_cm is not None:
+                cm_pct = round(float(raw_cm) * 100)
+            elif entry.get("cost_multiplier_pct") is not None:
+                cm_pct = int(entry["cost_multiplier_pct"])
+            else:
+                cm_pct = 100
+            raw_rlv = entry.get("req_lv") or entry.get("req_level")
+            slug_id = re.sub(r"[^A-Za-z0-9]", "", str(entry.get("slug") or raw_name))
+            raw_fam = cr.get("gem_family") or ()
+            prev_rec = by_norm.get(nk, {})
+            by_norm[nk] = {
+                "name_en": raw_name,
+                "slug_id": slug_id or str(prev_rec.get("slug_id") or ""),
+                "req_level": int(raw_rlv) if raw_rlv else int(prev_rec.get("req_level") or 65),
+                "cost_multiplier_pct": cm_pct,
+                "spirit_cost_flat": int(entry.get("spirit_cost_flat") or 0),
+                "tags": tuple(raw_tags),
+                "attr_req": (
+                    int(attr_map.get("str") or 0),
+                    int(attr_map.get("dex") or 0),
+                    int(attr_map.get("int") or 0),
+                )
+                if attr_map
+                else tuple(prev_rec.get("attr_req") or (0, 0, 0)),
+                "gem_family": tuple(str(x) for x in raw_fam) if raw_fam else tuple(prev_rec.get("gem_family") or ()),
+                "source_file": _LINEAGE_JSON_NAME,
+            }
+    return list(by_norm.values())
+
+
 @functools.lru_cache(maxsize=4)
 def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     lineage_set = _V.load_lineage_supports(poe2db_dir) | _GGPK_LINEAGE_SUPPORTS
@@ -2804,6 +3336,60 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                     categories=prev.categories or extra.categories,
                     tags=prev.tags or extra.tags,
                 )
+    norm_to_key: dict[str, str] = {_norm_key(k): k for k in out}
+    for rec in _load_lineage_records(poe2db_dir):
+        rec_name = str(rec["name_en"])
+        nk = _norm_key(rec_name)
+        existing_key = norm_to_key.get(nk)
+        rec_tags = tuple(str(t) for t in rec["tags"])  # type: ignore[union-attr]
+        rec_rlv = int(rec["req_level"])  # type: ignore[arg-type]
+        rec_cm = int(rec["cost_multiplier_pct"])  # type: ignore[arg-type]
+        rec_spirit = int(rec["spirit_cost_flat"])  # type: ignore[arg-type]
+        rec_s, rec_d, rec_i = rec["attr_req"]  # type: ignore[misc]
+        rec_fam = tuple(str(f) for f in rec["gem_family"])  # type: ignore[union-attr]
+        if existing_key is None:
+            meta_id = f"Metadata/Items/Gems/SupportGem{rec['slug_id']}"
+            out[rec_name] = GemMeta(
+                name=rec_name,
+                metadata_id=meta_id,
+                all_metadata_ids=(meta_id,),
+                is_support=True,
+                gem_class="Support Gems",
+                source_file=str(rec["source_file"]),
+                tier=None,
+                min_level=1,
+                req_level=rec_rlv,
+                reservation_spirit=rec_spirit,
+                cost_multiplier_pct=rec_cm,
+                categories=rec_fam,
+                tags=rec_tags,
+                is_lineage=True,
+                support_req_str=int(rec_s),
+                support_req_dex=int(rec_d),
+                support_req_int=int(rec_i),
+            )
+            norm_to_key[nk] = rec_name
+        else:
+            prev = out[existing_key]
+            missing_reqs = (
+                prev.support_req_str == 0
+                and prev.support_req_dex == 0
+                and prev.support_req_int == 0
+                and (int(rec_s) > 0 or int(rec_d) > 0 or int(rec_i) > 0)
+            )
+            eff_tags = prev.tags if (prev.tags and "Lineage" in prev.tags) else rec_tags
+            out[existing_key] = replace(
+                prev,
+                req_level=prev.req_level if prev.req_level is not None else rec_rlv,
+                cost_multiplier_pct=prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else rec_cm,
+                reservation_spirit=prev.reservation_spirit if prev.reservation_spirit > 0 else rec_spirit,
+                categories=prev.categories or rec_fam,
+                tags=eff_tags,
+                is_lineage=True,
+                support_req_str=prev.support_req_str if not missing_reqs else int(rec_s),
+                support_req_dex=prev.support_req_dex if not missing_reqs else int(rec_d),
+                support_req_int=prev.support_req_int if not missing_reqs else int(rec_i),
+            )
     for sup_name, (req_st, exc_st, add_st) in _GGPK_SUPPORT_SKILL_TYPE_RULES.items():
         cur = out.get(sup_name)
         if cur is not None and cur.is_support:

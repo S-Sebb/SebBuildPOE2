@@ -18,8 +18,9 @@ import functools
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -1243,6 +1244,138 @@ class SupportEffect:
     sundered_armour: bool = False
     self_curse_on_use: bool = False
     limit_mult: float = 1.0
+    # PoE2 1.0+ Lineage Support Gem optional fields (appended to preserve positional compatibility).
+    min_tier: str = "early"
+    limit_global: bool = False
+    req_lv: int = 1
+    gem_lv_bonus: int = 0
+    quality_bonus: int = 0
+    reservation_mult: float = 1.0
+    spirit_cost_flat: int = 0
+    cdr_inc: float = 0.0
+    more_dmg_vs_isolated: float = 1.0
+    more_armour_break: float = 1.0
+    lineage_mechanic: str = ""
+    gem_family: tuple[str, ...] = ()
+    extra_fields: Mapping[str, Any] = field(default_factory=dict)
+
+
+def _fold_diacritics(text: str) -> str:
+    """Fold Unicode diacritics to plain ASCII (e.g. ``Mórrigan's`` -> ``Morrigan's``)."""
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+
+def _lineage_mechanic_slug(name: str) -> str:
+    """Return a clean snake_case mechanic identifier for a Lineage support name."""
+    folded = _fold_diacritics(name).lower().replace("'", "").replace("-", "_")
+    return re.sub(r"[^a-z0-9]+", "_", folded).strip("_")
+
+
+_EXCLUDED_LINEAGE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha's Brilliance"})
+
+
+def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
+    """Load all modeled obtainable PoE2 1.0+ Lineage supports from ``data/poe2db_1.0/lineage_supports_1.0.json``."""
+    path = _P.POE2DB_DIR / "lineage_supports_1.0.json"
+    if not path.exists():
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("lineage_supports", {})
+    if not isinstance(entries, Mapping):
+        return
+    for name, entry in entries.items():
+        if not isinstance(entry, Mapping):
+            continue
+        if name in _EXCLUDED_LINEAGE_SUPPORTS:
+            continue
+        if entry.get("obtainable_in_1_0") is not True:
+            continue
+        cls = entry.get("classification")
+        if cls not in ("generic_support_effect", "bespoke_sim_mechanic"):
+            continue
+        flds = entry.get("support_def_fields") if isinstance(entry.get("support_def_fields"), Mapping) else {}
+        compat = entry.get("compatibility_rules") if isinstance(entry.get("compatibility_rules"), Mapping) else {}
+        gf_raw = compat.get("gem_family") or ()
+        gem_fam = tuple(str(x) for x in gf_raw if x) if isinstance(gf_raw, (list, tuple)) else ()
+        req_lv = int(entry.get("req_lv", 65) or 65)
+        min_tier = str(entry.get("min_tier", "late") or "late")
+        cost_mult = float(flds.get("cost_mult", entry.get("cost_mult", 1.0)) or 1.0)
+        res_raw = flds.get("reservation_mult", entry.get("reservation_mult"))
+        res_mult = float(res_raw) if res_raw is not None else 1.0
+        sp_flat = int(flds.get("spirit_cost_flat", entry.get("spirit_cost_flat", 0)) or 0)
+        sp_add = float(flds.get("spirit_add", sp_flat) or 0.0)
+        gem_lv_bonus = int(flds.get("gem_lv_bonus", flds.get("extra_skill_level", 0)) or 0)
+        qual_bonus = int(flds.get("gem_quality_bonus", 0) or 0)
+        inc_cdr = float(flds.get("inc_cdr", 0.0) or 0.0)
+        more_iso = float(flds.get("isolated_hit_more_damage", 1.0) or 1.0)
+        more_ab = float(flds.get("more_armour_break", 1.0) or 1.0)
+        slug = _lineage_mechanic_slug(name)
+        merged_extra = dict(flds)
+        pse_raw = flds.get("persistent_spirit_effects")
+        pse_map = dict(pse_raw) if isinstance(pse_raw, Mapping) else {}
+
+        if name in raw:
+            existing = raw[name]
+            raw[name] = replace(
+                existing,
+                is_lineage=True,
+                min_tier=min_tier,
+                limit_global=True,
+                req_lv=req_lv,
+                cost_mult=cost_mult if existing.cost_mult == 1.0 else existing.cost_mult,
+                reservation_mult=res_mult,
+                spirit_cost_flat=sp_flat,
+                spirit_add=sp_add if existing.spirit_add == 0.0 else existing.spirit_add,
+                gem_lv_bonus=gem_lv_bonus or existing.gem_lv_bonus,
+                quality_bonus=qual_bonus or existing.quality_bonus,
+                inc_cdr=inc_cdr or existing.inc_cdr,
+                cdr_inc=inc_cdr or existing.cdr_inc,
+                more_dmg_vs_isolated=more_iso
+                if existing.more_dmg_vs_isolated == 1.0
+                else existing.more_dmg_vs_isolated,
+                more_armour_break=more_ab if existing.more_armour_break == 1.0 else existing.more_armour_break,
+                lineage_mechanic=existing.lineage_mechanic or slug,
+                gem_family=gem_fam or existing.gem_family,
+                extra_fields=merged_extra,
+            )
+        else:
+            raw[name] = SupportEffect(
+                name=name,
+                tier=None,
+                is_lineage=True,
+                cost_mult=cost_mult,
+                spirit_add=sp_add,
+                more_damage=float(flds.get("more_damage", 1.0) or 1.0),
+                inc_aoe=float(flds.get("inc_aoe", 0.0) or 0.0),
+                requires_glory=float(flds.get("requires_glory", 0.0) or 0.0),
+                meginord_more=float(flds.get("meginord_more", 1.0) or 1.0),
+                banner_glory_mult=float(flds.get("banner_glory_mult", 1.0) or 1.0),
+                biting_frost_consume_more=float(flds.get("biting_frost_consume_more", 1.0) or 1.0),
+                cannot_freeze=bool(flds.get("cannot_freeze", False)),
+                inc_cdr=inc_cdr,
+                combo_cost=int(flds.get("combo_cost", 0) or 0),
+                converts_mana_to_life_cost=bool(flds.get("converts_mana_to_life_cost", False)),
+                atalui_extra_phys_per_20_life=float(flds.get("atalui_extra_phys_per_20_life", 0.0) or 0.0),
+                atalui_max_extra_phys=float(flds.get("atalui_max_extra_phys", 0.0) or 0.0),
+                invert_ele_res_if_empowered=bool(flds.get("invert_ele_res_if_empowered", False)),
+                persistent_spirit_effects=pse_map,
+                glory_pct_monster_power=float(flds.get("glory_pct_monster_power", 0.0) or 0.0),
+                sundered_armour=bool(flds.get("sundered_armour", False)),
+                min_tier=min_tier,
+                limit_global=True,
+                req_lv=req_lv,
+                gem_lv_bonus=gem_lv_bonus,
+                quality_bonus=qual_bonus,
+                reservation_mult=res_mult,
+                spirit_cost_flat=sp_flat,
+                cdr_inc=inc_cdr,
+                more_dmg_vs_isolated=more_iso,
+                more_armour_break=more_ab,
+                lineage_mechanic=slug,
+                gem_family=gem_fam,
+                extra_fields=merged_extra,
+            )
 
 
 def _gem_tier_from_meta(name: str, fallback: int | None) -> int | None:
@@ -1585,6 +1718,8 @@ def _support_catalog() -> dict[str, SupportEffect]:
             spirit_add=float(eff["spirit"]),
             persistent_spirit_effects=dict(eff),
         )
+    # Dynamically load ALL modeled obtainable PoE2 1.0+ Lineage supports (enriching existing entries).
+    _load_lineage_support_entries(raw)
     return raw
 
 
@@ -1596,6 +1731,10 @@ def get_support_effect(name: str) -> SupportEffect:
     low = name.strip().lower()
     for k, v in cat.items():
         if k.lower() == low:
+            return v
+    folded = _fold_diacritics(low)
+    for k, v in cat.items():
+        if _fold_diacritics(k.lower()) == folded:
             return v
     raise ValueError(f"Unknown or unmodeled support gem: {name!r}")
 
@@ -2535,6 +2674,56 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
     )
     for bdef in flask_charm_bases:
         merged[bdef.base_name] = bdef
+
+    # Merge all 1,800 PoE2 1.0+ bases from `data/poe2db_1.0/bases_1.0.json` without overriding explicit
+    # local `extra_bases` / Ring / Flask overrides (never mutating `im.BASES`).
+    bases_json = _P.POE2DB_DIR / "bases_1.0.json"
+    if bases_json.exists():
+        raw_bases = json.loads(bases_json.read_text(encoding="utf-8"))
+        bmap = raw_bases.get("bases", raw_bases) if isinstance(raw_bases, Mapping) else {}
+        for bname, rec in bmap.items():
+            if not isinstance(rec, Mapping) or bname in merged:
+                continue
+            raw_imps = rec.get("implicit_lines") or ()
+            if any("{variant:" in str(ln) or "Modifier allowed" in str(ln) for ln in raw_imps):
+                continue
+            imp_lines_out: list[str] = []
+            imp_eff: dict[str, float] = {}
+            for raw_ln in raw_imps:
+                if not raw_ln or _is_raw_ggpk_hidden_implicit(str(raw_ln)):
+                    continue
+                mid_ln = _RANGE_PAREN_RE.sub(
+                    lambda m: _fmt_num((float(m.group(1)) + float(m.group(2))) / 2.0),
+                    str(raw_ln).strip(),
+                )
+                imp_lines_out.append(mid_ln)
+                loc_tmp: dict[str, float] = {}
+                glob_tmp: dict[str, float] = {}
+                try:
+                    im.parse_mod_line(mid_ln, False, False, loc_tmp, glob_tmp)
+                    for ek, ev in glob_tmp.items():
+                        imp_eff[ek] = imp_eff.get(ek, 0.0) + float(ev)
+                except ValueError:
+                    for ek, ev in _implicit_effects_from_line(mid_ln).items():
+                        imp_eff[ek] = imp_eff.get(ek, 0.0) + float(ev)
+            merged[str(bname)] = im.BaseItemDef(
+                base_name=str(rec.get("name") or bname),
+                item_class=str(rec.get("item_class") or ""),
+                req_lv=int(rec.get("req_lv", 0) or 0),
+                req_str=int(rec.get("req_str", 0) or 0),
+                req_dex=int(rec.get("req_dex", 0) or 0),
+                req_int=int(rec.get("req_int", 0) or 0),
+                base_armour=float(rec.get("base_armour", 0.0) or 0.0),
+                base_evasion=float(rec.get("base_evasion", 0.0) or 0.0),
+                base_es=float(rec.get("base_es", 0.0) or 0.0),
+                base_block=float(rec.get("base_block", 0.0) or 0.0),
+                phys_min=float(rec.get("phys_min", 0.0) or 0.0),
+                phys_max=float(rec.get("phys_max", 0.0) or 0.0),
+                base_crit=float(rec.get("base_crit", 0.0) or 0.0),
+                base_aps=float(rec.get("base_aps", 0.0) or 0.0),
+                implicit_lines=tuple(imp_lines_out),
+                implicit_effects=imp_eff,
+            )
 
     return merged
 

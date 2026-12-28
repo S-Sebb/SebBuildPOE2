@@ -23,6 +23,7 @@ Audits any ``UnifiedBuildResults`` (plus optional exported `.build` / PoB2 XML a
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -37,6 +38,7 @@ import jsonschema
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import mechanics as mech
+from sebbuild_poe2.core import paths as _paths
 from sebbuild_poe2.core import roll_policy as rp
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.core import skill_search as sks
@@ -658,6 +660,198 @@ def _audit_pillar_1_legality(
                 f"boss={fresh_sim.boss.self_drain_ok}, clear={fresh_sim.clear.self_drain_ok})",
             )
         )
+
+    # 1.8 Hard Equipment Item Rarity floor check (Late >= 30%, Chase >= 100%)
+    min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+    if min_iir > 0.0:
+        equip_iir = exp._compute_equip_item_rarity(st, fresh_sim)
+        if equip_iir + 1e-6 < min_iir:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "ITEM_RARITY_BELOW_FLOOR",
+                    f"{sname} Equipment Item Rarity {equip_iir:.1f}% < required floor {min_iir:.1f}%",
+                    details={"equip_item_rarity_pct": equip_iir, "min_item_rarity": min_iir},
+                )
+            )
+
+    # 1.9 Unique budget & roll/combo/socket policy check
+    _audit_unique_budget_and_variant_policy(st, stage, sname, findings)
+
+    # 1.10 Lineage support obtainability & Limit-1 check
+    _audit_lineage_supports(st, sname, findings)
+
+
+@functools.lru_cache(maxsize=1)
+def _load_unique_market_base_prices() -> dict[str, float]:
+    fp = _paths.POE2DB_DIR / "special_variant_market_2026-12-16.json"
+    if not fp.is_file():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    out: dict[str, float] = {}
+    base_u = raw.get("base_uniques", {}) if isinstance(raw, Mapping) else {}
+    if isinstance(base_u, Mapping):
+        for uname, info in base_u.items():
+            if isinstance(info, Mapping) and info.get("price_div") is not None:
+                try:
+                    out[str(uname)] = float(info["price_div"])
+                except (TypeError, ValueError):
+                    continue
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _load_lineage_support_meta() -> dict[str, dict[str, Any]]:
+    fp = _paths.POE2DB_DIR / "lineage_supports_1.0.json"
+    if not fp.is_file():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    entries = raw.get("lineage_supports", {}) if isinstance(raw, Mapping) else {}
+    if not isinstance(entries, Mapping):
+        return {}
+    return {str(k).strip().lower(): dict(v) for k, v in entries.items() if isinstance(v, Mapping)}
+
+
+def _estimate_unique_cost_fallback(st: sim.BuildState) -> tuple[float, dict[str, float]]:
+    prices = _load_unique_market_base_prices()
+    total = 0.0
+    by_slot: dict[str, float] = {}
+    for sl, it in st.items.items():
+        if it.rarity != "Unique":
+            continue
+        if sl in ("Weapon2", "Offhand2", "Weapon3", "Offhand3"):
+            continue
+        p = prices.get(it.name)
+        if p is not None:
+            total += p
+            by_slot[sl] = p
+    return total, by_slot
+
+
+def _audit_unique_budget_and_variant_policy(
+    st: sim.BuildState,
+    stage: Any,
+    sname: str,
+    findings: list[AuditFinding],
+) -> None:
+    prices = _load_unique_market_base_prices()
+    unique_items = [(sl, it) for sl, it in st.items.items() if it.rarity == "Unique"]
+    if not unique_items:
+        return
+
+    budget_cap = getattr(stage, "budget_cap_div", None)
+    if budget_cap is not None:
+        total_cost: float | None = None
+        cost_by_slot: dict[str, float] = {}
+        try:
+            from sebbuild_poe2.unified import uniques_engine as ue
+
+            est_fn = getattr(ue, "estimate_build_unique_cost_div", None)
+            if callable(est_fn):
+                res = est_fn(st.items, stage)
+                total_cost = float(res[0] if isinstance(res, tuple) else res)
+        except ImportError:
+            pass
+        if total_cost is None:
+            total_cost, cost_by_slot = _estimate_unique_cost_fallback(st)
+        if total_cost > float(budget_cap) + 1e-6:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "UNIQUE_BUDGET_EXCEEDED",
+                    f"{sname} equipped uniques cost {total_cost:.2f} div > stage budget_cap_div {float(budget_cap):.2f}",
+                    details={
+                        "total_unique_cost_div": total_cost,
+                        "budget_cap_div": float(budget_cap),
+                        "by_slot": cost_by_slot,
+                    },
+                )
+            )
+
+    for sl, it in unique_items:
+        eff_sockets = max(len(it.augments), int(getattr(it, "socket_count", 0) or 0))
+        notes_l = str(getattr(it, "notes", "") or "").lower()
+        is_cultivated = "cultivated" in notes_l
+        has_vaal_extra = bool(getattr(it, "corrupted", False)) and (
+            ("vaal" in notes_l and "socket" in notes_l)
+            or (it.name == "Morior Invictus" and eff_sockets >= 5)
+            or (it.name == "Atziri's Splendour" and eff_sockets >= 6)
+            or (it.name == "Darkness Enthroned" and eff_sockets >= 3)
+        )
+        p_div = prices.get(it.name)
+        errs = rp.validate_unique_variant_policy(
+            stage.tier,
+            name=it.name,
+            price_div=p_div,
+            has_vaal_extra_socket=has_vaal_extra,
+            is_cultivated=is_cultivated,
+        )
+        for msg in errs:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "UNIQUE_BUDGET_EXCEEDED",
+                    f"{sl}: {msg}",
+                    details={"slot": sl, "item_name": it.name, "price_div": p_div},
+                )
+            )
+
+
+def _audit_lineage_supports(
+    st: sim.BuildState,
+    sname: str,
+    findings: list[AuditFinding],
+) -> None:
+    lin_meta = _load_lineage_support_meta()
+    seen_lineage: dict[str, list[str]] = {}
+    for eq in st.skills:
+        if not eq.enabled:
+            continue
+        for sn in eq.supports:
+            sn_key = sn.strip().lower()
+            if sn_key in val.UNOBTAINABLE_LINEAGE_1_0:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "UNOBTAINABLE_LINEAGE",
+                        f"{eq.name} uses unobtainable PoE2 1.0 Lineage support {sn!r}",
+                        details={"skill": eq.name, "support": sn},
+                    )
+                )
+                continue
+            meta = lin_meta.get(sn_key)
+            if meta is not None:
+                limit_rule = str(meta.get("limit_rule") or "")
+                if "limit: 1" in limit_rule.lower() or "lineage" in limit_rule.lower():
+                    seen_lineage.setdefault(sn_key, []).append(eq.name)
+
+    for sn_key, skills_using in seen_lineage.items():
+        if len(skills_using) > 1:
+            disp_name = lin_meta.get(sn_key, {}).get("name_en", sn_key)
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "DUPLICATE_LIMIT1_LINEAGE",
+                    f"Limit-1 Lineage support {disp_name!r} equipped on multiple skills: {', '.join(skills_using)}",
+                    details={"support": disp_name, "skills": skills_using},
+                )
+            )
 
 
 # ===========================================================================

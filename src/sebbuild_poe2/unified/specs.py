@@ -59,6 +59,7 @@ class StageSpec:
     target_pob_ehp: float | None = None
     min_fun_criteria: int = 0
     require_full_runes: bool = False
+    min_item_rarity: float = 0.0
 
     @property
     def is_campaign(self) -> bool:
@@ -147,6 +148,7 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             target_pob_ehp=float(target_ehp_by_tier[tier]),
             min_fun_criteria=_fun_criteria(tier),
             require_full_runes=True,
+            min_item_rarity=(30.0 if tier == "late" else (100.0 if tier == "chase" else 0.0)),
         )
         for num, name, tier, apts, icap, lin, mlinks, bdiv, ele_cap, min_ehp in end_rows
     )

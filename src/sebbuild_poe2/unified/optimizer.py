@@ -3630,6 +3630,677 @@ def _rank_weapon_bases(
     return out
 
 
+# ===========================================================================
+# 3b. Free Universal Gear Synthesis, Uniques, Socketables & Item Rarity Solver
+# ===========================================================================
+
+_STAT_PROBE_DELTAS: tuple[tuple[str, float], ...] = (
+    ("inc_phys", 25.0),
+    ("inc_ele", 25.0),
+    ("inc_attack", 25.0),
+    ("crit_chance_inc", 30.0),
+    ("crit_multi", 25.0),
+    ("attack_speed", 10.0),
+    ("life", 100.0),
+    ("es", 100.0),
+    ("evasion", 250.0),
+    ("armour", 250.0),
+    ("mana_regen_pct", 30.0),
+    ("spirit", 30.0),
+    ("move_speed", 15.0),
+    ("str", 25.0),
+    ("dex", 25.0),
+    ("int", 25.0),
+)
+
+_JEWELLERY_SPECIAL_BASES: frozenset[str] = frozenset(
+    {"Gold Ring", "Prismatic Ring", "Unset Ring", "Gold Amulet", "Solar Amulet"}
+)
+
+_FREE_SEARCH_SLOTS: tuple[str, ...] = (
+    "Weapon1",
+    "Offhand1",
+    "BodyArmour1",
+    "Helm1",
+    "Gloves1",
+    "Boots1",
+    "Amulet1",
+    "Ring1",
+    "Ring2",
+    "Belt1",
+)
+
+_RARITY_SEARCH_SLOTS: tuple[str, ...] = (
+    "Ring1",
+    "Ring2",
+    "Amulet1",
+    "Helm1",
+    "Gloves1",
+    "Boots1",
+    "BodyArmour1",
+    "Belt1",
+)
+
+
+def _load_gear_synth() -> Any:
+    """Lazily import sibling ``unified.gear_synth`` without shadowing ``core.gear_search as gs``."""
+    try:
+        from sebbuild_poe2.unified import gear_synth as _univ_gs
+
+        return _univ_gs
+    except ImportError:
+        return None
+
+
+def _load_uniques_engine() -> Any:
+    """Lazily import sibling ``unified.uniques_engine``."""
+    try:
+        from sebbuild_poe2.unified import uniques_engine as _univ_ue
+
+        return _univ_ue
+    except ImportError:
+        return None
+
+
+def _equip_item_rarity_pct(res: sim.SimResult) -> float:
+    """Safely read total Equipment Item Rarity % from ``SimResult``."""
+    return float(getattr(res, "equip_item_rarity_pct", 0.0) or 0.0)
+
+
+def _is_lineage_support(sup_cat: Mapping[str, cat.SupportEffect], name: str) -> bool:
+    """True if ``name`` is a Lineage Support Gem in either ``catalog._support_catalog()`` or ``gem_meta``."""
+    se = sup_cat.get(name)
+    if se is not None and bool(getattr(se, "is_lineage", False)):
+        return True
+    try:
+        meta = gm.get_gem_meta(name)
+    except KeyError:
+        return False
+    return bool(meta is not None and getattr(meta, "is_lineage", False))
+
+
+def _legal_supports_for_skill(
+    skill_name: str,
+    stage: StageSpec,
+    *,
+    sup_cat: Mapping[str, cat.SupportEffect] | None = None,
+    other_skills_supports: Sequence[Sequence[str]] = (),
+    forbidden_supports: Sequence[str] = (),
+) -> list[str]:
+    """Return ALL legal modeled supports (including all compatible Lineage supports when allowed by ``stage``)."""
+    sc = sup_cat if sup_cat is not None else cat._support_catalog()
+    return sks.datamined_legal_supports(
+        skill_name,
+        char_lv=stage.char_lv,
+        max_support_tier=stage.max_support_tier,
+        allow_lineage=stage.allow_lineage,
+        candidate_pool=tuple(sc.keys()),
+        other_skills_supports=other_skills_supports,
+        forbidden_supports=forbidden_supports,
+    )
+
+
+def _rare_explicit_attr_pts(item: im.LiteralItem) -> int:
+    """Count explicit rare attribute suffix points matching ``roll_policy`` / ``audit.py``."""
+    if item.rarity != "Rare":
+        return 0
+    return int(rp.count_rare_explicit_attr_points(item.all_explicit_lines())[3])
+
+
+def _compute_gear_stat_weights_and_shadows(
+    state: sim.BuildState,
+    res: sim.SimResult,
+    stage: StageSpec,
+    *,
+    attr_safety_margin: int = 10,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Compute live marginal stat sensitivities and active constraint shadow prices for free gear search."""
+    base_obj = float(res.objective)
+    base_ehp = float(res.pob_ehp_est)
+    stat_weights: dict[str, float] = {}
+    for stat_key, delta in _STAT_PROBE_DELTAS:
+        try:
+            p_res = sim.evaluate_build_state(state, extra_tree_stats={stat_key: delta})
+        except (KeyError, ValueError, RuntimeError, TypeError):
+            continue
+        d_obj = (float(p_res.objective) - base_obj) / delta
+        if stat_key in ("life", "es", "evasion", "armour"):
+            d_ehp = max(0.0, float(p_res.pob_ehp_est) - base_ehp) / (max(1.0, base_ehp) * delta)
+            d_obj = max(d_obj, 0.25 * d_ehp)
+        stat_weights[stat_key] = max(0.0, d_obj)
+
+    constraint_shadows: dict[str, float] = {}
+    # Resistance deficits.
+    fire_net = min(float(res.defense_ws1.net_fire_res_pct), float(res.defense_ws2.net_fire_res_pct))
+    cold_net = min(float(res.defense_ws1.net_cold_res_pct), float(res.defense_ws2.net_cold_res_pct))
+    light_net = min(float(res.defense_ws1.net_light_res_pct), float(res.defense_ws2.net_light_res_pct))
+    chaos_net = min(float(res.defense_ws1.net_chaos_res_pct), float(res.defense_ws2.net_chaos_res_pct))
+    if stage.require_ele_res_cap or stage.tier in ("mid", "late", "chase"):
+        for r_key, cur_v in (("fire_res", fire_net), ("cold_res", cold_net), ("light_res", light_net)):
+            gap = max(0.0, 75.0 - cur_v)
+            if gap > 0.0:
+                constraint_shadows[r_key] = gap * 0.08
+    ci_es_mode = sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}
+    if not ci_es_mode and stage.tier in ("late", "chase"):
+        chaos_target = 0.0 if stage.tier == "late" else 40.0
+        chaos_gap = max(0.0, chaos_target - chaos_net)
+        if chaos_gap > 0.0:
+            constraint_shadows["chaos_res"] = chaos_gap * 0.04
+
+    # Attribute deficits (relative to requirements + safety margin).
+    req_s, req_d, req_i = _calc_required_attrs(state)
+    cur_s, cur_d, cur_i = _min_ws_attrs(res)
+    for a_key, need_v, have_v in (("str", req_s, cur_s), ("dex", req_d, cur_d), ("int", req_i, cur_i)):
+        deficit = (need_v + attr_safety_margin) - have_v
+        if deficit > 0:
+            constraint_shadows[a_key] = float(deficit) * 0.12
+
+    # Spirit deficit.
+    unres_sp = min(
+        float(res.spirit_ledger.total_capacity - res.spirit_ledger.total_reserved),
+        float(res.spirit_ws2.total_capacity - res.spirit_ws2.total_reserved),
+    )
+    if unres_sp < 0.0:
+        constraint_shadows["spirit"] = (-unres_sp) * 0.15
+
+    # EHP deficit.
+    if stage.min_pob_ehp > 0.0 and base_ehp < stage.min_pob_ehp:
+        constraint_shadows["ehp"] = ((stage.min_pob_ehp - base_ehp) / stage.min_pob_ehp) * 4.0
+
+    # Equipment Item Rarity deficit.
+    min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+    cur_iir = _equip_item_rarity_pct(res)
+    if min_iir > 0.0 and cur_iir < min_iir:
+        constraint_shadows["item_rarity"] = max(0.5, ((min_iir - cur_iir) / min_iir) * 6.0)
+    else:
+        constraint_shadows["item_rarity"] = 0.0
+
+    # Movement Speed floor shadow (preserves Boots MS prefix on Late/Chase & prevents LOW_MOVE_SPEED).
+    ms_floor = 25.0 if stage.tier in ("late", "chase") else 10.0
+    boots_it = state.items.get("Boots1")
+    boots_missing_ms = (
+        boots_it is not None and boots_it.rarity == "Rare" and float(boots_it.computed_global.get("inc_ms", 0.0)) <= 0.0
+    )
+    if float(res.ws1_stats.move_speed_pct) < ms_floor or boots_missing_ms:
+        constraint_shadows["move_speed"] = 25.0
+        constraint_shadows["inc_ms"] = 25.0
+
+    return stat_weights, constraint_shadows
+
+
+def _select_diverse_rare_bases(
+    bases: Sequence[im.BaseItemDef],
+    slot: str,
+    top_k: int,
+    *,
+    include_rarity_bases: bool = False,
+) -> list[im.BaseItemDef]:
+    """Select top-K diverse legal rare bases for ``slot`` without hardcoded weapon/armour templates."""
+    if not bases:
+        return []
+    out: list[im.BaseItemDef] = []
+    seen: set[str] = set()
+
+    def _add(b: im.BaseItemDef) -> None:
+        if b.base_name not in seen:
+            seen.add(b.base_name)
+            out.append(b)
+
+    if include_rarity_bases and slot in ("Ring1", "Ring2", "Amulet1"):
+        for nm in ("Gold Ring", "Gold Amulet"):
+            match = next((b for b in bases if b.base_name == nm), None)
+            if match is not None:
+                _add(match)
+
+    if slot in ("Ring1", "Ring2", "Amulet1", "Belt1"):
+        for b in bases:
+            if b.base_name in _JEWELLERY_SPECIAL_BASES and len(out) < top_k:
+                _add(b)
+        ranked = sorted(bases, key=lambda b: (b.req_lv, len(b.implicit_effects), b.base_name), reverse=True)
+        for b in ranked:
+            if len(out) >= top_k:
+                break
+            _add(b)
+        return out[:top_k]
+
+    if slot in ("Weapon1", "Offhand1", "Weapon2", "Offhand2"):
+        by_dps = sorted(
+            bases,
+            key=lambda b: ((b.phys_min + b.phys_max) * 0.5 * max(0.5, b.base_aps), b.base_crit, b.req_lv),
+            reverse=True,
+        )
+        by_crit = sorted(bases, key=lambda b: (b.base_crit, b.base_aps, b.req_lv), reverse=True)
+        by_def = sorted(bases, key=lambda b: (b.base_es + b.base_evasion + b.base_armour, b.req_lv), reverse=True)
+        for pool in (by_dps, by_crit, by_def):
+            if pool and len(out) < top_k:
+                _add(pool[0])
+        for b in by_dps:
+            if len(out) >= top_k:
+                break
+            _add(b)
+        return out[:top_k]
+
+    # Armour slots: cover top ES, EV, AR, and total-defence hybrid bases.
+    def _tot_def(b: im.BaseItemDef) -> float:
+        return float(b.base_armour + b.base_evasion + b.base_es * 2.5)
+
+    for key_fn in (
+        _tot_def,
+        lambda b: float(b.base_es),
+        lambda b: float(b.base_evasion),
+        lambda b: float(b.base_armour),
+    ):
+        top_b = max(bases, key=lambda b, kf=key_fn: (kf(b), b.req_lv))
+        if len(out) < top_k and key_fn(top_b) > 0:
+            _add(top_b)
+    for b in sorted(bases, key=lambda b: (_tot_def(b), b.req_lv), reverse=True):
+        if len(out) >= top_k:
+            break
+        _add(b)
+    return out[:top_k]
+
+
+def _free_search_score(
+    res: sim.SimResult,
+    stage: StageSpec,
+    *,
+    ehp_bonus_weight: float = 0.0,
+    rarity_weight: float = 0.0,
+) -> float:
+    """Objective helper for free universal gear search respecting legality, EHP, and rarity floor."""
+    ehp_b = (ehp_bonus_weight * math.log(max(500.0, res.pob_ehp_est))) if ehp_bonus_weight > 0.0 else 0.0
+    soft_ehp = _soft_target_ehp_bonus(res, stage)
+    fun_pen = _fun_gate_penalty(res, stage)
+    viol_pen = 0.0 if res.legal else 5.0 * len(res.violations)
+    min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+    iir_pen = 0.0
+    if min_iir > 0.0:
+        cur_iir = _equip_item_rarity_pct(res)
+        if cur_iir < min_iir:
+            w = max(2.5, rarity_weight)
+            iir_pen = w * ((min_iir - cur_iir) / min_iir)
+    return float(res.objective) + ehp_b + soft_ehp - fun_pen - viol_pen - iir_pen
+
+
+def _unique_cost_within_budget(
+    items: Mapping[str, im.LiteralItem],
+    stage: StageSpec,
+    ue_mod: Any,
+) -> tuple[bool, float]:
+    """Return ``(within_budget, cost_div)`` for ``items`` using ``uniques_engine.estimate_build_unique_cost_div``."""
+    if ue_mod is None:
+        return True, 0.0
+    try:
+        cost_div, _ = ue_mod.estimate_build_unique_cost_div(items, stage)
+        cost_f = float(cost_div)
+    except (KeyError, ValueError, RuntimeError, TypeError):
+        return True, 0.0
+    if stage.budget_cap_div is None:
+        return True, cost_f
+    return cost_f <= float(stage.budget_cap_div) + 1e-6, cost_f
+
+
+def _ensure_stage_item_rarity(
+    state: sim.BuildState,
+    res: sim.SimResult,
+    config: OptimizerConfig,
+    *,
+    stat_weights: dict[str, float] | None = None,
+    constraint_shadows: dict[str, float] | None = None,
+    prev_travel_map: Mapping[str, str] | None = None,
+    deadline: float | None = None,
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Solver safety net ensuring Late/Chase candidates satisfy ``StageSpec.min_item_rarity`` via free search."""
+    stage = state.stage
+    min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+    if min_iir <= 0.0 or _equip_item_rarity_pct(res) >= min_iir:
+        return state, res
+
+    gs_u = _load_gear_synth()
+    ue_u = _load_uniques_engine()
+    if gs_u is None and ue_u is None:
+        return state, res
+
+    cur_st, cur_res = state, res
+    if stat_weights is None or constraint_shadows is None:
+        sw, sh = _compute_gear_stat_weights_and_shadows(
+            cur_st, cur_res, stage, attr_safety_margin=config.attr_safety_margin
+        )
+    else:
+        sw, sh = dict(stat_weights), dict(constraint_shadows)
+
+    is_full = config.mode == "full"
+    max_flips = stage.max_respec_from_prev if (stage.max_respec_from_prev and stage.max_respec_from_prev > 0) else None
+    allowed_wcs = cur_st.spec.allowed_weapon_classes
+
+    def _eval_rarity(cand: sim.BuildState) -> tuple[float, sim.SimResult]:
+        if prev_travel_map is not None:
+            cand.travel_map = _plan_travel_map_for_state(
+                cand,
+                prev_travel_map=prev_travel_map,
+                lock_prev_travel=(stage.max_respec_from_prev == 0),
+                max_travel_flips=max_flips,
+                attr_safety_margin=config.attr_safety_margin,
+            )
+        r = sim.evaluate_build_state(cand)
+        ok_bud, _ = _unique_cost_within_budget(cand.items, stage, ue_u)
+        sc = _free_search_score(r, stage, rarity_weight=12.0) - (0.0 if ok_bud else 10.0)
+        return sc, r
+
+    for _round in range(2 if is_full else 1):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        cur_iir = _equip_item_rarity_pct(cur_res)
+        if cur_iir >= min_iir:
+            break
+        deficit_frac = (min_iir - cur_iir) / min_iir
+        elev_sh = {**sh, "item_rarity": max(float(sh.get("item_rarity", 0.0)), 8.0 * deficit_frac + 2.0)}
+
+        # 1) Global socketables pass first (surfaces Rabbit Idol, Legacy of Erian's Cobble, etc.).
+        if gs_u is not None:
+            try:
+                soc_st, soc_res = gs_u.optimize_socketables_global(
+                    cur_st,
+                    stage,
+                    lambda st: sim.evaluate_build_state(st),
+                    stat_weights=sw,
+                    constraint_shadows=elev_sh,
+                    max_rounds=1,
+                )
+                ok_bud, _ = _unique_cost_within_budget(soc_st.items, stage, ue_u)
+                if ok_bud and _free_search_score(soc_res, stage, rarity_weight=12.0) > _free_search_score(
+                    cur_res, stage, rarity_weight=12.0
+                ):
+                    cur_st, cur_res = soc_st, soc_res
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                pass
+        if _equip_item_rarity_pct(cur_res) >= min_iir:
+            break
+
+        # 2) Free rarity-focused rare bases/affixes and rarity-positive uniques per slot.
+        best_sc = _free_search_score(cur_res, stage, rarity_weight=12.0)
+        stage_attr_bud_r = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+        for slot in _RARITY_SEARCH_SLOTS:
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
+            cur_iir = _equip_item_rarity_pct(cur_res)
+            if cur_iir >= min_iir:
+                break
+            cur_it = cur_st.items.get(slot)
+            cands: list[im.LiteralItem] = []
+
+            if gs_u is not None:
+                try:
+                    other_attr_pts = sum(
+                        _rare_explicit_attr_pts(it)
+                        for s_k, it in cur_st.items.items()
+                        if s_k != slot and it.rarity == "Rare"
+                    )
+                    rem_attr_pts = None if stage_attr_bud_r is None else max(0, int(stage_attr_bud_r) - other_attr_pts)
+                    bases = gs_u.all_legal_bases_for_slot(
+                        slot, stage, allowed_weapon_classes=allowed_wcs, archetype=None
+                    )
+                    pick_bases = _select_diverse_rare_bases(bases, slot, 3 if is_full else 2, include_rarity_bases=True)
+                    augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
+                    qual = int(cur_it.quality) if cur_it is not None else 20
+                    an_n = cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
+                    an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
+                    for bdef in pick_bases:
+                        cands.append(
+                            gs_u.synthesize_optimal_rare(
+                                slot,
+                                bdef,
+                                stage,
+                                sw,
+                                constraint_shadows=elev_sh,
+                                augments=augs,
+                                quality=qual,
+                                anoint_node=an_n,
+                                anoint_name=an_nm,
+                                max_attr_suffix_points=rem_attr_pts,
+                                focus_mode="rarity",
+                            )
+                        )
+                except (KeyError, ValueError, RuntimeError, TypeError):
+                    pass
+
+            if ue_u is not None:
+                other_items = {k: v for k, v in cur_st.items.items() if k != slot}
+                _, other_cost = _unique_cost_within_budget(other_items, stage, ue_u)
+                rem_bud = (
+                    max(0.0, float(stage.budget_cap_div) - other_cost) if stage.budget_cap_div is not None else None
+                )
+                try:
+                    u_cands = ue_u.prescreen_uniques_for_slot(
+                        slot,
+                        stage,
+                        cur_st,
+                        sw,
+                        constraint_shadows=elev_sh,
+                        allowed_weapon_classes=allowed_wcs,
+                        top_k=(6 if is_full else 3),
+                        remaining_budget_div=rem_bud,
+                    )
+                    for u_item, _u_score, _u_meta in u_cands:
+                        cands.append(u_item)
+                except (KeyError, ValueError, RuntimeError, TypeError):
+                    pass
+
+            for cand_it in cands:
+                cand_st = copy.copy(cur_st)
+                cand_st.items = {**cur_st.items, slot: cand_it}
+                if stage_attr_bud_r is not None and sum(
+                    _rare_explicit_attr_pts(it) for it in cand_st.items.values() if it.rarity == "Rare"
+                ) > int(stage_attr_bud_r):
+                    continue
+                ok_bud, _ = _unique_cost_within_budget(cand_st.items, stage, ue_u)
+                if not ok_bud:
+                    continue
+                try:
+                    sc_c, r_c = _eval_rarity(cand_st)
+                except (KeyError, ValueError, RuntimeError, TypeError):
+                    continue
+                if sc_c > best_sc + 1e-7:
+                    cur_st, cur_res, best_sc = cand_st, r_c, sc_c
+
+    return cur_st, cur_res
+
+
+def _run_universal_free_gear_search(
+    state: sim.BuildState,
+    res: sim.SimResult,
+    config: OptimizerConfig,
+    *,
+    prev_travel_map: Mapping[str, str] | None = None,
+    deadline: float | None = None,
+    ehp_bonus_weight: float = 0.0,
+) -> tuple[sim.BuildState, sim.SimResult]:
+    """Free universal search over ALL legal rare bases, affixes, budget-legal uniques, and socketables."""
+    gs_u = _load_gear_synth()
+    ue_u = _load_uniques_engine()
+    if gs_u is None and ue_u is None:
+        return state, res
+
+    stage, spec = state.stage, state.spec
+    is_full = config.mode == "full"
+    top_k_bases = 6 if is_full else 3
+    top_k_uniques = 12 if is_full else 4
+    polish_max_rounds = 2 if is_full else 1
+    min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+    focus_modes = ("balanced", "dps", "ehp", "rarity") if min_iir > 0.0 else ("balanced", "dps", "ehp")
+    if not is_full:
+        focus_modes = ("balanced", "rarity") if min_iir > 0.0 else ("balanced",)
+    max_flips = stage.max_respec_from_prev if (stage.max_respec_from_prev and stage.max_respec_from_prev > 0) else None
+
+    cur_st, cur_res = state, res
+    sw, sh = _compute_gear_stat_weights_and_shadows(
+        cur_st, cur_res, stage, attr_safety_margin=config.attr_safety_margin
+    )
+    cur_sc = _free_search_score(cur_res, stage, ehp_bonus_weight=ehp_bonus_weight)
+
+    slots = list(_FREE_SEARCH_SLOTS)
+    for ws2_sl in ("Weapon2", "Offhand2"):
+        if ws2_sl in cur_st.items:
+            slots.append(ws2_sl)
+    stage_attr_bud = rp.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+
+    for slot in slots:
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        cur_it = cur_st.items.get(slot)
+        cands: list[im.LiteralItem] = []
+
+        # 1) Free rare base + rare affix synthesis (zero hardcoded weapon/slot templates).
+        if gs_u is not None:
+            try:
+                other_attr_pts = sum(
+                    _rare_explicit_attr_pts(it)
+                    for s_k, it in cur_st.items.items()
+                    if s_k != slot and it.rarity == "Rare"
+                )
+                rem_attr_pts = None if stage_attr_bud is None else max(0, int(stage_attr_bud) - other_attr_pts)
+                bases = gs_u.all_legal_bases_for_slot(
+                    slot, stage, allowed_weapon_classes=spec.allowed_weapon_classes, archetype=None
+                )
+                pick_bases = _select_diverse_rare_bases(bases, slot, top_k_bases, include_rarity_bases=(min_iir > 0.0))
+                augs = tuple(cur_it.augments) if (cur_it is not None and cur_it.rarity == "Rare") else ()
+                qual = int(cur_it.quality) if cur_it is not None else (0 if stage.is_campaign else 20)
+                an_n = cur_it.anoint_node if (cur_it is not None and slot == "Amulet1") else cur_st.anoint_node
+                an_nm = cur_it.anoint_name if (cur_it is not None and slot == "Amulet1") else None
+                for bdef in pick_bases:
+                    for fm in focus_modes:
+                        cands.append(
+                            gs_u.synthesize_optimal_rare(
+                                slot,
+                                bdef,
+                                stage,
+                                sw,
+                                constraint_shadows=sh,
+                                augments=augs,
+                                quality=qual,
+                                anoint_node=an_n,
+                                anoint_name=an_nm,
+                                max_attr_suffix_points=rem_attr_pts,
+                                focus_mode=fm,
+                            )
+                        )
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                pass
+
+        # 2) Free universal unique + mod combo search within remaining divine budget.
+        if ue_u is not None and not stage.is_campaign:
+            other_items = {k: v for k, v in cur_st.items.items() if k != slot}
+            _, other_cost = _unique_cost_within_budget(other_items, stage, ue_u)
+            rem_bud = max(0.0, float(stage.budget_cap_div) - other_cost) if stage.budget_cap_div is not None else None
+            try:
+                u_cands = ue_u.prescreen_uniques_for_slot(
+                    slot,
+                    stage,
+                    cur_st,
+                    sw,
+                    constraint_shadows=sh,
+                    allowed_weapon_classes=spec.allowed_weapon_classes,
+                    top_k=top_k_uniques,
+                    remaining_budget_div=rem_bud,
+                )
+                for u_item, _u_score, _u_meta in u_cands:
+                    cands.append(u_item)
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                pass
+
+        for cand_it in cands:
+            cand_st = copy.copy(cur_st)
+            cand_st.items = {**cur_st.items, slot: cand_it}
+            if stage_attr_bud is not None and sum(
+                _rare_explicit_attr_pts(it) for it in cand_st.items.values() if it.rarity == "Rare"
+            ) > int(stage_attr_bud):
+                continue
+            ok_bud, _ = _unique_cost_within_budget(cand_st.items, stage, ue_u)
+            if not ok_bud:
+                continue
+            try:
+                r_c = sim.evaluate_build_state(cand_st)
+                if prev_travel_map is not None and any("attributes (" in v for v in r_c.violations):
+                    cand_st.travel_map = _plan_travel_map_for_state(
+                        cand_st,
+                        prev_travel_map=prev_travel_map,
+                        lock_prev_travel=(stage.max_respec_from_prev == 0),
+                        max_travel_flips=max_flips,
+                        attr_safety_margin=config.attr_safety_margin,
+                    )
+                    r_c = sim.evaluate_build_state(cand_st)
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                continue
+            sc_c = _free_search_score(r_c, stage, ehp_bonus_weight=ehp_bonus_weight)
+            if sc_c > cur_sc + 1e-7:
+                cur_st, cur_res, cur_sc = cand_st, r_c, sc_c
+
+    # 3) Global socketables optimization across all sockets (Rabbit Idol, Legacy of Erian's Cobble, Soul Cores, Runes).
+    if gs_u is not None and (not stage.is_campaign or stage.stage_num >= 5 or stage.require_full_runes):
+        try:
+            sw, sh = _compute_gear_stat_weights_and_shadows(
+                cur_st, cur_res, stage, attr_safety_margin=config.attr_safety_margin
+            )
+            soc_st, soc_res = gs_u.optimize_socketables_global(
+                cur_st,
+                stage,
+                lambda st: sim.evaluate_build_state(st),
+                stat_weights=sw,
+                constraint_shadows=sh,
+                max_rounds=(2 if is_full else 1),
+            )
+            ok_bud, _ = _unique_cost_within_budget(soc_st.items, stage, ue_u)
+            soc_sc = _free_search_score(soc_res, stage, ehp_bonus_weight=ehp_bonus_weight)
+            if ok_bud and (
+                soc_sc > cur_sc + 1e-7
+                or (
+                    (stage.stage_num >= 5 or stage.require_full_runes)
+                    and soc_sc >= cur_sc - 1e-7
+                    and sum(len(it.augments) for it in soc_st.items.values())
+                    > sum(len(it.augments) for it in cur_st.items.values())
+                )
+            ):
+                cur_st, cur_res, cur_sc = soc_st, soc_res, soc_sc
+        except (KeyError, ValueError, RuntimeError, TypeError):
+            pass
+
+    # 4) Exact 1-for-1 rare affix coordinate polish on Late/Chase (and Mid in full mode).
+    if gs_u is not None and (stage.tier in ("late", "chase") or (is_full and stage.tier == "mid")):
+        try:
+            sw, sh = _compute_gear_stat_weights_and_shadows(
+                cur_st, cur_res, stage, attr_safety_margin=config.attr_safety_margin
+            )
+            pol_st, pol_res = gs_u.polish_rare_affixes_exact(
+                cur_st,
+                stage,
+                lambda st: sim.evaluate_build_state(st),
+                stat_weights=sw,
+                constraint_shadows=sh,
+                max_cands_per_slot=(8 if is_full else 4),
+                max_rounds=polish_max_rounds,
+            )
+            ok_bud, _ = _unique_cost_within_budget(pol_st.items, stage, ue_u)
+            pol_sc = _free_search_score(pol_res, stage, ehp_bonus_weight=ehp_bonus_weight)
+            if ok_bud and pol_sc > cur_sc + 1e-7:
+                cur_st, cur_res, cur_sc = pol_st, pol_res, pol_sc
+        except (KeyError, ValueError, RuntimeError, TypeError):
+            pass
+
+    # 5) Hard Equipment Item Rarity floor solver safety net.
+    if min_iir > 0.0 and _equip_item_rarity_pct(cur_res) < min_iir:
+        cur_st, cur_res = _ensure_stage_item_rarity(
+            cur_st,
+            cur_res,
+            config,
+            stat_weights=sw,
+            constraint_shadows=sh,
+            prev_travel_map=prev_travel_map,
+            deadline=deadline,
+        )
+
+    return cur_st, cur_res
+
+
 def _optimize_gear_beam(
     state: sim.BuildState,
     config: OptimizerConfig,
@@ -4471,6 +5142,14 @@ def _optimize_gear_beam(
         and (min_fun <= 0 or _fun_gate_ok(inc_res, min_fun) or not _fun_gate_ok(best_res_g, min_fun))
     ):
         best_st_g, best_res_g, best_arch_g = state, inc_res, inc_arch
+    best_st_g, best_res_g = _run_universal_free_gear_search(
+        best_st_g,
+        best_res_g,
+        config,
+        prev_travel_map=prev_travel_map,
+        deadline=deadline,
+        ehp_bonus_weight=ehp_bonus_weight,
+    )
     if return_pool:
         ranked = sorted(
             bres.all_evaluated,
@@ -5003,6 +5682,9 @@ def _optimize_active_skills(
                 screen_meta.append((sk_sc, s_sc, ls_sc_set, ranked_sc, base_boss_viols, base_clear_viols, eff_cands))
                 if len(s_sc) < n_links_sc:
                     probe_sups = list(_pick_unique_fams((), ranked_sc, per_skill_probe))
+                    for lin_sn in ranked_sc:
+                        if _is_lineage_support(sup_cat_sc, lin_sn) and lin_sn not in probe_sups:
+                            probe_sups.append(lin_sn)
                     if eff_cands and eff_cands[0] not in probe_sups:
                         probe_sups.append(eff_cands[0])
                     base_fams = {f for s0 in s_sc for f in gm.SUPPORT_GEM_FAMILIES.get(s0.lower(), ())}
@@ -8102,7 +8784,7 @@ def _polish_and_certify_stage(
             forbidden_supports=forb_sups_by_skill.get(skn, ()),
         )
         rk = sorted(ls, key=lambda s: (-_sup_static_rank(sup_cat, s), s))
-        lineage = [s for s in rk if getattr(gm.get_gem_meta(s), "is_lineage", False)]
+        lineage = [s for s in rk if _is_lineage_support(sup_cat, s)]
         pk = list(dict.fromkeys([*cur_bar, *rk[:28], *lineage]))
         pk.extend(
             [

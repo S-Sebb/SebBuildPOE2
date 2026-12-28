@@ -749,7 +749,11 @@ def test_wave2_round2_blockers_regressions(
     for res in (monk_results, maa_results):
         for sr in res.ordered_stages():
             assert sim.paid_ascendancy_point_count(sr.state.asc_nodes) == sr.state.stage.asc_pts
-            tot_p = len(sr.state.shared_nodes) + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
+            tot_p = (
+                len(sr.state.shared_nodes)
+                + len(sr.state.disconnected_nodes)
+                + max(len(sr.state.ws1_nodes), len(sr.state.ws2_nodes))
+            )
             assert tot_p == sim.effective_passive_budget(sr.state.stage, sr.state.asc_nodes)
 
     sub_unspent = _clone_single_stage(monk_results, "Early")

@@ -57,6 +57,40 @@ CAMPAIGN_ACT_MAX_AREA_LEVEL: dict[int, int] = {1: 15, 2: 31, 3: 45, 4: 53, 5: 60
 #: Max normalized roll position for continuous unique / jewel rolls.
 UNIQUE_ROLL_POSITION_CAP: dict[str, float] = {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80}
 
+#: Hard minimum total Item Rarity (%) floor per stage tier.
+STAGE_MIN_ITEM_RARITY: dict[str, float] = {
+    "campaign": 0.0,
+    "early": 0.0,
+    "mid": 0.0,
+    "late": 30.0,
+    "chase": 100.0,
+}
+
+#: Roll-position caps stratified by unique market sensitivity (`uniq_14_pricing_policy.json`).
+UNIQUE_SENSITIVITY_ROLL_CAPS: dict[str, dict[str, float]] = {
+    "normal": {"early": 0.55, "mid": 0.60, "late": 0.70, "chase": 0.80},
+    "high_roll_dependent": {"early": 0.45, "mid": 0.50, "late": 0.60, "chase": 0.80},
+    "high_combo_and_socket_dependent": {"early": 0.40, "mid": 0.50, "late": 0.60, "chase": 0.80},
+}
+
+#: Per-slot divine cap by tier (`None` = uncapped).
+TIER_PER_SLOT_DIV_CAP: dict[str, float | None] = {
+    "campaign": 0.25,
+    "early": 0.5,
+    "mid": 3.0,
+    "late": 15.0,
+    "chase": None,
+}
+
+#: Total build divine cap by tier (`None` = uncapped).
+TIER_TOTAL_BUILD_DIV_CAP: dict[str, float | None] = {
+    "campaign": 0.5,
+    "early": 5.0,
+    "mid": 6.0,
+    "late": 25.0,
+    "chase": None,
+}
+
 #: Max normalized within-tier roll position for rare affixes (`None` = unchanged on Chase).
 RARE_ROLL_POSITION_CAP: dict[str, float | None] = {
     "campaign": 0.50,
@@ -397,6 +431,74 @@ def validate_prism_of_belief(level_bonus: int, tier: str) -> list[str]:
     if int(level_bonus) > limit:
         return [f"Prism of Belief +{int(level_bonus)} not allowed in {t} (max +{limit}; +3 is Chase-only)"]
     return []
+
+
+def stage_min_item_rarity(tier: str) -> float:
+    """Return the minimum required total Item Rarity (%) floor for ``tier``."""
+    return STAGE_MIN_ITEM_RARITY[_rare_tier(tier)]
+
+
+def unique_roll_cap_for_tier(tier: str, sensitivity: str = "normal") -> float:
+    """Return the normalized roll-position cap for ``tier`` and market ``sensitivity``."""
+    t = _tier(tier)
+    sens = str(sensitivity).strip().lower()
+    if sens not in UNIQUE_SENSITIVITY_ROLL_CAPS:
+        raise KeyError(
+            f"Unknown unique sensitivity {sensitivity!r}; expected one of {tuple(UNIQUE_SENSITIVITY_ROLL_CAPS)}"
+        )
+    return UNIQUE_SENSITIVITY_ROLL_CAPS[sens][t]
+
+
+def validate_unique_variant_policy(
+    tier: str,
+    *,
+    name: str,
+    price_div: float | None,
+    sensitivity: str = "normal",
+    has_vaal_extra_socket: bool = False,
+    is_cultivated: bool = False,
+    combo_synergy_count: int = 0,
+    roll_positions: Sequence[float] = (),
+) -> list[str]:
+    """Validate a unique variant against roll-, mod-combo-, socket-, cultivated-, and price-tier rules."""
+    t = _rare_tier(tier)
+    errors: list[str] = []
+
+    if has_vaal_extra_socket and t != "chase":
+        errors.append(f"{name}: Vaal +1 extra socket corruption is chase-only (disallowed in {t})")
+
+    if is_cultivated:
+        if t in ("campaign", "early", "mid"):
+            errors.append(f"{name}: Cultivated variant is disallowed in {t} (late/chase only)")
+        elif t == "late":
+            late_cap = TIER_PER_SLOT_DIV_CAP["late"]
+            if price_div is None:
+                errors.append(f"{name}: unpriced Cultivated variant is disallowed in late (chase-only)")
+            elif late_cap is not None and float(price_div) > late_cap + _EPS:
+                errors.append(
+                    f"{name}: Cultivated variant price {float(price_div):g} div exceeds late per-slot cap "
+                    f"{late_cap:g} div"
+                )
+
+    if int(combo_synergy_count) >= 3 and t != "chase":
+        errors.append(f"{name}: high-synergy {int(combo_synergy_count)}-mod combo is chase-only (disallowed in {t})")
+
+    slot_cap = TIER_PER_SLOT_DIV_CAP[t]
+    if price_div is not None and slot_cap is not None and float(price_div) > slot_cap + _EPS:
+        errors.append(f"{name}: price {float(price_div):g} div exceeds {t} per-slot cap {slot_cap:g} div")
+
+    if roll_positions and t in TIERS:
+        roll_cap = unique_roll_cap_for_tier(t, sensitivity)
+        for idx, pos in enumerate(roll_positions):
+            fp = float(pos)
+            if fp > roll_cap + _EPS:
+                errors.append(
+                    f"{name}: roll[{idx}] position {fp:.2f} exceeds {t} cap {roll_cap:.2f} (sensitivity={sensitivity})"
+                )
+        if len(roll_positions) >= 2 and all(float(p) >= 1.0 - _EPS for p in roll_positions):
+            errors.append(f"{name}: every variable roll is maxed; all-max multi-roll items are unrealistic")
+
+    return errors
 
 
 def _rare_tier(tier: str) -> str:

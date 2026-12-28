@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import json
 import math
 import re
 import unicodedata
@@ -73,8 +74,32 @@ _SHARED_AUGMENT_GROUPS: frozenset[str] = frozenset({"Ancient Augment", "Aldur's 
 _MODRUNES_EXTRA_LIMITED: tuple[AugmentLimitEntry, ...] = (
     AugmentLimitEntry("Raven-Touched Shard", limit=1),  # `Data/ModRunes.lua:11268-11273`
 )
-#: Extra GGPK-extracted Lineage supports in PoB2 `Data/Gems.lua` absent from `Lineage_Supports.txt`.
-_GEMS_EXTRA_LINEAGE: tuple[str, ...] = ("Morrigan's Insight",)
+#: Extra GGPK-extracted active Lineage supports in PoB2 `Data/Gems.lua` absent from `Lineage_Supports.txt`
+#: (plus gems whose PoE2DB card omits the `Support , Lineage` header line).
+_GEMS_EXTRA_LINEAGE: tuple[str, ...] = (
+    "Bhatair's Vengeance",
+    "Daresso's Passion",
+    "Lundara's Gale",
+    "Morrigan's Insight",
+    "Zarokh's Revolt",
+)
+#: DNT/UNUSED Lineage support entries present in older PoE2DB dumps that must be excluded.
+_EXCLUDED_DNT_LINEAGE: frozenset[str] = frozenset(
+    {
+        "atziri's call",
+        "dreamer's knell",
+        "styrn's anthem",
+    }
+)
+#: Active PoE2 1.0+ Lineage Support Gems explicitly marked unobtainable in 1.0.0 version history
+#: ("Can no longer be obtained.").
+UNOBTAINABLE_LINEAGE_1_0: frozenset[str] = frozenset(
+    {
+        "brutus' brain",
+        "catha's brilliance",
+    }
+)
+_LINEAGE_JSON_NAME: str = "lineage_supports_1.0.json"
 
 
 @functools.lru_cache(maxsize=4)
@@ -116,8 +141,23 @@ def load_limited_augments(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, Augment
 
 @functools.lru_cache(maxsize=4)
 def load_lineage_supports(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
-    """Load diacritic-folded lowercase Lineage Support names from `data/poe2db_1.0/Lineage_Supports.txt`."""
+    """Load diacritic-folded lowercase active PoE2 1.0+ Lineage Support names.
+
+    Reads ``data/poe2db_1.0/lineage_supports_1.0.json`` when present, merged with
+    ``Lineage_Supports.txt`` and GGPK extras, and excludes DNT/UNUSED entries
+    (``atziri's call``, ``dreamer's knell``, ``styrn's anthem``).
+    """
     names: set[str] = {_norm_key(n) for n in _GEMS_EXTRA_LINEAGE}
+    json_fp = poe2db_dir / _LINEAGE_JSON_NAME
+    if json_fp.is_file():
+        payload = json.loads(json_fp.read_text(encoding="utf-8"))
+        entries = payload if isinstance(payload, list) else payload.get("entries", payload.get("supports", []))
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            raw_name = entry.get("name_en") or entry.get("name")
+            if raw_name:
+                names.add(_norm_key(str(raw_name)))
     fp = poe2db_dir / "Lineage_Supports.txt"
     if fp.is_file():
         lines = [line.strip() for line in fp.read_text(encoding="utf-8", errors="ignore").splitlines()]
@@ -126,7 +166,20 @@ def load_lineage_supports(poe2db_dir: Path = _P.POE2DB_DIR) -> frozenset[str]:
                 nm = lines[i - 1]
                 if nm and not nm.startswith("["):
                     names.add(_norm_key(nm))
+    names.difference_update(_EXCLUDED_DNT_LINEAGE)
     return frozenset(names)
+
+
+def is_obtainable_lineage_support(name: str, poe2db_dir: Path = _P.POE2DB_DIR) -> bool:
+    """Return True iff ``name`` is an active, obtainable PoE2 1.0+ Lineage Support Gem.
+
+    Returns False for removed/unobtainable gems (``Brutus' Brain``, ``Catha's Brilliance``)
+    and DNT/UNUSED entries.
+    """
+    nk = _norm_key(name)
+    if nk in UNOBTAINABLE_LINEAGE_1_0 or nk in _EXCLUDED_DNT_LINEAGE:
+        return False
+    return nk in load_lineage_supports(poe2db_dir)
 
 
 # ===========================================================================

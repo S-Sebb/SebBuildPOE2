@@ -1,0 +1,1390 @@
+"""Universal build-agnostic PoE2 1.0+ Uniques Engine.
+
+Loads all 501 equippable uniques from ``data/poe2db_1.0/uniques_1.0.json``, enforces strict
+fail-closed gating on unmodeled mechanics/downsides, applies roll-/mod-combo-/socket-/price-tier
+realism rules from ``core.roll_policy``, and dynamically synthesizes optimal variants driven by
+``stat_weights`` + ``constraint_shadows`` (including Morior Invictus, Atziri's Splendour,
+Darkness Enthroned, Ingenuity, Loreweave, Mageblood, and Ventor's Gamble).
+"""
+
+from __future__ import annotations
+
+import functools
+import itertools
+import json
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from sebbuild_poe2.core import item_model as im
+from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import roll_policy as rp
+from sebbuild_poe2.unified import catalog as cat
+from sebbuild_poe2.unified.specs import StageSpec
+
+__all__ = [
+    "MODELED_BESPOKE_UNIQUES",
+    "estimate_build_unique_cost_div",
+    "is_unique_modeled_and_safe",
+    "load_uniques_catalog",
+    "prescreen_uniques_for_slot",
+    "resolve_roll_ranges",
+    "synthesize_unique_variants",
+]
+
+_UNIQUES_JSON_PATH = _P.POE2DB_DIR / "uniques_1.0.json"
+
+#: Explicit set of bespoke uniques whose mechanics and downsides are modeled by
+#: ``core/item_model.py`` + ``unified/sim.py``. Note: ``is_unique_modeled_and_safe``
+#: still fails closed if an entry is marked ``classification == "fail_closed_unmodeled"``
+#: in ``uniques_1.0.json``.
+MODELED_BESPOKE_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Morior Invictus",
+        "Atziri's Splendour",
+        "Darkness Enthroned",
+        "Ingenuity",
+        "Loreweave",
+        "Mageblood",
+        "Ventor's Gamble",
+        "Temporalis",
+        "The Brass Dome",
+        "Headhunter",
+        "Astramentis",
+        "Hand of Wisdom and Action",
+        "Maligaro's Virtuosity",
+        "Atziri's Acuity",
+        "Atziri's Step",
+        "Atziri's Disdain",
+        "Alpha's Howl",
+        "Constricting Command",
+        "Hateforge",
+        "Defiance of Destiny",
+        "Yoke of Suffering",
+        "Xoph's Blood",
+        "Ming's Heart",
+        "Ryslatha's Coil",
+        "Aegis Aurora",
+        "Mahuxotl's Machination",
+        "Doryani's Prototype",
+        "Lightning Coil",
+        "Ghostwrithe",
+        "Hyrri's Ire",
+        "Kaom's Heart",
+        "Queen of the Forest",
+        "Skin of the Loyal",
+        "Greed's Embrace",
+        "Aurseize",
+        "Andvarius",
+        "Original Sin",
+        "Kalandra's Touch",
+        "Belmund's Bane",
+        "Greentusk",
+        "Oro's Sacrifice",
+        "Sable Edge",
+        "Makoto",
+        "Pillar of the Caged God",
+        "Widowhail",
+        "Sacred Flame",
+        "Runeseeker's Call",
+        "Soul Tether",
+        "Hinekora's Sight",
+        "Beacon of Azis",
+        "Cloak of Flame",
+        "Cloak of Defiance",
+        "Belly of the Beast",
+        "Sorrowshroud",
+        "Crown of Eyes",
+        "Abyssus",
+        "Sandstorm Visage",
+        "The Everlasting Gaze",
+        "The Pandemonius",
+        "Ligurium Talisman",
+        "Powertread",
+        "Darkray Vectors",
+        "Seven-League Step",
+        "Birth of Fury",
+        "Trampletoe",
+        "Kaom's Roots",
+        "Chernobog's Pillar",
+        "Prism Guardian",
+        "Svalinn",
+        "Oaksworn",
+        "Rise of the Phoenix",
+        "Crest of Ardura",
+        "The Surrender",
+        "Lavianga's Spirits",
+        "The Adorned",
+        "Grand Spectrum",
+        "From Nothing",
+        "Controlled Metamorphosis",
+        "Megalomaniac",
+        "Against the Darkness",
+        "Heart of the Well",
+        "Prism of Belief",
+        "Flesh Crucible",
+    }
+)
+
+_FLAGSHIP_COMBO_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Morior Invictus",
+        "Atziri's Splendour",
+        "Darkness Enthroned",
+        "Ingenuity",
+        "Loreweave",
+        "Mageblood",
+        "Original Sin",
+        "Kalandra's Touch",
+    }
+)
+
+_TIER_ORDER: Mapping[str, int] = {
+    "act1": 1,
+    "act2": 2,
+    "act3": 3,
+    "act4": 4,
+    "act5": 5,
+    "act6": 6,
+    "early": 7,
+    "mid": 8,
+    "late": 9,
+    "chase": 10,
+}
+
+_RANGE_PATTERN = re.compile(r"\(\s*(-?\d+(?:\.\d+)?)\s*[—–-]\s*(-?\d+(?:\.\d+)?)\s*\)")
+
+_LOREWEAVE_OFF_ARCHETYPE_RE = re.compile(
+    r"\b(?:Grenades?|Crossbows?|Bolts?|Ammunition|Totems?|Minions?|Traps?|Mines?|Ballistas?|Companions?)\b",
+    re.IGNORECASE,
+)
+_LOREWEAVE_WARCRY_RE = re.compile(r"\b(?:Warcry|Warcries)\b", re.IGNORECASE)
+
+_COSMETIC_LINE_RE = re.compile(
+    r"^(?:Has \d+ Augment Sockets? \(Hidden\)|Corrupted|Sanctified|Mirrored|Unmodifiable|"
+    r"Has \d+ Socket[s]?|Only Soul Cores can be Socketed in this item|"
+    r"(?:\d+(?:\.\d+)?%|\(\s*\d+(?:\.\d+)?\s*[—–-]\s*\d+(?:\.\d+)?\s*\)%)\s+increased Light Radius|"
+    r"Grants Skill:\s*(?:Parry|Spear Throw))$",
+    re.IGNORECASE,
+)
+
+# Morior Invictus 10-entry datamined pool + item_rarity_per_socket (for dynamic rarity shadow optimization).
+_MORIOR_RARITY_MOD = "(8—12)% increased Rarity of Items found per Socket filled"
+_MORIOR_META_MOD_TOKENS: tuple[str, ...] = (
+    "all elemental resistances",
+    "to spirit",
+    "all attributes",
+    "global armour, evasion and energy shield",
+    "chaos resistance",
+    "rarity of items found",
+)
+
+_ATZIRI_CROSS_SLOT_TARGETS: tuple[str, ...] = ("Helmet", "Gloves", "Boots", "Shield")
+_ATZIRI_TARGET_STAT_HINTS: Mapping[str, tuple[str, ...]] = {
+    "Boots": ("inc_ms", "item_rarity", "ev_flat", "global_flat_ev"),
+    "Gloves": ("inc_attack_speed", "aps_pct", "inc_skill_speed", "phys_pct", "crit_mult_flat"),
+    "Helmet": ("inc_crit", "spirit", "fire_res", "cold_res", "light_res", "chaos_res"),
+    "Shield": ("ar_flat", "global_flat_ar", "max_life", "inc_armour", "fire_res", "cold_res", "light_res"),
+}
+
+_DEFENCE_STAT_KEYS: frozenset[str] = frozenset(
+    {
+        "max_life",
+        "max_es",
+        "inc_life",
+        "inc_es",
+        "inc_armour",
+        "inc_evasion",
+        "ar_flat",
+        "ar_pct",
+        "ev_flat",
+        "ev_pct",
+        "es_flat",
+        "es_pct",
+        "global_flat_ar",
+        "global_flat_ev",
+        "global_flat_es",
+        "fire_res",
+        "cold_res",
+        "light_res",
+        "chaos_res",
+        "all_ele_res",
+        "max_fire_res",
+        "max_cold_res",
+        "max_light_res",
+        "loreweave_max_res",
+        "life_regen",
+        "block_chance",
+    }
+)
+
+
+@functools.lru_cache(maxsize=1)
+def load_uniques_catalog() -> dict[str, dict[str, Any]]:
+    """Load and cache all 501 equippable uniques from ``data/poe2db_1.0/uniques_1.0.json``."""
+    raw = json.loads(_UNIQUES_JSON_PATH.read_text(encoding="utf-8"))
+    uniques = raw.get("uniques", {})
+    if not isinstance(uniques, dict):
+        return {}
+    return uniques
+
+
+def _policy_sensitivity(raw_sens: str | None) -> str:
+    s = str(raw_sens or "normal").strip().lower()
+    if s in rp.UNIQUE_SENSITIVITY_ROLL_CAPS:
+        return s
+    return "normal"
+
+
+def _policy_tier(stage: StageSpec) -> str:
+    return "early" if stage.is_campaign else stage.tier
+
+
+def _roll_cap_for_stage(stage: StageSpec, sensitivity: str) -> float:
+    base_cap = rp.unique_roll_cap_for_tier(_policy_tier(stage), sensitivity)
+    if stage.is_campaign:
+        return min(0.50, base_cap)
+    return base_cap
+
+
+def _is_cosmetic_line(line: str) -> bool:
+    s = line.strip()
+    if not s:
+        return True
+    return _COSMETIC_LINE_RE.match(s) is not None
+
+
+def _is_decimal_str(s: str) -> bool:
+    return "." in s
+
+
+def resolve_roll_ranges(line: str, roll_pos: float) -> tuple[str, list[float]]:
+    """Resolve ``(min—max)`` / ``(min-max)`` ranges in a PoE2 1.0+ mod line at normalized ``roll_pos``.
+
+    ``roll_pos`` is clamped to ``[0.0, 1.0]``. Linear interpolation ``lo + (hi - lo) * pos``
+    naturally handles inverted "lower is better" ranges like ``(25—-25)% reduced Rarity`` or
+    ``(80—70)% reduced Amount Recovered``, as well as negative ranges like ``(-40—-30)%``.
+    For forward ranges ``(lo < hi)`` containing ``less`` (e.g. ``(0—50)% less``), interpolates
+    closer to the smaller penalty at higher ``roll_pos``.
+    """
+    pos = max(0.0, min(1.0, float(roll_pos)))
+    low_line = line.lower()
+    has_less_downside = " less " in f" {low_line} "
+    values: list[float] = []
+
+    def _replace(match: re.Match[str]) -> str:
+        s_lo, s_hi = match.group(1), match.group(2)
+        lo = float(s_lo)
+        hi = float(s_hi)
+        if lo == hi:
+            val = lo
+        elif lo < hi and has_less_downside:
+            val = hi + (lo - hi) * pos
+        else:
+            val = lo + (hi - lo) * pos
+
+        if not _is_decimal_str(s_lo) and not _is_decimal_str(s_hi):
+            val_out = float(round(val))
+            values.append(val_out)
+            return str(int(val_out))
+
+        decs = max(
+            len(s_lo.split(".", 1)[1]) if "." in s_lo else 0,
+            len(s_hi.split(".", 1)[1]) if "." in s_hi else 0,
+        )
+        val_out = round(val, decs)
+        values.append(val_out)
+        formatted = f"{val_out:.{decs}f}".rstrip("0").rstrip(".")
+        return formatted if formatted else "0"
+
+    resolved = _RANGE_PATTERN.sub(_replace, line)
+    return resolved, values
+
+
+def _line_parses_cleanly(line: str, is_weapon: bool, is_armour: bool) -> bool:
+    s = line.strip()
+    if _is_cosmetic_line(s):
+        return True
+    resolved, _ = resolve_roll_ranges(s, 0.5)
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    try:
+        im.parse_mod_line(resolved, is_weapon, is_armour, loc, glob)
+    except ValueError:
+        return False
+    return bool(loc or glob)
+
+
+@functools.lru_cache(maxsize=1024)
+def is_unique_modeled_and_safe(unique_name: str) -> bool:
+    """Strictly fail-closed check whether ``unique_name`` is modeled and safe for synthesis.
+
+    - Returns ``False`` if unknown or ``classification == "fail_closed_unmodeled"``.
+    - Returns ``True`` if ``unique_name in MODELED_BESPOKE_UNIQUES``.
+    - For ``generic_ready`` / ``needs_generic_parser``: returns ``True`` only if every
+      non-cosmetic implicit/explicit line parses cleanly with ``im.parse_mod_line``.
+    - Returns ``False`` for all other classifications.
+    """
+    entry = load_uniques_catalog().get(unique_name)
+    if entry is None:
+        return False
+    cls = str(entry.get("classification", "")).strip()
+    if cls == "fail_closed_unmodeled":
+        return False
+    if unique_name in MODELED_BESPOKE_UNIQUES:
+        return True
+    if cls not in ("generic_ready", "needs_generic_parser"):
+        return False
+
+    item_class = str(entry.get("item_class", ""))
+    is_weapon = item_class in im.WEAPON_CLASSES
+    is_armour = item_class in im.ARMOUR_CLASSES
+
+    for line in (*entry.get("implicit_lines", ()), *entry.get("explicit_lines", ())):
+        if not _line_parses_cleanly(str(line), is_weapon, is_armour):
+            return False
+    return True
+
+
+def _get_or_make_base_def(entry: Mapping[str, Any]) -> im.BaseItemDef:
+    base_name = str(entry.get("base_name", ""))
+    all_bases = cat.all_base_items()
+    if base_name in all_bases:
+        return all_bases[base_name]
+    return im.BaseItemDef(
+        base_name=base_name,
+        item_class=str(entry.get("item_class", "Body Armours")),
+        req_lv=int(entry.get("req_lv", 1) or 1),
+    )
+
+
+def _combined_weights(
+    stat_weights: Mapping[str, float],
+    constraint_shadows: Mapping[str, float],
+) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for k, v in stat_weights.items():
+        fv = float(v)
+        if fv:
+            out[k] = out.get(k, 0.0) + fv
+    for k, v in constraint_shadows.items():
+        fv = float(v)
+        if fv:
+            out[k] = out.get(k, 0.0) + fv
+    return out
+
+
+def _score_stats_dict(stats: Mapping[str, float], weights: Mapping[str, float]) -> float:
+    total = 0.0
+    for k, val in stats.items():
+        w = weights.get(k)
+        if w:
+            total += float(val) * float(w)
+    return total
+
+
+def _score_line(
+    line: str, is_weapon: bool, is_armour: bool, weights: Mapping[str, float], roll_pos: float = 0.5
+) -> float:
+    resolved, _ = resolve_roll_ranges(line, roll_pos)
+    loc: dict[str, float] = {}
+    glob: dict[str, float] = {}
+    try:
+        im.parse_mod_line(resolved, is_weapon, is_armour, loc, glob)
+    except ValueError:
+        pass
+    score = _score_stats_dict(loc, weights) + _score_stats_dict(glob, weights)
+    # Extra fallback matching for common Morior/Loreweave phrasing not yet in `im.parse_mod_line`
+    low = resolved.lower()
+    if "rarity of items found" in low:
+        m = re.search(r"(\d+(?:\.\d+)?)%", resolved)
+        if m and "item_rarity" not in glob:
+            score += float(m.group(1)) * weights.get("item_rarity", 0.0)
+    if "to spirit" in low and "spirit" not in glob:
+        m = re.search(r"\+(\d+(?:\.\d+)?)\s+to spirit", low)
+        if m:
+            score += float(m.group(1)) * weights.get("spirit", 0.0)
+    if "to all attributes" in low and "all_attributes" not in glob:
+        m = re.search(r"\+(\d+(?:\.\d+)?)\s+to all attributes", low)
+        if m:
+            v = float(m.group(1))
+            score += v * (
+                weights.get("all_attributes", 0.0)
+                + weights.get("str", 0.0)
+                + weights.get("dex", 0.0)
+                + weights.get("int", 0.0)
+            )
+    if "global armour, evasion and energy shield" in low:
+        m = re.search(r"(\d+(?:\.\d+)?)%", resolved)
+        if m:
+            v = float(m.group(1))
+            score += v * (weights.get("inc_armour", 0.0) + weights.get("inc_evasion", 0.0) + weights.get("inc_es", 0.0))
+    return score
+
+
+def _finalize_and_tag(
+    *,
+    name: str,
+    slot: str,
+    entry: Mapping[str, Any],
+    ilvl: int,
+    parsed_lines: Sequence[str],
+    extra_lines: Sequence[str] = (),
+    extra_global: Mapping[str, float] | None = None,
+    price_div: float,
+    variant_id: str,
+    quality: int = 20,
+    corrupted: bool = False,
+    implicit_override: tuple[str, ...] | None = None,
+    notes: str = "",
+) -> im.LiteralItem:
+    bdef = _get_or_make_base_def(entry)
+    req_lv = int(entry.get("req_lv", 1) or 1)
+    is_weapon = bdef.item_class in im.WEAPON_CLASSES
+    is_armour = bdef.item_class in im.ARMOUR_CLASSES
+    safe_parsed: list[str] = []
+    deferred_extra: list[str] = list(extra_lines)
+    for ln in parsed_lines:
+        s_ln = str(ln).strip()
+        if not s_ln:
+            continue
+        loc_t: dict[str, float] = {}
+        glob_t: dict[str, float] = {}
+        try:
+            im.parse_mod_line(s_ln, is_weapon, is_armour, loc_t, glob_t)
+            safe_parsed.append(s_ln)
+        except ValueError:
+            deferred_extra.append(s_ln)
+    item = im.LiteralItem(
+        slot=slot,
+        rarity="Unique",
+        name=name,
+        base_name=bdef.base_name,
+        ilvl=ilvl,
+        quality=quality,
+        unique_lines=safe_parsed,
+        corrupted=corrupted,
+        implicit_lines_override=implicit_override,
+        notes=notes,
+    )
+    cat.finalize_unified_item(item, base_def=bdef, req_lv_override=req_lv)
+    for ln in deferred_extra:
+        item.unique_lines.append(ln)
+    if extra_global:
+        for k, v in extra_global.items():
+            item.computed_global[k] = float(v)
+    item.computed_global["_unique_price_div"] = float(price_div)
+    return item
+
+
+def _budget_ok(price_div: float, remaining_budget_div: float | None) -> bool:
+    if remaining_budget_div is None:
+        return True
+    return float(price_div) <= float(remaining_budget_div) + 1e-9
+
+
+def _build_meta(
+    *,
+    variant_id: str,
+    price_div: float,
+    roll_pos: float,
+    sensitivity: str,
+    has_vaal_extra_socket: bool = False,
+    is_cultivated: bool = False,
+    combo_synergy_count: int = 0,
+    extra: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    meta: dict[str, Any] = {
+        "variant_id": variant_id,
+        "price_div": float(price_div),
+        "roll_pos": float(roll_pos),
+        "sensitivity": sensitivity,
+        "has_vaal_extra_socket": bool(has_vaal_extra_socket),
+        "is_cultivated": bool(is_cultivated),
+        "combo_synergy_count": int(combo_synergy_count),
+    }
+    if extra:
+        meta.update(extra)
+    return meta
+
+
+def _synthesize_morior_invictus(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    weights: Mapping[str, float],
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_combo_and_socket_dependent"
+    cap = _roll_cap_for_stage(stage, sensitivity)
+    pool = list(entry.get("random_mod_pool", ()))
+    if _MORIOR_RARITY_MOD not in pool:
+        pool.append(_MORIOR_RARITY_MOD)
+
+    # Rank pool mods dynamically by stat_weights + constraint_shadows
+    scored_mods: list[tuple[float, str]] = []
+    for raw_mod in pool:
+        s = _score_line(raw_mod, False, True, weights, roll_pos=cap)
+        scored_mods.append((s, raw_mod))
+    scored_mods.sort(key=lambda pair: (-pair[0], pair[1]))
+
+    def _is_meta(raw_mod: str) -> bool:
+        low = raw_mod.lower()
+        return any(tok in low for tok in _MORIOR_META_MOD_TOKENS)
+
+    def _make_variant(
+        *,
+        variant_id: str,
+        socket_count: int,
+        roll_pos: float,
+        price_div: float,
+        has_vaal_extra_socket: bool,
+        chosen_mods: list[str],
+        synergy_count: int,
+    ) -> tuple[im.LiteralItem, float, dict[str, Any]] | None:
+        if not _budget_ok(price_div, remaining_budget_div):
+            return None
+        errs = rp.validate_unique_variant_policy(
+            _policy_tier(stage),
+            name="Morior Invictus",
+            price_div=price_div,
+            sensitivity=sensitivity,
+            has_vaal_extra_socket=has_vaal_extra_socket,
+            combo_synergy_count=synergy_count,
+            roll_positions=(roll_pos,),
+        )
+        if errs:
+            return None
+        base_line, _ = resolve_roll_ranges("(300—400)% increased Armour, Evasion and Energy Shield", roll_pos)
+        resolved_mods = [resolve_roll_ranges(m, roll_pos)[0] for m in chosen_mods]
+        parsed_lines = [base_line, *resolved_mods]
+        extra_lines = [f"Has {socket_count} Augment Sockets (Hidden)"]
+        extra_global: dict[str, float] = {
+            "socket_count": float(socket_count),
+            "morior_socket_count": float(socket_count),
+        }
+        if any("rarity of items found" in m.lower() for m in chosen_mods):
+            extra_global["item_rarity_per_socket"] = float(resolve_roll_ranges(_MORIOR_RARITY_MOD, roll_pos)[1][0])
+        item = _finalize_and_tag(
+            name="Morior Invictus",
+            slot=slot,
+            entry=entry,
+            ilvl=min(82, stage.ilvl_cap),
+            parsed_lines=parsed_lines,
+            extra_lines=extra_lines,
+            extra_global=extra_global,
+            price_div=price_div,
+            variant_id=variant_id,
+            corrupted=has_vaal_extra_socket,
+            notes=f"Morior Invictus ({socket_count}s, roll={roll_pos:.2f})",
+        )
+        meta = _build_meta(
+            variant_id=variant_id,
+            price_div=price_div,
+            roll_pos=roll_pos,
+            sensitivity=sensitivity,
+            has_vaal_extra_socket=has_vaal_extra_socket,
+            combo_synergy_count=synergy_count,
+            extra={
+                "socket_count": socket_count,
+                "chosen_mods": resolved_mods,
+                "chosen_mod_templates": chosen_mods,
+            },
+        )
+        return (item, price_div, meta)
+
+    out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+
+    # 4-socket Late/Chase variant (up to 2 meta synergy mods in Late)
+    late_chosen: list[str] = []
+    meta_used = 0
+    for _score, raw_mod in scored_mods:
+        if len(late_chosen) >= 3:
+            break
+        if _is_meta(raw_mod):
+            if stage.tier != "chase" and meta_used >= 2:
+                continue
+            meta_used += 1
+        late_chosen.append(raw_mod)
+    late_roll = min(0.60, cap)
+    late_price = 3.0 if meta_used <= 1 else (8.0 if stage.tier == "late" else 12.0)
+    v4 = _make_variant(
+        variant_id="morior_invictus_4s_mid",
+        socket_count=4,
+        roll_pos=late_roll,
+        price_div=late_price,
+        has_vaal_extra_socket=False,
+        chosen_mods=late_chosen,
+        synergy_count=min(2, meta_used),
+    )
+    if v4 is not None:
+        out.append(v4)
+
+    # Chase-only 5-socket Vaal corrupted variant with all 3 top synergy mods
+    if stage.tier == "chase":
+        chase_chosen = [raw_mod for _score, raw_mod in scored_mods[:3]]
+        chase_syn = sum(1 for m in chase_chosen if _is_meta(m))
+        v5 = _make_variant(
+            variant_id="morior_invictus_5s_meta_3mod",
+            socket_count=5,
+            roll_pos=min(0.80, cap),
+            price_div=50.0,
+            has_vaal_extra_socket=True,
+            chosen_mods=chase_chosen,
+            synergy_count=chase_syn,
+        )
+        if v5 is not None:
+            out.append(v5)
+
+    return out
+
+
+def _pick_atziri_target(weights: Mapping[str, float]) -> str:
+    best_target = "Boots"
+    best_score = -1e18
+    for target in _ATZIRI_CROSS_SLOT_TARGETS:
+        hints = _ATZIRI_TARGET_STAT_HINTS.get(target, ())
+        sc = sum(float(weights.get(k, 0.0)) for k in hints)
+        if sc > best_score:
+            best_score = sc
+            best_target = target
+    return best_target
+
+
+def _synthesize_atziris_splendour(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    weights: Mapping[str, float],
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_combo_and_socket_dependent"
+    cap = _roll_cap_for_stage(stage, sensitivity)
+    target = _pick_atziri_target(weights)
+    target_idx = float(_ATZIRI_CROSS_SLOT_TARGETS.index(target))
+    out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+
+    def _emit(
+        *,
+        variant_id: str,
+        price_div: float,
+        roll_pos: float,
+        is_cultivated: bool,
+        cult_mod_line: str | None = None,
+        extra_cult_glob: Mapping[str, float] | None = None,
+        no_attr_req: bool = True,
+    ) -> None:
+        if not _budget_ok(price_div, remaining_budget_div):
+            return
+        errs = rp.validate_unique_variant_policy(
+            _policy_tier(stage),
+            name="Atziri's Splendour",
+            price_div=price_div,
+            sensitivity=sensitivity,
+            is_cultivated=is_cultivated,
+            roll_positions=(roll_pos,),
+        )
+        if errs:
+            return
+        parsed_lines: list[str] = []
+        if not is_cultivated:
+            parsed_lines.append(
+                resolve_roll_ranges("(80—120)% increased Armour, Evasion and Energy Shield", roll_pos)[0]
+            )
+            parsed_lines.append(resolve_roll_ranges("+(10—20)% to all Elemental Resistances", roll_pos)[0])
+        elif cult_mod_line:
+            parsed_lines.append(cult_mod_line)
+
+        extra_lines = [
+            "Only Soul Cores can be Socketed in this item",
+            f"This item gains bonuses from Socketed Soul Cores as though it was also a {target}",
+            "Has 6 Augment Sockets (Hidden)",
+        ]
+        if no_attr_req:
+            extra_lines.append("Has no Attribute Requirements")
+        extra_lines.append("Skills from Corrupted Gems have 50% of Mana Costs Converted to Life Costs")
+
+        extra_global: dict[str, float] = {
+            "socket_count": 6.0,
+            "only_soul_cores": 1.0,
+            "mana_cost_to_life_corrupted": 50.0,
+            "atziris_splendour_target_idx": target_idx,
+        }
+        if no_attr_req:
+            extra_global["no_attr_requirements"] = 1.0
+        if extra_cult_glob:
+            extra_global.update(extra_cult_glob)
+
+        item = _finalize_and_tag(
+            name="Atziri's Splendour",
+            slot=slot,
+            entry=entry,
+            ilvl=min(82, stage.ilvl_cap),
+            parsed_lines=parsed_lines,
+            extra_lines=extra_lines,
+            extra_global=extra_global,
+            price_div=price_div,
+            variant_id=variant_id,
+            corrupted=is_cultivated,
+            implicit_override=("+1 to Level of all Corrupted Skill Gems",),
+            notes=f"Atziri's Splendour ({variant_id}, target={target})",
+        )
+        if not no_attr_req:
+            # Cultivated variant loses "Has no Attribute Requirements"
+            bdef = _get_or_make_base_def(entry)
+            item.req_str = int(bdef.req_str)
+            item.req_dex = int(bdef.req_dex)
+            item.req_int = int(bdef.req_int)
+        meta = _build_meta(
+            variant_id=variant_id,
+            price_div=price_div,
+            roll_pos=roll_pos,
+            sensitivity=sensitivity,
+            is_cultivated=is_cultivated,
+            extra={
+                "socket_count": 6,
+                "atziris_splendour_target": target,
+            },
+        )
+        out.append((item, price_div, meta))
+
+    # Base 6-socket Soul-Core-only (affordable from Early+)
+    base_price = float(entry.get("market_price_div") or 0.04)
+    _emit(
+        variant_id="atziris_splendour_base_6s",
+        price_div=base_price,
+        roll_pos=min(0.55, cap),
+        is_cultivated=False,
+        no_attr_req=True,
+    )
+
+    if stage.tier == "late":
+        _emit(
+            variant_id="atziris_splendour_cult_cost_eff",
+            price_div=8.0,
+            roll_pos=min(0.70, cap),
+            is_cultivated=True,
+            cult_mod_line="16% increased Cost Efficiency",
+            extra_cult_glob={"cost_efficiency_pct": 16.0},
+            no_attr_req=False,
+        )
+        _emit(
+            variant_id="atziris_splendour_cult_soul_core_effect",
+            price_div=10.0,
+            roll_pos=min(0.70, cap),
+            is_cultivated=True,
+            cult_mod_line="16% increased effect of Socketed Soul Cores",
+            extra_cult_glob={"socketed_soul_core_effect_pct": 16.0},
+            no_attr_req=False,
+        )
+    elif stage.tier == "chase":
+        _emit(
+            variant_id="atziris_splendour_chase_cult",
+            price_div=25.0,
+            roll_pos=min(0.80, cap),
+            is_cultivated=True,
+            cult_mod_line="18% increased effect of Socketed Soul Cores",
+            extra_cult_glob={"socketed_soul_core_effect_pct": 18.0},
+            no_attr_req=False,
+        )
+
+    return out
+
+
+def _synthesize_darkness_enthroned(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_combo_and_socket_dependent"
+    scale_by_tier = {"campaign": 70.0, "early": 70.0, "mid": 75.0, "late": 80.0, "chase": 90.0}
+    price_by_tier = {"campaign": 0.01, "early": 0.01, "mid": 0.25, "late": 1.5, "chase": 10.0}
+    scale = scale_by_tier[stage.tier]
+    price_div = price_by_tier[stage.tier]
+    roll_pos = (scale - 50.0) / 50.0
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name="Darkness Enthroned",
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(min(roll_pos, _roll_cap_for_stage(stage, sensitivity)),),
+    )
+    if errs:
+        return []
+    variant_id = f"darkness_enthroned_{stage.tier}"
+    item = _finalize_and_tag(
+        name="Darkness Enthroned",
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=(f"{int(scale)}% increased effect of Socketed Augment Items",),
+        extra_lines=(
+            "This item gains bonuses from Socketed Items as though it was a Body Armour",
+            "Has 2 Augment Sockets (Hidden)",
+        ),
+        extra_global={
+            "augment_also_body": 1.0,
+            "socketed_augment_effect_pct": scale,
+            "socket_count": 2.0,
+        },
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=0,
+        notes=f"Darkness Enthroned ({int(scale)}% effect, 2 Body Armour augment sockets)",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_pos,
+        sensitivity=sensitivity,
+        extra={"socket_count": 2, "socketed_augment_effect_pct": scale},
+    )
+    return [(item, price_div, meta)]
+
+
+def _synthesize_ingenuity(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_roll_dependent"
+    scale_by_tier = {"campaign": 24.0, "early": 24.0, "mid": 25.0, "late": 26.0, "chase": 28.0}
+    price_by_tier = {"campaign": 0.04, "early": 0.04, "mid": 0.25, "late": 1.0, "chase": 5.0}
+    scale = scale_by_tier[stage.tier]
+    price_div = price_by_tier[stage.tier]
+    roll_pos = (scale - 20.0) / 10.0
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name="Ingenuity",
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(min(roll_pos, _roll_cap_for_stage(stage, sensitivity)),),
+    )
+    if errs:
+        return []
+    variant_id = f"ingenuity_{stage.tier}"
+    item = _finalize_and_tag(
+        name="Ingenuity",
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=(
+            f"{int(scale)}% increased bonuses gained from left Equipped Ring",
+            f"{int(scale)}% increased bonuses gained from right Equipped Ring",
+        ),
+        extra_global={"ingenuity_ring_eff_pct": scale},
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=0,
+        notes=f"Ingenuity ({int(scale)}% left/right ring effect)",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_pos,
+        sensitivity=sensitivity,
+        extra={"ingenuity_ring_eff_pct": scale},
+    )
+    return [(item, price_div, meta)]
+
+
+def _synthesize_loreweave(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    weights: Mapping[str, float],
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_combo_and_socket_dependent"
+    cap = _roll_cap_for_stage(stage, sensitivity)
+    max_res = 80.0 if stage.tier == "chase" else 78.0
+    price_div = 25.0 if stage.tier == "chase" else 5.0
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+
+    syn_count = 3 if stage.tier == "chase" else 2
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name="Loreweave",
+        price_div=price_div,
+        sensitivity=sensitivity,
+        combo_synergy_count=syn_count,
+        roll_positions=(min(cap, (max_res - 75.0) / 5.0),),
+    )
+    if errs:
+        return []
+
+    # Score parseable Unique Ring Modifiers from the 97-entry datamined pool.
+    # Entries in `uniques_1.0.json` are unique ring names (e.g. 'Andvarius', "Berek's Pass");
+    # expand each ring to its parseable explicit lines (or parse directly if a raw mod string).
+    catalog = load_uniques_catalog()
+    seen_mods: set[str] = set()
+    scored: list[tuple[float, str]] = []
+    for raw_entry in entry.get("random_mod_pool", ()):
+        token = str(raw_entry).strip()
+        if not token:
+            continue
+        ring = catalog.get(token)
+        candidate_lines = ring.get("explicit_lines", ()) if ring is not None else (token,)
+        for cand_line in candidate_lines:
+            s_mod = str(cand_line).strip()
+            if not s_mod or s_mod in seen_mods or _is_cosmetic_line(s_mod):
+                continue
+            if _LOREWEAVE_OFF_ARCHETYPE_RE.search(s_mod):
+                continue
+            if _LOREWEAVE_WARCRY_RE.search(s_mod) and not any(
+                "warcry" in k.lower() and float(v) > 0.0 for k, v in weights.items()
+            ):
+                continue
+            if not _line_parses_cleanly(s_mod, False, True):
+                continue
+            seen_mods.add(s_mod)
+            sc = _score_line(s_mod, False, True, weights, roll_pos=cap)
+            if sc <= 0.0:
+                continue
+            scored.append((sc, s_mod))
+    scored.sort(key=lambda pair: (-pair[0], pair[1]))
+    chosen_raw = [m for _sc, m in scored[:3]]
+    chosen_resolved = [resolve_roll_ranges(m, cap)[0] for m in chosen_raw]
+
+    base_lines = [
+        resolve_roll_ranges(ln, cap)[0]
+        for ln in entry.get("explicit_lines", ())
+        if "Random 3 Unique Ring" not in ln and "Maximum Resistances" not in ln
+    ]
+    parsed_lines = [*base_lines, f"Your Maximum Resistances are {int(max_res)}%", *chosen_resolved]
+    variant_id = "loreweave_chase_meta_combo" if stage.tier == "chase" else "loreweave_base"
+    item = _finalize_and_tag(
+        name="Loreweave",
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=parsed_lines,
+        extra_global={"loreweave_max_res": max_res},
+        price_div=price_div,
+        variant_id=variant_id,
+        notes=f"Loreweave ({int(max_res)}% Max Res, 3 ring mods)",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=cap,
+        sensitivity=sensitivity,
+        combo_synergy_count=syn_count,
+        extra={"loreweave_max_res": max_res, "chosen_ring_mods": chosen_resolved},
+    )
+    return [(item, price_div, meta)]
+
+
+def _synthesize_mageblood(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    weights: Mapping[str, float],
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    if stage.tier != "chase":
+        return []
+    sensitivity = "high_roll_dependent"
+    dup_eff = rp.MAGEBLOOD_DUPLICATE_EFFECT_CAP  # 40% cap per policy
+
+    # Score each of the 14 Mage's Legacies by current weights
+    leg_scores: dict[str, float] = {}
+    for leg_name, (_tmpl, base_effs) in im.MAGEBLOOD_LEGACY_BASE.items():
+        leg_scores[leg_name] = _score_stats_dict(base_effs, weights)
+
+    top_legs = [name for name, _sc in sorted(leg_scores.items(), key=lambda kv: (-kv[1], kv[0]))[:6]]
+    # Search best 4-tuple (duplicates allowed!) accounting for duplicate amplification
+    best_tuple: tuple[str, ...] = ("Diamond", "Diamond", "Quicksilver", "Bismuth")
+    best_score = -1e18
+    for combo in itertools.combinations_with_replacement(top_legs, 4):
+        distinct = set(combo)
+        n_dups = 4 - len(distinct)
+        mult = 1.0 + n_dups * (dup_eff / 100.0)
+        sc = sum(leg_scores[leg] * mult for leg in distinct)
+        if sc > best_score:
+            best_score = sc
+            best_tuple = combo
+
+    n_dups = 4 - len(set(best_tuple))
+    price_div = 450.0 if n_dups >= 2 else 250.0
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+
+    mb_item = cat.make_unified_mageblood("chase", slot=slot, legacies=best_tuple)
+    mb_item.computed_global["mageblood_charm_slots"] = float(rp.MAGEBLOOD_CHARM_SLOTS_CAP)
+    mb_item.computed_global["_unique_price_div"] = float(price_div)
+    variant_id = "mageblood_chase_4dup_combo" if n_dups >= 2 else "mageblood_chase_std"
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=0.60,
+        sensitivity=sensitivity,
+        extra={
+            "legacies": list(best_tuple),
+            "n_duplicates": n_dups,
+            "duplicate_effect_pct": dup_eff,
+            "mageblood_charm_slots": rp.MAGEBLOOD_CHARM_SLOTS_CAP,
+        },
+    )
+    return [(mb_item, price_div, meta)]
+
+
+def _synthesize_ventors_gamble(
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    sensitivity = "high_roll_dependent"
+    if stage.tier == "chase":
+        vals = (64, 16, 24, 24, 24, 15)
+        price_div = 25.0
+        roll_pos = 0.80
+        variant_id = "ventors_gamble_chase"
+    elif stage.tier == "late":
+        vals = (56, 14, 16, 16, 16, 10)
+        price_div = 2.0
+        roll_pos = 0.60
+        variant_id = "ventors_gamble_late"
+    else:
+        vals = (40, 10, 0, 0, 0, 0)
+        price_div = 0.02
+        roll_pos = 0.50
+        variant_id = f"ventors_gamble_{stage.tier}"
+
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+    life, spirit, f_res, c_res, l_res, rarity = vals
+    parsed_lines = (
+        f"+{life} to maximum Life",
+        f"+{spirit} to Spirit",
+        f"+{f_res}% to Fire Resistance",
+        f"+{c_res}% to Cold Resistance",
+        f"+{l_res}% to Lightning Resistance",
+        f"{rarity}% increased Rarity of Items found",
+    )
+    item = _finalize_and_tag(
+        name="Ventor's Gamble",
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=parsed_lines,
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=0,
+        notes=f"Ventor's Gamble ({variant_id})",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_pos,
+        sensitivity=sensitivity,
+        extra={"life": life, "spirit": spirit, "res_each": f_res, "rarity": rarity},
+    )
+    return [(item, price_div, meta)]
+
+
+def synthesize_unique_variants(
+    unique_name: str,
+    slot: str,
+    stage: StageSpec,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    remaining_budget_div: float | None = None,
+) -> list[tuple[im.LiteralItem, float, dict]]:
+    """Synthesize legal, tier-capped, budget-aware variants for ``unique_name`` in ``slot``."""
+    if not is_unique_modeled_and_safe(unique_name):
+        return []
+    entry = load_uniques_catalog().get(unique_name)
+    if entry is None:
+        return []
+
+    # Requirement level & min_tier gating
+    req_lv = int(entry.get("req_lv", 1) or 1)
+    if req_lv > int(stage.char_lv):
+        return []
+    if stage.is_campaign and req_lv > int(stage.ilvl_cap):
+        return []
+    min_tier = str(entry.get("min_tier", "act1")).strip().lower()
+    if _TIER_ORDER.get(min_tier, 1) > int(stage.stage_num):
+        return []
+
+    weights = _combined_weights(stat_weights, constraint_shadows)
+
+    if unique_name == "Morior Invictus":
+        return _synthesize_morior_invictus(entry, slot, stage, weights, remaining_budget_div)
+    if unique_name == "Atziri's Splendour":
+        return _synthesize_atziris_splendour(entry, slot, stage, weights, remaining_budget_div)
+    if unique_name == "Darkness Enthroned":
+        return _synthesize_darkness_enthroned(entry, slot, stage, remaining_budget_div)
+    if unique_name == "Ingenuity":
+        return _synthesize_ingenuity(entry, slot, stage, remaining_budget_div)
+    if unique_name == "Loreweave":
+        return _synthesize_loreweave(entry, slot, stage, weights, remaining_budget_div)
+    if unique_name == "Mageblood":
+        return _synthesize_mageblood(entry, slot, stage, weights, remaining_budget_div)
+    if unique_name == "Ventor's Gamble":
+        return _synthesize_ventors_gamble(entry, slot, stage, remaining_budget_div)
+
+    # Generic modeled unique synthesis
+    sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+    roll_cap = _roll_cap_for_stage(stage, sensitivity)
+    price_raw = entry.get("market_price_div")
+    if price_raw is None:
+        price_raw = cat.load_unique_market_prices().get(unique_name, 0.0)
+    price_div = float(price_raw or 0.0)
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name=unique_name,
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(roll_cap,),
+    )
+    if errs:
+        return []
+
+    parsed_lines = [
+        resolve_roll_ranges(str(ln), roll_cap)[0]
+        for ln in entry.get("explicit_lines", ())
+        if not _is_cosmetic_line(str(ln))
+    ]
+    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
+    variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
+    is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
+    item = _finalize_and_tag(
+        name=unique_name,
+        slot=slot,
+        entry=entry,
+        ilvl=min(82, stage.ilvl_cap),
+        parsed_lines=parsed_lines,
+        extra_lines=extra_lines,
+        price_div=price_div,
+        variant_id=variant_id,
+        quality=20 if is_weapon_or_armour else 0,
+        implicit_override=imp_lines if imp_lines else None,
+        notes=f"{unique_name} ({stage.tier}, roll_cap={roll_cap:.2f})",
+    )
+    meta = _build_meta(
+        variant_id=variant_id,
+        price_div=price_div,
+        roll_pos=roll_cap,
+        sensitivity=sensitivity,
+    )
+    return [(item, price_div, meta)]
+
+
+@functools.lru_cache(maxsize=1)
+def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
+    """Precompute static parsed stats & metadata per modeled-and-safe unique for <50ms prescreening."""
+    index: dict[str, dict[str, Any]] = {}
+    market = cat.load_unique_market_prices()
+    for name, entry in load_uniques_catalog().items():
+        if not is_unique_modeled_and_safe(name):
+            continue
+        item_class = str(entry.get("item_class", ""))
+        is_weapon = item_class in im.WEAPON_CLASSES
+        is_armour = item_class in im.ARMOUR_CLASSES
+        loc: dict[str, float] = {}
+        glob: dict[str, float] = {}
+        for line in (*entry.get("implicit_lines", ()), *entry.get("explicit_lines", ())):
+            s = str(line).strip()
+            if _is_cosmetic_line(s):
+                continue
+            resolved, _ = resolve_roll_ranges(s, 0.5)
+            try:
+                im.parse_mod_line(resolved, is_weapon, is_armour, loc, glob)
+            except ValueError:
+                continue
+        stats: dict[str, float] = dict(loc)
+        for k, v in glob.items():
+            stats[k] = stats.get(k, 0.0) + v
+        price_raw = entry.get("market_price_div")
+        if price_raw is None:
+            price_raw = market.get(name, 0.0)
+        index[name] = {
+            "slot": str(entry.get("slot", "")),
+            "item_class": item_class,
+            "req_lv": int(entry.get("req_lv", 1) or 1),
+            "min_tier_ord": _TIER_ORDER.get(str(entry.get("min_tier", "act1")).strip().lower(), 1),
+            "price_div": float(price_raw or 0.0),
+            "sensitivity": _policy_sensitivity(entry.get("price_sensitivity")),
+            "stats": stats,
+        }
+    return index
+
+
+def _slot_matches(entry_slot: str, entry_class: str, target_slot: str, allowed_weapon_classes: set[str]) -> bool:
+    if target_slot in ("Ring1", "Ring2"):
+        return entry_slot == "Ring1"
+    if target_slot in ("Weapon1", "Weapon2"):
+        if entry_slot != "Weapon1":
+            return False
+        if allowed_weapon_classes:
+            return entry_class in allowed_weapon_classes
+        return True
+    if target_slot in ("Offhand1", "Offhand2"):
+        if entry_slot == "Offhand1":
+            return True
+        if entry_slot == "Weapon1" and allowed_weapon_classes:
+            return entry_class in allowed_weapon_classes
+        return False
+    return entry_slot == target_slot
+
+
+def prescreen_uniques_for_slot(
+    slot: str,
+    stage: StageSpec,
+    state: Any,
+    stat_weights: Mapping[str, float],
+    *,
+    constraint_shadows: Mapping[str, float] = {},
+    allowed_weapon_classes: Sequence[str] = (),
+    top_k: int = 12,
+    remaining_budget_div: float | None = None,
+) -> list[tuple[im.LiteralItem, float, dict]]:
+    """Fast-prescreen all 501 uniques for ``slot`` returning a Pareto-diverse ``top_k`` list."""
+    del state  # reserved for future context-aware scoring
+    if top_k <= 0:
+        return []
+    weights = _combined_weights(stat_weights, constraint_shadows)
+    allowed_wc = set(allowed_weapon_classes)
+    tier_policy = _policy_tier(stage)
+    slot_cap = rp.TIER_PER_SLOT_DIV_CAP.get(tier_policy)
+    eff_budget: float | None = remaining_budget_div
+    if eff_budget is None and slot_cap is not None:
+        eff_budget = slot_cap
+    elif eff_budget is not None and slot_cap is not None:
+        eff_budget = min(eff_budget, slot_cap)
+
+    scored_names: list[tuple[float, float, float, str]] = []
+    idx = _precomputed_unique_index()
+    for name, info in idx.items():
+        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc):
+            continue
+        if info["req_lv"] > stage.char_lv:
+            continue
+        if stage.is_campaign and info["req_lv"] > stage.ilvl_cap:
+            continue
+        if info["min_tier_ord"] > stage.stage_num:
+            continue
+        # For special combo uniques, let synthesize_unique_variants handle exact variant pricing
+        if name not in _FLAGSHIP_COMBO_UNIQUES and not _budget_ok(info["price_div"], eff_budget):
+            continue
+        stats = info["stats"]
+        lin_score = _score_stats_dict(stats, weights)
+        rar_score = float(stats.get("item_rarity", 0.0))
+        def_score = sum(float(stats.get(k, 0.0)) for k in _DEFENCE_STAT_KEYS if k in stats)
+        scored_names.append((lin_score, rar_score, def_score, name))
+
+    if not scored_names:
+        return []
+
+    candidate_names: list[str] = []
+    seen_names: set[str] = set()
+
+    def _add_name(nm: str) -> None:
+        if nm not in seen_names:
+            seen_names.add(nm)
+            candidate_names.append(nm)
+
+    # 1. Flagship combo uniques whenever legal for this slot & stage
+    for _lin, _rar, _def, nm in scored_names:
+        if nm in _FLAGSHIP_COMBO_UNIQUES:
+            _add_name(nm)
+
+    # 2. Top rarity contributor when rarity shadow > 0
+    if float(constraint_shadows.get("item_rarity", 0.0)) > 0.0:
+        best_rar = max(scored_names, key=lambda t: t[1])
+        if best_rar[1] > 0.0:
+            _add_name(best_rar[3])
+
+    # 3. Top defensive contributor
+    best_def = max(scored_names, key=lambda t: t[2])
+    if best_def[2] > 0.0:
+        _add_name(best_def[3])
+
+    # 4. Fill by top overall linear score
+    scored_names.sort(key=lambda t: (-t[0], t[3]))
+    for _lin, _rar, _def, nm in scored_names:
+        if len(candidate_names) >= max(top_k, len(seen_names)):
+            break
+        _add_name(nm)
+
+    # Synthesize actual variants for shortlisted candidates
+    results: list[tuple[im.LiteralItem, float, dict]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for nm in candidate_names:
+        variants = synthesize_unique_variants(
+            nm,
+            slot,
+            stage,
+            stat_weights,
+            constraint_shadows=constraint_shadows,
+            remaining_budget_div=eff_budget,
+        )
+        for item, price_div, meta in variants:
+            key = (item.name, str(meta.get("variant_id", "")))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            results.append((item, price_div, meta))
+            if len(results) >= top_k:
+                return results
+    return results
+
+
+def estimate_build_unique_cost_div(
+    items: Mapping[str, im.LiteralItem],
+    stage: StageSpec,
+) -> tuple[float, list[str]]:
+    """Sum divine cost across equipped uniques and validate per-slot & total-build budget caps."""
+    catalog = load_uniques_catalog()
+    market = cat.load_unique_market_prices()
+    tier = _policy_tier(stage)
+    total_div = 0.0
+    violations: list[str] = []
+
+    for slot, item in items.items():
+        if item.rarity != "Unique":
+            continue
+        price_raw = item.computed_global.get("_unique_price_div")
+        if price_raw is None:
+            entry = catalog.get(item.name)
+            if entry is not None and entry.get("market_price_div") is not None:
+                price_raw = entry["market_price_div"]
+            else:
+                price_raw = market.get(item.name, 0.0)
+        price_div = float(price_raw or 0.0)
+        total_div += price_div
+
+        entry = catalog.get(item.name, {})
+        sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+        per_slot_errs = rp.validate_unique_variant_policy(
+            tier,
+            name=f"{item.name} ({slot})",
+            price_div=price_div,
+            sensitivity=sensitivity,
+        )
+        violations.extend(per_slot_errs)
+
+    total_cap = stage.budget_cap_div
+    if total_cap is None and tier != "chase":
+        total_cap = rp.TIER_TOTAL_BUILD_DIV_CAP.get(tier)
+    if total_cap is not None and total_div > float(total_cap) + 1e-9:
+        violations.append(
+            f"Total unique cost {total_div:.2f} div exceeds {stage.name} ({tier}) budget cap {float(total_cap):.2f} div"
+        )
+
+    return round(total_div, 4), violations
