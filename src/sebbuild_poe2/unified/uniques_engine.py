@@ -1698,7 +1698,7 @@ def _synthesize_mageblood(
         qs_alt = _emit_variant(_best_quicksilver_tuple(), is_quicksilver_alt=True)
         if qs_alt is not None:
             out.append(qs_alt)
-    if "Bismuth" not in best_tuple and len(out) < max(1, int(max_variants)):
+    if "Bismuth" not in best_tuple and max_variants >= 3 and len(out) < max(1, int(max_variants)):
         bis_alt = _emit_variant(_best_bismuth_tuple(), alt_tag="bismuth")
         if bis_alt is not None:
             out.append(bis_alt)
