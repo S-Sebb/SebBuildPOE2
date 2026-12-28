@@ -399,3 +399,63 @@ def test_free_gear_search_gets_minimum_floor_and_fair_slot_slice() -> None:
     assert len(seen_deadlines) == 1
     assert seen_deadlines[0] is not None
     assert seen_deadlines[0] >= time.perf_counter() + 30.0
+
+
+def test_free_gear_search_pairs_mana_flask_for_mana_only_upgrade() -> None:
+    from sebbuild_poe2.unified import gear_synth as gs
+    from sebbuild_poe2.unified import uniques_engine as ue
+
+    sp = specs.MONK_DAGGER_SPEC
+    st_chase = sp.stage("Chase")
+    base_items = opt._assemble_stage_items(sp, st_chase, archetype="ev_es", weapon_base="Hexed Blade")
+    st = sim.BuildState(spec=sp, stage=st_chase, shared_nodes=(sp.tree_root,), items=base_items)
+    base_res = sim.evaluate_build_state(st)
+    r_inc = sim.SimResult(
+        **{**base_res.__dict__, "legal": True, "violations": (), "objective": 15.5, "pob_ehp_est": 17000.0}
+    )
+    r_mana_bad = sim.SimResult(
+        **{
+            **base_res.__dict__,
+            "legal": False,
+            "violations": ("Boss mana unsustainable",),
+            "objective": 13.5,
+            "pob_ehp_est": 16500.0,
+        }
+    )
+    r_rescued = sim.SimResult(
+        **{**base_res.__dict__, "legal": True, "violations": (), "objective": 16.2, "pob_ehp_est": 16500.0}
+    )
+    cand_belt = base_items["Belt1"].__class__(**{**base_items["Belt1"].__dict__, "name": "SpeedBeltTest"})
+    rescue_flask = base_items["ManaFlask1"].__class__(
+        **{**base_items["ManaFlask1"].__dict__, "name": "RescuedManaFlask"}
+    )
+
+    def _fake_eval(st_arg: sim.BuildState, *a: object, **kw: object) -> sim.SimResult:
+        if st_arg.items["Belt1"].name == "SpeedBeltTest":
+            if st_arg.items["ManaFlask1"].name == "RescuedManaFlask":
+                return r_rescued
+            return r_mana_bad
+        return r_inc
+
+    def _fake_uniques(slot: str, *a: object, **kw: object) -> list[object]:
+        return [(cand_belt, 10.0, {})] if slot == "Belt1" else []
+
+    def _fake_flask(slot: str, *a: object, **kw: object) -> list[object]:
+        return [rescue_flask] if slot == "ManaFlask1" else []
+
+    cfg = opt.OptimizerConfig.full(max_workers=1)
+    with (
+        patch.object(ue, "all_legal_uniques_for_slot", side_effect=_fake_uniques),
+        patch.object(gs, "synthesize_optimal_flask_or_charm", side_effect=_fake_flask),
+        patch.object(gs, "synthesize_pareto_rares_for_slot", return_value=[]),
+        patch.object(gs, "synthesize_combined_special_upgrades", return_value=[]),
+        patch.object(sim, "evaluate_build_state", side_effect=_fake_eval),
+        patch.object(opt, "_whole_build_cost_within_budget", return_value=(True, 10.0, None)),
+        patch.object(opt, "_compute_gear_stat_weights_and_shadows", return_value=({}, {})),
+    ):
+        out_st, out_res = opt._run_universal_free_gear_search(st, r_inc, cfg, deadline=None)
+
+    assert out_res.legal
+    assert out_res.objective == 16.2
+    assert out_st.items["Belt1"].name == "SpeedBeltTest"
+    assert out_st.items["ManaFlask1"].name == "RescuedManaFlask"

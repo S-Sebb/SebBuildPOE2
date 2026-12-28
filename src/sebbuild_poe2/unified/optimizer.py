@@ -8265,6 +8265,21 @@ def _run_universal_free_gear_search(
         over_budget_hi: dict[str, list[tuple[im.LiteralItem, float, float]]] = {}
         cheap_pool: dict[str, list[tuple[im.LiteralItem, float]]] = {}
 
+        _mana_flask_rescue_cands: list[im.LiteralItem] = []
+        if gs_u is not None and hasattr(gs_u, "synthesize_optimal_flask_or_charm") and not stage.is_campaign:
+            try:
+                _mana_flask_rescue_cands = _unpack_synth_items(
+                    gs_u.synthesize_optimal_flask_or_charm(
+                        "ManaFlask1",
+                        stage,
+                        sw,
+                        constraint_shadows={**sh, "mana_sustain": 0.5},
+                        top_k=4,
+                    )
+                )[:3]
+            except (KeyError, ValueError, RuntimeError, TypeError):
+                _mana_flask_rescue_cands = []
+
         def _eval_slot_item_parallel(
             slot_name: str,
             cand_it: im.LiteralItem,
@@ -8289,6 +8304,29 @@ def _run_universal_free_gear_search(
                         attr_safety_margin=config.attr_safety_margin,
                     )
                     r_c = sim.evaluate_build_state(cand_st)
+                if (
+                    slot_name != "ManaFlask1"
+                    and _mana_flask_rescue_cands
+                    and not r_c.legal
+                    and r_c.violations
+                    and all("mana unsustainable" in v for v in r_c.violations)
+                ):
+                    best_mf_pair: tuple[float, bool, float, sim.BuildState, sim.SimResult] | None = None
+                    for mf_it in _mana_flask_rescue_cands:
+                        if cand_st.items.get("ManaFlask1") == mf_it:
+                            continue
+                        mf_st = copy.copy(cand_st)
+                        mf_st.items = {**cand_st.items, "ManaFlask1": mf_it}
+                        mf_ok_bud, mf_tot_div, _ = _whole_build_cost_within_budget(mf_st, stage)
+                        if not mf_ok_bud:
+                            continue
+                        mf_r = sim.evaluate_build_state(mf_st)
+                        if mf_r.legal:
+                            mf_sc = _free_search_score(mf_r, stage, ehp_bonus_weight=ehp_bonus_weight)
+                            if best_mf_pair is None or mf_sc > best_mf_pair[0] + 1e-7:
+                                best_mf_pair = (mf_sc, mf_ok_bud, mf_tot_div, mf_st, mf_r)
+                    if best_mf_pair is not None:
+                        _, ok_bud, tot_div, cand_st, r_c = best_mf_pair
             except (KeyError, ValueError, RuntimeError, TypeError):
                 return None
             sc_c = _free_search_score(r_c, stage, ehp_bonus_weight=ehp_bonus_weight)
@@ -18038,7 +18076,7 @@ def optimize_stage(
     if eff_budget_s is not None and stage.is_campaign:
         eff_budget_s = min(float(eff_budget_s), 28.0)
     if cfg.mode == "full" and stage.tier in ("late", "chase") and eff_budget_s is not None:
-        eff_budget_s = max(float(eff_budget_s), 300.0 if stage.tier == "chase" else 210.0)
+        eff_budget_s = max(float(eff_budget_s), 260.0 if stage.tier == "chase" else 210.0)
     deadline = (t0 + eff_budget_s) if eff_budget_s is not None else None
     outer_dl = (t0 + eff_budget_s * 0.62) if eff_budget_s is not None else None
 
@@ -19736,12 +19774,43 @@ def optimize_stage(
             )
             or abs(float(final_res.objective) - float(opt_audit.baseline_score)) > 1e-4
         )
+
+        def _polish_with_live_ehp_guard(
+            st_in: sim.BuildState,
+            res_in: sim.SimResult,
+            pw1: float | None,
+            pw2: float | None,
+            cert_dl: float,
+        ) -> tuple[sim.BuildState, sim.SimResult, ep.StageOptimalityAudit | None]:
+            if (
+                pw1 is not None
+                and pw2 is not None
+                and stage.min_pob_ehp > 0.0
+                and res_in.pob_ehp_est > stage.min_pob_ehp
+            ):
+                _pol_ratio = min(1.0, max(0.65, min(float(pw1), float(pw2)) / max(1.0, float(res_in.pob_ehp_est))))
+                _cal_pol_ehp = min(
+                    float(res_in.pob_ehp_est) - 1.0,
+                    (float(stage.min_pob_ehp) / _pol_ratio) * 1.02,
+                )
+                if _cal_pol_ehp > float(stage.min_pob_ehp):
+                    st_guard = copy.copy(st_in)
+                    st_guard.stage = replace(stage, min_pob_ehp=_cal_pol_ehp)
+                    gp_st, _, gp_aud = _polish_and_certify_stage(
+                        st_guard, graph, node_stats, cfg, prev_result=prev_result, deadline=cert_dl
+                    )
+                    gp_st = copy.copy(gp_st)
+                    gp_st.stage = stage
+                    gp_res = sim.evaluate_build_state(gp_st)
+                    if gp_aud is not None:
+                        gp_aud = replace(gp_aud, baseline_score=float(gp_res.objective))
+                    return gp_st, gp_res, gp_aud
+            return _polish_and_certify_stage(st_in, graph, node_stats, cfg, prev_result=prev_result, deadline=cert_dl)
+
         if need_rc:
             pre_st, pre_res, pre_live, pre_aud = state, final_res, (pob_w1, pob_w2), opt_audit
             _cert_dl = time.perf_counter() + (22.0 if stage.is_campaign else 45.0)
-            p_st, p_res, p_aud = _polish_and_certify_stage(
-                state, graph, node_stats, cfg, prev_result=prev_result, deadline=_cert_dl
-            )
+            p_st, p_res, p_aud = _polish_with_live_ehp_guard(state, final_res, pob_w1, pob_w2, _cert_dl)
             if p_res.legal or not pre_res.legal:
                 state, final_res, opt_audit = p_st, p_res, p_aud
             if (
@@ -19931,9 +20000,39 @@ def optimize_stage(
             if cfg.run_optimality_audit and (
                 cfg.mode == "full" and (cfg.stage_time_budget_s is None or cfg.stage_time_budget_s >= 60.0)
             ):
-                re2_st, re2_res, re2_aud = _polish_and_certify_stage(
-                    state, graph, node_stats, cfg, prev_result=prev_result, deadline=time.perf_counter() + 20.0
-                )
+                _re2_cert_dl = time.perf_counter() + 20.0
+                if (
+                    pob_w1 is not None
+                    and pob_w2 is not None
+                    and stage.min_pob_ehp > 0.0
+                    and final_res.pob_ehp_est > stage.min_pob_ehp
+                ):
+                    _r2_ratio = min(
+                        1.0, max(0.65, min(float(pob_w1), float(pob_w2)) / max(1.0, float(final_res.pob_ehp_est)))
+                    )
+                    _r2_cal = min(
+                        float(final_res.pob_ehp_est) - 1.0,
+                        (float(stage.min_pob_ehp) / _r2_ratio) * 1.02,
+                    )
+                    if _r2_cal > float(stage.min_pob_ehp):
+                        _r2_guard = copy.copy(state)
+                        _r2_guard.stage = replace(stage, min_pob_ehp=_r2_cal)
+                        re2_st, _, re2_aud = _polish_and_certify_stage(
+                            _r2_guard, graph, node_stats, cfg, prev_result=prev_result, deadline=_re2_cert_dl
+                        )
+                        re2_st = copy.copy(re2_st)
+                        re2_st.stage = stage
+                        re2_res = sim.evaluate_build_state(re2_st)
+                        if re2_aud is not None:
+                            re2_aud = replace(re2_aud, baseline_score=float(re2_res.objective))
+                    else:
+                        re2_st, re2_res, re2_aud = _polish_and_certify_stage(
+                            state, graph, node_stats, cfg, prev_result=prev_result, deadline=_re2_cert_dl
+                        )
+                else:
+                    re2_st, re2_res, re2_aud = _polish_and_certify_stage(
+                        state, graph, node_stats, cfg, prev_result=prev_result, deadline=_re2_cert_dl
+                    )
                 if re2_res.legal or not final_res.legal:
                     _, _, _, pw1_c, pw2_c, pv_c, ch_c = _apply_live_pob_ehp_feedback(
                         re2_st,
