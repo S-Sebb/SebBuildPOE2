@@ -112,7 +112,7 @@ def test_literal_item_serialization_roundtrip_wave16_fields() -> None:
 def test_optimizer_config_full_tuned() -> None:
     cfg = opt.OptimizerConfig.full()
     assert cfg.outer_rounds == 3
-    assert cfg.stage_time_budget_s == 120.0
+    assert cfg.stage_time_budget_s == 90.0
 
 
 def test_whole_build_cost_within_budget_rejects_expensive_lineage_and_rares() -> None:

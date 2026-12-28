@@ -89,3 +89,57 @@ def test_cpp_and_python_dp_match_brute_force_unconstrained_and_required(seed: in
     assert abs(batch[0][1] - res_cpp[1]) < 1e-9
     s2_py = ets.solve_tree_knapsack_exact_py(order, parent, w2, budget)
     assert s2_py is not None and abs(batch[1][1] - s2_py[1]) < 1e-9
+
+
+def test_exhaustive_local_polish_wheel_closing_redundant_attr_tuple() -> None:
+    """Wheel-closing branch handles tuple ``redundant_attrs`` without TypeError."""
+    from types import SimpleNamespace
+
+    adj = {
+        "1": ["2", "4"],
+        "2": ["1", "3"],
+        "3": ["2", "5", "7"],
+        "4": ["1", "5", "6"],
+        "5": ["3", "4"],
+        "6": ["4"],
+        "7": ["3"],
+    }
+    eff_nodes = {
+        "1": {"name": "Start", "classStartIndex": 0},
+        "2": {"name": "Strength", "stats": ["+5 to Strength"], "isAttribute": True},
+        "3": {"name": "Core Notable", "isNotable": True},
+        "4": {"name": "Small 4", "stats": ["+5% Damage"]},
+        "5": {"name": "Small 5", "stats": ["+5% Damage"]},
+        "6": {"name": "Small 6", "stats": ["+1% Damage"]},
+        "7": {"name": "Bonus Notable", "isNotable": True},
+    }
+    fake_tg = SimpleNamespace(
+        adj=adj,
+        eff_nodes=eff_nodes,
+        attr_nodes=frozenset({"2"}),
+        important_nodes=frozenset({"1", "3", "7"}),
+        unlock_prereqs={},
+        satisfies_unlock_constraints=lambda _nodes: True,
+        all_shortest_paths_from=lambda *_a, **_k: ({}, {}),
+    )
+    # 1-for-1: (2 -> 5) loses -0.1, (6 -> 7) is 0.0, (6 -> 5) leaves attr node 2 redundant.
+    # Wheel-closing 2-for-2 (6, 2) -> (5, 7) wins via nonlinear synergy (+5.0) at line 1820.
+    scores = {"1": 0.0, "2": 1.3, "3": 10.0, "4": 1.0, "5": 1.2, "6": 1.2, "7": 1.2}
+
+    def _eval(nodes: list[str]) -> tuple[float, dict[str, object]]:
+        ns = set(nodes)
+        syn = 5.0 if ("5" in ns and "7" in ns) else 0.0
+        return sum(scores[n] for n in ns) + syn, {}
+
+    best_nodes, best_sc, _meta, _stats = ets.exhaustive_local_polish(
+        ["1", "2", "3", "4", "6"],
+        fake_tg,  # type: ignore[arg-type]
+        "1",
+        _eval,
+        node_weights=scores,
+        max_rounds=3,
+        enable_branch_swaps=True,
+        exhaustive_uncapped=True,
+    )
+    assert set(best_nodes) == {"3", "4", "5", "7"}
+    assert best_sc == pytest.approx(18.4)

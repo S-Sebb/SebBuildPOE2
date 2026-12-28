@@ -5588,11 +5588,14 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
             f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac jewel"
         )
 
-    sh, w1, w2, w3 = (
-        {str(n) for n in xs} for xs in (state.shared_nodes, state.ws1_nodes, state.ws2_nodes, state.ws3_nodes)
+    sh, w1, w2, w3, disc = (
+        {str(n) for n in xs}
+        for xs in (state.shared_nodes, state.ws1_nodes, state.ws2_nodes, state.ws3_nodes, state.disconnected_nodes)
     )
+    if overlap := (disc & (sh | w1 | w2 | w3)):
+        violations.append(f"disconnected_nodes overlap connected tree nodes: {sorted(overlap)}")
     eff_budget = effective_passive_budget(state.stage, state.asc_nodes, graph)
-    if (tot := len(sh) + max(len(w1), len(w2), len(w3))) > eff_budget:
+    if (tot := len(sh) + len(disc - sh - w1 - w2 - w3) + max(len(w1), len(w2), len(w3))) > eff_budget:
         violations.append(f"Passive points {tot} > {state.stage.name} budget {eff_budget}")
     if not (sh or w1 or w2 or w3):
         return
@@ -6512,10 +6515,12 @@ def evaluate_build_state(
         hr: tuple[float, ...] = (pob_ehp_est / ref,) if stg.min_pob_ehp > 0.0 else (min(1.5, pob_ehp_est / ref),)
         tgt_ref = max(500.0, float(stg.target_pob_ehp or ref))
         eff_ehp = max(500.0, pob_ehp_est)
-        if eff_ehp <= 1.15 * tgt_ref:
+        if eff_ehp <= tgt_ref:
+            ehp_term = 0.55 * math.tanh(math.log(eff_ehp / tgt_ref))
+        elif eff_ehp <= 1.5 * tgt_ref:
             ehp_term = 0.22 * math.tanh(math.log(eff_ehp / tgt_ref))
         else:
-            ehp_term = 0.22 * math.tanh(math.log(1.15)) + 0.07 * math.tanh(math.log(eff_ehp / (1.15 * tgt_ref)))
+            ehp_term = 0.22 * math.tanh(math.log(1.5)) + 0.08 * math.tanh(math.log(eff_ehp / (1.5 * tgt_ref)))
         neg_res_pen = 0.0
         if stg.min_pob_ehp == 0.0:
             min_ele_res = min(

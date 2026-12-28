@@ -1817,7 +1817,7 @@ def exhaustive_local_polish(
                 )
                 if hyg1.is_clean or hyg1.dead_end_attrs or hyg1.zero_notable_sub_attrs or not hyg1.redundant_attrs:
                     continue
-                for r_attr in sorted(hyg1.redundant_attrs - req_set):
+                for r_attr in sorted(set(hyg1.redundant_attrs) - req_set):
                     if r_attr == u:
                         continue
                     rem_t = tuple(sorted((u, r_attr), key=lambda s: int(s) if s.isdigit() else 10**9))

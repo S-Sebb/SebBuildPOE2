@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -388,3 +389,75 @@ def test_export_negative_roll_templates_and_tooltip_dedup() -> None:
     assert tip_en.splitlines().count("Sanctified") == 1
     assert "{desecrated}+25 to maximum Life" in tip_en
     assert "+1 to Level of all Skill Gems" in tip_en
+
+
+def test_secondary_skill_supports_blocks_diallas_desire_on_late_40_div(monkeypatch: Any) -> None:
+    spec = get_build_spec("monk_dagger")
+    stage = spec.stage("late")
+    assert stage.budget_cap_div == 40.0
+    st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
+    elig = opt._eligible_stage_skills(spec, stage, st.ascendancy_id, st.asc_nodes)
+    herald = next(s for s in elig if s.is_herald)
+    st = copy.copy(st)
+    st.skills = (sim.EquippedSkill(herald.name, (), 18, 0, frozenset({1, 2}), "herald", True),)
+
+    orig_legal = opt.sks.datamined_legal_supports
+
+    def _with_dialla(*a: Any, **kw: Any) -> list[str]:
+        pool = kw.get("candidate_pool")
+        out = list(orig_legal(*a, **kw))
+        if pool is not None and "Dialla's Desire" in pool and "Dialla's Desire" not in out:
+            out.append("Dialla's Desire")
+        return out
+
+    orig_eval = sim.evaluate_build_state
+
+    def _favor_dialla(cand_st: sim.BuildState, *a: Any, **kw: Any) -> sim.SimResult:
+        r = orig_eval(cand_st, *a, **kw)
+        if any("Dialla's Desire" in eq.supports for eq in cand_st.skills):
+            r = copy.copy(r)
+            r.objective = float(r.objective) + 500.0
+            r.legal = True
+            r.violations = ()
+        return r
+
+    monkeypatch.setattr(opt.sks, "datamined_legal_supports", _with_dialla)
+    monkeypatch.setattr(sim, "evaluate_build_state", _favor_dialla)
+
+    out_st, _out_res = opt._optimize_secondary_skill_supports(st, opt.OptimizerConfig.fast())
+    assert all("Dialla's Desire" not in eq.supports for eq in out_st.skills)
+
+
+def test_repair_whole_build_budget_strips_diallas_desire_past_deadline() -> None:
+    spec = get_build_spec("monk_dagger")
+    stage = spec.stage("late")
+    assert stage.budget_cap_div == 40.0
+    st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
+    elig = opt._eligible_stage_skills(spec, stage, st.ascendancy_id, st.asc_nodes)
+    prim = next(s for s in elig if s.is_attack and not s.is_persistent and not s.is_warcry)
+    st_over = copy.copy(st)
+    st_over.skills = (sim.EquippedSkill(prim.name, ("Dialla's Desire",), 18, 0, frozenset({1, 2}), "boss", True),)
+    ok_before, tot_before, _ = opt._whole_build_cost_within_budget(st_over, stage)
+    assert ok_before is False
+
+    res_over = sim.evaluate_build_state(st_over)
+    rep_st, _rep_res = opt._repair_whole_build_budget(
+        st_over,
+        res_over,
+        opt.OptimizerConfig.fast(),
+        deadline=time.perf_counter() - 10.0,
+    )
+    assert all("Dialla's Desire" not in eq.supports for eq in rep_st.skills)
+    _, tot_after, _ = opt._whole_build_cost_within_budget(rep_st, stage)
+    assert tot_after < tot_before
+
+
+def test_shortest_path_hops_duelist_and_monk_to_ci() -> None:
+    maa_spec = get_build_spec("maa_sword")
+    monk_spec = get_build_spec("monk_dagger")
+    _, maa_graph, _, _ = opt._make_seed_state(maa_spec, maa_spec.stage("late"), None, opt.OptimizerConfig.fast())
+    _, monk_graph, _, _ = opt._make_seed_state(monk_spec, monk_spec.stage("late"), None, opt.OptimizerConfig.fast())
+
+    assert opt._shortest_path_hops(maa_graph, "50986", "56349") == 30
+    assert opt._shortest_path_hops(monk_graph, "44683", "56349") == 16
+    assert opt._shortest_path_hops(monk_graph, "44683", "44683") == 0

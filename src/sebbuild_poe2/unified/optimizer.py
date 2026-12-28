@@ -479,7 +479,7 @@ class OptimizerConfig:
         *,
         seed: int = 20261226,
         max_workers: int | None = None,
-        stage_time_budget_s: float | None = 120.0,
+        stage_time_budget_s: float | None = 90.0,
         use_live_pob_feedback: bool = True,
     ) -> OptimizerConfig:
         """Thorough production global search configuration for full 10-stage runs."""
@@ -3531,7 +3531,8 @@ def _build_carry_forward_state(
             if _paid_asc_count(ca.asc_nodes) >= _paid_asc_count(cand.asc_nodes):
                 cand = ca
 
-    cur_pts = len(cand.shared_nodes) + max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes))
+    disc_n = len(cand.disconnected_nodes)
+    cur_pts = len(cand.shared_nodes) + disc_n + max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes))
     dead_p = dead_archetype_node_ids(cand.spec, cand.skills, items=cand.items)
     has_d = bool(set(cand.shared_nodes) & dead_p) and (
         stage.max_respec_from_prev is None or stage.max_respec_from_prev > 0
@@ -3559,9 +3560,10 @@ def _build_carry_forward_state(
             | set(cand.ws2_nodes)
             | set(cand.ws3_nodes)
         ) - set(bsh)
+        forb.update(str(n) for n in cand.disconnected_nodes)
         if stage.act_num == 1:
             forb.update(k for k, nd in g.eff_nodes.items() if nd.get("isJewelSocket"))
-        tgt = max(len(bsh), eff_budget - max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes)))
+        tgt = max(len(bsh), eff_budget - disc_n - max(len(cand.ws1_nodes), len(cand.ws2_nodes), len(cand.ws3_nodes)))
         cand = copy.copy(cand)
         cand.shared_nodes = tuple(
             _enforce_clean_hygiene(
@@ -4960,7 +4962,7 @@ def _repair_whole_build_budget(
         return False
 
     for _it in range(20):
-        if deadline is not None and time.perf_counter() >= deadline:
+        if _it > 0 and deadline is not None and time.perf_counter() >= deadline:
             break
         ok, _tot, _bd = _whole_build_cost_within_budget(cur_st, stage)
         if ok:
@@ -5767,13 +5769,19 @@ def _run_universal_free_gear_search(
                 r_c,
             )
 
+        # Reserve the last 4.0s of deadline for Phase C2 coupled 2-slot & knapsack sweep.
+        ab_dl = deadline - 4.0 if (deadline is not None and (deadline - time.perf_counter()) > 8.0) else deadline
         # Phase A & B: Exhaustive parallel unique screening + wide budget-stratified Pareto rare pool.
         all_uniques_fn = getattr(ue_u, "all_legal_uniques_for_slot", None) if ue_u is not None else None
         pareto_rares_fn = getattr(gs_u, "synthesize_pareto_rares_for_slot", None) if gs_u is not None else None
 
-        with _ForkBatch(_eval_slot_item_parallel, config.max_workers, min_batch=8) as sfb:
+        with _ForkBatch(
+            _eval_slot_item_parallel,
+            config.max_workers,
+            min_batch=max(12, min(24, config.max_workers)),
+        ) as sfb:
             for slot in slots:
-                if deadline is not None and time.perf_counter() >= deadline:
+                if ab_dl is not None and time.perf_counter() >= ab_dl:
                     break
                 w1_cls = _item_weapon_class(cur_st.items.get("Weapon1"))
                 if slot == "Offhand1" and w1_cls in _TWO_HAND_WEAPON_CLASSES and w1_cls != "Bows":
@@ -5904,7 +5912,7 @@ def _run_universal_free_gear_search(
                 if uniq_cands:
                     outs = sfb.map(
                         [(slot, c_it, cur_st, w1_cls, other_attr_pts) for c_it in uniq_cands],
-                        deadline=deadline,
+                        deadline=ab_dl,
                     )
                     best_ok: tuple[float, sim.BuildState, sim.SimResult] | None = None
                     for out in outs:
@@ -5929,14 +5937,13 @@ def _run_universal_free_gear_search(
                     slot_over.sort(key=lambda e: -e[1])
                     over_budget_hi[slot] = slot_over[:3]
 
-        # Phase C1: Second single-slot sweep over merged Rare+Unique Pareto pools (up to 2 rounds total).
-        with _ForkBatch(_eval_slot_item_parallel, config.max_workers, min_batch=8) as sfb2:
+            # Phase C1: Second single-slot sweep over merged Rare+Unique Pareto pools (reuses sfb pool).
             for _rnd in range(1):
-                if deadline is not None and time.perf_counter() >= deadline:
+                if ab_dl is not None and time.perf_counter() >= ab_dl:
                     break
                 improved = False
                 for slot in slots:
-                    if deadline is not None and time.perf_counter() >= deadline:
+                    if ab_dl is not None and time.perf_counter() >= ab_dl:
                         break
                     p_list = [e[0] for e in pareto_pool.get(slot, ())]
                     if not p_list:
@@ -5947,9 +5954,9 @@ def _run_universal_free_gear_search(
                         for s_k, it in cur_st.items.items()
                         if s_k != slot and it.rarity == "Rare"
                     )
-                    outs2 = sfb2.map(
+                    outs2 = sfb.map(
                         [(slot, c_it, cur_st, w1_cls, other_attr_pts) for c_it in p_list],
-                        deadline=deadline,
+                        deadline=ab_dl,
                     )
                     best_r2: tuple[float, sim.BuildState, sim.SimResult] | None = None
                     for out in outs2:
@@ -5983,7 +5990,11 @@ def _run_universal_free_gear_search(
             cur_sc = _free_search_score(cur_res, stage, ehp_bonus_weight=ehp_bonus_weight)
 
     # Phase D1: Global socketables optimization across all sockets.
-    if gs_u is not None and (not stage.is_campaign or stage.stage_num >= 5 or stage.require_full_runes):
+    if (
+        gs_u is not None
+        and (not stage.is_campaign or stage.stage_num >= 5 or stage.require_full_runes)
+        and (deadline is None or time.perf_counter() < deadline + 8.0)
+    ):
         try:
             if cur_st is not last_sw_state:
                 sw, sh = _compute_gear_stat_weights_and_shadows(
@@ -6028,7 +6039,11 @@ def _run_universal_free_gear_search(
             pass
 
     # Phase D2: Exact 1-for-1 rare affix coordinate polish on Late/Chase (and Mid in full mode).
-    if gs_u is not None and (stage.tier in ("late", "chase") or (is_full and stage.tier == "mid")):
+    if (
+        gs_u is not None
+        and (stage.tier in ("late", "chase") or (is_full and stage.tier == "mid"))
+        and (deadline is None or time.perf_counter() < deadline + 8.0)
+    ):
         try:
             if cur_st is not last_sw_state:
                 sw, sh = _compute_gear_stat_weights_and_shadows(
@@ -6877,12 +6892,17 @@ def _optimize_gear_beam(
         2 if not is_full else 6,
         4 if not is_full else 16,
     )
+    beam_dl = (
+        time.perf_counter() + max(1.0, deadline - time.perf_counter()) * 0.45
+        if (deadline is not None and is_full)
+        else deadline
+    )
     with _ForkBatch(_eval_one, config.max_workers, min_batch=16) as fb:
 
         def _eval_batch(cfgs: list[dict[str, Any]]) -> list[gs.EvaluatedState | None]:
-            if deadline is not None and time.perf_counter() >= deadline:
+            if beam_dl is not None and time.perf_counter() >= beam_dl:
                 return [None for _ in cfgs]
-            return fb.map([(c,) for c in cfgs], deadline=deadline)
+            return fb.map([(c,) for c in cfgs], deadline=beam_dl)
 
         def _apply_gear_mut(base: dict[str, Any], delta: Mapping[str, Any]) -> dict[str, Any] | None:
             nxt = dict(base)
@@ -6917,12 +6937,17 @@ def _optimize_gear_beam(
         and (min_fun <= 0 or _fun_gate_ok(inc_res, min_fun) or not _fun_gate_ok(best_res_g, min_fun))
     ):
         best_st_g, best_res_g, best_arch_g = state, inc_res, inc_arch
+    free_dl = (
+        max(deadline, time.perf_counter() + 22.0)
+        if (deadline is not None and is_full and not stage.is_campaign)
+        else deadline
+    )
     best_st_g, best_res_g = _run_universal_free_gear_search(
         best_st_g,
         best_res_g,
         config,
         prev_travel_map=prev_travel_map,
-        deadline=deadline,
+        deadline=free_dl,
         ehp_bonus_weight=ehp_bonus_weight,
     )
     if return_pool:
@@ -7241,6 +7266,32 @@ def _optimize_active_skills(
         return (val, {"state": cand, "res": r})
 
     best_st, best_res = state, sim.evaluate_build_state(state)
+    sup_cat_act = cat._support_catalog()
+    act_bud_ok, act_bud_tot, _ = _whole_build_cost_within_budget(best_st, stg)
+
+    def _adds_lineage_sup(base_skills: Sequence[sim.EquippedSkill], cand_skills: Sequence[sim.EquippedSkill]) -> bool:
+        base_cnt: dict[str, int] = {}
+        for eq_b in base_skills:
+            if not eq_b.enabled:
+                continue
+            for sn_b in eq_b.supports:
+                if _is_lineage_support(sup_cat_act, sn_b):
+                    base_cnt[sn_b] = base_cnt.get(sn_b, 0) + 1
+        cand_cnt: dict[str, int] = {}
+        for eq_c in cand_skills:
+            if not eq_c.enabled:
+                continue
+            for sn_c in eq_c.supports:
+                if _is_lineage_support(sup_cat_act, sn_c):
+                    cand_cnt[sn_c] = cand_cnt.get(sn_c, 0) + 1
+        return any(cnt > base_cnt.get(sn_c, 0) for sn_c, cnt in cand_cnt.items())
+
+    def _act_bud_allows(cand_st: sim.BuildState) -> tuple[bool, bool, float]:
+        if not _adds_lineage_sup(best_st.skills, cand_st.skills):
+            return True, act_bud_ok, act_bud_tot
+        ok_a, tot_a, _ = _whole_build_cost_within_budget(cand_st, stg)
+        return (ok_a or ((not act_bud_ok) and tot_a <= act_bud_tot + 1e-6)), ok_a, tot_a
+
     elig_names = {sk.name for sk in eligible}
     carried_non_sp: list[sim.EquippedSkill] = []
     if prev_skills:
@@ -7265,8 +7316,10 @@ def _optimize_active_skills(
             c_prev = copy.copy(state)
             c_prev.skills = (*carried_non_sp, *keep_sp)
             r_prev = sim.evaluate_build_state(c_prev)
-            if _bar_better(c_prev, r_prev, best_st, best_res):
+            allow_p, ok_p, tot_p = _act_bud_allows(c_prev)
+            if allow_p and _bar_better(c_prev, r_prev, best_st, best_res):
                 best_st, best_res = c_prev, r_prev
+                act_bud_ok, act_bud_tot = ok_p, tot_p
 
     prev_eq_by_name = {eq.name: eq for eq in carried_non_sp}
     _role_order = {"banner": 0, "warcry": 1, "mark": 2, "utility": 3}
@@ -7301,9 +7354,10 @@ def _optimize_active_skills(
     # Evaluate every legal primary skill (plus sustain support variants) in parallel.
     sustain_pool = tuple(
         s
-        for s in cat._support_catalog()
+        for s in sup_cat_act
         if any(tok in s.lower() for tok in ("efficiency", "lifetap", "mana", "inspiration", "leech"))
         and s not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS
+        and (not _is_lineage_support(sup_cat_act, s) or _lineage_price_within_budget(s, stg))
     )
     first_jobs: list[tuple[cat.SkillSpec, sim.EquippedSkill]] = []
     for sk in atk_cands:
@@ -7529,7 +7583,9 @@ def _optimize_active_skills(
                     q_prev = tuple(
                         sn
                         for sn in prev_eq_by_name[sk_sc.name].supports
-                        if sn in ls_sc_set and sn not in used_lineage_base
+                        if sn in ls_sc_set
+                        and sn not in used_lineage_base
+                        and (not _is_lineage_support(sup_cat_sc, sn) or _lineage_price_within_budget(sn, stg))
                     )[:max_sups]
                     if q_prev and q_prev != s_sc and q_prev not in cand_tuples:
                         cand_tuples.append(q_prev)
@@ -7564,7 +7620,10 @@ def _optimize_active_skills(
                         and not (not stg.is_campaign and sk_sc.resets_channel_each_cast)
                         and _bar_better(cand_sc, res_sc, best_st, best_res)
                     ):
-                        best_st, best_res = cand_sc, res_sc
+                        allow_sc, ok_sc, tot_sc = _act_bud_allows(cand_sc)
+                        if allow_sc:
+                            best_st, best_res = cand_sc, res_sc
+                            act_bud_ok, act_bud_tot = ok_sc, tot_sc
 
         boss_r.sort(key=lambda x: (x[1], x[0]), reverse=True)
         clear_r.sort(
@@ -8147,6 +8206,9 @@ def _optimize_spirit_and_persistent_supports(
             cur, best_st, best_res = best_drop
             dropped_any = True
 
+        if dropped_any:
+            bud_ok, bud_tot, _ = _whole_build_cost_within_budget(best_st, stg)
+
         # Post-drop quick additive pass: fill any slot/Spirit freed up by Step D (or CI Ghost Dance).
         if dropped_any or (has_ci_sp and all(e.name != "Ghost Dance" for e in cur)):
             for _ in range(2):
@@ -8330,6 +8392,7 @@ def _fill_persistent_spirit_supports(
     if max_sups <= 0:
         return state, res
     min_fun = int(getattr(stg, "min_fun_criteria", 0) or 0)
+    sup_cat_fp = cat._support_catalog()
     has_ci_fp = stg.tier in ("late", "chase") and sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}
     ci_dead_fp = frozenset(
         {"Cannibalism I", "Cannibalism II", "Vitality I", "Vitality II", "Herbalism I", "Herbalism II"}
@@ -8371,6 +8434,7 @@ def _fill_persistent_spirit_supports(
                     psn in heq.supports
                     or psn in used_ps
                     or (has_ci_fp and psn in ci_dead_fp)
+                    or (_is_lineage_support(sup_cat_fp, psn) and not _lineage_price_within_budget(psn, stg))
                     or float(mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS[psn]["spirit"]) > host_rem + 1e-6
                 ):
                     continue
@@ -8378,6 +8442,8 @@ def _fill_persistent_spirit_supports(
                 sks_new = list(best_st.skills)
                 sks_new[idx] = replace(heq, supports=(*heq.supports, psn))
                 cand.skills = tuple(sks_new)
+                if _is_lineage_support(sup_cat_fp, psn) and not _whole_build_cost_within_budget(cand, stg)[0]:
+                    continue
                 cres = sim.evaluate_build_state(cand)
                 if not cres.legal or not sp_ok(cres):
                     continue
@@ -8431,7 +8497,13 @@ def _optimize_secondary_skill_supports(
     if max_sups <= 0:
         return cur_st, cur_res
     min_fun = int(getattr(stg, "min_fun_criteria", 0) or 0)
-    non_sp = tuple(k for k in cat._support_catalog() if k not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS)
+    sup_cat_sec = cat._support_catalog()
+    non_sp = tuple(
+        k
+        for k in sup_cat_sec
+        if k not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS
+        and (not _is_lineage_support(sup_cat_sec, k) or _lineage_price_within_budget(k, stg))
+    )
 
     def _ev_state(cand: sim.BuildState) -> tuple[float, dict[str, Any]] | None:
         r = sim.evaluate_build_state(cand)
@@ -8470,6 +8542,11 @@ def _optimize_secondary_skill_supports(
                         continue
                     _, meta = out
                     r = meta["res"]
+                    if (
+                        _is_lineage_support(sup_cat_sec, sn)
+                        and not _whole_build_cost_within_budget(meta["state"], stg)[0]
+                    ):
+                        continue
                     if r.legal and _is_strictly_better(
                         r,
                         best_a[2] if best_a else cur_res,
@@ -9992,14 +10069,17 @@ def _optimize_passive_tree(
         uses_warcry=has_wc,
     )
 
+    kept_disc = tuple(str(n) for n in state.disconnected_nodes) if ws_only else ()
     dead = dead_archetype_node_ids(spec, state.skills, items=state.items)
     forb_base = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead)) - {spec.tree_root}
+    if kept_disc:
+        forb_base.update(kept_disc)
     if stage.act_num == 1:
         forb_base.update(
             nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket") and nid != spec.tree_root
         )
 
-    eff_budget = max(0, _eff_passive_budget(stage, state.asc_nodes, graph))
+    eff_budget = max(0, _eff_passive_budget(stage, state.asc_nodes, graph) - len(kept_disc))
     prev_sh, prev_tm = (prev_result.state.shared_nodes, prev_result.state.travel_map) if prev_result else ((), None)
     lock_prev = bool(prev_result and stage.max_respec_from_prev == 0)
     bounded = bool(prev_result and stage.max_respec_from_prev is not None and stage.max_respec_from_prev > 0)
@@ -10022,7 +10102,7 @@ def _optimize_passive_tree(
     req_nodes: tuple[str, ...] = prev_sh if (lock_prev and prev_sh) else ()
     if extra_required_nodes:
         req_nodes = tuple(_sorted_nodes((*req_nodes, *extra_required_nodes)))
-    forb = (forb_base - set(req_nodes)) | set(pw1) | set(pw2)
+    forb = (forb_base - set(req_nodes)) | set(pw1) | set(pw2) | set(kept_disc)
     if sim.KS_CHAOS_INOCULATION in set(req_nodes) or sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}:
         forb.add("27491")
     max_s = 0 if stage.act_num == 1 else None
@@ -10035,6 +10115,7 @@ def _optimize_passive_tree(
     def _mk_state_for_tree(sh: Sequence[str], w1: Sequence[str], w2: Sequence[str]) -> sim.BuildState:
         c = copy.copy(state)
         c.shared_nodes, c.ws1_nodes, c.ws2_nodes = tuple(sh), tuple(w1), tuple(w2)
+        c.disconnected_nodes = kept_disc
         c.jewels = _sync_socket_jewels(c)
         c.travel_map = _plan_travel_map_for_state(
             c,
@@ -10453,9 +10534,9 @@ def _optimize_passive_tree(
                 ):
                     best_st, best_res = w_st, w_res
 
-    cur_alloc = len(best_st.shared_nodes) + max(len(best_st.ws1_nodes), len(best_st.ws2_nodes))
+    cur_alloc = len(best_st.shared_nodes) + max(len(best_st.ws1_nodes), len(best_st.ws2_nodes), len(best_st.ws3_nodes))
     if cur_alloc < eff_budget:
-        f_sh_tgt = eff_budget - max(len(best_st.ws1_nodes), len(best_st.ws2_nodes))
+        f_sh_tgt = eff_budget - max(len(best_st.ws1_nodes), len(best_st.ws2_nodes), len(best_st.ws3_nodes))
         f_forb = (
             set(forb) | set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(best_st.ws1_nodes) | set(best_st.ws2_nodes)
         ) - set(best_st.shared_nodes)
@@ -10713,6 +10794,7 @@ def _polish_and_certify_stage(
     forb = (
         set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_archetype_node_ids(spec, state.skills, items=state.items))
     ) - req_nodes
+    forb.update(str(n) for n in state.disconnected_nodes)
     if stage.act_num == 1:
         forb.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
     if sim.KS_CHAOS_INOCULATION in req_nodes or sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}:
@@ -10793,7 +10875,7 @@ def _polish_and_certify_stage(
             disc_ch["ws2_mastery"], disc_dom["ws2_mastery"] = str(state.asc_choices["ws2_mastery"]), lm
 
     max_s = 0 if stage.act_num == 1 else None
-    eff_budget = max(0, _eff_passive_budget(stage, state.asc_nodes, graph))
+    eff_budget = max(0, _eff_passive_budget(stage, state.asc_nodes, graph) - len(state.disconnected_nodes))
     min_fun = int(getattr(stage, "min_fun_criteria", 0) or 0)
     eval_cache: dict[Any, Any] = {}
     base_tm: list[dict[str, str]] = [dict(state.travel_map)]
@@ -10802,6 +10884,12 @@ def _polish_and_certify_stage(
     ]
     base_disc: list[dict[str, Any]] = [dict(disc_ch)]
     init_res = sim.evaluate_build_state(state)
+    init_bud_ok, init_bud_tot, _ = _whole_build_cost_within_budget(state, stage)
+    init_lin_cnt: dict[str, int] = {}
+    for _b_sups in bars_init.values():
+        for _s_b in _b_sups:
+            if _is_lineage_support(sup_cat, _s_b):
+                init_lin_cnt[_s_b] = init_lin_cnt.get(_s_b, 0) + 1
 
     tree_topo_memo: dict[tuple[frozenset[str], frozenset[str], frozenset[str]], tuple[bool, dict[str, je.Jewel]]] = {}
 
@@ -10840,6 +10928,16 @@ def _polish_and_certify_stage(
             if disc.get("ws2_mastery"):
                 c.asc_choices = {**c.asc_choices, "ws2_mastery": str(disc["ws2_mastery"])}
         c.skills = tuple(replace(eq, supports=bars.get(eq.name, eq.supports)) for eq in state.skills)
+        if bars != bars_init:
+            cand_lin_cnt: dict[str, int] = {}
+            for _b_sups in bars.values():
+                for _s_b in _b_sups:
+                    if _is_lineage_support(sup_cat, _s_b):
+                        cand_lin_cnt[_s_b] = cand_lin_cnt.get(_s_b, 0) + 1
+            if any(cnt > init_lin_cnt.get(sn, 0) for sn, cnt in cand_lin_cnt.items()):
+                c_ok, c_tot, _ = _whole_build_cost_within_budget(c, stage)
+                if (init_bud_ok and not c_ok) or ((not init_bud_ok) and c_tot > init_bud_tot + 1e-6):
+                    return None
         same_disc = all(disc.get(k, disc_ch.get(k)) == base_disc[0].get(k) for k in (set(disc_ch) | set(disc)))
         same_exact = (
             (frozenset(sh), frozenset(w1), frozenset(w2), bars) == base_tm_sig[0] and same_disc and bool(base_tm[0])
@@ -11238,7 +11336,7 @@ def _polish_and_certify_stage(
             audit.passive_audit_complete and audit.support_audit_complete and audit.is_provably_local_optimum
         ):
             if config.mode == "full":
-                for _ in range(3):
+                for _ in range(1):
                     _sync_base_tm()
                     audit = _audit(config.enable_2swap_supports, cur_d, no_deadline=True)
                     if audit.is_provably_local_optimum:
@@ -11992,7 +12090,7 @@ def _apply_live_pob_ehp_feedback(
     if len(pool_c) < 4 or not any(r.legal and r.pob_ehp_est > final_res.pob_ehp_est + 500.0 for _, r, _ in pool_c):
         ptm = prev_result.state.travel_map if prev_result else None
         _, _, _, dp = _optimize_gear_beam(
-            state, cfg, prev_travel_map=ptm, deadline=time.perf_counter() + 25.0, return_pool=True, ehp_bonus_weight=0.8
+            state, cfg, prev_travel_map=ptm, deadline=time.perf_counter() + 18.0, return_pool=True, ehp_bonus_weight=0.8
         )  # type: ignore[misc]
         pool_c.extend(dp)
     # Also inject generic defensive BodyArmour unique / life_focus candidates when live PoB2 EHP is below floor
@@ -12028,7 +12126,7 @@ def _apply_live_pob_ehp_feedback(
             def_st = _repair_late_resistances(def_st, alt_a) if stage.require_ele_res_cap else def_st
             pool_c.append((def_st, sim.evaluate_build_state(def_st), alt_a))
 
-    dl, seen, ranked = time.perf_counter() + 45.0, set(), []
+    dl, seen, ranked = time.perf_counter() + 25.0, set(), []
     lk, ptm = (
         bool(prev_result and stage.max_respec_from_prev == 0),
         (prev_result.state.travel_map if prev_result else None),
@@ -12174,6 +12272,41 @@ def _make_seed_state(
     return st, graph, ns, arch
 
 
+_SHORTEST_PATH_HOPS_CACHE: dict[tuple[str, str, str, str], int | None] = {}
+
+
+def _shortest_path_hops(graph: Any, src: str, dst: str) -> int | None:
+    """Return unweighted shortest-path hop count from ``src`` to ``dst`` over ``graph.adj``, or ``None``."""
+    s_src, s_dst = str(src), str(dst)
+    if s_src == s_dst:
+        return 0
+    adj = getattr(graph, "adj", None)
+    if not adj or s_src not in adj:
+        return None
+    cls_n = str(getattr(graph, "class_name", "") or "")
+    asc_n = str(getattr(graph, "ascendancy_id", "") or "")
+    ckey = (cls_n, asc_n, s_src, s_dst) if (cls_n and asc_n) else None
+    if ckey is not None and ckey in _SHORTEST_PATH_HOPS_CACHE:
+        return _SHORTEST_PATH_HOPS_CACHE[ckey]
+    q: deque[tuple[str, int]] = deque([(s_src, 0)])
+    seen: set[str] = {s_src}
+    ans: int | None = None
+    while q:
+        u, d = q.popleft()
+        for nb in adj.get(u, ()):
+            nb_s = str(nb)
+            if nb_s == s_dst:
+                ans = d + 1
+                q.clear()
+                break
+            if nb_s not in seen:
+                seen.add(nb_s)
+                q.append((nb_s, d + 1))
+    if ckey is not None:
+        _SHORTEST_PATH_HOPS_CACHE[ckey] = ans
+    return ans
+
+
 def optimize_stage(
     spec: BuildSpec,
     stage: StageSpec,
@@ -12187,7 +12320,7 @@ def optimize_stage(
     cfg, t0 = config or OptimizerConfig.full(), time.perf_counter()
     eff_budget_s = cfg.stage_time_budget_s
     if eff_budget_s is not None and stage.is_campaign:
-        eff_budget_s = min(float(eff_budget_s), 35.0)
+        eff_budget_s = min(float(eff_budget_s), 28.0)
     deadline = (t0 + eff_budget_s) if eff_budget_s is not None else None
     outer_dl = (t0 + eff_budget_s * 0.55) if eff_budget_s is not None else None
     dl = lambda base, f: None if base is None else time.perf_counter() + max(0.5, base - time.perf_counter()) * f
@@ -12361,20 +12494,23 @@ def optimize_stage(
                     state, graph, node_stats, chosen_arch = tc_st, tc_g, tc_ns, tc_arch
         last_outer_sig = round_start_sig if _state_content_key(state) == round_start_sig else None
 
-    # 2b. Late/Chase Chaos Inoculation (pure-ES) candidate evaluation (unconditional in full mode)
+    # 2b. Late/Chase Chaos Inoculation (pure-ES) candidate evaluation (skipped when too far without ES archetype)
     full_ci_budget = eff_budget_s is None or eff_budget_s >= 60.0
     ci_budget_ok = deadline is None or time.perf_counter() < deadline or full_ci_budget
+    ci_hops = _shortest_path_hops(graph, spec.tree_root, sim.KS_CHAOS_INOCULATION)
+    ci_es_arch = ("es" in spec.default_armour_archetypes) or ("ev_es" in spec.default_armour_archetypes)
     if (
         cfg.mode == "full"
         and stage.tier in ("late", "chase")
         and sim.KS_CHAOS_INOCULATION in graph.eff_nodes
         and sim.KS_CHAOS_INOCULATION not in set(state.shared_nodes)
         and ci_budget_ok
+        and ((ci_hops is not None and ci_hops <= 24) or ci_es_arch)
     ):
-        # Reserve an explicit dedicated Step 2b (CI) budget (>=100s with explicit per-substep minimums)
+        # Reserve an explicit dedicated Step 2b (CI) budget (>=55s with clamped per-substep minimums)
         # and test BOTH `phys_crit` and `tri_ele_crit` seeds (with `ev_es` CI armor, `Original Sin` & `Mageblood`
         # when legal) so Step 2b is never starved or locked to `base_for_ci`'s weapon style!
-        ci_dl = max(deadline, time.perf_counter() + 100.0) if (deadline is not None and full_ci_budget) else deadline
+        ci_dl = max(deadline, time.perf_counter() + 55.0) if (deadline is not None and full_ci_budget) else deadline
 
         def _ci_sub_dl(frac: float, min_s: float) -> float | None:
             if ci_dl is None:
@@ -12382,7 +12518,7 @@ def optimize_stage(
             if not full_ci_budget:
                 return dl(ci_dl, frac)
             now = time.perf_counter()
-            return max(now + min_s, now + max(0.5, ci_dl - now) * frac)
+            return min(ci_dl, max(now + min_s, now + max(0.5, ci_dl - now) * frac))
 
         cur_res_pre = sim.evaluate_build_state(state)
         base_for_ci = (
@@ -12561,7 +12697,12 @@ def optimize_stage(
         cf_st, cf_res = carry_best
         asc_ok = _paid_asc_count(cf_st.asc_nodes) >= stage.asc_pts or not spec.allowed_ascendancies
         cf_eff_budget = _eff_passive_budget(stage, cf_st.asc_nodes, graph)
-        pts_ok = len(cf_st.shared_nodes) + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes)) >= cf_eff_budget
+        pts_ok = (
+            len(cf_st.shared_nodes)
+            + len(cf_st.disconnected_nodes)
+            + max(len(cf_st.ws1_nodes), len(cf_st.ws2_nodes), len(cf_st.ws3_nodes))
+            >= cf_eff_budget
+        )
         if asc_ok and pts_ok and _is_strictly_better(cf_res, final_res, tol=1e-5, min_fun=min_fun_stage):
             state, final_res, carry_won = cf_st, cf_res, True
     if carry_won and cfg.mode == "full" and stage.tier in ("late", "chase"):
@@ -12592,18 +12733,30 @@ def optimize_stage(
     post_improved = False
     if cfg.mode == "full" and (deadline is None or time.perf_counter() < deadline):
         if stage.act_num != 1 and state.jewels:
-            j_st, j_res = _optimize_jewels(state, cfg)
-            if _is_strictly_better(j_res, final_res, tol=1e-6):
-                state, final_res, post_improved = j_st, j_res, True
-        a_st, a_res = _optimize_anoint(state, cfg, node_stats)
-        if _is_strictly_better(a_res, final_res, tol=1e-6):
-            state, final_res, post_improved = a_st, a_res, True
-        sp_st, sp_res = _optimize_spirit_and_persistent_supports(state, cfg)
-        if _is_strictly_better(sp_res, final_res, tol=1e-6):
-            state, final_res, post_improved = sp_st, sp_res, True
-        sec_st, sec_res = _optimize_secondary_skill_supports(state, cfg)
-        if _is_strictly_better(sec_res, final_res, tol=1e-6):
-            state, final_res, post_improved = sec_st, sec_res, True
+            jw_k = _sweep_sig(state, cfg.mode)
+            if last_sweep_key.get("jewels") != jw_k:
+                j_st, j_res = _optimize_jewels(state, cfg)
+                if _is_strictly_better(j_res, final_res, tol=1e-6):
+                    state, final_res, post_improved = j_st, j_res, True
+                last_sweep_key["jewels"] = _sweep_sig(state, cfg.mode)
+        an_k = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("anoint") != an_k:
+            a_st, a_res = _optimize_anoint(state, cfg, node_stats)
+            if _is_strictly_better(a_res, final_res, tol=1e-6):
+                state, final_res, post_improved = a_st, a_res, True
+            last_sweep_key["anoint"] = _sweep_sig(state, cfg.mode)
+        sp_k = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("spirit") != sp_k:
+            sp_st, sp_res = _optimize_spirit_and_persistent_supports(state, cfg)
+            if _is_strictly_better(sp_res, final_res, tol=1e-6):
+                state, final_res, post_improved = sp_st, sp_res, True
+            last_sweep_key["spirit"] = _sweep_sig(state, cfg.mode)
+        sec_k = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("secondary_sups") != sec_k:
+            sec_st, sec_res = _optimize_secondary_skill_supports(state, cfg)
+            if _is_strictly_better(sec_res, final_res, tol=1e-6):
+                state, final_res, post_improved = sec_st, sec_res, True
+            last_sweep_key["secondary_sups"] = _sweep_sig(state, cfg.mode)
         ws_cap_f = ws_point_cap_for_stage(stage, state.asc_nodes)
         if cfg.enable_ws_split and ws_cap_f > 0 and (deadline is None or time.perf_counter() < deadline):
             ws_st, ws_res, _, _ = _optimize_passive_tree(
@@ -12640,7 +12793,7 @@ def optimize_stage(
         and _hyg_clean(set(state.shared_nodes) | set(state.ws2_nodes), graph, spec.tree_root)
     ):
         lk_h = bool(prev_result and stage.max_respec_from_prev == 0)
-        eff_budget_fin = max(0, _eff_passive_budget(stage, state.asc_nodes, graph))
+        eff_budget_fin = max(0, _eff_passive_budget(stage, state.asc_nodes, graph) - len(state.disconnected_nodes))
         ws_cap_fin = ws_point_cap_for_stage(stage, state.asc_nodes)
         keep_w1 = tuple(n for n in state.ws1_nodes if n not in dead_fin)[:ws_cap_fin]
         keep_w2 = tuple(n for n in state.ws2_nodes if n not in dead_fin)[:ws_cap_fin]
@@ -12662,6 +12815,7 @@ def optimize_stage(
             )
 
         forb_h = (set(scoring.BANNED_PLAYFEEL_KEYSTONES) | set(dead_fin) | set(keep_w1) | set(keep_w2)) - req_h
+        forb_h.update(str(n) for n in state.disconnected_nodes)
         if stage.act_num == 1:
             forb_h.update(nid for nid, nd in graph.eff_nodes.items() if nd.get("isJewelSocket"))
         if sim.KS_CHAOS_INOCULATION in req_h or sim.KS_CHAOS_INOCULATION in {str(n) for n in state.shared_nodes}:
@@ -12963,29 +13117,32 @@ def optimize_stage(
         max(final_res.spirit_ledger.unreserved_spirit, final_res.spirit_ws2.unreserved_spirit) >= 10.0 - 1e-6
         or _ci_gd_missing_post
     ):
-        _pre_sp_post = state.skills
-        sp_st_p, sp_res_p = _optimize_spirit_and_persistent_supports(state, cfg)
-        if sp_st_p.skills != _pre_sp_post:
-            sp_st_p, sp_res_p = _repair_stage_attributes(sp_st_p, chosen_arch, cfg, prev_result)
-            sp_st_p, sp_res_p = _restore_gem_levels(
-                sp_st_p,
-                sp_res_p,
-                min_fun=min_fun_stage,
-                prev_result=prev_result,
-                attr_safety_margin=cfg.attr_safety_margin,
-            )
-            sec_st_p, sec_res_p = _optimize_secondary_skill_supports(sp_st_p, cfg)
-            if _is_strictly_better(sec_res_p, sp_res_p, tol=1e-6, min_fun=min_fun_stage):
-                sp_st_p, sp_res_p = sec_st_p, sec_res_p
-            _gained_gd = _ci_gd_missing_post and sp_res_p.ws2_stats.ghost_dance_es_regen_s > 1e-6
-            _sp_used_new = sp_res_p.spirit_ledger.total_reserved + sp_res_p.spirit_ws2.total_reserved
-            _sp_used_old = final_res.spirit_ledger.total_reserved + final_res.spirit_ws2.total_reserved
-            if _is_strictly_better(sp_res_p, final_res, tol=1e-6, min_fun=min_fun_stage) or (
-                sp_res_p.legal
-                and (_gained_gd or _sp_used_new > _sp_used_old + 1e-6)
-                and sp_res_p.objective >= final_res.objective - 1e-6
-            ):
-                state, final_res, opt_audit = sp_st_p, sp_res_p, None
+        sp_k_post = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("spirit") != sp_k_post:
+            _pre_sp_post = state.skills
+            sp_st_p, sp_res_p = _optimize_spirit_and_persistent_supports(state, cfg)
+            if sp_st_p.skills != _pre_sp_post:
+                sp_st_p, sp_res_p = _repair_stage_attributes(sp_st_p, chosen_arch, cfg, prev_result)
+                sp_st_p, sp_res_p = _restore_gem_levels(
+                    sp_st_p,
+                    sp_res_p,
+                    min_fun=min_fun_stage,
+                    prev_result=prev_result,
+                    attr_safety_margin=cfg.attr_safety_margin,
+                )
+                sec_st_p, sec_res_p = _optimize_secondary_skill_supports(sp_st_p, cfg)
+                if _is_strictly_better(sec_res_p, sp_res_p, tol=1e-6, min_fun=min_fun_stage):
+                    sp_st_p, sp_res_p = sec_st_p, sec_res_p
+                _gained_gd = _ci_gd_missing_post and sp_res_p.ws2_stats.ghost_dance_es_regen_s > 1e-6
+                _sp_used_new = sp_res_p.spirit_ledger.total_reserved + sp_res_p.spirit_ws2.total_reserved
+                _sp_used_old = final_res.spirit_ledger.total_reserved + final_res.spirit_ws2.total_reserved
+                if _is_strictly_better(sp_res_p, final_res, tol=1e-6, min_fun=min_fun_stage) or (
+                    sp_res_p.legal
+                    and (_gained_gd or _sp_used_new > _sp_used_old + 1e-6)
+                    and sp_res_p.objective >= final_res.objective - 1e-6
+                ):
+                    state, final_res, opt_audit = sp_st_p, sp_res_p, None
+            last_sweep_key["spirit"] = _sweep_sig(state, cfg.mode)
         if (
             final_res.legal
             and max(final_res.spirit_ledger.unreserved_spirit, final_res.spirit_ws2.unreserved_spirit) >= 10.0 - 1e-6
@@ -12994,20 +13151,29 @@ def optimize_stage(
             if opt_audit is not None and not opt_audit.passive_audit_complete and cfg.mode == "fast":
                 opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
     if any(eq.enabled and eq.role == "herald" and len(eq.supports) < _max_sec_sups for eq in state.skills):
-        sec_st3, sec_res3 = _optimize_secondary_skill_supports(state, cfg)
-        if _is_strictly_better(sec_res3, final_res, tol=1e-6, min_fun=min_fun_stage):
-            state, final_res, opt_audit = sec_st3, sec_res3, None
+        sec_k_p3 = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("secondary_sups") != sec_k_p3:
+            sec_st3, sec_res3 = _optimize_secondary_skill_supports(state, cfg)
+            if _is_strictly_better(sec_res3, final_res, tol=1e-6, min_fun=min_fun_stage):
+                state, final_res, opt_audit = sec_st3, sec_res3, None
+            last_sweep_key["secondary_sups"] = _sweep_sig(state, cfg.mode)
 
     if cfg.mode == "full" and stage.act_num != 1:
         _alloc_s = {str(n) for n in (*state.shared_nodes, *state.ws1_nodes, *state.ws2_nodes, *state.ws3_nodes)}
         _has_j_sock = bool(state.jewels or (_alloc_s & je.get_default_geometry().regular_jewel_sockets))
         if _has_j_sock:
-            j_g_st, j_g_res = _optimize_jewels(state, cfg)
-            if _is_strictly_better(j_g_res, final_res, tol=1e-6, min_fun=min_fun_stage):
-                state, final_res, opt_audit = j_g_st, j_g_res, None
-        a_g_st, a_g_res = _optimize_anoint(state, cfg, node_stats)
-        if _is_strictly_better(a_g_res, final_res, tol=1e-6, min_fun=min_fun_stage):
-            state, final_res, opt_audit = a_g_st, a_g_res, None
+            jw_k_g = _sweep_sig(state, cfg.mode)
+            if last_sweep_key.get("jewels") != jw_k_g:
+                j_g_st, j_g_res = _optimize_jewels(state, cfg)
+                if _is_strictly_better(j_g_res, final_res, tol=1e-6, min_fun=min_fun_stage):
+                    state, final_res, opt_audit = j_g_st, j_g_res, None
+                last_sweep_key["jewels"] = _sweep_sig(state, cfg.mode)
+        an_k_g = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("anoint") != an_k_g:
+            a_g_st, a_g_res = _optimize_anoint(state, cfg, node_stats)
+            if _is_strictly_better(a_g_res, final_res, tol=1e-6, min_fun=min_fun_stage):
+                state, final_res, opt_audit = a_g_st, a_g_res, None
+            last_sweep_key["anoint"] = _sweep_sig(state, cfg.mode)
         _dead_pre = dead_archetype_node_ids(spec, state.skills, items=state.items) & (
             set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)
         )
@@ -13078,7 +13244,7 @@ def optimize_stage(
         )
         if need_rc:
             pre_st, pre_res, pre_live, pre_aud = state, final_res, (pob_w1, pob_w2), opt_audit
-            final_polish_dl = max(deadline, time.perf_counter() + 60.0) if deadline is not None else None
+            final_polish_dl = max(deadline, time.perf_counter() + 35.0) if deadline is not None else None
             p_st, p_res, p_aud = _polish_and_certify_stage(
                 state, graph, node_stats, cfg, prev_result=prev_result, deadline=final_polish_dl
             )
@@ -13141,9 +13307,17 @@ def optimize_stage(
         attr_safety_margin=cfg.attr_safety_margin,
     )
     if _post_gl_st.skills != state.skills:
+        _old_prim_lvs = {eq.name: eq.gem_lv for eq in state.skills if eq.enabled and eq.role in ("boss", "clear")}
+        _new_prim_lvs = {eq.name: eq.gem_lv for eq in _post_gl_st.skills if eq.enabled and eq.role in ("boss", "clear")}
+        _prim_lv_changed = _old_prim_lvs != _new_prim_lvs
         state, final_res = _post_gl_st, _post_gl_res
-        if cfg.run_optimality_audit and cfg.mode == "full" and (eff_budget_s is None or eff_budget_s >= 60.0):
-            re_dl = max(deadline, time.perf_counter() + 45.0) if deadline is not None else None
+        if (
+            _prim_lv_changed
+            and cfg.run_optimality_audit
+            and cfg.mode == "full"
+            and (eff_budget_s is None or eff_budget_s >= 60.0)
+        ):
+            re_dl = max(deadline, time.perf_counter() + 20.0) if deadline is not None else None
             re_st, re_res, re_aud = _polish_and_certify_stage(
                 state, graph, node_stats, cfg, prev_result=prev_result, deadline=re_dl
             )
@@ -13153,11 +13327,14 @@ def optimize_stage(
             opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
 
     if any(eq.enabled and eq.role == "herald" and len(eq.supports) < _max_sec_sups for eq in state.skills):
-        sec_st_f, sec_res_f = _optimize_secondary_skill_supports(state, cfg)
-        if sec_res_f.legal and sec_res_f.objective > final_res.objective + 1e-5:
-            state, final_res = sec_st_f, sec_res_f
-            if opt_audit is not None:
-                opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
+        sec_k_f = _sweep_sig(state, cfg.mode)
+        if last_sweep_key.get("secondary_sups") != sec_k_f:
+            sec_st_f, sec_res_f = _optimize_secondary_skill_supports(state, cfg)
+            if sec_res_f.legal and sec_res_f.objective > final_res.objective + 1e-5:
+                state, final_res = sec_st_f, sec_res_f
+                if opt_audit is not None:
+                    opt_audit = replace(opt_audit, baseline_score=float(final_res.objective))
+            last_sweep_key["secondary_sups"] = _sweep_sig(state, cfg.mode)
 
     if (
         final_res.legal
@@ -13175,7 +13352,7 @@ def optimize_stage(
             final_res,
             cfg,
             prev_travel_map=(prev_result.state.travel_map if prev_result else None),
-            deadline=deadline,
+            deadline=time.perf_counter() + 25.0,
         )
         if rep_res.legal or not final_res.legal:
             state, final_res = rep_st, rep_res

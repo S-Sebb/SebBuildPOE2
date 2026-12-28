@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pickle
+from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,6 +25,7 @@ def _make_state(
     skills: tuple[sim.EquippedSkill, ...] = (),
     asc_choices: dict[str, object] | None = None,
     shared_nodes: tuple[str, ...] = (),
+    disconnected_nodes: tuple[str, ...] = (),
     weapon_classes: tuple[str, ...] = ("Two Hand Swords", "One Hand Swords", "Bows"),
     char_lv: int = 90,
     act_num: int | None = None,
@@ -66,6 +69,7 @@ def _make_state(
         skills=skills,
         asc_choices=asc_choices or {},
         shared_nodes=shared_nodes,
+        disconnected_nodes=disconnected_nodes,
     )
 
 
@@ -664,3 +668,100 @@ def test_sim_result_pickles_with_non_legacy_unique() -> None:
     restored = pickle.loads(blob)
     assert restored.objective == pytest.approx(res.objective)
     assert restored.legal == res.legal
+
+
+# ---------------------------------------------------------------------------
+# 7. Passive budget includes disconnected_nodes and forbids overlap
+# ---------------------------------------------------------------------------
+
+
+def test_passive_budget_counts_disconnected_nodes_and_flags_overlap() -> None:
+    st_base = _make_state(
+        items={"Weapon1": _make_weapon()},
+        skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
+    )
+    eff_b = sim.effective_passive_budget(st_base.stage, st_base.asc_nodes)
+    # Build a connected chain starting from the tree root of length `eff_b` (no overlap with disconnected node).
+    raw_nodes = sim.tg.load_raw_tree()["nodes"]
+    root_s = str(st_base.spec.tree_root)
+    adj: dict[str, list[str]] = {}
+    for nid, nd in raw_nodes.items():
+        s = str(nid)
+        for nb in nd.get("out") or ():
+            adj.setdefault(s, []).append(str(nb))
+            adj.setdefault(str(nb), []).append(s)
+    chain = [root_s]
+    seen = {root_s}
+    for _ in range(eff_b):
+        nxt = next(
+            (
+                nb
+                for u in chain
+                for nb in adj.get(u, ())
+                if nb not in seen
+                and not raw_nodes.get(nb, {}).get("ascendancyId")
+                and raw_nodes.get(nb, {}).get("classStartIndex") is None
+            ),
+            None,
+        )
+        assert nxt is not None
+        chain.append(nxt)
+        seen.add(nxt)
+    # Pick a non-tree node outside `chain` for disconnected_nodes (budget overflow: eff_b + 1).
+    extra_disc = next(
+        str(nid)
+        for nid, nd in raw_nodes.items()
+        if str(nid) not in seen and not nd.get("ascendancyId") and nd.get("classStartIndex") is None
+    )
+    st_over = _make_state(
+        items={"Weapon1": _make_weapon()},
+        skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
+        shared_nodes=tuple(chain[:eff_b]),
+        disconnected_nodes=(extra_disc,),
+    )
+    r_over = sim.evaluate_build_state(st_over, relax_attrs=True)
+    assert any(f"Passive points {eff_b + 1} >" in v for v in r_over.violations)
+
+    st_overlap = _make_state(
+        items={"Weapon1": _make_weapon()},
+        skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
+        shared_nodes=tuple(chain[:3]),
+        disconnected_nodes=(chain[2],),
+    )
+    r_overlap = sim.evaluate_build_state(st_overlap, relax_attrs=True)
+    assert any("disconnected_nodes overlap connected tree nodes" in v for v in r_overlap.violations)
+
+
+# ---------------------------------------------------------------------------
+# 8. Piecewise-smooth endgame EHP preference term
+# ---------------------------------------------------------------------------
+
+
+def test_ehp_term_monotonicity_continuity_and_delta() -> None:
+    tgt_ref = 30000.0
+    base = _make_state(
+        items={"Weapon1": _make_weapon()},
+        skills=(sim.EquippedSkill(name="Cyclone", supports=(), gem_lv=20, quality=0, role="boss"),),
+    )
+    # Use target_pob_ehp=30000 with min_pob_ehp=0 so headroom ratio stays capped at 1.5 across the sweep.
+    stg = replace(base.stage, target_pob_ehp=tgt_ref, min_pob_ehp=0.0)
+    st = replace(base, stage=stg, spec=replace(base.spec, stages=(stg,)))
+
+    def _obj_at(mult: float) -> float:
+        with patch.object(sim, "_estimate_pob2_total_ehp", return_value=mult * tgt_ref):
+            return sim.evaluate_build_state(st, relax_attrs=True).objective
+
+    # Strictly monotonic across all three piecewise segments.
+    mults = (0.50, 0.70, 0.9999, 1.0, 1.0001, 1.05, 1.25, 1.4999, 1.5, 1.5001, 2.0)
+    objs = {m: _obj_at(m) for m in mults}
+    for lo, hi in pairwise(mults):
+        assert objs[hi] > objs[lo], f"Expected objective({hi}) > objective({lo}), got {objs[hi]} <= {objs[lo]}"
+
+    # Continuous at both branch boundaries: target_pob_ehp and 1.5 * target_pob_ehp.
+    assert objs[1.0001] - objs[0.9999] < 1e-3
+    assert objs[1.5001] - objs[1.4999] < 1e-3
+
+    # Moving from 70% to 105% of target_pob_ehp gives ~+0.20 objective gain (> 0.18).
+    delta = objs[1.05] - objs[0.70]
+    assert delta > 0.18
+    assert delta == pytest.approx(0.199, abs=0.005)
