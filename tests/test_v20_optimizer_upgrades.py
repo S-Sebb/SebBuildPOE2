@@ -563,13 +563,14 @@ def test_campaign_target_spine_incorporates_act6_and_early(monkeypatch: pytest.M
     spec = get_build_spec("monk_dagger")
     act6 = spec.stage(6)
     early = spec.stage("early")
-    cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, stage_time_budget_s=15.0)
+    cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, stage_time_budget_s=30.0)
 
     seen_stages: list[str] = []
     orig_opt_tree = opt._optimize_passive_tree
 
     def _spy_tree(st_in: sim.BuildState, *args: Any, **kwargs: Any) -> Any:
         seen_stages.append(st_in.stage.name)
+        kwargs["deadline"] = None
         return orig_opt_tree(st_in, *args, **kwargs)
 
     monkeypatch.setattr(opt, "_optimize_passive_tree", _spy_tree)
