@@ -482,6 +482,7 @@ class EquippedSkill:
     distance_m: float = 1.0
     corrupted: bool = False
     alt_quality: bool = False
+    trigger_parent: str | None = None
 
 
 @dataclass
@@ -709,6 +710,8 @@ class ResolvedWeaponSetStats:
     enabled_command_skills: int = 0
     trigger_child_dmg_mult: float = 1.0
     trigger_child_cost_mult: float = 1.0
+    trigger_meta_dmg_mults: Mapping[str, float] = field(default_factory=dict)
+    trigger_meta_cost_mults: Mapping[str, float] = field(default_factory=dict)
     shock_mag_inc_pct: float = 0.0
     poison_chance_pct: float = 0.0
     poison_mag_inc_pct: float = 0.0
@@ -2446,6 +2449,51 @@ def resolve_character_stats(
             )
             _g_glob_m = max(0.1, 1.0 + _mf_rec_inc_pct / 100.0)
             _mf_guard_amt = _g_base_amt * _g_qual_m * _g_loc_m * _g_glob_m * mana_rec_mult * (_mf_guard_pct / 100.0)
+    _meta_dmg_map: dict[str, float] = {}
+    _meta_cost_map: dict[str, float] = {}
+    _meta_trigger_names = (
+        "Cast on Critical",
+        "Cast on Elemental Ailment",
+        "Reaper's Invocation",
+        "Ancestral Cry",
+    )
+    for eq_tr in state.skills:
+        if not eq_tr.enabled or weapon_set not in eq_tr.weapon_sets:
+            continue
+        if not (cat.load_skill_spec(eq_tr.name).is_meta or eq_tr.name in _meta_trigger_names):
+            continue
+        _m_d = 1.0
+        _m_c = 1.0
+        for sn_tr in eq_tr.supports:
+            se_tr = cat.get_support_effect(sn_tr)
+            mp_tr = se_tr.mechanic_params or {}
+            if "trigger_dmg_mult_lo" in mp_tr and "trigger_dmg_mult_hi" in mp_tr:
+                _m_d *= 0.5 * (float(mp_tr["trigger_dmg_mult_lo"]) + float(mp_tr["trigger_dmg_mult_hi"]))
+                _m_c *= max(
+                    0.0,
+                    1.0
+                    - 0.5
+                    * (
+                        float(mp_tr.get("cost_recover_lo", 0.0) or 0.0)
+                        + float(mp_tr.get("cost_recover_hi", 0.0) or 0.0)
+                    ),
+                )
+            elif se_tr.lineage_mechanic == "ixchels_torment":
+                _m_d *= 0.5 * (float(mp_tr.get("dmg_mult_lo", 0.60)) + float(mp_tr.get("dmg_mult_hi", 1.60)))
+                _m_c *= max(
+                    0.0,
+                    1.0
+                    - 0.5
+                    * (
+                        float(mp_tr.get("cost_recover_lo", 0.0) or 0.0)
+                        + float(mp_tr.get("cost_recover_hi", 0.0) or 0.0)
+                    ),
+                )
+        if eq_tr.name not in _meta_dmg_map:
+            _meta_dmg_map[eq_tr.name] = _m_d
+            _meta_cost_map[eq_tr.name] = _m_c
+    _first_meta_d = next(iter(_meta_dmg_map.values()), 1.0)
+    _first_meta_c = next(iter(_meta_cost_map.values()), 1.0)
     return ResolvedWeaponSetStats(
         *p1,
         *p2,
@@ -2622,50 +2670,10 @@ def resolve_character_stats(
                 if eq_cm.enabled and weapon_set in eq_cm.weapon_sets and cat.load_skill_spec(eq_cm.name).is_command
             }
         ),
-        trigger_child_dmg_mult=math.prod(
-            0.5 * (float(mp_tr["trigger_dmg_mult_lo"]) + float(mp_tr["trigger_dmg_mult_hi"]))
-            if ("trigger_dmg_mult_lo" in mp_tr and "trigger_dmg_mult_hi" in mp_tr)
-            else (
-                0.5 * (float(mp_tr.get("dmg_mult_lo", 0.60)) + float(mp_tr.get("dmg_mult_hi", 1.60)))
-                if se_tr.lineage_mechanic == "ixchels_torment"
-                else 1.0
-            )
-            for eq_tr in state.skills
-            if eq_tr.enabled
-            and weapon_set in eq_tr.weapon_sets
-            and (
-                cat.load_skill_spec(eq_tr.name).is_meta
-                or eq_tr.name
-                in ("Cast on Critical", "Cast on Elemental Ailment", "Reaper's Invocation", "Ancestral Cry")
-            )
-            for sn_tr in eq_tr.supports
-            for se_tr in (cat.get_support_effect(sn_tr),)
-            for mp_tr in (se_tr.mechanic_params or {},)
-        ),
-        trigger_child_cost_mult=math.prod(
-            max(
-                0.0,
-                1.0
-                - 0.5
-                * (float(mp_tr.get("cost_recover_lo", 0.0) or 0.0) + float(mp_tr.get("cost_recover_hi", 0.0) or 0.0)),
-            )
-            if (
-                ("trigger_dmg_mult_lo" in mp_tr and "trigger_dmg_mult_hi" in mp_tr)
-                or se_tr.lineage_mechanic == "ixchels_torment"
-            )
-            else 1.0
-            for eq_tr in state.skills
-            if eq_tr.enabled
-            and weapon_set in eq_tr.weapon_sets
-            and (
-                cat.load_skill_spec(eq_tr.name).is_meta
-                or eq_tr.name
-                in ("Cast on Critical", "Cast on Elemental Ailment", "Reaper's Invocation", "Ancestral Cry")
-            )
-            for sn_tr in eq_tr.supports
-            for se_tr in (cat.get_support_effect(sn_tr),)
-            for mp_tr in (se_tr.mechanic_params or {},)
-        ),
+        trigger_child_dmg_mult=_first_meta_d,
+        trigger_child_cost_mult=_first_meta_c,
+        trigger_meta_dmg_mults=_meta_dmg_map,
+        trigger_meta_cost_mults=_meta_cost_map,
         shock_mag_inc_pct=float(_s("shock_mag_inc")),
         poison_chance_pct=float(_poison_ch),
         poison_mag_inc_pct=float(ts.get("poison_mag_inc", 0.0) + gs.get("poison_mag_inc", 0.0)),
@@ -2938,6 +2946,10 @@ class _SkillHitTemplate:
     unleash_seal_interval_cast_mult: float = 2.0
     unleash_repeat_dmg_mult: float = 0.5
     unleash_repeats_per_seal: int = 1
+    pursuit_more_melee: float = 0.0
+    pursuit_window_s: float = 0.0
+    retreat_more_proj: float = 0.0
+    retreat_window_s: float = 0.0
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -3130,6 +3142,10 @@ def _build_skill_hit_template(
     sup_unleash_int_mult = 2.0
     sup_unleash_rep_dmg = 0.5
     sup_unleash_rep_per_seal = 1
+    sup_pursuit_more_melee = 0.0
+    sup_pursuit_window_s = 0.0
+    sup_retreat_more_proj = 0.0
+    sup_retreat_window_s = 0.0
     has_sins_lament = False
     has_solerais_spite = False
     has_eonyrs_thunder = False
@@ -3264,14 +3280,16 @@ def _build_skill_hit_template(
                 global_more = 0.0
             if mp.get("zero_melee_dmg") and sp.is_melee:
                 global_more = 0.0
-            # Pursuit I-III: +20/25/35% more Melee damage when build has another enabled Projectile Attack skill.
+            # Pursuit I-III: +20/25/35% more Melee damage ONLY after a qualifying Projectile Attack Hit within recent_window_s (8s I/II, 4s III).
             _p_melee_b = float(mp.get("proj_hit_buff_more_melee", 0.0) or 0.0)
-            if _p_melee_b > 0.0 and sp.is_melee and any(n != eq.name for n in stats.enabled_proj_attack_skills):
-                global_more *= 1.0 + _p_melee_b
-            # Retreat I-III: +20/25/35% more Projectile damage when build has another enabled Melee Attack skill.
+            if _p_melee_b > 0.0 and sp.is_melee:
+                sup_pursuit_more_melee = (1.0 + sup_pursuit_more_melee) * (1.0 + _p_melee_b) - 1.0
+                sup_pursuit_window_s = max(sup_pursuit_window_s, float(mp.get("recent_window_s", 4.0) or 4.0))
+            # Retreat I-III: +20/25/35% more Projectile damage ONLY after a qualifying Melee Attack Hit within recent_window_s (8s I/II, 4s III).
             _m_proj_b = float(mp.get("melee_hit_buff_more_proj", 0.0) or 0.0)
-            if _m_proj_b > 0.0 and sp.is_projectile and any(n != eq.name for n in stats.enabled_melee_attack_skills):
-                global_more *= 1.0 + _m_proj_b
+            if _m_proj_b > 0.0 and sp.is_projectile:
+                sup_retreat_more_proj = (1.0 + sup_retreat_more_proj) * (1.0 + _m_proj_b) - 1.0
+                sup_retreat_window_s = max(sup_retreat_window_s, float(mp.get("recent_window_s", 4.0) or 4.0))
             if "minion_non_command_more_dmg" in mp and sp.is_minion and not sp.is_command:
                 global_more *= max(0.0, float(mp["minion_non_command_more_dmg"]))
             _no_col_m = float(mp.get("no_collide_within_m", 0.0) or 0.0)
@@ -4139,7 +4157,27 @@ def _build_skill_hit_template(
         unleash_seal_interval_cast_mult=sup_unleash_int_mult,
         unleash_repeat_dmg_mult=sup_unleash_rep_dmg,
         unleash_repeats_per_seal=sup_unleash_rep_per_seal,
+        pursuit_more_melee=sup_pursuit_more_melee,
+        pursuit_window_s=sup_pursuit_window_s,
+        retreat_more_proj=sup_retreat_more_proj,
+        retreat_window_s=sup_retreat_window_s,
     )
+
+
+def _resolve_trigger_meta_mults(stats: ResolvedWeaponSetStats, eq: EquippedSkill) -> tuple[float, float]:
+    """Return ``(dmg_mult, cost_mult)`` from at most the single hosting trigger meta skill for ``eq``."""
+    if eq.trigger_parent:
+        return (
+            float(stats.trigger_meta_dmg_mults.get(eq.trigger_parent, 1.0)),
+            float(stats.trigger_meta_cost_mults.get(eq.trigger_parent, 1.0)),
+        )
+    if stats.trigger_meta_dmg_mults:
+        host = next(iter(stats.trigger_meta_dmg_mults))
+        return (
+            float(stats.trigger_meta_dmg_mults.get(host, 1.0)),
+            float(stats.trigger_meta_cost_mults.get(host, 1.0)),
+        )
+    return (float(stats.trigger_child_dmg_mult), float(stats.trigger_child_cost_mult))
 
 
 def _evaluate_template_hit(
@@ -4210,6 +4248,8 @@ def _evaluate_template_hit(
     enemy_higher_life_pct: bool | None = None,
     enemy_heavy_stunned: bool = False,
     banner_exposure_pct: float = 0.0,
+    recent_proj_attack_hit: bool = False,
+    recent_melee_attack_hit: bool = False,
 ) -> HitBreakdown:
     sp, ld = tpl.sp, stats.loadout
     rb_below = rage_below_max_override if rage_below_max_override is not None else (rage < stats.max_rage - 1e-6)
@@ -4276,11 +4316,14 @@ def _evaluate_template_hit(
         life_cost += 0.25 * stats.max_life * _sevira_cd_scale
     if tpl.sacrifice_life_pct_on_use > 0.0:
         life_cost += stats.max_life * tpl.sacrifice_life_pct_on_use
-    # Fluke / Ixchel's Torment on trigger meta gem: cost recovery on triggered child skills.
+    # Fluke / Ixchel's Torment on hosting trigger meta gem: cost recovery on triggered child skills (single-meta scoped).
     _is_meta_child = bool(triggered_by_meta or eq.role == "triggered")
-    if _is_meta_child and not sp.is_triggered and stats.trigger_child_cost_mult != 1.0:
-        mana_cost *= stats.trigger_child_cost_mult
-        life_cost *= stats.trigger_child_cost_mult
+    _tr_dmg_m, _tr_cost_m = (
+        _resolve_trigger_meta_mults(stats, eq) if (_is_meta_child and not sp.is_triggered) else (1.0, 1.0)
+    )
+    if _tr_cost_m != 1.0:
+        mana_cost *= _tr_cost_m
+        life_cost *= _tr_cost_m
     # Derange: +100% of Mana cost as actual Energy Shield cost (NO invented mana surcharge or fake life cost!).
     es_cost = (
         (mana_cost * tpl.extra_es_cost_pct_of_mana)
@@ -4385,9 +4428,13 @@ def _evaluate_template_hit(
     ga_t = (ga_p, ga_f, ga_c, ga_l, ga_ch)
 
     global_more = tpl.base_global_more * attrition_more * ambush_more
-    # Fluke / Ixchel's Torment on trigger meta gem: randomized damage EV (1.10x) on triggered child skills.
-    if _is_meta_child and not sp.is_triggered and stats.trigger_child_dmg_mult != 1.0:
-        global_more *= stats.trigger_child_dmg_mult
+    # Fluke / Ixchel's Torment on hosting trigger meta gem: randomized damage EV (1.10x) on triggered child skills.
+    if _tr_dmg_m != 1.0:
+        global_more *= _tr_dmg_m
+    if recent_proj_attack_hit and tpl.pursuit_more_melee > 0.0:
+        global_more *= 1.0 + tpl.pursuit_more_melee
+    if recent_melee_attack_hit and tpl.retreat_more_proj > 0.0:
+        global_more *= 1.0 + tpl.retreat_more_proj
     if tpl.more_attack_per_ele_ailment > 0.0 and sp.is_attack:
         # Elemental Confluence: counts ALL 5 Elemental Ailments (Ignite, Chill, Freeze, Shock, Electrocute).
         _ea_cnt = (
@@ -4990,6 +5037,8 @@ def evaluate_skill_hit(
     enemy_higher_life_pct: bool | None = None,
     enemy_heavy_stunned: bool = False,
     banner_exposure_pct: float = 0.0,
+    recent_proj_attack_hit: bool = False,
+    recent_melee_attack_hit: bool = False,
 ) -> HitBreakdown:
     """Evaluate exact pre- and post-mitigation 5-element hit damage for ANY skill using generic ``SkillSpec`` traits."""
     tpl = _build_skill_hit_template(
@@ -5056,6 +5105,8 @@ def evaluate_skill_hit(
         enemy_higher_life_pct=enemy_higher_life_pct,
         enemy_heavy_stunned=enemy_heavy_stunned,
         banner_exposure_pct=banner_exposure_pct,
+        recent_proj_attack_hit=recent_proj_attack_hit,
+        recent_melee_attack_hit=recent_melee_attack_hit,
     )
 
 
@@ -5976,6 +6027,8 @@ def _select_timeline_skills(
             or float((se.mechanic_params or {}).get("more_spell_dmg_above_90pct_mana", 0.0) or 0.0) > 0.0
             or float((se.mechanic_params or {}).get("more_attack_per_ele_ailment", 0.0) or 0.0) > 0.0
             or float((se.mechanic_params or {}).get("exploit_weakness_more_dmg", 0.0) or 0.0) > 0.0
+            or float((se.mechanic_params or {}).get("proj_hit_buff_more_melee", 0.0) or 0.0) > 0.0
+            or float((se.mechanic_params or {}).get("melee_hit_buff_more_proj", 0.0) or 0.0) > 0.0
             for se in p_sups
         )
     )
@@ -6158,6 +6211,8 @@ def _select_timeline_skills(
             "last_def_style_t": -10.0,
             "last_vamp_boost_t": -1e9,
             "last_crit_t": -10.0,
+            "last_proj_attack_hit_t": -1e9,
+            "last_melee_attack_hit_t": -1e9,
             "max_fc": max_fc,
             "base_extra_fc_pct": base_extra_fc_pct,
             "frenzy_extra_acc": 0.0,
@@ -6696,6 +6751,14 @@ def _evaluate_step_hit(
         else 0.0
     )
     ban_exp_k = float(s.get("wb_exposure_pct", 0.0)) if ban_on else 0.0
+    recent_proj_hit = (
+        tpl.pursuit_more_melee > 0.0
+        and (t_now - float(s.get("last_proj_attack_hit_t", -1e9))) <= tpl.pursuit_window_s + 1e-9
+    )
+    recent_melee_hit = (
+        tpl.retreat_more_proj > 0.0
+        and (t_now - float(s.get("last_melee_attack_hit_t", -1e9))) <= tpl.retreat_window_s + 1e-9
+    )
     fast_ok = (
         s["static_hit_flags"]
         and active_eq is s["primary"]
@@ -6717,6 +6780,8 @@ def _evaluate_step_hit(
         and tpl.more_spell_dmg_above_90pct_mana == 0.0
         and tpl.more_attack_per_ele_ailment == 0.0
         and tpl.exploit_weakness_more_dmg == 0.0
+        and tpl.pursuit_more_melee == 0.0
+        and tpl.retreat_more_proj == 0.0
     )
     cache, memo_r = (s["primary_fast_hits"] if fast_ok else s["hit_memo"]), (0 if (fast_ok or rage_lin) else rage_k)
     fr_k = s["frenzy"] if (s["charge_reg_speed_inc"] > 0.0 or tpl.consume_frenzy_more_speed > 0.0) else 0
@@ -6752,6 +6817,8 @@ def _evaluate_step_hit(
             above_90m if tpl.more_spell_dmg_above_90pct_mana > 0.0 else True,
             stoic_t_k,
             round(ban_exp_k, 1),
+            recent_proj_hit,
+            recent_melee_hit,
         )
     )
     if (base_hit := cache.get(ckey)) is None:
@@ -6829,6 +6896,8 @@ def _evaluate_step_hit(
                 stoicism_s=stoic_t_k if tpl.stoicism_more_per_s > 0.0 else None,
                 above_90pct_mana=above_90m,
                 banner_exposure_pct=ban_exp_k,
+                recent_proj_attack_hit=recent_proj_hit,
+                recent_melee_attack_hit=recent_melee_hit,
             )
         cache[ckey] = base_hit
 
@@ -8093,6 +8162,11 @@ def simulate_timeline(
                     s_self_life_ledger.leech_pct = _prev_sll_s
 
         a_tpl: _SkillHitTemplate = meta[18]
+        if a_spec.is_attack and not a_spec.base_deals_no_damage and bh.hit_chance > 0.0 and h_tot > 0.0:
+            if a_spec.is_projectile and not any((se.mechanic_params or {}).get("zero_proj_dmg") for se in meta[1]):
+                s["last_proj_attack_hit_t"] = t
+            if a_spec.is_melee and not any((se.mechanic_params or {}).get("zero_melee_dmg") for se in meta[1]):
+                s["last_melee_attack_hit_t"] = t
         if bh.crit_chance > 0.0 and bh.hit_chance > 0.0 and a_tpl.has_proto17:
             s["rage"] = max(0.0, s["rage"] * (1.0 - min(1.0, bh.crit_chance)))
         rg = stats.rage_on_melee_hit + active_sup_rage

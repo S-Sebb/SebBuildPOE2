@@ -16510,12 +16510,15 @@ def _shortlist_supports(
         reg_sim_top = [s for _, s in _reg_sc[:_reg_sim_cap]]
         lin_sim_top = [s for _, s in _lin_sc[:_lin_sim_cap]]
 
+    # Exclude unmodeled (`sim_modeled=False`) supports from static, mastery, mana/efficiency, and diversity fallbacks.
+    reg_modeled = [s for s in reg_static if (se_r := sup_cat.get(s)) is not None and se_r.sim_modeled]
+    lin_modeled = [s for s in lin_static if (se_l := sup_cat.get(s)) is not None and se_l.sim_modeled]
     # Preserve +1 Gem Level Mastery supports (critical for Heralds / spells / scaling skills).
-    _masteries = [s for s in reg_static if (se_m := sup_cat.get(s)) is not None and se_m.gem_lv_bonus > 0][:3]
-    reg_pick = list(dict.fromkeys([*reg_sim_top, *_masteries, *reg_static]))[:max_regular]
-    lin_pick = list(dict.fromkeys([*lin_sim_top, *lin_static]))[:max_lineage]
+    _masteries = [s for s in reg_modeled if (se_m := sup_cat.get(s)) is not None and se_m.gem_lv_bonus > 0][:3]
+    reg_pick = list(dict.fromkeys([*reg_sim_top, *_masteries, *reg_modeled]))[:max_regular]
+    lin_pick = list(dict.fromkeys([*lin_sim_top, *lin_modeled]))[:max_lineage]
     pk = list(dict.fromkeys([*current, *reg_pick, *lin_pick]))
-    reg_rest = [s for s in reg_static if s not in pk]
+    reg_rest = [s for s in reg_modeled if s not in pk]
     pk.extend(
         [s for s in reg_rest if any(tok in s.lower() for tok in ("efficiency", "inspiration", "mana", "lifetap"))][:4]
     )

@@ -553,18 +553,24 @@ def test_round1_wired_supports_breachlord_fluke_ward_pursuit_and_sim_modeled() -
     # 5 ailments * 5% = 1.25x more attack damage * 1.20x shock = 1.50x on cold/light!
     assert h_ec5.post_cold == pytest.approx(h_ec0.post_cold * 1.25 * 1.20, rel=1e-5)
 
-    # 4. Pursuit III (with Projectile Attack on bar) & Retreat III (with Melee Attack on bar)!
+    # 4. Pursuit III & Retreat III require explicit qualifying hit context (clear-only skill on bar does NOT buff!).
     eq_la = sim.EquippedSkill("Lightning Arrow", (), 20, 0, frozenset({1, 2}), "clear", True)
     eq_pur = sim.EquippedSkill("Cyclone", ("Pursuit III",), 20, 0, frozenset({1, 2}), "boss", True)
     eq_ret = sim.EquippedSkill("Lightning Arrow", ("Retreat III",), 20, 0, frozenset({1, 2}), "boss", True)
     ws_solo_m = sim.resolve_character_stats(_make_state((eq_pur,)), weapon_set=1)
     ws_both = sim.resolve_character_stats(_make_state((eq_pur, eq_la)), weapon_set=1)
     assert sim.evaluate_skill_hit(ws_both, eq_pur, monster).post_cold == pytest.approx(
+        sim.evaluate_skill_hit(ws_solo_m, eq_pur, monster).post_cold, rel=1e-5
+    )
+    assert sim.evaluate_skill_hit(ws_both, eq_pur, monster, recent_proj_attack_hit=True).post_cold == pytest.approx(
         sim.evaluate_skill_hit(ws_solo_m, eq_pur, monster).post_cold * 1.35, rel=1e-5
     )
     ws_solo_p = sim.resolve_character_stats(_make_state((eq_ret,)), weapon_set=1)
     ws_both_p = sim.resolve_character_stats(_make_state((eq_c0, eq_ret)), weapon_set=1)
     assert sim.evaluate_skill_hit(ws_both_p, eq_ret, monster).post_cold == pytest.approx(
+        sim.evaluate_skill_hit(ws_solo_p, eq_ret, monster).post_cold, rel=1e-5
+    )
+    assert sim.evaluate_skill_hit(ws_both_p, eq_ret, monster, recent_melee_attack_hit=True).post_cold == pytest.approx(
         sim.evaluate_skill_hit(ws_solo_p, eq_ret, monster).post_cold * 1.35, rel=1e-5
     )
 
@@ -750,3 +756,219 @@ def test_round1_normalizer_skill_search_zh_tw_and_shortlist_recall() -> None:
         for nm in must_have:
             if nm in ls:
                 assert nm in sh, f"{nm!r} dropped from {sk} shortlist!"
+
+
+def test_round2_pursuit_retreat_qualifying_hit_gating_and_expiry() -> None:
+    monster = mech.monster_stats(82, "standard_boss")
+
+    # 1. Clear-only Lightning Arrow on bar does NOT buff boss Cyclone with Pursuit III in hit eval OR timeline.
+    eq_c0 = sim.EquippedSkill("Cyclone", (), 20, 0, frozenset({1, 2}), "boss", True)
+    eq_pur3 = sim.EquippedSkill("Cyclone", ("Pursuit III",), 20, 0, frozenset({1, 2}), "boss", True)
+    eq_la_clear = sim.EquippedSkill("Lightning Arrow", (), 20, 0, frozenset({1, 2}), "clear", True)
+    st_base = _make_state((eq_c0, eq_la_clear))
+    st_pur_clear = _make_state((eq_pur3, eq_la_clear))
+    ws_base = sim.resolve_character_stats(st_base, weapon_set=1)
+    ws_pur_clear = sim.resolve_character_stats(st_pur_clear, weapon_set=1)
+    assert sim.evaluate_skill_hit(ws_pur_clear, eq_pur3, monster).post_cold == pytest.approx(
+        sim.evaluate_skill_hit(ws_base, eq_c0, monster).post_cold, rel=1e-5
+    )
+    rep_base, _ = sim.simulate_timeline(st_base, ws_base, "boss")
+    rep_pur_clear, _ = sim.simulate_timeline(st_pur_clear, ws_pur_clear, "boss")
+    assert rep_pur_clear.direct_dps == pytest.approx(rep_base.direct_dps, rel=1e-5)
+
+    # 2. Live timeline: Cyclone (Hourglass CD, Pursuit III) + Lightning Arrow (boss feeder) DOES activate Pursuit III
+    #    after Lightning Arrow lands projectile attack hits during Cyclone's cooldown!
+    eq_la_boss = sim.EquippedSkill("Lightning Arrow", (), 20, 0, frozenset({1, 2}), "boss", True)
+    eq_hg_0 = sim.EquippedSkill("Cyclone", ("Hourglass",), 20, 0, frozenset({1, 2}), "boss", True)
+    eq_hg_pur = sim.EquippedSkill("Cyclone", ("Hourglass", "Pursuit III"), 20, 0, frozenset({1, 2}), "boss", True)
+    st_hg_0 = _make_state((eq_hg_0, eq_la_boss))
+    st_hg_pur = _make_state((eq_hg_pur, eq_la_boss))
+    rep_hg_0, _ = sim.simulate_timeline(st_hg_0, sim.resolve_character_stats(st_hg_0, weapon_set=1), "boss")
+    rep_hg_pur, _ = sim.simulate_timeline(st_hg_pur, sim.resolve_character_stats(st_hg_pur, weapon_set=1), "boss")
+    assert rep_hg_pur.direct_dps > rep_hg_0.direct_dps
+
+    # 3. Exact window expiry check matching supports_1.0.1.json (8.0s for I/II, 4.0s for III).
+    for sup_nm, window_s, mult in (
+        ("Pursuit I", 8.0, 1.20),
+        ("Pursuit II", 8.0, 1.25),
+        ("Pursuit III", 4.0, 1.35),
+    ):
+        eq_p = sim.EquippedSkill("Cyclone", (sup_nm,), 20, 0, frozenset({1, 2}), "boss", True)
+        ws_p = sim.resolve_character_stats(_make_state((eq_p,)), weapon_set=1)
+        tpl = sim._build_skill_hit_template(ws_p, eq_p, context="boss")
+        assert tpl.pursuit_window_s == pytest.approx(window_s)
+        s_mock: dict[str, object] = {
+            "t": 10.0,
+            "rage": 0.0,
+            "stats": ws_p,
+            "monster": monster,
+            "context": "boss",
+            "bz_eff": 1.0,
+            "jagged_flat": (3.0, 4.0),
+            "purple_per_stack": 0.07,
+            "frenzy": 0,
+            "charge_reg_speed_inc": 0.0,
+            "curse_entries": [],
+            "am_cw_stacks": 0.0,
+            "am_cw_mag_mult": 1.0,
+            "am_cw_until": -1.0,
+            "p_anc_cd": 0.0,
+            "last_anc_boost_t": -1e9,
+            "recent_ele_skill_ts": {},
+            "armour_broken_until": -1.0,
+            "tracker": type(
+                "_T",
+                (),
+                {
+                    "chill_until_t": -1.0,
+                    "freeze_until_t": -1.0,
+                    "ignite_events": (),
+                    "_queue_prob": staticmethod(lambda *_a: 0.0),
+                },
+            )(),
+            "mana_ledger": type("_M", (), {"cur": 100.0, "pool_max": 100.0})(),
+            "static_hit_flags": False,
+            "primary": eq_p,
+            "primary_fast_hits": {},
+            "hit_memo": {},
+            "wither_mag_inc": 0.0,
+            "wither_chaos_hit_taken": False,
+            "last_proj_attack_hit_t": 10.0 - (window_s - 0.1),
+            "last_melee_attack_hit_t": -1e9,
+        }
+        sp_cyc = cat.load_skill_spec("Cyclone")
+        meta = (
+            sp_cyc,
+            (),
+            False,
+            (0.0, 0.0),
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            None,
+            None,
+            None,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            tpl,
+        )
+        cond = (
+            False,
+            0.0,
+            False,
+            0.0,
+            0.0,
+            0.0,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+            True,
+            False,
+            1.0,
+            0.0,
+            1.0,
+            0,
+            0.0,
+            1.0,
+            0.0,
+            False,
+            False,
+            False,
+            0.0,
+        )
+        bh_in = sim._evaluate_step_hit(s_mock, eq_p, meta, cond)[0]
+        s_mock["last_proj_attack_hit_t"] = 10.0 - (window_s + 0.1)
+        bh_out = sim._evaluate_step_hit(s_mock, eq_p, meta, cond)[0]
+        assert bh_in.post_cold == pytest.approx(bh_out.post_cold * mult, rel=1e-5)
+
+    # 4. Retreat III matches exact 4.0s window (8.0s for I/II) and requires qualifying melee hit.
+    for sup_nm, window_s, mult in (
+        ("Retreat I", 8.0, 1.20),
+        ("Retreat II", 8.0, 1.25),
+        ("Retreat III", 4.0, 1.35),
+    ):
+        eq_r = sim.EquippedSkill("Lightning Arrow", (sup_nm,), 20, 0, frozenset({1, 2}), "boss", True)
+        ws_r = sim.resolve_character_stats(_make_state((eq_r, eq_c0)), weapon_set=1)
+        tpl_r = sim._build_skill_hit_template(ws_r, eq_r, context="boss")
+        assert tpl_r.retreat_window_s == pytest.approx(window_s)
+        h_off = sim.evaluate_skill_hit(ws_r, eq_r, monster, recent_melee_attack_hit=False)
+        h_on = sim.evaluate_skill_hit(ws_r, eq_r, monster, recent_melee_attack_hit=True)
+        assert h_on.post_cold == pytest.approx(h_off.post_cold * mult, rel=1e-5)
+
+
+def test_round2_fluke_and_ixchel_per_meta_scoping_no_cross_meta_leak() -> None:
+    monster = mech.monster_stats(82, "standard_boss")
+    for meta_sup in ("Fluke", "Ixchel's Torment"):
+        eq_coc_0 = sim.EquippedSkill("Cast on Critical", (), 20, 0, frozenset({1, 2}), "utility", True)
+        eq_coc_s = sim.EquippedSkill("Cast on Critical", (meta_sup,), 20, 0, frozenset({1, 2}), "utility", True)
+        eq_coea_s = sim.EquippedSkill(
+            "Cast on Elemental Ailment", (meta_sup,), 20, 0, frozenset({1, 2}), "utility", True
+        )
+        eq_coea_0 = sim.EquippedSkill("Cast on Elemental Ailment", (), 20, 0, frozenset({1, 2}), "utility", True)
+        eq_child_linked = sim.EquippedSkill(
+            "Comet", (), 20, 0, frozenset({1, 2}), "triggered", True, trigger_parent="Cast on Critical"
+        )
+        eq_child_unlinked = sim.EquippedSkill("Comet", (), 20, 0, frozenset({1, 2}), "triggered", True)
+        eq_child_other = sim.EquippedSkill(
+            "Comet", (), 20, 0, frozenset({1, 2}), "triggered", True, trigger_parent="Cast on Elemental Ailment"
+        )
+
+        ws_0 = sim.resolve_character_stats(_make_state((eq_coc_0, eq_coea_0, eq_child_linked)), weapon_set=1)
+        ws_both = sim.resolve_character_stats(_make_state((eq_coc_s, eq_coea_s, eq_child_linked)), weapon_set=1)
+        h_0 = sim.evaluate_skill_hit(ws_0, eq_child_linked, monster, triggered_by_meta=True)
+        h_both_linked = sim.evaluate_skill_hit(ws_both, eq_child_linked, monster, triggered_by_meta=True)
+        h_both_unlinked = sim.evaluate_skill_hit(ws_both, eq_child_unlinked, monster, triggered_by_meta=True)
+
+        # Two meta skills both with Fluke / Ixchel's Torment MUST stay at 1.10x dmg & 0.90x cost (NOT 1.21x / 0.81x)!
+        assert h_both_linked.post_cold == pytest.approx(h_0.post_cold * 1.10, rel=1e-5)
+        assert h_both_linked.mana_cost == pytest.approx(h_0.mana_cost * 0.90, rel=1e-5)
+        assert h_both_unlinked.post_cold == pytest.approx(h_0.post_cold * 1.10, rel=1e-5)
+        assert h_both_unlinked.mana_cost == pytest.approx(h_0.mana_cost * 0.90, rel=1e-5)
+
+        # Child explicitly hosted by an UNSUPPORTED 2nd meta skill MUST get 1.00x (zero leak from Cast on Critical!).
+        ws_only_coc = sim.resolve_character_stats(_make_state((eq_coc_s, eq_coea_0, eq_child_other)), weapon_set=1)
+        h_other = sim.evaluate_skill_hit(ws_only_coc, eq_child_other, monster, triggered_by_meta=True)
+        assert h_other.post_cold == pytest.approx(h_0.post_cold, rel=1e-5)
+        assert h_other.mana_cost == pytest.approx(h_0.mana_cost, rel=1e-5)
+
+
+def test_round2_shortlist_excludes_unmodeled_from_static_and_mana_fallbacks() -> None:
+    from dataclasses import replace
+
+    sup_cat = cat._support_catalog()
+    all_sups = tuple(sup_cat.keys())
+    stg_rich = replace(_stage("chase"), budget_cap_div=5000.0)
+    monster = mech.monster_stats(82, "standard_boss")
+
+    for sk in ("Comet", "Lightning Arrow", "Cyclone"):
+        ls = sks.datamined_legal_supports(
+            sk, char_lv=90, max_support_tier=5, allow_lineage=True, candidate_pool=all_sups
+        )
+        eq0 = sim.EquippedSkill(sk, (), 20, 0, frozenset({1, 2}), "boss", True)
+        ws = sim.resolve_character_stats(_make_state((eq0,)), weapon_set=1)
+        for inc_div in (False, True):
+            sh = opt._shortlist_supports(
+                sup_cat,
+                ls,
+                stage=stg_rich,
+                skill_name=sk,
+                ws_stats=ws,
+                base_eq=eq0,
+                monster=monster,
+                include_attr_diversity=inc_div,
+            )
+            unmodeled = [s for s in sh if not sup_cat[s].sim_modeled]
+            assert unmodeled == [], f"{sk} (diversity={inc_div}) included unmodeled supports: {unmodeled}"
+            if sk == "Comet":
+                assert "Mana Bounty" not in sh
+                assert "Mana Flare" not in sh
