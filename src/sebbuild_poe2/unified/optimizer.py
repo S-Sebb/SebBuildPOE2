@@ -11481,9 +11481,13 @@ def _optimize_active_skills(
                 screen_meta.append((sk_sc, s_sc, ls_sc_set, ranked_sc, base_boss_viols, base_clear_viols, eff_cands))
                 if len(s_sc) < n_links_sc:
                     probe_sups = list(_pick_unique_fams((), ranked_sc, per_skill_probe))
+                    _lin_probe_added = 0
                     for lin_sn in ranked_sc:
                         if _is_lineage_support(sup_cat_sc, lin_sn) and lin_sn not in probe_sups:
                             probe_sups.append(lin_sn)
+                            _lin_probe_added += 1
+                            if _lin_probe_added >= 16:
+                                break
                     if eff_cands and eff_cands[0] not in probe_sups:
                         probe_sups.append(eff_cands[0])
                     if _surr_sc or _mt_sc:
@@ -12926,13 +12930,23 @@ def _optimize_secondary_skill_supports(
                 continue
             chosen = list(eq.supports)
             other_sups = [e.supports for j, e in enumerate(cur_st.skills) if j != idx]
-            ls = sks.datamined_legal_supports(
+            ls_raw = sks.datamined_legal_supports(
                 eq.name,
                 char_lv=stg.char_lv,
                 max_support_tier=stg.max_support_tier,
                 allow_lineage=stg.allow_lineage,
                 candidate_pool=non_sp,
                 other_skills_supports=other_sups,
+            )
+            ls = _shortlist_supports(
+                sup_cat_sec,
+                ls_raw,
+                current=chosen,
+                stage=stg,
+                surrounded_active=_surrounded_boss_active_from_res(cur_res),
+                mana_tight=(not cur_res.boss.mana_ok) or (not cur_res.clear.mana_ok),
+                max_regular=28,
+                max_lineage=16,
             )
             while len(chosen) < max_sups:
                 eq = cur_st.skills[idx] if idx < len(cur_st.skills) else eq
@@ -16139,11 +16153,24 @@ def _sup_static_rank(
         return 0.0
     mults = (
         (e.more_damage - 1.0)
+        + (e.more_hit_dmg - 1.0)
         + (e.more_phys - 1.0)
         + (e.more_melee_phys - 1.0)
         + (e.more_ele_attack - 1.0)
         + (e.more_area - 1.0)
+        + (e.more_spell_dmg - 1.0)
+        + (e.more_proj_dmg - 1.0)
+        + 0.6 * (e.more_dot_dmg - 1.0)
+        + 0.4 * (e.more_ailment_mag - 1.0)
+        + 0.4 * (e.more_poison_mag - 1.0)
+        + 0.4 * (e.more_ignite_mag - 1.0)
+        + 0.4 * (e.more_shock_mag - 1.0)
+        + 0.5 * (e.more_minion_dmg - 1.0)
+        + 0.5 * (e.more_totem_dmg - 1.0)
         + (e.more_as - 1.0)
+        + (e.more_attack_speed - 1.0)
+        + (e.more_cast_speed - 1.0)
+        + (e.more_skill_speed - 1.0)
         + 0.35 * (e.momentum_more - 1.0)
         + 0.35 * (e.rageforged_more - 1.0)
         + 0.35 * (e.combo_finisher_more - 1.0)
@@ -16152,9 +16179,18 @@ def _sup_static_rank(
         + 0.5 * (e.execute_low_life_more - 1.0)
         + (e.meginord_more - 1.0)
         + 0.5 * (e.biting_frost_consume_more - 1.0)
+        + 0.15 * (e.more_aoe - 1.0)
     )
     adds = (
         e.inc_as
+        + e.inc_cast_speed
+        + e.inc_dmg
+        + 0.5 * e.inc_crit_chance
+        + e.pen_ele_res
+        + e.inc_curse_effect
+        + 0.3 * e.inc_shock_mag
+        + 0.15 * e.inc_aoe
+        + 0.25 * e.inc_cdr
         + e.gain_extra_phys
         + e.gain_extra_cold
         + e.gain_extra_fire
@@ -16167,12 +16203,20 @@ def _sup_static_rank(
         + e.atalui_max_extra_phys
         + e.ice_bite_extra_cold
         + e.crescendo_non_final_inc_as
+        + 0.12 * float(e.extra_projectiles)
+        + 0.08 * float(e.extra_chains)
+        + (0.08 if e.phys_life_leech_pct > 0.0 else 0.0)
+        + (0.12 if (e.phys_mana_leech_pct > 0.0 and mana_tight) else (0.04 if e.phys_mana_leech_pct > 0.0 else 0.0))
     )
     extra = e.extra_fields or {}
+    mp = e.mechanic_params or {}
     lm = str(getattr(e, "lineage_mechanic", "") or "")
-    gem_lv_bonus = float(extra.get("gem_lv_bonus", 0.0) or 0.0)
+    gem_lv_bonus = float(e.gem_lv_bonus or extra.get("gem_lv_bonus", 0.0) or 0.0)
+    cond_gem_lv_bonus = float(extra.get("conditional_gem_lv_bonus", 0.0) or 0.0)
     q_bonus = float(getattr(e, "quality_bonus", 0) or extra.get("gem_quality_bonus", 0.0) or 0.0)
-    mana_ele_leech = bool(extra.get("mana_leech_from_elemental", False)) or lm == "oisins_oath"
+    mana_ele_leech = bool(e.mana_leech_from_elemental or extra.get("mana_leech_from_elemental", False)) or (
+        lm == "oisins_oath"
+    )
     uhtred_bonus = (
         max(0.0, float(extra.get("life_flask_8s_more_dmg", 1.0) or 1.0) - 1.0)
         + 0.5 * float(extra.get("mana_flask_8s_inc_mana_cost_eff", 0.0) or 0.0)
@@ -16180,6 +16224,44 @@ def _sup_static_rank(
         else 0.0
     )
     atziri_comm_bonus = 0.25 if lm == "atziris_communion" else 0.0
+    active_lin_bonus = 0.0
+    if e.is_lineage:
+        if e.banner_glory_mult < 1.0:
+            active_lin_bonus += 0.25
+        if e.more_armour_break > 1.0:
+            active_lin_bonus += 0.25 * (e.more_armour_break - 1.0)
+        if e.more_dmg_vs_isolated > 1.0:
+            active_lin_bonus += 0.40 * (e.more_dmg_vs_isolated - 1.0)
+        if e.more_chains > 1.0:
+            active_lin_bonus += 0.15 * (e.more_chains - 1.0)
+        if lm in (
+            "rigwalds_ferocity",
+            "medveds_felling",
+            "garukhans_resolve",
+            "prototype_seventeen",
+            "bhatairs_vengeance",
+            "eshs_radiance",
+            "tuls_stillness",
+            "xophs_pyre",
+            "uul_netols_embrace",
+            "arakaalis_lust",
+            "arbiters_ignition",
+            "ngamahus_fire",
+            "seviras_devotion",
+            "seviras_malice",
+            "styrns_ferocity",
+            "styrns_mountain",
+            "uhtreds_constellation",
+            "zarokhs_refrain",
+            "zarokhs_revolt",
+            "innocences_ambition",
+            "darktongues_reproach",
+            "greatwolfs_bane",
+            "ixchels_torment",
+            "tasalios_rhythm",
+            "siones_temper",
+        ):
+            active_lin_bonus += 0.22
     lucky_surr = bool(
         getattr(e, "lucky_hits_while_surrounded", False) or extra.get("lucky_hits_while_surrounded", False)
     )
@@ -16192,9 +16274,26 @@ def _sup_static_rank(
         defy_bonus += 0.45 if surrounded_active else 0.15
     if no_mana_surr:
         defy_bonus += (0.40 if mana_tight else 0.25) if surrounded_active else (0.12 if mana_tight else 0.05)
+    # Penalize severe static downsides so zero-DPS/lockout traps don't crowd out real supports in shortlists.
+    downside_pen = 0.0
+    if e.cooldown_s >= 4.0:
+        downside_pen -= 0.25
+    if mp.get("can_only_damage_low_life"):
+        downside_pen -= 0.40
+    if float(mp.get("cadence_lockout_s", 0.0) or 0.0) > 0.0:
+        downside_pen -= 0.35
+    if float(mp.get("unusable_until_moved_m", 0.0) or 0.0) > 0.0:
+        downside_pen -= 0.35
+    if float(mp.get("no_collide_within_m", 0.0) or 0.0) > 0.0:
+        downside_pen -= 0.25
+    if mp.get("spell_echo_cascades"):
+        downside_pen += 0.45
+    if mp.get("armour_break_applies_to_cold_and_lightning"):
+        downside_pen += 0.20
     return (
         mults
         + adds
+        + downside_pen
         + (0.35 if e.crescendo_double_final else 0.0)
         + 0.25 * float(e.extra_limit)
         + (0.30 if (e.more_cost < 0.95 or e.cost_mult < 0.95) else 0.0)
@@ -16204,8 +16303,10 @@ def _sup_static_rank(
         + (0.20 if mana_ele_leech else 0.0)
         + uhtred_bonus
         + atziri_comm_bonus
+        + active_lin_bonus
         + defy_bonus
         + 0.15 * gem_lv_bonus
+        + 0.14 * cond_gem_lv_bonus
         + 0.01 * q_bonus
         + 0.80 * float(e.keep_charge_chance)
         + 0.80 * float(e.double_charge_benefit_chance)
@@ -16215,6 +16316,45 @@ def _sup_static_rank(
         + (0.20 if e.shade_explosion_on_death else 0.0)
         + 0.015 * float(e.tier or 0)
     )
+
+
+def _shortlist_supports(
+    sup_cat: Mapping[str, cat.SupportEffect],
+    ls: Sequence[str],
+    *,
+    current: Sequence[str] = (),
+    stage: StageSpec | None = None,
+    surrounded_active: bool = False,
+    mana_tight: bool = False,
+    max_regular: int = 28,
+    max_lineage: int = 16,
+    include_attr_diversity: bool = False,
+) -> tuple[str, ...]:
+    """Deterministically shortlist legal supports (capping regular + Lineage counts) to protect search runtime."""
+    rk = sorted(
+        ls,
+        key=lambda s: (-_sup_static_rank(sup_cat, s, surrounded_active=surrounded_active, mana_tight=mana_tight), s),
+    )
+    reg = [s for s in rk if not _is_lineage_support(sup_cat, s)]
+    lin = [
+        s for s in rk if _is_lineage_support(sup_cat, s) and (stage is None or _lineage_price_within_budget(s, stage))
+    ]
+    pk = list(dict.fromkeys([*current, *reg[:max_regular], *lin[:max_lineage]]))
+    pk.extend(
+        [
+            s
+            for s in reg[max_regular:]
+            if s not in pk and any(tok in s.lower() for tok in ("efficiency", "inspiration", "mana", "lifetap"))
+        ][:4]
+    )
+    if surrounded_active or mana_tight:
+        for defy_sn in ("Defy II", "Defy I"):
+            if defy_sn in rk and defy_sn not in pk:
+                pk.append(defy_sn)
+    if include_attr_diversity:
+        for af in ("support_req_dex", "support_req_int", "support_req_str"):
+            pk.extend([s for s in reg[max_regular:] if s not in pk and getattr(gm.get_gem_meta(s), af, 0) > 0][:4])
+    return tuple(pk)
 
 
 def _apply_passive_swap_lbl(
@@ -16432,26 +16572,17 @@ def _polish_and_certify_stage(
             candidate_pool=all_sups,
             forbidden_supports=forb_sups_by_skill.get(skn, ()),
         )
-        rk = sorted(
+        pools_by_ranked[skn] = _shortlist_supports(
+            sup_cat,
             ls,
-            key=lambda s: (-_sup_static_rank(sup_cat, s, surrounded_active=_surr_pol, mana_tight=_mt_pol), s),
+            current=cur_bar,
+            stage=stage,
+            surrounded_active=_surr_pol,
+            mana_tight=_mt_pol,
+            max_regular=28,
+            max_lineage=16,
+            include_attr_diversity=True,
         )
-        lineage = [s for s in rk if _is_lineage_support(sup_cat, s) and _lineage_price_within_budget(s, stage)]
-        pk = list(dict.fromkeys([*cur_bar, *rk[:28], *lineage]))
-        pk.extend(
-            [
-                s
-                for s in rk[28:]
-                if s not in pk and any(tok in s.lower() for tok in ("efficiency", "inspiration", "mana", "lifetap"))
-            ][:4]
-        )
-        if _surr_pol or _mt_pol:
-            for defy_sn in ("Defy II", "Defy I"):
-                if defy_sn in rk and defy_sn not in pk:
-                    pk.append(defy_sn)
-        for af in ("support_req_dex", "support_req_int", "support_req_str"):
-            pk.extend([s for s in rk[28:] if s not in pk and getattr(gm.get_gem_meta(s), af, 0) > 0][:4])
-        pools_by_ranked[skn] = tuple(pk)
     if len(all_sups) > 45 or (config.mode == "fast" and len(state.shared_nodes) > 25):
         pools_by = pools_by_ranked
     else:
@@ -17737,19 +17868,27 @@ def _fill_primary_supports(
                 if (eq0.role == "clear" or (clear_prim_name and eq0.name == clear_prim_name))
                 else ()
             )
-            ls = [
-                sn
-                for sn in sks.datamined_legal_supports(
-                    eq0.name,
-                    char_lv=stage.char_lv,
-                    max_support_tier=stage.max_support_tier,
-                    allow_lineage=stage.allow_lineage,
-                    candidate_pool=all_s,
-                    other_skills_supports=other_sups,
-                    forbidden_supports=forb_s,
+            ls_raw = sks.datamined_legal_supports(
+                eq0.name,
+                char_lv=stage.char_lv,
+                max_support_tier=stage.max_support_tier,
+                allow_lineage=stage.allow_lineage,
+                candidate_pool=all_s,
+                other_skills_supports=other_sups,
+                forbidden_supports=forb_s,
+            )
+            ls = list(
+                _shortlist_supports(
+                    sup_cat_bf,
+                    ls_raw,
+                    current=eq0.supports,
+                    stage=stage,
+                    surrounded_active=_surrounded_boss_active_from_res(res),
+                    mana_tight=(not res.boss.mana_ok) or (not res.clear.mana_ok) or _state_mana_is_tight(state, res),
+                    max_regular=28,
+                    max_lineage=16,
                 )
-                if (not _is_lineage_support(sup_cat_bf, sn) or _lineage_price_within_budget(sn, stage))
-            ]
+            )
             while i < len(state.skills):
                 eq = state.skills[i]
                 if len(eq.supports) >= max_sups:

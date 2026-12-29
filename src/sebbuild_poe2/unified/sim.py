@@ -2787,6 +2787,27 @@ class _SkillHitTemplate:
     aftershock_chance: float = 0.0
     ancestral_boost_cd_s: float = 0.0
     ancestral_boost_more_dmg: float = 0.0
+    # PoE2 1.0.1 complete support catalog wiring
+    cannot_crit: bool = False
+    cannot_shock: bool = False
+    more_ignite_mag: float = 1.0
+    more_poison_mag: float = 1.0
+    more_ailment_mag: float = 1.0
+    inc_shock_mag: float = 0.0
+    armour_break_applies_to_cold: bool = False
+    armour_break_applies_to_lightning: bool = False
+    can_only_damage_low_life: bool = False
+    sacrifice_life_pct_on_use: float = 0.0
+    extra_es_cost_pct_of_mana: float = 0.0
+    phys_mana_leech_pct: float = 0.0
+    has_sins_lament: bool = False
+    has_solerais_spite: bool = False
+    has_eonyrs_thunder: bool = False
+    has_breachlords_rift: bool = False
+    cadence_lockout_s: float = 0.0
+    cadence_max_stacks: int = 6
+    unusable_until_moved_m: float = 0.0
+    more_attack_per_ele_ailment: float = 0.0
 
 
 _DT_ORDER: tuple[str, ...] = ("physical", "cold", "fire", "lightning", "chaos")
@@ -2920,15 +2941,62 @@ def _build_skill_hit_template(
     sup_aftershock_ch = 0.0
     sup_anc_cd = 0.0
     sup_anc_more = 0.0
+    # PoE2 1.0.1 complete support catalog accumulators
+    sup_cannot_crit = False
+    sup_cannot_shock = False
+    sup_cannot_ignite_flag = False
+    sup_more_ignite_mag = 1.0
+    sup_more_poison_mag = 1.0
+    sup_more_ailment_mag = 1.0
+    sup_inc_shock_mag = 0.0
+    sup_inc_dmg = 0.0
+    sup_inc_crit_chance_pct = 0.0
+    sup_pen_ele_res = 0.0
+    sup_phys_mana_leech_pct = 0.0
+    sup_ab_cold = False
+    sup_ab_light = False
+    sup_only_low_life = False
+    sup_sacrifice_life_pct = 0.0
+    sup_extra_es_cost_pct = 0.0
+    sup_cadence_lockout_s = 0.0
+    sup_cadence_max_stacks = 6
+    sup_unusable_moved_m = 0.0
+    sup_more_atk_per_ele_ail = 0.0
+    sup_mana_cost_eff_inc_pct = 0.0
+    has_sins_lament = False
+    has_solerais_spite = False
+    has_eonyrs_thunder = False
+    has_breachlords_rift = False
 
     for se in sup_effects:
         cost_mult *= se.cost_mult
         more_cost *= se.more_cost
-        more_as_sup *= se.more_as * se.more_skill_speed
-        inc_as_sup += se.inc_as + (se.crescendo_non_final_inc_as * (2.0 / 3.0) if sp.is_strike else 0.0)
+        more_as_sup *= (
+            se.more_as
+            * se.more_skill_speed
+            * (se.more_attack_speed if sp.is_attack else 1.0)
+            * (se.more_cast_speed if sp.is_spell else 1.0)
+        )
+        inc_as_sup += (
+            (se.inc_as if sp.is_attack else 0.0)
+            + (se.inc_cast_speed if sp.is_spell else 0.0)
+            + (se.crescendo_non_final_inc_as * (2.0 / 3.0) if sp.is_strike else 0.0)
+        )
         has_rbm_as += se.rage_below_max_inc_as
         sup_crit_dmg_inc += se.inc_crit_dmg
         sup_more_crit *= se.more_crit_chance
+        sup_inc_crit_chance_pct += se.inc_crit_chance * 100.0
+        sup_inc_dmg += se.inc_dmg
+        sup_pen_ele_res += se.pen_ele_res
+        sup_phys_mana_leech_pct += se.phys_mana_leech_pct
+        sup_more_ignite_mag *= se.more_ignite_mag
+        sup_more_poison_mag *= se.more_poison_mag
+        sup_more_ailment_mag *= se.more_ailment_mag
+        sup_inc_shock_mag += se.inc_shock_mag
+        sup_cannot_crit = sup_cannot_crit or se.cannot_crit
+        sup_cannot_shock = sup_cannot_shock or se.cannot_shock
+        sup_cannot_ignite_flag = sup_cannot_ignite_flag or se.cannot_ignite
+        sup_cannot_inflict_bleed = sup_cannot_inflict_bleed or se.cannot_bleed
         embitter = embitter or se.embitter_all_extra_to_cold
         converts_to_life = converts_to_life or se.converts_mana_to_life_cost
         has_invert_emp = has_invert_emp or se.invert_ele_res_if_empowered
@@ -2949,7 +3017,79 @@ def _build_skill_hit_template(
         g_fire += se.gain_extra_fire
         g_light += se.gain_extra_light
         g_chaos += se.gain_extra_chaos
-        global_more *= se.more_damage * (se.more_area if sp.is_area else 1.0)
+        global_more *= (
+            se.more_damage
+            * se.more_hit_dmg
+            * (se.more_area if sp.is_area else 1.0)
+            * (se.more_spell_dmg if sp.is_spell else 1.0)
+            * (se.more_proj_dmg if sp.is_projectile else 1.0)
+        )
+        # Process PoE2 1.0.1 mechanic_params & downsides cleanly.
+        mp = se.mechanic_params or {}
+        if mp:
+            if mp.get("cannot_crit"):
+                sup_cannot_crit = True
+            if mp.get("cannot_shock"):
+                sup_cannot_shock = True
+            if mp.get("cannot_ignite"):
+                sup_cannot_ignite_flag = True
+            if mp.get("armour_break_applies_to_cold_and_lightning"):
+                sup_ab_cold = True
+                sup_ab_light = True
+            elif mp.get("armour_break_applies_to_cold"):
+                sup_ab_cold = True
+            if mp.get("can_only_damage_low_life"):
+                sup_only_low_life = True
+            if float(mp.get("sacrifice_life_pct_on_use", 0.0) or 0.0) > 0.0:
+                _sac_v = float(mp["sacrifice_life_pct_on_use"])
+                sup_sacrifice_life_pct += (_sac_v / 100.0) if _sac_v > 1.0 else _sac_v
+            if float(mp.get("extra_es_cost_pct_of_mana", 0.0) or 0.0) > 0.0:
+                sup_extra_es_cost_pct += float(mp["extra_es_cost_pct_of_mana"])
+            if mp.get("zero_proj_dmg") and sp.is_projectile:
+                global_more = 0.0
+            if mp.get("zero_melee_dmg") and sp.is_melee:
+                global_more = 0.0
+            _no_col_m = float(mp.get("no_collide_within_m", 0.0) or 0.0)
+            if _no_col_m > 0.0 and sp.is_projectile and eq.distance_m < _no_col_m:
+                global_more = 0.0
+            _cad_lo = float(mp.get("cadence_lockout_s", 0.0) or 0.0)
+            if _cad_lo > 0.0:
+                sup_cadence_lockout_s = max(sup_cadence_lockout_s, _cad_lo)
+                sup_cadence_max_stacks = int(mp.get("cadence_max_stacks", 6) or 6)
+                _cad_as = float(mp.get("cadence_more_as_per_stack", 0.0) or 0.0)
+                if _cad_as > 0.0:
+                    # Mean stack across 6 uses before lockout: (0+1+2+3+4+5)/6 = 2.5 stacks.
+                    more_as_sup *= 1.0 + 2.5 * _cad_as
+            _move_req = float(mp.get("unusable_until_moved_m", 0.0) or 0.0)
+            if _move_req > 0.0:
+                sup_unusable_moved_m = max(sup_unusable_moved_m, _move_req)
+                _hr_spd = float(mp.get("hit_and_run_more_speed", 0.0) or 0.0)
+                if _hr_spd > 0.0:
+                    more_as_sup *= 1.0 + _hr_spd
+            _dist_max = float(mp.get("distance_more_dmg_max", 0.0) or 0.0)
+            if _dist_max > 0.0 and sp.is_attack:
+                _d_zero = float(mp.get("distance_zero_m", 3.5) or 3.5)
+                _d_full = float(mp.get("distance_full_m", 7.0) or 7.0)
+                if _d_full > _d_zero:
+                    _d_frac = max(0.0, min(1.0, (eq.distance_m - _d_zero) / (_d_full - _d_zero)))
+                    global_more *= 1.0 + _dist_max * _d_frac
+            _echo_n = int(mp.get("spell_echo_cascades", 0) or 0)
+            if _echo_n > 0 and sp.is_spell:
+                # Spell Echo repeats the spell 1 additional time (with 30% less cast speed & 150% cost applied above).
+                global_more *= 1.0 + float(_echo_n)
+            if "trigger_dmg_mult_lo" in mp and "trigger_dmg_mult_hi" in mp and sp.is_triggered:
+                _lo_t = float(mp["trigger_dmg_mult_lo"])
+                _hi_t = float(mp["trigger_dmg_mult_hi"])
+                global_more *= 0.5 * (_lo_t + _hi_t)
+                _rc_lo = float(mp.get("cost_recover_lo", 0.0) or 0.0)
+                _rc_hi = float(mp.get("cost_recover_hi", 0.0) or 0.0)
+                more_cost *= max(0.0, 1.0 - 0.5 * (_rc_lo + _rc_hi))
+            _ma_ea = float(mp.get("more_attack_per_ele_ailment", 0.0) or 0.0)
+            if _ma_ea > 0.0 and sp.is_attack:
+                sup_more_atk_per_ele_ail += _ma_ea
+            _mce_inc = float(mp.get("mana_cost_efficiency_inc", 0.0) or 0.0)
+            if _mce_inc != 0.0:
+                sup_mana_cost_eff_inc_pct += _mce_inc * 100.0
         if se.self_curse_on_use:
             # Priority-1 `Overabundance_III.txt`: inflicts a random uncapped Curse on use (avg Enfeeble/TempChains loss).
             global_more *= 0.92
@@ -3047,6 +3187,37 @@ def _build_skill_hit_template(
             _exp_ad = float(ef.get("explosion_ad_lv20_pct", 145.0) or 145.0)
             global_more *= 1.0 + min(0.50, (_exp_ad / max(100.0, row.ad_pct)) * 0.25)
         lm = se.lineage_mechanic
+        if lm == "breachlords_rift":
+            has_breachlords_rift = True
+            sup_ab_cold = True
+            sup_ab_light = True
+        elif lm == "sins_lament":
+            has_sins_lament = True
+        elif lm == "solerais_spite":
+            has_solerais_spite = True
+            sup_cannot_ignite_flag = True
+        elif lm == "eonyrs_thunder":
+            has_eonyrs_thunder = True
+            sup_cannot_shock = True
+        elif lm == "ixchels_torment" and sp.is_triggered:
+            _lo_ix = float(mp.get("dmg_mult_lo", 0.60) or 0.60)
+            _hi_ix = float(mp.get("dmg_mult_hi", 1.60) or 1.60)
+            global_more *= 0.5 * (_lo_ix + _hi_ix)
+            _rlo_ix = float(mp.get("cost_recover_lo", 0.0) or 0.0)
+            _rhi_ix = float(mp.get("cost_recover_hi", 0.20) or 0.20)
+            more_cost *= max(0.0, 1.0 - 0.5 * (_rlo_ix + _rhi_ix))
+        elif lm == "tasalios_rhythm" and bool(sp.special_flags.get("has_perfect_timing")):
+            # PoE2 1.0.0: 15% more dmg/stack up to 3 stacks (50% shorter window/stack -> conservative 1.5 avg stacks).
+            _tr_per = float(mp.get("more_dmg_per_stack", 0.15) or 0.15)
+            global_more *= 1.0 + 1.5 * _tr_per
+        elif lm == "greatwolfs_bane" and sp.is_attack and stats.has_endurance_charge_gen:
+            # Bloodmoon Beams on 2.0s CD (Lv1-20 60-217% AD + 100% CB) when Endurance Charge generation is active.
+            _gb_t = max(0.0, min(1.0, (eff_lv - 1) / 19.0))
+            _gb_ad = 60.0 + (217.0 - 60.0) * _gb_t
+            global_more *= 1.0 + min(0.35, (_gb_ad / max(100.0, row.ad_pct)) * 0.20)
+        elif lm == "siones_temper" and sp.is_spell and sp.is_projectile and context != "boss":
+            # Wildshards Markov mean (~1 nova per 2.92 casts, +8 nova projectiles for clear only; 0 solo-boss shotgun).
+            global_more *= 1.25
         if se.more_dmg_vs_isolated != 1.0 and context == "boss":
             global_more *= se.more_dmg_vs_isolated
         if lm == "rigwalds_ferocity":
@@ -3099,7 +3270,7 @@ def _build_skill_hit_template(
         + (_s("inc_2h") if (wc & {"Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves"}) else 0.0)
         + (_s("inc_dagger") if "Daggers" in wc else 0.0)
         + (_s("inc_bow") if "Bows" in wc else 0.0)
-    ) / 100.0
+    ) / 100.0 + sup_inc_dmg
     ea = _s("inc_ele_attack") if sp.is_attack else 0.0
     inc_by_type = (
         _s("inc_phys") / 100.0,
@@ -3116,7 +3287,9 @@ def _build_skill_hit_template(
 
     _attack_cost_eff = _s("attack_cost_efficiency") if sp.is_attack else 0.0
     _spell_cost_eff = _s("spell_cost_efficiency") if sp.is_spell else 0.0
-    _mana_cost_eff_pct = _s("mana_cost_eff") + _s("cost_efficiency") + _attack_cost_eff + _spell_cost_eff
+    _mana_cost_eff_pct = (
+        _s("mana_cost_eff") + _s("cost_efficiency") + _attack_cost_eff + _spell_cost_eff + sup_mana_cost_eff_inc_pct
+    )
     _life_cost_eff_pct = _s("life_cost_eff") + _s("cost_efficiency")
     cost_eff_pct = _life_cost_eff_pct if converts_to_life else _mana_cost_eff_pct
     _mana_cost_inc_mult = max(0.0, 1.0 + _s("mana_cost_inc") / 100.0)
@@ -3160,7 +3333,11 @@ def _build_skill_hit_template(
     base_cr = (
         (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) + _s("global_base_crit_flat")
     ) / 100.0
-    base_crit_raw = base_cr * (1.0 + _s("crit_chance_inc") / 100.0) * sup_more_crit
+    base_crit_raw = (
+        0.0
+        if sup_cannot_crit
+        else base_cr * (1.0 + (_s("crit_chance_inc") + sup_inc_crit_chance_pct) / 100.0) * sup_more_crit
+    )
     _less_cd_mult = math.prod(max(0.0, 1.0 - se.less_crit_dmg) for se in sup_effects) if sup_effects else 1.0
     base_cdb = (
         (
@@ -3447,7 +3624,8 @@ def _build_skill_hit_template(
         )
 
     # Apply bespoke Lineage support static multipliers & downsides (Wave 16b / v18 fixes).
-    _cannot_ignite = bool(has_innocences_ambition or sup_cannot_inflict_ele_ail)
+    _cannot_ignite = bool(has_innocences_ambition or sup_cannot_inflict_ele_ail or sup_cannot_ignite_flag)
+    _cannot_shock = bool(sup_cannot_inflict_ele_ail or sup_cannot_shock)
     _cannot_pin = bool(has_darktongues_reproach)
     if has_arbiters_ignition and sp.is_spell:
         # Verified Elemental Archon: 1.25x only for fire/ignite-capable spell with no active non-instant attacks.
@@ -3513,7 +3691,7 @@ def _build_skill_hit_template(
         base_crit_raw=base_crit_raw,
         base_crit_dmg_bonus=base_cdb,
         inev=bool(stats.inevitable_attack_crits and sp.is_attack),
-        pen_e=(_s("pen_ele") + _s("ele_pen_all")) / 100.0,
+        pen_e=(_s("pen_ele") + _s("ele_pen_all")) / 100.0 + sup_pen_ele_res,
         pen_cold=(_s("pen_cold") + _s("cold_pen")) / 100.0,
         pen_fire=(_s("pen_fire") + _s("fire_pen")) / 100.0,
         pen_light=(_s("pen_light") + _s("light_pen")) / 100.0,
@@ -3537,7 +3715,7 @@ def _build_skill_hit_template(
         has_garukhan=has_garukhan,
         war_banner_atk_more=wb_atk_more,
         inc_as_surrounded=t("inc_as_while_surrounded", 0.0) / 100.0,
-        crit_chance_inc_sum=t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0),
+        crit_chance_inc_sum=t("crit_chance_inc", 0.0) + g("crit_chance_inc", 0.0) + sup_inc_crit_chance_pct,
         inc_empowered_sum=t("inc_empowered", 0.0) + g("inc_empowered", 0.0),
         inc_atk_moving=t("inc_atk_while_moving", 0.0),
         inc_dmg_maimed=t("inc_dmg_vs_maimed", 0.0),
@@ -3617,6 +3795,26 @@ def _build_skill_hit_template(
         aftershock_chance=sup_aftershock_ch,
         ancestral_boost_cd_s=sup_anc_cd,
         ancestral_boost_more_dmg=sup_anc_more,
+        cannot_crit=sup_cannot_crit,
+        cannot_shock=_cannot_shock,
+        more_ignite_mag=sup_more_ignite_mag,
+        more_poison_mag=sup_more_poison_mag,
+        more_ailment_mag=sup_more_ailment_mag,
+        inc_shock_mag=sup_inc_shock_mag,
+        armour_break_applies_to_cold=sup_ab_cold,
+        armour_break_applies_to_lightning=sup_ab_light,
+        can_only_damage_low_life=sup_only_low_life,
+        sacrifice_life_pct_on_use=sup_sacrifice_life_pct,
+        extra_es_cost_pct_of_mana=sup_extra_es_cost_pct,
+        phys_mana_leech_pct=sup_phys_mana_leech_pct,
+        has_sins_lament=has_sins_lament,
+        has_solerais_spite=has_solerais_spite,
+        has_eonyrs_thunder=has_eonyrs_thunder,
+        has_breachlords_rift=has_breachlords_rift,
+        cadence_lockout_s=sup_cadence_lockout_s,
+        cadence_max_stacks=sup_cadence_max_stacks,
+        unusable_until_moved_m=sup_unusable_moved_m,
+        more_attack_per_ele_ailment=sup_more_atk_per_ele_ail,
     )
 
 
@@ -3705,6 +3903,14 @@ def _evaluate_template_hit(
             atk_time /= sp.primed_as_mult
         if sp.additional_attack_time_s > 0.0:
             atk_time += sp.additional_attack_time_s
+    # Hard sustained-speed downsides: Cadence (10s lockout after 6 uses in 4s) & Hit and Run (10m move req).
+    if tpl.cadence_lockout_s > 0.0 and atk_time > 0.0:
+        _burst_t = float(max(1, tpl.cadence_max_stacks)) * atk_time
+        if _burst_t <= 4.0 + 1e-9:
+            atk_time = (_burst_t + tpl.cadence_lockout_s) / float(max(1, tpl.cadence_max_stacks))
+    if tpl.unusable_until_moved_m > 0.0:
+        _move_spd_mps = 4.0 * max(0.5, 1.0 + stats.move_speed_pct / 100.0)
+        atk_time = max(atk_time, tpl.unusable_until_moved_m / _move_spd_mps)
 
     _common_cost = tpl.row_mana * tpl.base_cost_mult * tpl.base_more_cost * (eff_spd if sp.is_cost_per_second else 1.0)
     if tpl.converts_to_life:
@@ -3733,8 +3939,19 @@ def _evaluate_template_hit(
         _aps_sd = 1.0 / max(0.05, atk_time)
         _sevira_cd_scale = 1.0 / max(1.0, 4.0 * max(0.5, _aps_sd))
         life_cost += 0.25 * stats.max_life * _sevira_cd_scale
+    if tpl.sacrifice_life_pct_on_use > 0.0:
+        life_cost += stats.max_life * tpl.sacrifice_life_pct_on_use
+    if tpl.extra_es_cost_pct_of_mana > 0.0 and mana_cost > 0.0:
+        # Derange: +100% of Mana cost as extra Energy Shield cost (if no ES pool, penalize via life/mana).
+        _es_extra = mana_cost * tpl.extra_es_cost_pct_of_mana
+        if stats.max_es <= 0.0:
+            life_cost += _es_extra
+        else:
+            mana_cost += _es_extra * 0.50
 
-    if sp.base_deals_no_damage and ad_pct_override is None and sp.name != "Sandblast":
+    if (sp.base_deals_no_damage and ad_pct_override is None and sp.name != "Sandblast") or (
+        tpl.can_only_damage_low_life and not enemy_low_life
+    ):
         return HitBreakdown(
             eq.name,
             0.0,
@@ -3779,8 +3996,10 @@ def _evaluate_template_hit(
     # In mech.DAMAGE_TYPES order: (0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos)
     b0_lo = tpl.b_min[0] + j_lo + ab_lo + ka_flat + sd_lo
     b0_hi = max(b0_lo, tpl.b_max[0] + j_hi + ab_hi + ka_flat + sd_hi)
-    b_min_t = (b0_lo, tpl.b_min[2], tpl.b_min[1], tpl.b_min[3], tpl.b_min[4])
-    b_max_t = (b0_hi, tpl.b_max[2], tpl.b_max[1], tpl.b_max[3], tpl.b_max[4])
+    _sin_c_lo = 40.0 if (tpl.has_sins_lament and sp.is_projectile and enemy_frozen and context != "boss") else 0.0
+    _sin_c_hi = 60.0 if _sin_c_lo > 0.0 else 0.0
+    b_min_t = (b0_lo, tpl.b_min[2], tpl.b_min[1] + _sin_c_lo, tpl.b_min[3], tpl.b_min[4])
+    b_max_t = (b0_hi, tpl.b_max[2], tpl.b_max[1] + _sin_c_hi, tpl.b_max[3], tpl.b_max[4])
 
     phys_t_uruk = (0.05 * min(4, max(0, uruk_breaks))) if (enemy_armour_broken and tpl.has_uruk) else 0.0
     bhatair_cold = (0.01 * float(int(rage) // 2)) if (tpl.has_bhatair and enemy_frozen and rage >= 2.0) else 0.0
@@ -3803,6 +4022,10 @@ def _evaluate_template_hit(
     ga_t = (ga_p, ga_f, ga_c, ga_l, ga_ch)
 
     global_more = tpl.base_global_more * attrition_more * ambush_more
+    if tpl.more_attack_per_ele_ailment > 0.0 and sp.is_attack:
+        _ea_cnt = int(enemy_frozen) + int(enemy_shocked_mult > 1.0)
+        if _ea_cnt > 0:
+            global_more *= 1.0 + tpl.more_attack_per_ele_ailment * float(_ea_cnt)
     if enemy_bleeding and tpl.more_vs_bleeding > 0.0:
         global_more *= 1.0 + tpl.more_vs_bleeding
     if combo_stacks > 0 and tpl.combo_builder_more_per_combo > 0.0:
@@ -3888,7 +4111,7 @@ def _evaluate_template_hit(
     hit_ch = 1.0 if (cannot_be_evaded or not sp.is_attack) else mech.player_hit_chance(acc_eff, monster.evasion)
     _phm = tpl.prim_hit_mods
     _cm = _phm["crit_mods"] if _phm is not None else None
-    if stats.resolute_technique:
+    if stats.resolute_technique or tpl.cannot_crit:
         crit_exp = mech.CritExpectation(0.0, 1.0, 1.0, 0)
     else:
         proto_crit_inc = (20.0 * float(int(rage) // 5)) if (tpl.has_proto17 and rage >= 5.0) else 0.0
@@ -4194,9 +4417,19 @@ def _evaluate_template_hit(
     _eff_pen_cold = tpl.pen_cold + (
         tpl.cold_pen_vs_frozen / 100.0 if (enemy_frozen and tpl.cold_pen_vs_frozen > 0.0) else 0.0
     )
-    pc = pre_c * _ele_crit_mult(cold_res_eff, _eff_pen_cold, "cold") * eh
+    cold_t = (
+        1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC
+        if (enemy_armour_broken and tpl.armour_break_applies_to_cold)
+        else 1.0
+    )
+    light_t = (
+        1.0 + mech.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC
+        if (enemy_armour_broken and tpl.armour_break_applies_to_lightning)
+        else 1.0
+    )
+    pc = pre_c * _ele_crit_mult(cold_res_eff, _eff_pen_cold, "cold") * cold_t * eh
     pf = pre_f * _ele_crit_mult(fire_res_eff, tpl.pen_fire, "fire") * eh
-    pl = pre_l * _ele_crit_mult(light_res_eff, tpl.pen_light, "lightning") * eh
+    pl = pre_l * _ele_crit_mult(light_res_eff, tpl.pen_light, "lightning") * light_t * eh
     # Priority-1 `Keywords.txt:1132-1133` + `59451 Withering Disintegration` (Withered applies to Chaos Hits when allocated).
     wither_hit_mult = (
         1.0 + 0.05 * min(10, max(0, wither_stacks)) * (1.0 + tpl.wither_mag_inc / 100.0)
@@ -4469,6 +4702,9 @@ def _effective_skill_cooldown_s(
 ) -> float:
     row = sp.row_at(_effective_gem_lv(eq, sp, stats))
     base_cd = float(row.extra_fields.get("cooldown_s", 0.0) or sp.cooldown_s or 0.0)
+    sup_granted_cd = max((se.cooldown_s for se in sups if se.cooldown_s > 0.0), default=0.0)
+    if sup_granted_cd > 0.0:
+        base_cd = max(base_cd, sup_granted_cd)
     has_zr_refrain = sp.is_spell and any(se.lineage_mechanic == "zarokhs_refrain" for se in sups)
     has_zr_revolt = sp.is_spell and any(se.lineage_mechanic == "zarokhs_revolt" for se in sups)
     if base_cd <= 0.0 and not (has_zr_refrain or has_zr_revolt):
@@ -4486,6 +4722,8 @@ def _effective_skill_cooldown_s(
     ) / 100.0 + sum(se.inc_cdr for se in sups)
     cdr_mult = 1.0
     for se in sups:
+        if se.more_cdr != 1.0:
+            cdr_mult *= se.more_cdr
         if se.lineage_mechanic == "uhtreds_constellation":
             cdr_mult *= float(se.extra_fields.get("more_cdr_mult", 0.5))
     eff_cdr = max(0.10, (1.0 + cdr_inc) * cdr_mult)
@@ -4712,7 +4950,7 @@ def _select_timeline_skills(
         + (_ef("Herald of Blood", "bleed_mag_inc", 26.0) / 100.0 if "Herald of Blood" in by_name else 0.0)
     )
     p_bleed_mag_mult = math.prod(1.0 + se.more_bleed_magnitude for se in p_sups) if p_sups else 1.0
-    p_cannot_inflict_bleed = any(se.extra_fields.get("cannot_inflict_bleeding") for se in p_sups)
+    p_cannot_inflict_bleed = any(se.cannot_bleed or se.extra_fields.get("cannot_inflict_bleeding") for se in p_sups)
     p_cannot_gen_fc = any(se.extra_fields.get("cannot_generate_frenzy_charges") for se in p_sups)
     p_anc_cd = min((se.ancestral_boost_cd_s for se in p_sups if se.ancestral_boost_cd_s > 0.0), default=0.0)
     p_has_combo_builder = any(se.combo_builder_more_per_combo > 0.0 for se in p_sups)
@@ -4772,6 +5010,8 @@ def _select_timeline_skills(
         c_t = max(0.0, min(1.0, (c_lv - max(1, c_sp.min_level)) / max(1.0, 20.0 - max(1, c_sp.min_level))))
         c_sups = [cat.get_support_effect(sn) for sn in c_eq.supports]
         c_more_dur = math.prod(se.more_duration for se in c_sups) if c_sups else 1.0
+        c_sup_curse_inc = sum(se.inc_curse_effect for se in c_sups)
+        c_delay_mult = math.prod(float(se.mechanic_params.get("curse_delay_mult", 1.0) or 1.0) for se in c_sups)
         c_dur = max(1.0, (c_sp.duration_s or 9.0) * c_more_dur)
         c_cast = (c_sp.cast_time_s or 0.70) / max(
             0.25,
@@ -4784,10 +5024,12 @@ def _select_timeline_skills(
             )
             / 100.0,
         )
-        c_mana = c_sp.row_at(c_lv).mana
+        c_mana = c_sp.row_at(c_lv).mana * (math.prod(se.cost_mult for se in c_sups) if c_sups else 1.0)
         c_lvl_scale = 0.55 + 0.45 * c_t
         c_eff = (
-            max(0.0, 1.0 + curse_mag_inc) * rarity_curse_mult * (blasphemy_mult if blasphemy_eq is not None else 1.0)
+            max(0.0, 1.0 + curse_mag_inc + c_sup_curse_inc)
+            * rarity_curse_mult
+            * (blasphemy_mult if blasphemy_eq is not None else 1.0)
         )
         curse_entries.append(
             {
@@ -4797,7 +5039,7 @@ def _select_timeline_skills(
                 "ele_res_delta": c_sp.curse_ele_res_delta_lv20 * c_lvl_scale * c_eff,
                 "chaos_res_delta": c_sp.curse_chaos_res_delta_lv20 * c_lvl_scale * c_eff,
                 "dur_s": c_dur,
-                "delay_s": 0.0 if blasphemy_eq is not None else curse_delay_base_s,
+                "delay_s": 0.0 if blasphemy_eq is not None else (curse_delay_base_s * c_delay_mult),
                 "cast_s": 0.0 if (blasphemy_eq is not None or has_meta_trigger) else c_cast,
                 "mana": 0.0 if blasphemy_eq is not None else c_mana,
                 "is_aura": blasphemy_eq is not None,
@@ -4982,7 +5224,9 @@ def _select_timeline_skills(
         or caustic_mana_life_pct > 0.0
         or _has_partial_m2l
         or any(
-            (se_ld := cat.get_support_effect(sn)).converts_mana_to_life_cost or se_ld.self_cb_life_pct_on_hit > 0.0
+            (se_ld := cat.get_support_effect(sn)).converts_mana_to_life_cost
+            or se_ld.self_cb_life_pct_on_hit > 0.0
+            or float(se_ld.mechanic_params.get("sacrifice_life_pct_on_use", 0.0) or 0.0) > 0.0
             for eq in state.skills
             if eq.enabled
             for sn in eq.supports
@@ -6255,9 +6499,16 @@ def _build_skill_meta(
 
     r1 = (sp_k, sups_k, burg is not None, (burg.burgeon_per_s, burg.burgeon_cap) if burg else (0.0, 0.0))
     r2 = (
-        any(se.execute_low_life_more > 1.0 for se in sups_k),
+        any(
+            se.execute_low_life_more > 1.0 or bool(se.mechanic_params.get("can_only_damage_low_life")) for se in sups_k
+        ),
         any(se.open_wound_phys_taken_inc > 0.0 or se.more_vs_bleeding > 0.0 for se in sups_k),
-        any(se.biting_frost_consume_more > 1.0 for se in sups_k),
+        any(
+            se.biting_frost_consume_more > 1.0
+            or se.lineage_mechanic == "sins_lament"
+            or float(se.mechanic_params.get("more_attack_per_ele_ailment", 0.0) or 0.0) > 0.0
+            for se in sups_k
+        ),
         bool(tree_maim and any(se.always_maim for se in sups_k)),
         rage_lin,
         any(se.rage_below_max_inc_as > 0.0 for se in sups_k),
@@ -6266,7 +6517,12 @@ def _build_skill_meta(
     i0 = _skill_can_inflict_impale(eq_k, stats, is_empowered=False)
     i1 = _skill_can_inflict_impale(eq_k, stats, is_empowered=True)
     sup_rage = sum(se.rage_on_melee_hit for se in sups_k)
-    hf = sc.HitSourceFlags(can_freeze=not cannot_freeze_sup, can_ignite=not tpl.cannot_ignite, source_skill=sp_k.name)
+    hf = sc.HitSourceFlags(
+        can_freeze=not (cannot_freeze_sup or any(se.cannot_freeze for se in sups_k)),
+        can_ignite=not tpl.cannot_ignite,
+        can_shock=not tpl.cannot_shock,
+        source_skill=sp_k.name,
+    )
     return (
         *r1,
         *r2,
@@ -6831,7 +7087,14 @@ def simulate_timeline(
                 tracker.freeze_buildup_mult = _prev_fbm
         a_tpl: _SkillHitTemplate = meta[18]
         if (not s_no_dot) and (not a_tpl.cannot_ignite) and ail_f > 0.0 and tracker.ignite_events:
-            ig = 0.20 * ail_f * max(0.0, min(1.0, tracker._queue_prob(tracker.ignite_events, t, 5.0))) * wither_dot_mult
+            ig = (
+                0.20
+                * ail_f
+                * max(0.0, min(1.0, tracker._queue_prob(tracker.ignite_events, t, 5.0)))
+                * wither_dot_mult
+                * a_tpl.more_ignite_mag
+                * a_tpl.more_ailment_mag
+            )
             if ig > 0.0:
                 s["ignite_instances"].append((t, t + 5.0, ig))
         if archon_on and s["archon_cw_hit"] is not None and t >= s["next_chayula_will_t"] - 1e-9:
@@ -6954,12 +7217,18 @@ def simulate_timeline(
             mana_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
         life_leech_elig = h_pp + (h_pch if has_sap_of_nightmares else 0.0)
         eff_life_lf = life_lf + a_tpl_cb.phys_life_leech_pct / 100.0 + (0.30 if vamp_boost_on else 0.0)
-        if not stats.blood_magic and mana_lf > 0.0 and mana_leech_elig > 0.0:
-            if s_mana_ledger.instant_leech_frac == 0.0:
-                s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
-            else:
-                for _ in range(n_hits):
+        eff_mana_lf = mana_lf + a_tpl_cb.phys_mana_leech_pct / 100.0
+        if not stats.blood_magic and eff_mana_lf > 0.0 and mana_leech_elig > 0.0:
+            _prev_ml_s = s_mana_ledger.leech_pct
+            try:
+                s_mana_ledger.leech_pct = eff_mana_lf
+                if s_mana_ledger.instant_leech_frac == 0.0:
                     s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
+                else:
+                    for _ in range(n_hits):
+                        s_mana_ledger.on_hit(t, total_hit=h_tot, eligible_hit=mana_leech_elig)
+            finally:
+                s_mana_ledger.leech_pct = _prev_ml_s
         if s_has_life_drain and eff_life_lf > 0.0 and life_leech_elig > 0.0:
             _prev_ll_s = s_life_ledger.leech_pct
             try:
@@ -7345,15 +7614,23 @@ def _compute_spirit_for_ws(
             )
             base_res = float(sp.reservation_spirit)
             if eq.name == "Blasphemy":
-                # Blasphemy reserves 60 Spirit per socketed/active Curse on this Weapon Set.
-                n_curses = sum(
-                    1
-                    for ceq in state.skills
-                    if ceq.enabled
-                    and ws in ceq.weapon_sets
-                    and (skill_specs[ceq.name] if skill_specs is not None else cat.load_skill_spec(ceq.name)).is_curse
-                )
-                base_res = 60.0 * max(1, n_curses)
+                # Blasphemy reserves 60 Spirit per socketed/active Curse on this Weapon Set (scaled by each curse's reservation_mult).
+                curse_res_sum = 0.0
+                for ceq in state.skills:
+                    if (
+                        ceq.enabled
+                        and ws in ceq.weapon_sets
+                        and (
+                            skill_specs[ceq.name] if skill_specs is not None else cat.load_skill_spec(ceq.name)
+                        ).is_curse
+                    ):
+                        c_rm = 1.0
+                        for csn in ceq.supports:
+                            cse = sup_effects[csn] if sup_effects is not None else cat.get_support_effect(csn)
+                            if cse.reservation_mult != 1.0:
+                                c_rm *= cse.reservation_mult
+                        curse_res_sum += 60.0 * c_rm
+                base_res = curse_res_sum if curse_res_sum > 0.0 else 60.0
             ps_skills.append(sc.PersistentSpiritSkill(eq.name, base_res * res_mult, float(ex) * res_mult, inc_eff=eff))
     tree_spirit = ws_stats.tree_stats.get("spirit", 0.0)
     no_eq_spirit = bool(ws_stats.tree_stats.get("no_spirit_from_equipment", 0.0) > 0.0)

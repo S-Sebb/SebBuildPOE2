@@ -135,10 +135,10 @@ def test_support_catalog_loads_modeled_lineage_and_excludes_unmodeled() -> None:
         assert expected in catalog
         assert catalog[expected].is_lineage is True
         assert catalog[expected].limit_global is True
-    # Wave 16b: Uhtred's Rite is now modeled; unmodeled obtainable stay excluded.
+    # PR 2: all 88 obtainable Lineage supports are now modeled (only the 2 unobtainable stay excluded).
     assert "Uhtred's Rite" in catalog
-    assert "Ahn's Citadel" not in catalog
-    assert "Breachlord's Rift" not in catalog
+    assert "Ahn's Citadel" in catalog
+    assert "Breachlord's Rift" in catalog
 
     # Excluded / unmodeled must NOT be registered
     assert "Brutus' Brain" not in catalog
