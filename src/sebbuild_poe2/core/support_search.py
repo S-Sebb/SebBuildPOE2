@@ -237,23 +237,35 @@ def optimize_skill_supports_2swap(
     else:
         enforce_ggpk = bool(check_ggpk_legality)
     cur_has_unobtainable = False
+    cur_under_min = False
+    base_res: tuple[float, dict[str, Any]] | None
+    if enforce_ggpk and not allow_unobtainable:
+        unob_locked = sorted(s for s in locked if not _is_support_obtainable(s))
+        if unob_locked:
+            raise ValueError(
+                f"optimize_skill_supports_2swap({skill_name}): "
+                f"locked_supports contains unobtainable PoE2 1.0.1 support(s): {unob_locked}"
+            )
     if enforce_ggpk and not allow_unobtainable and any(not _is_support_obtainable(s) for s in cur):
-        locked = frozenset(s for s in locked if _is_support_obtainable(s))
         repaired_cur = tuple(s for s in cur if _is_support_obtainable(s))
         repaired_res = eval_fn(repaired_cur)
         if repaired_res is not None:
             cur = repaired_cur
             base_res = repaired_res
+            cur_under_min = len(cur) < min_sockets
         else:
             base_res = eval_fn(cur)
             cur_has_unobtainable = True
     else:
         base_res = eval_fn(cur)
-    if base_res is None:
-        raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
-    cur_score, cur_meta = (float("-inf") if cur_has_unobtainable else float(base_res[0])), dict(base_res[1])
+        if base_res is None:
+            raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
+    cur_score = float("-inf") if (cur_has_unobtainable or cur_under_min or base_res is None) else float(base_res[0])
+    cur_meta = {} if base_res is None else dict(base_res[1])
 
-    cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = {_canonical_tuple(cur): (cur_score, cur_meta)}
+    cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = (
+        {} if base_res is None else {_canonical_tuple(cur): (float(base_res[0]), cur_meta)}
+    )
     eval_count = 1
     swaps_1 = 0
     swaps_2 = 0
@@ -356,6 +368,9 @@ def optimize_skill_supports_2swap(
             old_cur = cur
             cur_score, cur, cur_meta = best_1
             cur_has_unobtainable = False
+            cur_under_min = len(cur) < min_sockets
+            if cur_under_min:
+                cur_score = float("-inf")
             swaps_1 += 1
             history.append(
                 f"1swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
@@ -438,16 +453,24 @@ def optimize_skill_supports_2swap(
             old_cur = cur
             cur_score, cur, cur_meta = best_2
             cur_has_unobtainable = False
+            cur_under_min = len(cur) < min_sockets
+            if cur_under_min:
+                cur_score = float("-inf")
             swaps_2 += 1
             history.append(
                 f"2swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
             )
             continue
 
-        converged = not cur_has_unobtainable
+        converged = not (cur_has_unobtainable or cur_under_min)
         break
 
-    if cur_has_unobtainable:
+    if cur_has_unobtainable and base_res is None:
+        raise RuntimeError(
+            f"optimize_skill_supports_2swap({skill_name}): "
+            f"initial supports {initial_supports} failed eval_fn and no legal replacement succeeded"
+        )
+    if cur_has_unobtainable or cur_under_min:
         converged = False
 
     return SupportSearchResult(

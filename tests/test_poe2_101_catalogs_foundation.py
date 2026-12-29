@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import support_families as sf
@@ -281,6 +283,44 @@ def test_supports_101_catalog_gem_meta_and_search_gating() -> None:
     )
     assert res_repaired.supports == ("Close Combat II",)
     assert res_repaired.converged is True
+
+    # Locked unobtainable support raises ValueError instead of silently unlocking (Terra Round 3).
+    with pytest.raises(ValueError, match="locked_supports contains unobtainable"):
+        ss.optimize_skill_supports_2swap(
+            "Cyclone",
+            ("Pinpoint Critical",),
+            [],
+            lambda _sups: (1.0, {}),
+            min_sockets=1,
+            locked_supports=("Pinpoint Critical",),
+        )
+
+    # Unlocked unobtainable support below min_sockets with empty pool never reports converged=True (Terra Round 3).
+    res_under_min = ss.optimize_skill_supports_2swap(
+        "Cyclone",
+        ("Pinpoint Critical",),
+        [],
+        lambda _sups: (1.0, {}),
+        min_sockets=1,
+    )
+    assert res_under_min.supports == ()
+    assert res_under_min.converged is False
+
+    # Rejected stripped and original starts still search and adopt a valid replacement (Terra Round 3).
+    def _eval_only_cc2(sups: tuple[str, ...]) -> tuple[float, dict[str, object]] | None:
+        if sups == ("Close Combat II",):
+            return (10.0, {})
+        return None
+
+    res_found = ss.optimize_skill_supports_2swap(
+        "Cyclone",
+        ("Pinpoint Critical",),
+        ["Close Combat II"],
+        _eval_only_cc2,
+        max_sockets=1,
+    )
+    assert res_found.supports == ("Close Combat II",)
+    assert res_found.converged is True
 
     # Auditor flags unobtainable non-Lineage supports as CRITICAL (Opus M2).
     fake_st = type(
