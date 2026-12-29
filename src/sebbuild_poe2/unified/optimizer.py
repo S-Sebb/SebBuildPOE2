@@ -828,6 +828,7 @@ def deserialize_build_state(data: Mapping[str, Any], spec: BuildSpec) -> sim.Bui
             distance_m=float(sk.get("distance_m", 1.0)),
             corrupted=bool(sk.get("corrupted", False)),
             alt_quality=bool(sk.get("alt_quality", False)),
+            trigger_parent=str(sk["trigger_parent"]) if sk.get("trigger_parent") is not None else None,
         )
         for sk in data.get("skills", ())
     )

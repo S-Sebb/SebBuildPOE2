@@ -972,3 +972,36 @@ def test_round2_shortlist_excludes_unmodeled_from_static_and_mana_fallbacks() ->
             if sk == "Comet":
                 assert "Mana Bounty" not in sh
                 assert "Mana Flare" not in sh
+
+
+def test_round3_deserialize_build_state_preserves_trigger_parent() -> None:
+    monster = mech.monster_stats(82, "standard_boss")
+    eq_coc_0 = sim.EquippedSkill("Cast on Critical", (), 20, 0, frozenset({1, 2}), "utility", True)
+    eq_coc_fluke = sim.EquippedSkill("Cast on Critical", ("Fluke",), 20, 0, frozenset({1, 2}), "utility", True)
+    eq_coea_0 = sim.EquippedSkill("Cast on Elemental Ailment", (), 20, 0, frozenset({1, 2}), "utility", True)
+    eq_child_other = sim.EquippedSkill(
+        "Comet", (), 20, 0, frozenset({1, 2}), "triggered", True, trigger_parent="Cast on Elemental Ailment"
+    )
+
+    state_0 = _make_state((eq_coc_0, eq_coea_0, eq_child_other))
+    state = _make_state((eq_coc_fluke, eq_coea_0, eq_child_other))
+    raw = opt.serialize_build_state(state)
+    assert raw["skills"][2]["trigger_parent"] == "Cast on Elemental Ailment"
+
+    restored = opt.deserialize_build_state(raw, state.spec)
+    assert restored.skills[2].trigger_parent == "Cast on Elemental Ailment"
+
+    ws_0 = sim.resolve_character_stats(state_0, weapon_set=1)
+    ws_restored = sim.resolve_character_stats(restored, weapon_set=1)
+    h_0 = sim.evaluate_skill_hit(ws_0, eq_child_other, monster, triggered_by_meta=True)
+    h_restored = sim.evaluate_skill_hit(ws_restored, restored.skills[2], monster, triggered_by_meta=True)
+    assert h_restored.post_cold == pytest.approx(h_0.post_cold, rel=1e-5)
+    assert h_restored.mana_cost == pytest.approx(h_0.mana_cost, rel=1e-5)
+
+    # Legacy serialized skill dicts without the "trigger_parent" key deserialize cleanly to None.
+    legacy_raw = {
+        **raw,
+        "skills": [{k: v for k, v in sk.items() if k != "trigger_parent"} for sk in raw["skills"]],
+    }
+    restored_legacy = opt.deserialize_build_state(legacy_raw, state.spec)
+    assert all(sk.trigger_parent is None for sk in restored_legacy.skills)
