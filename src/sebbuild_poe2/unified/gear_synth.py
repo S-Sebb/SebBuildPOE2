@@ -68,6 +68,7 @@ _PRESERVE_SOCKET_META_KEYS: frozenset[str] = frozenset(
         "no_attr_requirements",
         "soul_core_effect_pct",
         "cost_efficiency",
+        "corrupted_extra_socket",
     }
 )
 _FORCE_PRESERVE_SOCKET_META_KEYS: frozenset[str] = frozenset(
@@ -79,6 +80,7 @@ _FORCE_PRESERVE_SOCKET_META_KEYS: frozenset[str] = frozenset(
         "ingenuity_ring_eff_pct",
         "mageblood_charm_slots",
         "no_attr_requirements",
+        "corrupted_extra_socket",
     }
 )
 
@@ -256,12 +258,12 @@ _PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
     "es": ("flat_es", "global_flat_es", "inc_es"),
     "evasion": ("flat_ev", "global_flat_ev", "inc_evasion"),
     "armour": ("flat_ar", "global_flat_ar", "inc_armour"),
-    "attack_speed": ("inc_as", "aps_pct", "local_aps_pct", "inc_skill_speed"),
+    "attack_speed": ("inc_as", "aps_pct", "local_aps_pct", "inc_skill_speed", "inc_skill_speed_per_corrupted"),
     "crit_chance_inc": ("inc_crit", "local_crit_pct"),
     "crit_chance": ("inc_crit", "local_crit_pct"),
     "crit_multi": ("crit_mult_flat", "inc_crit_dmg"),
     "crit_dmg": ("crit_mult_flat", "inc_crit_dmg"),
-    "inc_phys": ("weapon_dps", "pdps", "local_phys_pct", "inc_phys_dmg"),
+    "inc_phys": ("weapon_dps", "pdps", "local_phys_pct", "inc_phys_dmg", "extra_phys", "extra_phys_all"),
     "phys_flat": (
         "weapon_dps",
         "pdps",
@@ -278,7 +280,47 @@ _PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
         "inc_fire",
         "inc_cold",
         "inc_light",
+        "extra_fire",
+        "extra_cold",
+        "extra_light",
+        "extra_fire_all",
+        "extra_cold_all",
+        "extra_light_all",
+        "ele_pen_all",
+        "pen_ele",
+        "fire_pen",
+        "pen_fire",
+        "cold_pen",
+        "pen_cold",
+        "light_pen",
+        "pen_light",
+        "extra_random_ele_per_rune",
     ),
+    "inc_chaos": ("inc_chaos_dmg", "extra_chaos", "extra_chaos_all"),
+    "extra_phys": ("extra_phys_all",),
+    "extra_phys_all": ("extra_phys",),
+    "extra_fire": ("extra_fire_all",),
+    "extra_fire_all": ("extra_fire",),
+    "extra_cold": ("extra_cold_all",),
+    "extra_cold_all": ("extra_cold",),
+    "extra_light": ("extra_light_all",),
+    "extra_light_all": ("extra_light",),
+    "extra_chaos": ("extra_chaos_all",),
+    "extra_chaos_all": ("extra_chaos",),
+    "ele_pen_all": ("pen_ele", "fire_pen", "cold_pen", "light_pen", "pen_fire", "pen_cold", "pen_light"),
+    "pen_ele": ("ele_pen_all", "fire_pen", "cold_pen", "light_pen", "pen_fire", "pen_cold", "pen_light"),
+    "fire_pen": ("pen_fire",),
+    "pen_fire": ("fire_pen",),
+    "cold_pen": ("pen_cold",),
+    "pen_cold": ("cold_pen",),
+    "light_pen": ("pen_light",),
+    "pen_light": ("light_pen",),
+    "melee_gem_lv": ("strike_gem_lv",),
+    "attack_gem_lv": ("strike_gem_lv",),
+    "inc_attack_dmg": ("inc_attack_dmg_vs_rare_unique",),
+    "inc_generic_dmg": ("cursed_enemies_inc_dmg_taken",),
+    "inc_skill_speed": ("inc_skill_speed_per_corrupted",),
+    "chaos_res": ("chaos_res_per_corrupted",),
     "inc_attack": (
         "inc_attack_dmg",
         "inc_atk_dmg",
@@ -322,8 +364,8 @@ _PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
     ),
     "flask_charges_gained_inc": ("flask_charges_gained_inc", "flask_charges_gained"),
     "mana_flask_charges_per_s": ("mana_flask_charges_per_s", "flask_charges_per_second"),
-    "spirit": ("spirit", "flat_spirit", "spirit_pct", "spirit_res_eff"),
-    "spirit_pct": ("spirit_pct", "spirit", "flat_spirit"),
+    "spirit": ("spirit", "flat_spirit", "spirit_pct", "spirit_res_eff", "inc_spirit_per_corrupted", "spirit_per_idol"),
+    "spirit_pct": ("spirit_pct", "spirit", "flat_spirit", "inc_spirit_per_corrupted"),
     "spirit_res_eff": ("spirit_res_eff",),
     "ehp": (
         "flat_life",
@@ -350,10 +392,33 @@ _PROBE_TO_CANONICAL_WEIGHTS: dict[str, tuple[str, ...]] = {
         "inc_ele_attack_dmg",
         "inc_generic_dmg",
         "inc_attack_dmg",
+        "inc_attack_dmg_vs_rare_unique",
         "melee_gem_lv",
+        "strike_gem_lv",
         "spell_gem_lv",
         "projectile_gem_lv",
         "flat_acc",
+        "extra_phys",
+        "extra_phys_all",
+        "extra_fire",
+        "extra_fire_all",
+        "extra_cold",
+        "extra_cold_all",
+        "extra_light",
+        "extra_light_all",
+        "extra_chaos",
+        "extra_chaos_all",
+        "ele_pen_all",
+        "pen_ele",
+        "fire_pen",
+        "pen_fire",
+        "cold_pen",
+        "pen_cold",
+        "light_pen",
+        "pen_light",
+        "inc_skill_speed_per_corrupted",
+        "extra_random_ele_per_rune",
+        "cursed_enemies_inc_dmg_taken",
     ),
 }
 
@@ -418,6 +483,29 @@ _DPS_WEIGHT_KEYS: frozenset[str] = frozenset(
         "inc_generic_dmg",
         "flat_acc",
         "global_flat_acc",
+        "extra_phys",
+        "extra_phys_all",
+        "extra_fire",
+        "extra_fire_all",
+        "extra_cold",
+        "extra_cold_all",
+        "extra_light",
+        "extra_light_all",
+        "extra_chaos",
+        "extra_chaos_all",
+        "inc_attack_dmg_vs_rare_unique",
+        "ele_pen_all",
+        "pen_ele",
+        "fire_pen",
+        "pen_fire",
+        "cold_pen",
+        "pen_cold",
+        "light_pen",
+        "pen_light",
+        "strike_gem_lv",
+        "inc_skill_speed_per_corrupted",
+        "extra_random_ele_per_rune",
+        "cursed_enemies_inc_dmg_taken",
     }
 )
 _EHP_WEIGHT_KEYS: frozenset[str] = frozenset(
@@ -502,6 +590,19 @@ def _render_implicit_midroll(line: str) -> str:
         return _format_num(round(mid, 2))
 
     return _RANGE_RE.sub(_sub, str(line).strip())
+
+
+def _midroll_values_for_lines(raw_lines: Sequence[str]) -> tuple[float, ...]:
+    vals: list[float] = []
+    for raw_ln in raw_lines:
+        for match in _RANGE_RE.finditer(str(raw_ln).strip()):
+            lo = float(match.group(1))
+            hi = float(match.group(2))
+            if float(lo).is_integer() and float(hi).is_integer():
+                vals.append(float(math.floor((lo + hi) / 2.0 + 1e-9)))
+            else:
+                vals.append(round(0.5 * (lo + hi), 2))
+    return tuple(vals)
 
 
 def _parse_implicit_effects(lines: Sequence[str], item_class: str) -> dict[str, float]:
@@ -1038,6 +1139,24 @@ _EHP_PROJECTION_SCALES: dict[str, float] = {
 }
 
 
+_EXTRA_PROJECTION_KEYS: frozenset[str] = frozenset(
+    {
+        "extra_phys",
+        "extra_phys_all",
+        "extra_fire",
+        "extra_fire_all",
+        "extra_cold",
+        "extra_cold_all",
+        "extra_light",
+        "extra_light_all",
+        "extra_chaos",
+        "extra_chaos_all",
+    }
+)
+_EXTRA_FROM_INC_PROBES: frozenset[str] = frozenset({"inc_phys", "inc_ele", "inc_chaos", "dps"})
+_EXTRA_FROM_INC_SCALE: float = 8.0
+
+
 def _project_stat_weights(raw_weights: Mapping[str, float]) -> dict[str, float]:
     """Project optimizer probe keys into canonical scoring keys using max (never double-summing)."""
     out: dict[str, float] = {}
@@ -1052,6 +1171,10 @@ def _project_stat_weights(raw_weights: Mapping[str, float]) -> dict[str, float]:
         if probe_key == "ehp":
             for ck in canon_keys:
                 out[ck] = max(out.get(ck, 0.0), pv * _EHP_PROJECTION_SCALES[ck])
+        elif probe_key in _EXTRA_FROM_INC_PROBES:
+            for ck in canon_keys:
+                scale = _EXTRA_FROM_INC_SCALE if ck in _EXTRA_PROJECTION_KEYS else 1.0
+                out[ck] = max(out.get(ck, 0.0), pv * scale)
         else:
             for ck in canon_keys:
                 out[ck] = max(out.get(ck, 0.0), pv)
@@ -1159,12 +1282,44 @@ class _ScorerCtx:
     base_armour_q: float
     base_evasion_q: float
     base_es_q: float
+    crit_mult_eff: float = 1.5
+
+
+def _resolve_crit_mult_eff(weights: Mapping[str, float], crit_mult_eff: float | None = None) -> float:
+    """Resolve effective crit damage bonus multiplier in ``[1.0, 5.0]``."""
+    if crit_mult_eff is not None:
+        return max(1.0, min(5.0, float(crit_mult_eff)))
+    explicit = weights.get("crit_mult_eff")
+    if explicit is not None:
+        try:
+            fv = float(explicit)
+            if fv > 0.0:
+                return max(1.0, min(5.0, fv))
+        except (TypeError, ValueError):
+            pass
+    w_cdb = max(
+        float(weights.get("crit_dmg_bonus", 0.0) or 0.0),
+        float(weights.get("crit_mult_flat", 0.0) or 0.0),
+        float(weights.get("inc_crit_dmg", 0.0) or 0.0),
+        float(weights.get("crit_multi", 0.0) or 0.0),
+        float(weights.get("crit_dmg", 0.0) or 0.0),
+    )
+    w_cc = max(
+        float(weights.get("inc_crit", 0.0) or 0.0),
+        float(weights.get("crit_chance_inc", 0.0) or 0.0),
+        float(weights.get("crit_chance", 0.0) or 0.0),
+    )
+    if w_cdb > 0.0 and w_cc > 0.0:
+        return max(1.0, min(5.0, 1.5 * (w_cdb / w_cc)))
+    return 1.5
 
 
 def _build_scorer_ctx(
     weights: Mapping[str, float],
     base_def: im.BaseItemDef | None = None,
     quality: int = 20,
+    *,
+    crit_mult_eff: float | None = None,
 ) -> _ScorerCtx:
     w_dps = float(weights.get("weapon_dps", 0.0)) or float(weights.get("dps", 0.0))
     w_pdps = float(weights.get("pdps", 0.0))
@@ -1235,6 +1390,7 @@ def _build_scorer_ctx(
         base_armour_q=base_armour_q,
         base_evasion_q=base_evasion_q,
         base_es_q=base_es_q,
+        crit_mult_eff=_resolve_crit_mult_eff(weights, crit_mult_eff),
     )
 
 
@@ -1435,8 +1591,8 @@ def _score_affix_combo(
         base_crit = float(base_def.base_crit)
         base_eff_crit = base_crit / 100.0
         new_eff_crit = max(0.0, (base_crit + flat_crit) * (1.0 + crit_pct / 100.0)) / 100.0
-        aps_crit_base = base_aps * (1.0 + base_eff_crit)
-        aps_crit_new = base_aps * (1.0 + inc_as / 100.0) * (1.0 + new_eff_crit)
+        aps_crit_base = base_aps * (1.0 + base_eff_crit * sctx.crit_mult_eff)
+        aps_crit_new = base_aps * (1.0 + inc_as / 100.0) * (1.0 + new_eff_crit * sctx.crit_mult_eff)
         base_phys_q = base_phys_avg * q_mult
         new_phys_q = (base_phys_avg + flat_phys_avg) * (1.0 + inc_phys / 100.0) * q_mult
         delta_pdps = new_phys_q * aps_crit_new - base_phys_q * aps_crit_base
@@ -1474,13 +1630,15 @@ def _score_finalized_item(
     eff_w: Mapping[str, float],
     is_weapon: bool | None = None,
     is_armour: bool | None = None,
+    *,
+    crit_mult_eff: float | None = None,
 ) -> float:
     """Score a finalized ``LiteralItem`` from its final ``computed_local`` totals minus base totals at ``item.quality``."""
     if is_weapon is None:
         is_weapon = base_def.item_class in im.WEAPON_CLASSES
     if is_armour is None:
         is_armour = base_def.item_class in im.ARMOUR_CLASSES or base_def.item_class == "Bucklers"
-    sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
+    sctx = _build_scorer_ctx(eff_w, base_def, item.quality, crit_mult_eff=crit_mult_eff)
     score = _score_with_ctx({}, item.computed_global, eff_w, sctx)
     comp_loc = item.computed_local
     if not comp_loc:
@@ -1506,8 +1664,12 @@ def _score_finalized_item(
         fin_pdps = float(comp_loc.get("pdps", 0.0))
         fin_edps = float(comp_loc.get("edps", 0.0)) + float(comp_loc.get("cdps", 0.0))
         fin_crit = max(0.0, float(comp_loc.get("crit_chance", base_crit)))
-        delta_pdps = fin_pdps * (1.0 + fin_crit / 100.0) - base_pdps * (1.0 + base_crit / 100.0)
-        delta_edps = fin_edps * (1.0 + fin_crit / 100.0) - base_edps * (1.0 + base_crit / 100.0)
+        delta_pdps = fin_pdps * (1.0 + (fin_crit / 100.0) * sctx.crit_mult_eff) - base_pdps * (
+            1.0 + (base_crit / 100.0) * sctx.crit_mult_eff
+        )
+        delta_edps = fin_edps * (1.0 + (fin_crit / 100.0) * sctx.crit_mult_eff) - base_edps * (
+            1.0 + (base_crit / 100.0) * sctx.crit_mult_eff
+        )
         w_pdps_eff = sctx.w_dps + sctx.w_pdps
         w_edps_eff = sctx.w_dps + sctx.w_edps
         score += delta_pdps * w_pdps_eff + delta_edps * w_edps_eff
@@ -1578,6 +1740,32 @@ _STAT_BUCKET_CHAMPION_KEYS: tuple[str, ...] = (
     "flask_mana_rec_inc",
     "flask_charges_gained_inc",
     "mana_flask_charges_per_s",
+    "extra_phys",
+    "extra_phys_all",
+    "extra_fire",
+    "extra_fire_all",
+    "extra_cold",
+    "extra_cold_all",
+    "extra_light",
+    "extra_light_all",
+    "extra_chaos",
+    "extra_chaos_all",
+    "inc_attack_dmg_vs_rare_unique",
+    "ele_pen_all",
+    "pen_ele",
+    "fire_pen",
+    "pen_fire",
+    "cold_pen",
+    "pen_cold",
+    "light_pen",
+    "pen_light",
+    "strike_gem_lv",
+    "inc_skill_speed_per_corrupted",
+    "inc_spirit_per_corrupted",
+    "chaos_res_per_corrupted",
+    "extra_random_ele_per_rune",
+    "spirit_per_idol",
+    "cursed_enemies_inc_dmg_taken",
 )
 
 
@@ -1825,6 +2013,59 @@ def synthesize_optimal_rare(
 # ===========================================================================
 
 
+_RE_AUG_ATK_VS_RARE_UNIQUE = re.compile(r"^(\d+(?:\.\d+)?)% increased Attack Damage against Rare or Unique Enemies$")
+_RE_AUG_ELE_PEN_ALL = re.compile(
+    r"^(?:Attacks|Hits) with this Weapon Penetrate (\d+(?:\.\d+)?)% Elemental Resistances$"
+)
+_RE_AUG_STRIKE_GEM_LV = re.compile(r"^\+(\d+(?:\.\d+)?) to Level of all Strike Skill Gems$")
+_RE_AUG_SKILL_SPEED_PER_CORR = re.compile(r"^(\d+(?:\.\d+)?)% increased Skill Speed for each Corrupted Item Equipped$")
+_RE_AUG_SPIRIT_PER_CORR = re.compile(r"^(\d+(?:\.\d+)?)% increased Spirit for each Corrupted Item Equipped$")
+_RE_AUG_CHAOS_RES_PER_CORR = re.compile(r"^\+(\d+(?:\.\d+)?)% to Chaos Resistance for each Corrupted Item Equipped$")
+_RE_AUG_LIFE_PER_CORR = re.compile(r"^(\d+(?:\.\d+)?)% increased Maximum Life for each Corrupted Item Equipped$")
+_RE_AUG_EXTRA_RANDOM_ELE_PER_RUNE = re.compile(
+    r"^Gain (\d+(?:\.\d+)?)% of Damage as Extra Damage of a random Element per Rune Socketed in Equipped Items$"
+)
+_RE_AUG_SPIRIT_PER_IDOL = re.compile(r"^\+(\d+(?:\.\d+)?) to Spirit per Idol socketed in your Equipment$")
+_RE_AUG_CURSED_INC_DMG_TAKEN = re.compile(r"^Cursed Enemies take (\d+(?:\.\d+)?)% increased Damage$", re.IGNORECASE)
+_AUG_IGNORED_META_LINES: frozenset[str] = frozenset({"corrupting will always result in change"})
+
+
+def _parse_augment_fallback_line(line: str, glob: dict[str, float]) -> bool:
+    """Parse PoE2 1.0 ``augments_1.0.json`` lines not yet covered by ``item_model.parse_mod_line``."""
+    s = line.strip()
+    if m := _RE_AUG_ATK_VS_RARE_UNIQUE.fullmatch(s):
+        glob["inc_attack_dmg_vs_rare_unique"] = glob.get("inc_attack_dmg_vs_rare_unique", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_ELE_PEN_ALL.fullmatch(s):
+        glob["ele_pen_all"] = glob.get("ele_pen_all", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_STRIKE_GEM_LV.fullmatch(s):
+        glob["strike_gem_lv"] = glob.get("strike_gem_lv", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_SKILL_SPEED_PER_CORR.fullmatch(s):
+        glob["inc_skill_speed_per_corrupted"] = glob.get("inc_skill_speed_per_corrupted", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_SPIRIT_PER_CORR.fullmatch(s):
+        glob["inc_spirit_per_corrupted"] = glob.get("inc_spirit_per_corrupted", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_CHAOS_RES_PER_CORR.fullmatch(s):
+        glob["chaos_res_per_corrupted"] = glob.get("chaos_res_per_corrupted", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_LIFE_PER_CORR.fullmatch(s):
+        glob["inc_life_per_corrupted"] = glob.get("inc_life_per_corrupted", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_EXTRA_RANDOM_ELE_PER_RUNE.fullmatch(s):
+        glob["extra_random_ele_per_rune"] = glob.get("extra_random_ele_per_rune", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_SPIRIT_PER_IDOL.fullmatch(s):
+        glob["spirit_per_idol"] = glob.get("spirit_per_idol", 0.0) + float(m.group(1))
+        return True
+    if m := _RE_AUG_CURSED_INC_DMG_TAKEN.fullmatch(s):
+        glob["cursed_enemies_inc_dmg_taken"] = glob.get("cursed_enemies_inc_dmg_taken", 0.0) + float(m.group(1))
+        return True
+    return False
+
+
 @functools.lru_cache(maxsize=1)
 def _load_augments_raw_cached() -> tuple[dict[str, Any], ...]:
     if not _AUGMENTS_JSON_PATH.is_file():
@@ -1873,16 +2114,32 @@ def _load_augments_raw_cached() -> tuple[dict[str, Any], ...]:
             glob: dict[str, float] = {}
             parse_ok = True
             for ln in raw_lines:
+                if ln.lower() in _AUG_IGNORED_META_LINES:
+                    continue
                 b_loc = dict(loc)
                 b_glob = dict(glob)
                 try:
                     im.parse_mod_line(ln, is_w, is_a, loc, glob)
                 except ValueError:
+                    if not _parse_augment_fallback_line(ln, glob):
+                        parse_ok = False
+                        break
+                if loc == b_loc and glob == b_glob and not _parse_augment_fallback_line(ln, glob):
                     parse_ok = False
                     break
-                if loc == b_loc and glob == b_glob:
-                    parse_ok = False
-                    break
+            if not parse_ok and len(raw_lines) > 1:
+                # Retry wrapped multi-line augments (e.g. Emergent Possibility gloves).
+                non_meta = [ln for ln in raw_lines if ln.lower() not in _AUG_IGNORED_META_LINES]
+                joined = " ".join(non_meta).strip()
+                j_loc: dict[str, float] = {}
+                j_glob: dict[str, float] = {}
+                try:
+                    im.parse_mod_line(joined, is_w, is_a, j_loc, j_glob)
+                    if j_loc or j_glob:
+                        loc, glob, parse_ok = j_loc, j_glob, True
+                except ValueError:
+                    if _parse_augment_fallback_line(joined, j_glob):
+                        loc, glob, parse_ok = j_loc, j_glob, True
             if not parse_ok or (not loc and not glob):
                 continue
             effects: dict[str, float] = {}
@@ -2038,7 +2295,7 @@ def all_legal_augments_for_item(
     ]
 
 
-def _item_socket_count(item: im.LiteralItem) -> int:
+def _item_socket_count(item: im.LiteralItem, *, tier: str = "") -> int:
     explicit = getattr(item, "socket_count", None)
     if explicit is not None:
         return max(0, int(explicit))
@@ -2061,7 +2318,23 @@ def _item_socket_count(item: im.LiteralItem) -> int:
             explicit_socket_override=ov if ov > 0 else None,
         )
         if caps is not None:
-            return max(len(item.augments), int(caps[0]))
+            is_corr = bool(getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False))
+            notes_str = str(getattr(item, "notes", "") or "")
+            has_extra_flag = bool(
+                item.computed_global.get("corrupted_extra_socket", 0.0) > 0.0
+                or "ordinary_vaal_socket" in notes_str
+                or "corrupted_extra_socket" in notes_str
+            )
+            has_conflicting_implicit = bool(
+                any(str(ln).strip() for ln in (getattr(item, "corrupted_implicit_lines", ()) or ()))
+            )
+            allow_corr_socket = (
+                is_corr
+                and str(tier or "").strip().lower() == "chase"
+                and (has_extra_flag or not has_conflicting_implicit)
+            )
+            cap_idx = 1 if allow_corr_socket else 0
+            return max(len(item.augments), min(int(caps[2]), int(caps[cap_idx])))
     return len(item.augments)
 
 
@@ -2244,11 +2517,11 @@ def optimize_socketables_global(
     cur_res = eval_fn(cur_state)
     cur_score = _score_result(cur_res, score_fn)
 
-    socket_slots = [sl for sl, it in cur_items.items() if _item_socket_count(it) > 0]
+    socket_slots = [sl for sl, it in cur_items.items() if _item_socket_count(it, tier=tier) > 0]
     working_slots: dict[str, list[str]] = {}
     for sl in socket_slots:
         it = cur_items[sl]
-        n_sock = _item_socket_count(it)
+        n_sock = _item_socket_count(it, tier=tier)
         working_slots[sl] = list(it.augments) + [""] * max(0, n_sock - len(it.augments))
 
     timed_out = False
@@ -2262,7 +2535,7 @@ def optimize_socketables_global(
                 break
             item = cur_items[sl]
             slot_augs = working_slots[sl]
-            n_sock = _item_socket_count(item)
+            n_sock = _item_socket_count(item, tier=tier)
             base_def = _lookup_base_def(item.base_name)
             all_legal_augs = _all_legal_augments_for_item_ro(sl, item, stage, used_limit_ids=frozenset())
             if not all_legal_augs:
@@ -2929,13 +3202,11 @@ def _entry_matches_weight_keys(entry: Mapping[str, Any], allowed_keys: frozenset
     wks = entry.get("weight_key") or ()
     wvs = entry.get("weight_val") or ()
     for wk, wv in zip(wks, wvs, strict=False):
-        try:
-            if float(wv) <= 0.0:
-                continue
-        except (TypeError, ValueError):
-            continue
         if str(wk).strip().lower() in allowed_keys:
-            return True
+            try:
+                return bool(float(wv) > 0.0)
+            except (TypeError, ValueError):
+                return False
     return False
 
 
@@ -3121,7 +3392,13 @@ def synthesize_desecrated_upgrade(
     top_k: int = 3,
 ) -> list[im.LiteralItem]:
     """Return top ``top_k`` distinct Desecrated-affix upgrades for a Rare item, gated by ``roll_policy``."""
-    if item.rarity != "Rare" or top_k <= 0:
+    if (
+        item.rarity != "Rare"
+        or top_k <= 0
+        or getattr(item, "is_corrupted", False)
+        or getattr(item, "corrupted", False)
+        or getattr(item, "corrupted_implicit_lines", ())
+    ):
         return []
     base_def = _lookup_base_def(item.base_name)
     if base_def is None:
@@ -3193,13 +3470,14 @@ def synthesize_desecrated_upgrade(
         aff_side = str(entry.get("affix") or "").strip()
         gen = "P" if aff_side == "Prefix" else "S"
         group = str(entry.get("group") or entry.get("id") or text)
+        rolled_vals = _midroll_values_for_lines(entry.get("lines") or ())
         new_aff = im.ValidatedAffix(
             table=table_name,
             mod_name=str(entry.get("id") or group),
             gen=gen,
             level=lv,
             families=(group,),
-            values=(),
+            values=rolled_vals,
             text=text,
             affix_tier=1,
             is_desecrated=True,
@@ -3258,7 +3536,13 @@ def synthesize_essence_upgrade(
     top_k: int = 3,
 ) -> list[im.LiteralItem]:
     """Return top ``top_k`` distinct Essence-affix upgrades for a Rare item, gated by ``roll_policy``."""
-    if item.rarity != "Rare" or top_k <= 0:
+    if (
+        item.rarity != "Rare"
+        or top_k <= 0
+        or getattr(item, "is_corrupted", False)
+        or getattr(item, "corrupted", False)
+        or getattr(item, "corrupted_implicit_lines", ())
+    ):
         return []
     base_def = _lookup_base_def(item.base_name)
     if base_def is None:
@@ -3321,13 +3605,14 @@ def synthesize_essence_upgrade(
         aff_side = str(sm.get("affix") or "").strip()
         gen = "P" if aff_side == "Prefix" else "S"
         group = str(sm.get("group") or sm.get("mod_id") or text)
+        rolled_vals = _midroll_values_for_lines(sm.get("lines") or ())
         new_aff = im.ValidatedAffix(
             table=table_name,
             mod_name=str(sm.get("mod_id") or group),
             gen=gen,
             level=min(int(stage.ilvl_cap), max(1, tier_lv)),
             families=(group,),
-            values=(),
+            values=rolled_vals,
             text=text,
             affix_tier=1,
             is_essence=True,
@@ -3375,6 +3660,27 @@ def synthesize_essence_upgrade(
     return accepted
 
 
+_SOCKETABLE_CORRUPT_SLOTS: frozenset[str] = frozenset(
+    {
+        "weapon1",
+        "weapon2",
+        "weapon3",
+        "offhand1",
+        "offhand2",
+        "offhand3",
+        "bodyarmour1",
+        "bodyarmour",
+        "helm1",
+        "helm",
+        "helmet",
+        "gloves1",
+        "gloves",
+        "boots1",
+        "boots",
+    }
+)
+
+
 def synthesize_corrupted_implicit_upgrade(
     slot: str,
     item: im.LiteralItem,
@@ -3385,8 +3691,7 @@ def synthesize_corrupted_implicit_upgrade(
     remaining_budget_div: float | None = None,
     top_k: int = 3,
 ) -> list[im.LiteralItem]:
-    """Return top ``top_k`` distinct corrupted-implicit upgrades, never corrupting Flask/Charm/Sanctified."""
-    del slot
+    """Return top ``top_k`` distinct corrupted-implicit (and Chase ``+1`` socket) upgrades, never corrupting Flask/Charm/Sanctified."""
     if top_k <= 0:
         return []
     base_def = _lookup_base_def(item.base_name)
@@ -3408,49 +3713,155 @@ def synthesize_corrupted_implicit_upgrade(
     special = _load_special_mods_1_0_ro()
     corrupted_implicits = special.get("corrupted_implicits")
     if not isinstance(corrupted_implicits, Sequence):
-        return []
+        corrupted_implicits = ()
 
     allowed_keys = _weight_keys_for_base(base_def)
-    if not allowed_keys:
-        return []
     is_weapon = ic in im.WEAPON_CLASSES
     is_armour = ic in im.ARMOUR_CLASSES or ic == "Bucklers"
     eff_w = _effective_weights(stat_weights, constraint_shadows, "balanced")
     sctx = _build_scorer_ctx(eff_w, base_def, item.quality)
 
-    best_by_text: dict[str, tuple[float, str]] = {}
-    for entry in corrupted_implicits:
-        if not isinstance(entry, Mapping):
-            continue
-        if entry.get("spawnable") is False:
-            continue
-        lv = int(entry.get("level", 1) or 1)
-        if lv > int(stage.ilvl_cap):
-            continue
-        if not _entry_matches_weight_keys(entry, allowed_keys):
-            continue
-        parsed = _parse_special_mod_lines(entry.get("lines") or (), is_weapon, is_armour)
-        if parsed is None:
-            continue
-        rendered_lines, loc, glob = parsed
-        line = "\n".join(rendered_lines)
-        sc = _score_with_ctx(loc, glob, eff_w, sctx)
-        if sc <= 0.0:
-            continue
-        prev = best_by_text.get(line)
-        if prev is None or sc > prev[0]:
-            best_by_text[line] = (sc, line)
+    pool_entries: list[tuple[Mapping[str, Any], bool]] = [
+        (entry, False) for entry in corrupted_implicits if isinstance(entry, Mapping)
+    ]
+    if tier == "chase":
+        upgraded_implicits = special.get("upgraded_corrupted_implicits")
+        if isinstance(upgraded_implicits, Sequence):
+            pool_entries.extend((entry, True) for entry in upgraded_implicits if isinstance(entry, Mapping))
 
-    candidates = sorted(best_by_text.values(), key=lambda x: (x[0], x[1]), reverse=True)
+    best_by_text: dict[str, tuple[float, str, bool]] = {}
+    if allowed_keys:
+        for entry, is_upgraded in pool_entries:
+            if entry.get("spawnable") is False:
+                continue
+            lv = int(entry.get("level", 1) or 1)
+            if lv > int(stage.ilvl_cap):
+                continue
+            if not _entry_matches_weight_keys(entry, allowed_keys):
+                continue
+            parsed = _parse_special_mod_lines(entry.get("lines") or (), is_weapon, is_armour)
+            if parsed is None:
+                continue
+            rendered_lines, loc, glob = parsed
+            line = "\n".join(rendered_lines)
+            sc = _score_with_ctx(loc, glob, eff_w, sctx)
+            if sc <= 0.0:
+                continue
+            prev = best_by_text.get(line)
+            if prev is None or sc > prev[0] or (sc == prev[0] and prev[2] and not is_upgraded):
+                best_by_text[line] = (sc, line, is_upgraded)
+
+    candidates = sorted(best_by_text.values(), key=lambda x: (x[0], not x[2], x[1]), reverse=True)
     base_cost: float | None = None
+
+    def _get_base_cost() -> float:
+        nonlocal base_cost
+        if base_cost is None:
+            if item.rarity == "Unique":
+                base_cost, _ = econ.estimate_unique_item_cost_div(item, tier)
+            else:
+                base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
+        return base_cost
+
+    # In Chase, also build a clean (+1 extra rune socket, is_corrupted=True) candidate for socketable slots.
+    extra_sock_cand: im.LiteralItem | None = None
+    if tier == "chase" and str(slot or "").strip().lower() in _SOCKETABLE_CORRUPT_SLOTS:
+        ov = int(item.computed_global.get("augment_socket_override", 0.0) or 0.0)
+        caps = val.get_augment_socket_caps(
+            ic,
+            slot,
+            explicit_socket_override=ov if ov > 0 else None,
+        )
+        if (
+            caps is not None
+            and caps[1] > caps[0]
+            and not rp.validate_corruption_policy(tier, ic, True, is_sanctified, ())
+        ):
+            added_s = 0.0
+            if eff_cap is not None:
+                _tot_s, added_s = econ.estimate_corrupted_item_cost_div(_get_base_cost(), ic, ("+1 additional socket",))
+            if eff_cap is None or added_s <= eff_cap + 1e-6:
+                trial_augs_base = list(item.augments)
+                cand_aug_lists: list[tuple[list[str], float]] = []
+                if len(trial_augs_base) < int(caps[1]):
+                    lim_idx = _augment_limit_ids_by_name()
+                    used_lids = _used_limit_ids_excluding({slot: trial_augs_base}, "", -1, lim_idx)
+                    scored_augs: list[tuple[float, float, str]] = []
+                    for aug_e in _all_legal_augments_for_item_ro(slot, item, stage, used_limit_ids=used_lids):
+                        aug_cost = _augment_unit_cost_div(aug_e["name"], tier)
+                        if eff_cap is not None and added_s + aug_cost > eff_cap + 1e-6:
+                            continue
+                        aug_sc = _score_with_ctx(
+                            aug_e.get("local_stats") or {},
+                            aug_e.get("global_stats") or {},
+                            eff_w,
+                            sctx,
+                        )
+                        if aug_sc <= 0.0:
+                            continue
+                        scored_augs.append((aug_sc, -aug_cost, aug_e["key"]))
+                    scored_augs.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+                    for _a_sc, neg_a_cost, a_key in scored_augs[:8]:
+                        cand_augs = [*trial_augs_base, a_key]
+                        if not val.validate_limited_augments(
+                            [
+                                val.ItemAugmentSpec(
+                                    slot=slot,
+                                    augments=tuple(cand_augs),
+                                    item_class=ic,
+                                    max_sockets=int(caps[1]),
+                                    allow_socket_override=ov > 0,
+                                )
+                            ]
+                        ):
+                            cand_aug_lists.append((cand_augs, -neg_a_cost))
+                cand_aug_lists.append((trial_augs_base, 0.0))
+                for aug_list, _aug_cost in cand_aug_lists:
+                    trial_sock = _clone_item(item)
+                    trial_sock.augments = list(aug_list)
+                    trial_sock.is_corrupted = True
+                    trial_sock.corrupted = True
+                    trial_sock.corrupted_implicit_lines = ()
+                    trial_sock.computed_global["corrupted_extra_socket"] = 1.0
+                    if "corrupted_extra_socket" not in str(trial_sock.notes or ""):
+                        trial_sock.notes = (f"{trial_sock.notes} [corrupted_extra_socket]").strip()
+                    try:
+                        fin_sock = cat.finalize_unified_item(trial_sock, base_def=base_def)
+                    except (ValueError, KeyError, RuntimeError, TypeError):
+                        continue
+                    fin_sock.is_corrupted = True
+                    fin_sock.corrupted = True
+                    fin_sock.corrupted_implicit_lines = ()
+                    fin_sock.computed_global["corrupted_extra_socket"] = 1.0
+                    if "corrupted_extra_socket" not in str(fin_sock.notes or ""):
+                        fin_sock.notes = (f"{fin_sock.notes} [corrupted_extra_socket]").strip()
+                    if not val.validate_limited_augments(
+                        [
+                            val.ItemAugmentSpec(
+                                slot=slot,
+                                augments=tuple(fin_sock.augments),
+                                item_class=ic,
+                                max_sockets=int(caps[1]),
+                                allow_socket_override=ov > 0,
+                            )
+                        ]
+                    ):
+                        extra_sock_cand = fin_sock
+                        break
+
+    implicit_limit = int(top_k) - 1 if (extra_sock_cand is not None and int(top_k) >= 2) else int(top_k)
     accepted: list[im.LiteralItem] = []
-    for _sc, line in candidates:
+    for _sc, line, is_upgraded in candidates:
+        if len(accepted) >= implicit_limit:
+            break
         if rp.validate_corruption_policy(tier, ic, True, is_sanctified, (line,)):
             continue
         trial = _clone_item(item)
         trial.is_corrupted = True
         trial.corrupted = True
         trial.corrupted_implicit_lines = (line,)
+        if is_upgraded and "upgraded_corrupted_implicit" not in str(trial.notes or ""):
+            trial.notes = (f"{trial.notes} [upgraded_corrupted_implicit]").strip()
         try:
             finalized = cat.finalize_unified_item(trial, base_def=base_def)
         except (ValueError, KeyError, RuntimeError, TypeError):
@@ -3458,19 +3869,21 @@ def synthesize_corrupted_implicit_upgrade(
         finalized.is_corrupted = True
         finalized.corrupted = True
         finalized.corrupted_implicit_lines = (line,)
+        if is_upgraded and "upgraded_corrupted_implicit" not in str(finalized.notes or ""):
+            finalized.notes = (f"{finalized.notes} [upgraded_corrupted_implicit]").strip()
         if eff_cap is not None:
             # Gate on incremental corruption cost consistent with the uniques path.
-            if base_cost is None:
-                if finalized.rarity == "Unique":
-                    base_cost, _ = econ.estimate_unique_item_cost_div(item, tier)
-                else:
-                    base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
-            _total_cost, added_cost = econ.estimate_corrupted_item_cost_div(base_cost, ic, (line,))
+            bc = _get_base_cost()
+            total_cost, added_cost = econ.estimate_corrupted_item_cost_div(bc, ic, (line,))
+            if is_upgraded:
+                total_cost = max(total_cost * 1.5, bc + 5.0)
+                added_cost = total_cost - bc
             if added_cost > eff_cap + 1e-6:
                 continue
         accepted.append(finalized)
-        if len(accepted) >= int(top_k):
-            break
+
+    if extra_sock_cand is not None and len(accepted) < int(top_k):
+        accepted.append(extra_sock_cand)
 
     return accepted
 
@@ -3494,8 +3907,18 @@ def synthesize_combined_special_upgrades(
     remaining_budget_div: float | None = None,
     top_k: int = 4,
 ) -> list[im.LiteralItem]:
-    """Return top ``top_k`` budget-legal Desecrated, Essence, combined, and Corrupted crafts for a Rare item."""
-    if item.rarity != "Rare" or top_k <= 0:
+    """Return top ``top_k`` budget-legal Desecrated, Essence, combined, and Corrupted crafts for a Rare item.
+
+    Always applies Desecrated and Essence upgrades strictly BEFORE Corrupted outcomes so
+    premature corruption never locks out Desecration or Essence crafts.
+    """
+    if (
+        item.rarity != "Rare"
+        or top_k <= 0
+        or getattr(item, "is_corrupted", False)
+        or getattr(item, "corrupted", False)
+        or getattr(item, "corrupted_implicit_lines", ())
+    ):
         return []
     base_def = _lookup_base_def(item.base_name)
     if base_def is None:
@@ -3540,13 +3963,22 @@ def synthesize_combined_special_upgrades(
             return (False, 0.0)
         cost_div, _ = econ.estimate_rare_item_cost_div(cand, tier)
         if eff_cap is not None:
-            if getattr(cand, "is_corrupted", False) and getattr(cand, "corrupted_implicit_lines", ()):
+            if getattr(cand, "is_corrupted", False) and (
+                getattr(cand, "corrupted_implicit_lines", ())
+                or cand.computed_global.get("corrupted_extra_socket", 0.0) > 0.0
+            ):
                 base_cost, _ = econ.estimate_rare_item_cost_div(item, tier)
-                _tot_c, added_c = econ.estimate_corrupted_item_cost_div(
+                c_lines = tuple(getattr(cand, "corrupted_implicit_lines", ()) or ())
+                if not c_lines:
+                    c_lines = ("+1 additional socket",)
+                tot_c, added_c = econ.estimate_corrupted_item_cost_div(
                     base_cost,
                     base_def.item_class,
-                    tuple(getattr(cand, "corrupted_implicit_lines", ()) or ()),
+                    c_lines,
                 )
+                if "upgraded_corrupted_implicit" in str(getattr(cand, "notes", "") or ""):
+                    tot_c = max(tot_c * 1.5, base_cost + 5.0)
+                    added_c = tot_c - base_cost
                 if added_c > eff_cap + 1e-6:
                     return (False, cost_div)
             elif cost_div > eff_cap + 1e-6:
@@ -3630,7 +4062,7 @@ def synthesize_combined_special_upgrades(
             stat_weights,
             constraint_shadows=constraint_shadows,
             remaining_budget_div=remaining_budget_div,
-            top_k=2,
+            top_k=3,
         ):
             _add(c_it)
 

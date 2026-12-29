@@ -1454,6 +1454,40 @@ _PM_RE_308 = re.compile(r"Grants (\d+(?:\.\d+)?)% of Life Recovery to Minions", 
 _PM_RE_309 = re.compile(r"Recover (\d+(?:\.\d+)?) (Life|Mana) when Used", re.IGNORECASE)
 _PM_RE_310 = re.compile(r"Also grants (\d+(?:\.\d+)?) Guard", re.IGNORECASE)
 
+# --- Wave 21: Original Sin, dropped augments (augments_1.0.json), & desecrated dual res ---
+_PM_RE_311 = re.compile(r"100%\s+of\s+Elemental\s+Damage\s+Converted\s+to\s+Chaos\s+Damage", re.IGNORECASE)
+_PM_RE_312 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+Attack\s+Damage\s+against\s+Rare\s+or\s+Unique\s+Enemies", re.IGNORECASE
+)
+_PM_RE_313 = re.compile(
+    r"Attacks\s+with\s+this\s+Weapon\s+Penetrate\s+(\d+(?:\.\d+)?)%?\s+Elemental\s+Resistances?", re.IGNORECASE
+)
+_PM_RE_314 = re.compile(
+    r"Hits\s+with\s+this\s+Weapon\s+Penetrate\s+(\d+(?:\.\d+)?)%?\s+(Fire|Cold|Lightning)\s+Resistances?",
+    re.IGNORECASE,
+)
+_PM_RE_315 = re.compile(r"\+?(\d+(?:\.\d+)?)\s+to\s+Level\s+of\s+all\s+Strike\s+Skill\s+Gems", re.IGNORECASE)
+_PM_RE_316 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+Skill\s+Speed\s+for\s+each\s+Corrupted\s+Item\s+Equipped", re.IGNORECASE
+)
+_PM_RE_317 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+Spirit\s+for\s+each\s+Corrupted\s+Item\s+Equipped", re.IGNORECASE
+)
+_PM_RE_318 = re.compile(
+    r"\+?(\d+(?:\.\d+)?)%?\s+to\s+Chaos\s+Resistance\s+for\s+each\s+Corrupted\s+Item\s+Equipped", re.IGNORECASE
+)
+_PM_RE_319 = re.compile(
+    r"Gain\s+(\d+(?:\.\d+)?)%?\s+of\s+Damage\s+as\s+Extra\s+Damage\s+of\s+a\s+random\s+Element\s+per\s+Rune\s+Socketed\s+in\s+Equipped\s+Items",
+    re.IGNORECASE,
+)
+_PM_RE_320 = re.compile(
+    r"\+?(\d+(?:\.\d+)?)\s+to\s+Spirit\s+per\s+Idol\s+socketed\s+in\s+your\s+Equipment", re.IGNORECASE
+)
+_PM_RE_321 = re.compile(r"Enemies\s+you\s+Curse\s+take\s+(\d+(?:\.\d+)?)%?\s+increased\s+Damage", re.IGNORECASE)
+_PM_RE_322 = re.compile(
+    r"\+?(\d+(?:\.\d+)?)%?\s+to\s+(Fire|Cold|Lightning)\s+and\s+Chaos\s+Resistances?", re.IGNORECASE
+)
+
 # Strictly verified zero-combat, zero-downside utility / cosmetic lines.
 _SAFE_NON_COMBAT_RE: tuple[re.Pattern[str], ...] = (
     re.compile(r"^\d+(?:\.\d+)?%\s+(?:increased|reduced)\s+Light Radius$", re.IGNORECASE),
@@ -2813,6 +2847,48 @@ def _parse_mod_line_ops(
         return tuple(ops)
     if m := _PM_RE_310.fullmatch(s):
         ops.append((True, 0, "charm_guard_on_use", float(m.group(1))))
+        return tuple(ops)
+
+    # --- Wave 21: Original Sin, dropped augments, & desecrated dual resistances ---
+    if _PM_RE_311.fullmatch(s):
+        ops.append((True, 1, "ele_to_chaos_100", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_312.fullmatch(s):
+        ops.append((True, 0, "inc_attack_dmg_vs_rare_unique", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_313.fullmatch(s):
+        ops.append((True, 0, "ele_pen_all", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_314.fullmatch(s):
+        ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
+        ops.append((True, 0, f"{ek}_pen", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_315.fullmatch(s):
+        ops.append((True, 0, "strike_gem_lv", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_316.fullmatch(s):
+        ops.append((True, 0, "inc_skill_speed_per_corrupted", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_317.fullmatch(s):
+        ops.append((True, 0, "inc_spirit_per_corrupted", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_318.fullmatch(s):
+        ops.append((True, 0, "chaos_res_per_corrupted", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_319.fullmatch(s):
+        ops.append((True, 0, "extra_random_ele_per_rune", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_320.fullmatch(s):
+        ops.append((True, 0, "spirit_per_idol", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_321.fullmatch(s):
+        ops.append((True, 0, "cursed_enemies_inc_dmg_taken", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_322.fullmatch(s):
+        v = float(m.group(1))
+        ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
+        ops.append((True, 0, f"{ek}_res", v))
+        ops.append((True, 0, "chaos_res", v))
         return tuple(ops)
 
     # Exact standalone metadata lines

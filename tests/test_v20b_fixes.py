@@ -27,7 +27,7 @@ def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
     ubr = opt.UnifiedBuildResults.load_json(res_path)
     st = copy.deepcopy(ubr.stage("chase").state)
     # Keep pure melee/attack skills (ensure no spell skills) so spell_gem_lv is strictly 0.0.
-    st.skills = tuple(eq for eq in st.skills if eq.enabled and cat.load_skill_spec(eq.name).is_attack)
+    st.skills = tuple(eq for eq in st.skills if eq.enabled and not cat.load_skill_spec(eq.name).is_spell)
     res = sim.evaluate_build_state(st)
 
     sw, _sh = opt._compute_gear_stat_weights_and_shadows(st, res, st.stage)
@@ -48,6 +48,7 @@ def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
     pure_attr_sum = float(sw_d.get("str", 0.0)) + float(sw_d.get("dex", 0.0)) + float(sw_d.get("int", 0.0))
     assert sw_d["all_attrs"] == pytest.approx(pure_attr_sum)
     assert sw_d["all_attributes"] == pytest.approx(pure_attr_sum)
+    assert sw_d["all_attrs"] == pytest.approx(sw["all_attrs"])
     assert sw_d["all_attrs"] < sh_d["all_attrs"]
 
     # Synthesizing a Chase Solar Amulet in DPS focus mode rolls +Melee Skills and/or Crit Multi (not 3 attr suffixes).
@@ -55,8 +56,8 @@ def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
         "Amulet1",
         cat.get_base_def("Solar Amulet"),
         st.stage,
-        sw_d,
-        constraint_shadows=sh_d,
+        sw,
+        constraint_shadows=_sh,
         focus_mode="dps",
     )
     texts = [a.text for a in amu.affixes]

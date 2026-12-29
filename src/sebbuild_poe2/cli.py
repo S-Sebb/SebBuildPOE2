@@ -175,11 +175,20 @@ def main(argv: list[str] | None = None) -> int:
                     export_dir=exp_summary.output_dir,
                     stage_docs=exp_summary.stage_docs,
                 )
+                if not args.skip_pob_ehp:
+                    results.save_json(res_path)
                 if report.passed and not args.no_upload:
                     export_unified_build(
                         results,
                         output_dir=out_dir,
                         upload=True,
+                        verify_pob_ehp=False,
+                    )
+                elif not args.skip_pob_ehp and results.pob_ehp_verification:
+                    export_unified_build(
+                        results,
+                        output_dir=out_dir,
+                        upload=False,
                         verify_pob_ehp=False,
                     )
             print(json.dumps(report.summary, indent=2))

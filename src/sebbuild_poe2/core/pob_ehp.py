@@ -1913,3 +1913,516 @@ def assert_pob_ehp(
     if failures:
         raise ValueError("PoB2 TotalEHP floor check failed under default Average luck Pinnacle: " + "; ".join(failures))
     return ehp
+
+
+_LUA_COMBAT_PROBE_RUNNER = r"""
+local xmlPath = arg[1]
+local cfgPath = arg[2]
+local outPath = arg[3]
+
+if not xmlPath or not cfgPath or not outPath then
+    io.stderr:write("Usage: luajit combat_probe.lua <xml_path> <cfg_json> <out_json>\n")
+    os.exit(1)
+end
+
+dofile("HeadlessWrapper.lua")
+
+local origConPrintf = ConPrintf
+function ConPrintf(fmt, ...)
+    if type(fmt) == "string" and fmt:match("^minionTypes:") then
+        return
+    end
+    return origConPrintf(fmt, ...)
+end
+
+local dkjson = require("dkjson")
+
+local function readFile(path)
+    local f, err = io.open(path, "rb")
+    if not f then
+        error("Failed to open " .. tostring(path) .. ": " .. tostring(err))
+    end
+    local data = f:read("*a")
+    f:close()
+    return data
+end
+
+local function writeJson(path, obj)
+    local f, err = io.open(path, "wb")
+    if not f then
+        error("Failed to write " .. tostring(path) .. ": " .. tostring(err))
+    end
+    f:write(dkjson.encode(obj))
+    f:close()
+end
+
+local function failProbe(msg)
+    writeJson(outPath, { ok = false, error = tostring(msg) })
+    os.exit(2)
+end
+
+local function numOrZero(v)
+    if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
+        return v
+    end
+    return 0
+end
+
+local xmlText = readFile(xmlPath)
+local cfg = dkjson.decode(readFile(cfgPath))
+if type(cfg) ~= "table" then
+    failProbe("Invalid probe configuration JSON")
+end
+
+loadBuildFromXML(xmlText, "PobCombatProbe")
+if __mainObject__.promptMsg then
+    failProbe("PoB2 failed to load XML: " .. tostring(__mainObject__.promptMsg))
+end
+if not build or not build.calcsTab then
+    failProbe("PoB2 build failed to initialize calcsTab")
+end
+
+-- Optionally switch stage before applying read-only diagnostic combat toggles.
+local stageIndex = tonumber(cfg.stageIndex)
+if stageIndex and build.treeTab and build.treeTab.specList and build.treeTab.specList[stageIndex] then
+    build.treeTab:SetActiveSpec(stageIndex, true)
+    local itemSetId = build.itemsTab.itemSetOrderList and build.itemsTab.itemSetOrderList[stageIndex]
+    local skillSetId = build.skillsTab.skillSetOrderList and build.skillsTab.skillSetOrderList[stageIndex]
+    if itemSetId then build.itemsTab:SetActiveItemSet(itemSetId, true) end
+    if skillSetId then build.skillsTab:SetActiveSkillSet(skillSetId, true) end
+    local specTitle = build.treeTab.specList[stageIndex].title
+    local lv = specTitle and tonumber(specTitle:match("Lv%s*(%d+)"))
+    if lv then
+        build.characterLevel = lv
+        build.characterLevelAutoMode = false
+        if build.controls and build.controls.characterLevel then
+            build.controls.characterLevel:SetText(tostring(lv))
+        end
+    end
+end
+
+-- Apply ONLY verified build-generated PoB2 v0.26.0 ConfigOptions.lua inputs.
+local input = build.configTab.input
+local applied = {}
+local rage = tonumber(cfg.rage) or 0
+if rage > 0 then
+    input.multiplierRage = rage
+    applied.multiplierRage = rage
+end
+local frenzy = tonumber(cfg.frenzy) or 0
+if frenzy > 0 then
+    input.useFrenzyCharges = true
+    input.overrideFrenzyCharges = frenzy
+    applied.useFrenzyCharges = true
+    applied.overrideFrenzyCharges = frenzy
+end
+local power = tonumber(cfg.power) or 0
+if power > 0 then
+    input.usePowerCharges = true
+    input.overridePowerCharges = power
+    applied.usePowerCharges = true
+    applied.overridePowerCharges = power
+end
+if cfg.surrounded == true then
+    input.conditionSurrounded = true
+    applied.conditionSurrounded = true
+end
+local shockEffect = tonumber(cfg.shockEffect) or 0
+if shockEffect > 0 then
+    input.conditionEnemyShocked = true
+    input.conditionShockEffect = shockEffect
+    applied.conditionEnemyShocked = true
+    applied.conditionShockEffect = shockEffect
+end
+local witherStacks = tonumber(cfg.witherStacks) or 0
+if witherStacks > 0 then
+    input.multiplierWitheredStackCount = witherStacks
+    applied.multiplierWitheredStackCount = witherStacks
+end
+
+build.configTab:UpdateControls()
+build.configTab:BuildModList()
+build.buildFlag = true
+runCallback("OnFrame")
+
+local env = build.calcsTab.mainEnv
+local out = build.calcsTab.mainOutput
+if not env or not out then
+    failProbe("PoB2 mainEnv/mainOutput missing after OnFrame")
+end
+
+local requestedSet = {}
+local hasFilter = false
+if type(cfg.activeSkillNames) == "table" then
+    for _, nm in ipairs(cfg.activeSkillNames) do
+        if type(nm) == "string" and nm:match("%S") then
+            requestedSet[nm:lower()] = true
+            hasFilter = true
+        end
+    end
+end
+
+local function skillDisplayName(sk)
+    local ae = sk and sk.activeEffect
+    local ge = ae and ae.grantedEffect
+    if ge and type(ge.name) == "string" and ge.name ~= "" then
+        return ge.name
+    end
+    local sg = sk and sk.socketGroup
+    if sg and type(sg.label) == "string" and sg.label ~= "" then
+        return sg.label
+    end
+    return "Unknown"
+end
+
+local function hasEmptyBaseFlags(sk)
+    local ae = sk and sk.activeEffect
+    local ge = ae and ae.grantedEffect
+    if not ge or type(ge.statSets) ~= "table" then
+        return false
+    end
+    local idx = (ae.statSet and ae.statSet.index) or 1
+    local ss = ge.statSets[idx] or ge.statSets[1]
+    if not ss or type(ss.baseFlags) ~= "table" then
+        return true
+    end
+    return next(ss.baseFlags) == nil
+end
+
+local function inspectSupports(sk)
+    local appliedSupports = {}
+    local appliedMap = {}
+    if sk and type(sk.effectList) == "table" then
+        for i = 2, #sk.effectList do
+            local eff = sk.effectList[i]
+            local ge = eff and eff.grantedEffect
+            local nm = ge and ge.name
+            if nm then
+                appliedSupports[#appliedSupports + 1] = nm
+                appliedMap[nm] = true
+            end
+        end
+    end
+    local droppedSupports = {}
+    local sg = sk and sk.socketGroup
+    if sg and type(sg.gemList) == "table" then
+        for _, gem in ipairs(sg.gemList) do
+            local gd = gem and gem.gemData
+            local ge = (gem and gem.grantedEffect) or (gd and gd.grantedEffect)
+            if gem and gem.enabled ~= false and ge and ge.support then
+                local nm = ge.name or gem.nameSpec
+                if nm and not appliedMap[nm] then
+                    droppedSupports[#droppedSupports + 1] = nm
+                end
+            end
+        end
+    end
+    return appliedSupports, droppedSupports
+end
+
+local function findSkillSlotIndices(targetSk)
+    local targetSg = targetSk and targetSk.socketGroup
+    if not targetSg or not build.skillsTab or type(build.skillsTab.socketGroupList) ~= "table" then
+        return nil, nil
+    end
+    local sgIdx = nil
+    for i, sg in ipairs(build.skillsTab.socketGroupList) do
+        if sg == targetSg then
+            sgIdx = i
+            break
+        end
+    end
+    if not sgIdx then
+        return nil, nil
+    end
+    local targetName = skillDisplayName(targetSk)
+    local targetId = targetSk.activeEffect and targetSk.activeEffect.grantedEffect and targetSk.activeEffect.grantedEffect.id
+    local dsIdx = 1
+    if type(targetSg.displaySkillList) == "table" then
+        for j, dsk in ipairs(targetSg.displaySkillList) do
+            local dId = dsk.activeEffect and dsk.activeEffect.grantedEffect and dsk.activeEffect.grantedEffect.id
+            if (targetId and dId == targetId) or skillDisplayName(dsk) == targetName then
+                dsIdx = j
+                break
+            end
+        end
+    end
+    return sgIdx, dsIdx
+end
+
+local mainSocketGroupRef = nil
+
+local function measureSkillRecord(sk, isMain)
+    local name = skillDisplayName(sk)
+    local sg = sk and sk.socketGroup
+    local sgLabel = (sg and sg.label) or ""
+    local outSk = out
+    local skForInspect = sk
+    if not isMain then
+        local sgIdx, dsIdx = findSkillSlotIndices(sk)
+        if sgIdx then
+            local prevMainSg = build.mainSocketGroup
+            local prevMainAs = sg.mainActiveSkill
+            local prevAsCalcs = sg.mainActiveSkillCalcs
+            build.mainSocketGroup = sgIdx
+            sg.mainActiveSkill = dsIdx
+            sg.mainActiveSkillCalcs = dsIdx
+            build.buildFlag = true
+            runCallback("OnFrame")
+            if build.calcsTab and build.calcsTab.mainOutput then
+                outSk = build.calcsTab.mainOutput
+            end
+            if build.calcsTab and build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill then
+                skForInspect = build.calcsTab.mainEnv.player.mainSkill
+            end
+            build.mainSocketGroup = prevMainSg
+            sg.mainActiveSkill = prevMainAs
+            sg.mainActiveSkillCalcs = prevAsCalcs
+        elseif build.calcsTab and build.calcsTab.calcs and type(build.calcsTab.calcs.buildActiveSkill) == "function" then
+            local res = build.calcsTab.calcs.buildActiveSkill(env, "MAIN", sk)
+            if res and res.Env and res.Env.player and res.Env.player.output then
+                outSk = res.Env.player.output
+            end
+        end
+    end
+    local emptyFlags = hasEmptyBaseFlags(skForInspect)
+    local appliedSups, droppedSups = inspectSupports(skForInspect)
+    local combDps = numOrZero(outSk.CombinedDPS)
+    local totalDps = numOrZero(outSk.TotalDPS)
+    local avgDmg = numOrZero(outSk.AverageDamage)
+    local speed = numOrZero(outSk.Speed)
+    local dps = combDps > 0 and combDps or totalDps
+    if dps <= 0 and avgDmg > 0 and speed > 0 then
+        dps = avgDmg * speed
+    end
+    return {
+        name = name,
+        socketGroupLabel = sgLabel,
+        isMain = isMain == true,
+        isSubSkill = (not isMain) and (mainSocketGroupRef ~= nil and sk.socketGroup == mainSocketGroupRef) or false,
+        dps = dps,
+        combinedDPS = combDps,
+        totalDPS = totalDps,
+        averageDamage = avgDmg,
+        speed = speed,
+        emptyBaseFlags = emptyFlags,
+        appliedSupports = appliedSups,
+        droppedSupports = droppedSups,
+    }
+end
+
+local mainSk = env.player and env.player.mainSkill
+mainSocketGroupRef = mainSk and mainSk.socketGroup or nil
+local mainRec = mainSk and measureSkillRecord(mainSk, true) or nil
+
+local skills = {}
+local subSkills = {}
+local emptyBaseFlagsSkills = {}
+local droppedBySkill = {}
+local seenEmpty = {}
+
+local activeList = (env.player and env.player.activeSkillList) or {}
+local targets = {}
+for _, sk in ipairs(activeList) do
+    local isMain = (sk == mainSk)
+    local name = skillDisplayName(sk)
+    local sg = sk and sk.socketGroup
+    local sgLabel = (sg and sg.label) or ""
+    local sameGroup = (mainSocketGroupRef ~= nil and sg == mainSocketGroupRef) or false
+    local matchesFilter = requestedSet[name:lower()] or requestedSet[sgLabel:lower()]
+    if isMain or sameGroup or matchesFilter or (not hasFilter) then
+        targets[#targets + 1] = { sk = sk, isMain = isMain, isSub = (not isMain) and (sameGroup or matchesFilter) }
+    end
+end
+
+for _, item in ipairs(targets) do
+    local rec = item.isMain and mainRec or measureSkillRecord(item.sk, false)
+    if rec then
+        skills[#skills + 1] = rec
+        if item.isSub then
+            subSkills[#subSkills + 1] = rec
+        end
+        if rec.emptyBaseFlags and not seenEmpty[rec.name] then
+            seenEmpty[rec.name] = true
+            emptyBaseFlagsSkills[#emptyBaseFlagsSkills + 1] = rec.name
+        end
+        if #rec.droppedSupports > 0 then
+            droppedBySkill[rec.name] = rec.droppedSupports
+        end
+    end
+end
+
+writeJson(outPath, {
+    ok = true,
+    configApplied = applied,
+    weaponSet = tonumber(env.weaponSet) or 1,
+    totalEHP = numOrZero(out.TotalEHP),
+    mainSkill = mainRec,
+    skills = skills,
+    subSkills = subSkills,
+    emptyBaseFlagsSkills = emptyBaseFlagsSkills,
+    droppedSupportsBySkill = droppedBySkill,
+})
+"""
+
+
+def probe_pob2_combat_dps(
+    xml_text_or_path: str | Path,
+    *,
+    active_skill_names: Sequence[str] = (),
+    rage: int = 0,
+    frenzy: int = 0,
+    power: int = 0,
+    surrounded: bool = False,
+    shock_effect: int = 0,
+    wither_stacks: int = 0,
+    stage_index: int | None = None,
+) -> dict[str, Any]:
+    """Read-only diagnostic probe running headless PoB2 v0.26.0 with build-generated combat toggles.
+
+    Unlike ``measure_pob_ehp*`` / ``assert_pob_ehp`` (which strictly require bare XML with zero
+    combat toggles), this diagnostic helper applies ONLY the explicitly requested verified
+    ``ConfigOptions.lua`` inputs inside an isolated LuaJIT run (never modifying the XML):
+
+    * ``rage`` -> ``multiplierRage``
+    * ``frenzy`` -> ``useFrenzyCharges=true``, ``overrideFrenzyCharges``
+    * ``power`` -> ``usePowerCharges=true``, ``overridePowerCharges``
+    * ``surrounded`` -> ``conditionSurrounded=true``
+    * ``shock_effect`` -> ``conditionEnemyShocked=true``, ``conditionShockEffect``
+    * ``wither_stacks`` -> ``multiplierWitheredStackCount``
+
+    Returns main-skill DPS, matched/sub-skills (such as ``Shade Dash`` / ``Grasp of Darkness``),
+    any skills whose PoB2 v0.26.0 ``statSet.baseFlags`` table is empty, and any support gems
+    dropped by PoB2 on those skills.
+    """
+    if isinstance(xml_text_or_path, Path):
+        xml_text = xml_text_or_path.read_text(encoding="utf-8")
+    elif isinstance(xml_text_or_path, str):
+        stripped = xml_text_or_path.strip()
+        if not stripped:
+            raise ValueError("xml_text_or_path must be a non-empty XML string or file path")
+        if "<" not in stripped and "\n" not in stripped:
+            xml_path_in = Path(stripped).expanduser()
+            if not xml_path_in.is_file():
+                raise FileNotFoundError(f"PoB2 XML file not found: {xml_path_in}")
+            xml_text = xml_path_in.read_text(encoding="utf-8")
+        else:
+            xml_text = xml_text_or_path
+    else:
+        raise TypeError(f"xml_text_or_path must be str or Path, got {type(xml_text_or_path).__name__}")
+
+    for param_name, raw_val in (
+        ("rage", rage),
+        ("frenzy", frenzy),
+        ("power", power),
+        ("shock_effect", shock_effect),
+        ("wither_stacks", wither_stacks),
+    ):
+        if isinstance(raw_val, bool) or not isinstance(raw_val, int) or raw_val < 0:
+            raise ValueError(f"{param_name} must be a non-negative integer, got {raw_val!r}")
+    if stage_index is not None and (
+        isinstance(stage_index, bool) or not isinstance(stage_index, int) or stage_index < 1
+    ):
+        raise ValueError(f"stage_index must be a positive integer or None, got {stage_index!r}")
+
+    pob_src, luajit_path = _resolve_pob2_runtime()
+    scratch_root = _resolve_scratch_root()
+    env = _build_lua_env(pob_src)
+
+    cfg_payload = {
+        "activeSkillNames": [str(n) for n in active_skill_names if str(n).strip()],
+        "rage": int(rage),
+        "frenzy": int(frenzy),
+        "power": int(power),
+        "surrounded": bool(surrounded),
+        "shockEffect": int(shock_effect),
+        "witherStacks": int(wither_stacks),
+        "stageIndex": int(stage_index) if stage_index is not None else None,
+    }
+
+    with tempfile.TemporaryDirectory(prefix="pob-combat-probe-", dir=str(scratch_root)) as run_dir_str:
+        run_dir = Path(run_dir_str)
+        xml_path = run_dir / "build.xml"
+        cfg_path = run_dir / "cfg.json"
+        runner_path = run_dir / "combat_probe.lua"
+        out_path = run_dir / "result.json"
+
+        xml_path.write_text(xml_text, encoding="utf-8")
+        cfg_path.write_text(json.dumps(cfg_payload), encoding="utf-8")
+        runner_path.write_text(_LUA_COMBAT_PROBE_RUNNER, encoding="utf-8")
+
+        try:
+            proc = subprocess.run(
+                [str(luajit_path), str(runner_path), str(xml_path), str(cfg_path), str(out_path)],
+                cwd=str(pob_src),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=_SUBPROCESS_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise Pob2DependencyError(
+                f"Headless PoB2 combat probe timed out after {_SUBPROCESS_TIMEOUT_SECONDS}s"
+            ) from exc
+        except OSError as exc:
+            raise Pob2DependencyError(f"Failed to launch luajit ({luajit_path}): {exc}") from exc
+
+        payload: dict[str, Any] | None = None
+        if out_path.is_file():
+            try:
+                decoded = json.loads(out_path.read_text(encoding="utf-8"))
+                if isinstance(decoded, dict):
+                    payload = decoded
+            except json.JSONDecodeError:
+                payload = None
+
+        if proc.returncode != 0 or payload is None or payload.get("ok") is not True:
+            err_msg = (payload or {}).get("error") if isinstance(payload, dict) else None
+            if err_msg:
+                raise ValueError(f"PoB2 combat probe failed: {err_msg}")
+            stderr_tail = (proc.stderr or "")[-2000:].strip()
+            stdout_tail = (proc.stdout or "")[-2000:].strip()
+            raise Pob2DependencyError(
+                f"Headless PoB2 combat probe failed (rc={proc.returncode}).\n"
+                f"STDERR: {stderr_tail}\nSTDOUT: {stdout_tail}"
+            )
+
+        def _norm_skill(rec: Any) -> dict[str, Any]:
+            if not isinstance(rec, dict):
+                return {}
+            return {
+                "name": str(rec.get("name") or ""),
+                "socket_group_label": str(rec.get("socketGroupLabel") or ""),
+                "is_main": bool(rec.get("isMain", False)),
+                "is_sub_skill": bool(rec.get("isSubSkill", False)),
+                "dps": float(rec.get("dps") or 0.0),
+                "combined_dps": float(rec.get("combinedDPS") or 0.0),
+                "total_dps": float(rec.get("totalDPS") or 0.0),
+                "average_damage": float(rec.get("averageDamage") or 0.0),
+                "speed": float(rec.get("speed") or 0.0),
+                "empty_base_flags": bool(rec.get("emptyBaseFlags", False)),
+                "applied_supports": list(rec.get("appliedSupports") or []),
+                "dropped_supports": list(rec.get("droppedSupports") or []),
+            }
+
+        skills_norm = [_norm_skill(r) for r in (payload.get("skills") or []) if isinstance(r, dict)]
+        sub_norm = [_norm_skill(r) for r in (payload.get("subSkills") or []) if isinstance(r, dict)]
+        main_norm = _norm_skill(payload.get("mainSkill")) if isinstance(payload.get("mainSkill"), dict) else None
+        raw_dropped = payload.get("droppedSupportsBySkill") or {}
+        dropped_norm = (
+            {str(k): [str(s) for s in (v or [])] for k, v in raw_dropped.items()}
+            if isinstance(raw_dropped, dict)
+            else {}
+        )
+        return {
+            "ok": True,
+            "config_applied": dict(payload.get("configApplied") or {}),
+            "weapon_set": int(payload.get("weaponSet") or 1),
+            "total_ehp": float(payload.get("totalEHP") or 0.0),
+            "main_skill": main_norm,
+            "skills": skills_norm,
+            "sub_skills": sub_norm,
+            "empty_base_flags_skills": [str(n) for n in (payload.get("emptyBaseFlagsSkills") or [])],
+            "dropped_supports_by_skill": dropped_norm,
+        }

@@ -142,7 +142,7 @@ def test_mmkp_phase_c3_coupled_reallocation_and_kalandra_ring_pair(monkeypatch: 
     gl_hi.name = "Synthetic Turbo Gloves"
     gl_hi.computed_global = {
         **gl_inc.computed_global,
-        "attack_speed": float(gl_inc.computed_global.get("attack_speed", 0.0)) + 25.0,
+        "inc_attack": float(gl_inc.computed_global.get("inc_attack", 0.0)) + 40.0,
     }
 
     bo_cheap = copy.copy(bo_inc)

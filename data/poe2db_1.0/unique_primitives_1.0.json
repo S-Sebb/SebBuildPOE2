@@ -178,8 +178,8 @@
         {
           "type": "weapon_local_override",
           "params": {
-            "kind": "weapon_local_override",
-            "value": 50,
+            "kind": "cold_pen_vs_frozen",
+            "value": 50.0,
             "params": {
               "action": "pen_res_vs_frozen"
             }
@@ -202,7 +202,7 @@
       "downside_lines": [],
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Agnar'] (slot=Weapon1, base=Vampiric Longsword)"
+      "source_evidence": "data/poe2db_1.0/Agnar.txt & uniques_1.0.json['Agnar'] (slot=Weapon1, base=Vampiric Longsword)"
     },
     "Alkem Eira": {
       "slot": "Offhand1",
@@ -233,6 +233,34 @@
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Alkem Eira'] (slot=Offhand1, base=Blazon Crest Shield)"
+    },
+    "Alpha's Howl": {
+      "slot": "Helm1",
+      "primitives": [
+        {
+          "type": "skill_cost_and_spirit",
+          "params": {
+            "kind": "granted_skill",
+            "params": {
+              "skill_name": "Werewolf Pack",
+              "level": 14
+            }
+          },
+          "downside": false
+        },
+        {
+          "type": "presence_or_enemy_debuff",
+          "params": {
+            "kind": "presence_radius_mult",
+            "value": 2.0
+          },
+          "downside": false
+        }
+      ],
+      "downside_lines": [],
+      "generic_lines_ok": true,
+      "roll_sensitivity": "medium",
+      "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Alpha's Howl\"] (slot=Helm1, base=Plumed Cap)"
     },
     "Apep's Supremacy": {
       "slot": "Offhand1",
@@ -1261,11 +1289,8 @@
         {
           "type": "self_damage_or_downside",
           "params": {
-            "kind": "self_damage_or_cost",
-            "params": {
-              "mode": "life_loss_pct_per_s",
-              "value": 5.0
-            }
+            "kind": "life_drain_per_s_pct",
+            "value": 5.0
           },
           "downside": true
         },
@@ -1283,9 +1308,9 @@
       "downside_lines": [
         "Lose 5% of maximum Life per second"
       ],
-      "generic_lines_ok": false,
+      "generic_lines_ok": true,
       "roll_sensitivity": "medium",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bursting Decay']"
+      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Bursting Decay'] (slot=Ring1, base=Unset Ring)"
     },
     "Bushwhack": {
       "slot": "Boots1",
@@ -1497,9 +1522,9 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": false,
+      "generic_lines_ok": true,
       "roll_sensitivity": "normal",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json[\"Chernobog's Pillar\"] (slot=Offhand1, base=Blacksteel Tower Shield)"
+      "source_evidence": "data/poe2db_1.0/Chernobogs_Pillar.txt & uniques_1.0.json[\"Chernobog's Pillar\"]"
     },
     "Chober Chaber": {
       "slot": "Weapon1",
@@ -3088,6 +3113,37 @@
       "roll_sensitivity": "high_roll_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Grand Spectrum']"
     },
+    "Greentusk": {
+      "slot": "Weapon1",
+      "primitives": [
+        {
+          "type": "skill_cost_and_spirit",
+          "params": {
+            "kind": "granted_skill",
+            "params": {
+              "skill_name": "Parry"
+            }
+          },
+          "downside": false
+        },
+        {
+          "type": "conditional_state_override",
+          "params": {
+            "condition": "offhand_engage",
+            "uptime_boss": 0.5,
+            "uptime_clear": 0.5,
+            "effects": {
+              "greentusk_parry_engage": 1.0
+            }
+          },
+          "downside": false
+        }
+      ],
+      "downside_lines": [],
+      "generic_lines_ok": true,
+      "roll_sensitivity": "medium",
+      "source_evidence": "data/poe2db_1.0/Greentusk.txt & uniques_1.0.json['Greentusk'] (slot=Weapon1, Offhand3 WS3)"
+    },
     "Greymake": {
       "slot": "Helm1",
       "primitives": [
@@ -3885,6 +3941,46 @@
       "generic_lines_ok": true,
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Lycosidae'] (slot=Offhand1, base=Rampart Tower Shield)"
+    },
+    "Makoto": {
+      "slot": "Weapon1",
+      "primitives": [
+        {
+          "type": "skill_cost_and_spirit",
+          "params": {
+            "kind": "granted_skill",
+            "params": {
+              "skill_name": "Perfect Draw",
+              "level": 15
+            }
+          },
+          "downside": false
+        },
+        {
+          "type": "damage_conversion_global",
+          "params": {
+            "src_type": "Physical",
+            "dst_type": "Chaos",
+            "pct": 73.0,
+            "scope": "sword"
+          },
+          "downside": false
+        },
+        {
+          "type": "self_damage_or_downside",
+          "params": {
+            "kind": "entropic_wasting_chaos_dot",
+            "value": 100.0
+          },
+          "downside": true
+        }
+      ],
+      "downside_lines": [
+        "Take 100 Chaos Damage per second per Entropic Wasting while not on Low Life"
+      ],
+      "generic_lines_ok": true,
+      "roll_sensitivity": "medium",
+      "source_evidence": "data/poe2db_1.0/Makoto.txt & uniques_1.0.json['Makoto'] (slot=Weapon1, base=Cursed Blade)"
     },
     "Marohi Erqi": {
       "slot": "Weapon1",
@@ -5141,9 +5237,9 @@
         {
           "type": "ailment_interaction",
           "params": {
-            "kind": "ailment_rule",
+            "kind": "bleed_faster_pct",
             "ailment": "bleed",
-            "value": 100,
+            "value": 100.0,
             "params": {
               "action": "deal_damage_faster"
             }
@@ -5153,15 +5249,19 @@
         {
           "type": "conditional_state_override",
           "params": {
-            "condition": "conditional",
-            "effects": {}
+            "condition": "while_leeching",
+            "uptime_boss": 0.5,
+            "uptime_clear": 0.8,
+            "effects": {
+              "inc_as_while_leeching": 25.0
+            }
           },
           "downside": false
         },
         {
           "type": "leech_and_recoup",
           "params": {
-            "kind": "leech_and_recoup",
+            "kind": "overleech",
             "value": true,
             "params": {
               "action": "overleech"
@@ -5171,9 +5271,9 @@
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": false,
-      "roll_sensitivity": "normal",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Sable Edge'] (slot=Weapon1, base=Covetous Blade)"
+      "generic_lines_ok": true,
+      "roll_sensitivity": "high_roll_dependent",
+      "source_evidence": "data/poe2db_1.0/Sable_Edge.txt & uniques_1.0.json['Sable Edge'] (slot=Weapon1, base=Covetous Blade)"
     },
     "Sacred Flame": {
       "slot": "Weapon1",
@@ -5726,6 +5826,35 @@
       "roll_sensitivity": "normal",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Silks of Veneration'] (slot=BodyArmour1, base=Arcane Raiment)"
     },
+    "Sine Aequo": {
+      "slot": "Gloves1",
+      "primitives": [
+        {
+          "type": "ailment_interaction",
+          "params": {
+            "kind": "immobilise_threshold_pct",
+            "value": 50.0
+          },
+          "downside": false
+        },
+        {
+          "type": "conditional_state_override",
+          "params": {
+            "condition": "vs_immobilised",
+            "uptime_boss": 0.25,
+            "uptime_clear": 0.6,
+            "effects": {
+              "inc_dmg_vs_immobilised": 40.0
+            }
+          },
+          "downside": false
+        }
+      ],
+      "downside_lines": [],
+      "generic_lines_ok": true,
+      "roll_sensitivity": "high_roll_dependent",
+      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Sine Aequo'] (slot=Gloves1, base=Grand Manchettes)"
+    },
     "Sire of Shards": {
       "slot": "Weapon1",
       "primitives": [
@@ -6184,7 +6313,7 @@
         {
           "type": "defence_mechanic_override",
           "params": {
-            "kind": "block_lucky",
+            "kind": "lucky_block",
             "value": true
           },
           "downside": false
@@ -6192,17 +6321,17 @@
         {
           "type": "defence_mechanic_override",
           "params": {
-            "kind": "damage_from_blocked_hits_pct",
+            "kind": "block_dmg_taken_pct",
             "value": 10.0
           },
-          "downside": false
+          "downside": true
         }
       ],
       "downside_lines": [
         "You take (0—20)% of damage from Blocked Hits"
       ],
-      "generic_lines_ok": false,
-      "roll_sensitivity": "high",
+      "generic_lines_ok": true,
+      "roll_sensitivity": "high_roll_dependent",
       "source_evidence": "data/poe2db_1.0/uniques_1.0.json['Svalinn'] (slot=Offhand1, base=Crucible Tower Shield)"
     },
     "Tabula Rasa": {
@@ -6714,18 +6843,30 @@
       "slot": "Charm1",
       "primitives": [
         {
+          "type": "flask_or_charm_mechanic",
+          "params": {
+            "kind": "onslaught_charm",
+            "value": 1.0
+          },
+          "downside": false
+        },
+        {
           "type": "conditional_state_override",
           "params": {
             "condition": "on_charm_use",
-            "effects": {}
+            "uptime_boss": 0.35,
+            "uptime_clear": 0.6,
+            "effects": {
+              "onslaught_charm": 1.0
+            }
           },
           "downside": false
         }
       ],
       "downside_lines": [],
-      "generic_lines_ok": false,
+      "generic_lines_ok": true,
       "roll_sensitivity": "low",
-      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Fall of the Axe']"
+      "source_evidence": "data/poe2db_1.0/uniques_1.0.json['The Fall of the Axe'] (slot=Charm1, base=Silver Charm)"
     },
     "The Flame of Hope": {
       "slot": "Weapon1",

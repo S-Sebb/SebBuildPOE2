@@ -761,9 +761,9 @@ def test_ehp_term_monotonicity_continuity_and_delta() -> None:
     assert objs[1.0001] - objs[0.9999] < 1e-3
     assert objs[1.2501] - objs[1.2499] < 1e-3
 
-    # Moving from 70% to 105% of target_pob_ehp gives gentle ~+0.0792 objective gain.
+    # Moving from 70% to 105% of target_pob_ehp gives gentle ~+0.0559 objective gain (Wave 21 calibrated).
     delta = objs[1.05] - objs[0.70]
-    assert delta == pytest.approx(0.0792, abs=0.002)
+    assert delta == pytest.approx(0.0559, abs=0.002)
 
     # High-EHP diminishing-returns guard above 1.25 * target_pob_ehp.
     assert objs[2.0] - objs[1.25] < 0.015

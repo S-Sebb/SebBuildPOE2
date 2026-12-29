@@ -120,6 +120,11 @@ def _assert_build_results_healthy(results: UnifiedBuildResults, *, expect_late: 
                     explicit_lines=it.all_explicit_lines(),
                     affix_tiers=[a.affix_tier for a in it.affixes],
                     affix_mod_count=len(it.affixes),
+                    special_affix_indices=[
+                        i
+                        for i, a in enumerate(it.affixes)
+                        if getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False)
+                    ],
                 )
                 assert errs == [], f"{sr.stage_name} {sl} roll_policy failed: {errs}"
 

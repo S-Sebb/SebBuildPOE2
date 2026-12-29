@@ -178,6 +178,93 @@ _FLAGSHIP_COMBO_UNIQUES: frozenset[str] = frozenset(
     }
 )
 
+_ELEMENTAL_ONLY_RES_TOKENS: frozenset[str] = frozenset({"ele", "elemental", "all_ele", "fire", "cold", "lightning"})
+
+#: Bespoke global flags preserved across ``_append_corrupted_variants`` re-finalization.
+_BESPOKE_PRESERVED_GLOBAL_KEYS: frozenset[str] = frozenset(
+    {
+        "ele_to_chaos_100",
+        "onslaught_charm",
+        "presence_radius_mult",
+        "added_phys_pct_max_life",
+        "lucky_block",
+        "block_dmg_taken_pct",
+        "fire_extra_per_block_pct",
+        "cold_pen_vs_frozen",
+        "bleed_faster_pct",
+        "inc_as_while_leeching",
+        "phys_to_chaos_pct",
+        "immobilise_threshold_pct",
+        "inc_dmg_vs_immobilised",
+        "greentusk_parry_engage",
+    }
+)
+
+
+def _bespoke_extra_globals(
+    unique_name: str,
+    roll_pos: float,
+    char_lv: int = 1,
+) -> tuple[dict[str, float], list[str]]:
+    """Return ``(extra_global, extra_parsed_lines)`` for verified PoE2 1.0 unique mechanics."""
+    del char_lv  # reserved for future level-scaling uniques
+    if unique_name == "Original Sin":
+        return {"ele_to_chaos_100": 1.0}, []
+    if unique_name == "The Fall of the Axe":
+        return {"onslaught_charm": 1.0}, []
+    if unique_name == "Alpha's Howl":
+        return {"presence_radius_mult": 2.0}, []
+    if unique_name == "Bursting Decay":
+        return {"added_phys_pct_max_life": 3.0}, []
+    if unique_name == "Svalinn":
+        _txt, vals = resolve_roll_ranges("You take (0—20)% of damage from Blocked Hits", roll_pos)
+        bdt = float(vals[0]) if vals else 10.0
+        return {"lucky_block": 1.0, "block_dmg_taken_pct": bdt}, []
+    if unique_name == "Chernobog's Pillar":
+        return {"fire_extra_per_block_pct": 1.0}, []
+    if unique_name == "Agnar":
+        return {"cold_pen_vs_frozen": 50.0}, []
+    if unique_name == "Sable Edge":
+        return {"bleed_faster_pct": 100.0, "inc_as_while_leeching": 25.0}, []
+    if unique_name == "Makoto":
+        return {"phys_to_chaos_pct": 73.0}, []
+    if unique_name == "Sine Aequo":
+        _txt, vals = resolve_roll_ranges("(30—50)% increased Damage against Immobilised Enemies", roll_pos)
+        dmg_vs_immob = float(vals[0]) if vals else 40.0
+        return {"immobilise_threshold_pct": 50.0, "inc_dmg_vs_immobilised": dmg_vs_immob}, []
+    if unique_name == "Greentusk":
+        return {"greentusk_parry_engage": 1.0}, []
+    return {}, []
+
+
+def _prepare_unique_lines(
+    unique_name: str,
+    entry: Mapping[str, Any],
+    roll_pos: float,
+    char_lv: int,
+) -> tuple[list[str], list[str], dict[str, float]]:
+    """Build ``(parsed_lines, extra_lines, extra_global)`` for generic/primitive unique synthesis."""
+    parsed_lines = [
+        resolve_roll_ranges(str(ln), roll_pos)[0]
+        for ln in entry.get("explicit_lines", ())
+        if not _is_cosmetic_line(str(ln))
+    ]
+    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    extra_global, extra_parsed = _bespoke_extra_globals(unique_name, roll_pos, char_lv=char_lv)
+    if unique_name == "Agnar":
+        _txt, vals = resolve_roll_ranges(
+            "Hits with this Weapon have (2—4) to (5—7) Added Cold Damage per Player Level",
+            roll_pos,
+        )
+        if len(vals) >= 2:
+            c_min = round(vals[0] * max(1, int(char_lv)))
+            c_max = round(vals[1] * max(1, int(char_lv)))
+            parsed_lines.append(f"Adds {c_min} to {c_max} Cold Damage")
+    if extra_parsed:
+        parsed_lines.extend(extra_parsed)
+    return parsed_lines, extra_lines, extra_global
+
+
 _TIER_ORDER: Mapping[str, int] = {
     "act1": 1,
     "act2": 2,
@@ -615,11 +702,11 @@ def is_unique_modeled_and_safe(unique_name: str) -> bool:
     if entry is None:
         return False
     cls = str(entry.get("classification", "")).strip()
+    if up.is_unique_primitive_modeled(unique_name):
+        return True
     if cls == "fail_closed_unmodeled":
         return False
     if unique_name in MODELED_BESPOKE_UNIQUES or unique_name in _JEWEL_ENGINE_UNIQUES:
-        return True
-    if up.is_unique_primitive_modeled(unique_name):
         return True
     if cls not in ("generic_ready", "needs_generic_parser"):
         return False
@@ -824,14 +911,15 @@ _PRIMITIVE_TYPE_WEIGHT_HINTS: Mapping[str, tuple[str, ...]] = {
 }
 
 
-def _extract_primitive_meta(name: str) -> tuple[bool, tuple[str, ...], frozenset[str]]:
-    """Extract ``(has_primitives, primitive_types, primitive_tags)`` safely from ``unique_primitives``."""
+def _extract_primitive_meta(name: str) -> tuple[bool, tuple[str, ...], frozenset[str], bool]:
+    """Extract ``(has_primitives, primitive_types, primitive_tags, has_ele_only_ignore_enemy_res)``."""
     prims = up.get_unique_primitives(name)
     if not prims:
-        return False, (), frozenset()
+        return False, (), frozenset(), False
     types: list[str] = []
     seen_types: set[str] = set()
     tags: set[str] = set()
+    has_ele_only_ign = False
     for entry in prims:
         if isinstance(entry, Mapping):
             ptype = str(entry.get("type", "")).strip().lower()
@@ -842,6 +930,10 @@ def _extract_primitive_meta(name: str) -> tuple[bool, tuple[str, ...], frozenset
                     types.append(ptype)
             params = entry.get("params")
             if isinstance(params, Mapping):
+                if ptype == "res_override_or_cap" and params.get("ignore_enemy_res") is True:
+                    el = str(params.get("element", "")).strip().lower()
+                    if el in _ELEMENTAL_ONLY_RES_TOKENS:
+                        has_ele_only_ign = True
                 for pk, pv in params.items():
                     spk = str(pk).strip().lower()
                     if spk:
@@ -863,7 +955,7 @@ def _extract_primitive_meta(name: str) -> tuple[bool, tuple[str, ...], frozenset
                 if ptype not in seen_types:
                     seen_types.add(ptype)
                     types.append(ptype)
-    return bool(prims), tuple(types), frozenset(tags)
+    return bool(prims), tuple(types), frozenset(tags), has_ele_only_ign
 
 
 def _score_primitive_relevance(
@@ -871,9 +963,18 @@ def _score_primitive_relevance(
     primitive_types: tuple[str, ...],
     primitive_tags: frozenset[str],
     weights: Mapping[str, float],
+    *,
+    ele_to_chaos_active: bool = False,
+    has_ele_only_ignore_enemy_res: bool = False,
 ) -> float:
-    """Compute a strictly positive relevance score for uniques with modeled primitives."""
+    """Compute a strictly positive relevance score for uniques with modeled primitives.
+
+    When ``ele_to_chaos_active`` is True, elemental-only ``ignore_enemy_res`` primitives
+    (e.g. ``The Coming Calamity``) are dead and score ``0.0``.
+    """
     if not has_primitives:
+        return 0.0
+    if ele_to_chaos_active and has_ele_only_ignore_enemy_res:
         return 0.0
     score = 0.0
     for ptype in primitive_types:
@@ -1627,6 +1728,12 @@ def _synthesize_mageblood(
         is_quicksilver_alt: bool = False,
         alt_tag: str | None = None,
     ) -> tuple[im.LiteralItem, float, dict[str, Any]] | None:
+        if rp.validate_named_unique(
+            "Mageblood",
+            {"duplicate_effect": float(dup_eff), "charm_slots": float(rp.MAGEBLOOD_CHARM_SLOTS_CAP)},
+            "chase",
+        ):
+            return None
         n_dups = 4 - len(set(leg_tuple))
         price_div = max(live_price, 450.0 if n_dups >= 2 else 250.0)
         if not _budget_ok(price_div, remaining_budget_div):
@@ -1658,6 +1765,17 @@ def _synthesize_mageblood(
         float(constraint_shadows.get("move_speed", 0.0) or 0.0) > 0.0
         or float(constraint_shadows.get("inc_ms", 0.0) or 0.0) > 0.0
     )
+    iir_active = (
+        float(weights.get("item_rarity", 0.0) or 0.0) > 0.0
+        or float(constraint_shadows.get("item_rarity", 0.0) or 0.0) > 0.0
+        or float(stage.min_item_rarity or 0.0) > 0.0
+    )
+
+    def _tuple_score(combo: tuple[str, ...]) -> float:
+        distinct = set(combo)
+        n_dups = 4 - len(distinct)
+        mult = 1.0 + n_dups * (dup_eff / 100.0)
+        return sum(leg_scores.get(leg, 0.0) * mult for leg in distinct)
 
     def _best_with_required(req_leg: str, fallback: tuple[str, ...]) -> tuple[str, ...]:
         req_legs = list(top_legs)
@@ -1671,37 +1789,69 @@ def _synthesize_mageblood(
         for combo in itertools.combinations_with_replacement(req_legs, 4):
             if req_leg not in combo:
                 continue
-            distinct = set(combo)
-            n_dups = 4 - len(distinct)
-            mult = 1.0 + n_dups * (dup_eff / 100.0)
-            sc = sum(leg_scores[leg] * mult for leg in distinct)
+            sc = _tuple_score(combo)
             if sc > best_r_sc:
                 best_r_sc = sc
                 best_r = combo
         return best_r
 
-    def _best_quicksilver_tuple() -> tuple[str, ...]:
-        return _best_with_required("Quicksilver", ("Quicksilver", "Quicksilver", "Bismuth", "Jade"))
-
-    def _best_bismuth_tuple() -> tuple[str, ...]:
-        return _best_with_required("Bismuth", ("Bismuth", "Bismuth", "Diamond", "Silver"))
-
-    out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
     if max_variants <= 1 and ms_shadow_pos and "Quicksilver" not in best_tuple:
-        qs_only = _emit_variant(_best_quicksilver_tuple(), is_quicksilver_alt=True)
+        qs_only = _emit_variant(
+            _best_with_required("Quicksilver", ("Diamond", "Diamond", "Quicksilver", "Bismuth")),
+            is_quicksilver_alt=True,
+        )
         return [qs_only] if qs_only is not None else []
 
-    primary = _emit_variant(best_tuple)
-    if primary is not None:
-        out.append(primary)
-    if "Quicksilver" not in best_tuple and (max_variants >= 2 or ms_shadow_pos):
-        qs_alt = _emit_variant(_best_quicksilver_tuple(), is_quicksilver_alt=True)
-        if qs_alt is not None:
-            out.append(qs_alt)
-    if "Bismuth" not in best_tuple and max_variants >= 3 and len(out) < max(1, int(max_variants)):
-        bis_alt = _emit_variant(_best_bismuth_tuple(), alt_tag="bismuth")
-        if bis_alt is not None:
-            out.append(bis_alt)
+    if max_variants <= 2:
+        out_sm: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+        primary = _emit_variant(best_tuple)
+        if primary is not None:
+            out_sm.append(primary)
+        if "Quicksilver" not in best_tuple and (max_variants >= 2 or ms_shadow_pos):
+            qs_alt = _emit_variant(
+                _best_with_required("Quicksilver", ("Diamond", "Diamond", "Quicksilver", "Bismuth")),
+                is_quicksilver_alt=True,
+            )
+            if qs_alt is not None:
+                out_sm.append(qs_alt)
+        return out_sm
+
+    # Pareto-diverse candidate pool covering:
+    # 1. linear-weight winner, 2. crit+speed+res, 3. crit+dmg+res,
+    # 4. pure offensive (best of Silver+Sulphur vs Diamond+Silver),
+    # 5. IIR-enabling when IIR shadow/weight/stage requirement is active,
+    # 6. Quicksilver alt.
+    pure_off_a: tuple[str, ...] = ("Diamond", "Diamond", "Silver", "Sulphur")
+    pure_off_b: tuple[str, ...] = ("Diamond", "Diamond", "Diamond", "Silver")
+    pure_off_primary, pure_off_alt = (
+        (pure_off_a, pure_off_b) if _tuple_score(pure_off_a) >= _tuple_score(pure_off_b) else (pure_off_b, pure_off_a)
+    )
+    candidates: list[tuple[tuple[str, ...], str | None, bool]] = [
+        (best_tuple, None, False),
+        (pure_off_primary, "pure_off", False),
+        (("Diamond", "Diamond", "Quicksilver", "Bismuth"), "quicksilver", True),
+        (("Diamond", "Diamond", "Silver", "Bismuth"), "crit_speed_res", False),
+        (("Diamond", "Diamond", "Sulphur", "Bismuth"), "crit_dmg_res", False),
+    ]
+    if iir_active:
+        candidates.append((("Diamond", "Diamond", "Gold", "Bismuth"), "iir_res", False))
+    # Additional distinct fallbacks so max_variants=6 stays full even when IIR is inactive or tuples overlap.
+    candidates.append((pure_off_alt, "pure_off_alt", False))
+    candidates.append((_best_with_required("Bismuth", ("Bismuth", "Bismuth", "Diamond", "Silver")), "bismuth", False))
+
+    limit = max(1, int(max_variants))
+    out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+    seen_multisets: set[tuple[str, ...]] = set()
+    for leg_tuple, alt_tag, is_qs in candidates:
+        if len(out) >= limit:
+            break
+        canon = tuple(sorted(leg_tuple))
+        if canon in seen_multisets:
+            continue
+        emitted = _emit_variant(leg_tuple, is_quicksilver_alt=is_qs, alt_tag=alt_tag)
+        if emitted is not None:
+            seen_multisets.add(canon)
+            out.append(emitted)
     return out
 
 
@@ -1959,12 +2109,7 @@ def _synthesize_static_unique_cached(
     if errs:
         return ()
 
-    parsed_lines = [
-        resolve_roll_ranges(str(ln), roll_cap)[0]
-        for ln in entry.get("explicit_lines", ())
-        if not _is_cosmetic_line(str(ln))
-    ]
-    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    parsed_lines, extra_lines, extra_global = _prepare_unique_lines(unique_name, entry, roll_cap, char_lv)
     imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
     variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage_tier}"
     is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
@@ -1975,6 +2120,7 @@ def _synthesize_static_unique_cached(
         ilvl=min(82, ilvl_cap),
         parsed_lines=parsed_lines,
         extra_lines=extra_lines,
+        extra_global=extra_global or None,
         price_div=price_div,
         variant_id=variant_id,
         quality=20 if is_weapon_or_armour else 0,
@@ -2015,12 +2161,7 @@ def _build_generic_variant(
     if errs:
         return []
 
-    parsed_lines = [
-        resolve_roll_ranges(str(ln), roll_cap)[0]
-        for ln in entry.get("explicit_lines", ())
-        if not _is_cosmetic_line(str(ln))
-    ]
-    extra_lines = [str(ln) for ln in entry.get("explicit_lines", ()) if _is_cosmetic_line(str(ln))]
+    parsed_lines, extra_lines, extra_global = _prepare_unique_lines(unique_name, entry, roll_cap, stage.char_lv)
     imp_lines = tuple(resolve_roll_ranges(str(ln), roll_cap)[0] for ln in entry.get("implicit_lines", ()))
     variant_id = f"{unique_name.lower().replace(' ', '_').replace(chr(39), '')}_{stage.tier}"
     is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
@@ -2031,6 +2172,7 @@ def _build_generic_variant(
         ilvl=min(82, stage.ilvl_cap),
         parsed_lines=parsed_lines,
         extra_lines=extra_lines,
+        extra_global=extra_global or None,
         price_div=price_div,
         variant_id=variant_id,
         quality=20 if is_weapon_or_armour else 0,
@@ -2087,7 +2229,11 @@ def _append_corrupted_variants(
     base_item, base_price, base_meta = base_triple
     bdef = _get_or_make_base_def(entry)
     req_lv = int(entry.get("req_lv", 1) or 1)
-    saved_unique_meta = {k: float(v) for k, v in base_item.computed_global.items() if k.startswith("_unique_")}
+    saved_unique_meta = {
+        k: float(v)
+        for k, v in base_item.computed_global.items()
+        if k.startswith("_unique_") or k in _BESPOKE_PRESERVED_GLOBAL_KEYS
+    }
 
     seen_lines: set[str] = set()
     candidates: list[tuple[float, str]] = []
@@ -2120,10 +2266,19 @@ def _append_corrupted_variants(
         c_item.corrupted = True
         c_item.is_corrupted = True
         c_item.corrupted_implicit_lines = (c_line,)
+        safe_lines: list[str] = []
+        deferred_lines: list[str] = []
+        for u_ln in c_item.unique_lines:
+            if _parsed_line_ok(u_ln, is_weapon, is_armour):
+                safe_lines.append(u_ln)
+            else:
+                deferred_lines.append(u_ln)
+        c_item.unique_lines = safe_lines
         try:
             cat.finalize_unified_item(c_item, base_def=bdef, req_lv_override=req_lv)
         except (ValueError, KeyError, RuntimeError, TypeError):
             continue
+        c_item.unique_lines.extend(deferred_lines)
         for uk, uv in saved_unique_meta.items():
             c_item.computed_global[uk] = uv
         c_item.computed_global["_unique_price_div"] = float(corrupt_price)
@@ -2230,10 +2385,18 @@ def synthesize_unique_variants(
             return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
         return out
 
+    def _finalize_variants(
+        vs: list[tuple[im.LiteralItem, float, dict]],
+    ) -> list[tuple[im.LiteralItem, float, dict]]:
+        if unique_name == "Original Sin":
+            for it, _p, _m in vs:
+                it.computed_global["ele_to_chaos_100"] = 1.0
+        return vs
+
     if up.is_unique_primitive_modeled(unique_name):
         # Never cache primitive-modeled uniques in _synthesize_static_unique_cached.
         out = _build_generic_variant(unique_name, entry, slot, stage, remaining_budget_div)
-        return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
+        return _finalize_variants(_append_corrupted_variants(out, entry, stage, weights, remaining_budget_div))
 
     cached = _synthesize_static_unique_cached(
         unique_name,
@@ -2251,8 +2414,8 @@ def synthesize_unique_variants(
         if _budget_ok(price_div, remaining_budget_div):
             out.append((_clone_item(item), price_div, dict(meta)))
     if unique_name in _FLAGSHIP_COMBO_UNIQUES:
-        return out
-    return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
+        return _finalize_variants(out)
+    return _finalize_variants(_append_corrupted_variants(out, entry, stage, weights, remaining_budget_div))
 
 
 @functools.lru_cache(maxsize=1)
@@ -2281,13 +2444,15 @@ def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
         stats: dict[str, float] = dict(loc)
         for k, v in glob.items():
             stats[k] = stats.get(k, 0.0) + v
+        if name == "Original Sin":
+            stats["ele_to_chaos_100"] = 1.0
         price_div = _resolve_base_unique_price(
             name,
             entry,
             live_prices=live_prices,
             legacy_market=market,
         )
-        has_prims, prim_types, prim_tags = _extract_primitive_meta(name)
+        has_prims, prim_types, prim_tags, has_ele_only_ign = _extract_primitive_meta(name)
         index[name] = {
             "slot": str(entry.get("slot", "")),
             "item_class": item_class,
@@ -2299,6 +2464,7 @@ def _precomputed_unique_index() -> dict[str, dict[str, Any]]:
             "has_primitives": has_prims,
             "primitive_types": prim_types,
             "primitive_tags": prim_tags,
+            "has_ele_only_ignore_enemy_res": has_ele_only_ign,
         }
     return index
 
@@ -2309,6 +2475,7 @@ def _slot_matches(
     target_slot: str,
     allowed_weapon_classes: set[str],
     mainhand_class: str | None = None,
+    unique_name: str = "",
 ) -> bool:
     if target_slot in ("Ring1", "Ring2"):
         return entry_slot == "Ring1"
@@ -2321,6 +2488,10 @@ def _slot_matches(
             return entry_class in allowed_weapon_classes
         return True
     if target_slot in ("Offhand1", "Offhand2", "Offhand3"):
+        if unique_name == "Greentusk":
+            if allowed_weapon_classes and "One Hand Swords" not in allowed_weapon_classes:
+                return False
+            return not (mainhand_class is not None and mainhand_class in _TWO_HAND_WEAPON_CLASSES)
         if mainhand_class is not None:
             if mainhand_class in _TWO_HAND_WEAPON_CLASSES and mainhand_class != "Bows":
                 return False
@@ -2370,13 +2541,20 @@ def prescreen_uniques_for_slot(
     elif eff_budget is not None and slot_cap is not None:
         eff_budget = min(eff_budget, slot_cap)
 
+    ele_to_chaos_active = (
+        float(stat_weights.get("ele_to_chaos_100", 0.0) or 0.0) > 0.0
+        or float(constraint_shadows.get("ele_to_chaos_100", 0.0) or 0.0) > 0.0
+    )
+
     scored_names: list[tuple[float, float, float, float, str]] = []
     prim_names: list[tuple[float, str]] = []
     idx = _precomputed_unique_index()
     for name, info in idx.items():
         if name in BANNED_UNIQUES:
             continue
-        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class):
+        if not _slot_matches(
+            info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class, unique_name=name
+        ):
             continue
         if info["req_lv"] > stage.char_lv:
             continue
@@ -2391,18 +2569,26 @@ def prescreen_uniques_for_slot(
         if name not in _FLAGSHIP_COMBO_UNIQUES and not _budget_ok(info["price_div"], eff_budget):
             continue
         stats = info["stats"]
-        lin_score = _score_stats_dict(stats, weights)
+        has_ele_only_ign = bool(info.get("has_ele_only_ignore_enemy_res"))
+        score_weights = (
+            {k: v for k, v in weights.items() if k != "ignore_enemy_res"}
+            if (ele_to_chaos_active and has_ele_only_ign and "ignore_enemy_res" in weights)
+            else weights
+        )
+        lin_score = _score_stats_dict(stats, score_weights)
         prim_score = _score_primitive_relevance(
             bool(info.get("has_primitives")),
             tuple(info.get("primitive_types") or ()),
             info.get("primitive_tags") or frozenset(),
-            weights,
+            score_weights,
+            ele_to_chaos_active=ele_to_chaos_active,
+            has_ele_only_ignore_enemy_res=has_ele_only_ign,
         )
         total_score = lin_score + prim_score
         rar_score = float(stats.get("item_rarity", 0.0))
         def_score = sum(float(stats.get(k, 0.0)) for k in _DEFENCE_STAT_KEYS if k in stats)
         scored_names.append((total_score, prim_score, rar_score, def_score, name))
-        if info.get("has_primitives"):
+        if info.get("has_primitives") and not (ele_to_chaos_active and has_ele_only_ign):
             prim_names.append((total_score, name))
 
     if not scored_names:
@@ -2517,7 +2703,9 @@ def all_legal_uniques_for_slot(
     for name, info in idx.items():
         if name in BANNED_UNIQUES:
             continue
-        if not _slot_matches(info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class):
+        if not _slot_matches(
+            info["slot"], info["item_class"], slot, allowed_wc, mainhand_class=mainhand_class, unique_name=name
+        ):
             continue
         if info["req_lv"] > stage.char_lv:
             continue

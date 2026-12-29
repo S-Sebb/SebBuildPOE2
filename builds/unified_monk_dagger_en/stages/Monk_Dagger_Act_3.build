@@ -1,10 +1,17 @@
 {
   "name": "Act 3 - Martial Artist (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34628",
-  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Attrition, Herald of Thunder | <orange>{Set II:} Shadow Assault, War Banner, Attrition\n<rgb(170, 205, 235)>{Spirit:} Set I (60/60): Attrition, Herald of Thunder | Set II (60/60): War Banner, Attrition\n<rgb(200, 220, 255)>{Stats & Res:} 38 STR / 62 DEX / 56 INT | F -10% / C -10% / L -10% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms) | Gear suffix attrs: +14 INT\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
+  "link": "https://poe.ninja/poe2/pob/3494b",
+  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, War Banner, Herald of Thunder | <orange>{Set II:} Shadow Assault, War Banner, Attrition\n<rgb(170, 205, 235)>{Spirit:} Set I (60/60): War Banner, Herald of Thunder | Set II (60/60): War Banner, Attrition\n<rgb(200, 220, 255)>{Stats & Res:} 38 STR / 62 DEX / 56 INT | F -10% / C -10% / L -10% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms) | Gear suffix attrs: +14 INT\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
   "ascendancy": "Monk1",
   "passives": [
+    {
+      "id": "criticals42",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
     {
       "id": "area_attacks58",
       "level_interval": [
@@ -53,14 +60,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "attack25",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
     },
     {
       "id": "attack_speed25",
@@ -237,20 +236,6 @@
       ]
     },
     {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "attack45",
       "level_interval": [
         1,
@@ -266,6 +251,13 @@
     },
     {
       "id": "attack24",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals17",
       "level_interval": [
         1,
         100
@@ -323,13 +315,6 @@
       ]
     },
     {
-      "id": "criticals15",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "shadow_impale18",
       "level_interval": [
         1,
@@ -379,6 +364,13 @@
       ]
     },
     {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
@@ -398,8 +390,7 @@
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2
+      ]
     },
     {
       "id": "chaos35",
@@ -483,24 +474,24 @@
         41,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv11)\nSupports: Lightning Attunement, Rage I, Magnified Area II",
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv11)\nSupports: Brutality II, Magnified Area II, Close Combat I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemRage",
-          "level_interval": [
-            1,
+            22,
             100
           ]
         },
         {
           "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "level_interval": [
+            41,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemCloseCombat",
           "level_interval": [
             41,
             100
@@ -514,7 +505,7 @@
         36,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} War Banner (Lv10)"
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv10)"
     },
     {
       "id": "Metadata/Items/Gem/SkillGemAttrition",
@@ -522,7 +513,7 @@
         36,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Attrition (Lv10)"
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Attrition (Lv10)"
     },
     {
       "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
@@ -530,7 +521,7 @@
         31,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Thunder (Lv9)\nSupports: Concentrated Area, Elemental Armament II, Supercritical",
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Thunder (Lv9)\nSupports: Concentrated Area, Elemental Armament II, Elemental Focus",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
@@ -547,7 +538,7 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemSupercritical",
+          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
           "level_interval": [
             41,
             100
@@ -635,7 +626,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Kinetic Ring (iLvl 40)\nAdds 7.5 to 13 Physical Damage to Attacks\n+89 to maximum Life\n+93 to Evasion Rating\n+72 to maximum Mana"
+      "additional_text": "<green>{Base:} Kinetic Ring (iLvl 40)\nAdds 7.5 to 13 Physical Damage to Attacks\n+89 to maximum Life\n+93 to Evasion Rating"
     },
     {
       "inventory_id": "Ring2",

@@ -834,7 +834,7 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
                     f"(no Unique or Time-Lost jewels); got {jewel.family}"
                 )
             ]
-        errors = list(je.validate_standard_rare_jewel_publishability(jewel))
+        errors = list(je.validate_standard_rare_jewel_publishability(jewel, tier="campaign"))
         if len(jewel.mods) > CAMPAIGN_JEWEL_MAX_MODS:
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}): {len(jewel.mods)} desired mods exceeds "
@@ -851,8 +851,23 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
     t = _tier(tier)
     if isinstance(jewel, je.PrismOfBeliefJewel):
         return validate_prism_of_belief(jewel.level_bonus, t)
+    if isinstance(jewel, je.GrandSpectrumJewel):
+        if jewel.variant not in je.GRAND_SPECTRUM_VARIANT_STATS:
+            return [f"Grand Spectrum: unknown variant {jewel.variant!r}"]
+        return []
+    if isinstance(jewel, je.TheAdornedJewel):
+        lo, hi = je.THE_ADORNED_EFFECT_RANGE
+        r_lo, r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
+        return validate_unique_rolls(
+            "The Adorned",
+            [
+                UniqueRoll("effect_pct", jewel.effect_pct, lo, hi),
+                UniqueRoll("rare_effect_pct", jewel.rare_effect_pct, r_lo, r_hi),
+            ],
+            t,
+        )
     if isinstance(jewel, je.StandardRareJewel):
-        errors = list(je.validate_standard_rare_jewel_publishability(jewel))
+        errors = list(je.validate_standard_rare_jewel_publishability(jewel, tier=t))
         if t == "early" and len(jewel.mods) > EARLY_JEWEL_MAX_MODS:
             errors.append(
                 f"StandardRareJewel ({jewel.base_type}): {len(jewel.mods)} desired mods exceeds "

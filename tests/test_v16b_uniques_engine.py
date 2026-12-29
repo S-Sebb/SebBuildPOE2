@@ -78,7 +78,7 @@ def test_all_fail_closed_uniques_strictly_blocked() -> None:
         assert ue.is_unique_modeled_and_safe(name) is False, f"{name} must fail closed"
 
     fc_all = [n for n, e in catalog.items() if e.get("classification") == "fail_closed_unmodeled"]
-    assert len(fc_all) == 207
+    assert len(fc_all) == 201
     for name in fc_all:
         assert ue.is_unique_modeled_and_safe(name) is False, f"{name} is fail_closed_unmodeled"
 

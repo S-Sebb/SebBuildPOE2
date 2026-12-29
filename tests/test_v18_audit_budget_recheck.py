@@ -14,8 +14,8 @@ from sebbuild_poe2.unified import optimizer as opt
 
 def test_default_stages_target_pob_ehp_late_and_chase() -> None:
     by_name = {st.name: st for st in specs.DEFAULT_STAGES}
-    assert by_name["Late"].target_pob_ehp == 20000.0
-    assert by_name["Chase"].target_pob_ehp == 24000.0
+    assert by_name["Late"].target_pob_ehp == 14000.0
+    assert by_name["Chase"].target_pob_ehp == 17500.0
     assert by_name["Late"].min_pob_ehp == 12000.0
     assert by_name["Chase"].min_pob_ehp == 15000.0
     assert specs.MONK_DAGGER_SPEC.stage("late").min_pob_ehp == 12000.0
