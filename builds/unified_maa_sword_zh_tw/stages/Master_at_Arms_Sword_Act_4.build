@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主劍士 第四章（萬兵之主）",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/3486a",
-  "description": "<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}滅世天切\n<rgb(255, 105, 105)>{套裝 I：}旋風斬、戰爭之旗、鮮血之捷｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、鮮血之捷、凋零光環\n<rgb(170, 205, 235)>{精魂：}套裝 I（60/60）：戰爭之旗、鮮血之捷｜套裝 II（60/60）：鮮血之捷、凋零光環\n<rgb(200, 220, 255)>{屬性與抗性：}力 59／敏 94／智 25｜火 -6%／冰 -6%／電 0%（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）｜裝備屬性詞綴需求：力 +8／敏 +8／智 +8\n<rgb(255, 220, 110)>{預估總造價：}0.0 / 0.5 神聖石（稀有裝備 0.0 / 傳奇 0.0 / 特殊詞綴 0.0 / 鑲嵌物 0.0 / 血脈輔助 0.0 / 珠寶 0.0 / 塗油 0.0）［快照：2026-12-28］",
+  "link": "https://poe.ninja/poe2/pob/348f4",
+  "description": "<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}滅世天切\n<rgb(255, 105, 105)>{套裝 I：}旋風斬、戰爭之旗、鮮血之捷｜<rgb(105, 220, 135)>{套裝 II：}滅世天切、鮮血之捷、凋零光環\n<rgb(170, 205, 235)>{精魂：}套裝 I（60/60）：戰爭之旗、鮮血之捷｜套裝 II（60/60）：鮮血之捷、凋零光環\n<rgb(200, 220, 255)>{屬性與抗性：}力 57／敏 114／智 23｜火 -15%／冰 -15%／電 -15%（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）｜裝備屬性詞綴需求：敏 +22\n<rgb(255, 220, 110)>{預估總造價：}0.0 / 0.5 神聖石（稀有裝備 0.0 / 傳奇 0.0 / 特殊詞綴 0.0 / 鑲嵌物 0.0 / 血脈輔助 0.0 / 珠寶 0.0 / 塗油 0.0）［快照：2026-12-28］",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -91,13 +91,6 @@
         100
       ],
       "additional_text": "選擇力量（+5 力量）"
-    },
-    {
-      "id": "armour_and_evasion31",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "strength87",
@@ -275,6 +268,13 @@
       ]
     },
     {
+      "id": "armour_and_evasion3",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "azmerianimals30",
       "level_interval": [
         1,
@@ -290,13 +290,6 @@
     },
     {
       "id": "azmerianimals29",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion34",
       "level_interval": [
         1,
         100
@@ -325,6 +318,13 @@
     },
     {
       "id": "evasion10",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "armour_and_evasion25",
       "level_interval": [
         1,
         100
@@ -461,6 +461,13 @@
       ]
     },
     {
+      "id": "evasion23_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity69",
       "level_interval": [
         1,
@@ -470,13 +477,6 @@
     },
     {
       "id": "projectiles6__",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "armour_and_evasion30_",
       "level_interval": [
         1,
         100
@@ -601,26 +601,26 @@
         52,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}旋風斬（等級 13）\n輔助：氣勢、肢解 I、增幅光環 II",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}旋風斬（等級 13）\n輔助：萌發 II、野性殘暴 II、氣勢",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gem/SupportGemBurgeonTwo",
+          "level_interval": [
+            45,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
             22,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemDismember",
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
-          "level_interval": [
-            41,
+            22,
             100
           ]
         }
@@ -728,7 +728,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}珠光項鍊（物品等級 46）\n+8.5% 全部元素抗性\n+109 最大生命\n護甲值提高 29%\n+46 最大能量護盾"
+      "additional_text": "<green>{基底：}恆星項鍊（物品等級 46）\n+6 全部能力值\n最大能量護盾提高 29%\n+109 最大生命\n閃避值提高 29%"
     },
     {
       "inventory_id": "Ring1",
@@ -748,7 +748,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}恆生之戒（物品等級 52）\n+1% 所有最大抗性\n+109 最大生命\n+8 全部能力值\n+124 閃避值"
+      "additional_text": "<green>{基底：}動力之戒（物品等級 46）\n攻擊附加 7.5 至 13 物理傷害\n+109 最大生命\n+124 閃避值\n+22 敏捷"
     },
     {
       "inventory_id": "Belt1",

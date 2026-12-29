@@ -15,6 +15,7 @@ import inspect
 import itertools
 import json
 import math
+import re
 import unicodedata
 from collections import OrderedDict, defaultdict, deque
 from collections.abc import Iterable, Mapping, Sequence
@@ -916,6 +917,7 @@ def _aggregate_ws_tree_stats(
 
     all_jewels = list(state.jewels.values())
     adorned_mult = je.evaluate_the_adorned_multiplier(all_jewels)
+    adorned_rare_mult = je.evaluate_the_adorned_rare_multiplier(all_jewels)
     gs_raw = je.evaluate_grand_spectrum(all_jewels)
     if gs_raw:
         _normalize_jewel_stats(gs_raw, totals)
@@ -924,7 +926,12 @@ def _aggregate_ws_tree_stats(
         if isinstance(jw, (je.GrandSpectrumJewel, je.TheAdornedJewel)):
             continue
         is_std_rare = isinstance(jw, je.StandardRareJewel)
-        j_mult = adorned_mult if (is_std_rare and je.is_corrupted_magic_jewel(jw)) else 1.0
+        if is_std_rare and je.is_corrupted_magic_jewel(jw):
+            j_mult = adorned_mult
+        elif is_std_rare and je.is_corrupted_rare_jewel(jw):
+            j_mult = adorned_rare_mult
+        else:
+            j_mult = 1.0
         ci_mod = getattr(jw, "corrupt_implicit", None)
         if ci_mod is not None:
             _normalize_jewel_stats({str(ci_mod.key): float(ci_mod.value) * j_mult}, totals)
@@ -2464,6 +2471,7 @@ class _SkillHitTemplate:
     cannot_inflict_ele_ailments: bool = False
     combo_builder_more_per_combo: float = 0.0
     combo_builder_max_stacks: int = 10
+    rising_tempest_more_per_type: float = 0.0
     aftershock_chance: float = 0.0
     ancestral_boost_cd_s: float = 0.0
     ancestral_boost_more_dmg: float = 0.0
@@ -2596,6 +2604,7 @@ def _build_skill_hit_template(
     sup_cannot_inflict_ele_ail = False
     sup_combo_more_per = 0.0
     sup_combo_max_stacks = 10
+    sup_rt_more_per_type = 0.0
     sup_aftershock_ch = 0.0
     sup_anc_cd = 0.0
     sup_anc_more = 0.0
@@ -2669,7 +2678,13 @@ def _build_skill_hit_template(
             sup_more_bleed_mag = (1.0 + sup_more_bleed_mag) * (1.0 + se.more_bleed_magnitude) - 1.0
         if se.consume_frenzy_more_speed > 0.0:
             sup_consume_fc_more_spd = (1.0 + sup_consume_fc_more_spd) * (1.0 + se.consume_frenzy_more_speed) - 1.0
-        if se.dismember_chunk_ad_pct > 0.0 and sp.is_attack:
+        if (
+            se.dismember_chunk_ad_pct > 0.0
+            and sp.is_attack
+            and context != "boss"
+            and (bool(sp.special_flags.get("dismembers")) or _s("dismember_chance") > 0.0)
+        ):
+            # PoB2 `sup_dex.lua:6599,6752`: Flesh Chunks only trigger from targets actually Dismembered.
             global_more *= 1.0 + (se.dismember_chunk_ad_pct / max(100.0, row.ad_pct)) * 0.35
         if se.less_crit_dmg > 0.0:
             pass  # applied multiplicatively to base_cdb below
@@ -2684,7 +2699,8 @@ def _build_skill_hit_template(
             sup_combo_max_stacks = max(sup_combo_max_stacks, int(se.extra_fields.get("max_combo_stacks", 10)))
         if se.aftershock_chance > 0.0 and (sp.is_slam or sp.is_area):
             sup_aftershock_ch += se.aftershock_chance
-        if se.perfect_timing_more_dmg > 0.0:
+        if se.perfect_timing_more_dmg > 0.0 and bool(sp.special_flags.get("has_perfect_timing")):
+            # PoB2 `sup_dex.lua:5819,5855`: requires a Channelling skill with Perfect Timing release mechanics.
             global_more *= 1.0 + se.perfect_timing_more_dmg * 0.65
         if se.ancestral_boost_cd_s > 0.0 and se.ancestral_boost_more_dmg > 0.0 and (sp.is_slam or sp.is_strike):
             if sup_anc_cd <= 0.0 or se.ancestral_boost_cd_s < sup_anc_cd:
@@ -2699,15 +2715,23 @@ def _build_skill_hit_template(
         if ef.get("cannot_inflict_ele_ailments"):
             sup_cannot_inflict_ele_ail = True
         if float(ef.get("more_ele_per_recent_ele_skill_type", 0.0) or 0.0) > 0.0:
-            _rt_m = 1.0 + float(ef["more_ele_per_recent_ele_skill_type"])
-            m_cold *= _rt_m
-            m_fire *= _rt_m
-            m_light *= _rt_m
-        if int(ef.get("steal_rare_mods_count", 0) or 0) > 0 and context != "boss":
-            global_more *= 1.0 + 0.06 * int(ef["steal_rare_mods_count"])
-        if int(ef.get("additional_fissures", 0) or 0) > 0:
+            # PoB2 `sup_int.lua:7860`: scored dynamically per elemental skill type used in the past 8s.
+            sup_rt_more_per_type += float(ef["more_ele_per_recent_ele_skill_type"])
+        if int(ef.get("steal_rare_mods_count", 0) or 0) > 0:
+            # PoB2 `sup_str.lua:958,988`: steals Rare modifiers on kill; no flat unconditional DPS multiplier.
+            pass
+        if int(ef.get("additional_fissures", 0) or 0) > 0 and bool(sp.special_flags.get("creates_fissures")):
             global_more *= 1.0 + (0.25 if context != "boss" else 0.10) * int(ef["additional_fissures"])
-        if ef.get("triggers_fiery_explosion_on_full_break") and context != "boss":
+        if (
+            ef.get("triggers_fiery_explosion_on_full_break")
+            and context != "boss"
+            and sp.is_attack
+            and (
+                _s("armour_break_flat") > 0.0
+                or g("armour_break_on_hit", 0.0) > 0.0
+                or bool(sp.special_flags.get("breaks_armour"))
+            )
+        ):
             _exp_ad = float(ef.get("explosion_ad_lv20_pct", 145.0) or 145.0)
             global_more *= 1.0 + min(0.50, (_exp_ad / max(100.0, row.ad_pct)) * 0.25)
         lm = se.lineage_mechanic
@@ -3252,6 +3276,7 @@ def _build_skill_hit_template(
         cannot_inflict_ele_ailments=sup_cannot_inflict_ele_ail,
         combo_builder_more_per_combo=sup_combo_more_per,
         combo_builder_max_stacks=sup_combo_max_stacks,
+        rising_tempest_more_per_type=sup_rt_more_per_type,
         aftershock_chance=sup_aftershock_ch,
         ancestral_boost_cd_s=sup_anc_cd,
         ancestral_boost_more_dmg=sup_anc_more,
@@ -3306,6 +3331,7 @@ def _evaluate_template_hit(
     uruk_breaks: int = 0,
     poison_stacks: float | None = None,
     combo_stacks: int = 0,
+    recent_ele_skill_types: int = 0,
     ancestral_boost: bool = False,
     enemy_cursed: bool = False,
     enemy_armour_reduction_flat: float = 0.0,
@@ -3504,11 +3530,16 @@ def _evaluate_template_hit(
 
     archon_m = 1.20 if (archon_active and context == "boss") else 1.0
     vamp_phys_m = 1.30 if vampiric_boost else 1.0
+    rt_m = (
+        1.0 + tpl.rising_tempest_more_per_type * min(3, max(0, int(recent_ele_skill_types)))
+        if (recent_ele_skill_types > 0 and tpl.rising_tempest_more_per_type > 0.0)
+        else 1.0
+    )
     more_t = (
         tpl.base_more_by_type[0] * archon_m * vamp_phys_m,
-        tpl.base_more_by_type[2],
-        tpl.base_more_by_type[1],
-        tpl.base_more_by_type[3],
+        tpl.base_more_by_type[2] * rt_m,
+        tpl.base_more_by_type[1] * rt_m,
+        tpl.base_more_by_type[3] * rt_m,
         tpl.base_more_by_type[4] * archon_m,
     )
 
@@ -4348,6 +4379,18 @@ def _select_timeline_skills(
     p_cannot_gen_fc = any(se.extra_fields.get("cannot_generate_frenzy_charges") for se in p_sups)
     p_anc_cd = min((se.ancestral_boost_cd_s for se in p_sups if se.ancestral_boost_cd_s > 0.0), default=0.0)
     p_has_combo_builder = any(se.combo_builder_more_per_combo > 0.0 for se in p_sups)
+    p_has_rising_tempest = any(
+        float(se.extra_fields.get("more_ele_per_recent_ele_skill_type", 0.0) or 0.0) > 0.0 for se in p_sups
+    )
+    culm_skills: dict[str, int] = {}
+    for _eq_cm in en_ws:
+        _cm_max = 0
+        for _sn_cm in _eq_cm.supports:
+            _se_cm = cat.get_support_effect(_sn_cm)
+            if _se_cm.combo_builder_more_per_combo > 0.0:
+                _cm_max = max(_cm_max, int(_se_cm.extra_fields.get("max_combo_stacks", 10)))
+        if _cm_max > 0:
+            culm_skills[_eq_cm.name] = _cm_max
     p_cannot_ele_ail = any(
         se.more_ele_no_ailments > 0.0 or se.extra_fields.get("cannot_inflict_ele_ailments") for se in p_sups
     )
@@ -4743,6 +4786,7 @@ def _select_timeline_skills(
         and amark_eq is None
         and p_anc_cd <= 0.0
         and not p_has_combo_builder
+        and not p_has_rising_tempest
         and not (stats.inc_dmg_vs_immobilised > 0.0)
         and not (stats.cold_pen_vs_frozen > 0.0)
         and not any(se.consume_frenzy_more_speed > 0.0 for se in p_sups)
@@ -4949,6 +4993,10 @@ def _select_timeline_skills(
             "archon_cw_hit": archon_cw_hit,
             "next_chayula_will_t": 1e9,
             "last_anc_boost_t": -1e9,
+            "culm_skills": culm_skills,
+            "culm_combo": {nm: 0 for nm in culm_skills},
+            "culm_combo_last_t": {nm: -1e9 for nm in culm_skills},
+            "recent_ele_skill_ts": {"fire": -1e9, "cold": -1e9, "lightning": -1e9},
             "p_cannot_gen_fc": p_cannot_gen_fc,
             "p_cannot_inflict_bleed": p_cannot_inflict_bleed,
             "p_anc_cd": p_anc_cd,
@@ -5115,6 +5163,31 @@ def _spawn_shade(s: dict[str, Any], shade_dur_s: float, shade_limit: int) -> Non
     sh.append(shade_dur_s)
 
 
+_SKILL_ELE_TYPES: dict[str, tuple[str, ...]] = {
+    "Infernal Step": ("fire",),
+    "Infernal Cry": ("fire",),
+    "Flammability": ("fire",),
+    "Freezing Mark": ("cold",),
+}
+
+
+def _record_recent_ele_skill(s: dict[str, Any], skill_name: str, t: float) -> None:
+    """Record elemental skill types used at time ``t`` for Rising Tempest (past 8s window)."""
+    etypes = _SKILL_ELE_TYPES.get(skill_name)
+    if etypes is None:
+        sp = cat.load_skill_spec(skill_name)
+        found: set[str] = set()
+        for dsts in (sp.skill_conversions or {}).values():
+            for dt_k, frac in dsts.items():
+                if frac > 0.0 and dt_k in ("fire", "cold", "lightning"):
+                    found.add(dt_k)
+        etypes = tuple(sorted(found))
+    if etypes:
+        rts = s["recent_ele_skill_ts"]
+        for et in etypes:
+            rts[et] = t
+
+
 def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
     """Execute one ready opener/utility cast (WS3 Engage, Marks, Warcry, Skewer, Shroud, Eclipse, Archon, Banner, Sandblast)."""
     if not s["has_utilities"]:
@@ -5154,6 +5227,7 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
             continue
         if t >= ce["active_until"] - ce["delay_s"]:
             _done(ce["cast_s"], ce["mana"])
+            _record_recent_ele_skill(s, ce["name"], s["t"])
             ce["active_from"] = s["t"] + ce["delay_s"]
             ce["active_until"] = ce["active_from"] + ce["dur_s"]
             ce["next_cast_t"] = s["t"] + max(1.0, ce["dur_s"] - ce["delay_s"])
@@ -5204,6 +5278,7 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
         fm_dur = 8.0 * (math.prod(se.more_duration for se in sups_fm) if sups_fm else 1.0)
         fm_cd = max(0.50, _effective_skill_cooldown_s(fm, sp, stats, sups_fm))
         _done(sp.cast_time_s or 0.50, sp.row_at(fm.gem_lv).mana)
+        _record_recent_ele_skill(s, "Freezing Mark", s["t"])
         s["fmark_target_until"], s["next_fmark_t"] = s["t"] + fm_dur, s["t"] + fm_cd
         return True
     if (sm := by.get("Sniper's Mark")) and t >= s["next_smark_t"] - 1e-9 and t >= s["smark_target_until"]:
@@ -5221,6 +5296,7 @@ def _step_utility_casts(s: dict[str, Any], primary_shade_limit: int) -> bool:
         return True
     if "Infernal Cry" in by and t >= s["next_warcry_t"] - 1e-9 and s["empowered_left"] <= 0:
         _done(0.80, s["ic_mana"], reset_ch=True)
+        _record_recent_ele_skill(s, "Infernal Cry", s["t"])
         ic_emp_count = max(1, min(50, int(s["monster_power"])) // 10) + int(stats.ruin_extra_empowered)
         s["empowered_left"], s["next_warcry_t"] = ic_emp_count, s["t"] + s["ic_cd_s"]
         if s["ic_raging_cry_rage"] > 0.0:
@@ -5344,7 +5420,20 @@ def _evaluate_step_hit(
     if s["p_anc_cd"] > 0.0 and active_eq is s["primary"] and t_now - s["last_anc_boost_t"] >= s["p_anc_cd"] - 1e-9:
         anc_boost_on = True
         s["last_anc_boost_t"] = t_now
-    cur_combo = int(s["combo"]) if tpl.combo_builder_more_per_combo > 0.0 else 0
+    if tpl.combo_builder_more_per_combo > 0.0:
+        cname = active_eq.name
+        if t_now - s["culm_combo_last_t"].get(cname, -1e9) > 6.0 + 1e-9:
+            s["culm_combo"][cname] = 0
+        cur_combo = int(s["culm_combo"].get(cname, 0))
+        # PoB2 `sup_dex.lua:1670,1702`: Culmination expends/resets all Combo on use.
+        s["culm_combo"][cname] = 0
+    else:
+        cur_combo = 0
+    rt_types = (
+        sum(1 for ts_v in s["recent_ele_skill_ts"].values() if t_now - ts_v <= 8.0 + 1e-9)
+        if tpl.rising_tempest_more_per_type > 0.0
+        else 0
+    )
     fast_ok = (
         s["static_hit_flags"]
         and active_eq is s["primary"]
@@ -5359,6 +5448,7 @@ def _evaluate_step_hit(
         and cw_stacks == 0.0
         and not anc_boost_on
         and cur_combo == 0
+        and rt_types == 0
     )
     cache, memo_r = (s["primary_fast_hits"] if fast_ok else s["hit_memo"]), (0 if (fast_ok or rage_lin) else rage_k)
     fr_k = s["frenzy"] if (s["charge_reg_speed_inc"] > 0.0 or tpl.consume_frenzy_more_speed > 0.0) else 0
@@ -5384,6 +5474,7 @@ def _evaluate_step_hit(
             round(cur_ch_res_d, 2),
             cw_stacks,
             cur_combo,
+            rt_types,
             anc_boost_on,
             use_clear_defy_prob,
         )
@@ -5447,6 +5538,7 @@ def _evaluate_step_hit(
                 grim_crit_inc=g_cr,
                 is_ambush=is_amb,
                 combo_stacks=cur_combo,
+                recent_ele_skill_types=rt_types,
                 ancestral_boost=anc_boost_on,
                 enemy_cursed=enemy_cursed,
                 enemy_armour_reduction_flat=cur_arm_red,
@@ -6329,6 +6421,7 @@ def simulate_timeline(
                 s["total_direct_dmg"] += s["wc_sand_hit"].total_post_mit
                 s["next_sandstorm_t"] += 0.15
         s["total_direct_dmg"] += cycle_dmg
+        _record_recent_ele_skill(s, a_spec.name, t)
 
         if bh.crit_chance > 0.0 and bh.hit_chance > 0.0:
             s["last_crit_t"] = t
@@ -6517,6 +6610,13 @@ def simulate_timeline(
         rg = stats.rage_on_melee_hit + active_sup_rage
         if a_spec.is_melee:
             s["combo"] = min(20, s["combo"] + n_hits)
+            # PoB2 `sup_dex.lua:1670,1702` & `Culmination_II.txt`: gain Combo ONLY from *other* Melee Attacks; expire after 6s.
+            for c_nm, c_max in s["culm_skills"].items():
+                if a_spec.name != c_nm:
+                    if t - s["culm_combo_last_t"].get(c_nm, -1e9) > 6.0 + 1e-9:
+                        s["culm_combo"][c_nm] = 0
+                    s["culm_combo"][c_nm] = min(c_max, int(s["culm_combo"].get(c_nm, 0)) + n_hits)
+                    s["culm_combo_last_t"][c_nm] = t
             if a_tpl.has_medved:
                 s["rage"] = min(float(stats.max_rage), s["rage"] + 0.20 * float(stats.max_rage))
                 s["max_rage_reached"] = max(s["max_rage_reached"], s["rage"])
@@ -7298,10 +7398,54 @@ def _cached_mod_entry(table: str, mod_name: str) -> tuple[bool, int, tuple[tuple
     return (True, req_ilvl, rngs)
 
 
+_SPECIAL_RANGE_RE = re.compile(r"\(([-+]?\d+(?:\.\d+)?)\s*[-—–]\s*([-+]?\d+(?:\.\d+)?)\)")
+
+
+def _validate_special_affix_text(
+    text: str,
+    raw_lines: tuple[str, ...],
+    rngs: tuple[tuple[float, float], ...],
+    values: tuple[float, ...],
+) -> bool:
+    """Strictly verify a Desecrated/Essence affix's text and values match a datamined template."""
+    if len(values) != len(rngs):
+        return False
+    tmpl = "\n".join(raw_lines).strip()
+    if not tmpl:
+        return False
+
+    def _esc_ws(chunk: str) -> str:
+        return r"\s+".join(re.escape(tok) for tok in re.split(r"\s+", chunk))
+
+    parts: list[str] = []
+    pos = 0
+    for m in _SPECIAL_RANGE_RE.finditer(tmpl):
+        parts.append(_esc_ws(tmpl[pos : m.start()]))
+        parts.append(r"([-+]?\d+(?:\.\d+)?)")
+        pos = m.end()
+    parts.append(_esc_ws(tmpl[pos:]))
+    rx = re.compile("^" + "".join(parts) + "$", re.IGNORECASE)
+    mt = rx.fullmatch(str(text or "").strip())
+    if mt is None or len(mt.groups()) != len(rngs):
+        return False
+    for idx, (g_s, (lo, hi)) in enumerate(zip(mt.groups(), rngs)):
+        try:
+            gv = float(g_s)
+            vv = float(values[idx])
+        except ValueError:
+            return False
+        if abs(gv - vv) > 0.01 + 1e-6:
+            return False
+        lo_n, hi_n = min(lo, hi), max(lo, hi)
+        if gv < lo_n - 1e-6 or gv > hi_n + 1e-6:
+            return False
+    return True
+
+
 @functools.lru_cache(maxsize=1)
 def _special_mod_entries_index() -> tuple[
-    dict[str, tuple[int, tuple[tuple[float, float], ...]]],
-    dict[str, tuple[int, tuple[tuple[float, float], ...]]],
+    dict[str, tuple[tuple[int, tuple[tuple[float, float], ...], tuple[str, ...]], ...]],
+    dict[str, tuple[tuple[int, tuple[tuple[float, float], ...], tuple[str, ...]], ...]],
 ]:
     fp = _P.POE2DB_DIR / "special_mods_1.0.json"
     if not fp.is_file():
@@ -7309,7 +7453,7 @@ def _special_mod_entries_index() -> tuple[
     raw = json.loads(fp.read_text(encoding="utf-8"))
     if not isinstance(raw, Mapping):
         return ({}, {})
-    desecrated_idx: dict[str, tuple[int, tuple[tuple[float, float], ...]]] = {}
+    des_tmp: dict[str, list[tuple[int, tuple[tuple[float, float], ...], tuple[str, ...]]]] = defaultdict(list)
     for entry in raw.get("desecrated_mods") or ():
         if not isinstance(entry, Mapping):
             continue
@@ -7317,14 +7461,12 @@ def _special_mod_entries_index() -> tuple[
         if not mid:
             continue
         lv = int(entry.get("level", 1) or 1)
-        rngs = tuple(
-            (float(lo), float(hi))
-            for lo, hi in rp.parse_rare_mod_ranges("\n".join(str(x) for x in (entry.get("lines") or ())))
-        )
-        prev = desecrated_idx.get(mid)
-        if prev is None or lv < prev[0]:
-            desecrated_idx[mid] = (lv, rngs)
-    essence_idx: dict[str, tuple[int, tuple[tuple[float, float], ...]]] = {}
+        lines_t = tuple(str(x) for x in (entry.get("lines") or ()))
+        rngs = tuple((float(lo), float(hi)) for lo, hi in rp.parse_rare_mod_ranges("\n".join(lines_t)))
+        cand = (lv, rngs, lines_t)
+        if cand not in des_tmp[mid]:
+            des_tmp[mid].append(cand)
+    ess_tmp: dict[str, list[tuple[int, tuple[tuple[float, float], ...], tuple[str, ...]]]] = defaultdict(list)
     for ess in raw.get("essences") or ():
         if not isinstance(ess, Mapping):
             continue
@@ -7335,25 +7477,38 @@ def _special_mod_entries_index() -> tuple[
             mid = str(sm.get("mod_id") or "").strip()
             if not mid:
                 continue
-            rngs = tuple(
-                (float(lo), float(hi))
-                for lo, hi in rp.parse_rare_mod_ranges("\n".join(str(x) for x in (sm.get("lines") or ())))
-            )
-            prev = essence_idx.get(mid)
-            if prev is None or tier_lv < prev[0]:
-                essence_idx[mid] = (tier_lv, rngs)
+            lines_t = tuple(str(x) for x in (sm.get("lines") or ()))
+            rngs = tuple((float(lo), float(hi)) for lo, hi in rp.parse_rare_mod_ranges("\n".join(lines_t)))
+            cand = (tier_lv, rngs, lines_t)
+            if cand not in ess_tmp[mid]:
+                ess_tmp[mid].append(cand)
+    desecrated_idx = {k: tuple(sorted(v, key=lambda x: x[0])) for k, v in des_tmp.items()}
+    essence_idx = {k: tuple(sorted(v, key=lambda x: x[0])) for k, v in ess_tmp.items()}
     return (desecrated_idx, essence_idx)
 
 
-def _lookup_affix_entry(a: im.ValidatedAffix) -> tuple[bool, int, tuple[tuple[float, float], ...]]:
+def _lookup_special_affix_candidates(
+    a: im.ValidatedAffix,
+) -> tuple[tuple[int, tuple[tuple[float, float], ...], tuple[str, ...]], ...] | None:
     if getattr(a, "is_desecrated", False):
         hit = _special_mod_entries_index()[0].get(a.mod_name)
         if hit is not None:
-            return (True, hit[0], hit[1])
+            return hit
     if getattr(a, "is_essence", False):
         hit = _special_mod_entries_index()[1].get(a.mod_name)
         if hit is not None:
-            return (True, hit[0], hit[1])
+            return hit
+    return None
+
+
+def _lookup_affix_entry(a: im.ValidatedAffix) -> tuple[bool, int, tuple[tuple[float, float], ...]]:
+    sp_cands = _lookup_special_affix_candidates(a)
+    if sp_cands is not None:
+        vals_t = tuple(a.values)
+        for lv, rngs, lines_t in sp_cands:
+            if _validate_special_affix_text(a.text, lines_t, rngs, vals_t):
+                return (True, lv, rngs)
+        return (True, sp_cands[0][0], sp_cands[0][1])
     return _cached_mod_entry(a.table, a.mod_name)
 
 
@@ -7363,15 +7518,40 @@ def _rare_affix_integrity_and_ranges(
     errs: list[str] = []
     out: list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]] = []
     for a in item.affixes:
-        found, req_ilvl, rngs = _lookup_affix_entry(a)
+        sp_cands = _lookup_special_affix_candidates(a)
+        if sp_cands is not None:
+            vals_t = tuple(a.values)
+            matched = next(
+                (
+                    (lv, rngs, lines_t)
+                    for lv, rngs, lines_t in sp_cands
+                    if _validate_special_affix_text(a.text, lines_t, rngs, vals_t)
+                ),
+                None,
+            )
+            if matched is None:
+                errs.append(
+                    f"{slot} ({item.name}): special affix {a.mod_name!r} text/values {a.text!r}/{vals_t} "
+                    f"do not match Priority-1 datamine"
+                )
+                continue
+            lv, rngs, _ = matched
+            eff_req = max(int(a.level), lv)
+            if eff_req > item.ilvl:
+                errs.append(
+                    f"{slot} ({item.name}): affix {a.mod_name!r} requires ilvl {eff_req} > item ilvl {item.ilvl}"
+                )
+            if rngs:
+                out.append((a.mod_name, rngs, vals_t))
+            continue
+        found, req_ilvl, rngs = _cached_mod_entry(a.table, a.mod_name)
         if not found:
             errs.append(f"{slot} ({item.name}): unknown/missing mod table or affix {a.table!r}:{a.mod_name!r}")
             continue
         eff_req = max(int(a.level), req_ilvl)
         if eff_req > item.ilvl:
             errs.append(f"{slot} ({item.name}): affix {a.mod_name!r} requires ilvl {eff_req} > item ilvl {item.ilvl}")
-        is_special = bool(getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False))
-        if rngs and (a.values or not is_special):
+        if rngs:
             if len(rngs) != len(a.values):
                 errs.append(
                     f"{slot} ({item.name}): affix {a.mod_name!r} value count {len(a.values)} != range count {len(rngs)}"
@@ -7386,28 +7566,14 @@ def rare_item_affix_ranges_and_values(
     out: list[tuple[str, tuple[tuple[float, float], ...], tuple[float, ...]]] = []
     for a in item.affixes:
         found, _, rngs = _lookup_affix_entry(a)
-        is_special = bool(getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False))
-        if found and rngs and (a.values or not is_special):
+        if found and rngs:
             out.append((a.mod_name, rngs, tuple(a.values)))
     return out
 
 
 def validate_rare_affix_integrity(item: im.LiteralItem, slot: str) -> list[str]:
     """Fail-closed validation of every rare affix against Priority-1 mod tables and item ilvl."""
-    errs: list[str] = []
-    for a in item.affixes:
-        found, req_ilvl, rngs = _lookup_affix_entry(a)
-        if not found:
-            errs.append(f"{slot} ({item.name}): unknown/missing mod table or affix {a.table!r}:{a.mod_name!r}")
-            continue
-        eff_req = max(int(a.level), req_ilvl)
-        if eff_req > item.ilvl:
-            errs.append(f"{slot} ({item.name}): affix {a.mod_name!r} requires ilvl {eff_req} > item ilvl {item.ilvl}")
-        is_special = bool(getattr(a, "is_desecrated", False) or getattr(a, "is_essence", False))
-        if rngs and (a.values or not is_special) and len(rngs) != len(a.values):
-            errs.append(
-                f"{slot} ({item.name}): affix {a.mod_name!r} value count {len(a.values)} != range count {len(rngs)}"
-            )
+    errs, _ = _rare_affix_integrity_and_ranges(item, slot)
     return errs
 
 

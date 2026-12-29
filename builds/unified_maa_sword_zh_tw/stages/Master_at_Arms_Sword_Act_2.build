@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主劍士 第二章（萬兵之主）",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/3486a",
+  "link": "https://poe.ninja/poe2/pob/348f4",
   "description": "<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}旋風斬 → 戰爭之旗（滿 100 榮耀）\n<rgb(170, 205, 235)>{精魂（30/30）：}戰爭之旗\n<rgb(200, 220, 255)>{屬性與抗性：}力 47／敏 62／智 13｜火 -10%／冰 0%／電 0%（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）\n<rgb(255, 220, 110)>{預估總造價：}0.0 / 0.5 神聖石（稀有裝備 0.0 / 傳奇 0.0 / 特殊詞綴 0.0 / 鑲嵌物 0.0 / 血脈輔助 0.0 / 珠寶 0.0 / 塗油 0.0）［快照：2026-12-28］",
   "ascendancy": "Duelist1",
   "passives": [
@@ -302,7 +302,7 @@
         26,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}旋風斬（等級 8）\n輔助：氣勢、肢解 I",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}旋風斬（等級 8）\n輔助：氣勢、野性殘暴 II",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemMomentum",
@@ -312,9 +312,9 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemDismember",
+          "id": "Metadata/Items/Gems/SupportGemBrutalityTwo",
           "level_interval": [
-            1,
+            22,
             100
           ]
         }
@@ -377,7 +377,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}符鍛分段護腕（物品等級 28）\n+49 最大生命\n+77 閃避值\n閃避值提高 17%\n+15 最大生命\n符文：鍛鐵符文（護甲）"
+      "additional_text": "<green>{基底：}束縛護腕（物品等級 25）\n+49 最大生命\n閃避值提高 34%\n+77 閃避值\n符文：鍛鐵符文（護甲）"
     },
     {
       "inventory_id": "Boots1",

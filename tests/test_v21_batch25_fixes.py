@@ -68,7 +68,14 @@ def test_desecrated_and_essence_affixes_validated_and_unknown_still_fail_closed(
         for cand in [*des_cands, *ess_cands]:
             for aff in cand.affixes:
                 if aff.is_desecrated or aff.is_essence:
-                    assert len(aff.values) >= 0
+                    sp_cands = sim._lookup_special_affix_candidates(aff)
+                    assert sp_cands is not None
+                    assert any(
+                        sim._validate_special_affix_text(aff.text, lines_t, rngs, tuple(aff.values))
+                        for _, rngs, lines_t in sp_cands
+                    ), f"Special affix {aff.mod_name!r} failed strict validation: {aff.text!r} / {aff.values!r}"
+                    if any(rngs for _, rngs, _ in sp_cands):
+                        assert len(aff.values) >= 1, f"Ranged special affix {aff.mod_name!r} had empty values"
             assert sim.validate_rare_affix_integrity(cand, slot) == []
             rv = sim.rare_item_affix_ranges_and_values(cand)
             special_idxs = [i for i, a in enumerate(cand.affixes) if a.is_desecrated or a.is_essence]

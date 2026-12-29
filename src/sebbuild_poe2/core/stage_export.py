@@ -260,6 +260,7 @@ def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
             "family": jewel.family,
             "socket_nid": jewel.socket_nid,
             "effect_pct": jewel.effect_pct,
+            "rare_effect_pct": jewel.rare_effect_pct,
             "corrupt_implicit": ci,
         }
     if isinstance(jewel, je.StandardRareJewel):
@@ -382,6 +383,7 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
     if fam == "the_adorned":
         return je.TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),  # type: ignore[arg-type]
+            rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),  # type: ignore[arg-type]
             socket_nid=sid,
         )
     if fam == "standard_rare":
@@ -652,6 +654,7 @@ def format_pob2_jewel(
             f"Implicits: {len(imps)}",
             *imps,
             f"{_fmt_num(jewel.effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels",
+            f"{_fmt_num(jewel.rare_effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels",
             "Limited to: 1",
             "Corrupted",
         ]

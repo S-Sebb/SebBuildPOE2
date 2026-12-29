@@ -857,7 +857,15 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
         return []
     if isinstance(jewel, je.TheAdornedJewel):
         lo, hi = je.THE_ADORNED_EFFECT_RANGE
-        return validate_unique_rolls("The Adorned", [UniqueRoll("effect_pct", jewel.effect_pct, lo, hi)], t)
+        r_lo, r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
+        return validate_unique_rolls(
+            "The Adorned",
+            [
+                UniqueRoll("effect_pct", jewel.effect_pct, lo, hi),
+                UniqueRoll("rare_effect_pct", jewel.rare_effect_pct, r_lo, r_hi),
+            ],
+            t,
+        )
     if isinstance(jewel, je.StandardRareJewel):
         errors = list(je.validate_standard_rare_jewel_publishability(jewel, tier=t))
         if t == "early" and len(jewel.mods) > EARLY_JEWEL_MAX_MODS:

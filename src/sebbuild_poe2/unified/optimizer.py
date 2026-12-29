@@ -2811,11 +2811,11 @@ def _is_strictly_better(cand: sim.SimResult, best: sim.SimResult, tol: float = 1
 
 
 def _roll_value_in_range(lo: float, hi: float, rq: float, *, integer_at_span: float = 2.0) -> float:
-    """Roll a spec value at roll-quality ``rq`` with integer truncation where appropriate and clamping."""
+    """Roll a spec value at roll-quality ``rq`` with integer truncation for integer ranges and clamping."""
     l, h = float(lo), float(hi)
     q = max(0.0, min(1.0, float(rq)))
     v = round(l + (h - l) * q, 2)
-    if h - l >= integer_at_span:
+    if (l.is_integer() and h.is_integer()) or (h - l >= integer_at_span):
         v = float(int(v))
     return max(l, min(h, v))
 
@@ -13922,8 +13922,10 @@ def _build_unique_jewel_candidates(
         and hasattr(je, "TheAdornedJewel")
     ):
         ad_lo, ad_hi = je.THE_ADORNED_EFFECT_RANGE
-        ad_val = round(float(ad_lo) + (float(ad_hi) - float(ad_lo)) * min(1.0, max(0.0, float(rq))), 0)
-        adj = je.TheAdornedJewel(ad_val, sid)
+        ad_val = _roll_value_in_range(ad_lo, ad_hi, rq)
+        ad_r_lo, ad_r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
+        ad_r_val = _roll_value_in_range(ad_r_lo, ad_r_hi, rq)
+        adj = je.TheAdornedJewel(ad_val, sid, rare_effect_pct=ad_r_val)
         if _valid_one(adj):
             cands.append(adj)
 
@@ -18185,12 +18187,31 @@ def _make_seed_state(
     elif need_req_s and seed_dw and weaps[0].item_class in _TWO_HAND_CLASSES:
         seed_dw = False
     seed_ci = bool(ps and sim.KS_CHAOS_INOCULATION in set(ps.shared_nodes))
+    seed_u_ov: dict[str, str] = {}
+    if ps is not None:
+        _r2_ps = ps.items.get("Ring2")
+        if (
+            _r2_ps is not None
+            and _r2_ps.rarity == "Unique"
+            and float((_r2_ps.computed_global or {}).get("ele_to_chaos_100", 0.0) or 0.0) >= 1.0
+            and any(u.name == _r2_ps.name for u in cat.legal_uniques_for_stage("Ring2", stage, spec))
+        ):
+            seed_u_ov["Ring2"] = _r2_ps.name
+        _h1_ps = ps.items.get("Helm1")
+        if (
+            _h1_ps is not None
+            and _h1_ps.rarity == "Unique"
+            and float((_h1_ps.computed_global or {}).get("surrounded_fewer_enemies", 0.0) or 0.0) >= 4.0
+            and any(u.name == _h1_ps.name for u in cat.legal_uniques_for_stage("Helm1", stage, spec))
+        ):
+            seed_u_ov["Helm1"] = _h1_ps.name
     items = _assemble_stage_items(
         spec,
         stage,
         archetype=arch,
         weapon_base=seed_wbase,
         dual_wield=seed_dw,
+        unique_overrides=(seed_u_ov or None),
         anoint_node=ps.anoint_node if ps else None,
         anoint_name=ps.items["Amulet1"].anoint_name if (ps and "Amulet1" in ps.items) else None,
         weapon_style=seed_wstyle,
@@ -19381,12 +19402,20 @@ def optimize_stage(
                 else None
             )
             ci_seed.anoint_node = _ci_anoint_node
+            try:
+                _wb_ci_is_1h = cat.get_base_def(wb_ci).item_class not in _TWO_HAND_CLASSES
+            except KeyError:
+                _wb_ci_is_1h = False
             ci_seed.items = _assemble_stage_items(
                 spec,
                 stage,
                 archetype="ev_es",
                 weapon_base=wb_ci,
-                dual_wield=_is_dw_equipped(base_for_ci.items),
+                dual_wield=(
+                    True
+                    if (ci_wstyle == "tri_ele_crit" and spec.dual_wield_allowed and _wb_ci_is_1h)
+                    else _is_dw_equipped(base_for_ci.items)
+                ),
                 unique_overrides=ci_u_ov,
                 anoint_node=_ci_anoint_node,
                 anoint_name=_ci_anoint_name,
@@ -19896,6 +19925,168 @@ def optimize_stage(
                 _record_best_legal(s_st, s_res, _s_arch, s_g, s_ns)
                 if _is_strictly_better(s_res, cur_res_2d, tol=0.0, min_fun=min_fun_stage):
                     state, graph, node_stats, chosen_arch = s_st, s_g, s_ns, _s_arch
+
+    # 2e. Elemental-to-Chaos Conversion Basin Probe (capability-driven Ring2 with ele_to_chaos_100 >= 1.0)
+    _has_e2c_2e = any(
+        float((it.computed_global or {}).get("ele_to_chaos_100", 0.0) or 0.0) >= 1.0 for it in state.items.values()
+    )
+    _ue_2e = _load_uniques_engine()
+    if (
+        cfg.mode == "full"
+        and stage.tier in ("mid", "late", "chase")
+        and not _has_e2c_2e
+        and _ue_2e is not None
+        and (deadline is None or stage.tier in ("late", "chase") or (deadline - time.perf_counter()) > 10.0)
+    ):
+        cur_res_2e = sim.evaluate_build_state(state)
+        _, _tot_pre_2e, _bd_pre_2e = _whole_build_cost_within_budget(state, stage)
+        _r2_cost_2e = float(_bd_pre_2e.per_slot_div.get("Ring2", 0.0) or 0.0) if _bd_pre_2e is not None else 0.0
+        _cap_2e = getattr(stage, "budget_cap_div", None)
+        _rem_bud_2e = (
+            max(0.0, float(_cap_2e) - max(0.0, float(_tot_pre_2e) - _r2_cost_2e)) if _cap_2e is not None else None
+        )
+        _e2c_matches_2e = _find_legal_uniques_by_stat(
+            "Ring2",
+            stage,
+            spec,
+            "ele_to_chaos_100",
+            1.0,
+            ue=_ue_2e,
+            remaining_budget_div=_rem_bud_2e,
+            max_variants=2,
+            include_modeled_bespoke=True,
+        )
+        _e2c_cands_2e = [(nm_v, it_v, float(price_v)) for nm_v, vs_v in _e2c_matches_2e for it_v, price_v, _ in vs_v]
+        if _e2c_cands_2e:
+            _e2c_cands_2e.sort(key=lambda r: r[2])
+            _e2c_name_2e, _e2c_ring_2e, _ = _e2c_cands_2e[0]
+            _now_2e = time.perf_counter()
+            e_dl = _now_2e + min(
+                45.0,
+                max(18.0, (deadline - _now_2e) * 0.40) if deadline is not None else 45.0,
+            )
+
+            def _e2c_sub_dl(frac: float, _e_dl: float = e_dl) -> float:
+                now_e = time.perf_counter()
+                return _e_dl if now_e >= _e_dl else now_e + (_e_dl - now_e) * frac
+
+            e_st = copy.copy(state)
+            _e_items_2e = {**state.items, "Ring2": _e2c_ring_2e}
+            _w1_2e = state.items.get("Weapon1")
+            if (
+                (spec.dual_wield_allowed and not _is_dw_equipped(state.items))
+                or _w1_2e is None
+                or float(_w1_2e.computed_local.get("edps", 0.0) or 0.0)
+                <= float(_w1_2e.computed_local.get("pdps", 0.0) or 0.0)
+            ):
+                _wbs_2e = cat.legal_weapon_bases(
+                    spec.allowed_weapon_classes, min(stage.ilvl_cap, stage.char_lv), stage=stage
+                )
+                if _wbs_2e:
+                    _dw_2e = bool(spec.dual_wield_allowed and _wbs_2e[0].item_class not in _TWO_HAND_CLASSES)
+                    _tri_2e = _assemble_stage_items(
+                        spec,
+                        stage,
+                        archetype=chosen_arch,
+                        weapon_base=_wbs_2e[0].base_name,
+                        dual_wield=_dw_2e,
+                        weapon_style="tri_ele_crit",
+                        ci_es_mode=(sim.KS_CHAOS_INOCULATION in set(state.shared_nodes)),
+                    )
+                    if "Weapon1" in _tri_2e:
+                        _e_items_2e["Weapon1"] = _tri_2e["Weapon1"]
+                    if _dw_2e and "Offhand1" in _tri_2e:
+                        _e_items_2e["Offhand1"] = _tri_2e["Offhand1"]
+            e_st.items = _e_items_2e
+            _e_arch = chosen_arch
+            _pin_r2_2e = frozenset({"Ring2"})
+            e_g, e_ns = graph, node_stats
+            for _e_rnd in range(2):
+                if _e_rnd > 0 and time.perf_counter() >= e_dl - 4.0:
+                    break
+                if _e_rnd == 0 and stage.asc_pts > 0 and time.perf_counter() < e_dl - 2.0:
+                    e_st, _ = _optimize_ascendancy(e_st, cfg, prev_result=prev_result, deadline=_e2c_sub_dl(0.15))
+                e_st, _, e_g, e_ns = _optimize_passive_tree(
+                    e_st, cfg, prev_result=prev_result, deadline=_e2c_sub_dl(0.45), do_local_polish=False
+                )
+                e_st, _ = _restore_gem_levels(
+                    e_st,
+                    sim.evaluate_build_state(e_st),
+                    min_fun=min_fun_stage,
+                    prev_result=prev_result,
+                    attr_safety_margin=cfg.attr_safety_margin,
+                )
+                if time.perf_counter() < e_dl - 2.0:
+                    _e_g_out = _optimize_gear_beam(
+                        e_st,
+                        replace(cfg, beam_rounds=(2 if _e_rnd == 0 else 1)),
+                        prev_travel_map=prev_result.state.travel_map if prev_result else None,
+                        deadline=_e2c_sub_dl(0.55),
+                        pinned_slots=_pin_r2_2e,
+                        prev_result=prev_result,
+                    )
+                    e_st, _, _e_arch = _e_g_out[0], _e_g_out[1], _e_g_out[2]
+                if time.perf_counter() < e_dl - 2.0:
+                    e_st, _ = _optimize_active_skills(
+                        e_st, cfg, prev_skills=prev_skills, locked_nodes=locked_prev_nodes
+                    )
+                if _e_rnd == 0 and time.perf_counter() < e_dl - 2.0:
+                    e_st, _ = _optimize_jewels(e_st, cfg)
+                    e_st, _ = _optimize_anoint(e_st, cfg, e_ns)
+                    e_st, _ = _optimize_spirit_and_persistent_supports(e_st, cfg)
+                    e_st, _ = _optimize_secondary_skill_supports(e_st, cfg)
+            if stage.require_ele_res_cap:
+                e_st = _repair_late_resistances(e_st, _e_arch)
+            e_st, e_res = _optimize_campaign_choices(
+                e_st,
+                sim.evaluate_build_state(e_st),
+                prev_result=prev_result,
+                attr_safety_margin=cfg.attr_safety_margin,
+                min_fun=min_fun_stage,
+            )
+            e_st, e_res = _restore_gem_levels(
+                e_st,
+                e_res,
+                min_fun=min_fun_stage,
+                prev_result=prev_result,
+                attr_safety_margin=cfg.attr_safety_margin,
+            )
+            if any("attributes (" in v for v in e_res.violations):
+                e_st, e_res = _repair_stage_attributes(e_st, _e_arch, cfg, prev_result)
+            _e_min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
+            if _e_min_iir > 0.0 and _equip_item_rarity_pct(e_res) < _e_min_iir - 1e-6:
+                e_st, e_res = _repair_item_rarity(
+                    e_st,
+                    e_res,
+                    cfg,
+                    prev_travel_map=prev_result.state.travel_map if prev_result else None,
+                    prev_result=prev_result,
+                    pinned_slots=_pin_r2_2e,
+                )
+            if stage.min_pob_ehp > 0.0 and e_res.pob_ehp_est < stage.min_pob_ehp - 1e-6:
+                e_st, e_res, _e_arch = _repair_ehp_floor(
+                    e_st, e_res, _e_arch, cfg, prev_result=prev_result, deadline=e_dl
+                )
+            if not _whole_build_cost_within_budget(e_st, stage)[0]:
+                e_st, e_res = _repair_whole_build_budget(
+                    e_st,
+                    e_res,
+                    cfg,
+                    prev_travel_map=prev_result.state.travel_map if prev_result else None,
+                    deadline=e_dl,
+                    prev_result=prev_result,
+                )
+            _e_r2_fin = e_st.items.get("Ring2")
+            if (
+                _e_r2_fin is not None
+                and _e_r2_fin.name == _e2c_name_2e
+                and float((_e_r2_fin.computed_global or {}).get("ele_to_chaos_100", 0.0) or 0.0) >= 1.0
+                and not _respec_exceeded(e_st)
+                and _whole_build_cost_within_budget(e_st, stage)[0]
+            ):
+                _record_best_legal(e_st, e_res, _e_arch, e_g, e_ns)
+                if _is_strictly_better(e_res, cur_res_2e, tol=0.0, min_fun=min_fun_stage):
+                    state, graph, node_stats, chosen_arch = e_st, e_g, e_ns, _e_arch
 
     # 3. Compare carry_best & run post-sweeps BEFORE the single final polish/certify pass.
     final_res = _record_best_legal(state, sim.evaluate_build_state(state), chosen_arch, graph, node_stats)

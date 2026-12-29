@@ -97,8 +97,9 @@ GRAND_SPECTRUM_VARIANT_STATS: dict[str, tuple[str, float]] = {
     "emerald": ("inc_spirit", 2.0),
     "sapphire": ("all_ele_res", 6.0),
 }
-# Priority-1 PoE2 1.0.0 rework verified in `data/poe2db_1.0/The_Adorned.txt:30-38,185-190` and PoB2 `jewel.lua:14-15`.
+# Priority-1 PoE2 1.0.0 rework verified in `data/poe2db_1.0/The_Adorned.txt:357-363` and PoB2 `jewel.lua:14-15`.
 THE_ADORNED_EFFECT_RANGE: tuple[float, float] = (13.0, 127.0)
+THE_ADORNED_RARE_EFFECT_RANGE: tuple[float, float] = (3.0, 29.0)
 
 FLESH_CRUCIBLE_PENALTIES: dict[str, tuple[float, float]] = {
     "less_damage": (10.0, 20.0),
@@ -1906,9 +1907,11 @@ class GrandSpectrumJewel:
 
 @dataclass(frozen=True)
 class TheAdornedJewel:
-    """The Adorned (Diamond, Limit: 1, drops Corrupted) — boosts Corrupted Magic jewels by ``effect_pct``%.
+    """The Adorned (Diamond, Limit: 1, drops Corrupted) — boosts Corrupted Magic & Rare jewels.
 
-    PoE2 1.0.0 roll range: `(13-127)%` (`data/poe2db_1.0/The_Adorned.txt:30-38,185-190`).
+    PoE2 1.0.0 rework (`data/poe2db_1.0/The_Adorned.txt:357-363`):
+    - `(13-127)%` Increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels
+    - `(3-29)%` Increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels
     """
 
     family: ClassVar[str] = "the_adorned"
@@ -1918,9 +1921,11 @@ class TheAdornedJewel:
     effect_pct: float
     socket_nid: str
     corrupt_implicit: CorruptImplicit | None = None
+    rare_effect_pct: float = 16.0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effect_pct", float(self.effect_pct))
+        object.__setattr__(self, "rare_effect_pct", float(self.rare_effect_pct))
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
 
 
@@ -3025,6 +3030,11 @@ def evaluate_grand_spectrum(jewels: Sequence[Jewel]) -> dict[str, float]:
     return totals
 
 
+def is_corrupted_rare_jewel(jewel: Jewel) -> bool:
+    """Return True iff ``jewel`` is a Corrupted Rare `StandardRareJewel` (`is_corrupted=True` and not Magic)."""
+    return isinstance(jewel, StandardRareJewel) and jewel.is_corrupted and not is_corrupted_magic_jewel(jewel)
+
+
 def evaluate_the_adorned_multiplier(jewels: Sequence[Jewel]) -> float:
     """Return the Corrupted Magic jewel stat multiplier from a socketed `TheAdornedJewel` (1.0 if none)."""
     for j in jewels:
@@ -3033,27 +3043,40 @@ def evaluate_the_adorned_multiplier(jewels: Sequence[Jewel]) -> float:
     return 1.0
 
 
+def evaluate_the_adorned_rare_multiplier(jewels: Sequence[Jewel]) -> float:
+    """Return the Corrupted Rare jewel stat multiplier from a socketed `TheAdornedJewel` (1.0 if none)."""
+    for j in jewels:
+        if isinstance(j, TheAdornedJewel):
+            return 1.0 + float(j.rare_effect_pct) / 100.0
+    return 1.0
+
+
 def aggregate_jewel_loadout_stats(jewels: Sequence[Jewel]) -> dict[str, float]:
     """Aggregate direct stat bonuses across a jewel loadout including `GrandSpectrumJewel` scaling,
-    `TheAdornedJewel` amplification on Corrupted Magic `StandardRareJewel`s, `HeartOfTheWellJewel`,
-    and structured `CorruptImplicit` bonuses.
+    `TheAdornedJewel` amplification on Corrupted Magic and Corrupted Rare `StandardRareJewel`s,
+    `HeartOfTheWellJewel`, and structured `CorruptImplicit` bonuses.
     """
     totals: dict[str, float] = {}
     adorned_mult = evaluate_the_adorned_multiplier(jewels)
+    adorned_rare_mult = evaluate_the_adorned_rare_multiplier(jewels)
 
     for k, v in evaluate_grand_spectrum(jewels).items():
         totals[k] = totals.get(k, 0.0) + float(v)
 
     for j in jewels:
         if isinstance(j, StandardRareJewel):
-            mult = adorned_mult if is_corrupted_magic_jewel(j) else 1.0
+            if is_corrupted_magic_jewel(j):
+                mult = adorned_mult
+            elif is_corrupted_rare_jewel(j):
+                mult = adorned_rare_mult
+            else:
+                mult = 1.0
             for m in j.mods:
                 ck = canonical_rare_jewel_stat_key(m.stat_key)
                 totals[ck] = totals.get(ck, 0.0) + float(m.value) * mult
             if j.corrupt_implicit is not None and isinstance(j.corrupt_implicit, CorruptImplicit):
-                ci_mult = adorned_mult if is_corrupted_magic_jewel(j) else 1.0
                 totals[j.corrupt_implicit.key] = (
-                    totals.get(j.corrupt_implicit.key, 0.0) + float(j.corrupt_implicit.value) * ci_mult
+                    totals.get(j.corrupt_implicit.key, 0.0) + float(j.corrupt_implicit.value) * mult
                 )
         elif isinstance(j, HeartOfTheWellJewel):
             for k, v in evaluate_heart_of_the_well(j).items():
@@ -3179,6 +3202,15 @@ def validate_jewel_mechanics(
                     f"Against the Darkness mod {roll.mod_key}={roll.value} outside PoE2 1.0 range "
                     f"[{spec.min_val}, {spec.max_val}]"
                 )
+            elif (
+                float(spec.min_val).is_integer()
+                and float(spec.max_val).is_integer()
+                and not float(roll.value).is_integer()
+            ):
+                errors.append(
+                    f"Against the Darkness mod {roll.mod_key}={roll.value} must be an integer in "
+                    f"[{spec.min_val:g}, {spec.max_val:g}]"
+                )
 
     elif isinstance(jewel, HeartOfTheWellJewel):
         if len(jewel.prefixes) != 2:
@@ -3201,6 +3233,15 @@ def validate_jewel_mechanics(
                 errors.append(
                     f"Heart of the Well prefix {roll.mod_key}={roll.value} outside [{spec.min_val}, {spec.max_val}]"
                 )
+            elif (
+                float(spec.min_val).is_integer()
+                and float(spec.max_val).is_integer()
+                and not float(roll.value).is_integer()
+            ):
+                errors.append(
+                    f"Heart of the Well prefix {roll.mod_key}={roll.value} must be an integer in "
+                    f"[{spec.min_val:g}, {spec.max_val:g}]"
+                )
         seen_s: set[str] = set()
         for roll in jewel.suffixes:
             if roll.mod_key in seen_s:
@@ -3212,6 +3253,15 @@ def validate_jewel_mechanics(
             elif not (spec.min_val <= roll.value <= spec.max_val):
                 errors.append(
                     f"Heart of the Well suffix {roll.mod_key}={roll.value} outside [{spec.min_val}, {spec.max_val}]"
+                )
+            elif (
+                float(spec.min_val).is_integer()
+                and float(spec.max_val).is_integer()
+                and not float(roll.value).is_integer()
+            ):
+                errors.append(
+                    f"Heart of the Well suffix {roll.mod_key}={roll.value} must be an integer in "
+                    f"[{spec.min_val:g}, {spec.max_val:g}]"
                 )
 
     elif isinstance(jewel, GrandSpectrumJewel):
@@ -3225,6 +3275,18 @@ def validate_jewel_mechanics(
         eff = float(jewel.effect_pct)
         if not math.isfinite(eff) or not (lo <= eff <= hi):
             errors.append(f"The Adorned effect_pct={jewel.effect_pct} outside PoE2 1.0 range [{lo:g}, {hi:g}]")
+        elif not eff.is_integer():
+            errors.append(f"The Adorned effect_pct={jewel.effect_pct} must be an integer in [{lo:g}, {hi:g}]")
+        r_lo, r_hi = THE_ADORNED_RARE_EFFECT_RANGE
+        r_eff = float(jewel.rare_effect_pct)
+        if not math.isfinite(r_eff) or not (r_lo <= r_eff <= r_hi):
+            errors.append(
+                f"The Adorned rare_effect_pct={jewel.rare_effect_pct} outside PoE2 1.0 range [{r_lo:g}, {r_hi:g}]"
+            )
+        elif not r_eff.is_integer():
+            errors.append(
+                f"The Adorned rare_effect_pct={jewel.rare_effect_pct} must be an integer in [{r_lo:g}, {r_hi:g}]"
+            )
 
     elif isinstance(jewel, StandardRareJewel):
         if jewel.base_type not in STANDARD_RARE_BASE_TYPES:
@@ -3238,6 +3300,7 @@ def validate_jewel_mechanics(
                 errors.append(f"StandardRareJewel illegal fractured split {p}P/{s}S")
         elif p > 2 or s > 2:
             errors.append(f"StandardRareJewel illegal split {p}P/{s}S (max 2P/2S)")
+        bpool = load_standard_rare_jewel_pool().get(jewel.base_type, {})
         seen_stat_keys: set[str] = set()
         for m in jewel.mods:
             norm_sk = m.stat_key.strip().lower()
@@ -3246,6 +3309,18 @@ def validate_jewel_mechanics(
             seen_stat_keys.add(norm_sk)
             if not math.isfinite(float(m.value)):
                 errors.append(f"StandardRareJewel {m.stat_key!r} has non-finite value {m.value!r}")
+            else:
+                pspec = bpool.get(canonical_rare_jewel_stat_key(m.stat_key))
+                if (
+                    pspec is not None
+                    and float(pspec.min_val).is_integer()
+                    and float(pspec.max_val).is_integer()
+                    and not float(m.value).is_integer()
+                ):
+                    errors.append(
+                        f"StandardRareJewel {m.stat_key!r}={m.value} must be an integer in "
+                        f"[{pspec.min_val:g}, {pspec.max_val:g}]"
+                    )
             rq = float(m.roll_quality)
             if not math.isfinite(rq) or not (0.0 <= rq <= 1.0):
                 errors.append(
@@ -4224,6 +4299,7 @@ def serialize_jewel_dict(jewel: Jewel) -> dict[str, Any]:
         return {
             "family": jewel.family,
             "effect_pct": float(jewel.effect_pct),
+            "rare_effect_pct": float(jewel.rare_effect_pct),
             "socket_nid": jewel.socket_nid,
             "corrupt_implicit": ci_out,
         }
@@ -4349,6 +4425,7 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
     if fam == "the_adorned":
         return TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),
+            rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),
             socket_nid=str(data["socket_nid"]),
             corrupt_implicit=ci_obj,
         )

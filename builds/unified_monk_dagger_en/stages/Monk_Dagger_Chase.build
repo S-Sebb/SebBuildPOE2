@@ -1,8 +1,8 @@
 {
   "name": "Chase Endgame - Acolyte of Chayula (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34894",
-  "description": "<rgb(255, 210, 100)>{Anoint:} Deceptive Coin | <orange>{Uniques:} Mageblood, The Fall of the Axe\n<rgb(110, 195, 255)>{Clear:} Viper Strike\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Viper Strike, Into the Breach, War Banner, Herald of Thunder, Herald of Ice, Withering Presence, Berserk, Void Illusion | <orange>{Set II:} Shadow Assault, Into the Breach, War Banner, Attrition, Herald of Thunder, Berserk, Mana Remnants, Void Illusion\n<rgb(170, 205, 235)>{Spirit:} Set I (147/149): Into the Breach, War Banner, Herald of Thunder, Herald of Ice, Withering Presence, Berserk, Void Illusion | Set II (147/149): Into the Breach, War Banner, Attrition, Herald of Thunder, Berserk, Mana Remnants, Void Illusion\n<rgb(200, 220, 255)>{Stats & Res:} 126 STR / 155 DEX / 165 INT | F 75% / C 75% / L 75% / Ch 72% | IIR 104%\n<rgb(255, 210, 100)>{Estimated Build Cost:} 1302.0 div (Uncapped) (Rares 311.1 / Uniques 501.5 / Special Mods 149.3 / Socketables 12.4 / Lineage 305.2 / Jewels 17.7 / Anoint 4.8) [Snapshot: 2026-12-28]",
+  "link": "https://poe.ninja/poe2/pob/3494b",
+  "description": "<rgb(255, 210, 100)>{Anoint:} Deceptive Coin | <orange>{Uniques:} Original Sin, The Fall of the Axe\n<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Into the Breach, War Banner, Withering Presence, Herald of Thunder, Herald of Ash | <orange>{Set II:} Shadow Assault, Into the Breach, War Banner, Withering Presence, Herald of Thunder, Attrition\n<rgb(170, 205, 235)>{Spirit:} Set I (142/145): Into the Breach (Precision II, Clarity II), War Banner, Withering Presence, Herald of Thunder, Herald of Ash | Set II (142/145): Into the Breach (Precision II, Clarity II), War Banner, Withering Presence, Herald of Thunder, Attrition\n<rgb(200, 220, 255)>{Stats & Res:} 180 STR / 223 DEX / 171 INT | F 75% / C 80% / L 75% / Ch 85% | IIR 103%\n<rgb(255, 210, 100)>{Estimated Build Cost:} 781.5 div (Uncapped) (Rares 224.3 / Uniques 1.9 / Special Mods 136.8 / Socketables 6.5 / Lineage 139.3 / Jewels 267.7 / Anoint 4.8) [Snapshot: 2026-12-28]",
   "ascendancy": "Monk3",
   "passives": [
     {
@@ -20,27 +20,19 @@
       ]
     },
     {
-      "id": "dagger5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "dexterity46",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "area_attacks58",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "remnant14",
@@ -48,6 +40,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "attributes1",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "dagger4",
@@ -70,7 +70,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "criticals11",
@@ -85,10 +85,24 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "criticals13",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "dagger17",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals18",
       "level_interval": [
         1,
         100
@@ -102,12 +116,11 @@
       ]
     },
     {
-      "id": "cold33",
+      "id": "chaos9",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2
+      ]
     },
     {
       "id": "chaos25",
@@ -115,14 +128,6 @@
         1,
         100
       ]
-    },
-    {
-      "id": "physical23_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
     },
     {
       "id": "chaos26",
@@ -136,30 +141,15 @@
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "area_attacks44",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "lightning33",
-      "level_interval": [
-        1,
-        100
       ]
-    },
-    {
-      "id": "physical36",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
     },
     {
       "id": "attack25",
@@ -169,12 +159,12 @@
       ]
     },
     {
-      "id": "damage_from_mana10",
+      "id": "intelligence60",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Allocated via From Nothing (Conduit)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed25",
@@ -208,21 +198,6 @@
       "additional_text": "Select Intelligence (+5 Int)"
     },
     {
-      "id": "evasion_and_energy_shield10",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning43",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
       "id": "criticals43_",
       "level_interval": [
         1,
@@ -237,27 +212,12 @@
       ]
     },
     {
-      "id": "physical25",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
       "id": "intelligence68",
       "level_interval": [
         1,
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
-    },
-    {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "attributes41",
@@ -291,14 +251,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield16",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "lightning4",
+      "id": "criticals38_",
       "level_interval": [
         1,
         100
@@ -312,14 +265,7 @@
       ]
     },
     {
-      "id": "lightning8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "remnant18",
+      "id": "chaos10",
       "level_interval": [
         1,
         100
@@ -327,20 +273,6 @@
     },
     {
       "id": "criticals14",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "criticals19",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dagger7",
       "level_interval": [
         1,
         100
@@ -368,29 +300,13 @@
       ]
     },
     {
-      "id": "area_attacks51",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
-    },
-    {
       "id": "jewel_slot1996",
       "level_interval": [
         1,
         100
       ],
-      "unique_name": "Against the Darkness",
-      "additional_text": "<orange>{UNIQUE JEWEL:} Against the Darkness (Time-Lost Diamond)\nSmall Passive Skills in Radius also grant +3% to Cold Resistance\nSmall Passive Skills in Radius also grant +2.75% to Chaos Resistance"
-    },
-    {
-      "id": "cold3",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
+      "unique_name": "Heart of the Well",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Heart of the Well (Diamond)\nGain 13% of Damage as Extra Cold Damage\n7% increased Skill Speed\n10% increased Critical Damage Bonus\n7% increased Critical Hit Chance"
     },
     {
       "id": "attributes56",
@@ -401,7 +317,23 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
+      "id": "dexterity44",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Intelligence (+5 Int)"
+    },
+    {
       "id": "area_attacks53",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 1
+    },
+    {
+      "id": "area_attacks57_",
       "level_interval": [
         1,
         100
@@ -414,14 +346,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
-    },
-    {
-      "id": "lightning2",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "jewel_slot2004",
@@ -429,10 +354,17 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Rare Ruby (Ruby)\n11% increased Attack Damage\n11% increased Melee Damage\n5% of Skill Mana Costs Converted to Life Costs\nGain 1 Rage on Melee Hit"
+      "additional_text": "<green>{JEWEL:} Rare Sapphire (Sapphire)\n11% increased Damage with Daggers\n11% increased Chaos Damage\n16% increased Critical Damage Bonus\n+1% to Maximum Cold Resistance"
     },
     {
       "id": "attack_speed30",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "chaos29",
       "level_interval": [
         1,
         100
@@ -447,13 +379,6 @@
     },
     {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dagger6",
       "level_interval": [
         1,
         100
@@ -486,7 +411,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack_speed11",
@@ -515,8 +440,8 @@
         1,
         100
       ],
-      "unique_name": "From Nothing",
-      "additional_text": "<orange>{UNIQUE JEWEL:} From Nothing (Diamond)\nPassives in Radius of Conduit can be Allocated without being connected to your tree\nCorrupted"
+      "unique_name": "Against the Darkness",
+      "additional_text": "<orange>{UNIQUE JEWEL:} Against the Darkness (Time-Lost Diamond)\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Cold Damage\nNotable Passive Skills in Radius also grant Gain 3% of Damage as Extra Chaos Damage"
     },
     {
       "id": "area_attacks55",
@@ -525,13 +450,6 @@
         100
       ],
       "weapon_set": 1
-    },
-    {
-      "id": "attack_damage3",
-      "level_interval": [
-        1,
-        100
-      ]
     },
     {
       "id": "criticals3",
@@ -569,6 +487,13 @@
       ]
     },
     {
+      "id": "chaos22",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dagger15",
       "level_interval": [
         1,
@@ -581,22 +506,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Rare Ruby (Ruby)\n11% increased Attack Damage\n11% increased Melee Damage\n5% of Skill Mana Costs Converted to Life Costs\nGain 1 Rage on Melee Hit"
-    },
-    {
-      "id": "lightning41",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "lightning58",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "<green>{JEWEL:} Rare Sapphire (Sapphire)\n11% increased Damage with Daggers\n11% increased Chaos Damage\n16% increased Critical Damage Bonus\n+1% to Maximum Cold Resistance"
     },
     {
       "id": "attack45",
@@ -610,8 +520,7 @@
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "attack24",
@@ -619,6 +528,14 @@
         1,
         100
       ]
+    },
+    {
+      "id": "jewel_slot2001",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Rare Sapphire (Sapphire)\n11% increased Damage with Daggers\n11% increased Chaos Damage\n16% increased Critical Damage Bonus\n+1% to Maximum Cold Resistance"
     },
     {
       "id": "criticals17",
@@ -658,7 +575,15 @@
       "weapon_set": 2
     },
     {
-      "id": "monkchaos4",
+      "id": "dexterity43",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "remnant17",
       "level_interval": [
         1,
         100
@@ -670,14 +595,23 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "jewel_slot1997",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<green>{JEWEL:} Rare Sapphire (Sapphire)\n11% increased Damage with Daggers\n11% increased Chaos Damage\n16% increased Critical Damage Bonus\n+1% to Maximum Cold Resistance"
     },
     {
       "id": "attack22",
       "level_interval": [
         1,
         100
-      ]
+      ],
+      "weapon_set": 2
     },
     {
       "id": "attack_speed27",
@@ -687,7 +621,21 @@
       ]
     },
     {
+      "id": "chaos7",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "criticals15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "chaos38",
       "level_interval": [
         1,
         100
@@ -715,12 +663,19 @@
       ]
     },
     {
-      "id": "area_attacks47",
+      "id": "intelligence59",
       "level_interval": [
         1,
         100
       ],
-      "weapon_set": 1
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "area_attacks47",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "jewel_slot1999",
@@ -728,7 +683,15 @@
         1,
         100
       ],
-      "additional_text": "<green>{JEWEL:} Rare Ruby (Ruby)\n11% increased Attack Damage\n11% increased Melee Damage\n5% of Skill Mana Costs Converted to Life Costs\nGain 1 Rage on Melee Hit"
+      "additional_text": "<green>{JEWEL:} Rare Sapphire (Sapphire)\n11% increased Damage with Daggers\n11% increased Chaos Damage\n16% increased Critical Damage Bonus\n+1% to Maximum Cold Resistance"
+    },
+    {
+      "id": "attributes12",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attributes86",
@@ -737,6 +700,13 @@
         100
       ],
       "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
+      "id": "mana_flasks10",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "shadow_monk_notable1",
@@ -753,14 +723,6 @@
       ]
     },
     {
-      "id": "cold11",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
       "id": "attack_speed5",
       "level_interval": [
         1,
@@ -773,7 +735,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "chaos33_",
@@ -790,14 +752,14 @@
       ]
     },
     {
-      "id": "chaos6",
+      "id": "mana_regeneration12",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "mana_regeneration12",
+      "id": "energy_shield_recovery13",
       "level_interval": [
         1,
         100
@@ -811,7 +773,7 @@
       ]
     },
     {
-      "id": "evasion_and_energy_shield15",
+      "id": "mana_flasks8",
       "level_interval": [
         1,
         100
@@ -850,8 +812,7 @@
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "dexterity6",
@@ -859,15 +820,7 @@
         1,
         100
       ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
-      "id": "criticals90",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "dagger13",
@@ -878,13 +831,6 @@
     },
     {
       "id": "attack27",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "chaos8",
       "level_interval": [
         1,
         100
@@ -903,7 +849,7 @@
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "chaos19",
@@ -913,21 +859,22 @@
       ]
     },
     {
+      "id": "passive_keystone_withering_disintegration",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "intelligence67",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "Select Dexterity (+5 Dex)"
+    },
+    {
       "id": "chaos23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "chaos35",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "remnant16_",
       "level_interval": [
         1,
         100
@@ -941,7 +888,7 @@
       ]
     },
     {
-      "id": "lightning5",
+      "id": "remnant12_",
       "level_interval": [
         1,
         100
@@ -956,19 +903,34 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "intelligence69",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "Select Strength (+5 Str)"
-    },
-    {
       "id": "criticals28",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "physical_witch5_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
+    },
+    {
+      "id": "mana_flasks4_",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "chaos11",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2
     },
     {
       "id": "AscendancyMonk3Small5",
@@ -985,21 +947,14 @@
       ]
     },
     {
+      "id": "AscendancyMonk3Small6",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk3Small4_",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk3Small8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyMonk3Notable8",
       "level_interval": [
         1,
         100
@@ -1020,6 +975,13 @@
       ]
     },
     {
+      "id": "AscendancyMonk3Notable6_Choice",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "AscendancyMonk3Notable4",
       "level_interval": [
         1,
@@ -1034,19 +996,19 @@
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv21)\nSupports: Rigwald's Ferocity, Crescendo II, Close Combat II, Concentrated Area, Culmination II",
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv21)\nSupports: Crescendo II, Rage III, Close Combat II, Concentrated Area, Rigwald's Ferocity",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemCrescendoTwo",
           "level_interval": [
             45,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemRageThree",
+          "level_interval": [
+            55,
             100
           ]
         },
@@ -1065,29 +1027,22 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemCulminationTwo",
+          "id": "Metadata/Items/Gem/SupportGemRigwaldsFerocity",
           "level_interval": [
-            55,
+            1,
             100
           ]
         }
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemViperStrike",
+      "id": "Metadata/Items/Gems/SkillGemBladeOfNight",
       "level_interval": [
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Viper Strike (Lv21)\nSupports: Rapid Attacks II, Close Combat II, Uul-Netol's Embrace, Culmination II, Magnified Area II",
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv21)\nSupports: Close Combat II, Medved's Felling, Rapid Attacks II, Darktongue's Reproach, Vorana's Siege",
       "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
-          "level_interval": [
-            45,
-            100
-          ]
-        },
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
           "level_interval": [
@@ -1096,23 +1051,30 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemUulNetolsEmbrace",
+          "id": "Metadata/Items/Gem/SupportGemMedvedsFelling",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemCulminationTwo",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempoTwo",
           "level_interval": [
-            55,
+            45,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo",
+          "id": "Metadata/Items/Gem/SupportGemDarktonguesReproach",
           "level_interval": [
-            41,
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemVoranasSiege",
+          "level_interval": [
+            1,
             100
           ]
         }
@@ -1124,8 +1086,15 @@
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Into the Breach (Lv20)\nSupports: Abundant Remnants II, Remnant Potency, Harmonic Remnants I",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Into the Breach (Lv20)\nSupports: Remnant Potency, Abundant Remnants II, Precision II, Clarity II, Harmonic Remnants I",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemInterlude",
+          "level_interval": [
+            41,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gems/SupportGemAdditionalRemnantTwo",
           "level_interval": [
@@ -1134,9 +1103,16 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gem/SupportGemInterlude",
+          "id": "Metadata/Items/Gems/SupportGemPrecisionTwo",
           "level_interval": [
-            41,
+            45,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemClarityTwo",
+          "level_interval": [
+            45,
             100
           ]
         },
@@ -1155,8 +1131,15 @@
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv20)\nSupports: Daresso's Passion",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv20)\nSupports: Prolonged Duration II, Daresso's Passion",
       "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistenceTwo",
+          "level_interval": [
+            41,
+            100
+          ]
+        },
         {
           "id": "Metadata/Items/Gem/SupportGemDaressosPassion",
           "level_interval": [
@@ -1167,65 +1150,20 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemAttrition",
+      "id": "Metadata/Items/Gem/SkillGemWitheringPresence",
       "level_interval": [
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} Attrition (Lv20)"
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Withering Presence (Lv21)"
     },
     {
       "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
       "level_interval": [
-        84,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Herald of Thunder (Lv19)\nSupports: Armour Explosion, Concentrated Area, Elemental Armament II, Elemental Focus, Rising Tempest",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gem/SupportGemArmourExplosion",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
-          "level_interval": [
-            22,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
-          "level_interval": [
-            41,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemRisingTempest",
-          "level_interval": [
-            22,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfIce",
-      "level_interval": [
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Ice (Lv21)\nSupports: Close Combat II, Concentrated Area, Elemental Armament II, Elemental Focus, Cold Attunement",
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Herald of Thunder (Lv21)\nSupports: Close Combat II, Concentrated Area, Pinpoint Critical, Cold Attunement, Fire Attunement",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemCloseCombatTwo",
@@ -1242,16 +1180,9 @@
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemPrimalArmamentTwo",
+          "id": "Metadata/Items/Gems/SupportGemPinpointCritical",
           "level_interval": [
-            22,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemElementalFocus",
-          "level_interval": [
-            41,
+            1,
             100
           ]
         },
@@ -1261,40 +1192,40 @@
             1,
             100
           ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemFireInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
         }
       ]
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemWitheringPresence",
+      "id": "Metadata/Items/Gem/SkillGemAttrition",
       "level_interval": [
         90,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Withering Presence (Lv21)"
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Attrition (Lv20)"
     },
     {
-      "id": "Metadata/Items/Gem/SkillGemBerserk",
+      "id": "Metadata/Items/Gems/SkillGemHeraldOfAsh",
       "level_interval": [
         66,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Berserk (Lv16)"
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemManaRemnants",
-      "level_interval": [
-        90,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} Mana Remnants (Lv20)"
-    },
-    {
-      "id": "Metadata/Items/Gem/SkillGemAscendancyVoidIllusion",
-      "level_interval": [
-        90,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} Void Illusion (Lv20)"
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Ash (Lv16)\nSupports: Armour Explosion",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemArmourExplosion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -1306,7 +1237,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Hexed Blade (iLvl 82)\n+4 to Level of all Melee Skills\n176% increased Physical Damage\n53% increased Critical Hit Chance\nAdds 28 to 48 Physical Damage\n71% increased Physical Damage\n+168 to Accuracy Rating\n24% increased Attack Speed\nRunes: Perfect Iron Rune (Weapon), Farrul's Rune of the Hunt (Weapon)\nCorrupted"
+      "additional_text": "<green>{Base:} Hexed Blade (iLvl 82)\nAdds 37 to 63 Fire Damage\nAdds 97 to 148 Fire Damage\nAdds 9 to 226 Lightning Damage\nAdds 65 to 100 Cold Damage\n53% increased Critical Hit Chance\n24% increased Attack Speed\n41% increased Critical Hit Chance\nRunes: Saqawal's Rune of the Sky\nCorrupted"
     },
     {
       "inventory_id": "Weapon1",
@@ -1316,7 +1247,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Honed Dagger (iLvl 82)\n50% increased Physical Damage\n165% increased Physical Damage\nAdds 97 to 148 Fire Damage\n53% increased Critical Hit Chance\nAdds 35 to 60 Physical Damage\n+3 to Level of all Melee Skills\n24% increased Attack Speed\nRunes: Perfect Iron Rune (Weapon)\nCorrupted"
+      "additional_text": "<green>{Base:} Desert Buckler (iLvl 82)\nGrants Skill: Parry\n50% increased Evasion Rating\n+194 to maximum Life\n+29 to Dexterity\n+254 to Evasion Rating\n98% increased Evasion Rating\n{desecrated}+12 to Strength and Intelligence\nCorrupted"
     },
     {
       "inventory_id": "BodyArmour1",
@@ -1326,7 +1257,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Assassin Garb (iLvl 82)\n+243 to maximum Life\n107% increased Evasion and Energy Shield\n+135 to Evasion Rating\n+40 to maximum Energy Shield\n+39% to Fire Resistance\n+39% to Cold Resistance\n+39% to Lightning Resistance\nRunes: Perfect Iron Rune (EV/ES), Perfect Iron Rune (EV/ES), Rabbit Idol (Body Armour)\nCorrupted"
+      "additional_text": "<green>{Base:} Assassin Garb (iLvl 82)\n+140 to maximum Life\n+216 to maximum Life\n97% increased Evasion and Energy Shield\n+38% to Fire Resistance\n+38% to Cold Resistance\n+38% to Lightning Resistance\n9% increased maximum Life\nRunes: Soul Core of Jiquani (Body Armour), Soul Core of Tacati\nCorrupted"
     },
     {
       "inventory_id": "Helm1",
@@ -1336,7 +1267,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Grinning Mask (iLvl 82)\n+174 to maximum Life\n98% increased Evasion and Energy Shield\n+74 to Evasion Rating\n+24 to maximum Energy Shield\n28% increased Critical Hit Chance\n+39% to Cold Resistance\n+39% to Lightning Resistance\nRunes: Perfect Desert Rune, Legacy of Greymake (Helmet)\nCorrupted"
+      "additional_text": "<green>{Base:} Runemastered Guarded Helm (iLvl 82)\n18% increased Rarity of Items found\n17% increased Rarity of Items found\n28% increased Critical Hit Chance\n+29 to Strength\n88% increased Armour and Evasion\n+154 to maximum Life\nRunes: Perfect Storm Rune, Legacy of Greymake (Helmet)\nCorrupted"
     },
     {
       "inventory_id": "Gloves1",
@@ -1346,7 +1277,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Secured Wraps (iLvl 82)\n+1 to Level of all Melee Skills\n+2 to Level of all Melee Skills\nAdds 17 to 29 Physical Damage to Attacks\n+134 to maximum Life\n88% increased Evasion and Energy Shield\n16% increased Rarity of Items found\n28% increased Critical Hit Chance\nRunes: Idol of Sirrius\nCorrupted"
+      "additional_text": "<green>{Base:} Polished Bracers (iLvl 82)\n17% increased Rarity of Items found\n33% increased Critical Hit Chance\n12% increased Attack Speed\nAdds 2 to 56 Lightning damage to Attacks\nAdds 23 to 35 Fire damage to Attacks\nAdds 19 to 29 Cold damage to Attacks\nRunes: Perfect Body Rune (Armour)"
     },
     {
       "inventory_id": "Boots1",
@@ -1356,7 +1287,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Daggerfoot Shoes (iLvl 82)\n12% increased Movement Speed\n35% increased Movement Speed\n+154 to maximum Life\n88% increased Evasion and Energy Shield\n16% increased Rarity of Items found\n+39% to Fire Resistance\n+39% to Cold Resistance\nRunes: Perfect Storm Rune\nCorrupted"
+      "additional_text": "<green>{Base:} Daggerfoot Shoes (iLvl 82)\n12% increased Movement Speed\n35% increased Movement Speed\n98% increased Evasion and Energy Shield\n+109 to maximum Life\n+39% to Lightning Resistance\n+39% to Fire Resistance\n+39% to Cold Resistance\nRunes: Perfect Storm Rune\nCorrupted"
     },
     {
       "inventory_id": "Amulet1",
@@ -1366,7 +1297,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Scarlet Pendant (iLvl 82)\n20% of Skill Mana Costs Converted to Life Costs\n30% increased Rarity of Items found\n+3 to Level of all Melee Skills\n+49 to Spirit\n+134 to maximum Life\n5% increased maximum Life\n33% increased Critical Hit Chance\n+21 to all Attributes\nAnoint: Deceptive Coin\nCorrupted"
+      "additional_text": "<green>{Base:} Gold Amulet (iLvl 82)\n16% increased Rarity of Items found\n+2 to Level of all Skills\n+2 to Level of all Melee Skills\n+45 to Spirit\n+133 to maximum Life\n32% increased Critical Hit Chance\n+21 to all Attributes\n25% increased Global Armour, Evasion and Energy Shield\nAnoint: Deceptive Coin\nCorrupted"
     },
     {
       "inventory_id": "Ring1",
@@ -1376,7 +1307,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Biostatic Ring (iLvl 82)\n+1% to all maximum Resistances\n30% increased Rarity of Items found\nAdds 17 to 29 Physical Damage to Attacks\n+134 to maximum Life\n+160 to maximum Mana\n+13% to all Elemental Resistances\nLeech 5.7% of Physical Attack Damage as Mana\n56% increased Mana Regeneration Rate\nCorrupted"
+      "additional_text": "<green>{Base:} Prismatic Ring (iLvl 82)\n+9% to all Elemental Resistances\n18% increased Rarity of Items found\n17% increased Rarity of Items found\n32% increased Chaos Damage\nAdds 2 to 56 Lightning damage to Attacks\n+29 to Strength\n+9 to all Attributes"
     },
     {
       "inventory_id": "Ring2",
@@ -1386,7 +1317,8 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Biostatic Ring (iLvl 82)\n+1% to all maximum Resistances\n50% increased Damage\nAdds 17 to 29 Physical Damage to Attacks\n+134 to maximum Life\n+160 to maximum Mana\n+13% to all Elemental Resistances\n+22% to Chaos Resistance\n12.0 Life Regeneration per second\nCorrupted"
+      "additional_text": "<orange>{Unique:} Original Sin (Amethyst Ring)\n+11% to Chaos Resistance\n+20% to Chaos Resistance\n100% of Elemental Damage Converted to Chaos Damage\nChaos Resistance of Enemies in your Presence is 0",
+      "unique_name": "Original Sin"
     },
     {
       "inventory_id": "Belt1",
@@ -1396,8 +1328,7 @@
         1,
         100
       ],
-      "additional_text": "<orange>{Unique:} Mageblood (Utility Belt)\n20% of Flask Recovery applied Instantly\nHas 2 Charm Slots\nAll Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have\n105% increased Critical Hit Chance\n+2800 to Evasion Rating\n42% increased Movement Speed",
-      "unique_name": "Mageblood"
+      "additional_text": "<green>{Base:} Loaded Belt (iLvl 82)\nHas 2 Charm Slot\nGrenade Skills have +1 Cooldown Use\nAmmunition Skills load 125% increased number of Bolts\n+140 to maximum Life\n+341 to Armour\n+174 to maximum Life\n+39% to Fire Resistance\n+39% to Cold Resistance\n21.8 Life Regeneration per second\nCorrupted"
     },
     {
       "inventory_id": "Flask1",
