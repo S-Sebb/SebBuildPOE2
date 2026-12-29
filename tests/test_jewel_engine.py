@@ -122,11 +122,12 @@ def test_mod_pool_cardinalities_and_meta_notables_match_poe2_1_0(geom: PassiveTr
     assert len(HEART_OF_THE_WELL_SUFFIXES) == 38
     assert len(FLESH_CRUCIBLE_PENALTIES) == 6
     assert len(CONTROLLED_METAMORPHOSIS_BASE_RINGS) == 8
-    assert len(CIRCLE_BASE_RADII) == 3
+    assert len(CIRCLE_BASE_RADII) == 4
     assert JEWEL_DISTANCE_MULTIPLIER_1_0 == pytest.approx(0.84)
     assert CIRCLE_EFFECTIVE_RADII["small"] == pytest.approx((0.0, 840.0))
     assert CIRCLE_EFFECTIVE_RADII["medium"] == pytest.approx((0.0, 966.0))
     assert CIRCLE_EFFECTIVE_RADII["large"] == pytest.approx((0.0, 1092.0))
+    assert CIRCLE_EFFECTIVE_RADII["very_large"] == pytest.approx((0.0, 1260.0))
     assert CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS["very_small"] == pytest.approx((546.0, 798.0))
     assert CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS["very_large"] == pytest.approx((1386.0, 1638.0))
     assert CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS["massive"] == pytest.approx((1512.0, 1764.0))

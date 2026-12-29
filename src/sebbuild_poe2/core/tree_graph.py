@@ -103,6 +103,7 @@ class TreeGraph:
         asc_nodes: Iterable[str] = (),
         roots: Sequence[str] = (),
         tree_path: pathlib.Path = REF_TREE_PATH,
+        extra_roots: Iterable[str] = (),
     ):
         raw = load_raw_tree(tree_path)
         self.raw_nodes: dict[str, dict] = raw["nodes"]
@@ -182,10 +183,12 @@ class TreeGraph:
         assert self.roots and all(r in self.eff_nodes for r in self.roots), (
             f"Invalid roots {self.roots} for {class_name}"
         )
+        self.extra_roots: set[str] = {str(r) for r in extra_roots if str(r) in self.eff_nodes} - self.roots
 
-        # Precompute hop distance from roots
-        self.root_dist: dict[str, int] = {r: 0 for r in self.roots}
-        q = deque(sorted(self.roots, key=self.nid_to_int.__getitem__))
+        # Precompute hop distance from roots (including any extra starting hubs, e.g., Split Personality)
+        all_start_roots = self.roots | self.extra_roots
+        self.root_dist: dict[str, int] = {r: 0 for r in all_start_roots}
+        q = deque(sorted(all_start_roots, key=self.nid_to_int.__getitem__))
         while q:
             u = q.popleft()
             du = self.root_dist[u]
@@ -206,16 +209,32 @@ class TreeGraph:
         ang = math.degrees(math.atan2(dy, dx))
         return ang if ang >= 0.0 else ang + 360.0
 
-    def is_connected(self, allocated: set[str]) -> bool:
-        seen = set(self.roots)
-        q = deque(sorted(self.roots, key=int))
+    def is_connected(self, allocated: set[str], *, extra_roots: Iterable[str] = ()) -> bool:
+        roots_set = set(self.roots)
+        base_extra = set(getattr(self, "extra_roots", ()))
+        extra = (base_extra | {str(r) for r in extra_roots if str(r) in self.adj}) - roots_set
+        if not extra:
+            seen = set(roots_set)
+            q = deque(sorted(roots_set, key=int))
+            while q:
+                u = q.popleft()
+                for v in self.adj[u]:
+                    if v in allocated and v not in seen:
+                        seen.add(v)
+                        q.append(v)
+            return seen == allocated
+        if not roots_set.issubset(allocated):
+            return False
+        starts = roots_set | extra
+        seen = set(starts)
+        q = deque(sorted(starts, key=int))
         while q:
             u = q.popleft()
             for v in self.adj[u]:
                 if v in allocated and v not in seen:
                     seen.add(v)
                     q.append(v)
-        return seen == allocated
+        return allocated.issubset(seen)
 
     def unmet_unlock_constraints(self, allocated: Iterable[str]) -> dict[str, frozenset[str]]:
         """Return `{nid: missing_prereq_ids}` for allocated nodes whose regular `unlockConstraint` is unmet."""
@@ -239,9 +258,9 @@ class TreeGraph:
                 return False
         return True
 
-    def is_legal_allocation(self, allocated: set[str]) -> bool:
-        """Return True iff `allocated` is connected to `self.roots` and satisfies all regular `unlockConstraint`s."""
-        return self.is_connected(allocated) and self.satisfies_unlock_constraints(allocated)
+    def is_legal_allocation(self, allocated: set[str], *, extra_roots: Iterable[str] = ()) -> bool:
+        """Return True iff `allocated` is connected to `self.roots` (or `extra_roots`) and satisfies all regular `unlockConstraint`s."""
+        return self.is_connected(allocated, extra_roots=extra_roots) and self.satisfies_unlock_constraints(allocated)
 
     def all_shortest_paths_from(
         self,
@@ -328,13 +347,18 @@ class TreeGraph:
         sources: set[str],
         target: str,
         node_tie_bonus: dict[str, float] | None = None,
+        *,
+        extra_roots: Iterable[str] = (),
     ) -> list[str] | None:
         """
-        Value-aware minimum-hop shortest path from `sources` to `target`.
+        Value-aware minimum-hop shortest path from `sources` (plus optional `extra_roots`) to `target`.
         Minimizes hop count strictly; among equal-length shortest paths, maximizes sum of
         `node_tie_bonus[nid]` (deterministic tie-break by integer node ID).
         """
-        if target in sources:
+        base_extra = set(getattr(self, "extra_roots", ()))
+        eff_extra = base_extra | {str(r) for r in extra_roots if str(r) in self.adj}
+        eff_sources = set(sources) | eff_extra if eff_extra else sources
+        if target in eff_sources:
             return [target]
         if target not in self.adj:
             return None
@@ -342,8 +366,8 @@ class TreeGraph:
         nid_to_int = getattr(self, "nid_to_int", None)
         id_key = nid_to_int.__getitem__ if nid_to_int is not None else int
         if not node_tie_bonus:
-            q = deque(sorted(sources, key=id_key))
-            parent: dict[str, str | None] = {s: None for s in sources}
+            q = deque(sorted(eff_sources, key=id_key))
+            parent: dict[str, str | None] = {s: None for s in eff_sources}
             while q:
                 u = q.popleft()
                 for v in self.adj[u]:
@@ -360,10 +384,10 @@ class TreeGraph:
             return None
 
         # O(E) layered BFS (cost = (hops, -bonus_sum, node_id_int))
-        dist_h: dict[str, int] = {s: 0 for s in sources}
-        best_b: dict[str, float] = {s: 0.0 for s in sources}
-        parent = {s: None for s in sources}
-        layer: list[str] = sorted(sources, key=id_key)
+        dist_h: dict[str, int] = {s: 0 for s in eff_sources}
+        best_b: dict[str, float] = {s: 0.0 for s in eff_sources}
+        parent = {s: None for s in eff_sources}
+        layer: list[str] = sorted(eff_sources, key=id_key)
         nh = 0
         while layer:
             nh += 1

@@ -46,6 +46,7 @@ CIRCLE_BASE_RADII: dict[str, tuple[float, float]] = {
     "small": (0.0, 1000.0),
     "medium": (0.0, 1150.0),
     "large": (0.0, 1300.0),
+    "very_large": (0.0, 1500.0),
 }
 
 CIRCLE_EFFECTIVE_RADII: dict[str, tuple[float, float]] = {
@@ -76,6 +77,10 @@ CONTROLLED_METAMORPHOSIS_EFFECTIVE_RINGS: dict[str, tuple[float, float]] = {
 # Excluding `ascendancyId` yields the exact 66 regular jewel sockets in `tree-1.0.0.json`.
 ASCENDANCY_SOCKET_IDS: frozenset[str] = frozenset({"17788"})
 
+# Exact 5 Sinister Jewel Sockets in `tree-1.0.0.json` ordered by official slot ID (`voices_jewel_slot1..5`).
+SINISTER_JEWEL_SOCKET_ORDER: tuple[str, ...] = ("62152", "26178", "23960", "39087", "3367")
+SINISTER_JEWEL_SOCKET_IDS: frozenset[str] = frozenset(SINISTER_JEWEL_SOCKET_ORDER)
+
 # ---------------------------------------------------------------------------
 # PoE2 1.0 Jewel Family Constants & Verbatim Modifier Pools
 # ---------------------------------------------------------------------------
@@ -97,9 +102,306 @@ GRAND_SPECTRUM_VARIANT_STATS: dict[str, tuple[str, float]] = {
     "emerald": ("inc_spirit", 2.0),
     "sapphire": ("all_ele_res", 6.0),
 }
-# Priority-1 PoE2 1.0.0 rework verified in `data/poe2db_1.0/The_Adorned.txt:357-363` and PoB2 `jewel.lua:14-15`.
+# Priority-1 PoE2 1.0.0 rework verified in `data/poe2db_1.0/The_Adorned.txt:357-363` and `uniques_1.0.json`.
 THE_ADORNED_EFFECT_RANGE: tuple[float, float] = (13.0, 127.0)
 THE_ADORNED_RARE_EFFECT_RANGE: tuple[float, float] = (3.0, 29.0)
+THE_ADORNED_CULTIVATED_PENALTY_RANGE: tuple[float, float] = (-30.0, 30.0)
+# Exact 9 cultivated penalty/bonus mods from `uniques_1.0.json["uniques"]["The Adorned"]["cultivated_pool"]`:
+# key -> (canonical_stat_key, sign_multiplier, positive_template, negative_template)
+THE_ADORNED_CULTIVATED_PENALTIES: dict[str, tuple[str, float, str, str]] = {
+    "reduced_global_phys_dmg": (
+        "inc_phys",
+        -1.0,
+        "{v}% reduced Global Physical Damage",
+        "{av}% increased Global Physical Damage",
+    ),
+    "reduced_fire_dmg": ("inc_fire", -1.0, "{v}% reduced Fire Damage", "{av}% increased Fire Damage"),
+    "reduced_cold_dmg": ("inc_cold", -1.0, "{v}% reduced Cold Damage", "{av}% increased Cold Damage"),
+    "reduced_lightning_dmg": ("inc_light", -1.0, "{v}% reduced Lightning Damage", "{av}% increased Lightning Damage"),
+    "reduced_chaos_dmg": ("inc_chaos", -1.0, "{v}% reduced Chaos Damage", "{av}% increased Chaos Damage"),
+    "reduced_armour": ("inc_armour", -1.0, "{v}% reduced Armour", "{av}% increased Armour"),
+    "reduced_evasion": ("inc_evasion", -1.0, "{v}% reduced Evasion Rating", "{av}% increased Evasion Rating"),
+    "flat_max_es": ("global_flat_es", 1.0, "+{v} to maximum Energy Shield", "-{av} to maximum Energy Shield"),
+    "reduced_minion_dmg": (
+        "minion_inc_dmg",
+        -1.0,
+        "Minions deal {v}% reduced Damage",
+        "Minions deal {av}% increased Damage",
+    ),
+}
+
+# Priority-1 PoE2 1.0.1 Timeless (`Historic`), `Voices`, `Split Personality`, and `Pale Sovereign's Demand` constants
+# verified directly from `data/poe2db_1.0/uniques_1.0.json` and `data/reference/tree-1.0.0.json`.
+HISTORIC_LIMIT_GROUP: str = "Historic"
+
+HEROIC_TRAGEDY_SEED_RANGE: tuple[int, int] = (100, 8000)
+HEROIC_TRAGEDY_LEADERS: dict[str, str] = {
+    "Vorana": "Black Scythe Training",
+    "Medved": "Circular Teachings",
+    "Olroth": "Knightly Tenets",
+}
+HEROIC_TRAGEDY_LEADER_EFFECTS: dict[str, tuple[str, ...]] = {
+    "Vorana": (
+        "Gain no inherent bonus from Strength",
+        "1% increased Energy Shield per 2 Strength",
+    ),
+    "Medved": (
+        "Gain no inherent bonus from Dexterity",
+        "1% increased Armour per 2 Dexterity",
+    ),
+    "Olroth": (
+        "Gain no inherent bonus from Intelligence",
+        "1% increased Evasion Rating per 2 Intelligence",
+    ),
+}
+
+UNDYING_HATE_SEED_RANGE: tuple[int, int] = (79, 30977)
+UNDYING_HATE_MAX_DESECRATIONS: int = 4
+UNDYING_HATE_LEADERS: dict[str, str] = {
+    "Amanamu": "Sacrifice of Flesh",
+    "Kulemak": "Sacrifice of Loyalty",
+    "Kurgal": "Sacrifice of Mind",
+    "Tecrod": "Sacrifice of Blood",
+    "Ulaman": "Sacrifice of Sight",
+}
+UNDYING_HATE_LEADER_EFFECTS: dict[str, tuple[str, ...]] = {
+    "Amanamu": (
+        "When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds",
+    ),
+    "Kulemak": (
+        "You deal 1% more Damage per 2 total Power of your Undead Minions",
+        "Undead Minions have 25% less maximum Life",
+    ),
+    "Kurgal": (
+        "Mana Recovery from Regeneration Overflows maximum Mana",
+        "50% less Mana Regeneration Rate",
+    ),
+    "Tecrod": (
+        "Regenerate 1 Life per second per 16 Life spent in the past 4 seconds",
+        "20% more Life Cost of Skills",
+    ),
+    "Ulaman": (
+        "Projectiles do one of the following at random: Fork an additional time, Chain an additional time, Chain from Terrain an additional time, or Cannot collide with targets",
+    ),
+}
+
+VOICES_SOCKET_VARIANTS: frozenset[int] = frozenset({2, 3, 4})
+
+# Exact 6 starting-hub node IDs from `data/reference/tree-1.0.0.json` (`classStartIndex`).
+SPLIT_PERSONALITY_CLASS_ROOTS: dict[str, str] = {
+    "Warrior": "47175",
+    "Ranger": "50459",
+    "Sorceress": "54447",
+    "Mercenary": "50986",
+    "Templar": "61525",
+    "Shadow": "44683",
+}
+
+
+@dataclass(frozen=True)
+class UndyingHateDesecratedModSpec:
+    """Single PoE2 1.0.1 Undying Hate desecrated modifier spec (18-mod pool in `uniques_1.0.json`)."""
+
+    key: str
+    target: Literal["attribute", "small"]
+    stat_key: str
+    min_val: float
+    max_val: float
+    description: str
+
+
+# Exact 18 desecrated modifiers verified verbatim from `data/poe2db_1.0/uniques_1.0.json`.
+UNDYING_HATE_DESECRATED_MODS: Mapping[str, UndyingHateDesecratedModSpec] = MappingProxyType(
+    {
+        "attr_all_attributes": UndyingHateDesecratedModSpec(
+            "attr_all_attributes",
+            "attribute",
+            "all_attributes",
+            2.0,
+            3.0,
+            "Conquered Attribute Passive Skills also grant +(2-3) to all Attributes",
+        ),
+        "attr_dexterity": UndyingHateDesecratedModSpec(
+            "attr_dexterity",
+            "attribute",
+            "dex",
+            4.0,
+            8.0,
+            "Conquered Attribute Passive Skills also grant +(4-8) to Dexterity",
+        ),
+        "attr_intelligence": UndyingHateDesecratedModSpec(
+            "attr_intelligence",
+            "attribute",
+            "int",
+            4.0,
+            8.0,
+            "Conquered Attribute Passive Skills also grant +(4-8) to Intelligence",
+        ),
+        "attr_strength": UndyingHateDesecratedModSpec(
+            "attr_strength",
+            "attribute",
+            "str",
+            4.0,
+            8.0,
+            "Conquered Attribute Passive Skills also grant +(4-8) to Strength",
+        ),
+        "attr_tribute": UndyingHateDesecratedModSpec(
+            "attr_tribute",
+            "attribute",
+            "tribute",
+            2.0,
+            5.0,
+            "Conquered Attribute Passive Skills also grant +(2-5) to Tribute",
+        ),
+        "small_armour": UndyingHateDesecratedModSpec(
+            "small_armour",
+            "small",
+            "inc_armour",
+            2.0,
+            4.0,
+            "Conquered Small Passive Skills also grant (2-4)% increased Armour",
+        ),
+        "small_attack_damage": UndyingHateDesecratedModSpec(
+            "small_attack_damage",
+            "small",
+            "inc_attack",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant (3-5)% increased Attack damage",
+        ),
+        "small_chaos_damage": UndyingHateDesecratedModSpec(
+            "small_chaos_damage",
+            "small",
+            "inc_chaos",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant (3-5)% increased Chaos damage",
+        ),
+        "small_ele_ailment_threshold": UndyingHateDesecratedModSpec(
+            "small_ele_ailment_threshold",
+            "small",
+            "ele_ailment_threshold_inc",
+            3.0,
+            6.0,
+            "Conquered Small Passive Skills also grant (3-6)% increased Elemental Ailment Threshold",
+        ),
+        "small_elemental_damage": UndyingHateDesecratedModSpec(
+            "small_elemental_damage",
+            "small",
+            "inc_ele",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant (3-5)% increased Elemental Damage",
+        ),
+        "small_energy_shield": UndyingHateDesecratedModSpec(
+            "small_energy_shield",
+            "small",
+            "inc_es",
+            2.0,
+            4.0,
+            "Conquered Small Passive Skills also grant (2-4)% increased Energy Shield",
+        ),
+        "small_evasion": UndyingHateDesecratedModSpec(
+            "small_evasion",
+            "small",
+            "inc_evasion",
+            2.0,
+            4.0,
+            "Conquered Small Passive Skills also grant (2-4)% increased Evasion Rating",
+        ),
+        "small_life_regen_rate": UndyingHateDesecratedModSpec(
+            "small_life_regen_rate",
+            "small",
+            "life_regen_rate_inc",
+            2.0,
+            3.0,
+            "Conquered Small Passive Skills also grant (2-3)% increased Life Regeneration rate",
+        ),
+        "small_mana_regen_rate": UndyingHateDesecratedModSpec(
+            "small_mana_regen_rate",
+            "small",
+            "mana_regen_pct",
+            2.0,
+            3.0,
+            "Conquered Small Passive Skills also grant (2-3)% increased Mana Regeneration rate",
+        ),
+        "small_minion_damage": UndyingHateDesecratedModSpec(
+            "small_minion_damage",
+            "small",
+            "minion_inc_dmg",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant Minions deal (3-5)% increased damage",
+        ),
+        "small_physical_damage": UndyingHateDesecratedModSpec(
+            "small_physical_damage",
+            "small",
+            "inc_phys",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant (3-5)% increased Physical damage",
+        ),
+        "small_spell_damage": UndyingHateDesecratedModSpec(
+            "small_spell_damage",
+            "small",
+            "inc_spell",
+            3.0,
+            5.0,
+            "Conquered Small Passive Skills also grant (3-5)% increased Spell damage",
+        ),
+        "small_stun_threshold": UndyingHateDesecratedModSpec(
+            "small_stun_threshold",
+            "small",
+            "stun_threshold_inc",
+            3.0,
+            6.0,
+            "Conquered Small Passive Skills also grant (3-6)% increased Stun Threshold",
+        ),
+    }
+)
+
+
+@dataclass(frozen=True)
+class PaleSovereignAffinitySpec:
+    """Single PoE2 1.0.1 Pale Sovereign's Demand Affinity modifier definition (97 total in `uniques_1.0.json`)."""
+
+    name: str
+    tier: Literal["lesser", "moderate", "greater"]
+    tag: str
+    bonuses: tuple[str, ...]
+
+
+_PALE_SOVEREIGN_AFFINITIES_CACHE: Mapping[str, PaleSovereignAffinitySpec] | None = None
+
+
+def load_pale_sovereign_affinities(
+    uniques_path: Path | None = None,
+) -> Mapping[str, PaleSovereignAffinitySpec]:
+    """Load and cache all 97 `affinities_ggpk` entries for `Pale Sovereign's Demand` from `uniques_1.0.json`."""
+    global _PALE_SOVEREIGN_AFFINITIES_CACHE
+    path = uniques_path if uniques_path is not None else (_P.POE2DB_DIR / "uniques_1.0.json")
+    if uniques_path is None and _PALE_SOVEREIGN_AFFINITIES_CACHE is not None:
+        return _PALE_SOVEREIGN_AFFINITIES_CACHE
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    psd = raw["uniques"]["Pale Sovereign's Demand"]
+    affs_raw = psd["affinities_ggpk"]
+    out: dict[str, PaleSovereignAffinitySpec] = {}
+    for k, v in affs_raw.items():
+        name = str(v.get("name", k)).strip().lower()
+        tier = str(v["tier"]).strip().lower()
+        tag = str(v["tag"]).strip().lower()
+        bonuses = tuple(str(b).strip() for b in v.get("bonuses", ()) if str(b).strip())
+        out[name] = PaleSovereignAffinitySpec(
+            name=name,
+            tier=tier,  # type: ignore[arg-type]
+            tag=tag,
+            bonuses=bonuses,
+        )
+    frozen = MappingProxyType(out)
+    if uniques_path is None:
+        _PALE_SOVEREIGN_AFFINITIES_CACHE = frozen
+    return frozen
+
 
 FLESH_CRUCIBLE_PENALTIES: dict[str, tuple[float, float]] = {
     "less_damage": (10.0, 20.0),
@@ -1907,11 +2209,12 @@ class GrandSpectrumJewel:
 
 @dataclass(frozen=True)
 class TheAdornedJewel:
-    """The Adorned (Diamond, Limit: 1, drops Corrupted) — boosts Corrupted Magic & Rare jewels.
+    """The Adorned (Diamond, Limit: 1, drops Corrupted) — boosts Corrupted Magic OR cultivated Corrupted Rare jewels.
 
-    PoE2 1.0.0 rework (`data/poe2db_1.0/The_Adorned.txt:357-363`):
-    - `(13-127)%` Increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels
-    - `(3-29)%` Increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels
+    PoE2 1.0.0 rework (`data/poe2db_1.0/The_Adorned.txt:357-363`, `uniques_1.0.json` `cultivated_pool`):
+    - Base (`is_cultivated=False`): `(13-127)%` increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels.
+    - Cultivated (`is_cultivated=True`): **replaces** the Magic line with `(3-29)%` increased Effect of Jewel Socket
+      Passive Skills containing Corrupted Rare Jewels + one of 9 random penalty/bonus rolls in `[-30, 30]`.
     """
 
     family: ClassVar[str] = "the_adorned"
@@ -1921,12 +2224,183 @@ class TheAdornedJewel:
     effect_pct: float
     socket_nid: str
     corrupt_implicit: CorruptImplicit | None = None
-    rare_effect_pct: float = 16.0
+    rare_effect_pct: float = 0.0
+    is_cultivated: bool = False
+    cultivated_penalty_key: str | None = None
+    cultivated_penalty_value: float = 0.0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effect_pct", float(self.effect_pct))
         object.__setattr__(self, "rare_effect_pct", float(self.rare_effect_pct))
         object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+        object.__setattr__(self, "is_cultivated", bool(self.is_cultivated))
+        if self.cultivated_penalty_key is not None:
+            object.__setattr__(self, "cultivated_penalty_key", str(self.cultivated_penalty_key).strip().lower())
+        object.__setattr__(self, "cultivated_penalty_value", float(self.cultivated_penalty_value))
+
+
+@dataclass(frozen=True)
+class HeroicTragedyJewel:
+    """Heroic Tragedy (Timeless Jewel, Limit: 1 Historic, Very Large 1260.0 radius, Kalguur leaders)."""
+
+    family: ClassVar[str] = "heroic_tragedy"
+    unique_limit: ClassVar[int | None] = 1
+    limited_to_group: ClassVar[str | None] = HISTORIC_LIMIT_GROUP
+    allows_corrupt_implicit: ClassVar[bool] = True
+
+    leader: str
+    seed: int
+    socket_nid: str
+    corrupt_implicit: CorruptImplicit | None = None
+
+    def __post_init__(self) -> None:
+        raw_l = str(self.leader).strip()
+        canon_l = next((k for k in HEROIC_TRAGEDY_LEADERS if k.casefold() == raw_l.casefold()), raw_l)
+        object.__setattr__(self, "leader", canon_l)
+        object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+
+    @property
+    def keystone_name(self) -> str:
+        return HEROIC_TRAGEDY_LEADERS[self.leader]
+
+    @property
+    def keystone_effects(self) -> tuple[str, ...]:
+        return HEROIC_TRAGEDY_LEADER_EFFECTS[self.leader]
+
+
+@dataclass(frozen=True)
+class UndyingHateDesecratedRoll:
+    """One rolled desecrated modifier on an `UndyingHateJewel` (up to 4 from the 18-mod pool)."""
+
+    mod_key: str
+    value: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mod_key", str(self.mod_key).strip().lower())
+        object.__setattr__(self, "value", float(self.value))
+
+
+@dataclass(frozen=True)
+class UndyingHateJewel:
+    """Undying Hate (Timeless Jewel, Limit: 1 Historic, Very Large 1260.0 radius, Abyssal leaders + <=4 desecrated mods)."""
+
+    family: ClassVar[str] = "undying_hate"
+    unique_limit: ClassVar[int | None] = 1
+    limited_to_group: ClassVar[str | None] = HISTORIC_LIMIT_GROUP
+    allows_corrupt_implicit: ClassVar[bool] = True
+
+    leader: str
+    seed: int
+    socket_nid: str
+    desecrated_mods: tuple[UndyingHateDesecratedRoll, ...] = ()
+    corrupt_implicit: CorruptImplicit | None = None
+
+    def __post_init__(self) -> None:
+        raw_l = str(self.leader).strip()
+        canon_l = next((k for k in UNDYING_HATE_LEADERS if k.casefold() == raw_l.casefold()), raw_l)
+        object.__setattr__(self, "leader", canon_l)
+        object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+        object.__setattr__(self, "desecrated_mods", tuple(self.desecrated_mods))
+
+    @property
+    def keystone_name(self) -> str:
+        return UNDYING_HATE_LEADERS[self.leader]
+
+    @property
+    def keystone_effects(self) -> tuple[str, ...]:
+        return UNDYING_HATE_LEADER_EFFECTS[self.leader]
+
+
+@dataclass(frozen=True)
+class VoicesJewel:
+    """Voices (Sapphire, Limit: 1, drops Corrupted) — allocates 2, 3, or 4 Sinister Jewel sockets."""
+
+    family: ClassVar[str] = "voices"
+    unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
+
+    sinister_sockets: int
+    socket_nid: str
+    allocated_sinister_sockets: tuple[str, ...] = ()
+    corrupt_implicit: CorruptImplicit | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+        object.__setattr__(
+            self,
+            "allocated_sinister_sockets",
+            tuple(_norm_nid(x) for x in self.allocated_sinister_sockets),
+        )
+
+    def effective_sinister_sockets(self) -> tuple[str, ...]:
+        """Return the Sinister Jewel socket IDs allocated by this `VoicesJewel` in official tree slot order."""
+        if (
+            isinstance(self.sinister_sockets, bool)
+            or not isinstance(self.sinister_sockets, int)
+            or self.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            return ()
+        if self.allocated_sinister_sockets:
+            if (
+                len(self.allocated_sinister_sockets) != self.sinister_sockets
+                or len(set(self.allocated_sinister_sockets)) != self.sinister_sockets
+                or any(snid not in SINISTER_JEWEL_SOCKET_IDS for snid in self.allocated_sinister_sockets)
+            ):
+                return ()
+            return self.allocated_sinister_sockets
+        return SINISTER_JEWEL_SOCKET_ORDER[: self.sinister_sockets]
+
+
+@dataclass(frozen=True)
+class SplitPersonalityJewel:
+    """Split Personality (Ruby, Limit: 1, drops Corrupted) — allows allocating from another class's starting point."""
+
+    family: ClassVar[str] = "split_personality"
+    unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = False
+
+    starting_class: str
+    socket_nid: str
+    corrupt_implicit: CorruptImplicit | None = None
+
+    def __post_init__(self) -> None:
+        raw_c = str(self.starting_class).strip()
+        canon_c = next((k for k in SPLIT_PERSONALITY_CLASS_ROOTS if k.casefold() == raw_c.casefold()), raw_c)
+        object.__setattr__(self, "starting_class", canon_c)
+        object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+
+    @property
+    def starting_root_nid(self) -> str:
+        return SPLIT_PERSONALITY_CLASS_ROOTS[self.starting_class]
+
+
+@dataclass(frozen=True)
+class PaleSovereignsDemandJewel:
+    """Pale Sovereign's Demand (Diamond, Limit: 1) — grants 1 Lesser, 1 Moderate, and 0-1 Greater Affinity."""
+
+    family: ClassVar[str] = "pale_sovereigns_demand"
+    unique_limit: ClassVar[int | None] = 1
+    allows_corrupt_implicit: ClassVar[bool] = True
+
+    lesser_affinity: str
+    moderate_affinity: str
+    socket_nid: str
+    greater_affinity: str | None = None
+    corrupt_implicit: CorruptImplicit | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "lesser_affinity", str(self.lesser_affinity).strip().lower())
+        object.__setattr__(self, "moderate_affinity", str(self.moderate_affinity).strip().lower())
+        object.__setattr__(self, "socket_nid", _norm_nid(self.socket_nid))
+        if self.greater_affinity is not None:
+            ga = str(self.greater_affinity).strip().lower()
+            object.__setattr__(self, "greater_affinity", ga if ga else None)
+
+    @property
+    def active_affinities(self) -> tuple[str, ...]:
+        if self.greater_affinity is not None:
+            return (self.lesser_affinity, self.moderate_affinity, self.greater_affinity)
+        return (self.lesser_affinity, self.moderate_affinity)
 
 
 @dataclass(frozen=True)
@@ -1961,6 +2435,11 @@ Jewel = (
     | HeartOfTheWellJewel
     | GrandSpectrumJewel
     | TheAdornedJewel
+    | HeroicTragedyJewel
+    | UndyingHateJewel
+    | VoicesJewel
+    | SplitPersonalityJewel
+    | PaleSovereignsDemandJewel
     | StandardRareJewel
 )
 
@@ -2017,6 +2496,65 @@ class MegalomaniacEvaluation:
     newly_granted_nids: tuple[str, ...]
     duplicate_nids: tuple[str, ...]
     stat_totals: dict[str, float]
+
+
+@dataclass(frozen=True)
+class HeroicTragedyEvaluation:
+    """Deterministic Very Large (1260.0) conquered-radius & keystone conversion report for `HeroicTragedyJewel`."""
+
+    leader: str
+    seed: int
+    conquered_small_nodes: frozenset[str]
+    conquered_attribute_nodes: frozenset[str]
+    conquered_notable_nodes: frozenset[str]
+    conquered_keystone_nodes: frozenset[str]
+    converted_keystone: str | None
+    converted_keystone_effects: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UndyingHateEvaluation:
+    """Deterministic Very Large (1260.0) conquered-radius, keystone conversion, and desecrated-mod totals for `UndyingHateJewel`."""
+
+    leader: str
+    seed: int
+    conquered_small_nodes: frozenset[str]
+    conquered_attribute_nodes: frozenset[str]
+    conquered_notable_nodes: frozenset[str]
+    conquered_keystone_nodes: frozenset[str]
+    converted_keystone: str | None
+    converted_keystone_effects: tuple[str, ...]
+    stat_totals: dict[str, float]
+
+
+@dataclass(frozen=True)
+class VoicesEvaluation:
+    """Sinister Jewel socket expansion report for `VoicesJewel`."""
+
+    sinister_sockets: int
+    socket_nid: str
+    unlocked_socket_nids: frozenset[str]
+
+
+@dataclass(frozen=True)
+class SplitPersonalityEvaluation:
+    """Cross-class starting-point reachability report for `SplitPersonalityJewel`."""
+
+    starting_class: str
+    unlocked_root_nid: str
+    socket_nid: str
+    reachable_allocated_nodes: frozenset[str]
+    shortest_path_to_socket: int | None
+
+
+@dataclass(frozen=True)
+class PaleSovereignEvaluation:
+    """Evaluated PoE2 1.0.1 Affinity bonuses (Hotfix 1 & 3 compliant) for `PaleSovereignsDemandJewel`."""
+
+    tag_counts: dict[str, int]
+    active_bonus_lines: tuple[str, ...]
+    stat_totals: dict[str, float]
+    unparsed_bonus_lines: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -2109,6 +2647,12 @@ class PassiveTreeGeometry:
             nid
             for nid, n in self.nodes.items()
             if n.get("isJewelSocket") is True and not n.get("ascendancyId") and nid not in ASCENDANCY_SOCKET_IDS
+        )
+        # 5 Sinister Jewel Sockets (subset of regular sockets unlocked via `Voices`)
+        self.sinister_jewel_sockets: frozenset[str] = frozenset(
+            nid
+            for nid in self.regular_jewel_sockets
+            if nid in SINISTER_JEWEL_SOCKET_IDS or "sinister" in str(self.nodes[nid].get("name", "")).lower()
         )
 
         # Keystones (38 total)
@@ -2267,6 +2811,9 @@ class PassiveTreeGeometry:
 
     def is_regular_jewel_socket(self, nid: str | int) -> bool:
         return str(nid) in self.regular_jewel_sockets
+
+    def is_sinister_jewel_socket(self, nid: str | int) -> bool:
+        return str(nid) in self.sinister_jewel_sockets
 
     def is_anointable_notable(self, name_or_nid: str | int) -> bool:
         key = str(name_or_nid)
@@ -2544,6 +3091,33 @@ class PassiveTreeGeometry:
             eligible_nodes=eligible_nodes,
         )
 
+    def conquered_nodes_in_very_large_radius(
+        self,
+        socket_nid: str | int,
+        *,
+        include_small: bool = True,
+        include_attribute: bool = True,
+        include_notable: bool = True,
+        include_keystone: bool = True,
+        include_jewel_socket: bool = False,
+        ascendancy_id: str = "",
+        unlocked_nodes: Iterable[str | int] = (),
+        eligible_nodes: Iterable[str | int] | None = None,
+    ) -> frozenset[str]:
+        """Return passive node IDs inside the `Very Large` (`1500 * 0.84 = 1260.0`) Timeless Jewel radius."""
+        return self.nodes_in_circle(
+            socket_nid,
+            "very_large",
+            include_small=include_small,
+            include_attribute=include_attribute,
+            include_notable=include_notable,
+            include_keystone=include_keystone,
+            include_jewel_socket=include_jewel_socket,
+            ascendancy_id=ascendancy_id,
+            unlocked_nodes=unlocked_nodes,
+            eligible_nodes=eligible_nodes,
+        )
+
     def validate_disconnected_allocations(
         self,
         base_tree_nodes: Iterable[str | int],
@@ -2556,11 +3130,14 @@ class PassiveTreeGeometry:
     ) -> DisconnectedAllocationReport:
         """
         Verify every node in `disconnected_nodes`:
-        1. Is directly unlocked by an equipped `FromNothingJewel` (in any allocated regular socket)
-           or `ControlledMetamorphosisJewel` (in its own allocated regular socket), respecting
-           `unlockConstraint` exclusions unless unlocked by `(ascendancy_id, unlocked_nodes)` or `eligible_nodes`.
-        2. Costs 1 passive point each (tracked in `passive_point_cost`).
-        3. Does NOT chain outward beyond the direct unlock radius/ring!
+        1. Is directly unlocked by an equipped `FromNothingJewel` (in any allocated regular socket),
+           `ControlledMetamorphosisJewel` (in its own allocated regular socket), `VoicesJewel`
+           (Sinister Jewel sockets allocated at 0 passive-point cost), or reachable as a connected
+           subtree from a `SplitPersonalityJewel`'s starting-point hub.
+        2. Costs 1 passive point each (tracked in `passive_point_cost`, excluding free Sinister
+           sockets granted by `Voices` and starting-hub sentinel nodes).
+        3. Does NOT chain outward beyond direct From Nothing / Controlled Metamorphosis unlock radii!
+           (Connected subtrees from a `SplitPersonalityJewel` starting hub ARE legal.)
 
         Precondition: `base_tree_nodes` is assumed to be a pre-validated connected passive tree
         (for example, verified via `TreeGraph.is_connected`). Invalid / non-numeric node IDs are
@@ -2572,14 +3149,53 @@ class PassiveTreeGeometry:
         eligible_set = frozenset(str(n) for n in eligible_nodes) if eligible_nodes is not None else None
         errors: list[str] = []
 
-        # Collect legal unlock union from equipped From Nothing & Controlled Metamorphosis jewels
+        # Collect legal unlock union from equipped radius, Voices, & Split Personality jewels
+        # Pass 1: validate & collect Voices-unlocked Sinister sockets first so jewels inside them (e.g. Split Personality)
+        # are recognized consistently with `validate_jewel_loadout`.
         unlocked: set[str] = set()
+        free_point_nodes: set[str] = set()
+        split_roots: set[str] = set()
+        voices_unlocked_sockets: set[str] = set()
+        for jewel in equipped_jewels:
+            if not isinstance(jewel, VoicesJewel):
+                continue
+            if (
+                isinstance(jewel.sinister_sockets, bool)
+                or not isinstance(jewel.sinister_sockets, int)
+                or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+            ):
+                errors.append(
+                    f"Voices sinister_sockets={jewel.sinister_sockets!r} must be an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+                )
+                continue
+            if jewel.allocated_sinister_sockets and (
+                len(jewel.allocated_sinister_sockets) != jewel.sinister_sockets
+                or len(set(jewel.allocated_sinister_sockets)) != jewel.sinister_sockets
+                or any(snid not in self.sinister_jewel_sockets for snid in jewel.allocated_sinister_sockets)
+            ):
+                errors.append(
+                    f"Voices allocated_sinister_sockets {jewel.allocated_sinister_sockets!r} is invalid for "
+                    f"sinister_sockets={jewel.sinister_sockets}"
+                )
+                continue
+            if jewel.socket_nid not in self.regular_jewel_sockets or jewel.socket_nid in self.sinister_jewel_sockets:
+                errors.append(f"Voices socket {jewel.socket_nid!r} must be a non-Sinister regular jewel socket")
+                continue
+            if jewel.socket_nid not in base_set:
+                errors.append(f"Voices socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
+                continue
+            sin_socks = set(jewel.effective_sinister_sockets()) & self.sinister_jewel_sockets
+            voices_unlocked_sockets.update(sin_socks)
+            unlocked.update(sin_socks)
+            free_point_nodes.update(sin_socks)
+
+        effective_host_sockets = base_set | voices_unlocked_sockets
         for jewel in equipped_jewels:
             if isinstance(jewel, FromNothingJewel):
                 if jewel.socket_nid not in self.regular_jewel_sockets:
                     errors.append(f"From Nothing socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
-                if jewel.socket_nid not in base_set:
+                if jewel.socket_nid not in effective_host_sockets:
                     errors.append(f"From Nothing socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
                     continue
                 try:
@@ -2597,7 +3213,7 @@ class PassiveTreeGeometry:
                 if jewel.socket_nid not in self.regular_jewel_sockets:
                     errors.append(f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not a regular jewel socket")
                     continue
-                if jewel.socket_nid not in base_set:
+                if jewel.socket_nid not in effective_host_sockets:
                     errors.append(
                         f"Controlled Metamorphosis socket {jewel.socket_nid!r} is not allocated in base_tree_nodes"
                     )
@@ -2614,6 +3230,47 @@ class PassiveTreeGeometry:
                     )
                 except ValueError as exc:
                     errors.append(str(exc))
+            elif isinstance(jewel, SplitPersonalityJewel):
+                if jewel.socket_nid not in self.regular_jewel_sockets:
+                    errors.append(f"Split Personality socket {jewel.socket_nid!r} is not a regular jewel socket")
+                    continue
+                if jewel.socket_nid not in effective_host_sockets:
+                    errors.append(f"Split Personality socket {jewel.socket_nid!r} is not allocated in base_tree_nodes")
+                    continue
+                sp_root = SPLIT_PERSONALITY_CLASS_ROOTS.get(jewel.starting_class)
+                if sp_root is None:
+                    errors.append(f"Unknown Split Personality starting_class {jewel.starting_class!r}")
+                else:
+                    split_roots.add(sp_root)
+                    free_point_nodes.add(sp_root)
+
+        # Traverse legal connected subtrees growing outward from Split Personality starting hubs
+        if split_roots:
+            frontier_sp = set(split_roots)
+            visited_sp: set[str] = set(split_roots)
+            while frontier_sp:
+                nxt_sp: set[str] = set()
+                for u in frontier_sp:
+                    for nb in self.adj.get(u, ()):
+                        if nb in disc_set and nb not in visited_sp and nb not in base_set:
+                            nd = self.nodes.get(nb)
+                            if nd is None or _is_radius_globally_excluded(nd):
+                                continue
+                            if (
+                                nd.get("unlockConstraint")
+                                and not _satisfies_unlock_constraint(
+                                    nd, ascendancy_id=ascendancy_id, unlocked_nodes=unlocked_req_set
+                                )
+                                and (eligible_set is None or nb not in eligible_set)
+                            ):
+                                continue
+                            visited_sp.add(nb)
+                            unlocked.add(nb)
+                            nxt_sp.add(nb)
+                frontier_sp = nxt_sp
+            for sr in split_roots:
+                if sr in disc_set:
+                    unlocked.add(sr)
 
         overlap = disc_set & base_set
         if overlap:
@@ -2649,11 +3306,11 @@ class PassiveTreeGeometry:
             non_chained_illegal = chain_candidates - chained
             if non_chained_illegal:
                 errors.append(
-                    "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis: "
+                    "Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis / Voices / Split Personality: "
                     f"{_sort_node_ids(non_chained_illegal)}"
                 )
 
-        point_cost = len(disc_set - base_set)
+        point_cost = len((disc_set - base_set) - free_point_nodes)
         return DisconnectedAllocationReport(
             valid=(len(errors) == 0),
             passive_point_cost=point_cost,
@@ -3013,13 +3670,14 @@ def is_corrupted_magic_jewel(jewel: Jewel) -> bool:
 def evaluate_grand_spectrum(jewels: Sequence[Jewel]) -> dict[str, float]:
     """Aggregate count-scaled PoE2 1.0 Grand Spectrum bonuses across all socketed Grand Spectrum jewels.
 
-    Each socketed Grand Spectrum grants its variant bonus multiplied by the total count of socketed
-    Grand Spectrum jewels (enforcing PoE2's stackable limit of 3 in validation; here counts all passed).
+    Defensively enforces PoE2's `GRAND_SPECTRUM_LIMIT = 3` cap (raising `ValueError` if exceeded).
     """
     gs_jewels = [j for j in jewels if isinstance(j, GrandSpectrumJewel)]
     count = len(gs_jewels)
     if count == 0:
         return {}
+    if count > GRAND_SPECTRUM_LIMIT:
+        raise ValueError(f"Grand Spectrum loadout has {count} jewels, exceeding PoE2 1.0 Limit: {GRAND_SPECTRUM_LIMIT}")
     totals: dict[str, float] = {}
     for j in gs_jewels:
         spec = GRAND_SPECTRUM_VARIANT_STATS.get(j.variant)
@@ -3036,25 +3694,338 @@ def is_corrupted_rare_jewel(jewel: Jewel) -> bool:
 
 
 def evaluate_the_adorned_multiplier(jewels: Sequence[Jewel]) -> float:
-    """Return the Corrupted Magic jewel stat multiplier from a socketed `TheAdornedJewel` (1.0 if none)."""
+    """Return the Corrupted Magic jewel stat multiplier from an uncultivated `TheAdornedJewel` (1.0 if none or cultivated)."""
     for j in jewels:
         if isinstance(j, TheAdornedJewel):
+            if j.is_cultivated:
+                return 1.0
             return 1.0 + float(j.effect_pct) / 100.0
     return 1.0
 
 
 def evaluate_the_adorned_rare_multiplier(jewels: Sequence[Jewel]) -> float:
-    """Return the Corrupted Rare jewel stat multiplier from a socketed `TheAdornedJewel` (1.0 if none)."""
+    """Return the Corrupted Rare jewel stat multiplier from a cultivated `TheAdornedJewel` (1.0 if none or uncultivated)."""
     for j in jewels:
         if isinstance(j, TheAdornedJewel):
+            if not j.is_cultivated:
+                return 1.0
             return 1.0 + float(j.rare_effect_pct) / 100.0
     return 1.0
 
 
-def aggregate_jewel_loadout_stats(jewels: Sequence[Jewel]) -> dict[str, float]:
+def evaluate_the_adorned_cultivated_penalty(jewel: TheAdornedJewel) -> dict[str, float]:
+    """Return the stat delta dict for a cultivated `TheAdornedJewel`'s random `[-30, 30]` penalty/bonus roll."""
+    if not jewel.is_cultivated or jewel.cultivated_penalty_key is None:
+        return {}
+    spec = THE_ADORNED_CULTIVATED_PENALTIES.get(jewel.cultivated_penalty_key)
+    if spec is None:
+        raise KeyError(f"Unknown The Adorned cultivated penalty key: {jewel.cultivated_penalty_key!r}")
+    stat_key, sign, _pos_tmpl, _neg_tmpl = spec
+    delta = sign * float(jewel.cultivated_penalty_value)
+    return {stat_key: delta} if delta != 0.0 else {}
+
+
+def evaluate_heroic_tragedy(
+    jewel: HeroicTragedyJewel,
+    allocated_nodes: Iterable[str | int],
+    geom: PassiveTreeGeometry,
+    *,
+    ascendancy_id: str = "",
+    unlocked_nodes: Iterable[str | int] = (),
+    eligible_nodes: Iterable[str | int] | None = None,
+) -> HeroicTragedyEvaluation:
+    """Deterministically evaluate `HeroicTragedyJewel` conquered-radius membership (`Very Large` 1260.0) and keystone conversion."""
+    if jewel.leader not in HEROIC_TRAGEDY_LEADERS:
+        raise KeyError(f"Unknown Heroic Tragedy leader: {jewel.leader!r}")
+    alloc_set = {str(n) for n in allocated_nodes}
+    in_radius = geom.conquered_nodes_in_very_large_radius(
+        jewel.socket_nid,
+        include_small=True,
+        include_attribute=True,
+        include_notable=True,
+        include_keystone=True,
+        include_jewel_socket=False,
+        ascendancy_id=ascendancy_id,
+        unlocked_nodes=unlocked_nodes,
+        eligible_nodes=eligible_nodes,
+    )
+    conquered_alloc = in_radius & alloc_set
+    small_nodes = frozenset(nid for nid in conquered_alloc if geom.is_small_passive(nid))
+    attr_nodes = frozenset(nid for nid in conquered_alloc if geom.is_attribute_passive(nid))
+    notable_nodes = frozenset(nid for nid in conquered_alloc if geom.is_notable_passive(nid))
+    ks_nodes = frozenset(nid for nid in conquered_alloc if nid in geom.keystones)
+    converted_ks = jewel.keystone_name if ks_nodes else None
+    converted_effs = jewel.keystone_effects if ks_nodes else ()
+    return HeroicTragedyEvaluation(
+        leader=jewel.leader,
+        seed=jewel.seed,
+        conquered_small_nodes=small_nodes,
+        conquered_attribute_nodes=attr_nodes,
+        conquered_notable_nodes=notable_nodes,
+        conquered_keystone_nodes=ks_nodes,
+        converted_keystone=converted_ks,
+        converted_keystone_effects=converted_effs,
+    )
+
+
+def evaluate_undying_hate(
+    jewel: UndyingHateJewel,
+    allocated_nodes: Iterable[str | int],
+    geom: PassiveTreeGeometry,
+    *,
+    ascendancy_id: str = "",
+    unlocked_nodes: Iterable[str | int] = (),
+    eligible_nodes: Iterable[str | int] | None = None,
+) -> UndyingHateEvaluation:
+    """Deterministically evaluate `UndyingHateJewel` (`Very Large` 1260.0), keystone conversion, and <=4 desecrated modifiers."""
+    if jewel.leader not in UNDYING_HATE_LEADERS:
+        raise KeyError(f"Unknown Undying Hate leader: {jewel.leader!r}")
+    alloc_set = {str(n) for n in allocated_nodes}
+    in_radius = geom.conquered_nodes_in_very_large_radius(
+        jewel.socket_nid,
+        include_small=True,
+        include_attribute=True,
+        include_notable=True,
+        include_keystone=True,
+        include_jewel_socket=False,
+        ascendancy_id=ascendancy_id,
+        unlocked_nodes=unlocked_nodes,
+        eligible_nodes=eligible_nodes,
+    )
+    conquered_alloc = in_radius & alloc_set
+    small_nodes = frozenset(nid for nid in conquered_alloc if geom.is_small_passive(nid))
+    attr_nodes = frozenset(nid for nid in conquered_alloc if geom.is_attribute_passive(nid))
+    notable_nodes = frozenset(nid for nid in conquered_alloc if geom.is_notable_passive(nid))
+    ks_nodes = frozenset(nid for nid in conquered_alloc if nid in geom.keystones)
+    converted_ks = jewel.keystone_name if ks_nodes else None
+    converted_effs = jewel.keystone_effects if ks_nodes else ()
+
+    totals: dict[str, float] = {}
+    for roll in jewel.desecrated_mods:
+        spec = UNDYING_HATE_DESECRATED_MODS.get(roll.mod_key)
+        if spec is None:
+            raise KeyError(f"Unknown Undying Hate desecrated mod: {roll.mod_key!r}")
+        mult = len(attr_nodes) if spec.target == "attribute" else len(small_nodes)
+        if mult <= 0:
+            continue
+        val = float(roll.value) * mult
+        if spec.stat_key == "all_attributes":
+            for ak in ("str", "dex", "int"):
+                totals[ak] = totals.get(ak, 0.0) + val
+        else:
+            totals[spec.stat_key] = totals.get(spec.stat_key, 0.0) + val
+
+    return UndyingHateEvaluation(
+        leader=jewel.leader,
+        seed=jewel.seed,
+        conquered_small_nodes=small_nodes,
+        conquered_attribute_nodes=attr_nodes,
+        conquered_notable_nodes=notable_nodes,
+        conquered_keystone_nodes=ks_nodes,
+        converted_keystone=converted_ks,
+        converted_keystone_effects=converted_effs,
+        stat_totals=totals,
+    )
+
+
+def evaluate_voices(
+    jewel: VoicesJewel,
+    geom: PassiveTreeGeometry | None = None,
+) -> VoicesEvaluation:
+    """Evaluate the Sinister Jewel sockets unlocked by a `VoicesJewel`."""
+    g = geom if geom is not None else get_default_geometry()
+    unlocked = frozenset(s for s in jewel.effective_sinister_sockets() if s in g.sinister_jewel_sockets)
+    return VoicesEvaluation(
+        sinister_sockets=int(jewel.sinister_sockets),
+        socket_nid=jewel.socket_nid,
+        unlocked_socket_nids=unlocked,
+    )
+
+
+def evaluate_split_personality(
+    jewel: SplitPersonalityJewel,
+    allocated_nodes: Iterable[str | int],
+    geom: PassiveTreeGeometry,
+    *,
+    tree_graph: Any | None = None,
+) -> SplitPersonalityEvaluation:
+    """Evaluate cross-class starting-point reachability for a `SplitPersonalityJewel`."""
+    if jewel.starting_class not in SPLIT_PERSONALITY_CLASS_ROOTS:
+        raise KeyError(f"Unknown Split Personality starting_class: {jewel.starting_class!r}")
+    root_nid = SPLIT_PERSONALITY_CLASS_ROOTS[jewel.starting_class]
+    alloc_set = {str(n) for n in allocated_nodes}
+    reachable: set[str] = set()
+    frontier = {root_nid}
+    visited = {root_nid}
+    while frontier:
+        nxt: set[str] = set()
+        for u in frontier:
+            for nb in geom.adj.get(u, ()):
+                if nb in alloc_set and nb not in visited:
+                    visited.add(nb)
+                    reachable.add(nb)
+                    nxt.add(nb)
+        frontier = nxt
+    sp_dist: int | None = None
+    if tree_graph is not None and hasattr(tree_graph, "shortest_path"):
+        path = tree_graph.shortest_path({root_nid}, jewel.socket_nid)
+        if path is not None:
+            sp_dist = max(0, len(path) - 1)
+    return SplitPersonalityEvaluation(
+        starting_class=jewel.starting_class,
+        unlocked_root_nid=root_nid,
+        socket_nid=jewel.socket_nid,
+        reachable_allocated_nodes=frozenset(reachable),
+        shortest_path_to_socket=sp_dist,
+    )
+
+
+def _is_affinity_eligible_item(item: Any) -> bool:
+    """Return True iff `item` is an equipped gear item (weapons/armour/jewellery across ALL weapon sets; excludes flasks/charms/jewels)."""
+    slot = str(getattr(item, "slot", "") or "").lower()
+    if any(tok in slot for tok in ("flask", "charm", "jewel")):
+        return False
+    raw_item_class = str(getattr(item, "item_class", "") or "")
+    if not raw_item_class:
+        from sebbuild_poe2.core import item_model as im
+
+        base_name = str(getattr(item, "base_name", "") or "")
+        base_def = im.BASES.get(base_name) if base_name else None
+        raw_item_class = str(base_def.item_class if base_def else "")
+    item_class = raw_item_class.lower()
+    return not any(tok in item_class for tok in ("flask", "charm", "jewel"))
+
+
+def count_affinity_items(
+    equipped_items: Sequence[Any] | Mapping[str, Any],
+    tag: str,
+    *,
+    extra_item_tags: Mapping[str, Iterable[str]] | None = None,
+) -> int:
+    """Count equipped items matching `tag` per PoE2 1.0.1 Hotfix 1 & 3 rules.
+
+    - Hotfix 1: Counts across ALL weapon sets (do not filter by active weapon set).
+    - Hotfix 3: Includes weapon modifier affinities.
+    - Corrupted affixes & unique/implicit lines are taken into account (`Pale_Sovereigns_Demand`).
+    - Dedupe: Each equipped item counts at most once per individual Affinity modifier
+      even if it carries multiple affixes with `tag`.
+    """
+    from sebbuild_poe2.core import item_model as im
+
+    norm_tag = str(tag).strip().lower()
+    items_iter = equipped_items.values() if isinstance(equipped_items, Mapping) else equipped_items
+    count = 0
+    for item in items_iter:
+        if item is None or not _is_affinity_eligible_item(item):
+            continue
+        base_name = str(getattr(item, "base_name", "") or "")
+        base_def = im.BASES.get(base_name) if base_name else None
+        item_class_s = str(getattr(item, "item_class", "") or (base_def.item_class if base_def else ""))
+        is_atk_weapon = item_class_s in (im.WEAPON_CLASSES - {"Wands", "Staves", "Sceptres"})
+
+        item_tags: set[str] = set()
+        for afx in getattr(item, "affixes", ()) or ():
+            afx_tags = getattr(afx, "tags", ()) or ()
+            if afx_tags:
+                for t in afx_tags:
+                    item_tags.add(str(t).strip().lower())
+            else:
+                resolved = im.resolve_affix_tags(
+                    str(getattr(afx, "table", "") or ""),
+                    str(getattr(afx, "mod_name", "") or ""),
+                    str(getattr(afx, "text", "") or ""),
+                    mod_families=getattr(afx, "families", ()) or (),
+                )
+                item_tags.update(resolved)
+        for t in getattr(item, "tags", ()) or ():
+            item_tags.add(str(t).strip().lower())
+        for line in getattr(item, "unique_lines", ()) or ():
+            item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        for line in getattr(item, "corrupted_implicit_lines", ()) or ():
+            item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        imp_override = getattr(item, "implicit_lines_override", None)
+        if imp_override is not None:
+            for line in imp_override:
+                item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        elif base_def is not None and getattr(base_def, "implicit_lines", ()):
+            for line in base_def.implicit_lines:
+                item_tags.update(im.classify_mod_text_affinity_tags(str(line), is_attack_weapon=is_atk_weapon))
+        if extra_item_tags:
+            slot_key = str(getattr(item, "slot", "") or "")
+            name_key = str(getattr(item, "name", "") or "")
+            for lookup in (slot_key, name_key):
+                if lookup and lookup in extra_item_tags:
+                    for t in extra_item_tags[lookup]:
+                        item_tags.add(str(t).strip().lower())
+        if norm_tag in item_tags:
+            count += 1
+    return count
+
+
+def evaluate_pale_sovereigns_demand(
+    jewel: PaleSovereignsDemandJewel,
+    equipped_items: Sequence[Any] | Mapping[str, Any],
+    *,
+    extra_item_tags: Mapping[str, Iterable[str]] | None = None,
+    affinities: Mapping[str, PaleSovereignAffinitySpec] | None = None,
+) -> PaleSovereignEvaluation:
+    """Evaluate `PaleSovereignsDemandJewel` against all equipped items (1.0.1 Hotfix 1 & 3).
+
+    Parses active bonus lines through `item_model.parse_mod_line` (global mode) and records any
+    non-numeric / conditional bonus lines in `unparsed_bonus_lines` (fail-closed, never crashes).
+    """
+    from sebbuild_poe2.core import item_model as im
+
+    aff_map = affinities if affinities is not None else load_pale_sovereign_affinities()
+    tag_counts: dict[str, int] = {}
+    active_lines: list[str] = []
+    totals: dict[str, float] = {}
+    unparsed: list[str] = []
+
+    for aff_name in jewel.active_affinities:
+        spec = aff_map.get(aff_name)
+        if spec is None:
+            raise KeyError(f"Unknown Pale Sovereign's Demand affinity: {aff_name!r}")
+        if spec.tag not in tag_counts:
+            tag_counts[spec.tag] = count_affinity_items(equipped_items, spec.tag, extra_item_tags=extra_item_tags)
+        n_active = min(tag_counts[spec.tag], len(spec.bonuses))
+        for line in spec.bonuses[:n_active]:
+            active_lines.append(line)
+            loc: dict[str, float] = {}
+            glob: dict[str, float] = {}
+            try:
+                im.parse_mod_line(line, False, False, loc, glob)
+            except ValueError:
+                unparsed.append(line)
+                continue
+            if not glob and not loc:
+                # Non-numeric / ignored line that produced no stat delta
+                if not im.is_safe_non_combat_line(line):
+                    unparsed.append(line)
+                continue
+            if "mom_pct" in glob and "dmg_taken_from_mana_before_life_pct" in glob:
+                glob.pop("dmg_taken_from_mana_before_life_pct", None)
+            for k, v in glob.items():
+                totals[k] = totals.get(k, 0.0) + float(v)
+
+    return PaleSovereignEvaluation(
+        tag_counts=tag_counts,
+        active_bonus_lines=tuple(active_lines),
+        stat_totals=totals,
+        unparsed_bonus_lines=tuple(unparsed),
+    )
+
+
+def aggregate_jewel_loadout_stats(
+    jewels: Sequence[Jewel],
+    *,
+    equipped_items: Sequence[Any] | Mapping[str, Any] = (),
+    extra_item_tags: Mapping[str, Iterable[str]] | None = None,
+) -> dict[str, float]:
     """Aggregate direct stat bonuses across a jewel loadout including `GrandSpectrumJewel` scaling,
-    `TheAdornedJewel` amplification on Corrupted Magic and Corrupted Rare `StandardRareJewel`s,
-    `HeartOfTheWellJewel`, and structured `CorruptImplicit` bonuses.
+    `TheAdornedJewel` amplification (Magic vs cultivated Rare exclusivity + cultivated penalty),
+    `HeartOfTheWellJewel`, `PaleSovereignsDemandJewel` (when `equipped_items` is provided),
+    and structured `CorruptImplicit` bonuses.
     """
     totals: dict[str, float] = {}
     adorned_mult = evaluate_the_adorned_multiplier(jewels)
@@ -3064,7 +4035,10 @@ def aggregate_jewel_loadout_stats(jewels: Sequence[Jewel]) -> dict[str, float]:
         totals[k] = totals.get(k, 0.0) + float(v)
 
     for j in jewels:
-        if isinstance(j, StandardRareJewel):
+        if isinstance(j, TheAdornedJewel):
+            for k, v in evaluate_the_adorned_cultivated_penalty(j).items():
+                totals[k] = totals.get(k, 0.0) + float(v)
+        elif isinstance(j, StandardRareJewel):
             if is_corrupted_magic_jewel(j):
                 mult = adorned_mult
             elif is_corrupted_rare_jewel(j):
@@ -3081,6 +4055,16 @@ def aggregate_jewel_loadout_stats(jewels: Sequence[Jewel]) -> dict[str, float]:
         elif isinstance(j, HeartOfTheWellJewel):
             for k, v in evaluate_heart_of_the_well(j).items():
                 totals[k] = totals.get(k, 0.0) + float(v)
+            if j.corrupt_implicit is not None and isinstance(j.corrupt_implicit, CorruptImplicit):
+                totals[j.corrupt_implicit.key] = totals.get(j.corrupt_implicit.key, 0.0) + float(
+                    j.corrupt_implicit.value
+                )
+        elif isinstance(j, PaleSovereignsDemandJewel):
+            if equipped_items:
+                for k, v in evaluate_pale_sovereigns_demand(
+                    j, equipped_items, extra_item_tags=extra_item_tags
+                ).stat_totals.items():
+                    totals[k] = totals.get(k, 0.0) + float(v)
             if j.corrupt_implicit is not None and isinstance(j.corrupt_implicit, CorruptImplicit):
                 totals[j.corrupt_implicit.key] = totals.get(j.corrupt_implicit.key, 0.0) + float(
                     j.corrupt_implicit.value
@@ -3271,22 +4255,148 @@ def validate_jewel_mechanics(
             )
 
     elif isinstance(jewel, TheAdornedJewel):
-        lo, hi = THE_ADORNED_EFFECT_RANGE
-        eff = float(jewel.effect_pct)
-        if not math.isfinite(eff) or not (lo <= eff <= hi):
-            errors.append(f"The Adorned effect_pct={jewel.effect_pct} outside PoE2 1.0 range [{lo:g}, {hi:g}]")
-        elif not eff.is_integer():
-            errors.append(f"The Adorned effect_pct={jewel.effect_pct} must be an integer in [{lo:g}, {hi:g}]")
-        r_lo, r_hi = THE_ADORNED_RARE_EFFECT_RANGE
-        r_eff = float(jewel.rare_effect_pct)
-        if not math.isfinite(r_eff) or not (r_lo <= r_eff <= r_hi):
+        if jewel.is_cultivated:
+            r_lo, r_hi = THE_ADORNED_RARE_EFFECT_RANGE
+            r_eff = float(jewel.rare_effect_pct)
+            if not math.isfinite(r_eff) or not (r_lo <= r_eff <= r_hi):
+                errors.append(
+                    f"The Adorned (Cultivated) rare_effect_pct={jewel.rare_effect_pct} outside PoE2 1.0 range "
+                    f"[{r_lo:g}, {r_hi:g}]"
+                )
+            elif not r_eff.is_integer():
+                errors.append(
+                    f"The Adorned (Cultivated) rare_effect_pct={jewel.rare_effect_pct} must be an integer in "
+                    f"[{r_lo:g}, {r_hi:g}]"
+                )
+            if jewel.cultivated_penalty_key is None:
+                errors.append("The Adorned (Cultivated) requires a cultivated_penalty_key from the 9-mod pool")
+            elif jewel.cultivated_penalty_key not in THE_ADORNED_CULTIVATED_PENALTIES:
+                errors.append(
+                    f"Unknown The Adorned cultivated_penalty_key {jewel.cultivated_penalty_key!r}; "
+                    f"expected one of {sorted(THE_ADORNED_CULTIVATED_PENALTIES)}"
+                )
+            p_lo, p_hi = THE_ADORNED_CULTIVATED_PENALTY_RANGE
+            pv = float(jewel.cultivated_penalty_value)
+            if not math.isfinite(pv) or not (p_lo <= pv <= p_hi):
+                errors.append(
+                    f"The Adorned (Cultivated) cultivated_penalty_value={jewel.cultivated_penalty_value} "
+                    f"outside PoE2 1.0 range [{p_lo:g}, {p_hi:g}]"
+                )
+            elif not pv.is_integer():
+                errors.append(
+                    f"The Adorned (Cultivated) cultivated_penalty_value={jewel.cultivated_penalty_value} "
+                    f"must be an integer in [{p_lo:g}, {p_hi:g}]"
+                )
+        else:
+            lo, hi = THE_ADORNED_EFFECT_RANGE
+            eff = float(jewel.effect_pct)
+            if not math.isfinite(eff) or not (lo <= eff <= hi):
+                errors.append(f"The Adorned effect_pct={jewel.effect_pct} outside PoE2 1.0 range [{lo:g}, {hi:g}]")
+            elif not eff.is_integer():
+                errors.append(f"The Adorned effect_pct={jewel.effect_pct} must be an integer in [{lo:g}, {hi:g}]")
+            if jewel.cultivated_penalty_key is not None or float(jewel.cultivated_penalty_value) != 0.0:
+                errors.append(
+                    "Uncultivated The Adorned cannot carry a cultivated_penalty_key or cultivated_penalty_value"
+                )
+            r_eff_u = float(jewel.rare_effect_pct)
+            if not math.isfinite(r_eff_u) or abs(r_eff_u) > 1e-9:
+                errors.append(f"Uncultivated The Adorned cannot carry non-zero rare_effect_pct={jewel.rare_effect_pct}")
+
+    elif isinstance(jewel, HeroicTragedyJewel):
+        if jewel.leader not in HEROIC_TRAGEDY_LEADERS:
             errors.append(
-                f"The Adorned rare_effect_pct={jewel.rare_effect_pct} outside PoE2 1.0 range [{r_lo:g}, {r_hi:g}]"
+                f"Unknown Heroic Tragedy leader {jewel.leader!r}; expected one of {sorted(HEROIC_TRAGEDY_LEADERS)}"
             )
-        elif not r_eff.is_integer():
+        lo_s, hi_s = HEROIC_TRAGEDY_SEED_RANGE
+        if isinstance(jewel.seed, bool) or not isinstance(jewel.seed, int) or not (lo_s <= jewel.seed <= hi_s):
+            errors.append(f"Heroic Tragedy seed={jewel.seed!r} must be an integer in [{lo_s}, {hi_s}]")
+
+    elif isinstance(jewel, UndyingHateJewel):
+        if jewel.leader not in UNDYING_HATE_LEADERS:
             errors.append(
-                f"The Adorned rare_effect_pct={jewel.rare_effect_pct} must be an integer in [{r_lo:g}, {r_hi:g}]"
+                f"Unknown Undying Hate leader {jewel.leader!r}; expected one of {sorted(UNDYING_HATE_LEADERS)}"
             )
+        lo_s, hi_s = UNDYING_HATE_SEED_RANGE
+        if isinstance(jewel.seed, bool) or not isinstance(jewel.seed, int) or not (lo_s <= jewel.seed <= hi_s):
+            errors.append(f"Undying Hate seed={jewel.seed!r} must be an integer in [{lo_s}, {hi_s}]")
+        if len(jewel.desecrated_mods) > UNDYING_HATE_MAX_DESECRATIONS:
+            errors.append(
+                f"Undying Hate has {len(jewel.desecrated_mods)} desecrated mods (max {UNDYING_HATE_MAX_DESECRATIONS})"
+            )
+        seen_uh: set[str] = set()
+        for roll in jewel.desecrated_mods:
+            if roll.mod_key in seen_uh:
+                errors.append(f"Undying Hate duplicate desecrated mod {roll.mod_key!r}")
+            seen_uh.add(roll.mod_key)
+            spec = UNDYING_HATE_DESECRATED_MODS.get(roll.mod_key)
+            if spec is None:
+                errors.append(f"Undying Hate desecrated mod {roll.mod_key!r} is not in the 18-mod PoE2 1.0.1 pool")
+            elif not math.isfinite(float(roll.value)) or not (spec.min_val <= roll.value <= spec.max_val):
+                errors.append(
+                    f"Undying Hate desecrated mod {roll.mod_key}={roll.value} outside [{spec.min_val:g}, {spec.max_val:g}]"
+                )
+            elif (
+                float(spec.min_val).is_integer()
+                and float(spec.max_val).is_integer()
+                and not float(roll.value).is_integer()
+            ):
+                errors.append(
+                    f"Undying Hate desecrated mod {roll.mod_key}={roll.value} must be an integer in "
+                    f"[{spec.min_val:g}, {spec.max_val:g}]"
+                )
+
+    elif isinstance(jewel, VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            errors.append(
+                f"Voices sinister_sockets={jewel.sinister_sockets!r} must be an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
+        if jewel.socket_nid in SINISTER_JEWEL_SOCKET_IDS:
+            errors.append(f"Voices cannot be socketed inside Sinister Jewel socket {jewel.socket_nid!r}")
+        if jewel.allocated_sinister_sockets:
+            if (
+                isinstance(jewel.sinister_sockets, int)
+                and not isinstance(jewel.sinister_sockets, bool)
+                and len(jewel.allocated_sinister_sockets) != jewel.sinister_sockets
+            ):
+                errors.append(
+                    f"Voices allocated_sinister_sockets length {len(jewel.allocated_sinister_sockets)} "
+                    f"must equal sinister_sockets={jewel.sinister_sockets}"
+                )
+            if len(set(jewel.allocated_sinister_sockets)) != len(jewel.allocated_sinister_sockets):
+                errors.append("Voices allocated_sinister_sockets contains duplicate socket IDs")
+            for snid in jewel.allocated_sinister_sockets:
+                if snid not in SINISTER_JEWEL_SOCKET_IDS:
+                    errors.append(f"Voices allocated_sinister_sockets entry {snid!r} is not a valid Sinister socket")
+
+    elif isinstance(jewel, SplitPersonalityJewel):
+        if jewel.starting_class not in SPLIT_PERSONALITY_CLASS_ROOTS:
+            errors.append(
+                f"Unknown Split Personality starting_class {jewel.starting_class!r}; "
+                f"expected one of {sorted(SPLIT_PERSONALITY_CLASS_ROOTS)}"
+            )
+
+    elif isinstance(jewel, PaleSovereignsDemandJewel):
+        aff_map = load_pale_sovereign_affinities()
+        lesser_spec = aff_map.get(jewel.lesser_affinity)
+        if lesser_spec is None or lesser_spec.tier != "lesser":
+            errors.append(
+                f"Pale Sovereign's Demand lesser_affinity={jewel.lesser_affinity!r} is not a valid Lesser Affinity"
+            )
+        mod_spec = aff_map.get(jewel.moderate_affinity)
+        if mod_spec is None or mod_spec.tier != "moderate":
+            errors.append(
+                f"Pale Sovereign's Demand moderate_affinity={jewel.moderate_affinity!r} is not a valid Moderate Affinity"
+            )
+        if jewel.greater_affinity is not None:
+            gr_spec = aff_map.get(jewel.greater_affinity)
+            if gr_spec is None or gr_spec.tier != "greater":
+                errors.append(
+                    f"Pale Sovereign's Demand greater_affinity={jewel.greater_affinity!r} is not a valid Greater Affinity"
+                )
 
     elif isinstance(jewel, StandardRareJewel):
         if jewel.base_type not in STANDARD_RARE_BASE_TYPES:
@@ -3748,9 +4858,48 @@ def estimate_jewel_price_div(
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, TheAdornedJewel):
-        lo, hi = THE_ADORNED_EFFECT_RANGE
-        q = _roll_quality(jewel.effect_pct, lo, hi)
-        base = 2.0 + 18.0 * q + 140.0 * (q**3)
+        if jewel.is_cultivated:
+            r_lo, r_hi = THE_ADORNED_RARE_EFFECT_RANGE
+            q = _roll_quality(jewel.rare_effect_pct, r_lo, r_hi)
+            # Anchored to `uniques_1.0.json` `the_adorned_cult_rare_jewels` (100.0 Div mid-roll, chase tier)
+            base = 60.0 + 40.0 * q + 80.0 * (q**2)
+        else:
+            lo, hi = THE_ADORNED_EFFECT_RANGE
+            q = _roll_quality(jewel.effect_pct, lo, hi)
+            base = 2.0 + 18.0 * q + 140.0 * (q**3)
+        return round(base + implicit_add, 2)
+
+    if isinstance(jewel, HeroicTragedyJewel):
+        # Anchored to `uniques_1.0.json` market_price_div = 0.3019
+        return round(0.30 + implicit_add, 2)
+
+    if isinstance(jewel, UndyingHateJewel):
+        # Anchored to `uniques_1.0.json` market_price_div = 1.13, scaling with desecrated mods (unstable risk)
+        n_des = len(jewel.desecrated_mods)
+        base = 1.13 + (0.0 if n_des == 0 else (1.5 * (2.2 ** (n_des - 1))))
+        return round(base + implicit_add, 2)
+
+    if isinstance(jewel, VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
+        # Anchored to `uniques_1.0.json` market_price_div = 215.4 (chase; 4 Sinister sockets is BiS)
+        socket_base = {2: 65.0, 3: 130.0, 4: 215.4}
+        base = socket_base[jewel.sinister_sockets]
+        return round(base + implicit_add, 2)
+
+    if isinstance(jewel, SplitPersonalityJewel):
+        return round(2.0 + implicit_add, 2)
+
+    if isinstance(jewel, PaleSovereignsDemandJewel):
+        # Anchored to `uniques_1.0.json` tier_variants: base 9.0 Div, with Greater Affinity BiS 30.0 Div
+        base = 30.0 if jewel.greater_affinity is not None else 9.0
         return round(base + implicit_add, 2)
 
     if isinstance(jewel, StandardRareJewel):
@@ -3820,6 +4969,67 @@ def is_jewel_legal_for_tier(
     return price <= budget.max_single_div
 
 
+def validate_jewel_loadout_structural(
+    jewels: Sequence[Jewel],
+    allocated_nodes: Iterable[str | int],
+    geom: PassiveTreeGeometry,
+) -> tuple[dict[str, Jewel], list[str]]:
+    """Shared structural socket, Voices Sinister-unlock, Limit: 1/3, Historic exclusion & mechanics validation."""
+    alloc_set = {str(n) for n in allocated_nodes}
+    voices_unlocked_sockets: set[str] = set()
+    for jw in jewels:
+        if (
+            isinstance(jw, VoicesJewel)
+            and jw.socket_nid in alloc_set
+            and jw.socket_nid in geom.regular_jewel_sockets
+            and jw.socket_nid not in geom.sinister_jewel_sockets
+            and not validate_jewel_mechanics(jw, geom=geom)
+        ):
+            voices_unlocked_sockets.update(jw.effective_sinister_sockets())
+    effective_alloc_sockets = alloc_set | voices_unlocked_sockets
+
+    jewel_by_sock: dict[str, Jewel] = {}
+    family_counts: dict[str, int] = {}
+    group_counts: dict[str, int] = {}
+    errors: list[str] = []
+
+    for idx, jewel in enumerate(jewels):
+        sid = jewel.socket_nid
+        if not geom.is_regular_jewel_socket(sid):
+            errors.append(f"Jewel #{idx} ({jewel.family}) targets non-regular jewel socket {sid!r}")
+        elif sid not in effective_alloc_sockets:
+            if sid in geom.sinister_jewel_sockets:
+                errors.append(
+                    f"Jewel #{idx} ({jewel.family}) targets Sinister jewel socket {sid!r} not unlocked by Voices"
+                )
+            else:
+                errors.append(f"Jewel #{idx} ({jewel.family}) targets unallocated jewel socket {sid!r}")
+        elif sid in jewel_by_sock:
+            errors.append(
+                f"Duplicate jewel socket {sid!r}: occupied by both {jewel_by_sock[sid].family!r} and {jewel.family!r}"
+            )
+        else:
+            jewel_by_sock[sid] = jewel
+
+        fam = jewel.family
+        family_counts[fam] = family_counts.get(fam, 0) + 1
+        if jewel.unique_limit is not None and family_counts[fam] > jewel.unique_limit:
+            errors.append(f"Unique jewel family {fam!r} exceeds Limit: {jewel.unique_limit}")
+        lim_grp = getattr(jewel, "limited_to_group", None)
+        if lim_grp:
+            group_counts[lim_grp] = group_counts.get(lim_grp, 0) + 1
+            if group_counts[lim_grp] > 1:
+                errors.append(
+                    f"Mutual exclusion violation: {lim_grp} jewels exceed Limit: 1 "
+                    "(Heroic Tragedy and Undying Hate cannot both be equipped)"
+                )
+
+        for err in validate_jewel_mechanics(jewel, geom=geom):
+            errors.append(f"Jewel #{idx} ({fam}): {err}")
+
+    return jewel_by_sock, errors
+
+
 def validate_jewel_loadout(
     jewels: Sequence[Jewel],
     tier: str,
@@ -3862,8 +5072,22 @@ def validate_jewel_loadout(
     good_notable_set = frozenset(good_notables)
 
     alloc_set = {str(n) for n in allocated_nodes}
+    # Pre-scan equipped Voices jewels (in allocated non-Sinister regular sockets) to unlock Sinister sockets
+    voices_unlocked_sockets: set[str] = set()
+    for jw in jewels:
+        if (
+            isinstance(jw, VoicesJewel)
+            and jw.socket_nid in alloc_set
+            and jw.socket_nid in geom.regular_jewel_sockets
+            and jw.socket_nid not in geom.sinister_jewel_sockets
+            and not validate_jewel_mechanics(jw, geom=geom)
+        ):
+            voices_unlocked_sockets.update(jw.effective_sinister_sockets())
+    effective_alloc_sockets = alloc_set | voices_unlocked_sockets
+
     used_sockets: set[str] = set()
     family_counts: dict[str, int] = {}
+    group_counts: dict[str, int] = {}
     prices: list[float] = []
 
     for idx, jewel in enumerate(jewels):
@@ -3871,17 +5095,30 @@ def validate_jewel_loadout(
         sid = jewel.socket_nid
         if not geom.is_regular_jewel_socket(sid):
             errors.append(f"Jewel #{idx} ({jewel.family}) targets non-regular jewel socket {sid!r}")
-        elif sid not in alloc_set:
-            errors.append(f"Jewel #{idx} ({jewel.family}) targets unallocated jewel socket {sid!r}")
+        elif sid not in effective_alloc_sockets:
+            if sid in geom.sinister_jewel_sockets:
+                errors.append(
+                    f"Jewel #{idx} ({jewel.family}) targets Sinister jewel socket {sid!r} not unlocked by Voices"
+                )
+            else:
+                errors.append(f"Jewel #{idx} ({jewel.family}) targets unallocated jewel socket {sid!r}")
         if sid in used_sockets:
             errors.append(f"Duplicate jewel socket {sid!r} occupied by multiple jewels")
         used_sockets.add(sid)
 
-        # 2. Unique Limit: 1 enforcement
+        # 2. Unique Limit: 1 enforcement & Limited-To group mutual exclusion (e.g. `Historic`)
         fam = jewel.family
         family_counts[fam] = family_counts.get(fam, 0) + 1
         if jewel.unique_limit is not None and family_counts[fam] > jewel.unique_limit:
             errors.append(f"Unique jewel family {fam!r} exceeds Limit: {jewel.unique_limit}")
+        lim_grp = getattr(jewel, "limited_to_group", None)
+        if lim_grp:
+            group_counts[lim_grp] = group_counts.get(lim_grp, 0) + 1
+            if group_counts[lim_grp] > 1:
+                errors.append(
+                    f"Mutual exclusion violation: {lim_grp} jewels exceed Limit: 1 "
+                    "(Heroic Tragedy and Undying Hate cannot both be equipped)"
+                )
 
         # 3. Per-jewel 1.0 mechanical legality
         mech_errors = validate_jewel_mechanics(jewel, geom=geom)
@@ -4300,6 +5537,59 @@ def serialize_jewel_dict(jewel: Jewel) -> dict[str, Any]:
             "family": jewel.family,
             "effect_pct": float(jewel.effect_pct),
             "rare_effect_pct": float(jewel.rare_effect_pct),
+            "is_cultivated": bool(jewel.is_cultivated),
+            "cultivated_penalty_key": jewel.cultivated_penalty_key,
+            "cultivated_penalty_value": float(jewel.cultivated_penalty_value),
+            "socket_nid": jewel.socket_nid,
+            "corrupt_implicit": ci_out,
+        }
+    if isinstance(jewel, HeroicTragedyJewel):
+        return {
+            "family": jewel.family,
+            "leader": jewel.leader,
+            "seed": int(jewel.seed),
+            "socket_nid": jewel.socket_nid,
+            "corrupt_implicit": ci_out,
+        }
+    if isinstance(jewel, UndyingHateJewel):
+        return {
+            "family": jewel.family,
+            "leader": jewel.leader,
+            "seed": int(jewel.seed),
+            "socket_nid": jewel.socket_nid,
+            "desecrated_mods": [{"mod_key": r.mod_key, "value": float(r.value)} for r in jewel.desecrated_mods],
+            "corrupt_implicit": ci_out,
+        }
+    if isinstance(jewel, VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in VOICES_SOCKET_VARIANTS
+        ):
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
+        return {
+            "family": jewel.family,
+            "sinister_sockets": jewel.sinister_sockets,
+            "socket_nid": jewel.socket_nid,
+            "allocated_sinister_sockets": list(jewel.allocated_sinister_sockets),
+            "corrupt_implicit": ci_out,
+        }
+    if isinstance(jewel, SplitPersonalityJewel):
+        return {
+            "family": jewel.family,
+            "starting_class": jewel.starting_class,
+            "socket_nid": jewel.socket_nid,
+            "corrupt_implicit": ci_out,
+        }
+    if isinstance(jewel, PaleSovereignsDemandJewel):
+        return {
+            "family": jewel.family,
+            "lesser_affinity": jewel.lesser_affinity,
+            "moderate_affinity": jewel.moderate_affinity,
+            "greater_affinity": jewel.greater_affinity,
             "socket_nid": jewel.socket_nid,
             "corrupt_implicit": ci_out,
         }
@@ -4423,9 +5713,59 @@ def deserialize_jewel_dict(data: Mapping[str, Any]) -> Jewel:
             corrupt_implicit=ci_obj if ci_obj is not None else ci_str,
         )
     if fam == "the_adorned":
+        raw_pk = data.get("cultivated_penalty_key")
         return TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),
-            rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),
+            rare_effect_pct=float(data.get("rare_effect_pct", 0.0)),
+            is_cultivated=bool(data.get("is_cultivated", False)),
+            cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
+            cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),
+            socket_nid=str(data["socket_nid"]),
+            corrupt_implicit=ci_obj,
+        )
+    if fam == "heroic_tragedy":
+        return HeroicTragedyJewel(
+            leader=str(data["leader"]),
+            seed=int(data["seed"]),
+            socket_nid=str(data["socket_nid"]),
+            corrupt_implicit=ci_obj,
+        )
+    if fam == "undying_hate":
+        dmods = tuple(
+            UndyingHateDesecratedRoll(str(r["mod_key"]), float(r["value"])) for r in (data.get("desecrated_mods") or ())
+        )
+        return UndyingHateJewel(
+            leader=str(data["leader"]),
+            seed=int(data["seed"]),
+            socket_nid=str(data["socket_nid"]),
+            desecrated_mods=dmods,
+            corrupt_implicit=ci_obj,
+        )
+    if fam == "voices":
+        raw_ss = data["sinister_sockets"]
+        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int) or raw_ss not in VOICES_SOCKET_VARIANTS:
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={raw_ss!r} in deserialize_jewel_dict; "
+                f"expected an integer in {sorted(VOICES_SOCKET_VARIANTS)}"
+            )
+        return VoicesJewel(
+            sinister_sockets=raw_ss,
+            socket_nid=str(data["socket_nid"]),
+            allocated_sinister_sockets=tuple(str(x) for x in (data.get("allocated_sinister_sockets") or ())),
+            corrupt_implicit=ci_obj,
+        )
+    if fam == "split_personality":
+        return SplitPersonalityJewel(
+            starting_class=str(data["starting_class"]),
+            socket_nid=str(data["socket_nid"]),
+            corrupt_implicit=ci_obj,
+        )
+    if fam == "pale_sovereigns_demand":
+        raw_ga = data.get("greater_affinity")
+        return PaleSovereignsDemandJewel(
+            lesser_affinity=str(data["lesser_affinity"]),
+            moderate_affinity=str(data["moderate_affinity"]),
+            greater_affinity=str(raw_ga) if raw_ga is not None else None,
             socket_nid=str(data["socket_nid"]),
             corrupt_implicit=ci_obj,
         )

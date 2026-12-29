@@ -222,6 +222,25 @@ _ID_KEYS_RAW = (
     "onslaught_charm added_phys_pct_max_life lucky_block block_dmg_taken_pct "
     "fire_extra_per_block_pct cold_pen_vs_frozen inc_as_while_leeching phys_to_chaos_pct "
     "inc_dmg_vs_immobilised extra_curse_limit "
+    "body_armour_pct body_ev_pct body_es_pct cc_ambush instant_max_rage_chance_pct "
+    "global_base_crit_flat ignore_enemy_fire_res ignore_enemy_cold_res ignore_enemy_light_res "
+    "spell_cost_efficiency attack_aoe_inc spell_aoe_inc mana_recovery_rate_inc life_flask_charges_gained "
+    "physical_gem_lv chaos_gem_lv aura_gem_lv minion_inc_dmg minion_inc_life minion_inc_ms "
+    "minion_all_ele_res minion_chaos_res aura_reservation_eff_inc companion_reservation_eff_inc "
+    "minion_reservation_eff_inc phys_recoup_es_pct ele_recoup_es_pct presence_aoe_inc ally_all_ele_res "
+    "tribute inc_ele_res_pct deflect_rating_inc es_to_stun_threshold es_to_ailment_threshold "
+    "inc_fire_skill_speed inc_cold_skill_speed inc_light_skill_speed "
+    "poison_dur_inc bleed_dur_inc ignite_dur_inc chill_dur_inc freeze_dur_inc pin_dur_inc "
+    "poison_mag_inc ignite_faster_pct damaging_ailment_faster_pct damaging_ailment_dur_inc "
+    "ailment_chance_inc reduced_ailment_dur_pct inc_bone_dmg inc_plant_dmg inc_spell_area_dmg "
+    "melee_strike_range_m aura_mag_inc curse_aoe_inc faster_curse_activation_pct "
+    "reduced_curse_effect_on_you_pct curse_cast_speed_inc curse_mana_cost_eff_inc "
+    "blind_effect_inc decay_inc pin_buildup_inc impale_mag_inc culling_strike_threshold_inc "
+    "max_impales max_poisons spell_proj_speed_inc minion_revive_speed_inc minion_pdr_pct "
+    "minion_life_regen_pct companion_inc_ms companion_inc_life companion_all_ele_res "
+    "mark_effect_inc warcry_aoe_inc warcry_power_inc empowered_extra_phys_pct "
+    "reduced_slow_potency_pct faster_debuff_expiry_pct slower_buff_expiry_pct "
+    "life_spent_per_s undead_minion_power "
     "glob_phys_min glob_phys_max glob_fire_min glob_fire_max glob_cold_min glob_cold_max "
     "glob_light_min glob_light_max glob_chaos_min glob_chaos_max"
 )
@@ -246,6 +265,9 @@ _ALIAS_KEYS_RAW = (
     "strength:str dexterity:dex intelligence:int "
     "extra_lightning:extra_light crit_chance:crit_chance_inc crit_damage_bonus:crit_dmg_bonus "
     "movement_speed:move_speed mana_regen_rate:mana_regen_pct life_regen_rate:inc_life_regen_rate "
+    "life_regen_rate_inc:inc_life_regen_rate "
+    "armour_body_armour:body_armour_pct evasion_body_armour:body_ev_pct es_body_armour:body_es_pct "
+    "reduced_crit_dmg_taken:crit_dmg_taken_red_pct "
     "cooldown_recovery:cdr_inc cooldown_recovery_suffix:cdr_inc "
     "skill_effect_duration:skill_dur_inc skill_effect_duration_suffix:skill_dur_inc "
     "damage_taken_from_mana:mom_pct recover_mana_on_kill:mana_on_kill "
@@ -263,11 +285,11 @@ _ALIAS_KEYS_RAW = (
 )
 _IGN_KEYS_RAW = (
     "augment_socket_override blood_magic boss_soul_eater "
-    "cannot_be_blinded cannot_be_light_stunned_deflected cc_ambush "
+    "cannot_be_blinded cannot_be_light_stunned_deflected "
     "fidelio_curtain_call full_mana_threshold_pct "
     "glancing_blows glory_max_rage inc_crit_dmg_power_charge_recent inc_deflection_while_moving "
     "inc_life_regen_per_soul inc_skill_speed_full_mana "
-    "instant_flask_recovery_pct instant_max_rage_chance_pct "
+    "instant_flask_recovery_pct "
     "kalandras_touch laviangas_spirits life_degen_per_sec_with_soul "
     "life_regen_overflow lose_all_power_charges_at_max lose_all_rage_at_max "
     "lunaris_ambush melee_strike_range_pct no_attr_requirements no_phys_dmg "
@@ -285,6 +307,92 @@ GEAR_STAT_KEY_MAP: Mapping[str, str | None] = {
     **dict(pair.split(":") for pair in _toks(_ALIAS_KEYS_RAW)),
     **dict.fromkeys(_toks(_IGN_KEYS_RAW), None),
 }
+
+# Canonical Pale Sovereign's Demand parsed stat keys that currently have no combat/defence consumer in sim.py.
+_UNCONSUMED_PALE_SOVEREIGN_STAT_KEYS: frozenset[str] = frozenset(
+    {
+        "ailment_chance_inc",
+        "ally_all_ele_res",
+        "armour_break_inc",
+        "armour_to_chaos",
+        "attack_aoe_inc",
+        "aura_mag_inc",
+        "aura_reservation_eff_inc",
+        "bleed_dur_inc",
+        "blind_effect_inc",
+        "cc_ambush",
+        "chill_dur_inc",
+        "chill_mag_inc",
+        "companion_all_ele_res",
+        "companion_inc_life",
+        "companion_inc_ms",
+        "companion_reservation_eff_inc",
+        "crit_dmg_taken_red_pct",
+        "culling_strike_threshold_inc",
+        "curse_aoe_inc",
+        "curse_cast_speed_inc",
+        "curse_mana_cost_eff_inc",
+        "damaging_ailment_dur_inc",
+        "damaging_ailment_faster_pct",
+        "decay_inc",
+        "ele_ailment_threshold_inc",
+        "ele_recoup_es_pct",
+        "empowered_extra_phys_pct",
+        "es_recharge_delay_faster_pct",
+        "es_to_ailment_threshold",
+        "es_to_stun_threshold",
+        "faster_curse_activation_pct",
+        "faster_debuff_expiry_pct",
+        "freeze_buildup_inc",
+        "freeze_dur_inc",
+        "ignite_dur_inc",
+        "ignite_faster_pct",
+        "impale_mag_inc",
+        "instant_max_rage_chance_pct",
+        "life_flask_charges_gained",
+        "mark_effect_inc",
+        "max_block_pct",
+        "max_impales",
+        "max_poisons",
+        "melee_strike_range_m",
+        "meta_energy_gain_inc",
+        "minion_all_ele_res",
+        "minion_chaos_res",
+        "minion_inc_dmg",
+        "minion_inc_life",
+        "minion_inc_ms",
+        "minion_life_regen_pct",
+        "minion_pdr_pct",
+        "minion_reservation_eff_inc",
+        "minion_revive_speed_inc",
+        "phys_recoup_es_pct",
+        "pin_buildup_inc",
+        "pin_dur_inc",
+        "poison_dur_inc",
+        "poison_mag_inc",
+        "presence_aoe_inc",
+        "recoup_mana_pct",
+        "reduced_ailment_dur_pct",
+        "reduced_bleed_dur_pct",
+        "reduced_chill_effect_pct",
+        "reduced_curse_effect_on_you_pct",
+        "reduced_freeze_dur_pct",
+        "reduced_ignite_effect_pct",
+        "reduced_shock_effect_pct",
+        "reduced_slow_potency_pct",
+        "shock_chance_inc",
+        "shock_mag_inc",
+        "slower_buff_expiry_pct",
+        "spell_aoe_inc",
+        "spell_proj_speed_inc",
+        "stun_buildup_inc",
+        "stun_threshold_flat",
+        "stun_threshold_inc",
+        "warcry_aoe_inc",
+        "warcry_power_inc",
+        "withered_mag_inc",
+    }
+)
 
 # Priority-1 PoE2 1.0 (GGPK `Data/Bases/flask.lua:140-327`) base flask tables: (amount, duration_s, max_charges, charges_per_use)
 _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
@@ -574,6 +682,33 @@ class ResolvedWeaponSetStats:
     phys_to_chaos_pct: float = 0.0
     inc_dmg_vs_immobilised: float = 0.0
     immobilise_threshold_pct: float | None = None
+    # PoE2 1.0.1 Undying Hate (5 Abyssal keystones) & diagnostic warnings
+    mana_regen_rate_mult: float = 1.0
+    mana_regen_overflow: bool = False
+    mana_regen_overflow_cap: float = 0.0
+    has_sacrifice_of_blood: bool = False
+    life_cost_mult: float = 1.0
+    has_sacrifice_of_flesh: bool = False
+    hit_life_loss_prevented_frac: float = 0.0
+    hit_life_loss_deferred_mult: float = 0.0
+    hit_life_loss_deferred_dur_s: float = 4.0
+    has_sacrifice_of_loyalty: bool = False
+    undead_minion_life_mult: float = 1.0
+    undead_minion_power: float = 0.0
+    sacrifice_of_loyalty_more_dmg_mult: float = 1.0
+    has_sacrifice_of_sight: bool = False
+    sacrifice_of_sight_proj_hit_mult: float = 1.0
+    sacrifice_of_sight_fork_chance: float = 0.0
+    sacrifice_of_sight_chain_chance: float = 0.0
+    sacrifice_of_sight_terrain_chain_chance: float = 0.0
+    warnings: tuple[str, ...] = ()
+
+    def sacrifice_of_flesh_deferred_drain_per_s(self, hit_life_loss: float) -> float:
+        """Deferred life loss per second over 4s under Sacrifice of Flesh (`0.30 * hit_life_loss / 4s`)."""
+        if not self.has_sacrifice_of_flesh or hit_life_loss <= 0.0 or self.hit_life_loss_deferred_dur_s <= 0.0:
+            return 0.0
+        prevented = float(hit_life_loss) * self.hit_life_loss_prevented_frac
+        return (prevented * self.hit_life_loss_deferred_mult) / self.hit_life_loss_deferred_dur_s
 
 
 @dataclass(frozen=True)
@@ -668,6 +803,7 @@ class SimResult:
     flashy_effects: tuple[str, ...] = ()
     fun_criteria: dict[str, bool] = field(default_factory=dict)
     equip_item_rarity_pct: float = 0.0
+    warnings: tuple[str, ...] = ()
 
 
 # ===========================================================================
@@ -677,7 +813,10 @@ class SimResult:
 
 def _normalize_gear_global_stats(raw_gstats: Mapping[str, float]) -> dict[str, float]:
     out: dict[str, float] = {}
+    has_mom_key = "mom_pct" in raw_gstats
     for k, v in raw_gstats.items():
+        if k == "dmg_taken_from_mana_before_life_pct" and has_mom_key:
+            continue
         if not k.startswith("glob_") and (canon := GEAR_STAT_KEY_MAP.get(k, k)) is not None:
             out[canon] = out.get(canon, 0.0) + float(v)
     return out
@@ -834,7 +973,10 @@ def _extract_node_id_choice(val: Any) -> str | None:
 
 def _normalize_jewel_stats(raw_j: Mapping[str, float], totals: dict[str, float]) -> None:
     """Normalize HeartOfTheWell / AgainstTheDarkness / TimeLost / CorruptImplicit keys into canonical tree_stats."""
+    has_mom_key = "mom_pct" in raw_j
     for jk, jv_raw in raw_j.items():
+        if jk == "dmg_taken_from_mana_before_life_pct" and has_mom_key:
+            continue
         jv = float(jv_raw)
         if jv == 0.0:
             continue
@@ -842,10 +984,16 @@ def _normalize_jewel_stats(raw_j: Mapping[str, float], totals: dict[str, float])
             for rk in ("max_fire_res", "max_cold_res", "max_light_res"):
                 totals[rk] = totals.get(rk, 0.0) + jv
             continue
+        if jk == "all_attributes":
+            for ak in ("str", "dex", "int"):
+                totals[ak] = totals.get(ak, 0.0) + jv
+            continue
         if jk == "attack_speed_presence":
             totals["attack_speed_presence"] = totals.get("attack_speed_presence", 0.0) + jv
             continue
-        if jk.startswith("glob_"):
+        if jk.startswith(("glob_", "timeless_keystone:", "conquered_keystone_nid:", "conquered_notable_nid:")):
+            if jk.startswith(("timeless_keystone:", "conquered_keystone_nid:", "conquered_notable_nid:")):
+                totals[jk] = totals.get(jk, 0.0) + jv
             continue
         canon = GEAR_STAT_KEY_MAP.get(jk, jk)
         if canon is not None:
@@ -888,7 +1036,11 @@ def _cached_pure_tree_anoint_totals(
 
 
 def _aggregate_ws_tree_stats(
-    state: BuildState, ws_nodes_all: list[str], profile: tp.BuildArchetypeProfile
+    state: BuildState,
+    ws_nodes_all: list[str],
+    profile: tp.BuildArchetypeProfile,
+    *,
+    warnings_out: list[str] | None = None,
 ) -> tuple[dict[str, float], set[str], dict[str, float]]:
     """Aggregate tree + anoint + all unique/rare jewel stats, returning ``(totals, extra_keystones, fc_penalties)``."""
     cls_n, t_root = state.spec.class_name, state.spec.tree_root
@@ -918,12 +1070,26 @@ def _aggregate_ws_tree_stats(
     all_jewels = list(state.jewels.values())
     adorned_mult = je.evaluate_the_adorned_multiplier(all_jewels)
     adorned_rare_mult = je.evaluate_the_adorned_rare_multiplier(all_jewels)
-    gs_raw = je.evaluate_grand_spectrum(all_jewels)
+    gs_list = [j for j in all_jewels if isinstance(j, je.GrandSpectrumJewel)]
+    gs_raw = je.evaluate_grand_spectrum(gs_list[: je.GRAND_SPECTRUM_LIMIT]) if gs_list else {}
     if gs_raw:
         _normalize_jewel_stats(gs_raw, totals)
 
+    gs_seen = 0
     for jw in all_jewels:
-        if isinstance(jw, (je.GrandSpectrumJewel, je.TheAdornedJewel)):
+        if isinstance(jw, je.GrandSpectrumJewel):
+            gs_seen += 1
+            if gs_seen > je.GRAND_SPECTRUM_LIMIT:
+                continue
+            ci_gs = getattr(jw, "corrupt_implicit", None)
+            if isinstance(ci_gs, je.CorruptImplicit):
+                _normalize_jewel_stats({str(ci_gs.key): float(ci_gs.value)}, totals)
+            continue
+        if isinstance(jw, je.TheAdornedJewel):
+            if jw.is_cultivated:
+                pen_stats = je.evaluate_the_adorned_cultivated_penalty(jw)
+                if pen_stats:
+                    _normalize_jewel_stats(pen_stats, totals)
             continue
         is_std_rare = isinstance(jw, je.StandardRareJewel)
         if is_std_rare and je.is_corrupted_magic_jewel(jw):
@@ -933,14 +1099,14 @@ def _aggregate_ws_tree_stats(
         else:
             j_mult = 1.0
         ci_mod = getattr(jw, "corrupt_implicit", None)
-        if ci_mod is not None:
+        if isinstance(ci_mod, je.CorruptImplicit):
             _normalize_jewel_stats({str(ci_mod.key): float(ci_mod.value) * j_mult}, totals)
         if isinstance(jw, je.PrismOfBeliefJewel):
             pk = f"prism_lv:{jw.skill_name}"
             totals[pk] = totals.get(pk, 0.0) + float(jw.level_bonus)
             continue
-        if isinstance(jw, je.FromNothingJewel):
-            # Disconnected nodes in Small radius around the keystone are passed via `state.disconnected_nodes`.
+        if isinstance(jw, (je.FromNothingJewel, je.VoicesJewel, je.SplitPersonalityJewel)):
+            # Structural tree-reachability / socket-expansion jewels (handled in tree validation).
             continue
         if isinstance(jw, je.ControlledMetamorphosisJewel):
             _normalize_jewel_stats(jw.resistance_deltas(), totals)
@@ -957,7 +1123,70 @@ def _aggregate_ws_tree_stats(
             pt = str(jw.penalty_type)
             fc_penalties[pt] = fc_penalties.get(pt, 1.0) * jw.penalty_multiplier()
             continue
-        if is_std_rare:
+        if isinstance(jw, je.HeroicTragedyJewel):
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
+            ht_eval = je.evaluate_heroic_tragedy(
+                jw, seen, geom, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
+            )
+            if ht_eval.converted_keystone is not None:
+                totals[f"timeless_keystone:{ht_eval.converted_keystone}"] = 1.0
+                for cks in ht_eval.conquered_keystone_nodes:
+                    totals[f"conquered_keystone_nid:{cks}"] = 1.0
+                    for k, v in _entry(cks)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+            if ht_eval.conquered_notable_nodes:
+                for cnid in ht_eval.conquered_notable_nodes:
+                    totals[f"conquered_notable_nid:{cnid}"] = 1.0
+                    for k, v in _entry(cnid)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+                if warnings_out is not None:
+                    sorted_cn = sorted(ht_eval.conquered_notable_nodes, key=int)
+                    warnings_out.append(
+                        f"Heroic Tragedy (leader={jw.leader}, seed={jw.seed}): stripped original stats from "
+                        f"{len(sorted_cn)} conquered notable(s) {sorted_cn}; per-seed notable replacements are unmodeled"
+                    )
+            continue
+        if isinstance(jw, je.UndyingHateJewel):
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
+            uh_eval = je.evaluate_undying_hate(
+                jw, seen, geom, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
+            )
+            if uh_eval.converted_keystone is not None:
+                totals[f"timeless_keystone:{uh_eval.converted_keystone}"] = 1.0
+                for cks in uh_eval.conquered_keystone_nodes:
+                    totals[f"conquered_keystone_nid:{cks}"] = 1.0
+                    for k, v in _entry(cks)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+            if uh_eval.conquered_notable_nodes:
+                for cnid in uh_eval.conquered_notable_nodes:
+                    totals[f"conquered_notable_nid:{cnid}"] = 1.0
+                    for k, v in _entry(cnid)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+                if warnings_out is not None:
+                    sorted_cn = sorted(uh_eval.conquered_notable_nodes, key=int)
+                    warnings_out.append(
+                        f"Undying Hate (leader={jw.leader}, seed={jw.seed}): stripped original stats from "
+                        f"{len(sorted_cn)} conquered notable(s) {sorted_cn}; per-seed notable replacements are unmodeled"
+                    )
+            raw_j = uh_eval.stat_totals
+        elif isinstance(jw, je.PaleSovereignsDemandJewel):
+            # 1.0.1 Hotfix 1 + 3: counts all equipped items across ALL weapon sets including weapons.
+            psd_eval = je.evaluate_pale_sovereigns_demand(jw, state.items)
+            if warnings_out is not None:
+                for uline in psd_eval.unparsed_bonus_lines:
+                    warnings_out.append(f"Pale Sovereign's Demand unparsed/conditional bonus line: {uline}")
+                unconsumed_keys = sorted(
+                    {
+                        canon
+                        for sk, sv in psd_eval.stat_totals.items()
+                        if float(sv) != 0.0
+                        and (canon := GEAR_STAT_KEY_MAP.get(sk, sk)) in _UNCONSUMED_PALE_SOVEREIGN_STAT_KEYS
+                    }
+                )
+                for ukey in unconsumed_keys:
+                    warnings_out.append(f"Pale Sovereign's Demand unmodeled/unconsumed stat key in sim: {ukey}")
+            raw_j = psd_eval.stat_totals
+        elif is_std_rare:
             tmp: dict[str, float] = {}
             for m in jw.mods:
                 ck = je.canonical_rare_jewel_stat_key(m.stat_key)
@@ -1033,6 +1262,7 @@ def _item_cache_sig(it: im.LiteralItem) -> tuple[Any, ...]:
             a.level,
             a.gen,
             tuple(a.families),
+            tuple(a.tags),
         )
         for a in it.affixes
     )
@@ -1471,8 +1701,12 @@ def resolve_character_stats(
         if opt_id and opt_id not in active_list and raw_nodes.get(opt_id, {}).get("isMultipleChoiceOption"):
             active_list.append(opt_id)
 
+    ws_warnings: list[str] = []
     ts, extra_ks, fc_pen = _aggregate_ws_tree_stats(
-        state, active_list, _build_archetype_profile(state.spec, state.skills)
+        state,
+        active_list,
+        _build_archetype_profile(state.spec, state.skills),
+        warnings_out=ws_warnings,
     )
     if extra_tree_stats:
         ts = dict(ts)
@@ -1480,7 +1714,10 @@ def resolve_character_stats(
             ts[k_ex] = ts.get(k_ex, 0.0) + float(v_ex)
     if _accessed_tree_keys is not None:
         ts = _TrackedTreeStats(ts, _accessed_tree_keys)
-    active = frozenset((*active_list, *extra_ks))
+    conquered_ks_nids = frozenset(
+        k.split(":", 1)[1] for k, v in ts.items() if k.startswith("conquered_keystone_nid:") and float(v) > 0.0
+    )
+    active = frozenset((*active_list, *extra_ks)) - conquered_ks_nids
 
     lmtg, pmfh = NODE_LEAD_ME_THROUGH_GRACE in active, NODE_PROTECT_ME_FROM_HARM in active
     has_mm, cg, ld_n = NODE_MANIFOLD_MASTER in active, NODE_CHAYULAS_GIFT in active, NODE_LUCID_DREAMING in active
@@ -1627,7 +1864,20 @@ def resolve_character_stats(
     tot_dex = math.floor((base_dex + t_dex + _s("dex") + all_a) * (1.0 + pct_a + _s("pct_dex") / 100.0))
     tot_int = math.floor((base_int + t_int + _s("int") + all_a) * (1.0 + pct_a + _s("pct_int") / 100.0))
 
-    bstats = mech.base_stats(state.stage.char_lv, tot_str, tot_dex, tot_int)
+    has_bst = ts.get("timeless_keystone:Black Scythe Training", 0.0) > 0.0
+    has_ct = ts.get("timeless_keystone:Circular Teachings", 0.0) > 0.0
+    has_kt = ts.get("timeless_keystone:Knightly Tenets", 0.0) > 0.0
+    has_sac_mind = ts.get("timeless_keystone:Sacrifice of Mind", 0.0) > 0.0
+    has_sac_blood = ts.get("timeless_keystone:Sacrifice of Blood", 0.0) > 0.0
+    has_sac_flesh = ts.get("timeless_keystone:Sacrifice of Flesh", 0.0) > 0.0
+    has_sac_loyalty = ts.get("timeless_keystone:Sacrifice of Loyalty", 0.0) > 0.0
+    has_sac_sight = ts.get("timeless_keystone:Sacrifice of Sight", 0.0) > 0.0
+    bstats = mech.base_stats(
+        state.stage.char_lv,
+        0 if has_bst else tot_str,
+        0 if has_ct else tot_dex,
+        0 if has_kt else tot_int,
+    )
     ps_bon = _collect_persistent_spirit_support_bonuses(state.skills, weapon_set)
 
     fc_life_m = fc_pen.get("less_life", 1.0)
@@ -1639,7 +1889,7 @@ def resolve_character_stats(
     item_names = {it.name for it in active_items}
     uniq_meta = _apply_unique_mechanics(active_items, item_names, gs, ts, tot_str, tot_dex, tot_int)
 
-    flat_life = bstats.life - (float(tot_str) if gb else 0.0) + c_life + _s("life_flat")
+    flat_life = bstats.life - (float(tot_str) if (gb and not has_bst) else 0.0) + c_life + _s("life_flat")
     life_conv = 0.0
     life_to_es_pct = max(0.0, _s("life_to_es_conv_pct"))
     if not ci and life_to_es_pct > 0.0:
@@ -1657,7 +1907,9 @@ def resolve_character_stats(
     helm_it = state.items.get("Helm1")
     body_it = state.items.get("BodyArmour1")
     helm_es = float(helm_it.computed_local.get("es", 0.0)) if helm_it is not None else 0.0
+    body_ar = float(body_it.computed_local.get("armour", 0.0)) if body_it is not None else 0.0
     body_ev = float(body_it.computed_local.get("evasion", 0.0)) if body_it is not None else 0.0
+    body_es = float(body_it.computed_local.get("es", 0.0)) if body_it is not None else 0.0
     sw_es = (body_ev / 12.0) if (ts.get("spectral_ward", 0.0) > 0.0 and body_ev > 0.0) else 0.0
     max_mana = max(
         1.0, (bstats.mana + _s("mana_flat")) * max(0.0, 1.0 + (c_imana + _s("mana_pct")) / 100.0) * fc_mana_m
@@ -1665,13 +1917,16 @@ def resolve_character_stats(
     life_extra_es = (max_life * max(0.0, _s("life_as_extra_es_pct")) / 100.0) if not ci else 0.0
     mana_extra_es = max_mana * max(0.0, _s("mana_as_extra_es_pct")) / 100.0
     skin_es = max(0.0, raw_cold_res) * uncap_cold_to_es if uncap_cold_to_es > 0.0 else 0.0
-    max_es = (
+    bst_es_pct = float(tot_str // 2) if has_bst else 0.0
+    max_es = max(
+        0.0,
         (loadout.gear_local_es + _s("es_flat") + life_conv + sw_es + skin_es)
-        * max(0.0, 1.0 + inc_def + _s("es_pct") / 100.0)
+        * max(0.0, 1.0 + inc_def + (_s("es_pct") + bst_es_pct) / 100.0)
         * fc_def_m
-        + helm_es * (ts.get("helm_es_pct", 0.0) / 100.0) * fc_def_m
+        + helm_es * (_s("helm_es_pct") / 100.0) * fc_def_m
+        + body_es * (_s("body_es_pct") / 100.0) * fc_def_m
         + life_extra_es
-        + mana_extra_es
+        + mana_extra_es,
     )
     if eb:
         max_mana, max_es = max_mana + max_es, 0.0
@@ -1696,14 +1951,24 @@ def resolve_character_stats(
         if surrounded_boss_active
         else 0.0
     )
-    armour_inc = inc_def + (_s("armour_pct") + ts.get("armour_not_been_hit_rec", 0.0) + ar_surr) / 100.0
-    armour = (loadout.gear_local_armour + _s("armour_flat") + skin_ar) * max(0.0, 1.0 + armour_inc) * fc_def_m
+    ct_ar_pct = float(tot_dex // 2) if has_ct else 0.0
+    armour_inc = inc_def + (_s("armour_pct") + ct_ar_pct + ts.get("armour_not_been_hit_rec", 0.0) + ar_surr) / 100.0
+    armour = max(
+        0.0,
+        (loadout.gear_local_armour + _s("armour_flat") + skin_ar) * max(0.0, 1.0 + armour_inc) * fc_def_m
+        + body_ar * (_s("body_armour_pct") / 100.0) * fc_def_m,
+    )
     ev_cond = ts.get("ev_not_been_hit_rec", 0.0) + ts.get("ev_hit_recently", 0.0) + ev_surr
-    ev_inc = (_s("evasion_pct") + ev_cond + ts.get("evasion_pct_per_10_int", 0.0) * (tot_int // 10)) / 100.0
+    kt_ev_pct = float(tot_int // 2) if has_kt else 0.0
+    ev_inc = (_s("evasion_pct") + kt_ev_pct + ev_cond + ts.get("evasion_pct_per_10_int", 0.0) * (tot_int // 10)) / 100.0
     sm_ev = helm_es if (ts.get("subterfuge_mask", 0.0) > 0.0 and helm_es > 0.0) else 0.0
-    ev_base = (bstats.evasion + loadout.gear_local_evasion + _s("evasion_flat") + sm_ev + skin_ev) * max(
-        0.0, 1.0 + inc_def + ev_inc
-    ) * fc_def_m + body_ev * (ts.get("body_ev_pct", 0.0) / 100.0) * fc_def_m
+    ev_base = max(
+        0.0,
+        (bstats.evasion + loadout.gear_local_evasion + _s("evasion_flat") + sm_ev + skin_ev)
+        * max(0.0, 1.0 + inc_def + ev_inc)
+        * fc_def_m
+        + body_ev * (_s("body_ev_pct") / 100.0) * fc_def_m,
+    )
 
     ref_m = (
         scoring.endgame_boss_profile()
@@ -1744,12 +2009,18 @@ def resolve_character_stats(
     accuracy = max(1.0, (bstats.accuracy + _s("acc_flat") + acc_ex) * acc_m)
     tot_mreg_pct = c_mreg + _s("mana_regen_pct") + ps_bon["mana_regen_inc_pct"]
     mreg_m = 1.0 + tot_mreg_pct / 100.0
+    # Priority-1 `Sacrifice of Mind` (Kurgal): 50% less Mana Regeneration Rate + Mana Regeneration Overflows max Mana.
+    mana_regen_rate_mult = 0.50 if has_sac_mind else 1.0
     # Priority-1 `45918 Mind Over Matter`: "50% less Mana Recovery Rate" is multiplicative (* 0.5),
     # not additive; cancel the additive -50.0 projected by `passive_stat_bridge` before applying `* 0.5`.
-    mana_rec_inc = _s("mana_recovery_inc") + (50.0 if mom else 0.0)
+    mana_rec_inc = _s("mana_recovery_inc") + _s("mana_recovery_rate_inc") + (50.0 if mom else 0.0)
     mana_rec_mult = max(0.1, 1.0 + mana_rec_inc / 100.0) * (0.5 if mom else 1.0)
-    mana_regen_s = max_mana * (bstats.mana_regen_pct_per_s / 100.0) * mreg_m * mana_rec_mult
+    mana_regen_s = max_mana * (bstats.mana_regen_pct_per_s / 100.0) * mreg_m * mana_regen_rate_mult * mana_rec_mult
     life_regen_flat = _s("life_regen_flat")
+    # Priority-1 `Sacrifice of Blood` (Tecrod): Regenerate 1 Life/s per 16 Life spent in the past 4 seconds.
+    _steady_life_spent_s = max(0.0, _s("life_spent_per_s"))
+    if has_sac_blood and _steady_life_spent_s > 0.0:
+        life_regen_flat += (_steady_life_spent_s * 4.0) / 16.0
     life_regen_pct_s = _s("life_regen_pct") + ps_bon["life_regen_pct_s"]
     if surrounded_boss_active and not ci:
         life_regen_pct_s += _s("life_regen_pct_while_surrounded")
@@ -2286,12 +2557,42 @@ def resolve_character_stats(
         immobilise_threshold_pct=float(gs["immobilise_threshold_pct"])
         if gs.get("immobilise_threshold_pct", 0.0) > 0.0
         else None,
+        mana_regen_rate_mult=mana_regen_rate_mult,
+        mana_regen_overflow=has_sac_mind,
+        mana_regen_overflow_cap=(2.0 * max_mana if has_sac_mind else max_mana),
+        has_sacrifice_of_blood=has_sac_blood,
+        life_cost_mult=(1.20 if has_sac_blood else 1.0),
+        has_sacrifice_of_flesh=has_sac_flesh,
+        hit_life_loss_prevented_frac=(0.20 if has_sac_flesh else 0.0),
+        hit_life_loss_deferred_mult=(1.50 if has_sac_flesh else 0.0),
+        hit_life_loss_deferred_dur_s=4.0,
+        has_sacrifice_of_loyalty=has_sac_loyalty,
+        undead_minion_life_mult=(0.75 if has_sac_loyalty else 1.0),
+        undead_minion_power=max(0.0, _s("undead_minion_power")),
+        sacrifice_of_loyalty_more_dmg_mult=(
+            1.0 + (int(max(0.0, _s("undead_minion_power"))) // 2) / 100.0 if has_sac_loyalty else 1.0
+        ),
+        has_sacrifice_of_sight=has_sac_sight,
+        sacrifice_of_sight_proj_hit_mult=(0.75 if has_sac_sight else 1.0),
+        sacrifice_of_sight_fork_chance=(0.25 if has_sac_sight else 0.0),
+        sacrifice_of_sight_chain_chance=(0.25 if has_sac_sight else 0.0),
+        sacrifice_of_sight_terrain_chain_chance=(0.25 if has_sac_sight else 0.0),
+        warnings=tuple(dict.fromkeys(ws_warnings)),
     )
 
 
 # ===========================================================================
 # 3. Single Tag-Scoped Hit Evaluator (Data-Driven `SkillSpec` + Exact Pipeline)
 # ===========================================================================
+
+
+@functools.lru_cache(maxsize=512)
+def _cached_skill_gem_tags(skill_name: str) -> frozenset[str]:
+    try:
+        meta = gm.get_gem_meta(skill_name)
+    except KeyError:
+        return frozenset()
+    return frozenset(str(t).strip().lower() for t in (getattr(meta, "tags", ()) or ()) if str(t).strip())
 
 
 def _effective_gem_lv(eq: EquippedSkill, sp: cat.SkillSpec, stats: ResolvedWeaponSetStats) -> int:
@@ -2305,25 +2606,36 @@ def _effective_gem_lv(eq: EquippedSkill, sp: cat.SkillSpec, stats: ResolvedWeapo
         if cond_lv is not None and cond_other is not None and other_cnt == int(cond_other):
             sup_bonus += int(cond_lv)
     is_corrupted_gem = bool(getattr(eq, "corrupted", False))
-    gs = stats.gear_stats
+    gs, ts = stats.gear_stats, stats.tree_stats
+
+    def _sg(k: str) -> int:
+        return int(gs.get(k, 0.0) + ts.get(k, 0.0))
+
+    gtags = _cached_skill_gem_tags(eq.name)
     return min(
         40,
         max(
             sp.min_level,
             eq.gem_lv
-            + int(gs.get("all_gem_lv", 0.0))
-            + (int(gs.get("attack_gem_lv", 0.0)) if sp.is_attack else 0)
-            + (int(gs.get("melee_gem_lv", 0.0)) if sp.is_melee else 0)
-            + (int(gs.get("strike_gem_lv", 0.0)) if sp.is_strike else 0)
-            + (int(gs.get("spell_gem_lv", 0.0)) if not sp.is_attack else 0)
-            + (int(gs.get("curse_gem_lv", 0.0)) if sp.is_curse else 0)
-            + (int(gs.get("herald_gem_lv", 0.0)) if sp.is_herald else 0)
-            + (int(gs.get("mark_gem_lv", 0.0)) if sp.is_mark else 0)
-            + (int(gs.get("projectile_gem_lv", 0.0)) if sp.is_projectile else 0)
-            + (int(gs.get("slam_gem_lv", 0.0)) if sp.is_slam else 0)
-            + (int(gs.get("warcry_gem_lv", 0.0)) if sp.is_warcry else 0)
-            + (int(gs.get("corrupted_gem_lv", 0.0)) if is_corrupted_gem else 0)
-            + int(stats.tree_stats.get(f"prism_lv:{eq.name}", 0.0))
+            + _sg("all_gem_lv")
+            + (_sg("attack_gem_lv") if sp.is_attack else 0)
+            + (_sg("melee_gem_lv") if sp.is_melee else 0)
+            + (_sg("strike_gem_lv") if sp.is_strike else 0)
+            + (_sg("spell_gem_lv") if not sp.is_attack else 0)
+            + (_sg("curse_gem_lv") if sp.is_curse else 0)
+            + (_sg("herald_gem_lv") if sp.is_herald else 0)
+            + (_sg("mark_gem_lv") if sp.is_mark else 0)
+            + (_sg("projectile_gem_lv") if sp.is_projectile else 0)
+            + (_sg("slam_gem_lv") if sp.is_slam else 0)
+            + (_sg("warcry_gem_lv") if sp.is_warcry else 0)
+            + (_sg("fire_gem_lv") if "fire" in gtags else 0)
+            + (_sg("cold_gem_lv") if "cold" in gtags else 0)
+            + (_sg("lightning_gem_lv") if "lightning" in gtags else 0)
+            + (_sg("physical_gem_lv") if "physical" in gtags else 0)
+            + (_sg("chaos_gem_lv") if "chaos" in gtags else 0)
+            + (_sg("aura_gem_lv") if "aura" in gtags else 0)
+            + (_sg("corrupted_gem_lv") if is_corrupted_gem else 0)
+            + int(ts.get(f"prism_lv:{eq.name}", 0.0))
             + sup_bonus,
         ),
     )
@@ -2759,14 +3071,24 @@ def _build_skill_hit_template(
         global_more *= 1.0 + (sp.stage_max - 1) * sp.more_dmg_per_stage
     if eq.primed and sp.primed_more_dmg != 1.0:
         global_more *= sp.primed_more_dmg
+    # Priority-1 `Sacrifice of Loyalty` (Kulemak): 1% more Damage per 2 total Power of Undead Minions.
+    if stats.sacrifice_of_loyalty_more_dmg_mult != 1.0:
+        global_more *= stats.sacrifice_of_loyalty_more_dmg_mult
+    # Priority-1 `Sacrifice of Sight` (Ulaman): 1-in-4 Projectiles cannot collide with targets (0.75x single-target hits).
+    if sp.is_projectile and stats.has_sacrifice_of_sight:
+        global_more *= stats.sacrifice_of_sight_proj_hit_mult
 
+    gtags = _cached_skill_gem_tags(eq.name)
     wc = set(stats.weapon_classes)
     g_inc = (
         _s("inc_generic_dmg")
         + t("inc_dmg_per_15_str", 0.0) * (stats.strength // 15)
         + t("inc_dmg_per_5_lowest_attr", 0.0) * (min(stats.strength, stats.dexterity, stats.intelligence) // 5)
         + (_s("inc_attack") if sp.is_attack else 0.0)
-        + (g("inc_spell", 0.0) if sp.is_spell else 0.0)
+        + (_s("inc_spell") if sp.is_spell else 0.0)
+        + (_s("inc_spell_area_dmg") if (sp.is_spell and sp.is_area) else 0.0)
+        + (_s("inc_bone_dmg") if "bone" in gtags else 0.0)
+        + (_s("inc_plant_dmg") if "plant" in gtags else 0.0)
         + (_s("inc_melee") if sp.is_melee else 0.0)
         + (_s("inc_area") if sp.is_area else 0.0)
         + ((_s("inc_proj") + _s("inc_projectile")) if sp.is_projectile else 0.0)
@@ -2793,11 +3115,12 @@ def _build_skill_hit_template(
         global_conv = {k: {"fire": 0.75} for k in ("physical", "cold", "lightning", "chaos")}
 
     _attack_cost_eff = _s("attack_cost_efficiency") if sp.is_attack else 0.0
-    _mana_cost_eff_pct = _s("mana_cost_eff") + _s("cost_efficiency") + _attack_cost_eff
+    _spell_cost_eff = _s("spell_cost_efficiency") if sp.is_spell else 0.0
+    _mana_cost_eff_pct = _s("mana_cost_eff") + _s("cost_efficiency") + _attack_cost_eff + _spell_cost_eff
     _life_cost_eff_pct = _s("life_cost_eff") + _s("cost_efficiency")
     cost_eff_pct = _life_cost_eff_pct if converts_to_life else _mana_cost_eff_pct
     _mana_cost_inc_mult = max(0.0, 1.0 + _s("mana_cost_inc") / 100.0)
-    _life_cost_inc_mult = max(0.0, 1.0 + _s("life_cost_inc") / 100.0)
+    _life_cost_inc_mult = max(0.0, 1.0 + _s("life_cost_inc") / 100.0) * stats.life_cost_mult
     _is_corrupted_gem = bool(getattr(eq, "corrupted", False))
     _partial_m2l_pct = (
         _s("mana_cost_to_life_pct")
@@ -2812,10 +3135,16 @@ def _build_skill_hit_template(
         or _fold_ascii_lower(sn_o) == "oisin's oath"
         for sn_o, se_o in zip(eq.supports, sup_effects, strict=True)
     )
+    _ele_skill_spd = (
+        (_s("inc_fire_skill_speed") if "fire" in gtags else 0.0)
+        + (_s("inc_cold_skill_speed") if "cold" in gtags else 0.0)
+        + (_s("inc_light_skill_speed") if "lightning" in gtags else 0.0)
+    )
     base_inc_spd = (
         (
             (_s("attack_speed") if sp.is_attack else _s("cast_speed"))
             + _s("skill_speed")
+            + _ele_skill_spd
             + (t("attack_speed_presence", 0.0) if context == "boss" else 0.0)
             + (20.0 * (0.50 if context == "boss" else 0.80) if stats.onslaught_charm_active else 0.0)
             + (
@@ -2828,7 +3157,9 @@ def _build_skill_hit_template(
         + inc_as_sup
         + (t("channelling_skill_speed", 0.0) / 100.0 if sp.is_channel else 0.0)
     )
-    base_cr = (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) / 100.0
+    base_cr = (
+        (sp.base_crit_pct if sp.base_crit_pct is not None else max(5.0, ld.weapon_crit)) + _s("global_base_crit_flat")
+    ) / 100.0
     base_crit_raw = base_cr * (1.0 + _s("crit_chance_inc") / 100.0) * sup_more_crit
     _less_cd_mult = math.prod(max(0.0, 1.0 - se.less_crit_dmg) for se in sup_effects) if sup_effects else 1.0
     base_cdb = (
@@ -2913,6 +3244,12 @@ def _build_skill_hit_template(
     # Apply non-legacy unique primitive hit mods (flat_added, extra_as, conversions, downsides).
     _enemy_res_delta: dict[str, float] = {}
     _ignore_enemy_res: set[str] = set()
+    if _s("ignore_enemy_fire_res") > 0.0:
+        _ignore_enemy_res.add("fire")
+    if _s("ignore_enemy_cold_res") > 0.0:
+        _ignore_enemy_res.add("cold")
+    if _s("ignore_enemy_light_res") > 0.0:
+        _ignore_enemy_res.add("lightning")
     _enemy_res_lowest = False
     _pen_floor = 0.0
     _enemy_dmg_taken_inc_pct = 0.0
@@ -5044,8 +5381,20 @@ def _select_timeline_skills(
     )
 
     same_life = life_ledger is self_life_ledger
+    _base_life_flat_regen_s = float(life_ledger.flat_regen_s)
+    _sac_blood_hist: deque[tuple[float, float]] = deque()
+    _sac_blood_window_sum = 0.0
+
+    def _prune_sac_blood(now_t: float) -> float:
+        nonlocal _sac_blood_window_sum
+        cutoff = now_t - 4.0
+        while _sac_blood_hist and _sac_blood_hist[0][0] < cutoff - 1e-9:
+            _, old_amt = _sac_blood_hist.popleft()
+            _sac_blood_window_sum = max(0.0, _sac_blood_window_sum - old_amt)
+        return _sac_blood_window_sum / 16.0
 
     def _spend(mc: float, lc: float, *, waive_mana_shortfall: bool = False) -> None:
+        nonlocal _sac_blood_window_sum
         if stats.blood_magic:
             lc, mc = lc + mc, 0.0
         if mc > 0.0:
@@ -5058,6 +5407,9 @@ def _select_timeline_skills(
             life_ledger.spend(s["t"], lc)
             if not same_life:
                 self_life_ledger.spend(s["t"], lc)
+            if stats.has_sacrifice_of_blood and not stats.life_regen_to_es and not stats.no_life_regen:
+                _sac_blood_hist.append((s["t"], lc))
+                _sac_blood_window_sum += lc
 
     def _advance() -> None:
         prev_mana_cur = mana_ledger.cur
@@ -5065,6 +5417,11 @@ def _select_timeline_skills(
         if not stats.blood_magic:
             mana_ledger.advance_to(s["t"])
         if has_life_drain:
+            if stats.has_sacrifice_of_blood and not stats.life_regen_to_es and not stats.no_life_regen:
+                _sb_regen = _prune_sac_blood(s["t"])
+                life_ledger.flat_regen_s = _base_life_flat_regen_s + _sb_regen
+                if not same_life:
+                    self_life_ledger.flat_regen_s = _base_life_flat_regen_s + _sb_regen
             dr = (0.001 * stats.max_life * s["rage"]) if "Berserk" in by_name else 0.0
             dr += stats.max_life * (max(0.0, stats.self_life_degen_pct_s) / 100.0)
             if caustic_mana_life_pct > 0.0 and not stats.blood_magic:
@@ -6771,6 +7128,19 @@ def _compute_defense_for_ws(
         rf -= float(full_rw.res_pct["fire"] - act_rw.res_pct["fire"])
         rc -= float(full_rw.res_pct["cold"] - act_rw.res_pct["cold"])
         rl -= float(full_rw.res_pct["lightning"] - act_rw.res_pct["lightning"])
+    # Priority-2 PoB2 `CalcDefence.lua:964-976`: `% increased Elemental Resistances` scales total uncapped
+    # base Elemental Resistance (including campaign rewards & act penalty) and truncates toward zero.
+    _inc_ele_res_pct = ts.get("inc_ele_res_pct", 0.0) + gs.get("inc_ele_res_pct", 0.0)
+    if _inc_ele_res_pct != 0.0:
+        _res_scale = max(0.0, 1.0 + _inc_ele_res_pct / 100.0)
+        _full_rw_er = mech.resolve_campaign_rewards(choices=cc, act_num=None)
+        _act_pen_er = float(mech.act_ele_res_penalty_pct(act_n))
+        _f_off = float(_full_rw_er.res_pct["fire"]) - _act_pen_er
+        _c_off = float(_full_rw_er.res_pct["cold"]) - _act_pen_er
+        _l_off = float(_full_rw_er.res_pct["lightning"]) - _act_pen_er
+        rf = float(math.trunc((rf + _f_off) * _res_scale)) - _f_off
+        rc = float(math.trunc((rc + _c_off) * _res_scale)) - _c_off
+        rl = float(math.trunc((rl + _l_off) * _res_scale)) - _l_off
     _eff_ev_in = 0.0 if (stats.cannot_evade or (_def_pm and _def_pm.get("cannot_evade"))) else stats.evasion_pre_pmfh
     _hit_convs: dict[str, dict[str, float]] = {}
     if stats.chayulas_gift:
@@ -6792,10 +7162,11 @@ def _compute_defense_for_ws(
     d2 = (rf, rc, rl, rch)
     d3 = (stats.max_fire_res, stats.max_cold_res, stats.max_light_res, stats.max_chaos_res)
     _ev_to_defl = ts.get("ev_to_deflect", 0.0) + gs.get("ev_to_deflect", 0.0)
+    _defl_inc = ts.get("deflect_rating_inc", 0.0) + gs.get("deflect_rating_inc", 0.0)
     if stats.surrounded_boss_active:
-        _defl_surr_inc = ts.get("deflect_rating_while_surrounded", 0.0) + gs.get("deflect_rating_while_surrounded", 0.0)
-        if _defl_surr_inc != 0.0:
-            _ev_to_defl *= max(0.0, 1.0 + _defl_surr_inc / 100.0)
+        _defl_inc += ts.get("deflect_rating_while_surrounded", 0.0) + gs.get("deflect_rating_while_surrounded", 0.0)
+    if _defl_inc != 0.0:
+        _ev_to_defl *= max(0.0, 1.0 + _defl_inc / 100.0)
     d4 = (
         ts.get("armour_to_ele", 0.0) + gs.get("armour_to_ele", 0.0),
         _ev_to_defl,
@@ -6913,6 +7284,27 @@ def _compute_defense_for_ws(
                 ele_ehp=dsum.ele_ehp * scale,
                 chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * scale),
             )
+    # Priority-1 `Sacrifice of Flesh` (Amanamu): 20% of Hit Life Loss is prevented (1/0.80 1-shot life buffer).
+    if stats.has_sacrifice_of_flesh and not stats.chaos_inoculation and dsum.total_hit_pool > 0.0:
+        _sf_life_mult = 1.0 / max(1e-6, 1.0 - stats.hit_life_loss_prevented_frac)
+        _sf_new_life = dsum.mom_effective_life * _sf_life_mult
+        _sf_new_total = dsum.energy_shield + _sf_new_life
+        _sf_nonch_scale = _sf_new_total / dsum.total_hit_pool
+        _sf_ch_denom = 0.5 * dsum.energy_shield + dsum.mom_effective_life
+        _sf_ch_scale = (0.5 * dsum.energy_shield + _sf_new_life) / _sf_ch_denom if _sf_ch_denom > 0.0 else 1.0
+        dsum = replace(
+            dsum,
+            total_hit_pool=_sf_new_total,
+            phys_max_hit=dsum.phys_max_hit * _sf_nonch_scale,
+            fire_max_hit=dsum.fire_max_hit * _sf_nonch_scale,
+            cold_max_hit=dsum.cold_max_hit * _sf_nonch_scale,
+            light_max_hit=dsum.light_max_hit * _sf_nonch_scale,
+            ele_max_hit=dsum.ele_max_hit * _sf_nonch_scale,
+            chaos_max_hit=(dsum.chaos_max_hit if math.isinf(dsum.chaos_max_hit) else dsum.chaos_max_hit * _sf_ch_scale),
+            phys_ehp=dsum.phys_ehp * _sf_nonch_scale,
+            ele_ehp=dsum.ele_ehp * _sf_nonch_scale,
+            chaos_ehp=(dsum.chaos_ehp if math.isinf(dsum.chaos_ehp) else dsum.chaos_ehp * _sf_ch_scale),
+        )
     return dsum
 
 
@@ -7117,9 +7509,16 @@ def _cached_skill_bar_legality(
 
 
 @functools.lru_cache(maxsize=4096)
-def _cached_disconnected_count(class_name: str, ascendancy_id: str, tree_root: str, ws_fs: frozenset[str]) -> int:
+def _cached_disconnected_count(
+    class_name: str,
+    ascendancy_id: str,
+    tree_root: str,
+    ws_fs: frozenset[str],
+    extra_roots: tuple[str, ...] = (),
+) -> int:
     graph = _cached_tree_graph(class_name, ascendancy_id, tree_root)
-    vis, q = {tree_root}, deque([tree_root])
+    starts = {tree_root, *(r for r in extra_roots if r in graph.adj)}
+    vis, q = set(starts), deque(sorted(starts))
     while q:
         for nb in graph.adj.get(q.popleft(), ()):
             if nb in ws_fs and nb not in vis:
@@ -7133,6 +7532,15 @@ def _jewel_disc_cache_sig(jw: je.Jewel) -> tuple[Any, ...]:
         return ("FromNothing", str(jw.socket_nid), str(jw.keystone_name))
     if isinstance(jw, je.ControlledMetamorphosisJewel):
         return ("ControlledMetamorphosis", str(jw.socket_nid), str(jw.ring_name))
+    if isinstance(jw, je.VoicesJewel):
+        ss_val: Any = (
+            jw.sinister_sockets
+            if (isinstance(jw.sinister_sockets, int) and not isinstance(jw.sinister_sockets, bool))
+            else repr(jw.sinister_sockets)
+        )
+        return ("Voices", str(jw.socket_nid), ss_val, tuple(jw.allocated_sinister_sockets))
+    if isinstance(jw, je.SplitPersonalityJewel):
+        return ("SplitPersonality", str(jw.socket_nid), str(jw.starting_class))
     return (type(jw).__name__, str(getattr(jw, "socket_nid", "")))
 
 
@@ -7153,6 +7561,17 @@ def _cached_disconnected_jewel_errors(
             jewels_min.append(
                 je.ControlledMetamorphosisJewel(ring_name=sig[2], socket_nid=sig[1], all_ele_res_penalty=0.0)
             )
+        elif kind == "Voices":
+            if isinstance(sig[2], int) and not isinstance(sig[2], bool):
+                jewels_min.append(
+                    je.VoicesJewel(
+                        sinister_sockets=sig[2],
+                        socket_nid=sig[1],
+                        allocated_sinister_sockets=tuple(sig[3]),
+                    )
+                )
+        elif kind == "SplitPersonality":
+            jewels_min.append(je.SplitPersonalityJewel(starting_class=sig[2], socket_nid=sig[1]))
     report = je.get_default_geometry().validate_disconnected_allocations(
         base_nodes_fs,
         disc_nodes_fs,
@@ -7161,6 +7580,25 @@ def _cached_disconnected_jewel_errors(
         unlocked_nodes=unlocked_nodes_fs,
     )
     return tuple(report.errors)
+
+
+def _independently_reachable_from_root(
+    graph: tg.TreeGraph,
+    root_s: str,
+    node_set: set[str],
+) -> set[str]:
+    """Return subset of ``node_set`` connected to ``root_s`` without any Split Personality extra roots."""
+    if not node_set or root_s not in graph.adj:
+        return set()
+    vis = {root_s}
+    q = deque([root_s])
+    while q:
+        u = q.popleft()
+        for nb in graph.adj.get(u, ()):
+            if nb in node_set and nb not in vis:
+                vis.add(nb)
+                q.append(nb)
+    return vis & node_set
 
 
 def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: list[str]) -> None:
@@ -7194,26 +7632,63 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
         for xs in (state.shared_nodes, state.ws1_nodes, state.ws2_nodes, state.ws3_nodes, state.disconnected_nodes)
     )
     has_unlock_jewel = any(
-        isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel, je.MegalomaniacJewel))
+        isinstance(
+            jw,
+            (
+                je.FromNothingJewel,
+                je.ControlledMetamorphosisJewel,
+                je.MegalomaniacJewel,
+                je.VoicesJewel,
+                je.SplitPersonalityJewel,
+            ),
+        )
         for jw in state.jewels.values()
     )
     if disc and not has_unlock_jewel:
         violations.append(
-            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac jewel"
+            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac/Voices/Split Personality jewel"
         )
 
     base_union = sh | w1 | w2 | w3
+    geom = je.get_default_geometry()
+    if state.jewels:
+        _, j_struct_errs = je.validate_jewel_loadout_structural(list(state.jewels.values()), base_union, geom)
+        violations.extend(j_struct_errs)
     if overlap := (disc & base_union):
         violations.append(f"disconnected_nodes overlap connected tree nodes: {sorted(overlap)}")
     non_overlap_disc = disc - base_union
+    cls_n, asc_id, root_s = state.spec.class_name, state.ascendancy_id, str(state.spec.tree_root)
+    base_union_reachable = _independently_reachable_from_root(graph, root_s, base_union) if base_union else set()
+
+    # Valid Voices jewels whose host socket is independently reachable from `root_s` (or allocated in base_union
+    # for disconnected-only helper tests where `root_s` is omitted from minimal fixtures).
+    has_root_in_base = root_s in base_union
+    union_voices_sinister: set[str] = set()
+    valid_voices: list[je.VoicesJewel] = []
+    for jw in state.jewels.values():
+        if isinstance(jw, je.VoicesJewel) and not je.validate_jewel_mechanics(jw, geom=geom):
+            valid_voices.append(jw)
+            host_ok = (jw.socket_nid in base_union_reachable) if has_root_in_base else (jw.socket_nid in base_union)
+            if host_ok:
+                union_voices_sinister.update(jw.effective_sinister_sockets())
+
     if non_overlap_disc and has_unlock_jewel:
-        jewel_sigs = tuple(
-            sorted(
-                _jewel_disc_cache_sig(jw)
-                for jw in state.jewels.values()
-                if isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel))
-            )
-        )
+        eligible_disc_jewels: list[je.Jewel] = []
+        for jw in state.jewels.values():
+            if isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel)):
+                eligible_disc_jewels.append(jw)
+            elif isinstance(jw, je.VoicesJewel):
+                if jw in valid_voices:
+                    eligible_disc_jewels.append(jw)
+            elif isinstance(jw, je.SplitPersonalityJewel):
+                sp_host_ok = (
+                    jw.socket_nid in (base_union_reachable | union_voices_sinister)
+                    if has_root_in_base
+                    else jw.socket_nid in (base_union | union_voices_sinister)
+                )
+                if sp_host_ok:
+                    eligible_disc_jewels.append(jw)
+        jewel_sigs = tuple(sorted(_jewel_disc_cache_sig(jw) for jw in eligible_disc_jewels))
         unlocked_fs = frozenset(base_union | {str(n) for n in state.asc_nodes})
         violations.extend(
             _cached_disconnected_jewel_errors(
@@ -7224,17 +7699,41 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
                 unlocked_fs,
             )
         )
+    free_disc: set[str] = set(union_voices_sinister)
+    for jw in state.jewels.values():
+        if isinstance(jw, je.SplitPersonalityJewel):
+            sp_host_ok = (
+                jw.socket_nid in (base_union_reachable | union_voices_sinister)
+                if has_root_in_base
+                else jw.socket_nid in (base_union | union_voices_sinister)
+            )
+            if sp_host_ok:
+                sr = je.SPLIT_PERSONALITY_CLASS_ROOTS.get(jw.starting_class)
+                if sr:
+                    free_disc.add(sr)
     eff_budget = effective_passive_budget(state.stage, state.asc_nodes, graph)
-    if (tot := len(sh) + len(disc - sh - w1 - w2 - w3) + max(len(w1), len(w2), len(w3))) > eff_budget:
+    if (tot := len(sh) + len((disc - base_union) - free_disc) + max(len(w1), len(w2), len(w3))) > eff_budget:
         violations.append(f"Passive points {tot} > {state.stage.name} budget {eff_budget}")
     if not (sh or w1 or w2 or w3):
         return
-    cls_n, asc_id, root_s = state.spec.class_name, state.ascendancy_id, str(state.spec.tree_root)
     for lbl, ws_set in [("WS1", sh | w1), ("WS2", sh | w2)] + ([("WS3", sh | w3)] if w3 else []):
-        if ws_set:
-            disc = _cached_disconnected_count(cls_n, asc_id, root_s, frozenset(ws_set))
-            if disc:
-                violations.append(f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {disc} nodes")
+        if not ws_set:
+            continue
+        ws_base_reach = _independently_reachable_from_root(graph, root_s, ws_set)
+        ws_voices_sin: set[str] = set()
+        for vjw in valid_voices:
+            if vjw.socket_nid in ws_base_reach:
+                ws_voices_sin.update(vjw.effective_sinister_sockets())
+        ws_sp_hosts = ws_base_reach | ws_voices_sin
+        ws_sp_roots: list[str] = []
+        for jw in state.jewels.values():
+            if isinstance(jw, je.SplitPersonalityJewel) and jw.socket_nid in ws_sp_hosts:
+                sr = je.SPLIT_PERSONALITY_CLASS_ROOTS.get(jw.starting_class)
+                if sr:
+                    ws_sp_roots.append(sr)
+        disc_cnt = _cached_disconnected_count(cls_n, asc_id, root_s, frozenset(ws_set), tuple(sorted(set(ws_sp_roots))))
+        if disc_cnt:
+            violations.append(f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {disc_cnt} nodes")
 
 
 def _estimate_pob2_total_ehp(
@@ -7396,6 +7895,8 @@ def _estimate_pob2_total_ehp(
         )
     else:
         life_pool = 1.0 if stats.chaos_inoculation else max(1.0, dsum.mom_effective_life)
+    if stats.has_sacrifice_of_flesh and not stats.chaos_inoculation:
+        life_pool = life_pool / max(1e-6, 1.0 - stats.hit_life_loss_prevented_frac)
     es_rate = non_ch + (0.0 if stats.chaos_inoculation else 2.0 * ch_hit)
     hits_to_die = ((es_pool / es_rate) if (es_pool > 0.0 and es_rate > 1e-9) else 0.0) + (
         life_pool / max(1e-9, non_ch + ch_hit)
@@ -7985,6 +8486,26 @@ def evaluate_build_state(
     clear_rep, clear_hit = simulate_timeline(state, ws1, "clear", ws3_stats=ws3)
     exp_rep, _ = simulate_timeline(state, ws1, "expedition", ws3_stats=ws3)
 
+    def _apply_sac_blood_steady_regen(wst: ResolvedWeaponSetStats, hit: HitBreakdown | None) -> ResolvedWeaponSetStats:
+        if (
+            not wst.has_sacrifice_of_blood
+            or hit is None
+            or hit.life_cost <= 0.0
+            or wst.life_regen_to_es
+            or wst.no_life_regen
+            or (wst.tree_stats.get("life_spent_per_s", 0.0) + wst.gear_stats.get("life_spent_per_s", 0.0)) > 0.0
+        ):
+            return wst
+        spent_s = hit.life_cost if hit.is_cost_per_second else (hit.life_cost / max(1e-6, hit.attack_time_s))
+        bonus_flat = (spent_s * 4.0) / 16.0
+        bonus_regen = bonus_flat * wst.life_regen_rate_mult * wst.life_recovery_rate_mult
+        return replace(
+            wst, life_regen_flat_s=wst.life_regen_flat_s + bonus_flat, life_regen_s=wst.life_regen_s + bonus_regen
+        )
+
+    ws1 = _apply_sac_blood_steady_regen(ws1, clear_hit)
+    ws2 = _apply_sac_blood_steady_regen(ws2, boss_hit)
+
     def _def_sig(wst: ResolvedWeaponSetStats, sc_flag: bool) -> tuple[Any, ...]:
         ts, gs = wst.tree_stats, wst.gear_stats
         return (
@@ -8052,6 +8573,11 @@ def evaluate_build_state(
             wst.lead_the_crusade_mode,
             ts.get("deflect_rating_while_surrounded", 0.0),
             gs.get("deflect_rating_while_surrounded", 0.0),
+            ts.get("deflect_rating_inc", 0.0),
+            gs.get("deflect_rating_inc", 0.0),
+            ts.get("inc_ele_res_pct", 0.0),
+            gs.get("inc_ele_res_pct", 0.0),
+            wst.has_sacrifice_of_flesh,
             sc_flag,
         )
 
@@ -8504,6 +9030,7 @@ def evaluate_build_state(
             - chaos_res_pen
         )
 
+    all_warnings = tuple(dict.fromkeys((*ws1.warnings, *ws2.warnings, *(ws3.warnings if ws3 is not None else ()))))
     sr1 = (len(violations) == 0, violations, ws1, ws2, ws3, boss_rep, clear_rep, exp_rep, def_ws1, def_ws2)
     sr2 = (ws1.wind_dancer_ev_mult, ws1.ghost_dance_es_regen_s, sp_ws1, sp_ws2, sp_ws3, slots_used, max_slots)
     return SimResult(
@@ -8519,6 +9046,7 @@ def evaluate_build_state(
         flashy_effects=flashy_effects,
         fun_criteria=fun_criteria,
         equip_item_rarity_pct=equip_iir,
+        warnings=all_warnings,
     )
 
 

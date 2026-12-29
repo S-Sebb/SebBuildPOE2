@@ -522,6 +522,7 @@ def rebalance_rare_resists(
         try:
             new_af = im.make_affix(old_af.table, af_name, (eff_val,))
         except (KeyError, ValueError):
+            af_text = af_line if eff_val == af_val else f"+{int(eff_val)}% to all Elemental Resistances"
             new_af = im.ValidatedAffix(
                 table=old_af.table,
                 mod_name=af_name,
@@ -529,8 +530,9 @@ def rebalance_rare_resists(
                 level=fallback_affix_lv,
                 families=("AllResistances",),
                 values=(eff_val,),
-                text=af_line if eff_val == af_val else f"+{int(eff_val)}% to all Elemental Resistances",
+                text=af_text,
                 affix_tier=fallback_affix_tier,
+                tags=im.resolve_affix_tags(old_af.table, af_name, af_text, mod_families=("AllResistances",)),
             )
         affs[ai] = new_af
         for rk in ("fire_res", "cold_res", "light_res"):
@@ -705,6 +707,7 @@ def rebalance_rare_resists(
                         "light_res": "Lightning Resistance",
                         "chaos_res": "Chaos Resistance",
                     }[pick_k]
+                    af_text = af_line if af_val == af_val_raw else f"+{int(af_val)}% to {res_lbl}"
                     new_af = im.ValidatedAffix(
                         table=af.table,
                         mod_name=af_name,
@@ -712,8 +715,9 @@ def rebalance_rare_resists(
                         level=fallback_affix_lv,
                         families=(af_fam,),
                         values=(af_val,),
-                        text=af_line if af_val == af_val_raw else f"+{int(af_val)}% to {res_lbl}",
+                        text=af_text,
                         affix_tier=fallback_affix_tier,
+                        tags=im.resolve_affix_tags(af.table, af_name, af_text, mod_families=(af_fam,)),
                     )
                 affs[ai] = new_af
                 glob[pick_k] = glob.get(pick_k, 0.0) + af_val

@@ -110,6 +110,7 @@ class ValidatedAffix:
     affix_tier: int = 1
     is_desecrated: bool = False
     is_essence: bool = False
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1072,6 +1073,11 @@ def make_affix(
         fmt_val = str(int(val_num)) if float(val_num).is_integer() else f"{val_num:.1f}"
         rendered = rendered[: m.start()] + fmt_val + rendered[m.end() :]
 
+    raw_tags = entry.get("fossil_no") or ()
+    tags = tuple(str(t).strip().lower() for t in raw_tags if str(t).strip())
+    if not tags:
+        tags = resolve_affix_tags(table, mod_name, rendered, families, mods_dir=mods_dir)
+
     return ValidatedAffix(
         table=table,
         mod_name=mod_name,
@@ -1081,7 +1087,255 @@ def make_affix(
         values=vals,
         text=rendered,
         affix_tier=affix_tier,
+        tags=tags,
     )
+
+
+# Priority-1 PoE2 1.0.1 Pale Sovereign's Demand 19 Affinity tags (verified against `uniques_1.0.json`
+# and PoB2 `Data/ModItem.lua`).
+AFFINITY_TAGS: frozenset[str] = frozenset(
+    {
+        "fire",
+        "cold",
+        "lightning",
+        "chaos",
+        "physical",
+        "attack",
+        "caster",
+        "speed",
+        "critical",
+        "life",
+        "mana",
+        "armour",
+        "evasion",
+        "energy_shield",
+        "resistance",
+        "ailment",
+        "minion",
+        "curse",
+        "aura",
+    }
+)
+
+_ATTACK_WEAPON_MOD_TABLES: frozenset[str] = frozenset(
+    {
+        "Bows",
+        "Claws",
+        "Crossbows",
+        "Daggers",
+        "Flails",
+        "One_Hand_Axes",
+        "One_Hand_Maces",
+        "One_Hand_Swords",
+        "Quarterstaves",
+        "Spears",
+        "Two_Hand_Axes",
+        "Two_Hand_Maces",
+        "Two_Hand_Swords",
+    }
+)
+
+_CROSS_TABLE_TAG_INDEX_CACHE: dict[
+    Path,
+    tuple[
+        dict[tuple[str, tuple[str, ...]], tuple[str, ...]],
+        dict[tuple[str, ...], tuple[str, ...]],
+        dict[str, tuple[str, ...]],
+    ],
+] = {}
+
+
+def _get_cross_table_affix_tag_index(
+    mods_dir: Path = _P.MODS_DIR,
+) -> tuple[
+    dict[tuple[str, tuple[str, ...]], tuple[str, ...]],
+    dict[tuple[str, ...], tuple[str, ...]],
+    dict[str, tuple[str, ...]],
+]:
+    """Build cached unambiguous `(mod_name, families)`, `families`, and `mod_name` -> tags indices across all 61 `mods_json`."""
+    resolved = Path(mods_dir).resolve()
+    cached = _CROSS_TABLE_TAG_INDEX_CACHE.get(resolved)
+    if cached is not None:
+        return cached
+
+    nf_sets: dict[tuple[str, tuple[str, ...]], set[frozenset[str]]] = {}
+    f_sets: dict[tuple[str, ...], set[frozenset[str]]] = {}
+    n_sets: dict[str, set[frozenset[str]]] = {}
+
+    if resolved.is_dir():
+        for p in sorted(resolved.glob("*.json")):
+            try:
+                rows = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError, ValueError):
+                continue
+            if not isinstance(rows, list):
+                continue
+            for entry in rows:
+                if not isinstance(entry, dict):
+                    continue
+                raw_t = entry.get("fossil_no") or ()
+                tset = frozenset(str(t).strip().lower() for t in raw_t if str(t).strip())
+                if not tset:
+                    continue
+                nm = str(entry.get("Name") or "").strip()
+                fams = tuple(str(f) for f in (entry.get("ModFamilyList") or ()))
+                if nm and fams:
+                    nf_sets.setdefault((nm, fams), set()).add(tset)
+                if fams:
+                    f_sets.setdefault(fams, set()).add(tset)
+                if nm:
+                    n_sets.setdefault(nm, set()).add(tset)
+
+    by_nf = {k: tuple(sorted(next(iter(v)))) for k, v in nf_sets.items() if len(v) == 1}
+    by_f = {k: tuple(sorted(next(iter(v)))) for k, v in f_sets.items() if len(v) == 1}
+    by_n = {k: tuple(sorted(next(iter(v)))) for k, v in n_sets.items() if len(v) == 1}
+    res = (by_nf, by_f, by_n)
+    _CROSS_TABLE_TAG_INDEX_CACHE[resolved] = res
+    return res
+
+
+_TAG_RE_FIRE = re.compile(r"\b(?:fire|ignite|ignited|ignites|flammability|burning)\b")
+_TAG_RE_COLD = re.compile(r"\b(?:cold|chill|chilled|chills|freeze|frozen|freezes)\b")
+_TAG_RE_LIGHT = re.compile(r"\b(?:lightning|shock|shocked|shocks|electrocute|electrocuted)\b")
+_TAG_RE_ELE_ALL = re.compile(r"\belemental\s+(?:damage|resistances?|exposure)\b")
+_TAG_RE_ARMOUR_TO_ELE = re.compile(r"\barmour\s+also\s+applies\s+to\s+elemental\b")
+_TAG_RE_CHAOS = re.compile(r"\b(?:chaos|poison|poisoned|wither|withered|decay)\b")
+_TAG_RE_PHYS = re.compile(r"\b(?:physical|bleed|bleeding|impale|impales)\b")
+_TAG_RE_ATTACK = re.compile(
+    r"\b(?:attacks?|melee|bows?|crossbows?|spears?|maces?|swords?|axes?|claws?|daggers?|quarterstaff|quarterstaves|"
+    r"flails?|unarmed|accuracy|leech|bolts?|ammo|fissures?|slams?|strikes?|warcry|warcries|thorns)\b"
+)
+_TAG_RE_CASTER = re.compile(
+    r"\b(?:spells?|cast|casting|caster|wands?|staves?|staff|focus|foci|invocation|invocated|arcane\s+surge)\b"
+)
+_TAG_RE_SPEED = re.compile(
+    r"\b(?:attack\s+speed|cast\s+speed|skill\s+speed|movement\s+speed|reload\s+speed|projectile\s+speed|"
+    r"use\s+speed|warcry\s+speed|placement\s+speed|bolt\s+speed)\b"
+)
+_TAG_RE_CRIT = re.compile(r"\b(?:critical|crit)\b")
+_TAG_RE_LIFE = re.compile(r"\blife\b")
+_TAG_RE_MANA = re.compile(r"\bmana\b")
+_TAG_RE_ARMOUR = re.compile(r"\barmour\b")
+_TAG_RE_ARMOUR_BREAK = re.compile(r"\b(?:armour\s+break|break\b.*\barmour|broken\s+armour)\b")
+_TAG_RE_EVASION = re.compile(r"\b(?:evasion|deflect|deflection)\b")
+_TAG_RE_ES = re.compile(r"\benergy\s+shield\b")
+_TAG_RE_RES = re.compile(r"\bresistances?\b")
+_TAG_RE_AILMENT = re.compile(
+    r"\b(?:ailments?|ignite|ignited|ignites|chill|chilled|chills|freeze|frozen|freezes|"
+    r"shock|shocked|shocks|electrocute|electrocuted|bleed|bleeding|poison|poisoned|flammability|decay)\b"
+)
+_TAG_RE_MINION = re.compile(r"\b(?:minions?|companions?|undead|offerings?)\b")
+_TAG_RE_CURSE = re.compile(r"\b(?:curses?|cursed|hex)\b")
+_TAG_RE_AURA = re.compile(r"\b(?:auras?|presence|banners?)\b")
+_TAG_RE_WEAPON_LOCAL_ATK = re.compile(
+    r"\b(?:physical\s+damage|fire\s+damage|cold\s+damage|lightning\s+damage|chaos\s+damage|"
+    r"elemental\s+damage|critical\s+hit\s+chance|critical\s+damage|attack\s+speed)\b"
+)
+
+
+def classify_mod_text_affinity_tags(text: str, *, is_attack_weapon: bool = False) -> tuple[str, ...]:
+    """Deterministic Priority-1 tag classifier over all 19 Pale Sovereign's Demand affinity tags.
+
+    Verified against PoE2 1.0.1 `data/poe2db_1.0/mods_json/*.json` (`fossil_no`) and PoB2 `Data/ModItem.lua`.
+    """
+    cleaned = re.sub(r"<[^>]+>", " ", str(text or ""))
+    s = re.sub(r"\s+", " ", cleaned).strip().lower()
+    if not s:
+        return ()
+
+    tags: set[str] = set()
+    has_ele_all = bool(_TAG_RE_ELE_ALL.search(s)) and not bool(_TAG_RE_ARMOUR_TO_ELE.search(s))
+    if _TAG_RE_FIRE.search(s) or has_ele_all:
+        tags.add("fire")
+    if _TAG_RE_COLD.search(s) or has_ele_all:
+        tags.add("cold")
+    if _TAG_RE_LIGHT.search(s) or has_ele_all:
+        tags.add("lightning")
+    if _TAG_RE_CHAOS.search(s):
+        tags.add("chaos")
+    if _TAG_RE_PHYS.search(s):
+        tags.add("physical")
+    if _TAG_RE_ATTACK.search(s) or (is_attack_weapon and _TAG_RE_WEAPON_LOCAL_ATK.search(s)):
+        tags.add("attack")
+    if _TAG_RE_CASTER.search(s):
+        tags.add("caster")
+    if _TAG_RE_SPEED.search(s):
+        tags.add("speed")
+    if _TAG_RE_CRIT.search(s):
+        tags.add("critical")
+    if _TAG_RE_LIFE.search(s):
+        tags.add("life")
+    if _TAG_RE_MANA.search(s):
+        tags.add("mana")
+    if _TAG_RE_ARMOUR.search(s) and not _TAG_RE_ARMOUR_BREAK.search(s):
+        tags.add("armour")
+    if _TAG_RE_EVASION.search(s):
+        tags.add("evasion")
+    if _TAG_RE_ES.search(s):
+        tags.add("energy_shield")
+    if _TAG_RE_RES.search(s):
+        tags.add("resistance")
+    if _TAG_RE_AILMENT.search(s):
+        tags.add("ailment")
+    if _TAG_RE_MINION.search(s):
+        tags.add("minion")
+    if _TAG_RE_CURSE.search(s):
+        tags.add("curse")
+    if _TAG_RE_AURA.search(s):
+        tags.add("aura")
+    return tuple(sorted(tags))
+
+
+def resolve_affix_tags(
+    table: str,
+    mod_name: str,
+    text: str,
+    mod_families: Sequence[str] = (),
+    *,
+    mods_dir: Path = _P.MODS_DIR,
+) -> tuple[str, ...]:
+    """Resolve PoE2 1.0.1 modifier tags across all 61 `mods_json` tables, desecrated/essence mods, and serialized items.
+
+    Priority order:
+    (a) Exact `fossil_no` from `mods_json/<table>.json` when present and non-empty.
+    (b) Unambiguous cross-table `(mod_name, families)` -> `families` -> `mod_name` lookup across all 61 `mods_json` tables.
+    (c) Deterministic Priority-1 text classifier over all 19 affinity tags (`classify_mod_text_affinity_tags`).
+    """
+    fams = tuple(str(f) for f in mod_families if str(f))
+    is_atk_weapon = str(table) in _ATTACK_WEAPON_MOD_TABLES
+
+    # (a) Direct mods_json fossil_no lookup
+    if table and mod_name:
+        try:
+            tbl = load_mod_table(table, mods_dir)
+        except (FileNotFoundError, OSError, KeyError, ValueError):
+            tbl = {}
+        entry = tbl.get(mod_name)
+        if isinstance(entry, dict):
+            raw_t = entry.get("fossil_no") or ()
+            direct = tuple(str(t).strip().lower() for t in raw_t if str(t).strip())
+            if direct:
+                return direct
+            if not fams:
+                fams = tuple(str(f) for f in (entry.get("ModFamilyList") or ()) if str(f))
+
+    # (b) Cross-table index built from all 61 mods_json tables
+    by_nf, by_f, by_n = _get_cross_table_affix_tag_index(mods_dir)
+    found: tuple[str, ...] = ()
+    if mod_name and fams and (mod_name, fams) in by_nf:
+        found = by_nf[(mod_name, fams)]
+    elif fams and fams in by_f:
+        found = by_f[fams]
+    elif mod_name and not fams and mod_name in by_n:
+        found = by_n[mod_name]
+
+    if found:
+        if is_atk_weapon and "attack" not in found and _TAG_RE_WEAPON_LOCAL_ATK.search(str(text or "").lower()):
+            return tuple(sorted((*found, "attack")))
+        return found
+
+    # (c) Deterministic Priority-1 text classifier over all 19 affinity tags
+    return classify_mod_text_affinity_tags(text, is_attack_weapon=is_atk_weapon)
 
 
 # ===========================================================================
@@ -1487,6 +1741,96 @@ _PM_RE_321 = re.compile(r"Enemies\s+you\s+Curse\s+take\s+(\d+(?:\.\d+)?)%?\s+inc
 _PM_RE_322 = re.compile(
     r"\+?(\d+(?:\.\d+)?)%?\s+to\s+(Fire|Cold|Lightning)\s+and\s+Chaos\s+Resistances?", re.IGNORECASE
 )
+# --- PoE2 1.0.1 Pale Sovereign's Demand / Cultivated Adorned global parsers ---
+_PM_RE_323 = re.compile(r"(\d+(?:\.\d+)?)%?\s+(increased|reduced)\s+Global\s+Physical\s+Damage", re.IGNORECASE)
+_PM_RE_324 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+Cost\s+Efficiency\s+of\s+Spells", re.IGNORECASE)
+_PM_RE_325 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+(Armour|Evasion\s+Rating|Energy\s+Shield)\s+from\s+Equipped\s+Body\s+Armour",
+    re.IGNORECASE,
+)
+_PM_RE_326 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+(Life|Mana)\s+Recovery\s+from\s+Flasks", re.IGNORECASE)
+_PM_RE_327 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+(Life|Mana)\s+Flask\s+Charges\s+gained", re.IGNORECASE)
+_PM_RE_329 = re.compile(r"Hits\s+Ignore\s+enemy\s+(Fire|Cold|Lightning)\s+Resistance", re.IGNORECASE)
+_PM_RE_330 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+of\s+(Physical|Elemental)\s+Damage\s+taken\s+Recouped\s+as\s+Energy\s+Shield", re.IGNORECASE
+)
+_PM_RE_331 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+Area\s+of\s+Effect\s+for\s+Attacks", re.IGNORECASE)
+_PM_RE_332 = re.compile(r"Spell\s+Skills\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+Area\s+of\s+Effect", re.IGNORECASE)
+_PM_RE_333 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+Reservation\s+Efficiency\s+of\s+(Aura|Minion|Companion)\s+Skills", re.IGNORECASE
+)
+_PM_RE_334 = re.compile(r"Minions\s+have\s+\+?(\d+(?:\.\d+)?)%?\s+to\s+all\s+Elemental\s+Resistances", re.IGNORECASE)
+_PM_RE_335 = re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+maximum\s+Life", re.IGNORECASE)
+_PM_RE_336 = re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+Movement\s+Speed", re.IGNORECASE)
+_PM_RE_337 = re.compile(r"Minions\s+have\s+\+?(\d+(?:\.\d+)?)%?\s+to\s+Chaos\s+Resistance", re.IGNORECASE)
+_PM_RE_338 = re.compile(r"\+?(\d+(?:\.\d+)?)%\s+to\s+all\s+maximum\s+Resistances", re.IGNORECASE)
+_PM_RE_339 = re.compile(r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Elemental\s+Resistances", re.IGNORECASE)
+_PM_RE_340 = re.compile(r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Deflection\s+Rating", re.IGNORECASE)
+_PM_RE_341 = re.compile(r"Prevent\s+\+?(\d+(?:\.\d+)?)%\s+of\s+Damage\s+from\s+Deflected\s+Hits", re.IGNORECASE)
+_PM_RE_342 = re.compile(r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Stun\s+Buildup", re.IGNORECASE)
+_PM_RE_343 = re.compile(
+    r"Add\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Energy\s+Shield\s+to\s+your\s+(Stun|Ailment)\s+Threshold",
+    re.IGNORECASE,
+)
+_PM_RE_344 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+increased\s+Attack\s+and\s+Cast\s+Speed\s+with\s+(Fire|Cold|Lightning)\s+Skills",
+    re.IGNORECASE,
+)
+_PM_RE_345 = re.compile(r"(\d+(?:\.\d+)?)%\s+chance\s+to\s+Poison\s+on\s+Hit", re.IGNORECASE)
+_PM_RE_346 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+(Poison|Bleeding|Ignite|Chill|Freeze|Pin)\s+Duration(?:\s+on\s+Enemies)?",
+    re.IGNORECASE,
+)
+_PM_RE_347 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Magnitude\s+of\s+(Poison|Ignite|Bleeding|Shock|Chill)\s+you\s+inflict",
+    re.IGNORECASE,
+)
+_PM_RE_348 = re.compile(r"Ignites\s+you\s+inflict\s+deal\s+Damage\s+(\d+(?:\.\d+)?)%\s+faster", re.IGNORECASE)
+_PM_RE_349 = re.compile(r"Damaging\s+Ailments\s+deal\s+damage\s+(\d+(?:\.\d+)?)%\s+faster", re.IGNORECASE)
+_PM_RE_350 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+Duration\s+of\s+Damaging\s+Ailments\s+on\s+Enemies", re.IGNORECASE
+)
+_PM_RE_351 = re.compile(r"(\d+(?:\.\d+)?)%\s+(increased|reduced)\s+chance\s+to\s+inflict\s+Ailments", re.IGNORECASE)
+_PM_RE_352 = re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+duration\s+of\s+Ailments\s+on\s+you", re.IGNORECASE)
+_PM_RE_353 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Damage\s+with\s+(Bone|Plant)\s+Skills", re.IGNORECASE)
+_PM_RE_354 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Area\s+Damage", re.IGNORECASE)
+_PM_RE_355 = re.compile(r"\+?(\d+(?:\.\d+)?)\s+metres?\s+to\s+Melee\s+Strike\s+Range", re.IGNORECASE)
+_PM_RE_356 = re.compile(r"You\s+can\s+apply\s+an\s+additional\s+Curse", re.IGNORECASE)
+_PM_RE_357 = re.compile(r"Recover\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+on\s+Kill", re.IGNORECASE)
+_PM_RE_358 = re.compile(r"Aura\s+Skills\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+Magnitudes?", re.IGNORECASE)
+_PM_RE_359 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Area\s+of\s+Effect\s+of\s+Curses", re.IGNORECASE)
+_PM_RE_360 = re.compile(r"(\d+(?:\.\d+)?)%\s+faster\s+Curse\s+Activation", re.IGNORECASE)
+_PM_RE_361 = re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+effect\s+of\s+Curses\s+on\s+you", re.IGNORECASE)
+_PM_RE_362 = re.compile(r"Curse\s+Skills\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed", re.IGNORECASE)
+_PM_RE_363 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Mana\s+Cost\s+Efficiency\s+of\s+Curses", re.IGNORECASE)
+_PM_RE_364 = re.compile(
+    r"(\d+(?:\.\d+)?)%\s+increased\s+(Blind\s+Effect|Decay\s+inflicted|Pin\s+Buildup|Impale\s+Magnitude|Culling\s+Strike\s+Threshold)",
+    re.IGNORECASE,
+)
+_PM_RE_365 = re.compile(r"You\s+can\s+apply\s+\+(\d+(?:\.\d+)?)\s+Maximum\s+Impales\s+on\s+targets", re.IGNORECASE)
+_PM_RE_366 = re.compile(
+    r"Targets\s+can\s+be\s+affected\s+by\s+\+(\d+(?:\.\d+)?)\s+of\s+your\s+Poisons\s+at\s+the\s+same\s+time",
+    re.IGNORECASE,
+)
+_PM_RE_367 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Projectile\s+Speed\s+for\s+Spell\s+Skills", re.IGNORECASE)
+_PM_RE_368 = re.compile(r"Minions\s+Revive\s+(\d+(?:\.\d+)?)%\s+faster", re.IGNORECASE)
+_PM_RE_369 = re.compile(
+    r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+additional\s+Physical\s+Damage\s+Reduction", re.IGNORECASE
+)
+_PM_RE_370 = re.compile(r"Minions\s+Regenerate\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+per\s+second", re.IGNORECASE)
+_PM_RE_371 = re.compile(
+    r"Companions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+(Movement\s+Speed|maximum\s+Life)", re.IGNORECASE
+)
+_PM_RE_372 = re.compile(r"Companions\s+have\s+\+?(\d+(?:\.\d+)?)%\s+to\s+all\s+Elemental\s+Resistances", re.IGNORECASE)
+_PM_RE_373 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Effect\s+of\s+your\s+Mark\s+Skills", re.IGNORECASE)
+_PM_RE_374 = re.compile(r"Warcry\s+Skills\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+Area\s+of\s+Effect", re.IGNORECASE)
+_PM_RE_375 = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+total\s+Power\s+counted\s+by\s+Warcries", re.IGNORECASE)
+_PM_RE_376 = re.compile(
+    r"Empowered\s+Attacks\s+Gain\s+(\d+(?:\.\d+)?)%\s+of\s+Damage\s+as\s+Extra\s+Physical\s+Damage", re.IGNORECASE
+)
+_PM_RE_377 = re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Slowing\s+Potency\s+of\s+Debuffs\s+on\s+You", re.IGNORECASE)
+_PM_RE_378 = re.compile(r"Debuffs\s+on\s+you\s+expire\s+(\d+(?:\.\d+)?)%\s+faster", re.IGNORECASE)
+_PM_RE_379 = re.compile(r"Buffs\s+on\s+you\s+expire\s+(\d+(?:\.\d+)?)%\s+slower", re.IGNORECASE)
 
 # Strictly verified zero-combat, zero-downside utility / cosmetic lines.
 _SAFE_NON_COMBAT_RE: tuple[re.Pattern[str], ...] = (
@@ -2889,6 +3233,226 @@ def _parse_mod_line_ops(
         ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
         ops.append((True, 0, f"{ek}_res", v))
         ops.append((True, 0, "chaos_res", v))
+        return tuple(ops)
+
+    # --- PoE2 1.0.1 Pale Sovereign's Demand / Cultivated Adorned global parsers ---
+    if m := _PM_RE_323.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "inc_phys", v))
+        return tuple(ops)
+    if not is_weapon and (m := _PM_RE_005.fullmatch(s)):
+        ops.append((True, 0, "global_base_crit_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_324.fullmatch(s):
+        ops.append((True, 0, "spell_cost_efficiency", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_325.fullmatch(s):
+        stat_l = m.group(2).lower()
+        key = (
+            "armour_body_armour"
+            if stat_l == "armour"
+            else ("evasion_body_armour" if "evasion" in stat_l else "es_body_armour")
+        )
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_326.fullmatch(s):
+        key = "flask_life_rec_inc" if m.group(2).lower() == "life" else "flask_mana_rec_inc"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_327.fullmatch(s):
+        key = "life_flask_charges_gained" if m.group(2).lower() == "life" else "mana_flask_charges_gained"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_329.fullmatch(s):
+        ek = "light" if m.group(1).lower() == "lightning" else m.group(1).lower()
+        ops.append((True, 1, f"ignore_enemy_{ek}_res", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_330.fullmatch(s):
+        key = "phys_recoup_es_pct" if m.group(2).lower() == "physical" else "ele_recoup_es_pct"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_331.fullmatch(s):
+        ops.append((True, 0, "attack_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_332.fullmatch(s):
+        ops.append((True, 0, "spell_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_333.fullmatch(s):
+        kind = m.group(2).lower()
+        ops.append((True, 0, f"{kind}_reservation_eff_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_334.fullmatch(s):
+        ops.append((True, 0, "minion_all_ele_res", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_335.fullmatch(s):
+        ops.append((True, 0, "minion_inc_life", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_336.fullmatch(s):
+        ops.append((True, 0, "minion_inc_ms", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_337.fullmatch(s):
+        ops.append((True, 0, "minion_chaos_res", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_338.fullmatch(s):
+        v = float(m.group(1))
+        for rk in ("max_fire_res", "max_cold_res", "max_light_res", "max_chaos_res"):
+            ops.append((True, 0, rk, v))
+        return tuple(ops)
+    if m := _PM_RE_339.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "inc_ele_res_pct", v))
+        return tuple(ops)
+    if m := _PM_RE_340.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "deflect_rating_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_341.fullmatch(s):
+        ops.append((True, 0, "deflection_dmg_prevented_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_342.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "stun_buildup_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_343.fullmatch(s):
+        key = "es_to_stun_threshold" if m.group(2).lower() == "stun" else "es_to_ailment_threshold"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_344.fullmatch(s):
+        ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
+        ops.append((True, 0, f"inc_{ek}_skill_speed", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_345.fullmatch(s):
+        ops.append((True, 0, "poison_chance_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_346.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        kmap = {
+            "poison": "poison_dur_inc",
+            "bleeding": "bleed_dur_inc",
+            "ignite": "ignite_dur_inc",
+            "chill": "chill_dur_inc",
+            "freeze": "freeze_dur_inc",
+            "pin": "pin_dur_inc",
+        }
+        ops.append((True, 0, kmap[m.group(3).lower()], v))
+        return tuple(ops)
+    if m := _PM_RE_347.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        kmap = {
+            "poison": "poison_mag_inc",
+            "ignite": "ignite_mag_inc",
+            "bleeding": "inc_bleed_mag",
+            "shock": "shock_mag_inc",
+            "chill": "chill_mag_inc",
+        }
+        ops.append((True, 0, kmap[m.group(3).lower()], v))
+        return tuple(ops)
+    if m := _PM_RE_348.fullmatch(s):
+        ops.append((True, 0, "ignite_faster_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_349.fullmatch(s):
+        ops.append((True, 0, "damaging_ailment_faster_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_350.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "damaging_ailment_dur_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_351.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "ailment_chance_inc", v))
+        return tuple(ops)
+    if m := _PM_RE_352.fullmatch(s):
+        ops.append((True, 0, "reduced_ailment_dur_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_353.fullmatch(s):
+        ops.append((True, 0, f"inc_{m.group(2).lower()}_dmg", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_354.fullmatch(s):
+        ops.append((True, 0, "inc_spell_area_dmg", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_355.fullmatch(s):
+        ops.append((True, 0, "melee_strike_range_m", float(m.group(1))))
+        return tuple(ops)
+    if _PM_RE_356.fullmatch(s):
+        ops.append((True, 0, "extra_curse_limit", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_357.fullmatch(s):
+        ops.append((True, 0, "recover_life_on_kill", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_358.fullmatch(s):
+        ops.append((True, 0, "aura_mag_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_359.fullmatch(s):
+        ops.append((True, 0, "curse_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_360.fullmatch(s):
+        ops.append((True, 0, "faster_curse_activation_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_361.fullmatch(s):
+        ops.append((True, 0, "reduced_curse_effect_on_you_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_362.fullmatch(s):
+        ops.append((True, 0, "curse_cast_speed_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_363.fullmatch(s):
+        ops.append((True, 0, "curse_mana_cost_eff_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_364.fullmatch(s):
+        lbl = re.sub(r"\s+", " ", m.group(2).strip().lower())
+        kmap = {
+            "blind effect": "blind_effect_inc",
+            "decay inflicted": "decay_inc",
+            "pin buildup": "pin_buildup_inc",
+            "impale magnitude": "impale_mag_inc",
+            "culling strike threshold": "culling_strike_threshold_inc",
+        }
+        ops.append((True, 0, kmap[lbl], float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_365.fullmatch(s):
+        ops.append((True, 0, "max_impales", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_366.fullmatch(s):
+        ops.append((True, 0, "max_poisons", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_367.fullmatch(s):
+        ops.append((True, 0, "spell_proj_speed_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_368.fullmatch(s):
+        ops.append((True, 0, "minion_revive_speed_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_369.fullmatch(s):
+        ops.append((True, 0, "minion_pdr_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_370.fullmatch(s):
+        ops.append((True, 0, "minion_life_regen_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_371.fullmatch(s):
+        key = "companion_inc_ms" if "movement" in m.group(2).lower() else "companion_inc_life"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_372.fullmatch(s):
+        ops.append((True, 0, "companion_all_ele_res", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_373.fullmatch(s):
+        ops.append((True, 0, "mark_effect_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_374.fullmatch(s):
+        ops.append((True, 0, "warcry_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_375.fullmatch(s):
+        ops.append((True, 0, "warcry_power_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_376.fullmatch(s):
+        ops.append((True, 0, "empowered_extra_phys_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_377.fullmatch(s):
+        ops.append((True, 0, "reduced_slow_potency_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_378.fullmatch(s):
+        ops.append((True, 0, "faster_debuff_expiry_pct", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_379.fullmatch(s):
+        ops.append((True, 0, "slower_buff_expiry_pct", float(m.group(1))))
         return tuple(ops)
 
     # Exact standalone metadata lines

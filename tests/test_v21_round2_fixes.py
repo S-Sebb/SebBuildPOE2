@@ -251,12 +251,27 @@ def test_integer_jewel_rolls_and_adorned_export_roundtrip() -> None:
     )
     assert any("must be an integer" in e for e in je.validate_jewel_mechanics(atd_frac, geom))
 
-    adj = je.TheAdornedJewel(effect_pct=100.0, rare_effect_pct=23.0, socket_nid=s0)
+    adj = je.TheAdornedJewel(effect_pct=100.0, socket_nid=s0)
     assert je.deserialize_jewel_dict(je.serialize_jewel_dict(adj)) == adj
     assert se.deserialize_jewel(se.serialize_jewel(adj)) == adj
     pob_txt = se.format_pob2_jewel(adj)
     assert "100% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels" in pob_txt
-    assert "23% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels" in pob_txt
+    assert "Corrupted Rare Jewels" not in pob_txt
+
+    adj_cult = je.TheAdornedJewel(
+        effect_pct=100.0,
+        rare_effect_pct=23.0,
+        is_cultivated=True,
+        cultivated_penalty_key="reduced_fire_dmg",
+        cultivated_penalty_value=12.0,
+        socket_nid=s0,
+    )
+    assert je.deserialize_jewel_dict(je.serialize_jewel_dict(adj_cult)) == adj_cult
+    assert se.deserialize_jewel(se.serialize_jewel(adj_cult)) == adj_cult
+    pob_cult = se.format_pob2_jewel(adj_cult)
+    assert "23% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels" in pob_cult
+    assert "12% reduced Fire Damage" in pob_cult
+    assert "Corrupted Magic Jewels" not in pob_cult
 
 
 def test_make_seed_state_preserves_ele_to_chaos_capability_unique() -> None:
