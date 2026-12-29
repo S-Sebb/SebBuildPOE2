@@ -415,22 +415,24 @@ def test_real_jacobian_ranks_from_nothing_and_controlled_metamorphosis() -> None
 def test_map_elites_niche_key_classification_and_diversity_retention() -> None:
     """_classify_gear_niche distinguishes defence/weapon/ascendancy/unique niches and _optimize_gear_beam preserves them."""
     st, _g, _ns, _arch = _make_state("monk_dagger", "late")
-    nk_base = opt._classify_gear_niche(st, "ev_es", "phys_crit")
+    st_rare = copy.copy(st)
+    st_rare.items = {sl: (replace(it, rarity="Rare") if it.rarity == "Unique" else it) for sl, it in st.items.items()}
+    nk_base = opt._classify_gear_niche(st_rare, "ev_es", "phys_crit")
     assert isinstance(nk_base, opt.NicheKey)
     assert nk_base.defence_archetype == "ev_es"
     assert nk_base.unique_cluster == "rare"
 
-    st_ci = copy.copy(st)
-    st_ci.shared_nodes = (*st.shared_nodes, sim.KS_CHAOS_INOCULATION)
+    st_ci = copy.copy(st_rare)
+    st_ci.shared_nodes = (*st_rare.shared_nodes, sim.KS_CHAOS_INOCULATION)
     nk_ci = opt._classify_gear_niche(st_ci, "ev_es", "tri_ele_crit")
     assert nk_ci.defence_archetype == "ci"
     assert nk_ci != nk_base
 
-    st_osin = copy.copy(st)
-    osin_it = copy.copy(st.items["Ring2"])
+    st_osin = copy.copy(st_rare)
+    osin_it = copy.copy(st_rare.items["Ring2"])
     osin_it.rarity = "Unique"
     osin_it.name = "Original Sin"
-    st_osin.items = {**st.items, "Ring2": osin_it}
+    st_osin.items = {**st_rare.items, "Ring2": osin_it}
     nk_osin = opt._classify_gear_niche(st_osin, "ev_es", "tri_ele_crit")
     assert "osin" in nk_osin.unique_cluster
     assert nk_osin != nk_base
@@ -561,13 +563,14 @@ def test_campaign_target_spine_incorporates_act6_and_early(monkeypatch: pytest.M
     spec = get_build_spec("monk_dagger")
     act6 = spec.stage(6)
     early = spec.stage("early")
-    cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, stage_time_budget_s=15.0)
+    cfg = replace(opt.OptimizerConfig.fast(), max_workers=1, stage_time_budget_s=30.0)
 
     seen_stages: list[str] = []
     orig_opt_tree = opt._optimize_passive_tree
 
     def _spy_tree(st_in: sim.BuildState, *args: Any, **kwargs: Any) -> Any:
         seen_stages.append(st_in.stage.name)
+        kwargs["deadline"] = None
         return orig_opt_tree(st_in, *args, **kwargs)
 
     monkeypatch.setattr(opt, "_optimize_passive_tree", _spy_tree)

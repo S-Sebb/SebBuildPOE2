@@ -3404,12 +3404,52 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
 
     # Merge all 1,800 PoE2 1.0+ bases from `data/poe2db_1.0/bases_1.0.json` without overriding explicit
     # local `extra_bases` / Ring / Flask overrides (never mutating `im.BASES`).
+    _reconciled_101_body_armours = frozenset(
+        {
+            "Conqueror Plate",
+            "Runeforged Conqueror Plate",
+            "Belted Coat",
+            "Runeforged Belted Coat",
+            "Arcane Raiment",
+            "Runeforged Arcane Raiment",
+            "Glorious Plate",
+            "Runeforged Glorious Plate",
+            "Exquisite Vest",
+            "Runeforged Exquisite Vest",
+            "Havoc Raiment",
+            "Runeforged Havoc Raiment",
+            "Corvus Mantle",
+            "Runeforged Corvus Mantle",
+            "Tournament Mail",
+            "Runeforged Tournament Mail",
+            "Umbral Garb",
+            "Runeforged Umbral Garb",
+            "Heroic Armour",
+            "Runeforged Heroic Armour",
+            "Revered Vestments",
+            "Runeforged Revered Vestments",
+            "Reckoner Jacket",
+            "Runeforged Reckoner Jacket",
+        }
+    )
     bases_json = _P.POE2DB_DIR / "bases_1.0.json"
     if bases_json.exists():
         raw_bases = json.loads(bases_json.read_text(encoding="utf-8"))
         bmap = raw_bases.get("bases", raw_bases) if isinstance(raw_bases, Mapping) else {}
         for bname, rec in bmap.items():
-            if not isinstance(rec, Mapping) or bname in merged:
+            if not isinstance(rec, Mapping):
+                continue
+            if bname in merged:
+                if bname in _reconciled_101_body_armours:
+                    upd_kw: dict[str, Any] = {
+                        "req_str": int(rec.get("req_str", 0) or 0),
+                        "req_dex": int(rec.get("req_dex", 0) or 0),
+                        "req_int": int(rec.get("req_int", 0) or 0),
+                    }
+                    if bname == "Runeforged Exquisite Vest":
+                        upd_kw["base_evasion"] = float(rec.get("base_evasion", 0.0) or 0.0)
+                        upd_kw["base_es"] = float(rec.get("base_es", 0.0) or 0.0)
+                    merged[bname] = replace(merged[bname], **upd_kw)
                 continue
             raw_imps = rec.get("implicit_lines") or ()
             if any("{variant:" in str(ln) or "Modifier allowed" in str(ln) for ln in raw_imps):

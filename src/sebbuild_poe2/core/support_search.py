@@ -80,13 +80,30 @@ def _support_families(sup_name: str) -> tuple[str, ...]:
     return (low,)
 
 
-def _is_support_legal_for_skill(skill_name: str, sup_name: str) -> bool:
+def _is_support_obtainable(sup_name: str) -> bool:
+    try:
+        meta = gm.get_gem_meta(sup_name)
+    except KeyError:
+        return True
+    if not meta.is_support:
+        return True
+    return bool(meta.obtainable_in_101)
+
+
+def _is_support_legal_for_skill(
+    skill_name: str,
+    sup_name: str,
+    *,
+    allow_unobtainable: bool = False,
+) -> bool:
     try:
         host = gm.get_gem_meta(skill_name)
         sup = gm.get_gem_meta(sup_name)
     except KeyError:
         return False
     if not sup.is_support:
+        return False
+    if not allow_unobtainable and not sup.obtainable_in_101:
         return False
     ok, _ = gm.is_support_compatible_with_host(host, sup, check_poe2db_compatibility=True)
     return ok
@@ -99,6 +116,7 @@ def legal_support_pool_for_skill(
     other_skills_supports: Iterable[Sequence[str]] = (),
     forbidden_supports: Iterable[str] = (),
     allow_lineage: bool = True,
+    allow_unobtainable: bool = False,
     max_lineage_price_div: float | None = None,
     support_price_fn: Callable[[str], float] | None = None,
 ) -> list[str]:
@@ -126,7 +144,7 @@ def legal_support_pool_for_skill(
                 and float(support_price_fn(s)) > float(max_lineage_price_div) + 1e-9
             ):
                 continue
-        if not _is_support_legal_for_skill(skill_name, s):
+        if not _is_support_legal_for_skill(skill_name, s, allow_unobtainable=allow_unobtainable):
             continue
         out.append(s)
     return out
@@ -145,6 +163,7 @@ def _is_combo_legal(
     locked_supports: frozenset[str] = frozenset(),
     used_lineage_elsewhere: frozenset[str] = frozenset(),
     check_ggpk_legality: bool = True,
+    allow_unobtainable: bool = False,
 ) -> bool:
     if len(set(sups)) != len(sups):
         return False
@@ -161,7 +180,9 @@ def _is_combo_legal(
         if used_fams.intersection(s_fams):
             return False
         used_fams.update(s_fams)
-        if check_ggpk_legality and not _is_support_legal_for_skill(skill_name, s):
+        if check_ggpk_legality and not _is_support_legal_for_skill(
+            skill_name, s, allow_unobtainable=allow_unobtainable
+        ):
             return False
     return True
 
@@ -191,6 +212,7 @@ def optimize_skill_supports_2swap(
     tol: float = 1e-6,
     allow_drop: bool = False,
     check_ggpk_legality: bool | None = None,
+    allow_unobtainable: bool = False,
 ) -> SupportSearchResult:
     """Converge a skill's support gems to an exact 1-swap + 2-swap local optimum on the real simulator.
 
@@ -214,12 +236,53 @@ def optimize_skill_supports_2swap(
         enforce_ggpk = _is_known_gem(skill_name) or any(_is_known_gem(s) for s in (*cur, *pool))
     else:
         enforce_ggpk = bool(check_ggpk_legality)
-    base_res = eval_fn(cur)
-    if base_res is None:
-        raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
-    cur_score, cur_meta = float(base_res[0]), dict(base_res[1])
+    cur_has_unobtainable = False
+    cur_under_min = False
+    base_res: tuple[float, dict[str, Any]] | None
+    if enforce_ggpk and not allow_unobtainable:
+        unob_locked = sorted(s for s in locked if not _is_support_obtainable(s))
+        if unob_locked:
+            raise ValueError(
+                f"optimize_skill_supports_2swap({skill_name}): "
+                f"locked_supports contains unobtainable PoE2 1.0.1 support(s): {unob_locked}"
+            )
+    if enforce_ggpk and not allow_unobtainable and any(not _is_support_obtainable(s) for s in cur):
+        repaired_cur = tuple(s for s in cur if _is_support_obtainable(s))
+        repaired_res = eval_fn(repaired_cur)
+        if repaired_res is not None:
+            cur = repaired_cur
+            base_res = repaired_res
+            cur_under_min = len(cur) < min_sockets
+        else:
+            base_res = eval_fn(cur)
+            cur_has_unobtainable = True
+    else:
+        base_res = eval_fn(cur)
+        if base_res is None:
+            raise RuntimeError(f"optimize_skill_supports_2swap({skill_name}): initial supports {cur} failed eval_fn")
+    cur_score = float("-inf") if (cur_has_unobtainable or base_res is None) else float(base_res[0])
+    cur_meta = {} if base_res is None else dict(base_res[1])
 
-    cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = {_canonical_tuple(cur): (cur_score, cur_meta)}
+    def _beats(
+        cand_len: int,
+        cand_sc: float,
+        ref_len: int,
+        ref_sc: float,
+        ref_has_unob: bool,
+        *,
+        margin: float,
+    ) -> bool:
+        if ref_has_unob:
+            return True
+        c_sat = min(cand_len, min_sockets)
+        r_sat = min(ref_len, min_sockets)
+        if c_sat != r_sat:
+            return c_sat > r_sat
+        return cand_sc > ref_sc + margin
+
+    cache: dict[tuple[str, ...], tuple[float, dict[str, Any]] | None] = (
+        {} if base_res is None else {_canonical_tuple(cur): (float(base_res[0]), cur_meta)}
+    )
     eval_count = 1
     swaps_1 = 0
     swaps_2 = 0
@@ -271,6 +334,7 @@ def optimize_skill_supports_2swap(
                     locked_supports=locked,
                     used_lineage_elsewhere=used_lineage_elsewhere,
                     check_ggpk_legality=enforce_ggpk,
+                    allow_unobtainable=allow_unobtainable,
                 ):
                     cands_1.append(nxt)
         # 1b. Add into an empty socket if below max_sockets
@@ -285,6 +349,7 @@ def optimize_skill_supports_2swap(
                     locked_supports=locked,
                     used_lineage_elsewhere=used_lineage_elsewhere,
                     check_ggpk_legality=enforce_ggpk,
+                    allow_unobtainable=allow_unobtainable,
                 ):
                     cands_1.append(nxt)
         # 1c. Optional drop
@@ -297,6 +362,7 @@ def optimize_skill_supports_2swap(
                     locked_supports=locked,
                     used_lineage_elsewhere=used_lineage_elsewhere,
                     check_ggpk_legality=enforce_ggpk,
+                    allow_unobtainable=allow_unobtainable,
                 ):
                     cands_1.append(nxt)
 
@@ -312,12 +378,16 @@ def optimize_skill_supports_2swap(
                 a_name = next(iter(added))
                 if a_name not in cand_best_single_score or sc > cand_best_single_score[a_name]:
                     cand_best_single_score[a_name] = sc
-            if sc > cur_score + tol and (best_1 is None or sc > best_1[0]):
+            if _beats(len(nxt), sc, len(cur), cur_score, cur_has_unobtainable, margin=tol) and (
+                best_1 is None or _beats(len(nxt), sc, len(best_1[1]), best_1[0], False, margin=0.0)
+            ):
                 best_1 = (sc, nxt, dict(meta))
 
         if best_1 is not None:
             old_cur = cur
             cur_score, cur, cur_meta = best_1
+            cur_has_unobtainable = False
+            cur_under_min = len(cur) < min_sockets
             swaps_1 += 1
             history.append(
                 f"1swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
@@ -356,6 +426,7 @@ def optimize_skill_supports_2swap(
                     locked_supports=locked,
                     used_lineage_elsewhere=used_lineage_elsewhere,
                     check_ggpk_legality=enforce_ggpk,
+                    allow_unobtainable=allow_unobtainable,
                 ):
                     cands_2.append(nxt)
         # Also test 2-adds if >= 2 empty sockets exist
@@ -368,6 +439,7 @@ def optimize_skill_supports_2swap(
                     locked_supports=locked,
                     used_lineage_elsewhere=used_lineage_elsewhere,
                     check_ggpk_legality=enforce_ggpk,
+                    allow_unobtainable=allow_unobtainable,
                 ):
                     cands_2.append(nxt)
         # Also test 1-drop + 2-add if 1 empty socket exists
@@ -381,6 +453,7 @@ def optimize_skill_supports_2swap(
                         locked_supports=locked,
                         used_lineage_elsewhere=used_lineage_elsewhere,
                         check_ggpk_legality=enforce_ggpk,
+                        allow_unobtainable=allow_unobtainable,
                     ):
                         cands_2.append(nxt)
 
@@ -390,20 +463,32 @@ def optimize_skill_supports_2swap(
             if res is None:
                 continue
             sc, meta = float(res[0]), res[1]
-            if sc > cur_score + tol and (best_2 is None or sc > best_2[0]):
+            if _beats(len(nxt), sc, len(cur), cur_score, cur_has_unobtainable, margin=tol) and (
+                best_2 is None or _beats(len(nxt), sc, len(best_2[1]), best_2[0], False, margin=0.0)
+            ):
                 best_2 = (sc, nxt, dict(meta))
 
         if best_2 is not None:
             old_cur = cur
             cur_score, cur, cur_meta = best_2
+            cur_has_unobtainable = False
+            cur_under_min = len(cur) < min_sockets
             swaps_2 += 1
             history.append(
                 f"2swap: -{sorted(set(old_cur) - set(cur))} +{sorted(set(cur) - set(old_cur))} -> {cur_score:.6f}"
             )
             continue
 
-        converged = True
+        converged = not (cur_has_unobtainable or cur_under_min)
         break
+
+    if cur_has_unobtainable and base_res is None:
+        raise RuntimeError(
+            f"optimize_skill_supports_2swap({skill_name}): "
+            f"initial supports {initial_supports} failed eval_fn and no legal replacement succeeded"
+        )
+    if cur_has_unobtainable or cur_under_min:
+        converged = False
 
     return SupportSearchResult(
         supports=cur,

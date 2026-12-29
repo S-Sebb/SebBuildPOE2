@@ -4222,6 +4222,39 @@
           "description": "Continuous rolls capped <= 0.80 (no all-max multi-roll).",
           "pricing_basis": "chase_base_with_corruption_or_0.80_rolls"
         }
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 61 , 210 Dex",
+          "implicits": [
+            "Grants Skill: Level 14 Mist Raven",
+            "Ignore all Movement Penalties from Armour"
+          ],
+          "explicits": [
+            "(210 — 240) % increased Evasion Rating",
+            "+(70 — 120) to maximum Life",
+            "100 % increased Attribute Requirements",
+            "Chance to Deflect is Lucky while on Low Life",
+            "Enemies in your Presence gain 1 Gruelling Madness each second"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 61 , 210 Dex",
+          "implicits": [
+            "Grants Skill: Level 14 Mist Raven",
+            "Ignore all Movement Penalties from Armour"
+          ],
+          "explicits": [
+            "(210 — 240) % increased Evasion Rating",
+            "+(70 — 120) to maximum Life",
+            "100 % increased Attribute Requirements",
+            "Chance to Deflect is Lucky while on Low Life",
+            "Enemies in your Presence gain 1 Gruelling Madness each second",
+            "Raven-Touched"
+          ]
+        }
       ]
     },
     "The Barrow Dweller": {
@@ -4600,6 +4633,54 @@
           "roll_position_cap": 0.8,
           "description": "Continuous rolls capped <= 0.80 (no all-max multi-roll). High roll sensitivity — top-roll (pos ~0.80) carries major premium over base floor.",
           "pricing_basis": "chase_high_roll_or_variant"
+        }
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 54 , 48 Str , 48 Dex",
+          "implicits": [
+            "Grants Skill: Level 13 Enduring Legacy",
+            "(15 — 20) % increased Cooldown Recovery Rate"
+          ],
+          "explicits": [
+            "(90 — 125) % increased Armour and Evasion",
+            "+60 to Spirit",
+            "+(10 — 20) to Strength and Dexterity",
+            "(8 — 12) Life Regeneration per second",
+            "Allies in your Presence Regenerate Life equal to (2 — 4) % of your maximum Life per second",
+            "Allies in your Presence Regenerate Mana equal to (2 — 4) % of your maximum Mana per second"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 54 , 48 Str , 48 Dex",
+          "implicits": [
+            "Grants Skill: Level 13 Enduring Legacy",
+            "(15 — 20) % increased Cooldown Recovery Rate"
+          ],
+          "explicits": [
+            "(90 — 125) % increased Armour and Evasion",
+            "+60 to Spirit",
+            "+(10 — 20) to Strength and Dexterity",
+            "(8 — 12) Life Regeneration per second",
+            "Allies in your Presence gain (15 — 25) % of the total Armour on your equipped Armour Items | Allies in your Presence gain (15 — 25) % of the total Evasion on your equipped Armour Items"
+          ]
+        },
+        {
+          "variant_index": 2,
+          "requirements": "Requires: Level 54 , 48 Str , 48 Dex",
+          "implicits": [
+            "Grants Skill: Level 13 Enduring Legacy",
+            "(15 — 20) % increased Cooldown Recovery Rate"
+          ],
+          "explicits": [
+            "(90 — 125) % increased Armour and Evasion",
+            "+60 to Spirit",
+            "+(10 — 20) to Strength and Dexterity",
+            "(8 — 12) Life Regeneration per second",
+            "Allies in your Presence gain added Attack Damage equal | to (10 — 15) % of your main hand Weapon's damage"
+          ]
         }
       ]
     },
@@ -6713,6 +6794,32 @@
           "price_div": null,
           "roll_position_cap": 0.8,
           "description": "Chase variant: Cultivated Vaal Orb swap."
+        }
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 33",
+          "implicits": [],
+          "explicits": [
+            "Has no Attribute Requirements",
+            "(100 — 150) % increased Evasion and Energy Shield",
+            "(20 — 30) % increased Critical Hit Chance",
+            "+(13 — 17) % to Chaos Resistance",
+            "Skill Gems have no Attribute Requirements"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 33",
+          "implicits": [],
+          "explicits": [
+            "Has no Attribute Requirements",
+            "(100 — 150) % increased Evasion and Energy Shield",
+            "(20 — 30) % increased Critical Hit Chance",
+            "+(13 — 17) % to Chaos Resistance",
+            "Equipment has no Attribute Requirements"
+          ]
         }
       ]
     },
@@ -10045,7 +10152,39 @@
           "roll_position_cap": 0.55,
           "description": "Caged Mammoth (Base) | Respect core/roll_policy.py continuous roll cap: early=0.55, mid=0.60, late=0.70, chase=0.80 (note lower-is-better rolls on reduced stats like Candlemaker, Lochtonial Caress, Kitoko's Current, Caged Mammoth). | Standard armour glove sockets (no innate override; 1 socket typical / 2 corrupted)."
         }
-      ]
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 54 , 67 Str",
+          "implicits": [],
+          "explicits": [
+            "(80 — 110) % increased Armour",
+            "Adds 10 to 15 Physical Damage to Attacks",
+            "Aftershocks of Slam skills have (10 — 20) % chance to create Jagged Ground",
+            "(20 — 30) % increased Glory generation",
+            "Melee Skills have (75 — 25) % reduced Detonation Time",
+            "10 % Surpassing chance for Slam Skills you use yourself to cause an Aftershock"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Has +3 to Evasion Rating per 2 player levels | Has +1 to maximum Energy Shield per 2 player levels | local level requirement override [1]"
+          ],
+          "explicits": [
+            "(15 — 20) % more Global Evasion Rating and Energy Shield",
+            "Attacks Gain (10 — 20) % of Damage as Extra Physical Damage",
+            "50 % less Rage effect",
+            "Gain a (15 — 25) Glory on reaching Maximum Rage",
+            "Gain (3 — 5) Rage on Melee Hit",
+            "Lose all Rage on reaching Maximum Rage",
+            "Unmodifiable"
+          ]
+        }
+      ],
+      "patch_101_note": "1.0.1: Added Way of the Stonefist modifiers to the Unique gloves Caged Mammoth (Fists of Stone variant)."
     },
     "Death Articulated": {
       "name_en": "Death Articulated",
@@ -13687,7 +13826,7 @@
         "(15—25)% increased Cast Speed",
         "(20—30)% increased Mana Cost Efficiency",
         "+5% to Block chance per 10% of maximum Mana you have",
-        "Lose 10% of your maximum Mana when you Block"
+        "Lose 5% of your maximum Mana when you Block"
       ],
       "random_mod_pool": [],
       "cultivated_pool": [],
@@ -17103,6 +17242,67 @@
           "roll_position_cap": 0.7,
           "description": "Realistic late (reduced presence AoE 23% [lower is better])"
         }
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Inflict Abyssal Wasting on Hit"
+          ],
+          "explicits": [
+            "(30 — 20) % reduced Presence Area of Effect",
+            "(30 — 20) % reduced Light Radius"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Inflict Abyssal Wasting on Hit"
+          ],
+          "explicits": [
+            "(30 — 20) % reduced Presence Area of Effect",
+            "(30 — 20) % reduced Light Radius",
+            "[Can gain 1 custom Desecrated Modifiers]"
+          ]
+        },
+        {
+          "variant_index": 2,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Inflict Abyssal Wasting on Hit"
+          ],
+          "explicits": [
+            "(30 — 20) % reduced Presence Area of Effect",
+            "(30 — 20) % reduced Light Radius",
+            "[Can gain 2 custom Desecrated Modifiers]"
+          ]
+        },
+        {
+          "variant_index": 3,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Inflict Abyssal Wasting on Hit"
+          ],
+          "explicits": [
+            "(30 — 20) % reduced Presence Area of Effect",
+            "(30 — 20) % reduced Light Radius",
+            "[Can gain 3 custom Desecrated Modifiers]"
+          ]
+        },
+        {
+          "variant_index": 4,
+          "requirements": "Requires: Level 1",
+          "implicits": [
+            "Inflict Abyssal Wasting on Hit"
+          ],
+          "explicits": [
+            "(30 — 20) % reduced Presence Area of Effect",
+            "(30 — 20) % reduced Light Radius",
+            "[Can gain 4 custom Desecrated Modifiers]"
+          ]
+        }
       ]
     },
     "Bursting Decay": {
@@ -17488,6 +17688,41 @@
           "price_div": 0.08,
           "roll_position_cap": 0.7,
           "description": ""
+        }
+      ],
+      "variant_cards": [
+        {
+          "variant_index": 0,
+          "requirements": "Requires: Level 14",
+          "implicits": [
+            "Grants Skill: Level 5 Storm Caster",
+            "Has (1 — 3) Charm Slots",
+            "(20 — 30) % increased Flask Charges gained"
+          ],
+          "explicits": [
+            "+(40 — 60) to maximum Mana",
+            "+(30 — 40) % to Lightning Resistance",
+            "(7 — 12) Life Regeneration per second",
+            "Cannot be Shocked",
+            "Storm Skills have + 1 to Limit"
+          ]
+        },
+        {
+          "variant_index": 1,
+          "requirements": "Requires: Level 14",
+          "implicits": [
+            "Grants Skill: Level 5 Storm Caster",
+            "Has (1 — 3) Charm Slots",
+            "(20 — 30) % increased Flask Charges gained"
+          ],
+          "explicits": [
+            "+(40 — 60) to maximum Mana",
+            "+(30 — 40) % to Cold Resistance",
+            "(7 — 12) Life Regeneration per second",
+            "Cannot be Chilled",
+            "Storm Skills have + 1 to Limit",
+            "+(30 — 40) to maximum Life"
+          ]
         }
       ]
     },
@@ -20081,9 +20316,9 @@
       "explicit_lines": [
         "(60—100)% increased Energy Shield",
         "+(60—100) to maximum Life",
-        "Non-Channelling Spells cost an additional 6% of your maximum Life",
-        "Non-Channelling Skills have 3% increased Spell Critical Hit Chance per 100 maximum Life",
-        "Non-Channelling Skills deal 6% increased Spell Damage per 100 maximum Life"
+        "Non-Channelling Spells cost an additional 7% of your maximum Life",
+        "Non-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 maximum Life",
+        "Non-Channelling Skills deal 7% increased Spell Damage per 100 maximum Life"
       ],
       "random_mod_pool": [],
       "cultivated_pool": [
@@ -23257,7 +23492,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "drop_enabled_in_101": true
     },
     "Brutus' Lead Sprinkler": {
       "name_en": "Brutus' Lead Sprinkler",
@@ -25452,7 +25688,8 @@
           "sockets": 0,
           "cultivated": false
         }
-      ]
+      ],
+      "drop_enabled_in_101": true
     },
     "Double Vision": {
       "name_en": "Double Vision",
@@ -28593,7 +28830,8 @@
             "cultivated": "Cultivated Freeze/Exposure/Extra Light vs Frozen combo"
           }
         }
-      ]
+      ],
+      "drop_enabled_in_101": true
     },
     "Fury of the King": {
       "name_en": "Fury of the King",
@@ -29542,14 +29780,14 @@
           "grand_spectrum_inc_spirit_per_stack",
           "grand_spectrum_ele_res_per_stack"
         ],
-        "math": "Limited to 3 total Grand Spectrum jewels. Verified 3 variants in pages/Grand_Spectrum.html: Ruby (2% inc Max Life), Sapphire (2% inc Spirit), Emerald (+6% all Ele Res) each multiplied by N socketed Grand Spectrums (max 3x).",
+        "math": "Limited to 3 total Grand Spectrum jewels socketed across all variants. Each socketed Grand Spectrum grants per-count stacking: Ruby = 2% increased Maximum Life per socketed Grand Spectrum, Emerald = 2% increased Spirit per socketed Grand Spectrum, Sapphire = +6% to all Elemental Resistances per socketed Grand Spectrum.",
         "downsides": [
           "Consumes up to 3 jewel sockets; all_uniques_1.0.json only captured the Ruby (Life) variant."
         ],
         "variant_explicit_lines": {
           "Ruby": "2% increased Maximum Life per socketed Grand Spectrum",
-          "Sapphire": "2% increased Spirit per socketed Grand Spectrum",
-          "Emerald": "+6% to all Elemental Resistances per socketed Grand Spectrum"
+          "Emerald": "2% increased Spirit per socketed Grand Spectrum",
+          "Sapphire": "+6% to all Elemental Resistances per socketed Grand Spectrum"
         }
       },
       "fail_closed_reasons": [],
@@ -29559,23 +29797,63 @@
           "min_tier": "early",
           "price_div": 2.0,
           "roll_position_cap": null,
-          "description": ""
+          "description": "Ruby: 2% increased Maximum Life per socketed Grand Spectrum"
         },
         {
-          "variant_id": "sapphire_spirit_2pct",
+          "variant_id": "emerald_spirit_2pct",
           "min_tier": "late",
           "price_div": null,
           "roll_position_cap": null,
-          "description": ""
+          "description": "Emerald: 2% increased Spirit per socketed Grand Spectrum"
         },
         {
-          "variant_id": "emerald_ele_res_6pct",
+          "variant_id": "sapphire_ele_res_6pct",
           "min_tier": "early",
           "price_div": null,
           "roll_position_cap": null,
-          "description": ""
+          "description": "Sapphire: +6% to all Elemental Resistances per socketed Grand Spectrum"
         }
-      ]
+      ],
+      "limited_to": 3,
+      "radius": null,
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "2% increased Maximum Life per socketed Grand Spectrum"
+          ]
+        },
+        {
+          "implicits": [],
+          "explicits": [
+            "2% increased Spirit per socketed Grand Spectrum"
+          ]
+        },
+        {
+          "implicits": [],
+          "explicits": [
+            "+6% to all Elemental Resistances per socketed Grand Spectrum"
+          ]
+        }
+      ],
+      "stack_variants": {
+        "Ruby": {
+          "stat_key": "inc_max_life_pct",
+          "per_jewel": 2.0,
+          "text": "2% increased Maximum Life per socketed Grand Spectrum"
+        },
+        "Emerald": {
+          "stat_key": "inc_spirit_pct",
+          "per_jewel": 2.0,
+          "text": "2% increased Spirit per socketed Grand Spectrum"
+        },
+        "Sapphire": {
+          "stat_key": "all_ele_res",
+          "per_jewel": 6.0,
+          "text": "+6% to all Elemental Resistances per socketed Grand Spectrum"
+        }
+      }
     },
     "Megalomaniac": {
       "name_en": "Megalomaniac",
@@ -29623,7 +29901,27 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:MegalomaniacJewel + unified/sim.py:653; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are 'Allocates Passive Skill' placeholders."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:MegalomaniacJewel + unified/sim.py:653; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are 'Allocates Passive Skill' placeholders.",
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Allocates Passive Skill",
+            "Allocates Passive Skill",
+            "Allocates Passive Skill"
+          ]
+        },
+        {
+          "implicits": [],
+          "explicits": [
+            "Allocates Passive Skill",
+            "Allocates Passive Skill"
+          ]
+        }
+      ]
     },
     "Heroic Tragedy": {
       "name_en": "Heroic Tragedy",
@@ -29659,7 +29957,49 @@
           "roll_position_cap": 0.3019,
           "description": ""
         }
-      ]
+      ],
+      "limited_to": 1,
+      "limited_to_group": "Historic",
+      "radius": "Very Large",
+      "base_radius": 1500,
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Remembrancing (100-8000) songworthy deeds by the line of Vorana",
+            "Passives in radius are Conquered by the Kalguur",
+            "Historic"
+          ]
+        }
+      ],
+      "seed_range": [
+        100,
+        8000
+      ],
+      "leaders": {
+        "Vorana": {
+          "keystone": "Black Scythe Training",
+          "effects": [
+            "Gain no inherent bonus from Strength",
+            "1% increased Energy Shield per 2 Strength"
+          ]
+        },
+        "Medved": {
+          "keystone": "Circular Teachings",
+          "effects": [
+            "Gain no inherent bonus from Dexterity",
+            "1% increased Armour per 2 Dexterity"
+          ]
+        },
+        "Olroth": {
+          "keystone": "Knightly Tenets",
+          "effects": [
+            "Gain no inherent bonus from Intelligence",
+            "1% increased Evasion Rating per 2 Intelligence"
+          ]
+        }
+      }
     },
     "From Nothing": {
       "name_en": "From Nothing",
@@ -29705,7 +30045,18 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:FromNothingJewel + unified/sim.py:621; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:FromNothingJewel + unified/sim.py:621; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder.",
+      "limited_to": 1,
+      "radius": "Small",
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Passives in Radius of Passive Skill can be Allocated without being connected to your tree"
+          ]
+        }
+      ]
     },
     "Controlled Metamorphosis": {
       "name_en": "Controlled Metamorphosis",
@@ -29753,7 +30104,20 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:ControlledMetamorphosisJewel + unified/sim.py:624; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are ring placeholders."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:ControlledMetamorphosisJewel + unified/sim.py:624; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are ring placeholders.",
+      "limited_to": 1,
+      "radius": "Very Small",
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Only affects Passives in Medium-Large Ring",
+            "Passives in Radius can be Allocated without being connected to your tree",
+            "(-20--5)% to all Elemental Resistances"
+          ]
+        }
+      ]
     },
     "Prism of Belief": {
       "name_en": "Prism of Belief",
@@ -29799,7 +30163,18 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Grants +(1—3) to Level of all [Skill] Skills (corrupted Diamond jewel; data/poe2db_1.0/Prism_of_Belief.txt). Already modeled in core/jewel_engine.py:PrismOfBeliefJewel + unified/sim.py:617 + core/roll_policy.py:validate_prism_of_belief; reclassified from generic_ready to bespoke_mechanic so it does not vacuously pass generic checks."
+      "reclassification_note": "Grants +(1—3) to Level of all [Skill] Skills (corrupted Diamond jewel; data/poe2db_1.0/Prism_of_Belief.txt). Already modeled in core/jewel_engine.py:PrismOfBeliefJewel + unified/sim.py:617 + core/roll_policy.py:validate_prism_of_belief; reclassified from generic_ready to bespoke_mechanic so it does not vacuously pass generic checks.",
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "+(1-3) to Level of all Skills"
+          ]
+        }
+      ]
     },
     "The Adorned": {
       "name_en": "The Adorned",
@@ -29844,7 +30219,7 @@
           "adorned_corrupted_magic_jewel_eff_pct",
           "adorned_corrupted_rare_jewel_eff_pct"
         ],
-        "math": "1.0.0 rework: Magic 13-127% (prev 0-150%); cultivated Rare 3-29% (prev 0-75%). item_model.py:1086 already parses both lines, but jewel_engine.py & unified/sim.py do NOT yet multiply socketed Corrupted Magic/Rare jewel effects by (1 + eff/100).",
+        "math": "1.0.0 rework: Magic 13-127% (prev 0-150%); cultivated Rare 3-29% (prev 0-75%). Both item_model.py and core/jewel_engine.py (TheAdornedJewel) multiply socketed Corrupted Magic/Rare jewel effects by (1 + eff/100).",
         "downsides": [
           "Drops Corrupted; cultivated variant trades Magic scaling for Rare scaling + random (-30..30) penalty/bonus roll."
         ]
@@ -29865,6 +30240,25 @@
           "roll_position_cap": 0.0,
           "description": ""
         }
+      ],
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "(13-127)% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels"
+          ]
+        }
+      ],
+      "roll_range_magic_pct": [
+        13,
+        127
+      ],
+      "cultivated_roll_range_rare_pct": [
+        3,
+        29
       ]
     },
     "Against the Darkness": {
@@ -29911,7 +30305,18 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:AgainstTheDarknessJewel + unified/sim.py:647; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder '[2 Random Jewel Modifiers from 21 active PoE2 1.0 pool]'."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:AgainstTheDarknessJewel + unified/sim.py:647; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines is placeholder '[2 Random Jewel Modifiers from 21 active PoE2 1.0 pool]'.",
+      "limited_to": 1,
+      "radius": "Small",
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "[2 Random Jewel Modifiers]"
+          ]
+        }
+      ]
     },
     "Undying Hate": {
       "name_en": "Undying Hate",
@@ -29948,6 +30353,82 @@
           "roll_position_cap": null,
           "description": ""
         }
+      ],
+      "limited_to": 1,
+      "limited_to_group": "Historic",
+      "radius": "Very Large",
+      "base_radius": 1500,
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Glorifying the defilement of (79-30977) souls in tribute to Amanamu",
+            "Passives in radius are Conquered by the Abyssals",
+            "Desecration makes this item unstable",
+            "Historic"
+          ]
+        }
+      ],
+      "seed_range": [
+        79,
+        30977
+      ],
+      "leaders": {
+        "Amanamu": {
+          "keystone": "Sacrifice of Flesh",
+          "effects": [
+            "When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds"
+          ]
+        },
+        "Kulemak": {
+          "keystone": "Sacrifice of Loyalty",
+          "effects": [
+            "You deal 1% more Damage per 2 total Power of your Undead Minions",
+            "Undead Minions have 25% less maximum Life"
+          ]
+        },
+        "Kurgal": {
+          "keystone": "Sacrifice of Mind",
+          "effects": [
+            "Mana Recovery from Regeneration Overflows maximum Mana",
+            "50% less Mana Regeneration Rate"
+          ]
+        },
+        "Tecrod": {
+          "keystone": "Sacrifice of Blood",
+          "effects": [
+            "Regenerate 1 Life per second per 16 Life spent in the past 4 seconds",
+            "20% more Life Cost of Skills"
+          ]
+        },
+        "Ulaman": {
+          "keystone": "Sacrifice of Sight",
+          "effects": [
+            "Projectiles do one of the following at random: Fork an additional time, Chain an additional time, Chain from Terrain an additional time, or Cannot collide with targets"
+          ]
+        }
+      },
+      "max_desecrations": 4,
+      "desecrated_modifiers": [
+        "Conquered Attribute Passive Skills also grant +(2-3) to all Attributes",
+        "Conquered Attribute Passive Skills also grant +(4-8) to Dexterity",
+        "Conquered Attribute Passive Skills also grant +(4-8) to Intelligence",
+        "Conquered Attribute Passive Skills also grant +(4-8) to Strength",
+        "Conquered Attribute Passive Skills also grant +(2-5) to Tribute",
+        "Conquered Small Passive Skills also grant (2-4)% increased Armour",
+        "Conquered Small Passive Skills also grant (3-5)% increased Attack damage",
+        "Conquered Small Passive Skills also grant (3-5)% increased Chaos damage",
+        "Conquered Small Passive Skills also grant (3-6)% increased Elemental Ailment Threshold",
+        "Conquered Small Passive Skills also grant (3-5)% increased Elemental Damage",
+        "Conquered Small Passive Skills also grant (2-4)% increased Energy Shield",
+        "Conquered Small Passive Skills also grant (2-4)% increased Evasion Rating",
+        "Conquered Small Passive Skills also grant (2-3)% increased Life Regeneration rate",
+        "Conquered Small Passive Skills also grant (2-3)% increased Mana Regeneration rate",
+        "Conquered Small Passive Skills also grant Minions deal (3-5)% increased damage",
+        "Conquered Small Passive Skills also grant (3-5)% increased Physical damage",
+        "Conquered Small Passive Skills also grant (3-5)% increased Spell damage",
+        "Conquered Small Passive Skills also grant (3-6)% increased Stun Threshold"
       ]
     },
     "Heart of the Well": {
@@ -29997,7 +30478,21 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:HeartOfTheWellJewel + unified/sim.py:645; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are '[Custom Desecrated ...]' placeholders."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:HeartOfTheWellJewel + unified/sim.py:645; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are '[Custom Desecrated ...]' placeholders.",
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "[Custom Desecrated prefix]",
+            "[Custom Desecrated prefix]",
+            "[Custom Desecrated suffix]",
+            "[Custom Desecrated suffix]"
+          ]
+        }
+      ]
     },
     "Flesh Crucible": {
       "name_en": "Flesh Crucible",
@@ -30051,7 +30546,19 @@
           "description": ""
         }
       ],
-      "reclassification_note": "Already implemented in core/jewel_engine.py:FleshCrucibleJewel + unified/sim.py:627; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are random keystone/penalty placeholders."
+      "reclassification_note": "Already implemented in core/jewel_engine.py:FleshCrucibleJewel + unified/sim.py:627; blocked only because not in MODELED_BESPOKE_UNIQUES and explicit_lines are random keystone/penalty placeholders.",
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Random 1 Keystone Passive Skill [1,38]",
+            "(20-10)% less [random stat]"
+          ]
+        }
+      ]
     },
     "Voices": {
       "name_en": "Voices",
@@ -30086,6 +30593,34 @@
           "roll_position_cap": null,
           "description": ""
         }
+      ],
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Allocates 2 Sinister Jewel sockets"
+          ]
+        },
+        {
+          "implicits": [],
+          "explicits": [
+            "Allocates 3 Sinister Jewel sockets"
+          ]
+        },
+        {
+          "implicits": [],
+          "explicits": [
+            "Allocates 4 Sinister Jewel sockets"
+          ]
+        }
+      ],
+      "sinister_socket_variants": [
+        2,
+        3,
+        4
       ]
     },
     "Split Personality": {
@@ -30120,6 +30655,25 @@
           "roll_position_cap": null,
           "description": ""
         }
+      ],
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": true,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Can Allocate Passive Skills from the Sorceress's starting point"
+          ]
+        }
+      ],
+      "starting_classes": [
+        "Warrior",
+        "Ranger",
+        "Sorceress",
+        "Mercenary",
+        "Templar",
+        "Shadow"
       ]
     },
     "Pale Sovereign's Demand": {
@@ -30164,6 +30718,1190 @@
           "roll_position_cap": null,
           "description": ""
         }
+      ],
+      "limited_to": 1,
+      "radius": null,
+      "corrupted_by_default": false,
+      "variant_cards": [
+        {
+          "implicits": [],
+          "explicits": [
+            "Grants a random Lesser Affinity",
+            "Grants a random Moderate Affinity",
+            "Grants (0-1) random Greater Affinity"
+          ]
+        }
+      ],
+      "affinities_ggpk": {
+        "greater aegis affinity": {
+          "name": "greater aegis affinity",
+          "tier": "greater",
+          "tag": "energy_shield",
+          "bonuses": [
+            "15% of Elemental Damage taken Recouped as Energy Shield",
+            "+100 to maximum Energy Shield",
+            "20% increased Energy Shield Recharge Rate",
+            "16% faster start of Energy Shield Recharge",
+            "-0.3 seconds to Energy Shield Recharge delay if all Equipped Armour Items grant Energy Shield",
+            "70% increased Energy Shield from Equipped Body Armour",
+            "3% increased Energy Shield Recharge Rate per 5% missing Energy Shield"
+          ]
+        },
+        "greater agility affinity": {
+          "name": "greater agility affinity",
+          "tier": "greater",
+          "tag": "speed",
+          "bonuses": [
+            "15% reduced Slowing Potency of Debuffs on You",
+            "Debuffs on you expire 20% faster",
+            "4% increased Movement Speed",
+            "Buffs on you expire 10% slower",
+            "Ignore all Movement Penalties from Armour",
+            "6% increased Skill Speed",
+            "When you stop Sprinting, gain Onslaught for 4 seconds if you were Sprinting for at least 4 seconds"
+          ]
+        },
+        "greater anima affinity": {
+          "name": "greater anima affinity",
+          "tier": "greater",
+          "tag": "mana",
+          "bonuses": [
+            "+60 to maximum Mana",
+            "20% of Damage taken Recouped as Mana",
+            "12% of Damage is taken from Mana before Life",
+            "3% increased Mana Regeneration Rate per 10% missing Mana",
+            "6% increased maximum Mana",
+            "20% increased Mana Recovery rate",
+            "Gain Arcane Surge for 8 seconds after spending a total of 100% of your maximum Mana"
+          ]
+        },
+        "greater arcana affinity": {
+          "name": "greater arcana affinity",
+          "tier": "greater",
+          "tag": "caster",
+          "bonuses": [
+            "16% increased Spell Damage",
+            "16% increased Cost Efficiency of Spells",
+            "8% increased Cast Speed",
+            "16% increased Skill Effect Duration",
+            "4% increased Cast Speed for each different Spell you've Cast in the last eight seconds",
+            "Every 7 seconds the next Spell you cast yourself ignores upfront Costs",
+            "+1 to Level of all Spell Skills"
+          ]
+        },
+        "greater assault affinity": {
+          "name": "greater assault affinity",
+          "tier": "greater",
+          "tag": "attack",
+          "bonuses": [
+            "16% increased Attack Damage",
+            "16% increased Cost Efficiency of Attacks",
+            "20% increased Accuracy Rating",
+            "12% increased Area of Effect for Attacks",
+            "1% increased Attack Speed per Attack used Recently, up to 12%",
+            "Cannot be Light Stunned while Attacking",
+            "+1 to Level of all Attack Skills"
+          ]
+        },
+        "greater bewitchment affinity": {
+          "name": "greater bewitchment affinity",
+          "tier": "greater",
+          "tag": "curse",
+          "bonuses": [
+            "15% increased Mana Cost Efficiency of Curses",
+            "35% reduced effect of Curses on you",
+            "12% increased Curse Magnitudes",
+            "Corpses of enemies you Curse are Destroyed on kill",
+            "18% increased Area of Effect of Curses",
+            "Curses have no Activation Delay while you are on Low Mana",
+            "+1 to Level of all Curse Skills"
+          ]
+        },
+        "greater defiance affinity": {
+          "name": "greater defiance affinity",
+          "tier": "greater",
+          "tag": "resistance",
+          "bonuses": [
+            "+12% to all Elemental Resistances",
+            "20% increased Elemental Ailment Threshold",
+            "+1% to all maximum Resistances",
+            "30% reduced duration of Ailments on you",
+            "Your Elemental Resistances cannot be lowered by Curses",
+            "33% increased Elemental Resistances",
+            "5% of Physical Damage from Hits taken as Damage of a Random Element"
+          ]
+        },
+        "greater elusion affinity": {
+          "name": "greater elusion affinity",
+          "tier": "greater",
+          "tag": "evasion",
+          "bonuses": [
+            "30% increased Blind Effect",
+            "+200 to Evasion Rating",
+            "10% increased Deflection Rating",
+            "Prevent +2% of Damage from Deflected Hits",
+            "5% increased Movement Speed if all Equipped Armour Items grant Evasion Rating",
+            "50% increased Evasion Rating from Equipped Body Armour",
+            "+400 to Evasion Rating if you've Deflected a Hit Recently"
+          ]
+        },
+        "greater entropy affinity": {
+          "name": "greater entropy affinity",
+          "tier": "greater",
+          "tag": "chaos",
+          "bonuses": [
+            "11% increased Withered Magnitude",
+            "+17% to Chaos Resistance",
+            "+1% to Maximum Chaos Resistance",
+            "Gain 11% of Damage as Extra Chaos Damage",
+            "37% increased Decay inflicted",
+            "Chaos Resistance of Enemies in your Presence is 0",
+            "+1 to Level of all Chaos Skills"
+          ]
+        },
+        "greater fulmination affinity": {
+          "name": "greater fulmination affinity",
+          "tier": "greater",
+          "tag": "lightning",
+          "bonuses": [
+            "+20% to Lightning Resistance",
+            "33% reduced effect of Shock on you",
+            "+1% to Maximum Lightning Resistance",
+            "Gain 10% of Damage as Extra Lightning Damage",
+            "Hits Ignore enemy Lightning Resistance",
+            "Lightning Damage is Lucky against Electrocuted targets",
+            "+1 to Level of all Lightning Skills"
+          ]
+        },
+        "greater glacial affinity": {
+          "name": "greater glacial affinity",
+          "tier": "greater",
+          "tag": "cold",
+          "bonuses": [
+            "+20% to Cold Resistance",
+            "33% reduced Freeze Duration on you",
+            "+1% to Maximum Cold Resistance",
+            "Gain 10% of Damage as Extra Cold Damage",
+            "Hits Ignore enemy Cold Resistance",
+            "Enemies Frozen by you take 12% increased Damage",
+            "+1 to Level of all Cold Skills"
+          ]
+        },
+        "greater impact affinity": {
+          "name": "greater impact affinity",
+          "tier": "greater",
+          "tag": "physical",
+          "bonuses": [
+            "50% reduced Duration of Bleeding on You",
+            "40% increased Stun Buildup",
+            "20% increased Global Physical Damage",
+            "Gain 10% of Damage as Extra Physical Damage",
+            "Hits have 20% chance to ignore Enemy Monster Physical Damage Reduction",
+            "30% increased Stun Threshold",
+            "+1 to Level of all Physical Skills"
+          ]
+        },
+        "greater influence affinity": {
+          "name": "greater influence affinity",
+          "tier": "greater",
+          "tag": "aura",
+          "bonuses": [
+            "Allies in your Presence have 50% reduced duration of Ailments on them",
+            "20% increased Presence Area of Effect",
+            "Allies in your Presence have 50% increased Stun and Ailment Threshold",
+            "8% increased Reservation Efficiency of Aura Skills",
+            "Allies in your Presence have +2% to maximum Elemental Resistances",
+            "Aura Skills have 16% increased Magnitudes",
+            "+1 to Level of all Aura Skills"
+          ]
+        },
+        "greater leadership affinity": {
+          "name": "greater leadership affinity",
+          "tier": "greater",
+          "tag": "minion",
+          "bonuses": [
+            "Minions have +20% to all Elemental Resistances",
+            "Minions have 16% increased maximum Life",
+            "Minions deal 18% increased Damage",
+            "Minions Revive 12% faster",
+            "Minions don't die until 4 seconds after their Life is reduced to 0",
+            "6% increased Reservation Efficiency of Minion Skills",
+            "Your Minions are Gigantic"
+          ]
+        },
+        "greater menace affinity": {
+          "name": "greater menace affinity",
+          "tier": "greater",
+          "tag": "critical",
+          "bonuses": [
+            "Hits against you have 25% reduced Critical Damage Bonus",
+            "12% increased Critical Hit Chance",
+            "20% increased Accuracy Rating",
+            "12% increased Critical Damage Bonus",
+            "1% increased Critical Damage Bonus per 333 Accuracy Rating",
+            "+2% to Critical Hit Chance",
+            "Critical Strikes have Culling Strike"
+          ]
+        },
+        "greater molten affinity": {
+          "name": "greater molten affinity",
+          "tier": "greater",
+          "tag": "fire",
+          "bonuses": [
+            "+20% to Fire Resistance",
+            "33% reduced Magnitude of Ignite on you",
+            "+1% to Maximum Fire Resistance",
+            "Gain 10% of Damage as Extra Fire Damage",
+            "Hits Ignore enemy Fire Resistance",
+            "Fire Skills Cover Enemies in Ash for 4 seconds on Hit",
+            "+1 to Level of all Fire Skills"
+          ]
+        },
+        "greater resilience affinity": {
+          "name": "greater resilience affinity",
+          "tier": "greater",
+          "tag": "armour",
+          "bonuses": [
+            "+20% of Armour also applies to Chaos Damage",
+            "+200 to Armour",
+            "Ignore all Movement Penalties from Armour",
+            "+300 to Stun Threshold",
+            "20% of Armour also applies to Elemental Damage for each of your Elemental Resistances which is below 50%",
+            "50% increased Armour from Equipped Body Armour",
+            "Gain 6% of the total Armour on your Equipped Items as Guard for 8 seconds every 8 seconds"
+          ]
+        },
+        "greater vitae affinity": {
+          "name": "greater vitae affinity",
+          "tier": "greater",
+          "tag": "life",
+          "bonuses": [
+            "+60 to maximum Life",
+            "12% of Damage taken Recouped as Life",
+            "Regenerate 1% of maximum Life per second",
+            "3% increased Life Recovery rate per 5% missing Unreserved Life",
+            "6% increased maximum Life",
+            "2% chance to Recover all Life when you Kill an Enemy",
+            "Recover 100% of your maximum Life on reaching Low Life, no more than once every 30 seconds"
+          ]
+        },
+        "greater wasting affinity": {
+          "name": "greater wasting affinity",
+          "tier": "greater",
+          "tag": "ailment",
+          "bonuses": [
+            "18% reduced duration of Ailments on you",
+            "Damaging Ailments deal damage 10% faster",
+            "12% increased Duration of Damaging Ailments on Enemies",
+            "20% increased chance to inflict Ailments against Rare or Unique Enemies",
+            "33% increased Magnitude of Damaging Ailments you inflict with Opening Blows",
+            "Remove all Damaging Ailments when you reach Low Life",
+            "33% increased Magnitude of Damaging Ailments you inflict on targets which are on Low Life"
+          ]
+        },
+        "lesser aegis affinity": {
+          "name": "lesser aegis affinity",
+          "tier": "lesser",
+          "tag": "energy_shield",
+          "bonuses": [
+            "12% increased maximum Energy Shield",
+            "+50 to maximum Energy Shield",
+            "8% faster start of Energy Shield Recharge"
+          ]
+        },
+        "lesser agility affinity": {
+          "name": "lesser agility affinity",
+          "tier": "lesser",
+          "tag": "speed",
+          "bonuses": [
+            "4% increased Skill Speed",
+            "2% increased Movement Speed",
+            "8% increased Cooldown Recovery Rate"
+          ]
+        },
+        "lesser anima affinity": {
+          "name": "lesser anima affinity",
+          "tier": "lesser",
+          "tag": "mana",
+          "bonuses": [
+            "+30 to maximum Mana",
+            "8% of Damage taken Recouped as Mana",
+            "20% increased Mana Regeneration Rate"
+          ]
+        },
+        "lesser arcana affinity": {
+          "name": "lesser arcana affinity",
+          "tier": "lesser",
+          "tag": "caster",
+          "bonuses": [
+            "2% increased Cast Speed",
+            "8% increased Spell Damage",
+            "8% increased Cost Efficiency of Spells"
+          ]
+        },
+        "lesser assault affinity": {
+          "name": "lesser assault affinity",
+          "tier": "lesser",
+          "tag": "attack",
+          "bonuses": [
+            "8% increased Attack Damage",
+            "2% increased Attack Speed",
+            "8% increased Cost Efficiency of Attacks"
+          ]
+        },
+        "lesser bewitchment affinity": {
+          "name": "lesser bewitchment affinity",
+          "tier": "lesser",
+          "tag": "curse",
+          "bonuses": [
+            "25% reduced effect of Curses on you",
+            "8% faster Curse Activation",
+            "10% increased Area of Effect of Curses"
+          ]
+        },
+        "lesser defiance affinity": {
+          "name": "lesser defiance affinity",
+          "tier": "lesser",
+          "tag": "resistance",
+          "bonuses": [
+            "+8% to all Elemental Resistances",
+            "14% increased Elemental Ailment Threshold",
+            "+11% to Chaos Resistance"
+          ]
+        },
+        "lesser elusion affinity": {
+          "name": "lesser elusion affinity",
+          "tier": "lesser",
+          "tag": "evasion",
+          "bonuses": [
+            "12% increased Evasion Rating",
+            "+100 to Evasion Rating",
+            "Gain Deflection Rating equal to 12% of Evasion Rating"
+          ]
+        },
+        "lesser entropy affinity": {
+          "name": "lesser entropy affinity",
+          "tier": "lesser",
+          "tag": "chaos",
+          "bonuses": [
+            "+11% to Chaos Resistance",
+            "+1% to Maximum Chaos Resistance",
+            "5% of Physical Damage from Hits taken as Chaos Damage"
+          ]
+        },
+        "lesser fulmination affinity": {
+          "name": "lesser fulmination affinity",
+          "tier": "lesser",
+          "tag": "lightning",
+          "bonuses": [
+            "10% increased Lightning Damage",
+            "+12% to Lightning Resistance",
+            "+1% to Maximum Lightning Resistance"
+          ]
+        },
+        "lesser glacial affinity": {
+          "name": "lesser glacial affinity",
+          "tier": "lesser",
+          "tag": "cold",
+          "bonuses": [
+            "10% increased Cold Damage",
+            "+12% to Cold Resistance",
+            "+1% to Maximum Cold Resistance"
+          ]
+        },
+        "lesser impact affinity": {
+          "name": "lesser impact affinity",
+          "tier": "lesser",
+          "tag": "physical",
+          "bonuses": [
+            "12% increased Global Physical Damage",
+            "20% increased Stun Buildup",
+            "Opening Blows Crush targets"
+          ]
+        },
+        "lesser influence affinity": {
+          "name": "lesser influence affinity",
+          "tier": "lesser",
+          "tag": "aura",
+          "bonuses": [
+            "12% increased Presence Area of Effect",
+            "4% increased Reservation Efficiency of Aura Skills",
+            "Aura Skills have 8% increased Magnitudes"
+          ]
+        },
+        "lesser leadership affinity": {
+          "name": "lesser leadership affinity",
+          "tier": "lesser",
+          "tag": "minion",
+          "bonuses": [
+            "Minions have +12% to all Elemental Resistances",
+            "Minions deal 12% increased Damage",
+            "Minions Revive 8% faster"
+          ]
+        },
+        "lesser menace affinity": {
+          "name": "lesser menace affinity",
+          "tier": "lesser",
+          "tag": "critical",
+          "bonuses": [
+            "10% increased Critical Damage Bonus",
+            "Hits against you have 15% reduced Critical Damage Bonus",
+            "8% increased Critical Hit Chance"
+          ]
+        },
+        "lesser molten affinity": {
+          "name": "lesser molten affinity",
+          "tier": "lesser",
+          "tag": "fire",
+          "bonuses": [
+            "10% increased Fire Damage",
+            "+12% to Fire Resistance",
+            "+1% to Maximum Fire Resistance"
+          ]
+        },
+        "lesser resilience affinity": {
+          "name": "lesser resilience affinity",
+          "tier": "lesser",
+          "tag": "armour",
+          "bonuses": [
+            "12% increased Armour",
+            "+100 to Armour",
+            "2% of Physical Damage prevented Recouped as Life"
+          ]
+        },
+        "lesser vitae affinity": {
+          "name": "lesser vitae affinity",
+          "tier": "lesser",
+          "tag": "life",
+          "bonuses": [
+            "+30 to maximum Life",
+            "8% of Damage taken Recouped as Life",
+            "Regenerate 0.2% of maximum Life per second"
+          ]
+        },
+        "lesser wasting affinity": {
+          "name": "lesser wasting affinity",
+          "tier": "lesser",
+          "tag": "ailment",
+          "bonuses": [
+            "12% increased Duration of Damaging Ailments on Enemies",
+            "8% increased chance to inflict Ailments",
+            "Damaging Ailments deal damage 6% faster"
+          ]
+        },
+        "moderate adjuration affinity": {
+          "name": "moderate adjuration affinity",
+          "tier": "moderate",
+          "tag": "minion",
+          "bonuses": [
+            "Minions deal 20% increased Damage with Command Skills",
+            "20% increased Duration of each Puppet Master stack",
+            "35% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill",
+            "Minions deal 12% increased Damage with Command Skills",
+            "+1 maximum stacks of Puppet Master"
+          ]
+        },
+        "moderate aegis affinity": {
+          "name": "moderate aegis affinity",
+          "tier": "moderate",
+          "tag": "energy_shield",
+          "bonuses": [
+            "12% faster start of Energy Shield Recharge",
+            "16% increased maximum Energy Shield",
+            "Add 20% of maximum Energy Shield to your Ailment Threshold",
+            "Add 20% of maximum Energy Shield to your Stun Threshold",
+            "10% of Physical Damage taken Recouped as Energy Shield"
+          ]
+        },
+        "moderate agility affinity": {
+          "name": "moderate agility affinity",
+          "tier": "moderate",
+          "tag": "speed",
+          "bonuses": [
+            "3% increased Movement Speed",
+            "Buffs on you expire 5% slower",
+            "Remove a random Ailment when you start Sprinting",
+            "8% increased Movement Speed while Sprinting",
+            "Cannot be Heavy Stunned while Sprinting if you've been Hit Recently"
+          ]
+        },
+        "moderate alacrity affinity": {
+          "name": "moderate alacrity affinity",
+          "tier": "moderate",
+          "tag": "speed",
+          "bonuses": [
+            "3% increased Movement Speed",
+            "10% reduced Slowing Potency of Debuffs on You",
+            "10% increased Cooldown Recovery Rate",
+            "5% increased Cooldown Recovery Rate per different Skill with a Cooldown you've used Recently",
+            "10% increased Damage with Hits per different Skill on Cooldown"
+          ]
+        },
+        "moderate anemia affinity": {
+          "name": "moderate anemia affinity",
+          "tier": "moderate",
+          "tag": "ailment",
+          "bonuses": [
+            "Bleeding you inflict deals damage 8% faster",
+            "12% increased Bleeding Duration",
+            "8% increased Magnitude of Bleeding you inflict",
+            "12% reduced duration of Ailments on you",
+            "20% chance to Aggravate Bleeding on targets you Hit with Attacks"
+          ]
+        },
+        "moderate anima affinity": {
+          "name": "moderate anima affinity",
+          "tier": "moderate",
+          "tag": "mana",
+          "bonuses": [
+            "12% increased Mana Cost Efficiency",
+            "4% increased maximum Mana",
+            "8% of Damage is taken from Mana before Life",
+            "8% increased Mana Recovery rate",
+            "You count as on Full Mana while you are on Low Mana"
+          ]
+        },
+        "moderate arctic affinity": {
+          "name": "moderate arctic affinity",
+          "tier": "moderate",
+          "tag": "cold",
+          "bonuses": [
+            "+1% to Maximum Cold Resistance",
+            "20% reduced Effect of Chill on you",
+            "20% increased Chill Duration on Enemies",
+            "30% increased Magnitude of Chill you inflict",
+            "Enemies permanently take 2% increased Damage for each second they've ever been Chilled by you, up to a maximum of 10%"
+          ]
+        },
+        "moderate bastion affinity": {
+          "name": "moderate bastion affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "15% increased Block chance",
+            "Your Heavy Stun buildup empties 25% faster",
+            "4% increased Attack Speed",
+            "+1% to maximum Block chance",
+            "30% increased Attack Damage if you've Blocked a Hit with a Blocking Skill Recently"
+          ]
+        },
+        "moderate berserk affinity": {
+          "name": "moderate berserk affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "Gain 5 Rage when Hit by an Enemy",
+            "Gain 2 Rage on Hit",
+            "6% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage",
+            "+3 to Maximum Rage",
+            "6% increased Skill Speed while at maximum Rage"
+          ]
+        },
+        "moderate bewitchment affinity": {
+          "name": "moderate bewitchment affinity",
+          "tier": "moderate",
+          "tag": "curse",
+          "bonuses": [
+            "12% increased Mana Cost Efficiency of Curses",
+            "Curse Skills have 12% increased Cast Speed",
+            "Enemies you Curse have -5% to all Resistances",
+            "12% increased Curse Magnitudes",
+            "You can apply an additional Curse"
+          ]
+        },
+        "moderate boast affinity": {
+          "name": "moderate boast affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "Empowered Attacks deal 20% increased Damage",
+            "12% increased total Power counted by Warcries",
+            "Warcries Empower an additional Attack",
+            "Warcry Skills have 20% increased Area of Effect",
+            "Empowered Attacks Gain 8% of Damage as Extra Physical Damage"
+          ]
+        },
+        "moderate bond affinity": {
+          "name": "moderate bond affinity",
+          "tier": "moderate",
+          "tag": "minion",
+          "bonuses": [
+            "Companions have 5% increased Movement Speed",
+            "Companions have +22% to all Elemental Resistances",
+            "Companions have 30% increased maximum Life",
+            "18% increased Reservation Efficiency of Companion Skills",
+            "Recover 15% of your maximum Life over 4 seconds when a Companion Revives"
+          ]
+        },
+        "moderate charged affinity": {
+          "name": "moderate charged affinity",
+          "tier": "moderate",
+          "tag": "lightning",
+          "bonuses": [
+            "+1% to Maximum Lightning Resistance",
+            "20% reduced effect of Shock on you",
+            "20% increased Elemental Infusion duration",
+            "12% increased Lightning Damage",
+            "+1 to maximum Lightning Infusions"
+          ]
+        },
+        "moderate conduction affinity": {
+          "name": "moderate conduction affinity",
+          "tier": "moderate",
+          "tag": "resistance",
+          "bonuses": [
+            "+15% to Lightning Resistance",
+            "+1% to Maximum Lightning Resistance",
+            "30% reduced effect of Shock on you",
+            "16% increased Elemental Ailment Threshold",
+            "5% of Fire and Cold Damage taken as Lightning"
+          ]
+        },
+        "moderate crushing affinity": {
+          "name": "moderate crushing affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "Break 30% increased Armour",
+            "12% increased Global Physical Damage",
+            "30% increased Stun Buildup",
+            "20% increased effect of Fully Broken Armour",
+            "Break 33% of Armour on Heavy Stunning an Enemy"
+          ]
+        },
+        "moderate dispersion affinity": {
+          "name": "moderate dispersion affinity",
+          "tier": "moderate",
+          "tag": "resistance",
+          "bonuses": [
+            "+15% to Fire Resistance",
+            "+1% to Maximum Fire Resistance",
+            "30% reduced Magnitude of Ignite on you",
+            "16% increased Elemental Ailment Threshold",
+            "5% of Cold and Lightning Damage taken as Fire"
+          ]
+        },
+        "moderate elusion affinity": {
+          "name": "moderate elusion affinity",
+          "tier": "moderate",
+          "tag": "evasion",
+          "bonuses": [
+            "Gain Deflection Rating equal to 16% of Evasion Rating",
+            "16% increased Evasion Rating",
+            "Prevent +1% of Damage from Deflected Hits",
+            "30% increased Evasion Rating from Equipped Body Armour",
+            "Recover 2% of the total Evasion Rating on your Equipped Items as Life over 4 seconds when you Deflect a Hit"
+          ]
+        },
+        "moderate enhancement affinity": {
+          "name": "moderate enhancement affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "14% increased Attack Damage",
+            "+0.1 metres to Melee Strike Range",
+            "4% increased Attack Speed",
+            "+0.2 metres to Melee Strike Range",
+            "Strikes deal Splash Damage"
+          ]
+        },
+        "moderate entropy affinity": {
+          "name": "moderate entropy affinity",
+          "tier": "moderate",
+          "tag": "chaos",
+          "bonuses": [
+            "+1% to Maximum Chaos Resistance",
+            "+13% to Chaos Resistance",
+            "23% increased Decay inflicted",
+            "11% increased Withered Magnitude",
+            "Withered you inflict has infinite Duration"
+          ]
+        },
+        "moderate flow affinity": {
+          "name": "moderate flow affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "Skills lose Combo 20% slower",
+            "20% chance to build an additional Combo on Hit",
+            "4% increased Attack Speed",
+            "Skills deal 4% increased Damage per Combo consumed",
+            "Recover 1% of maximum Life over 4 seconds per Combo expended for skill use"
+          ]
+        },
+        "moderate fulmination affinity": {
+          "name": "moderate fulmination affinity",
+          "tier": "moderate",
+          "tag": "lightning",
+          "bonuses": [
+            "+1% to Maximum Lightning Resistance",
+            "20% reduced effect of Shock on you",
+            "5% increased Attack and Cast Speed with Lightning Skills",
+            "12% increased Lightning Damage",
+            "+5 to Evasion Rating per 50 Lightning Damage taken from Hits Recently"
+          ]
+        },
+        "moderate gelid affinity": {
+          "name": "moderate gelid affinity",
+          "tier": "moderate",
+          "tag": "cold",
+          "bonuses": [
+            "+1% to Maximum Cold Resistance",
+            "20% reduced Freeze Duration on you",
+            "20% increased Elemental Infusion duration",
+            "12% increased Cold Damage",
+            "+1 to maximum Cold Infusions"
+          ]
+        },
+        "moderate glacial affinity": {
+          "name": "moderate glacial affinity",
+          "tier": "moderate",
+          "tag": "cold",
+          "bonuses": [
+            "+1% to Maximum Cold Resistance",
+            "20% reduced Freeze Duration on you",
+            "20% increased Freeze Buildup",
+            "12% increased Freeze Duration on Enemies",
+            "Recover 1% of maximum Mana per second if you've Frozen a target in the past 8 seconds"
+          ]
+        },
+        "moderate horde affinity": {
+          "name": "moderate horde affinity",
+          "tier": "moderate",
+          "tag": "minion",
+          "bonuses": [
+            "20% increased Minion Duration",
+            "Minions have 12% increased Movement Speed",
+            "Temporary Minion Skills have +1 to Limit of Minions summoned",
+            "Minions deal 20% increased Damage",
+            "Temporary Minion Skills have +2 to Limit of Minions summoned"
+          ]
+        },
+        "moderate hunger affinity": {
+          "name": "moderate hunger affinity",
+          "tier": "moderate",
+          "tag": "life",
+          "bonuses": [
+            "33% increased amount of Life Leeched",
+            "4% increased maximum Life",
+            "Recover 2% of maximum Life on Kill",
+            "30% increased Damage while Leeching Life",
+            "Leech Life 12% faster"
+          ]
+        },
+        "moderate idolatry affinity": {
+          "name": "moderate idolatry affinity",
+          "tier": "moderate",
+          "tag": "caster",
+          "bonuses": [
+            "12% increased Cost Efficiency of Spells",
+            "Spells Cast by Totems have 6% increased Cast Speed",
+            "6% increased Cast Speed while you have a Totem",
+            "12% increased Spell Damage while you have a Totem",
+            "+1 to maximum number of Summoned Totems which cast Spells"
+          ]
+        },
+        "moderate infernal affinity": {
+          "name": "moderate infernal affinity",
+          "tier": "moderate",
+          "tag": "fire",
+          "bonuses": [
+            "+1% to Maximum Fire Resistance",
+            "20% reduced Magnitude of Ignite on you",
+            "20% increased Elemental Infusion duration",
+            "12% increased Fire Damage",
+            "+1 to maximum Fire Infusions"
+          ]
+        },
+        "moderate influence affinity": {
+          "name": "moderate influence affinity",
+          "tier": "moderate",
+          "tag": "aura",
+          "bonuses": [
+            "6% increased Reservation Efficiency of Aura Skills",
+            "Aura Skills have 12% increased Magnitudes",
+            "Allies in your Presence have +11% to Chaos Resistance",
+            "16% increased Presence Area of Effect",
+            "Allies in your Presence have +12% to all Elemental Resistances"
+          ]
+        },
+        "moderate initiative affinity": {
+          "name": "moderate initiative affinity",
+          "tier": "moderate",
+          "tag": "critical",
+          "bonuses": [
+            "Opening Blows have 15% increased Critical Damage Bonus",
+            "Hits against you have 20% reduced Critical Damage Bonus",
+            "Opening Blows have 12% increased Critical Hit Chance",
+            "15% increased Critical Damage Bonus",
+            "Opening Blows have +2% to Critical Hit Chance"
+          ]
+        },
+        "moderate insulation affinity": {
+          "name": "moderate insulation affinity",
+          "tier": "moderate",
+          "tag": "resistance",
+          "bonuses": [
+            "+15% to Cold Resistance",
+            "+1% to Maximum Cold Resistance",
+            "30% reduced Effect of Chill on you",
+            "16% increased Elemental Ailment Threshold",
+            "5% of Fire and Lightning Damage taken as Cold"
+          ]
+        },
+        "moderate lancing affinity": {
+          "name": "moderate lancing affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "Maim targets you Extract Impale from for 4 seconds",
+            "12% increased Global Physical Damage",
+            "12% increased Impale Magnitude",
+            "You can apply +3 Maximum Impales on targets",
+            "50% Surpassing chance to extract an additional Impale"
+          ]
+        },
+        "moderate leadership affinity": {
+          "name": "moderate leadership affinity",
+          "tier": "moderate",
+          "tag": "minion",
+          "bonuses": [
+            "Minions have 12% increased maximum Life",
+            "Minions have 15% additional Physical Damage Reduction",
+            "Minions Regenerate 1% of maximum Life per second",
+            "Minions have +11% to Chaos Resistance",
+            "12% increased Reservation Efficiency of Minion Skills"
+          ]
+        },
+        "moderate liturgy affinity": {
+          "name": "moderate liturgy affinity",
+          "tier": "moderate",
+          "tag": "curse",
+          "bonuses": [
+            "12% increased Mana Cost Efficiency of Curses",
+            "12% increased Area of Effect of Curses",
+            "Curse Skills have +1 to Limit",
+            "12% increased Curse Magnitudes",
+            "You have Arcane Surge while on Cursed Ground"
+          ]
+        },
+        "moderate marksman affinity": {
+          "name": "moderate marksman affinity",
+          "tier": "moderate",
+          "tag": "critical",
+          "bonuses": [
+            "15% increased Effect of your Mark Skills",
+            "Hits against you have 20% reduced Critical Damage Bonus",
+            "15% increased Critical Damage Bonus",
+            "+1% to Critical Hit Chance against Marked enemies",
+            "Your Marked targets take 7% increased Damage from Critical Hits"
+          ]
+        },
+        "moderate molten affinity": {
+          "name": "moderate molten affinity",
+          "tier": "moderate",
+          "tag": "fire",
+          "bonuses": [
+            "+1% to Maximum Fire Resistance",
+            "20% reduced Magnitude of Ignite on you",
+            "5% increased Attack and Cast Speed with Fire Skills",
+            "12% increased Fire Damage",
+            "1% of Fire Damage prevented Recouped as Life"
+          ]
+        },
+        "moderate monument affinity": {
+          "name": "moderate monument affinity",
+          "tier": "moderate",
+          "tag": "attack",
+          "bonuses": [
+            "12% increased Cost Efficiency of Attacks",
+            "Attacks used by Totems have 6% increased Attack Speed",
+            "6% increased Attack Speed while you have a Totem",
+            "12% increased Attack Damage while you have a Totem",
+            "+1 to maximum number of Summoned Totems which use Attacks"
+          ]
+        },
+        "moderate morale affinity": {
+          "name": "moderate morale affinity",
+          "tier": "moderate",
+          "tag": "aura",
+          "bonuses": [
+            "6% increased Reservation Efficiency of Aura Skills",
+            "Aura Skills have 12% increased Magnitudes",
+            "50% increased Mana Regeneration Rate while an Ally is in your Presence",
+            "16% increased Presence Area of Effect",
+            "Allies in your Presence have 50% increased Mana Regeneration Rate"
+          ]
+        },
+        "moderate order affinity": {
+          "name": "moderate order affinity",
+          "tier": "moderate",
+          "tag": "resistance",
+          "bonuses": [
+            "+13% to Chaos Resistance",
+            "+1% to Maximum Chaos Resistance",
+            "30% reduced effect of Withered on you",
+            "16% increased Elemental Ailment Threshold",
+            "5% of Chaos Damage from Hits taken as Damage of a random Element"
+          ]
+        },
+        "moderate osteomancy affinity": {
+          "name": "moderate osteomancy affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "10% increased Defiler Magnitude",
+            "12% increased Global Physical Damage",
+            "12% increased Damage with Bone Skills",
+            "+2 to maximum Defiler",
+            "10% chance to gain 1 Defiler when you Hit a Rare or Unique target with a Bone Skill"
+          ]
+        },
+        "moderate principle affinity": {
+          "name": "moderate principle affinity",
+          "tier": "moderate",
+          "tag": "caster",
+          "bonuses": [
+            "Meta Skills gain 12% increased Energy",
+            "Invocation Spells have 12% increased Critical Damage Bonus",
+            "Invocated Spells have 20% chance to consume half as much Energy",
+            "Invocated Spells deal 12% increased Damage",
+            "Invocated skills have 20% increased Maximum Energy"
+          ]
+        },
+        "moderate reaper affinity": {
+          "name": "moderate reaper affinity",
+          "tier": "moderate",
+          "tag": "critical",
+          "bonuses": [
+            "15% increased Critical Damage Bonus if you have Culled an Enemy Recently",
+            "Hits against you have 20% reduced Critical Damage Bonus",
+            "15% increased Critical Hit Chance if you have Culled an Enemy Recently",
+            "12% increased Culling Strike Threshold",
+            "1% increased Critical Damage Bonus per 5% increased Culling Strike Threshold"
+          ]
+        },
+        "moderate resilience affinity": {
+          "name": "moderate resilience affinity",
+          "tier": "moderate",
+          "tag": "armour",
+          "bonuses": [
+            "+12% of Armour also applies to Elemental Damage",
+            "16% increased Armour",
+            "30% increased Stun Threshold",
+            "30% increased Armour from Equipped Body Armour",
+            "Defend with 150% of Armour while on Low Life"
+          ]
+        },
+        "moderate root affinity": {
+          "name": "moderate root affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "12% increased Skill Effect Duration for Plant Skills",
+            "12% increased Global Physical Damage",
+            "12% increased Damage with Plant Skills",
+            "Plants have a 12% chance to immediately Overgrow",
+            "Physical Damage with Plant Skills is Pinning"
+          ]
+        },
+        "moderate ruination affinity": {
+          "name": "moderate ruination affinity",
+          "tier": "moderate",
+          "tag": "curse",
+          "bonuses": [
+            "15% faster Curse Activation",
+            "Curse Skills have 12% increased Cast Speed",
+            "20% less Curse Duration",
+            "12% increased Curse Magnitudes",
+            "Recover 1% of your maximum Mana per second if you inflicted a Curse Recently"
+          ]
+        },
+        "moderate sanguimancy affinity": {
+          "name": "moderate sanguimancy affinity",
+          "tier": "moderate",
+          "tag": "life",
+          "bonuses": [
+            "25% of Spell Mana Cost Converted to Life Cost",
+            "4% increased maximum Life",
+            "10% of Damage taken Recouped as Life",
+            "25% increased Life Regeneration rate",
+            "20% increased Life Cost Efficiency"
+          ]
+        },
+        "moderate satiety affinity": {
+          "name": "moderate satiety affinity",
+          "tier": "moderate",
+          "tag": "mana",
+          "bonuses": [
+            "33% increased amount of Mana Leeched",
+            "4% increased maximum Mana",
+            "Recover 2% of maximum Mana on Kill",
+            "30% increased Damage while Leeching Mana",
+            "Leech Mana 12% faster"
+          ]
+        },
+        "moderate scorching affinity": {
+          "name": "moderate scorching affinity",
+          "tier": "moderate",
+          "tag": "fire",
+          "bonuses": [
+            "+1% to Maximum Fire Resistance",
+            "20% reduced Magnitude of Ignite on you",
+            "Ignites you inflict deal Damage 12% faster",
+            "12% increased Ignite Duration on Enemies",
+            "Enemies Ignited by you have -5% to Fire Resistance"
+          ]
+        },
+        "moderate siege affinity": {
+          "name": "moderate siege affinity",
+          "tier": "moderate",
+          "tag": "caster",
+          "bonuses": [
+            "Spell Skills have 12% increased Area of Effect",
+            "4% increased Cast Speed",
+            "Area Skills have 20% chance to Knock Enemies Back on Hit",
+            "12% increased Spell Area Damage",
+            "Spells have 30% increased Area of Effect if you haven't Cast a Spell Recently"
+          ]
+        },
+        "moderate skulking affinity": {
+          "name": "moderate skulking affinity",
+          "tier": "moderate",
+          "tag": "critical",
+          "bonuses": [
+            "15% increased Critical Damage Bonus with Ambushing Skills",
+            "Hits against you have 20% reduced Critical Damage Bonus",
+            "15% increased Critical Hit chance with Ambushing Skills",
+            "12% increased Critical Damage Bonus",
+            "+2% to Critical Hit chance with Ambushing Skills"
+          ]
+        },
+        "moderate slinger affinity": {
+          "name": "moderate slinger affinity",
+          "tier": "moderate",
+          "tag": "caster",
+          "bonuses": [
+            "15% increased Projectile Speed for Spell Skills",
+            "4% increased Cast Speed",
+            "15% chance for Spell Skills to fire 2 additional Projectiles",
+            "12% increased Spell Damage",
+            "Projectiles from Spells Chain +1 times"
+          ]
+        },
+        "moderate static affinity": {
+          "name": "moderate static affinity",
+          "tier": "moderate",
+          "tag": "lightning",
+          "bonuses": [
+            "+1% to Maximum Lightning Resistance",
+            "20% reduced effect of Shock on you",
+            "20% increased chance to Shock",
+            "20% increased Magnitude of Shock you inflict",
+            "Enemies you Shock are Blinded for 4 seconds"
+          ]
+        },
+        "moderate subdual affinity": {
+          "name": "moderate subdual affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "Enemies are Maimed for 4 seconds after becoming Unpinned",
+            "12% increased Global Physical Damage",
+            "33% increased Pin Buildup",
+            "12% increased Pin Duration",
+            "Damage with Critical Hits against Pinned targets is Lucky"
+          ]
+        },
+        "moderate thirst affinity": {
+          "name": "moderate thirst affinity",
+          "tier": "moderate",
+          "tag": "life",
+          "bonuses": [
+            "20% increased Life Recovery from Flasks",
+            "4% increased maximum Life",
+            "33% increased Life Flask Charges gained",
+            "25% increased Life Regeneration rate",
+            "Life Flasks gain 1 charges per Second"
+          ]
+        },
+        "moderate tumble affinity": {
+          "name": "moderate tumble affinity",
+          "tier": "moderate",
+          "tag": "speed",
+          "bonuses": [
+            "3% increased Movement Speed",
+            "12% faster Dodge Roll if you haven't Dodge Rolled Recently",
+            "Remove a random Ailment when you Dodge Roll if you haven't Dodge Rolled Recently",
+            "+1 metre to Dodge Roll distance if you haven't Dodge Rolled Recently",
+            "Your speed is unaffected by Slows while Dodge Rolling"
+          ]
+        },
+        "moderate vigour affinity": {
+          "name": "moderate vigour affinity",
+          "tier": "moderate",
+          "tag": "aura",
+          "bonuses": [
+            "6% increased Reservation Efficiency of Aura Skills",
+            "Aura Skills have 12% increased Magnitudes",
+            "Regenerate 1% of maximum Life per second while an Ally is in your Presence",
+            "16% increased Presence Area of Effect",
+            "Allies in your Presence Regenerate 1% of their Maximum Life per second"
+          ]
+        },
+        "moderate virulence affinity": {
+          "name": "moderate virulence affinity",
+          "tier": "moderate",
+          "tag": "ailment",
+          "bonuses": [
+            "20% chance to Poison on Hit",
+            "12% increased Poison Duration",
+            "8% increased Magnitude of Poison you inflict",
+            "12% reduced duration of Ailments on you",
+            "Targets can be affected by +1 of your Poisons at the same time"
+          ]
+        },
+        "moderate viscera affinity": {
+          "name": "moderate viscera affinity",
+          "tier": "moderate",
+          "tag": "physical",
+          "bonuses": [
+            "25% chance for Attacks to Maim on Hit against Bleeding Enemies",
+            "12% increased Global Physical Damage",
+            "12% increased Magnitude of Bleeding you inflict",
+            "Bleeding you inflict deals damage 12% faster",
+            "Bleeding you inflict on Low Life targets is Aggravated"
+          ]
+        },
+        "moderate vitae affinity": {
+          "name": "moderate vitae affinity",
+          "tier": "moderate",
+          "tag": "life",
+          "bonuses": [
+            "Regenerate 0.5% of maximum Life per second",
+            "4% increased maximum Life",
+            "10% of Damage taken Recouped as Life",
+            "25% increased Life Regeneration rate",
+            "You count as on Full Life while you are on Low Life"
+          ]
+        },
+        "moderate welling affinity": {
+          "name": "moderate welling affinity",
+          "tier": "moderate",
+          "tag": "mana",
+          "bonuses": [
+            "20% increased Mana Recovery from Flasks",
+            "4% increased maximum Mana",
+            "33% increased Mana Flask Charges gained",
+            "30% increased Mana Regeneration Rate",
+            "Mana Flasks gain 1 charges per Second"
+          ]
+        }
+      },
+      "patch_101_hotfix_rules": [
+        "1.0.1 Hotfix 1: Pale Sovereign's Demand stats apply in all weapon sets.",
+        "1.0.1 Hotfix 3: Pale Sovereign's Demand counts weapon mod affinities.",
+        "Items are counted at most once per individual Affinity modifier even if they have multiple matching tags."
       ]
     }
   }

@@ -316,3 +316,30 @@ Fixed a bug that could occur when toggling the Wolf Pack skill off while you had
 Fixed a bug that could cause triggering specific skills to remove the movement speed penalty of the skill you were currently performing.
 Fixed a bug which caused Spell Totem to not consume Power Charges.
 Fixed 7 client crashes.
+
+1.0.1 Hotfix
+Fixed a bug where Pale Sovereign's stats were not applying in all weapon sets.
+1.0.1 Hotfix 2
+Fixed a client crash.
+Fixed an instance crash.
+1.0.1 Hotfix 3
+Reverted a change that was accidentally included in patch 1.0.1 which prevented chaining projectiles from being copied by Tornado Shot, Blazing Vortex, or Tempest of the Snowy Peaks. These copied projectiles will be invisible until you restart your client.
+Removed misleading information from the tooltip of the Shadow Illusion skill, granted by the Gloomform unique body armour.
+Fixed a bug where infusion buffs would not show the counter.
+Fixed a bug where the tornadoes created from the Maraketh Marksman's Snipe projectiles would shotgun.
+Fixed an issue where impales could be extracted by enemies.
+Fixed Mastered Domain Tablets dropping identified.
+Fixed an issue where the squire's weapons would become unequipped on changing areas.
+Fixed UI displaying incorrectly if when assigning maps to a commander that has a full queue.
+Fixed a bug where Runeforging a Unique item that had a mod which caused it to grant a skill would duplicate the skill.
+Fixed an instance crash.
+Fixed an issue that could prevent players from attacking other player's castles despite having enough troops to do it.
+Fixed a bug where Pale Sovereign's Demand was not counting weapon mod affinities.
+Lythara, the Wayward Spear, Morwyn the Kinslayer, Queen in the Mists and Vasya, the Mistbound no longer spawn Primates that are Immortal during their Boss Fights.
+1.0.1 Hotfix 4
+Fixed an issue that could prevent players from removing the assigned Waystone from a map that a Commander wasn't able to run.
+Fixed 2 client crashes.
+1.0.1 Hotfix 5
+Temporarily disabled the Secrets of the Ancients Temple Notable's new effect causing Terraforming Research Rooms from defeating the Architect allowing placement of an additional Restricted Room. This will be reenabled at a later date.
+1.0.1 Hotfix 6
+Fixed a bug that allowed non-instance owners to reroll Ritual rewards when playing in couch co-op mode.

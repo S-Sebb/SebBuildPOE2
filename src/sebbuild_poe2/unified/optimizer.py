@@ -4294,7 +4294,8 @@ def _build_carry_forward_state(
     if stage.asc_pts > _paid_asc_count(cand.asc_nodes) and cand.spec.allowed_ascendancies:
         if cand.ascendancy_id:
             pan = set(cand.asc_nodes)
-            subs = [s for s in _ascendancy_subtrees(cand.ascendancy_id, stage.asc_pts) if pan.issubset(set(s))]
+            all_subs = [s for s in _ascendancy_subtrees(cand.ascendancy_id, stage.asc_pts) if pan.issubset(set(s))]
+            subs = [s for s in all_subs if not dead_ascendancy_node_ids(s, cand.skills, cand.items)] or all_subs
             best_a: tuple[sim.BuildState, sim.SimResult] | None = None
             for sub in subs[: (8 if config.mode == "fast" else len(subs))]:
                 if _paid_asc_count(sub) > stage.asc_pts:
@@ -10231,7 +10232,9 @@ def _optimize_gear_beam(
                         attr_safety_margin=config.attr_safety_margin,
                     )
                     rc_sap = sim.evaluate_build_state(cand_sap)
-                    if rc_sap.legal or len(rc_sap.violations) < len(rc.violations):
+                    if not dead_ascendancy_node_ids(sap_sub, cand_sap.skills, cand_sap.items) and (
+                        rc_sap.legal or len(rc_sap.violations) < len(rc.violations)
+                    ):
                         cand, rc = cand_sap, rc_sap
             # General mana co-repair for ANY build/weapon style: swap rare Ring/Amulet suffixes to live mana
             # suffixes (preserving any attribute suffix!) + re-plan travel_map so mana cliffs never kill upgrades!
@@ -10791,11 +10794,11 @@ def _optimize_ascendancy(
             ]
             if not subs and asc_id == prev_aid:
                 subs = [tuple(_sorted_nodes(prev_an))]
-        if not is_full and len(subs) > 8:
-            subs = subs[:8]
+        kept_sub_cnt = 0
         for an in subs:
             if _paid_asc_count(an) > max_pts:
                 continue
+            an_kept = False
             variant_states = _asc_variant_states(an, max_states=12 if is_full else 4)
             toc_elems = ("cold",) if (not is_full or sim.NODE_THREADS_OF_CHAOS not in an) else ("cold", "fire", "light")
             for effects, var_choices in variant_states:
@@ -10864,6 +10867,7 @@ def _optimize_ascendancy(
                         continue
                     seen_sig.add(sig)
                     by_aid.setdefault(asc_id, []).append(cand)
+                    an_kept = True
                     if (
                         "25781" in an
                         and stage.tier in ("late", "chase")
@@ -10892,6 +10896,10 @@ def _optimize_ascendancy(
                             ml_cand = copy.copy(cand)
                             ml_cand.items = {**cand.items, r_slot: ml_ring}
                             by_aid.setdefault(asc_id, []).append(ml_cand)
+            if an_kept:
+                kept_sub_cnt += 1
+                if not is_full and kept_sub_cnt >= 8:
+                    break
 
     aid_order: list[str] = (
         [state.ascendancy_id, *(a for a in cand_aids if a != state.ascendancy_id)]
@@ -10931,11 +10939,18 @@ def _optimize_ascendancy(
                 if out is None:
                     continue
                 c_st, c_res = out
+                if dead_ascendancy_node_ids(c_st.asc_nodes, c_st.skills, c_st.items):
+                    continue
                 if best_res is None or _is_strictly_better(c_res, best_res, tol=1e-7, min_fun=min_fun):
                     best_st, best_res = c_st, c_res
     if best_st is None or best_res is None:
         return state, init_res
-    if init_res.legal and not best_res.legal and state.ascendancy_id in cand_aids:
+    if (
+        init_res.legal
+        and not best_res.legal
+        and state.ascendancy_id in cand_aids
+        and not dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
+    ):
         return state, init_res
 
     if sim.NODE_MANIFOLD_MASTER in {str(n) for n in best_st.asc_nodes} and masteries:
@@ -11020,10 +11035,16 @@ def _optimize_active_skills(
         return cnt
 
     def _bar_better(c_st: sim.BuildState, c_res: sim.SimResult, b_st: sim.BuildState, b_res: sim.SimResult) -> bool:
+        if c_res.legal != b_res.legal:
+            return c_res.legal
         if locked_nodes:
             dc, db = _dead_locked_cnt(c_st.skills), _dead_locked_cnt(b_st.skills)
             if dc != db:
                 return dc < db
+        dac = len(dead_ascendancy_node_ids(c_st.asc_nodes, c_st.skills, c_st.items))
+        dab = len(dead_ascendancy_node_ids(b_st.asc_nodes, b_st.skills, b_st.items))
+        if dac != dab:
+            return dac < dab
         return _is_strictly_better(c_res, b_res, min_fun=min_fun)
 
     def _is_prim(sk: cat.SkillSpec, spell: bool = False) -> bool:
@@ -12031,6 +12052,7 @@ def _prune_dead_zero_spirit_skills(
     """Drop any non-required 0-Spirit skill whose removal improves or ties objective without losing legality/fun."""
     cur_st, cur_res = state, res
     for _ in range(len(cur_st.skills)):
+        cur_dead_asc = dead_ascendancy_node_ids(cur_st.asc_nodes, cur_st.skills, cur_st.items)
         best_drop: tuple[sim.BuildState, sim.SimResult] | None = None
         for idx, eq in enumerate(cur_st.skills):
             if eq.name in locked_skills or eq.role in ("boss", "clear", "travel") or eq.is_ascendancy_granted:
@@ -12043,6 +12065,8 @@ def _prune_dead_zero_spirit_skills(
                 continue
             cand = copy.copy(cur_st)
             cand.skills = (*cur_st.skills[:idx], *cur_st.skills[idx + 1 :])
+            if dead_ascendancy_node_ids(cand.asc_nodes, cand.skills, cand.items) - cur_dead_asc:
+                continue
             try:
                 r_c = sim.evaluate_build_state(cand)
             except (KeyError, ValueError, RuntimeError, TypeError):
@@ -12228,6 +12252,7 @@ def _optimize_spirit_and_persistent_supports(
     sp_ok = lambda r: r.spirit_ledger.is_legal and r.spirit_ws2.is_legal
     sp_rem = lambda r: min(r.spirit_ledger.unreserved_spirit, r.spirit_ws2.unreserved_spirit)
     sp_rem_ws = lambda r: (r.spirit_ledger.unreserved_spirit, r.spirit_ws2.unreserved_spirit)
+    base_dead_asc = dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
     sup_cat_sp = cat._support_catalog()
     try:
         best_st, best_res = _ev(cur)
@@ -12252,7 +12277,12 @@ def _optimize_spirit_and_persistent_supports(
                 vals = [(d_, s_, r_) for d_, o in zip(drops, outs_d, strict=True) if o is not None for s_, r_ in [o]]
                 if not vals:
                     break
-                cur, best_st, best_res = max(vals, key=lambda t: _score_state_tuple(t[2]))
+                clean_vals = [
+                    t
+                    for t in vals
+                    if not (dead_ascendancy_node_ids(t[1].asc_nodes, t[1].skills, t[1].items) - base_dead_asc)
+                ]
+                cur, best_st, best_res = max(clean_vals or vals, key=lambda t: _score_state_tuple(t[2]))
                 _step0_mutated = True
         if _step0_mutated:
             bud_ok, bud_tot, _ = _whole_build_cost_within_budget(best_st, stg)
@@ -12369,6 +12399,8 @@ def _optimize_spirit_and_persistent_supports(
                     continue
                 cst, cres = out
                 if cres.skill_slots_used > cres.skill_slots_max or not sp_ok(cres):
+                    continue
+                if dead_ascendancy_node_ids(cst.asc_nodes, cst.skills, cst.items) - base_dead_asc:
                     continue
                 allow_b, ok_b, tot_b = _sp_bud_allows(cst)
                 if not allow_b:
@@ -17573,25 +17605,33 @@ def _repair_stage_attributes(
             )
             cur_hard_def = _hard_attr_deficit(state, res)
             has_attr_viol = any("attributes (" in v for v in res.violations)
-            for i, eq in enumerate(state.skills):
-                if eq.role in ("boss", "clear"):
-                    continue
-                if has_ci_es and eq.name == "Ghost Dance":
-                    continue
-                tr = copy.copy(state)
-                tr.skills = (*state.skills[:i], *state.skills[i + 1 :])
-                rr = sim.evaluate_build_state(tr)
-                fixes_hard = (
-                    rr.legal
-                    or len(rr.violations) < len(res.violations)
-                    or (
-                        has_attr_viol
-                        and len(rr.violations) <= len(res.violations)
-                        and _hard_attr_deficit(tr, rr) < cur_hard_def
+            cur_dead_asc = dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
+            for require_no_new_dead in (True, False):
+                for i, eq in enumerate(state.skills):
+                    if eq.role in ("boss", "clear"):
+                        continue
+                    if has_ci_es and eq.name == "Ghost Dance":
+                        continue
+                    tr = copy.copy(state)
+                    tr.skills = (*state.skills[:i], *state.skills[i + 1 :])
+                    if require_no_new_dead and (
+                        dead_ascendancy_node_ids(tr.asc_nodes, tr.skills, tr.items) - cur_dead_asc
+                    ):
+                        continue
+                    rr = sim.evaluate_build_state(tr)
+                    fixes_hard = (
+                        rr.legal
+                        or len(rr.violations) < len(res.violations)
+                        or (
+                            has_attr_viol
+                            and len(rr.violations) <= len(res.violations)
+                            and _hard_attr_deficit(tr, rr) < cur_hard_def
+                        )
                     )
-                )
-                if fixes_hard and _better(tr, rr, state, res):
-                    state, res, dropped = tr, rr, True
+                    if fixes_hard and _better(tr, rr, state, res):
+                        state, res, dropped = tr, rr, True
+                        break
+                if dropped:
                     break
         if not dropped:
             break
@@ -20111,6 +20151,10 @@ def optimize_stage(
             asc_ok
             and pts_ok
             and cf_respec_ok
+            and not (
+                dead_ascendancy_node_ids(cf_st.asc_nodes, cf_st.skills, cf_st.items)
+                - dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
+            )
             and _is_strictly_better(cf_res, final_res, tol=1e-5, min_fun=min_fun_stage)
         ):
             state, final_res, carry_won = cf_st, cf_res, True
@@ -20963,7 +21007,13 @@ def optimize_stage(
         if _cand_ps_tuple and _cand_ps_tuple != state.skills:
             _cand_ps = copy.copy(state)
             _cand_ps.skills = _cand_ps_tuple
-            if _whole_build_cost_within_budget(_cand_ps, stage)[0]:
+            if (
+                not (
+                    dead_ascendancy_node_ids(_cand_ps.asc_nodes, _cand_ps.skills, _cand_ps.items)
+                    - dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
+                )
+                and _whole_build_cost_within_budget(_cand_ps, stage)[0]
+            ):
                 try:
                     _cand_ps_res = sim.evaluate_build_state(_cand_ps)
                 except (KeyError, ValueError, RuntimeError, TypeError):
