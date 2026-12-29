@@ -842,10 +842,16 @@ def _normalize_jewel_stats(raw_j: Mapping[str, float], totals: dict[str, float])
             for rk in ("max_fire_res", "max_cold_res", "max_light_res"):
                 totals[rk] = totals.get(rk, 0.0) + jv
             continue
+        if jk == "all_attributes":
+            for ak in ("str", "dex", "int"):
+                totals[ak] = totals.get(ak, 0.0) + jv
+            continue
         if jk == "attack_speed_presence":
             totals["attack_speed_presence"] = totals.get("attack_speed_presence", 0.0) + jv
             continue
-        if jk.startswith("glob_"):
+        if jk.startswith(("glob_", "timeless_keystone:", "conquered_keystone_nid:")):
+            if jk.startswith(("timeless_keystone:", "conquered_keystone_nid:")):
+                totals[jk] = totals.get(jk, 0.0) + jv
             continue
         canon = GEAR_STAT_KEY_MAP.get(jk, jk)
         if canon is not None:
@@ -918,12 +924,22 @@ def _aggregate_ws_tree_stats(
     all_jewels = list(state.jewels.values())
     adorned_mult = je.evaluate_the_adorned_multiplier(all_jewels)
     adorned_rare_mult = je.evaluate_the_adorned_rare_multiplier(all_jewels)
-    gs_raw = je.evaluate_grand_spectrum(all_jewels)
+    gs_list = [j for j in all_jewels if isinstance(j, je.GrandSpectrumJewel)]
+    gs_raw = je.evaluate_grand_spectrum(gs_list[: je.GRAND_SPECTRUM_LIMIT]) if gs_list else {}
     if gs_raw:
         _normalize_jewel_stats(gs_raw, totals)
 
     for jw in all_jewels:
-        if isinstance(jw, (je.GrandSpectrumJewel, je.TheAdornedJewel)):
+        if isinstance(jw, je.GrandSpectrumJewel):
+            ci_gs = getattr(jw, "corrupt_implicit", None)
+            if isinstance(ci_gs, je.CorruptImplicit):
+                _normalize_jewel_stats({str(ci_gs.key): float(ci_gs.value)}, totals)
+            continue
+        if isinstance(jw, je.TheAdornedJewel):
+            if jw.is_cultivated:
+                pen_stats = je.evaluate_the_adorned_cultivated_penalty(jw)
+                if pen_stats:
+                    _normalize_jewel_stats(pen_stats, totals)
             continue
         is_std_rare = isinstance(jw, je.StandardRareJewel)
         if is_std_rare and je.is_corrupted_magic_jewel(jw):
@@ -933,14 +949,14 @@ def _aggregate_ws_tree_stats(
         else:
             j_mult = 1.0
         ci_mod = getattr(jw, "corrupt_implicit", None)
-        if ci_mod is not None:
+        if isinstance(ci_mod, je.CorruptImplicit):
             _normalize_jewel_stats({str(ci_mod.key): float(ci_mod.value) * j_mult}, totals)
         if isinstance(jw, je.PrismOfBeliefJewel):
             pk = f"prism_lv:{jw.skill_name}"
             totals[pk] = totals.get(pk, 0.0) + float(jw.level_bonus)
             continue
-        if isinstance(jw, je.FromNothingJewel):
-            # Disconnected nodes in Small radius around the keystone are passed via `state.disconnected_nodes`.
+        if isinstance(jw, (je.FromNothingJewel, je.VoicesJewel, je.SplitPersonalityJewel)):
+            # Structural tree-reachability / socket-expansion jewels (handled in tree validation).
             continue
         if isinstance(jw, je.ControlledMetamorphosisJewel):
             _normalize_jewel_stats(jw.resistance_deltas(), totals)
@@ -957,7 +973,35 @@ def _aggregate_ws_tree_stats(
             pt = str(jw.penalty_type)
             fc_penalties[pt] = fc_penalties.get(pt, 1.0) * jw.penalty_multiplier()
             continue
-        if is_std_rare:
+        if isinstance(jw, je.HeroicTragedyJewel):
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
+            ht_eval = je.evaluate_heroic_tragedy(
+                jw, seen, geom, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
+            )
+            if ht_eval.converted_keystone is not None:
+                totals[f"timeless_keystone:{ht_eval.converted_keystone}"] = 1.0
+                for cks in ht_eval.conquered_keystone_nodes:
+                    totals[f"conquered_keystone_nid:{cks}"] = 1.0
+                    for k, v in _entry(cks)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+            continue
+        if isinstance(jw, je.UndyingHateJewel):
+            unlocked_for_jewels = seen | {str(n) for n in state.asc_nodes}
+            uh_eval = je.evaluate_undying_hate(
+                jw, seen, geom, ascendancy_id=state.ascendancy_id, unlocked_nodes=unlocked_for_jewels
+            )
+            if uh_eval.converted_keystone is not None:
+                totals[f"timeless_keystone:{uh_eval.converted_keystone}"] = 1.0
+                for cks in uh_eval.conquered_keystone_nodes:
+                    totals[f"conquered_keystone_nid:{cks}"] = 1.0
+                    for k, v in _entry(cks)[1]:
+                        totals[k] = totals.get(k, 0.0) - v
+            raw_j = uh_eval.stat_totals
+        elif isinstance(jw, je.PaleSovereignsDemandJewel):
+            # 1.0.1 Hotfix 1 + 3: counts all equipped items across ALL weapon sets including weapons.
+            psd_eval = je.evaluate_pale_sovereigns_demand(jw, state.items)
+            raw_j = psd_eval.stat_totals
+        elif is_std_rare:
             tmp: dict[str, float] = {}
             for m in jw.mods:
                 ck = je.canonical_rare_jewel_stat_key(m.stat_key)
@@ -1480,7 +1524,10 @@ def resolve_character_stats(
             ts[k_ex] = ts.get(k_ex, 0.0) + float(v_ex)
     if _accessed_tree_keys is not None:
         ts = _TrackedTreeStats(ts, _accessed_tree_keys)
-    active = frozenset((*active_list, *extra_ks))
+    conquered_ks_nids = frozenset(
+        k.split(":", 1)[1] for k, v in ts.items() if k.startswith("conquered_keystone_nid:") and float(v) > 0.0
+    )
+    active = frozenset((*active_list, *extra_ks)) - conquered_ks_nids
 
     lmtg, pmfh = NODE_LEAD_ME_THROUGH_GRACE in active, NODE_PROTECT_ME_FROM_HARM in active
     has_mm, cg, ld_n = NODE_MANIFOLD_MASTER in active, NODE_CHAYULAS_GIFT in active, NODE_LUCID_DREAMING in active
@@ -1627,7 +1674,15 @@ def resolve_character_stats(
     tot_dex = math.floor((base_dex + t_dex + _s("dex") + all_a) * (1.0 + pct_a + _s("pct_dex") / 100.0))
     tot_int = math.floor((base_int + t_int + _s("int") + all_a) * (1.0 + pct_a + _s("pct_int") / 100.0))
 
-    bstats = mech.base_stats(state.stage.char_lv, tot_str, tot_dex, tot_int)
+    has_bst = ts.get("timeless_keystone:Black Scythe Training", 0.0) > 0.0
+    has_ct = ts.get("timeless_keystone:Circular Teachings", 0.0) > 0.0
+    has_kt = ts.get("timeless_keystone:Knightly Tenets", 0.0) > 0.0
+    bstats = mech.base_stats(
+        state.stage.char_lv,
+        0 if has_bst else tot_str,
+        0 if has_ct else tot_dex,
+        0 if has_kt else tot_int,
+    )
     ps_bon = _collect_persistent_spirit_support_bonuses(state.skills, weapon_set)
 
     fc_life_m = fc_pen.get("less_life", 1.0)
@@ -1639,7 +1694,7 @@ def resolve_character_stats(
     item_names = {it.name for it in active_items}
     uniq_meta = _apply_unique_mechanics(active_items, item_names, gs, ts, tot_str, tot_dex, tot_int)
 
-    flat_life = bstats.life - (float(tot_str) if gb else 0.0) + c_life + _s("life_flat")
+    flat_life = bstats.life - (float(tot_str) if (gb and not has_bst) else 0.0) + c_life + _s("life_flat")
     life_conv = 0.0
     life_to_es_pct = max(0.0, _s("life_to_es_conv_pct"))
     if not ci and life_to_es_pct > 0.0:
@@ -1665,9 +1720,10 @@ def resolve_character_stats(
     life_extra_es = (max_life * max(0.0, _s("life_as_extra_es_pct")) / 100.0) if not ci else 0.0
     mana_extra_es = max_mana * max(0.0, _s("mana_as_extra_es_pct")) / 100.0
     skin_es = max(0.0, raw_cold_res) * uncap_cold_to_es if uncap_cold_to_es > 0.0 else 0.0
+    bst_es_pct = float(tot_str // 2) if has_bst else 0.0
     max_es = (
         (loadout.gear_local_es + _s("es_flat") + life_conv + sw_es + skin_es)
-        * max(0.0, 1.0 + inc_def + _s("es_pct") / 100.0)
+        * max(0.0, 1.0 + inc_def + (_s("es_pct") + bst_es_pct) / 100.0)
         * fc_def_m
         + helm_es * (ts.get("helm_es_pct", 0.0) / 100.0) * fc_def_m
         + life_extra_es
@@ -1696,10 +1752,12 @@ def resolve_character_stats(
         if surrounded_boss_active
         else 0.0
     )
-    armour_inc = inc_def + (_s("armour_pct") + ts.get("armour_not_been_hit_rec", 0.0) + ar_surr) / 100.0
+    ct_ar_pct = float(tot_dex // 2) if has_ct else 0.0
+    armour_inc = inc_def + (_s("armour_pct") + ct_ar_pct + ts.get("armour_not_been_hit_rec", 0.0) + ar_surr) / 100.0
     armour = (loadout.gear_local_armour + _s("armour_flat") + skin_ar) * max(0.0, 1.0 + armour_inc) * fc_def_m
     ev_cond = ts.get("ev_not_been_hit_rec", 0.0) + ts.get("ev_hit_recently", 0.0) + ev_surr
-    ev_inc = (_s("evasion_pct") + ev_cond + ts.get("evasion_pct_per_10_int", 0.0) * (tot_int // 10)) / 100.0
+    kt_ev_pct = float(tot_int // 2) if has_kt else 0.0
+    ev_inc = (_s("evasion_pct") + kt_ev_pct + ev_cond + ts.get("evasion_pct_per_10_int", 0.0) * (tot_int // 10)) / 100.0
     sm_ev = helm_es if (ts.get("subterfuge_mask", 0.0) > 0.0 and helm_es > 0.0) else 0.0
     ev_base = (bstats.evasion + loadout.gear_local_evasion + _s("evasion_flat") + sm_ev + skin_ev) * max(
         0.0, 1.0 + inc_def + ev_inc
@@ -7117,9 +7175,16 @@ def _cached_skill_bar_legality(
 
 
 @functools.lru_cache(maxsize=4096)
-def _cached_disconnected_count(class_name: str, ascendancy_id: str, tree_root: str, ws_fs: frozenset[str]) -> int:
+def _cached_disconnected_count(
+    class_name: str,
+    ascendancy_id: str,
+    tree_root: str,
+    ws_fs: frozenset[str],
+    extra_roots: tuple[str, ...] = (),
+) -> int:
     graph = _cached_tree_graph(class_name, ascendancy_id, tree_root)
-    vis, q = {tree_root}, deque([tree_root])
+    starts = {tree_root, *(r for r in extra_roots if r in graph.adj)}
+    vis, q = set(starts), deque(sorted(starts))
     while q:
         for nb in graph.adj.get(q.popleft(), ()):
             if nb in ws_fs and nb not in vis:
@@ -7133,6 +7198,10 @@ def _jewel_disc_cache_sig(jw: je.Jewel) -> tuple[Any, ...]:
         return ("FromNothing", str(jw.socket_nid), str(jw.keystone_name))
     if isinstance(jw, je.ControlledMetamorphosisJewel):
         return ("ControlledMetamorphosis", str(jw.socket_nid), str(jw.ring_name))
+    if isinstance(jw, je.VoicesJewel):
+        return ("Voices", str(jw.socket_nid), int(jw.sinister_sockets), tuple(jw.allocated_sinister_sockets))
+    if isinstance(jw, je.SplitPersonalityJewel):
+        return ("SplitPersonality", str(jw.socket_nid), str(jw.starting_class))
     return (type(jw).__name__, str(getattr(jw, "socket_nid", "")))
 
 
@@ -7153,6 +7222,16 @@ def _cached_disconnected_jewel_errors(
             jewels_min.append(
                 je.ControlledMetamorphosisJewel(ring_name=sig[2], socket_nid=sig[1], all_ele_res_penalty=0.0)
             )
+        elif kind == "Voices":
+            jewels_min.append(
+                je.VoicesJewel(
+                    sinister_sockets=int(sig[2]),
+                    socket_nid=sig[1],
+                    allocated_sinister_sockets=tuple(sig[3]),
+                )
+            )
+        elif kind == "SplitPersonality":
+            jewels_min.append(je.SplitPersonalityJewel(starting_class=sig[2], socket_nid=sig[1]))
     report = je.get_default_geometry().validate_disconnected_allocations(
         base_nodes_fs,
         disc_nodes_fs,
@@ -7194,12 +7273,21 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
         for xs in (state.shared_nodes, state.ws1_nodes, state.ws2_nodes, state.ws3_nodes, state.disconnected_nodes)
     )
     has_unlock_jewel = any(
-        isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel, je.MegalomaniacJewel))
+        isinstance(
+            jw,
+            (
+                je.FromNothingJewel,
+                je.ControlledMetamorphosisJewel,
+                je.MegalomaniacJewel,
+                je.VoicesJewel,
+                je.SplitPersonalityJewel,
+            ),
+        )
         for jw in state.jewels.values()
     )
     if disc and not has_unlock_jewel:
         violations.append(
-            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac jewel"
+            f"disconnected_nodes ({len(state.disconnected_nodes)}) require an unlocking radius/Megalomaniac/Voices/Split Personality jewel"
         )
 
     base_union = sh | w1 | w2 | w3
@@ -7211,7 +7299,15 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
             sorted(
                 _jewel_disc_cache_sig(jw)
                 for jw in state.jewels.values()
-                if isinstance(jw, (je.FromNothingJewel, je.ControlledMetamorphosisJewel))
+                if isinstance(
+                    jw,
+                    (
+                        je.FromNothingJewel,
+                        je.ControlledMetamorphosisJewel,
+                        je.VoicesJewel,
+                        je.SplitPersonalityJewel,
+                    ),
+                )
             )
         )
         unlocked_fs = frozenset(base_union | {str(n) for n in state.asc_nodes})
@@ -7224,17 +7320,28 @@ def _validate_tree_ascendancy_and_disconnected(state: BuildState, violations: li
                 unlocked_fs,
             )
         )
+    free_disc: set[str] = set()
+    sp_extra_roots: list[str] = []
+    for jw in state.jewels.values():
+        if isinstance(jw, je.VoicesJewel) and jw.socket_nid in base_union:
+            free_disc.update(jw.effective_sinister_sockets())
+        elif isinstance(jw, je.SplitPersonalityJewel) and jw.socket_nid in base_union:
+            sr = je.SPLIT_PERSONALITY_CLASS_ROOTS.get(jw.starting_class)
+            if sr:
+                sp_extra_roots.append(sr)
+                free_disc.add(sr)
+    sp_extra_roots_t = tuple(sorted(set(sp_extra_roots)))
     eff_budget = effective_passive_budget(state.stage, state.asc_nodes, graph)
-    if (tot := len(sh) + len(disc - sh - w1 - w2 - w3) + max(len(w1), len(w2), len(w3))) > eff_budget:
+    if (tot := len(sh) + len((disc - base_union) - free_disc) + max(len(w1), len(w2), len(w3))) > eff_budget:
         violations.append(f"Passive points {tot} > {state.stage.name} budget {eff_budget}")
     if not (sh or w1 or w2 or w3):
         return
     cls_n, asc_id, root_s = state.spec.class_name, state.ascendancy_id, str(state.spec.tree_root)
     for lbl, ws_set in [("WS1", sh | w1), ("WS2", sh | w2)] + ([("WS3", sh | w3)] if w3 else []):
         if ws_set:
-            disc = _cached_disconnected_count(cls_n, asc_id, root_s, frozenset(ws_set))
-            if disc:
-                violations.append(f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {disc} nodes")
+            disc_cnt = _cached_disconnected_count(cls_n, asc_id, root_s, frozenset(ws_set), sp_extra_roots_t)
+            if disc_cnt:
+                violations.append(f"{lbl} passive tree disconnected from root {state.spec.tree_root}: {disc_cnt} nodes")
 
 
 def _estimate_pob2_total_ehp(

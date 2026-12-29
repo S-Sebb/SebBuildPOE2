@@ -66,9 +66,8 @@ def test_modeled_bespoke_uniques_exact_33_and_fail_closed() -> None:
     ):
         assert removed not in ue.MODELED_BESPOKE_UNIQUES
 
-    # Wave 18/21: unmodeled-downside uniques remain fail-closed; Makoto & Svalinn are now modeled in Wave 21.
+    # Wave 18/21/PR3: unmodeled-downside uniques remain fail-closed; Makoto, Svalinn & all 14 unique jewels are modeled.
     for still_blocked in (
-        "Grand Spectrum",
         "Aurseize",
         "Ab Aeterno",
         "Olroth's Resolve",

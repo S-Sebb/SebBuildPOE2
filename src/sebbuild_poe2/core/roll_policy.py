@@ -856,16 +856,51 @@ def validate_jewel_roll_realism(jewel: je.Jewel, tier: str) -> list[str]:
             return [f"Grand Spectrum: unknown variant {jewel.variant!r}"]
         return []
     if isinstance(jewel, je.TheAdornedJewel):
+        if jewel.is_cultivated:
+            r_lo, r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
+            errs = je.validate_jewel_mechanics(jewel)
+            if t != "chase":
+                errs.append(f"The Adorned (Cultivated) is Chase-tier only (100+ Div); not allowed in {t!r}")
+            errs.extend(
+                validate_unique_rolls(
+                    "The Adorned (Cultivated)",
+                    [UniqueRoll("rare_effect_pct", jewel.rare_effect_pct, r_lo, r_hi)],
+                    t,
+                )
+            )
+            return errs
         lo, hi = je.THE_ADORNED_EFFECT_RANGE
-        r_lo, r_hi = je.THE_ADORNED_RARE_EFFECT_RANGE
         return validate_unique_rolls(
             "The Adorned",
-            [
-                UniqueRoll("effect_pct", jewel.effect_pct, lo, hi),
-                UniqueRoll("rare_effect_pct", jewel.rare_effect_pct, r_lo, r_hi),
-            ],
+            [UniqueRoll("effect_pct", jewel.effect_pct, lo, hi)],
             t,
         )
+    if isinstance(jewel, je.HeroicTragedyJewel):
+        return je.validate_jewel_mechanics(jewel)
+    if isinstance(jewel, je.UndyingHateJewel):
+        errs = je.validate_jewel_mechanics(jewel)
+        rolls: list[UniqueRoll] = []
+        for r in jewel.desecrated_mods:
+            spec = je.UNDYING_HATE_DESECRATED_MODS.get(r.mod_key)
+            if spec is not None and spec.min_val <= float(r.value) <= spec.max_val:
+                rolls.append(UniqueRoll(r.mod_key, float(r.value), spec.min_val, spec.max_val))
+        if rolls:
+            errs.extend(validate_unique_rolls("Undying Hate", rolls, t))
+        return errs
+    if isinstance(jewel, je.VoicesJewel):
+        errs = je.validate_jewel_mechanics(jewel)
+        if t != "chase":
+            errs.append(f"Voices (215+ Div) is Chase-tier only; not allowed in {t!r}")
+        return errs
+    if isinstance(jewel, je.SplitPersonalityJewel):
+        return je.validate_jewel_mechanics(jewel)
+    if isinstance(jewel, je.PaleSovereignsDemandJewel):
+        errs = je.validate_jewel_mechanics(jewel)
+        if jewel.greater_affinity is not None and t in ("early", "mid"):
+            errs.append(f"Pale Sovereign's Demand with Greater Affinity (30+ Div) requires late/chase; got {t!r}")
+        elif t == "early":
+            errs.append(f"Pale Sovereign's Demand (9+ Div) requires mid/late/chase; got {t!r}")
+        return errs
     if isinstance(jewel, je.StandardRareJewel):
         errors = list(je.validate_standard_rare_jewel_publishability(jewel, tier=t))
         if t == "early" and len(jewel.mods) > EARLY_JEWEL_MAX_MODS:

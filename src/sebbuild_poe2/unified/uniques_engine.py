@@ -116,16 +116,23 @@ MODELED_BESPOKE_UNIQUES: frozenset[str] = frozenset(
     }
 )
 
-#: Unique jewels already modeled in ``core/jewel_engine.py``.
+#: All 14 PoE2 1.0.1 unique jewels modeled in ``core/jewel_engine.py``.
 _JEWEL_ENGINE_UNIQUES: frozenset[str] = frozenset(
     {
         "Against the Darkness",
         "Controlled Metamorphosis",
         "Flesh Crucible",
         "From Nothing",
+        "Grand Spectrum",
         "Heart of the Well",
+        "Heroic Tragedy",
         "Megalomaniac",
+        "Pale Sovereign's Demand",
         "Prism of Belief",
+        "Split Personality",
+        "The Adorned",
+        "Undying Hate",
+        "Voices",
     }
 )
 

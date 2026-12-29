@@ -29944,11 +29944,19 @@
       "market_price_div": 0.3019,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "fail_closed_unmodeled",
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Timeless Jewel seed transformation (100-8000 Vorana/Kalguur) conquering passives in radius is not modeled in core/jewel_engine.py or unified/sim.py."
-      ],
+      "classification": "bespoke_mechanic",
+      "bespoke_spec": {
+        "effect_keys": [
+          "timeless_keystone:Black Scythe Training",
+          "timeless_keystone:Circular Teachings",
+          "timeless_keystone:Knightly Tenets"
+        ],
+        "math": "Limited To: 1 Historic (mutually exclusive with Undying Hate). Very Large radius (1500 * 0.84 = 1260.0). Seed 100-8000, 3 Kalguur leaders (Vorana/Medved/Olroth) deterministically convert allocated keystones in radius and record conquered passives in core/jewel_engine.py + unified/sim.py.",
+        "downsides": [
+          "Conquered Kalguur keystone removes inherent attribute bonus from Strength/Dexterity/Intelligence; Limited To: 1 Historic."
+        ]
+      },
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "base",
@@ -30340,11 +30348,21 @@
       "market_price_div": 1.13,
       "price_sensitivity": "low",
       "min_tier": "mid",
-      "classification": "fail_closed_unmodeled",
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Timeless Jewel seed transformation (79-30977 Amanamu/Abyssal) conquering passives in radius is not modeled in core/jewel_engine.py or unified/sim.py."
-      ],
+      "classification": "bespoke_mechanic",
+      "bespoke_spec": {
+        "effect_keys": [
+          "timeless_keystone:Sacrifice of Flesh",
+          "timeless_keystone:Sacrifice of Loyalty",
+          "timeless_keystone:Sacrifice of Mind",
+          "timeless_keystone:Sacrifice of Blood",
+          "timeless_keystone:Sacrifice of Sight"
+        ],
+        "math": "Limited To: 1 Historic (mutually exclusive with Heroic Tragedy). Very Large radius (1500 * 0.84 = 1260.0). Seed 79-30977, 5 Abyssal leaders + up to 4 of 18 desecrated modifiers scaled by conquered allocated Attribute/Small passives in core/jewel_engine.py + unified/sim.py.",
+        "downsides": [
+          "Desecration makes this item unstable; Limited To: 1 Historic."
+        ]
+      },
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "base",
@@ -30579,12 +30597,17 @@
       "market_price_div": 215.4,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "chase",
-      "classification": "fail_closed_unmodeled",
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "3 variants verified in pages/Voices.html (2, 3, or 4 Sinister Jewel sockets); all_uniques_1.0.json only listed '2 Sinister Jewel sockets'.",
-        "Sinister Jewel socket expansion graph is not modeled in core/jewel_engine.py or unified/sim.py."
-      ],
+      "classification": "bespoke_mechanic",
+      "bespoke_spec": {
+        "effect_keys": [
+          "sinister_jewel_sockets"
+        ],
+        "math": "Limited To: 1, drops Corrupted. Allocates 2, 3, or 4 of the 5 Sinister Jewel sockets (3367, 23960, 26178, 39087, 62152) in tree-1.0.0.json at 0 passive point cost in core/jewel_engine.py + unified/sim.py.",
+        "downsides": [
+          "Drops Corrupted; consumes 1 regular non-Sinister jewel socket."
+        ]
+      },
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "base_215div",
@@ -30642,11 +30665,17 @@
       "market_price_div": null,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "fail_closed_unmodeled",
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "Cross-class starting-point reachability (e.g. Sorceress starting point on non-Sorceress) is not modeled in core/tree_graph.py, core/jewel_engine.py, or unified/sim.py."
-      ],
+      "classification": "bespoke_mechanic",
+      "bespoke_spec": {
+        "effect_keys": [
+          "split_personality_extra_root"
+        ],
+        "math": "Limited To: 1, drops Corrupted. Grants cross-class passive tree starting-point reachability from one of the 6 starting class hubs (Warrior 47175, Ranger 50459, Sorceress 54447, Mercenary 50986, Templar 61525, Shadow 44683) in core/tree_graph.py, core/jewel_engine.py, and unified/sim.py.",
+        "downsides": [
+          "Drops Corrupted; consumes 1 regular jewel socket."
+        ]
+      },
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "base",
@@ -30697,12 +30726,17 @@
       "market_price_div": 9.0,
       "price_sensitivity": "high_combo_and_socket_dependent",
       "min_tier": "late",
-      "classification": "fail_closed_unmodeled",
-      "bespoke_spec": null,
-      "fail_closed_reasons": [
-        "New PoE2 1.0.0 unique jewel with random Lesser + Moderate + (0-1) Greater Affinity rolls across weapon/mod affinity pools; not modeled in core/jewel_engine.py or unified/sim.py.",
-        "1.0.0C fixed Rage on Hit & sign bugs on Slow potency / Bleed duration; 1.0.1 fixed Undamageable minions via Last Gasp and weapon mod affinity counting."
-      ],
+      "classification": "bespoke_mechanic",
+      "bespoke_spec": {
+        "effect_keys": [
+          "pale_sovereign_affinities"
+        ],
+        "math": "Limited To: 1. Grants 1 Lesser, 1 Moderate, and 0-1 Greater Affinity from the 97 GGPK affinities_ggpk pool. Evaluates equipped item ValidatedAffix.tags across ALL weapon sets including weapons (1.0.1 Hotfix 1 & 3), max 1 count per equipped item per individual Affinity modifier, with fail-closed unparsed_bonus_lines tracking.",
+        "downsides": [
+          "Requires equipped items with matching affix tags across slots to unlock higher bonus tiers."
+        ]
+      },
+      "fail_closed_reasons": [],
       "tier_variants": [
         {
           "variant_id": "base_9div",

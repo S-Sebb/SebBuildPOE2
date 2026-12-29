@@ -204,19 +204,44 @@ def test_the_adorned_priority1_roll_policy_and_corrupted_magic_boost():
     assert rp.validate_jewel_roll_realism(je.TheAdornedJewel(50.0, sockets[0]), "campaign")
 
     # Limit 1
-    adorned = je.TheAdornedJewel(100.0, sockets[0], rare_effect_pct=20.0)
+    adorned = je.TheAdornedJewel(100.0, sockets[0])
+    adorned_cult = je.TheAdornedJewel(
+        100.0,
+        sockets[0],
+        rare_effect_pct=20.0,
+        is_cultivated=True,
+        cultivated_penalty_key="reduced_armour",
+        cultivated_penalty_value=10.0,
+    )
     val_dup = je.validate_jewel_loadout([adorned, je.TheAdornedJewel(50.0, sockets[1])], "chase", sockets, geom)
     assert not val_dup.valid
     assert any("exceeds Limit: 1" in e for e in val_dup.errors)
 
-    # rare_effect_pct range [3, 29], integer enforcement, and roll-policy cap
-    assert je.validate_jewel_mechanics(je.TheAdornedJewel(70.0, sockets[0], rare_effect_pct=2.0))
-    assert je.validate_jewel_mechanics(je.TheAdornedJewel(70.0, sockets[0], rare_effect_pct=30.0))
-    assert je.validate_jewel_mechanics(je.TheAdornedJewel(70.5, sockets[0], rare_effect_pct=20.0))
-    assert je.validate_jewel_mechanics(je.TheAdornedJewel(70.0, sockets[0], rare_effect_pct=16.5))
-    assert rp.validate_jewel_roll_realism(je.TheAdornedJewel(100.0, sockets[0], rare_effect_pct=24.0), "chase")
+    # Cultivated rare_effect_pct range [3, 29], integer enforcement, penalty bounds [-30, 30], and roll-policy cap
+    assert je.validate_jewel_mechanics(
+        je.TheAdornedJewel(
+            70.0, sockets[0], rare_effect_pct=2.0, is_cultivated=True, cultivated_penalty_key="reduced_armour"
+        )
+    )
+    assert je.validate_jewel_mechanics(
+        je.TheAdornedJewel(
+            70.0, sockets[0], rare_effect_pct=30.0, is_cultivated=True, cultivated_penalty_key="reduced_armour"
+        )
+    )
+    assert je.validate_jewel_mechanics(je.TheAdornedJewel(70.5, sockets[0]))
+    assert je.validate_jewel_mechanics(
+        je.TheAdornedJewel(
+            70.0, sockets[0], rare_effect_pct=16.5, is_cultivated=True, cultivated_penalty_key="reduced_armour"
+        )
+    )
+    assert rp.validate_jewel_roll_realism(
+        je.TheAdornedJewel(
+            100.0, sockets[0], rare_effect_pct=24.0, is_cultivated=True, cultivated_penalty_key="reduced_armour"
+        ),
+        "chase",
+    )
 
-    # Boosts Corrupted Magic (is_corrupted=True, <=1P, <=1S) by effect_pct and Corrupted Rare by rare_effect_pct
+    # Magic vs Cultivated Rare exclusivity: base Adorned boosts ONLY Corrupted Magic; cultivated boosts ONLY Corrupted Rare
     cm = je.StandardRareJewel(
         base_type="Sapphire",
         socket_nid=sockets[1],
@@ -249,19 +274,27 @@ def test_the_adorned_priority1_roll_policy_and_corrupted_magic_boost():
     assert je.is_corrupted_rare_jewel(cm) is False
     assert je.is_corrupted_rare_jewel(um) is False
 
-    stats = je.aggregate_jewel_loadout_stats([adorned, cm, um, cr3])
-    assert stats["inc_es"] == pytest.approx(30.0)  # 15 * 2.0 (Corrupted Magic)
-    assert stats["inc_crit_dmg"] == pytest.approx(30.0)  # 15 * 2.0 (Corrupted Magic)
-    assert stats["inc_ele"] == pytest.approx(22.0)  # 10 (uncorrupted) + 10 * 1.2 (corrupted 3-mod rare)
-    assert stats["inc_cold"] == pytest.approx(12.0)  # 10 * 1.2
-    assert stats["mana_regen_pct"] == pytest.approx(12.0)  # 10 * 1.2
+    stats_magic = je.aggregate_jewel_loadout_stats([adorned, cm, um, cr3])
+    assert stats_magic["inc_es"] == pytest.approx(30.0)  # 15 * 2.0 (Corrupted Magic)
+    assert stats_magic["inc_crit_dmg"] == pytest.approx(30.0)  # 15 * 2.0 (Corrupted Magic)
+    assert stats_magic["inc_ele"] == pytest.approx(20.0)  # 10 (uncorrupted) + 10 * 1.0 (rare NOT boosted by base)
+    assert stats_magic["inc_cold"] == pytest.approx(10.0)
 
-    # Serde round-trips TheAdornedJewel and StandardRareJewel.is_corrupted
+    stats_cult = je.aggregate_jewel_loadout_stats([adorned_cult, cm, um, cr3])
+    assert stats_cult["inc_es"] == pytest.approx(15.0)  # Magic NOT boosted by cultivated
+    assert stats_cult["inc_ele"] == pytest.approx(22.0)  # 10 (uncorrupted) + 10 * 1.2 (Corrupted Rare)
+    assert stats_cult["inc_cold"] == pytest.approx(12.0)  # 10 * 1.2
+    assert stats_cult["mana_regen_pct"] == pytest.approx(12.0)  # 10 * 1.2
+    assert stats_cult["inc_armour"] == pytest.approx(-10.0)  # cultivated penalty
+
+    # Serde round-trips base & cultivated TheAdornedJewel and StandardRareJewel.is_corrupted
     assert je.deserialize_jewel_dict(je.serialize_jewel_dict(adorned)) == adorned
+    assert je.deserialize_jewel_dict(je.serialize_jewel_dict(adorned_cult)) == adorned_cult
     assert je.deserialize_jewel_dict(je.serialize_jewel_dict(cm)) == cm
     assert je.estimate_jewel_price_div(je.TheAdornedJewel(100.0, sockets[0])) > je.estimate_jewel_price_div(
         je.TheAdornedJewel(20.0, sockets[0])
     )
+    assert je.estimate_jewel_price_div(adorned_cult) >= 80.0
 
 
 # ---------------------------------------------------------------------------

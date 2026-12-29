@@ -110,6 +110,7 @@ class ValidatedAffix:
     affix_tier: int = 1
     is_desecrated: bool = False
     is_essence: bool = False
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1072,6 +1073,9 @@ def make_affix(
         fmt_val = str(int(val_num)) if float(val_num).is_integer() else f"{val_num:.1f}"
         rendered = rendered[: m.start()] + fmt_val + rendered[m.end() :]
 
+    raw_tags = entry.get("fossil_no") or ()
+    tags = tuple(str(t).strip().lower() for t in raw_tags if str(t).strip())
+
     return ValidatedAffix(
         table=table,
         mod_name=mod_name,
@@ -1081,6 +1085,7 @@ def make_affix(
         values=vals,
         text=rendered,
         affix_tier=affix_tier,
+        tags=tags,
     )
 
 
@@ -1487,6 +1492,28 @@ _PM_RE_321 = re.compile(r"Enemies\s+you\s+Curse\s+take\s+(\d+(?:\.\d+)?)%?\s+inc
 _PM_RE_322 = re.compile(
     r"\+?(\d+(?:\.\d+)?)%?\s+to\s+(Fire|Cold|Lightning)\s+and\s+Chaos\s+Resistances?", re.IGNORECASE
 )
+# --- PoE2 1.0.1 Pale Sovereign's Demand / Cultivated Adorned global parsers ---
+_PM_RE_323 = re.compile(r"(\d+(?:\.\d+)?)%?\s+(increased|reduced)\s+Global\s+Physical\s+Damage", re.IGNORECASE)
+_PM_RE_324 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+Cost\s+Efficiency\s+of\s+Spells", re.IGNORECASE)
+_PM_RE_325 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+(Armour|Evasion\s+Rating|Energy\s+Shield)\s+from\s+Equipped\s+Body\s+Armour",
+    re.IGNORECASE,
+)
+_PM_RE_326 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+(Life|Mana)\s+Recovery\s+from\s+Flasks", re.IGNORECASE)
+_PM_RE_327 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+(Life|Mana)\s+Flask\s+Charges\s+gained", re.IGNORECASE)
+_PM_RE_329 = re.compile(r"Hits\s+Ignore\s+enemy\s+(Fire|Cold|Lightning)\s+Resistance", re.IGNORECASE)
+_PM_RE_330 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+of\s+(Physical|Elemental)\s+Damage\s+taken\s+Recouped\s+as\s+Energy\s+Shield", re.IGNORECASE
+)
+_PM_RE_331 = re.compile(r"(\d+(?:\.\d+)?)%?\s+increased\s+Area\s+of\s+Effect\s+for\s+Attacks", re.IGNORECASE)
+_PM_RE_332 = re.compile(r"Spell\s+Skills\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+Area\s+of\s+Effect", re.IGNORECASE)
+_PM_RE_333 = re.compile(
+    r"(\d+(?:\.\d+)?)%?\s+increased\s+Reservation\s+Efficiency\s+of\s+(Aura|Minion|Companion)\s+Skills", re.IGNORECASE
+)
+_PM_RE_334 = re.compile(r"Minions\s+have\s+\+?(\d+(?:\.\d+)?)%?\s+to\s+all\s+Elemental\s+Resistances", re.IGNORECASE)
+_PM_RE_335 = re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+maximum\s+Life", re.IGNORECASE)
+_PM_RE_336 = re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%?\s+increased\s+Movement\s+Speed", re.IGNORECASE)
+_PM_RE_337 = re.compile(r"Minions\s+have\s+\+?(\d+(?:\.\d+)?)%?\s+to\s+Chaos\s+Resistance", re.IGNORECASE)
 
 # Strictly verified zero-combat, zero-downside utility / cosmetic lines.
 _SAFE_NON_COMBAT_RE: tuple[re.Pattern[str], ...] = (
@@ -2889,6 +2916,65 @@ def _parse_mod_line_ops(
         ek = "light" if m.group(2).lower() == "lightning" else m.group(2).lower()
         ops.append((True, 0, f"{ek}_res", v))
         ops.append((True, 0, "chaos_res", v))
+        return tuple(ops)
+
+    # --- PoE2 1.0.1 Pale Sovereign's Demand / Cultivated Adorned global parsers ---
+    if m := _PM_RE_323.fullmatch(s):
+        v = float(m.group(1)) * (1.0 if m.group(2).lower() == "increased" else -1.0)
+        ops.append((True, 0, "inc_phys", v))
+        return tuple(ops)
+    if not is_weapon and (m := _PM_RE_005.fullmatch(s)):
+        ops.append((True, 0, "global_base_crit_flat", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_324.fullmatch(s):
+        ops.append((True, 0, "spell_cost_efficiency", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_325.fullmatch(s):
+        stat_l = m.group(2).lower()
+        key = (
+            "armour_body_armour"
+            if stat_l == "armour"
+            else ("evasion_body_armour" if "evasion" in stat_l else "es_body_armour")
+        )
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_326.fullmatch(s):
+        key = "flask_life_rec_inc" if m.group(2).lower() == "life" else "flask_mana_rec_inc"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_327.fullmatch(s):
+        key = "life_flask_charges_gained" if m.group(2).lower() == "life" else "mana_flask_charges_gained"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_329.fullmatch(s):
+        ek = "light" if m.group(1).lower() == "lightning" else m.group(1).lower()
+        ops.append((True, 1, f"ignore_enemy_{ek}_res", 1.0))
+        return tuple(ops)
+    if m := _PM_RE_330.fullmatch(s):
+        key = "phys_recoup_es_pct" if m.group(2).lower() == "physical" else "ele_recoup_es_pct"
+        ops.append((True, 0, key, float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_331.fullmatch(s):
+        ops.append((True, 0, "attack_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_332.fullmatch(s):
+        ops.append((True, 0, "spell_aoe_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_333.fullmatch(s):
+        kind = m.group(2).lower()
+        ops.append((True, 0, f"{kind}_reservation_eff_inc", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_334.fullmatch(s):
+        ops.append((True, 0, "minion_all_ele_res", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_335.fullmatch(s):
+        ops.append((True, 0, "minion_inc_life", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_336.fullmatch(s):
+        ops.append((True, 0, "minion_inc_ms", float(m.group(1))))
+        return tuple(ops)
+    if m := _PM_RE_337.fullmatch(s):
+        ops.append((True, 0, "minion_chaos_res", float(m.group(1))))
         return tuple(ops)
 
     # Exact standalone metadata lines

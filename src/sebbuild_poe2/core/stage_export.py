@@ -261,6 +261,50 @@ def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
             "socket_nid": jewel.socket_nid,
             "effect_pct": jewel.effect_pct,
             "rare_effect_pct": jewel.rare_effect_pct,
+            "is_cultivated": jewel.is_cultivated,
+            "cultivated_penalty_key": jewel.cultivated_penalty_key,
+            "cultivated_penalty_value": jewel.cultivated_penalty_value,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.HeroicTragedyJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "leader": jewel.leader,
+            "seed": jewel.seed,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.UndyingHateJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "leader": jewel.leader,
+            "seed": jewel.seed,
+            "desecrated_mods": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.desecrated_mods],
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.VoicesJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "sinister_sockets": jewel.sinister_sockets,
+            "allocated_sinister_sockets": list(jewel.allocated_sinister_sockets),
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.SplitPersonalityJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "starting_class": jewel.starting_class,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.PaleSovereignsDemandJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "lesser_affinity": jewel.lesser_affinity,
+            "moderate_affinity": jewel.moderate_affinity,
+            "greater_affinity": jewel.greater_affinity,
             "corrupt_implicit": ci,
         }
     if isinstance(jewel, je.StandardRareJewel):
@@ -381,10 +425,55 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
             corrupt_implicit=gs_ci,
         )
     if fam == "the_adorned":
+        raw_pk = data.get("cultivated_penalty_key")
         return je.TheAdornedJewel(
             effect_pct=float(data["effect_pct"]),  # type: ignore[arg-type]
             rare_effect_pct=float(data.get("rare_effect_pct", 16.0)),  # type: ignore[arg-type]
+            is_cultivated=bool(data.get("is_cultivated", False)),
+            cultivated_penalty_key=str(raw_pk) if raw_pk is not None else None,
+            cultivated_penalty_value=float(data.get("cultivated_penalty_value", 0.0)),  # type: ignore[arg-type]
             socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "heroic_tragedy":
+        return je.HeroicTragedyJewel(
+            leader=str(data["leader"]),
+            seed=int(data["seed"]),  # type: ignore[call-overload]
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "undying_hate":
+        return je.UndyingHateJewel(
+            leader=str(data["leader"]),
+            seed=int(data["seed"]),  # type: ignore[call-overload]
+            socket_nid=sid,
+            desecrated_mods=tuple(
+                je.UndyingHateDesecratedRoll(mod_key=str(r["mod_key"]), value=float(r["value"]))
+                for r in data.get("desecrated_mods", ())  # type: ignore[union-attr]
+            ),
+            corrupt_implicit=ci,
+        )
+    if fam == "voices":
+        return je.VoicesJewel(
+            sinister_sockets=int(data["sinister_sockets"]),  # type: ignore[call-overload]
+            socket_nid=sid,
+            allocated_sinister_sockets=tuple(str(x) for x in data.get("allocated_sinister_sockets", ())),  # type: ignore[union-attr]
+            corrupt_implicit=ci,
+        )
+    if fam == "split_personality":
+        return je.SplitPersonalityJewel(
+            starting_class=str(data["starting_class"]),
+            socket_nid=sid,
+            corrupt_implicit=ci,
+        )
+    if fam == "pale_sovereigns_demand":
+        raw_ga = data.get("greater_affinity")
+        return je.PaleSovereignsDemandJewel(
+            lesser_affinity=str(data["lesser_affinity"]),
+            moderate_affinity=str(data["moderate_affinity"]),
+            greater_affinity=str(raw_ga) if raw_ga is not None else None,
+            socket_nid=sid,
+            corrupt_implicit=ci,
         )
     if fam == "standard_rare":
         return je.StandardRareJewel(
@@ -646,6 +735,21 @@ def format_pob2_jewel(
         return "\n".join(lines)
 
     if isinstance(jewel, je.TheAdornedJewel):
+        if jewel.is_cultivated:
+            adorned_lines = [
+                f"{_fmt_num(jewel.rare_effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels"
+            ]
+            if jewel.cultivated_penalty_key and jewel.cultivated_penalty_key in je.THE_ADORNED_CULTIVATED_PENALTIES:
+                _sk, _sgn, pos_tmpl, neg_tmpl = je.THE_ADORNED_CULTIVATED_PENALTIES[jewel.cultivated_penalty_key]
+                pv = float(jewel.cultivated_penalty_value)
+                if pv < 0.0:
+                    adorned_lines.append(neg_tmpl.format(av=_fmt_num(abs(pv))))
+                else:
+                    adorned_lines.append(pos_tmpl.format(v=_fmt_num(pv)))
+        else:
+            adorned_lines = [
+                f"{_fmt_num(jewel.effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels"
+            ]
         lines = [
             "Rarity: UNIQUE",
             "The Adorned",
@@ -653,11 +757,95 @@ def format_pob2_jewel(
             "Item Level: 80",
             f"Implicits: {len(imps)}",
             *imps,
-            f"{_fmt_num(jewel.effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels",
-            f"{_fmt_num(jewel.rare_effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels",
+            *adorned_lines,
             "Limited to: 1",
             "Corrupted",
         ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.HeroicTragedyJewel):
+        lines = [
+            "Rarity: UNIQUE",
+            "Heroic Tragedy",
+            "Timeless Jewel",
+            "Item Level: 80",
+            "Radius: Very Large",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Remembrancing {jewel.seed} songworthy deeds by the line of {jewel.leader}",
+            "Passives in radius are Conquered by the Kalguur",
+            "Historic",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.UndyingHateJewel):
+        des_lines = [
+            _subst_rolled_description(je.UNDYING_HATE_DESECRATED_MODS[r.mod_key].description, r.value)
+            for r in jewel.desecrated_mods
+            if r.mod_key in je.UNDYING_HATE_DESECRATED_MODS
+        ]
+        lines = [
+            "Rarity: UNIQUE",
+            "Undying Hate",
+            "Timeless Jewel",
+            "Item Level: 80",
+            "Radius: Very Large",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Glorifying the defilement of {jewel.seed} souls in tribute to {jewel.leader}",
+            "Passives in radius are Conquered by the Abyssals",
+            *des_lines,
+            "Desecration makes this item unstable",
+            "Historic",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.VoicesJewel):
+        lines = [
+            "Rarity: UNIQUE",
+            "Voices",
+            "Sapphire",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Allocates {jewel.sinister_sockets} Sinister Jewel sockets",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.SplitPersonalityJewel):
+        lines = [
+            "Rarity: UNIQUE",
+            "Split Personality",
+            "Ruby",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Can Allocate Passive Skills from the {jewel.starting_class}'s starting point",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.PaleSovereignsDemandJewel):
+        aff_lines = [f"Grants {aff.title()}" for aff in jewel.active_affinities]
+        lines = [
+            "Rarity: UNIQUE",
+            "Pale Sovereign's Demand",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *aff_lines,
+            "Limited to: 1",
+        ]
+        if jewel.corrupt_implicit is not None:
+            lines.append("Corrupted")
         return "\n".join(lines)
 
     if isinstance(jewel, je.StandardRareJewel):

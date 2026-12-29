@@ -336,7 +336,15 @@ def test_new_stat_keys_and_corrupted_rune_idol_scaling() -> None:
 def test_grand_spectrum_and_the_adorned_in_sim() -> None:
     gs1 = je.GrandSpectrumJewel(variant="ruby", socket_nid="s1")
     gs2 = je.GrandSpectrumJewel(variant="sapphire", socket_nid="s2")
-    adorned = je.TheAdornedJewel(effect_pct=100.0, rare_effect_pct=20.0, socket_nid="s3")  # 2.0x magic / 1.2x rare
+    adorned_magic = je.TheAdornedJewel(effect_pct=100.0, socket_nid="s3")  # 2.0x magic only
+    adorned_cult = je.TheAdornedJewel(
+        effect_pct=100.0,
+        rare_effect_pct=20.0,
+        is_cultivated=True,
+        cultivated_penalty_key="reduced_global_phys_dmg",
+        cultivated_penalty_value=10.0,
+        socket_nid="s3",
+    )  # 1.2x rare only + -10% inc_phys
     cmagic = je.StandardRareJewel(
         base_type="Ruby",
         mods=(je.RareJewelMod("inc_attack", 10.0, "prefix"),),
@@ -354,14 +362,21 @@ def test_grand_spectrum_and_the_adorned_in_sim() -> None:
         socket_nid="s5",
         is_corrupted=True,
     )
-    st = _make_state(jewels={"s1": gs1, "s2": gs2, "s3": adorned, "s4": cmagic, "s5": rare3})
-    ws = sim.resolve_character_stats(st, 1)
+    st_m = _make_state(jewels={"s1": gs1, "s2": gs2, "s3": adorned_magic, "s4": cmagic, "s5": rare3})
+    ws_m = sim.resolve_character_stats(st_m, 1)
     # 2 Grand Spectrums: ruby = 2%*2 = 4% life_pct, sapphire = 6%*2 = 12% all_ele_res
-    assert ws.tree_stats.get("life_pct", 0.0) == pytest.approx(4.0)
-    assert ws.tree_stats.get("all_ele_res", 0.0) == pytest.approx(12.0)
-    # Adorned doubles Corrupted Magic (10*2=20 inc_attack, 5*2=10 fire_res) and scales Corrupted Rare by 1.2x (10*1.2=12)
-    assert ws.tree_stats.get("inc_attack", 0.0) == pytest.approx(32.0)
-    assert ws.tree_stats.get("fire_res", 0.0) == pytest.approx(10.0)
+    assert ws_m.tree_stats.get("life_pct", 0.0) == pytest.approx(4.0)
+    assert ws_m.tree_stats.get("all_ele_res", 0.0) == pytest.approx(12.0)
+    # Base Adorned doubles Corrupted Magic (10*2=20 inc_attack, 5*2=10 fire_res) and does NOT boost Corrupted Rare (10*1=10)
+    assert ws_m.tree_stats.get("inc_attack", 0.0) == pytest.approx(30.0)
+    assert ws_m.tree_stats.get("fire_res", 0.0) == pytest.approx(10.0)
+
+    # Cultivated Adorned boosts Corrupted Rare (10*1.2=12 inc_attack, 10*1.2=12 inc_phys) + penalty (-10 inc_phys), NOT Magic
+    st_c = _make_state(jewels={"s1": gs1, "s2": gs2, "s3": adorned_cult, "s4": cmagic, "s5": rare3})
+    ws_c = sim.resolve_character_stats(st_c, 1)
+    assert ws_c.tree_stats.get("inc_attack", 0.0) == pytest.approx(22.0)  # 10 (magic) + 12 (rare)
+    assert ws_c.tree_stats.get("fire_res", 0.0) == pytest.approx(5.0)  # 5 * 1.0 (magic unboosted)
+    assert ws_c.tree_stats.get("inc_phys", 0.0) == pytest.approx(2.0)  # 12 (rare) - 10 (cultivated penalty)
 
 
 # ---------------------------------------------------------------------------
