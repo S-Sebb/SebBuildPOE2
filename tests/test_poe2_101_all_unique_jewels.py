@@ -1183,3 +1183,104 @@ def test_r1_finding11_the_adorned_validation_and_max_es_clamp() -> None:
     ws_eb = sim.resolve_character_stats(st_0es_eb, 1)
     assert ws_eb.max_es == pytest.approx(0.0)
     assert ws_eb.max_mana == pytest.approx(ws_plain.max_mana)
+
+
+def test_r2_nit1_stage_export_voices_strict_sinister_sockets_validation() -> None:
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+
+    # Valid variants round-trip cleanly
+    for valid_ss in (2, 3, 4):
+        vj = je.VoicesJewel(sinister_sockets=valid_ss, socket_nid=s0)
+        payload = se.serialize_jewel(vj)
+        assert payload["sinister_sockets"] == valid_ss
+        assert type(payload["sinister_sockets"]) is int
+        roundtrip = se.deserialize_jewel(payload)
+        assert isinstance(roundtrip, je.VoicesJewel)
+        assert roundtrip.sinister_sockets == valid_ss
+
+    # Invalid values raise ValueError BEFORE int() conversion or dict emission
+    bad_values: tuple[object, ...] = (2.5, True, False, 1, 5, 0, -1)
+    for bad in bad_values:
+        bad_jewel = je.VoicesJewel(sinister_sockets=2, socket_nid=s0)
+        object.__setattr__(bad_jewel, "sinister_sockets", bad)
+        with pytest.raises(ValueError, match="sinister_sockets"):
+            se.serialize_jewel(bad_jewel)
+        with pytest.raises(ValueError, match="sinister_sockets"):
+            se.deserialize_jewel({"family": "voices", "socket_nid": s0, "sinister_sockets": bad})
+
+
+def test_r2_nit2_sim_warns_on_unconsumed_pale_sovereign_stat_keys() -> None:
+    geom = je.get_default_geometry()
+    s0 = _connected_non_sinister_sockets(geom, count=1)[0]
+    ring_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Rings")
+
+    def _gear(tag: str, count: int) -> dict[str, im.LiteralItem]:
+        return {
+            f"Slot{i}": im.LiteralItem(
+                slot=f"Ring{i}",
+                name=f"Item{i}",
+                base_name=ring_base,
+                rarity="Rare",
+                ilvl=80,
+                quality=0,
+                affixes=[im.ValidatedAffix("Rings", "m", "P", 1, (), (10.0,), "+10 test", tags=(tag,))],
+            )
+            for i in range(1, count + 1)
+        }
+
+    # Verify es_to_ailment_threshold, es_to_stun_threshold, instant_max_rage_chance_pct, cc_ambush all warn cleanly
+    cases = (
+        ("moderate aegis affinity", "energy_shield", 4, {"es_to_ailment_threshold", "es_to_stun_threshold"}),
+        ("moderate berserk affinity", "attack", 3, {"instant_max_rage_chance_pct"}),
+        ("moderate skulking affinity", "critical", 3, {"cc_ambush"}),
+    )
+    for mod_aff, tag, n_items, expected_keys in cases:
+        psd = je.PaleSovereignsDemandJewel(
+            lesser_affinity="lesser impact affinity",
+            moderate_affinity=mod_aff,
+            socket_nid=s0,
+        )
+        st = _make_minimal_sim_state(shared_nodes=(s0,), jewels={s0: psd}, items=_gear(tag, n_items))
+        ws = sim.resolve_character_stats(st, 1)
+        for key in expected_keys:
+            assert any(
+                "Pale Sovereign's Demand unmodeled/unconsumed stat key in sim" in w and key in w for w in ws.warnings
+            ), (mod_aff, key, ws.warnings)
+
+
+def test_r2_nit3_affinity_eligibility_excludes_jewel_slots_and_bases() -> None:
+    ring_base = next(b.base_name for b in cat.all_base_items().values() if b.item_class == "Rings")
+    ring_item = im.LiteralItem(
+        slot="Ring1",
+        name="Fire Ring",
+        base_name=ring_base,
+        rarity="Rare",
+        ilvl=80,
+        quality=0,
+        affixes=[im.ValidatedAffix("Rings", "f", "S", 1, (), (20.0,), "+20% to Fire Resistance", tags=("fire",))],
+    )
+    jewel_slot_item = im.LiteralItem(
+        slot="jewel_1",
+        name="Crimson Jewel",
+        base_name="Ruby",
+        rarity="Rare",
+        ilvl=80,
+        quality=0,
+        affixes=[im.ValidatedAffix("Jewels", "f", "S", 1, (), (10.0,), "+10% to Fire Resistance", tags=("fire",))],
+    )
+    jewel_base_non_jewel_slot = im.LiteralItem(
+        slot="Misc1",
+        name="Misplaced Ruby",
+        base_name="Ruby",
+        rarity="Rare",
+        ilvl=80,
+        quality=0,
+        affixes=[im.ValidatedAffix("Jewels", "f", "S", 1, (), (10.0,), "+10% to Fire Resistance", tags=("fire",))],
+    )
+    assert je._is_affinity_eligible_item(ring_item) is True
+    assert je._is_affinity_eligible_item(jewel_slot_item) is False
+    assert je._is_affinity_eligible_item(jewel_base_non_jewel_slot) is False
+    assert je.count_affinity_items([jewel_slot_item], "fire") == 0
+    assert je.count_affinity_items([jewel_base_non_jewel_slot], "fire") == 0
+    assert je.count_affinity_items([ring_item, jewel_slot_item, jewel_base_non_jewel_slot], "fire") == 1

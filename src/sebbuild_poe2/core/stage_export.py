@@ -284,6 +284,15 @@ def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
             "corrupt_implicit": ci,
         }
     if isinstance(jewel, je.VoicesJewel):
+        if (
+            isinstance(jewel.sinister_sockets, bool)
+            or not isinstance(jewel.sinister_sockets, int)
+            or jewel.sinister_sockets not in je.VOICES_SOCKET_VARIANTS
+        ):
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={jewel.sinister_sockets!r}; "
+                f"expected an integer in {sorted(je.VOICES_SOCKET_VARIANTS)}"
+            )
         return {
             "family": jewel.family,
             "socket_nid": jewel.socket_nid,
@@ -454,8 +463,14 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
             corrupt_implicit=ci,
         )
     if fam == "voices":
+        raw_ss = data["sinister_sockets"]
+        if isinstance(raw_ss, bool) or not isinstance(raw_ss, int) or raw_ss not in je.VOICES_SOCKET_VARIANTS:
+            raise ValueError(
+                f"Invalid Voices sinister_sockets={raw_ss!r} in deserialize_jewel; "
+                f"expected an integer in {sorted(je.VOICES_SOCKET_VARIANTS)}"
+            )
         return je.VoicesJewel(
-            sinister_sockets=int(data["sinister_sockets"]),  # type: ignore[call-overload]
+            sinister_sockets=raw_ss,
             socket_nid=sid,
             allocated_sinister_sockets=tuple(str(x) for x in data.get("allocated_sinister_sockets", ())),  # type: ignore[union-attr]
             corrupt_implicit=ci,

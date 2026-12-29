@@ -3881,11 +3881,18 @@ def evaluate_split_personality(
 
 
 def _is_affinity_eligible_item(item: Any) -> bool:
-    """Return True iff `item` is an equipped gear item (weapons/armour/jewellery across ALL weapon sets; excludes flasks/charms)."""
+    """Return True iff `item` is an equipped gear item (weapons/armour/jewellery across ALL weapon sets; excludes flasks/charms/jewels)."""
     slot = str(getattr(item, "slot", "") or "").lower()
-    if any(tok in slot for tok in ("flask", "charm")):
+    if any(tok in slot for tok in ("flask", "charm", "jewel")):
         return False
-    item_class = str(getattr(item, "item_class", "") or "").lower()
+    raw_item_class = str(getattr(item, "item_class", "") or "")
+    if not raw_item_class:
+        from sebbuild_poe2.core import item_model as im
+
+        base_name = str(getattr(item, "base_name", "") or "")
+        base_def = im.BASES.get(base_name) if base_name else None
+        raw_item_class = str(base_def.item_class if base_def else "")
+    item_class = raw_item_class.lower()
     return not any(tok in item_class for tok in ("flask", "charm", "jewel"))
 
 

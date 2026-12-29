@@ -308,6 +308,92 @@ GEAR_STAT_KEY_MAP: Mapping[str, str | None] = {
     **dict.fromkeys(_toks(_IGN_KEYS_RAW), None),
 }
 
+# Canonical Pale Sovereign's Demand parsed stat keys that currently have no combat/defence consumer in sim.py.
+_UNCONSUMED_PALE_SOVEREIGN_STAT_KEYS: frozenset[str] = frozenset(
+    {
+        "ailment_chance_inc",
+        "ally_all_ele_res",
+        "armour_break_inc",
+        "armour_to_chaos",
+        "attack_aoe_inc",
+        "aura_mag_inc",
+        "aura_reservation_eff_inc",
+        "bleed_dur_inc",
+        "blind_effect_inc",
+        "cc_ambush",
+        "chill_dur_inc",
+        "chill_mag_inc",
+        "companion_all_ele_res",
+        "companion_inc_life",
+        "companion_inc_ms",
+        "companion_reservation_eff_inc",
+        "crit_dmg_taken_red_pct",
+        "culling_strike_threshold_inc",
+        "curse_aoe_inc",
+        "curse_cast_speed_inc",
+        "curse_mana_cost_eff_inc",
+        "damaging_ailment_dur_inc",
+        "damaging_ailment_faster_pct",
+        "decay_inc",
+        "ele_ailment_threshold_inc",
+        "ele_recoup_es_pct",
+        "empowered_extra_phys_pct",
+        "es_recharge_delay_faster_pct",
+        "es_to_ailment_threshold",
+        "es_to_stun_threshold",
+        "faster_curse_activation_pct",
+        "faster_debuff_expiry_pct",
+        "freeze_buildup_inc",
+        "freeze_dur_inc",
+        "ignite_dur_inc",
+        "ignite_faster_pct",
+        "impale_mag_inc",
+        "instant_max_rage_chance_pct",
+        "life_flask_charges_gained",
+        "mark_effect_inc",
+        "max_block_pct",
+        "max_impales",
+        "max_poisons",
+        "melee_strike_range_m",
+        "meta_energy_gain_inc",
+        "minion_all_ele_res",
+        "minion_chaos_res",
+        "minion_inc_dmg",
+        "minion_inc_life",
+        "minion_inc_ms",
+        "minion_life_regen_pct",
+        "minion_pdr_pct",
+        "minion_reservation_eff_inc",
+        "minion_revive_speed_inc",
+        "phys_recoup_es_pct",
+        "pin_buildup_inc",
+        "pin_dur_inc",
+        "poison_dur_inc",
+        "poison_mag_inc",
+        "presence_aoe_inc",
+        "recoup_mana_pct",
+        "reduced_ailment_dur_pct",
+        "reduced_bleed_dur_pct",
+        "reduced_chill_effect_pct",
+        "reduced_curse_effect_on_you_pct",
+        "reduced_freeze_dur_pct",
+        "reduced_ignite_effect_pct",
+        "reduced_shock_effect_pct",
+        "reduced_slow_potency_pct",
+        "shock_chance_inc",
+        "shock_mag_inc",
+        "slower_buff_expiry_pct",
+        "spell_aoe_inc",
+        "spell_proj_speed_inc",
+        "stun_buildup_inc",
+        "stun_threshold_flat",
+        "stun_threshold_inc",
+        "warcry_aoe_inc",
+        "warcry_power_inc",
+        "withered_mag_inc",
+    }
+)
+
 # Priority-1 PoE2 1.0 (GGPK `Data/Bases/flask.lua:140-327`) base flask tables: (amount, duration_s, max_charges, charges_per_use)
 _MANA_FLASK_BASES: Mapping[str, tuple[float, float, float, float]] = {
     "Lesser Mana Flask": (50.0, 2.0, 60.0, 10.0),
@@ -1086,9 +1172,19 @@ def _aggregate_ws_tree_stats(
         elif isinstance(jw, je.PaleSovereignsDemandJewel):
             # 1.0.1 Hotfix 1 + 3: counts all equipped items across ALL weapon sets including weapons.
             psd_eval = je.evaluate_pale_sovereigns_demand(jw, state.items)
-            if psd_eval.unparsed_bonus_lines and warnings_out is not None:
+            if warnings_out is not None:
                 for uline in psd_eval.unparsed_bonus_lines:
                     warnings_out.append(f"Pale Sovereign's Demand unparsed/conditional bonus line: {uline}")
+                unconsumed_keys = sorted(
+                    {
+                        canon
+                        for sk, sv in psd_eval.stat_totals.items()
+                        if float(sv) != 0.0
+                        and (canon := GEAR_STAT_KEY_MAP.get(sk, sk)) in _UNCONSUMED_PALE_SOVEREIGN_STAT_KEYS
+                    }
+                )
+                for ukey in unconsumed_keys:
+                    warnings_out.append(f"Pale Sovereign's Demand unmodeled/unconsumed stat key in sim: {ukey}")
             raw_j = psd_eval.stat_totals
         elif is_std_rare:
             tmp: dict[str, float] = {}
