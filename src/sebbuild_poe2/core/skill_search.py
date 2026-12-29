@@ -46,7 +46,9 @@ def _tier_rank(tier: str | None) -> int | None:
     if tier is None:
         return None
     norm = "".join(str(tier).strip().lower().split())
-    return _TIER_RANK.get(norm)
+    if norm not in _TIER_RANK:
+        raise ValueError(f"Unknown progression tier {tier!r}; expected one of {sorted(_TIER_RANK)}")
+    return _TIER_RANK[norm]
 
 
 @functools.lru_cache(maxsize=4)
@@ -222,16 +224,27 @@ def datamined_legal_supports(
     matched: list[str] = [nm for nm in base_pool if nm in pool_filter]
     if alias_cands:
         lineage_min_ranks = _load_lineage_min_tier_ranks() if max_tier_rank is not None else {}
-        seen_names = set(matched)
+        seen_in_matched = set(matched)
+        seen_lower = {nm.lower() for nm in matched}
+        seen_norms: set[str] = set()
+        for nm in matched:
+            try:
+                seen_norms.add(gm.get_gem_meta(nm).norm_name)
+            except KeyError:
+                pass
         extra_raw: list[str] = []
         for nm in alias_cands:
-            if nm in seen_names:
+            nm_low = nm.lower()
+            if nm in seen_in_matched or nm_low in seen_lower:
                 continue
             try:
                 meta = gm.get_gem_meta(nm)
             except KeyError:
                 continue
             if not meta.is_support:
+                continue
+            # Deduplicate case-insensitive / alias duplicates (`("Acute Affliction", "acute affliction")`).
+            if meta.norm_name in seen_norms or meta.name in seen_in_matched:
                 continue
             if meta.is_lineage:
                 if not allow_lineage or not _V.is_obtainable_lineage_support(meta.name):
@@ -246,19 +259,21 @@ def datamined_legal_supports(
                 continue
             if meta.req_level is not None and int(meta.req_level) > char_lv_i:
                 continue
-            seen_names.add(nm)
+            seen_lower.add(nm_low)
+            seen_norms.add(meta.norm_name)
             extra_raw.append(nm)
         if extra_raw:
-            matched.extend(
-                ss.legal_support_pool_for_skill(
-                    skill_name,
-                    extra_raw,
-                    other_skills_supports=(),
-                    forbidden_supports=(),
-                    allow_lineage=allow_lineage,
-                )
-            )
-            matched = sorted(set(matched))
+            # Preserve exact deterministic order (`base_pool` order followed by `sorted(alias_cands)`).
+            for ex_nm in ss.legal_support_pool_for_skill(
+                skill_name,
+                extra_raw,
+                other_skills_supports=(),
+                forbidden_supports=(),
+                allow_lineage=allow_lineage,
+            ):
+                if ex_nm not in seen_in_matched:
+                    matched.append(ex_nm)
+                    seen_in_matched.add(ex_nm)
 
     if not other_skills_supports and not forbidden_supports:
         return matched

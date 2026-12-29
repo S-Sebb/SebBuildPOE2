@@ -31,6 +31,146 @@ from sebbuild_poe2.core import paths as _P
 
 EXCLUDED_UNOBTAINABLE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha's Brilliance"})
 
+# Priority-1/2 evidence for the 7 newly gated unobtainable PoE2 1.0.1 supports (flagged `obtainable_in_101: false`
+# in `data/poe2db_1.0/supports_1.0.1.json`):
+UNOBTAINABLE_101_EVIDENCE: Mapping[str, str] = {
+    "Ballistics": "SkillGemProjectileAccelerationSupportThree removed in PoE2 1.0.0 (Version_1.0.0.txt:1264)",
+    "Shock Siphon": "Disabled in Gemcutting since PoE2 0.2.0 (unobtainable legacy support)",
+    "Daze": "Empty stats/explicits; replaced/removed in PoE2 0.3.0",
+    "Avowed Inexorable Critical": "Legacy variant replaced by Inexorable Critical II (Version_1.0.0.txt:1221)",
+    "Frantic Rapid Attacks": "Legacy variant replaced by Rapid Attacks III (Version_1.0.0.txt:1276)",
+    "Branching Fissures I": "Removed/unobtainable in PoE2 1.0.0 (Version_1.0.0.txt:1150)",
+    "Branching Fissures II": "Removed/unobtainable in PoE2 1.0.0 (Version_1.0.0.txt:1150)",
+}
+
+# Typed fields and mechanic_params keys that have real consumers in `unified.sim`.
+# Supports whose combat mechanics have NO consumer in `unified.sim` get `sim_modeled=False`
+# so unsimulated utility/cosmetic/entity-only supports never displace modeled supports in shortlists.
+_SIM_CONSUMED_TYPED_FIELDS: frozenset[str] = frozenset(
+    {
+        "more_damage",
+        "more_hit_dmg",
+        "more_spell_dmg",
+        "more_proj_dmg",
+        "more_ele_attack",
+        "more_dot_dmg",
+        "more_ailment_mag",
+        "more_poison_mag",
+        "more_ignite_mag",
+        "more_shock_mag",
+        "inc_shock_mag",
+        "more_minion_dmg",
+        "more_minion_life",
+        "inc_as",
+        "more_attack_speed",
+        "inc_cast_speed",
+        "more_cast_speed",
+        "more_skill_speed",
+        "inc_aoe",
+        "more_aoe",
+        "more_duration",
+        "inc_duration",
+        "inc_cdr",
+        "more_cdr",
+        "more_crit_chance",
+        "inc_crit_chance",
+        "inc_curse_effect",
+        "pen_ele_res",
+        "gain_extra_chaos",
+        "extra_projectiles",
+        "extra_chains",
+        "inc_proj_speed",
+        "more_proj_speed",
+        "more_armour_break",
+        "gem_lv_bonus",
+        "phys_life_leech_pct",
+        "phys_mana_leech_pct",
+        "remnant_pickup_inc",
+        "remnant_effect_inc",
+        "combo_cost",
+        "combo_finisher_more",
+        "more_vs_bleeding",
+        "cannot_crit",
+        "cannot_freeze",
+        "cannot_ignite",
+        "cannot_shock",
+        "cannot_bleed",
+        "cannot_poison",
+        "cannot_extract_impale",
+        "can_pin",
+        "no_ele_dmg",
+        "no_chaos_dmg",
+    }
+)
+
+_SIM_CONSUMED_MP_KEYS: frozenset[str] = frozenset(
+    {
+        "spell_echo_cascades",
+        "unleash_max_seals",
+        "trigger_dmg_mult_lo",
+        "more_attack_per_ele_ailment",
+        "mana_cost_efficiency_inc",
+        "more_crit_dmg_bonus",
+        "curse_delay_mult",
+        "bleed_chance_pct",
+        "poison_chance_pct",
+        "more_ignite_chance",
+        "more_shock_chance",
+        "ignite_faster_pct",
+        "armour_break_applies_to_cold",
+        "armour_break_applies_to_cold_and_lightning",
+        "break_armour_pct_on_freeze_or_electrocute",
+        "can_only_damage_low_life",
+        "sacrifice_life_pct_on_use",
+        "extra_es_cost_pct_of_mana",
+        "zero_proj_dmg",
+        "zero_melee_dmg",
+        "proj_hit_buff_more_melee",
+        "melee_hit_buff_more_proj",
+        "no_collide_within_m",
+        "cadence_lockout_s",
+        "unusable_until_moved_m",
+        "distance_more_dmg_max",
+        "stoicism_more_dmg_per_s",
+        "dauntless_more_dmg_cap",
+        "clash_more_vs_higher",
+        "charged_shots_every_n",
+        "retaliate_more_atk_dmg",
+        "exploit_weakness_more_dmg",
+        "more_spell_dmg_above_90pct_mana",
+        "overpowering_fury_extra_phys",
+        "bleed_duration_inc",
+        "projectiles_fork",
+        "minion_non_command_more_dmg",
+        "command_skill_cdr_inc",
+        "banner_exposure_per_1000_armour_pct",
+        "banner_armour_applies_to_ele_pct",
+        "gas_cloud_poison_mag_mult",
+        "ward_cost_pct_of_cost",
+        "ward_cost_flat",
+        "ward_cost_max_pct",
+        "added_phys_pct_ward_cost",
+        "added_cold_pct_ward_cost",
+        "support_double_number_of_cooldown_uses",
+        "extra_cooldown_uses",
+        "cooldown_uses",
+        "more_accuracy",
+        "reload_speed_more",
+        "cannot_reload",
+        "more_dmg_per_distinct_command",
+        "repeat_interval_s",
+        "consume_ignite_on_hit",
+        "lightning_can_electrocute",
+        "inc_energy_generated",
+        "inc_attack_dmg_on_low_life",
+        "more_ms_penalty_while_using",
+        "cannot_break_armour",
+        "reflect_shock_to_self",
+    }
+)
+
+_RE_MS_DENOM = re.compile(r"_per_\d+_ms_", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class CompiledSupportPayload:
@@ -455,13 +595,78 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
             if cooldown_s <= 0.0:
                 cooldown_s = val / 1000.0
                 fields["cooldown_s"] = cooldown_s
+        elif key == "support_double_barrel_crossbow_reload_speed_-%_final":
+            # Priority-1: positive val (30 / 20) means 30% / 20% LESS reload speed (`0.70 / 0.80` multiplier).
+            mp["reload_speed_more"] = round(max(0.0, 1.0 - val / 100.0), 6)
+            mp["support_double_barrel_crossbow_reload_speed_+%_final"] = -val
+        elif key == "base_skill_ward_cost_as_%_of_life_and_mana_cost":
+            mp["ward_cost_pct_of_cost"] = val / 100.0
+        elif key == "base_ward_cost_+":
+            mp["ward_cost_flat"] = val
+        elif key == "base_ward_cost_+_%_of_maximum_ward":
+            mp["ward_cost_max_pct"] = val / 100.0
+        elif key == "added_physical_damage_%_ward_cost":
+            mp["added_phys_pct_ward_cost"] = val / 100.0
+        elif key == "added_cold_damage_%_ward_cost":
+            mp["added_cold_pct_ward_cost"] = val / 100.0
+        elif key == "added_cooldown_count_if_not_instant":
+            mp["extra_cooldown_uses"] = round(val)
+        elif key == "base_added_cooldown_count":
+            mp["extra_cooldown_uses"] = int(mp.get("extra_cooldown_uses", 0)) + round(val)
+        elif key == "base_maximum_seals_for_skill":
+            mp["unleash_max_seals"] = round(val)
+        elif key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval":
+            mp["unleash_seal_interval_cast_mult"] = val / 100.0
+        elif key == "support_spell_rapid_fire_repeat_use_damage_+%_final":
+            mp["unleash_repeat_dmg_mult"] = round(max(0.0, 1.0 + val / 100.0), 6)
+        elif key == "skill_rapid_fire_repeats_per_broken_seal":
+            mp["unleash_repeats_per_seal"] = round(val)
+        elif key == "skill_cannot_be_used_unless_stationary_for_X_ms":
+            mp["dauntless_stationary_req_s"] = round(val / 1000.0, 6)
+        elif key == "support_unmoving_damage_+%_final_per_250_ms_stationary":
+            mp["dauntless_more_dmg_per_250ms"] = val / 100.0
+        elif key == "support_unmoving_damage_multiplier_cap":
+            mp["dauntless_more_dmg_cap"] = val / 100.0
+        elif key == "support_melee_damage_+%_final_vs_higher_percent_life_target":
+            mp["clash_more_vs_higher"] = val / 100.0
+        elif key == "support_melee_damage_+%_final_vs_lower_percent_life_target":
+            mp["clash_more_vs_lower"] = val / 100.0
+        elif key == "support_charged_shots_applies_every_X_shots":
+            mp["charged_shots_every_n"] = round(val)
+        elif key == "support_charged_shots_%_damage_to_gain_as_lightning":
+            mp["charged_shots_extra_light"] = val / 100.0
+        elif key == "support_charged_shots_recover_%_mana_cost_on_use":
+            mp["charged_shots_mana_recover_pct"] = val / 100.0
+        elif key == "support_max_attack_damage_+%_final_if_current_poise_is_nonzero":
+            mp["retaliate_more_atk_dmg"] = val / 100.0
+        elif key == "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final":
+            mp["exploit_weakness_more_dmg"] = val / 100.0
+        elif key == "support_fury_buff_grant_%_added_physical_damage":
+            mp["overpowering_fury_extra_phys"] = val / 100.0
+        elif key == "support_fury_base_buff_duration":
+            mp["overpowering_fury_dur_s"] = round(val / 1000.0, 6)
+        elif key == "base_bleed_duration_+%":
+            mp["bleed_duration_inc"] = val / 100.0
+        elif key == "support_break_%_armour_on_freeze_or_electrocute":
+            mp["break_armour_pct_on_freeze_or_electrocute"] = val
+        elif key == "support_djinn_lineage_damage_+%_final_per_different_command_in_last_8_seconds":
+            mp["more_dmg_per_distinct_command"] = val / 100.0
+        elif key == "support_lundaras_gale_base_repeat_interval_ms":
+            mp["repeat_interval_s"] = round(val / 1000.0, 6)
         else:
             # Generic unit-normalized archival into `mechanic_params` so no GGPK stat is lost.
-            if key.endswith(("_ms", "_duration")) or "duration_X_ms" in key:
+            kl = key.lower()
+            is_ms_key = (
+                kl.endswith(("_ms", "_duration"))
+                or "duration_x_ms" in kl
+                or "duration_ms_" in kl
+                or ("_ms_" in kl and "+%" not in kl and "_%" not in kl and not _RE_MS_DENOM.search(kl))
+            )
+            if is_ms_key:
                 mp[f"{key}_s"] = round(val / 1000.0, 6)
             elif key.endswith(("_radius", "_distance_limit", "_distance_override")):
                 mp[f"{key}_m"] = round(val / 10.0, 6)
-            elif key.endswith("_per_minute"):
+            elif kl.endswith("_per_minute") or "_per_minute_" in kl:
                 mp[f"{key}_per_s"] = round(val / 60.0, 6)
             elif key.endswith("_permyriad"):
                 mp[f"{key}_pct"] = round(val / 100.0, 6)
@@ -595,7 +800,6 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
     _set_if("more_duration", round(more_duration, 6), 1.0)
     _set_if("inc_duration", round(inc_duration, 6), 0.0)
     _set_if("inc_cdr", round(inc_cdr, 6), 0.0)
-    _set_if("cdr_inc", round(inc_cdr, 6), 0.0)
     _set_if("more_cdr", round(more_cdr, 6), 1.0)
     _set_if("more_crit_chance", round(more_crit_chance, 6), 1.0)
     _set_if("inc_crit_chance", round(inc_crit_chance, 6), 0.0)
@@ -625,6 +829,11 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
     _set_if("can_pin", can_pin, False)
     _set_if("no_ele_dmg", no_ele_dmg, False)
     _set_if("no_chaos_dmg", no_chaos_dmg, False)
+
+    # Honest `sim_modeled` flag: True iff at least one typed field or mechanic_param is consumed by `unified.sim`.
+    has_sim_field = any(k in _SIM_CONSUMED_TYPED_FIELDS for k in fields)
+    has_sim_mp = any(k in _SIM_CONSUMED_MP_KEYS for k in mp)
+    fields["sim_modeled"] = bool(has_sim_field or has_sim_mp)
 
     return CompiledSupportPayload(
         name=name,

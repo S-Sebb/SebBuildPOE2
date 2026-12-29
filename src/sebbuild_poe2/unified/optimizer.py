@@ -6331,9 +6331,13 @@ def _repair_whole_build_budget(
             except (KeyError, ValueError, TypeError, RuntimeError):
                 legal_alts = ()
             alt_cands: list[tuple[str, ...]] = [kept]
+            _eq_sp_ra = cat.load_skill_spec(eq.name)
             ranked_alts = [
                 a
-                for a in sorted(legal_alts, key=lambda x: (-_sup_static_rank(sup_cat, x), x))
+                for a in sorted(
+                    legal_alts,
+                    key=lambda x: (-_sup_static_rank(sup_cat, x, sp=_eq_sp_ra, is_boss=(eq.role != "clear")), x),
+                )
                 if a not in kept
                 and a not in mech.PERSISTENT_SPIRIT_SUPPORT_EFFECTS
                 and not any(f in used_fams for f in gm.SUPPORT_GEM_FAMILIES.get(a.lower(), ()))
@@ -11461,11 +11465,13 @@ def _optimize_active_skills(
                     ranked_sc.append(sn)
                 _surr_sc = _surrounded_boss_active_from_res(r_sc)
                 _mt_sc = (not r_sc.boss.mana_ok) or (not r_sc.clear.mana_ok) or _state_mana_is_tight(state, r_sc)
+                _sp_sc = sk_sc if isinstance(sk_sc, cat.SkillSpec) else cat.load_skill_spec(sk_sc)
                 ranked_sc.sort(
                     key=lambda sn: (
                         -_sup_static_rank(
                             sup_cat_sc,
                             sn,
+                            sp=_sp_sc,
                             surrounded_active=_surr_sc,
                             mana_tight=_mt_sc,
                         ),
@@ -11752,7 +11758,9 @@ def _optimize_active_skills(
                     and not (se_f.requires_limit_skill and not c_sk.has_limit)
                 ),
                 key=lambda sn: (
-                    -_sup_static_rank(_sup_cat_p, sn, surrounded_active=_surr_p, mana_tight=_mt_p),
+                    -_sup_static_rank(
+                        _sup_cat_p, sn, sp=c_sk, is_boss=False, surrounded_active=_surr_p, mana_tight=_mt_p
+                    ),
                     sn,
                 ),
             )
@@ -12943,6 +12951,10 @@ def _optimize_secondary_skill_supports(
                 ls_raw,
                 current=chosen,
                 stage=stg,
+                skill_name=eq.name,
+                is_boss=(eq.role != "clear"),
+                ws_stats=(cur_res.ws2_stats if 2 in eq.weapon_sets else cur_res.ws1_stats),
+                base_eq=eq,
                 surrounded_active=_surrounded_boss_active_from_res(cur_res),
                 mana_tight=(not cur_res.boss.mana_ok) or (not cur_res.clear.mana_ok),
                 max_regular=28,
@@ -15474,11 +15486,21 @@ def _optimize_passive_tree(
     if lock_prev and prev_result:
         pw1, pw2 = prev_result.state.ws1_nodes, prev_result.state.ws2_nodes
     elif bounded and prev_result:
-        cand_pw1, cand_pw2 = prev_result.state.ws1_nodes, prev_result.state.ws2_nodes
+        # Strip newly dead archetype nodes when carrying WS1/WS2 split across a bounded respec transition (e.g. Act 6 -> Early).
+        cand_pw1 = tuple(n for n in prev_result.state.ws1_nodes if n not in dead)
+        cand_pw2 = tuple(n for n in prev_result.state.ws2_nodes if n not in dead)
         if (
             len(cand_pw1) <= ws_cap_pre
             and len(cand_pw2) <= ws_cap_pre
             and len(prev_sh) + max(len(cand_pw1), len(cand_pw2)) <= eff_budget
+            and not prog.validate_weapon_set_split(
+                tuple(n for n in prev_sh if n not in dead),
+                cand_pw1,
+                cand_pw2,
+                spec.tree_root,
+                graph.adj,
+                max_ws_points=ws_cap_pre,
+            )
         ):
             pw1, pw2 = cand_pw1, cand_pw2
         else:
@@ -15843,10 +15865,22 @@ def _optimize_passive_tree(
                 )
             )
             if ws_split_bad or _total_stage_respec(prev_result.state, cand) > int(stage.max_respec_from_prev):
-                keep = [n for n in prev_sh if n not in dead]
+                _allowed_k = set(prev_sh) - dead
+                _cc_k: set[str] = set()
+                if spec.tree_root in _allowed_k:
+                    _q_k = deque([spec.tree_root])
+                    _cc_k.add(spec.tree_root)
+                    while _q_k:
+                        _u_k = _q_k.popleft()
+                        for _v_k in graph.adj.get(_u_k, ()):
+                            if _v_k in _allowed_k and _v_k not in _cc_k:
+                                _cc_k.add(_v_k)
+                                _q_k.append(_v_k)
+                keep = [n for n in prev_sh if n in _cc_k]
                 keep_ok = (
-                    len(set(prev_sh) - set(keep)) <= int(stage.max_respec_from_prev)
-                    and prog.verify_connected(set(keep), spec.tree_root, graph.adj)
+                    bool(keep)
+                    and len(set(prev_sh) - _cc_k) <= int(stage.max_respec_from_prev)
+                    and prog.verify_connected(_cc_k, spec.tree_root, graph.adj)
                     and (
                         not (pw1 or pw2)
                         or not prog.validate_weapon_set_split(
@@ -16145,72 +16179,118 @@ def _sup_static_rank(
     sup_cat: Mapping[str, cat.SupportEffect],
     name: str,
     *,
+    sp: cat.SkillSpec | None = None,
+    is_boss: bool = True,
     surrounded_active: bool = False,
     mana_tight: bool = False,
 ) -> float:
     e = sup_cat.get(name)
     if e is None:
         return 0.0
-    mults = (
-        (e.more_damage - 1.0)
-        + (e.more_hit_dmg - 1.0)
-        + (e.more_phys - 1.0)
-        + (e.more_melee_phys - 1.0)
-        + (e.more_ele_attack - 1.0)
-        + (e.more_area - 1.0)
-        + (e.more_spell_dmg - 1.0)
-        + (e.more_proj_dmg - 1.0)
-        + 0.6 * (e.more_dot_dmg - 1.0)
-        + 0.4 * (e.more_ailment_mag - 1.0)
-        + 0.4 * (e.more_poison_mag - 1.0)
-        + 0.4 * (e.more_ignite_mag - 1.0)
-        + 0.4 * (e.more_shock_mag - 1.0)
-        + 0.5 * (e.more_minion_dmg - 1.0)
-        + 0.5 * (e.more_totem_dmg - 1.0)
-        + (e.more_as - 1.0)
-        + (e.more_attack_speed - 1.0)
-        + (e.more_cast_speed - 1.0)
-        + (e.more_skill_speed - 1.0)
-        + 0.35 * (e.momentum_more - 1.0)
-        + 0.35 * (e.rageforged_more - 1.0)
-        + 0.35 * (e.combo_finisher_more - 1.0)
-        + (e.more_crit_chance - 1.0)
-        + 0.5 * (e.more_max_phys - 1.0)
-        + 0.5 * (e.execute_low_life_more - 1.0)
-        + (e.meginord_more - 1.0)
-        + 0.5 * (e.biting_frost_consume_more - 1.0)
-        + 0.15 * (e.more_aoe - 1.0)
-    )
-    adds = (
-        e.inc_as
-        + e.inc_cast_speed
-        + e.inc_dmg
-        + 0.5 * e.inc_crit_chance
-        + e.pen_ele_res
-        + e.inc_curse_effect
-        + 0.3 * e.inc_shock_mag
-        + 0.15 * e.inc_aoe
-        + 0.25 * e.inc_cdr
-        + e.gain_extra_phys
-        + e.gain_extra_cold
-        + e.gain_extra_fire
-        + e.gain_extra_light
-        + e.gain_extra_chaos
-        + e.close_combat_max_more
-        + e.burgeon_cap
-        + (e.inc_crit_dmg / 250.0)
-        + e.open_wound_phys_taken_inc
-        + e.atalui_max_extra_phys
-        + e.ice_bite_extra_cold
-        + e.crescendo_non_final_inc_as
-        + 0.12 * float(e.extra_projectiles)
-        + 0.08 * float(e.extra_chains)
-        + (0.08 if e.phys_life_leech_pct > 0.0 else 0.0)
-        + (0.12 if (e.phys_mana_leech_pct > 0.0 and mana_tight) else (0.04 if e.phys_mana_leech_pct > 0.0 else 0.0))
+    # Unsimulated metadata-only supports must NEVER rank above real modeled supports and steal shortlist slots.
+    if not e.sim_modeled:
+        return -1.0
+
+    is_atk = sp.is_attack if sp is not None else True
+    is_spl = sp.is_spell if sp is not None else True
+    is_mel = sp.is_melee if sp is not None else True
+    is_prj = sp.is_projectile if sp is not None else True
+    is_are = sp.is_area if sp is not None else True
+    is_min = sp.is_minion if sp is not None else False
+    is_dot = sp.is_dot_skill if sp is not None else False
+    is_shade = (
+        (sp.shade_dash_ad_range is not None or sp.name in ("Shroud", "Shadow Extraction", "Duplicity"))
+        if sp is not None
+        else True
     )
     extra = e.extra_fields or {}
     mp = e.mechanic_params or {}
     lm = str(getattr(e, "lineage_mechanic", "") or "")
+
+    # Never penalize Concentrated Area (-50% AoE) on single-target/boss ranking!
+    aoe_more_term = 0.0 if (is_boss and e.more_aoe < 1.0) else (0.15 * (e.more_aoe - 1.0))
+
+    mults = (
+        (e.more_damage - 1.0)
+        + (e.more_hit_dmg - 1.0)
+        + ((e.more_phys - 1.0) if (sp is None or is_atk or not is_spl) else 0.0)
+        + ((e.more_melee_phys - 1.0) if is_mel else 0.0)
+        + ((e.more_ele_attack - 1.0) if is_atk else 0.0)
+        + ((e.more_area - 1.0) if is_are else 0.0)
+        + ((e.more_spell_dmg - 1.0) if is_spl else 0.0)
+        + ((e.more_proj_dmg - 1.0) if is_prj else 0.0)
+        + ((0.65 if is_dot else 0.08) * (e.more_dot_dmg - 1.0))
+        + (0.20 * (e.more_ailment_mag - 1.0))
+        + (0.20 * (e.more_poison_mag - 1.0))
+        + (0.20 * (e.more_ignite_mag - 1.0))
+        + (0.25 * (e.more_shock_mag - 1.0))
+        + ((0.80 * (e.more_minion_dmg - 1.0)) if is_min else 0.0)
+        + ((e.more_as - 1.0) if is_atk else 0.0)
+        + ((e.more_attack_speed - 1.0) if is_atk else 0.0)
+        + ((e.more_cast_speed - 1.0) if is_spl else 0.0)
+        + (e.more_skill_speed - 1.0)
+        + 0.45 * (e.momentum_more - 1.0)
+        + 0.95 * (e.rageforged_more - 1.0)
+        + (0.08 * e.rageforged_free_chance if e.rageforged_more > 1.0 else 0.0)
+        + 0.35 * (e.combo_finisher_more - 1.0)
+        + 0.45 * (e.more_crit_chance - 1.0)
+        + ((0.65 * (e.more_max_phys - 1.0)) if (sp is None or is_atk or not is_spl) else 0.0)
+        + 0.50 * (e.execute_low_life_more - 1.0)
+        + (e.meginord_more - 1.0)
+        + 0.50 * (e.biting_frost_consume_more - 1.0)
+        + aoe_more_term
+    )
+    adds = (
+        (e.inc_as if is_atk else 0.0)
+        + (e.inc_cast_speed if is_spl else 0.0)
+        + e.inc_dmg
+        + 0.40 * e.inc_crit_chance
+        + 1.10 * e.pen_ele_res
+        + e.inc_curse_effect
+        + 0.25 * e.inc_shock_mag
+        + (0.12 * e.inc_aoe if not is_boss else 0.03 * e.inc_aoe)
+        + 0.25 * e.inc_cdr
+        + (e.gain_extra_phys if (sp is None or is_atk or not is_spl) else 0.5 * e.gain_extra_phys)
+        + e.gain_extra_cold
+        + e.gain_extra_fire
+        + e.gain_extra_light
+        + 1.25 * e.gain_extra_chaos
+        + (e.close_combat_max_more if is_mel else 0.0)
+        + (e.burgeon_cap if (sp is None or sp.is_channel) else 0.0)
+        + (e.inc_crit_dmg / 250.0)
+        + (e.open_wound_phys_taken_inc if is_atk else 0.0)
+        + e.atalui_max_extra_phys
+        + e.ice_bite_extra_cold
+        + (e.crescendo_non_final_inc_as if (sp is None or sp.is_strike) else 0.0)
+        + (0.15 * float(e.impaling_blade_tier) + 0.12 * float(e.impaling_blade_impales))
+        + (1.0 * e.more_ele_no_ailments)
+        + (0.75 * e.aftershock_chance)
+        + (0.60 * e.perfect_timing_more_dmg)
+        + (0.55 * e.ancestral_boost_more_dmg)
+        + (3.0 * e.combo_builder_more_per_combo)
+        + (0.45 * e.more_vs_bleeding)
+        + (0.25 if e.dismember_chunk_ad_pct > 0.0 else 0.0)
+        + ((0.08 * float(e.extra_projectiles)) if (is_prj and not is_boss) else 0.0)
+        + ((0.08 * float(e.extra_chains)) if (is_prj and not is_boss) else 0.0)
+        + (0.08 if e.phys_life_leech_pct > 0.0 else 0.0)
+        + (0.12 if (e.phys_mana_leech_pct > 0.0 and mana_tight) else (0.04 if e.phys_mana_leech_pct > 0.0 else 0.0))
+        # Extra chaos gain from specific types (`Uul-Netol's Embrace`, `Esh's Radiance`, `Tul's Stillness`, `Xoph's Pyre`)
+        + 1.0 * float(extra.get("gain_extra_chaos_from_phys", 0.0) or 0.0)
+        + 0.90 * float(extra.get("gain_extra_chaos_from_cold", 0.0) or 0.0)
+        + 0.90 * float(extra.get("gain_extra_chaos_from_fire", 0.0) or 0.0)
+        + 0.90 * float(extra.get("gain_extra_chaos_from_lightning", 0.0) or 0.0)
+        # Newly wired direct-damage / focus supports (`Overextend`, `Zenith`, `Stoicism`, `Pursuit`, `Retreat`, `Exploit Weakness`, `Elemental Confluence`, `Charged Shots`, `Unleash`)
+        + 0.65 * float(mp.get("more_crit_dmg_bonus", 0.0) or 0.0)
+        + (float(mp.get("more_spell_dmg_above_90pct_mana", 0.0) or 0.0) if is_spl else 0.0)
+        + (0.85 * float(mp.get("stoicism_more_dmg_cap", 0.0) or 0.0) if (sp is None or not sp.is_travel) else 0.0)
+        + (0.75 * float(mp.get("proj_hit_buff_more_melee", 0.0) or 0.0) if is_mel else 0.0)
+        + (0.75 * float(mp.get("melee_hit_buff_more_proj", 0.0) or 0.0) if is_prj else 0.0)
+        + (2.0 * float(mp.get("more_attack_per_ele_ailment", 0.0) or 0.0) if is_atk else 0.0)
+        + 0.55 * float(mp.get("exploit_weakness_more_dmg", 0.0) or 0.0)
+        + (0.35 * float(mp.get("charged_shots_extra_light", 0.0) or 0.0) if (is_atk and is_prj) else 0.0)
+        + (0.28 if (is_spl and int(mp.get("unleash_max_seals", 0) or 0) > 0) else 0.0)
+        + (0.25 if ("trigger_dmg_mult_lo" in mp and (sp is None or sp.is_meta or sp.is_triggered)) else 0.0)
+    )
     gem_lv_bonus = float(e.gem_lv_bonus or extra.get("gem_lv_bonus", 0.0) or 0.0)
     cond_gem_lv_bonus = float(extra.get("conditional_gem_lv_bonus", 0.0) or 0.0)
     q_bonus = float(getattr(e, "quality_bonus", 0) or extra.get("gem_quality_bonus", 0.0) or 0.0)
@@ -16231,10 +16311,14 @@ def _sup_static_rank(
         if e.more_armour_break > 1.0:
             active_lin_bonus += 0.25 * (e.more_armour_break - 1.0)
         if e.more_dmg_vs_isolated > 1.0:
-            active_lin_bonus += 0.40 * (e.more_dmg_vs_isolated - 1.0)
+            active_lin_bonus += (1.10 if is_boss else 0.30) * (e.more_dmg_vs_isolated - 1.0)
         if e.more_chains > 1.0:
             active_lin_bonus += 0.15 * (e.more_chains - 1.0)
-        if lm in (
+        if lm == "zarokhs_refrain" and is_spl:
+            active_lin_bonus += 0.85
+        elif lm == "zarokhs_revolt" and is_spl:
+            active_lin_bonus += 0.80
+        elif lm in (
             "rigwalds_ferocity",
             "medveds_felling",
             "garukhans_resolve",
@@ -16252,16 +16336,20 @@ def _sup_static_rank(
             "styrns_ferocity",
             "styrns_mountain",
             "uhtreds_constellation",
-            "zarokhs_refrain",
-            "zarokhs_revolt",
             "innocences_ambition",
             "darktongues_reproach",
             "greatwolfs_bane",
             "ixchels_torment",
             "tasalios_rhythm",
             "siones_temper",
+            "silas_hunger",
+            "zerphis_infamy",
+            "rakiatas_flow",
+            "uruks_smelting",
+            "diallas_desire",
+            "breachlords_rift",
         ):
-            active_lin_bonus += 0.22
+            active_lin_bonus += 0.24
     lucky_surr = bool(
         getattr(e, "lucky_hits_while_surrounded", False) or extra.get("lucky_hits_while_surrounded", False)
     )
@@ -16275,9 +16363,10 @@ def _sup_static_rank(
     if no_mana_surr:
         defy_bonus += (0.40 if mana_tight else 0.25) if surrounded_active else (0.12 if mana_tight else 0.05)
     # Penalize severe static downsides so zero-DPS/lockout traps don't crowd out real supports in shortlists.
+    # NEVER crush Zarokh's Refrain / Zarokh's Revolt or Hourglass with a blunt cooldown penalty!
     downside_pen = 0.0
-    if e.cooldown_s >= 4.0:
-        downside_pen -= 0.25
+    if e.cooldown_s >= 4.0 and lm not in ("zarokhs_refrain", "zarokhs_revolt"):
+        downside_pen -= 0.05 if name == "Hourglass" else 0.20
     if mp.get("can_only_damage_low_life"):
         downside_pen -= 0.40
     if float(mp.get("cadence_lockout_s", 0.0) or 0.0) > 0.0:
@@ -16286,8 +16375,13 @@ def _sup_static_rank(
         downside_pen -= 0.35
     if float(mp.get("no_collide_within_m", 0.0) or 0.0) > 0.0:
         downside_pen -= 0.25
-    if mp.get("spell_echo_cascades"):
-        downside_pen += 0.45
+    if float(mp.get("ward_cost_pct_of_cost", 0.0) or 0.0) > 0.0 or float(mp.get("ward_cost_flat", 0.0) or 0.0) > 0.0:
+        downside_pen -= 0.35
+    if float(mp.get("extra_es_cost_pct_of_mana", 0.0) or 0.0) > 0.0 and not is_dot:
+        downside_pen -= 0.25
+    if mp.get("spell_echo_cascades") and is_spl and lm != "zarokhs_refrain":
+        # Spell Echo: 2.0x hits * 0.70 cast speed = +40% net DPS; +0.75 offsets the -0.30 cast speed penalty -> +0.45!
+        downside_pen += 0.75
     if mp.get("armour_break_applies_to_cold_and_lightning"):
         downside_pen += 0.20
     return (
@@ -16296,24 +16390,24 @@ def _sup_static_rank(
         + downside_pen
         + (0.35 if e.crescendo_double_final else 0.0)
         + 0.25 * float(e.extra_limit)
-        + (0.30 if (e.more_cost < 0.95 or e.cost_mult < 0.95) else 0.0)
+        + (0.20 if (e.more_cost < 0.95 or e.cost_mult < 0.95) else 0.0)
         + (0.05 if e.converts_mana_to_life_cost else 0.0)
-        + (0.20 if e.rage_on_melee_hit > 0 else 0.0)
+        + (0.20 if (e.rage_on_melee_hit > 0 and is_mel) else 0.0)
         + (0.20 if e.invert_ele_res_if_empowered else 0.0)
         + (0.20 if mana_ele_leech else 0.0)
         + uhtred_bonus
         + atziri_comm_bonus
         + active_lin_bonus
         + defy_bonus
-        + 0.15 * gem_lv_bonus
-        + 0.14 * cond_gem_lv_bonus
+        + (0.42 if (sp is not None and (sp.is_herald or sp.is_persistent)) else 0.32) * gem_lv_bonus
+        + 0.18 * cond_gem_lv_bonus
         + 0.01 * q_bonus
         + 0.80 * float(e.keep_charge_chance)
         + 0.80 * float(e.double_charge_benefit_chance)
         + 0.70 * float(e.extra_charge_chance)
         + 0.25 * float(e.mark_extra_activations)
-        + 0.40 * (float(e.more_freeze_buildup) - 1.0)
-        + (0.20 if e.shade_explosion_on_death else 0.0)
+        + 0.35 * (float(e.more_freeze_buildup) - 1.0)
+        + (0.50 if (e.shade_explosion_on_death and is_shade) else 0.0)
         + 0.015 * float(e.tier or 0)
     )
 
@@ -16324,28 +16418,106 @@ def _shortlist_supports(
     *,
     current: Sequence[str] = (),
     stage: StageSpec | None = None,
+    skill_name: str | None = None,
+    sp: cat.SkillSpec | None = None,
+    is_boss: bool = True,
+    ws_stats: sim.ResolvedWeaponSetStats | None = None,
+    base_eq: sim.EquippedSkill | None = None,
+    monster: mech.MonsterProfile | None = None,
     surrounded_active: bool = False,
     mana_tight: bool = False,
     max_regular: int = 28,
     max_lineage: int = 16,
     include_attr_diversity: bool = False,
 ) -> tuple[str, ...]:
-    """Deterministically shortlist legal supports (capping regular + Lineage counts) to protect search runtime."""
+    """Deterministically shortlist legal supports combining skill-aware ranking with fast 1-support marginal sim screen."""
+    if sp is None and skill_name:
+        try:
+            sp = cat.load_skill_spec(skill_name)
+        except (KeyError, ValueError):
+            sp = None
     rk = sorted(
         ls,
-        key=lambda s: (-_sup_static_rank(sup_cat, s, surrounded_active=surrounded_active, mana_tight=mana_tight), s),
+        key=lambda s: (
+            -_sup_static_rank(
+                sup_cat,
+                s,
+                sp=sp,
+                is_boss=is_boss,
+                surrounded_active=surrounded_active,
+                mana_tight=mana_tight,
+            ),
+            s,
+        ),
     )
-    reg = [s for s in rk if not _is_lineage_support(sup_cat, s)]
-    lin = [
+    reg_static = [s for s in rk if not _is_lineage_support(sup_cat, s)]
+    lin_static = [
         s for s in rk if _is_lineage_support(sup_cat, s) and (stage is None or _lineage_price_within_budget(s, stage))
     ]
-    pk = list(dict.fromkeys([*current, *reg[:max_regular], *lin[:max_lineage]]))
+
+    # Fast 1-support marginal sim screen (~5-10ms): only needed for actual hit-dealing skills
+    # (skip persistent/herald/curse/banner/mark/warcry/meta skills where hit eval is 0.0).
+    reg_sim_top: list[str] = []
+    lin_sim_top: list[str] = []
+    _can_sim_screen = (
+        ws_stats is not None
+        and (base_eq is not None or skill_name is not None)
+        and (
+            sp is None
+            or not (
+                sp.base_deals_no_damage
+                or sp.is_persistent
+                or sp.is_herald
+                or sp.is_curse
+                or sp.is_banner
+                or sp.is_mark
+                or sp.is_warcry
+                or sp.is_meta
+            )
+        )
+    )
+    if _can_sim_screen:
+        assert ws_stats is not None
+        _m = monster if monster is not None else mech.monster_stats(82, "standard_boss" if is_boss else "clear")
+        _ctx: sim.CombatContext = "boss" if is_boss else "clear"
+        _sk_nm = base_eq.name if base_eq is not None else str(skill_name)
+        _lv = base_eq.gem_lv if base_eq is not None else 20
+        _q = base_eq.quality if base_eq is not None else 0
+        _ws_set = base_eq.weapon_sets if base_eq is not None else frozenset({1, 2})
+        _role = base_eq.role if base_eq is not None else ("boss" if is_boss else "clear")
+        _reg_sc: list[tuple[float, str]] = []
+        _lin_sc: list[tuple[float, str]] = []
+        for s in (*reg_static, *lin_static):
+            se_c = sup_cat.get(s)
+            if se_c is None or not se_c.sim_modeled:
+                continue
+            try:
+                _eq_1 = sim.EquippedSkill(_sk_nm, (s,), _lv, _q, _ws_set, _role, True)
+                _h1 = sim.evaluate_skill_hit(ws_stats, _eq_1, _m, context=_ctx)
+                _dps1 = _h1.total_post_mit / max(_h1.attack_time_s, 0.01)
+            except (KeyError, ValueError, TypeError, ZeroDivisionError):
+                _dps1 = -1.0
+            if _dps1 < 0.0:
+                continue
+            if _is_lineage_support(sup_cat, s):
+                _lin_sc.append((_dps1, s))
+            else:
+                _reg_sc.append((_dps1, s))
+        _reg_sc.sort(key=lambda x: (-x[0], x[1]))
+        _lin_sc.sort(key=lambda x: (-x[0], x[1]))
+        _reg_sim_cap = min(14, max_regular)
+        _lin_sim_cap = min(10, max_lineage)
+        reg_sim_top = [s for _, s in _reg_sc[:_reg_sim_cap]]
+        lin_sim_top = [s for _, s in _lin_sc[:_lin_sim_cap]]
+
+    # Preserve +1 Gem Level Mastery supports (critical for Heralds / spells / scaling skills).
+    _masteries = [s for s in reg_static if (se_m := sup_cat.get(s)) is not None and se_m.gem_lv_bonus > 0][:3]
+    reg_pick = list(dict.fromkeys([*reg_sim_top, *_masteries, *reg_static]))[:max_regular]
+    lin_pick = list(dict.fromkeys([*lin_sim_top, *lin_static]))[:max_lineage]
+    pk = list(dict.fromkeys([*current, *reg_pick, *lin_pick]))
+    reg_rest = [s for s in reg_static if s not in pk]
     pk.extend(
-        [
-            s
-            for s in reg[max_regular:]
-            if s not in pk and any(tok in s.lower() for tok in ("efficiency", "inspiration", "mana", "lifetap"))
-        ][:4]
+        [s for s in reg_rest if any(tok in s.lower() for tok in ("efficiency", "inspiration", "mana", "lifetap"))][:4]
     )
     if surrounded_active or mana_tight:
         for defy_sn in ("Defy II", "Defy I"):
@@ -16353,7 +16525,7 @@ def _shortlist_supports(
                 pk.append(defy_sn)
     if include_attr_diversity:
         for af in ("support_req_dex", "support_req_int", "support_req_str"):
-            pk.extend([s for s in reg[max_regular:] if s not in pk and getattr(gm.get_gem_meta(s), af, 0) > 0][:4])
+            pk.extend([s for s in reg_rest if s not in pk and getattr(gm.get_gem_meta(s), af, 0) > 0][:4])
     return tuple(pk)
 
 
@@ -16572,11 +16744,18 @@ def _polish_and_certify_stage(
             candidate_pool=all_sups,
             forbidden_supports=forb_sups_by_skill.get(skn, ()),
         )
+        _eq_pol_sk = next((e for e in state.skills if e.enabled and e.name == skn), None)
         pools_by_ranked[skn] = _shortlist_supports(
             sup_cat,
             ls,
             current=cur_bar,
             stage=stage,
+            skill_name=skn,
+            is_boss=(_eq_pol_sk.role != "clear" if _eq_pol_sk is not None else True),
+            ws_stats=(
+                _pol_res.ws2_stats if (_eq_pol_sk is None or 2 in _eq_pol_sk.weapon_sets) else _pol_res.ws1_stats
+            ),
+            base_eq=_eq_pol_sk,
             surrounded_active=_surr_pol,
             mana_tight=_mt_pol,
             max_regular=28,
@@ -17883,6 +18062,10 @@ def _fill_primary_supports(
                     ls_raw,
                     current=eq0.supports,
                     stage=stage,
+                    skill_name=eq0.name,
+                    is_boss=(eq0.role != "clear"),
+                    ws_stats=(res.ws2_stats if 2 in eq0.weapon_sets else res.ws1_stats),
+                    base_eq=eq0,
                     surrounded_active=_surrounded_boss_active_from_res(res),
                     mana_tight=(not res.boss.mana_ok) or (not res.clear.mana_ok) or _state_mana_is_tight(state, res),
                     max_regular=28,
@@ -21130,7 +21313,7 @@ def optimize_stage(
 
     _fill_empty_item_sockets_if_needed()
 
-    _repair_tree_hygiene_if_needed(strip_dead=False)
+    _repair_tree_hygiene_if_needed(strip_dead=True)
     if prev_result is not None:
         _elig_ps = {
             sk.name
@@ -21158,10 +21341,15 @@ def optimize_stage(
         if _cand_ps_tuple and _cand_ps_tuple != state.skills:
             _cand_ps = copy.copy(state)
             _cand_ps.skills = _cand_ps_tuple
+            _cur_alloc_ps = set(state.shared_nodes) | set(state.ws1_nodes) | set(state.ws2_nodes)
             if (
                 not (
                     dead_ascendancy_node_ids(_cand_ps.asc_nodes, _cand_ps.skills, _cand_ps.items)
                     - dead_ascendancy_node_ids(state.asc_nodes, state.skills, state.items)
+                )
+                and not (
+                    (_cur_alloc_ps & dead_archetype_node_ids(spec, _cand_ps.skills, items=_cand_ps.items))
+                    - (_cur_alloc_ps & dead_archetype_node_ids(spec, state.skills, items=state.items))
                 )
                 and _whole_build_cost_within_budget(_cand_ps, stage)[0]
             ):
@@ -21429,7 +21617,7 @@ def optimize_stage(
     if _fill_empty_item_sockets_if_needed():
         _late_mutated = True
 
-    _repair_tree_hygiene_if_needed(strip_dead=False)
+    _repair_tree_hygiene_if_needed(strip_dead=True)
     _record_best_legal(state, final_res, chosen_arch, graph, node_stats)
     if best_legal_rec is not None and (
         not final_res.legal

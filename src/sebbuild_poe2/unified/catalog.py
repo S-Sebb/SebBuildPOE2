@@ -163,6 +163,12 @@ class SkillSpec:
     grants_critical_weakness_stacks: int = 0
     is_eclipse_ambush_buff: bool = False
     is_parry_engage: bool = False
+    is_minion: bool = False
+    is_command: bool = False
+    is_storm: bool = False
+    is_crossbow: bool = False
+    is_dot_skill: bool = False
+    base_dot_dps_lv20: float = 0.0
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -1241,6 +1247,12 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         grants_critical_weakness_stacks=int(flags.get("grants_critical_weakness_stacks", 0)),
         is_eclipse_ambush_buff=bool(flags.get("is_eclipse_ambush_buff", False)),
         is_parry_engage=bool(flags.get("is_parry_engage", False)),
+        is_minion=("minion" in st_lower or "commandableminion" in st_lower),
+        is_command=("command" in st_lower or "commandskill" in st_lower),
+        is_storm=("storm" in st_lower),
+        is_crossbow=("crossbowskill" in st_lower or "crossbowammoskill" in st_lower or "Crossbows" in weapon_reqs),
+        is_dot_skill=("damageovertime" in st_lower or "degenonlyspelldamage" in st_lower),
+        base_dot_dps_lv20=float(flags.get("base_dot_dps_lv20", 0.0)),
     )
 
 
@@ -1444,7 +1456,6 @@ class SupportEffect:
     quality_bonus: int = 0
     reservation_mult: float = 1.0
     spirit_cost_flat: int = 0
-    cdr_inc: float = 0.0
     more_dmg_vs_isolated: float = 1.0
     more_armour_break: float = 1.0
     lineage_mechanic: str = ""
@@ -1518,6 +1529,7 @@ class SupportEffect:
     extra_chains: int = 0
     more_cdr: float = 1.0
     obtainable_in_101: bool = True
+    sim_modeled: bool = True
 
 
 def _fold_diacritics(text: str) -> str:
@@ -1639,6 +1651,30 @@ _LINEAGE_GEM_FAMILY_DEFAULTS: dict[str, tuple[str, ...]] = {
     "medved's felling": ("Rage",),
 }
 _EXCLUDED_LINEAGE_SUPPORTS: frozenset[str] = frozenset({"Brutus' Brain", "Catha's Brilliance"})
+# Lineage supports whose primary combat/entity mechanics (walls, totems, offerings, corpses, companions,
+# kill-steals, block-seals) have no `unified.sim` consumer yet; honestly marked `sim_modeled=False`.
+_UNMODELED_LINEAGE_MECHANICS: frozenset[str] = frozenset(
+    {
+        "ahns_citadel",
+        "amanamus_tithe",
+        "arbiters_reach",
+        "arjuns_medal",
+        "cirels_cultivation",
+        "doedres_undoing",
+        "helbryms_hide",
+        "kalisas_crescendo",
+        "kulemaks_dominion",
+        "kurgals_leash",
+        "romiras_requital",
+        "tawhoas_tending",
+        "tecrods_revenge",
+        "tricksters_shard",
+        "tuls_avalanche",
+        "viridis_lead",
+        "vruuns_aftermath",
+        "xibaquas_rending",
+    }
+)
 
 
 def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
@@ -1707,7 +1743,9 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
         f_cb_pct = float(flds.get("self_cb_life_pct_on_hit", 0.0) or 0.0)
         f_phys_leech = float(flds.get("phys_life_leech_pct", 0.0) or 0.0)
         f_shade_exp = bool(flds.get("shade_explosion_on_death", False))
-        f_cooldown_s = float(flds.get("cooldown_s", mech_params.get("cooldown_s", 0.0)) or 0.0)
+        # Only populate `SupportEffect.cooldown_s` from the support's own granted cooldown (`flds`),
+        # NEVER from `mech_params["cooldown_s"]` (which may belong to triggered sub-skills like Blood Nova!).
+        f_cooldown_s = float(flds.get("cooldown_s", 0.0) or 0.0)
         f_more_aoe = float(flds.get("more_aoe", 1.0) or 1.0)
         f_extra_limit = int(flds.get("extra_limit", 0) or 0)
         f_more_minion_dmg = float(flds.get("more_minion_dmg", 1.0) or 1.0)
@@ -1736,7 +1774,6 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 gem_lv_bonus=gem_lv_bonus or existing.gem_lv_bonus,
                 quality_bonus=qual_bonus or existing.quality_bonus,
                 inc_cdr=inc_cdr or existing.inc_cdr,
-                cdr_inc=inc_cdr or existing.cdr_inc,
                 more_dmg_vs_isolated=more_iso
                 if existing.more_dmg_vs_isolated == 1.0
                 else existing.more_dmg_vs_isolated,
@@ -1770,6 +1807,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 more_minion_life=f_more_minion_life if existing.more_minion_life == 1.0 else existing.more_minion_life,
                 cannot_ignite=f_cannot_ignite or existing.cannot_ignite,
                 cannot_shock=f_cannot_shock or existing.cannot_shock,
+                sim_modeled=(slug not in _UNMODELED_LINEAGE_MECHANICS),
             )
         else:
             raw[name] = SupportEffect(
@@ -1804,7 +1842,6 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 quality_bonus=qual_bonus,
                 reservation_mult=res_mult,
                 spirit_cost_flat=sp_flat,
-                cdr_inc=inc_cdr,
                 more_dmg_vs_isolated=more_iso,
                 more_armour_break=more_ab,
                 lineage_mechanic=slug,
@@ -1833,6 +1870,7 @@ def _load_lineage_support_entries(raw: dict[str, SupportEffect]) -> None:
                 more_minion_life=f_more_minion_life,
                 cannot_ignite=f_cannot_ignite,
                 cannot_shock=f_cannot_shock,
+                sim_modeled=(slug not in _UNMODELED_LINEAGE_MECHANICS),
             )
 
 
@@ -2376,7 +2414,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Deep Cuts I", 3),
             cost_mult=1.0,
             gem_family=("Deep Cuts",),
-            more_damage=0.75,  # sup_str.lua:2661 -25% more Hit dmg
+            more_hit_dmg=0.75,  # sup_str.lua:2661 -25% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=0.75,  # sup_str.lua:2661 +75% more Bleed mag
         ),
         "Deep Cuts II": SupportEffect(
@@ -2384,7 +2422,7 @@ def _support_catalog() -> dict[str, SupportEffect]:
             tier=_gem_tier_from_meta("Deep Cuts II", 5),
             cost_mult=1.0,
             gem_family=("Deep Cuts",),
-            more_damage=0.70,  # sup_str.lua:2700 -30% more Hit dmg
+            more_hit_dmg=0.70,  # sup_str.lua:2700 -30% more Hit dmg (PoB2 CalcOffence.lua:4560-4571, 5552)
             more_bleed_magnitude=1.00,  # sup_str.lua:2700 +100% more Bleed mag
         ),
         "Armour Break": SupportEffect(
