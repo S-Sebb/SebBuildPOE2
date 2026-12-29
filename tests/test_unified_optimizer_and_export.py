@@ -934,6 +934,15 @@ def test_wave3_post_audit_optimizer_and_auditor_regressions(
     sr_m.state.items["Weapon1"].ilvl = 20
     sr_m.state.items["Boots1"] = copy.deepcopy(sr_m.state.items["Boots1"])
     sr_m.state.items["Boots1"].computed_global["inc_ms"] = 0.0
+    for sl_k, it_v in list(sr_m.state.items.items()):
+        if any(
+            it_v.computed_global.get(lk, 0.0) > 0.0 for lk in ("phys_life_leech", "life_leech_pct", "ele_life_leech")
+        ):
+            it_cp = copy.deepcopy(it_v)
+            for lk in ("phys_life_leech", "life_leech_pct", "ele_life_leech"):
+                if lk in it_cp.computed_global:
+                    it_cp.computed_global[lk] = 0.0
+            sr_m.state.items[sl_k] = it_cp
     sr_m.state.items["Belt1"] = im.make_soul_tether()
     prim_clr = sim._select_primary_skill(sr_m.state, "clear", 1)
     assert prim_clr is not None

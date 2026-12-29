@@ -37,6 +37,7 @@ __all__ = [
     "load_uniques_catalog",
     "prescreen_uniques_for_slot",
     "resolve_roll_ranges",
+    "synthesize_unique_item",
     "synthesize_unique_variants",
 ]
 
@@ -204,6 +205,16 @@ _BESPOKE_PRESERVED_GLOBAL_KEYS: frozenset[str] = frozenset(
         "immobilise_threshold_pct",
         "inc_dmg_vs_immobilised",
         "greentusk_parry_engage",
+        "base_dmg_to_cold_pct",
+        "base_dmg_to_fire_pct",
+        "way_of_the_stonefist_variant",
+        "less_rage_effect_pct",
+        "byrnabas_cold_variant",
+        "raven_touched",
+        "vertex_equipment_no_attr_req",
+        "vertex_gems_no_attr_req",
+        "desecrated_custom_mod_slots",
+        "fallen_formation_aura_mode",
     }
 )
 
@@ -241,6 +252,12 @@ def _bespoke_extra_globals(
         return {"immobilise_threshold_pct": 50.0, "inc_dmg_vs_immobilised": dmg_vs_immob}, []
     if unique_name == "Greentusk":
         return {"greentusk_parry_engage": 1.0}, []
+    if unique_name == "Voltaxic Rift":
+        # Priority-1 `poe2db.tw/us/Voltaxic_Rift` + `uniques_1.0.json:24237`: hidden implicit flat Chaos 28–64.
+        return {}, ["Adds 28 to 64 Chaos Damage"]
+    if unique_name == "Fury of the King":
+        # Priority-1 `poe2db.tw/us/Fury_of_the_King` + `uniques_1.0.json:28229`: hidden 30% base Fire damage split.
+        return {"base_dmg_to_fire_pct": 30.0}, ["local weapon implicit hidden% base damage is fire [30]"]
     return {}, []
 
 
@@ -325,11 +342,22 @@ _LOREWEAVE_OFF_ARCHETYPE_RE = re.compile(
 _LOREWEAVE_WARCRY_RE = re.compile(r"\b(?:Warcry|Warcries)\b", re.IGNORECASE)
 
 _COSMETIC_LINE_RE = re.compile(
-    r"^(?:Has \d+ Augment Sockets? \(Hidden\)|Corrupted|Sanctified|Mirrored|Unmodifiable|"
+    r"^(?:Has \d+ Augment Sockets? \(Hidden\)|Corrupted|Sanctified|Mirrored|Unmodifiable|Extra gore|"
     r"Has \d+ Socket[s]?|Only Soul Cores can be Socketed in this item|"
     r"(?:\d+(?:\.\d+)?%|\(\s*\d+(?:\.\d+)?\s*[—–-]\s*\d+(?:\.\d+)?\s*\)%)\s+increased Light Radius|"
-    r"Grants Skill:\s*(?:Parry|Spear Throw))$",
+    r"Grants Skill:\s*(?:Parry|Spear Throw|Raise Shield|Chaos Bolt|Impurity))$",
     re.IGNORECASE,
+)
+
+_MULTI_VARIANT_EQUIPMENT_UNIQUES: frozenset[str] = frozenset(
+    {
+        "Byrnabas",
+        "Caged Mammoth",
+        "The Fallen Formation",
+        "The Auspex",
+        "The Vertex",
+        "Grip of Kulemak",
+    }
 )
 
 # Morior Invictus 10-entry datamined pool (verified against live poe2db.tw/us/Morior_Invictus).
@@ -1536,8 +1564,8 @@ def _synthesize_ingenuity(
     if errs:
         return []
     variant_id = f"ingenuity_{stage.tier}"
-    charm_gained_line, _ = resolve_roll_ranges("(20—-20)% reduced Charm Charges gained", roll_pos)
-    charm_used_line, _ = resolve_roll_ranges("(10—-10)% reduced Charm Charges used", roll_pos)
+    charm_gained_line, _ = resolve_roll_ranges("(-20—20)% reduced Charm Charges gained", roll_pos)
+    charm_used_line, _ = resolve_roll_ranges("(-10—10)% reduced Charm Charges used", roll_pos)
     imp_lines = tuple(resolve_roll_ranges(str(ln), roll_pos)[0] for ln in entry.get("implicit_lines", ()))
     item = _finalize_and_tag(
         name="Ingenuity",
@@ -1547,8 +1575,10 @@ def _synthesize_ingenuity(
         parsed_lines=(
             f"{int(scale)}% increased bonuses gained from left Equipped Ring",
             f"{int(scale)}% increased bonuses gained from right Equipped Ring",
+            charm_gained_line,
+            charm_used_line,
         ),
-        extra_lines=(charm_gained_line, charm_used_line),
+        extra_lines=(),
         extra_global={"ingenuity_ring_eff_pct": scale},
         price_div=price_div,
         variant_id=variant_id,
@@ -2195,6 +2225,174 @@ def _build_generic_variant(
     return [(item, price_div, meta)]
 
 
+_VARIANT_SPACE_PCT_RE = re.compile(r"\s+%")
+_VARIANT_SPACE_PLUS_RE = re.compile(r"\+\s+(\d)")
+_VARIANT_REQ_LV_RE = re.compile(r"Level\s+(\d+)", re.IGNORECASE)
+_VARIANT_REQ_ATTR_RE = re.compile(r"(\d+)\s+(Str|Dex|Int)\b", re.IGNORECASE)
+
+
+def _normalize_variant_card_line(raw_line: str) -> str:
+    s = " ".join(str(raw_line).split())
+    s = _VARIANT_SPACE_PCT_RE.sub("%", s)
+    s = _VARIANT_SPACE_PLUS_RE.sub(r"+\1", s)
+    return s
+
+
+def _synthesize_multi_variant_equipment(
+    unique_name: str,
+    entry: Mapping[str, Any],
+    slot: str,
+    stage: StageSpec,
+    remaining_budget_div: float | None,
+) -> list[tuple[im.LiteralItem, float, dict[str, Any]]]:
+    """Synthesize explicit multi-variant PoE2 1.0.1 unique equipment items from ``variant_cards``."""
+    sensitivity = _policy_sensitivity(entry.get("price_sensitivity"))
+    roll_cap = _roll_cap_for_stage(stage, sensitivity)
+    price_div = _resolve_base_unique_price(unique_name, entry)
+    if price_div <= 0.0 and remaining_budget_div is not None:
+        return []
+    if not _budget_ok(price_div, remaining_budget_div):
+        return []
+
+    errs = rp.validate_unique_variant_policy(
+        _policy_tier(stage),
+        name=unique_name,
+        price_div=price_div,
+        sensitivity=sensitivity,
+        roll_positions=(roll_cap,),
+    )
+    if errs:
+        return []
+
+    cards = entry.get("variant_cards") or ()
+    if not cards:
+        return _build_generic_variant(unique_name, entry, slot, stage, remaining_budget_div)
+
+    slug = unique_name.lower().replace(" ", "_").replace("'", "")
+    is_weapon_or_armour = str(entry.get("item_class", "")) in (im.WEAPON_CLASSES | im.ARMOUR_CLASSES)
+    variant_labels: Mapping[tuple[str, int], str] = {
+        ("Byrnabas", 0): "lightning",
+        ("Byrnabas", 1): "cold",
+        ("Caged Mammoth", 0): "titan_mitts",
+        ("Caged Mammoth", 1): "way_of_the_stonefist",
+        ("The Fallen Formation", 0): "regen",
+        ("The Fallen Formation", 1): "defences",
+        ("The Fallen Formation", 2): "attack_dmg",
+        ("The Auspex", 0): "base",
+        ("The Auspex", 1): "raven_touched",
+        ("The Vertex", 0): "skill_gems_no_req",
+        ("The Vertex", 1): "equipment_no_req",
+        ("Grip of Kulemak", 0): "0_desecrated",
+        ("Grip of Kulemak", 1): "1_desecrated",
+        ("Grip of Kulemak", 2): "2_desecrated",
+        ("Grip of Kulemak", 3): "3_desecrated",
+        ("Grip of Kulemak", 4): "4_desecrated",
+    }
+
+    out: list[tuple[im.LiteralItem, float, dict[str, Any]]] = []
+    for raw_card in cards:
+        v_idx = int(raw_card.get("variant_index", len(out)))
+        req_str_raw = str(raw_card.get("requirements") or "")
+        m_lv = _VARIANT_REQ_LV_RE.search(req_str_raw)
+        v_req_lv = int(m_lv.group(1)) if m_lv else int(entry.get("req_lv", 1) or 1)
+        if v_req_lv > int(stage.char_lv):
+            continue
+        if stage.is_campaign and v_req_lv > int(stage.ilvl_cap):
+            continue
+
+        raw_imps = [str(x) for x in (raw_card.get("implicits") or ())]
+        raw_exps = [str(x) for x in (raw_card.get("explicits") or ())]
+        imp_lines: list[str] = []
+        for r_imp in raw_imps:
+            for seg in r_imp.split("|"):
+                seg_n = _normalize_variant_card_line(seg)
+                if seg_n:
+                    imp_lines.append(resolve_roll_ranges(seg_n, roll_cap)[0])
+
+        parsed_lines: list[str] = []
+        extra_lines: list[str] = []
+        extra_global: dict[str, float] = {"_unique_variant_index": float(v_idx)}
+        for r_exp in raw_exps:
+            for seg in r_exp.split("|"):
+                seg_n = _normalize_variant_card_line(seg)
+                if not seg_n:
+                    continue
+                if _is_cosmetic_line(seg_n):
+                    extra_lines.append(seg_n)
+                else:
+                    parsed_lines.append(resolve_roll_ranges(seg_n, roll_cap)[0])
+
+        v_entry = dict(entry)
+        v_entry["req_lv"] = v_req_lv
+        v_quality = 20 if is_weapon_or_armour else 0
+        if unique_name == "Caged Mammoth" and v_idx == 1:
+            # 1.0.1 Way of the Stonefist / Fists of Stone variant (`Caged_Mammoth.txt:209-223`, `Version_1.0.1.txt:207`):
+            # Uses `"Fists of Stone"` base (0 Armour, Req Lv 1, Unmodifiable).
+            # Keep ONLY the clean per-level implicit lines in `imp_lines` (strip internal `local level requirement override [1]`)
+            # and apply the flat per-2-levels EV/ES scaling directly via `extra_global` so export never duplicates lines.
+            v_entry["base_name"] = "Fists of Stone"
+            imp_lines = [ln for ln in imp_lines if "local level requirement override" not in ln.lower()]
+            half_lv = max(1, int(stage.char_lv)) // 2
+            extra_global["global_flat_ev"] = float(3 * half_lv)
+            extra_global["global_flat_es"] = float(1 * half_lv)
+            extra_global["way_of_the_stonefist_variant"] = 1.0
+            extra_global["unmodifiable"] = 1.0
+            extra_global["no_attr_requirements"] = 1.0
+            extra_global["less_rage_effect_pct"] = 50.0
+            v_quality = 0
+        elif unique_name == "Byrnabas" and v_idx == 1:
+            extra_global["byrnabas_cold_variant"] = 1.0
+        elif unique_name == "The Auspex" and v_idx == 1:
+            extra_global["raven_touched"] = 1.0
+        elif unique_name == "The Vertex":
+            extra_global["vertex_equipment_no_attr_req" if v_idx == 1 else "vertex_gems_no_attr_req"] = 1.0
+        elif unique_name == "Grip of Kulemak":
+            extra_global["desecrated_custom_mod_slots"] = float(v_idx)
+        elif unique_name == "The Fallen Formation":
+            extra_global["fallen_formation_aura_mode"] = float(v_idx)
+
+        v_label = variant_labels.get((unique_name, v_idx), f"v{v_idx}")
+        variant_id = f"{slug}_{v_label}_{stage.tier}"
+        item = _finalize_and_tag(
+            name=unique_name,
+            slot=slot,
+            entry=v_entry,
+            ilvl=min(82, stage.ilvl_cap),
+            parsed_lines=parsed_lines,
+            extra_lines=extra_lines,
+            extra_global=extra_global,
+            price_div=price_div,
+            variant_id=variant_id,
+            quality=v_quality,
+            implicit_override=tuple(imp_lines) if imp_lines else None,
+            notes=f"{unique_name} [{v_label}] ({stage.tier}, roll_cap={roll_cap:.2f})",
+        )
+        if unique_name == "Caged Mammoth" and v_idx == 1:
+            item.req_lv = 1
+            item.req_str = 0
+            item.req_dex = 0
+            item.req_int = 0
+        elif req_str_raw:
+            for m_at in _VARIANT_REQ_ATTR_RE.finditer(req_str_raw):
+                a_val = int(m_at.group(1))
+                a_tok = m_at.group(2).lower()
+                if a_tok == "str":
+                    item.req_str = max(item.req_str, a_val)
+                elif a_tok == "dex":
+                    item.req_dex = max(item.req_dex, a_val)
+                elif a_tok == "int":
+                    item.req_int = max(item.req_int, a_val)
+        meta = _build_meta(
+            variant_id=variant_id,
+            price_div=price_div,
+            roll_pos=roll_cap,
+            sensitivity=sensitivity,
+            extra={"variant_index": v_idx, "variant_label": v_label},
+        )
+        out.append((item, price_div, meta))
+    return out
+
+
 def _append_corrupted_variants(
     variants: list[tuple[im.LiteralItem, float, dict[str, Any]]],
     entry: Mapping[str, Any],
@@ -2208,11 +2406,16 @@ def _append_corrupted_variants(
     ic = str(entry.get("item_class", "")).strip()
     if ic in rp.UNCORRUPTIBLE_ITEM_CLASSES:
         return variants
-    # Prefer the first uncorrupted, non-sanctified base variant as the clone source.
+    # Prefer the first uncorrupted, non-sanctified, modifiable base variant as the clone source.
     base_triple: tuple[im.LiteralItem, float, dict[str, Any]] | None = None
     for triple in variants:
         it = triple[0]
-        if not it.corrupted and not it.is_corrupted and not it.is_sanctified:
+        if (
+            not it.corrupted
+            and not it.is_corrupted
+            and not it.is_sanctified
+            and it.computed_global.get("unmodifiable", 0.0) <= 0.0
+        ):
             base_triple = triple
             break
     if base_triple is None:
@@ -2321,8 +2524,10 @@ def synthesize_unique_variants(
     if entry is None:
         return []
 
-    # Requirement level & min_tier gating
+    # Requirement level & min_tier gating (Caged Mammoth Variant 1 is Req Lv 1!)
     req_lv = int(entry.get("req_lv", 1) or 1)
+    if unique_name == "Caged Mammoth":
+        req_lv = min(req_lv, 1)
     if req_lv > int(stage.char_lv):
         return []
     if stage.is_campaign and req_lv > int(stage.ilvl_cap):
@@ -2332,6 +2537,10 @@ def synthesize_unique_variants(
         return []
 
     weights = _combined_weights(stat_weights, constraint_shadows)
+
+    if unique_name in _MULTI_VARIANT_EQUIPMENT_UNIQUES:
+        out = _synthesize_multi_variant_equipment(unique_name, entry, slot, stage, remaining_budget_div)
+        return _append_corrupted_variants(out, entry, stage, weights, remaining_budget_div)
 
     if unique_name == "Oro's Sacrifice":
         if slot not in ("Weapon1", "Weapon2") or int(stage.char_lv) < 54:
@@ -2423,6 +2632,91 @@ def synthesize_unique_variants(
     if unique_name in _FLAGSHIP_COMBO_UNIQUES:
         return _finalize_variants(out)
     return _finalize_variants(_append_corrupted_variants(out, entry, stage, weights, remaining_budget_div))
+
+
+def synthesize_unique_item(
+    unique_name: str,
+    slot: str | None = None,
+    stage: StageSpec | None = None,
+    stat_weights: Mapping[str, float] | None = None,
+    *,
+    variant_index: int | None = None,
+    remaining_budget_div: float | None = None,
+) -> im.LiteralItem:
+    """Synthesize a single ``LiteralItem`` for ``unique_name`` (primary or requested ``variant_index``).
+
+    Raises ``KeyError`` if ``unique_name`` is unknown and ``ValueError`` if not modeled/safe or no variant
+    matches the requested stage/budget.
+    """
+    entry = _load_uniques_catalog_cached().get(unique_name)
+    if entry is None:
+        raise KeyError(f"Unknown unique item: {unique_name!r}")
+    if not is_unique_modeled_and_safe(unique_name):
+        raise ValueError(f"Unique item is not modeled and safe: {unique_name!r}")
+    eff_slot = slot or str(entry.get("slot") or "BodyArmour1")
+    if stage is None:
+        from sebbuild_poe2.unified import specs as _specs
+
+        chase = _specs.DEFAULT_STAGES[-1]
+        req_lv = int(entry.get("req_lv", 1) or 1)
+        eff_stage = dataclasses.replace(chase, char_lv=max(int(chase.char_lv), req_lv))
+    else:
+        eff_stage = stage
+    eff_weights: Mapping[str, float] = (
+        stat_weights
+        if stat_weights
+        else {
+            "dps": 1.0,
+            "life_flat": 1.0,
+            "fire_res": 1.0,
+            "cold_res": 1.0,
+            "light_res": 1.0,
+            "chaos_res": 1.0,
+            "spirit": 1.0,
+        }
+    )
+    variants = synthesize_unique_variants(
+        unique_name,
+        eff_slot,
+        eff_stage,
+        eff_weights,
+        remaining_budget_div=remaining_budget_div,
+        max_variants=max(2, (variant_index + 1) if variant_index is not None else 2),
+    )
+    if not variants:
+        raise ValueError(f"No legal variant synthesized for {unique_name!r} at stage {eff_stage.name!r}")
+    if variant_index is not None:
+        if variant_index < 0:
+            raise ValueError(f"Variant index {variant_index} must be >= 0 for {unique_name!r}")
+        for it, _p, meta in variants:
+            if meta.get("variant_index") == variant_index:
+                return it
+        if variant_index < len(variants):
+            return variants[variant_index][0]
+        # For rings/uniques without `variant_cards` that define multiple `tier_variants`
+        # (e.g. Kalandra's Touch, Ming's Heart, Original Sin, Ventor's Gamble), map variant_index to tier_variants.
+        tier_vars = entry.get("tier_variants") or ()
+        if not entry.get("variant_cards") and variant_index < len(tier_vars):
+            tv = tier_vars[variant_index]
+            tv_tier = str(tv.get("min_tier") or eff_stage.tier).strip().lower()
+            tv_stage_num = max(int(eff_stage.stage_num), _TIER_ORDER.get(tv_tier, int(eff_stage.stage_num)))
+            norm_tier = tv_tier if tv_tier in ("campaign", "early", "mid", "late", "chase") else eff_stage.tier
+            tv_stage = dataclasses.replace(eff_stage, tier=norm_tier, stage_num=tv_stage_num)
+            tv_variants = synthesize_unique_variants(
+                unique_name,
+                eff_slot,
+                tv_stage,
+                eff_weights,
+                remaining_budget_div=remaining_budget_div,
+                max_variants=2,
+            )
+            if tv_variants:
+                return tv_variants[0][0]
+        raise ValueError(
+            f"Variant index {variant_index} not available for {unique_name!r} "
+            f"(available={len(variants)}, tier_variants={len(tier_vars)})"
+        )
+    return variants[0][0]
 
 
 @functools.lru_cache(maxsize=1)

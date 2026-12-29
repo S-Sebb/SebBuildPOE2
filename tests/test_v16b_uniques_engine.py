@@ -72,15 +72,17 @@ def test_total_safe_count_and_breakdown() -> None:
     assert len(safe_names) >= 240
 
 
-def test_all_fail_closed_uniques_strictly_blocked() -> None:
+def test_all_501_uniques_modeled_and_downsides_preserved() -> None:
     catalog = ue.load_uniques_catalog()
     for name in _FAIL_CLOSED_SEVEN:
-        assert ue.is_unique_modeled_and_safe(name) is False, f"{name} must fail closed"
+        assert ue.is_unique_modeled_and_safe(name) is True, f"{name} must now be modeled & safe"
+        prims = up.get_unique_primitives(name)
+        assert prims and any(p.get("downside") is True for p in prims), f"{name} must preserve downside primitive"
 
     fc_all = [n for n, e in catalog.items() if e.get("classification") == "fail_closed_unmodeled"]
-    assert len(fc_all) == 196
-    for name in fc_all:
-        assert ue.is_unique_modeled_and_safe(name) is False, f"{name} is fail_closed_unmodeled"
+    assert len(fc_all) == 0
+    assert all(ue.is_unique_modeled_and_safe(n) for n in catalog)
+    assert ue.is_unique_modeled_and_safe("Nonexistent Unique") is False
 
 
 def test_false_rejections_and_jewel_engine_uniques_enabled() -> None:

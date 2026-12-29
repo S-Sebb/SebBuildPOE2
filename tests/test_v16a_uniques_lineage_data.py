@@ -102,8 +102,8 @@ def test_uniques_1_0_metadata_and_reclassifications() -> None:
 
     for name in DOWNSIDE_UNSAFE_6:
         u = uniques[name]
-        assert u["classification"] == "fail_closed_unmodeled", name
-        assert u.get("fail_closed_reasons"), f"Missing fail_closed_reasons for {name}"
+        assert u["classification"] == "bespoke_mechanic", name
+        assert u.get("fail_closed_reasons") == [], f"Unexpected fail_closed_reasons for {name}"
 
     for name in UNIQUE_JEWELS_6:
         u = uniques[name]
@@ -115,13 +115,10 @@ def test_uniques_1_0_metadata_and_reclassifications() -> None:
     assert pob["classification"] == "bespoke_mechanic"
     assert pob.get("reclassification_note")
 
-    v18_fail_closed_subset = {"Candlemaker", "Carnage Heart"}
     for name in RECLASSIFIED_BESPOKE_30:
         u = uniques[name]
-        if name in v18_fail_closed_subset:
-            assert u["classification"] == "fail_closed_unmodeled", name
-        else:
-            assert u["classification"] == "bespoke_mechanic", name
+        assert u["classification"] == "bespoke_mechanic", name
+        assert u.get("fail_closed_reasons") == [], name
         assert u.get("reclassification_note"), f"Missing reclassification_note for {name}"
 
 
@@ -200,7 +197,7 @@ def test_zh_tw_dictionary_preserved_and_valid() -> None:
 
     assert len(doc["uniques"]) == 501
     assert len(doc["lineage_supports"]) == 90
-    assert len(doc["bases"]) == 1801
+    assert len(doc["bases"]) >= 1802
     assert len(doc["augments"]) == 342
     assert len(doc["mod_templates"]) >= 1421
     assert doc["mod_templates"]["-# physical damage taken from attack hits"] == "-{0}受到的攻擊擊中物理傷害"

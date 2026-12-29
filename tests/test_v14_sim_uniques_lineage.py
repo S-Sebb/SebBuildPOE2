@@ -89,7 +89,11 @@ def test_dusk_and_gloam_rings_absent_from_all_base_items() -> None:
     assert "Dusk Ring" not in bases
     assert "Gloam Ring" not in bases
     assert "Energy Blade" not in bases
-    assert "Fists of Stone" not in bases
+    # PoE2 1.0.1 (`Version_1.0.1.txt:207`, `Caged_Mammoth.txt:209-223`): `Fists of Stone` is the real
+    # unique-only base for `Caged Mammoth` Variant 1 (Req Lv 1, 0 Armour, Gloves); stays excluded from rare `gear_synth`.
+    assert "Fists of Stone" in bases
+    assert bases["Fists of Stone"].base_armour == 0.0
+    assert bases["Fists of Stone"].req_lv == 1
     assert "Runeforged Fists of Stone" not in bases
 
 

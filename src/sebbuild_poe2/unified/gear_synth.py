@@ -152,7 +152,9 @@ _ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
         "Sceptres",
     }
 )
-_OFFHAND_CLASSES: frozenset[str] = frozenset({"Shields", "Bucklers", "Foci", "Quivers"})
+_OFFHAND_CLASSES: frozenset[str] = frozenset(
+    {"Shields", "Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci", "Quivers"}
+)
 _SKIP_CLASSES: frozenset[str] = frozenset({"Life Flasks", "Mana Flasks", "Charms"})
 _MODIFIERS_ALLOWED_RE = re.compile(r"modifiers?\s+allowed", re.IGNORECASE)
 _LIGHT_RADIUS_RE = re.compile(r"light radius", re.IGNORECASE)
@@ -222,6 +224,9 @@ _ITEM_CLASS_TO_AUGMENT_SLOTS: dict[str, frozenset[str]] = {
     "Gloves": frozenset({"gloves", "armour"}),
     "Boots": frozenset({"boots", "armour"}),
     "Shields": frozenset({"shield", "armour"}),
+    "Tower Shields": frozenset({"shield", "armour"}),
+    "Targes": frozenset({"shield", "armour"}),
+    "Crest Shields": frozenset({"shield", "armour"}),
     "Bucklers": frozenset({"buckler", "armour"}),
     "Foci": frozenset({"focus", "armour"}),
     "Daggers": frozenset({"dagger", "weapon"}),
@@ -731,7 +736,7 @@ def mod_table_for_base(slot: str, base_def: im.BaseItemDef) -> str | None:
     if cls in _DIRECT_MOD_TABLES:
         tbl = _DIRECT_MOD_TABLES[cls]
         return tbl if _table_exists(tbl) else None
-    if cls == "Shields":
+    if cls in ("Shields", "Tower Shields", "Targes", "Crest Shields"):
         tag = _armour_defence_tag(base_def)
         if not tag:
             return None
@@ -864,7 +869,10 @@ def _all_legal_bases_for_slot_cached(
 
         if (
             arch_tag is not None
-            and (cls in _ARMOUR_DEF_TAG_CLASSES or cls in ("Shields", "Bucklers", "Foci"))
+            and (
+                cls in _ARMOUR_DEF_TAG_CLASSES
+                or cls in ("Shields", "Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci")
+            )
             and _armour_defence_tag(bdef) != arch_tag
         ):
             continue

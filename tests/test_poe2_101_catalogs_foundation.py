@@ -112,7 +112,8 @@ def test_bases_10_reconciled_units_classes_reqs_and_elemental_weapons() -> None:
 def test_uniques_10_reconciled_101_fixes_and_jewel_metadata() -> None:
     uniques = json.loads((POE2DB_DIR / "uniques_1.0.json").read_text(encoding="utf-8"))["uniques"]
     assert len(uniques) == 501
-    assert sum(1 for u in uniques.values() if u.get("classification") == "fail_closed_unmodeled") == 196
+    assert sum(1 for u in uniques.values() if u.get("classification") == "fail_closed_unmodeled") == 0
+    assert all(not u.get("fail_closed_reasons") for u in uniques.values())
 
     # 1.0.0 VH card corrections.
     rp_lines = "\n".join(uniques["Rathpith Globe"]["explicit_lines"])
@@ -120,8 +121,9 @@ def test_uniques_10_reconciled_101_fixes_and_jewel_metadata() -> None:
     assert "1% increased Spell Critical Hit Chance per 100 maximum Life" in rp_lines
     assert "7% increased Spell Damage per 100 maximum Life" in rp_lines
 
+    # Priority-1 live poe2db.tw/us/Stone_of_Lazhwar GGPK stat: `mana % gained on block -10 — -10 Global`.
     sl_lines = "\n".join(uniques["Stone of Lazhwar"]["explicit_lines"])
-    assert "Lose 5% of your maximum Mana when you Block" in sl_lines
+    assert "Lose 10% of your maximum Mana when you Block" in sl_lines
 
     # Grand Spectrum Emerald/Sapphire swap fix.
     gs = uniques["Grand Spectrum"]
