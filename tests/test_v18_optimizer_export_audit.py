@@ -386,7 +386,8 @@ def test_export_negative_roll_templates_and_tooltip_dedup() -> None:
     tip_zh = exp._item_slot_tooltip(it, "zh_TW")
     assert tip_zh.count("已汙染") == 1
     assert tip_zh.count("已聖化") == 1
-    assert "{desecrated}" in tip_zh
+    assert "{瀆神}" in tip_zh
+    assert "{desecrated}" not in tip_zh
     assert "技能寶石" in tip_zh or "+1" in tip_zh
 
     tip_en = exp._item_slot_tooltip(it, "en")

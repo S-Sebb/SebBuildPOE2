@@ -652,6 +652,11 @@ def compute_hit_primitive_mods(
         "dmg_more_mult": 1.0,
         "speed_more_mult": 1.0,
         "downsides": [],
+        "cold_pen_vs_frozen": 0.0,
+        "bleed_faster_pct": 0.0,
+        "immobilise_threshold_pct": None,
+        "fire_extra_per_block_pct": 0.0,
+        "added_phys_pct_max_life": 0.0,
     }
     if not equipped_prims:
         return result
@@ -683,13 +688,25 @@ def compute_hit_primitive_mods(
             if src and dst and pct != 0.0:
                 conversions.append((src, dst, pct))
 
+        elif ptype == "stat_per_stat":
+            src_stat = str(p.get("src_stat", "")).strip().lower()
+            dst_stat = str(p.get("dst_stat", "")).strip().lower()
+            if src_stat == "max_life" and dst_stat == "flat_phys_attack":
+                per_amt = _as_float(p.get("per_amount"), 1.0)
+                dst_amt = _as_float(p.get("dst_amount"))
+                if per_amt > 0.0 and dst_amt != 0.0:
+                    result["added_phys_pct_max_life"] += (dst_amt / per_amt) * 100.0
+
         elif ptype == "extra_damage_as":
             scope = str(p.get("scope", "all")).strip().lower()
-            if not _scope_matches(scope, skill_tags):
-                continue
             src = str(p.get("src_type", "")).strip().lower()
             dst = str(p.get("dst_type", "")).strip().lower()
             pct = _as_float(p.get("pct"))
+            if scope == "block_chance" and dst == "fire" and pct != 0.0:
+                result["fire_extra_per_block_pct"] += pct
+                continue
+            if not _scope_matches(scope, skill_tags):
+                continue
             if src and dst and pct != 0.0:
                 extra_as.append((src, dst, pct, scope))
 
@@ -715,6 +732,11 @@ def compute_hit_primitive_mods(
                 result["dmg_more_mult"] *= 1.0 + (val * len(norm_ailments)) / 100.0
             elif kind == "more_dmg_vs_ailment" and ailment and ailment in norm_ailments:
                 result["dmg_more_mult"] *= 1.0 + val / 100.0
+            elif kind == "bleed_faster_pct" or (ailment == "bleed" and extra.get("action") == "deal_damage_faster"):
+                result["bleed_faster_pct"] += val
+            elif kind == "immobilise_threshold_pct" and val > 0.0:
+                cur_thr = result["immobilise_threshold_pct"]
+                result["immobilise_threshold_pct"] = val if cur_thr is None else min(cur_thr, val)
 
         elif ptype == "crit_override":
             kind = str(p.get("kind", "")).strip().lower()
@@ -774,6 +796,8 @@ def compute_hit_primitive_mods(
             val = _as_float(p.get("value"))
             extra = dict(p.get("params")) if isinstance(p.get("params"), Mapping) else {}
             weapon_mods.append({"kind": kind, "value": val, "params": extra})
+            if kind == "cold_pen_vs_frozen" or extra.get("action") == "pen_res_vs_frozen":
+                result["cold_pen_vs_frozen"] += val
 
         elif ptype == "presence_or_enemy_debuff":
             kind = str(p.get("kind", "")).strip().lower()
@@ -876,6 +900,9 @@ def compute_defense_primitive_mods(
         "no_mana_regen": False,
         "cannot_evade": False,
         "cannot_block": False,
+        "lucky_block": False,
+        "block_dmg_taken_pct": None,
+        "onslaught_charm": False,
         "max_life_mult": 1.0,
         "max_es_mult": 1.0,
         "max_mana_mult": 1.0,
@@ -946,6 +973,10 @@ def compute_defense_primitive_mods(
                 result["no_life_regen"] = True
             elif kind == "no_mana_regen":
                 result["no_mana_regen"] = True
+            elif kind in {"lucky_block", "block_lucky"}:
+                result["lucky_block"] = True
+            elif kind in {"block_dmg_taken_pct", "damage_from_blocked_hits_pct"}:
+                result["block_dmg_taken_pct"] = val
 
         elif ptype == "leech_and_recoup":
             kind = str(p.get("kind", "")).strip().lower()
@@ -958,6 +989,8 @@ def compute_defense_primitive_mods(
             val = _as_float(p.get("value"))
             extra = dict(p.get("params")) if isinstance(p.get("params"), Mapping) else {}
             flask_charm.append({"kind": kind, "value": val, "params": extra})
+            if kind == "onslaught_charm" and val > 0.0:
+                result["onslaught_charm"] = True
 
         elif ptype == "conditional_state_override":
             uptime = _resolve_conditional_uptime(p, context)

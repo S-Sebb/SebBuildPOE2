@@ -8033,7 +8033,7 @@
       "market_price_div": 5.36,
       "price_sensitivity": "medium",
       "min_tier": "late",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "summary": "Grants Level 14 Werewolf Pack, +60 Spirit, +50-75% Cold Res, Presence Radius doubled, Packleader. Two internal datamine lines leaked into scraped explicit_lines.",
         "mechanics": [
@@ -10266,7 +10266,7 @@
       "market_price_div": 18.0,
       "price_sensitivity": "high_roll_dependent",
       "min_tier": "chase",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "halved_immobilise_buildup_threshold",
         "lines": [
@@ -17129,7 +17129,7 @@
       "market_price_div": 6.0,
       "price_sensitivity": "medium",
       "min_tier": "late",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "life_degen_and_added_phys_pct_of_max_life",
         "lines": [
@@ -19517,7 +19517,7 @@
       "market_price_div": 0.1904,
       "price_sensitivity": "low",
       "min_tier": "early",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "Grants Level 14 Cast on Block; Chance to Block Damage is Lucky (`p_eff = 1 - (1-p)^2`); You take (0—20)% of damage from Blocked Hits (inverted roll: 0% is best).",
         "downsides": "Takes 0-20% damage through blocked hits; triggers require Cast on Block socketed skill.",
@@ -19569,7 +19569,7 @@
       "market_price_div": 1.3,
       "price_sensitivity": "medium",
       "min_tier": "mid",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "mechanic": "Gain 1% of damage as Fire damage per 1% Chance to Block (`chernobog_extra_fire_per_block` already listed in `_MAX_MERGE_KEYS` in core/item_model.py:2037! Scales linearly with effective Attack Block chance, e.g. 50% Block = 50% extra Fire).",
         "downsides": "None (also 26% base Block, -3% MS base penalty, 86 Str req).",
@@ -22161,7 +22161,7 @@
       "market_price_div": 11.0,
       "price_sensitivity": "high_roll_dependent",
       "min_tier": "late",
-      "classification": "fail_closed_unmodeled",
+      "classification": "bespoke_mechanic",
       "bespoke_spec": {
         "summary": "11.0 div Covetous Blade (previously Rod of Enervation, req 65). Grants Lv15 Feasting Blade, 250-350% local Phys, +2-3 Melee gem lv, 15-20% Phys Life Leech, +20-30 Str/Dex, Bleed deals dmg 100% faster, 25% inc AS while Leeching, and Overleech.",
         "mods": [

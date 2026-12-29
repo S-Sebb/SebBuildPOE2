@@ -72,6 +72,7 @@ __all__ = [
     "path_relink_elite_trees",
     "repair_tree_hygiene",
     "score_all_nodes_from_jacobian",
+    "seed_ws_split_from_dual_dp",
     "solve_global_passive_tree",
     "solve_nested_progression_dp",
     "solve_tree_knapsack_batch",
@@ -4488,6 +4489,7 @@ class WSSplitResult:
     evals: int = 0
     rounds: int = 0
     converged: bool = False
+    ws3_nodes: list[str] = field(default_factory=list)
 
 
 def _is_ws_splittable_node(nid: str, tg: TreeGraph, forbidden: set[str]) -> bool:
@@ -4550,6 +4552,145 @@ def _ws_split_tree_legal(
     return True
 
 
+def seed_ws_split_from_dual_dp(
+    tg: TreeGraph,
+    root: str,
+    clear_node_weights: Mapping[str, float],
+    boss_node_weights: Mapping[str, float],
+    total_budget: int,
+    *,
+    max_ws_points: int = 24,
+    required_nodes: Iterable[str] = (),
+    forbidden_nodes: Iterable[str] = (),
+    spanning_mode: str = "prize_mild",
+    use_cpp: bool = True,
+) -> tuple[list[str], list[str], list[str]]:
+    """Seed a legal ``(shared, ws1, ws2)`` weapon-set split by solving independent Clear & Boss exact DPs.
+
+    Solves one exact rooted tree-knapsack DP weighted by ``clear_node_weights`` and a second weighted by
+    ``boss_node_weights``, then projects their symmetric difference into ``(shared, ws1, ws2)`` within
+    ``max_ws_points`` and ``total_budget`` while guaranteeing ``shared``, ``shared | ws1``, and
+    ``shared | ws2`` are all connected to ``root`` and contain only splittable nodes in ``ws1`` / ``ws2``.
+    """
+    root_s = str(root)
+    req_set = {str(x) for x in required_nodes} - {root_s}
+    forb = (({str(x) for x in forbidden_nodes} | set(BANNED_PLAYFEEL_KEYSTONES)) - {root_s}) - req_set
+    cw = {str(k): float(v) for k, v in clear_node_weights.items()}
+    bw = {str(k): float(v) for k, v in boss_node_weights.items()}
+    budget_i = max(0, int(total_budget))
+    ws_cap = max(0, int(max_ws_points))
+
+    def _nkey(x: str) -> tuple[int, int | str]:
+        return (0, int(x)) if x.isdigit() else (1, x)
+
+    def _slist(s: set[str]) -> list[str]:
+        return sorted(s, key=_nkey)
+
+    if budget_i == 0:
+        return [], [], []
+
+    ig = IndexedTreeGraph.from_tree_graph(tg, root_s, forbidden_nodes=forb)
+    dp_budget = min(budget_i + 1, ig.n)
+    if dp_budget <= 1:
+        return [], [], []
+
+    cw_vec = [cw.get(nid, 0.0) for nid in ig.idx_to_nid]
+    bw_vec = [bw.get(nid, 0.0) for nid in ig.idx_to_nid]
+    req_mask: list[int] | None = None
+    present_reqs = [ig.nid_to_idx[nid] for nid in req_set if nid in ig.nid_to_idx]
+    if present_reqs and len(present_reqs) <= dp_budget - 1:
+        req_mask = [0] * ig.n
+        for idx in present_reqs:
+            req_mask[idx] = 1
+
+    def _solve_one(scores: list[float]) -> set[str]:
+        order, parent = build_spanning_tree(ig, mode=spanning_mode, node_scores=scores)
+        res = solve_tree_knapsack_exact(order, parent, scores, dp_budget, req=req_mask, use_cpp=use_cpp)
+        if res is None:
+            order, parent = build_spanning_tree(ig, mode="bfs")
+            res = solve_tree_knapsack_exact(order, parent, scores, dp_budget, req=req_mask, use_cpp=use_cpp)
+        if res is None:
+            return set()
+        sel_idx, _ = res
+        return {ig.idx_to_nid[i] for i in sel_idx if i != ig.root_idx}
+
+    t_clear = _solve_one(cw_vec)
+    t_boss = _solve_one(bw_vec)
+    if not t_clear and not t_boss:
+        return [], [], []
+
+    # Start from the root-connected intersection as shared.
+    raw_shared = (t_clear & t_boss) - {root_s}
+    shared = _connected_component(raw_shared | {root_s}, root_s, tg.adj) - {root_s}
+    # Any node dropped from raw_shared stays available in diff pools.
+    diff1 = t_clear - shared - {root_s}
+    diff2 = t_boss - shared - {root_s}
+
+    # If the two trees diverged beyond ws_cap (or left required/unsplittable nodes disconnected),
+    # greedily promote high combined-value frontier nodes from (diff1 | diff2) into shared while legal.
+    while len(shared) < budget_i and (len(diff1) > ws_cap or len(diff2) > ws_cap):
+        cur_sh = shared | {root_s}
+        cand_pool = (diff1 | diff2) - shared
+        frontier: list[str] = []
+        seen_fr: set[str] = set()
+        for u in cur_sh:
+            for v in tg.adj.get(u, ()):
+                if v in cand_pool and v not in seen_fr:
+                    reqs_v = tg.unlock_prereqs.get(v)
+                    if reqs_v and not reqs_v.issubset(cur_sh):
+                        continue
+                    seen_fr.add(v)
+                    frontier.append(v)
+        if not frontier:
+            break
+        pick = max(
+            frontier,
+            key=lambda v: (
+                v in req_set,
+                v in diff1 and v in diff2,
+                not _is_ws_splittable_node(v, tg, forb),
+                cw.get(v, 0.0) + bw.get(v, 0.0),
+                -_nkey(v)[0],
+                -int(v) if v.isdigit() else 0,
+            ),
+        )
+        shared.add(pick)
+        diff1.discard(pick)
+        diff2.discard(pick)
+
+    # Project symmetric difference into connected splittable ws1 & ws2 branches within ws_cap and budget.
+    def _expand_ws(cands: set[str], blocked: set[str], prio_fn: Callable[[str], float], cap: int) -> set[str]:
+        if cap <= 0 or not cands:
+            return set()
+        cur = shared | {root_s}
+        chosen: set[str] = set()
+        while len(chosen) < cap:
+            frontier: list[str] = []
+            seen_f: set[str] = set()
+            for u in cur:
+                for v in tg.adj.get(u, ()):
+                    if v in cands and v not in cur and v not in blocked and v not in seen_f:
+                        if not _is_ws_splittable_node(v, tg, forb):
+                            continue
+                        reqs_v = tg.unlock_prereqs.get(v)
+                        if reqs_v and not reqs_v.issubset(cur):
+                            continue
+                        seen_f.add(v)
+                        frontier.append(v)
+            if not frontier:
+                break
+            pick = max(frontier, key=lambda v: (prio_fn(v), -_nkey(v)[0], -int(v) if v.isdigit() else 0))
+            chosen.add(pick)
+            cur.add(pick)
+        return chosen
+
+    avail_ws_cap = min(ws_cap, max(0, budget_i - len(shared)))
+    ws1 = _expand_ws(diff1 - diff2, set(), lambda v: cw.get(v, 0.0) - bw.get(v, 0.0), avail_ws_cap)
+    ws2 = _expand_ws(diff2 - diff1, ws1, lambda v: bw.get(v, 0.0) - cw.get(v, 0.0), avail_ws_cap)
+
+    return _slist(shared), _slist(ws1), _slist(ws2)
+
+
 def solve_ws_split_exact(
     base_nodes: Sequence[str],
     tg: TreeGraph,
@@ -4558,6 +4699,8 @@ def solve_ws_split_exact(
     *,
     initial_ws1: Sequence[str] = (),
     initial_ws2: Sequence[str] = (),
+    ws3_nodes: Sequence[str] = (),
+    allow_ws3: bool = False,
     eval_batch_fn: Callable[[list[tuple[list[str], list[str], list[str]]]], list[tuple[float, dict[str, Any]] | None]]
     | None = None,
     clear_node_weights: Mapping[str, float] | None = None,
@@ -4601,12 +4744,21 @@ def solve_ws_split_exact(
 
     ws1 = {str(x) for x in initial_ws1} - {root_s}
     ws2 = {str(x) for x in initial_ws2} - {root_s}
-    shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2
+    ws3_set: set[str] = ({str(x) for x in ws3_nodes} - {root_s} - ws1 - ws2) if allow_ws3 else set()
+    shared = {str(x) for x in base_nodes} - {root_s} - ws1 - ws2 - ws3_set
+    if allow_ws3 and ws3_set:
+        if len(ws3_set) > max_ws_points:
+            raise ValueError(
+                f"solve_ws_split_exact: len(ws3_nodes)={len(ws3_set)} exceeds max_ws_points={max_ws_points}"
+            )
+        if len(_connected_component(shared | ws3_set | {root_s}, root_s, tg.adj)) != len(shared | ws3_set) + 1:
+            raise ValueError("solve_ws_split_exact: shared | ws3_nodes is not connected to root")
+        forb = forb | ws3_set
     req_in_sh = req_set & shared
     req_in_ws1 = req_set & ws1
     req_in_ws2 = req_set & ws2
     if total_budget is None:
-        total_budget = len(shared) + max(len(ws1), len(ws2))
+        total_budget = len(shared) + max(len(ws1), len(ws2), len(ws3_set))
     else:
         total_budget = int(total_budget)
 
@@ -5118,6 +5270,15 @@ def solve_ws_split_exact(
 
         def _is_legal_mv(mv: tuple[float, set[str], set[str], set[str], bool, bool, bool]) -> bool:
             _, n_sh, n_w1, n_w2, c_sh, c_s1, c_s2 = mv
+            if allow_ws3 and ws3_set:
+                if (n_sh & ws3_set) or (n_w1 & ws3_set) or (n_w2 & ws3_set):
+                    return False
+                if len(n_sh) + max(len(n_w1), len(n_w2), len(ws3_set)) > total_budget:
+                    return False
+                if c_sh and len(_connected_component(n_sh | ws3_set | {root_s}, root_s, tg.adj)) != (
+                    len(n_sh | ws3_set) + 1
+                ):
+                    return False
             return _ws_split_tree_legal(
                 n_sh,
                 n_w1,
@@ -5220,6 +5381,7 @@ def solve_ws_split_exact(
         evals=evals,
         rounds=rounds,
         converged=converged,
+        ws3_nodes=_slist(ws3_set) if allow_ws3 else [],
     )
 
 

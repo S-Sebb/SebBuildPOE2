@@ -656,23 +656,111 @@ def _audit_pillar_1_legality(
             )
         )
 
-    for sid, jw in st.jewels.items():
-        j_errs = rp.validate_jewel_roll_realism(jw, tier_jewel_key)
-        for je_msg in j_errs:
-            findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_JEWEL", f"Socket {sid}: {je_msg}"))
-
     has_ws3 = bool(st.ws3_nodes) or ("Weapon3" in st.items) or ("Offhand3" in st.items)
     sh = set(st.shared_nodes)
     w1 = set(st.ws1_nodes)
     w2 = set(st.ws2_nodes)
     w3 = set(st.ws3_nodes)
+    alloc_reg = sh | w1 | w2 | w3
 
-    if st.jewels:
+    # 1.2c Original Sin 100% Elemental->Chaos conversion fail-loud guard (prevents Monk Chase regression!)
+    for os_sl, os_it in st.items.items():
+        if os_it.name == "Original Sin":
+            ws_check_list: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
+            if has_ws3 and fresh_sim.ws3_stats is not None:
+                ws_check_list.append(("WS3", fresh_sim.ws3_stats))
+            missing_ws = [lbl for lbl, wst in ws_check_list if not bool(getattr(wst, "ele_to_chaos_100", False))]
+            if missing_ws:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "ORIGINAL_SIN_CONVERSION_MISSING",
+                        f"{os_sl} (Original Sin) equipped on {sname}, but ele_to_chaos_100 is False on {missing_ws}",
+                        details={"slot": os_sl, "missing_weapon_sets": missing_ws},
+                    )
+                )
+            break
+
+    _duck_jewel_names = ("GrandSpectrumJewel", "TheAdornedJewel")
+    core_jewels: list[Any] = []
+    duck_jewels: list[Any] = []
+    for sid, jw in st.jewels.items():
+        j_cname = type(jw).__name__
+        if j_cname in _duck_jewel_names and not hasattr(je, j_cname):
+            duck_jewels.append((sid, jw))
+            continue
+        try:
+            j_errs = rp.validate_jewel_roll_realism(jw, tier_jewel_key)
+        except (TypeError, AttributeError, KeyError):
+            if j_cname in _duck_jewel_names:
+                duck_jewels.append((sid, jw))
+                continue
+            raise
+        for je_msg in j_errs:
+            findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_JEWEL", f"Socket {sid}: {je_msg}"))
+        core_jewels.append(jw)
+
+    if duck_jewels:
+        gs_count = 0
+        adorned_count = 0
+        seen_duck_sids: set[str] = set()
+        for sid, dj in duck_jewels:
+            d_cname = type(dj).__name__
+            sid_str = str(getattr(dj, "socket_nid", sid) or sid)
+            if sid_str not in alloc_reg:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "JEWEL_LOADOUT_ILLEGAL",
+                        f"{d_cname}: socket {sid_str!r} is not allocated in passive tree",
+                    )
+                )
+            elif sid_str in seen_duck_sids:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "JEWEL_LOADOUT_ILLEGAL",
+                        f"Duplicate jewel socket {sid_str!r} ({d_cname})",
+                    )
+                )
+            seen_duck_sids.add(sid_str)
+            if d_cname == "GrandSpectrumJewel":
+                gs_count += 1
+            elif d_cname == "TheAdornedJewel":
+                adorned_count += 1
+        if gs_count > 3:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "JEWEL_LOADOUT_ILLEGAL",
+                    f"Grand Spectrum exceeds Limit: 3 ({gs_count} equipped)",
+                )
+            )
+        if adorned_count > 1:
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "JEWEL_LOADOUT_ILLEGAL",
+                    f"The Adorned exceeds Limit: 1 ({adorned_count} equipped)",
+                )
+            )
+
+    if core_jewels:
         je_tier = stage.tier if stage.tier in je.TIER_JEWEL_BUDGETS else "early"
         jlv = je.validate_jewel_loadout(
-            list(st.jewels.values()),
+            core_jewels,
             tier=je_tier,
-            allocated_nodes=sh | w1 | w2 | w3,
+            allocated_nodes=alloc_reg,
             geom=je.get_default_geometry(),
             disconnected_nodes=st.disconnected_nodes,
             ascendancy_id=st.ascendancy_id,
@@ -2907,7 +2995,7 @@ def _audit_pillar_4_exports(
                         frozenset(ws for ws in (1, 2) if ws in eq.weapon_sets),
                     )
                     for eq in st.skills
-                    if eq.enabled
+                    if eq.enabled and any(ws in (1, 2) for ws in eq.weapon_sets)
                 ]
                 remaining_xml_skills = list(actual_xml_skills)
                 for eq_name, exp_sups, exp_sets in expected_xml_skills:

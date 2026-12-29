@@ -1,7 +1,7 @@
 {
   "name": "萬兵之主劍士 第一章",
   "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/345e4",
+  "link": "https://poe.ninja/poe2/pob/3486a",
   "description": "<rgb(255, 105, 105)>{清怪：}充能斬\n<rgb(105, 220, 135)>{打王：}裂地刺穿 → 戰爭之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}充能斬、閃電之捷｜<rgb(105, 220, 135)>{套裝 II：}裂地刺穿、戰爭之旗\n<rgb(170, 205, 235)>{精魂：}套裝 I（30/30）：閃電之捷｜套裝 II（30/30）：戰爭之旗\n<rgb(200, 220, 255)>{屬性與抗性：}力 41／敏 36／智 31｜火 0%／冰 10%／電 0%（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）\n<rgb(255, 220, 110)>{預估總造價：}0.0 / 0.5 神聖石（稀有裝備 0.0 / 傳奇 0.0 / 特殊詞綴 0.0 / 鑲嵌物 0.0 / 血脈輔助 0.0 / 珠寶 0.0 / 塗油 0.0）［快照：2026-12-28］",
   "passives": [
     {
@@ -147,17 +147,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}裂地刺穿（等級 5）\n輔助：逐漸增強 I、集中範圍",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}裂地刺穿（等級 5）\n輔助：肢解 I、逐漸增強 I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendo",
+          "id": "Metadata/Items/Gems/SupportGemDismember",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemCrescendo",
           "level_interval": [
             1,
             100
@@ -171,17 +171,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}充能斬（等級 5）\n輔助：增幅光環 I、疾速攻擊 I",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}充能斬（等級 5）\n輔助：疾速攻擊 I、增幅光環 I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
+          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemMartialTempo",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100
@@ -203,17 +203,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}閃電之捷（等級 5）\n輔助：集中範圍、閃電同調",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}閃電之捷（等級 5）\n輔助：護甲爆破、集中範圍",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gem/SupportGemArmourExplosion",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
             1,
             100

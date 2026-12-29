@@ -1286,6 +1286,9 @@ _ZH_JEWEL_EXACT: Mapping[str, str] = {
     "Controlled Metamorphosis": "受控變形",
     "Megalomaniac": "妄想症",
     "Flesh Crucible": "血肉熔爐",
+    "Grand Spectrum": "巨光譜",
+    "The Adorned": "朝氣之靈",
+    "Vaal Jewels": "瓦爾珠寶",
     "Upgrades Radius to Medium": "範圍升級為中型",
     "Upgrades Radius to Large": "範圍升級為大型",
     "25% reduced Effect of Small Passive Skills in Radius": "範圍內小型天賦效果減少 25%",
@@ -1441,6 +1444,30 @@ _JEWEL_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^([0-9.]+)% increased Warcry Speed$", r"戰吼速度提高 \1%"),
         (r"^([0-9.]+)% increased Spirit$", r"精魂提高 \1%"),
         (r"^\+([0-9.]+) to Maximum Rage$", r"最大盛怒 +\1"),
+        (
+            r"^([0-9.]+)% increased Maximum Life per socketed Grand Spectrum$",
+            r"每顆鑲嵌的巨光譜增加 \1% 最大生命",
+        ),
+        (
+            r"^([0-9.]+)% increased Spirit per socketed Grand Spectrum$",
+            r"每顆鑲嵌的巨光譜增加 \1% 精魂",
+        ),
+        (
+            r"^\+([0-9.]+)% to all Elemental Resistances per socketed Grand Spectrum$",
+            r"每顆鑲嵌的巨光譜 +\1% 全元素抗性",
+        ),
+        (
+            r"^([0-9.]+)% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels$",
+            r"增加 \1% 含有已汙染魔法珠寶的珠寶插槽天賦效果",
+        ),
+        (
+            r"^([0-9.]+)% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels$",
+            r"增加 \1% 含有已汙染稀有珠寶的珠寶插槽天賦效果",
+        ),
+        (
+            r"^([0-9.]+)% increased Effect of Corrupted Magic Jewels$",
+            r"已汙染魔法珠寶效果提高 \1%",
+        ),
     )
 )
 # CRITICAL: preserve exact sequential order (e.g. "being" -> "" affects word boundaries of subsequent words).
@@ -1789,6 +1816,229 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
 
 
 # ===========================================================================
+# 2b. Duck-Typed Wave 21 Jewel Formatting (Grand Spectrum / The Adorned / Flesh Crucible)
+# ===========================================================================
+
+_DUCK_JEWEL_CLASS_NAMES: frozenset[str] = frozenset({"GrandSpectrumJewel", "TheAdornedJewel"})
+_GRAND_SPECTRUM_DEFAULT_LINES: Mapping[str, str] = {
+    "Ruby": "2% increased Maximum Life per socketed Grand Spectrum",
+    "Emerald": "2% increased Spirit per socketed Grand Spectrum",
+    "Sapphire": "+6% to all Elemental Resistances per socketed Grand Spectrum",
+}
+_DUCK_FC_PENALTY_LABELS: Mapping[str, str] = {
+    "less_damage": "Damage",
+    "less_defences": "Global Defences",
+    "less_life": "Maximum Life",
+    "less_mana": "Maximum Mana",
+    "less_ms": "Movement Speed",
+    "less_spirit": "Maximum Spirit",
+}
+
+
+def _fmt_duck_num(val: float) -> str:
+    return str(round(val)) if abs(val - round(val)) < 1e-6 else f"{val:g}"
+
+
+def _format_duck_corrupt_implicit(jw: Any) -> list[str]:
+    ci = getattr(jw, "corrupt_implicit", None)
+    if ci is None:
+        return []
+    key = str(getattr(ci, "key", "") or "")
+    val = float(getattr(ci, "value", 0.0) or 0.0)
+    if not key:
+        return []
+    tmpl_map = getattr(se, "_CORRUPT_IMPLICIT_TEMPLATES", {})
+    tmpl = tmpl_map.get(key) if isinstance(tmpl_map, Mapping) else None
+    if tmpl:
+        return [tmpl.format(v=_fmt_duck_num(val))]
+    return [f"{key}: {_fmt_duck_num(val)}"]
+
+
+def _format_duck_pob2_jewel(jw: Any) -> str:
+    """Format Wave 21 jewels safely via duck-typing so export stays decoupled from parallel jewel edits."""
+    cname = type(jw).__name__
+    imps = _format_duck_corrupt_implicit(jw)
+    if cname == "GrandSpectrumJewel":
+        base_raw = str(getattr(jw, "base_type", "") or getattr(jw, "variant", "") or "Ruby").strip()
+        base_norm = base_raw.title() if base_raw.lower() in ("ruby", "emerald", "sapphire") else base_raw
+        explicit_lines = getattr(jw, "mod_lines", None) or getattr(jw, "lines", None)
+        if explicit_lines:
+            body = [str(ln).strip() for ln in explicit_lines if str(ln).strip()]
+        else:
+            mod_line = str(getattr(jw, "mod_line", "") or "").strip()
+            if mod_line:
+                body = [mod_line]
+            else:
+                stat_key = str(getattr(jw, "stat_key", "") or "").lower()
+                if "life" in stat_key:
+                    base_norm = "Ruby"
+                elif "spirit" in stat_key:
+                    base_norm = "Emerald"
+                elif "res" in stat_key:
+                    base_norm = "Sapphire"
+                body = [_GRAND_SPECTRUM_DEFAULT_LINES.get(base_norm, _GRAND_SPECTRUM_DEFAULT_LINES["Ruby"])]
+        lines = [
+            "Rarity: UNIQUE",
+            "Grand Spectrum",
+            base_norm,
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *body,
+            "Limited to: 3",
+        ]
+        if imps or bool(getattr(jw, "corrupted", False)):
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if cname == "TheAdornedJewel":
+        magic_eff = getattr(jw, "magic_effect_pct", None)
+        if magic_eff is None:
+            magic_eff = getattr(jw, "effect_pct", None)
+        if magic_eff is None:
+            magic_eff = getattr(jw, "inc_effect_pct", 0.0)
+        rare_eff = getattr(jw, "rare_effect_pct", None)
+        body = [
+            f"{_fmt_duck_num(float(magic_eff or 0.0))}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels"
+        ]
+        if rare_eff is not None and float(rare_eff) > 0.0:
+            body.append(
+                f"{_fmt_duck_num(float(rare_eff))}% increased Effect of Jewel Socket Passive Skills "
+                "containing Corrupted Rare Jewels"
+            )
+        for extra in getattr(jw, "cultivated_mods", ()) or ():
+            s_ex = str(extra).strip()
+            if s_ex:
+                body.append(s_ex)
+        lines = [
+            "Rarity: UNIQUE",
+            "The Adorned",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            *body,
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    if cname == "FleshCrucibleJewel":
+        ks = str(getattr(jw, "keystone_name", "") or "").strip()
+        try:
+            ks = je.get_default_geometry().canonical_keystone_name(ks)
+        except (KeyError, ValueError, AttributeError):
+            pass
+        pen_type = str(getattr(jw, "penalty_type", "less_mana") or "less_mana")
+        pen_pct = float(getattr(jw, "penalty_pct", 10.0) or 10.0)
+        pen_lbl = _DUCK_FC_PENALTY_LABELS.get(pen_type, pen_type)
+        lines = [
+            "Rarity: UNIQUE",
+            "Flesh Crucible",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"Allocates {ks}",
+            f"{_fmt_duck_num(pen_pct)}% less {pen_lbl}",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
+    return se.format_pob2_jewel(jw)
+
+
+def _format_duck_build_jewel_note(jw: Any, locale: ExportLocale) -> tuple[str | None, str]:
+    pob_lines = _format_duck_pob2_jewel(jw).splitlines()
+    rarity = pob_lines[0].replace("Rarity: ", "").strip()
+    name = pob_lines[1].strip()
+    base = pob_lines[2].strip()
+    imp_idx = next(i for i, ln in enumerate(pob_lines) if ln.startswith("Implicits:"))
+    body_lines = [ln for ln in pob_lines[imp_idx + 1 :] if not ln.startswith("Limited to:")]
+    if locale == "zh_TW":
+        body_lines = [_loc_jewel_line(ln, locale) for ln in body_lines]
+        disp_name = _loc_jewel_line(name, locale)
+        disp_base = _loc_jewel_line(base, locale)
+        u_lbl = _loc_jewel_line("UNIQUE JEWEL:", locale)
+        r_lbl = _loc_jewel_line("JEWEL:", locale)
+    else:
+        disp_name, disp_base = name, base
+        u_lbl, r_lbl = "UNIQUE JEWEL:", "JEWEL:"
+    unique_name = name if rarity == "UNIQUE" else None
+    header = (
+        f"<orange>{{{u_lbl}}} {disp_name} ({disp_base})"
+        if unique_name
+        else f"<green>{{{r_lbl}}} {disp_name} ({disp_base})"
+    )
+    return unique_name, header + ("\n" + "\n".join(body_lines) if body_lines else "")
+
+
+def _partition_export_jewels(jewels: Any) -> tuple[list[Any], list[Any]]:
+    """Split ``st.jewels.values()`` into ``(stage_export_supported, duck_typed_wave21)``."""
+    core_j: list[Any] = []
+    duck_j: list[Any] = []
+    for jw in jewels:
+        cname = type(jw).__name__
+        if cname in _DUCK_JEWEL_CLASS_NAMES or cname == "FleshCrucibleJewel":
+            try:
+                se.format_pob2_jewel(jw)
+            except (TypeError, AttributeError):
+                duck_j.append(jw)
+                continue
+        core_j.append(jw)
+    return core_j, duck_j
+
+
+def _inject_duck_jewels_into_pob_xml(
+    xml_text: str,
+    duck_jewels_by_stage: list[list[Any]],
+) -> str:
+    """Append duck-typed Wave 21 jewels into PoB2 XML ``<Items>`` / ``<ItemSet>`` / ``<Tree><Spec><Sockets>``."""
+    if not any(duck_jewels_by_stage):
+        return xml_text
+    root = ET.fromstring(xml_text)
+    items_el = root.find("Items")
+    tree_el = root.find("Tree")
+    if items_el is None or tree_el is None:
+        return xml_text
+    item_sets = items_el.findall("ItemSet")
+    specs = tree_el.findall("Spec")
+    max_id = 0
+    for it_el in items_el.findall("Item"):
+        try:
+            max_id = max(max_id, int(it_el.attrib.get("id") or 0))
+        except ValueError:
+            continue
+    next_id = max_id + 1
+    for idx, dj_list in enumerate(duck_jewels_by_stage):
+        if not dj_list or idx >= len(item_sets) or idx >= len(specs):
+            continue
+        iset_el = item_sets[idx]
+        spec_el = specs[idx]
+        sockets_el = spec_el.find("Sockets")
+        if sockets_el is None:
+            sockets_el = ET.SubElement(spec_el, "Sockets")
+        for jw in sorted(
+            dj_list,
+            key=lambda x: (
+                (0, int(str(getattr(x, "socket_nid", ""))), "")
+                if str(getattr(x, "socket_nid", "")).isdigit()
+                else (1, 0, str(getattr(x, "socket_nid", "")))
+            ),
+        ):
+            sid = str(getattr(jw, "socket_nid", "")).strip()
+            if not sid:
+                continue
+            item_el = ET.SubElement(items_el, "Item", id=str(next_id))
+            item_el.text = "\n" + _format_duck_pob2_jewel(jw) + "\n"
+            ET.SubElement(iset_el, "Slot", name=f"Jewel {sid}", itemId=str(next_id))
+            ET.SubElement(sockets_el, "Socket", nodeId=sid, itemId=str(next_id))
+            next_id += 1
+    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+# ===========================================================================
 # 3. 100% State-Derived Prose & `.build` Stage Document Builder
 # ===========================================================================
 
@@ -2133,8 +2383,10 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
         loc = _loc_mod_line(raw_no_tag, locale)
         if not loc:
             return
-        if (is_desecrated or clean.startswith("{desecrated}")) and not loc.startswith("{desecrated}"):
-            loc = f"{{desecrated}}{loc}"
+        if is_desecrated or clean.startswith("{desecrated}"):
+            des_tag = "{瀆神}" if locale == "zh_TW" else "{desecrated}"
+            if not loc.startswith(des_tag):
+                loc = f"{des_tag}{loc}"
         lines_exp.append(loc)
 
     for affix in it.affixes:
@@ -2310,11 +2562,12 @@ def build_stage_build_doc(
         )
 
     geom = je.get_default_geometry()
+    core_jewels, duck_jewels = _partition_export_jewels(st.jewels.values())
     passives = se.build_stage_passives_with_jewels(
         shared_only,
         asc_for_doc,
         dict(st.travel_map),
-        list(st.jewels.values()),
+        core_jewels,
         disconnected_nodes=list(st.disconnected_nodes),
         ws1_nodes=ws1_pass,
         ws2_nodes=ws2_pass,
@@ -2323,6 +2576,20 @@ def build_stage_build_doc(
         translator=(lambda txt: _loc_jewel_line(txt, loc)) if loc == "zh_TW" else None,
         geom=geom,
     )
+    if duck_jewels:
+        passives_by_pid = {str(p.get("id")): p for p in passives if isinstance(p, dict) and p.get("id")}
+        raw_nodes = tg.load_raw_tree()["nodes"]
+        for dj in duck_jewels:
+            sid = str(getattr(dj, "socket_nid", "")).strip()
+            if not sid:
+                continue
+            pid = str(raw_nodes.get(sid, {}).get("id") or "")
+            if pid not in passives_by_pid:
+                raise ValueError(f"Duck-typed jewel {type(dj).__name__}: socket {sid!r} is not allocated in tree")
+            uname, jtxt = _format_duck_build_jewel_note(dj, loc)
+            if uname:
+                passives_by_pid[pid]["unique_name"] = uname
+            passives_by_pid[pid]["additional_text"] = jtxt
 
     skills_arr: list[dict[str, Any]] = []
     gem_map = gm.load_all_gem_meta()
@@ -2433,7 +2700,13 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
     for idx_sk, eq in enumerate(ordered_eq):
         # When forcing a specific Weapon Set for EHP verification, pin skill #1 exclusively to `force_ws`
         # so PoB2's `GetSocketGroupWeaponSet(1)` deterministically resolves to `force_ws` (not Set 1 by default)!
-        sk_ws = frozenset({force_ws}) if (force_ws is not None and idx_sk == 0) else eq.weapon_sets
+        if force_ws is not None and idx_sk == 0:
+            sk_ws = frozenset({force_ws})
+        else:
+            # PoB2 XML natively supports Weapon Sets I & II only (`num_weapon_sets=2`).
+            sk_ws = frozenset(w for w in eq.weapon_sets if w in (1, 2))
+            if not sk_ws:
+                continue
         pob_skills.append(
             se.PobSkillSpec(
                 name=eq.name,
@@ -2471,7 +2744,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
     if force_ws is not None:
         use_ws2 = force_ws == 2
     else:
-        first_ws = ordered_eq[0].weapon_sets if ordered_eq else frozenset({1, 2})
+        first_ws = pob_skills[0].weapon_sets if pob_skills else frozenset({1, 2})
         if 2 in first_ws and 1 not in first_ws:
             use_ws2 = True
         elif 1 in first_ws and 2 not in first_ws:
@@ -2493,7 +2766,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
         ws1_nodes=ws1_full,
         ws2_nodes=ws2_full,
         items_by_slot=items_pob,
-        jewels=list(st.jewels.values()),
+        jewels=_partition_export_jewels(st.jewels.values())[0],
         use_second_weapon_set=use_ws2,
         point_budget=sim.effective_passive_budget(st.stage, st.asc_nodes),
     )
@@ -2534,6 +2807,9 @@ def build_unified_pob2_xml(
             extra_bits.append(f"WS3 Gear: {', '.join(ws3_items)}")
         if st.ws3_nodes:
             extra_bits.append(f"WS3 Passives: {','.join(st.ws3_nodes)}")
+        ws3_skills = [e.name for e in st.skills if e.enabled and 3 in e.weapon_sets]
+        if ws3_skills:
+            extra_bits.append(f"WS3 Skills: {', '.join(ws3_skills)}")
         equip_iir = _compute_equip_item_rarity(st, s)
         if float(getattr(st.stage, "min_item_rarity", 0.0) or 0.0) > 0.0 or equip_iir >= 1.0:
             extra_bits.append(f"IIR {equip_iir:.0f}%")
@@ -2563,6 +2839,9 @@ def build_unified_pob2_xml(
         num_weapon_sets=2,
         validate=validate,
     )
+    duck_by_stage = [_partition_export_jewels(sr.state.jewels.values())[1] for sr in ordered]
+    if any(duck_by_stage):
+        xml_raw = _inject_duck_jewels_into_pob_xml(xml_raw, duck_by_stage)
     # Inject native PoB2 campaign quest rewards (matching `core.campaign_choices` resistance/attribute/life rewards!)
     return cc.inject_pob2_campaign_config_xml(xml_raw, last_sr.state.campaign_choices)
 

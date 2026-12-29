@@ -154,6 +154,14 @@ class SkillSpec:
     base_deals_no_damage: bool = False
     more_as_mult: float = 1.0
     dw_damage_mult: float = 1.0
+    # Wave 21 Batch 1: Curse / Critical Weakness / Eclipse / Engage traits (appended defaults).
+    is_curse: bool = False
+    curse_armour_reduction_lv20: float = 0.0
+    curse_ele_res_delta_lv20: float = 0.0
+    curse_chaos_res_delta_lv20: float = 0.0
+    grants_critical_weakness_stacks: int = 0
+    is_eclipse_ambush_buff: bool = False
+    is_parry_engage: bool = False
 
     def row_at(self, gem_lv: int) -> SkillLevelRow:
         """Return the ``SkillLevelRow`` for ``gem_lv`` (clamped to valid gem levels)."""
@@ -304,6 +312,108 @@ _SKILL_SPECIAL_FLAGS: Mapping[str, Mapping[str, Any]] = {
         "glory_cost": 100.0,  # Eclipse.txt (Lv52/T13)
         "cast_time_s": 0.75,
         "base_deals_no_damage": True,  # Eclipse.txt primary
+        "is_eclipse_ambush_buff": True,
+        "darkness_drain_lv20_per_s": 7.3,
+        "darkness_grace_s": 3.0,
+        "less_darkness_gained": 0.80,
+    },
+    # Wave 21 Batch 1: Curses, Mark, Eye of Winter, Engage, Meta hosts (Priority-1 verified)
+    "Vulnerability": {
+        "curse_armour_reduction_lv20": 19210.0,  # Vulnerability.txt Lv20 (-19210 Total Armour)
+        "curse_delay_s": 1.5,
+        "duration_s": 9.0,  # Vulnerability.txt Lv20 (1.0.0: 8.4-9s at Lv7-20)
+        "cast_time_s": 0.70,
+        "more_aoe_pct": 20.0,  # Vulnerability.txt 1.0.0 Version history
+        "base_deals_no_damage": True,
+    },
+    "Despair": {
+        "curse_chaos_res_delta_lv20": -49.0,  # Despair.txt Lv20 (-49% Chaos Resistance)
+        "curse_delay_s": 1.5,
+        "duration_s": 9.0,  # Despair.txt Lv20
+        "cast_time_s": 0.70,
+        "more_aoe_pct": 20.0,  # Despair.txt 1.0.0 Version history
+        "base_deals_no_damage": True,
+    },
+    "Elemental Weakness": {
+        "curse_ele_res_delta_lv20": -59.0,  # Elemental_Weakness.txt Lv20 (-59% Elemental Resistances)
+        "curse_delay_s": 1.5,
+        "duration_s": 9.0,  # Elemental_Weakness.txt Lv20 (1.0.0: 8.4-9s at Lv7-20)
+        "cast_time_s": 0.70,
+        "base_deals_no_damage": True,
+    },
+    "Assassin's Mark": {
+        "grants_critical_weakness_stacks": 10,  # Assassins_Mark.txt: Inflict 10 Critical Weakness when Activated
+        "critical_weakness_mag_lv20_pct": 44.0,  # Assassins_Mark.txt Lv20 (25-44% increased Magnitude)
+        "duration_s": 4.0,
+        "cooldown_s": 1.0,
+        "base_deals_no_damage": True,
+    },
+    "Eye of Winter": {
+        # PoB2 act_int.lua:7478 (eye_of_winter_new): PoE2 1.0 Eye of Winter does NOT inflict Critical Weakness.
+        "cast_time_s": 2.0,
+        "base_crit_pct": 12.0,
+        "first_hit_more_pct": 400.0,
+        "projectiles_per_s": 20.0,
+        "ground_gain_pct": 50.0,
+        "grants_critical_weakness_stacks": 0,
+        "ggpk_cold_levels": {
+            13: (52, 94.0, 9.0, 13.0),
+            14: (58, 105.0, 10.0, 15.0),
+            15: (64, 117.0, 11.0, 17.0),
+            16: (66, 130.0, 13.0, 19.0),
+            17: (72, 144.0, 15.0, 22.0),
+            18: (78, 159.0, 17.0, 25.0),
+            19: (84, 176.0, 19.0, 29.0),
+            20: (90, 195.0, 22.0, 32.0),
+            21: (90, 215.0, 24.0, 36.0),
+            22: (90, 236.0, 27.0, 41.0),
+            23: (90, 260.0, 31.0, 47.0),
+            24: (90, 286.0, 35.0, 53.0),
+            25: (90, 314.0, 39.0, 59.0),
+            26: (90, 345.0, 45.0, 67.0),
+            27: (90, 378.0, 50.0, 75.0),
+            28: (90, 414.0, 57.0, 85.0),
+            29: (90, 453.0, 64.0, 96.0),
+            30: (90, 496.0, 72.0, 108.0),
+            31: (90, 542.0, 81.0, 122.0),
+            32: (90, 592.0, 92.0, 138.0),
+            33: (90, 646.0, 104.0, 156.0),
+            34: (90, 705.0, 117.0, 176.0),
+            35: (90, 769.0, 133.0, 199.0),
+            36: (90, 838.0, 150.0, 225.0),
+            37: (90, 913.0, 170.0, 255.0),
+            38: (90, 994.0, 193.0, 289.0),
+            39: (90, 1081.0, 218.0, 328.0),
+            40: (90, 1176.0, 248.0, 372.0),
+        },
+    },
+    "Engage": {
+        "is_parry_engage": True,  # Engage.txt (1.0.0 new skill, paired with Greentusk Parry)
+        "dw_damage_mult": 0.65,  # Engage.txt: While Dual Wielding, both weapons hit with 35% less damage
+        "dw_hits_per_swing": 2,  # Engage.txt: Both weapons Hit separately while Dual Wielding
+        "explosion_ad_lv20_pct": 367.0,  # Engage.txt Explosion Lv20 (90-367%)
+        "explosion_radius_m": 2.0,
+        "frenzy_charges_on_parry_lv20": 3,
+    },
+    "Blasphemy": {
+        "reservation_spirit": 60,  # Blasphemy.txt: Reserves 60 Spirit per socketed Curse
+        "spirit_per_curse": 60,
+        "blasphemy_less_mag_lv20_pct": 41.0,  # Blasphemy.txt Lv20 (41% less Magnitudes)
+        "base_deals_no_damage": True,
+    },
+    "Cast on Critical": {
+        "reservation_spirit": 100,  # Cast_on_Critical.txt
+        "socketed_less_dmg_pct": 20.0,
+        "energy_gain_inc_lv20_pct": 57.0,  # Cast_on_Critical.txt Lv14-20 (39-57%)
+        "quality_crit_inc_per_q": 0.5,  # 1.0.0: (0-10)% increased Critical Hit chance
+        "base_deals_no_damage": True,
+    },
+    "Cast on Elemental Ailment": {
+        "reservation_spirit": 100,  # Cast_on_Elemental_Ailment.txt
+        "energy_gain_inc_lv20_pct": 57.0,  # Cast_on_Elemental_Ailment.txt Lv14-20 (39-57%)
+        "quality_energy_inc_per_q": 0.75,
+        "quality_res_eff_per_q": 2.0,
+        "base_deals_no_damage": True,
     },
     "Archon of Chayula": {
         "glory_cost": 100.0,  # Archon_of_Chayula.txt
@@ -871,8 +981,19 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
 
     # Priority 1: parse exact per-level rows from `Level Effect` table; only fill missing levels via interpolation
     parsed_levels = _parse_level_effect_table(raw_txt, g.name, min_lv, gem_meta=g) if raw_txt else {}
+    ggpk_cold_levels = flags.get("ggpk_cold_levels") if isinstance(flags.get("ggpk_cold_levels"), Mapping) else None
     levels: dict[int, SkillLevelRow] = {}
     for lv in range(min_lv, 41):
+        if ggpk_cold_levels is not None and lv in ggpk_cold_levels:
+            g_req, g_mana, g_lo, g_hi = ggpk_cold_levels[lv]
+            levels[lv] = SkillLevelRow(
+                level=lv,
+                req_lv=int(g_req),
+                mana=float(g_mana),
+                ad_pct=100.0,
+                extra_fields={"min_cold": float(g_lo), "max_cold": float(g_hi)},
+            )
+            continue
         if lv in parsed_levels:
             levels[lv] = parsed_levels[lv]
             continue
@@ -1077,7 +1198,7 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         ascendancy_owner=_ascendancy_skill_owners().get(g.name),
         weapon_classes_required=weapon_reqs,
         glory_cost=glory_cost,
-        reservation_spirit=int(g.reservation_spirit),
+        reservation_spirit=int(flags.get("reservation_spirit", g.reservation_spirit)),
         base_crit_pct=base_crit_pct,
         added_damage_effectiveness=round(levels[max(levels)].ad_pct / 100.0, 4) if levels else 1.0,
         skill_conversions=skill_conv_map,
@@ -1112,6 +1233,13 @@ def load_skill_spec(skill_name: str, *, poe2db_dir: Path = _P.POE2DB_DIR) -> Ski
         base_deals_no_damage=base_deals_no_damage,
         more_as_mult=more_as_mult,
         dw_damage_mult=dw_damage_mult,
+        is_curse=("appliescurse" in st_lower or ("curse" in st_lower and "meta" not in st_lower)),
+        curse_armour_reduction_lv20=float(flags.get("curse_armour_reduction_lv20", 0.0)),
+        curse_ele_res_delta_lv20=float(flags.get("curse_ele_res_delta_lv20", 0.0)),
+        curse_chaos_res_delta_lv20=float(flags.get("curse_chaos_res_delta_lv20", 0.0)),
+        grants_critical_weakness_stacks=int(flags.get("grants_critical_weakness_stacks", 0)),
+        is_eclipse_ambush_buff=bool(flags.get("is_eclipse_ambush_buff", False)),
+        is_parry_engage=bool(flags.get("is_parry_engage", False)),
     )
 
 
@@ -1344,6 +1472,19 @@ class SupportEffect:
     # v20i: Surrounded support traits (`Defy I` / `Defy II`, PoB2 `sup_str.lua:2738-2790`).
     lucky_hits_while_surrounded: bool = False
     usable_without_mana_while_surrounded: bool = False
+    # Wave 21 Batch 1: regular support mechanical traits (appended defaults; `more_crit_chance` already exists above).
+    more_vs_bleeding: float = 0.0
+    more_bleed_magnitude: float = 0.0
+    armour_break_pct: float = 0.0
+    consume_frenzy_more_speed: float = 0.0
+    dismember_chunk_ad_pct: float = 0.0
+    less_crit_dmg: float = 0.0
+    more_ele_no_ailments: float = 0.0
+    combo_builder_more_per_combo: float = 0.0
+    aftershock_chance: float = 0.0
+    perfect_timing_more_dmg: float = 0.0
+    ancestral_boost_cd_s: float = 0.0
+    ancestral_boost_more_dmg: float = 0.0
 
 
 def _fold_diacritics(text: str) -> str:
@@ -2010,6 +2151,230 @@ def _support_catalog() -> dict[str, SupportEffect]:
             self_cb_life_pct_on_hit=10.0,
             gem_family=("BoostedStrike",),
             lineage_mechanic="silas_hunger",
+        ),
+        # Wave 21 Batch 1: Priority-1 GGPK regular supports (`sup_{str,dex,int}.lua` + `data/poe2db_1.0/*.txt`).
+        "Ferocity": SupportEffect(
+            "Ferocity",
+            tier=_gem_tier_from_meta("Ferocity", None),
+            cost_mult=1.0,
+            gem_family=("Ferocity",),
+            consume_frenzy_more_speed=0.40,
+            extra_fields={"cannot_generate_frenzy_charges": True},
+        ),
+        "Dismember I": SupportEffect(
+            "Dismember I",
+            tier=_gem_tier_from_meta("Dismember I", 1),
+            cost_mult=1.0,
+            gem_family=("Dismember",),
+            dismember_chunk_ad_pct=168.0,  # TriggeredSupportDismemberPlayer Lv20 baseMultiplier=1.68
+            extra_fields={"flesh_chunks_on_slice_pct": 100.0},
+        ),
+        "Dismember II": SupportEffect(
+            "Dismember II",
+            tier=_gem_tier_from_meta("Dismember II", 3),
+            cost_mult=1.0,
+            gem_family=("Dismember",),
+            dismember_chunk_ad_pct=168.0,
+            extra_fields={"flesh_chunks_on_slice_pct": 100.0, "flesh_chunks_on_windblade_hit_pct": 10.0},
+        ),
+        "Fist of War I": SupportEffect(
+            "Fist of War I",
+            tier=_gem_tier_from_meta("Fist of War I", 1),
+            cost_mult=1.50,
+            gem_family=("Fist of War",),
+            ancestral_boost_cd_s=6.0,
+            ancestral_boost_more_dmg=0.30,  # Ancestral_Boost.txt: 30% more damage
+        ),
+        "Fist of War II": SupportEffect(
+            "Fist of War II",
+            tier=_gem_tier_from_meta("Fist of War II", 3),
+            cost_mult=1.50,
+            gem_family=("Fist of War",),
+            ancestral_boost_cd_s=4.0,
+            ancestral_boost_more_dmg=0.30,
+        ),
+        "Fist of War III": SupportEffect(
+            "Fist of War III",
+            tier=_gem_tier_from_meta("Fist of War III", 5),
+            cost_mult=2.00,
+            gem_family=("Fist of War",),
+            ancestral_boost_cd_s=10.0,
+            ancestral_boost_more_dmg=0.60,  # sup_str.lua:4136 double_ancestral_boost_effect
+        ),
+        "Aftershock I": SupportEffect(
+            "Aftershock I",
+            tier=_gem_tier_from_meta("Aftershock I", 2),
+            cost_mult=1.0,
+            gem_family=("Aftershock",),
+            aftershock_chance=0.25,
+        ),
+        "Aftershock II": SupportEffect(
+            "Aftershock II",
+            tier=_gem_tier_from_meta("Aftershock II", 4),
+            cost_mult=1.0,
+            gem_family=("Aftershock",),
+            aftershock_chance=0.35,
+        ),
+        "Elemental Focus": SupportEffect(
+            "Elemental Focus",
+            tier=_gem_tier_from_meta("Elemental Focus", 3),
+            cost_mult=1.0,
+            gem_family=("Elemental Focus",),
+            more_ele_no_ailments=0.25,
+            extra_fields={"cannot_inflict_ele_ailments": True},
+        ),
+        "Pinpoint Critical": SupportEffect(
+            "Pinpoint Critical",
+            tier=_gem_tier_from_meta("Pinpoint Critical", None),
+            cost_mult=1.0,
+            gem_family=("Pinpoint Critical",),
+            more_crit_chance=1.60,  # sup_int.lua:7569 +60% more crit chance
+            less_crit_dmg=0.30,  # sup_int.lua:7569 -30% more crit multiplier
+        ),
+        "Window of Opportunity I": SupportEffect(
+            "Window of Opportunity I",
+            tier=_gem_tier_from_meta("Window of Opportunity I", 1),
+            cost_mult=1.0,
+            gem_family=("Window of Opportunity",),
+            perfect_timing_more_dmg=0.35,
+            extra_fields={"perfect_timing_window_pct": -35.0},
+        ),
+        "Window of Opportunity II": SupportEffect(
+            "Window of Opportunity II",
+            tier=_gem_tier_from_meta("Window of Opportunity II", 5),
+            cost_mult=1.0,
+            gem_family=("Window of Opportunity",),
+            perfect_timing_more_dmg=0.45,
+            extra_fields={"perfect_timing_window_pct": -35.0},
+        ),
+        "Rising Tempest": SupportEffect(
+            "Rising Tempest",
+            tier=_gem_tier_from_meta("Rising Tempest", 2),
+            cost_mult=1.20,
+            gem_family=("Rising Tempest",),
+            extra_fields={"more_ele_per_recent_ele_skill_type": 0.12},
+        ),
+        "Culmination I": SupportEffect(
+            "Culmination I",
+            tier=_gem_tier_from_meta("Culmination I", 3),
+            cost_mult=1.0,
+            gem_family=("Culmination",),
+            combo_builder_more_per_combo=0.03,
+            extra_fields={"max_combo_stacks": 10},
+        ),
+        "Culmination II": SupportEffect(
+            "Culmination II",
+            tier=_gem_tier_from_meta("Culmination II", 5),
+            cost_mult=1.0,
+            gem_family=("Culmination",),
+            combo_builder_more_per_combo=0.04,
+            extra_fields={"max_combo_stacks": 10},
+        ),
+        "Bloodlust": SupportEffect(
+            "Bloodlust",
+            tier=_gem_tier_from_meta("Bloodlust", None),
+            cost_mult=1.0,
+            gem_family=("Bloodlust",),
+            more_vs_bleeding=0.30,  # Blood_lust.txt / sup_str.lua:1144 (legacy)
+            extra_fields={"cannot_inflict_bleeding": True},
+        ),
+        "Deep Cuts I": SupportEffect(
+            "Deep Cuts I",
+            tier=_gem_tier_from_meta("Deep Cuts I", 3),
+            cost_mult=1.0,
+            gem_family=("Deep Cuts",),
+            more_damage=0.75,  # sup_str.lua:2661 -25% more Hit dmg
+            more_bleed_magnitude=0.75,  # sup_str.lua:2661 +75% more Bleed mag
+        ),
+        "Deep Cuts II": SupportEffect(
+            "Deep Cuts II",
+            tier=_gem_tier_from_meta("Deep Cuts II", 5),
+            cost_mult=1.0,
+            gem_family=("Deep Cuts",),
+            more_damage=0.70,  # sup_str.lua:2700 -30% more Hit dmg
+            more_bleed_magnitude=1.00,  # sup_str.lua:2700 +100% more Bleed mag
+        ),
+        "Armour Break": SupportEffect(
+            "Armour Break",
+            tier=_gem_tier_from_meta("Armour Break", None),
+            cost_mult=1.0,
+            gem_family=("Break Endurance",),
+            armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:199 grants Endurance Charge on full break; no flat % scalar
+            extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
+        ),
+        "Armour Break II": SupportEffect(
+            "Armour Break II",
+            tier=_gem_tier_from_meta("Armour Break II", None),
+            cost_mult=1.0,
+            gem_family=("Break Endurance",),
+            armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:230 & Armour_Break_II.txt: no flat % scalar in datamine
+            extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
+        ),
+        "Armour Break III": SupportEffect(
+            "Armour Break III",
+            tier=_gem_tier_from_meta("Armour Break III", None),
+            cost_mult=1.0,
+            gem_family=("Break Endurance",),
+            armour_break_pct=0.0,  # PoE2 1.0 sup_str.lua:260 & Armour_Break_III.txt: no flat % scalar in datamine
+            extra_fields={"endurance_charge_per_power_on_full_break_pct": 10.0},
+        ),
+        "Armour Explosion": SupportEffect(
+            "Armour Explosion",
+            tier=_gem_tier_from_meta("Armour Explosion", 1),
+            cost_mult=1.0,
+            gem_family=("Armour Explosion",),
+            extra_fields={
+                "triggers_fiery_explosion_on_full_break": True,
+                "explosion_ad_lv20_pct": 145.0,
+                "phys_to_fire_pct": 100.0,
+            },
+        ),
+        "Behead I": SupportEffect(
+            "Behead I",
+            tier=_gem_tier_from_meta("Behead I", 2),
+            cost_mult=1.0,
+            gem_family=("Behead",),
+            extra_fields={"steal_rare_mods_count": 1, "steal_rare_mods_duration_s": 30.0},
+        ),
+        "Behead II": SupportEffect(
+            "Behead II",
+            tier=_gem_tier_from_meta("Behead II", 3),
+            cost_mult=1.0,
+            gem_family=("Behead",),
+            extra_fields={"steal_rare_mods_count": 2, "steal_rare_mods_duration_s": 20.0},
+        ),
+        "Upheaval": SupportEffect(
+            "Upheaval",
+            tier=_gem_tier_from_meta("Upheaval", 1),
+            cost_mult=1.0,
+            gem_family=("Fissures",),
+            more_damage=0.80,  # sup_str.lua:8247 -20% more Hit dmg
+            more_as=0.80,  # sup_str.lua:8247 -20% more Skill Speed
+            extra_fields={"additional_fissures": 1},
+        ),
+        "Charge Profusion II": SupportEffect(
+            "Charge Profusion II",
+            tier=_gem_tier_from_meta("Charge Profusion II", 5),
+            cost_mult=1.20,
+            gem_family=("Charge Profusion",),
+            extra_charge_chance=0.30,
+            extra_fields={"extra_random_charge_chance": 0.15},
+        ),
+        "Biting Frost I": SupportEffect(
+            "Biting Frost I",
+            tier=_gem_tier_from_meta("Biting Frost I", 3),
+            cost_mult=1.20,
+            gem_family=("Biting Frost",),
+            biting_frost_consume_more=1.40,
+            cannot_freeze=True,
+        ),
+        "Open Wound II": SupportEffect(
+            "Open Wound II",
+            tier=_gem_tier_from_meta("Open Wound II", 5),
+            cost_mult=1.20,
+            gem_family=("Open Wound",),
+            open_wound_phys_taken_inc=0.15,
+            extra_fields={"bleed_duration_inc": 0.15},
         ),
     }
     # Directly reuse `core.mechanics.PERSISTENT_SPIRIT_SUPPORT_EFFECTS` with REAL `core.gem_meta` tiers!

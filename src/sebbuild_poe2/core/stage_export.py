@@ -159,11 +159,14 @@ def load_build_schema(schema_path: Path = _P.BUILD_SCHEMA_JSON) -> dict:
 
 def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
     """Losslessly serialize any ``core.jewel_engine.Jewel`` into a deterministic JSON-safe dict."""
-    ci = (
-        {"key": jewel.corrupt_implicit.key, "value": jewel.corrupt_implicit.value}
-        if jewel.corrupt_implicit is not None
-        else None
-    )
+    raw_ci = jewel.corrupt_implicit
+    ci: object
+    if isinstance(raw_ci, str):
+        ci = raw_ci
+    elif raw_ci is not None:
+        ci = {"key": raw_ci.key, "value": raw_ci.value}
+    else:
+        ci = None
     if isinstance(jewel, je.FromNothingJewel):
         return {
             "family": jewel.family,
@@ -245,6 +248,20 @@ def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
             "suffixes": [{"mod_key": r.mod_key, "value": r.value} for r in jewel.suffixes],
             "corrupt_implicit": ci,
         }
+    if isinstance(jewel, je.GrandSpectrumJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "variant": jewel.variant,
+            "corrupt_implicit": ci,
+        }
+    if isinstance(jewel, je.TheAdornedJewel):
+        return {
+            "family": jewel.family,
+            "socket_nid": jewel.socket_nid,
+            "effect_pct": jewel.effect_pct,
+            "corrupt_implicit": ci,
+        }
     if isinstance(jewel, je.StandardRareJewel):
         return {
             "family": jewel.family,
@@ -260,6 +277,7 @@ def serialize_jewel(jewel: je.Jewel) -> dict[str, object]:
                 for r in jewel.mods
             ],
             "has_liquid_contempt_fracture": jewel.has_liquid_contempt_fracture,
+            "is_corrupted": bool(getattr(jewel, "is_corrupted", False)),
             "corrupt_implicit": ci,
         }
     raise TypeError(f"Unsupported jewel type: {type(jewel).__name__}")
@@ -354,6 +372,18 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
             ),
             corrupt_implicit=ci,
         )
+    if fam == "grand_spectrum":
+        gs_ci: je.CorruptImplicit | str | None = str(raw_ci) if isinstance(raw_ci, str) else ci
+        return je.GrandSpectrumJewel(
+            variant=str(data["variant"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+            corrupt_implicit=gs_ci,
+        )
+    if fam == "the_adorned":
+        return je.TheAdornedJewel(
+            effect_pct=float(data["effect_pct"]),  # type: ignore[arg-type]
+            socket_nid=sid,
+        )
     if fam == "standard_rare":
         return je.StandardRareJewel(
             base_type=str(data["base_type"]),  # type: ignore[arg-type]
@@ -368,6 +398,7 @@ def deserialize_jewel(data: Mapping[str, object]) -> je.Jewel:
                 for r in data.get("mods", ())  # type: ignore[union-attr]
             ),
             has_liquid_contempt_fracture=bool(data.get("has_liquid_contempt_fracture", False)),
+            is_corrupted=bool(data.get("is_corrupted", False)),
             corrupt_implicit=ci,
         )
     raise ValueError(f"Unknown serialized jewel family: {fam!r}")
@@ -591,10 +622,46 @@ def format_pob2_jewel(
             lines.append("Corrupted")
         return "\n".join(lines)
 
+    if isinstance(jewel, je.GrandSpectrumJewel):
+        _gs_lines = {
+            "ruby": "2% increased Maximum Life per socketed Grand Spectrum",
+            "emerald": "2% increased Spirit per socketed Grand Spectrum",
+            "sapphire": "+6% to all Elemental Resistances per socketed Grand Spectrum",
+        }
+        gs_imps = [jewel.corrupt_implicit] if isinstance(jewel.corrupt_implicit, str) else imps
+        lines = [
+            "Rarity: UNIQUE",
+            "Grand Spectrum",
+            jewel.variant.title(),
+            "Item Level: 80",
+            f"Implicits: {len(gs_imps)}",
+            *gs_imps,
+            _gs_lines[jewel.variant],
+            "Limited to: 3",
+        ]
+        if gs_imps:
+            lines.append("Corrupted")
+        return "\n".join(lines)
+
+    if isinstance(jewel, je.TheAdornedJewel):
+        lines = [
+            "Rarity: UNIQUE",
+            "The Adorned",
+            "Diamond",
+            "Item Level: 80",
+            f"Implicits: {len(imps)}",
+            *imps,
+            f"{_fmt_num(jewel.effect_pct)}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels",
+            "Limited to: 1",
+            "Corrupted",
+        ]
+        return "\n".join(lines)
+
     if isinstance(jewel, je.StandardRareJewel):
         mod_lines = [_format_rare_jewel_mod_line(jewel.base_type, mod) for mod in jewel.mods]
+        is_corr_magic = je.is_corrupted_magic_jewel(jewel)
         lines = [
-            "Rarity: RARE",
+            "Rarity: MAGIC" if is_corr_magic else "Rarity: RARE",
             f"{rare_name_prefix} {jewel.base_type}",
             jewel.base_type,
             "Item Level: 80",
@@ -602,7 +669,7 @@ def format_pob2_jewel(
             *imps,
             *mod_lines,
         ]
-        if jewel.corrupt_implicit is not None:
+        if jewel.corrupt_implicit is not None or bool(getattr(jewel, "is_corrupted", False)):
             lines.append("Corrupted")
         return "\n".join(lines)
 
@@ -622,7 +689,7 @@ def format_build_jewel_note(
     name = pob_lines[1].strip()
     base = pob_lines[2].strip()
     imp_idx = next(i for i, ln in enumerate(pob_lines) if ln.startswith("Implicits:"))
-    body_lines = [ln for ln in pob_lines[imp_idx + 1 :] if ln != "Limited to: 1"]
+    body_lines = [ln for ln in pob_lines[imp_idx + 1 :] if not ln.startswith("Limited to:")]
     if translator is not None:
         body_lines = [translator(ln) for ln in body_lines]
         disp_name = translator(name)

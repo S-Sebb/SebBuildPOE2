@@ -55,8 +55,8 @@ def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
         "Amulet1",
         cat.get_base_def("Solar Amulet"),
         st.stage,
-        sw_d,
-        constraint_shadows=sh_d,
+        sw,
+        constraint_shadows=_sh,
         focus_mode="dps",
     )
     texts = [a.text for a in amu.affixes]

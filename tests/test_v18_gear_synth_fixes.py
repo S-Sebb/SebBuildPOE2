@@ -191,11 +191,21 @@ def test_score_affix_combo_multiplicative_quality_and_no_double_count() -> None:
     )
     assert sc_noisy == pytest.approx(sc_base, abs=1e-6)
 
-    # Exact formula check:
+    # Exact formula check (Wave 21 default crit_mult_eff = 1.5):
     # base_phys_q = 50 * 1.2 = 60, new_phys_q = (50 + 25) * 2.0 * 1.2 = 180
-    # aps_crit_base = 1.5 * 1.05 = 1.575, aps_crit_new = 1.5 * 1.2 * 1.05 = 1.89
-    # delta_pdps = 180 * 1.89 - 60 * 1.575 = 340.2 - 94.5 = 245.7; w_pdps_eff = 2.0 -> 491.4
-    assert sc_base == pytest.approx(245.7 * 2.0, abs=1e-6)
+    # aps_crit_base = 1.5 * (1 + 0.05 * 1.5) = 1.6125, aps_crit_new = 1.5 * 1.2 * 1.075 = 1.935
+    # delta_pdps = 180 * 1.935 - 60 * 1.6125 = 348.3 - 96.75 = 251.55; w_pdps_eff = 2.0 -> 503.1
+    assert sc_base == pytest.approx(251.55 * 2.0, abs=1e-6)
+    sc_cm1 = gs._score_affix_combo(
+        chosen,
+        sword,
+        20,
+        base_w,
+        gs._build_scorer_ctx(base_w, sword, 20, crit_mult_eff=1.0),
+        is_weapon=True,
+        is_armour=False,
+    )
+    assert sc_cm1 == pytest.approx(245.7 * 2.0, abs=1e-6)
 
 
 def test_used_limit_ids_excluding_handles_leading_empty_placeholder() -> None:

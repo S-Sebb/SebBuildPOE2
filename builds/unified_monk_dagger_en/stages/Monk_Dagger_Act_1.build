@@ -1,8 +1,8 @@
 {
   "name": "Act 1 - Monk (Monk Dagger)",
   "author": "PoE2 1.0 Monk Dagger Unified Engine Pack",
-  "link": "https://poe.ninja/poe2/pob/34628",
-  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, Herald of Thunder | <orange>{Set II:} Shadow Assault, War Banner\n<rgb(170, 205, 235)>{Spirit:} Set I (30/30): Herald of Thunder | Set II (30/30): War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 31 STR / 41 DEX / 31 INT | F 0% / C 10% / L 0% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
+  "link": "https://poe.ninja/poe2/pob/34894",
+  "description": "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault -> War Banner (at 100 Glory)\n<rgb(110, 195, 255)>{Set I:} Blade of Night, War Banner | <orange>{Set II:} Shadow Assault, War Banner\n<rgb(170, 205, 235)>{Spirit (30/30):} War Banner\n<rgb(200, 220, 255)>{Stats & Res:} 21 STR / 26 DEX / 26 INT | F 0% / C 10% / L 0% (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)\n<rgb(255, 210, 100)>{Estimated Build Cost:} 0.0 / 0.5 div (Rares 0.0 / Uniques 0.0 / Special Mods 0.0 / Socketables 0.0 / Lineage 0.0 / Jewels 0.0 / Anoint 0.0) [Snapshot: 2026-12-28]",
   "passives": [
     {
       "id": "criticals11",
@@ -34,29 +34,15 @@
       "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
-      "id": "attack_speed46",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "intelligence7",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     },
     {
       "id": "attack42",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack_speed47",
       "level_interval": [
         1,
         100
@@ -77,7 +63,7 @@
       ]
     },
     {
-      "id": "attack_speed37",
+      "id": "attack45",
       "level_interval": [
         1,
         100
@@ -119,12 +105,26 @@
       ]
     },
     {
+      "id": "attack43",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "criticals12",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "dexterity6",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "Select Intelligence (+5 Int)"
+      "additional_text": "Select Dexterity (+5 Dex)"
     },
     {
       "id": "attack27",
@@ -139,7 +139,7 @@
         1,
         100
       ],
-      "additional_text": "Select Dexterity (+5 Dex)"
+      "additional_text": "Select Intelligence (+5 Int)"
     }
   ],
   "skills": [
@@ -149,17 +149,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv5)\nSupports: Crescendo I, Concentrated Area",
+      "additional_text": "<rgb(170, 205, 235)>{Set II:} Shadow Assault (Lv5)\nSupports: Dismember I, Crescendo I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendo",
+          "id": "Metadata/Items/Gems/SupportGemDismember",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemCrescendo",
           "level_interval": [
             1,
             100
@@ -173,17 +173,17 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv5)\nSupports: Lightning Attunement, Rage I",
+      "additional_text": "<rgb(170, 205, 235)>{Set I:} Blade of Night (Lv5)\nSupports: Dismember I, Magnified Area I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
+          "id": "Metadata/Items/Gems/SupportGemDismember",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemRage",
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
           "level_interval": [
             1,
             100
@@ -197,31 +197,7 @@
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{Set II:} War Banner (Lv5)"
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemHeraldOfThunder",
-      "level_interval": [
-        14,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{Set I:} Herald of Thunder (Lv5)\nSupports: Concentrated Area, Lightning Attunement",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
+      "additional_text": "<rgb(170, 205, 235)>{Set I/Set II:} War Banner (Lv5)"
     }
   ],
   "inventory_slots": [
@@ -313,7 +289,7 @@
         1,
         100
       ],
-      "additional_text": "<green>{Base:} Golden Hoop (iLvl 12)\n+10 to all Attributes\n+24 to maximum Life\n+28 to Evasion Rating\n+19 to maximum Mana"
+      "additional_text": "<green>{Base:} Iron Ring (iLvl 11)\nAdds 1 to 4 Physical Damage to Attacks\n+28 to Evasion Rating\n+24 to maximum Life"
     },
     {
       "inventory_id": "Belt1",
