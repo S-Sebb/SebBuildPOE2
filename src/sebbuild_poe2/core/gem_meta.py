@@ -211,6 +211,9 @@ class GemMeta:
     supported_by: frozenset[str] = frozenset()
     norm_name: str = ""
     lower_skill_types: frozenset[str] = frozenset()
+    reservation_multiplier_pct: int | None = None
+    obtainable_in_101: bool = True
+    support_supported_hosts: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.level_table is None:
@@ -3608,6 +3611,7 @@ _GGPK_LINEAGE_SUPPORTS: frozenset[str] = frozenset(
 UNOBTAINABLE_LINEAGE_1_0: frozenset[str] = _V.UNOBTAINABLE_LINEAGE_1_0
 
 _LINEAGE_JSON_NAME: str = "lineage_supports_1.0.json"
+_SUPPORTS_101_JSON_NAME: str = "supports_1.0.1.json"
 
 # Verified PoE2 1.0+ Lineage Support metadata fallback
 # `(name_en, slug_id, req_level, cost_multiplier_pct, spirit_cost_flat, tags, (str, dex, int), gem_family)`.
@@ -4267,6 +4271,124 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
                 support_req_dex=prev.support_req_dex if not missing_reqs else int(rec_d),
                 support_req_int=prev.support_req_int if not missing_reqs else int(rec_i),
             )
+    supports_101_fp = poe2db_dir / _SUPPORTS_101_JSON_NAME
+    reverse_host_supports: dict[str, set[str]] = {}
+    if supports_101_fp.is_file():
+        sup_payload = json.loads(supports_101_fp.read_text(encoding="utf-8"))
+        sup_entries = sup_payload.get("supports", []) if isinstance(sup_payload, Mapping) else sup_payload
+        for rec in sup_entries:
+            if not isinstance(rec, Mapping):
+                continue
+            rec_name = str(rec.get("name") or "").strip()
+            if not rec_name:
+                continue
+            nk = _norm_key(rec_name)
+            rec_tier = int(rec["tier"]) if rec.get("tier") is not None else None
+            rec_rlv = int(rec["req_level"]) if rec.get("req_level") is not None else None
+            rec_cm = int(rec["cost_multiplier_pct"]) if rec.get("cost_multiplier_pct") is not None else None
+            rec_res_mult = (
+                int(rec["reservation_multiplier_pct"]) if rec.get("reservation_multiplier_pct") is not None else None
+            )
+            rec_add_sp = int(rec.get("additional_reservation_spirit") or 0)
+            rec_s = int(rec.get("support_req_str") or 0)
+            rec_d = int(rec.get("support_req_dex") or 0)
+            rec_i = int(rec.get("support_req_int") or 0)
+            rec_is_lin = bool(rec.get("is_lineage", False))
+            rec_ob = bool(rec.get("obtainable_in_101", True))
+            rec_req_st = tuple(str(x) for x in (rec.get("require_skill_types") or ()))
+            rec_exc_st = tuple(str(x) for x in (rec.get("exclude_skill_types") or ()))
+            rec_add_st = tuple(str(x) for x in (rec.get("add_skill_types") or ()))
+            rec_cats = tuple(str(x) for x in (rec.get("categories") or ()))
+            rec_tags = tuple(str(x) for x in (rec.get("tags") or ()))
+            if "Support" not in rec_tags:
+                rec_tags = ("Support", *rec_tags)
+            rec_all_ids = tuple(str(x) for x in (rec.get("all_metadata_ids") or ()) if str(x))
+            rec_mid = str(rec.get("metadata_id") or (rec_all_ids[0] if rec_all_ids else ""))
+            if rec_mid and rec_mid not in rec_all_ids:
+                rec_all_ids = (rec_mid, *rec_all_ids)
+            rec_sup_hosts = frozenset(_norm_key(str(h)) for h in (rec.get("supported_skills") or ()) if str(h).strip())
+            for hk in rec_sup_hosts:
+                reverse_host_supports.setdefault(hk, set()).add(nk)
+
+            existing_key = norm_to_key.get(nk)
+            if existing_key is None:
+                out[rec_name] = GemMeta(
+                    name=rec_name,
+                    metadata_id=rec_mid,
+                    all_metadata_ids=rec_all_ids,
+                    is_support=True,
+                    gem_class="Support Gems",
+                    source_file=_SUPPORTS_101_JSON_NAME,
+                    tier=rec_tier,
+                    min_level=1,
+                    req_level=rec_rlv,
+                    reservation_spirit=0,
+                    additional_reservation_spirit=rec_add_sp,
+                    cost_multiplier_pct=rec_cm,
+                    categories=rec_cats,
+                    tags=rec_tags,
+                    is_lineage=rec_is_lin,
+                    support_req_str=rec_s,
+                    support_req_dex=rec_d,
+                    support_req_int=rec_i,
+                    support_require_skill_types=rec_req_st,
+                    support_exclude_skill_types=rec_exc_st,
+                    support_add_skill_types=rec_add_st,
+                    reservation_multiplier_pct=rec_res_mult,
+                    obtainable_in_101=rec_ob,
+                    support_supported_hosts=rec_sup_hosts,
+                )
+                norm_to_key[nk] = rec_name
+            else:
+                prev = out[existing_key]
+                if not prev.is_support:
+                    continue
+                missing_reqs = (
+                    prev.support_req_str == 0
+                    and prev.support_req_dex == 0
+                    and prev.support_req_int == 0
+                    and (rec_s > 0 or rec_d > 0 or rec_i > 0)
+                )
+                merged_ids = (
+                    tuple(dict.fromkeys((*prev.all_metadata_ids, *rec_all_ids)))
+                    if rec_all_ids
+                    else prev.all_metadata_ids
+                )
+                out[existing_key] = replace(
+                    prev,
+                    all_metadata_ids=merged_ids,
+                    tier=prev.tier if prev.tier is not None else rec_tier,
+                    req_level=prev.req_level if prev.req_level is not None else rec_rlv,
+                    cost_multiplier_pct=prev.cost_multiplier_pct if prev.cost_multiplier_pct is not None else rec_cm,
+                    additional_reservation_spirit=(
+                        prev.additional_reservation_spirit if prev.additional_reservation_spirit > 0 else rec_add_sp
+                    ),
+                    categories=prev.categories or rec_cats,
+                    tags=prev.tags or rec_tags,
+                    is_lineage=prev.is_lineage or rec_is_lin,
+                    support_req_str=prev.support_req_str if not missing_reqs else rec_s,
+                    support_req_dex=prev.support_req_dex if not missing_reqs else rec_d,
+                    support_req_int=prev.support_req_int if not missing_reqs else rec_i,
+                    support_require_skill_types=prev.support_require_skill_types or rec_req_st,
+                    support_exclude_skill_types=prev.support_exclude_skill_types or rec_exc_st,
+                    support_add_skill_types=prev.support_add_skill_types or rec_add_st,
+                    reservation_multiplier_pct=(
+                        rec_res_mult if rec_res_mult is not None else prev.reservation_multiplier_pct
+                    ),
+                    obtainable_in_101=prev.obtainable_in_101 and rec_ob,
+                    support_supported_hosts=prev.support_supported_hosts | rec_sup_hosts,
+                )
+        for hk, sup_nks in reverse_host_supports.items():
+            host_key = norm_to_key.get(hk)
+            if host_key is not None and not out[host_key].is_support:
+                prev_host = out[host_key]
+                out[host_key] = replace(prev_host, supported_by=prev_host.supported_by | sup_nks)
+
+    unob_lin_norms = {_norm_key(x) for x in UNOBTAINABLE_LINEAGE_1_0}
+    for k, gm_item in list(out.items()):
+        if gm_item.is_support and gm_item.norm_name in unob_lin_norms and gm_item.obtainable_in_101:
+            out[k] = replace(gm_item, obtainable_in_101=False)
+
     for sup_name, (req_st, exc_st, add_st) in _GGPK_SUPPORT_SKILL_TYPE_RULES.items():
         cur = out.get(sup_name)
         if cur is not None and cur.is_support:
@@ -4805,12 +4927,14 @@ def is_support_compatible_with_host(
     supports_magnetic_remnants = norm_sm == "magnetic remnants" and (
         type_rule_ok is True or (gm.supported_by and "remnant potency" in gm.supported_by)
     )
+    supports_via_reverse_host = bool(sm.support_supported_hosts and gm.norm_name in sm.support_supported_hosts)
     supports_meta_host = bool(
         supports_leveled_skill
         or supports_unrestricted_ggpk
         or supports_breachlords_rift
         or supports_magnetic_remnants
         or supports_via_added_type
+        or supports_via_reverse_host
         or (gm.supported_by and norm_sm in gm.supported_by)
     )
     if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
@@ -4839,6 +4963,13 @@ def is_support_compatible_with_host(
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
         return True, None
     if check_poe2db_compatibility:
+        if (
+            sm.support_supported_hosts
+            and not supports_via_reverse_host
+            and not sm.support_require_skill_types
+            and not supports_unrestricted_ggpk
+        ):
+            return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported Gem table"
         if type_rule_ok is False and (not supports_meta_host or (has_added_types and base_type_rule_ok is not False)):
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules"
         if gm.supported_by and not supports_meta_host:

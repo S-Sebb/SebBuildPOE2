@@ -1189,7 +1189,7 @@
       "req_lv": 67,
       "req_str": 0,
       "req_dex": 0,
-      "req_int": 121,
+      "req_int": 116,
       "base_armour": 0.0,
       "base_evasion": 0.0,
       "base_es": 138.0,
@@ -2421,7 +2421,7 @@
       "item_class": "Body Armours",
       "req_lv": 67,
       "req_str": 0,
-      "req_dex": 121,
+      "req_dex": 116,
       "req_int": 0,
       "base_armour": 0.0,
       "base_evasion": 451.0,
@@ -4958,7 +4958,7 @@
       "name": "Conqueror Plate",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 121,
+      "req_str": 116,
       "req_dex": 0,
       "req_int": 0,
       "base_armour": 496.0,
@@ -5229,9 +5229,9 @@
       "name": "Corvus Mantle",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 67,
+      "req_str": 65,
       "req_dex": 0,
-      "req_int": 67,
+      "req_int": 65,
       "base_armour": 273.0,
       "base_evasion": 0.0,
       "base_es": 76.0,
@@ -7878,7 +7878,9 @@
         "twohand",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "fire_min": 53.0,
+      "fire_max": 141.0
     },
     "Emblem Crest Shield": {
       "name": "Emblem Crest Shield",
@@ -8260,6 +8262,56 @@
       ],
       "base_ms_pen": -3.0
     },
+    "Enriched Bloodstone Amulet": {
+      "name": "Enriched Bloodstone Amulet",
+      "item_class": "Amulets",
+      "req_lv": 52,
+      "req_str": 0,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 0,
+      "implicit_lines": [
+        "(5-7)% increased maximum Life"
+      ],
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Enriched Crimson Amulet": {
+      "name": "Enriched Crimson Amulet",
+      "item_class": "Amulets",
+      "req_lv": 52,
+      "req_str": 0,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 0,
+      "implicit_lines": [
+        "Regenerate (1.5-3)% of maximum Life per second"
+      ],
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Esoteric Crossbow": {
       "name": "Esoteric Crossbow",
       "item_class": "Crossbows",
@@ -8431,7 +8483,7 @@
       "item_class": "Body Armours",
       "req_lv": 61,
       "req_str": 0,
-      "req_dex": 113,
+      "req_dex": 105,
       "req_int": 0,
       "base_armour": 0.0,
       "base_evasion": 425.0,
@@ -9125,6 +9177,35 @@
         "dex_armour",
         "ezomyte_basetype",
         "gloves"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Fists of Stone": {
+      "name": "Fists of Stone",
+      "item_class": "Gloves",
+      "req_lv": 0,
+      "req_str": 0,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "{unscalable}Has +3 to Evasion Rating per 2 player levels",
+        "{unscalable}Has +1 to maximum Energy Shield per 2 player levels"
+      ],
+      "tags": [
+        "armour",
+        "default",
+        "dex_int_armour",
+        "gloves",
+        "hidden"
       ],
       "base_ms_pen": 0.0
     },
@@ -10487,7 +10568,7 @@
       "name": "Glorious Plate",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 113,
+      "req_str": 105,
       "req_dex": 0,
       "req_int": 0,
       "base_armour": 467.0,
@@ -12006,7 +12087,7 @@
       "req_lv": 61,
       "req_str": 0,
       "req_dex": 0,
-      "req_int": 113,
+      "req_int": 105,
       "base_armour": 0.0,
       "base_evasion": 0.0,
       "base_es": 131.0,
@@ -12382,8 +12463,8 @@
       "name": "Heroic Armour",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 62,
-      "req_dex": 62,
+      "req_str": 58,
+      "req_dex": 58,
       "req_int": 0,
       "base_armour": 257.0,
       "base_evasion": 234.0,
@@ -12915,7 +12996,9 @@
         "onehand",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "cold_min": 24.0,
+      "cold_max": 55.0
     },
     "Icicle Staff": {
       "name": "Icicle Staff",
@@ -19250,8 +19333,8 @@
       "item_class": "Body Armours",
       "req_lv": 61,
       "req_str": 0,
-      "req_dex": 62,
-      "req_int": 62,
+      "req_dex": 58,
+      "req_int": 58,
       "base_armour": 0.0,
       "base_evasion": 234.0,
       "base_es": 72.0,
@@ -19496,9 +19579,9 @@
       "name": "Revered Vestments",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 62,
+      "req_str": 58,
       "req_dex": 0,
-      "req_int": 62,
+      "req_int": 58,
       "base_armour": 257.0,
       "base_evasion": 0.0,
       "base_es": 72.0,
@@ -20848,7 +20931,7 @@
       "req_lv": 67,
       "req_str": 0,
       "req_dex": 0,
-      "req_int": 121,
+      "req_int": 116,
       "base_armour": 0.0,
       "base_evasion": 0.0,
       "base_es": 113.0,
@@ -21404,7 +21487,7 @@
       "item_class": "Body Armours",
       "req_lv": 67,
       "req_str": 0,
-      "req_dex": 121,
+      "req_dex": 116,
       "req_int": 0,
       "base_armour": 0.0,
       "base_evasion": 316.0,
@@ -21627,6 +21710,37 @@
         "str_int_shield"
       ],
       "base_ms_pen": -1.5
+    },
+    "Runeforged Bloodletting Dagger": {
+      "name": "Runeforged Bloodletting Dagger",
+      "item_class": "Daggers",
+      "req_lv": 50,
+      "req_str": 0,
+      "req_dex": 58,
+      "req_int": 41,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 20.0,
+      "phys_max": 53.0,
+      "base_crit": 16.0,
+      "base_aps": 1.7,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "Ambushing Hits with this Weapon inflict Corrupted Blood on",
+        "Hit equal to (21-37)% of Damage dealt"
+      ],
+      "tags": [
+        "dagger",
+        "default",
+        "one_hand_weapon",
+        "onehand",
+        "runeforged",
+        "vaal_basetype",
+        "weapon"
+      ],
+      "base_ms_pen": 0.0
     },
     "Runeforged Bold Sabatons": {
       "name": "Runeforged Bold Sabatons",
@@ -22692,7 +22806,7 @@
       "name": "Runeforged Conqueror Plate",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 121,
+      "req_str": 116,
       "req_dex": 0,
       "req_int": 0,
       "base_armour": 496.0,
@@ -22803,9 +22917,9 @@
       "name": "Runeforged Corvus Mantle",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 67,
+      "req_str": 65,
       "req_dex": 0,
-      "req_int": 67,
+      "req_int": 65,
       "base_armour": 223.0,
       "base_evasion": 0.0,
       "base_es": 62.0,
@@ -22933,7 +23047,11 @@
         "warstaff",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "cold_min": 38.0,
+      "cold_max": 79.5,
+      "lightning_min": 38.0,
+      "lightning_max": 79.5
     },
     "Runeforged Crescent Targe": {
       "name": "Runeforged Crescent Targe",
@@ -22965,6 +23083,34 @@
         "targe"
       ],
       "base_ms_pen": -1.5
+    },
+    "Runeforged Crone Knife": {
+      "name": "Runeforged Crone Knife",
+      "item_class": "Daggers",
+      "req_lv": 48,
+      "req_str": 0,
+      "req_dex": 55,
+      "req_int": 55,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 20.0,
+      "phys_max": 41.0,
+      "base_crit": 17.0,
+      "base_aps": 1.8,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "dagger",
+        "default",
+        "ezomyte_basetype",
+        "one_hand_weapon",
+        "onehand",
+        "runeforged",
+        "weapon"
+      ],
+      "base_ms_pen": 0.0
     },
     "Runeforged Crucible Tower Shield": {
       "name": "Runeforged Crucible Tower Shield",
@@ -23023,7 +23169,9 @@
         "twohand",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "chaos_min": 42.0,
+      "chaos_max": 62.0
     },
     "Runeforged Crumbling Maul": {
       "name": "Runeforged Crumbling Maul",
@@ -24917,6 +25065,37 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runeforged Fists of Stone": {
+      "name": "Runeforged Fists of Stone",
+      "item_class": "Gloves",
+      "req_lv": 0,
+      "req_str": 0,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "{unscalable}Has +2 to Evasion Rating per 2 player levels",
+        "{unscalable}Has +1 to maximum Energy Shield per 2 player levels",
+        "{unscalable}Has +1 to maximum Runic Ward per 2 player levels"
+      ],
+      "tags": [
+        "armour",
+        "default",
+        "dex_int_armour",
+        "gloves",
+        "hidden",
+        "runeforged"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Runeforged Flared Boots": {
       "name": "Runeforged Flared Boots",
       "item_class": "Boots",
@@ -25460,6 +25639,36 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runeforged Glass Shank": {
+      "name": "Runeforged Glass Shank",
+      "item_class": "Daggers",
+      "req_lv": 50,
+      "req_str": 0,
+      "req_dex": 58,
+      "req_int": 41,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 15.0,
+      "base_aps": 1.85,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "dagger",
+        "default",
+        "ezomyte_basetype",
+        "one_hand_weapon",
+        "onehand",
+        "runeforged",
+        "weapon"
+      ],
+      "base_ms_pen": 0.0,
+      "cold_min": 30.0,
+      "cold_max": 56.0
+    },
     "Runeforged Gleaming Cuffs": {
       "name": "Runeforged Gleaming Cuffs",
       "item_class": "Gloves",
@@ -25490,7 +25699,7 @@
       "name": "Runeforged Glorious Plate",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 113,
+      "req_str": 105,
       "req_dex": 0,
       "req_int": 0,
       "base_armour": 351.0,
@@ -25762,7 +25971,9 @@
         "warstaff",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "fire_min": 72.0,
+      "fire_max": 120.0
     },
     "Runeforged Grand Bracers": {
       "name": "Runeforged Grand Bracers",
@@ -26291,7 +26502,7 @@
       "req_lv": 61,
       "req_str": 0,
       "req_dex": 0,
-      "req_int": 113,
+      "req_int": 105,
       "base_armour": 0.0,
       "base_evasion": 0.0,
       "base_es": 88.0,
@@ -26479,8 +26690,8 @@
       "name": "Runeforged Heroic Armour",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 62,
-      "req_dex": 62,
+      "req_str": 58,
+      "req_dex": 58,
       "req_int": 0,
       "base_armour": 193.0,
       "base_evasion": 175.0,
@@ -28308,7 +28519,9 @@
         "onehand",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "fire_min": 98.0,
+      "fire_max": 147.0
     },
     "Runeforged Mosaic Targe": {
       "name": "Runeforged Mosaic Targe",
@@ -29141,6 +29354,37 @@
       ],
       "base_ms_pen": -3.0
     },
+    "Runeforged Piercing Crossbow": {
+      "name": "Runeforged Piercing Crossbow",
+      "item_class": "Crossbows",
+      "req_lv": 65,
+      "req_str": 74,
+      "req_dex": 74,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 27.0,
+      "phys_max": 129.0,
+      "base_crit": 12.0,
+      "base_aps": 1.55,
+      "socket_limit": 4,
+      "implicit_lines": [
+        "Bolts Pierce 1 additional target"
+      ],
+      "tags": [
+        "crossbow",
+        "default",
+        "karui_basetype",
+        "ranged",
+        "runeforged",
+        "two_hand_weapon",
+        "twohand",
+        "weapon"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Runeforged Pilgrim Vestments": {
       "name": "Runeforged Pilgrim Vestments",
       "item_class": "Body Armours",
@@ -29644,8 +29888,8 @@
       "item_class": "Body Armours",
       "req_lv": 61,
       "req_str": 0,
-      "req_dex": 62,
-      "req_int": 62,
+      "req_dex": 58,
+      "req_int": 58,
       "base_armour": 0.0,
       "base_evasion": 199.0,
       "base_es": 61.0,
@@ -29753,9 +29997,9 @@
       "name": "Runeforged Revered Vestments",
       "item_class": "Body Armours",
       "req_lv": 61,
-      "req_str": 62,
+      "req_str": 58,
       "req_dex": 0,
-      "req_int": 62,
+      "req_int": 58,
       "base_armour": 193.0,
       "base_evasion": 0.0,
       "base_es": 54.0,
@@ -30321,6 +30565,36 @@
         "helmet",
         "runeforged",
         "str_int_armour"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runeforged Sanctuary Sword": {
+      "name": "Runeforged Sanctuary Sword",
+      "item_class": "One Hand Swords",
+      "req_lv": 50,
+      "req_str": 41,
+      "req_dex": 58,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 57.0,
+      "phys_max": 95.0,
+      "base_crit": 5.0,
+      "base_aps": 1.45,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "Grants Skill: Parry"
+      ],
+      "tags": [
+        "default",
+        "ezomyte_basetype",
+        "one_hand_weapon",
+        "onehand",
+        "runeforged",
+        "sword",
+        "weapon"
       ],
       "base_ms_pen": 0.0
     },
@@ -30978,6 +31252,36 @@
         "runeforged",
         "two_hand_weapon",
         "twohand",
+        "weapon"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runeforged Shortsword": {
+      "name": "Runeforged Shortsword",
+      "item_class": "One Hand Swords",
+      "req_lv": 48,
+      "req_str": 40,
+      "req_dex": 55,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 74.0,
+      "phys_max": 110.0,
+      "base_crit": 5.0,
+      "base_aps": 1.55,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "Grants Skill: Parry"
+      ],
+      "tags": [
+        "default",
+        "ezomyte_basetype",
+        "one_hand_weapon",
+        "onehand",
+        "runeforged",
+        "sword",
         "weapon"
       ],
       "base_ms_pen": 0.0
@@ -32836,8 +33140,8 @@
       "name": "Runeforged Tournament Mail",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 67,
-      "req_dex": 67,
+      "req_str": 65,
+      "req_dex": 65,
       "req_int": 0,
       "base_armour": 232.0,
       "base_evasion": 211.0,
@@ -33077,8 +33381,8 @@
       "item_class": "Body Armours",
       "req_lv": 67,
       "req_str": 0,
-      "req_dex": 67,
-      "req_int": 67,
+      "req_dex": 65,
+      "req_int": 65,
       "base_armour": 0.0,
       "base_evasion": 236.0,
       "base_es": 72.0,
@@ -34164,7 +34468,9 @@
         "spear",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "lightning_min": 0.0,
+      "lightning_max": 133.0
     },
     "Runeforged Wolfskin Mantle": {
       "name": "Runeforged Wolfskin Mantle",
@@ -34851,6 +35157,34 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runemastered Ascetic Garb": {
+      "name": "Runemastered Ascetic Garb",
+      "item_class": "Body Armours",
+      "req_lv": 65,
+      "req_str": 0,
+      "req_dex": 57,
+      "req_int": 57,
+      "base_armour": 0.0,
+      "base_evasion": 211.0,
+      "base_es": 64.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 4,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "dex_int_armour",
+        "hidden",
+        "karui_basetype",
+        "runeforged"
+      ],
+      "base_ms_pen": -3.0
+    },
     "Runemastered Assassin Garb": {
       "name": "Runemastered Assassin Garb",
       "item_class": "Body Armours",
@@ -34995,6 +35329,34 @@
         "str_int_shield"
       ],
       "base_ms_pen": -1.5
+    },
+    "Runemastered Bold Sabatons": {
+      "name": "Runemastered Bold Sabatons",
+      "item_class": "Boots",
+      "req_lv": 65,
+      "req_str": 47,
+      "req_dex": 47,
+      "req_int": 0,
+      "base_armour": 121.0,
+      "base_evasion": 110.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "hidden",
+        "runeforged",
+        "str_dex_armour",
+        "thebeast_basetype"
+      ],
+      "base_ms_pen": 0.0
     },
     "Runemastered Bolstered Mitts": {
       "name": "Runemastered Bolstered Mitts",
@@ -35272,6 +35634,36 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runemastered Chieftain Cuirass": {
+      "name": "Runemastered Chieftain Cuirass",
+      "item_class": "Body Armours",
+      "req_lv": 65,
+      "req_str": 103,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 297.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 4,
+      "implicit_lines": [
+        "+20 to Spirit"
+      ],
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "hidden",
+        "karui_basetype",
+        "runeforged",
+        "str_armour"
+      ],
+      "base_ms_pen": -5.0
+    },
     "Runemastered Cinched Boots": {
       "name": "Runemastered Cinched Boots",
       "item_class": "Boots",
@@ -35351,6 +35743,34 @@
         "str_dex_armour"
       ],
       "base_ms_pen": -4.0
+    },
+    "Runemastered Closed Helm": {
+      "name": "Runemastered Closed Helm",
+      "item_class": "Helmets",
+      "req_lv": 55,
+      "req_str": 43,
+      "req_dex": 43,
+      "req_int": 0,
+      "base_armour": 115.0,
+      "base_evasion": 104.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "hidden",
+        "karui_basetype",
+        "runeforged",
+        "str_dex_armour"
+      ],
+      "base_ms_pen": 0.0
     },
     "Runemastered Corsair Cap": {
       "name": "Runemastered Corsair Cap",
@@ -35651,6 +36071,66 @@
         "helmet",
         "runeforged",
         "str_dex_armour"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runemastered Deified Crest Shield": {
+      "name": "Runemastered Deified Crest Shield",
+      "item_class": "Shields",
+      "req_lv": 65,
+      "req_str": 50,
+      "req_dex": 0,
+      "req_int": 50,
+      "base_armour": 56.0,
+      "base_evasion": 0.0,
+      "base_es": 16.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "Grants Skill: Raise Shield"
+      ],
+      "tags": [
+        "armour",
+        "crest",
+        "default",
+        "hidden",
+        "runeforged",
+        "shield",
+        "str_int_armour",
+        "str_int_shield",
+        "thebeast_basetype"
+      ],
+      "base_ms_pen": -1.5
+    },
+    "Runemastered Destroyer Mitts": {
+      "name": "Runemastered Destroyer Mitts",
+      "item_class": "Gloves",
+      "req_lv": 65,
+      "req_str": 80,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 195.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "hidden",
+        "runeforged",
+        "str_armour",
+        "thebeast_basetype"
       ],
       "base_ms_pen": 0.0
     },
@@ -36100,6 +36580,33 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runemastered Featherweight Boots": {
+      "name": "Runemastered Featherweight Boots",
+      "item_class": "Boots",
+      "req_lv": 0,
+      "req_str": 0,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_armour",
+        "hidden",
+        "runeforged"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Runemastered Felled Greatclub": {
       "name": "Runemastered Felled Greatclub",
       "item_class": "Two Hand Maces",
@@ -36232,6 +36739,36 @@
         "dex_armour",
         "ezomyte_basetype",
         "gloves",
+        "runeforged"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runemastered Frayed Shoes": {
+      "name": "Runemastered Frayed Shoes",
+      "item_class": "Boots",
+      "req_lv": 48,
+      "req_str": 0,
+      "req_dex": 36,
+      "req_int": 36,
+      "base_armour": 0.0,
+      "base_evasion": 46.0,
+      "base_es": 15.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "5% increased Movement Speed"
+      ],
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "ezomyte_basetype",
+        "hidden",
         "runeforged"
       ],
       "base_ms_pen": 0.0
@@ -36397,6 +36934,36 @@
       ],
       "base_ms_pen": -3.0
     },
+    "Runemastered Gladiator Armour": {
+      "name": "Runemastered Gladiator Armour",
+      "item_class": "Body Armours",
+      "req_lv": 65,
+      "req_str": 57,
+      "req_dex": 57,
+      "req_int": 0,
+      "base_armour": 245.0,
+      "base_evasion": 223.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 4,
+      "implicit_lines": [
+        "Generate 1 Glory when Hit by an Enemy"
+      ],
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "hidden",
+        "oriath_basetype",
+        "runeforged",
+        "str_dex_armour"
+      ],
+      "base_ms_pen": -4.0
+    },
     "Runemastered Gold Circlet": {
       "name": "Runemastered Gold Circlet",
       "item_class": "Helmets",
@@ -36451,6 +37018,34 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runemastered Goliath Greathelm": {
+      "name": "Runemastered Goliath Greathelm",
+      "item_class": "Helmets",
+      "req_lv": 65,
+      "req_str": 91,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 260.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "hidden",
+        "oriath_basetype",
+        "runeforged",
+        "str_armour"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Runemastered Gothic Quarterstaff": {
       "name": "Runemastered Gothic Quarterstaff",
       "item_class": "Quarterstaves",
@@ -36479,7 +37074,9 @@
         "warstaff",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "fire_min": 98.0,
+      "fire_max": 163.0
     },
     "Runemastered Grand Cuisses": {
       "name": "Runemastered Grand Cuisses",
@@ -37428,6 +38025,68 @@
       ],
       "base_ms_pen": 0.0
     },
+    "Runemastered Lamellar Mail": {
+      "name": "Runemastered Lamellar Mail",
+      "item_class": "Body Armours",
+      "req_lv": 65,
+      "req_str": 57,
+      "req_dex": 57,
+      "req_int": 0,
+      "base_armour": 177.0,
+      "base_evasion": 161.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 4,
+      "implicit_lines": [
+        "(15-20)% increased Cooldown Recovery Rate"
+      ],
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "hidden",
+        "oriath_basetype",
+        "runeforged",
+        "str_dex_armour"
+      ],
+      "base_ms_pen": -4.0
+    },
+    "Runemastered Laminate Buckler": {
+      "name": "Runemastered Laminate Buckler",
+      "item_class": "Bucklers",
+      "req_lv": 65,
+      "req_str": 0,
+      "req_dex": 91,
+      "req_int": 0,
+      "base_armour": 0.0,
+      "base_evasion": 30.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [
+        "Grants Skill: Parry"
+      ],
+      "tags": [
+        "armour",
+        "buckler",
+        "default",
+        "dex_armour",
+        "dex_shield",
+        "hidden",
+        "karui_basetype",
+        "runeforged",
+        "shield"
+      ],
+      "base_ms_pen": 0.0
+    },
     "Runemastered Lattice Sandals": {
       "name": "Runemastered Lattice Sandals",
       "item_class": "Boots",
@@ -37454,6 +38113,34 @@
         "int_armour",
         "maraketh_basetype",
         "runeforged"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runemastered Lavish Crown": {
+      "name": "Runemastered Lavish Crown",
+      "item_class": "Helmets",
+      "req_lv": 65,
+      "req_str": 50,
+      "req_dex": 0,
+      "req_int": 50,
+      "base_armour": 54.0,
+      "base_evasion": 0.0,
+      "base_es": 15.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "hidden",
+        "oriath_basetype",
+        "runeforged",
+        "str_int_armour"
       ],
       "base_ms_pen": 0.0
     },
@@ -37651,7 +38338,9 @@
         "warstaff",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "cold_min": 37.0,
+      "cold_max": 76.0
     },
     "Runemastered Magus Tiara": {
       "name": "Runemastered Magus Tiara",
@@ -37813,6 +38502,34 @@
         "maraketh_basetype",
         "runeforged",
         "str_int_armour"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runemastered Monument Greaves": {
+      "name": "Runemastered Monument Greaves",
+      "item_class": "Boots",
+      "req_lv": 65,
+      "req_str": 86,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 49.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "hidden",
+        "oriath_basetype",
+        "runeforged",
+        "str_armour"
       ],
       "base_ms_pen": 0.0
     },
@@ -38319,6 +39036,63 @@
         "str_shield"
       ],
       "base_ms_pen": -3.0
+    },
+    "Runemastered Reckoner Jacket": {
+      "name": "Runemastered Reckoner Jacket",
+      "item_class": "Body Armours",
+      "req_lv": 65,
+      "req_str": 0,
+      "req_dex": 67,
+      "req_int": 67,
+      "base_armour": 0.0,
+      "base_evasion": 223.0,
+      "base_es": 68.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 4,
+      "implicit_lines": [
+        "Gain 1 Tailwind when you enter Stealth"
+      ],
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "dex_int_armour",
+        "hidden",
+        "runeforged"
+      ],
+      "base_ms_pen": -3.0
+    },
+    "Runemastered Reefsteel Greaves": {
+      "name": "Runemastered Reefsteel Greaves",
+      "item_class": "Boots",
+      "req_lv": 65,
+      "req_str": 86,
+      "req_dex": 0,
+      "req_int": 0,
+      "base_armour": 146.0,
+      "base_evasion": 0.0,
+      "base_es": 0.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "hidden",
+        "karui_basetype",
+        "runeforged",
+        "str_armour"
+      ],
+      "base_ms_pen": 0.0
     },
     "Runemastered Revered Vestments": {
       "name": "Runemastered Revered Vestments",
@@ -38893,6 +39667,34 @@
         "dex_armour",
         "ezomyte_basetype",
         "helmet",
+        "runeforged"
+      ],
+      "base_ms_pen": 0.0
+    },
+    "Runemastered Shaded Mask": {
+      "name": "Runemastered Shaded Mask",
+      "item_class": "Helmets",
+      "req_lv": 65,
+      "req_str": 0,
+      "req_dex": 50,
+      "req_int": 50,
+      "base_armour": 0.0,
+      "base_evasion": 130.0,
+      "base_es": 40.0,
+      "base_block": 0.0,
+      "phys_min": 0.0,
+      "phys_max": 0.0,
+      "base_crit": 0.0,
+      "base_aps": 0.0,
+      "socket_limit": 3,
+      "implicit_lines": [],
+      "tags": [
+        "armour",
+        "default",
+        "dex_int_armour",
+        "helmet",
+        "hidden",
+        "oriath_basetype",
         "runeforged"
       ],
       "base_ms_pen": 0.0
@@ -39890,7 +40692,9 @@
         "runeforged",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "cold_min": 44.0,
+      "cold_max": 209.0
     },
     "Runemastered Torment Jacket": {
       "name": "Runemastered Torment Jacket",
@@ -40220,7 +41024,9 @@
         "twohand",
         "weapon"
       ],
-      "base_ms_pen": 0.0
+      "base_ms_pen": 0.0,
+      "cold_min": 91.0,
+      "cold_max": 152.0
     },
     "Runemastered Veiled Mask": {
       "name": "Runemastered Veiled Mask",
@@ -45942,8 +46748,8 @@
       "name": "Tournament Mail",
       "item_class": "Body Armours",
       "req_lv": 67,
-      "req_str": 67,
-      "req_dex": 67,
+      "req_str": 65,
+      "req_dex": 65,
       "req_int": 0,
       "base_armour": 273.0,
       "base_evasion": 248.0,
@@ -46635,8 +47441,8 @@
       "item_class": "Body Armours",
       "req_lv": 67,
       "req_str": 0,
-      "req_dex": 67,
-      "req_int": 67,
+      "req_dex": 65,
+      "req_int": 65,
       "base_armour": 0.0,
       "base_evasion": 248.0,
       "base_es": 76.0,

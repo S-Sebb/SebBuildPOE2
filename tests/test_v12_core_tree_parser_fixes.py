@@ -489,13 +489,13 @@ def test_tree_graph_cache_keyed_by_resolved_path_and_long_re_steiner_and_default
 def test_audit_stage_optimality_2swap_includes_unscored_pool_and_fast_mode_complete() -> None:
     tg = _make_graph({"0": ("1",), "1": ("0",)}, {"0": {}, "1": {"name": "N1"}})
     cur_bars = {"Shadow Assault": ("Close Combat II", "Rapid Attacks II")}
-    # Coupled legal pair ("Armour Break III", "Bloodlust") fails 1-swap individually (returns None)
+    # Coupled legal pair ("Heft", "Bloodlust") fails 1-swap individually (returns None)
     # but wins strongly as a 2-swap!
     pool = {
         "Shadow Assault": [
             "Close Combat II",
             "Rapid Attacks II",
-            "Armour Break III",
+            "Heft",
             "Bloodlust",
             "Behead II",
         ]
@@ -505,9 +505,9 @@ def test_audit_stage_optimality_2swap_includes_unscored_pool_and_fast_mode_compl
         sups = set(bars["Shadow Assault"])
         if sups == {"Close Combat II", "Rapid Attacks II"}:
             return (100.0, {})
-        if sups == {"Armour Break III", "Bloodlust"}:
+        if sups == {"Heft", "Bloodlust"}:
             return (250.0, {})
-        if "Armour Break III" in sups or "Bloodlust" in sups:
+        if "Heft" in sups or "Bloodlust" in sups:
             return None  # Individually infeasible on 1-swap!
         return (90.0, {})
 
@@ -524,7 +524,7 @@ def test_audit_stage_optimality_2swap_includes_unscored_pool_and_fast_mode_compl
         top_m_2swap=None,
     )
     assert aud_2swap.support_audit_complete is True
-    assert any(set(c) == {"Armour Break III", "Bloodlust"} for _, c, _ in aud_2swap.improving_support_swaps)
+    assert any(set(c) == {"Heft", "Bloodlust"} for _, c, _ in aud_2swap.improving_support_swaps)
 
     # Fast mode (`audit_2swap_supports=False`) must NOT mark `support_audit_complete=False`
     aud_1swap = ep.audit_stage_optimality(

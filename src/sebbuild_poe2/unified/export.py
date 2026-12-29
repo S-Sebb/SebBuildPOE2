@@ -291,6 +291,7 @@ _ZH_RUNES: Mapping[str, str] = {
 
 _ZH_BASES: Mapping[str, str] = {
     "Balanced Longsword": "平衡長劍",
+    "Enriched Crimson Amulet": "濃郁赤紅護身符",
     "Arming Longsword": "武裝長劍",
     "Lamellar Mail": "分層鎖甲",
     "Riveted Mitts": "鉚接長手套",
@@ -922,6 +923,12 @@ def _loc_base(base_name: str, locale: ExportLocale) -> str:
     zh_bases = _load_zh_tw_dictionary()["bases"]
     if base_name in zh_bases:
         return zh_bases[base_name]
+    for en_pref, zh_pref in (("Runeforged ", "符鍛"), ("Runemastered ", "符煉")):
+        if base_name.startswith(en_pref):
+            stem = base_name[len(en_pref) :]
+            stem_zh = _ZH_BASES.get(stem) or zh_bases.get(stem)
+            if stem_zh:
+                return f"{zh_pref}{stem_zh}"
     _LOG.warning("Missing verified zh_TW base translation for %r; returning English base name", base_name)
     return base_name
 

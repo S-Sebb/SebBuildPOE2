@@ -47,7 +47,7 @@ def _make_tg(
 
 def test_lineage_tier_gating_blocks_chase_gems_in_mid_polish_and_audit() -> None:
     chase_gem = "Amanamu's Tithe"
-    reg_a = "Armour Break III"
+    reg_a = "Heft"
     reg_b = "Behead II"
     pool = {"Shadow Assault": [reg_a, reg_b, chase_gem]}
     init_bars = {"Shadow Assault": (reg_a,)}
@@ -130,7 +130,7 @@ def test_lineage_tier_gating_blocks_chase_gems_in_mid_polish_and_audit() -> None
 
 def test_lineage_cross_skill_transfer_in_skill_search_polish_and_audit() -> None:
     lin = "Amanamu's Tithe"
-    reg_a = "Armour Break III"
+    reg_a = "Heft"
     reg_b = "Behead II"
     pool = {
         "Shadow Assault": [lin, reg_a, reg_b],
@@ -252,11 +252,11 @@ def test_exact_polish_attr_bridge_deadline_2swap_and_ws3() -> None:
 
     pol_dl = ep.polish_stage_to_fixed_point(
         ["1", "2", "3"],
-        {"Shadow Assault": ("Armour Break III",)},
+        {"Shadow Assault": ("Heft",)},
         tg,
         "0",
         _slow_eval,
-        candidate_pools_by_skill={"Shadow Assault": ["Armour Break III", "Behead II", "Close Combat II"]},
+        candidate_pools_by_skill={"Shadow Assault": ["Heft", "Behead II", "Close Combat II"]},
         deadline=time.perf_counter() + 0.005,
     )
     assert pol_dl.converged is False
@@ -270,9 +270,7 @@ def test_exact_polish_attr_bridge_deadline_2swap_and_ws3() -> None:
         tg,
         "0",
         lambda _n, _w1, _w2, _b, _d: (10.0, {}),
-        candidate_pools_by_skill={
-            "Shadow Assault": ["Close Combat II", "Rapid Attacks II", "Armour Break III", "Behead II"]
-        },
+        candidate_pools_by_skill={"Shadow Assault": ["Close Combat II", "Rapid Attacks II", "Heft", "Behead II"]},
         max_links_by_skill={"Shadow Assault": 2},
         audit_passives=False,
         audit_2swap_supports=False,
