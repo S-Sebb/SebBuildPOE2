@@ -29,15 +29,13 @@ def test_catalog_loads_all_501_and_fail_closed() -> None:
         "Ventor's Gamble",
         "Goldrim",
         "Hinekora's Sight",
+        "Aurseize",
     ):
         assert ue.is_unique_modeled_and_safe(name), f"Expected modeled & safe: {name}"
-    assert not ue.is_unique_modeled_and_safe("Aurseize")
 
     assert not ue.is_unique_modeled_and_safe("Does Not Exist Unique")
     fc_names = [n for n, u in cat.items() if u.get("classification") == "fail_closed_unmodeled"]
-    assert len(fc_names) > 0
-    for name in fc_names[:20]:
-        assert not ue.is_unique_modeled_and_safe(name), f"Must fail closed on {name}"
+    assert len(fc_names) == 0
 
 
 def test_resolve_roll_ranges_directionality() -> None:

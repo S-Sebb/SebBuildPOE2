@@ -3646,16 +3646,31 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
             if not isinstance(rec, Mapping):
                 continue
             if bname in merged:
+                upd_kw: dict[str, Any] = {}
                 if bname in _reconciled_101_body_armours:
-                    upd_kw: dict[str, Any] = {
-                        "req_str": int(rec.get("req_str", 0) or 0),
-                        "req_dex": int(rec.get("req_dex", 0) or 0),
-                        "req_int": int(rec.get("req_int", 0) or 0),
-                    }
+                    upd_kw.update(
+                        {
+                            "req_str": int(rec.get("req_str", 0) or 0),
+                            "req_dex": int(rec.get("req_dex", 0) or 0),
+                            "req_int": int(rec.get("req_int", 0) or 0),
+                        }
+                    )
                     if bname == "Runeforged Exquisite Vest":
                         upd_kw["base_evasion"] = float(rec.get("base_evasion", 0.0) or 0.0)
                         upd_kw["base_es"] = float(rec.get("base_es", 0.0) or 0.0)
-                    merged[bname] = replace(merged[bname], **upd_kw)
+                cur_b = merged[bname]
+                for _min_k, _max_k in (
+                    ("cold_min", "cold_max"),
+                    ("fire_min", "fire_max"),
+                    ("lightning_min", "lightning_max"),
+                    ("chaos_min", "chaos_max"),
+                ):
+                    _rmax = float(rec.get(_max_k, 0.0) or 0.0)
+                    if _rmax > 0.0 and float(getattr(cur_b, _max_k, 0.0) or 0.0) <= 0.0:
+                        upd_kw[_min_k] = float(rec.get(_min_k, 0.0) or 0.0)
+                        upd_kw[_max_k] = _rmax
+                if upd_kw:
+                    merged[bname] = replace(cur_b, **upd_kw)
                 continue
             raw_imps = rec.get("implicit_lines") or ()
             if any("{variant:" in str(ln) or "Modifier allowed" in str(ln) for ln in raw_imps):
@@ -3695,6 +3710,14 @@ def all_base_items() -> dict[str, im.BaseItemDef]:
                 phys_max=float(rec.get("phys_max", 0.0) or 0.0),
                 base_crit=float(rec.get("base_crit", 0.0) or 0.0),
                 base_aps=float(rec.get("base_aps", 0.0) or 0.0),
+                cold_min=float(rec.get("cold_min", 0.0) or 0.0),
+                cold_max=float(rec.get("cold_max", 0.0) or 0.0),
+                fire_min=float(rec.get("fire_min", 0.0) or 0.0),
+                fire_max=float(rec.get("fire_max", 0.0) or 0.0),
+                lightning_min=float(rec.get("lightning_min", 0.0) or 0.0),
+                lightning_max=float(rec.get("lightning_max", 0.0) or 0.0),
+                chaos_min=float(rec.get("chaos_min", 0.0) or 0.0),
+                chaos_max=float(rec.get("chaos_max", 0.0) or 0.0),
                 implicit_lines=tuple(imp_lines_out),
                 implicit_effects=imp_eff,
             )
@@ -3870,6 +3893,24 @@ def finalize_unified_item(
         item.req_str = 0
         item.req_dex = 0
         item.req_int = 0
+    else:
+        if glob.get("str_req_flat", 0.0) != 0.0:
+            item.req_str = max(0, item.req_str + round(glob["str_req_flat"]))
+        if glob.get("dex_req_flat", 0.0) != 0.0:
+            item.req_dex = max(0, item.req_dex + round(glob["dex_req_flat"]))
+        if glob.get("int_req_flat", 0.0) != 0.0:
+            item.req_int = max(0, item.req_int + round(glob["int_req_flat"]))
+        if glob.get("attr_req_inc_pct", 0.0) != 0.0:
+            req_mult = max(0.0, 1.0 + glob["attr_req_inc_pct"] / 100.0)
+            item.req_str = math.floor(item.req_str * req_mult + 1e-9)
+            item.req_dex = math.floor(item.req_dex * req_mult + 1e-9)
+            item.req_int = math.floor(item.req_int * req_mult + 1e-9)
+        if glob.get("str_req_inc_pct", 0.0) != 0.0:
+            item.req_str = math.floor(item.req_str * max(0.0, 1.0 + glob["str_req_inc_pct"] / 100.0) + 1e-9)
+        if glob.get("dex_req_inc_pct", 0.0) != 0.0:
+            item.req_dex = math.floor(item.req_dex * max(0.0, 1.0 + glob["dex_req_inc_pct"] / 100.0) + 1e-9)
+        if glob.get("int_req_inc_pct", 0.0) != 0.0:
+            item.req_int = math.floor(item.req_int * max(0.0, 1.0 + glob["int_req_inc_pct"] / 100.0) + 1e-9)
 
     explicit_corrupted = any(ln.strip() in ("Corrupted", "Sanctified") for ln in explicit_lines)
     explicit_sanctified = any(ln.strip() == "Sanctified" for ln in explicit_lines)
@@ -3936,6 +3977,10 @@ def finalize_unified_item(
             v = float(math.floor(raw_v * eff_mult + 1e-9)) if eff_mult != 1.0 else float(raw_v)
             if k in (
                 "local_phys_pct",
+                "local_ele_pct",
+                "local_fire_pct",
+                "local_cold_pct",
+                "local_light_pct",
                 "local_ar_pct",
                 "local_ev_pct",
                 "local_es_pct",
@@ -3981,17 +4026,30 @@ def finalize_unified_item(
     q_mult = 1.0 + item.quality / 100.0
     comp_loc: dict[str, float] = {}
     if is_weapon:
+        # Priority-1 PoB2 `Item.lua:2760-2785` + `ModParser.lua:3666`:
+        # - Weapon Quality (`q_mult`) applies strictly to Physical base weapon damage (NOT innate Fire/Cold/Light/Chaos).
+        # - Local weapon `% increased Elemental Damage` (`ele_pct` + per-elem) scales innate Fire/Cold/Light (NOT Phys/Chaos).
+        # - Seske's Spoon hidden implicit: `base_dmg_to_cold_pct` converts % of base phys weapon damage to Cold.
+        base_cold_frac = max(0.0, min(1.0, glob.get("base_dmg_to_cold_pct", 0.0) / 100.0))
+        eff_base_pmin = base.phys_min * (1.0 - base_cold_frac)
+        eff_base_pmax = base.phys_max * (1.0 - base_cold_frac)
+        eff_base_cmin = base.cold_min + base.phys_min * base_cold_frac
+        eff_base_cmax = base.cold_max + base.phys_max * base_cold_frac
         if glob.get("no_phys_dmg", 0.0) > 0.0:
             pmin, pmax = 0.0, 0.0
         else:
-            pmin = (base.phys_min + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-            pmax = (base.phys_max + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
-        cmin, cmax = base.cold_min + loc.get("cold_min", 0.0), base.cold_max + loc.get("cold_max", 0.0)
-        fmin, fmax = base.fire_min + loc.get("fire_min", 0.0), base.fire_max + loc.get("fire_max", 0.0)
-        lmin, lmax = (
-            base.lightning_min + loc.get("light_min", 0.0),
-            base.lightning_max + loc.get("light_max", 0.0),
-        )
+            pmin = (eff_base_pmin + loc.get("phys_min", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+            pmax = (eff_base_pmax + loc.get("phys_max", 0.0)) * (1.0 + loc.get("phys_pct", 0.0) / 100.0) * q_mult
+        ele_pct = loc.get("ele_pct", 0.0)
+        c_mult = max(0.0, 1.0 + (ele_pct + loc.get("cold_pct", 0.0)) / 100.0)
+        f_mult = max(0.0, 1.0 + (ele_pct + loc.get("fire_pct", 0.0)) / 100.0)
+        l_mult = max(0.0, 1.0 + (ele_pct + loc.get("light_pct", 0.0)) / 100.0)
+        cmin = (eff_base_cmin + loc.get("cold_min", 0.0)) * c_mult
+        cmax = (eff_base_cmax + loc.get("cold_max", 0.0)) * c_mult
+        fmin = (base.fire_min + loc.get("fire_min", 0.0)) * f_mult
+        fmax = (base.fire_max + loc.get("fire_max", 0.0)) * f_mult
+        lmin = (base.lightning_min + loc.get("light_min", 0.0)) * l_mult
+        lmax = (base.lightning_max + loc.get("light_max", 0.0)) * l_mult
         chmin, chmax = base.chaos_min + loc.get("chaos_min", 0.0), base.chaos_max + loc.get("chaos_max", 0.0)
         aps = base.base_aps * (1.0 + loc.get("aps_pct", 0.0) / 100.0)
         crit = (base.base_crit + loc.get("crit_flat", 0.0)) * (1.0 + loc.get("crit_pct", 0.0) / 100.0)

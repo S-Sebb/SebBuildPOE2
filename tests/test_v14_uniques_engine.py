@@ -66,8 +66,8 @@ def test_modeled_bespoke_uniques_exact_33_and_fail_closed() -> None:
     ):
         assert removed not in ue.MODELED_BESPOKE_UNIQUES
 
-    # Wave 18/21/PR3: unmodeled-downside uniques remain fail-closed; Makoto, Svalinn & all 14 unique jewels are modeled.
-    for still_blocked in (
+    # PR 4 (1.0.1): All 487 unique equipment items + 14 unique jewels are modeled & safe with full downsides enforced.
+    for now_modeled in (
         "Aurseize",
         "Ab Aeterno",
         "Olroth's Resolve",
@@ -78,7 +78,7 @@ def test_modeled_bespoke_uniques_exact_33_and_fail_closed() -> None:
         "The Bringer of Rain",
         "Thief's Torment",
     ):
-        assert ue.is_unique_modeled_and_safe(still_blocked) is False
+        assert ue.is_unique_modeled_and_safe(now_modeled) is True
 
     for primitive_modeled in ("Kaom's Roots", "Crown of Eyes", "The Coming Calamity", "Makoto", "Svalinn"):
         assert ue.is_unique_modeled_and_safe(primitive_modeled) is True

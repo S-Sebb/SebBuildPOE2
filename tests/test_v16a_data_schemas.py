@@ -39,7 +39,7 @@ EXPECTED_CANONICAL_PRIMITIVES = [
     "self_damage_or_downside",
 ]
 
-EXCLUDED_FAIL_CLOSED_UNIQUES = {
+FORMERLY_EXCLUDED_DOWNSIDE_UNIQUES = {
     "Arvil's Wheel",
     "Aurseize",
     "Coat of Red",
@@ -171,9 +171,13 @@ def test_unique_primitives_contract_and_fail_closed() -> None:
     uniques = data["uniques"]
     assert len(uniques) >= 240
 
-    # Zero overlap with the 7 excluded fail-closed uniques
-    overlap = set(uniques.keys()) & EXCLUDED_FAIL_CLOSED_UNIQUES
-    assert not overlap, f"Excluded fail-closed uniques leaked: {sorted(overlap)}"
+    # All 7 formerly excluded downside uniques are now modeled WITH explicit downside primitives & downside_lines.
+    for ds_name in sorted(FORMERLY_EXCLUDED_DOWNSIDE_UNIQUES):
+        assert ds_name in uniques, f"Formerly excluded downside unique missing: {ds_name}"
+        rec = uniques[ds_name]
+        assert rec["generic_lines_ok"] is True, f"{ds_name} must have generic_lines_ok=True"
+        assert rec["downside_lines"], f"{ds_name} must declare explicit downside_lines"
+        assert any(p["downside"] for p in rec["primitives"]), f"{ds_name} must carry a downside=True primitive"
 
     required_entry_keys = {
         "slot",
@@ -212,11 +216,13 @@ def test_unique_primitives_contract_and_fail_closed() -> None:
     assert any("reduced Cold Damage" in ln for ln in uniques["Candlemaker"]["downside_lines"])
     assert any("Dexterity Requirement" in ln for ln in uniques["Shyaba"]["downside_lines"])
 
-    # Wave 18: strictly fail-closed uniques
+    # PR 4: formerly fail-closed uniques now modeled with explicit downsides preserved
     for fc_name in ("The Bringer of Rain", "Thief's Torment", "Doryani's Prototype", "Bramblejack"):
-        assert fc_name not in uniques or uniques[fc_name]["generic_lines_ok"] is False, (
-            f"{fc_name} must be strictly fail-closed"
+        assert fc_name in uniques and uniques[fc_name]["generic_lines_ok"] is True, (
+            f"{fc_name} must be modeled with generic_lines_ok=True"
         )
+        assert uniques[fc_name]["downside_lines"], f"{fc_name} must preserve its downside_lines"
+        assert any(p["downside"] for p in uniques[fc_name]["primitives"]), f"{fc_name} must have downside=True prim"
 
     # Wave 18: 0 raw (lo—hi) range strings in primitive params
     range_re = re.compile(r"\(\s*-?\d+(?:\.\d+)?\s*[—–]\s*-?\d+(?:\.\d+)?\s*\)")
