@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 
 import pytest
 
@@ -299,3 +300,92 @@ def test_make_seed_state_preserves_ele_to_chaos_capability_unique() -> None:
     r2 = seed_st.items.get("Ring2")
     assert r2 is not None and r2.rarity == "Unique" and r2.name == "Original Sin"
     assert float((r2.computed_global or {}).get("ele_to_chaos_100", 0.0) or 0.0) >= 1.0
+
+
+def test_culmination_timeline_requires_landed_other_melee_attack(monkeypatch: pytest.MonkeyPatch) -> None:
+    st_culm = _make_state(
+        skills=(
+            sim.EquippedSkill("Rending Dash", gem_lv=20, quality=0, supports=("Culmination II",), role="boss"),
+            sim.EquippedSkill("Cyclone", gem_lv=20, quality=0, role="utility"),
+        )
+    )
+    st_plain = _make_state(
+        skills=(
+            sim.EquippedSkill("Rending Dash", gem_lv=20, quality=0, role="boss"),
+            sim.EquippedSkill("Cyclone", gem_lv=20, quality=0, role="utility"),
+        )
+    )
+    ws_culm = sim.resolve_character_stats(st_culm, 2)
+    ws_plain = sim.resolve_character_stats(st_plain, 2)
+    # Normal accuracy: Cyclone lands strikes while Rending Dash is on CD, boosting Rending Dash via Culmination II.
+    rep_hit_culm, _ = sim.simulate_timeline(st_culm, ws_culm, "boss")
+    rep_hit_plain, _ = sim.simulate_timeline(st_plain, ws_plain, "boss")
+    assert rep_hit_culm.dps > rep_hit_plain.dps
+
+    # Zero hit chance on feeder Cyclone: must generate 0 Combo so Culmination II gives 0 extra DPS.
+    orig_step = sim._evaluate_step_hit
+
+    def _miss_cyclone(s, active_eq, meta, cond):  # type: ignore[no-untyped-def]
+        bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot = orig_step(s, active_eq, meta, cond)
+        if active_eq.name == "Cyclone":
+            bh = dataclasses.replace(bh, hit_chance=0.0)
+            return bh, g_sc, h_pre_p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        return bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot
+
+    monkeypatch.setattr(sim, "_evaluate_step_hit", _miss_cyclone)
+    rep_miss_culm, _ = sim.simulate_timeline(st_culm, ws_culm, "boss")
+    rep_miss_plain, _ = sim.simulate_timeline(st_plain, ws_plain, "boss")
+    assert rep_miss_culm.dps == pytest.approx(rep_miss_plain.dps, rel=1e-6)
+
+
+def test_rising_tempest_timeline_uses_gem_tags_at_use_time() -> None:
+    assert sim._skill_ele_types("Comet") == ("cold",)
+    cold_w = _make_weapon(global_stats={"extra_cold": 100.0})
+    st_rt = _make_state(
+        items={"Weapon1": cold_w},
+        skills=(sim.EquippedSkill("Comet", gem_lv=20, quality=0, supports=("Rising Tempest",), role="boss"),),
+    )
+    st_plain = _make_state(
+        items={"Weapon1": cold_w},
+        skills=(sim.EquippedSkill("Comet", gem_lv=20, quality=0, role="boss"),),
+    )
+    ws_rt = dataclasses.replace(sim.resolve_character_stats(st_rt, 2), max_mana=10000.0, mana_regen_s=5000.0)
+    ws_plain = dataclasses.replace(sim.resolve_character_stats(st_plain, 2), max_mana=10000.0, mana_regen_s=5000.0)
+    rep_rt, hit_rt = sim.simulate_timeline(st_rt, ws_rt, "boss")
+    rep_plain, hit_plain = sim.simulate_timeline(st_plain, ws_plain, "boss")
+    assert hit_rt is not None and hit_plain is not None
+    assert hit_plain.post_cold > 0.0
+    # Recorded at use time before initial hit -> Comet itself immediately gets 1.12x cold damage.
+    assert hit_rt.post_cold == pytest.approx(hit_plain.post_cold * 1.12, rel=1e-5)
+    assert rep_rt.dps > rep_plain.dps
+
+
+def test_special_affix_non_finite_values_fail_closed() -> None:
+    sp_cands = sim._special_mod_entries_index()[1]["EssenceDamageasExtraPhysical2H"]
+    _, rngs, lines_t = sp_cands[0]
+    text = "Gain 29% of Damage as Extra Physical Damage"
+    base_it = im.LiteralItem(
+        slot="Weapon2",
+        name="Test Blade",
+        base_name="Greatsword",
+        rarity="Rare",
+        ilvl=82,
+        quality=20,
+    )
+    for bad_v in (float("nan"), float("inf"), float("-inf")):
+        assert sim._validate_special_affix_text(text, lines_t, rngs, (bad_v,)) is False
+        bad_it = copy.copy(base_it)
+        bad_it.affixes = [
+            im.ValidatedAffix(
+                table="Two Hand Swords",
+                mod_name="EssenceDamageasExtraPhysical2H",
+                gen="P",
+                level=72,
+                families=("EssenceExtraPhys",),
+                values=(bad_v,),
+                text=text,
+                affix_tier=1,
+                is_essence=True,
+            )
+        ]
+        assert sim.validate_rare_affix_integrity(bad_it, "Weapon2")

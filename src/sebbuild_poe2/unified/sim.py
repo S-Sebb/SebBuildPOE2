@@ -4995,6 +4995,8 @@ def _select_timeline_skills(
             "last_anc_boost_t": -1e9,
             "culm_skills": culm_skills,
             "culm_combo": {nm: 0 for nm in culm_skills},
+            "culm_combo_acc": {nm: 0.0 for nm in culm_skills},
+            "culm_combo_acc_last_t": {nm: -1e9 for nm in culm_skills},
             "culm_combo_last_t": {nm: -1e9 for nm in culm_skills},
             "recent_ele_skill_ts": {"fire": -1e9, "cold": -1e9, "lightning": -1e9},
             "p_cannot_gen_fc": p_cannot_gen_fc,
@@ -5171,17 +5173,34 @@ _SKILL_ELE_TYPES: dict[str, tuple[str, ...]] = {
 }
 
 
-def _record_recent_ele_skill(s: dict[str, Any], skill_name: str, t: float) -> None:
-    """Record elemental skill types used at time ``t`` for Rising Tempest (past 8s window)."""
-    etypes = _SKILL_ELE_TYPES.get(skill_name)
-    if etypes is None:
+@functools.lru_cache(maxsize=256)
+def _skill_ele_types(skill_name: str) -> tuple[str, ...]:
+    """Return elemental skill types (fire/cold/lightning) from Priority-1 gem tags and conversions."""
+    found: set[str] = set(_SKILL_ELE_TYPES.get(skill_name, ()))
+    try:
+        meta = gm.get_gem_meta(skill_name)
+    except KeyError:
+        meta = None
+    if meta is not None:
+        for tag in meta.tags or ():
+            tl = str(tag).strip().lower()
+            if tl in ("fire", "cold", "lightning"):
+                found.add(tl)
+    try:
         sp = cat.load_skill_spec(skill_name)
-        found: set[str] = set()
+    except KeyError:
+        sp = None
+    if sp is not None:
         for dsts in (sp.skill_conversions or {}).values():
             for dt_k, frac in dsts.items():
                 if frac > 0.0 and dt_k in ("fire", "cold", "lightning"):
                     found.add(dt_k)
-        etypes = tuple(sorted(found))
+    return tuple(sorted(found))
+
+
+def _record_recent_ele_skill(s: dict[str, Any], skill_name: str, t: float) -> None:
+    """Record elemental skill types used at time ``t`` for Rising Tempest (past 8s window)."""
+    etypes = _skill_ele_types(skill_name)
     if etypes:
         rts = s["recent_ele_skill_ts"]
         for et in etypes:
@@ -5424,9 +5443,11 @@ def _evaluate_step_hit(
         cname = active_eq.name
         if t_now - s["culm_combo_last_t"].get(cname, -1e9) > 6.0 + 1e-9:
             s["culm_combo"][cname] = 0
+            s["culm_combo_acc"][cname] = 0.0
         cur_combo = int(s["culm_combo"].get(cname, 0))
         # PoB2 `sup_dex.lua:1670,1702`: Culmination expends/resets all Combo on use.
         s["culm_combo"][cname] = 0
+        s["culm_combo_acc"][cname] = 0.0
     else:
         cur_combo = 0
     rt_types = (
@@ -6222,6 +6243,8 @@ def simulate_timeline(
             vamp_boost_on,
             oro_extra_fire,
         )
+        # Record elemental skill type at use time so Rising Tempest counts this cast in its own hit & next 8s.
+        _record_recent_ele_skill(s, a_spec.name, t)
         bh, g_sc, h_pre_p, h_pp, h_pc, h_pf, h_pl, h_pch, h_tot = _evaluate_step_hit(
             s, active_eq, meta, (*c1, *c2, *c3)
         )
@@ -6421,7 +6444,6 @@ def simulate_timeline(
                 s["total_direct_dmg"] += s["wc_sand_hit"].total_post_mit
                 s["next_sandstorm_t"] += 0.15
         s["total_direct_dmg"] += cycle_dmg
-        _record_recent_ele_skill(s, a_spec.name, t)
 
         if bh.crit_chance > 0.0 and bh.hit_chance > 0.0:
             s["last_crit_t"] = t
@@ -6610,13 +6632,22 @@ def simulate_timeline(
         rg = stats.rage_on_melee_hit + active_sup_rage
         if a_spec.is_melee:
             s["combo"] = min(20, s["combo"] + n_hits)
-            # PoB2 `sup_dex.lua:1670,1702` & `Culmination_II.txt`: gain Combo ONLY from *other* Melee Attacks; expire after 6s.
-            for c_nm, c_max in s["culm_skills"].items():
-                if a_spec.name != c_nm:
-                    if t - s["culm_combo_last_t"].get(c_nm, -1e9) > 6.0 + 1e-9:
-                        s["culm_combo"][c_nm] = 0
-                    s["culm_combo"][c_nm] = min(c_max, int(s["culm_combo"].get(c_nm, 0)) + n_hits)
-                    s["culm_combo_last_t"][c_nm] = t
+            # PoB2 `sup_dex.lua:1670,1702` & `Culmination_II.txt`: gain Combo ONLY from successful strikes with *other* Melee Attacks; expire after 6s.
+            if a_spec.is_attack and not a_spec.base_deals_no_damage and bh.hit_chance > 0.0:
+                landed_hits = float(n_hits) * max(0.0, min(1.0, float(bh.hit_chance)))
+                for c_nm, c_max in s["culm_skills"].items():
+                    if a_spec.name != c_nm and landed_hits > 0.0:
+                        if t - s["culm_combo_last_t"].get(c_nm, -1e9) > 6.0 + 1e-9:
+                            s["culm_combo"][c_nm] = 0
+                        if t - s["culm_combo_acc_last_t"].get(c_nm, -1e9) > 6.0 + 1e-9:
+                            s["culm_combo_acc"][c_nm] = 0.0
+                        acc = float(s["culm_combo_acc"].get(c_nm, 0.0)) + landed_hits
+                        gained = int(acc + 1e-9)
+                        s["culm_combo_acc"][c_nm] = max(0.0, acc - gained)
+                        s["culm_combo_acc_last_t"][c_nm] = t
+                        if gained > 0:
+                            s["culm_combo"][c_nm] = min(c_max, int(s["culm_combo"].get(c_nm, 0)) + gained)
+                            s["culm_combo_last_t"][c_nm] = t
             if a_tpl.has_medved:
                 s["rage"] = min(float(stats.max_rage), s["rage"] + 0.20 * float(stats.max_rage))
                 s["max_rage_reached"] = max(s["max_rage_reached"], s["rage"])
@@ -7432,7 +7463,9 @@ def _validate_special_affix_text(
         try:
             gv = float(g_s)
             vv = float(values[idx])
-        except ValueError:
+        except (ValueError, TypeError):
+            return False
+        if not (math.isfinite(gv) and math.isfinite(vv) and math.isfinite(lo) and math.isfinite(hi)):
             return False
         if abs(gv - vv) > 0.01 + 1e-6:
             return False
